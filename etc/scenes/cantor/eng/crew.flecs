@@ -43,13 +43,9 @@ fn habitable(m: i32) -> bool {
   eng.mode[m] != Venting && eng.air[m] >= BREATH_MIN && eng.temp[m] >= md.comfort_lo
 }
 
-fn boarding_link() -> bool {
-  room_of(Room.Quarters) >= 0 ? ship.pax : ship.clamped
-}
-
 fn can_board() -> bool {
   const bridge = room_of(Room.Bridge)
-  boarding_link() && bridge >= 0 && habitable(bridge) && eng.crew.count() == 0 && eng.over == ""
+  ship.pax && bridge >= 0 && habitable(bridge) && eng.crew.count() == 0 && eng.over == ""
 }
 
 fn crew_lost(c: Crew, why: string) -> Crew {

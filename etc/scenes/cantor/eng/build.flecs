@@ -8,6 +8,8 @@ using box.texture
 using box.picking
 using box.transition
 
+export const MIN_COLS: i32 = 2
+export const MIN_ROWS: i32 = 1
 export const MAX_COLS: i32 = 7
 export const MAX_ROWS: i32 = 4
 export const BUILD_W: f32 = 440
@@ -19,8 +21,15 @@ export const CARD_COLS: i32 = 6
 
 fn regrid(g: GridSpec, mods: ModuleSpec[]) {
   const layout = layout_for(g)
-  ship.layout = layout
-  ship.modules = placed_modules(mods, layout.plan)
+  const moved = placed_modules(mods, layout.plan)
+
+  if g.cols < ship.layout.plan.cols || g.rows < ship.layout.plan.rows {
+    ship.modules = moved
+    ship.layout = layout
+  } else {
+    ship.layout = layout
+    ship.modules = moved
+  }
 }
 
 fn sternward(md: ModuleSpec, dc: i32) -> ModuleSpec {
@@ -31,6 +40,24 @@ fn sternward(md: ModuleSpec, dc: i32) -> ModuleSpec {
   }
 
   out
+}
+
+fn stern_clear() -> bool {
+  !ship.modules.any((md) -> {
+    md.col == 0 && (md.mount == Mount.Bay || (md.mount == Mount.Wall && md.wall != West))
+  })
+}
+
+fn bottom_clear() -> bool {
+  const last = ship.layout.plan.rows - 1
+  !ship.modules.any((md) -> { md.mount == Mount.Bay && md.row == last })
+}
+
+fn resizable(dc: i32, dr: i32) -> bool {
+  const cols = ship.layout.plan.cols + dc
+  const rows = ship.layout.plan.rows + dr
+  cols >= MIN_COLS && cols <= MAX_COLS && rows >= MIN_ROWS && rows <= MAX_ROWS &&
+    (dc >= 0 || stern_clear()) && (dr >= 0 || bottom_clear())
 }
 
 fn buildable(k: Room) -> bool {
@@ -71,13 +98,14 @@ async {
     const cols = p.cols + e.cols
     const rows = p.rows + e.rows
 
-    if ship.clamped && cols <= MAX_COLS && rows <= MAX_ROWS {
+    if ship.clamped && resizable(e.cols, e.rows) {
       const g: GridSpec = {cols: cols, rows: rows, cell_w: p.cell_w, cell_h: p.cell_h,
         gap: p.gap, bow_cut: p.bow_cut}
       eng.draft = {}
       eng.lift = -1
       regrid(g, ship.modules.map((md) -> { sternward(md, e.cols) }))
-      notify("HULL EXTENDED  {cols} X {rows}")
+      const word = e.cols + e.rows > 0 ? "EXTENDED" : "REDUCED"
+      notify("HULL {word}  {cols} X {rows}")
     }
   }
 }
@@ -152,6 +180,20 @@ async {
     }
   }
 }
+
+template Resize {
+  prop label: string = ""
+  prop cols: i32 = 0
+  prop rows: i32 = 0
+}
+
+export const RESIZE_W: f32 = 56
+export const RESIZE: Resize[] = [
+  {label: "+ ROW", rows: 1},
+  {label: "- ROW", rows: -1},
+  {label: "+ COL", cols: 1},
+  {label: "- COL", cols: -1}
+]
 
 template GrowButton : Button {
   prop cols: i32 = 0
@@ -288,16 +330,13 @@ template BuildPanel {
     Label: {text: "{cols} X {rows} BAYS", x: l + 34, y: top - 44, size: 9, color: PEARL}
   }
 
-  grow_col {
-    Position: {rr - 128, top - 44, 0.3}
-    GrowButton: {label: "+ COLUMN", w: 76, h: 20, size: 7, tint: MINT, ready: cols < MAX_COLS,
-      cols: 1}
-  }
-
-  grow_row {
-    Position: {rr - 34, top - 44, 0.3}
-    GrowButton: {label: "+ ROW", w: 60, h: 20, size: 7, tint: MINT, ready: rows < MAX_ROWS,
-      rows: 1}
+  for (k, step) in RESIZE {
+    "resize_{k}" {
+      Position: {rr - 28 - k * (RESIZE_W + 6) - (k >= 2 ? 10 : 0), top - 44, 0.3}
+      GrowButton: {label: step.label, w: RESIZE_W, h: 20, size: 7,
+        tint: step.cols + step.rows > 0 ? MINT : PEACH, ready: resizable(step.cols, step.rows),
+        cols: step.cols, rows: step.rows}
+    }
   }
 
   rule {

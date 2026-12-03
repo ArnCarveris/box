@@ -8,7 +8,6 @@ ship {
   export mut berth: string = "VESPER HIGH"
   export mut pos: vec2 = {0, 0}
   export mut vel: vec2 = {0, 0}
-  export mut rcs_vel: vec2 = {0, 0}
   export mut heading: f32 = 0
   export mut spin: f32 = 0
 }

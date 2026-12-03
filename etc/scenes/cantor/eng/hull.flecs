@@ -434,6 +434,53 @@ template HullFixtures {
   }
 }
 
+template Airlock {
+  prop boarding: bool = false
+
+  door {
+    Rect: {34, 13}
+    Rgb: boarding ? mix(NIGHT, MINT, 0.4) : NIGHT
+    Emissive: {strength: boarding ? 0.5 : 0, color: MINT}
+    Border: {width: 1.2, radius: 3, color: with_alpha(boarding ? MINT : LILAC, 255)}
+    Transition: [Rgb: {duration: 0.6, delay: boarding ? 0.9 : 0},
+      Emissive: {duration: 0.6, delay: boarding ? 0.9 : 0},
+      Border: {duration: 0.4, delay: boarding ? 0.9 : 0}]
+    ClipChildren
+    PickThrough
+
+    for (d, sx) in [-1, 1] {
+      "hatch_{d}" {
+        Transition: [Position: {duration: 0.5, delay: boarding ? 0.9 : 0,
+          timing_function: EaseInOut}]
+        Position: {sx * (boarding ? 22 : 8), 0, 0.05}
+        Rect: {15, 10}
+        Rgb: FACE
+        Border: {width: 1, radius: 1, color: with_alpha(LILAC, 220)}
+        PickThrough
+
+        for r in 0..2 {
+          "rib_{r}" {
+            Seg: {x1: -sx * (2 + r * 4), y1: -3, x2: -sx * (2 + r * 4), y2: 3, width: 1,
+              color: DUSK, z: 0.05}
+          }
+        }
+      }
+    }
+  }
+
+  for (k, sx) in [-1, 1] {
+    "lamp_{k}" {
+      Position: {sx * 21, 0, 0.01}
+      Circle: {radius: 1.8}
+      Rgb: boarding ? MINT : DUSK
+      Emissive: {strength: boarding ? 1.5 : 0, color: MINT}
+      Transition: [Rgb: {duration: 0.3, delay: boarding ? 1.2 : 0},
+        Emissive: {duration: 0.3, delay: boarding ? 1.2 : 0}]
+      PickThrough
+    }
+  }
+}
+
 template HullFitting {
   prop room: i32 = 0
 
@@ -513,50 +560,11 @@ template HullFitting {
       }
     }
   } else if md.fitting == Portholes {
-    const boarding = ship.pax && md.kind == Room.Quarters
+    const boarding = ship.pax && room == pax_room()
 
     airlock {
       Position: {md.x, band, 0.04}
-      Rect: {34, 13}
-      Rgb: boarding ? mix(NIGHT, MINT, 0.4) : NIGHT
-      Emissive: {strength: boarding ? 0.5 : 0, color: MINT}
-      Border: {width: 1.2, radius: 3, color: with_alpha(boarding ? MINT : LILAC, 255)}
-      Transition: [Rgb: {duration: 0.6, delay: boarding ? 0.9 : 0},
-        Emissive: {duration: 0.6, delay: boarding ? 0.9 : 0},
-        Border: {duration: 0.4, delay: boarding ? 0.9 : 0}]
-      ClipChildren
-      PickThrough
-
-      for (d, sx) in [-1, 1] {
-        "hatch_{d}" {
-          Transition: [Position: {duration: 0.5, delay: boarding ? 0.9 : 0,
-            timing_function: EaseInOut}]
-          Position: {sx * (boarding ? 22 : 8), 0, 0.05}
-          Rect: {15, 10}
-          Rgb: FACE
-          Border: {width: 1, radius: 1, color: with_alpha(LILAC, 220)}
-          PickThrough
-
-          for r in 0..2 {
-            "rib_{r}" {
-              Seg: {x1: -sx * (2 + r * 4), y1: -3, x2: -sx * (2 + r * 4), y2: 3, width: 1,
-                color: DUSK, z: 0.05}
-            }
-          }
-        }
-      }
-    }
-
-    for (k, sx) in [-1, 1] {
-      "lamp_{k}" {
-        Position: {md.x + sx * 21, band, 0.05}
-        Circle: {radius: 1.8}
-        Rgb: boarding ? MINT : DUSK
-        Emissive: {strength: boarding ? 1.5 : 0, color: MINT}
-        Transition: [Rgb: {duration: 0.3, delay: boarding ? 1.2 : 0},
-          Emissive: {duration: 0.3, delay: boarding ? 1.2 : 0}]
-        PickThrough
-      }
+      Airlock: {boarding: boarding}
     }
 
     for w in 0..PORTHOLES {
@@ -627,6 +635,18 @@ template HullFittings {
       "fitting_{m}" {
         HullFitting: {room: m}
       }
+    }
+  }
+
+  const pax = pax_room()
+
+  if pax >= 0 && ship.modules[pax].kind != Room.Quarters {
+    const lock = ship.modules[pax]
+    const dir = -facing(pax)
+
+    pax_lock {
+      Position: {lock.x, dir * ship.layout.hull.bands[lock.col], 0.04}
+      Airlock: {boarding: ship.pax}
     }
   }
 }

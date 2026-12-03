@@ -19,7 +19,7 @@ export const BOOM_W: f32 = 62
 export const BOOM_REACH: f32 = 82
 export const BOOM_STOW: f32 = 36
 export const BOOM_BAYS: i32 = 4
-export const DOCKED: Room[] = [Room.Bridge, Room.Quarters, Room.Cargo]
+export const DOCKED: Room[] = [Room.Bridge, Room.Cargo]
 
 template ClampSwitch : Toggle {
   async {
@@ -298,27 +298,30 @@ template CargoBoom {
   }
 }
 
-fn outboard(m: i32, dir: f32) -> bool {
-  on_wall(ship.modules[m], dir > 0, ship.layout.plan.rows)
-}
-
 fn docked_rooms() -> i32[] {
   DOCKED.map((k) -> { room_of(k) }).filter((m) -> { m >= 0 })
 }
 
 fn docked_xs(dir: f32) -> f32[] {
-  docked_rooms().filter((m) -> { outboard(m, dir) }).map((m) -> { ship.modules[m].x })
+  mut xs = docked_rooms().filter((m) -> { outboard(m, dir) }).map((m) -> { ship.modules[m].x })
+
+  if pax_dir() == dir {
+    xs.push(ship.modules[pax_room()].x)
+  }
+
+  xs
 }
 
 fn faces(k: Room, dir: f32) -> bool {
   const m = room_of(k)
-  m >= 0 && outboard(m, dir)
+  m >= 0 && outboard(m, dir) && facing(m) == dir
 }
 
 template Platform {
   prop dir: f32 = 1
 
   const xs = docked_xs(dir)
+  const pax = pax_room()
   const pier_y = dir * (ship.layout.hull.wall + PIER_RISE)
   const pier_l = xs.min() - PIER_LEAD
   const pier_r = xs.max() + PIER_TAIL
@@ -374,30 +377,24 @@ template Platform {
         ready: ship.berth != "" && (ship.clamped || near_berth())}
     }
 
-    if room_of(Room.Quarters) < 0 && can_board() {
-      berth_board {
-        Position: {bridge.x + 196, pier_y, 0.5}
-        BoardButton: {label: "BOARD", w: 58, h: 20, tint: MINT, lit: true}
-      }
-    }
   }
 
-  if faces(Room.Quarters, dir) {
-    const quarters = ship.modules[room_of(Room.Quarters)]
+  if pax_dir() == dir {
+    const lock = ship.modules[pax]
 
     tube {
-      Position: {quarters.x, pier_y, -0.05}
+      Position: {lock.x, pier_y, -0.05}
       PaxBridge: {extended: ship.pax, dir: -dir}
     }
 
     pax_switch {
-      Position: {quarters.x + 62, pier_y, 0.5}
+      Position: {lock.x + 62, pier_y, 0.5}
       PaxSwitch: {label: "PASSENGER", on: ship.pax, tint: MINT, ready: ship.clamped}
     }
 
     if can_board() {
       board {
-        Position: {quarters.x + 186, pier_y, 0.5}
+        Position: {lock.x + 186, pier_y, 0.5}
         BoardButton: {label: "BOARD", w: 58, h: 20, tint: MINT, lit: true}
       }
     }

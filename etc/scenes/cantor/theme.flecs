@@ -19,6 +19,7 @@ export const CORAL: Rgb = {255, 118, 96}
 export const MINT: Rgb = {128, 240, 196}
 export const VIOLET: Rgb = {176, 150, 255}
 export const PEACH: Rgb = {255, 196, 150}
+export const AMBER: Rgb = {255, 214, 84}
 export const FROST: Rgb = {150, 176, 255}
 export const ICE: Rgb = {205, 222, 255}
 export const WHITE: Rgb = {255, 255, 255}

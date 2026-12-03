@@ -366,8 +366,9 @@ async {
       modes = mode
       docked = shore_key
       tank_key = tanked
+      const pax = pax_room()
       const shore = ship.modules.map((m, md) -> {
-        (md.kind == Room.Quarters && ship.pax) || (md.kind == Room.Cargo && ship.cargo_link)
+        (m == pax && ship.pax) || (md.kind == Room.Cargo && ship.cargo_link)
       })
       net = compute_net(ws, mode, shore, tanked)
 

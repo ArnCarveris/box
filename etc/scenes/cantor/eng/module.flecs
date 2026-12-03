@@ -200,7 +200,8 @@ template ModuleReadout {
   const aired = air_fed(room)
   const air_tint = eng.warm[room] ? PEACH : BUSES[Bus.Air].tint
   const venting = eng.mode[room] == Venting
-  const off = eng.mode[room] == Off || venting
+  const idle = eng.mode[room] == Off
+  const gauged = md.kind != Room.FuelStorage
 
   Position: {0, 0, 1}
 
@@ -214,7 +215,7 @@ template ModuleReadout {
         rime: rime}
     }
 
-    if !off {
+    if !venting && gauged {
       temp_plate {
         RimePlate: {x: cl + 22, y: row_y(room, Reading) + 1, w: 58, h: 26, rime: rime}
       }
@@ -254,42 +255,47 @@ template ModuleReadout {
       color: DUSK, z: 0.6}
   }
 
-  if has_port(room, Power) {
+  if idle {
+    off_tag {
+      Label: {text: "OFF", x: cr, y: row_y(room, Title), size: 7.5, color: LILAC, align: Right}
+    }
+  } else if has_port(room, Power) {
     draw {
       Label: {text: md.kind == Room.Reactor ? "{eng.load} MW OUT" : "{module_draw(room):.0} MW",
         x: cr, y: row_y(room, Title), size: 7, color: muted, align: Right}
     }
   }
 
-  if off {
+  if venting {
     off_word {
-      Label: {text: venting ? "VENTING" : "OFF", x: (cl + cr) / 2,
-        y: facing(room) * (md.h / 2 - 64), size: 18, color: venting ? CORAL : LILAC,
-        align: Center}
+      Label: {text: "VENTING", x: (cl + cr) / 2, y: facing(room) * (md.h / 2 - 64), size: 18,
+        color: CORAL, align: Center}
     }
   } else {
-    reading {
-      Label: {text: "{t}", x: cl, y: row_y(room, Reading), size: 20,
-        color: lit ? heat_tint(room, t) : LILAC}
-    }
+    if gauged {
+      reading {
+        Label: {text: "{t}", x: cl, y: row_y(room, Reading), size: 20,
+          color: lit ? heat_tint(room, t) : LILAC}
+      }
 
-    unit {
-      Label: {text: "C", x: cl + 2 + unit_dx, y: row_y(room, Reading) + 4, size: 8, color: muted}
-    }
+      unit {
+        Label: {text: "C", x: cl + 2 + unit_dx, y: row_y(room, Reading) + 4, size: 8, color: muted}
+      }
 
-    temp_label {
-      Label: {text: "TEMP", x: cl, y: row_y(room, TempLabel), size: 7, color: muted}
-    }
+      temp_label {
+        Label: {text: "TEMP", x: cl, y: row_y(room, TempLabel), size: 7, color: muted}
+      }
 
-    temp_limit {
-      Label: {text: "{md.trip:.0}", x: cr, y: row_y(room, TempLabel), size: 7, color: DUSK,
-        align: Right}
-    }
+      temp_limit {
+        Label: {text: "{md.trip:.0}", x: cr, y: row_y(room, TempLabel), size: 7, color: DUSK,
+          align: Right}
+      }
 
-    temp_meter {
-      Meter: {x: meter_x(room), y: row_y(room, TempLabel), w: meter_w(room),
-        value: heat_frac(room, t), band_lo: (md.comfort_lo - SPACE_T) / span,
-        band_hi: (md.comfort_hi - SPACE_T) / span, mark: 1, color: heat_tint(room, t), dim: !lit}
+      temp_meter {
+        Meter: {x: meter_x(room), y: row_y(room, TempLabel), w: meter_w(room),
+          value: heat_frac(room, t), band_lo: (md.comfort_lo - SPACE_T) / span,
+          band_hi: (md.comfort_hi - SPACE_T) / span, mark: 1, color: heat_tint(room, t), dim: !lit}
+      }
     }
 
     if has_port(room, Air) {
@@ -357,7 +363,7 @@ template PowerBadge {
 
   Circle: {radius: BADGE_R}
   Rgb: NIGHT
-  Border: {width: 1.3, color: with_alpha(CORAL, 255)}
+  Border: {width: 1.3, color: with_alpha(AMBER, 255)}
   Animator: {clip: clip, speed: 1, mode: Loop}
   PickThrough
 
@@ -365,8 +371,8 @@ template PowerBadge {
     Position: {0, 0, 0.1}
     Rect: {BADGE_R * 1.3, BADGE_R * 1.3}
     Image: {texture: icons.power}
-    Rgb: CORAL
-    Emissive: {strength: 1.2, color: CORAL}
+    Rgb: AMBER
+    Emissive: {strength: 1.2, color: AMBER}
     PickThrough
   }
 }
@@ -612,7 +618,7 @@ template Module : RoomHover {
 
   if active && !build && starved(room) {
     power_badge {
-      Position: {md.w / 2 - md.cut_ne / 2 - 3, md.h / 2 - md.cut_ne / 2 - 3, 7}
+      Position: {text_right(room) - BADGE_R, row_y(room, Reading), 7}
       PowerBadge
     }
   }
@@ -659,7 +665,7 @@ template WallMount : RoomHover {
 
   if active && starved(room) {
     power_badge {
-      Position: {md.w / 2, md.h / 2, 7}
+      Position: {0, 0, 7}
       PowerBadge
     }
   }

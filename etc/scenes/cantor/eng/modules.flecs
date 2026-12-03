@@ -45,7 +45,7 @@ export const MODULES: ModuleSpec[] = [
   {kind: Reactor, name: "REACTOR", icon: "{ICONS}/reactor.svg",
     ports: [{bus: Power, role: Make}, {bus: Heat, role: Make}],
     fitting: Armour, heat_cap: 30, leak: 0.001, run_temp: 328, trip: 900, comfort_hi: 480,
-    start_temp: 328, start_on: false},
+    start_temp: -20, start_on: false},
   {kind: Thrusters, name: "THRUSTERS", icon: "{ICONS}/thrusters.svg",
     ports: CABIN + [{bus: Fuel}], fitting: Registry, heat_cap: 10, trip: 160, draw: 2,
     comfort_hi: 120, start_temp: 23, start_on: false},

@@ -216,7 +216,7 @@ async {
   while true {
     await EngPax
 
-    if ship.clamped && room_of(Room.Quarters) >= 0 {
+    if ship.clamped && pax_dir() != 0 {
       ship.pax = !ship.pax
       notify(ship.pax ? "PASSENGER BRIDGE CONNECTED" : "PASSENGER BRIDGE RETRACTED")
     }
@@ -237,11 +237,11 @@ async {
 fn release_clamps() {
   const torn = ship.pax || ship.cargo_link
 
-  const quarters = room_of(Room.Quarters)
+  const pax = pax_room()
   const cargo = room_of(Room.Cargo)
 
-  if ship.pax && quarters >= 0 {
-    eng.mode[quarters] = Venting
+  if ship.pax && pax >= 0 {
+    eng.mode[pax] = Venting
   }
 
   if ship.cargo_link && cargo >= 0 {
@@ -264,7 +264,6 @@ async {
       ship.clamped = true
       ship.pos = {0, 0}
       ship.vel = {0, 0}
-      ship.rcs_vel = {0, 0}
       ship.heading = 0
       ship.spin = 0
       helm.hold = false

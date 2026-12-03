@@ -36,8 +36,23 @@ fn room_of(k: Room) -> i32 {
   found
 }
 
+fn pax_room() -> i32 {
+  const quarters = room_of(Room.Quarters)
+  quarters >= 0 ? quarters : room_of(Room.Bridge)
+}
+
 fn facing(m: i32) -> f32 {
   ship.modules[m].y >= 0 ? 1 : -1
+}
+
+fn outboard(m: i32, dir: f32) -> bool {
+  on_wall(ship.modules[m], dir > 0, ship.layout.plan.rows)
+}
+
+fn pax_dir() -> f32 {
+  const m = pax_room()
+  const quarters = m >= 0 && ship.modules[m].kind == Room.Quarters
+  m < 0 ? 0 : (quarters ? (outboard(m, facing(m)) ? facing(m) : 0) : -facing(m))
 }
 
 fn is_wall(m: i32) -> bool {

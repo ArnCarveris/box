@@ -69,7 +69,7 @@ nav_keys {
   throttle_up { Action: {description: "Open the engine throttle"}; Binding: {key: R} }
   throttle_down { Action: {description: "Close the engine throttle"}; Binding: {key: F} }
   cut { Action: {description: "Cut the engines"}; Binding: {key: X} }
-  stop { Action: {description: "Null the thruster velocity and spin"}; Binding: {key: Space} }
+  stop { Action: {description: "Null the velocity with the thrusters"}; Binding: {key: Space} }
 }
 
 fn held(down: bool) -> f32 {
@@ -159,9 +159,8 @@ async {
     const c = cos(h)
     const s = sin(h)
     const v = ship.vel
-    const r = ship.rcs_vel
-    const sx = c * r.x + s * r.y
-    const sy = c * r.y - s * r.x
+    const sx = c * v.x + s * v.y
+    const sy = c * v.y - s * v.x
     const wx = helm.hold ? clamp(-sx * STOP_GAIN / RCS_ACCEL, -1, 1) : mx
     const wy = helm.hold ? clamp(-sy * STOP_GAIN / RCS_ACCEL, -1, 1) : my
     const wt = helm.hold ? clamp(-ship.spin * STOP_GAIN / RCS_TURN, -1, 1) : mt
@@ -172,19 +171,15 @@ async {
     const fx = wx * rcs
     const fy = wy * rcs
     const ft = wt * rcs
-    const dvx = (c * fx - s * fy) * RCS_ACCEL * dt
-    const dvy = (s * fx + c * fy) * RCS_ACCEL * dt
-    mut rx = r.x + dvx
-    mut ry = r.y + dvy
-    mut vx = v.x + dvx + c * burn * ENGINE_ACCEL * dt
-    mut vy = v.y + dvy + s * burn * ENGINE_ACCEL * dt
+    const ax = fx * RCS_ACCEL + burn * ENGINE_ACCEL
+    const ay = fy * RCS_ACCEL
+    mut vx = v.x + (c * ax - s * ay) * dt
+    mut vy = v.y + (s * ax + c * ay) * dt
     mut w = ship.spin + ft * RCS_TURN * dt
 
-    if helm.hold && sqrt(rx * rx + ry * ry) < STOP_DONE && abs(w) < STOP_SPIN {
-      vx -= rx
-      vy -= ry
-      rx = 0
-      ry = 0
+    if helm.hold && sqrt(vx * vx + vy * vy) < STOP_DONE && abs(w) < STOP_SPIN {
+      vx = 0
+      vy = 0
       w = 0
       helm.hold = false
       notify("ALL STOP")
@@ -192,10 +187,6 @@ async {
 
     if vx != v.x || vy != v.y {
       ship.vel = {vx, vy}
-    }
-
-    if rx != r.x || ry != r.y {
-      ship.rcs_vel = {rx, ry}
     }
 
     if vx != 0 || vy != 0 {
