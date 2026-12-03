@@ -97,6 +97,32 @@ static char* box_texture_palette_cpu(
     return NULL;
 }
 
+/** Evaluate a TexRescale node.
+ *
+ * @param node The node
+ * @return NULL
+ */
+static char* box_texture_rescale_cpu(
+    const box_texture_cpu_node_t *node)
+{
+    int32_t count = node->width * node->height, i;
+    double lo = box_texture_cpu_input(node, 0, 0, 0), hi = lo;
+    for (i = 1; i < count; i ++) {
+        double v = box_texture_cpu_input(node, 0, i, 0);
+        lo = v < lo ? v : lo;
+        hi = v > hi ? v : hi;
+    }
+
+    double range = hi - lo;
+    for (i = 0; i < count; i ++) {
+        node->out[i] = range > 1e-12
+            ? (float)((box_texture_cpu_input(node, 0, i, 0) - lo) / range)
+            : 0.5f;
+    }
+
+    return NULL;
+}
+
 void box_texture_gen_kinds_register(
     ecs_world_t *world)
 {
@@ -113,4 +139,13 @@ void box_texture_gen_kinds_register(
         .array = { "colors", offsetof(TexPalette, colors), ECS_SIZEOF(rgb),
             BOX_TEXTURE_PALETTE_COLORS, box_texture_palette_pack }
     }, box_texture_palette_cpu);
+
+    box_texture_node_register_cpu(world, &(box_texture_node_desc_t){
+        .component = ecs_id(TexRescale),
+        .output = TexScalar,
+        .inputs = {
+            { "input", offsetof(TexRescale, input), TexScalar, "input_value",
+                offsetof(TexRescale, input_value) }
+        }
+    }, box_texture_rescale_cpu);
 }

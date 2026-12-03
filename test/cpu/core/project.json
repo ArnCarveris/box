@@ -473,7 +473,8 @@
                     "nebula_hero_region",
                     "region_default_whole_sphere",
                     "cpu_eval",
-                    "cpu_only_kind_fails"
+                    "cpu_only_kind_fails",
+                    "cpu_rescale"
                 ]
             },
             {

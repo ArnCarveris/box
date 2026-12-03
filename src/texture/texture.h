@@ -293,8 +293,19 @@ typedef struct TexPalette {
 /** Component id of TexPalette */
 extern ECS_COMPONENT_DECLARE(TexPalette);
 
+/** Node of a graph lowered from a TextureGen whose Scalar value is its input scaled to span 0..1
+ * over the whole image, (input - min) / (max - min) in single precision, 0.5 where the input is
+ * flat. Evaluated on the CPU only. */
+typedef struct TexRescale {
+    ecs_entity_t input;     /**< Scalar input node, 0 for input_value */
+    float input_value;      /**< Value of input without a node */
+} TexRescale;
+
+/** Component id of TexRescale */
+extern ECS_COMPONENT_DECLARE(TexRescale);
+
 /** Register the node kinds of the graphs lowered from a TextureGen that the CPU evaluates only:
- * TexPalette.
+ * TexPalette and TexRescale.
  *
  * @param world The world
  */

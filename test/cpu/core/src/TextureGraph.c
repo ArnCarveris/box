@@ -2023,3 +2023,29 @@ void TextureGraph_cpu_only_kind_fails(void) {
     test_assert(ecs_get(world, ecs_id(TexPalette), TextureNodeKind) == NULL);
     ecs_fini(world);
 }
+
+void TextureGraph_cpu_rescale(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    box_textures_t *t = box_textures_get(world);
+    const box_texture_node_kind_t *kind = box_graph_kind_of(&t->node_kinds, ecs_id(TexRescale));
+    test_assert(kind != NULL && kind->cpu != NULL);
+    double input[4] = { 2, 4, 3, 6 }, out[4];
+    uint8_t params[16] = {0};
+    box_texture_cpu_node_t node = {
+        .width = 2, .height = 2, .params = params, .param_size = kind->param_size,
+        .inputs = { input }, .channels = { 1 }, .out = out, .out_channels = 1
+    };
+    test_assert(kind->cpu(&node) == NULL);
+    test_flt(out[0], 0);
+    test_flt(out[1], 0.5);
+    test_flt(out[2], 0.25);
+    test_flt(out[3], 1);
+
+    double flat[4] = { 1, 1, 1, 1 };
+    node.inputs[0] = flat;
+    test_assert(kind->cpu(&node) == NULL);
+    test_flt(out[0], 0.5);
+    test_flt(out[3], 0.5);
+    ecs_fini(world);
+}
