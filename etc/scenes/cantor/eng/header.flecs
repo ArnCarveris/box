@@ -6,8 +6,14 @@ using box.geometry
 using box.material
 using box.picking
 using box.transition
+using box.texture
 
 export const NOTICE_HOLD: f32 = 4
+export const GAUGE_W: f32 = 220
+
+icons {
+  fuel_tank { Path: {path: "etc/scenes/cantor/icons/fuel.svg", width: 64, height: 64} }
+}
 
 template Notice {
   prop text: string = ""
@@ -50,7 +56,7 @@ fn tab_edge() -> Path2D {
 }
 
 template LayerTab : Pressable {
-  prop layer: Layer = Electrical
+  prop layer: Layer = Engineering
 
   async {
     while true {
@@ -113,21 +119,57 @@ template LayerTab : Pressable {
   }
 }
 
+template FuelGauge {
+  const cap = fuel_capacity()
+  const left = eng.fuel
+  const frac = cap > 0 ? left / cap : 0
+  const low = frac < FUEL_LOW
+  const ink = low ? CORAL : PEARL
+
+  glyph {
+    Position: {6, 0, 0.3}
+    Rect: {13, 13}
+    Image: {texture: icons.fuel_tank}
+    Rgb: ink
+    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
+    PickThrough
+  }
+
+  title {
+    Label: {text: "FUEL", x: 18, y: 0, size: 9, color: ink}
+  }
+
+  amount {
+    Label: {text: "{left} / {cap:.0}", x: GAUGE_W, y: 0, size: 8, color: ink, align: Right}
+  }
+
+  meter {
+    Meter: {x: 0, y: -15, w: GAUGE_W, value: frac, mark: FUEL_LOW,
+      color: low ? CORAL : BUSES[Bus.Fuel].tint}
+  }
+}
+
+fn layer_shown(k: Layer) -> bool {
+  match k {
+    Build: ship.clamped
+    Nav: helm_ready()
+    _: true
+  }
+}
+
 template LayerTabs {
-  const shown = helm_ready() ? LAYERS.count() : LAYERS.count() - 1
-  const span = shown * (TAB_W + TAB_GAP) - TAB_GAP
+  const tabs = LAYERS.map((k, spec) -> { k }).filter((k) -> { layer_shown(k) })
+  const span = tabs.count() * (TAB_W + TAB_GAP) - TAB_GAP
 
   baseline {
     Seg: {x1: 0, y1: -TAB_H / 2, x2: span + TAB_TAIL, y2: -TAB_H / 2, width: 1, color: DUSK,
       z: 0.1}
   }
 
-  for (k, spec) in LAYERS {
-    if k < shown {
-      "tab_{k}" {
-        Position: {TAB_W / 2 + k * (TAB_W + TAB_GAP), 0, 0.2}
-        LayerTab: {layer: k}
-      }
+  for (i, k) in tabs {
+    "tab_{k}" {
+      Position: {TAB_W / 2 + i * (TAB_W + TAB_GAP), 0, 0.2}
+      LayerTab: {layer: k}
     }
   }
 }

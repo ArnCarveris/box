@@ -146,34 +146,34 @@ fn with_bumps(poly: vec2[], wall: f32, top: vec2[][], bottom: vec2[][]) -> vec2[
   out
 }
 
-fn column_span(c: i32) -> vec2 {
-  const s: vec2 = {GRID.col_x[c] - GRID.cell_w / 2, GRID.col_x[c] + GRID.cell_w / 2}
+fn column_span(plan: GridPlan, c: i32) -> vec2 {
+  const s: vec2 = {plan.col_x[c] - plan.cell_w / 2, plan.col_x[c] + plan.cell_w / 2}
   s
 }
 
-fn column_spans() -> vec2[] {
-  GRID.col_x.map((c, x) -> { column_span(c) })
+fn column_spans(plan: GridPlan) -> vec2[] {
+  plan.col_x.map((c, x) -> { column_span(plan, c) })
 }
 
-fn column_edges() -> f32[] {
+fn column_edges(plan: GridPlan) -> f32[] {
   mut edges: f32[] = []
 
-  for s in column_spans() {
+  for s in column_spans(plan) {
     edges = edges + [s.x, s.y]
   }
 
   edges
 }
 
-fn profile() -> vec2[] {
-  const e = GRID.top
-  const cut = GRID.bow_cut
-  const pts: vec2[] = [{GRID.right, e - cut}, {GRID.right - cut, e}, {GRID.left, e}]
+fn profile(plan: GridPlan) -> vec2[] {
+  const e = plan.top
+  const cut = plan.bow_cut
+  const pts: vec2[] = [{plan.right, e - cut}, {plan.right - cut, e}, {plan.left, e}]
   pts
 }
 
-fn core_polygon() -> vec2[] {
-  profile() + reversed(mirrored(profile()))
+fn core_polygon(plan: GridPlan) -> vec2[] {
+  profile(plan) + reversed(mirrored(profile(plan)))
 }
 
 fn band_point(x: f32, y: f32) -> vec2 {
@@ -221,8 +221,8 @@ fn bumped(f: Fitting) -> bool {
   f == Armour || f == CargoDoors || f == Sponson
 }
 
-fn on_wall(md: ModuleSpec, upper: bool) -> bool {
-  const row = upper ? 0 : GRID.rows - 1
+fn on_wall(md: ModuleSpec, upper: bool, rows: i32) -> bool {
+  const row = upper ? 0 : rows - 1
   md.mount == Wall ? (upper && md.wall == North) || (!upper && md.wall == South) : md.row == row
 }
 
@@ -241,43 +241,62 @@ fn bump(md: ModuleSpec, wall: f32, lo: f32, hi: f32) -> vec2[] {
   pts
 }
 
-fn wall_bumps(outer: vec2[], wall: f32, upper: bool, mods: ModuleSpec[]) -> vec2[][] {
+fn wall_bumps(outer: vec2[], wall: f32, upper: bool, mods: ModuleSpec[], rows: i32) -> vec2[][] {
   const xs = band_xs(outer, upper ? wall : -wall)
-  const fitted = mods.filter((md) -> { on_wall(md, upper) && bumped(md.fitting) })
+  const fitted = mods.filter((md) -> { on_wall(md, upper, rows) && bumped(md.fitting) })
   fitted.sort((md) -> { md.x }).map((md) -> { bump(md, wall, xs.min(), xs.max()) })
 }
 
-fn hull_plan() -> HullPlan {
-  const core = core_polygon()
+fn hull_plan(plan: GridPlan) -> HullPlan {
+  const core = core_polygon(plan)
   const deck = offset_polygon(core, HULL_GAP)
   const outer = offset_polygon(core, HULL_GAP + ARMOUR)
-  const wall = GRID.top + HULL_GAP + ARMOUR
-  const stern_x = GRID.left - HULL_GAP
-  const bow_x = GRID.right + HULL_GAP
+  const wall = plan.top + HULL_GAP + ARMOUR
+  const stern_x = plan.left - HULL_GAP
+  const bow_x = plan.right + HULL_GAP
   const nose = bow_x + ARMOUR
   const upper = deck.filter((p) -> { p.y > 0 })
-  const level = GRID.top + HULL_GAP
+  const level = plan.top + HULL_GAP
   const stern_top = upper.filter((p) -> { abs(p.x - stern_x) < 0.01 }).sort((p) -> { -p.y })[0]
   const bow_last = upper.filter((p) -> { abs(p.y - level) < 0.01 }).sort((p) -> { -p.x })[0]
   const bow_top = upper.filter((p) -> { abs(p.x - bow_x) < 0.01 }).sort((p) -> { -p.y })[0]
 
-  const plan: HullPlan = {
+  const out: HullPlan = {
     outer: outer,
     deck: deck,
-    prow: [{nose, GRID.top * PROW_HI}, {nose + PROW_D, GRID.top * PROW_LO},
-      {nose + PROW_D, -GRID.top * PROW_LO}, {nose, -GRID.top * PROW_HI}],
+    prow: [{nose, plan.top * PROW_HI}, {nose + PROW_D, plan.top * PROW_LO},
+      {nose + PROW_D, -plan.top * PROW_LO}, {nose, -plan.top * PROW_HI}],
     wall: wall,
     stern: stern_x - ARMOUR,
     nose: nose,
-    bands: GRID.col_x.map((c, x) -> { GRID.top + HULL_GAP + ARMOUR / 2 }),
-    plates: band_plates(upper, level, column_edges(), column_spans()),
-    seams: band_seams(upper, level, column_edges()),
+    bands: plan.col_x.map((c, x) -> { plan.top + HULL_GAP + ARMOUR / 2 }),
+    plates: band_plates(upper, level, column_edges(plan), column_spans(plan)),
+    seams: band_seams(upper, level, column_edges(plan)),
     rcs_stern: {stern_top.x - ARMOUR / 2, stern_top.y + ARMOUR / 2},
     rcs_bow: {(bow_last.x + bow_top.x + ARMOUR) / 2, (bow_last.y + bow_top.y + ARMOUR) / 2},
     bow_facet: [bow_last, bow_top]
   }
 
-  plan
+  out
+}
+
+export const FIT_H: f32 = 648
+
+fn ship_left(h: HullPlan) -> f32 {
+  h.stern - BELL_L - 8
+}
+
+fn ship_right(h: HullPlan) -> f32 {
+  h.nose + PROW_D + 22
+}
+
+fn fit_scale(h: HullPlan) -> f32 {
+  min(1, min((DESIGN_W - 2 * MARGIN) / (ship_right(h) - ship_left(h)), FIT_H / (2 * h.wall + 280)))
+}
+
+fn fit_origin(h: HullPlan, scale: f32) -> vec2 {
+  const o: vec2 = {-(ship_left(h) + ship_right(h)) / 2 * scale, 26}
+  o
 }
 
 fn cubic(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {

@@ -6,7 +6,7 @@ export const FOOD_START: i32 = 70
 
 template Draft {
   prop active: bool = false
-  prop from: Room = Bridge
+  prop from: i32 = 0
   prop pin: i32 = 0
   prop side: Side = Auto
   prop bus: Bus = Power
@@ -17,10 +17,14 @@ template Draft {
 
 const START_WIRES: Wire[] = []
 
+fn fuel_capacity() -> f32 {
+  ship.modules.map((md) -> { md.fuel_cap }).sum()
+}
+
 eng {
   export mut wires: Wire[] = START_WIRES
   export mut next_wire: i32 = START_WIRES.count() + 1
-  export mut layer: Layer = Coolant
+  export mut layer: Layer = Engineering
   export mut mode: Mode[] = ship.modules.map((m) -> { m.start_on ? Mode.Online : Mode.Off })
   export mut live: bool[] = ship.modules.map((m) -> { m.start_on })
   export mut fed: bool[][] = ship.modules.map((m) -> { m.ports.map((p) -> { false }) })
@@ -35,6 +39,7 @@ eng {
   export mut heat: i32[] = ship.modules.map((m) -> { 0 })
   export mut loop_heat: i32[] = ship.modules.map((m) -> { 0 })
   export mut food: i32 = FOOD_START
+  export mut fuel: i32 = round(fuel_capacity())
   export mut shield: i32 = 0
   export mut draft: Draft = {}
   export mut draft_at: vec2 = {0, 0}
@@ -45,37 +50,58 @@ eng {
   export mut focus_side: Side = Auto
   export mut lift: i32 = -1
   export mut lift_at: vec2 = {0, 0}
+  export mut place: i32 = -1
+  export mut place_at: vec2 = {0, 0}
+  export mut refit: i32 = 0
   export mut crew: Crew[] = []
   export mut over: string = ""
 }
 
-event EngSwitch(room: Room)
-event EngVent(room: Room)
+event EngSwitch(room: i32)
+event EngVent(room: i32)
 event EngCut(wire: i32)
-event EngUnplug(room: Room, pin: i32, side: Side)
+event EngUnplug(room: i32, pin: i32, side: Side)
 event EngConnect
-event EngMove(room: Room, col: i32, row: i32)
+event EngMove(room: i32, col: i32, row: i32)
 event EngPax
 event EngCargo
 event EngBoard
+event EngBuild(kind: Room, col: i32, row: i32)
+event EngRemove(room: i32)
+event EngGrow(cols: i32, rows: i32)
 
 fn notify(text: string) {
   eng.notice = text
   eng.notice_id += 1
 }
 
-fn module_draw(m: Room) -> f32 {
+fn running(k: Room) -> bool {
+  const m = room_of(k)
+  m >= 0 && eng.live[m]
+}
+
+fn fueled(m: i32) -> bool {
+  const pin = find_pin(m, Fuel)
+  pin < 0 || eng.fed[m][pin]
+}
+
+fn drive_ready(k: Room) -> bool {
+  const m = room_of(k)
+  m >= 0 && eng.live[m] && fueled(m)
+}
+
+fn module_draw(m: i32) -> f32 {
   const md = ship.modules[m]
   const on = eng.live[m]
 
-  match m {
+  match md.kind {
     Shields: on ? (eng.shield < 100 ? 30 : 16) : 0
     Engines: on ? md.draw * (ENGINE_IDLE + BURN_DRAW * helm.burn) : 0
     _: on ? md.draw : 0
   }
 }
 
-fn pin_name(m: Room, pin: i32) -> string {
+fn pin_name(m: i32, pin: i32) -> string {
   BUSES[ship.modules[m].ports[pin].bus].name
 }
 
@@ -163,7 +189,7 @@ fn moved_to(md: ModuleSpec, c: i32, r: i32) -> ModuleSpec {
   mut out: ModuleSpec = md
   out.col = c
   out.row = r
-  placed(out, GRID)
+  placed(out, ship.layout.plan)
 }
 
 async {
@@ -190,7 +216,7 @@ async {
   while true {
     await EngPax
 
-    if ship.clamped {
+    if ship.clamped && room_of(Room.Quarters) >= 0 {
       ship.pax = !ship.pax
       notify(ship.pax ? "PASSENGER BRIDGE CONNECTED" : "PASSENGER BRIDGE RETRACTED")
     }
@@ -201,7 +227,7 @@ async {
   while true {
     await EngCargo
 
-    if ship.clamped {
+    if ship.clamped && room_of(Room.Cargo) >= 0 {
       ship.cargo_link = !ship.cargo_link
       notify(ship.cargo_link ? "CARGO BOOM CONNECTED" : "CARGO BOOM RETRACTED")
     }
@@ -211,12 +237,15 @@ async {
 fn release_clamps() {
   const torn = ship.pax || ship.cargo_link
 
-  if ship.pax {
-    eng.mode[Room.Quarters] = Venting
+  const quarters = room_of(Room.Quarters)
+  const cargo = room_of(Room.Cargo)
+
+  if ship.pax && quarters >= 0 {
+    eng.mode[quarters] = Venting
   }
 
-  if ship.cargo_link {
-    eng.mode[Room.Cargo] = Venting
+  if ship.cargo_link && cargo >= 0 {
+    eng.mode[cargo] = Venting
   }
 
   ship.clamped = false
@@ -235,6 +264,7 @@ async {
       ship.clamped = true
       ship.pos = {0, 0}
       ship.vel = {0, 0}
+      ship.rcs_vel = {0, 0}
       ship.heading = 0
       ship.spin = 0
       helm.hold = false

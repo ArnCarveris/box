@@ -30,14 +30,19 @@ deck {
     LayerTabs
   }
 
+  fuel {
+    Position: {-EDGE_X, TOP_Y - 50, 0}
+    FuelGauge
+  }
+
   notice {
     Position: {0, TOP_Y - 44, 0}
     Notice: {text: eng.notice, serial: eng.notice_id}
   }
 
   ship {
-    Position: {SHIP_ORIGIN.x, SHIP_ORIGIN.y, 0}
-    Scale: {SHIP_SCALE, SHIP_SCALE, 1}
+    Position: {ship.layout.origin.x, ship.layout.origin.y, 0}
+    Scale: {ship.layout.scale, ship.layout.scale, 1}
 
     dust_far {
       Position: {0, 0, -1}
@@ -76,21 +81,24 @@ deck {
       Hull
     }
 
-    for (k, cell) in empty_cells(ship.modules, GRID) {
+    for (k, cell) in empty_cells(ship.modules, ship.layout.plan) {
       "bay_{k}" {
-        Position: {GRID.col_x[cell.col], GRID.row_y[cell.row], 1.5}
-        EmptyBay: {w: GRID.cell_w, h: GRID.cell_h, shown: eng.layer == Build}
+        Position: {ship.layout.plan.col_x[cell.col], ship.layout.plan.row_y[cell.row], 1.5}
+        EmptyBay: {w: ship.layout.plan.cell_w, h: ship.layout.plan.cell_h,
+          shown: eng.layer == Build}
       }
     }
 
     for (m, md) in ship.modules {
-      "module_{m}" {
-        Position: {md.x, md.y, 2}
+      if md.mount != Unmounted {
+        "module_{m}" {
+          Position: {md.x, md.y, 2}
 
-        if md.mount == Bay {
-          Module: {room: m}
-        } else {
-          WallMount: {room: m}
+          if md.mount == Bay {
+            Module: {room: m}
+          } else {
+            WallMount: {room: m}
+          }
         }
       }
     }
@@ -114,9 +122,28 @@ deck {
       Position: {0, 0, 25}
       BuildLayer
     }
+
+    if eng.place >= 0 {
+      placing {
+        Position: {0, 0, 25}
+        PlaceGhost
+      }
+    }
+  }
+
+  if eng.layer == Build {
+    build_panel {
+      Position: {BUILD_W / 2 - EDGE_X, BUILD_H / 2 + MARGIN - DESIGN_H / 2, UI_Z}
+      BuildPanel
+    }
   }
 
   if eng.layer == Nav {
+    pois {
+      Position: {0, 0, UI_Z - 1}
+      PoiArrows
+    }
+
     helm_panel {
       Position: {PANEL_W / 2 - EDGE_X, PANEL_H / 2 + MARGIN - DESIGN_H / 2, UI_Z}
       HelmPanel

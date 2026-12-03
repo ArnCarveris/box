@@ -141,9 +141,11 @@ ECS_STRUCT(ParticleEmitter, {
     ParticleRange opacity;  /**< Opacity the color is drawn with, default {1, 1} */
     vec3 acceleration;      /**< Acceleration in world units per second squared, default
                              *   {0, 0, 0} */
-    float inherit_velocity; /**< Share of the world velocity of the emitter a particle gets at
-                             *   spawn, measured from the WorldTransform between frames, default 0;
-                             *   unused with local */
+    float inherit_velocity; /**< Share of the velocity of the emitter a particle gets at spawn:
+                             *   its world velocity, measured from the WorldTransform between
+                             *   frames, relative to the frame of reference of the drift, so an
+                             *   emitter at rest under a drift gives its particles minus the
+                             *   drift, default 0; unused with local */
     rgb color;              /**< Display encoded color, default {255, 255, 255} */
     rgb color_variance;     /**< Display encoded amount per channel the color of a particle
                              *   is drawn around color, clamped to 0 to 255, default

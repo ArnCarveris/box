@@ -69,7 +69,7 @@ nav_keys {
   throttle_up { Action: {description: "Open the engine throttle"}; Binding: {key: R} }
   throttle_down { Action: {description: "Close the engine throttle"}; Binding: {key: F} }
   cut { Action: {description: "Cut the engines"}; Binding: {key: X} }
-  stop { Action: {description: "Null the velocity with the thrusters"}; Binding: {key: Space} }
+  stop { Action: {description: "Null the thruster velocity and spin"}; Binding: {key: Space} }
 }
 
 fn held(down: bool) -> f32 {
@@ -105,7 +105,7 @@ fn heading_deg() -> f32 {
 }
 
 fn helm_status() -> string {
-  const drive = eng.live[Room.Engines] || eng.live[Room.Thrusters]
+  const drive = drive_ready(Room.Engines) || drive_ready(Room.Thrusters)
   ship.clamped ? "CLAMPED" : (!drive ? "NO DRIVE" : (helm.hold ? "ALL STOP" : "FREE FLIGHT"))
 }
 
@@ -159,27 +159,32 @@ async {
     const c = cos(h)
     const s = sin(h)
     const v = ship.vel
-    const sx = c * v.x + s * v.y
-    const sy = c * v.y - s * v.x
+    const r = ship.rcs_vel
+    const sx = c * r.x + s * r.y
+    const sy = c * r.y - s * r.x
     const wx = helm.hold ? clamp(-sx * STOP_GAIN / RCS_ACCEL, -1, 1) : mx
     const wy = helm.hold ? clamp(-sy * STOP_GAIN / RCS_ACCEL, -1, 1) : my
     const wt = helm.hold ? clamp(-ship.spin * STOP_GAIN / RCS_TURN, -1, 1) : mt
     const free = !ship.clamped && helm_ready()
     const power = eng.supply / 100.0
-    const rcs = free && eng.live[Room.Thrusters] ? power : 0
-    const burn = free && eng.live[Room.Engines] ? helm.throttle * power : 0
+    const rcs = free && drive_ready(Room.Thrusters) ? power : 0
+    const burn = free && drive_ready(Room.Engines) ? helm.throttle * power : 0
     const fx = wx * rcs
     const fy = wy * rcs
     const ft = wt * rcs
-    const ax = fx * RCS_ACCEL + burn * ENGINE_ACCEL
-    const ay = fy * RCS_ACCEL
-    mut vx = v.x + (c * ax - s * ay) * dt
-    mut vy = v.y + (s * ax + c * ay) * dt
+    const dvx = (c * fx - s * fy) * RCS_ACCEL * dt
+    const dvy = (s * fx + c * fy) * RCS_ACCEL * dt
+    mut rx = r.x + dvx
+    mut ry = r.y + dvy
+    mut vx = v.x + dvx + c * burn * ENGINE_ACCEL * dt
+    mut vy = v.y + dvy + s * burn * ENGINE_ACCEL * dt
     mut w = ship.spin + ft * RCS_TURN * dt
 
-    if helm.hold && sqrt(vx * vx + vy * vy) < STOP_DONE && abs(w) < STOP_SPIN {
-      vx = 0
-      vy = 0
+    if helm.hold && sqrt(rx * rx + ry * ry) < STOP_DONE && abs(w) < STOP_SPIN {
+      vx -= rx
+      vy -= ry
+      rx = 0
+      ry = 0
       w = 0
       helm.hold = false
       notify("ALL STOP")
@@ -187,6 +192,10 @@ async {
 
     if vx != v.x || vy != v.y {
       ship.vel = {vx, vy}
+    }
+
+    if rx != r.x || ry != r.y {
+      ship.rcs_vel = {rx, ry}
     }
 
     if vx != 0 || vy != 0 {
@@ -370,8 +379,12 @@ template HelmPanel {
   const l = 15 - hw
   const rr = hw - 19
   const x1 = -82
-  const engines = eng.live[Room.Engines]
-  const thrusters = eng.live[Room.Thrusters]
+  const engines = drive_ready(Room.Engines)
+  const thrusters = drive_ready(Room.Thrusters)
+  const engines_word = running(Room.Engines) ? (engines ? "MAIN ENGINES" : "ENGINES NO FUEL") :
+    "ENGINES OFFLINE"
+  const thrusters_word = running(Room.Thrusters) ? (thrusters ? "THRUSTERS" :
+    "THRUSTERS NO FUEL") : "THRUSTERS OFFLINE"
   const free = !ship.clamped
   const status = helm_status()
   const pct = helm.throttle * 100
@@ -422,7 +435,7 @@ template HelmPanel {
   }
 
   engines_title {
-    SectionTitle: {icon: icons.engines_icon, text: engines ? "MAIN ENGINES" : "ENGINES OFFLINE",
+    SectionTitle: {icon: icons.engines_icon, text: engines_word,
       x: l - 4, y: top - 36, color: engines ? LILAC : CORAL}
   }
 
@@ -466,8 +479,7 @@ template HelmPanel {
   }
 
   thrusters_title {
-    SectionTitle: {icon: icons.thrusters_icon,
-      text: thrusters ? "THRUSTERS" : "THRUSTERS OFFLINE", x: PAD_X - 44, y: top - 36,
+    SectionTitle: {icon: icons.thrusters_icon, text: thrusters_word, x: PAD_X - 44, y: top - 36,
       color: thrusters ? LILAC : CORAL}
   }
 

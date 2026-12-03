@@ -3,18 +3,18 @@ using box.material
 
 enum Room(
   Bridge, Reactor, Thrusters, Cargo, Quarters, Filtration, Atmosphere, Heater, Shields,
-  FoodProcessor, Engines, RadiatorPort, RadiatorStbd
+  FoodProcessor, Engines, RadiatorPort, RadiatorStbd, FuelStorage, Vacant
 )
 
-enum Bus(Power, Heat, Air, Water, Carbon, Co2)
+enum Bus(Power, Heat, Air, Water, Carbon, Co2, Fuel)
 
-enum Layer(Coolant, Electrical, Habitat, Build, Nav)
+enum Layer(Engineering, Habitat, Build, Nav)
 
 enum Role(Use, Make, Treat)
 
 enum Side(Auto, West, East, North, South)
 
-enum Mount(Bay, Wall)
+enum Mount(Bay, Wall, Unmounted)
 
 enum Fitting(Bare, Armour, CargoDoors, Intakes, Portholes, DockPort, Registry, Sponson)
 
@@ -53,6 +53,7 @@ template GridSpec {
 }
 
 template ModuleSpec {
+  prop kind: Room = Bridge
   prop name: string = ""
   prop icon: string = ""
   prop mount: Mount = Bay
@@ -82,14 +83,15 @@ template ModuleSpec {
   prop comfort_hi: f32 = 100
   prop start_temp: f32 = 20
   prop start_on: bool = true
+  prop fuel_cap: f32 = 0
 }
 
 template Wire {
   prop id: i32 = 0
-  prop a: Room = Bridge
+  prop a: i32 = 0
   prop pin_a: i32 = 0
   prop side_a: Side = Auto
-  prop b: Room = Bridge
+  prop b: i32 = 0
   prop pin_b: i32 = 0
   prop side_b: Side = Auto
   prop bus: Bus = Power
@@ -114,6 +116,16 @@ template GridPlan {
   prop top: f32 = 0
   prop left: f32 = 0
   prop right: f32 = 0
+}
+
+template RouteLines {
+  prop xs: f32[] = []
+  prop ys: f32[] = []
+  prop nx: i32 = 1
+  prop ny: i32 = 1
+  prop node_i: i32[] = []
+  prop node_j: i32[] = []
+  prop state_node: i32[] = []
 }
 
 template Cell {
@@ -165,4 +177,5 @@ template NetState {
   prop flows: map(i32, i32) = []
   prop warm_wires: i32[] = []
   prop loops: i32[] = []
+  prop fuel_reach: i32[] = []
 }

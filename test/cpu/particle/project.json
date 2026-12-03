@@ -354,7 +354,8 @@
                     "lingering_follows_change",
                     "slides_on_ground",
                     "burst_from_system",
-                    "scroll_follows_parallax_scroll"
+                    "scroll_follows_parallax_scroll",
+                    "inherit_relative_to_frame"
                 ]
             },
             {

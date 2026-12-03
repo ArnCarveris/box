@@ -847,3 +847,43 @@ void Drift_scroll_follows_parallax_scroll(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void Drift_inherit_relative_to_frame(void) {
+    // particle/drift
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+
+    ecs_entity_t e = emitter_new(world);
+    ecs_set(world, e, ParticleForces, { .drift = {-3, 0, 0}, .turbulence_scale = 1 });
+    ecs_get_mut(world, e, ParticleEmitter)->inherit_velocity = 1;
+    ecs_modified(world, e, ParticleEmitter);
+    frame(world);
+    check_vec3(pool_of(null, e)->block.inherit, 3, 0, 0);
+
+    frame(world);
+    check_vec3(pool_of(null, e)->block.inherit, 3, 0, 0);
+
+    ecs_set(world, e, Position, {0, 1, 0});
+    frame(world);
+    const box_render_particle_block_t *b = &pool_of(null, e)->block;
+    test_assert(fabsf(b->inherit[0] - 3) < 1e-3f);
+    test_assert(fabsf(b->inherit[1] - 1.0f / DELTA) < 1e-2f);
+    test_assert(fabsf(b->inherit[2]) < 1e-4f);
+
+    ecs_get_mut(world, e, ParticleEmitter)->inherit_velocity = 0.5f;
+    ecs_modified(world, e, ParticleEmitter);
+    frame(world);
+    check_vec3(pool_of(null, e)->block.inherit, 1.5f, 0, 0);
+
+    ecs_set(world, e, Scale, {2, 2, 2});
+    frame(world);
+    check_vec3(pool_of(null, e)->block.inherit, 3, 0, 0);
+
+    ecs_get_mut(world, e, ParticleEmitter)->inherit_velocity = 0;
+    ecs_modified(world, e, ParticleEmitter);
+    frame(world);
+    check_vec3(pool_of(null, e)->block.inherit, 0, 0, 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

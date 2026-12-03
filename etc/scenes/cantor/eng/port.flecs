@@ -24,20 +24,21 @@ icons {
   water { Path: {path: BUSES[Bus.Water].icon, width: 48, height: 48} }
   carbon { Path: {path: BUSES[Bus.Carbon].icon, width: 48, height: 48} }
   co2 { Path: {path: BUSES[Bus.Co2].icon, width: 48, height: 48} }
+  fuel { Path: {path: BUSES[Bus.Fuel].icon, width: 48, height: 48} }
   power_switch { Path: {path: "etc/scenes/cantor/icons/power.svg", width: 96, height: 96} }
   vent { Path: {path: "etc/scenes/cantor/icons/vent.svg", width: 96, height: 96} }
 }
 
 export const BUS_ICON: entity[] = [icons.power, icons.heat, icons.air, icons.water, icons.carbon,
-  icons.co2]
+  icons.co2, icons.fuel]
 
-fn edge_gap(m: Room, s: Side, x: f32, y: f32) -> f32 {
+fn edge_gap(m: i32, s: Side, x: f32, y: f32) -> f32 {
   const md = ship.modules[m]
   const n = side_normal(s)
   (n.x != 0 ? md.w / 2 : md.h / 2) - (x * n.x + y * n.y)
 }
 
-fn nearest_edge(m: Room, x: f32, y: f32) -> Side {
+fn nearest_edge(m: i32, x: f32, y: f32) -> Side {
   mut best = Side.West
 
   for s in SIDES {
@@ -49,7 +50,7 @@ fn nearest_edge(m: Room, x: f32, y: f32) -> Side {
   best
 }
 
-fn hover_side(m: Room, x: f32, y: f32, held: Side) -> Side {
+fn hover_side(m: i32, x: f32, y: f32, held: Side) -> Side {
   const wall = is_wall(m)
   const edge = wall ? inward(m) : nearest_edge(m, x, y)
   const reach = wall ? WALL_EDGE : EDGE_IN
@@ -58,7 +59,7 @@ fn hover_side(m: Room, x: f32, y: f32, held: Side) -> Side {
   keep ? held : (edge_gap(m, edge, x, y) < band ? edge : Side.Auto)
 }
 
-fn focus_on(m: Room, x: f32, y: f32) {
+fn focus_on(m: i32, x: f32, y: f32) {
   const held = eng.focus_room == m ? eng.focus_side : Side.Auto
   const s = hover_side(m, x, y, held)
 
@@ -82,7 +83,7 @@ template HoverReach {
 }
 
 template RoomHover : Hoverable {
-  prop room: Room = Bridge
+  prop room: i32 = 0
 
   async {
     while true {
@@ -109,7 +110,7 @@ template RoomHover : Hoverable {
 }
 
 template Port : Hoverable {
-  prop room: Room = Bridge
+  prop room: i32 = 0
   prop pin: i32 = 0
   prop side: Side = Auto
 

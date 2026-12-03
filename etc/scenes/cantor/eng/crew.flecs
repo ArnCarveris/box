@@ -21,29 +21,35 @@ icons {
   crew { Path: {path: "etc/scenes/cantor/icons/crew.svg", width: 48, height: 48} }
 }
 
-fn crew_in(m: Room) -> i32 {
+fn crew_in(m: i32) -> i32 {
   eng.crew.filter((c) -> { c.alive && c.room == m }).count()
 }
 
-fn crewed(m: Room) -> bool {
+fn crewed(m: i32) -> bool {
   eng.crew.any((c) -> { c.alive && c.room == m })
 }
 
-fn crew_danger(m: Room) -> bool {
+fn crew_danger(m: i32) -> bool {
   eng.crew.any((c) -> { c.alive && c.room == m && c.danger })
 }
 
 fn helm_ready() -> bool {
-  crewed(Room.Bridge) && eng.over == ""
+  const bridge = room_of(Room.Bridge)
+  bridge >= 0 && crewed(bridge) && eng.over == ""
 }
 
-fn habitable(m: Room) -> bool {
+fn habitable(m: i32) -> bool {
   const md = ship.modules[m]
   eng.mode[m] != Venting && eng.air[m] >= BREATH_MIN && eng.temp[m] >= md.comfort_lo
 }
 
+fn boarding_link() -> bool {
+  room_of(Room.Quarters) >= 0 ? ship.pax : ship.clamped
+}
+
 fn can_board() -> bool {
-  ship.pax && habitable(Room.Bridge) && eng.crew.count() == 0 && eng.over == ""
+  const bridge = room_of(Room.Bridge)
+  boarding_link() && bridge >= 0 && habitable(bridge) && eng.crew.count() == 0 && eng.over == ""
 }
 
 fn crew_lost(c: Crew, why: string) -> Crew {
@@ -76,8 +82,9 @@ async {
     await EngBoard
 
     if can_board() {
-      eng.crew = [{name: "CAPTAIN", room: Room.Bridge, captain: true}]
-      notify("CAPTAIN ABOARD  {ship.modules[Room.Bridge].name}")
+      const bridge = room_of(Room.Bridge)
+      eng.crew = [{name: "CAPTAIN", room: bridge, captain: true}]
+      notify("CAPTAIN ABOARD  {ship.modules[bridge].name}")
     }
   }
 }
@@ -86,8 +93,8 @@ async {
   while true {
     await next_frame()
 
-    if eng.layer == Nav && !helm_ready() {
-      eng.layer = Coolant
+    if (eng.layer == Nav && !helm_ready()) || (eng.layer == Build && !ship.clamped) {
+      eng.layer = Engineering
     }
   }
 }
@@ -116,7 +123,7 @@ template CrewGlyph {
 }
 
 template CrewHalo {
-  prop room: Room = Bridge
+  prop room: i32 = 0
 
   const md = ship.modules[room]
   const tint = crew_danger(room) ? CORAL : MINT

@@ -4,19 +4,19 @@ using box.types
 export const PIN_MAX: i32 = 8
 export const FIELD_BASE: i32 = 1000
 
-fn touches(w: Wire, m: Room) -> bool {
+fn touches(w: Wire, m: i32) -> bool {
   w.a == m || w.b == m
 }
 
-fn pin_at(w: Wire, m: Room) -> i32 {
+fn pin_at(w: Wire, m: i32) -> i32 {
   w.a == m ? w.pin_a : w.pin_b
 }
 
-fn side_at(w: Wire, m: Room) -> Side {
+fn side_at(w: Wire, m: i32) -> Side {
   w.a == m ? w.side_a : w.side_b
 }
 
-fn joined_at(wi: Wire, wj: Wire, m: Room) -> bool {
+fn joined_at(wi: Wire, wj: Wire, m: i32) -> bool {
   touches(wi, m) && touches(wj, m) && pin_at(wi, m) == pin_at(wj, m)
 }
 
@@ -82,7 +82,7 @@ fn net_root_id(ws: Wire[], id: i32) -> i32 {
   i < 0 ? -1 : ws[net_roots(ws)[i]].id
 }
 
-fn wire_between(ws: Wire[], a: Room, pa: i32, b: Room, pb: i32) -> i32 {
+fn wire_between(ws: Wire[], a: i32, pa: i32, b: i32, pb: i32) -> i32 {
   mut found = -1
 
   for (i, w) in ws {
@@ -97,11 +97,11 @@ fn wire_between(ws: Wire[], a: Room, pa: i32, b: Room, pb: i32) -> i32 {
   found
 }
 
-fn joins_port(w: Wire, m: Room, pin: i32, s: Side) -> bool {
+fn joins_port(w: Wire, m: i32, pin: i32, s: Side) -> bool {
   (w.a == m && w.pin_a == pin && w.side_a == s) || (w.b == m && w.pin_b == pin && w.side_b == s)
 }
 
-fn port_wires(ws: Wire[], m: Room, pin: i32, s: Side) -> i32 {
+fn port_wires(ws: Wire[], m: i32, pin: i32, s: Side) -> i32 {
   ws.count((w) -> { joins_port(w, m, pin, s) })
 }
 
@@ -115,15 +115,15 @@ fn without_wire(ws: Wire[], id: i32) -> Wire[] {
   ws.filter((w) -> { w.id != id })
 }
 
-fn without_port(ws: Wire[], m: Room, pin: i32, s: Side) -> Wire[] {
+fn without_port(ws: Wire[], m: i32, pin: i32, s: Side) -> Wire[] {
   ws.filter((w) -> { !joins_port(w, m, pin, s) })
 }
 
-fn without_room(ws: Wire[], m: Room) -> Wire[] {
+fn without_room(ws: Wire[], m: i32) -> Wire[] {
   ws.filter((w) -> { !touches(w, m) })
 }
 
-fn junction(m: Room, pin: i32) -> i32 {
+fn junction(m: i32, pin: i32) -> i32 {
   m * PIN_MAX + pin
 }
 

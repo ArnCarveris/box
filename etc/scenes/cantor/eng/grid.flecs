@@ -55,7 +55,9 @@ fn placed(md: ModuleSpec, plan: GridPlan) -> ModuleSpec {
   mut out: ModuleSpec = md
   const wall_y = plan.top + HULL_GAP + ARMOUR / 2
 
-  if md.mount == Bay {
+  if md.mount == Unmounted {
+    out = md
+  } else if md.mount == Bay {
     const cut = bay_cut(md.col, md.row, plan)
     out.x = plan.col_x[md.col]
     out.y = plan.row_y[md.row]
@@ -64,11 +66,14 @@ fn placed(md: ModuleSpec, plan: GridPlan) -> ModuleSpec {
     out.cut_ne = cut.x
     out.cut_se = cut.y
   } else if md.wall == West {
+    out.col = -1
+    out.row = 0
     out.x = plan.left - HULL_GAP - ARMOUR / 2
     out.y = 0
     out.w = ARMOUR
     out.h = MOUNT_SPAN
   } else {
+    out.row = md.wall == North ? -1 : plan.rows
     out.x = plan.col_x[md.col]
     out.y = md.wall == North ? wall_y : -wall_y
     out.w = MOUNT_W
@@ -127,5 +132,73 @@ fn empty_cells(mods: ModuleSpec[], plan: GridPlan) -> Cell[] {
     }
   }
 
+  out
+}
+
+fn x_lines(plan: GridPlan) -> f32[] {
+  mut xs: f32[] = []
+
+  for c in 0..plan.cols {
+    xs.push(plan.lanes_v[c])
+    xs.push(plan.col_x[c])
+  }
+
+  xs.push(plan.lanes_v[plan.cols])
+  xs
+}
+
+fn y_lines(plan: GridPlan) -> f32[] {
+  mut ys: f32[] = []
+
+  for r in 0..plan.rows {
+    ys.push(plan.lanes_h[r])
+    ys.push(plan.row_y[r])
+  }
+
+  ys.push(plan.lanes_h[plan.rows])
+  ys
+}
+
+fn node_is(nx: i32, ny: i32) -> i32[] {
+  mut out: i32[] = []
+
+  for j in 0..ny {
+    for i in 0..nx {
+      out.push(i)
+    }
+  }
+
+  out
+}
+
+fn node_js(nx: i32, ny: i32) -> i32[] {
+  mut out: i32[] = []
+
+  for j in 0..ny {
+    for i in 0..nx {
+      out.push(j)
+    }
+  }
+
+  out
+}
+
+fn state_nodes(nx: i32, ny: i32) -> i32[] {
+  mut out: i32[] = []
+
+  for n in 0..nx * ny {
+    for d in 0..4 {
+      out.push(n)
+    }
+  }
+
+  out
+}
+
+fn route_lines(plan: GridPlan) -> RouteLines {
+  const nx = 2 * plan.cols + 1
+  const ny = 2 * plan.rows + 1
+  const out: RouteLines = {xs: x_lines(plan), ys: y_lines(plan), nx: nx, ny: ny,
+    node_i: node_is(nx, ny), node_j: node_js(nx, ny), state_node: state_nodes(nx, ny)}
   out
 }

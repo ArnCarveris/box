@@ -5,8 +5,9 @@ include cantor/ship
 include cantor/eng/types
 include cantor/eng/grid
 include cantor/eng/modules
-include cantor/eng/routing
 include cantor/eng/shapes
+include cantor/eng/layout
+include cantor/eng/routing
 include cantor/eng/network
 include cantor/eng/model
 include cantor/eng/crew
@@ -20,4 +21,6 @@ include cantor/eng/wires
 include cantor/eng/hull
 include cantor/eng/dock
 include cantor/eng/header
+include cantor/eng/build
+include cantor/eng/beacons
 include cantor/eng/deck

@@ -61,7 +61,7 @@ template DockClamp {
   prop clamped: bool = false
   prop dir: f32 = 1
 
-  const top = HULL.wall
+  const top = ship.layout.hull.wall
   const pier = top + PIER_RISE - 17
   const head = clamped ? top + CLAMP_GRIP : top + CLAMP_STOW
   const ram = (pier - head) / (pier - top - CLAMP_GRIP)
@@ -298,23 +298,33 @@ template CargoBoom {
   }
 }
 
+fn outboard(m: i32, dir: f32) -> bool {
+  on_wall(ship.modules[m], dir > 0, ship.layout.plan.rows)
+}
+
+fn docked_rooms() -> i32[] {
+  DOCKED.map((k) -> { room_of(k) }).filter((m) -> { m >= 0 })
+}
+
 fn docked_xs(dir: f32) -> f32[] {
-  DOCKED.filter((m) -> { facing(m) == dir }).map((m) -> { ship.modules[m].x })
+  docked_rooms().filter((m) -> { outboard(m, dir) }).map((m) -> { ship.modules[m].x })
+}
+
+fn faces(k: Room, dir: f32) -> bool {
+  const m = room_of(k)
+  m >= 0 && outboard(m, dir)
 }
 
 template Platform {
   prop dir: f32 = 1
 
   const xs = docked_xs(dir)
-  const bridge = ship.modules[Room.Bridge]
-  const quarters = ship.modules[Room.Quarters]
-  const cargo = ship.modules[Room.Cargo]
-  const pier_y = dir * (HULL.wall + PIER_RISE)
+  const pier_y = dir * (ship.layout.hull.wall + PIER_RISE)
   const pier_l = xs.min() - PIER_LEAD
   const pier_r = xs.max() + PIER_TAIL
   const pier_w = pier_r - pier_l
   const pier_x = (pier_l + pier_r) / 2
-  const berth = facing(Room.Bridge) == dir
+  const berth = faces(Room.Bridge, dir)
 
   for i in 0..4 {
     "pylon_{i}" {
@@ -351,6 +361,8 @@ template Platform {
   }
 
   if berth {
+    const bridge = ship.modules[room_of(Room.Bridge)]
+
     clamp {
       Position: {bridge.x, 0, -0.1}
       DockClamp: {clamped: ship.clamped, dir: dir}
@@ -361,9 +373,18 @@ template Platform {
       ClampSwitch: {label: "CLAMPS", on: ship.clamped, tint: CORAL,
         ready: ship.berth != "" && (ship.clamped || near_berth())}
     }
+
+    if room_of(Room.Quarters) < 0 && can_board() {
+      berth_board {
+        Position: {bridge.x + 196, pier_y, 0.5}
+        BoardButton: {label: "BOARD", w: 58, h: 20, tint: MINT, lit: true}
+      }
+    }
   }
 
-  if facing(Room.Quarters) == dir {
+  if faces(Room.Quarters, dir) {
+    const quarters = ship.modules[room_of(Room.Quarters)]
+
     tube {
       Position: {quarters.x, pier_y, -0.05}
       PaxBridge: {extended: ship.pax, dir: -dir}
@@ -382,7 +403,9 @@ template Platform {
     }
   }
 
-  if facing(Room.Cargo) == dir {
+  if faces(Room.Cargo, dir) {
+    const cargo = ship.modules[room_of(Room.Cargo)]
+
     boom {
       Position: {cargo.x, pier_y, -0.05}
       CargoBoom: {extended: ship.cargo_link, dir: -dir}

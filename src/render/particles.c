@@ -378,7 +378,7 @@ static void box_particles_block_forces(
  * @param transform World transform of the emitter
  * @param origin Render origin of the frame
  * @param collision Its ground collision, NULL for none
- * @param inherit World velocity its spawns get
+ * @param inherit Velocity its spawns get, relative to the frame of reference of the drift
  * @param delta Seconds of the frame
  * @param scale Multiplier of the speeds, radial speeds and sizes, the uniform scale of the
  *              transform, which holds the scale of the effect it plays in
@@ -914,12 +914,15 @@ static void box_particles_emitter(
     entry->overlay = look && look->overlay;
     ParticleForces forces;
     box_particles_forces(world, f, e, emitter->forces, own, &forces);
+    float scale = box_transform_world_scale(transform);
+    vec3 drift;
+    glm_vec3_scale(forces.drift, scale, drift);
+    glm_vec3_sub(velocity, drift, velocity);
     glm_vec3_scale(velocity, emitter->inherit_velocity, velocity);
     if (emitter->local) {
         glm_vec3_zero(velocity);
     }
 
-    float scale = box_transform_world_scale(transform);
     vec3 acceleration;
     glm_vec3_scale(ECS_CONST_CAST(float*, emitter->acceleration), scale, acceleration);
     ParticleCollision ground;

@@ -20,96 +20,43 @@ template PortRef {
   prop side: Side = Auto
 }
 
-fn x_lines() -> f32[] {
-  mut xs: f32[] = []
-
-  for c in 0..GRID.cols {
-    xs.push(GRID.lanes_v[c])
-    xs.push(GRID.col_x[c])
-  }
-
-  xs.push(GRID.lanes_v[GRID.cols])
-  xs
+fn kind_of(m: i32) -> Room {
+  ship.modules[m].kind
 }
 
-fn y_lines() -> f32[] {
-  mut ys: f32[] = []
+fn room_of(k: Room) -> i32 {
+  mut found = -1
 
-  for r in 0..GRID.rows {
-    ys.push(GRID.lanes_h[r])
-    ys.push(GRID.row_y[r])
-  }
-
-  ys.push(GRID.lanes_h[GRID.rows])
-  ys
-}
-
-export const XS = x_lines()
-export const YS = y_lines()
-export const NX: i32 = 2 * GRID.cols + 1
-export const NY: i32 = 2 * GRID.rows + 1
-
-fn node_is() -> i32[] {
-  mut out: i32[] = []
-
-  for j in 0..NY {
-    for i in 0..NX {
-      out.push(i)
+  for (m, md) in ship.modules {
+    if found < 0 && md.kind == k {
+      found = m
     }
   }
 
-  out
+  found
 }
 
-fn node_js() -> i32[] {
-  mut out: i32[] = []
-
-  for j in 0..NY {
-    for i in 0..NX {
-      out.push(j)
-    }
-  }
-
-  out
-}
-
-fn state_nodes() -> i32[] {
-  mut out: i32[] = []
-
-  for n in 0..NX * NY {
-    for d in 0..4 {
-      out.push(n)
-    }
-  }
-
-  out
-}
-
-export const NODE_I = node_is()
-export const NODE_J = node_js()
-export const STATE_NODE = state_nodes()
-
-fn facing(m: Room) -> f32 {
+fn facing(m: i32) -> f32 {
   ship.modules[m].y >= 0 ? 1 : -1
 }
 
-fn is_wall(m: Room) -> bool {
+fn is_wall(m: i32) -> bool {
   ship.modules[m].mount == Wall
 }
 
-fn has_port(m: Room, bus: Bus) -> bool {
+fn has_port(m: i32, bus: Bus) -> bool {
   ship.modules[m].ports.any((p) -> { p.bus == bus })
 }
 
-fn supplies(m: Room, bus: Bus) -> bool {
+fn supplies(m: i32, bus: Bus) -> bool {
   ship.modules[m].ports.any((p) -> { p.bus == bus && p.role == Make })
 }
 
-fn pin_bus(m: Room, pin: i32) -> Bus {
+fn pin_bus(m: i32, pin: i32) -> Bus {
   ship.modules[m].ports[pin].bus
 }
 
-fn pin_out(m: Room, pin: i32) -> bool {
+fn pin_out(m: i32, pin: i32) -> bool {
   ship.modules[m].ports[pin].role != Use
 }
 
@@ -117,17 +64,18 @@ fn in_layer(bus: Bus, layer: Layer) -> bool {
   BUSES[bus].layer == layer
 }
 
-fn in_nav(m: Room) -> bool {
-  m == Room.Bridge || m == Room.Engines || m == Room.Thrusters
+fn in_nav(m: i32) -> bool {
+  const k = kind_of(m)
+  k == Room.Bridge || k == Room.Engines || k == Room.Thrusters || k == Room.FuelStorage
 }
 
-fn in_view(m: Room, layer: Layer) -> bool {
+fn in_view(m: i32, layer: Layer) -> bool {
   const md = ship.modules[m]
   const ported = md.ports.any((p) -> { in_layer(p.bus, layer) })
   layer == Build ? md.mount == Bay : (layer == Nav ? in_nav(m) : ported)
 }
 
-fn layer_pins(m: Room, layer: Layer) -> i32[] {
+fn layer_pins(m: i32, layer: Layer) -> i32[] {
   mut out: i32[] = []
 
   for (k, p) in ship.modules[m].ports {
@@ -139,7 +87,7 @@ fn layer_pins(m: Room, layer: Layer) -> i32[] {
   out
 }
 
-fn find_pin(m: Room, bus: Bus) -> i32 {
+fn find_pin(m: i32, bus: Bus) -> i32 {
   mut found = -1
 
   for (k, p) in ship.modules[m].ports {
@@ -155,11 +103,11 @@ fn layer_wires(ws: Wire[], layer: Layer) -> Wire[] {
   ws.filter((w) -> { in_layer(w.bus, layer) })
 }
 
-fn pin_slot(m: Room, pin: i32) -> f32 {
+fn pin_slot(m: i32, pin: i32) -> f32 {
   BUSES[ship.modules[m].ports[pin].bus].slot
 }
 
-fn inward(m: Room) -> Side {
+fn inward(m: i32) -> Side {
   match ship.modules[m].wall {
     North: South
     South: North
@@ -167,7 +115,7 @@ fn inward(m: Room) -> Side {
   }
 }
 
-fn has_side(m: Room, s: Side) -> bool {
+fn has_side(m: i32, s: Side) -> bool {
   is_wall(m) ? s == inward(m) : s != Auto
 }
 
@@ -195,7 +143,7 @@ fn reverse_dir(d: i32) -> i32 {
   d % 2 == 0 ? d + 1 : d - 1
 }
 
-fn port_pos(m: Room, pin: i32, s: Side) -> vec2 {
+fn port_pos(m: i32, pin: i32, s: Side) -> vec2 {
   const md = ship.modules[m]
   const k = pin_slot(m, pin)
   const p: vec2 = match s {
@@ -208,7 +156,7 @@ fn port_pos(m: Room, pin: i32, s: Side) -> vec2 {
   p
 }
 
-fn nearest_port(m: Room, bus: Bus, at: vec2) -> PortRef {
+fn nearest_port(m: i32, bus: Bus, at: vec2) -> PortRef {
   mut best: PortRef = {}
   mut best_d = 0.0
 
@@ -234,13 +182,13 @@ fn nearest_port(m: Room, bus: Bus, at: vec2) -> PortRef {
 fn blocked_cells() -> bool[] {
   mut out: bool[] = []
 
-  for k in 0..GRID.rows * GRID.cols {
+  for k in 0..ship.layout.plan.rows * ship.layout.plan.cols {
     out.push(false)
   }
 
   for (m, md) in ship.modules {
     if md.mount == Bay {
-      out[md.row * GRID.cols + md.col] = true
+      out[md.row * ship.layout.plan.cols + md.col] = true
     }
   }
 
@@ -248,28 +196,30 @@ fn blocked_cells() -> bool[] {
 }
 
 fn node_open(blocked: bool[], i: i32, j: i32) -> bool {
-  i % 2 == 0 || j % 2 == 0 || !blocked[(j - 1) / 2 * GRID.cols + (i - 1) / 2]
+  i % 2 == 0 || j % 2 == 0 || !blocked[(j - 1) / 2 * ship.layout.plan.cols + (i - 1) / 2]
 }
 
 fn route_graph(blocked: bool[]) -> RouteGraph {
+  const ln = ship.layout.lines
   mut step: i32[] = []
   mut step_len: f32[] = []
 
-  for j in 0..NY {
-    for i in 0..NX {
+  for j in 0..ln.ny {
+    for i in 0..ln.nx {
       const here = node_open(blocked, i, j)
 
       for d in 0..4 {
         const i2 = i + STEP_I[d]
         const j2 = j + STEP_J[d]
-        const ok = here && i2 >= 0 && i2 < NX && j2 >= 0 && j2 < NY && node_open(blocked, i2, j2)
-        step.push(ok ? j2 * NX + i2 : -1)
-        step_len.push(ok ? abs(XS[i2] - XS[i]) + abs(YS[j2] - YS[j]) : 0)
+        const inside = i2 >= 0 && i2 < ln.nx && j2 >= 0 && j2 < ln.ny
+        const ok = here && inside && node_open(blocked, i2, j2)
+        step.push(ok ? j2 * ln.nx + i2 : -1)
+        step_len.push(ok ? abs(ln.xs[i2] - ln.xs[i]) + abs(ln.ys[j2] - ln.ys[j]) : 0)
       }
     }
   }
 
-  const g: RouteGraph = {xs: XS, ys: YS, step: step, step_len: step_len}
+  const g: RouteGraph = {xs: ln.xs, ys: ln.ys, step: step, step_len: step_len}
   g
 }
 
@@ -285,24 +235,25 @@ fn nearest_line(lines: f32[], v: f32) -> i32 {
   best
 }
 
-fn attach_node(m: Room, s: Side, at: vec2) -> i32 {
+fn attach_node(m: i32, s: Side, at: vec2) -> i32 {
   const md = ship.modules[m]
 
   match s {
-    West: nearest_line(YS, at.y) * NX + 2 * md.col
-    East: nearest_line(YS, at.y) * NX + 2 * (md.col + 1)
-    North: 2 * md.row * NX + nearest_line(XS, at.x)
-    _: 2 * (md.row + 1) * NX + nearest_line(XS, at.x)
+    West: nearest_line(ship.layout.lines.ys, at.y) * ship.layout.lines.nx + 2 * md.col
+    East: nearest_line(ship.layout.lines.ys, at.y) * ship.layout.lines.nx + 2 * (md.col + 1)
+    North: 2 * md.row * ship.layout.lines.nx + nearest_line(ship.layout.lines.xs, at.x)
+    _: 2 * (md.row + 1) * ship.layout.lines.nx + nearest_line(ship.layout.lines.xs, at.x)
   }
 }
 
 fn node_pt(n: i32) -> vec2 {
-  const p: vec2 = {XS[NODE_I[n]], YS[NODE_J[n]]}
+  const ln = ship.layout.lines
+  const p: vec2 = {ln.xs[ln.node_i[n]], ln.ys[ln.node_j[n]]}
   p
 }
 
 fn find_path(g: RouteGraph, start: i32, d0: i32, goal: i32, d1: i32) -> i32[] {
-  const n = NX * NY * 4
+  const n = ship.layout.lines.nx * ship.layout.lines.ny * 4
   mut dist: f32[] = []
   mut prev: i32[] = []
   mut queued: bool[] = []
@@ -322,7 +273,7 @@ fn find_path(g: RouteGraph, start: i32, d0: i32, goal: i32, d1: i32) -> i32[] {
     const s = queue[head]
     head += 1
     queued[s] = false
-    const node = STATE_NODE[s]
+    const node = ship.layout.lines.state_node[s]
     const d = s % 4
     const back = reverse_dir(d)
 
@@ -364,7 +315,7 @@ fn find_path(g: RouteGraph, start: i32, d0: i32, goal: i32, d1: i32) -> i32[] {
   mut s = best
 
   while s >= 0 {
-    back.push(STATE_NODE[s])
+    back.push(ship.layout.lines.state_node[s])
     s = prev[s]
   }
 
@@ -377,23 +328,24 @@ fn find_path(g: RouteGraph, start: i32, d0: i32, goal: i32, d1: i32) -> i32[] {
 }
 
 fn line_base(line: i32) -> f32 {
-  line >= V_LINE ? XS[line - V_LINE] : YS[line]
+  line >= V_LINE ? ship.layout.lines.xs[line - V_LINE] : ship.layout.lines.ys[line]
 }
 
 fn line_tracks(line: i32) -> f32[] {
   const v = line >= V_LINE
   const k = v ? line - V_LINE : line
-  const last = v ? NX - 1 : NY - 1
+  const last = v ? ship.layout.lines.nx - 1 : ship.layout.lines.ny - 1
   k % 2 == 1 ? CELL_TRACKS : (k == 0 || k == last ? OUTER_TRACKS : (v ? GAP_TRACKS :
     CORRIDOR_TRACKS))
 }
 
 fn run_line(path: i32[], v: i32, horiz: bool) -> i32 {
   const node = path[v - 1]
-  horiz ? NODE_J[node] : V_LINE + NODE_I[node]
+  horiz ? ship.layout.lines.node_j[node] : V_LINE + ship.layout.lines.node_i[node]
 }
 
 fn path_runs(path: i32[], a: vec2, b: vec2, d0: i32, d1: i32, wire: i32) -> Run[] {
+  const ln = ship.layout.lines
   mut verts: vec2[] = [a]
 
   for n in path {
@@ -405,7 +357,8 @@ fn path_runs(path: i32[], a: vec2, b: vec2, d0: i32, d1: i32, wire: i32) -> Run[
   mut flat: bool[] = []
 
   for k in 0..segs {
-    flat.push(k == 0 ? d0 < 2 : (k == segs - 1 ? d1 < 2 : NODE_J[path[k - 1]] == NODE_J[path[k]]))
+    flat.push(k == 0 ? d0 < 2 :
+      (k == segs - 1 ? d1 < 2 : ln.node_j[path[k - 1]] == ln.node_j[path[k]]))
   }
 
   mut runs: Run[] = []
@@ -436,13 +389,13 @@ fn path_runs(path: i32[], a: vec2, b: vec2, d0: i32, d1: i32, wire: i32) -> Run[
         for q in 1..segs {
           const node = path[q - 1]
 
-          if jog == 1 && (horiz ? NODE_I[node] % 2 == 0 : NODE_J[node] % 2 == 0) {
+          if jog == 1 && (horiz ? ln.node_i[node] % 2 == 0 : ln.node_j[node] % 2 == 0) {
             jog = q
           }
         }
 
         const turn = horiz ? verts[jog].x : verts[jog].y
-        const cross = horiz ? V_LINE + NODE_I[path[jog - 1]] : NODE_J[path[jog - 1]]
+        const cross = horiz ? V_LINE + ln.node_i[path[jog - 1]] : ln.node_j[path[jog - 1]]
         runs.push({wire: wire, line: line, lo: min(horiz ? a.x : a.y, turn),
           hi: max(horiz ? a.x : a.y, turn), fixed: true, at: at_a})
         runs.push({wire: wire, line: cross, lo: min(at_a, at_b), hi: max(at_a, at_b)})

@@ -22,7 +22,7 @@ export const BADGE_BLINK: Key[] = [{0, 1}, {0.45, 1}, {0.6, 0.3}, {0.95, 0.3}, {
 export const BUTTON_GAP: f32 = 8
 
 template ModuleShape {
-  prop room: Room = Bridge
+  prop room: i32 = 0
 
   const md = ship.modules[room]
 
@@ -39,7 +39,7 @@ template ModuleShape {
 }
 
 template ModuleRim {
-  prop room: Room = Bridge
+  prop room: i32 = 0
   prop width: f32 = 1
   prop color: Rgb = LILAC
   prop alpha: f32 = 1
@@ -68,7 +68,7 @@ template ModuleRim {
 }
 
 template RoomFx {
-  prop room: Room = Bridge
+  prop room: i32 = 0
 
   const md = ship.modules[room]
   const hot = hotness(room)
@@ -184,7 +184,7 @@ template RimePlate {
 }
 
 template ModuleReadout {
-  prop room: Room = Bridge
+  prop room: i32 = 0
 
   const md = ship.modules[room]
   const lit = is_lit(room)
@@ -256,7 +256,7 @@ template ModuleReadout {
 
   if has_port(room, Power) {
     draw {
-      Label: {text: room == Room.Reactor ? "{eng.load} MW OUT" : "{module_draw(room):.0} MW",
+      Label: {text: md.kind == Room.Reactor ? "{eng.load} MW OUT" : "{module_draw(room):.0} MW",
         x: cr, y: row_y(room, Title), size: 7, color: muted, align: Right}
     }
   }
@@ -308,7 +308,27 @@ template ModuleReadout {
       }
     }
 
-    if room == Room.FoodProcessor {
+    if md.fuel_cap > 0 {
+      const tank = eng.fuel * md.fuel_cap / max(1, fuel_capacity())
+      const low = tank < md.fuel_cap * FUEL_LOW
+      const tint = low ? CORAL : BUSES[Bus.Fuel].tint
+
+      fuel_label {
+        Label: {text: "FUEL", x: cl, y: row_y(room, AirLabel), size: 7, color: muted}
+      }
+
+      fuel_value {
+        Label: {text: "{tank:.0}", x: cr, y: row_y(room, AirLabel), size: 7.5,
+          color: low ? CORAL : muted, align: Right}
+      }
+
+      fuel_meter {
+        Meter: {x: meter_x(room), y: row_y(room, AirLabel), w: meter_w(room),
+          value: tank / md.fuel_cap, mark: FUEL_LOW, color: tint, dim: !lit}
+      }
+    }
+
+    if md.kind == Room.FoodProcessor {
       food_label {
         Label: {text: "FOOD", x: cl, y: row_y(room, FoodLabel), size: 7, color: muted}
       }
@@ -352,7 +372,7 @@ template PowerBadge {
 }
 
 template BuildCard {
-  prop room: Room = Bridge
+  prop room: i32 = 0
   prop tint: Rgb = PEARL
 
   const md = ship.modules[room]
@@ -377,7 +397,7 @@ template BuildCard {
 }
 
 template ModuleButton : Hoverable {
-  prop room: Room = Bridge
+  prop room: i32 = 0
   prop icon: entity = 0
   prop w: f32 = 50
   prop h: f32 = 50
@@ -436,13 +456,13 @@ template VentButton : ModuleButton {
 }
 
 
-fn controlling(m: Room) -> bool {
+fn controlling(m: i32) -> bool {
   eng.focus_room == m && eng.focus_side == Side.Auto && !eng.draft.active && eng.lift < 0 &&
     eng.layer != Build
 }
 
 template ModuleControls {
-  prop room: Room = Bridge
+  prop room: i32 = 0
 
   const md = ship.modules[room]
   const mode = eng.mode[room]
@@ -461,6 +481,34 @@ template ModuleControls {
   }
 }
 
+template DeleteButton : Pressable {
+  prop room: i32 = 0
+
+  async {
+    while true {
+      await on.click(this)
+      emit EngRemove(room: room)
+    }
+  }
+
+  const ready = crew_in(room) == 0
+  const tint = ready ? CORAL : DUSK
+
+  Circle: {radius: 9}
+  Rgb: hover && ready ? mix(NIGHT, CORAL, 0.35) : NIGHT
+  Scale: {held ? 0.92 : 1, held ? 0.92 : 1, 1}
+  Border: {width: hover ? 1.6 : 1.2, color: with_alpha(tint, 255)}
+  Transition: [Rgb: {duration: 0.15, timing_function: EaseOut},
+    Scale: {duration: 0.1, timing_function: EaseOut}]
+
+  for (k, sx) in [-1, 1] {
+    "stroke_{k}" {
+      Seg: {x1: -3.6, y1: -3.6 * sx, x2: 3.6, y2: 3.6 * sx, width: 1.6,
+        color: hover && ready ? PEARL : tint, z: 0.1}
+    }
+  }
+}
+
 template Module : RoomHover {
   async {
     while true {
@@ -472,7 +520,7 @@ template Module : RoomHover {
         eng.lift_at = at
         eng.lift = room
         await on.release(this)
-        const cell = cell_at(eng.lift_at, GRID)
+        const cell = cell_at(eng.lift_at, ship.layout.plan)
         eng.lift = -1
         emit EngMove(room: room, col: cell.col, row: cell.row)
       }
@@ -541,6 +589,13 @@ template Module : RoomHover {
     BuildCard: {room: room, tint: build ? PEARL : LILAC}
   }
 
+  if build && eng.focus_room == room && eng.lift < 0 && eng.place < 0 {
+    remove {
+      Position: {md.w / 2 - 14 - md.cut_ne / 2, md.h / 2 - 14 - md.cut_ne / 2, 5}
+      DeleteButton: {room: room}
+    }
+  }
+
   if !build {
     controls {
       Position: {0, 0, 4}
@@ -589,12 +644,7 @@ template WallMount : RoomHover {
   const md = ship.modules[room]
   const shown = eng.layer != Build
   const active = in_view(room, eng.layer)
-  const lit = active && is_lit(room)
-  const alarm = active && in_alarm(room)
-  const edge = alarm ? CORAL : (hover ? PEARL : LILAC)
   const side = inward(room)
-  const upright = md.wall == West
-  const off = eng.mode[room] == Off
 
   Opacity: {shown ? (active ? 1 : IDLE_DIM) : 0}
   Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
@@ -605,25 +655,6 @@ template WallMount : RoomHover {
 
   reach {
     HoverReach: {w: md.w, h: md.h}
-  }
-
-  plate {
-    Position: {0, 0, 0.01}
-    Rect: {md.w, md.h}
-    Rgb: lit ? BAY : NIGHT
-    Border: {width: alarm ? 1.5 : 1, radius: 2,
-      color: with_alpha(edge, alarm || hover ? 255 : (lit ? 170 : 110))}
-    Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}, Border: {duration: 0.25}]
-  }
-
-  caption {
-    Position: {0, 0, 0.5}
-    Rotation: {0, 0, upright ? PI / 2 : 0}
-
-    word {
-      Label: {text: off ? "{md.name}  OFF" : "{md.name}  {eng.temp[room]} C", size: 6.5,
-        color: lit ? PEARL : LILAC, align: Center, z: 0}
-    }
   }
 
   if active && starved(room) {
