@@ -12,6 +12,10 @@ using box.transition
 export const PORT_R: f32 = 6.5
 export const PORT_BIG: f32 = 1.75
 export const PORT_HOT: f32 = 1.95
+export const EDGE_IN: f32 = 26
+export const EDGE_OUT: f32 = 18
+export const WALL_EDGE: f32 = 6
+export const HOVER_SLACK: f32 = 4
 
 icons {
   power { Path: {path: BUSES[Bus.Power].icon, width: 48, height: 48} }
@@ -27,21 +31,78 @@ icons {
 export const BUS_ICON: entity[] = [icons.power, icons.heat, icons.air, icons.water, icons.carbon,
   icons.co2]
 
+fn edge_gap(m: Room, s: Side, x: f32, y: f32) -> f32 {
+  const md = ship.modules[m]
+  const n = side_normal(s)
+  (n.x != 0 ? md.w / 2 : md.h / 2) - (x * n.x + y * n.y)
+}
+
+fn nearest_edge(m: Room, x: f32, y: f32) -> Side {
+  mut best = Side.West
+
+  for s in SIDES {
+    if edge_gap(m, s, x, y) < edge_gap(m, best, x, y) {
+      best = s
+    }
+  }
+
+  best
+}
+
+fn hover_side(m: Room, x: f32, y: f32, held: Side) -> Side {
+  const wall = is_wall(m)
+  const edge = wall ? inward(m) : nearest_edge(m, x, y)
+  const reach = wall ? WALL_EDGE : EDGE_IN
+  const keep = held != Side.Auto && edge_gap(m, held, x, y) < reach + HOVER_SLACK
+  const band = held == Side.Auto ? reach - HOVER_SLACK : reach
+  keep ? held : (edge_gap(m, edge, x, y) < band ? edge : Side.Auto)
+}
+
+fn focus_on(m: Room, x: f32, y: f32) {
+  const held = eng.focus_room == m ? eng.focus_side : Side.Auto
+  const s = hover_side(m, x, y, held)
+
+  if eng.focus_room != m {
+    eng.focus_room = m
+  }
+
+  if eng.focus_side != s {
+    eng.focus_side = s
+  }
+}
+
+template HoverReach {
+  prop w: f32 = 10
+  prop h: f32 = 10
+
+  Position: {0, 0, -0.05}
+  Rect: {w + 2 * EDGE_OUT, h + 2 * EDGE_OUT}
+  Rgb: BLACK
+  BlendMode: Screen
+}
+
 template RoomHover : Hoverable {
   prop room: Room = Bridge
 
   async {
     while true {
-      await on.enter(this)
-
-      if eng.focus_room != room {
-        eng.focus_room = room
-      }
-
+      const e = await on.enter(this)
+      focus_on(room, e.local_x, e.local_y)
       await on.leave(this)
 
       if eng.focus_room == room {
         eng.focus_room = -1
+        eng.focus_side = Side.Auto
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.move(this)
+
+      if eng.focus_room == room {
+        focus_on(room, e.local_x, e.local_y)
       }
     }
   }
@@ -103,7 +164,8 @@ template Port : Hoverable {
   const source = d.active && d.from == room && d.pin == pin && d.side == side
   const target = d.active && d.to == room && d.to_pin == pin && d.to_side == side
   const compatible = d.bus == bus && (d.from != room || source)
-  const near = d.active ? compatible : eng.focus_room == room && eng.lift < 0
+  const near = d.active ? compatible : (eng.focus_room == room && eng.focus_side == side &&
+    eng.lift < 0)
   const shown = links > 0 || near
   const scale = hover || source || target ? PORT_HOT : (near ? PORT_BIG : 1)
   const normal = side_normal(side)

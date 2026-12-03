@@ -191,7 +191,7 @@ template DraftSnap {
   const taken = wire_between(eng.wires, d.from, d.pin, to, d.to_pin) >= 0
   const preview: Wire = {id: -1, a: d.from, pin_a: d.pin, side_a: d.side, b: to, pin_b: d.to_pin,
     side_b: d.to_side, bus: d.bus}
-  const pts = draft_route(preview, eng.layer).pts
+  const pts = draft_route(preview).pts
   const tip = pts[pts.count() - 1]
   const color = taken ? CORAL : tint
   const word_y = target.y + facing(to) * (target.h / 2 + 16)
@@ -250,7 +250,7 @@ template DraftLoose {
 
 template WireLayer {
   const ws = layer_wires(eng.wires, eng.layer)
-  const routes = wire_routes(ws, eng.layer)
+  const routes = wire_routes(ws)
   const roots = net_roots(ws)
 
   for (i, w) in ws {

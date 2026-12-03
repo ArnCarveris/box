@@ -9,8 +9,14 @@ using box.picking
 using box.spatial
 using box.layout
 using box.transition
+using box.animation
+using box.curve
 
-export const BUTTON_PAD: f32 = 14
+export const BUTTON_PAD: f32 = 26
+export const IDLE_DIM: f32 = 0.38
+export const VAPOR_PUFFS: i32 = 20
+export const BADGE_R: f32 = 8
+export const BADGE_BLINK: Key[] = [{0, 1}, {0.45, 1}, {0.6, 0.3}, {0.95, 0.3}, {1.1, 1}]
 export const BUTTON_GAP: f32 = 8
 
 template ModuleShape {
@@ -69,8 +75,8 @@ template VaporPuff {
     md.h * 0.8}
 
   Position: {start.x, start.y, 0}
-  Circle: {radius: 3 + (index % 4) * 1.3}
-  Rgb: ICE
+  Circle: {radius: 2.4 + (index % 4) * 1.1}
+  Rgb: index % 3 == 0 ? PEARL : ICE
   Opacity: {0}
   PickThrough
 
@@ -80,11 +86,11 @@ template VaporPuff {
     while true {
       await next_frame()
       t += frame_dt()
-      const p = (t * 0.9 + index / 14.0) % 1
+      const p = (t * 0.8 + index / (VAPOR_PUFFS * 1.0)) % 1
       const e = p * p
       this[Position] = {start.x * (1 - e) + 3 * sin(t * 5 + index), start.y + (rise * md.h / 2 -
         start.y) * e, 0}
-      this[Opacity] = {0.8 * sin(p * PI)}
+      this[Opacity] = {0.5 * sin(p * PI)}
     }
   }
 }
@@ -172,9 +178,9 @@ template RoomFx {
 
   if eng.mode[room] == Venting {
     vapor {
-      Position: {0, 0, 0.2}
+      Position: {0, 0, 0.45}
 
-      for j in 0..14 {
+      for j in 0..VAPOR_PUFFS {
         "puff_{j}" {
           VaporPuff: {room: room, index: j}
         }
@@ -216,6 +222,7 @@ template ModuleReadout {
   const rime = min(1, coldness(room) * 2.2)
   const aired = air_fed(room)
   const air_tint = eng.warm[room] ? PEACH : BUSES[Bus.Air].tint
+  const off = eng.mode[room] == Off
 
   Position: {0, 0, 1}
 
@@ -229,8 +236,10 @@ template ModuleReadout {
         rime: rime}
     }
 
-    temp_plate {
-      RimePlate: {x: cl + 22, y: row_y(room, Reading) + 1, w: 58, h: 26, rime: rime}
+    if !off {
+      temp_plate {
+        RimePlate: {x: cl + 22, y: row_y(room, Reading) + 1, w: 58, h: 26, rime: rime}
+      }
     }
   }
 
@@ -252,15 +261,6 @@ template ModuleReadout {
       color: DUSK, z: 0.6}
   }
 
-  reading {
-    Label: {text: "{t}", x: cl, y: row_y(room, Reading), size: 20,
-      color: lit ? heat_tint(room, t) : LILAC}
-  }
-
-  unit {
-    Label: {text: "C", x: cl + 2 + unit_dx, y: row_y(room, Reading) + 4, size: 8, color: muted}
-  }
-
   if has_port(room, Power) {
     draw {
       Label: {text: room == Room.Reactor ? "{eng.load} MW OUT" : "{module_draw(room):.0} MW",
@@ -268,57 +268,98 @@ template ModuleReadout {
     }
   }
 
-  temp_label {
-    Label: {text: "TEMP", x: cl, y: row_y(room, TempLabel), size: 7, color: muted}
+  if off {
+    off_word {
+      Label: {text: "OFF", x: (cl + cr) / 2, y: facing(room) * (md.h / 2 - 64), size: 18,
+        color: LILAC, align: Center}
+    }
+  } else {
+    reading {
+      Label: {text: "{t}", x: cl, y: row_y(room, Reading), size: 20,
+        color: lit ? heat_tint(room, t) : LILAC}
+    }
+
+    unit {
+      Label: {text: "C", x: cl + 2 + unit_dx, y: row_y(room, Reading) + 4, size: 8, color: muted}
+    }
+
+    temp_label {
+      Label: {text: "TEMP", x: cl, y: row_y(room, TempLabel), size: 7, color: muted}
+    }
+
+    temp_limit {
+      Label: {text: "{md.trip:.0}", x: cr, y: row_y(room, TempLabel), size: 7, color: DUSK,
+        align: Right}
+    }
+
+    temp_meter {
+      Meter: {x: meter_x(room), y: row_y(room, TempLabel), w: meter_w(room),
+        value: heat_frac(room, t), band_lo: (md.comfort_lo - SPACE_T) / span,
+        band_hi: (md.comfort_hi - SPACE_T) / span, mark: 1, color: heat_tint(room, t), dim: !lit}
+    }
+
+    if has_port(room, Air) {
+      air_label {
+        Label: {text: "O2", x: cl, y: row_y(room, AirLabel), size: 7, color: muted}
+      }
+
+      air_value {
+        Label: {text: "{o}%", x: cr, y: row_y(room, AirLabel), size: 7.5,
+          color: o < 40 ? CORAL : (aired ? air_tint : muted), align: Right}
+      }
+
+      air_meter {
+        Meter: {x: meter_x(room), y: row_y(room, AirLabel), w: meter_w(room), value: o / 100.0,
+          mark: 0.4, color: o < 40 ? CORAL : air_tint, dim: !aired}
+      }
+    }
+
+    if room == Room.FoodProcessor {
+      food_label {
+        Label: {text: "FOOD", x: cl, y: row_y(room, FoodLabel), size: 7, color: muted}
+      }
+
+      food_value {
+        Label: {text: "{eng.food}%", x: cr, y: row_y(room, FoodLabel), size: 7.5,
+          color: eng.food < 25 ? CORAL : muted, align: Right}
+      }
+
+      food_meter {
+        Meter: {x: meter_x(room), y: row_y(room, FoodLabel), w: meter_w(room),
+          value: eng.food / 100.0, mark: 0.25, color: eng.food < 25 ? CORAL : PEACH, dim: !lit}
+      }
+    }
+  }
+}
+
+template PowerBadge {
+  clip {
+    Clip: {duration: BADGE_BLINK[BADGE_BLINK.count() - 1].time}
+
+    pulse {
+      Track: {component: Opacity, member: "value", curve: {keys: BADGE_BLINK}}
+    }
   }
 
-  temp_limit {
-    Label: {text: "{md.trip:.0}", x: cr, y: row_y(room, TempLabel), size: 7, color: DUSK,
-      align: Right}
+  Circle: {radius: BADGE_R}
+  Rgb: NIGHT
+  Border: {width: 1.3, color: with_alpha(CORAL, 255)}
+  Animator: {clip: clip, speed: 1, mode: Loop}
+  PickThrough
+
+  glyph {
+    Position: {0, 0, 0.1}
+    Rect: {BADGE_R * 1.3, BADGE_R * 1.3}
+    Image: {texture: icons.power}
+    Rgb: CORAL
+    Emissive: {strength: 1.2, color: CORAL}
+    PickThrough
   }
-
-  temp_meter {
-    Meter: {x: meter_x(room), y: row_y(room, TempLabel), w: meter_w(room),
-      value: heat_frac(room, t), band_lo: (md.comfort_lo - SPACE_T) / span,
-      band_hi: (md.comfort_hi - SPACE_T) / span, mark: 1, color: heat_tint(room, t), dim: !lit}
-  }
-
-  if has_port(room, Air) {
-    air_label {
-      Label: {text: "O2", x: cl, y: row_y(room, AirLabel), size: 7, color: muted}
-    }
-
-    air_value {
-      Label: {text: "{o}%", x: cr, y: row_y(room, AirLabel), size: 7.5,
-        color: o < 40 ? CORAL : (aired ? air_tint : muted), align: Right}
-    }
-
-    air_meter {
-      Meter: {x: meter_x(room), y: row_y(room, AirLabel), w: meter_w(room), value: o / 100.0,
-        mark: 0.4, color: o < 40 ? CORAL : air_tint, dim: !aired}
-    }
-  }
-
-  if room == Room.FoodProcessor {
-    food_label {
-      Label: {text: "FOOD", x: cl, y: row_y(room, FoodLabel), size: 7, color: muted}
-    }
-
-    food_value {
-      Label: {text: "{eng.food}%", x: cr, y: row_y(room, FoodLabel), size: 7.5,
-        color: eng.food < 25 ? CORAL : muted, align: Right}
-    }
-
-    food_meter {
-      Meter: {x: meter_x(room), y: row_y(room, FoodLabel), w: meter_w(room),
-        value: eng.food / 100.0, mark: 0.25, color: eng.food < 25 ? CORAL : PEACH, dim: !lit}
-    }
-  }
-
 }
 
 template BuildCard {
   prop room: Room = Bridge
+  prop tint: Rgb = PEARL
 
   const md = ship.modules[room]
 
@@ -332,12 +373,12 @@ template BuildCard {
     Position: {0, 9, 0.7}
     Rect: {46, 46}
     Image: {texture: art}
-    Rgb: PEARL
+    Rgb: tint
     PickThrough
   }
 
   name {
-    Label: {text: md.name, y: -32, size: 9, color: PEARL, align: Center}
+    Label: {text: md.name, y: -32, size: 9, color: tint, align: Center}
   }
 }
 
@@ -405,7 +446,8 @@ fn switch_tint(m: Room) -> Rgb {
 }
 
 fn controlling(m: Room) -> bool {
-  eng.focus_room == m && !eng.draft.active && eng.lift < 0 && eng.layer != Build
+  eng.focus_room == m && eng.focus_side == Side.Auto && !eng.draft.active && eng.lift < 0 &&
+    eng.layer != Build
 }
 
 template ModuleControls {
@@ -457,19 +499,23 @@ template Module : RoomHover {
   }
 
   const md = ship.modules[room]
-  const shown = in_view(room, eng.layer)
+  const active = in_view(room, eng.layer)
   const build = eng.layer == Build
-  const lit = build || is_lit(room)
-  const alarm = !build && in_alarm(room)
-  const hot = build ? 0 : hotness(room)
+  const lit = build || (active && is_lit(room))
+  const alarm = !build && active && in_alarm(room)
+  const hot = build || !active ? 0 : hotness(room)
   const lifted = eng.lift == room
   const controls = controlling(room)
 
-  Opacity: {shown ? (lifted ? 0.3 : 1) : 0}
+  Opacity: {active ? (lifted ? 0.3 : 1) : IDLE_DIM}
   Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
 
-  if !shown {
+  if !active {
     Ignore
+  }
+
+  reach {
+    HoverReach: {w: md.w, h: md.h}
   }
 
   interior {
@@ -493,15 +539,15 @@ template Module : RoomHover {
   }
 
   readout {
-    Opacity: {build || controls ? 0 : 1}
+    Opacity: {build || controls || !active ? 0 : 1}
     Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
     ModuleReadout: {room: room}
   }
 
   card {
-    Opacity: {build ? 1 : 0}
+    Opacity: {build || !active ? 1 : 0}
     Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
-    BuildCard: {room: room}
+    BuildCard: {room: room, tint: build ? PEARL : LILAC}
   }
 
   if !build {
@@ -515,6 +561,13 @@ template Module : RoomHover {
       }
 
       ModuleControls: {room: room}
+    }
+  }
+
+  if active && !build && starved(room) {
+    power_badge {
+      Position: {md.w / 2 - md.cut_ne / 2 - 3, md.h / 2 - md.cut_ne / 2 - 3, 7}
+      PowerBadge
     }
   }
 
@@ -543,19 +596,24 @@ template Module : RoomHover {
 
 template WallMount : RoomHover {
   const md = ship.modules[room]
-  const shown = in_view(room, eng.layer)
-  const lit = is_lit(room)
-  const alarm = in_alarm(room)
+  const shown = eng.layer != Build
+  const active = in_view(room, eng.layer)
+  const lit = active && is_lit(room)
+  const alarm = active && in_alarm(room)
   const edge = alarm ? CORAL : (hover ? PEARL : LILAC)
   const side = inward(room)
   const controls = controlling(room)
   const upright = md.wall == West
 
-  Opacity: {shown ? 1 : 0}
+  Opacity: {shown ? (active ? 1 : IDLE_DIM) : 0}
   Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
 
-  if !shown {
+  if !active {
     Ignore
+  }
+
+  reach {
+    HoverReach: {w: md.w, h: md.h}
   }
 
   plate {
@@ -574,7 +632,8 @@ template WallMount : RoomHover {
     Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
 
     word {
-      Label: {text: "{md.name}  {eng.temp[room]} C", size: 6.5, color: lit ? PEARL : LILAC,
+      Label: {text: eng.mode[room] == Off ? "{md.name}  OFF" : "{md.name}  {eng.temp[room]} C",
+        size: 6.5, color: lit ? PEARL : LILAC,
         align: Center, z: 0}
     }
   }
@@ -592,6 +651,13 @@ template WallMount : RoomHover {
       const along: vec2 = {upright ? 0 : -md.w / 4, upright ? md.h / 4 : 0}
       SwitchButton: {room: room, icon: icons.power_switch, w: md.w, h: md.h,
         tint: switch_tint(room), lit: eng.mode[room] == Online, at: along}
+    }
+  }
+
+  if active && starved(room) {
+    power_badge {
+      Position: {md.w / 2, md.h / 2, 7}
+      PowerBadge
     }
   }
 

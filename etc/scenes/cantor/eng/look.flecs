@@ -72,8 +72,11 @@ fn air_fed(m: Room) -> bool {
   pin >= 0 && eng.fed[m][pin]
 }
 
+fn starved(m: Room) -> bool {
+  eng.mode[m] == Online && !eng.live[m] && has_port(m, Power)
+}
+
 fn in_alarm(m: Room) -> bool {
   const mode = eng.mode[m]
-  mode == Tripped || mode == Venting || (mode == Online && !eng.live[m] && has_port(m, Power)) ||
-    thin_air(m)
+  mode == Tripped || mode == Venting || starved(m) || thin_air(m)
 }

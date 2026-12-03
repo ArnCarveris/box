@@ -141,10 +141,14 @@ fn port_seeds(bus: Bus, role: Role, on: bool[]) -> i32[] {
   out
 }
 
+fn open_rooms(mode: Mode[]) -> bool[] {
+  mode.map((x) -> { x != Mode.Venting })
+}
+
 fn circulation(ws: Wire[], mode: Mode[], live: bool[]) -> bool[] {
-  const all = ship.modules.map((m) -> { true })
-  const supply = pin_reach(ws, Bus.Air, port_seeds(Bus.Air, Make, live), all)
-  const drain = pin_reach(ws, Bus.Co2, port_seeds(Bus.Co2, Use, live), all)
+  const open = open_rooms(mode)
+  const supply = pin_reach(ws, Bus.Air, port_seeds(Bus.Air, Make, live), open)
+  const drain = pin_reach(ws, Bus.Co2, port_seeds(Bus.Co2, Use, live), open)
   mut out: bool[] = []
 
   for (m, md) in ship.modules {
@@ -164,48 +168,16 @@ fn drains(bus: Bus, live: bool[], loop: bool[]) -> i32[] {
   port_seeds(bus, Use, bus == Bus.Air ? loop : live)
 }
 
-fn toward(ws: Wire[], bus: Bus, dist: i32[], sinks: i32[]) -> i32[] {
-  mut keep: bool[] = dist.map((d) -> { false })
-  mut queue: i32[] = []
-  mut head = 0
-
-  for s in sinks {
-    if dist[s] >= 0 && !keep[s] {
-      keep[s] = true
-      queue.push(s)
-    }
-  }
-
-  while head < queue.count() {
-    const u = queue[head]
-    head += 1
-
-    for w in ws {
-      if w.bus == bus {
-        const ja = junction(w.a, w.pin_a)
-        const jb = junction(w.b, w.pin_b)
-        const v = ja == u ? jb : (jb == u ? ja : -1)
-
-        if v >= 0 && !keep[v] && dist[v] >= 0 && dist[v] == dist[u] - 1 {
-          keep[v] = true
-          queue.push(v)
-        }
-      }
-    }
-  }
-
-  dist.map((j, d) -> { keep[j] ? d : -1 })
-}
-
 fn wire_sign(w: Wire, dist: i32[]) -> i32 {
   const da = dist[junction(w.a, w.pin_a)]
   const db = dist[junction(w.b, w.pin_b)]
-  da >= 0 && db == da + 1 ? 1 : (db >= 0 && da == db + 1 ? -1 : 0)
+  da >= 0 && db >= 0 ? (db > da ? 1 : (da > db ? -1 : 0)) : 0
 }
 
 fn compute_net(ws: Wire[], mode: Mode[], shore: bool[]) -> NetState {
   const pass = mode.map((x) -> { x == Mode.Online })
   const all = ship.modules.map((m) -> { true })
+  const open = open_rooms(mode)
   mut fed: bool[][] = ship.modules.map((m) -> { m.ports.map((p) -> { false }) })
   mut live: bool[] = ship.modules.map((m, md) -> { pass[m] && powered(m, fed) })
   const none: i32[] = []
@@ -219,8 +191,10 @@ fn compute_net(ws: Wire[], mode: Mode[], shore: bool[]) -> NetState {
     const loop = circulation(ws, mode, live)
 
     for (bus, spec) in BUSES {
-      const reach = pin_reach(ws, bus, end_seeds(ws, bus, live, fed, loop), all)
-      const dist = pressured(bus) ? toward(ws, bus, reach, drains(bus, live, loop)) : reach
+      const relay = pressured(bus) ? open : all
+      const reach = pin_reach(ws, bus, end_seeds(ws, bus, live, fed, loop), relay)
+      const dist = pressured(bus) ? flow_field(ws, bus, reach,
+        pin_reach(ws, bus, drains(bus, live, loop), relay), relay) : reach
       dists[bus] = dist
 
       for (m, md) in ship.modules {
@@ -254,7 +228,7 @@ fn compute_net(ws: Wire[], mode: Mode[], shore: bool[]) -> NetState {
 
   for (bus, spec) in BUSES {
     if spec.carrier {
-      const marks = downstream(ws, bus, warm_seeds(bus, live, fed, warm), dists[bus], all)
+      const marks = downstream(ws, bus, warm_seeds(bus, live, fed, warm), dists[bus], open)
       warmed[bus] = marks
 
       for (m, md) in ship.modules {

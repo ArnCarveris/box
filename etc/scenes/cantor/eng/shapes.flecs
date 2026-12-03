@@ -312,3 +312,98 @@ fn bell_path(inset: f32, closed: bool) -> Path2D {
   const p: Path2D = {start: flip_y(c[0]), closed: closed, segments: segments}
   p
 }
+
+export const ARC_STEP: f32 = 0.2
+
+fn turn(o: vec2, a: vec2, b: vec2) -> f32 {
+  (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+}
+
+fn hull_chain(pts: vec2[]) -> vec2[] {
+  mut out: vec2[] = []
+
+  for p in pts {
+    mut popping = true
+
+    while popping {
+      const k = out.count()
+      popping = k >= 2
+
+      if popping {
+        popping = turn(out[k - 2], out[k - 1], p) <= 0
+
+        if popping {
+          out = out[0..k - 1]
+        }
+      }
+    }
+
+    out.push(p)
+  }
+
+  out
+}
+
+fn convex_hull(pts: vec2[]) -> vec2[] {
+  const sorted = pts.sort((p) -> { p.x * 10000 + p.y })
+  const lower = hull_chain(sorted)
+  const upper = hull_chain(reversed(sorted))
+  lower[0..lower.count() - 1] + upper[0..upper.count() - 1]
+}
+
+fn rounded_offset(poly: vec2[], d: f32) -> vec2[] {
+  const n = poly.count()
+  mut out: vec2[] = []
+
+  for i in 0..n {
+    const a = poly[(i + n - 1) % n]
+    const b = poly[i]
+    const c = poly[(i + 1) % n]
+    const a0 = atan2(a.x - b.x, b.y - a.y)
+    const raw = atan2(b.x - c.x, c.y - b.y)
+    const a1 = raw < a0 ? raw + 2 * PI : raw
+    const steps = max(1, ceil((a1 - a0) / ARC_STEP))
+
+    for k in 0..steps + 1 {
+      const t = a0 + (a1 - a0) * k / steps
+      out.push({b.x + d * cos(t), b.y + d * sin(t)})
+    }
+  }
+
+  out
+}
+
+fn loop_length(pts: vec2[]) -> f32 {
+  const n = pts.count()
+  mut len = 0.0
+
+  for (i, p) in pts {
+    const q = pts[(i + 1) % n]
+    len += sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y))
+  }
+
+  len
+}
+
+fn loop_point(pts: vec2[], s: f32) -> vec2 {
+  const n = pts.count()
+  mut left = s
+  mut at = pts[0]
+  mut found = false
+
+  for i in 0..n {
+    const p = pts[i]
+    const q = pts[(i + 1) % n]
+    const len = sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y))
+
+    if !found && left <= len && len > 0 {
+      const t = left / len
+      at = {p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t}
+      found = true
+    } else if !found {
+      left -= len
+    }
+  }
+
+  at
+}

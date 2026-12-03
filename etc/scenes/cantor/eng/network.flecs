@@ -2,6 +2,7 @@ using flecs.script.math
 using box.types
 
 export const PIN_MAX: i32 = 8
+export const FIELD_BASE: i32 = 1000
 
 fn touches(w: Wire, m: Room) -> bool {
   w.a == m || w.b == m
@@ -208,6 +209,62 @@ fn downstream(ws: Wire[], bus: Bus, seeds: i32[], dist: i32[], relay: bool[]) ->
   }
 
   mark
+}
+
+fn climb(ws: Wire[], bus: Bus, field: i32[], seeds: i32[], relay: bool[], up: bool) -> bool[] {
+  mut seen: bool[] = field.map((f) -> { false })
+  mut queue: i32[] = []
+  mut head = 0
+
+  for s in seeds {
+    if field[s] >= 0 && !seen[s] {
+      seen[s] = true
+      queue.push(s)
+    }
+  }
+
+  while head < queue.count() {
+    const u = queue[head]
+    head += 1
+
+    if relay[junction_room(u)] {
+      for w in ws {
+        if w.bus == bus {
+          const ja = junction(w.a, w.pin_a)
+          const jb = junction(w.b, w.pin_b)
+          const v = ja == u ? jb : (jb == u ? ja : -1)
+          const rises = v >= 0 && (up ? field[v] > field[u] : field[v] < field[u])
+
+          if rises && !seen[v] && field[v] >= 0 {
+            seen[v] = true
+            queue.push(v)
+          }
+        }
+      }
+    }
+  }
+
+  seen
+}
+
+fn flow_field(ws: Wire[], bus: Bus, from: i32[], to: i32[], relay: bool[]) -> i32[] {
+  const field = from.map((j, d) -> { d >= 0 && to[j] >= 0 ? FIELD_BASE + d - to[j] : -1 })
+  mut sources: i32[] = []
+  mut sinks: i32[] = []
+
+  for (j, d) in from {
+    if d == 0 {
+      sources.push(j)
+    }
+
+    if to[j] == 0 {
+      sinks.push(j)
+    }
+  }
+
+  const fwd = climb(ws, bus, field, sources, relay, true)
+  const back = climb(ws, bus, field, sinks, relay, false)
+  field.map((j, f) -> { fwd[j] && back[j] ? f : -1 })
 }
 
 fn bus_groups(ws: Wire[], bus: Bus) -> i32[] {

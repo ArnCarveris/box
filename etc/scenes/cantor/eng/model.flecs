@@ -15,9 +15,20 @@ template Draft {
   prop to_side: Side = Auto
 }
 
+const START_WIRES: Wire[] = [
+  {id: 1, a: Room.Engines, pin_a: 0, side_a: East, b: Room.Reactor, pin_b: 0, side_b: West,
+    bus: Power},
+  {id: 2, a: Room.Reactor, pin_a: 0, side_a: East, b: Room.Heater, pin_b: 0, side_b: West,
+    bus: Power},
+  {id: 3, a: Room.Heater, pin_a: 0, side_a: East, b: Room.Atmosphere, pin_b: 0, side_b: West,
+    bus: Power},
+  {id: 4, a: Room.Atmosphere, pin_a: 0, side_a: East, b: Room.Bridge, pin_b: 0, side_b: West,
+    bus: Power}
+]
+
 eng {
-  export mut wires: Wire[] = []
-  export mut next_wire: i32 = 1
+  export mut wires: Wire[] = START_WIRES
+  export mut next_wire: i32 = START_WIRES.count() + 1
   export mut layer: Layer = Coolant
   export mut mode: Mode[] = ship.modules.map((m) -> { m.start_on ? Mode.Online : Mode.Off })
   export mut live: bool[] = ship.modules.map((m) -> { m.start_on })
@@ -40,6 +51,7 @@ eng {
   export mut notice_id: i32 = 0
   export mut focus_net: i32 = -1
   export mut focus_room: i32 = -1
+  export mut focus_side: Side = Auto
   export mut lift: i32 = -1
   export mut lift_at: vec2 = {0, 0}
 }

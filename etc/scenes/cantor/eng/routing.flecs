@@ -226,7 +226,7 @@ fn nearest_port(m: Room, bus: Bus, at: vec2) -> PortRef {
   best
 }
 
-fn blocked_cells(layer: Layer) -> bool[] {
+fn blocked_cells() -> bool[] {
   mut out: bool[] = []
 
   for k in 0..GRID.rows * GRID.cols {
@@ -234,7 +234,7 @@ fn blocked_cells(layer: Layer) -> bool[] {
   }
 
   for (m, md) in ship.modules {
-    if md.mount == Bay && in_view(m, layer) {
+    if md.mount == Bay {
       out[md.row * GRID.cols + md.col] = true
     }
   }
@@ -553,8 +553,8 @@ fn runs_route(w: Wire, runs: Run[]) -> Route {
   r
 }
 
-fn wire_routes(ws: Wire[], layer: Layer) -> Route[] {
-  const g = route_graph(blocked_cells(layer))
+fn wire_routes(ws: Wire[]) -> Route[] {
+  const g = route_graph(blocked_cells())
   mut runs: Run[] = []
   mut counts: i32[] = []
 
@@ -576,8 +576,8 @@ fn wire_routes(ws: Wire[], layer: Layer) -> Route[] {
   routes
 }
 
-fn draft_route(w: Wire, layer: Layer) -> Route {
-  const g = route_graph(blocked_cells(layer))
+fn draft_route(w: Wire) -> Route {
+  const g = route_graph(blocked_cells())
   runs_route(w, assign_runs(wire_runs(g, w)))
 }
 
