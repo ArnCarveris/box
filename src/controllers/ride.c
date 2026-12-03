@@ -68,13 +68,15 @@ void box_controller_board(
     float *pose)
 {
     ecs_entity_t mover = shape ? box_spatial_mover_of(world, shape) : 0;
+    WorldTransform buf;
     mat4 now;
 
     if (mover != *carrier) {
         bool placed = mover && box_controller_pose(world, mover, now);
+        const WorldTransform *colliders = placed ? box_transform_world(world, mover, &buf) : NULL;
         *carrier = placed ? mover : 0;
         if (placed) {
-            ecs_os_memcpy(pose, now, ECS_SIZEOF(mat4));
+            ecs_os_memcpy(pose, colliders ? colliders->m : now, ECS_SIZEOF(mat4));
         }
     }
 }

@@ -190,7 +190,8 @@
                     "off_deck_drops_carrier",
                     "bulwark_keeps_floor",
                     "deck_heaves",
-                    "wall_keeps_place"
+                    "wall_keeps_place",
+                    "plate_keeps_place"
                 ]
             },
             {
@@ -203,6 +204,7 @@
                     "ladder_climb",
                     "ladder_down",
                     "ladder_needs_climbable",
+                    "ladder_top_walks",
                     "swim_floats",
                     "swim_speed",
                     "swim_climb_out",

@@ -407,8 +407,10 @@ static bool box_first_person_climb_out(
 
 /** Take hold of a Climbable shape while Forward or Back is held and the body touches one.
  *
+ * On the ground at its top, as on the floor beside the ladder of a hatch, only Back takes hold.
  * Swimming, Forward also climbs the wall in front of the body, to climb out, and the climb goes
  * on while the body climbs.
+ *
  * @param world The world
  * @param e The controlled entity
  * @param fp The controller, its climbing flag is written
@@ -443,9 +445,9 @@ static bool box_first_person_climb(
 
     box_first_person_body(world, e, fp, height, &body);
     if (box_controller_ladder(world, &body, &feet, &ladder)) {
-        fp->climbing = true;
-        fp->grounded = false;
         result = feet.y >= ladder.top - BOX_FIRST_PERSON_CLIMB_TOP;
+        fp->climbing = climbed || !result || !fp->grounded || in->held[BoxFirstPersonBack];
+        fp->grounded = fp->grounded && !fp->climbing;
     } else if (in->held[BoxFirstPersonForward] && (fp->swimming || climbed) &&
         box_first_person_climb_out(world, fp, &body, &feet, yaw))
     {

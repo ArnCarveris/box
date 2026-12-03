@@ -295,7 +295,7 @@ ecs_entity_t box_controller_ground_shape(
     const Position *feet);
 
 /** Get the world transform of a mover from its Position, Rotation and Scale as they are now,
- * not as the last WorldTransform update left it (controllers/pose.c).
+ * not as the last WorldTransform update left it, and those of its ancestors (controllers/pose.c).
  *
  * @param world The world
  * @param e The entity
@@ -330,8 +330,8 @@ bool box_controller_ride(
 
 /** Take the mover of the shape a body stands on as its carrier (controllers/ride.c).
  *
- * A carrier that changes starts from its world transform now, so it moves the body only from
- * the next box_controller_ride on.
+ * A carrier that changes starts from its WorldTransform, the pose of its colliders among which
+ * the body moved, so the next box_controller_ride carries the body on from there.
  *
  * @param world The world
  * @param shape The shape below the feet, 0 for none

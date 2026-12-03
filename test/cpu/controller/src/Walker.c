@@ -252,6 +252,30 @@ void Walker_ladder_needs_climbable(void) {
     ecs_fini(world);
 }
 
+void Walker_ladder_top_walks(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 170, 3 + WALKER_EYE, 0, 0);
+    walker_run(world, 10);
+    test_bool(walker_get(world, fp)->grounded, true);
+
+    /* Up to the edge of the hatch: the rails of its ladder stand 1 cm proud of the floor, within
+     * reach, and Forward walks on the floor without taking hold of them */
+    box_input_key(world, KeyW, true);
+    int32_t frames = 0;
+    while (ecs_get(world, fp, Position)->z > -2.65f && frames < 120) {
+        walker_run(world, 1);
+        frames ++;
+        test_bool(walker_get(world, fp)->climbing, false);
+        test_bool(walker_get(world, fp)->grounded, true);
+        test_assert(fabsf(ecs_get(world, fp, Position)->y - 3 - WALKER_EYE) < 0.01f);
+    }
+
+    test_assert(frames < 120);
+
+    ecs_fini(world);
+}
+
 void Walker_swim_floats(void) {
     // controllers/walker
     ecs_world_t *world = walker_world();

@@ -245,3 +245,39 @@ void Ride_wall_keeps_place(void) {
 
     ecs_fini(world);
 }
+
+void Ride_plate_keeps_place(void) {
+    // controllers/ride
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t ship = ride_ship(world);
+    ecs_entity_t plate = ecs_entity(world, { .name = "plate", .parent = ship });
+    ecs_set(world, plate, Position, { 2, 1.01f, -1 });
+    ecs_set(world, plate, Rotation, { 0, 0, 0 });
+    ecs_set(world, plate, Box, { 2, 0.04f, 1 });
+    ecs_add(world, plate, DynamicTransform);
+
+    /* A plate 3 cm proud of the deck is a mover of its own on the ship, as a hatch: the walker
+     * crosses it onto the deck again while the ship sails along x and heaves, and keeps its place
+     * on the ship every frame, also on the frames it steps onto the plate and off it */
+    ecs_entity_t fp = ride_walker(world, 2, 2.7f, 1);
+    test_assert(ecs_get(world, fp, FirstPersonController)->carrier == ship);
+    bool rode = false;
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 1; i <= 12; i ++) {
+        float x = 0.15f * (float)i;
+        float y = 0.03f * (float)(i <= 6 ? i : 12 - i);
+        ecs_set(world, ship, Position, { x, y, 0 });
+        ecs_progress(world, 0.1f);
+        const Position *p = ecs_get(world, fp, Position);
+        rode = rode || ecs_get(world, fp, FirstPersonController)->carrier == plate;
+        test_assert(fabsf(p->x - x - 2) < 0.001f);
+        test_assert(fabsf(p->z - 1 + 0.4f * (float)i) < 0.001f);
+        test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+    }
+
+    test_bool(rode, true);
+
+    ecs_fini(world);
+}

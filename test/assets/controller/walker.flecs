@@ -126,3 +126,20 @@ sill {
   deck { Position: {160, 0.9, -3}; Box: {3, 0.2, 8} }
   strip { Position: {160, 1.045, -3}; Box: {2, 0.09, 0.2} }
 }
+
+// A hatch at x 170 in a floor 3 m up, 1 m across from z -3 to -4, with a ladder up its +z side
+// whose rails stand 1 cm proud of the floor, as the hatch to the bridge of the freighter
+hatch {
+  floor_near { Position: {170, 2.9, -0.5}; Box: {3, 0.2, 5} }
+  floor_far { Position: {170, 2.9, -5.5}; Box: {3, 0.2, 3} }
+  ladder {
+    Climbable
+    Position: {170, 0, -2.95}
+    rail_left { Position: {-0.25, 1.505, 0}; Box: {0.05, 3.01, 0.05} }
+    rail_right { Position: {0.25, 1.505, 0}; Box: {0.05, 3.01, 0.05} }
+    rung_0 { Position: {0, 0.4, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_1 { Position: {0, 1.2, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_2 { Position: {0, 2, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_3 { Position: {0, 2.8, 0}; Box: {0.5, 0.04, 0.04} }
+  }
+}
