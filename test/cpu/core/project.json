@@ -188,7 +188,8 @@
                     "expires_follows_game_clock",
                     "game_clock_change_applies_next_frame",
                     "follows_game_clock",
-                    "unscaled_time_ignores_game_clock"
+                    "unscaled_time_ignores_game_clock",
+                    "parallax_speed_applies_same_frame"
                 ]
             },
             {

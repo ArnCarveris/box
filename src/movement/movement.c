@@ -579,7 +579,7 @@ void BoxMovementImport(
             { .id = ecs_id(ParallaxScroll), .src.id = ecs_id(ParallaxScroll), .inout = EcsIn },
             { .id = UnscaledTime, .oper = EcsOptional, .inout = EcsInOutNone }
         },
-        .phase = EcsOnUpdate,
+        .phase = EcsPostUpdate,
         .callback = BoxParallax
     });
 

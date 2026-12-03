@@ -586,7 +586,8 @@ void YeonImport(
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(YeonLantern), .src.id = EcsSelf, .inout = EcsIn },
             { .id = game, .src.id = game, .inout = EcsInOut },
-            { .id = config, .src.id = config, .inout = EcsIn }
+            { .id = config, .src.id = config, .inout = EcsIn },
+            { .id = ecs_id(ParallaxScroll), .src.id = ecs_id(ParallaxScroll), .inout = EcsOut }
         },
         .callback = YeonLanternMove
     });
@@ -606,7 +607,8 @@ void YeonImport(
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = ecs_id(YeonRival), .src.id = EcsSelf, .inout = EcsIn }
+            { .id = ecs_id(YeonRival), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = ecs_id(ParallaxScroll), .src.id = ecs_id(ParallaxScroll), .inout = EcsOut }
         },
         .run = YeonCollision
     });

@@ -917,3 +917,35 @@ void Movement_unscaled_time_ignores_game_clock(void) {
 
     ecs_fini(world);
 }
+
+/** Speed the scroll up, as a gameplay system that speeds the run up.
+ *
+ * @param it The iterator
+ */
+static void MovementSpeedUp(
+    ecs_iter_t *it)
+{
+    ecs_singleton_set(it->world, ParallaxScroll, { 8 });
+}
+
+void Movement_parallax_speed_applies_same_frame(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Parallax, { .factor = 1, .wrap_min = -100, .wrap_span = 200 });
+    ecs_system(world, {
+        .phase = EcsOnUpdate,
+        .query.terms = {
+            { .id = ecs_id(ParallaxScroll), .src.id = ecs_id(ParallaxScroll), .inout = EcsOut }
+        },
+        .callback = MovementSpeedUp
+    });
+
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, -8);
+
+    ecs_fini(world);
+}

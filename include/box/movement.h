@@ -67,7 +67,8 @@ ECS_STRUCT(PathFollow, {
 
 /** Scenery that scrolls along -X at a share of the ParallaxScroll speed and wraps around: once
  * its X is below wrap_min it moves forward by wrap_span. It moves with the GameClock, so it
- * stands still while the game is paused, unless it has UnscaledTime.
+ * stands still while the game is paused, unless it has UnscaledTime. It scrolls in EcsPostUpdate,
+ * after the gameplay of EcsOnUpdate, so a ParallaxScroll set there applies in the same frame.
  *
  * Implies Position and DynamicTransform.
  */
