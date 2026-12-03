@@ -188,7 +188,9 @@
                     "deck_turns",
                     "ground_stays",
                     "off_deck_drops_carrier",
-                    "bulwark_keeps_floor"
+                    "bulwark_keeps_floor",
+                    "deck_heaves",
+                    "wall_keeps_place"
                 ]
             },
             {

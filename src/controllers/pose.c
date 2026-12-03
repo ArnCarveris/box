@@ -3,7 +3,8 @@
  * @brief The world transform of a mover as its Position, Rotation and Scale are now.
  *
  * The WorldTransform of a mover is written once a frame, after the controllers have run, so a
- * mover moved earlier in the frame (a Vessel) would carry its riders a frame late.
+ * mover moved earlier in the frame (a Vessel) would carry its riders a frame late. Its colliders
+ * keep that last pose until then, so a rider moves among them before it rides.
  */
 
 #include "controllers.h"

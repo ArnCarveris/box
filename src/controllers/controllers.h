@@ -441,6 +441,9 @@ void BoxFirstPersonActionsActivate(
 
 /** Walk, jump, fly and turn the entities that have a first person controller.
  *
+ * A body moves among the colliders of the mover it stands on where they are, at its pose of the
+ * last frame, then goes with the mover to its pose now (box_controller_ride).
+ *
  * @param it Iterator over FirstPersonController, Position and Rotation
  */
 void BoxFirstPersonControllerUpdate(

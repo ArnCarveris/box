@@ -573,11 +573,6 @@ void BoxFirstPersonControllerUpdate(
             read = true;
         }
 
-        if (box_controller_ride(it->world, &fp[i].carrier, fp[i].carrier_pose, &p[i], &r[i])) {
-            ecs_modified(it->world, e, Position);
-            ecs_modified(it->world, e, Rotation);
-        }
-
         if (box_first_person_turn(&fp[i], &in, &r[i], dt)) {
             ecs_modified(it->world, e, Rotation);
         }
@@ -588,6 +583,11 @@ void BoxFirstPersonControllerUpdate(
         box_first_person_accelerate(&fp[i], &in, r[i].y, top, dt);
         if (box_first_person_step(it->world, e, &fp[i], &p[i], dt)) {
             ecs_modified(it->world, e, Position);
+        }
+
+        if (box_controller_ride(it->world, &fp[i].carrier, fp[i].carrier_pose, &p[i], &r[i])) {
+            ecs_modified(it->world, e, Position);
+            ecs_modified(it->world, e, Rotation);
         }
     }
 }

@@ -200,3 +200,48 @@ void Ride_bulwark_keeps_floor(void) {
 
     ecs_fini(world);
 }
+
+void Ride_deck_heaves(void) {
+    // controllers/ride
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t ship = ride_ship(world);
+    ecs_entity_t fp = ride_walker(world, 2, 4, 1);
+    test_assert(ecs_get(world, fp, FirstPersonController)->carrier == ship);
+
+    /* The colliders of the deck move a frame after the ship: the walker stays on the deck where
+     * the ship is now, every frame, rising and sinking */
+    for (int32_t i = 1; i <= 20; i ++) {
+        float y = 0.05f * (float)(i <= 10 ? i : 20 - i);
+        ecs_set(world, ship, Position, { 0, y, 0 });
+        ecs_progress(world, 0.1f);
+        test_assert(fabsf(ecs_get(world, fp, Position)->y - y - 2.7f) < 0.001f);
+        test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+    }
+
+    ecs_fini(world);
+}
+
+void Ride_wall_keeps_place(void) {
+    // controllers/ride
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t ship = ride_ship(world);
+    ecs_entity_t wall = ecs_new_w_pair(world, EcsChildOf, ship);
+    ecs_set(world, wall, Position, { 4.75f, 2, 0 });
+    ecs_set(world, wall, Box, { 0.5f, 2, 10 });
+
+    /* The body stands 5 cm from the wall, which the ship carries 15 cm a frame towards it */
+    ecs_entity_t fp = ride_walker(world, 4.15f, 2.7f, 0);
+    test_assert(fabsf(ecs_get(world, fp, Position)->x - 4.15f) < 0.001f);
+    for (int32_t i = 1; i <= 10; i ++) {
+        float x = 0.15f * (float)i;
+        ecs_set(world, ship, Position, { x, 0, 0 });
+        ecs_progress(world, 0.1f);
+        test_assert(fabsf(ecs_get(world, fp, Position)->x - x - 4.15f) < 0.001f);
+    }
+
+    ecs_fini(world);
+}
