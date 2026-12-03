@@ -309,27 +309,6 @@ void box_spatial_mover_touch(
     }
 }
 
-/** Find the frame of a mover: the mover or its nearest ancestor with a Position, whose world
- * transform places the local transforms below it.
- *
- * @param world The world
- * @param e The mover
- * @return The frame, 0 when neither has a Position
- */
-static ecs_entity_t box_spatial_mover_frame(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    ecs_entity_t result = 0;
-    for (; e && !result; e = ecs_get_parent(world, e)) {
-        if (ecs_has(world, e, Position) || ecs_has_id(world, e, ManualTransform)) {
-            result = e;
-        }
-    }
-
-    return result;
-}
-
 /** Compute the transform of a shape in the frame of its mover from the local transforms between
  * them, or from the world transforms when a ManualTransform sits between them.
  *
@@ -640,7 +619,7 @@ static void box_spatial_mover_refit(
         goto done;
     }
 
-    ecs_entity_t frame = box_spatial_mover_frame(world, m->entity);
+    ecs_entity_t frame = box_transform_mover_frame(world, m->entity);
     m->full |= frame != m->frame;
     m->frame = frame;
 

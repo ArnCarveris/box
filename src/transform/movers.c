@@ -92,12 +92,25 @@ box_transform_movers_t* box_transform_movers(
     return box_state(world, TransformMovers);
 }
 
-/** Compute the pose of a mover: the world transform of the mover, or of its nearest ancestor
- * with a Position or ManualTransform when it has neither.
+ecs_entity_t box_transform_mover_frame(
+    const ecs_world_t *world,
+    ecs_entity_t mover)
+{
+    ecs_entity_t result = 0;
+    for (; mover && !result; mover = ecs_get_parent(world, mover)) {
+        if (ecs_has(world, mover, Position) || ecs_has_id(world, mover, ManualTransform)) {
+            result = mover;
+        }
+    }
+
+    return result;
+}
+
+/** Compute the pose of a mover: the world transform of its frame (box_transform_mover_frame).
  *
  * @param world The world
  * @param e The mover
- * @param out Receives the pose, the identity when no such entity has one
+ * @param out Receives the pose, the identity when it has no frame
  */
 static void transformMoverPose(
     const ecs_world_t *world,
@@ -105,13 +118,8 @@ static void transformMoverPose(
     WorldTransform *out)
 {
     WorldTransform buf;
-    const WorldTransform *t = NULL;
-    for (; e && !t; e = ecs_get_parent(world, e)) {
-        if (ecs_has(world, e, Position) || ecs_has_id(world, e, ManualTransform)) {
-            t = box_transform_world(world, e, &buf);
-            break;
-        }
-    }
+    ecs_entity_t frame = box_transform_mover_frame(world, e);
+    const WorldTransform *t = frame ? box_transform_world(world, frame, &buf) : NULL;
 
     if (t) {
         *out = *t;

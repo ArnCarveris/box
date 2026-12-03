@@ -150,6 +150,17 @@ ecs_entity_t box_transform_mover_of(
  * flight never sees it reused. */
 typedef struct box_transform_movers_t box_transform_movers_t;
 
+/** Find the frame of a mover, whose world transform is the pose of the mover: the mover or its
+ * nearest ancestor with a Position or ManualTransform.
+ *
+ * @param world The world
+ * @param mover The mover
+ * @return The frame, 0 when neither the mover nor an ancestor has one
+ */
+ecs_entity_t box_transform_mover_frame(
+    const ecs_world_t *world,
+    ecs_entity_t mover);
+
 /** Get the mover registry of a world.
  *
  * @param world The world
