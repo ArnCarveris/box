@@ -87,7 +87,7 @@ ECS_STRUCT(LightCookie, {
     vec2 offset;          /**< World units the pattern is moved by, along world X and Z (Plane)
                            *   or the local X and Y of the light (Light), default 0 */
     vec2 velocity;        /**< Wind: world units per second the pattern moves along the same
-                           *   axes, default 0; offset plus velocity times the total time is
+                           *   axes, default 0; offset plus velocity times the game time is
                            *   computed in double precision and wrapped to size */
     float threshold;      /**< The value t read is remapped to lit = saturate((t - threshold) /
                            *   (2 * softness) + 0.5), default 0.5 */

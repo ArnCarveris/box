@@ -85,7 +85,7 @@ void box_render_cookie_offset(
  *
  * @param world The world
  * @param light The entity of the light
- * @param time Seconds the world has advanced in total, in double precision
+ * @param time Seconds the game has advanced in total, GameTime.time, in double precision
  * @param out Receives the cookie, texture 0 when the light has none or it has no effect: no
  *            texture, a texture without an image yet, a size at or below 0 or a strength of 0
  */

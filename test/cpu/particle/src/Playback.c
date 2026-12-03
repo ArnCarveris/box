@@ -533,3 +533,57 @@ void Playback_script_control(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void Playback_game_clock_pause(void) {
+    // particle/playback
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t e = emitter_new(world, 100);
+    state_set(world, e, ParticlePlaying);
+
+    ParticleStats stats = frames(world, 3);
+    test_int(stats.particles, 6);
+    test_flt(time_of(world, e), 0.3f);
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    stats = frames(world, 2);
+    test_int(stats.spawned, 0);
+    test_int(stats.particles, 6);
+    test_flt(time_of(world, e), 0.3f);
+    const box_render_particle_pool_t *pool = pool_of(null, e);
+    test_assert(pool != NULL);
+    test_uint(pool->block.delta_us, 0);
+    test_flt(pool->block.acceleration[3], 0);
+
+    ecs_singleton_set(world, GameClock, { .paused = false, .scale = 1 });
+    stats = frame(world);
+    test_int(stats.spawned, 2);
+    test_int(stats.particles, 8);
+    test_flt(time_of(world, e), 0.4f);
+    pool = pool_of(null, e);
+    test_assert(pool != NULL);
+    test_uint(pool->block.delta_us, 100000);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void Playback_game_clock_scale(void) {
+    // particle/playback
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t e = emitter_new(world, 100);
+    state_set(world, e, ParticlePlaying);
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+
+    ParticleStats stats = frames(world, 2);
+    test_int(stats.particles, 2);
+    test_flt(time_of(world, e), 0.1f);
+    const box_render_particle_pool_t *pool = pool_of(null, e);
+    test_assert(pool != NULL);
+    test_uint(pool->block.delta_us, 50000);
+    test_flt(ecs_singleton_get(world, GameTime)->time, 0.1);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

@@ -1213,6 +1213,8 @@ typedef struct box_render_packet_t {
     box_render_wind_t wind; /**< Wind of the frame, set by the first system of RenderExtract
                              *   once the Wind advanced */
     float delta;            /**< Seconds the frame advanced the world */
+    double game_time;       /**< Game time at the end of the frame, GameTime.time */
+    float game_delta;       /**< Seconds the frame advanced the game, GameTime.delta_time */
     float fps;              /**< Frame rate cap of the frame, box_app_fps, 0 uncapped */
     bool headless;          /**< App.headless: the frame waits for the pipelines it draws
                              *   with, so its output does not depend on how long they take */

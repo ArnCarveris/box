@@ -144,7 +144,9 @@
                     "reset_while_paused",
                     "time_advances_only_while_playing",
                     "restart_after_stop",
-                    "script_control"
+                    "script_control",
+                    "game_clock_pause",
+                    "game_clock_scale"
                 ]
             },
             {

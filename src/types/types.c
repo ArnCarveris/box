@@ -40,6 +40,38 @@ uint64_t box_hash_bytes(
     return hash;
 }
 
+float box_game_delta(
+    const ecs_world_t *world)
+{
+    const GameTime *t = ecs_singleton_get(world, GameTime);
+
+    return t ? t->delta_time : 0.0f;
+}
+
+double box_game_time(
+    const ecs_world_t *world)
+{
+    const GameTime *t = ecs_singleton_get(world, GameTime);
+
+    return t ? t->time : 0.0;
+}
+
+/** Advance the game time by the delta of the frame, scaled by the game clock, unless it is
+ * paused.
+ *
+ * @param it Iterator of the system
+ */
+static void BoxGameClock(
+    ecs_iter_t *it)
+{
+    const GameClock *clock = ecs_singleton_get(it->world, GameClock);
+    GameTime *time = ecs_singleton_get_mut(it->world, GameTime);
+    if (clock && time) {
+        time->delta_time = clock->paused ? 0.0f : it->delta_time * clock->scale;
+        time->time += (double)time->delta_time;
+    }
+}
+
 void BoxTypesImport(
     ecs_world_t *world)
 {
@@ -107,6 +139,18 @@ void BoxTypesImport(
     ECS_META_COMPONENT(world, LoadState);
     ECS_META_COMPONENT(world, LoadStatus);
     box_owned_hooks(world, LoadStatus, BOX_OWNED_STR(LoadStatus, error));
+
+    ECS_META_COMPONENT(world, GameClock);
+    ECS_META_COMPONENT(world, GameTime);
+    box_types_default(world, GameClock, { .scale = 1.0f });
+    ecs_singleton_add(world, GameClock);
+    ecs_singleton_add(world, GameTime);
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "BoxGameClock" }),
+        .phase = EcsPreFrame,
+        .callback = BoxGameClock
+    });
 }
 
 void box_types_load_status(

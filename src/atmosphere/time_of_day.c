@@ -415,7 +415,7 @@ static void BoxTimeOfDayUpdate(
         ecs_entity_t e = it->entities[i], sun, moon;
         TimeOfDayStatus status = s[i];
         if (t[i].time_scale != 0) {
-            box_tod_wrap((double)status.hour + (double)t[i].time_scale * it->delta_time,
+            box_tod_wrap((double)status.hour + (double)t[i].time_scale * box_game_delta(it->world),
                 status.day_of_year, &status);
             box_tod_sky(&t[i], &status);
         }

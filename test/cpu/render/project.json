@@ -307,7 +307,8 @@
                     "prefab_instance_gets_owned_rotation",
                     "fallback_red_sunset",
                     "fallback_dark_night",
-                    "fallback_leaves_authored_light"
+                    "fallback_leaves_authored_light",
+                    "game_clock_pause_holds_hour"
                 ]
             },
             {

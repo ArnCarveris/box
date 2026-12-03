@@ -1016,7 +1016,7 @@ static void box_lights_views(
                 glm_vec3_copy(sun->position, out->sun);
                 glm_vec3_copy(sun->color, out->sun_color);
                 box_render_cookie_resolve(world,
-                    *ecs_vec_first_t(&list->entities, ecs_entity_t), p->time, &out->cookie);
+                    *ecs_vec_first_t(&list->entities, ecs_entity_t), p->game_time, &out->cookie);
             }
         } else {
             box_lights_send_default(l, p);

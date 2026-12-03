@@ -304,6 +304,36 @@ ECS_STRUCT(LoadStatus, {
     char *error;      /**< Why the last load failed, NULL unless state is LoadFailed */
 });
 
+/** Clock of the game, a singleton. Gameplay advances with it: particle effects, the drift of
+ * light cookies and the time of day. UI, audio and rendering keep the time of the world. Pause
+ * or slow it down to pause or slow the game. */
+ECS_STRUCT(GameClock, {
+    bool paused; /**< The game stands still, default false */
+    float scale; /**< Seconds of game time per second of the world, default 1 */
+});
+
+/** Time of the game clock, a singleton the engine writes at the start of every frame */
+ECS_STRUCT(GameTime, {
+    float delta_time; /**< Seconds the game advanced this frame, 0 while paused */
+    double time;      /**< Seconds the game advanced since the world started */
+});
+
+/** Get the seconds the game advanced this frame, GameTime.delta_time.
+ *
+ * @param world The world or a stage
+ * @return The seconds, 0 while the game is paused
+ */
+float box_game_delta(
+    const ecs_world_t *world);
+
+/** Get the seconds the game advanced since the world started, GameTime.time.
+ *
+ * @param world The world or a stage
+ * @return The seconds
+ */
+double box_game_time(
+    const ecs_world_t *world);
+
 /** Member of a component that owns heap memory. */
 typedef struct box_owned_t {
     ecs_size_t offset;      /**< Offset of the member in the component */

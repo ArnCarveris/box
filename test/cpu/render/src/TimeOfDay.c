@@ -674,3 +674,21 @@ void TimeOfDay_fallback_leaves_authored_light(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void TimeOfDay_game_clock_pause_holds_hour(void) {
+    // atmosphere/time_of_day
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    TimeOfDay t = tod_defaults();
+    t.hour = 10;
+    t.time_scale = 2;
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    TimeOfDayStatus s = tod_after(world, &t, 1.5f);
+    test_near(s.hour, 10, 1e-3f);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    s = tod_after(world, &t, 1.5f);
+    test_near(s.hour, 11.5f, 1e-3f);
+    ecs_fini(world);
+    box_render_null_free(null);
+}
