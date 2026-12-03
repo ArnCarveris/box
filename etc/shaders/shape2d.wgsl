@@ -3,6 +3,7 @@
 // fragment so edges stay crisp at any scale, distance and angle.
 #include "include/view.wgsl"
 #include "include/render_origin.wgsl"
+#include "include/math.wgsl"
 
 // BlendMode of the pipeline: the output is shaped for the blend equation it is drawn with.
 override blend_mode: u32 = 0u;
@@ -243,7 +244,7 @@ fn shadow_dither(alpha: f32, color: vec3f, pos: vec2f) -> f32 {
     let over_black = srgb_step(alpha * bright) / max(bright, 1e-6);
     let over_white = srgb_step(1.0 - alpha * dark) / max(dark, 1e-6);
     let amplitude = min(min(over_black, over_white), 2.0 * min(alpha, 1.0 - alpha));
-    let n = fract(52.9829189 * fract(dot(floor(pos), vec2f(0.06711056, 0.00583715))));
+    let n = interleaved_gradient_noise(floor(pos));
     return alpha + (n - 0.5) * amplitude;
 }
 

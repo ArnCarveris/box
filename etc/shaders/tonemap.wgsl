@@ -10,6 +10,7 @@
 #include "include/grading.wgsl"
 #include "include/vignette.wgsl"
 #include "include/exposure.wgsl"
+#include "include/math.wgsl"
 
 struct Tonemap {
     flags: vec4u,
@@ -44,11 +45,6 @@ fn pbr_neutral(color: vec3f) -> vec3f {
     c *= new_peak / peak;
     let g = 1.0 - 1.0 / (desaturation * (peak - new_peak) + 1.0);
     return mix(c, vec3f(new_peak), g);
-}
-
-// Noise in [0, 1) that differs between neighboring pixels (Jimenez 2014).
-fn interleaved_gradient_noise(p: vec2f) -> f32 {
-    return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
 }
 
 // Tony McMapface (Tomasz Stachowiak, MIT): the LUT sampled at c / (c + 1), inset by half a

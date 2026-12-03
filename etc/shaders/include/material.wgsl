@@ -270,8 +270,7 @@ fn vertex_occlusion(m: Material, data0: vec4f, data1: vec4f) -> f32 {
 // is above an interleaved gradient noise of the pixel in 0..1, so a soft edge is dithered and a
 // hard one cut at the threshold.
 fn revealed(edge: f32, pixel: vec2f) -> bool {
-    let p = floor(pixel);
-    let dither = fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
+    let dither = interleaved_gradient_noise(floor(pixel));
     return edge >= 0.0 && edge >= dither;
 }
 
