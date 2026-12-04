@@ -143,3 +143,21 @@ hatch {
     rung_3 { Position: {0, 2.8, 0}; Box: {0.5, 0.04, 0.04} }
   }
 }
+
+// The hatch of x 170 again at x 180, with a frame round it 13 cm over the floor and 15 cm deep on
+// the side of its ladder, as the frames of the hatches of the freighter
+framed_hatch {
+  floor_near { Position: {180, 2.9, -0.5}; Box: {3, 0.2, 5} }
+  floor_far { Position: {180, 2.9, -5.5}; Box: {3, 0.2, 3} }
+  frame { Position: {180, 3.065, -2.825}; Box: {1.2, 0.13, 0.15} }
+  ladder {
+    Climbable
+    Position: {180, 0, -2.95}
+    rail_left { Position: {-0.25, 1.505, 0}; Box: {0.05, 3.01, 0.05} }
+    rail_right { Position: {0.25, 1.505, 0}; Box: {0.05, 3.01, 0.05} }
+    rung_0 { Position: {0, 0.4, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_1 { Position: {0, 1.2, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_2 { Position: {0, 2, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_3 { Position: {0, 2.8, 0}; Box: {0.5, 0.04, 0.04} }
+  }
+}

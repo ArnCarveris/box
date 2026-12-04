@@ -615,13 +615,14 @@ typedef struct box_controller_ladder_t {
 
 /** Find a Climbable shape, or one below a Climbable entity, within reach of a body.
  *
- * A body reaches a shape whose box in its own frame, grown by the radius and
- * BOX_CONTROLLER_REACH across, holds its feet, from a little below the bottom of the shape up to
- * a little above its top: the same at any heading or tilt of a mover that carries the shape.
+ * A body reaches a shape whose box in its own frame, grown across by the radius, by
+ * BOX_CONTROLLER_REACH and a little more once it holds it, holds its feet, from a little below its
+ * bottom up to a little above its top: the same at any heading or tilt of a mover carrying it.
  *
  * @param world The world
  * @param body The body
  * @param feet The bottom of the capsule
+ * @param held true when the body holds a Climbable shape
  * @param out The shape in reach, written when there is one
  * @return true when a Climbable shape is in reach
  */
@@ -629,6 +630,7 @@ bool box_controller_ladder(
     ecs_world_t *world,
     const box_controller_body_t *body,
     const Position *feet,
+    bool held,
     box_controller_ladder_t *out);
 
 /** Find the surface of the water a body is in.

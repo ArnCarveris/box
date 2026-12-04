@@ -12,6 +12,11 @@
 /** How far above the top of a Climbable shape the feet may be and still hold on */
 #define BOX_CLIMB_ABOVE (0.2f)
 
+/** How much farther across a body that holds a Climbable shape reaches it: the feet under an eye
+ * a tilting mover carries creep across, and a body that took hold at the edge of its reach keeps
+ * hold */
+#define BOX_CLIMB_HOLD (0.1f)
+
 /** Test whether a shape is Climbable, by itself or by an ancestor.
  *
  * @param world The world
@@ -88,9 +93,10 @@ bool box_controller_ladder(
     ecs_world_t *world,
     const box_controller_body_t *body,
     const Position *feet,
+    bool held,
     box_controller_ladder_t *out)
 {
-    float reach = body->radius + BOX_CONTROLLER_REACH;
+    float reach = body->radius + BOX_CONTROLLER_REACH + (held ? BOX_CLIMB_HOLD : 0);
     float near = reach + BOX_CLIMB_BELOW;
     vec3 min = { feet->x - near, feet->y - near, feet->z - near };
     vec3 max = { feet->x + near, feet->y + near, feet->z + near };

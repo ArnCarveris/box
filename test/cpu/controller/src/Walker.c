@@ -322,6 +322,32 @@ void Walker_ladder_top_steps_off(void) {
     ecs_fini(world);
 }
 
+void Walker_ladder_framed_top_steps_off(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 180, WALKER_EYE, -3.5f, GLM_PIf);
+    walker_run(world, 10);
+
+    /* Up the ladder of the framed hatch, over its frame and down onto the floor: the walker takes
+     * hold of the ladder once, and steps down off the frame without taking hold of it again */
+    box_input_key(world, KeyW, true);
+    int32_t holds = 0;
+    bool held = false;
+    for (int32_t i = 0; i < 150; i ++) {
+        walker_run(world, 1);
+        bool climbing = walker_get(world, fp)->climbing;
+        holds += climbing && !held;
+        held = climbing;
+    }
+
+    test_int(holds, 1);
+    test_bool(walker_get(world, fp)->grounded, true);
+    test_assert(fabsf(walker_feet(world, fp) - 3) < 0.01f);
+    test_assert(ecs_get(world, fp, Position)->z > -2);
+
+    ecs_fini(world);
+}
+
 /** Turning rate of the ship of the ladder tests, radians per second */
 #define WALKER_SHIP_TURN (0.6f)
 
@@ -473,6 +499,38 @@ void Walker_ladder_on_heeled_ship(void) {
     test_assert(most < 0.02f);
     test_bool(walker_get(world, fp)->grounded, true);
     test_assert(fabsf(b[1] - 10) < 0.01f);
+    test_assert(b[2] > -0.5f);
+
+    ecs_fini(world);
+}
+
+void Walker_ladder_holds_on_pitching_ship(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_load("test/assets/controller/ship_ladder.flecs");
+    ecs_entity_t ship = ecs_lookup(world, "ship");
+    ecs_entity_t fp = walker_new(world, 0, 8 + WALKER_EYE, -1.5f, GLM_PIf);
+
+    /* In the hatch 2 m under the deck, the rails of the ladder just within reach: Forward takes
+     * hold of it and climbs, as the ship pitches its bow up, so the feet under the eye it carries
+     * creep off the ladder. The walker holds on up to the deck and takes hold once */
+    box_input_key(world, KeyW, true);
+    int32_t holds = 0;
+    bool held = false;
+    mat4 m;
+    vec3 b;
+    for (int32_t i = 1; i <= 120; i ++) {
+        ecs_set(world, ship, Rotation, { -0.05f * WALKER_DT * (float)i, 0, 0 });
+        walker_run(world, 1);
+        bool climbing = walker_get(world, fp)->climbing;
+        holds += climbing && !held;
+        held = climbing;
+    }
+
+    glm_euler_yxz((vec3){ -0.05f * WALKER_DT * 120, 0, 0 }, m);
+    walker_local(world, fp, m, b);
+    test_int(holds, 1);
+    test_bool(walker_get(world, fp)->grounded, true);
+    test_assert(fabsf(b[1] - 10) < 0.02f);
     test_assert(b[2] > -0.5f);
 
     ecs_fini(world);

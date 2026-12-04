@@ -417,8 +417,9 @@ static bool box_first_person_climb_out(
 
 /** Take hold of a Climbable shape while Forward or Back is held and the body touches one.
  *
- * On the ground at its top, as on the floor beside the ladder of a hatch, only Back takes hold,
- * and a body that climbed up onto it lets go. A body that holds a shape rides its mover.
+ * At its top only Back takes hold, as on the floor beside the ladder of a hatch or stepping
+ * down off its frame, and a body that climbs up holds on until it stands there. A body that
+ * holds a shape rides its mover.
  *
  * Swimming, Forward also climbs the wall in front of the body, to climb out, and the climb goes
  * on while the body climbs.
@@ -462,9 +463,9 @@ static bool box_first_person_climb(
     }
 
     box_first_person_body(world, e, fp, height, &body);
-    if (box_controller_ladder(world, &body, &feet, &ladder)) {
+    if (box_controller_ladder(world, &body, &feet, climbed, &ladder)) {
         result = ladder.below <= BOX_FIRST_PERSON_CLIMB_TOP;
-        fp->climbing = !result || !fp->grounded || in->held[BoxFirstPersonBack];
+        fp->climbing = !result || in->held[BoxFirstPersonBack] || (climbed && !fp->grounded);
         fp->grounded = fp->grounded && !fp->climbing;
         glm_vec3_copy(ladder.up, up);
         *below = ladder.below;
