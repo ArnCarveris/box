@@ -63,9 +63,9 @@ void box_render_portal_lights_begin(
     const box_render_packet_t *p);
 
 /** Check whether a point or spot light lights an area a view sees. A light an area or a portal
- * owns (InArea) lights only while the view sees one of its areas; any other light is an outdoor
- * light, which lights the outdoors and what it reaches through up to BOX_PORTAL_LIGHT_DEPTH open
- * portals from there.
+ * owns (InArea) lights while the view sees one of its areas or what it reaches from them
+ * through up to BOX_PORTAL_LIGHT_DEPTH open portals; any other light is an outdoor light, which
+ * lights the outdoors and what it reaches the same way from there.
  *
  * @param s The state
  * @param view Index of the view in the packet

@@ -108,6 +108,7 @@
                     "through_neighbours",
                     "through_sun",
                     "reaches",
+                    "owner_reaches",
                     "shade_areas",
                     "shade_fog_chain",
                     "shade_throughs",

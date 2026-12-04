@@ -167,16 +167,19 @@ bool box_render_portal_lights_seen(
     bool result = !v || !v->walked || v->scene != scene;
     uint32_t code = result ? 0 : box_portal_owner_code(s->index, owner);
 
-    if (!result && code != BOX_PORTAL_OWNER_OUTDOORS) {
-        result = box_portal_owner_seen(code, v->seen, ecs_vec_count(&s->index->areas));
-    } else if (!result) {
+    if (!result) {
         box_portal_light_t light = {
             .position = { center[0], center[1], center[2] },
             .range = range,
             .area = 0
         };
 
-        result = box_portal_light_reaches(s->index, &s->apertures, &light, v->seen);
+        if (code != BOX_PORTAL_OWNER_OUTDOORS) {
+            result = box_portal_light_owner_reaches(s->index, &s->apertures, &light, code,
+                v->seen);
+        } else {
+            result = box_portal_light_reaches(s->index, &s->apertures, &light, v->seen);
+        }
     }
 
     return result;

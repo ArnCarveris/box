@@ -304,6 +304,46 @@ void PortalLight_reaches(void) {
     ecs_fini(world);
 }
 
+void PortalLight_owner_reaches(void) {
+    ecs_world_t *world = portal_light_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t count = ecs_vec_count(&index->areas);
+    bool *seen = ecs_os_calloc_n(bool, count);
+    uint32_t hall = (uint32_t)portal_test_area(world, "lit.hall") + 1u;
+    uint32_t store = (uint32_t)portal_test_area(world, "lit.store") + 1u;
+    uint32_t vault = (uint32_t)portal_test_area(world, "lit.vault") + 1u;
+    box_portal_light_t lamps[5];
+    ecs_vec_t apertures;
+
+    ecs_vec_init_t(NULL, &apertures, box_portal_aperture_t, 0);
+    box_portal_apertures(world, index, &apertures);
+    portal_light_lamps(world, lamps);
+    seen[hall - 1u] = true;
+
+    /* Seen is only the hall, as when the eye steps out of the store into it and the store
+     * falls behind: the store lamp, which the store owns, still lights the hall through the
+     * doorway. */
+    test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[1], store, seen), true);
+    test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[0], hall, seen), true);
+
+    /* The vault lamp is behind the shut door, a lamp of a portal between the store and the
+     * vault reaches the hall from the store, an unknown owner lights always. */
+    test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[2], vault, seen), false);
+    test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[1],
+        vault + store * BOX_PORTAL_OWNER_SECOND, seen), true);
+    test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[2], 0, seen), true);
+
+    /* Too short a range does not reach the doorway, and nothing seen is lit by nothing. */
+    lamps[1].range = 0.5f;
+    test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[1], store, seen), false);
+    seen[hall - 1u] = false;
+    test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[0], hall, seen), false);
+
+    ecs_os_free(seen);
+    ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
+    ecs_fini(world);
+}
+
 /** Pack the shading block of a camera in the hall looking south at the entry.
  *
  * @param world The world

@@ -138,6 +138,25 @@ bool box_portal_light_reaches(
     const box_portal_light_t *light,
     const bool *seen);
 
+/** Check whether a light an area or a portal owns lights an area that is seen: one of its
+ * areas, or one it shines into from them through up to BOX_PORTAL_LIGHT_DEPTH open portals
+ * within its range. Its own area may be out of view, behind the eye, while its light still
+ * falls through a doorway onto what the eye sees.
+ *
+ * @param index The index
+ * @param apertures The openings of its portals (box_portal_apertures)
+ * @param light The light, whose area is not used
+ * @param owner Code of the areas that own it (box_portal_owner_code)
+ * @param seen Per area of the index, whether it is seen
+ * @return Whether it lights a seen area: true for an owner the index does not know
+ */
+bool box_portal_light_owner_reaches(
+    const box_portal_index_t *index,
+    const ecs_vec_t *apertures,
+    const box_portal_light_t *light,
+    uint32_t owner,
+    const bool *seen);
+
 #ifdef __cplusplus
 }
 #endif

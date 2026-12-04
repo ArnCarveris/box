@@ -486,3 +486,29 @@ bool box_portal_light_reaches(
 
     return result;
 }
+
+bool box_portal_light_owner_reaches(
+    const box_portal_index_t *index,
+    const ecs_vec_t *apertures,
+    const box_portal_light_t *light,
+    uint32_t owner,
+    const bool *seen)
+{
+    int32_t count = ecs_vec_count(&index->areas);
+    int32_t areas[2] = {
+        (int32_t)(owner % BOX_PORTAL_OWNER_SECOND) - 1,
+        (int32_t)(owner / BOX_PORTAL_OWNER_SECOND) - 1
+    };
+    bool result = box_portal_owner_seen(owner, seen, count);
+    box_portal_light_t from = *light;
+    int32_t i;
+
+    for (i = 0; i < 2 && !result; i ++) {
+        if (areas[i] >= 0 && areas[i] < count) {
+            from.area = areas[i];
+            result = box_portal_light_reaches(index, apertures, &from, seen);
+        }
+    }
+
+    return result;
+}
