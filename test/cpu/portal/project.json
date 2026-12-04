@@ -111,6 +111,7 @@
                     "owner_reaches",
                     "shade_areas",
                     "shade_fog_chain",
+                    "shade_unseen_fog",
                     "shade_throughs",
                     "shade_without_traversal",
                     "shade_without_areas",

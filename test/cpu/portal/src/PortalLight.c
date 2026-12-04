@@ -476,6 +476,42 @@ void PortalLight_shade_fog_chain(void) {
     ecs_fini(world);
 }
 
+void PortalLight_shade_unseen_fog(void) {
+    ecs_world_t *world = portal_light_world();
+    int32_t hall = portal_test_area(world, "lit.hall");
+    int32_t vault = portal_test_area(world, "lit.vault");
+    box_portal_light_t lamps[5];
+    ecs_vec_t block, apertures;
+    box_portal_vis_t vis;
+    const vec4 *b;
+
+    ecs_vec_init_t(NULL, &block, vec4, 0);
+    ecs_vec_init_t(NULL, &apertures, box_portal_aperture_t, 0);
+    box_portal_vis_init(&vis);
+    portal_light_pack(world, &vis, &block, &apertures, lamps);
+    b = ecs_vec_first_t(&block, vec4);
+
+    /* The camera in the hall sees the hall but not the vault: the hall keeps its fog, the
+     * vault fogs nothing. */
+    int32_t records = (int32_t)b[0][2];
+    test_flt(b[records + BOX_PORTAL_SHADE_RECORD * hall + 1][3], 0.05f);
+    test_flt(b[records + BOX_PORTAL_SHADE_RECORD * vault + 1][3], 0);
+
+    /* Without a traversal nothing says what is seen: every area keeps its fog. */
+    ecs_vec_clear(&block);
+    ecs_vec_clear(&apertures);
+    portal_light_pack(world, NULL, &block, &apertures, lamps);
+    b = ecs_vec_first_t(&block, vec4);
+    records = (int32_t)b[0][2];
+    test_flt(b[records + BOX_PORTAL_SHADE_RECORD * hall + 1][3], 0.05f);
+    test_flt(b[records + BOX_PORTAL_SHADE_RECORD * vault + 1][3], 0.2f);
+
+    box_portal_vis_fini(&vis);
+    ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
+    ecs_vec_fini_t(NULL, &block, vec4);
+    ecs_fini(world);
+}
+
 void PortalLight_shade_throughs(void) {
     ecs_world_t *world = portal_light_world();
     int32_t hall = portal_test_area(world, "lit.hall");

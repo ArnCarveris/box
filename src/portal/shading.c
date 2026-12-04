@@ -185,7 +185,8 @@ static bool box_portal_shade_entry(
     return result;
 }
 
-/** Append the entries of an area and write where they are into its record.
+/** Append the entries of an area and write where they are into its record. An area the
+ * traversal does not see fogs nothing: its fog is cleared.
  *
  * @param world The world
  * @param desc What the view sees
@@ -207,18 +208,26 @@ static void box_portal_shade_entries(
     const box_portal_entry_t *entries = ecs_vec_first_t(&desc->vis->entries, box_portal_entry_t);
     int32_t i, count = ecs_vec_count(&desc->vis->entries), kept = 0, start = ecs_vec_count(out);
     int32_t max = area ? BOX_PORTAL_SHADE_AREA_ENTRIES : BOX_PORTAL_SHADE_OUTDOOR_ENTRIES;
-    bool fits = true;
+    bool fits = true, seen = false;
 
-    for (i = 0; i < count && kept < max && fits; i ++) {
+    for (i = 0; i < count; i ++) {
         if (entries[i].area == area && !entries[i].sky_only) {
-            fits = box_portal_shade_entry(world, desc, i, out, end);
-            kept += fits ? 1 : 0;
+            seen = true;
+
+            if (kept < max && fits) {
+                fits = box_portal_shade_entry(world, desc, i, out, end);
+                kept += fits ? 1 : 0;
+            }
         }
     }
 
     float *slot = *ecs_vec_get_t(out, vec4, record);
     slot[0] = (float)(start - first);
     slot[1] = (float)kept;
+
+    if (!seen) {
+        glm_vec4_zero(*ecs_vec_get_t(out, vec4, record - 1));
+    }
 }
 
 /** Mark the areas the sun lights through the portals of an area: the area and those its light
