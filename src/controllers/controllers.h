@@ -142,6 +142,7 @@ typedef struct box_controller_body_t {
 /** What a move of a body ran into */
 typedef struct box_controller_hit_t {
     bool grounded; /**< The body ended on a surface flat enough to stand on */
+    ecs_entity_t ground; /**< Shape of that surface, 0 for none or a terrain */
     bool blocked;  /**< A shape pushed the body back */
     float stepped; /**< Height the step onto a ledge raised the feet */
     float dropped; /**< Height the ground probe lowered the feet */
@@ -608,13 +609,15 @@ int32_t box_controller_near(
 /** A Climbable shape a body touches */
 typedef struct box_controller_ladder_t {
     ecs_entity_t shape; /**< The shape */
-    float top;          /**< Height of its top in world space */
+    float below;        /**< Distance of the feet below its top, along up */
+    vec3 up;            /**< Unit axis of the shape nearest the world's up, the way it climbs */
 } box_controller_ladder_t;
 
 /** Find a Climbable shape, or one below a Climbable entity, within reach of a body.
  *
- * A body reaches a shape whose bounds, grown by the radius and BOX_CONTROLLER_REACH across, hold
- * its feet, from a little below the bottom of the shape up to a little above its top.
+ * A body reaches a shape whose box in its own frame, grown by the radius and
+ * BOX_CONTROLLER_REACH across, holds its feet, from a little below the bottom of the shape up to
+ * a little above its top: the same at any heading or tilt of a mover that carries the shape.
  *
  * @param world The world
  * @param body The body

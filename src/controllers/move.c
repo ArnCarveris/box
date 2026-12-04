@@ -92,6 +92,7 @@ typedef struct box_move_t {
     vec3 normals[BOX_MOVE_NORMALS];    /**< Normals of the contacts */
     int32_t normal_count;              /**< Normals kept */
     bool ground;                       /**< A contact was walkable */
+    ecs_entity_t ground_shape;         /**< Shape of the last walkable contact, 0 for a terrain */
     bool wall;                         /**< A contact was too steep to stand on */
     bool support;                      /**< Rest on edges as well, the drop of a step */
     vec3 back;                         /**< Unit way back along the motion, zero for none */
@@ -502,19 +503,22 @@ static bool box_move_ground(
     return result;
 }
 
-/** Remember a contact normal and whether the body can stand on it.
+/** Remember a contact normal and whether the body can stand on it, and on which shape.
  *
  * @param m The move
  * @param contact The contact
  * @param point Height of the point of the shape the contact reaches deepest
+ * @param shape The shape of the contact, 0 for a terrain
  */
 static void box_move_touch(
     box_move_t *m,
     const box_collider_contact_t *contact,
-    float point)
+    float point,
+    ecs_entity_t shape)
 {
     bool ground = box_move_ground(m, contact, point);
     m->ground |= ground;
+    m->ground_shape = ground ? shape : m->ground_shape;
     m->wall |= !ground;
     if (m->normal_count < BOX_MOVE_NORMALS) {
         glm_vec3_copy(ECS_CONST_CAST(float*, contact->normal), m->normals[m->normal_count ++]);
@@ -666,17 +670,20 @@ static bool box_move_terrain_push(
  * @param pos The feet
  * @param out Receives the deepest contact
  * @param steep Receives the sum of the normals of the steep contacts, see box_move_steep
+ * @param shape Receives the shape of the deepest contact, 0 for a terrain, may be NULL
  * @return The depth of the deepest contact, 0 when there is none
  */
 static float box_move_deepest(
     const box_move_t *m,
     const vec3 pos,
     box_collider_contact_t *out,
-    vec3 steep)
+    vec3 steep,
+    ecs_entity_t *shape)
 {
     const box_move_shape_t *s = ecs_vec_first_t(&m->shapes, box_move_shape_t);
     int32_t i, count = ecs_vec_count(&m->shapes);
     float result = 0;
+    ecs_entity_t found = 0;
     vec3 a, b, min, max, still = { 0, 0, 0 };
     glm_vec3_zero(steep);
     box_move_segment(m->body, pos, a, b);
@@ -701,6 +708,7 @@ static float box_move_deepest(
         if (contact.depth > result) {
             result = contact.depth;
             *out = contact;
+            found = s[i].collider.entity;
         }
     }
 
@@ -717,7 +725,12 @@ static float box_move_deepest(
         if (contact.depth > result) {
             result = contact.depth;
             *out = contact;
+            found = 0;
         }
+    }
+
+    if (shape) {
+        *shape = found;
     }
 
     return result;
@@ -748,7 +761,8 @@ static void box_move_push(
         box_collider_contact_t contact;
         float *n = contact.normal;
         vec3 steep, away;
-        float depth = box_move_deepest(m, pos, &contact, steep);
+        ecs_entity_t shape = 0;
+        float depth = box_move_deepest(m, pos, &contact, steep, &shape);
         float flat = 0, d = 0, point = 0;
         bool crease = false;
         again = depth > BOX_MOVE_EPS;
@@ -784,7 +798,7 @@ static void box_move_push(
             glm_vec3_muladds(away, -d, rest);
         }
 
-        box_move_touch(m, &contact, point);
+        box_move_touch(m, &contact, point, shape);
     }
 }
 
@@ -1043,7 +1057,7 @@ static void box_move_lift(
     glm_vec3_copy(pos, lifted);
     lifted[1] = floor;
     if (floor > pos[1] + BOX_MOVE_EPS &&
-        box_move_deepest(m, lifted, &contact, steep) <= BOX_MOVE_FIT)
+        box_move_deepest(m, lifted, &contact, steep, NULL) <= BOX_MOVE_FIT)
     {
         pos[1] = floor;
     }
@@ -1117,6 +1131,7 @@ static void box_move_step(
         m->normal_count = attempt.normal_count;
         ecs_os_memcpy_n(m->normals, attempt.normals, vec3, attempt.normal_count);
         m->ground = true;
+        m->ground_shape = attempt.ground_shape;
         m->wall = attempt.wall;
         glm_vec3_copy(at, pos);
         box_move_take(m, &attempt);
@@ -1283,6 +1298,7 @@ bool box_controller_move(
         box_move_clip(&m, velocity);
         if (hit) {
             hit->grounded = m.ground;
+            hit->ground = m.ground ? m.ground_shape : 0;
             hit->blocked = m.normal_count > 0;
             hit->stepped = stepped - slid;
             hit->dropped = stepped - pos[1];
@@ -1313,7 +1329,7 @@ bool box_controller_fits(
     bool result = true;
     if (body->radius > 0) {
         box_move_init(world, &m, body, pos, still);
-        result = box_move_deepest(&m, pos, &contact, steep) <= BOX_MOVE_FIT;
+        result = box_move_deepest(&m, pos, &contact, steep, NULL) <= BOX_MOVE_FIT;
         box_move_fini(&m);
     }
 

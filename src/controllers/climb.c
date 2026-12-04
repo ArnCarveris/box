@@ -32,27 +32,56 @@ static bool box_climb_climbable(
     return result;
 }
 
-/** Get the world bounds of a collider.
+/** Get the axis of a collider nearest the world's up, the way the shape is climbed.
  *
  * @param c The collider
- * @param min Receives the minimum corner
- * @param max Receives the maximum corner
+ * @param up Receives the axis, pointing up
+ * @return Index of the axis
  */
-static void box_climb_bounds(
+static int32_t box_climb_up(
     const box_collider_t *c,
-    vec3 min,
-    vec3 max)
+    vec3 up)
 {
-    int32_t j, k;
-    for (j = 0; j < 3; j ++) {
-        float ext = 0;
-        for (k = 0; k < 3; k ++) {
-            ext += fabsf(c->axis[k][j]) * c->half[k];
+    int32_t k, result = 0;
+    for (k = 1; k < 3; k ++) {
+        if (fabsf(c->axis[k][1]) > fabsf(c->axis[result][1])) {
+            result = k;
         }
-
-        min[j] = c->center[j] - ext;
-        max[j] = c->center[j] + ext;
     }
+
+    glm_vec3_scale(ECS_CONST_CAST(float*, c->axis[result]), c->axis[result][1] < 0 ? -1.0f : 1.0f,
+        up);
+
+    return result;
+}
+
+/** Test whether feet are within reach of a collider, in its own frame.
+ *
+ * @param c The collider
+ * @param feet The feet
+ * @param reach Distance across its sides within which the feet reach it
+ * @param out The ladder, its up and below written when they do
+ * @return true when the feet reach the collider
+ */
+static bool box_climb_reach(
+    const box_collider_t *c,
+    const Position *feet,
+    float reach,
+    box_controller_ladder_t *out)
+{
+    vec3 d = { feet->x - c->center[0], feet->y - c->center[1], feet->z - c->center[2] };
+    int32_t up = box_climb_up(c, out->up);
+    float along = glm_vec3_dot(d, out->up);
+    bool result = along >= -c->half[up] - BOX_CLIMB_BELOW && along <= c->half[up] + BOX_CLIMB_ABOVE;
+    int32_t k;
+    for (k = 0; k < 3; k ++) {
+        float side = glm_vec3_dot(d, ECS_CONST_CAST(float*, c->axis[k]));
+        result = result && (k == up || fabsf(side) <= c->half[k] + reach);
+    }
+
+    out->below = c->half[up] - along;
+
+    return result;
 }
 
 bool box_controller_ladder(
@@ -62,8 +91,9 @@ bool box_controller_ladder(
     box_controller_ladder_t *out)
 {
     float reach = body->radius + BOX_CONTROLLER_REACH;
-    vec3 min = { feet->x - reach, feet->y - BOX_CLIMB_ABOVE, feet->z - reach };
-    vec3 max = { feet->x + reach, feet->y + BOX_CLIMB_BELOW, feet->z + reach };
+    float near = reach + BOX_CLIMB_BELOW;
+    vec3 min = { feet->x - near, feet->y - near, feet->z - near };
+    vec3 max = { feet->x + near, feet->y + near, feet->z + near };
     ecs_vec_t shapes;
     int32_t i, count;
     bool result = false;
@@ -72,24 +102,15 @@ bool box_controller_ladder(
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&shapes, ecs_entity_t, i);
         box_collider_t c;
-        vec3 lo, hi;
+        box_controller_ladder_t at = { .shape = e };
         if (e == body->entity || !box_climb_climbable(world, e) ||
-            !box_collider_resolve(world, e, &c))
+            !box_collider_resolve(world, e, &c) || !box_climb_reach(&c, feet, reach, &at))
         {
             continue;
         }
 
-        box_climb_bounds(&c, lo, hi);
-        if (feet->x < lo[0] - reach || feet->x > hi[0] + reach ||
-            feet->z < lo[2] - reach || feet->z > hi[2] + reach ||
-            feet->y < lo[1] - BOX_CLIMB_BELOW || feet->y > hi[1] + BOX_CLIMB_ABOVE)
-        {
-            continue;
-        }
-
-        if (!result || hi[1] > out->top) {
-            out->shape = e;
-            out->top = hi[1];
+        if (!result || at.below > out->below) {
+            *out = at;
         }
 
         result = true;

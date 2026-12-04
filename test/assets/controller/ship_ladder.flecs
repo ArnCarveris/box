@@ -1,0 +1,24 @@
+// A ship for the ladder tests of test/cpu/controller: a mover whose deck, 10 m up, has a hatch
+// 2 m across from z -3 to -1 with a ladder up its +z side, as the hatch to the bridge of the
+// freighter of the portal bunker. Nothing of the ship is under the hatch, the test moves it.
+using box.transform
+using box.geometry
+using box.controllers
+
+ship {
+  Position: {0, 0, 0}
+  Rotation: {0, 0, 0}
+  DynamicTransform
+  floor_near { Position: {0, 9.9, 2}; Box: {3, 0.2, 6} }
+  floor_far { Position: {0, 9.9, -5}; Box: {3, 0.2, 4} }
+  ladder {
+    Climbable
+    Position: {0, 7, -0.95}
+    rail_left { Position: {-0.25, 1.505, 0}; Box: {0.05, 3.01, 0.05} }
+    rail_right { Position: {0.25, 1.505, 0}; Box: {0.05, 3.01, 0.05} }
+    rung_0 { Position: {0, 0.4, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_1 { Position: {0, 1.2, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_2 { Position: {0, 2, 0}; Box: {0.5, 0.04, 0.04} }
+    rung_3 { Position: {0, 2.8, 0}; Box: {0.5, 0.04, 0.04} }
+  }
+}

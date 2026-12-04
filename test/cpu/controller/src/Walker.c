@@ -14,15 +14,18 @@
 /** Eye height of the walker */
 #define WALKER_EYE (1.65f)
 
-/** Load the courses into a new world.
+/** Load a script of courses into a new world.
  *
+ * @param file The script, from the root of the repository
  * @return The world
  */
-static ecs_world_t* walker_world(void) {
+static ecs_world_t* walker_load(
+    const char *file)
+{
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    char *path = box_app_locate("test/assets/controller/walker.flecs");
+    char *path = box_app_locate(file);
     test_assert(path != NULL);
 
     ecs_entity_t s = ecs_script(world, {
@@ -32,6 +35,14 @@ static ecs_world_t* walker_world(void) {
     ecs_os_free(path);
 
     return world;
+}
+
+/** Load the courses into a new world.
+ *
+ * @return The world
+ */
+static ecs_world_t* walker_world(void) {
+    return walker_load("test/assets/controller/walker.flecs");
 }
 
 /** Create a walker with the original demo's tuning, its eye at a position.
@@ -272,6 +283,162 @@ void Walker_ladder_top_walks(void) {
     }
 
     test_assert(frames < 120);
+
+    ecs_fini(world);
+}
+
+/** Turning rate of the ship of the ladder tests, radians per second */
+#define WALKER_SHIP_TURN (0.6f)
+
+/** Speed of the ship of the ladder tests, units per second */
+#define WALKER_SHIP_SPEED (9.0f)
+
+/** Sail the ship of test/assets/controller/ship_ladder.flecs to where it is at a time: at full
+ * speed along a turn, heaving on a swell, heeled over and pitching when it heels.
+ *
+ * @param world The world
+ * @param ship The ship
+ * @param t Seconds since it set off
+ * @param heel Radians it heels over, about its length
+ * @param m Receives its transform
+ */
+static void walker_sail(
+    ecs_world_t *world,
+    ecs_entity_t ship,
+    float t,
+    float heel,
+    mat4 m)
+{
+    float yaw = WALKER_SHIP_TURN * t;
+    float r = WALKER_SHIP_SPEED / WALKER_SHIP_TURN;
+    Position p = { r * (cosf(yaw) - 1), 0.3f * sinf(1.3f * t), -r * sinf(yaw) };
+    Rotation q = { 0.3f * heel * sinf(0.9f * t), yaw, heel };
+    ecs_set_ptr(world, ship, Position, &p);
+    ecs_set_ptr(world, ship, Rotation, &q);
+    glm_translate_make(m, (vec3){ p.x, p.y, p.z });
+    mat4 turn;
+    glm_euler_yxz((vec3){ q.x, q.y, q.z }, turn);
+    glm_mat4_mul(m, turn, m);
+}
+
+/** Get where the feet of a walker are in the frame of a transform.
+ *
+ * @param world The world
+ * @param e The walker
+ * @param m The transform
+ * @param out Receives the feet in its frame
+ */
+static void walker_local(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    mat4 m,
+    vec3 out)
+{
+    const Position *p = ecs_get(world, e, Position);
+    mat4 inv;
+    glm_mat4_inv(m, inv);
+    glm_mat4_mulv3(inv, (vec3){ p->x, walker_feet(world, e), p->z }, 1.0f, out);
+}
+
+/** Put a walker on the far floor of the ship of test/assets/controller/ship_ladder.flecs,
+ * facing its hatch, and let it settle.
+ *
+ * @param world The world
+ * @param m Transform of the ship
+ * @return The walker
+ */
+static ecs_entity_t walker_aboard(
+    ecs_world_t *world,
+    mat4 m)
+{
+    vec3 feet;
+    glm_mat4_mulv3(m, (vec3){ 0, 10, -4.5f }, 1.0f, feet);
+    ecs_entity_t e = walker_new(world, feet[0], feet[1] + WALKER_EYE, feet[2], GLM_PIf);
+    walker_run(world, 10);
+    test_assert(walker_get(world, e)->carrier == ecs_lookup(world, "ship"));
+
+    return e;
+}
+
+void Walker_ladder_on_ship(void) {
+    // controllers/walker
+    ecs_world_t *still = walker_load("test/assets/controller/ship_ladder.flecs");
+    ecs_world_t *world = walker_load("test/assets/controller/ship_ladder.flecs");
+    ecs_entity_t still_ship = ecs_lookup(still, "ship");
+    ecs_entity_t ship = ecs_lookup(world, "ship");
+    mat4 rest, m;
+    vec3 a, b;
+    glm_mat4_identity(rest);
+    walker_sail(world, ship, 0, 0, m);
+    ecs_entity_t still_fp = walker_aboard(still, rest);
+    ecs_entity_t fp = walker_aboard(world, m);
+
+    /* On the far floor, facing the hatch: Forward walks into it, takes hold of the ladder on its
+     * far side falling, climbs it and steps off onto the near floor, keeping the ship as its
+     * carrier every frame, also on the edge of the hatch. The ship sails 9 m/s along a turn and
+     * heaves on a swell, and the walker goes the way it goes on a ship that stays still */
+    box_input_key(still, KeyW, true);
+    box_input_key(world, KeyW, true);
+    bool climbed = false;
+    float most = 0;
+    for (int32_t i = 1; i <= 150; i ++) {
+        walker_sail(world, ship, WALKER_DT * (float)i, 0, m);
+        walker_run(still, 1);
+        walker_run(world, 1);
+        walker_local(still, still_fp, rest, a);
+        walker_local(world, fp, m, b);
+        most = fmaxf(most, glm_vec3_distance(a, b));
+        climbed = climbed || walker_get(still, still_fp)->climbing;
+        test_assert(walker_get(still, still_fp)->carrier == still_ship);
+        test_assert(walker_get(world, fp)->carrier == ship);
+    }
+
+    test_bool(climbed, true);
+    test_bool(walker_get(world, fp)->grounded, true);
+    test_bool(walker_get(world, fp)->climbing, false);
+    test_assert(fabsf(b[1] - 10) < 0.01f);
+    test_assert(b[2] > -0.5f);
+    test_assert(most < 0.01f);
+
+    ecs_fini(still);
+    ecs_fini(world);
+}
+
+void Walker_ladder_on_heeled_ship(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_load("test/assets/controller/ship_ladder.flecs");
+    ecs_entity_t ship = ecs_lookup(world, "ship");
+    mat4 m;
+    vec3 b, hold = { 0 };
+    walker_sail(world, ship, 0, 0.1f, m);
+    ecs_entity_t fp = walker_aboard(world, m);
+
+    /* The same way on the ship heeled over 0.1 rad and pitching: the climb goes up the ladder, as
+     * it leans with the ship, not straight up away from it */
+    box_input_key(world, KeyW, true);
+    int32_t climbing = 0;
+    float most = 0;
+    for (int32_t i = 1; i <= 150; i ++) {
+        walker_sail(world, ship, WALKER_DT * (float)i, 0.1f, m);
+        walker_run(world, 1);
+        walker_local(world, fp, m, b);
+        test_assert(walker_get(world, fp)->carrier == ship);
+        if (!walker_get(world, fp)->climbing || b[1] > 9.8f) {
+            continue;
+        }
+
+        if (!climbing ++) {
+            glm_vec3_copy(b, hold);
+        }
+
+        most = fmaxf(most, fmaxf(fabsf(b[0] - hold[0]), fabsf(b[2] - hold[2])));
+    }
+
+    test_assert(climbing > 10);
+    test_assert(most < 0.02f);
+    test_bool(walker_get(world, fp)->grounded, true);
+    test_assert(fabsf(b[1] - 10) < 0.01f);
+    test_assert(b[2] > -0.5f);
 
     ecs_fini(world);
 }

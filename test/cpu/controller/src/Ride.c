@@ -281,3 +281,40 @@ void Ride_plate_keeps_place(void) {
 
     ecs_fini(world);
 }
+
+void Ride_deck_turns_walk(void) {
+    // controllers/ride
+    ecs_world_t *still = ecs_init();
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(still, Box);
+    ECS_IMPORT(world, Box);
+
+    ride_ship(still);
+    ecs_entity_t ship = ride_ship(world);
+    ecs_entity_t still_fp = ride_walker(still, 0, 2.7f, 3);
+    ecs_entity_t fp = ride_walker(world, 0, 2.7f, 3);
+    ecs_ensure(still, still_fp, FirstPersonController)->acceleration = 3;
+    ecs_ensure(world, fp, FirstPersonController)->acceleration = 3;
+
+    /* Walking with acceleration on a deck that turns 1.5 rad/s: the velocity turns with the deck,
+     * so the walker goes the way it faces on the deck, as on a deck that stays still */
+    box_input_key(still, KeyW, true);
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 1; i <= 60; i ++) {
+        float yaw = 1.5f * (float)i / 60.0f;
+        ecs_set(world, ship, Rotation, { 0, yaw, 0 });
+        ecs_progress(still, 1.0f / 60.0f);
+        ecs_progress(world, 1.0f / 60.0f);
+        const Position *a = ecs_get(still, still_fp, Position);
+        const Position *b = ecs_get(world, fp, Position);
+        float x = b->x * cosf(yaw) - b->z * sinf(yaw);
+        float z = b->x * sinf(yaw) + b->z * cosf(yaw);
+        test_assert(fabsf(x - a->x) < 0.01f);
+        test_assert(fabsf(z - a->z) < 0.01f);
+    }
+
+    test_assert(ecs_get(still, still_fp, Position)->z < 1.5f);
+
+    ecs_fini(still);
+    ecs_fini(world);
+}
