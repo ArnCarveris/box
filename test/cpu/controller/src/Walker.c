@@ -287,6 +287,41 @@ void Walker_ladder_top_walks(void) {
     ecs_fini(world);
 }
 
+void Walker_ladder_top_steps_off(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 170, WALKER_EYE, -3.5f, GLM_PIf);
+    walker_run(world, 10);
+
+    /* Up the ladder of the hatch from below and off its top onto the floor: the eye rises, drops
+     * no more than the 1 cm the rails stand proud of the floor, nor rises over its height on the
+     * floor, and the walker takes hold of the ladder once, without falling off its top */
+    box_input_key(world, KeyW, true);
+    float y = ecs_get(world, fp, Position)->y;
+    float drop = 0, most = 0;
+    int32_t holds = 0;
+    bool held = false;
+    for (int32_t i = 0; i < 150; i ++) {
+        walker_run(world, 1);
+        float now = ecs_get(world, fp, Position)->y;
+        bool climbing = walker_get(world, fp)->climbing;
+        drop = fmaxf(drop, y - now);
+        most = fmaxf(most, now);
+        holds += climbing && !held;
+        held = climbing;
+        y = now;
+    }
+
+    test_int(holds, 1);
+    test_assert(drop < 0.015f);
+    test_assert(most < 3 + WALKER_EYE + 0.02f);
+    test_bool(walker_get(world, fp)->grounded, true);
+    test_assert(fabsf(walker_feet(world, fp) - 3) < 0.01f);
+    test_assert(ecs_get(world, fp, Position)->z > -2);
+
+    ecs_fini(world);
+}
+
 /** Turning rate of the ship of the ladder tests, radians per second */
 #define WALKER_SHIP_TURN (0.6f)
 

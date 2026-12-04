@@ -6,6 +6,7 @@
 #include "controllers.h"
 #include "../render/render.h"
 #include <math.h>
+#include <float.h>
 
 /** Walking units per second of a constructed controller */
 #define BOX_FIRST_PERSON_SPEED (4.0f)
@@ -245,13 +246,14 @@ static float box_first_person_speed(
  * Flight eases all three, with Up and Down along the Y axis.
  *
  * Climbing turns Forward and Back into a velocity up the shape climbed, which tilts with a mover
- * that carries it, and only lets Forward walk on at the top, to step off.
+ * that carries it, and only lets Forward walk on at the top, to step off, rising no higher.
  *
  * @param fp The controller, its velocity is written
  * @param in The input of the frame
  * @param yaw The yaw of the entity
  * @param top The feet are at the top of the Climbable shape being climbed
  * @param axis Unit axis the climb goes up along
+ * @param below Distance of the feet below the top of the shape along axis
  * @param dt Seconds the frame took
  */
 static void box_first_person_accelerate(
@@ -260,6 +262,7 @@ static void box_first_person_accelerate(
     float yaw,
     bool top,
     const vec3 axis,
+    float below,
     float dt)
 {
     const bool *held = in->held;
@@ -268,8 +271,9 @@ static void box_first_person_accelerate(
     float climb = 0;
     if (fp->climbing) {
         climb = forward * fp->climb;
-        fp->velocity[1] = climb * axis[1];
         forward = top && forward > 0 ? forward : 0;
+        climb = forward > 0 ? fminf(climb, below > BOX_FIRST_PERSON_SNAP ? below / dt : 0) : climb;
+        fp->velocity[1] = climb * axis[1];
     }
 
     float up = fp->flying ? (float)(held[BoxFirstPersonUp] - held[BoxFirstPersonDown]) : 0;
@@ -413,9 +417,11 @@ static bool box_first_person_climb_out(
 
 /** Take hold of a Climbable shape while Forward or Back is held and the body touches one.
  *
- * On the ground at its top, as on the floor beside the ladder of a hatch, only Back takes hold.
+ * On the ground at its top, as on the floor beside the ladder of a hatch, only Back takes hold,
+ * and a body that climbed up onto it lets go. A body that holds a shape rides its mover.
+ *
  * Swimming, Forward also climbs the wall in front of the body, to climb out, and the climb goes
- * on while the body climbs. A body that holds a shape rides the mover that carries it.
+ * on while the body climbs.
  *
  * @param world The world
  * @param e The controlled entity
@@ -424,6 +430,7 @@ static bool box_first_person_climb_out(
  * @param p The position of the eye
  * @param yaw The yaw of the entity
  * @param up Receives the unit axis the climb goes up along
+ * @param below Receives the distance of the feet below the top of the shape along up
  * @return true when the feet are at the top of the shape being climbed, or climb out
  */
 static bool box_first_person_climb(
@@ -433,7 +440,8 @@ static bool box_first_person_climb(
     const box_first_person_input_t *in,
     const Position *p,
     float yaw,
-    vec3 up)
+    vec3 up,
+    float *below)
 {
     bool held = in->held[BoxFirstPersonForward] || in->held[BoxFirstPersonBack];
     float height = fp->height > 0 ? fp->height : fp->eye;
@@ -443,6 +451,7 @@ static bool box_first_person_climb(
     bool result = false;
     bool climbed = fp->climbing;
     glm_vec3_copy((vec3){ 0, 1, 0 }, up);
+    *below = FLT_MAX;
     if (fp->climbing && fp->velocity[1] > 0) {
         fp->velocity[1] = 0;
     }
@@ -455,9 +464,10 @@ static bool box_first_person_climb(
     box_first_person_body(world, e, fp, height, &body);
     if (box_controller_ladder(world, &body, &feet, &ladder)) {
         result = ladder.below <= BOX_FIRST_PERSON_CLIMB_TOP;
-        fp->climbing = climbed || !result || !fp->grounded || in->held[BoxFirstPersonBack];
+        fp->climbing = !result || !fp->grounded || in->held[BoxFirstPersonBack];
         fp->grounded = fp->grounded && !fp->climbing;
         glm_vec3_copy(ladder.up, up);
+        *below = ladder.below;
         if (fp->climbing) {
             box_controller_board(world, ladder.shape, &fp->carrier, fp->carrier_pose);
         }
@@ -550,10 +560,14 @@ static float box_first_person_ease(
  * The ground plane only holds the feet when no shape is below them. The body rides the mover
  * of the shape it stands on, even on an edge over a hole, as at an open hatch of a ship.
  *
+ * At the top of a Climbable shape the body steps onto the floor ahead, or settles onto one just
+ * below, as a walking one does, its eye easing after the feet, instead of dropping onto it.
+ *
  * @param world The world
  * @param e The controlled entity
  * @param fp The controller, its velocity, height and grounded flag are written
  * @param p The position of the eye, written in place
+ * @param top The feet are at the top of the Climbable shape being climbed
  * @param dt Seconds the frame took
  * @return Whether the position changed
  */
@@ -562,12 +576,14 @@ static bool box_first_person_step(
     ecs_entity_t e,
     FirstPersonController *fp,
     Position *p,
+    bool top,
     float dt)
 {
     float eye = fp->eye;
     float height = fp->crouched ? fp->crouch_eye : eye;
     float previous = fp->height > 0 ? fp->height : height;
-    bool stood = fp->grounded && !fp->climbing;
+    bool off = fp->climbing && top;
+    bool stood = (fp->grounded && !fp->climbing) || off;
     Position feet = { p->x, p->y - previous, p->z };
     Position start = feet;
     Position eye_pos = { 0 };
@@ -576,6 +592,8 @@ static bool box_first_person_step(
     bool landed = false;
     bool result = false;
     box_first_person_body(world, e, fp, height, &body);
+    body.step = off ? fp->step : body.step;
+    body.probe = off && fp->velocity[1] <= 0 ? fp->step : body.probe;
     box_controller_move(world, &body, &feet, fp->velocity, dt, &hit);
     landed = !hit.grounded && (feet.y < fp->ground ||
         (feet.y <= fp->ground + BOX_FIRST_PERSON_SNAP && fp->velocity[1] <= 0));
@@ -668,11 +686,12 @@ void BoxFirstPersonControllerUpdate(
         }
 
         vec3 up;
-        bool top = box_first_person_climb(it->world, e, &fp[i], &in, &p[i], r[i].y, up);
+        float below = 0;
+        bool top = box_first_person_climb(it->world, e, &fp[i], &in, &p[i], r[i].y, up, &below);
         box_first_person_state(&fp[i], &in, dt);
         box_first_person_crouch(it->world, e, &fp[i], &in, &p[i]);
-        box_first_person_accelerate(&fp[i], &in, r[i].y, top, up, dt);
-        if (box_first_person_step(it->world, e, &fp[i], &p[i], dt)) {
+        box_first_person_accelerate(&fp[i], &in, r[i].y, top, up, below, dt);
+        if (box_first_person_step(it->world, e, &fp[i], &p[i], top, dt)) {
             ecs_modified(it->world, e, Position);
         }
 
