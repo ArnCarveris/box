@@ -372,6 +372,27 @@ bunker {
   occ_barrier { Position: {-20, 2.4, -5}; VisOccluder: {size: {29.6, 4.6}, normal: {1, 0, 0}} }
   occ_pillar { Position: {9, 3.95, 30.5}; VisOccluder: {size: {1.5, 7.7}, normal: {0, 0, 1}, auto_orient_y: true} }
 
+  // Solid parts of the exterior walls (the shell's _ext_ faces without openings), largest first
+  occ_atrium_w { Position: {3.9, 4.1, 28.05}; VisOccluder: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
+  occ_atrium_e { Position: {14.1, 4.1, 28.05}; VisOccluder: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
+  occ_atrium_n { Position: {9, 4.1, 34.1}; VisOccluder: {size: {10.2, 8.2}, normal: {0, 0, 1}} }
+  occ_atrium_s { Position: {9, 5.6, 21.9}; VisOccluder: {size: {10, 5.2}, normal: {0, 0, 1}} }
+  occ_ctrl_n { Position: {-6.75, 1.85, 22.1}; VisOccluder: {size: {10.7, 3.7}, normal: {0, 0, 1}} }
+  occ_ctrl_s { Position: {-6.8, 1.85, 12.9}; VisOccluder: {size: {10.6, 3.7}, normal: {0, 0, 1}} }
+  occ_storage_s { Position: {9, 1.6, 10.9}; VisOccluder: {size: {10.2, 3.2}, normal: {0, 0, 1}} }
+  occ_shed_e { Position: {28.1, 1.85, -6}; VisOccluder: {size: {8.2, 3.7}, normal: {1, 0, 0}} }
+  occ_shed_s { Position: {24, 1.85, -10.1}; VisOccluder: {size: {8.2, 3.7}, normal: {0, 0, 1}} }
+  occ_hall_s { Position: {0, 4, -0.1}; VisOccluder: {size: {12.2, 2.4}, normal: {0, 0, 1}} }
+  occ_corridor_e { Position: {1.6, 1.6, 14.5}; VisOccluder: {size: {9, 3.2}, normal: {1, 0, 0}} }
+  occ_hall_n { Position: {0, 4.1, 10.1}; VisOccluder: {size: {12.2, 2.2}, normal: {0, 0, 1}} }
+  occ_hall_w { Position: {-6.1, 2.6, 7.55}; VisOccluder: {size: {5.1, 5.2}, normal: {1, 0, 0}} }
+  occ_stairs_n { Position: {-10.05, 1.6, 5.1}; VisOccluder: {size: {8.1, 3.2}, normal: {0, 0, 1}} }
+  occ_loft_s { Position: {-7, 5.1, 13.9}; VisOccluder: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
+  occ_loft_n { Position: {-7, 5.1, 21.1}; VisOccluder: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
+  occ_storage_w { Position: {3.9, 1.6, 14.95}; VisOccluder: {size: {8.1, 3.2}, normal: {1, 0, 0}} }
+  occ_loft_e { Position: {-2.9, 5.1, 17.5}; VisOccluder: {size: {7.2, 3.2}, normal: {1, 0, 0}} }
+  occ_hall_e { Position: {6.1, 4.1, 5}; VisOccluder: {size: {10.2, 2.2}, normal: {1, 0, 0}} }
+
 }
 
 // The freighter's rooms and openings: children of the freighter, which moves them as one
