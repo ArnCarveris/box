@@ -50,7 +50,7 @@ unset fields.
 | `texture.Scroll` | `velocity`, `normal_velocity` (texture widths/s) | Endless UV scroll; needs `Scene.shader_features.Extended.texture_scroll` |
 | `texture.Blend` | `mask`, `layers[4]` (entities with PbrTextures + optional texture.Transform), `heights[4]`, `contrast` 0 | Mask RGBA weighs layers 0..3; needs `Scene.shader_features.Extended.texture_blend`. Shape's PbrTextures ignored except emissive |
 | `texture.Layers` | `layers[4]` (entities with `texture.Layer`, 0 unused) | Applied in order over the resolved surface (after PbrTextures, texture.Blend or TileTerrain, before lighting); needs `Scene.shader_features.Extended.texture_layers`. Part of the batch like PbrTextures |
-| `texture.Layer` | `amount` 1, `direction` {0,1,0}, `facing` 0, `mask` 0, `cavity` 0, `contrast` 8, `albedo` LayerMix, `roughness` LayerMix, `metallic` LayerKeep, `occlusion` LayerKeep, `normal` 0, `porosity` 0 | On a layer entity, with its own Rgb, PbrMaterial, PbrTextures, texture.Mapping (default world), texture.Transform, texture.Scroll |
+| `texture.Layer` | `amount` 1, `direction` {0,1,0}, `facing` 0, `mask` 0, `cavity` 0, `contrast` 8, `albedo` LayerMix, `roughness` LayerMix, `metallic` LayerKeep, `occlusion` LayerKeep, `normal` 0, `porosity` 0, `repeat` false (true samples the projected maps once so they repeat every mapping size, false hides the repetition with three samples per map) | On a layer entity, with its own Rgb, PbrMaterial, PbrTextures, texture.Mapping (default world), texture.Transform, texture.Scroll |
 
 ## Texture layers
 

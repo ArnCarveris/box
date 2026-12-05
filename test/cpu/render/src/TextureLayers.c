@@ -385,6 +385,31 @@ void TextureLayers_altitude_pack(void) {
 }
 
 /** Without Scene.texture_layers a shape with TextureLayers keys and draws as without them */
+/** A layer with repeat packs the repeat flag next to the flags of its maps and its mapping */
+void TextureLayers_repeat_pack(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_texture_layer_t v;
+    double origin[3] = {0};
+
+    ecs_entity_t mask = ecs_new(world);
+    ecs_entity_t soot = ecs_new(world);
+    ecs_set(world, soot, TextureLayer, {.amount = 1, .mask = mask});
+    box_draws_layer_pack(world, soot, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK);
+
+    ecs_set(world, soot, TextureLayer, {.amount = 1, .mask = mask, .repeat = true});
+    box_draws_layer_pack(world, soot, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK | BOX_RENDER_LAYER_REPEAT);
+
+    ecs_set(world, soot, TextureMapping, {.mode = MappingUv});
+    box_draws_layer_pack(world, soot, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK | BOX_RENDER_LAYER_UV |
+        BOX_RENDER_LAYER_REPEAT);
+
+    ecs_fini(world);
+}
+
 void TextureLayers_batches_without_feature(void) {
     // materials/texture_layers
     box_render_null_t *null;

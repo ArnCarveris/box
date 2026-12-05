@@ -1032,6 +1032,9 @@ ECS_STRUCT(TextureLayer, {
     float altitude_fade;    /**< Meters past altitude over which the score rises from 0 to 1:
                              *   positive above it, negative below, so a smaller amount covers
                              *   only the higher or lower places; 0 (the default) ignores it */
+    bool repeat;            /**< Sample the projected maps once, so they repeat every mapping
+                             *   size; false (the default) hides the repetition with three
+                             *   samples per map. A MappingUv layer always samples once */
 });
 
 /** Up to BOX_MATERIAL_TEXTURE_LAYERS TextureLayer entities applied in order over the resolved

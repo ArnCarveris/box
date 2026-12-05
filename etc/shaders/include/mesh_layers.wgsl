@@ -11,7 +11,7 @@
 // nothing), direction.w the facing, coverage the cavity, edge width, normal and porosity,
 // material the roughness and metallic constants, the world size of one repeat and the
 // triplanar blend, transform the scale and offset of the UVs, modes the LAYER_* blend of the
-// albedo, roughness, metallic and occlusion, flags.x the LAYER_HAS_* and LAYER_UV flags,
+// albedo, roughness, metallic and occlusion, flags.x the LAYER_HAS_*, LAYER_UV and LAYER_REPEAT flags,
 // origin the offset of the world projection for the render origin
 // (RenderOrigin), the origin projected as mapping_object projects a position (x * su, y * sv,
 // z * su, x * sv) and wrapped to whole repeats on the CPU, 0 at an origin of 0.
@@ -35,6 +35,7 @@ const LAYER_HAS_ORM: u32 = 2u;
 const LAYER_HAS_NORMAL: u32 = 4u;
 const LAYER_HAS_MASK: u32 = 8u;
 const LAYER_UV: u32 = 16u;
+const LAYER_REPEAT: u32 = 32u;
 
 // Slices of each layer in the array of the layer maps: albedo (display encoded, as stored),
 // ORM, normal and mask, from the first slice of the layers (after the heights of a blend).
@@ -217,7 +218,8 @@ fn layer_taps_tiled(maps: texture_2d_array<f32>, first: u32, flags: u32, want: u
 
 // Sample the maps of a layer with its mapping: the UVs of the mesh with LAYER_UV, else the world
 // position projected on the plane of the dominant axis of the geometric normal (the faces of a
-// Box), the three projections blended above a blend of 0. dx and dy are the screen derivatives
+// Box), the three projections blended above a blend of 0, each read once with LAYER_REPEAT and
+// else as three randomly placed tiles. dx and dy are the screen derivatives
 // of the world position, uv and the gradients those of the mesh UVs. want selects the maps read
 // (LAYER_HAS_* bits).
 fn layer_sample(maps: texture_2d_array<f32>, first: u32, l: TextureLayer, world: vec3f,
@@ -260,8 +262,13 @@ fn layer_sample(maps: texture_2d_array<f32>, first: u32, l: TextureLayer, world:
             }
             let tangent = layer_along(mapping_tangent(k, sg), n);
             let bitangent = layer_along(mapping_bitangent(k), n);
-            layer_taps_tiled(maps, first, flags, want, planes[k] + t.zw, gx[k] * t.xy,
-                gy[k] * t.xy, tangent, bitangent, n, w[k], &o);
+            if ((flags & LAYER_REPEAT) != 0u) {
+                layer_taps(maps, first, flags, want, planes[k] + t.zw, gx[k] * t.xy,
+                    gy[k] * t.xy, tangent, bitangent, n, w[k], &o);
+            } else {
+                layer_taps_tiled(maps, first, flags, want, planes[k] + t.zw, gx[k] * t.xy,
+                    gy[k] * t.xy, tangent, bitangent, n, w[k], &o);
+            }
         }
     }
     o.albedo *= l.color.rgb;
