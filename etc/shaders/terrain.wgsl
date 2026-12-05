@@ -821,10 +821,11 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
         fragment_planet = (f.extra >> 8u) & 0xFFu;
     }
     var s = shaded;
+    area_outdoors();
     s.occlusion = min(s.occlusion, view_occlusion(f.pos));
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade(s, v, f.world, f.relative);
-    var color = reflected.diffuse + reflected.specular;
+    var color = area_fogged(reflected.diffuse + reflected.specular, 1.0, f.world);
     if (scene_aerial && view.aerial.w > 0.0) {
         color = aerial_perspective(color, 1.0, f.pos, f.world);
     }

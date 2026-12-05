@@ -2122,7 +2122,8 @@
                     "bounded_renders",
                     "levels_no_cracks",
                     "focus_refines",
-                    "origin_shift_same_image"
+                    "origin_shift_same_image",
+                    "area_lamp_stays_in_room"
                 ]
             },
             {

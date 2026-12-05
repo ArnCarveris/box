@@ -1,6 +1,7 @@
 // Areas of a portal-room scene as a view sees them (box_portal_shade_pack, src/portal/shading.c):
 // a fragment takes the area whose box holds it, a little off its surface along its geometric
-// normal, so the inner face of a wall belongs to the room and the outer one to the outdoors. The
+// normal, so the inner face of a wall belongs to the room and the outer one to the outdoors; the
+// terrain is always outdoors (area_outdoors). The
 // area sets the ambient (ambient_area), which lights reach the fragment (area_lights: those of
 // its own area directly, those of the areas behind its open portals and the sun only along rays
 // through the openings, area_through and area_sun) and the fog of the air the view ray crosses
@@ -74,6 +75,20 @@ fn area_fragment(world: vec3f, geometric: vec3f) {
 
     fragment_area = area;
     fragment_record = u32(header.z) + AREA_RECORD * u32(area);
+}
+
+// Give a fragment the outdoors wherever it is, for surfaces that are always outdoors: the
+// terrain, which runs on under the rooms, so the lamps of a room reach it only through the
+// openings of the room.
+fn area_outdoors() {
+    fragment_area = -1;
+    let header = area_block[0];
+    if (header.w == 0.0) {
+        return;
+    }
+
+    fragment_area = 0;
+    fragment_record = u32(header.z);
 }
 
 // Whether the fragment is in an area with an ambient of its own, which stands in for the sky.

@@ -1,0 +1,57 @@
+// Flat grey terrain in the sun under a 4 m room with a strong red lamp just above the ground and
+// a window high in the wall away from the camera, through which the lamp shines out. The camera,
+// outside the room, looks down at the ground under the lamp, unreached through the window.
+
+using box.transform
+using box.material
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.portal
+using box.texture
+using box.world
+
+terrain_area_lamp {
+  room {
+    VisArea: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], y: -1, height: 4}
+  }
+
+  window {
+    Position: {0, 2, -2}
+    VisPortal: {kind: Window, size: {1, 1}, normal: {0, 0, -1}}
+  }
+
+  lamp {
+    Position: {0, 0.5, 0}
+    Rgb: {255, 0, 0}
+    PointLight: {intensity: 40, range: 6}
+    (InArea, room)
+  }
+
+  sun {
+    Rotation: {1.0, 0.6, 0}
+    DirectionalLight: {intensity: 1}
+  }
+
+  camera {
+    Position: {0, 10, 8}
+    Rotation: {-0.8961, 0, 0}
+    Camera: {fov: 60, near_: 0.1, far_: 200}
+    WorldFocus
+  }
+
+  view {
+    View: {camera: camera, clear: {enabled: true, color: {0, 0, 0, 255}},
+      lighting: {enabled: true}}
+  }
+
+  ground {
+    noise { nodes.Noise: {frequency: 0.01, octaves: 1, seed: 1} }
+    flat  { nodes.Remap: {input: noise, from_min: 0, from_max: 1, to_min: 0, to_max: 0} }
+    Terrain: {height: flat, tile_size: 16, resolution: 17, levels: 2, lod_distance: 64,
+      extent: 32, min_height: -1, max_height: 1, budget: 64}
+    Rgb: {200, 200, 200}
+    PbrMaterial: {roughness: 1}
+  }
+}
