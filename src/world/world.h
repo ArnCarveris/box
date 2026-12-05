@@ -60,6 +60,13 @@ void box_world_chunk_import(
 void box_world_scatter_import(
     ecs_world_t *world);
 
+/** Register the system that writes the shapes of the TexFootprint nodes with a filter.
+ *
+ * @param world The world
+ */
+void box_world_footprints_import(
+    ecs_world_t *world);
+
 /** Get how much the stream of the ChunkGrids did so far, for tests: nothing in a frame in
  * which no focus moved, no grid, template or scene changed and no grid has work left.
  *

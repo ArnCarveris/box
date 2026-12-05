@@ -352,17 +352,20 @@ static int box_texture_node_kind_fill(
     if (desc->array.name) {
         kind->array = desc->array;
         kind->array.name = ecs_os_strdup(desc->array.name);
+        kind->array.stride = desc->array.stride > 1 ? desc->array.stride : 1;
         kind->array_header = kind->param_size;
         kind->param_size += 16;
-        if (desc->array.max < 1 || desc->array.max > BOX_TEXTURE_NODE_ARRAY_MAX ||
-            (!desc->array.pack && (desc->array.size < 4 || desc->array.size > 16)))
+        if (desc->array.max < 1 ||
+            desc->array.max * kind->array.stride > BOX_TEXTURE_NODE_ARRAY_MAX ||
+            (!desc->array.pack && (desc->array.size < 4 ||
+                desc->array.size > 16 * kind->array.stride)))
         {
             result = -1;
         }
     }
 
     kind->node_size = kind->param_size + kind->input_count * 16 +
-        (kind->array.name ? kind->array.max * 16 : 0);
+        (kind->array.name ? kind->array.max * kind->array.stride * 16 : 0);
     if (kind->param_size > BOX_TEXTURE_NODE_PARAM_BYTES) {
         result = -1;
     }
@@ -532,7 +535,8 @@ static void box_texture_graph_array(
     } else {
         const uint8_t *data = ecs_vec_first(vec);
         for (i = 0; i < count; i ++) {
-            ecs_os_memcpy(&elements[i * 4], data + i * kind->array.size, kind->array.size);
+            ecs_os_memcpy(&elements[i * 4 * kind->array.stride], data + i * kind->array.size,
+                kind->array.size);
         }
     }
 

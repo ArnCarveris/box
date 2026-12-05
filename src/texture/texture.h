@@ -821,6 +821,13 @@ void box_texture_flow_register(
 void box_texture_erosion_register(
     ecs_world_t *world);
 
+/** Register the TexFootprint and TexWindShadow node kinds.
+ *
+ * @param world The world
+ */
+void box_texture_ground_register(
+    ecs_world_t *world);
+
 /** Register the built in node kinds.
  *
  * @param world The world

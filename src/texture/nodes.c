@@ -516,6 +516,7 @@ static void box_texture_nodes_register_relief(
 
     box_texture_flow_register(world);
     box_texture_erosion_register(world);
+    box_texture_ground_register(world);
 }
 
 void box_texture_nodes_register(

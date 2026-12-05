@@ -1478,6 +1478,11 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexFlow);
     ECS_META_COMPONENT(world, TexErosion);
     ECS_META_COMPONENT(world, TexTransmittance);
+    BOX_TEXTURE_COMPONENT(world, TextureFootprintKind, "FootprintKind");
+    BOX_TEXTURE_COMPONENT(world, TextureFootprintProfile, "FootprintProfile");
+    ECS_META_COMPONENT(world, TexFootprintShape);
+    ECS_META_COMPONENT(world, TexFootprint);
+    ECS_META_COMPONENT(world, TexWindShadow);
 
     ecs_set_scope(world, module);
     ecs_set_name_prefix(world, "Texture");
@@ -1553,6 +1558,22 @@ static void box_texture_defaults(
         .jitter = 1,
         .edge = 0.25f
     });
+    box_types_default(world, TexFootprint, {
+        .slice = 1,
+        .min_size = 0.5f
+    });
+    box_types_default(world, TexWindShadow, {
+        .direction = {1, 0},
+        .angle_min = 5,
+        .angle_max = 15,
+        .length_min = 1.5f,
+        .length_max = 4.5f,
+        .taper = 0.3f,
+        .reach = 64,
+        .height_min = 1,
+        .windward = 0.6f,
+        .windward_reach = 8
+    });
     box_types_default(world, TexRipples, {
         .count = 64,
         .speed = 1,
@@ -1597,6 +1618,8 @@ void BoxTextureImport(
         BOX_OWNED_VEC(TextureGen, palette, rgb));
     box_owned_hooks(world, TexRamp, BOX_OWNED_VEC(TexRamp, keys, TextureGenKey));
     box_owned_hooks(world, TexCurve, BOX_OWNED_CURVE(TexCurve, curve));
+    box_owned_hooks(world, TexFootprint,
+        BOX_OWNED_VEC(TexFootprint, shapes, TexFootprintShape));
     box_texture_defaults(world);
     box_owned_hooks(world, TextureNodePort, BOX_OWNED_STR(TextureNodePort, name),
         BOX_OWNED_STR(TextureNodePort, value));
