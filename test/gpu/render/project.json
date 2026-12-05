@@ -2123,7 +2123,8 @@
                     "levels_no_cracks",
                     "focus_refines",
                     "origin_shift_same_image",
-                    "area_lamp_stays_in_room"
+                    "area_lamp_stays_in_room",
+                    "area_seen_through_window_under_terrain"
                 ]
             },
             {

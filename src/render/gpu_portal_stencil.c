@@ -31,6 +31,12 @@ static const char *box_gpu_portal_stencil_wgsl =
     "    return view.view_proj * vec4f(position.xyz, 1.0);\n"
     "}\n"
     "\n"
+    "@vertex\n"
+    "fn vs_far(@location(0) position: vec4f) -> @builtin(position) vec4f {\n"
+    "    let p = view.view_proj * vec4f(position.xyz, 1.0);\n"
+    "    return vec4f(p.xy, 0.0, p.w);\n"
+    "}\n"
+    "\n"
     "@fragment\n"
     "fn fs() -> @location(0) vec4f {\n"
     "    return vec4f(0.0);\n"
@@ -134,7 +140,7 @@ static WGPURenderPipeline box_gpu_portal_stencil_pipeline(
     };
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
+        .depthWriteEnabled = step == 1 ? WGPUOptionalBool_True : WGPUOptionalBool_False,
         .depthCompare = step == 0
             ? WGPUCompareFunction_GreaterEqual : WGPUCompareFunction_Always,
         .stencilFront = face,
@@ -170,7 +176,7 @@ static WGPURenderPipeline box_gpu_portal_stencil_pipeline(
         .layout = s->layout,
         .vertex = {
             .module = s->shader,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN },
+            .entryPoint = { .data = step == 1 ? "vs_far" : "vs", .length = WGPU_STRLEN },
             .bufferCount = 1,
             .buffers = &buffer
         },

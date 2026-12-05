@@ -1,0 +1,59 @@
+// Flat grey terrain at y 0 over a room dug 4 m under it, whose window rises above the ground on
+// its south side. A glowing red box stands on the floor of the room. The camera, outside, looks
+// steeply down through the window at the box, past the terrain that crosses the room.
+
+using box.transform
+using box.geometry
+using box.material
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.portal
+using box.texture
+using box.world
+
+terrain_area_window {
+  room {
+    VisArea: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], y: -4, height: 6}
+  }
+
+  window {
+    Position: {0, 1, 2}
+    VisPortal: {kind: Window, size: {3, 1.6}, normal: {0, 0, 1}}
+  }
+
+  block {
+    Position: {0, -3.5, 0}
+    Box: {2, 1, 2}
+    Rgb: {0, 0, 0}
+    Emissive: {strength: 1, color: {255, 0, 0}}
+    (InArea, room)
+  }
+
+  sun {
+    Rotation: {1.0, 0.6, 0}
+    DirectionalLight: {intensity: 1}
+  }
+
+  camera {
+    Position: {0, 2.2, 2.6}
+    Rotation: {-1.143, 0, 0}
+    Camera: {fov: 60, near_: 0.1, far_: 200}
+    WorldFocus
+  }
+
+  view {
+    View: {camera: camera, clear: {enabled: true, color: {0, 0, 0, 255}},
+      lighting: {enabled: true}}
+  }
+
+  ground {
+    noise { nodes.Noise: {frequency: 0.01, octaves: 1, seed: 1} }
+    flat  { nodes.Remap: {input: noise, from_min: 0, from_max: 1, to_min: 0, to_max: 0} }
+    Terrain: {height: flat, tile_size: 16, resolution: 17, levels: 2, lod_distance: 64,
+      extent: 32, min_height: -1, max_height: 1, budget: 64}
+    Rgb: {200, 200, 200}
+    PbrMaterial: {roughness: 1}
+  }
+}

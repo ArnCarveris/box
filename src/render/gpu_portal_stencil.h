@@ -7,7 +7,9 @@
  * portal-room demo of WebGPU-Entities does:
  * - A: where the opaque depth is not in front of it and the stencil holds the region in front
  *   of it, invert BOX_RENDER_STENCIL_MARK.
- * - B: where the mark bit is set, replace the region bits with the region behind it.
+ * - B: where the mark bit is set, replace the region bits with the region behind it and reset
+ *   the depth to the far plane, so what the areas in front left behind the portal (terrain
+ *   over a room dug under it) hides nothing of the area behind it.
  * - C: where the mark bit is set, clear it.
  */
 
