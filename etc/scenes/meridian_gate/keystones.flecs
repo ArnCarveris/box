@@ -28,10 +28,11 @@ keystones {
       Transition: [Position: {duration: 0.6, timing_function: EaseInOut}]
       Rotation: {0, 0, c}
 
-      plinth : Iron { Position: {R_IN - 1.4, 0, 0}; Box: {3.2, 9.5, 7}; Bevel: {radius: 0.4, segments: 2} }
-      saddle_a : CeramicDark { Position: {R_IN - 1.0, 5.6, 0}; Rotation: {0, 0, 0.35}; Box: {2.2, 3.4, 5.4} }
-      saddle_b : CeramicDark { Position: {R_IN - 1.0, -5.6, 0}; Rotation: {0, 0, -0.35}; Box: {2.2, 3.4, 5.4} }
-      collar : Sunleaf {
+      plinth : Iron { Position: {R_IN - 1.4, 0, 0}; Box: {3.5, 9.5, 7}; Bevel: {radius: 0.4, segments: 2}; texture.Transform: {scale_x: 1.714, scale_y: 1.895} }
+      saddle_a : Cast { Position: {R_IN - 1.0, 5.6, 0}; Rotation: {0, 0, 0.35}; Box: {2.2, 3.4, 5.4} }
+      saddle_b : Cast { Position: {R_IN - 1.0, -5.6, 0}; Rotation: {0, 0, -0.35}; Box: {2.2, 3.4, 5.4} }
+      collar : SunleafFit {
+        texture.Transform: {scale_x: 4, scale_y: 0.5}
         Position: {R_IN - 4.2, 0, 0}
         Rotation: {0, 0, HALF_PI}
         Frustum: {length: 2.8, radius_bottom: 3.3, radius_top: 2.3, segments: 8}
@@ -44,11 +45,11 @@ keystones {
 
       for q in 0..4 {
         const qa: f32 = q * HALF_PI + PI / 4
-        "claw_{q}" : Iron {
+        "claw_{q}" {
           Position: {R_IN - 6.6, cos(qa) * 2.1, sin(qa) * 2.1}
           Rotation: {qa, 0, 0}
-          tooth : Iron { Rotation: {0, 0, -0.16}; Box: {5.2, 0.55, 0.9} }
-          tip : Sunleaf { Position: {-2.9, -0.5, 0}; Rotation: {0, 0, 0.5}; Box: {1.4, 0.4, 0.7} }
+          tooth : Forged { Rotation: {0, 0, -0.16}; Box: {5.2, 0.55, 0.9} }
+          tip : Gold { Position: {-2.9, -0.5, 0}; Rotation: {0, 0, 0.5}; Box: {1.4, 0.4, 0.7} }
         }
       }
 
@@ -94,8 +95,8 @@ keystones {
       Position: {0, 0, s * 6.5}
       AngularVelocity: {0, 0, spin && power ? s * 0.07 : 0}
 
-      rail_a : Steel { Rotation: {HALF_PI, 0, 0}; Torus: {radius: 58.6, tube: 0.42, segments: 128, rings: 8, smooth: true} }
-      rail_b : Steel { Rotation: {HALF_PI, 0, 0}; Torus: {radius: 56.2, tube: 0.3, segments: 128, rings: 8, smooth: true} }
+      rail_a : SteelMoving { Rotation: {HALF_PI, 0, 0}; Torus: {radius: 58.6, tube: 0.42, segments: 128, rings: 8, smooth: true} }
+      rail_b : SteelMoving { Rotation: {HALF_PI, 0, 0}; Torus: {radius: 56.2, tube: 0.3, segments: 128, rings: 8, smooth: true} }
       band : GlowSoft {
         Rotation: {-HALF_PI, 0, 0}
         Tube: {radius: 57.6, thickness: 0.5, length: 0.5, segments: 128, smooth: true}
@@ -106,21 +107,21 @@ keystones {
         "shoe_{m}" {
           Rotation: {0, 0, m * 2 * PI / 30}
           if big {
-            body : Iron { Position: {57.5, 0, 0}; Box: {3.4, 4.6, 1.9}; Bevel: {radius: 0.25, segments: 1} }
-            coil : Sunleaf { Position: {57.5, 0, 0}; Rotation: {0, 0, 0}; Cylinder: {length: 5.4, radius: 0.8, segments: 12, smooth: true} }
+            body : ForgedMoving { Position: {57.5, 0, 0}; Box: {3.4, 4.6, 1.9}; Bevel: {radius: 0.25, segments: 1} }
+            coil : GoldMoving { Position: {57.5, 0, 0}; Rotation: {0, 0, 0}; Cylinder: {length: 5.4, radius: 0.8, segments: 12, smooth: true} }
             eye : Glow { Position: {55.7, 0, 0}; Box: {0.2, 2.6, 0.7} }
           } else {
-            body : CeramicDark { Position: {57.5, 0, 0}; Box: {2.4, 2.6 + rnd(m, 61) * 1.6, 1.3} }
-            fin : Steel { Position: {59.0, 0, 0}; Box: {0.8, 1.2, 1.6} }
+            body : CastMoving { Position: {57.5, 0, 0}; Box: {2.4, 2.6 + rnd(m, 61) * 1.6, 1.3} }
+            fin : SteelMoving { Position: {59.0, 0, 0}; Box: {0.8, 1.2, 1.6} }
           }
         }
       }
     }
 
     for b in 0..SEGS {
-      "carrier_{side}_{b}" : Iron {
+      "carrier_{side}_{b}" {
         Rotation: {0, 0, HALF_PI + (b + 0.5) * STEP}
-        arm : Iron { Position: {R_IN - 1.2, 0, s * 7.9}; Box: {2.6, 3, 1.2} }
+        arm : Forged { Position: {R_IN - 1.2, 0, s * 7.9}; Box: {2.6, 3, 1.2} }
         roller : Steel { Position: {R_IN - 2.4, 0, s * 7.2}; Rotation: {0, 0, 0}; Cylinder: {length: 2.4, radius: 0.5, segments: 10, smooth: true} }
       }
     }

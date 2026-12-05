@@ -24,13 +24,13 @@ pylons {
 
       root {
         Position: {R_OUT, 0, 0}
-        base : Iron { Position: {2.5, 0, 0}; Box: {6, 17, 9}; Bevel: {radius: 0.6, segments: 2} }
-        shoulder_a : Ceramic { Position: {4.5, 7.5, 0}; Rotation: {0, 0, -0.5}; Box: {9, 5, 7.4} }
-        shoulder_b : Ceramic { Position: {4.5, -7.5, 0}; Rotation: {0, 0, 0.5}; Box: {9, 5, 7.4} }
-        throat_ : CeramicDark { Position: {7.5, 0, 0}; Rotation: {0, 0, HALF_PI}; Frustum: {length: 6, radius_bottom: 5.4, radius_top: 3.8, segments: 8} }
-        ring_ : Sunleaf { Position: {10.6, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 3.9, tube: 0.5, segments: 24, rings: 8, smooth: true} }
-        windows_a : Windows { Position: {2.5, 0, 4.55}; Box: {4, 13, 0.1} }
-        windows_b : Windows { Position: {2.5, 0, -4.55}; Box: {4, 13, 0.1} }
+        base : Iron { Position: {2.5, 0, 0}; Box: {6, 17, 9}; Bevel: {radius: 0.6, segments: 2}; texture.Transform: {scale_x: 2, scale_y: 1.765} }
+        shoulder_a : CeramicFit { Position: {4.5, 7.5, 0}; Rotation: {0, 0, -0.5}; Box: {9, 5, 7.4}; texture.Transform: {scale_x: 0.75, scale_y: 0.5} }
+        shoulder_b : CeramicFit { Position: {4.5, -7.5, 0}; Rotation: {0, 0, 0.5}; Box: {9, 5, 7.4}; texture.Transform: {scale_x: 0.75, scale_y: 0.5, offset_x: 0.25, offset_y: 0.5} }
+        throat_ : CeramicDarkFit { Position: {7.5, 0, 0}; Rotation: {0, 0, HALF_PI}; Frustum: {length: 6, radius_bottom: 5.4, radius_top: 3.8, segments: 8}; texture.Transform: {scale_x: 2, scale_y: 0.5} }
+        ring_ : Gold { Position: {10.6, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 3.9, tube: 0.5, segments: 24, rings: 8, smooth: true} }
+        windows_a : Windows { Position: {2.5, 0, 4.55}; Box: {4, 13, 0.1}; texture.Transform: {scale_x: 0.25, scale_y: 1.25, offset_x: 0.25, offset_y: 0.125} }
+        windows_b : Windows { Position: {2.5, 0, -4.55}; Box: {4, 13, 0.1}; texture.Transform: {scale_x: 0.25, scale_y: 1.25, offset_x: 0.625, offset_y: 0.5} }
         for g in 0..10 {
           const kg: i32 = p * 10 + g
           "tank_{g}" : Steel {
@@ -44,7 +44,7 @@ pylons {
       mast {
         Position: {R_OUT + 10, 0, 0}
 
-        spine : Sunleaf {
+        spine : Gold {
           Position: {bays * BAY / 2, 0, 0}
           Rotation: {0, 0, HALF_PI}
           Cylinder: {length: bays * BAY, radius: 0.7, segments: 12, smooth: true}
@@ -74,7 +74,7 @@ pylons {
             brace_c : Steel { Position: {-BAY / 2, 2.6, 0}; Rotation: {0, flip * 0.6, 0}; Box: {BAY * 1.2, 0.18, 0.18} }
             brace_d : Steel { Position: {-BAY / 2, -2.6, 0}; Rotation: {0, -flip * 0.6, 0}; Box: {BAY * 1.2, 0.18, 0.18} }
             if rnd(p * 20 + b, 210) > 0.45 {
-              pod : CeramicDark {
+              pod : Cast {
                 Position: {-BAY * rnd(p * 20 + b, 211), flip * 1.2, (rnd(p * 20 + b, 212) - 0.5) * 3}
                 Box: {1 + rnd(p * 20 + b, 213) * 2.4, 1 + rnd(p * 20 + b, 214) * 1.4, 1 + rnd(p * 20 + b, 215) * 1.6}
               }
@@ -92,8 +92,8 @@ pylons {
                 panel : Radiator { Position: {0, 0, 0}; Box: {12.4, span, 0.22} }
                 edge_a : Steel { Position: {6.3, 0, 0}; Box: {0.3, span, 0.5} }
                 edge_b : Steel { Position: {-6.3, 0, 0}; Box: {0.3, span, 0.5} }
-                tip : CeramicDark { Position: {0, ws * span / 2, 0}; Box: {12.8, 0.5, 0.7} }
-                feed : Sunleaf { Position: {0, 0, 0.3}; Rotation: {0, 0, 0}; Cylinder: {length: span, radius: 0.22, segments: 8, smooth: true} }
+                tip : Cast { Position: {0, ws * span / 2, 0}; Box: {12.8, 0.5, 0.7} }
+                feed : Gold { Position: {0, 0, 0.3}; Rotation: {0, 0, 0}; Cylinder: {length: span, radius: 0.22, segments: 8, smooth: true} }
               }
             }
           }
@@ -101,23 +101,23 @@ pylons {
 
         drum {
           Position: {31, 0, 0}
-          body : Ceramic { Rotation: {0, 0, HALF_PI}; Cylinder: {length: 7.5, radius: 4.3, segments: 24, smooth: true} }
-          band : Windows { Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1.6, radius: 4.36, segments: 24, smooth: true} }
-          cap_a : CeramicDark { Position: {4.2, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1, radius: 3.6, segments: 24, smooth: true} }
-          cap_b : CeramicDark { Position: {-4.2, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1, radius: 3.6, segments: 24, smooth: true} }
+          body : CeramicFit { Rotation: {0, 0, HALF_PI}; Cylinder: {length: 7.5, radius: 4.3, segments: 24, smooth: true}; texture.Transform: {scale_x: 2, scale_y: 0.5} }
+          band : Windows { Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1.6, radius: 4.36, segments: 24, smooth: true}; texture.Transform: {scale_x: 2, scale_y: 0.25, offset_x: 0, offset_y: 0.25} }
+          cap_a : Cast { Position: {4.2, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1, radius: 3.6, segments: 24, smooth: true} }
+          cap_b : Cast { Position: {-4.2, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1, radius: 3.6, segments: 24, smooth: true} }
         }
 
         if !broken {
           head {
             Position: {MAST, 0, 0}
-            hub : Iron { Position: {0, 0, 0}; Box: {5, 7, 7}; Bevel: {radius: 0.8, segments: 2} }
-            horn : Sunleaf { Position: {8, 0, 0}; Rotation: {0, 0, -HALF_PI}; Cone: {length: 12, radius: 2.2, segments: 12, smooth: true} }
+            hub : Forged { Position: {0, 0, 0}; Box: {5, 7, 7}; Bevel: {radius: 0.8, segments: 2} }
+            horn : Gold { Position: {8, 0, 0}; Rotation: {0, 0, -HALF_PI}; Cone: {length: 12, radius: 2.2, segments: 12, smooth: true} }
             halo_a : Glow { Position: {5, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 3.2, tube: 0.22, segments: 32, rings: 6, smooth: true} }
             halo_b : Glow { Position: {8.5, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 1.9, tube: 0.16, segments: 32, rings: 6, smooth: true} }
             dish {
               Position: {0, 0, 4.4}
               Rotation: {HALF_PI, 0, 0}
-              bowl : Ceramic {
+              bowl : Enamel {
                 Position: {0, 0, 0}
                 EllipsoidShell: {radius: {4.2, 1.4, 4.2}, longitude_start: 0, longitude_end: 6.2832,
                   latitude_start: -1.5708, latitude_end: -0.1, thickness: 0.12, rims: true, segments: 32, rings: 8}

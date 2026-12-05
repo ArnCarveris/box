@@ -77,7 +77,7 @@ aging {
               stay : Steel { Position: {3, ws * -1.6, 0}; Rotation: {0, 0, ws * -0.5}; Box: {7, 0.16, 0.16} }
             }
           }
-          pump : Shanty { Position: {R_OUT + 4.6, 1.6, 2.2}; Rotation: {HALF_PI, 0, 0}; Capsule: {length: 2, radius: 0.9, segments: 10, smooth: true} }
+          pump : Tank { Position: {R_OUT + 4.6, 1.6, 2.2}; Rotation: {HALF_PI, 0, 0}; Capsule: {length: 2, radius: 0.9, segments: 10, smooth: true} }
         }
       }
     }
@@ -114,7 +114,7 @@ aging {
           for b in 0..3 {
             "cell_{b}" {
               Position: {R_OUT + 5.2, (b - 1) * 5.4, 0}
-              tank : Shanty { Position: {0, 0, 0}; Rotation: {HALF_PI, 0, 0}; Capsule: {length: 7, radius: 2.3, segments: 16, smooth: true}; Rgb: {150 - b * 20, 120 - b * 14, 84} }
+              tank : Tank { Position: {0, 0, 0}; Rotation: {HALF_PI, 0, 0}; Capsule: {length: 7, radius: 2.3, segments: 16, smooth: true}; Rgb: {150 - b * 20, 120 - b * 14, 84} }
               strap_a : Steel { Position: {0, 0, 2.4}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: 2.36, tube: 0.16, segments: 20, rings: 6, smooth: true} }
               strap_b : Steel { Position: {0, 0, -2.4}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: 2.36, tube: 0.16, segments: 20, rings: 6, smooth: true} }
               cap : GlowSoft { Position: {0, 0, 5.6}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 0.4, radius: 0.9, segments: 12, smooth: true} }
@@ -184,7 +184,7 @@ aging {
           }
         }
         for k in 0..9 {
-          "plank_{k}" : Shanty {
+          "plank_{k}" : Scrap {
             Position: {R_IN + 3 + rnd(k, 431) * 18, -12 + rnd(k, 432) * 24, H0 + 2.76}
             Box: {1.4 + rnd(k, 433) * 3.6, 3.6 + rnd(k, 434) * 3, 0.12}
             Rgb: {140 + rnd(k, 435) * 50, 110 + rnd(k, 435) * 40, 80 + rnd(k, 435) * 30}
@@ -196,7 +196,7 @@ aging {
             Sphere: {radius: 0.22, segments: 8, smooth: true}
           }
         }
-        tarp : Shanty { Position: {R_OUT - 4, 9, H0 + 2.9}; Rotation: {0.1, 0.2, 0.2}; Box: {7, 9, 0.06}; Rgb: {60, 104, 110} }
+        tarp : Fabric { Position: {R_OUT - 4, 9, H0 + 2.9}; Rotation: {0.1, 0.2, 0.2}; Box: {7, 9, 0.06}; Rgb: {60, 104, 110} }
       }
     }
   }
@@ -218,12 +218,12 @@ aging {
               Position: {R_OUT + 1 + layer * 1.7 + bh / 2, (rnd(kn, 445) - 0.5) * (17 - layer * 4), (rnd(kn, 446) - 0.5) * (7 - layer * 1.4)}
               Rotation: {(rnd(kn, 447) - 0.5) * 0.3, (rnd(kn, 448) - 0.5) * 0.3, (rnd(kn, 449) - 0.5) * 0.3}
               if rnd(kn, 450) > 0.7 {
-                shell : Shanty { Position: {0, 0, 0}; Capsule: {length: bw, radius: bh * 0.6, segments: 10, smooth: true}
+                shell : Tank { Position: {0, 0, 0}; Capsule: {length: bw, radius: bh * 0.6, segments: 10, smooth: true}
                   Rgb: {96 + rnd(kn, 451) * 110, 80 + rnd(kn, 452) * 70, 60 + rnd(kn, 453) * 60} }
               } else {
-                shell : Shanty { Position: {0, 0, 0}; Box: {bh, bw, bd}
+                shell : Scrap { Position: {0, 0, 0}; Box: {bh, bw, bd}
                   Rgb: {96 + rnd(kn, 451) * 110, 80 + rnd(kn, 452) * 70, 60 + rnd(kn, 453) * 60} }
-                awning : Shanty { Position: {bh / 2 + 0.1, 0, bd * 0.2}; Rotation: {0, 0.3, 0}; Box: {0.06, bw * 1.1, bd * 0.8}
+                awning : Fabric { Position: {bh / 2 + 0.1, 0, bd * 0.2}; Rotation: {0, 0.3, 0}; Box: {0.06, bw * 1.1, bd * 0.8}
                   Rgb: {150 + rnd(kn, 454) * 90, 60 + rnd(kn, 455) * 80, 40 + rnd(kn, 456) * 70} }
               }
               if rnd(kn, 457) > 0.4 {
@@ -294,9 +294,9 @@ aging {
         Position: {176, -96, 22}
         Rotation: {0.5, 0.3, -0.9}
         AngularVelocity: {0.012, 0.02, 0.006}
-        spine : Sunleaf { Position: {0, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 40, radius: 0.7, segments: 12, smooth: true} }
+        spine : GoldMoving { Position: {0, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 40, radius: 0.7, segments: 12, smooth: true} }
         for q in 0..4 {
-          "longeron_{q}" : Steel {
+          "longeron_{q}" : SteelMoving {
             Position: {0, (q % 2 == 0 ? 1 : -1) * 2.6, (q < 2 ? 1 : -1) * 2.6}
             Rotation: {0, 0, HALF_PI + (q == 1 ? 0.06 : 0)}
             Cylinder: {length: q == 1 ? 26 : 40, radius: 0.24, segments: 8, smooth: true}
@@ -305,15 +305,15 @@ aging {
         for b in 0..5 {
           "frame_{b}" {
             Position: {-18 + b * 8, 0, 0}
-            top : Steel { Position: {0, 0, 2.6}; Box: {0.3, 5.4, 0.3} }
-            bottom : Steel { Position: {0, 0, -2.6}; Box: {0.3, 5.4, 0.3} }
-            left : Steel { Position: {0, 2.6, 0}; Box: {0.3, 0.3, 5.4} }
-            right : Steel { Position: {0, -2.6, 0}; Box: {0.3, 0.3, 5.4} }
+            top : SteelMoving { Position: {0, 0, 2.6}; Box: {0.3, 5.4, 0.3} }
+            bottom : SteelMoving { Position: {0, 0, -2.6}; Box: {0.3, 5.4, 0.3} }
+            left : SteelMoving { Position: {0, 2.6, 0}; Box: {0.3, 0.3, 5.4} }
+            right : SteelMoving { Position: {0, -2.6, 0}; Box: {0.3, 0.3, 5.4} }
           }
         }
         wing : Radiator { Position: {-4, 12, 0.4}; Rotation: {0.3, 0, 0.1}; Box: {12.4, 18, 0.22} }
-        hub : Iron { Position: {21, 0, 0}; Box: {5, 7, 7}; Bevel: {radius: 0.8, segments: 2} }
-        horn : Sunleaf { Position: {29, 0, 0}; Rotation: {0, 0, -HALF_PI}; Cone: {length: 12, radius: 2.2, segments: 12, smooth: true} }
+        hub : ForgedMoving { Position: {21, 0, 0}; Box: {5, 7, 7}; Bevel: {radius: 0.8, segments: 2} }
+        horn : GoldMoving { Position: {29, 0, 0}; Rotation: {0, 0, -HALF_PI}; Cone: {length: 12, radius: 2.2, segments: 12, smooth: true} }
       }
 
       for n in 0..70 {
@@ -327,11 +327,11 @@ aging {
             Rotation: {rnd(n, 486) * 6, rnd(n, 487) * 6, rnd(n, 488) * 6}
             AngularVelocity: {(rnd(n, 489) - 0.5) * 0.12, (rnd(n, 490) - 0.5) * 0.12, (rnd(n, 491) - 0.5) * 0.12}
             if n % 3 == 0 {
-              bit : Ceramic { Position: {0, 0, 0}; Box: {1.6 + rnd(n, 492) * 2.4, 1.4 + rnd(n, 493) * 2, 0.34} }
+              bit : CeramicFitMoving { Position: {0, 0, 0}; Box: {1.6 + rnd(n, 492) * 2.4, 1.4 + rnd(n, 493) * 2, 0.34}; texture.Transform: {scale_x: 0.25, scale_y: 0.25, offset_x: (n % 4) * 0.25} }
             } else if n % 3 == 1 {
-              bit : Steel { Position: {0, 0, 0}; Box: {2 + rnd(n, 492) * 5, 0.22, 0.22} }
+              bit : SteelMoving { Position: {0, 0, 0}; Box: {2 + rnd(n, 492) * 5, 0.22, 0.22} }
             } else {
-              bit : Iron { Position: {0, 0, 0}; Box: {0.6 + rnd(n, 492) * 1.6, 0.5 + rnd(n, 493) * 1.4, 0.4 + rnd(n, 494) * 1.2} }
+              bit : ForgedMoving { Position: {0, 0, 0}; Box: {0.6 + rnd(n, 492) * 1.6, 0.5 + rnd(n, 493) * 1.4, 0.4 + rnd(n, 494) * 1.2} }
             }
           }
         }

@@ -10,35 +10,35 @@ using mats
 
 ships {
   prefab Hauler {
-    hull : Ceramic { Position: {0, 0, 0}; Box: {2.2, 1.6, 7}; Bevel: {radius: 0.3, segments: 2} }
-    spine : Iron { Position: {0, 0.2, 5.5}; Box: {0.9, 0.9, 5} }
+    hull : CeramicFitMoving { Position: {0, 0, 0}; Box: {2.2, 1.6, 7}; Bevel: {radius: 0.3, segments: 2}; texture.Transform: {scale_x: 0.5, scale_y: 0.25} }
+    spine : ForgedMoving { Position: {0, 0.2, 5.5}; Box: {0.9, 0.9, 5} }
     for n in 0..3 {
-      "cargo_a{n}" : Trim { Position: {1.15, 0, 4 + n * 1.5}; Box: {1.3, 1.3, 1.3} }
-      "cargo_b{n}" : CeramicDark { Position: {-1.15, 0, 4 + n * 1.5}; Box: {1.3, 1.3, 1.3} }
+      "cargo_a{n}" : TrimFitMoving { Position: {1.15, 0, 4 + n * 1.5}; Box: {1.3, 1.3, 1.3}; texture.Transform: {scale_x: 0.25, scale_y: 0.25, offset_x: n * 0.25, offset_y: 0.5} }
+      "cargo_b{n}" : CeramicDarkFitMoving { Position: {-1.15, 0, 4 + n * 1.5}; Box: {1.3, 1.3, 1.3}; texture.Transform: {scale_x: 0.25, scale_y: 0.25, offset_x: n * 0.25, offset_y: 0.25} }
     }
-    bridge : Windows { Position: {0, 0.85, -2.4}; Box: {1.5, 0.3, 1.2} }
-    drive : Iron { Position: {0, 0, 8.8}; Rotation: {HALF_PI, 0, 0}; Frustum: {length: 1.6, radius_bottom: 1.3, radius_top: 0.8, segments: 12, smooth: true} }
+    bridge : Windows { Position: {0, 0.85, -2.4}; Box: {1.5, 0.3, 1.2}; texture.Transform: {scale_x: 0.25, scale_y: 0.125, offset_x: 0.5, offset_y: 0.375} }
+    drive : SteelMoving { Position: {0, 0, 8.8}; Rotation: {HALF_PI, 0, 0}; Frustum: {length: 1.6, radius_bottom: 1.3, radius_top: 0.8, segments: 12, smooth: true} }
     flame : Glow { Position: {0, 0, 9.5}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 0.3, radius: 0.9, segments: 12, smooth: true} }
     nav_l : NavRed { Position: {1.2, 0, -3}; Sphere: {radius: 0.12, segments: 8, smooth: true} }
     nav_r : NavGreen { Position: {-1.2, 0, -3}; Sphere: {radius: 0.12, segments: 8, smooth: true} }
   }
 
   prefab Courier {
-    hull : Ceramic { Position: {0, 0, 0}; Rotation: {-HALF_PI, 0, 0}; Cone: {length: 5, radius: 0.9, segments: 6} }
-    wing_a : Trim { Position: {1.2, 0, 1.4}; Rotation: {0, 0, 0.2}; Box: {2.2, 0.12, 1.6} }
-    wing_b : Trim { Position: {-1.2, 0, 1.4}; Rotation: {0, 0, -0.2}; Box: {2.2, 0.12, 1.6} }
-    pod : Iron { Position: {0, 0, 2.6}; Box: {1.1, 0.9, 1.2} }
+    hull : CeramicFitMoving { Position: {0, 0, 0}; Rotation: {-HALF_PI, 0, 0}; Cone: {length: 5, radius: 0.9, segments: 6}; texture.Transform: {scale_x: 1.5, scale_y: 0.5} }
+    wing_a : TrimFitMoving { Position: {1.2, 0, 1.4}; Rotation: {0, 0, 0.2}; Box: {2.2, 0.12, 1.6}; texture.Transform: {scale_x: 0.25, scale_y: 0.25} }
+    wing_b : TrimFitMoving { Position: {-1.2, 0, 1.4}; Rotation: {0, 0, -0.2}; Box: {2.2, 0.12, 1.6}; texture.Transform: {scale_x: 0.25, scale_y: 0.25} }
+    pod : ForgedMoving { Position: {0, 0, 2.6}; Box: {1.1, 0.9, 1.2} }
     flame : Glow { Position: {0, 0, 3.3}; Box: {0.7, 0.5, 0.2} }
   }
 
   prefab Liner {
-    hull : Ceramic { Position: {0, 0, 0}; Rotation: {HALF_PI, 0, 0}; Capsule: {length: 12, radius: 1.8, segments: 16, smooth: true} }
-    band_a : Windows { Position: {0, 0, -2}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 5, radius: 1.84, segments: 16, smooth: true} }
-    band_b : Sunleaf { Position: {0, 0, 3.6}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 0.6, radius: 1.95, segments: 16, smooth: true} }
-    ring_ : Iron { Position: {0, 0, 1.5}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: 3.2, tube: 0.35, segments: 32, rings: 8, smooth: true} }
-    spoke_a : Steel { Position: {0, 0, 1.5}; Box: {6.4, 0.25, 0.25} }
-    spoke_b : Steel { Position: {0, 0, 1.5}; Box: {0.25, 6.4, 0.25} }
-    drive : Iron { Position: {0, 0, 7.6}; Box: {2.6, 2.6, 1.6} }
+    hull : CeramicFitMoving { Position: {0, 0, 0}; Rotation: {HALF_PI, 0, 0}; Capsule: {length: 12, radius: 1.8, segments: 16, smooth: true}; texture.Transform: {scale_x: 2, scale_y: 3} }
+    band_a : Windows { Position: {0, 0, -2}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 5, radius: 1.84, segments: 16, smooth: true}; texture.Transform: {scale_x: 2, scale_y: 1} }
+    band_b : SunleafFitMoving { Position: {0, 0, 3.6}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 0.6, radius: 1.95, segments: 16, smooth: true}; texture.Transform: {scale_x: 2, scale_y: 0.1667} }
+    ring_ : SteelMoving { Position: {0, 0, 1.5}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: 3.2, tube: 0.35, segments: 32, rings: 8, smooth: true} }
+    spoke_a : SteelMoving { Position: {0, 0, 1.5}; Box: {6.4, 0.25, 0.25} }
+    spoke_b : SteelMoving { Position: {0, 0, 1.5}; Box: {0.25, 6.4, 0.25} }
+    drive : ForgedMoving { Position: {0, 0, 7.6}; Box: {2.6, 2.6, 1.6} }
     flame : Glow { Position: {0, 0, 8.5}; Box: {1.8, 1.8, 0.2} }
   }
 }
@@ -46,21 +46,21 @@ ships {
 citadel {
   Rotation: {0, 0, -HALF_PI}
 
-  neck : Iron { Position: {R_OUT + 3, 0, 0}; Box: {8, 15, 8}; Bevel: {radius: 0.8, segments: 2} }
-  gusset_a : CeramicDark { Position: {R_OUT + 2, 10, 0}; Rotation: {0, 0, -0.55}; Box: {9, 4, 6.4} }
-  gusset_b : CeramicDark { Position: {R_OUT + 2, -10, 0}; Rotation: {0, 0, 0.55}; Box: {9, 4, 6.4} }
-  yoke : Sunleaf { Position: {R_OUT + 7.4, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 7.2, tube: 0.7, segments: 48, rings: 8, smooth: true} }
+  neck : Iron { Position: {R_OUT + 3, 0, 0}; Box: {8, 15, 8}; Bevel: {radius: 0.8, segments: 2}; texture.Transform: {scale_x: 1.5, scale_y: 1.6} }
+  gusset_a : Cast { Position: {R_OUT + 2, 10, 0}; Rotation: {0, 0, -0.55}; Box: {9, 4, 6.4} }
+  gusset_b : Cast { Position: {R_OUT + 2, -10, 0}; Rotation: {0, 0, 0.55}; Box: {9, 4, 6.4} }
+  yoke : Gold { Position: {R_OUT + 7.4, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 7.2, tube: 0.7, segments: 48, rings: 8, smooth: true} }
 
   hall {
     Position: {R_OUT + 19, 0, 0}
-    body : Ceramic { Position: {0, 0, 0}; Box: {20, 34, 15}; Bevel: {radius: 1.6, segments: 3} }
-    deck_f : Windows { Position: {-2, 0, 7.56}; Box: {11, 29, 0.1} }
-    deck_b : Windows { Position: {-2, 0, -7.56}; Box: {11, 29, 0.1} }
-    belt_f : Trim { Position: {5.6, 0, 7.6}; Box: {1.6, 31, 0.2} }
-    belt_b : Trim { Position: {5.6, 0, -7.6}; Box: {1.6, 31, 0.2} }
-    glyph_f : Glyph { Position: {8, 0, 7.58}; Box: {1.2, 24, 0.1} }
-    side_a : Windows { Position: {0, 17.06, 0}; Box: {13, 0.1, 10} }
-    side_b : Windows { Position: {0, -17.06, 0}; Box: {13, 0.1, 10} }
+    body : CeramicFit { Position: {0, 0, 0}; Box: {20, 34, 15}; Bevel: {radius: 1.6, segments: 3}; texture.Transform: {scale_x: 1.5, scale_y: 2.5} }
+    deck_f : Windows { Position: {-2, 0, 7.56}; Box: {11, 29, 0.1}; texture.Transform: {scale_x: 0.625, scale_y: 2.5} }
+    deck_b : Windows { Position: {-2, 0, -7.56}; Box: {11, 29, 0.1}; texture.Transform: {scale_x: 0.625, scale_y: 2.5, offset_x: 0.375, offset_y: 0.5} }
+    belt_f : TrimFit { Position: {5.6, 0, 7.6}; Box: {1.6, 31, 0.2}; texture.Transform: {scale_x: 0.25, scale_y: 5} }
+    belt_b : TrimFit { Position: {5.6, 0, -7.6}; Box: {1.6, 31, 0.2}; texture.Transform: {scale_x: 0.25, scale_y: 5, offset_x: 0.5, offset_y: 0} }
+    glyph_f : Glyph { Position: {8, 0, 7.58}; Rotation: {0, 0, HALF_PI}; Box: {24, 1.2, 0.1} }
+    side_a : Windows { Position: {0, 17.06, 0}; Box: {13, 0.1, 10}; texture.Transform: {scale_x: 0.5, scale_y: 1.125, offset_x: 0.25, offset_y: 0.25} }
+    side_b : Windows { Position: {0, -17.06, 0}; Box: {13, 0.1, 10}; texture.Transform: {scale_x: 0.5, scale_y: 1.125, offset_x: 0.5, offset_y: 0.625} }
 
     bay {
       Position: {1, 0, 7.4}
@@ -75,7 +75,7 @@ citadel {
     for g in 0..46 {
       const face: f32 = g % 2 == 0 ? 1 : -1
       const gs: f32 = 0.5 + rnd(g, 301) * rnd(g, 302) * 3.2
-      "roof_{g}" : CeramicDark {
+      "roof_{g}" : Cast {
         Position: {-10 - gs * 0.35, (rnd(g, 303) - 0.5) * 30, (rnd(g, 304) - 0.5) * 12}
         Box: {gs * 0.7, 0.8 + rnd(g, 305) * 3.4, 0.8 + rnd(g, 306) * 2.6}
       }
@@ -88,12 +88,15 @@ citadel {
 
   keel {
     Position: {R_OUT + 34, 0, 0}
-    step_a : CeramicDark { Position: {0, 0, 0}; Box: {10, 24, 11}; Bevel: {radius: 1.2, segments: 2} }
-    band : Windows { Position: {0, 0, 0}; Box: {3, 24.2, 11.2} }
-    step_b : Ceramic { Position: {8, 0, 0}; Box: {7, 15, 8}; Bevel: {radius: 1, segments: 2} }
-    tower : Ceramic { Position: {22, 0, 0}; Rotation: {0, 0, HALF_PI}; Frustum: {length: 22, radius_bottom: 3.4, radius_top: 1.5, segments: 8} }
-    cab : Windows { Position: {17, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 2.2, radius: 3.1, segments: 8} }
-    crown : Sunleaf { Position: {33.4, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 2.4, tube: 0.3, segments: 24, rings: 8, smooth: true} }
+    step_a : CeramicDarkFit { Position: {0, 0, 0}; Box: {10, 24, 11}; Bevel: {radius: 1.2, segments: 2}; texture.Transform: {scale_x: 0.75, scale_y: 1.75} }
+    band_f : Windows { Position: {0, 0, 5.56}; Box: {3, 21.6, 0.1}; texture.Transform: {scale_x: 0.125, scale_y: 2, offset_x: 0.125, offset_y: 0} }
+    band_b : Windows { Position: {0, 0, -5.56}; Box: {3, 21.6, 0.1}; texture.Transform: {scale_x: 0.125, scale_y: 2, offset_x: 0.5, offset_y: 0.25} }
+    band_l : Windows { Position: {0, 12.06, 0}; Box: {3, 0.1, 8.6}; texture.Transform: {scale_x: 0.375, scale_y: 0.25, offset_x: 0.25, offset_y: 0.5} }
+    band_r : Windows { Position: {0, -12.06, 0}; Box: {3, 0.1, 8.6}; texture.Transform: {scale_x: 0.375, scale_y: 0.25, offset_x: 0.625, offset_y: 0.25} }
+    step_b : CeramicFit { Position: {8, 0, 0}; Box: {7, 15, 8}; Bevel: {radius: 1, segments: 2}; texture.Transform: {scale_x: 0.5, scale_y: 1} }
+    tower : CeramicFit { Position: {22, 0, 0}; Rotation: {0, 0, HALF_PI}; Frustum: {length: 22, radius_bottom: 3.4, radius_top: 1.5, segments: 8}; texture.Transform: {scale_x: 2, scale_y: 1.75} }
+    cab : Windows { Position: {17, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 2.2, radius: 3.1, segments: 8}; texture.Transform: {scale_x: 1, scale_y: 0.25, offset_x: 0, offset_y: 0.5} }
+    crown : Gold { Position: {33.4, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 2.4, tube: 0.3, segments: 24, rings: 8, smooth: true} }
     needle : Steel { Position: {40, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 16, radius: 0.16, segments: 6} }
     beacon : NavAmber { Position: {48.2, 0, 0}; Sphere: {radius: 0.5, segments: 12, smooth: true} }
     for a in 0..5 {
@@ -106,13 +109,13 @@ citadel {
     dish {
       Position: {6, -11, 3}
       Rotation: {0.7, 0, -1.0}
-      bowl : Ceramic {
+      bowl : Enamel {
         Position: {0, 0, 0}
         EllipsoidShell: {radius: {5, 1.7, 5}, longitude_start: 0, longitude_end: 6.2832,
           latitude_start: -1.5708, latitude_end: -0.1, thickness: 0.12, rims: true, segments: 32, rings: 8}
       }
       feed : Steel { Position: {0, 0.4, 0}; Cylinder: {length: 3.4, radius: 0.12, segments: 6} }
-      mount : Iron { Position: {0, -2.2, 0}; Cylinder: {length: 1.6, radius: 0.7, segments: 10, smooth: true} }
+      mount : Steel { Position: {0, -2.2, 0}; Cylinder: {length: 1.6, radius: 0.7, segments: 10, smooth: true} }
     }
   }
 
@@ -120,14 +123,14 @@ citadel {
     const ds: f32 = d == 0 ? 1 : -1
     "arm_{d}" {
       Position: {R_OUT + 20, ds * 17, 0}
-      boom : Iron { Position: {0, ds * 13, 0}; Box: {2.4, 26, 2.4} }
+      boom : Iron { Position: {0, ds * 13, 0}; Box: {2.4, 26, 2.4}; texture.Transform: {scale_x: 2.5, scale_y: 2.308} }
       rail_a : Steel { Position: {1.5, ds * 13, 0}; Box: {0.3, 26, 3.2} }
       rail_b : Steel { Position: {-1.5, ds * 13, 0}; Box: {0.3, 26, 3.2} }
       tip : Hazard { Position: {0, ds * 26.4, 0}; Box: {3, 0.8, 3} }
       light : NavAmber { Position: {0, ds * 27, 0}; Sphere: {radius: 0.3, segments: 10, smooth: true} }
       for c in 0..3 {
-        "clamp_{c}" : CeramicDark { Position: {0, ds * (7 + c * 8), 2}; Box: {3.4, 2, 1.8} }
-        "tube_{c}" : Sunleaf { Position: {0, ds * (7 + c * 8), 3.4}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 1.6, radius: 0.7, segments: 10, smooth: true} }
+        "clamp_{c}" : Cast { Position: {0, ds * (7 + c * 8), 2}; Box: {3.4, 2, 1.8} }
+        "tube_{c}" : SunleafFit { Position: {0, ds * (7 + c * 8), 3.4}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 1.6, radius: 0.7, segments: 10, smooth: true}; texture.Transform: {scale_x: 1, scale_y: 0.3333} }
       }
     }
   }

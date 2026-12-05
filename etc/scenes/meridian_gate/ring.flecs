@@ -30,7 +30,7 @@ ring {
           const tr: f32 = R_IN + (t + 1) * TIER_W
           const th: f32 = H0 - t * H_STEP
 
-          "tier_{t}" : Iron {
+          "tier_{t}" : Forged {
             Rotation: {-HALF_PI, 0, 0}
             Tube: {radius: tr, thickness: TIER_W + 0.4, length: th * 2, arc: ARC, segments: 96, smooth: true}
           }
@@ -45,6 +45,7 @@ ring {
                 "riser_{t}_{f}" : Windows {
                   Position: {0, 0, zc}
                   Rotation: {-HALF_PI, 0, 0}
+                  texture.Transform: {scale_x: floor((ARC - 0.06) * rr / 0.8) / 16, scale_y: 0.125, offset_y: ((i + t + f) % 8) * 0.125}
                   Tube: {radius: rr + 0.12, thickness: 0.2, length: H_STEP * 0.62, arc: ARC - 0.06, segments: 96, smooth: true}
                 }
               } else if (kind + t) % 3 == 2 {
@@ -104,6 +105,9 @@ ring {
                 const pt: f32 = 0.3 + rnd(kp, 5) * 0.42
                 const pick: f32 = rnd(kp, 6)
                 const keep: f32 = 0.36 + rnd(kp, 7) * 2.2
+                const rm: f32 = (r0 + r1) / 2
+                const tile_u: f32 = floor(rnd(kp, 31) * 4) * 0.25
+                const tile_v: f32 = floor(rnd(kp, 32) * 4) * 0.25
 
                 if pick > 0.96 {
                   "bay_{f}_{t}_{r}" : Guts {
@@ -121,22 +125,25 @@ ring {
                   }
                 } else if age_q < keep {
                   if (t == 2 && r == 0 && (j < 2 || j >= COLS - 2)) || (kind == 0 && t == 3 && r == 1) {
-                    "plate_{f}_{t}_{r}" : Trim {
-                      Position: {0, 0, side * (th + pt / 2)}
-                      Rotation: {-HALF_PI, 0, 0}
-                      Tube: {radius: r1, thickness: r1 - r0, length: pt, arc: w, segments: 6, smooth: true}
+                    "plate_{f}_{t}_{r}" : TrimFit {
+                      Position: {rm * cos(w / 2), rm * sin(w / 2), side * (th + pt / 2)}
+                      Rotation: {0, 0, w / 2}
+                      texture.Transform: {scale_x: 0.25, scale_y: 0.25, offset_x: tile_u, offset_y: tile_v}
+                      Box: {r1 - r0, w * rm, pt}
                     }
                   } else if pick > 0.92 {
-                    "plate_{f}_{t}_{r}" : CeramicDark {
-                      Position: {0, 0, side * (th + pt / 2)}
-                      Rotation: {-HALF_PI, 0, 0}
-                      Tube: {radius: r1, thickness: r1 - r0, length: pt, arc: w, segments: 6, smooth: true}
+                    "plate_{f}_{t}_{r}" : CeramicDarkFit {
+                      Position: {rm * cos(w / 2), rm * sin(w / 2), side * (th + pt / 2)}
+                      Rotation: {0, 0, w / 2}
+                      texture.Transform: {scale_x: 0.25, scale_y: 0.25, offset_x: tile_u, offset_y: tile_v}
+                      Box: {r1 - r0, w * rm, pt}
                     }
                   } else {
-                    "plate_{f}_{t}_{r}" : Ceramic {
-                      Position: {0, 0, side * (th + pt / 2)}
-                      Rotation: {-HALF_PI, 0, 0}
-                      Tube: {radius: r1, thickness: r1 - r0, length: pt, arc: w, segments: 6, smooth: true}
+                    "plate_{f}_{t}_{r}" : CeramicFit {
+                      Position: {rm * cos(w / 2), rm * sin(w / 2), side * (th + pt / 2)}
+                      Rotation: {0, 0, w / 2}
+                      texture.Transform: {scale_x: 0.25, scale_y: 0.25, offset_x: tile_u, offset_y: tile_v}
+                      Box: {r1 - r0, w * rm, pt}
                     }
                   }
                 }
@@ -146,24 +153,28 @@ ring {
             const rim_h: f32 = H0 - (TIERS - 1) * H_STEP
             const rim_th: f32 = 0.4 + rnd(kf, 14) * 0.5
             const rim_keep: f32 = 0.45 + rnd(kf, 15) * 2.2
+            const rim_r: f32 = R_OUT + rim_th / 2
             if age_q < rim_keep {
-              "rim_{f}" : Ceramic {
-                Position: {0, 0, side * (rim_h / 2 + 1.0)}
-                Rotation: {-HALF_PI, 0, 0}
-                Tube: {radius: R_OUT + rim_th, thickness: rim_th, length: rim_h - 2.2, arc: w, segments: 6, smooth: true}
+              "rim_{f}" : CeramicFit {
+                Position: {rim_r * cos(w / 2), rim_r * sin(w / 2), side * (rim_h / 2 + 1.0)}
+                Rotation: {0, 0, w / 2}
+                texture.Transform: {scale_x: 0.5, scale_y: 0.25, offset_x: floor(rnd(kf, 33) * 2) * 0.5, offset_y: floor(rnd(kf, 34) * 4) * 0.25}
+                Box: {rim_th, w * rim_r, rim_h - 2.2}
               }
             }
           }
 
           if j % 4 == 1 {
-            liner : Sunleaf {
+            liner : SunleafFit {
               Rotation: {-HALF_PI, 0, 0}
+              texture.Transform: {scale_x: 0.3333, scale_y: 3}
               Tube: {radius: R_IN + 0.1, thickness: 1.5, length: H0 * 2 - 3, arc: w * 0.5, segments: 6, smooth: true}
             }
             vane : Sunleaf { Position: {R_IN - 2.2, w * R_IN * 0.25, 0}; Rotation: {0, 0, 0.3}; Box: {2.4, 0.22, H0 * 2 - 5} }
           } else {
-            liner : Iron {
+            liner : IronFit {
               Rotation: {-HALF_PI, 0, 0}
+              texture.Transform: {scale_x: 0.5, scale_y: 2.5}
               Tube: {radius: R_IN + 0.1, thickness: 0.6 + rnd(k, 16) * 0.7, length: H0 * 2 - 1.2 - rnd(k, 17) * 2.4, arc: w, segments: 6, smooth: true}
             }
           }
@@ -172,7 +183,7 @@ ring {
             const kg: i32 = k * 2 + g
             const gh: f32 = 0.3 + rnd(kg, 21) * 0.9
             if rnd(kg, 18) > 0.35 {
-              "greeble_{g}" : CeramicDark {
+              "greeble_{g}" : Cast {
                 Position: {R_OUT + gh / 2, 0.6 + rnd(kg, 19) * (w * R_OUT - 1.2), -1.4 + rnd(kg, 20) * 2.8}
                 Box: {gh, 0.5 + rnd(kg, 22) * 1.8, 0.4 + rnd(kg, 23) * 1.2}
               }
@@ -189,7 +200,7 @@ ring {
           const th: f32 = H0 - t * H_STEP
           "collar_{t}" {
             Rotation: {0, 0, 0.01}
-            c : CeramicDark {
+            c : Cast {
               Rotation: {-HALF_PI, 0, 0}
               Tube: {radius: tr + 0.9, thickness: TIER_W + 1.6, length: th * 2 + 1.5, arc: JOINT - 0.02, segments: 6, smooth: true}
             }
@@ -200,9 +211,9 @@ ring {
             "piston_{t}_{f}" {
               Position: {tr - TIER_W / 2, JOINT * tr / 2, side * (th + 1.25)}
               barrel : Steel { Position: {0, 0, 0}; Cylinder: {length: 5.6, radius: 0.5, segments: 12, smooth: true} }
-              rod : Sunleaf { Position: {0, 0, 0}; Cylinder: {length: 8.4, radius: 0.26, segments: 10, smooth: true} }
-              cap_a : Iron { Position: {0, 4.2, -side * 0.3}; Box: {1.3, 0.7, 1.1} }
-              cap_b : Iron { Position: {0, -4.2, -side * 0.3}; Box: {1.3, 0.7, 1.1} }
+              rod : Gold { Position: {0, 0, 0}; Cylinder: {length: 8.4, radius: 0.26, segments: 10, smooth: true} }
+              cap_a : Cast { Position: {0, 4.2, -side * 0.3}; Box: {1.3, 0.7, 1.1} }
+              cap_b : Cast { Position: {0, -4.2, -side * 0.3}; Box: {1.3, 0.7, 1.1} }
             }
             if t == 1 {
               "hazard_{f}" : Hazard { Position: {tr - TIER_W / 2, JOINT * tr / 2, side * (th + 0.78)}; Box: {TIER_W - 1.6, JOINT * tr - 1.4, 0.1} }

@@ -28,20 +28,33 @@ armillary {
     "ring_{k}" {
       Rotation: {0, 0, azimuth}
 
+      const sa: f32 = (step - 0.06) / 6
+      scale_path {
+        Path3D: {start: {rad, 0, 0}, segments: [
+          {kind: CatmullRom, end: {rad * cos(sa), rad * sin(sa), 0}},
+          {kind: CatmullRom, end: {rad * cos(sa * 2), rad * sin(sa * 2), 0}},
+          {kind: CatmullRom, end: {rad * cos(sa * 3), rad * sin(sa * 3), 0}},
+          {kind: CatmullRom, end: {rad * cos(sa * 4), rad * sin(sa * 4), 0}},
+          {kind: CatmullRom, end: {rad * cos(sa * 5), rad * sin(sa * 5), 0}},
+          {kind: CatmullRom, end: {rad * cos(sa * 6), rad * sin(sa * 6), 0}}]}
+      }
+      scale_strip { Path2D: {start: {wide * -0.22, 0}, segments: [{kind: Line, end: {wide * 0.22, 0}}]} }
+
       for e in 0..2 {
         const es: f32 = e == 0 ? 1 : -1
         "trunnion_{e}" {
           Position: {es * (R_OUT + (rad - R_OUT) * 0.5 + 1), 0, 0}
-          arm : Iron { Position: {0, 0, 0}; Box: {rad - R_OUT + 2, 2.2, 2.6} }
+          arm : Iron { Position: {0, 0, 0}; Box: {rad - R_OUT + 2, 2.2, 2.6}; texture.Transform: {scale_x: 2.308, scale_y: 2.727} }
           brace_a : Steel { Position: {0, 2.6, 0}; Rotation: {0, 0, es * 0.16}; Box: {rad - R_OUT - 2, 0.5, 0.5} }
           brace_b : Steel { Position: {0, -2.6, 0}; Rotation: {0, 0, es * -0.16}; Box: {rad - R_OUT - 2, 0.5, 0.5} }
-          foot : CeramicDark { Position: {es * -(rad - R_OUT) * 0.5, 0, 0}; Box: {4, 7, 6}; Bevel: {radius: 0.5, segments: 1} }
-          bearing : Sunleaf {
+          foot : Cast { Position: {es * -(rad - R_OUT) * 0.5, 0, 0}; Box: {4, 7, 6}; Bevel: {radius: 0.5, segments: 1} }
+          bearing : Gold {
             Position: {es * (rad - R_OUT) * 0.5, 0, 0}
             Rotation: {0, 0, HALF_PI}
             Cylinder: {length: 4.4, radius: 3.4, segments: 20, smooth: true}
           }
-          cap : Ceramic {
+          cap : CeramicFit {
+            texture.Transform: {scale_x: 2, scale_y: 0.5}
             Position: {es * ((rad - R_OUT) * 0.5 + 2.6), 0, 0}
             Rotation: {0, 0, es * -HALF_PI}
             Cone: {length: 5 + k * 3, radius: 2.6, segments: 8}
@@ -66,15 +79,15 @@ armillary {
               "arc_{a}" {
                 Rotation: {hang ? (bent - 0.5) * 0.14 : 0, 0, a * step}
 
-                core : Ceramic {
+                core : EnamelMoving {
                   Rotation: {-HALF_PI, 0, 0}
                   Tube: {radius: rad + wide * 0.5, thickness: wide, length: deep, segments: 96, smooth: true, arc: step - 0.012}
                 }
-                shell_out : CeramicDark {
+                shell_out : CastMoving {
                   Rotation: {-HALF_PI, 0, 0}
                   Tube: {radius: rad + wide * 0.5 + 0.35, thickness: 0.4, length: deep + 0.7, segments: 96, smooth: true, arc: step * (0.55 + rnd(a, 530 + k) * 0.36)}
                 }
-                inlay : Sunleaf {
+                inlay : GoldMoving {
                   Rotation: {-HALF_PI, 0, 0}
                   Tube: {radius: rad - wide * 0.5 + 0.05, thickness: 0.3, length: deep * 0.5, segments: 96, smooth: true, arc: step - 0.05}
                 }
@@ -83,8 +96,8 @@ armillary {
                   const fs: f32 = f == 0 ? 1 : -1
                   "scale_{f}" : Glyph {
                     Position: {0, 0, fs * (deep * 0.5 + 0.06)}
-                    Rotation: {-HALF_PI, 0, 0}
-                    Tube: {radius: rad + wide * 0.22, thickness: wide * 0.44, length: 0.1, segments: 96, smooth: true, arc: step - 0.06}
+                    Sweep: {path: scale_path, contour: scale_strip, roll: f == 0 ? HALF_PI : -HALF_PI, segments: 1, rings: 48}
+                    texture.Transform: {scale_x: 2, scale_y: 1}
                   }
                 }
 
@@ -92,14 +105,14 @@ armillary {
                   const major: bool = g == 0
                   "tick_{g}" {
                     Rotation: {0, 0, (g + 0.5) * step / 6}
-                    post : Steel { Position: {rad + wide * 0.5 + (major ? 1.5 : 0.7), 0, 0}; Box: {major ? 3 : 1.2, major ? 0.7 : 0.35, deep + (major ? 1.2 : 0.4)} }
+                    post : SteelMoving { Position: {rad + wide * 0.5 + (major ? 1.5 : 0.7), 0, 0}; Box: {major ? 3 : 1.2, major ? 0.7 : 0.35, deep + (major ? 1.2 : 0.4)} }
                     if major {
                       gem : Glow { Position: {rad + wide * 0.5 + 3.2, 0, 0}; IcoSphere: {radius: 0.7} }
                     }
                   }
                 }
 
-                collar : CeramicDark { Position: {rad, 0.5, 0}; Box: {wide + 1.6, 1.6, deep + 1.6}; Bevel: {radius: 0.3, segments: 1} }
+                collar : CastMoving { Position: {rad, 0.5, 0}; Box: {wide + 1.6, 1.6, deep + 1.6}; Bevel: {radius: 0.3, segments: 1} }
               }
             }
           }
@@ -114,14 +127,14 @@ armillary {
               "pointer_{q}" {
                 Rotation: {0, 0, at}
 
-                saddle : Iron { Position: {rad, 0, 0}; Box: {wide + 2.4, 3.4, deep + 2.2}; Bevel: {radius: 0.4, segments: 1} }
-                clamp_ : Sunleaf { Position: {rad, 0, 0}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: (deep + 2.6) * 0.5, tube: 0.3, segments: 16, rings: 6, smooth: true} }
-                thorn : Ceramic {
+                saddle : ForgedMoving { Position: {rad, 0, 0}; Box: {wide + 2.4, 3.4, deep + 2.2}; Bevel: {radius: 0.4, segments: 1} }
+                clamp_ : GoldMoving { Position: {rad, 0, 0}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: (deep + 2.6) * 0.5, tube: 0.3, segments: 16, rings: 6, smooth: true} }
+                thorn : EnamelMoving {
                   Position: {rad + (inward ? -1 : 1) * (wide * 0.5 + 1 + reach * 0.5), 0, 0}
                   Rotation: {0, 0, inward ? HALF_PI : -HALF_PI}
                   Cone: {length: reach, radius: 1.3, segments: 4}
                 }
-                barb : CeramicDark {
+                barb : CastMoving {
                   Position: {rad + (inward ? -1 : 1) * (wide * 0.5 + 2.4), 1.6, 0}
                   Rotation: {0, 0, (inward ? HALF_PI : -HALF_PI) + (inward ? -0.6 : 0.6)}
                   Cone: {length: reach * 0.34, radius: 0.7, segments: 4}
