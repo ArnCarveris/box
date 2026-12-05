@@ -823,6 +823,7 @@ typedef struct box_render_debug_box_t {
 #define BOX_RENDER_DEBUG_STYLE_OCCLUDER (8u)       /**< Occluder */
 #define BOX_RENDER_DEBUG_STYLE_FROZEN (9u)         /**< Frustum and portal cones of a frozen
                                                     *   traversal */
+#define BOX_RENDER_DEBUG_STYLE_AREA_UNSEEN (10u)   /**< Area a frozen traversal did not reach */
 
 /** Tree of box_render_debug_box_t.kind of the tree of a mover in its frame */
 #define BOX_RENDER_DEBUG_BOX_MOVER (3u)

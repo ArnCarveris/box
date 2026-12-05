@@ -32,6 +32,7 @@ const PORTAL_SHUT_COLOR: vec3f = vec3f(1.0, 0.08, 0.05);
 const CLIPPED_COLOR: vec3f = vec3f(1.0, 1.0, 1.0);
 const OCCLUDER_COLOR: vec3f = vec3f(0.7, 0.2, 1.0);
 const FROZEN_COLOR: vec3f = vec3f(0.4, 0.9, 1.0);
+const AREA_UNSEEN_COLOR: vec3f = vec3f(0.35, 0.35, 0.4);
 
 // Scale of the reversed depth of a line, which pulls it toward the camera so that a box on a
 // surface is not hidden by it.
@@ -80,6 +81,8 @@ fn style_color(style: u32) -> vec3f {
         color = CLIPPED_COLOR;
     } else if (style == 9u) {
         color = FROZEN_COLOR;
+    } else if (style == 10u) {
+        color = AREA_UNSEEN_COLOR;
     }
 
     return color;

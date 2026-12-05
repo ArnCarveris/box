@@ -25,7 +25,8 @@ extern "C" {
  * @param eye World position of the eye
  * @param settings Which lines to draw
  * @param frozen The camera of a frozen traversal, whose frustum and portal cones are drawn
- *   whatever the settings, NULL for a live one
+ *   whatever the settings, NULL for a live one. A frozen one also draws the areas and portals
+ *   of the scene the traversal did not reach, as the settings ask for areas and lines
  * @param p The packet
  * @param v The view, whose portal debug ranges are set
  */

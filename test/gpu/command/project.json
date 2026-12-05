@@ -63,6 +63,7 @@
                     "status_follows_camera",
                     "freeze_keeps_traversal",
                     "freeze_draws_frustum",
+                    "freeze_draws_unseen_areas",
                     "freeze_ignores_doors",
                     "commands_use_window_view",
                     "freeze_without_culling",

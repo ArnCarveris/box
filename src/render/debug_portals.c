@@ -196,6 +196,79 @@ static void box_render_debug_portal_outlines(
     ecs_os_free(drawn);
 }
 
+/** Add the outlines of every portal of the scene of a view, in the style of what a traversal
+ * did with each: also the ones of the areas it did not reach.
+ *
+ * @param index The index
+ * @param vis What the camera saw
+ * @param p The packet
+ * @param v The view, whose scene the portals are of
+ */
+static void box_render_debug_portal_outlines_all(
+    const box_portal_index_t *index,
+    const box_portal_vis_t *vis,
+    box_render_packet_t *p,
+    box_render_view_t *v)
+{
+    const box_portal_entry_t *entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t);
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    int32_t i, count = ecs_vec_count(&vis->entries);
+    int32_t total = ecs_vec_count(&index->portals);
+
+    for (i = 0; i < total; i ++) {
+        if (portals[i].scene == v->scene) {
+            box_render_debug_loop(p, v, portals[i].verts, 4,
+                box_render_debug_portal_style(&portals[i], entries, count, i));
+        }
+    }
+}
+
+/** Check whether a traversal reached an area.
+ *
+ * @param vis What the camera saw
+ * @param area Index of the area in the index
+ * @return Whether an entry holds the area
+ */
+static bool box_render_debug_reached(
+    const box_portal_vis_t *vis,
+    int32_t area)
+{
+    const box_portal_entry_t *entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t);
+    int32_t i, count = ecs_vec_count(&vis->entries);
+    bool result = false;
+
+    for (i = 0; i < count && !result; i ++) {
+        result = entries[i].area == area;
+    }
+
+    return result;
+}
+
+/** Add the volumes of the areas of the scene of a view a traversal did not reach. The outdoors
+ * has no volume.
+ *
+ * @param index The index
+ * @param vis What the camera saw
+ * @param p The packet
+ * @param v The view, whose scene the areas are of
+ */
+static void box_render_debug_unseen_areas(
+    const box_portal_index_t *index,
+    const box_portal_vis_t *vis,
+    box_render_packet_t *p,
+    box_render_view_t *v)
+{
+    int32_t i, total = ecs_vec_count(&index->areas);
+
+    for (i = 1; i < total; i ++) {
+        const box_portal_area_t *area = ecs_vec_get_t(&index->areas, box_portal_area_t, i);
+
+        if (area->scene == v->scene && !box_render_debug_reached(vis, i)) {
+            box_render_debug_area(index, area, p, v, BOX_RENDER_DEBUG_STYLE_AREA_UNSEEN);
+        }
+    }
+}
+
 /** Add the part of each portal the traversal looked through that the frustum of its entry
  * left.
  *
@@ -395,10 +468,19 @@ void box_render_debug_portals(
                         BOX_RENDER_DEBUG_STYLE_AREA_SEEN);
             }
         }
+
+        if (frozen) {
+            box_render_debug_unseen_areas(index, vis, p, v);
+        }
     }
 
     if (settings->lines) {
-        box_render_debug_portal_outlines(index, vis, p, v);
+        if (frozen) {
+            box_render_debug_portal_outlines_all(index, vis, p, v);
+        } else {
+            box_render_debug_portal_outlines(index, vis, p, v);
+        }
+
         box_render_debug_clipped(index, vis, p, v);
     }
 

@@ -627,6 +627,45 @@ void Portal_freeze_draws_frustum(void) {
     portal_gpu_fini(&t);
 }
 
+void Portal_freeze_draws_unseen_areas(void) {
+    // command/portal
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+
+    portal_gpu_frames(&t);
+    char *out = portal_gpu_run(&t, "portal.freeze on");
+    ecs_os_free(out);
+    portal_gpu_frames(&t);
+
+    /* Above the vault, looking down: the hall the camera froze in never reached it */
+    ecs_set(t.world, t.camera, Position, {20, 12, 5});
+    ecs_set(t.world, t.camera, Rotation, {-GLM_PI_2f, 0, 0});
+    int32_t base = portal_gpu_count(&t);
+
+    out = portal_gpu_run(&t, "portal.areas on");
+    ecs_os_free(out);
+    int32_t areas = portal_gpu_count(&t);
+    test_assert(areas > base + 20);
+
+    out = portal_gpu_run(&t, "portal.areas off");
+    ecs_os_free(out);
+    out = portal_gpu_run(&t, "portal.lines on");
+    ecs_os_free(out);
+    test_assert(portal_gpu_count(&t) > base + 10);
+
+    /* A live traversal from up here does not reach the vault: it draws neither */
+    out = portal_gpu_run(&t, "portal.lines off");
+    ecs_os_free(out);
+    out = portal_gpu_run(&t, "portal.freeze off");
+    ecs_os_free(out);
+    base = portal_gpu_count(&t);
+    out = portal_gpu_run(&t, "portal.areas on");
+    ecs_os_free(out);
+    test_int(portal_gpu_count(&t), base);
+
+    portal_gpu_fini(&t);
+}
+
 void Portal_freeze_without_culling(void) {
     // command/portal
     portal_gpu_t t;
