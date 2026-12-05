@@ -13,7 +13,7 @@ include meridian_gate/hud
 using box.view
 
 $ {
-  box.app.FpsTarget: {60}
+  box.app.FpsTarget: {120}
   Scene: {environment: true, shader_features: {Extended: {texture_layers: true, triplanar: true, fresnel: true,
     transmission: true, distortion: true, blend_modes: true, texture_scroll: true}}}
   box.startup.Overlay: {disabled: false}

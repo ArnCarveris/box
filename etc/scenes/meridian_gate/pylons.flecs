@@ -16,7 +16,7 @@ pylons {
 
   for p in 0..3 {
     const c: f32 = HALF_PI + p * 3 * STEP
-    const broken: bool = p == 2 && floor(age * 25) / 25 > 0.72
+    const broken: bool = p == 2 && age_q > 0.72
     const bays: i32 = broken ? 5 : BAYS
 
     "pylon_{p}" {

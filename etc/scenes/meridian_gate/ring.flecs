@@ -3,13 +3,13 @@ using flecs.script.math
 using box.transform
 using box.geometry
 using box.material
+using box.transition
 using state
 using mats
 
 const ARC: f32 = STEP - JOINT
 const PLATE_GAP: f32 = 0.005
-const drift: f32 = smoothstep(0.8, 1, age)
-const age_q: f32 = floor(age * 25) / 25
+const drift: f32 = smoothstep(0.8, 1, age_q)
 
 ring {
   Position: {0, 0, 0}
@@ -21,6 +21,7 @@ ring {
 
     "seg_{i}" {
       Position: {i == DRIFT_SEG ? drift * 0.7 : 0, i == DRIFT_SEG ? drift * -1.9 : 0, i == DRIFT_SEG ? drift * -1.2 : 0}
+      Transition: [Position: {duration: 0.6, timing_function: EaseInOut}]
 
       core {
         Rotation: {0, 0, a0}

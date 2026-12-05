@@ -137,6 +137,10 @@ async {
 
     if w.has(Slider) {
       state.age = w[Slider.mut].current / 100
+      const q: f32 = floor(state.age * 25) / 25
+      if q != state.age_q {
+        state.age_q = q
+      }
     } else if w.has(Switch) {
       const v: bool = w[Switch.mut].current
       if n == "power" {

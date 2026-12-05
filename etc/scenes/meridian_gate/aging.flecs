@@ -5,10 +5,9 @@ using box.geometry
 using box.material
 using box.light
 using box.movement
+using box.transition
 using state
 using mats
-
-const age_q: f32 = floor(age * 25) / 25
 
 aging {
   Position: {0, 0, 0}
@@ -159,9 +158,10 @@ aging {
   scaffold {
     Position: {0, 0, 0}
     if age_q > 0.55 {
-      const drift: f32 = smoothstep(0.8, 1, age)
+      const drift: f32 = smoothstep(0.8, 1, age_q)
       frame {
         Position: {drift * 0.7, drift * -1.9, drift * -1.2}
+        Transition: [Position: {duration: 0.6, timing_function: EaseInOut}]
         Rotation: {0, 0, HALF_PI + DRIFT_SEG * STEP + 0.02}
         for a in 0..8 {
           "radial_{a}" : Steel {

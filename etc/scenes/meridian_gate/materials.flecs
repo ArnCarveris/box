@@ -253,34 +253,34 @@ mats {
 
   soot {
     texture.Layer: {amount: wear_soot * 0.62, mask: wear.soot_mask, cavity: 0.8, contrast: 3,
-      albedo: LayerMultiply, roughness: LayerMix}
+      albedo: LayerMultiply, roughness: LayerMix, repeat: true}
     Rgb: {96, 90, 84}
     PbrMaterial: {roughness: 0.95}
-    texture.Mapping: {mode: MappingObject, size: 46, blend: 0.3}
+    texture.Mapping: {mode: MappingObject, size: 46}
   }
 
   scorch {
     texture.Layer: {amount: wear_scorch * 0.5, mask: wear.scorch_mask, cavity: 0.4, contrast: 9,
-      albedo: LayerMix, roughness: LayerMix, metallic: LayerMix}
+      albedo: LayerMix, roughness: LayerMix, metallic: LayerMix, repeat: true}
     Rgb: {255, 255, 255}
     PbrMaterial: {roughness: 0.92, metallic: 0.05}
     PbrTextures: {albedo: wear.scorch_color}
-    texture.Mapping: {mode: MappingObject, size: 62, blend: 0.3}
+    texture.Mapping: {mode: MappingObject, size: 62}
   }
 
   pits {
     texture.Layer: {amount: wear_pits, albedo: LayerKeep, roughness: LayerKeep, normal: min(0.55, wear_pits * 0.6)}
     PbrTextures: {normal: wear.pit_normal}
-    texture.Mapping: {mode: MappingObject, size: 16, blend: 0.3}
+    texture.Mapping: {mode: MappingObject, size: 16}
   }
 
   frost {
     texture.Layer: {amount: wear_frost * 0.42, mask: wear.frost_mask, cavity: -0.3, contrast: 7,
-      albedo: LayerMix, roughness: LayerMix, metallic: LayerMix}
+      albedo: LayerMix, roughness: LayerMix, metallic: LayerMix, repeat: true}
     Rgb: {255, 255, 255}
     PbrMaterial: {roughness: 0.8, metallic: 0}
     PbrTextures: {albedo: wear.frost_color}
-    texture.Mapping: {mode: MappingObject, size: 38, blend: 0.3}
+    texture.Mapping: {mode: MappingObject, size: 38}
   }
 
   const fade: f32 = pow(age, 1.1)
@@ -297,7 +297,7 @@ mats {
     PbrMaterial: {metallic: 0, roughness: lerp(0.42, 0.92, fade)}
     PbrTextures: {albedo: ceramic.albedo, normal: ceramic.normal, orm: ceramic.orm}
     texture.Mapping: {mode: MappingObject, size: 7, blend: 0.25}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab CeramicDark {
@@ -305,7 +305,7 @@ mats {
     PbrMaterial: {metallic: 0.1, roughness: lerp(0.5, 0.92, fade)}
     PbrTextures: {albedo: ceramic.albedo, normal: ceramic.normal, orm: ceramic.orm}
     texture.Mapping: {mode: MappingObject, size: 5, blend: 0.25}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab Iron {
@@ -313,13 +313,13 @@ mats {
     PbrMaterial: {metallic: lerp(0.85, 0.35, fade), roughness: lerp(0.48, 0.9, fade)}
     PbrTextures: {albedo: iron.albedo, normal: iron.normal, orm: iron.orm}
     texture.Mapping: {mode: MappingObject, size: 6, blend: 0.25}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab Steel {
     Rgb: {lerp(150, 110, fade), lerp(156, 104, fade), lerp(166, 100, fade)}
     PbrMaterial: {metallic: lerp(0.9, 0.45, fade), roughness: lerp(0.34, 0.82, fade)}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab Guts {
@@ -332,7 +332,7 @@ mats {
     PbrMaterial: {metallic: 1, roughness: lerp(0.3, 0.72, fade)}
     PbrTextures: {normal: foil.normal, orm: foil.orm}
     texture.Mapping: {mode: MappingObject, size: 5, blend: 0.3}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab Trim {
@@ -340,7 +340,7 @@ mats {
     PbrMaterial: {metallic: 0.1, roughness: lerp(0.4, 0.9, fade)}
     PbrTextures: {albedo: ceramic.albedo, normal: ceramic.normal, orm: ceramic.orm}
     texture.Mapping: {mode: MappingObject, size: 7, blend: 0.25}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab Hazard {
@@ -348,7 +348,7 @@ mats {
     PbrMaterial: {metallic: 0.1, roughness: 0.7}
     PbrTextures: {albedo: hazard.albedo}
     texture.Mapping: {mode: MappingObject, size: 3, blend: 0.3}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab Patch {
@@ -356,7 +356,7 @@ mats {
     PbrMaterial: {metallic: 0.5, roughness: 0.85}
     PbrTextures: {albedo: iron.albedo, normal: iron.normal, orm: iron.orm}
     texture.Mapping: {mode: MappingObject, size: 3, blend: 0.25}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab Radiator {
@@ -450,7 +450,7 @@ mats {
     PbrMaterial: {metallic: 0.3, roughness: 0.85}
     PbrTextures: {albedo: iron.albedo, normal: iron.normal, orm: iron.orm}
     texture.Mapping: {mode: MappingObject, size: 2, blend: 0.25}
-    texture.Layers: {layers: [soot, scorch, pits, frost]}
+    texture.Layers: {layers: [soot, scorch, frost]}
   }
 
   prefab ShantyLamp {

@@ -14,17 +14,18 @@ const glow_r: f32 = lerp(70, 255, smoothstep(0.25, 0.85, age))
 const glow_g: f32 = lerp(214, 122, smoothstep(0.25, 0.9, age))
 const glow_b: f32 = lerp(255, 44, smoothstep(0.2, 0.8, age))
 
-const drift: f32 = smoothstep(0.8, 1, age)
+const drift: f32 = smoothstep(0.8, 1, age_q)
 
 keystones {
   Position: {0, 0, 0}
 
   for i in 0..SEGS {
     const c: f32 = HALF_PI + i * STEP
-    const dead: bool = floor(age * 25) / 25 >= keystone_death(i)
+    const dead: bool = age_q >= keystone_death(i)
 
     "key_{i}" {
       Position: {i == DRIFT_SEG ? drift * 0.7 : 0, i == DRIFT_SEG ? drift * -1.9 : 0, i == DRIFT_SEG ? drift * -1.2 : 0}
+      Transition: [Position: {duration: 0.6, timing_function: EaseInOut}]
       Rotation: {0, 0, c}
 
       plinth : Iron { Position: {R_IN - 1.4, 0, 0}; Box: {3.2, 9.5, 7}; Bevel: {radius: 0.4, segments: 2} }

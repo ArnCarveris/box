@@ -9,7 +9,6 @@ using box.transition
 using state
 using mats
 
-const age_q: f32 = floor(age * 25) / 25
 const turning: bool = spin && power
 
 armillary {

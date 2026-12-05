@@ -37,6 +37,7 @@ state {
   export mut lights: bool = true
   export mut spin: bool = true
   export mut age: f32 = 0
+  export mut age_q: f32 = 0
 }
 
 fn face_h(r: f32) -> f32 {
