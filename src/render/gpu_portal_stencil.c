@@ -420,11 +420,15 @@ box_gpu_portal_test_t box_gpu_portal_stencil_test(
         goto done;
     }
 
+    if (second < 0) {
+        result.levels &= ~result.levels + 1u;
+        goto done;
+    }
+
     if (b) {
         result.levels |= b->levels;
     }
 
-    result.levels &= ~result.levels + 1u;
 done:
     return result;
 }

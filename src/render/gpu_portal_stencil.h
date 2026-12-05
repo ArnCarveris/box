@@ -101,8 +101,9 @@ int32_t box_gpu_portal_stencil_levels(
 /** Get how the draws of an owner code test the stencil of a view.
  *
  * Without portal regions, or for code 0, a batch draws untested in level 0. A batch of one area
- * draws in each level of the area, tested unless it is seen in more than one region, then once.
- * A batch of a portal draws untested in the nearest level of its two areas.
+ * draws in each level of the area, tested unless it is seen in more than one region, then once
+ * in the nearest of its levels. A batch of a portal draws untested in each level of its two
+ * areas, so a mark of a later level that resets the depth behind it does not wipe it.
  *
  * @param packet The packet
  * @param v The view

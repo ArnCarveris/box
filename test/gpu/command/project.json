@@ -82,7 +82,8 @@
                     "outdoors_drawn_only_through_portal",
                     "outdoors_drawn_only_through_portal_lit",
                     "room_shape_covers_portal",
-                    "outdoors_through_two_levels"
+                    "outdoors_through_two_levels",
+                    "window_frame_seen_through_door"
                 ]
             }
         ]

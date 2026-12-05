@@ -1312,3 +1312,50 @@ void Portal_outdoors_through_two_levels(void) {
     portal_gpu_two_chains(false);
     portal_gpu_two_chains(true);
 }
+
+/** Check that the blue frame of the window of test/assets/portal/porch.flecs, seen from the
+ * outdoors through the door of the room, shows in front of the red back wall of the room.
+ *
+ * The camera stands outdoors at z -2, eye height 1.5, and looks along +z through the door. The
+ * frame bars span columns 42 to 50 and 78 to 86 and rows 52 to 76 of the capture.
+ *
+ * @param lit Whether the view is lit, so it draws a depth prepass
+ */
+static void portal_gpu_window_frame(
+    bool lit)
+{
+    portal_gpu_t t;
+    portal_gpu_init_from(&t, "test/assets/portal/porch.flecs");
+    ecs_world_t *world = t.world;
+
+    if (lit) {
+        View *view = ecs_get_mut(world, t.view, View);
+        view->lighting.enabled = true;
+        ecs_modified(world, t.view, View);
+    }
+
+    ecs_set(world, t.camera, Position, {0, 1.5f, -2});
+    ecs_set(world, t.camera, Rotation, {0, GLM_PIf, 0});
+
+    portal_gpu_rect_t rects[2] = {
+        {.x0 = 44, .y0 = 56, .x1 = 48, .y1 = 72},
+        {.x0 = 80, .y0 = 56, .x1 = 84, .y1 = 72}
+    };
+    int32_t blue[2];
+    portal_gpu_hues(&t, PortalGpuBlue, rects, 2, blue);
+    printf("lit %d: frame bars %d and %d of %d\n", lit, blue[0], blue[1], 4 * 16);
+
+    test_int(blue[0], 4 * 16);
+    test_int(blue[1], 4 * 16);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_window_frame_seen_through_door(void) {
+    // command/portal: the frame of a window, a member of its room and the outdoors, seen from
+    // the outdoors through the door of the room and drawn before the mark of the door, is drawn
+    // again behind that mark, so the room does not paint over it, with and without a depth
+    // prepass
+    portal_gpu_window_frame(false);
+    portal_gpu_window_frame(true);
+}
