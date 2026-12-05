@@ -1,0 +1,341 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using box.movement
+using state
+using mats
+
+const age_q: f32 = floor(age * 25) / 25
+
+aging {
+  Position: {0, 0, 0}
+
+  assets {
+    cable_shape {
+      Path2D: {start: {1, 0}, closed: true, segments: [
+        {kind: Line, end: {0.707, 0.707}}, {kind: Line, end: {0, 1}}, {kind: Line, end: {-0.707, 0.707}},
+        {kind: Line, end: {-1, 0}}, {kind: Line, end: {-0.707, -0.707}}, {kind: Line, end: {0, -1}},
+        {kind: Line, end: {0.707, -0.707}}]}
+    }
+    cable_profile { Profile2D: {outer: cable_shape} }
+  }
+
+  patches {
+    Position: {0, 0, 0}
+    for n in 0..110 {
+      const born: f32 = 0.14 + rnd(n, 401) * 0.8
+      if age_q > born {
+        const pr: f32 = R_IN + 2 + rnd(n, 402) * (R_OUT - R_IN - 5)
+        const side: f32 = rnd(n, 403) > 0.5 ? 1 : -1
+        const pw: f32 = 2 + rnd(n, 404) * 3.6
+        const ph: f32 = 1.6 + rnd(n, 405) * 3
+        "patch_{n}" {
+          Rotation: {0, 0, rnd(n, 406) * 2 * PI}
+          plate : Patch {
+            Position: {pr, 0, side * (face_h(pr) + 0.92)}
+            Rotation: {0, 0, (rnd(n, 407) - 0.5) * 0.5}
+            Box: {pw, ph, 0.24}
+            Rgb: {96 + rnd(n, 408) * 60, 74 + rnd(n, 409) * 40, 58 + rnd(n, 408) * 30}
+          }
+          lap : Patch {
+            Position: {pr + (rnd(n, 410) - 0.5) * pw, (rnd(n, 411) - 0.5) * ph, side * (face_h(pr) + 1.1)}
+            Rotation: {0, 0, (rnd(n, 412) - 0.5) * 1.2}
+            Box: {pw * 0.5, ph * 0.6, 0.16}
+            Rgb: {70 + rnd(n, 413) * 40, 66 + rnd(n, 413) * 36, 64 + rnd(n, 413) * 30}
+          }
+          for q in 0..4 {
+            "bolt_{q}" : Steel {
+              Position: {pr + (q % 2 == 0 ? 1 : -1) * (pw / 2 - 0.3), (q < 2 ? 1 : -1) * (ph / 2 - 0.3), side * (face_h(pr) + 1.08)}
+              Rotation: {HALF_PI, 0, 0}
+              Cylinder: {length: 0.2, radius: 0.16, segments: 6}
+            }
+          }
+        }
+      }
+    }
+  }
+
+  coolers {
+    Position: {0, 0, 0}
+    for n in 0..4 {
+      const slot: f32 = n == 0 ? 1.5 : (n == 1 ? 2.5 : (n == 2 ? 6.5 : 8.5))
+      if age_q > 0.28 + n * 0.07 {
+        "cooler_{n}" {
+          Rotation: {0, 0, HALF_PI + slot * STEP}
+          foot : Patch { Position: {R_OUT + 2.2, 0, 0}; Box: {3.4, 6, 5} }
+          post : Steel { Position: {R_OUT + 8, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 10, radius: 0.5, segments: 8, smooth: true} }
+          for w in 0..2 {
+            const ws: f32 = w == 0 ? 1 : -1
+            "fan_{w}" {
+              Position: {R_OUT + 12, ws * 1, 0}
+              Rotation: {0, 0, ws * (0.5 + n * 0.06)}
+              panel : Radiator { Position: {6, ws * 0.4, 0}; Box: {13, 0.2, 7.6 - n} }
+              frame_a : Patch { Position: {6, ws * 0.4, 3.9 - n * 0.5}; Box: {13.4, 0.4, 0.3} }
+              frame_b : Patch { Position: {6, ws * 0.4, -3.9 + n * 0.5}; Box: {13.4, 0.4, 0.3} }
+              stay : Steel { Position: {3, ws * -1.6, 0}; Rotation: {0, 0, ws * -0.5}; Box: {7, 0.16, 0.16} }
+            }
+          }
+          pump : Shanty { Position: {R_OUT + 4.6, 1.6, 2.2}; Rotation: {HALF_PI, 0, 0}; Capsule: {length: 2, radius: 0.9, segments: 10, smooth: true} }
+        }
+      }
+    }
+  }
+
+  clamps {
+    Position: {0, 0, 0}
+    for n in 0..16 {
+      const born: f32 = 0.42 + rnd(n, 421) * 0.45
+      if age_q > born {
+        const rim_h: f32 = H0 - (TIERS - 1) * H_STEP
+        "clamp_{n}" {
+          Rotation: {0, 0, HALF_PI + (floor(rnd(n, 422) * SEGS) + 0.5 + (rnd(n, 423) - 0.5) * 0.5) * STEP}
+          over : Patch { Position: {R_OUT + 1.9, 0, 0}; Box: {0.9, 1.5, rim_h * 2 + 4.4} }
+          jaw_f : Patch { Position: {R_OUT - 3.6, 0, rim_h + 1.8}; Box: {11.6, 1.5, 0.9} }
+          jaw_b : Patch { Position: {R_OUT - 3.6, 0, -rim_h - 1.8}; Box: {11.6, 1.5, 0.9} }
+          screw_f : Steel { Position: {R_OUT - 8.4, 0, rim_h + 2.6}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 3.4, radius: 0.34, segments: 8, smooth: true} }
+          screw_b : Steel { Position: {R_OUT - 8.4, 0, -rim_h - 2.6}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 3.4, radius: 0.34, segments: 8, smooth: true} }
+          pad_f : Hazard { Position: {R_OUT - 8.4, 0, rim_h + 1.2}; Box: {2.2, 2.2, 0.3} }
+          pad_b : Hazard { Position: {R_OUT - 8.4, 0, -rim_h - 1.2}; Box: {2.2, 2.2, 0.3} }
+        }
+      }
+    }
+  }
+
+  crutches {
+    Position: {0, 0, 0}
+    for i in 0..SEGS {
+      if age_q > keystone_death(i) + 0.02 {
+        "crutch_{i}" {
+          Rotation: {0, 0, HALF_PI + i * STEP}
+
+          cradle : Patch { Position: {R_OUT + 1.6, 0, 0}; Box: {2.2, 17, 6.4} }
+          for b in 0..3 {
+            "cell_{b}" {
+              Position: {R_OUT + 5.2, (b - 1) * 5.4, 0}
+              tank : Shanty { Position: {0, 0, 0}; Rotation: {HALF_PI, 0, 0}; Capsule: {length: 7, radius: 2.3, segments: 16, smooth: true}; Rgb: {150 - b * 20, 120 - b * 14, 84} }
+              strap_a : Steel { Position: {0, 0, 2.4}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: 2.36, tube: 0.16, segments: 20, rings: 6, smooth: true} }
+              strap_b : Steel { Position: {0, 0, -2.4}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: 2.36, tube: 0.16, segments: 20, rings: 6, smooth: true} }
+              cap : GlowSoft { Position: {0, 0, 5.6}; Rotation: {HALF_PI, 0, 0}; Cylinder: {length: 0.4, radius: 0.9, segments: 12, smooth: true} }
+            }
+          }
+
+          for f in 0..2 {
+            const s: f32 = f == 0 ? 1 : -1
+            const y0: f32 = s * 5.4
+            "run_{f}" {
+              Position: {0, 0, 0}
+              route {
+                Path3D: {start: {R_OUT + 5.2, y0, s * 5.8}, segments: [
+                  {kind: CatmullRom, end: {R_OUT + 2.4, y0 * 0.9, s * 7.6}},
+                  {kind: CatmullRom, end: {R_OUT - 4, y0 * 1.3, s * (face_h(R_OUT - 4) + 1.5)}},
+                  {kind: CatmullRom, end: {R_OUT - 10.5, y0 * 0.5, s * (face_h(R_OUT - 10.5) + 1.3)}},
+                  {kind: CatmullRom, end: {R_OUT - 16, y0 * 0.9, s * (face_h(R_OUT - 16) + 1.6)}},
+                  {kind: CatmullRom, end: {R_IN - 0.6, y0 * 0.45, s * (H0 + 0.9)}},
+                  {kind: CatmullRom, end: {R_IN - 3.4, y0 * 0.3, s * 5.6}},
+                  {kind: CatmullRom, end: {R_IN - 3.2, y0 * 0.2, s * 2}}
+                ]}
+              }
+              cable : Guts {
+                Position: {0, 0, 0}
+                Sweep: {path: route, profile: assets.cable_profile, scale: {0.42, 0.42}, segments: 8, rings: 96}
+              }
+              cable_thin : Hazard {
+                Position: {0.3, s * 0.5, s * 0.25}
+                Sweep: {path: route, profile: assets.cable_profile, scale: {0.16, 0.16}, segments: 6, rings: 96}
+              }
+            }
+          }
+
+          splice : Patch { Position: {R_IN - 3, 0, 0}; Box: {2.4, 5.4, 6.6} }
+          arc_lamp : ShantyLamp { Position: {R_IN - 4.4, 0, 0}; Sphere: {radius: 0.4, segments: 10, smooth: true} }
+        }
+      }
+    }
+  }
+
+  scaffold {
+    Position: {0, 0, 0}
+    if age_q > 0.55 {
+      const drift: f32 = smoothstep(0.8, 1, age)
+      frame {
+        Position: {drift * 0.7, drift * -1.9, drift * -1.2}
+        Rotation: {0, 0, HALF_PI + DRIFT_SEG * STEP + 0.02}
+        for a in 0..8 {
+          "radial_{a}" : Steel {
+            Position: {(R_IN + R_OUT) / 2 + 1, -14 + a * 4, H0 + 2.6}
+            Rotation: {0, 0, HALF_PI}
+            Cylinder: {length: R_OUT - R_IN + 6, radius: 0.1, segments: 6}
+          }
+          for b in 0..5 {
+            "leg_{a}_{b}" : Steel {
+              Position: {R_IN + 1.5 + b * 5.2, -14 + a * 4, (H0 + 2.6 + face_h(R_IN + 1.5 + b * 5.2)) / 2 + 0.3}
+              Rotation: {HALF_PI, 0, 0}
+              Cylinder: {length: H0 + 2.6 - face_h(R_IN + 1.5 + b * 5.2) - 0.4, radius: 0.08, segments: 5}
+            }
+          }
+        }
+        for b in 0..5 {
+          "cross_{b}" : Steel {
+            Position: {R_IN + 1.5 + b * 5.2, 0, H0 + 2.6}
+            Cylinder: {length: 30, radius: 0.1, segments: 6}
+          }
+        }
+        for k in 0..9 {
+          "plank_{k}" : Shanty {
+            Position: {R_IN + 3 + rnd(k, 431) * 18, -12 + rnd(k, 432) * 24, H0 + 2.76}
+            Box: {1.4 + rnd(k, 433) * 3.6, 3.6 + rnd(k, 434) * 3, 0.12}
+            Rgb: {140 + rnd(k, 435) * 50, 110 + rnd(k, 435) * 40, 80 + rnd(k, 435) * 30}
+          }
+        }
+        for k in 0..5 {
+          "work_lamp_{k}" : ShantyLamp {
+            Position: {R_IN + 4 + rnd(k, 436) * 16, -12 + rnd(k, 437) * 24, H0 + 3.1}
+            Sphere: {radius: 0.22, segments: 8, smooth: true}
+          }
+        }
+        tarp : Shanty { Position: {R_OUT - 4, 9, H0 + 2.9}; Rotation: {0.1, 0.2, 0.2}; Box: {7, 9, 0.06}; Rgb: {60, 104, 110} }
+      }
+    }
+  }
+
+  shanties {
+    Position: {0, 0, 0}
+    for s in 0..6 {
+      const slot: f32 = s == 0 ? 0.42 : (s == 1 ? 1.2 : (s == 2 ? 3.4 : (s == 3 ? 5.6 : (s == 4 ? 7.3 : 8.1))))
+      if age_q > 0.6 + s * 0.055 {
+        "camp_{s}" {
+          Rotation: {0, 0, HALF_PI + slot * STEP}
+          for n in 0..22 {
+            const kn: i32 = s * 40 + n
+            const layer: f32 = floor(rnd(kn, 441) * 3)
+            const bw: f32 = 1.2 + rnd(kn, 442) * 2.2
+            const bd: f32 = 1.2 + rnd(kn, 443) * 2.4
+            const bh: f32 = 1 + rnd(kn, 444) * 1.4
+            "hut_{n}" {
+              Position: {R_OUT + 1 + layer * 1.7 + bh / 2, (rnd(kn, 445) - 0.5) * (17 - layer * 4), (rnd(kn, 446) - 0.5) * (7 - layer * 1.4)}
+              Rotation: {(rnd(kn, 447) - 0.5) * 0.3, (rnd(kn, 448) - 0.5) * 0.3, (rnd(kn, 449) - 0.5) * 0.3}
+              if rnd(kn, 450) > 0.7 {
+                shell : Shanty { Position: {0, 0, 0}; Capsule: {length: bw, radius: bh * 0.6, segments: 10, smooth: true}
+                  Rgb: {96 + rnd(kn, 451) * 110, 80 + rnd(kn, 452) * 70, 60 + rnd(kn, 453) * 60} }
+              } else {
+                shell : Shanty { Position: {0, 0, 0}; Box: {bh, bw, bd}
+                  Rgb: {96 + rnd(kn, 451) * 110, 80 + rnd(kn, 452) * 70, 60 + rnd(kn, 453) * 60} }
+                awning : Shanty { Position: {bh / 2 + 0.1, 0, bd * 0.2}; Rotation: {0, 0.3, 0}; Box: {0.06, bw * 1.1, bd * 0.8}
+                  Rgb: {150 + rnd(kn, 454) * 90, 60 + rnd(kn, 455) * 80, 40 + rnd(kn, 456) * 70} }
+              }
+              if rnd(kn, 457) > 0.4 {
+                lamp : ShantyLamp { Position: {bh / 2 + 0.2, (rnd(kn, 458) - 0.5) * bw, (rnd(kn, 459) - 0.5) * bd}; Sphere: {radius: 0.16, segments: 8, smooth: true} }
+              }
+              if rnd(kn, 460) > 0.75 {
+                mast : Steel { Position: {bh / 2 + 1.5, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 3 + rnd(kn, 461) * 3, radius: 0.05, segments: 5} }
+              }
+            }
+          }
+          glow_ {
+            Position: {R_OUT + 7, 0, 0}
+            Rgb: {255, 150, 60}
+            PointLight: {intensity: lights ? 260 : 0, range: 26}
+          }
+        }
+      }
+    }
+  }
+
+  banners {
+    Position: {0, 0, 0}
+    if age_q > 0.66 {
+      for b in 0..4 {
+        const delta: f32 = (b % 2 == 0 ? 1 : -1) * (0.42 + b * 0.05)
+        const ax: f32 = R_OUT + 41
+        const bx: f32 = (R_OUT + 1) * cos(delta)
+        const by: f32 = (R_OUT + 1) * sin(delta)
+        const bz: f32 = (b < 2 ? 1 : -1) * 2.5
+        const flags: i32 = 22
+        "string_{b}" {
+          Rotation: {0, 0, HALF_PI + (b < 2 ? 0 : 3) * STEP}
+          for n in 0..flags {
+            const t0: f32 = n / (flags * 1.0)
+            const t1: f32 = (n + 1) / (flags * 1.0)
+            const sag0: f32 = 4 * t0 * (1 - t0) * 9
+            const sag1: f32 = 4 * t1 * (1 - t1) * 9
+            const x0: f32 = lerp(ax, bx, t0) - sag0
+            const y0: f32 = lerp(0, by, t0) - sag0 * delta * 0.4
+            const x1: f32 = lerp(ax, bx, t1) - sag1
+            const y1: f32 = lerp(0, by, t1) - sag1 * delta * 0.4
+            const ang: f32 = atan2(y1 - y0, x1 - x0)
+            const len: f32 = sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
+            const hue: i32 = (n + b) % 4
+            "link_{n}" {
+              Position: {(x0 + x1) / 2, (y0 + y1) / 2, bz}
+              Rotation: {0, 0, ang}
+              line : Guts { Position: {0, 0, 0}; Box: {len + 0.05, 0.07, 0.07} }
+              flag {
+                Position: {0, 0, -0.75}
+                Rotation: {(rnd(n + b * 30, 471) - 0.5) * 0.7, HALF_PI + (rnd(n + b * 30, 472) - 0.5) * 0.6, 0}
+                Quad: {1.3, len * 0.72}
+                BackFaceMode: {BackFacePlain}
+                Rgb: {hue == 0 ? 190 : (hue == 1 ? 214 : (hue == 2 ? 200 : 60)), hue == 0 ? 50 : (hue == 1 ? 150 : (hue == 2 ? 196 : 130)), hue == 0 ? 40 : (hue == 1 ? 40 : (hue == 2 ? 180 : 130))}
+                PbrMaterial: {roughness: 1}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  debris {
+    Position: {0, 0, 0}
+    if age_q > 0.72 {
+      wreck {
+        Position: {176, -96, 22}
+        Rotation: {0.5, 0.3, -0.9}
+        AngularVelocity: {0.012, 0.02, 0.006}
+        spine : Sunleaf { Position: {0, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 40, radius: 0.7, segments: 12, smooth: true} }
+        for q in 0..4 {
+          "longeron_{q}" : Steel {
+            Position: {0, (q % 2 == 0 ? 1 : -1) * 2.6, (q < 2 ? 1 : -1) * 2.6}
+            Rotation: {0, 0, HALF_PI + (q == 1 ? 0.06 : 0)}
+            Cylinder: {length: q == 1 ? 26 : 40, radius: 0.24, segments: 8, smooth: true}
+          }
+        }
+        for b in 0..5 {
+          "frame_{b}" {
+            Position: {-18 + b * 8, 0, 0}
+            top : Steel { Position: {0, 0, 2.6}; Box: {0.3, 5.4, 0.3} }
+            bottom : Steel { Position: {0, 0, -2.6}; Box: {0.3, 5.4, 0.3} }
+            left : Steel { Position: {0, 2.6, 0}; Box: {0.3, 0.3, 5.4} }
+            right : Steel { Position: {0, -2.6, 0}; Box: {0.3, 0.3, 5.4} }
+          }
+        }
+        wing : Radiator { Position: {-4, 12, 0.4}; Rotation: {0.3, 0, 0.1}; Box: {12.4, 18, 0.22} }
+        hub : Iron { Position: {21, 0, 0}; Box: {5, 7, 7}; Bevel: {radius: 0.8, segments: 2} }
+        horn : Sunleaf { Position: {29, 0, 0}; Rotation: {0, 0, -HALF_PI}; Cone: {length: 12, radius: 2.2, segments: 12, smooth: true} }
+      }
+
+      for n in 0..70 {
+        if age_q > 0.72 + rnd(n, 481) * 0.25 {
+          const near_wreck: bool = n < 34
+          const cx: f32 = near_wreck ? 136 + rnd(n, 482) * 70 : cos(rnd(n, 482) * 2 * PI) * (92 + rnd(n, 485) * 26)
+          const cy: f32 = near_wreck ? -70 - rnd(n, 483) * 50 : sin(rnd(n, 482) * 2 * PI) * (92 + rnd(n, 485) * 26)
+          const cz: f32 = (rnd(n, 484) - 0.5) * (near_wreck ? 60 : 44)
+          "chunk_{n}" {
+            Position: {cx, cy, cz}
+            Rotation: {rnd(n, 486) * 6, rnd(n, 487) * 6, rnd(n, 488) * 6}
+            AngularVelocity: {(rnd(n, 489) - 0.5) * 0.12, (rnd(n, 490) - 0.5) * 0.12, (rnd(n, 491) - 0.5) * 0.12}
+            if n % 3 == 0 {
+              bit : Ceramic { Position: {0, 0, 0}; Box: {1.6 + rnd(n, 492) * 2.4, 1.4 + rnd(n, 493) * 2, 0.34} }
+            } else if n % 3 == 1 {
+              bit : Steel { Position: {0, 0, 0}; Box: {2 + rnd(n, 492) * 5, 0.22, 0.22} }
+            } else {
+              bit : Iron { Position: {0, 0, 0}; Box: {0.6 + rnd(n, 492) * 1.6, 0.5 + rnd(n, 493) * 1.4, 0.4 + rnd(n, 494) * 1.2} }
+            }
+          }
+        }
+      }
+    }
+  }
+}

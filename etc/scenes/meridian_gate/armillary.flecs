@@ -1,0 +1,141 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using box.movement
+using box.transition
+using state
+using mats
+
+const age_q: f32 = floor(age * 25) / 25
+const turning: bool = spin && power
+
+armillary {
+  Position: {0, 0, 0}
+
+  for k in 0..2 {
+    const rad: f32 = k == 0 ? 103 : 121
+    const arcs: i32 = k == 0 ? 10 : 14
+    const step: f32 = 2 * PI / arcs
+    const azimuth: f32 = k == 0 ? 0.62 : 2.42
+    const tilt: f32 = k == 0 ? 0.2 : -0.58
+    const jammed: bool = age_q >= (k == 0 ? 0.86 : 0.52)
+    const lost_from: f32 = k == 0 ? 0.74 : 0.5
+    const wide: f32 = k == 0 ? 3.2 : 2.2
+    const deep: f32 = k == 0 ? 2.4 : 1.7
+
+    "ring_{k}" {
+      Rotation: {0, 0, azimuth}
+
+      for e in 0..2 {
+        const es: f32 = e == 0 ? 1 : -1
+        "trunnion_{e}" {
+          Position: {es * (R_OUT + (rad - R_OUT) * 0.5 + 1), 0, 0}
+          arm : Iron { Position: {0, 0, 0}; Box: {rad - R_OUT + 2, 2.2, 2.6} }
+          brace_a : Steel { Position: {0, 2.6, 0}; Rotation: {0, 0, es * 0.16}; Box: {rad - R_OUT - 2, 0.5, 0.5} }
+          brace_b : Steel { Position: {0, -2.6, 0}; Rotation: {0, 0, es * -0.16}; Box: {rad - R_OUT - 2, 0.5, 0.5} }
+          foot : CeramicDark { Position: {es * -(rad - R_OUT) * 0.5, 0, 0}; Box: {4, 7, 6}; Bevel: {radius: 0.5, segments: 1} }
+          bearing : Sunleaf {
+            Position: {es * (rad - R_OUT) * 0.5, 0, 0}
+            Rotation: {0, 0, HALF_PI}
+            Cylinder: {length: 4.4, radius: 3.4, segments: 20, smooth: true}
+          }
+          cap : Ceramic {
+            Position: {es * ((rad - R_OUT) * 0.5 + 2.6), 0, 0}
+            Rotation: {0, 0, es * -HALF_PI}
+            Cone: {length: 5 + k * 3, radius: 2.6, segments: 8}
+          }
+          beacon : NavAmber { Position: {es * ((rad - R_OUT) * 0.5 + 6.2 + k * 3), 0, 0}; Sphere: {radius: 0.5, segments: 10, smooth: true} }
+        }
+      }
+
+      tilt_ {
+        Rotation: {tilt + (jammed ? 0.09 * (k + 1) : 0), 0, 0}
+
+        wheel {
+          Position: {0, 0, 0}
+          AngularVelocity: {0, 0, turning && !jammed ? (k == 0 ? 0.035 : -0.022) : 0}
+
+          for a in 0..arcs {
+            const keep: f32 = lost_from + rnd(a, 510 + k) * (k == 0 ? 0.6 : 0.42)
+            const bent: f32 = rnd(a, 520 + k)
+            const hang: bool = age_q >= keep - 0.12 && bent > 0.5
+
+            if age_q < keep {
+              "arc_{a}" {
+                Rotation: {hang ? (bent - 0.5) * 0.14 : 0, 0, a * step}
+
+                core : Ceramic {
+                  Rotation: {-HALF_PI, 0, 0}
+                  Tube: {radius: rad + wide * 0.5, thickness: wide, length: deep, segments: 96, smooth: true, arc: step - 0.012}
+                }
+                shell_out : CeramicDark {
+                  Rotation: {-HALF_PI, 0, 0}
+                  Tube: {radius: rad + wide * 0.5 + 0.35, thickness: 0.4, length: deep + 0.7, segments: 96, smooth: true, arc: step * (0.55 + rnd(a, 530 + k) * 0.36)}
+                }
+                inlay : Sunleaf {
+                  Rotation: {-HALF_PI, 0, 0}
+                  Tube: {radius: rad - wide * 0.5 + 0.05, thickness: 0.3, length: deep * 0.5, segments: 96, smooth: true, arc: step - 0.05}
+                }
+
+                for f in 0..2 {
+                  const fs: f32 = f == 0 ? 1 : -1
+                  "scale_{f}" : Glyph {
+                    Position: {0, 0, fs * (deep * 0.5 + 0.06)}
+                    Rotation: {-HALF_PI, 0, 0}
+                    Tube: {radius: rad + wide * 0.22, thickness: wide * 0.44, length: 0.1, segments: 96, smooth: true, arc: step - 0.06}
+                  }
+                }
+
+                for g in 0..6 {
+                  const major: bool = g == 0
+                  "tick_{g}" {
+                    Rotation: {0, 0, (g + 0.5) * step / 6}
+                    post : Steel { Position: {rad + wide * 0.5 + (major ? 1.5 : 0.7), 0, 0}; Box: {major ? 3 : 1.2, major ? 0.7 : 0.35, deep + (major ? 1.2 : 0.4)} }
+                    if major {
+                      gem : Glow { Position: {rad + wide * 0.5 + 3.2, 0, 0}; IcoSphere: {radius: 0.7} }
+                    }
+                  }
+                }
+
+                collar : CeramicDark { Position: {rad, 0.5, 0}; Box: {wide + 1.6, 1.6, deep + 1.6}; Bevel: {radius: 0.3, segments: 1} }
+              }
+            }
+          }
+
+          for q in 0..(k == 0 ? 5 : 7) {
+            const at: f32 = rnd(q, 540 + k) * 2 * PI
+            const reach: f32 = 9 + rnd(q, 550 + k) * (k == 0 ? 16 : 24)
+            const inward: bool = rnd(q, 560 + k) > 0.35
+            const gone: f32 = lost_from + 0.1 + rnd(q, 570 + k) * 0.5
+
+            if age_q < gone {
+              "pointer_{q}" {
+                Rotation: {0, 0, at}
+
+                saddle : Iron { Position: {rad, 0, 0}; Box: {wide + 2.4, 3.4, deep + 2.2}; Bevel: {radius: 0.4, segments: 1} }
+                clamp_ : Sunleaf { Position: {rad, 0, 0}; Rotation: {HALF_PI, 0, 0}; Torus: {radius: (deep + 2.6) * 0.5, tube: 0.3, segments: 16, rings: 6, smooth: true} }
+                thorn : Ceramic {
+                  Position: {rad + (inward ? -1 : 1) * (wide * 0.5 + 1 + reach * 0.5), 0, 0}
+                  Rotation: {0, 0, inward ? HALF_PI : -HALF_PI}
+                  Cone: {length: reach, radius: 1.3, segments: 4}
+                }
+                barb : CeramicDark {
+                  Position: {rad + (inward ? -1 : 1) * (wide * 0.5 + 2.4), 1.6, 0}
+                  Rotation: {0, 0, (inward ? HALF_PI : -HALF_PI) + (inward ? -0.6 : 0.6)}
+                  Cone: {length: reach * 0.34, radius: 0.7, segments: 4}
+                }
+                star : Glow {
+                  Position: {rad + (inward ? -1 : 1) * (wide * 0.5 + 1.6 + reach), 0, 0}
+                  IcoSphere: {radius: 0.9}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

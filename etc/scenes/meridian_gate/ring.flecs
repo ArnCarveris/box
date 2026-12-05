@@ -1,0 +1,214 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using state
+using mats
+
+const ARC: f32 = STEP - JOINT
+const PLATE_GAP: f32 = 0.005
+const drift: f32 = smoothstep(0.8, 1, age)
+const age_q: f32 = floor(age * 25) / 25
+
+ring {
+  Position: {0, 0, 0}
+
+  for i in 0..SEGS {
+    const c: f32 = HALF_PI + i * STEP
+    const a0: f32 = c - ARC / 2
+    const kind: i32 = i % 3
+
+    "seg_{i}" {
+      Position: {i == DRIFT_SEG ? drift * 0.7 : 0, i == DRIFT_SEG ? drift * -1.9 : 0, i == DRIFT_SEG ? drift * -1.2 : 0}
+
+      core {
+        Rotation: {0, 0, a0}
+
+        for t in 0..TIERS {
+          const tr: f32 = R_IN + (t + 1) * TIER_W
+          const th: f32 = H0 - t * H_STEP
+
+          "tier_{t}" : Iron {
+            Rotation: {-HALF_PI, 0, 0}
+            Tube: {radius: tr, thickness: TIER_W + 0.4, length: th * 2, arc: ARC, segments: 96, smooth: true}
+          }
+
+          if t > 0 {
+            for f in 0..2 {
+              const side: f32 = f == 0 ? 1 : -1
+              const zc: f32 = side * (th + H_STEP * 0.5)
+              const rr: f32 = R_IN + t * TIER_W
+
+              if (kind + t) % 3 == 1 {
+                "riser_{t}_{f}" : Windows {
+                  Position: {0, 0, zc}
+                  Rotation: {-HALF_PI, 0, 0}
+                  Tube: {radius: rr + 0.12, thickness: 0.2, length: H_STEP * 0.62, arc: ARC - 0.06, segments: 96, smooth: true}
+                }
+              } else if (kind + t) % 3 == 2 {
+                "riser_{t}_{f}" : Glyph {
+                  Position: {0, 0, zc}
+                  Rotation: {-HALF_PI, 0, 0}
+                  Tube: {radius: rr + 0.1, thickness: 0.2, length: H_STEP * 0.4, arc: ARC - 0.1, segments: 96, smooth: true}
+                }
+              } else {
+                for p in 0..2 {
+                  "riser_{t}_{f}_{p}" : Steel {
+                    Position: {0, 0, zc + (p - 0.5) * 0.7}
+                    Rotation: {-HALF_PI, 0, 0}
+                    TorusShell: {radius: rr + 0.3, tube: 0.2 + rnd(i * 31 + t * 7 + p, 30) * 0.12, ring_start: 0.01, ring_end: ARC - 0.01,
+                      tube_start: 0, tube_end: 2 * PI, segments: 96, rings: 8}
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        for p in 0..5 {
+          const pz: f32 = -1.5 + p * 0.75 + (rnd(i * 7 + p, 3) - 0.5) * 0.3
+          const pr: f32 = 0.16 + rnd(i * 7 + p, 4) * 0.24
+          "pipe_{p}" : Steel {
+            Position: {0, 0, pz}
+            Rotation: {-HALF_PI, 0, 0}
+            TorusShell: {radius: R_OUT + pr * 0.8, tube: pr, ring_start: 0.01, ring_end: ARC - 0.01,
+              tube_start: 0, tube_end: 2 * PI, segments: 96, rings: 8}
+          }
+        }
+      }
+
+      for j in 0..COLS {
+        const k: i32 = i * COLS + j
+        const w: f32 = COLW - PLATE_GAP
+
+        "col_{j}" {
+          Rotation: {0, 0, a0 + j * COLW + PLATE_GAP / 2}
+
+          for f in 0..2 {
+            const side: f32 = f == 0 ? 1 : -1
+            const kf: i32 = k * 2 + f
+
+            for t in 0..TIERS {
+              const tr0: f32 = R_IN + t * TIER_W
+              const th: f32 = H0 - t * H_STEP
+              const split: f32 = tr0 + TIER_W * (0.38 + rnd(i * 4 + t, 1) * 0.24)
+
+              "rib_{f}_{t}" : Steel { Position: {tr0 + TIER_W / 2, 0, side * (th + 0.1)}; Box: {TIER_W - 0.5, 0.26, 0.2} }
+
+              for r in 0..2 {
+                const kp: i32 = (kf * TIERS + t) * 2 + r
+                const r0: f32 = r == 0 ? tr0 + 0.42 : split + 0.1
+                const r1: f32 = r == 0 ? split - 0.1 : tr0 + TIER_W - 0.18
+                const pt: f32 = 0.3 + rnd(kp, 5) * 0.42
+                const pick: f32 = rnd(kp, 6)
+                const keep: f32 = 0.36 + rnd(kp, 7) * 2.2
+
+                if pick > 0.96 {
+                  "bay_{f}_{t}_{r}" : Guts {
+                    Position: {0, 0, side * (th + 0.06)}
+                    Rotation: {-HALF_PI, 0, 0}
+                    Tube: {radius: r1, thickness: r1 - r0, length: 0.12, arc: w, segments: 6, smooth: true}
+                  }
+                  for g in 0..3 {
+                    const kg: i32 = kp * 3 + g
+                    "bay_{f}_{t}_{r}_g{g}" : Steel {
+                      Position: {r0 + 0.4 + rnd(kg, 8) * (r1 - r0 - 0.8), 0.5 + rnd(kg, 9) * (w * r0 - 1),
+                        side * (th + 0.12 + rnd(kg, 10) * 0.2)}
+                      Box: {0.4 + rnd(kg, 11) * 0.9, 0.3 + rnd(kg, 12) * 0.9, 0.2 + rnd(kg, 13) * 0.4}
+                    }
+                  }
+                } else if age_q < keep {
+                  if (t == 2 && r == 0 && (j < 2 || j >= COLS - 2)) || (kind == 0 && t == 3 && r == 1) {
+                    "plate_{f}_{t}_{r}" : Trim {
+                      Position: {0, 0, side * (th + pt / 2)}
+                      Rotation: {-HALF_PI, 0, 0}
+                      Tube: {radius: r1, thickness: r1 - r0, length: pt, arc: w, segments: 6, smooth: true}
+                    }
+                  } else if pick > 0.92 {
+                    "plate_{f}_{t}_{r}" : CeramicDark {
+                      Position: {0, 0, side * (th + pt / 2)}
+                      Rotation: {-HALF_PI, 0, 0}
+                      Tube: {radius: r1, thickness: r1 - r0, length: pt, arc: w, segments: 6, smooth: true}
+                    }
+                  } else {
+                    "plate_{f}_{t}_{r}" : Ceramic {
+                      Position: {0, 0, side * (th + pt / 2)}
+                      Rotation: {-HALF_PI, 0, 0}
+                      Tube: {radius: r1, thickness: r1 - r0, length: pt, arc: w, segments: 6, smooth: true}
+                    }
+                  }
+                }
+              }
+            }
+
+            const rim_h: f32 = H0 - (TIERS - 1) * H_STEP
+            const rim_th: f32 = 0.4 + rnd(kf, 14) * 0.5
+            const rim_keep: f32 = 0.45 + rnd(kf, 15) * 2.2
+            if age_q < rim_keep {
+              "rim_{f}" : Ceramic {
+                Position: {0, 0, side * (rim_h / 2 + 1.0)}
+                Rotation: {-HALF_PI, 0, 0}
+                Tube: {radius: R_OUT + rim_th, thickness: rim_th, length: rim_h - 2.2, arc: w, segments: 6, smooth: true}
+              }
+            }
+          }
+
+          if j % 4 == 1 {
+            liner : Sunleaf {
+              Rotation: {-HALF_PI, 0, 0}
+              Tube: {radius: R_IN + 0.1, thickness: 1.5, length: H0 * 2 - 3, arc: w * 0.5, segments: 6, smooth: true}
+            }
+            vane : Sunleaf { Position: {R_IN - 2.2, w * R_IN * 0.25, 0}; Rotation: {0, 0, 0.3}; Box: {2.4, 0.22, H0 * 2 - 5} }
+          } else {
+            liner : Iron {
+              Rotation: {-HALF_PI, 0, 0}
+              Tube: {radius: R_IN + 0.1, thickness: 0.6 + rnd(k, 16) * 0.7, length: H0 * 2 - 1.2 - rnd(k, 17) * 2.4, arc: w, segments: 6, smooth: true}
+            }
+          }
+
+          for g in 0..2 {
+            const kg: i32 = k * 2 + g
+            const gh: f32 = 0.3 + rnd(kg, 21) * 0.9
+            if rnd(kg, 18) > 0.35 {
+              "greeble_{g}" : CeramicDark {
+                Position: {R_OUT + gh / 2, 0.6 + rnd(kg, 19) * (w * R_OUT - 1.2), -1.4 + rnd(kg, 20) * 2.8}
+                Box: {gh, 0.5 + rnd(kg, 22) * 1.8, 0.4 + rnd(kg, 23) * 1.2}
+              }
+            }
+          }
+        }
+      }
+
+      joint {
+        Rotation: {0, 0, a0 + ARC}
+
+        for t in 0..TIERS {
+          const tr: f32 = R_IN + (t + 1) * TIER_W
+          const th: f32 = H0 - t * H_STEP
+          "collar_{t}" {
+            Rotation: {0, 0, 0.01}
+            c : CeramicDark {
+              Rotation: {-HALF_PI, 0, 0}
+              Tube: {radius: tr + 0.9, thickness: TIER_W + 1.6, length: th * 2 + 1.5, arc: JOINT - 0.02, segments: 6, smooth: true}
+            }
+          }
+
+          for f in 0..2 {
+            const side: f32 = f == 0 ? 1 : -1
+            "piston_{t}_{f}" {
+              Position: {tr - TIER_W / 2, JOINT * tr / 2, side * (th + 1.25)}
+              barrel : Steel { Position: {0, 0, 0}; Cylinder: {length: 5.6, radius: 0.5, segments: 12, smooth: true} }
+              rod : Sunleaf { Position: {0, 0, 0}; Cylinder: {length: 8.4, radius: 0.26, segments: 10, smooth: true} }
+              cap_a : Iron { Position: {0, 4.2, -side * 0.3}; Box: {1.3, 0.7, 1.1} }
+              cap_b : Iron { Position: {0, -4.2, -side * 0.3}; Box: {1.3, 0.7, 1.1} }
+            }
+            if t == 1 {
+              "hazard_{f}" : Hazard { Position: {tr - TIER_W / 2, JOINT * tr / 2, side * (th + 0.78)}; Box: {TIER_W - 1.6, JOINT * tr - 1.4, 0.1} }
+            }
+          }
+        }
+      }
+    }
+  }
+}

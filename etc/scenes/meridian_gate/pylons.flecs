@@ -1,0 +1,137 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using state
+using mats
+
+const MAST: f32 = 84
+const BAYS: i32 = 11
+const BAY: f32 = MAST / BAYS
+
+pylons {
+  Position: {0, 0, 0}
+
+  for p in 0..3 {
+    const c: f32 = HALF_PI + p * 3 * STEP
+    const broken: bool = p == 2 && floor(age * 25) / 25 > 0.72
+    const bays: i32 = broken ? 5 : BAYS
+
+    "pylon_{p}" {
+      Rotation: {0, 0, c}
+
+      root {
+        Position: {R_OUT, 0, 0}
+        base : Iron { Position: {2.5, 0, 0}; Box: {6, 17, 9}; Bevel: {radius: 0.6, segments: 2} }
+        shoulder_a : Ceramic { Position: {4.5, 7.5, 0}; Rotation: {0, 0, -0.5}; Box: {9, 5, 7.4} }
+        shoulder_b : Ceramic { Position: {4.5, -7.5, 0}; Rotation: {0, 0, 0.5}; Box: {9, 5, 7.4} }
+        throat_ : CeramicDark { Position: {7.5, 0, 0}; Rotation: {0, 0, HALF_PI}; Frustum: {length: 6, radius_bottom: 5.4, radius_top: 3.8, segments: 8} }
+        ring_ : Sunleaf { Position: {10.6, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 3.9, tube: 0.5, segments: 24, rings: 8, smooth: true} }
+        windows_a : Windows { Position: {2.5, 0, 4.55}; Box: {4, 13, 0.1} }
+        windows_b : Windows { Position: {2.5, 0, -4.55}; Box: {4, 13, 0.1} }
+        for g in 0..10 {
+          const kg: i32 = p * 10 + g
+          "tank_{g}" : Steel {
+            Position: {1.5 + rnd(kg, 201) * 5, (rnd(kg, 202) - 0.5) * 15, (g % 2 == 0 ? 1 : -1) * (4.6 + rnd(kg, 203) * 0.6)}
+            Rotation: {0, 0, rnd(kg, 204) > 0.5 ? HALF_PI : 0}
+            Capsule: {length: 1 + rnd(kg, 205) * 2.2, radius: 0.4 + rnd(kg, 206) * 0.4, segments: 10, smooth: true}
+          }
+        }
+      }
+
+      mast {
+        Position: {R_OUT + 10, 0, 0}
+
+        spine : Sunleaf {
+          Position: {bays * BAY / 2, 0, 0}
+          Rotation: {0, 0, HALF_PI}
+          Cylinder: {length: bays * BAY, radius: 0.7, segments: 12, smooth: true}
+        }
+
+        for q in 0..4 {
+          const qy: f32 = (q % 2 == 0 ? 1 : -1) * 2.6
+          const qz: f32 = (q < 2 ? 1 : -1) * 2.6
+          "longeron_{q}" : Steel {
+            Position: {bays * BAY / 2, qy, qz}
+            Rotation: {0, 0, HALF_PI}
+            Cylinder: {length: bays * BAY, radius: 0.24, segments: 8, smooth: true}
+          }
+        }
+
+        for b in 0..bays {
+          const bx: f32 = (b + 1) * BAY
+          const flip: f32 = b % 2 == 0 ? 1 : -1
+          "frame_{b}" {
+            Position: {bx, 0, 0}
+            top : Steel { Position: {0, 0, 2.6}; Box: {0.3, 5.4, 0.3} }
+            bottom : Steel { Position: {0, 0, -2.6}; Box: {0.3, 5.4, 0.3} }
+            left : Steel { Position: {0, 2.6, 0}; Box: {0.3, 0.3, 5.4} }
+            right : Steel { Position: {0, -2.6, 0}; Box: {0.3, 0.3, 5.4} }
+            brace_a : Steel { Position: {-BAY / 2, 0, 2.6}; Rotation: {0, 0, flip * 0.6}; Box: {BAY * 1.2, 0.18, 0.18} }
+            brace_b : Steel { Position: {-BAY / 2, 0, -2.6}; Rotation: {0, 0, -flip * 0.6}; Box: {BAY * 1.2, 0.18, 0.18} }
+            brace_c : Steel { Position: {-BAY / 2, 2.6, 0}; Rotation: {0, flip * 0.6, 0}; Box: {BAY * 1.2, 0.18, 0.18} }
+            brace_d : Steel { Position: {-BAY / 2, -2.6, 0}; Rotation: {0, -flip * 0.6, 0}; Box: {BAY * 1.2, 0.18, 0.18} }
+            if rnd(p * 20 + b, 210) > 0.45 {
+              pod : CeramicDark {
+                Position: {-BAY * rnd(p * 20 + b, 211), flip * 1.2, (rnd(p * 20 + b, 212) - 0.5) * 3}
+                Box: {1 + rnd(p * 20 + b, 213) * 2.4, 1 + rnd(p * 20 + b, 214) * 1.4, 1 + rnd(p * 20 + b, 215) * 1.6}
+              }
+            }
+          }
+        }
+
+        for w in 0..2 {
+          const ws: f32 = w == 0 ? 1 : -1
+          for n in 0..3 {
+            const span: f32 = 24 - n * 5
+            if !broken || n == 0 {
+              "wing_{w}_{n}" {
+                Position: {9 + n * 13.5, ws * (3.4 + span / 2), 0}
+                panel : Radiator { Position: {0, 0, 0}; Box: {12.4, span, 0.22} }
+                edge_a : Steel { Position: {6.3, 0, 0}; Box: {0.3, span, 0.5} }
+                edge_b : Steel { Position: {-6.3, 0, 0}; Box: {0.3, span, 0.5} }
+                tip : CeramicDark { Position: {0, ws * span / 2, 0}; Box: {12.8, 0.5, 0.7} }
+                feed : Sunleaf { Position: {0, 0, 0.3}; Rotation: {0, 0, 0}; Cylinder: {length: span, radius: 0.22, segments: 8, smooth: true} }
+              }
+            }
+          }
+        }
+
+        drum {
+          Position: {31, 0, 0}
+          body : Ceramic { Rotation: {0, 0, HALF_PI}; Cylinder: {length: 7.5, radius: 4.3, segments: 24, smooth: true} }
+          band : Windows { Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1.6, radius: 4.36, segments: 24, smooth: true} }
+          cap_a : CeramicDark { Position: {4.2, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1, radius: 3.6, segments: 24, smooth: true} }
+          cap_b : CeramicDark { Position: {-4.2, 0, 0}; Rotation: {0, 0, HALF_PI}; Cylinder: {length: 1, radius: 3.6, segments: 24, smooth: true} }
+        }
+
+        if !broken {
+          head {
+            Position: {MAST, 0, 0}
+            hub : Iron { Position: {0, 0, 0}; Box: {5, 7, 7}; Bevel: {radius: 0.8, segments: 2} }
+            horn : Sunleaf { Position: {8, 0, 0}; Rotation: {0, 0, -HALF_PI}; Cone: {length: 12, radius: 2.2, segments: 12, smooth: true} }
+            halo_a : Glow { Position: {5, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 3.2, tube: 0.22, segments: 32, rings: 6, smooth: true} }
+            halo_b : Glow { Position: {8.5, 0, 0}; Rotation: {0, 0, HALF_PI}; Torus: {radius: 1.9, tube: 0.16, segments: 32, rings: 6, smooth: true} }
+            dish {
+              Position: {0, 0, 4.4}
+              Rotation: {HALF_PI, 0, 0}
+              bowl : Ceramic {
+                Position: {0, 0, 0}
+                EllipsoidShell: {radius: {4.2, 1.4, 4.2}, longitude_start: 0, longitude_end: 6.2832,
+                  latitude_start: -1.5708, latitude_end: -0.1, thickness: 0.12, rims: true, segments: 32, rings: 8}
+              }
+              feed : Steel { Position: {0, 0.4, 0}; Cylinder: {length: 2.6, radius: 0.12, segments: 6} }
+            }
+            beacon : NavRed { Position: {14.4, 0, 0}; Sphere: {radius: 0.5, segments: 12, smooth: true} }
+            mast_a : Steel { Position: {2, 4.6, 0}; Cylinder: {length: 9, radius: 0.1, segments: 6} }
+            mast_b : Steel { Position: {1, -5.4, 1}; Cylinder: {length: 6, radius: 0.08, segments: 6} }
+          }
+        } else {
+          stump : Guts { Position: {bays * BAY + 0.6, 0, 0}; Rotation: {0.3, 0.2, 0.4}; Box: {2.4, 4.4, 4} }
+        }
+      }
+    }
+  }
+}

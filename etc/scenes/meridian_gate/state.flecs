@@ -1,0 +1,45 @@
+using flecs.script
+using flecs.script.math
+
+fn rnd(i: i32, salt: i32) -> f32 {
+  const v: f64 = sin(i * 12.9898 + salt * 78.233) * 43758.5453
+  v - floor(v)
+}
+
+fn keystone_death(i: i32) -> f32 {
+  match i {
+    2: 0.5
+    7: 0.58
+    4: 0.76
+    0: 0.93
+    _: 2
+  }
+}
+
+state {
+  export const SEGS: i32 = 9
+  export const COLS: i32 = 14
+  export const STEP: f32 = 2 * PI / SEGS
+  export const JOINT: f32 = 0.07
+  export const COLW: f32 = (STEP - JOINT) / COLS
+  export const HALF_PI: f32 = PI / 2
+  export const R_IN: f32 = 62
+  export const TIERS: i32 = 4
+  export const TIER_W: f32 = 5.5
+  export const R_OUT: f32 = R_IN + TIERS * TIER_W
+  export const H0: f32 = 8.6
+  export const H_STEP: f32 = 1.6
+
+  export const DRIFT_SEG: i32 = 5
+
+  export mut power: bool = true
+  export mut aperture: bool = true
+  export mut lights: bool = true
+  export mut spin: bool = true
+  export mut age: f32 = 0
+}
+
+fn face_h(r: f32) -> f32 {
+  const t: f64 = clamp(floor((r - state.R_IN) / state.TIER_W), 0, state.TIERS - 1)
+  state.H0 - t * state.H_STEP
+}

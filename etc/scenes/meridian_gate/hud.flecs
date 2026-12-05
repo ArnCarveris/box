@@ -1,0 +1,153 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.camera
+using box.view
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.input
+using box.picking
+using box.ui
+using box.widgets
+using state
+
+const PANEL_W: f32 = 348
+const PAD: f32 = 16
+const INNER_W: f32 = PANEL_W - 2 * PAD
+const ACCENT: Rgb = {96, 214, 236}
+const INK: Rgb = {226, 234, 240}
+const MUTED: Rgb = {138, 154, 168}
+
+const era: i32 = age < 0.18 ? 0 : (age < 0.42 ? 1 : (age < 0.62 ? 2 : (age < 0.84 ? 3 : 4)))
+const years: i32 = round(pow(age, 2.4) * 4120) * 100
+const era_name: string = era == 0 ? "I  ·  THE FOUNDING" : (era == 1 ? "II  ·  THE LONG TENDING" : (era == 2 ? "III  ·  THE KEYSTONE FAILURES" : (era == 3 ? "IV  ·  THE PILGRIM AGE" : "V  ·  THE OLD MOUTH")))
+const era_text: string = era == 0 ? "The Meridian Compact raises the Aperture from the bones of Thess: bone-ceramic petals over a coreiron frame, sunleaf foil in the throat, nine thessalite keystones, and two armillary sighting rings to aim the horizon at a chosen star." : (era == 1 ? "The Compact is gone. The Tenders guild keeps the gate alive with coreiron patches over meteor scars and bolt-on coolers for keystones that run hotter every century." : (era == 2 ? "Thessalite can no longer be grown. Dead keystones are bypassed with capacitor crutches and thick cable, cracked petals are clamped, and the horizon turns from cyan to amber." : (era == 3 ? "Nobody remembers how it works. Pilgrims string prayer flags from the pylons and build shanty camps on the rim, lighting lamps for the ships that still dare the crossing." : "A pylon has sheared away, petal six drifts out of true, the sighting rings hang in pieces. The Old Mouth still opens, though no one can aim it.")))
+
+hud {
+  Scene: {}
+
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+
+  screen {
+    Fill: {surface: window}
+    Layout: {}
+    FocusScope
+
+    panel {
+      InputBlocker
+      Layout: {direction: Column, spacing: 10, padding: {PAD, PAD, PAD, PAD}}
+      Item: {h: Left, v: Bottom, x: 18, y: 18, width: {mode: Fixed, value: PANEL_W}}
+      Rect: {1, 1}
+      Rgb: {10, 14, 20}
+      Opacity: {0.9}
+      Border: {width: 1, radius: 6, color: {96, 214, 236, 90}}
+      BoxShadow: {offset_y: -4, blur: 24, spread: 2, color: {0, 0, 0, 160}}
+
+      head {
+        Layout: {direction: Column, spacing: 2}
+        Item: {width: {mode: Grow}}
+        kicker {
+          Text: {value: "SEL SYSTEM  ·  COMPACT GATE IX", size: 10}
+          Rgb: MUTED
+        }
+        title {
+          Text: {value: "MERIDIAN APERTURE", size: 22, font: box.text.DefaultFontBold}
+          Rgb: INK
+        }
+      }
+
+      rule_a {
+        Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}
+        Rect: {1, 1}
+        Rgb: ACCENT
+        Opacity: {0.35}
+      }
+
+      era_row {
+        Layout: {direction: Row, spacing: 8, v: Middle}
+        Item: {width: {mode: Grow}}
+        name {
+          Text: {value: "ERA {era_name}", size: 12, font: box.text.DefaultFontBold}
+          Rgb: {lerp(96, 255, smoothstep(0.25, 0.85, age)), lerp(214, 160, smoothstep(0.25, 0.9, age)), lerp(236, 70, smoothstep(0.2, 0.8, age))}
+        }
+        gap { Item: {width: {mode: Grow}} }
+        year {
+          Text: {value: "YEAR {years}", size: 11}
+          Rgb: MUTED
+        }
+      }
+
+      blurb {
+        Text: {value: era_text, size: 12, width: INNER_W, line_height: 17}
+        Rgb: {188, 198, 208}
+      }
+
+      Slider age(label: "Age", width: INNER_W - 34, min: 0, max: 100, step: 1, unit: "%", value: state.age * 100)
+
+      rule_b {
+        Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}
+        Rect: {1, 1}
+        Rgb: ACCENT
+        Opacity: {0.2}
+      }
+
+      switches {
+        Layout: {direction: Column, spacing: 8}
+        Item: {width: {mode: Grow}}
+        Switch power(label: "Reactor power", value: state.power)
+        Switch aperture(label: "Aperture open", value: state.aperture)
+        Switch lights(label: "Running lights", value: state.lights)
+        Switch spin(label: "Throat rotors", value: state.spin)
+      }
+
+      hint {
+        Text: {value: "WASD fly  ·  E/Q up/down  ·  right mouse look", size: 10}
+        Rgb: {96, 108, 120}
+      }
+    }
+  }
+
+  view {
+    View: {camera: hud.camera, order: 10, lighting: {enabled: false}, culling: {enabled: false}}
+  }
+}
+
+box {
+  ui {
+    theme {
+      Theme = {
+        accent: ACCENT, accent_text: {8, 16, 22}, surface: {22, 30, 40},
+        surface_alt: {16, 22, 30}, border: {62, 84, 100}, hover: {32, 44, 58},
+        pressed: {14, 20, 28}, text: INK, text_muted: MUTED, font_size: 13, radius: 3
+      }
+    }
+  }
+}
+
+async {
+  while true {
+    const e = await on.change(hud.screen.panel)
+    const w = e.widget
+    const n = w.name()
+
+    if w.has(Slider) {
+      state.age = w[Slider.mut].current / 100
+    } else if w.has(Switch) {
+      const v: bool = w[Switch.mut].current
+      if n == "power" {
+        state.power = v
+      } else if n == "aperture" {
+        state.aperture = v
+      } else if n == "lights" {
+        state.lights = v
+      } else if n == "spin" {
+        state.spin = v
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+include ui/widgets
+include meridian_gate/state
+include meridian_gate/materials
+include meridian_gate/ring
+include meridian_gate/keystones
+include meridian_gate/pylons
+include meridian_gate/citadel
+include meridian_gate/aging
+include meridian_gate/armillary
+include meridian_gate/portal
+include meridian_gate/stage
+include meridian_gate/hud
+using box.view
+
+$ {
+  box.app.FpsTarget: {60}
+  Scene: {environment: true, shader_features: {Extended: {texture_layers: true, triplanar: true, fresnel: true,
+    transmission: true, distortion: true, blend_modes: true, texture_scroll: true}}}
+  box.startup.Overlay: {disabled: false}
+}

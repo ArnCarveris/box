@@ -1,0 +1,127 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using box.movement
+using box.transition
+using state
+using mats
+
+const live: bool = power
+const glow_r: f32 = lerp(70, 255, smoothstep(0.25, 0.85, age))
+const glow_g: f32 = lerp(214, 122, smoothstep(0.25, 0.9, age))
+const glow_b: f32 = lerp(255, 44, smoothstep(0.2, 0.8, age))
+
+const drift: f32 = smoothstep(0.8, 1, age)
+
+keystones {
+  Position: {0, 0, 0}
+
+  for i in 0..SEGS {
+    const c: f32 = HALF_PI + i * STEP
+    const dead: bool = floor(age * 25) / 25 >= keystone_death(i)
+
+    "key_{i}" {
+      Position: {i == DRIFT_SEG ? drift * 0.7 : 0, i == DRIFT_SEG ? drift * -1.9 : 0, i == DRIFT_SEG ? drift * -1.2 : 0}
+      Rotation: {0, 0, c}
+
+      plinth : Iron { Position: {R_IN - 1.4, 0, 0}; Box: {3.2, 9.5, 7}; Bevel: {radius: 0.4, segments: 2} }
+      saddle_a : CeramicDark { Position: {R_IN - 1.0, 5.6, 0}; Rotation: {0, 0, 0.35}; Box: {2.2, 3.4, 5.4} }
+      saddle_b : CeramicDark { Position: {R_IN - 1.0, -5.6, 0}; Rotation: {0, 0, -0.35}; Box: {2.2, 3.4, 5.4} }
+      collar : Sunleaf {
+        Position: {R_IN - 4.2, 0, 0}
+        Rotation: {0, 0, HALF_PI}
+        Frustum: {length: 2.8, radius_bottom: 3.3, radius_top: 2.3, segments: 8}
+      }
+      ring_a : Steel {
+        Position: {R_IN - 5.7, 0, 0}
+        Rotation: {0, 0, HALF_PI}
+        Torus: {radius: 2.3, tube: 0.26, segments: 24, rings: 8, smooth: true}
+      }
+
+      for q in 0..4 {
+        const qa: f32 = q * HALF_PI + PI / 4
+        "claw_{q}" : Iron {
+          Position: {R_IN - 6.6, cos(qa) * 2.1, sin(qa) * 2.1}
+          Rotation: {qa, 0, 0}
+          tooth : Iron { Rotation: {0, 0, -0.16}; Box: {5.2, 0.55, 0.9} }
+          tip : Sunleaf { Position: {-2.9, -0.5, 0}; Rotation: {0, 0, 0.5}; Box: {1.4, 0.4, 0.7} }
+        }
+      }
+
+      for d in 0..3 {
+        "duct_{d}" : Steel {
+          Position: {R_IN - 0.3, (d - 1) * 2.6, 0}
+          Rotation: {HALF_PI, 0, 0}
+          Cylinder: {length: H0 * 2 - 2, radius: 0.32, segments: 10, smooth: true}
+        }
+      }
+
+      if dead {
+        shard_a : KeystoneDead {
+          Position: {R_IN - 7.4, 0.3, 0}
+          Rotation: {0.3, 0, HALF_PI + 0.2}
+          Cone: {length: 3.2, radius: 1.5, segments: 6}
+        }
+        shard_b : KeystoneDead {
+          Position: {R_IN - 6.6, -0.6, 0.5}
+          Rotation: {0, 0.4, -HALF_PI}
+          Cone: {length: 1.6, radius: 1.2, segments: 5}
+        }
+      } else {
+        crystal {
+          Position: {R_IN - 8.6, 0, 0}
+          tip : Keystone { Position: {-2.6, 0, 0}; Rotation: {0, 0, HALF_PI}; Cone: {length: 5.2, radius: 1.55, segments: 6} }
+          butt : Keystone { Position: {1.0, 0, 0}; Rotation: {0, 0, -HALF_PI}; Cone: {length: 2, radius: 1.55, segments: 6} }
+          lamp {
+            Position: {-3, 0, 0}
+            Rgb: {glow_r, glow_g, glow_b}
+            PointLight: {intensity: live ? 420 : 0, range: 34}
+            Transition: [PointLight: {duration: 1.4, timing_function: EaseInOut}]
+          }
+        }
+      }
+    }
+  }
+
+  for side in 0..2 {
+    const s: f32 = side == 0 ? 1 : -1
+
+    "rotor_{side}" {
+      Position: {0, 0, s * 6.5}
+      AngularVelocity: {0, 0, spin && power ? s * 0.07 : 0}
+
+      rail_a : Steel { Rotation: {HALF_PI, 0, 0}; Torus: {radius: 58.6, tube: 0.42, segments: 128, rings: 8, smooth: true} }
+      rail_b : Steel { Rotation: {HALF_PI, 0, 0}; Torus: {radius: 56.2, tube: 0.3, segments: 128, rings: 8, smooth: true} }
+      band : GlowSoft {
+        Rotation: {-HALF_PI, 0, 0}
+        Tube: {radius: 57.6, thickness: 0.5, length: 0.5, segments: 128, smooth: true}
+      }
+
+      for m in 0..30 {
+        const big: bool = m % 5 == 0
+        "shoe_{m}" {
+          Rotation: {0, 0, m * 2 * PI / 30}
+          if big {
+            body : Iron { Position: {57.5, 0, 0}; Box: {3.4, 4.6, 1.9}; Bevel: {radius: 0.25, segments: 1} }
+            coil : Sunleaf { Position: {57.5, 0, 0}; Rotation: {0, 0, 0}; Cylinder: {length: 5.4, radius: 0.8, segments: 12, smooth: true} }
+            eye : Glow { Position: {55.7, 0, 0}; Box: {0.2, 2.6, 0.7} }
+          } else {
+            body : CeramicDark { Position: {57.5, 0, 0}; Box: {2.4, 2.6 + rnd(m, 61) * 1.6, 1.3} }
+            fin : Steel { Position: {59.0, 0, 0}; Box: {0.8, 1.2, 1.6} }
+          }
+        }
+      }
+    }
+
+    for b in 0..SEGS {
+      "carrier_{side}_{b}" : Iron {
+        Rotation: {0, 0, HALF_PI + (b + 0.5) * STEP}
+        arm : Iron { Position: {R_IN - 1.2, 0, s * 7.9}; Box: {2.6, 3, 1.2} }
+        roller : Steel { Position: {R_IN - 2.4, 0, s * 7.2}; Rotation: {0, 0, 0}; Cylinder: {length: 2.4, radius: 0.5, segments: 10, smooth: true} }
+      }
+    }
+  }
+}

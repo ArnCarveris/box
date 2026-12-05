@@ -1,0 +1,178 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.light
+using box.particle
+using box.curve
+using box.transition
+using state
+
+const open_: bool = power && aperture
+const decay: f32 = max(0, age - 0.4) / 0.6
+const tint_r: f32 = lerp(120, 255, smoothstep(0.25, 0.85, age))
+const tint_g: f32 = lerp(220, 132, smoothstep(0.25, 0.9, age))
+const tint_b: f32 = lerp(255, 56, smoothstep(0.2, 0.8, age))
+const P_R: f32 = 52.5
+const Iris: Spec = {duration: 2.2, timing_function: CubicBezier, bezier: {0.2, 0.9, 0.2, 1}}
+const Glow: Spec = {duration: 1.6, timing_function: EaseInOut}
+
+portal {
+  Position: {0, 0, 0}
+
+  horizon {
+    lens {}
+    t { nodes.Time: {scale: 0.05} }
+    t_fast { nodes.Time: {scale: 0.3} }
+    uv { nodes.Coords: {} }
+    off { nodes.Subtract: {a: uv, b_value: {0.5, 0.5, 0, 1}} }
+    dist { nodes.Length: {input: off} }
+    swirl { nodes.Noise: {frequency: 2, octaves: 4, channels: 3, evolve: t, seed: 31} }
+    bent { nodes.Warp: {coords: uv, offset: swirl, amount_value: 0.2} }
+    caust_a { nodes.Noise: {coords: bent, frequency: 4, octaves: 4, fractal: NoiseRidged, evolve: t, seed: 32} }
+    caust_b { nodes.Noise: {coords: bent, frequency: 11, octaves: 3, fractal: NoiseRidged, evolve: t_fast, seed: 33} }
+    fil_a { nodes.Smoothstep: {input: caust_a, edge0_value: {0.62, 0, 0, 0}, edge1_value: {0.96, 0, 0, 0}} }
+    fil_b { nodes.Smoothstep: {input: caust_b, edge0_value: {0.7, 0, 0, 0}, edge1_value: {0.98, 0, 0, 0}} }
+    fil_b_dim { nodes.Multiply: {a: fil_b, b_value: {0.45, 0, 0, 0}} }
+    fil { nodes.Max: {a: fil_a, b: fil_b_dim} }
+    edge { nodes.Smoothstep: {input: dist, edge0_value: {0.2, 0, 0, 0}, edge1_value: {0.5, 0, 0, 0}} }
+    edge_sq { nodes.Multiply: {a: edge, b: edge} }
+    gain { nodes.Remap: {input: edge, from_min: 0, from_max: 1, to_min: 0.3, to_max: 1.1, clamp: false} }
+    fil_lit { nodes.Multiply: {a: fil, b: gain} }
+    veil { nodes.Multiply: {a: edge_sq, b_value: {0.42, 0, 0, 0}} }
+    lit { nodes.Add: {a: fil_lit, b: veil} }
+    film {
+      nodes.Ramp: {input: lit, keys: [
+        {0.0, {0, 0, 0}}, {0.2, {14, 16, 22}}, {0.45, {84, 96, 110}}, {0.75, {200, 214, 226}}, {1, {255, 255, 255}}
+      ]}
+    }
+
+    swell { nodes.Noise: {coords: bent, frequency: 3.5, octaves: 3, evolve: t, seed: 46} }
+    swell_dim { nodes.Multiply: {a: swell, b_value: {0.55, 0, 0, 0}} }
+    relief_sum { nodes.Add: {a: lit, b: swell_dim} }
+    relief { nodes.Blur: {input: relief_sum, radius: 0.005} }
+
+    lens {
+      n { nodes.Normal: {height: relief, strength: 14} }
+      Graph: {output: n, width: 1024, height: 1024, format: GraphLinear, rate: 30, interpolate: true}
+    }
+
+    Graph: {output: film, width: 1024, height: 1024, rate: 30, interpolate: true}
+  }
+
+  beyond {
+    t { nodes.Time: {scale: 0.03} }
+    uv { nodes.Coords: {} }
+    off { nodes.Subtract: {a: uv, b_value: {0.5, 0.5, 0, 1}} }
+    dist { nodes.Length: {input: off} }
+    swirl { nodes.Noise: {frequency: 2, octaves: 3, channels: 3, evolve: t, seed: 44} }
+    bent { nodes.Warp: {coords: uv, offset: swirl, amount_value: 0.12} }
+    far_stars { nodes.Cells: {coords: bent, count: 1400, seed: 35} }
+    star_d { nodes.Split: {input: far_stars, channel: ChannelR} }
+    star_r { nodes.Split: {input: far_stars, channel: ChannelB} }
+    star_core { nodes.Smoothstep: {input: star_d, edge0_value: {0.12, 0, 0, 0}, edge1_value: {0.0, 0, 0, 0}} }
+    star_pick { nodes.Smoothstep: {input: star_r, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.9, 0, 0, 0}} }
+    star { nodes.Multiply: {a: star_core, b: star_pick} }
+    nebula { nodes.Noise: {coords: bent, frequency: 3, octaves: 6, fractal: NoiseBillow, seed: 36} }
+    dust { nodes.Noise: {coords: bent, frequency: 7, octaves: 5, fractal: NoiseRidged, seed: 39} }
+    neb_mix { nodes.Mix: {a: nebula, b: dust, factor_value: {0.3, 0, 0, 0}} }
+    far_color { nodes.Ramp: {input: neb_mix, keys: [{0.15, {3, 2, 10}}, {0.38, {40, 14, 70}}, {0.55, {150, 44, 96}}, {0.72, {240, 130, 90}}, {0.9, {255, 226, 190}}]} }
+    far_lit { nodes.Add: {a: far_color, b: star} }
+    window_ { nodes.Smoothstep: {input: dist, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+    out { nodes.Multiply: {a: far_lit, b: window_} }
+    Graph: {output: out, width: 1024, height: 1024, rate: 20, interpolate: true}
+  }
+
+  storm {
+    t { nodes.Time: {scale: 0.35} }
+    uv { nodes.Coords: {} }
+    off { nodes.Subtract: {a: uv, b_value: {0.5, 0.5, 0, 1}} }
+    dist { nodes.Length: {input: off} }
+    jit { nodes.Noise: {frequency: 3, octaves: 3, channels: 3, evolve: t, seed: 37} }
+    bent { nodes.Warp: {coords: uv, offset: jit, amount_value: 0.3} }
+    arcs { nodes.Noise: {coords: bent, frequency: 4, octaves: 3, fractal: NoiseRidged, evolve: t, seed: 38} }
+    bolt { nodes.Smoothstep: {input: arcs, edge0_value: {0.86, 0, 0, 0}, edge1_value: {0.97, 0, 0, 0}} }
+    rimw { nodes.Smoothstep: {input: dist, edge0_value: {0.18, 0, 0, 0}, edge1_value: {0.48, 0, 0, 0}} }
+    m { nodes.Multiply: {a: bolt, b: rimw} }
+    Graph: {output: m, width: 512, height: 512, format: GraphSingle, rate: 30}
+  }
+
+  for side in 0..2 {
+    const s: f32 = side == 0 ? 1 : -1
+
+    "disc_{side}" {
+      Position: {0, 0, s * 0.1}
+      Rotation: {0, side == 0 ? 0 : PI, 0}
+      Scale: {open_ ? 1 : 0.001, open_ ? 1 : 0.001, 1}
+      NGon: {sides: 96, radius: P_R}
+      Rgb: {lerp(255, tint_r, 0.4), lerp(255, tint_g, 0.4), lerp(255, tint_b, 0.4)}
+      PbrMaterial: {metallic: 0, roughness: 0.03}
+      Transmission: {transmission_factor: 1, ior: 1.18, thickness_factor: 26 + decay * 22}
+      Emissive: {strength: open_ ? 4.2 - decay * 1.2 : 0, color: {tint_r, tint_g, tint_b}}
+      PbrTextures: {emissive: horizon, normal: horizon.lens}
+      NoShadow
+      Transition: [Scale: Iris, Emissive: Glow]
+    }
+
+    "beyond_{side}" {
+      Position: {0, 0, s * 0.3}
+      Rotation: {0, side == 0 ? 0 : PI, 0}
+      Scale: {open_ ? 1 : 0.001, open_ ? 1 : 0.001, 1}
+      NGon: {sides: 96, radius: P_R}
+      Rgb: {0, 0, 0}
+      Emissive: {strength: open_ ? 0.55 - decay * 0.2 : 0, color: {255, lerp(255, 190, decay), lerp(255, 150, decay)}}
+      PbrTextures: {emissive: beyond}
+      BlendMode: {Additive}
+      NoShadow
+      Transition: [Scale: Iris, Emissive: Glow]
+    }
+
+    "storm_{side}" {
+      Position: {0, 0, s * 0.5}
+      Rotation: {0, side == 0 ? 0 : PI, 0}
+      Scale: {open_ ? 1 : 0.001, open_ ? 1 : 0.001, 1}
+      NGon: {sides: 64, radius: P_R}
+      Rgb: {0, 0, 0}
+      PbrTextures: {emissive: storm}
+      Emissive: {strength: open_ ? decay * 60 : 0, color: {255, 200, 150}}
+      BlendMode: {Additive}
+      NoShadow
+      Transition: [Scale: Iris, Emissive: Glow]
+    }
+
+    "light_{side}" {
+      Position: {0, 0, s * 26}
+      Rgb: {lerp(tint_r, 255, 0.35), lerp(tint_g, 236, 0.35), lerp(tint_b, 220, 0.35)}
+      PointLight: {intensity: open_ ? 7000 * (1 - decay * 0.6) : 0, range: 240}
+      Transition: [PointLight: Glow]
+    }
+
+    "motes_{side}" {
+      Position: {0, 0, s * 0.8}
+      Rotation: {s * PI / 2, 0, 0}
+      Emitter: {
+        max: 2400, rate: open_ ? 260 : 0, shape: EmitterDisc, radius: P_R + 6, direction: {0, 1, 0},
+        spread: 14, speed: {0.3, 2.6}, radial: {-9, -3}, lifetime: {3, 7}, size: {0.14, 0.5},
+        opacity: {0.5, 1}, color: {tint_r, tint_g, tint_b}, seed: 41 + side
+      }
+      Forces: {gravity: {0, 0, 0}, turbulence: 1.4 + decay * 4, turbulence_scale: 0.08}
+      Appearance: {blend: Additive}
+      Curves: {
+        opacity: {keys: [{0, 0}, {0.15, 1}, {0.7, 0.8}, {1, 0}]}
+        size: {keys: [{0, 0.4}, {0.3, 1}, {1, 0.1}]}
+      }
+    }
+  }
+
+  halo {
+    Rotation: {PI / 2, 0, 0}
+    Scale: {open_ ? 1 : 0.001, 1, open_ ? 1 : 0.001}
+    Torus: {radius: P_R + 0.2, tube: 0.45, segments: 128, rings: 8, smooth: true}
+    Rgb: {0, 0, 0}
+    Emissive: {strength: open_ ? 16 : 0, color: {tint_r, tint_g, tint_b}}
+    NoShadow
+    Transition: [Scale: Iris, Emissive: Glow]
+  }
+}

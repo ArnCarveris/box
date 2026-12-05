@@ -1,0 +1,462 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.transition
+using state
+
+mats {
+  ceramic {
+    albedo {}
+    normal {}
+    orm {}
+
+    tiles { nodes.Blocks: {courses: 3, per_course: 2, gap: 0.01, stagger: 0.5, jitter: 0.2, seed: 5} }
+    tile_mask { nodes.Split: {input: tiles, channel: ChannelR} }
+    tile_tone { nodes.Split: {input: tiles, channel: ChannelA} }
+    sub { nodes.Blocks: {courses: 12, per_course: 8, gap: 0.004, stagger: 0.5, jitter: 0.35, seed: 8} }
+    sub_mask { nodes.Split: {input: sub, channel: ChannelR} }
+    sub_tone { nodes.Split: {input: sub, channel: ChannelA} }
+    fine { nodes.Noise: {frequency: 80, octaves: 3, seed: 11} }
+    cloud { nodes.Noise: {frequency: 5, octaves: 5, seed: 13} }
+    streak_grid { nodes.Transform: {scale: {64, 2, 1}} }
+    streak { nodes.Noise: {coords: streak_grid, frequency: 2, octaves: 3, seed: 12} }
+    tone_a { nodes.Mix: {a: tile_tone, b: sub_tone, factor_value: {0.45, 0, 0, 0}} }
+    tone_b { nodes.Mix: {a: tone_a, b: cloud, factor_value: {0.4, 0, 0, 0}} }
+    shade { nodes.Mix: {a: tone_b, b: streak, factor_value: {0.2, 0, 0, 0}} }
+    seam_soft { nodes.Blur: {input: tile_mask, radius: 1.2} }
+    sub_soft { nodes.Blur: {input: sub_mask, radius: 0.6} }
+    sub_seam { nodes.Remap: {input: sub_soft, from_min: 0, from_max: 1, to_min: 0.82, to_max: 1, clamp: true} }
+    seam { nodes.Multiply: {a: seam_soft, b: sub_seam} }
+
+    albedo {
+      paint { nodes.Ramp: {input: shade, keys: [{0.18, {176, 172, 164}}, {0.45, {226, 222, 212}}, {0.8, {255, 252, 244}}]} }
+      dark { nodes.Remap: {input: seam, from_min: 0, from_max: 1, to_min: 0.35, to_max: 1, clamp: true} }
+      out { nodes.Multiply: {a: paint, b: dark} }
+      Graph: {output: out, width: 1024, height: 1024}
+    }
+
+    normal {
+      relief_a { nodes.Mix: {a: seam, b: fine, factor_value: {0.03, 0, 0, 0}} }
+      relief { nodes.Mix: {a: relief_a, b: sub_tone, factor_value: {0.05, 0, 0, 0}} }
+      n { nodes.Normal: {height: relief, strength: 1.4} }
+      Graph: {output: n, width: 1024, height: 1024, format: GraphLinear}
+    }
+
+    orm {
+      rough_a { nodes.Mix: {a: sub_tone, b: fine, factor_value: {0.5, 0, 0, 0}} }
+      rough { nodes.Remap: {input: rough_a, from_min: 0, from_max: 1, to_min: 0.55, to_max: 1, clamp: true} }
+      out { nodes.Combine: {r: seam, g: rough, b_value: 1, a_value: 1} }
+      Graph: {output: out, width: 1024, height: 1024, format: GraphLinear}
+    }
+  }
+
+  iron {
+    albedo {}
+    normal {}
+    orm {}
+
+    plates { nodes.Blocks: {courses: 5, per_course: 3, gap: 0.006, stagger: 0.33, jitter: 0.4, seed: 21} }
+    mask { nodes.Split: {input: plates, channel: ChannelR} }
+    tone { nodes.Split: {input: plates, channel: ChannelA} }
+    brush_grid { nodes.Transform: {scale: {2, 96, 1}} }
+    brush { nodes.Noise: {coords: brush_grid, frequency: 2, octaves: 4, seed: 22} }
+    forge { nodes.Noise: {frequency: 7, octaves: 5, fractal: NoiseRidged, seed: 23} }
+    rivets { nodes.Cells: {count: 1600, jitter: 0, seed: 24} }
+    rivet_d { nodes.Split: {input: rivets, channel: ChannelR} }
+    rivet { nodes.Smoothstep: {input: rivet_d, edge0_value: {0.22, 0, 0, 0}, edge1_value: {0.1, 0, 0, 0}} }
+    soft { nodes.Blur: {input: mask, radius: 0.9} }
+    grain_a { nodes.Mix: {a: brush, b: forge, factor_value: {0.4, 0, 0, 0}} }
+    grain { nodes.Mix: {a: grain_a, b: tone, factor_value: {0.35, 0, 0, 0}} }
+
+    albedo {
+      paint { nodes.Ramp: {input: grain, keys: [{0.15, {150, 150, 156}}, {0.5, {214, 216, 222}}, {0.85, {255, 255, 255}}]} }
+      dark { nodes.Remap: {input: soft, from_min: 0, from_max: 1, to_min: 0.4, to_max: 1, clamp: true} }
+      out { nodes.Multiply: {a: paint, b: dark} }
+      Graph: {output: out, width: 1024, height: 1024}
+    }
+
+    normal {
+      relief_a { nodes.Mix: {a: soft, b: grain_a, factor_value: {0.06, 0, 0, 0}} }
+      bumps { nodes.Multiply: {a: rivet, b_value: {0.25, 0, 0, 0}} }
+      relief { nodes.Add: {a: relief_a, b: bumps} }
+      n { nodes.Normal: {height: relief, strength: 1.6} }
+      Graph: {output: n, width: 1024, height: 1024, format: GraphLinear}
+    }
+
+    orm {
+      rough { nodes.Remap: {input: grain, from_min: 0, from_max: 1, to_min: 0.5, to_max: 1, clamp: true} }
+      out { nodes.Combine: {r: soft, g: rough, b_value: 1, a_value: 1} }
+      Graph: {output: out, width: 1024, height: 1024, format: GraphLinear}
+    }
+  }
+
+  foil {
+    normal {}
+    orm {}
+    crinkle { nodes.Cells: {count: 260, distance: CellsEdge, edge: 0.6, seed: 31} }
+    crease { nodes.Split: {input: crinkle, channel: ChannelR} }
+    facet { nodes.Split: {input: crinkle, channel: ChannelB} }
+    quilt { nodes.Blocks: {courses: 6, per_course: 6, gap: 0.012, seed: 33} }
+    quilt_mask { nodes.Split: {input: quilt, channel: ChannelR} }
+    quilt_soft { nodes.Blur: {input: quilt_mask, radius: 2.5} }
+
+    normal {
+      h_a { nodes.Mix: {a: crease, b: facet, factor_value: {0.5, 0, 0, 0}} }
+      h { nodes.Mix: {a: h_a, b: quilt_soft, factor_value: {0.5, 0, 0, 0}} }
+      n { nodes.Normal: {height: h, strength: 2.2} }
+      Graph: {output: n, width: 1024, height: 1024, format: GraphLinear}
+    }
+
+    orm {
+      rough { nodes.Remap: {input: facet, from_min: 0, from_max: 1, to_min: 0.55, to_max: 1, clamp: true} }
+      out { nodes.Combine: {r: quilt_soft, g: rough, b_value: 1, a_value: 1} }
+      Graph: {output: out, width: 512, height: 512, format: GraphLinear}
+    }
+  }
+
+  radiator {
+    albedo {}
+    normal {}
+    glow {}
+    fins { nodes.Blocks: {courses: 48, per_course: 1, gap: 0.006, seed: 41} }
+    fin_mask { nodes.Split: {input: fins, channel: ChannelR} }
+    panels { nodes.Blocks: {courses: 3, per_course: 4, gap: 0.012, seed: 42} }
+    panel_mask { nodes.Split: {input: panels, channel: ChannelR} }
+    panel_tone { nodes.Split: {input: panels, channel: ChannelA} }
+    both { nodes.Multiply: {a: fin_mask, b: panel_mask} }
+    soft { nodes.Blur: {input: both, radius: 0.7} }
+    heat_n { nodes.Noise: {frequency: 3, octaves: 3, seed: 43} }
+
+    albedo {
+      c { nodes.Ramp: {input: panel_tone, keys: [{0, {150, 152, 160}}, {1, {214, 216, 226}}]} }
+      d { nodes.Remap: {input: soft, from_min: 0, from_max: 1, to_min: 0.3, to_max: 1, clamp: true} }
+      out { nodes.Multiply: {a: c, b: d} }
+      Graph: {output: out, width: 512, height: 512}
+    }
+
+    normal {
+      n { nodes.Normal: {height: soft, strength: 2} }
+      Graph: {output: n, width: 512, height: 512, format: GraphLinear}
+    }
+
+    glow {
+      a { nodes.Mix: {a: heat_n, b: panel_tone, factor_value: {0.4, 0, 0, 0}} }
+      b { nodes.Multiply: {a: a, b: both} }
+      c { nodes.Ramp: {input: b, keys: [{0.25, {0, 0, 0}}, {0.6, {150, 34, 8}}, {0.9, {255, 120, 40}}]} }
+      Graph: {output: c, width: 512, height: 512}
+    }
+  }
+
+  windows {
+    glow {}
+    grid { nodes.Blocks: {courses: 14, per_course: 9, gap: 0.035, softness: 0.006, seed: 51} }
+    cell { nodes.Split: {input: grid, channel: ChannelR} }
+    rand { nodes.Split: {input: grid, channel: ChannelA} }
+    idv { nodes.Split: {input: grid, channel: ChannelG} }
+    lit { nodes.Smoothstep: {input: rand, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.54, 0, 0, 0}} }
+    on { nodes.Multiply: {a: lit, b: cell} }
+
+    glow {
+      hue { nodes.Ramp: {input: idv, keys: [{0, {255, 214, 160}}, {0.6, {255, 236, 204}}, {1, {214, 232, 255}}]} }
+      out { nodes.Multiply: {a: hue, b: on} }
+      Graph: {output: out, width: 1024, height: 1024}
+    }
+  }
+
+  glyphs {
+    glow {}
+    bars { nodes.Blocks: {courses: 3, per_course: 40, gap: 0.01, jitter: 0.45, softness: 0.004, seed: 61} }
+    cell { nodes.Split: {input: bars, channel: ChannelR} }
+    rand { nodes.Split: {input: bars, channel: ChannelA} }
+    lit { nodes.Step: {input: rand, edge_value: {0.45, 0, 0, 0}} }
+
+    glow {
+      out { nodes.Multiply: {a: lit, b: cell} }
+      Graph: {output: out, width: 1024, height: 128, format: GraphSingle}
+    }
+  }
+
+  hazard {
+    albedo {}
+    uv { nodes.Coords: {} }
+    u { nodes.Split: {input: uv, channel: ChannelR} }
+    v { nodes.Split: {input: uv, channel: ChannelG} }
+    d { nodes.Add: {a: u, b: v} }
+    k { nodes.Multiply: {a: d, b_value: {8, 0, 0, 0}} }
+    f { nodes.Fract: {input: k} }
+    s { nodes.Step: {input: f, edge_value: {0.5, 0, 0, 0}} }
+    chip { nodes.Noise: {frequency: 24, octaves: 3, seed: 71} }
+
+    albedo {
+      c { nodes.Ramp: {input: s, keys: [{0, {34, 32, 30}}, {1, {238, 170, 32}}]} }
+      w { nodes.Remap: {input: chip, from_min: 0.3, from_max: 0.7, to_min: 0.7, to_max: 1, clamp: true} }
+      out { nodes.Multiply: {a: c, b: w} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+  }
+
+  wear {
+    blotch { nodes.Noise: {frequency: 3, octaves: 5, seed: 81} }
+    speck { nodes.Noise: {frequency: 28, octaves: 3, seed: 82} }
+    patches { nodes.Noise: {frequency: 5, octaves: 4, fractal: NoiseRidged, seed: 83} }
+    billow { nodes.Noise: {frequency: 4, octaves: 5, fractal: NoiseBillow, seed: 86} }
+    pores { nodes.Cells: {count: 420, seed: 84} }
+    pore_d { nodes.Split: {input: pores, channel: ChannelR} }
+    craters { nodes.Cells: {count: 70, seed: 85} }
+    crater_d { nodes.Split: {input: craters, channel: ChannelR} }
+    run_grid { nodes.Transform: {scale: {40, 1, 1}} }
+    runs { nodes.Noise: {coords: run_grid, frequency: 2, octaves: 4, seed: 87} }
+
+    soot_mask {
+      m_a { nodes.Mix: {a: blotch, b: speck, factor_value: {0.3, 0, 0, 0}} }
+      m { nodes.Mix: {a: m_a, b: runs, factor_value: {0.35, 0, 0, 0}} }
+      Graph: {output: m, width: 512, format: GraphSingle}
+    }
+
+    scorch_mask {
+      m { nodes.Mix: {a: patches, b: speck, factor_value: {0.3, 0, 0, 0}} }
+      Graph: {output: m, width: 512, format: GraphSingle}
+    }
+
+    scorch_color {
+      m { nodes.Mix: {a: speck, b: blotch, factor_value: {0.5, 0, 0, 0}} }
+      c { nodes.Ramp: {input: m, keys: [{0.25, {30, 27, 26}}, {0.45, {62, 50, 42}}, {0.62, {96, 74, 58}}, {0.8, {58, 58, 58}}, {0.95, {96, 100, 98}}]} }
+      Graph: {output: c, width: 512}
+    }
+
+    pit_normal {
+      small { nodes.Smoothstep: {input: pore_d, edge0_value: {0.05, 0, 0, 0}, edge1_value: {0.4, 0, 0, 0}} }
+      big { nodes.Smoothstep: {input: crater_d, edge0_value: {0.02, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+      h { nodes.Multiply: {a: small, b: big} }
+      n { nodes.Normal: {height: h, strength: 1.8} }
+      Graph: {output: n, width: 1024, format: GraphLinear}
+    }
+
+    frost_mask {
+      m { nodes.Mix: {a: billow, b: patches, factor_value: {0.4, 0, 0, 0}} }
+      Graph: {output: m, width: 512, format: GraphSingle}
+    }
+
+    frost_color {
+      c { nodes.Ramp: {input: speck, keys: [{0.2, {150, 166, 170}}, {0.6, {206, 218, 220}}, {0.9, {240, 246, 250}}]} }
+      Graph: {output: c, width: 256}
+    }
+  }
+
+  const wear_soot: f32 = min(1, age * 1.6)
+  const wear_scorch: f32 = max(0, age - 0.2) * 1.1
+  const wear_pits: f32 = max(0, age - 0.1) * 1.1
+  const wear_frost: f32 = max(0, age - 0.6) * 2.5
+
+  soot {
+    texture.Layer: {amount: wear_soot * 0.62, mask: wear.soot_mask, cavity: 0.8, contrast: 3,
+      albedo: LayerMultiply, roughness: LayerMix}
+    Rgb: {96, 90, 84}
+    PbrMaterial: {roughness: 0.95}
+    texture.Mapping: {mode: MappingObject, size: 46, blend: 0.3}
+  }
+
+  scorch {
+    texture.Layer: {amount: wear_scorch * 0.5, mask: wear.scorch_mask, cavity: 0.4, contrast: 9,
+      albedo: LayerMix, roughness: LayerMix, metallic: LayerMix}
+    Rgb: {255, 255, 255}
+    PbrMaterial: {roughness: 0.92, metallic: 0.05}
+    PbrTextures: {albedo: wear.scorch_color}
+    texture.Mapping: {mode: MappingObject, size: 62, blend: 0.3}
+  }
+
+  pits {
+    texture.Layer: {amount: wear_pits, albedo: LayerKeep, roughness: LayerKeep, normal: min(0.55, wear_pits * 0.6)}
+    PbrTextures: {normal: wear.pit_normal}
+    texture.Mapping: {mode: MappingObject, size: 16, blend: 0.3}
+  }
+
+  frost {
+    texture.Layer: {amount: wear_frost * 0.42, mask: wear.frost_mask, cavity: -0.3, contrast: 7,
+      albedo: LayerMix, roughness: LayerMix, metallic: LayerMix}
+    Rgb: {255, 255, 255}
+    PbrMaterial: {roughness: 0.8, metallic: 0}
+    PbrTextures: {albedo: wear.frost_color}
+    texture.Mapping: {mode: MappingObject, size: 38, blend: 0.3}
+  }
+
+  const fade: f32 = pow(age, 1.1)
+  const decay: f32 = max(0, age - 0.4) / 0.6
+  const live: f32 = power ? 1 : 0
+  const glow_r: f32 = lerp(70, 255, smoothstep(0.25, 0.85, age))
+  const glow_g: f32 = lerp(214, 122, smoothstep(0.25, 0.9, age))
+  const glow_b: f32 = lerp(255, 44, smoothstep(0.2, 0.8, age))
+  const GlowFade: Spec = {duration: 1.4, timing_function: EaseInOut}
+  const LampFade: Spec = {duration: 0.5}
+
+  prefab Ceramic {
+    Rgb: {lerp(244, 142, fade), lerp(240, 136, fade), lerp(230, 126, fade)}
+    PbrMaterial: {metallic: 0, roughness: lerp(0.42, 0.92, fade)}
+    PbrTextures: {albedo: ceramic.albedo, normal: ceramic.normal, orm: ceramic.orm}
+    texture.Mapping: {mode: MappingObject, size: 7, blend: 0.25}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab CeramicDark {
+    Rgb: {lerp(120, 100, fade), lerp(124, 94, fade), lerp(132, 88, fade)}
+    PbrMaterial: {metallic: 0.1, roughness: lerp(0.5, 0.92, fade)}
+    PbrTextures: {albedo: ceramic.albedo, normal: ceramic.normal, orm: ceramic.orm}
+    texture.Mapping: {mode: MappingObject, size: 5, blend: 0.25}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab Iron {
+    Rgb: {lerp(92, 66, fade), lerp(98, 58, fade), lerp(112, 54, fade)}
+    PbrMaterial: {metallic: lerp(0.85, 0.35, fade), roughness: lerp(0.48, 0.9, fade)}
+    PbrTextures: {albedo: iron.albedo, normal: iron.normal, orm: iron.orm}
+    texture.Mapping: {mode: MappingObject, size: 6, blend: 0.25}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab Steel {
+    Rgb: {lerp(150, 110, fade), lerp(156, 104, fade), lerp(166, 100, fade)}
+    PbrMaterial: {metallic: lerp(0.9, 0.45, fade), roughness: lerp(0.34, 0.82, fade)}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab Guts {
+    Rgb: {lerp(34, 44, fade), lerp(36, 38, fade), lerp(42, 34, fade)}
+    PbrMaterial: {metallic: 0.6, roughness: lerp(0.55, 0.9, fade)}
+  }
+
+  prefab Sunleaf {
+    Rgb: {lerp(255, 150, fade), lerp(190, 116, fade), lerp(86, 66, fade)}
+    PbrMaterial: {metallic: 1, roughness: lerp(0.3, 0.72, fade)}
+    PbrTextures: {normal: foil.normal, orm: foil.orm}
+    texture.Mapping: {mode: MappingObject, size: 5, blend: 0.3}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab Trim {
+    Rgb: {lerp(30, 70, fade), lerp(150, 116, fade), lerp(160, 112, fade)}
+    PbrMaterial: {metallic: 0.1, roughness: lerp(0.4, 0.9, fade)}
+    PbrTextures: {albedo: ceramic.albedo, normal: ceramic.normal, orm: ceramic.orm}
+    texture.Mapping: {mode: MappingObject, size: 7, blend: 0.25}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab Hazard {
+    Rgb: {lerp(255, 150, fade), lerp(255, 130, fade), lerp(255, 104, fade)}
+    PbrMaterial: {metallic: 0.1, roughness: 0.7}
+    PbrTextures: {albedo: hazard.albedo}
+    texture.Mapping: {mode: MappingObject, size: 3, blend: 0.3}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab Patch {
+    Rgb: {118, 84, 62}
+    PbrMaterial: {metallic: 0.5, roughness: 0.85}
+    PbrTextures: {albedo: iron.albedo, normal: iron.normal, orm: iron.orm}
+    texture.Mapping: {mode: MappingObject, size: 3, blend: 0.25}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab Radiator {
+    Rgb: {lerp(200, 110, fade), lerp(204, 100, fade), lerp(214, 92, fade)}
+    PbrMaterial: {metallic: 0.7, roughness: 0.5}
+    PbrTextures: {albedo: radiator.albedo, normal: radiator.normal, emissive: radiator.glow}
+    Emissive: {strength: live * lerp(1.2, 3.2, decay), color: {255, 255, 255}}
+    texture.Mapping: {mode: MappingObject, size: 12, blend: 0}
+    Transition: [Emissive: {duration: 5, timing_function: EaseInOut}]
+  }
+
+  prefab Keystone {
+    Rgb: {lerp(30, 20, fade), lerp(60, 22, fade), lerp(70, 20, fade)}
+    PbrMaterial: {metallic: 0.3, roughness: 0.12}
+    Emissive: {strength: live * lerp(11, 5, decay), color: {glow_r, glow_g, glow_b}}
+    Fresnel: {color: {glow_r, glow_g, glow_b}, strength: live * 1.5, power: 2.5}
+    Transition: [Emissive: GlowFade]
+    NoShadow
+  }
+
+  prefab KeystoneDead {
+    Rgb: {26, 24, 24}
+    PbrMaterial: {metallic: 0.3, roughness: 0.5}
+  }
+
+  prefab Glow {
+    Rgb: {10, 12, 16}
+    PbrMaterial: {metallic: 0.2, roughness: 0.3}
+    Emissive: {strength: live * lerp(8, 4, decay), color: {glow_r, glow_g, glow_b}}
+    Transition: [Emissive: GlowFade]
+    NoShadow
+  }
+
+  prefab GlowSoft {
+    Rgb: {10, 12, 16}
+    PbrMaterial: {metallic: 0.2, roughness: 0.3}
+    Emissive: {strength: live * lerp(2.4, 1.1, decay), color: {glow_r, glow_g, glow_b}}
+    Transition: [Emissive: GlowFade]
+    NoShadow
+  }
+
+  prefab Glyph {
+    Rgb: {14, 16, 18}
+    PbrMaterial: {metallic: 0.4, roughness: 0.4}
+    PbrTextures: {emissive: glyphs.glow}
+    Emissive: {strength: live * lerp(6, 1.2, decay), color: {glow_r, glow_g, glow_b}}
+    texture.Mapping: {mode: MappingUv}
+    Transition: [Emissive: GlowFade]
+    NoShadow
+  }
+
+  prefab Windows {
+    Rgb: {12, 13, 16}
+    PbrMaterial: {metallic: 0.4, roughness: 0.2}
+    PbrTextures: {emissive: windows.glow}
+    Emissive: {strength: lights ? lerp(5, 1.6, fade) : 0, color: {255, 255, 255}}
+    texture.Mapping: {mode: MappingObject, size: 20, blend: 0.1}
+    Transition: [Emissive: LampFade]
+  }
+
+  prefab Lamp {
+    Rgb: {20, 20, 20}
+    Emissive: {strength: lights ? 14 : 0, color: {255, 236, 200}}
+    Transition: [Emissive: LampFade]
+    NoShadow
+  }
+
+  prefab NavRed {
+    Rgb: {20, 8, 8}
+    Emissive: {strength: lights ? 18 : 0, color: {255, 40, 30}}
+    Transition: [Emissive: LampFade]
+    NoShadow
+  }
+
+  prefab NavGreen {
+    Rgb: {8, 20, 8}
+    Emissive: {strength: lights ? 18 : 0, color: {50, 255, 90}}
+    Transition: [Emissive: LampFade]
+    NoShadow
+  }
+
+  prefab NavAmber {
+    Rgb: {20, 14, 6}
+    Emissive: {strength: lights ? 16 : 0, color: {255, 170, 40}}
+    Transition: [Emissive: LampFade]
+    NoShadow
+  }
+
+  prefab Shanty {
+    Rgb: {150, 104, 70}
+    PbrMaterial: {metallic: 0.3, roughness: 0.85}
+    PbrTextures: {albedo: iron.albedo, normal: iron.normal, orm: iron.orm}
+    texture.Mapping: {mode: MappingObject, size: 2, blend: 0.25}
+    texture.Layers: {layers: [soot, scorch, pits, frost]}
+  }
+
+  prefab ShantyLamp {
+    Rgb: {20, 14, 8}
+    Emissive: {strength: lights ? 12 : 0, color: {255, 150, 60}}
+    Transition: [Emissive: LampFade]
+    NoShadow
+  }
+}
