@@ -56,6 +56,7 @@
                     "from_outdoors",
                     "wrong_side_not_entered",
                     "eye_in_opening",
+                    "eye_in_opening_not_reentered",
                     "pass_through_keeps_frustum",
                     "sky_only",
                     "occluder_hides_portal",

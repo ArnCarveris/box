@@ -118,6 +118,30 @@ static float box_render_portal_marks_nearest(
     return result;
 }
 
+/** Check whether an entry shares the region of the eye: the area of the eye, or one reached
+ * only through openings the eye stands in.
+ *
+ * @param m The marks
+ * @param at Index of the entry
+ * @return Whether its pixels are in region 0
+ */
+static bool box_render_portal_marks_at_eye(
+    const box_render_portal_marks_t *m,
+    int32_t at)
+{
+    bool result = true;
+
+    while (result && m->entries[at].parent >= 0) {
+        const box_portal_entry_t *e = &m->entries[at];
+        const box_portal_portal_t *portal = &m->portals[e->via];
+
+        result = !portal->pass_through && e->whole;
+        at = e->parent;
+    }
+
+    return result;
+}
+
 /** Give every entry its region and level and every region its stencil value.
  *
  * An area gets a region the first time an entry of it can mark one, its later entries reuse it;
@@ -135,6 +159,15 @@ static void box_render_portal_marks_regions(
 
     for (i = 0; i < m->area_count; i ++) {
         m->ids[i] = -1;
+    }
+
+    for (i = 0; i < m->count; i ++) {
+        const box_portal_entry_t *e = &m->entries[i];
+        bool known = e->area >= 0 && e->area < m->area_count;
+
+        if (known && box_render_portal_marks_at_eye(m, i)) {
+            m->ids[e->area] = 0;
+        }
     }
 
     for (i = 0; i < m->count; i ++) {

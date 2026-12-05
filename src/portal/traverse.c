@@ -347,7 +347,9 @@ static void box_portal_look(
     if (p->open < BOX_PORTAL_SHUT) {
         vis->closed ++;
         seen = false;
-    } else if (fabsf(side) >= BOX_PORTAL_NEAR_PASS || !box_portal_opening_holds(p, camera->eye)) {
+    } else if (!e->whole || fabsf(side) >= BOX_PORTAL_NEAR_PASS ||
+        !box_portal_opening_holds(p, camera->eye))
+    {
         seen = box_portal_faces(portals, p, e, from_front, side);
         if (seen && box_portal_hidden(blockers, p)) {
             vis->occluded ++;

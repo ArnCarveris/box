@@ -8,6 +8,7 @@
  */
 
 #include "portal_test.h"
+#include "portal_marks.h"
 
 void Portal_area_at(void) {
     ecs_world_t *world = portal_test_world();
@@ -344,6 +345,45 @@ void Portal_eye_in_opening(void) {
     test_int(found, 1);
     test_bool(portal_test_sees(world, &vis, 10, 1, 9, 0.25f), true);
 
+    box_portal_vis_fini(&vis);
+    ecs_fini(world);
+}
+
+void Portal_eye_in_opening_not_reentered(void) {
+    ecs_world_t *world = portal_test_world();
+    int32_t hall = portal_test_area(world, "rooms.hall");
+    box_portal_vis_t vis;
+    box_portal_vis_init(&vis);
+
+    test_int(ecs_script_run(world, "west_window",
+        "using box.transform\n"
+        "using box.portal\n"
+        "rooms {\n"
+        "  hall_west {\n"
+        "    Position: {-5, 1.5, 5}\n"
+        "    VisPortal: {kind: Window, size: {3, 1.5}, normal: {-1, 0, 0}}\n"
+        "  }\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0.1f);
+
+    /* The eye stands in the entry and looks out of the west window: the outdoors behind the
+     * window does not lead back into the hall through the entry the eye stands in. */
+    portal_test_traverse(world, &vis, 0.3f, 1.5f, 0.2f, PORTAL_TEST_WEST + 0.6f);
+    test_int(vis.root, hall);
+    test_int(portal_test_entries(&vis, hall), 1);
+    test_int(portal_test_entries(&vis, 0), 2);
+
+    /* The outdoors shares the region of the eye through the entry, so the window marks
+     * nothing that would reset the depth of the outdoors drawn in front of it. */
+    box_render_packet_t packet;
+    box_render_view_t view = {0};
+    vec3 eye = { 0.3f, 1.5f, 0.2f };
+    box_render_packet_init(&packet);
+    box_render_portal_marks(box_portal_index(world), &vis, eye, &packet, &view);
+    test_int(view.mark_count, 0);
+    test_int(view.region_count, 0);
+
+    box_render_packet_fini(&packet);
     box_portal_vis_fini(&vis);
     ecs_fini(world);
 }
