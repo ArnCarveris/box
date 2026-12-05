@@ -1,0 +1,44 @@
+using flecs.script
+using box.transform
+using box.material
+using box.light
+using box.atmosphere
+using box.view
+using box.camera
+using box.surface
+using box.controllers
+using box.effects
+using colony
+
+sky {
+  Atmosphere: {sun: sun, units_per_km: 1000, ground_altitude: 0.2,
+    medium: {rayleigh: {scale_height: 11, scattering_scale: 0.04},
+      mie: {scale_height: 10 + dust * 4, anisotropy: 0.65 - dust * 0.2, scattering_scale: 2 + dust * 14, tint: {255, 175 + dust * 40, 120 + dust * 60}}},
+    sun_disk_intensity: 4 - dust * 3.2, sun_radius: 0.18, aerial_distance: 20 - dust * 14}
+}
+
+
+
+window { Surface: {width: 1600, height: 950, vsync: true} }
+
+camera {
+  Position: {0, 60, 120}
+  Rotation: {-0.45, 0, 0}
+  Camera: {fov: 45, near_: 0.5, far_: 8000}
+  CameraController: {speed: 40, boost: 6}
+}
+
+view {
+  contact { Gtao: {radius: 2, final_value_power: 2} }
+  haze { HeightFog: {density: dust * dust * 0.012, falloff: 0.025, base_height: 0, max_opacity: dust * 0.85, color: {196, 128, 84}, sun_inscatter: 0.6, ambient_inscatter: 1} }
+  glare { Bloom: {intensity: 0.15, threshold: 1.2, threshold_softness: 0.5} }
+  film { Tonemap: {operator_: TonyMcMapface} }
+  edges { Smaa: {} }
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {40, 20, 10, 255}},
+    shadows: {enabled: true, cascades: 4, resolution: 2048, max_distance: 1200},
+    lighting: {enabled: true, atmosphere: true, environment: {source: sky, intensity: 1, background: false}},
+    effects: [{effect: contact}, {effect: haze}, {effect: glare}, {effect: film}, {effect: edges}]
+  }
+}

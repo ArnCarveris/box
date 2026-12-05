@@ -1,0 +1,378 @@
+using flecs.script
+using flecs.script.math
+using box.material
+using box.texture
+using colony
+
+const night: f32 = clamp(0.35 - sin((hour - 6) / 12 * 3.14159) * 2.5, 0, 1)
+
+mats {
+  panel {
+    albedo {}
+    normal {}
+    orm {}
+    plates { nodes.Blocks: {courses: 2, per_course: 2, gap: 0.0025, stagger: 0, jitter: 0, seed: 31} }
+    mask { nodes.Split: {input: plates, channel: ChannelR} }
+    tone { nodes.Split: {input: plates, channel: ChannelA} }
+    cloud { nodes.Noise: {frequency: 5, octaves: 5, seed: 32} }
+    fine { nodes.Noise: {frequency: 90, octaves: 3, seed: 33} }
+    streak_grid { nodes.Transform: {scale: {48, 1.5, 1}} }
+    streak { nodes.Noise: {coords: streak_grid, frequency: 2, octaves: 3, seed: 34} }
+    tone_a { nodes.Mix: {a: tone, b: cloud, factor_value: {0.7, 0, 0, 0}} }
+    tone_b { nodes.Mix: {a: tone_a, b: streak, factor_value: {0.3, 0, 0, 0}} }
+    shade { nodes.Mix: {a: tone_b, b: fine, factor_value: {0.08, 0, 0, 0}} }
+    seam { nodes.Blur: {input: mask, radius: 1} }
+
+    albedo {
+      paint { nodes.Ramp: {input: shade, keys: [{0.2, {200, 190, 176}}, {0.5, {236, 232, 224}}, {0.85, {255, 253, 248}}]} }
+      dark { nodes.Remap: {input: seam, from_min: 0, from_max: 1, to_min: 0.74, to_max: 1, clamp: true} }
+      out { nodes.Multiply: {a: paint, b: dark} }
+      Graph: {output: out, width: 512, height: 512}
+    }
+    normal {
+      relief { nodes.Mix: {a: seam, b: fine, factor_value: {0.04, 0, 0, 0}} }
+      n { nodes.Normal: {height: relief, strength: 1.5} }
+      Graph: {output: n, width: 512, height: 512, format: GraphLinear}
+    }
+    orm {
+      rough { nodes.Remap: {input: shade, from_min: 0, from_max: 1, to_min: 0.7, to_max: 1, clamp: true} }
+      out { nodes.Combine: {r: seam, g: rough, b_value: 1, a_value: 1} }
+      Graph: {output: out, width: 512, height: 512, format: GraphLinear}
+    }
+  }
+
+  metal {
+    albedo {}
+    normal {}
+    orm {}
+    brush_grid { nodes.Transform: {scale: {2, 64, 1}} }
+    brush { nodes.Noise: {coords: brush_grid, frequency: 2, octaves: 4, seed: 41} }
+    blotch { nodes.Noise: {frequency: 4, octaves: 5, seed: 42} }
+    dent { nodes.Noise: {frequency: 3, octaves: 2, seed: 43} }
+    tone { nodes.Mix: {a: brush, b: blotch, factor_value: {0.5, 0, 0, 0}} }
+
+    albedo {
+      out { nodes.Ramp: {input: tone, keys: [{0.15, {170, 170, 176}}, {0.5, {222, 224, 228}}, {0.85, {255, 255, 255}}]} }
+      Graph: {output: out, width: 512, height: 512}
+    }
+    normal {
+      relief { nodes.Mix: {a: dent, b: brush, factor_value: {0.15, 0, 0, 0}} }
+      n { nodes.Normal: {height: relief, strength: 0.7} }
+      Graph: {output: n, width: 512, height: 512, format: GraphLinear}
+    }
+    orm {
+      rough { nodes.Remap: {input: tone, from_min: 0, from_max: 1, to_min: 0.7, to_max: 1.15, clamp: true} }
+      out { nodes.Combine: {r_value: 1, g: rough, b_value: 1, a_value: 1} }
+      Graph: {output: out, width: 512, height: 512, format: GraphLinear}
+    }
+  }
+
+  slab {
+    albedo {}
+    normal {}
+    orm {}
+    joints { nodes.Blocks: {courses: 2, per_course: 2, gap: 0.006, stagger: 0, jitter: 0, seed: 51} }
+    mask { nodes.Split: {input: joints, channel: ChannelR} }
+    tone { nodes.Split: {input: joints, channel: ChannelA} }
+    grit { nodes.Noise: {frequency: 140, octaves: 2, seed: 52} }
+    stain { nodes.Noise: {frequency: 3, octaves: 6, seed: 53} }
+    pits { nodes.Cells: {count: 900, seed: 54} }
+    pit_d { nodes.Split: {input: pits, channel: ChannelR} }
+    pit { nodes.Smoothstep: {input: pit_d, edge0_value: {0.12, 0, 0, 0}, edge1_value: {0.04, 0, 0, 0}} }
+    tone_a { nodes.Mix: {a: tone, b: stain, factor_value: {0.6, 0, 0, 0}} }
+    shade { nodes.Mix: {a: tone_a, b: grit, factor_value: {0.15, 0, 0, 0}} }
+    seam { nodes.Blur: {input: mask, radius: 0.8} }
+
+    albedo {
+      paint { nodes.Ramp: {input: shade, keys: [{0.2, {176, 168, 160}}, {0.55, {226, 220, 212}}, {0.9, {255, 250, 242}}]} }
+      dark { nodes.Remap: {input: seam, from_min: 0, from_max: 1, to_min: 0.5, to_max: 1, clamp: true} }
+      pitd { nodes.Remap: {input: pit, from_min: 0, from_max: 1, to_min: 1, to_max: 0.75, clamp: true} }
+      a { nodes.Multiply: {a: paint, b: dark} }
+      out { nodes.Multiply: {a: a, b: pitd} }
+      Graph: {output: out, width: 512, height: 512}
+    }
+    normal {
+      pitn { nodes.Multiply: {a: pit, b_value: {-0.08, 0, 0, 0}} }
+      r_a { nodes.Mix: {a: seam, b: grit, factor_value: {0.05, 0, 0, 0}} }
+      relief { nodes.Add: {a: r_a, b: pitn} }
+      n { nodes.Normal: {height: relief, strength: 1.2} }
+      Graph: {output: n, width: 512, height: 512, format: GraphLinear}
+    }
+  }
+
+  cells {
+    albedo {}
+    orm {}
+    grid { nodes.Blocks: {courses: 6, per_course: 10, gap: 0.018, stagger: 0, jitter: 0, softness: 0, seed: 61} }
+    mask { nodes.Split: {input: grid, channel: ChannelR} }
+    tone { nodes.Split: {input: grid, channel: ChannelA} }
+    albedo {
+      cell { nodes.Ramp: {input: tone, keys: [{0, {20, 28, 58}}, {1, {30, 40, 76}}]} }
+      line { nodes.Ramp: {input: mask, keys: [{0, {120, 126, 140}}, {1, {150, 156, 170}}]} }
+      lit { nodes.Remap: {input: mask, from_min: 0, from_max: 1, to_min: 1, to_max: 0, clamp: true} }
+      out { nodes.Mix: {a: cell, b: line, factor: lit} }
+      Graph: {output: out, width: 512, height: 512}
+    }
+    orm {
+      rough { nodes.Remap: {input: mask, from_min: 0, from_max: 1, to_min: 1, to_max: 0.3, clamp: true} }
+      out { nodes.Combine: {r_value: 1, g: rough, b_value: 1, a_value: 1} }
+      Graph: {output: out, width: 512, height: 512, format: GraphLinear}
+    }
+  }
+
+  panes {
+    albedo {}
+    emissive {}
+    frames { nodes.Blocks: {courses: 2, per_course: 4, gap: 0.022, stagger: 0, jitter: 0, softness: 0, seed: 71} }
+    mask { nodes.Split: {input: frames, channel: ChannelR} }
+    tone { nodes.Split: {input: frames, channel: ChannelA} }
+    uv { nodes.Coords: {} }
+    v { nodes.Split: {input: uv, channel: ChannelG} }
+    v2 { nodes.Multiply: {a: v, b_value: {2, 0, 0, 0}} }
+    vloc { nodes.Fract: {input: v2} }
+    t7 { nodes.Multiply: {a: tone, b_value: {7.31, 0, 0, 0}} }
+    r2 { nodes.Fract: {input: t7} }
+    r2o { nodes.Subtract: {a: r2, b_value: {0.5, 0, 0, 0}} }
+    r2c { nodes.Max: {a: r2o, b_value: {0, 0, 0, 0}} }
+    drop { nodes.Multiply: {a: r2c, b_value: {1.3, 0, 0, 0}} }
+    edge { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: drop} }
+    blind { nodes.Step: {input: vloc, edge: edge} }
+    albedo {
+      base { nodes.Ramp: {input: tone, keys: [{0, {36, 44, 50}}, {0.5, {48, 56, 62}}, {1, {62, 68, 74}}]} }
+      sky { nodes.Ramp: {input: vloc, keys: [{0, {0, 0, 0}}, {0.5, {12, 9, 7}}, {1, {84, 62, 46}}]} }
+      glass { nodes.Add: {a: base, b: sky} }
+      shade { nodes.Ramp: {input: r2, keys: [{0.5, {132, 118, 100}}, {0.75, {150, 140, 124}}, {1, {112, 108, 104}}]} }
+      bf { nodes.Multiply: {a: blind, b_value: {0.7, 0, 0, 0}} }
+      pane { nodes.Mix: {a: glass, b: shade, factor: bf} }
+      out { nodes.Mix: {a_value: {0.2, 0.2, 0.21, 1}, b: pane, factor: mask} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+    emissive {
+      on { nodes.Smoothstep: {input: tone, edge0_value: {0.42, 0, 0, 0}, edge1_value: {0.45, 0, 0, 0}} }
+      warmth { nodes.Ramp: {input: tone, keys: [{0.4, {255, 160, 96}}, {0.7, {255, 214, 160}}, {1, {236, 236, 250}}]} }
+      dim { nodes.Multiply: {a: blind, b_value: {0.55, 0, 0, 0}} }
+      keep { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: dim} }
+      lit0 { nodes.Multiply: {a: on, b: mask} }
+      lit { nodes.Multiply: {a: lit0, b: keep} }
+      out { nodes.Multiply: {a: warmth, b: lit} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+  }
+
+  curtain {
+    albedo {}
+    emissive {}
+    frames { nodes.Blocks: {courses: 1, per_course: 3, gap: 0.014, stagger: 0, jitter: 0, softness: 0, seed: 91} }
+    mask { nodes.Split: {input: frames, channel: ChannelR} }
+    tone { nodes.Split: {input: frames, channel: ChannelA} }
+    uv { nodes.Coords: {} }
+    v { nodes.Split: {input: uv, channel: ChannelG} }
+    albedo {
+      base { nodes.Ramp: {input: tone, keys: [{0, {50, 64, 74}}, {1, {68, 84, 94}}]} }
+      sky { nodes.Ramp: {input: v, keys: [{0, {0, 0, 0}}, {0.5, {14, 10, 8}}, {1, {70, 52, 38}}]} }
+      pane { nodes.Add: {a: base, b: sky} }
+      out { nodes.Mix: {a_value: {0.34, 0.35, 0.36, 1}, b: pane, factor: mask} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+    emissive {
+      on { nodes.Smoothstep: {input: tone, edge0_value: {0.3, 0, 0, 0}, edge1_value: {0.33, 0, 0, 0}} }
+      cool { nodes.Ramp: {input: tone, keys: [{0.3, {255, 226, 190}}, {1, {226, 238, 255}}]} }
+      lit { nodes.Multiply: {a: on, b: mask} }
+      out { nodes.Multiply: {a: cool, b: lit} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+  }
+
+  shop {
+    albedo {}
+    emissive {}
+    frames { nodes.Blocks: {courses: 1, per_course: 2, gap: 0.02, stagger: 0, jitter: 0, softness: 0, seed: 101} }
+    mask { nodes.Split: {input: frames, channel: ChannelR} }
+    tone { nodes.Split: {input: frames, channel: ChannelA} }
+    uv { nodes.Coords: {} }
+    v { nodes.Split: {input: uv, channel: ChannelG} }
+    albedo {
+      inside { nodes.Ramp: {input: tone, keys: [{0, {92, 78, 64}}, {1, {124, 104, 84}}]} }
+      sky { nodes.Ramp: {input: v, keys: [{0, {0, 0, 0}}, {0.6, {4, 4, 4}}, {1, {40, 34, 30}}]} }
+      pane { nodes.Add: {a: inside, b: sky} }
+      out { nodes.Mix: {a_value: {0.1, 0.1, 0.11, 1}, b: pane, factor: mask} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+    emissive {
+      glow { nodes.Ramp: {input: v, keys: [{0, {255, 206, 150}}, {1, {150, 120, 90}}]} }
+      out { nodes.Multiply: {a: glow, b: mask} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+  }
+
+  lattice {
+    albedo {}
+    emissive {}
+    bars { nodes.Blocks: {courses: 4, per_course: 4, gap: 0.035, stagger: 0, jitter: 0, softness: 0, seed: 81} }
+    mask { nodes.Split: {input: bars, channel: ChannelR} }
+    tone { nodes.Split: {input: bars, channel: ChannelA} }
+    leaf { nodes.Noise: {frequency: 24, octaves: 4, seed: 82} }
+    albedo {
+      pane { nodes.Ramp: {input: leaf, keys: [{0.2, {120, 150, 110}}, {0.8, {200, 230, 180}}]} }
+      bar { nodes.Constant: {value: {1, 1, 1, 1}} }
+      out { nodes.Mix: {a: bar, b: pane, factor: mask} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+    emissive {
+      glow { nodes.Ramp: {input: tone, keys: [{0, {150, 150, 150}}, {1, {255, 255, 255}}]} }
+      out { nodes.Multiply: {a: glow, b: mask} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+  }
+
+  turf {
+    albedo {}
+    normal {}
+    clumps { nodes.Cells: {count: 400, seed: 91} }
+    cd { nodes.Split: {input: clumps, channel: ChannelR} }
+    cid { nodes.Split: {input: clumps, channel: ChannelG} }
+    bush { nodes.Smoothstep: {input: cd, edge0_value: {0.75, 0, 0, 0}, edge1_value: {0.2, 0, 0, 0}} }
+    blades { nodes.Noise: {frequency: 160, octaves: 3, seed: 92} }
+    patch { nodes.Noise: {frequency: 6, octaves: 4, seed: 93} }
+    hue_a { nodes.Mix: {a: patch, b: cid, factor_value: {0.4, 0, 0, 0}} }
+    hue { nodes.Mix: {a: hue_a, b: blades, factor_value: {0.25, 0, 0, 0}} }
+    albedo {
+      leaf { nodes.Ramp: {input: hue, keys: [{0.15, {70, 104, 52}}, {0.5, {112, 150, 80}}, {0.85, {168, 190, 104}}]} }
+      shade { nodes.Remap: {input: bush, from_min: 0, from_max: 1, to_min: 0.55, to_max: 1.05, clamp: true} }
+      out { nodes.Multiply: {a: leaf, b: shade} }
+      Graph: {output: out, width: 512, height: 512}
+    }
+    normal {
+      h_a { nodes.Mix: {a: bush, b: blades, factor_value: {0.3, 0, 0, 0}} }
+      n { nodes.Normal: {height: h_a, strength: 2.2} }
+      Graph: {output: n, width: 512, height: 512, format: GraphLinear}
+    }
+  }
+
+  glow {
+    emissive {}
+    uv { nodes.Coords: {} }
+    off { nodes.Subtract: {a: uv, b_value: {0.5, 0.5, 0, 0}} }
+    off_x { nodes.Split: {input: off, channel: ChannelR} }
+    off_y { nodes.Split: {input: off, channel: ChannelG} }
+    xy { nodes.Combine: {r: off_x, g: off_y, b_value: 0, a_value: 0} }
+    d { nodes.Length: {input: xy} }
+    fall { nodes.Smoothstep: {input: d, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0, 0, 0, 0}} }
+    emissive {
+      sq { nodes.Multiply: {a: fall, b: fall} }
+      out { nodes.Combine: {r: sq, g: sq, b: sq, a_value: 1} }
+      Graph: {output: out, width: 128, height: 128}
+    }
+  }
+
+  corr {
+    albedo {}
+    normal {}
+    ribs { nodes.Blocks: {courses: 1, per_course: 14, gap: 0.03, stagger: 0, jitter: 0, softness: 0.02, seed: 101} }
+    mask { nodes.Split: {input: ribs, channel: ChannelR} }
+    grime { nodes.Noise: {frequency: 6, octaves: 5, seed: 102} }
+    scuff_grid { nodes.Transform: {scale: {1, 30, 1}} }
+    scuff { nodes.Noise: {coords: scuff_grid, frequency: 3, octaves: 3, seed: 103} }
+    albedo {
+      t_a { nodes.Mix: {a: grime, b: scuff, factor_value: {0.3, 0, 0, 0}} }
+      base { nodes.Ramp: {input: t_a, keys: [{0.2, {190, 186, 180}}, {0.6, {240, 238, 234}}, {0.9, {255, 255, 255}}]} }
+      shade { nodes.Remap: {input: mask, from_min: 0, from_max: 1, to_min: 0.82, to_max: 1, clamp: true} }
+      out { nodes.Multiply: {a: base, b: shade} }
+      Graph: {output: out, width: 256, height: 256}
+    }
+    normal {
+      n { nodes.Normal: {height: mask, strength: 3} }
+      Graph: {output: n, width: 256, height: 256, format: GraphLinear}
+    }
+  }
+
+  wmask {
+    n { nodes.Noise: {frequency: 4, octaves: 5, gain: 0.6, seed: 141} }
+    f { nodes.Noise: {frequency: 32, octaves: 2, seed: 142} }
+    m { nodes.Mix: {a: n, b: f, factor_value: {0.35, 0, 0, 0}} }
+    Graph: {output: m, width: 512, format: GraphSingle}
+  }
+
+  smask {
+    g { nodes.Transform: {scale: {14, 1, 1}} }
+    n { nodes.Noise: {coords: g, frequency: 3, octaves: 4, seed: 143} }
+    Graph: {output: n, width: 512, format: GraphSingle}
+  }
+
+  settle {
+    texture.Layer: {amount: 0.22 + dust * 0.5, facing: 0.7, mask: wmask, cavity: 0.4, contrast: 3, albedo: LayerMix, roughness: LayerMix, normal: 0, porosity: 0.6}
+    Rgb: {162, 90, 54}
+    PbrMaterial: {roughness: 0.95}
+    texture.Mapping: {mode: MappingWorld, size: 9}
+  }
+
+  splash {
+    texture.Layer: {amount: 0.32 + dust * 0.4, facing: 0, mask: smask, contrast: 2, albedo: LayerMix, roughness: LayerMix, altitude: 3.2, altitude_fade: -3.2, porosity: 0.5}
+    Rgb: {150, 80, 48}
+    PbrMaterial: {roughness: 0.92}
+    texture.Mapping: {mode: MappingWorld, size: 6}
+  }
+
+  road {
+    albedo {}
+    uv { nodes.Coords: {} }
+    u { nodes.Split: {input: uv, channel: ChannelG} }
+    grime { nodes.Noise: {frequency: 9, octaves: 5, seed: 151} }
+    albedo {
+      base { nodes.Ramp: {input: u, keys: [
+        {0, {176, 166, 154}}, {0.16, {176, 166, 154}}, {0.165, {120, 114, 108}}, {0.18, {120, 114, 108}},
+        {0.185, {66, 62, 60}}, {0.215, {66, 62, 60}}, {0.22, {200, 196, 186}}, {0.232, {200, 196, 186}},
+        {0.237, {66, 62, 60}}, {0.488, {66, 62, 60}}, {0.492, {214, 170, 70}}, {0.508, {214, 170, 70}},
+        {0.512, {66, 62, 60}}, {0.763, {66, 62, 60}}, {0.768, {200, 196, 186}}, {0.78, {200, 196, 186}},
+        {0.785, {66, 62, 60}}, {0.815, {66, 62, 60}}, {0.82, {120, 114, 108}}, {0.835, {120, 114, 108}},
+        {0.84, {176, 166, 154}}, {1, {176, 166, 154}}]} }
+      shade { nodes.Remap: {input: grime, from_min: 0, from_max: 1, to_min: 0.78, to_max: 1.05, clamp: true} }
+      out { nodes.Multiply: {a: base, b: shade} }
+      Graph: {output: out, width: 512, height: 512}
+    }
+  }
+
+  strata {
+    albedo {}
+    normal {}
+    band_grid { nodes.Transform: {scale: {1, 16, 1}} }
+    bands { nodes.Noise: {coords: band_grid, frequency: 5, octaves: 4, gain: 0.6, seed: 161} }
+    rough { nodes.Noise: {frequency: 14, octaves: 5, seed: 162} }
+    h_a { nodes.Mix: {a: bands, b: rough, factor_value: {0.4, 0, 0, 0}} }
+    h { nodes.Mix: {a: h_a, b: rough, factor_value: {0.3, 0, 0, 0}} }
+    albedo {
+      base { nodes.Ramp: {input: h_a, keys: [{0.1, {150, 140, 134}}, {0.35, {200, 186, 176}}, {0.5, {236, 222, 210}}, {0.62, {180, 160, 150}}, {0.8, {255, 244, 232}}]} }
+      Graph: {output: base, width: 512, height: 512}
+    }
+    normal {
+      n { nodes.Normal: {height: h, strength: 4} }
+      Graph: {output: n, width: 512, height: 512, format: GraphLinear}
+    }
+  }
+
+  prefab Shell { Rgb: {226, 222, 214}; PbrMaterial: {roughness: 0.55, metallic: 0.1}; PbrTextures: {albedo: panel.albedo, normal: panel.normal, orm: panel.orm}; texture.Mapping: {mode: MappingObject, size: 5}; texture.Layers: {layers: [settle, splash]} }
+  prefab ShellDim { Rgb: {196, 190, 180}; PbrMaterial: {roughness: 0.6, metallic: 0.1}; PbrTextures: {albedo: panel.albedo, normal: panel.normal, orm: panel.orm}; texture.Mapping: {mode: MappingObject, size: 5}; texture.Layers: {layers: [settle, splash]} }
+  prefab Hull { Rgb: {214, 214, 218}; PbrMaterial: {roughness: 0.32, metallic: 0.5}; PbrTextures: {albedo: panel.albedo, normal: panel.normal, orm: panel.orm}; texture.Mapping: {mode: MappingObject, size: 4}; texture.Layers: {layers: [settle, splash]} }
+  prefab Steel { Rgb: {196, 198, 202}; PbrMaterial: {roughness: 0.38, metallic: 0.55}; PbrTextures: {albedo: metal.albedo, normal: metal.normal, orm: metal.orm}; texture.Mapping: {mode: MappingObject, size: 3}; texture.Layers: {layers: [settle, splash]} }
+  prefab DarkSteel { Rgb: {74, 76, 80}; PbrMaterial: {roughness: 0.5, metallic: 0.7}; PbrTextures: {albedo: metal.albedo, normal: metal.normal, orm: metal.orm}; texture.Mapping: {mode: MappingObject, size: 3} }
+  prefab Concrete { Rgb: {168, 156, 146}; PbrMaterial: {roughness: 0.95}; PbrTextures: {albedo: slab.albedo, normal: slab.normal}; texture.Mapping: {mode: MappingObject, size: 8}; texture.Layers: {layers: [settle]} }
+  prefab Pad { Rgb: {104, 98, 94}; PbrMaterial: {roughness: 0.9}; PbrTextures: {albedo: slab.albedo, normal: slab.normal}; texture.Mapping: {mode: MappingObject, size: 12} }
+  prefab Marking { Rgb: {228, 224, 214}; PbrMaterial: {roughness: 0.8} }
+  prefab Glass { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.14, metallic: 0.15}; ClearCoat: {strength: 1, roughness: 0.04}; Fresnel: {color: {214, 178, 150}, strength: 0.18, power: 4, bias: 0}; Emissive: {strength: night * 2.4, color: {255, 255, 255}}; PbrTextures: {albedo: panes.albedo, emissive: panes.emissive}; texture.Mapping: {mode: MappingObject, size: 5} }
+  prefab GlassDim { Rgb: {200, 200, 206}; PbrMaterial: {roughness: 0.16, metallic: 0.25}; ClearCoat: {strength: 0.8, roughness: 0.06}; Fresnel: {color: {214, 178, 150}, strength: 0.12, power: 4, bias: 0}; Emissive: {strength: night * 0.7, color: {255, 230, 200}}; PbrTextures: {albedo: panes.albedo, emissive: panes.emissive}; texture.Mapping: {mode: MappingObject, size: 6} }
+  prefab Curtain { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.06, metallic: 0.45}; ClearCoat: {strength: 1, roughness: 0.02}; Fresnel: {color: {226, 186, 150}, strength: 0.35, power: 3, bias: 0}; Emissive: {strength: night * 2.0, color: {255, 255, 255}}; PbrTextures: {albedo: curtain.albedo, emissive: curtain.emissive}; texture.Mapping: {mode: MappingObject, size: 4.5} }
+  prefab Storefront { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.08, metallic: 0.15}; ClearCoat: {strength: 1, roughness: 0.03}; Fresnel: {color: {220, 184, 156}, strength: 0.3, power: 3.5, bias: 0}; Emissive: {strength: 0.35 + night * 2.2, color: {255, 255, 255}}; PbrTextures: {albedo: shop.albedo, emissive: shop.emissive}; texture.Mapping: {mode: MappingObject, size: 6} }
+  prefab Skylight { Rgb: {112, 140, 150}; PbrMaterial: {roughness: 0.04, metallic: 0.7}; ClearCoat: {strength: 1, roughness: 0.02}; Fresnel: {color: {236, 200, 168}, strength: 0.6, power: 3, bias: 0.02}; Emissive: {strength: night * 0.9, color: {255, 214, 170}} }
+  prefab Visor { Rgb: {44, 54, 62}; PbrMaterial: {roughness: 0.04, metallic: 0.6}; ClearCoat: {strength: 1, roughness: 0.01}; Fresnel: {color: {230, 196, 166}, strength: 0.45, power: 3, bias: 0}; Emissive: {strength: night * 0.3, color: {255, 220, 180}} }
+  prefab Solar { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.22, metallic: 0.15}; PbrTextures: {albedo: cells.albedo, orm: cells.orm}; texture.Mapping: {mode: MappingObject, size: 2.4} }
+  prefab Green { Rgb: {112, 150, 92}; PbrMaterial: {roughness: 0.42, metallic: 0.05}; Emissive: {strength: 0.1 + night * 0.16, color: {190 + night * 40, 230 - night * 60, 150 + night * 50}}; PbrTextures: {albedo: lattice.albedo, emissive: lattice.emissive}; texture.Mapping: {mode: MappingObject, size: 6} }
+  prefab Park { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.85}; PbrTextures: {albedo: turf.albedo, normal: turf.normal}; texture.Mapping: {mode: MappingObject, size: 6} }
+  prefab Pool { Rgb: {0, 0, 0}; BlendMode: Additive; Emissive: {strength: night * 1.4, color: {255, 196, 130}}; PbrTextures: {emissive: glow.emissive} }
+  prefab Cargo { Rgb: {200, 120, 70}; PbrMaterial: {roughness: 0.6, metallic: 0.3}; PbrTextures: {albedo: corr.albedo, normal: corr.normal}; texture.Mapping: {mode: MappingObject, size: 2.6}; texture.Layers: {layers: [settle, splash]} }
+  prefab Radiator { Rgb: {168, 170, 174}; PbrMaterial: {roughness: 0.4, metallic: 0.6}; PbrTextures: {albedo: corr.albedo, normal: corr.normal}; texture.Mapping: {mode: MappingObject, size: 3}; texture.Layers: {layers: [settle, splash]} }
+  prefab Road { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.85}; PbrTextures: {albedo: road.albedo, normal: slab.normal}; texture.Mapping: {mode: MappingObject, size: 9}; texture.Layers: {layers: [settle]} }
+  prefab Lamp { Rgb: {255, 240, 210}; Emissive: {strength: 6 + night * 10, color: {255, 236, 200}} }
+  prefab Accent { Rgb: {220, 110, 52}; PbrMaterial: {roughness: 0.5}; PbrTextures: {albedo: panel.albedo, normal: panel.normal, orm: panel.orm}; texture.Mapping: {mode: MappingObject, size: 5}; texture.Layers: {layers: [settle, splash]} }
+  prefab Hazard { Rgb: {232, 186, 40}; PbrMaterial: {roughness: 0.5}; PbrTextures: {albedo: metal.albedo, normal: metal.normal}; texture.Mapping: {mode: MappingObject, size: 3} }
+  prefab Regolith { Rgb: {150, 84, 54}; PbrMaterial: {roughness: 1}; PbrTextures: {albedo: strata.albedo, normal: strata.normal}; texture.Mapping: {mode: MappingObject, size: 70} }
+}

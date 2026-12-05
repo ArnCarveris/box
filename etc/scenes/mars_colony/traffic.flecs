@@ -1,0 +1,538 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.movement
+using box.light
+using box.particle
+using mats
+using colony
+
+fn th(i: i32, salt: i32) -> f32 {
+  const v: f64 = sin(i * 12.9898 + salt * 78.233) * 43758.5453
+  v - floor(v)
+}
+
+fn tb(bx: i32, bz: i32) -> f32 {
+  const d: f32 = sqrt(bx * bx * 1.0 + bz * bz * 1.4)
+  bx < -1 || bx > 9 || bz < -4 || bz > 4 ? 99999 : d < 0.5 ? 0 : 30 + pow(d / 9.5, 1.35) * 880 + th(bx * 31 + bz * 7, 5) * 70
+}
+
+template Truck {
+  prop kind: i32 = 0
+  chassis : DarkSteel { Position: {0, 0.75, 1.2}; Box: {1.5, 0.4, 11.6} }
+  cab : Accent { Position: {0, 2.05, -4.2}; Box: {2.5, 2.2, 2.3} }
+  cab_low : Accent { Position: {0, 1.15, -4.55}; Box: {2.5, 0.7, 1.6} }
+  fairing : ShellDim { Position: {0, 3.4, -3.85}; Box: {2.3, 0.5, 1.6} }
+  wind : Visor { Position: {0, 2.45, -5.36}; Rotation: {0.12, 0, 0}; Box: {2.2, 0.95, 0.06} }
+  side_a : Visor { Position: {1.26, 2.45, -4.6}; Box: {0.04, 0.8, 1.1} }
+  side_b : Visor { Position: {-1.26, 2.45, -4.6}; Box: {0.04, 0.8, 1.1} }
+  grille : DarkSteel { Position: {0, 1.3, -5.37}; Box: {1.7, 0.7, 0.05} }
+  bumper : DarkSteel { Position: {0, 0.75, -5.45}; Box: {2.6, 0.3, 0.2} }
+  head_a : Lamp { Position: {0.95, 1.05, -5.4}; Box: {0.4, 0.2, 0.05} }
+  head_b : Lamp { Position: {-0.95, 1.05, -5.4}; Box: {0.4, 0.2, 0.05} }
+  roof_lamp : Lamp { Position: {0, 3.7, -4.6}; Rgb: {255, 170, 60}; Emissive = {color: {255, 150, 40}}; Box: {1.2, 0.08, 0.15} }
+  mirror_a : DarkSteel { Position: {1.45, 2.4, -5.0}; Box: {0.08, 0.5, 0.25} }
+  mirror_b : DarkSteel { Position: {-1.45, 2.4, -5.0}; Box: {0.08, 0.5, 0.25} }
+  step_a : DarkSteel { Position: {1.15, 0.65, -4.2}; Box: {0.3, 0.06, 0.8} }
+  step_b : DarkSteel { Position: {-1.15, 0.65, -4.2}; Box: {0.3, 0.06, 0.8} }
+  tank_air : Steel { Position: {0.95, 0.85, -2.6}; Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.25, length: 1.2, segments: 8} }
+  hitch : DarkSteel { Position: {0, 1.05, -2.2}; Box: {1.2, 0.15, 1.0} }
+  if kind == 0 {
+    load : Cargo { Position: {0, 2.4, 2.2}; Rgb: {200, 112, 64}; Box: {2.5, 2.6, 8} }
+    load_rib_a : DarkSteel { Position: {0, 2.4, -1.82}; Box: {2.56, 2.66, 0.08} }
+    load_rib_b : DarkSteel { Position: {0, 2.4, 6.22}; Box: {2.56, 2.66, 0.08} }
+    bed : DarkSteel { Position: {0, 1.05, 2.2}; Box: {2.4, 0.2, 8.2} }
+  } else if kind == 1 {
+    tank : Steel { Position: {0, 2.15, 2.2}; Rotation: {1.5708, 0, 0}; Capsule: {radius: 1.1, length: 6.4, segments: 14, smooth: true} }
+    for r in 0..3 {
+      "ring_{r}" : Accent { Position: {0, 2.15, (r - 1) * 2.6 + 2.2}; Rotation: {1.5708, 0, 0}; Tube: {radius: 1.14, thickness: 0.08, length: 0.25, segments: 14} }
+    }
+    walk : DarkSteel { Position: {0, 3.32, 2.2}; Box: {0.6, 0.05, 5} }
+    saddle_a : DarkSteel { Position: {0, 1.15, 0}; Box: {1.8, 0.3, 0.5} }
+    saddle_b : DarkSteel { Position: {0, 1.15, 4.6}; Box: {1.8, 0.3, 0.5} }
+  } else {
+    hopper : Hazard { Position: {0, 2.1, 2.2}; Frustum: {radius_bottom: 1.0, radius_top: 1.6, length: 2, segments: 4}; Scale: {1, 1, 3}; Rotation: {0, 0.785, 0} }
+    ore : Regolith { Position: {0, 3.05, 2.2}; Scale: {1.4, 0.35, 4}; IcoSphere: {radius: 0.9, segments: 1} }
+    bed : DarkSteel { Position: {0, 1.05, 2.2}; Box: {2.4, 0.2, 8.2} }
+  }
+  tail_a : Lamp { Position: {1.0, 1.1, 7.02}; Rgb: {255, 60, 40}; Emissive = {color: {255, 40, 20}}; Box: {0.35, 0.2, 0.05} }
+  tail_b : Lamp { Position: {-1.0, 1.1, 7.02}; Rgb: {255, 60, 40}; Emissive = {color: {255, 40, 20}}; Box: {0.35, 0.2, 0.05} }
+  for w in 0..4 {
+    const wz: f32 = w == 0 ? -4.4 : (w == 1 ? -1.4 : (w == 2 ? 4.2 : 5.5))
+    "axle_{w}" {
+      Position: {0, 0.55, wz}
+      tyre_a : DarkSteel { Position: {1.05, 0, 0}; Rotation: {0, 0, 1.5708}; Torus: {radius: 0.36, tube: 0.18, segments: 12, rings: 6} }
+      tyre_b : DarkSteel { Position: {-1.05, 0, 0}; Rotation: {0, 0, 1.5708}; Torus: {radius: 0.36, tube: 0.18, segments: 12, rings: 6} }
+      hub_a : Steel { Position: {1.08, 0, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.2, length: 0.38, segments: 8} }
+      hub_b : Steel { Position: {-1.08, 0, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.2, length: 0.38, segments: 8} }
+      fender : DarkSteel { Position: {0, 0.62, 0}; Box: {2.7, 0.06, 1.0} }
+    }
+  }
+}
+
+template CourierDrone {
+  prop spin: f32 = 38
+  body : Hazard { Box: {1.3, 0.45, 1.9} }
+  lid : DarkSteel { Position: {0, 0.3, 0.1}; Box: {0.9, 0.16, 1.3} }
+  cam : DarkSteel { Position: {0, -0.3, -0.85}; Box: {0.36, 0.3, 0.3} }
+  lens : Visor { Position: {0, -0.3, -1.01}; Box: {0.2, 0.16, 0.04} }
+  for a in 0..4 {
+    const aa: f32 = a * 1.5708 + 0.785
+    "arm_{a}" : DarkSteel { Position: {cos(aa) * 1.05, 0.08, sin(aa) * 1.05}; Rotation: {0, -aa, 0}; Box: {1.9, 0.12, 0.16} }
+    "motor_{a}" : Steel { Position: {cos(aa) * 1.95, 0.22, sin(aa) * 1.95}; Cylinder: {radius: 0.15, length: 0.34, segments: 8} }
+    "guard_{a}" : DarkSteel { Position: {cos(aa) * 1.95, 0.32, sin(aa) * 1.95}; Tube: {radius: 0.92, thickness: 0.05, length: 0.12, segments: 16} }
+    "rotor_{a}" {
+      Position: {cos(aa) * 1.95, 0.43, sin(aa) * 1.95}
+      AngularVelocity: {0, a % 2 == 0 ? spin : -spin, 0}
+      blade : Steel { Box: {1.7, 0.025, 0.13} }
+    }
+  }
+  tether_a : DarkSteel { Position: {0.35, -0.75, 0}; Box: {0.03, 1.0, 0.03} }
+  tether_b : DarkSteel { Position: {-0.35, -0.75, 0}; Box: {0.03, 1.0, 0.03} }
+  parcel : Cargo { Position: {0, -1.6, 0}; Rgb: {214, 120, 66}; Box: {1.0, 0.8, 1.1} }
+  nav_r : Lamp { Position: {1.4, 0.08, -1.4}; Rgb: {60, 255, 90}; Emissive = {color: {40, 255, 80}}; Box: {0.12, 0.12, 0.12} }
+  nav_l : Lamp { Position: {-1.4, 0.08, -1.4}; Rgb: {255, 60, 40}; Emissive = {color: {255, 50, 30}}; Box: {0.12, 0.12, 0.12} }
+  strobe : Lamp { Position: {0, 0.1, 0.97}; Box: {0.2, 0.08, 0.04} }
+}
+
+template AirTaxi {
+  prop spin: f32 = 30
+  cabin : Shell { Box: {2.4, 1.7, 3.8} }
+  belly : DarkSteel { Position: {0, -0.95, 0.2}; Box: {2.0, 0.2, 3.0} }
+  roof : ShellDim { Position: {0, 0.95, 0.3}; Box: {2.0, 0.2, 2.8} }
+  stripe : Accent { Position: {0, -0.35, 0}; Box: {2.44, 0.22, 3.84} }
+  wind : Visor { Position: {0, 0.25, -1.98}; Rotation: {0.3, 0, 0}; Box: {2.1, 1.1, 0.06} }
+  side_a : Visor { Position: {1.22, 0.3, -0.3}; Box: {0.04, 0.7, 2.4} }
+  side_b : Visor { Position: {-1.22, 0.3, -0.3}; Box: {0.04, 0.7, 2.4} }
+  door_a : DarkSteel { Position: {1.23, -0.1, 0.4}; Box: {0.03, 1.3, 0.06} }
+  door_b : DarkSteel { Position: {-1.23, -0.1, 0.4}; Box: {0.03, 1.3, 0.06} }
+  for sk in 0..2 {
+    "skid_{sk}" : DarkSteel { Position: {(sk - 0.5) * 2.0, -1.55, 0}; Box: {0.12, 0.12, 3.6} }
+    "skid_post_{sk}_a" : Steel { Position: {(sk - 0.5) * 2.0, -1.25, -1.0}; Box: {0.08, 0.6, 0.08} }
+    "skid_post_{sk}_b" : Steel { Position: {(sk - 0.5) * 2.0, -1.25, 1.0}; Box: {0.08, 0.6, 0.08} }
+  }
+  for b in 0..2 {
+    "boom_{b}" : DarkSteel { Position: {(b - 0.5) * 7.6, 0.75, 0}; Box: {0.24, 0.24, 5.6} }
+    "spar_{b}" : DarkSteel { Position: {0, 0.75, (b - 0.5) * 3.2}; Box: {7.6, 0.2, 0.22} }
+  }
+  for d in 0..6 {
+    const dx: f32 = (d % 2 - 0.5) * 7.6
+    const dz: f32 = (floor(d / 2) - 1) * 2.6
+    "duct_{d}" {
+      Position: {dx, 0.85, dz}
+      ring : Hull { Tube: {radius: 1.12, thickness: 0.14, length: 0.5, segments: 18} }
+      lip : Accent { Position: {0, 0.26, 0}; Tube: {radius: 1.14, thickness: 0.1, length: 0.06, segments: 18} }
+      hub : DarkSteel { Cylinder: {radius: 0.2, length: 0.4, segments: 8} }
+      vane : DarkSteel { Position: {0, -0.12, 0}; Box: {2.1, 0.04, 0.08} }
+      rotor {
+        Position: {0, 0.08, 0}
+        AngularVelocity: {0, d % 2 == 0 ? spin : -spin, 0}
+        blade_a : Steel { Box: {2.0, 0.03, 0.16} }
+        blade_b : Steel { Rotation: {0, 1.5708, 0}; Box: {2.0, 0.03, 0.16} }
+      }
+    }
+  }
+  nav_r : Lamp { Position: {3.9, 0.75, -2.8}; Rgb: {60, 255, 90}; Emissive = {color: {40, 255, 80}}; Box: {0.16, 0.16, 0.16} }
+  nav_l : Lamp { Position: {-3.9, 0.75, -2.8}; Rgb: {255, 60, 40}; Emissive = {color: {255, 50, 30}}; Box: {0.16, 0.16, 0.16} }
+  beacon : Lamp { Position: {0, 1.12, 1.2}; Rgb: {255, 90, 60}; Emissive = {color: {255, 60, 40}}; Box: {0.25, 0.14, 0.25} }
+  head : Lamp { Position: {0, -0.8, -1.92}; Box: {1.0, 0.1, 0.04} }
+}
+
+template HeavyLifter {
+  prop spin: f32 = 20
+  spine : DarkSteel { Box: {1.4, 1.0, 9.0} }
+  deck : Hazard { Position: {0, 0.58, 0}; Box: {1.6, 0.16, 7.0} }
+  pod_f : Shell { Position: {0, 0.2, -4.0}; Box: {1.8, 1.3, 1.8} }
+  pod_glass : Visor { Position: {0, 0.35, -4.92}; Box: {1.4, 0.6, 0.04} }
+  pack_a : Shell { Position: {0, 0.95, -1.4}; Box: {1.2, 0.7, 2.2} }
+  pack_b : Shell { Position: {0, 0.95, 1.6}; Box: {1.2, 0.7, 2.2} }
+  for bm in 0..4 {
+    const bz: f32 = (bm - 1.5) * 2.6
+    "boom_{bm}" : DarkSteel { Position: {0, 0.3, bz}; Box: {15.0, 0.3, 0.3} }
+    "brace_{bm}" : Steel { Position: {0, 0.05, bz}; Box: {14.0, 0.08, 0.6} }
+    for s in 0..2 {
+      const sx: f32 = (s - 0.5) * 14.4
+      "fan_{bm}_{s}" {
+        Position: {sx, 0.5, bz}
+        guard : DarkSteel { Tube: {radius: 1.3, thickness: 0.08, length: 0.16, segments: 18} }
+        motor : Hazard { Position: {0, -0.1, 0}; Cylinder: {radius: 0.26, length: 0.5, segments: 8} }
+        rotor {
+          Position: {0, 0.2, 0}
+          AngularVelocity: {0, (bm + s) % 2 == 0 ? spin : -spin, 0}
+          blade_a : Steel { Box: {2.4, 0.03, 0.2} }
+          blade_b : Steel { Rotation: {0, 1.5708, 0}; Box: {2.4, 0.03, 0.2} }
+        }
+      }
+    }
+  }
+  for c in 0..4 {
+    "cable_{c}" : DarkSteel { Position: {(c % 2 - 0.5) * 2.2, -3.3, (floor(c / 2) - 0.5) * 5.2}; Box: {0.04, 5.6, 0.04} }
+  }
+  sling : Cargo { Position: {0, -7.4, 0}; Rgb: {200, 196, 186}; Box: {2.6, 2.6, 6.0} }
+  sling_band : Accent { Position: {0, -6.4, 0}; Box: {2.64, 0.3, 6.04} }
+  nav_r : Lamp { Position: {7.6, 0.5, -3.9}; Rgb: {60, 255, 90}; Emissive = {color: {40, 255, 80}}; Box: {0.25, 0.25, 0.25} }
+  nav_l : Lamp { Position: {-7.6, 0.5, -3.9}; Rgb: {255, 60, 40}; Emissive = {color: {255, 50, 30}}; Box: {0.25, 0.25, 0.25} }
+  beacon : Lamp { Position: {0, 0.75, 4.4}; Rgb: {255, 90, 60}; Emissive = {color: {255, 60, 40}}; Box: {0.3, 0.2, 0.3} }
+}
+
+traffic {
+  Position: {0, 0, 0}
+  for k in 0..48 {
+    const bx: i32 = floor(th(k, 1) * 11) - 1
+    const bz: i32 = floor(th(k, 2) * 9) - 4
+    if age_q >= tb(bx, bz) + 15 {
+      "loop_{k}" {
+        Position: {bx * 120, 0.1, bz * 120}
+        lane_a {
+          Path3D: {start: {-51.2, 0, -58.2}, closed: true, segments: [
+            {kind: Line, end: {51.2, 0, -58.2}},
+            {kind: CubicBezier, end: {58.2, 0, -51.2}, control1: {55.07, 0, -58.2}, control2: {58.2, 0, -55.07}},
+            {kind: Line, end: {58.2, 0, 51.2}},
+            {kind: CubicBezier, end: {51.2, 0, 58.2}, control1: {58.2, 0, 55.07}, control2: {55.07, 0, 58.2}},
+            {kind: Line, end: {-51.2, 0, 58.2}},
+            {kind: CubicBezier, end: {-58.2, 0, 51.2}, control1: {-55.07, 0, 58.2}, control2: {-58.2, 0, 55.07}},
+            {kind: Line, end: {-58.2, 0, -51.2}},
+            {kind: CubicBezier, end: {-51.2, 0, -58.2}, control1: {-58.2, 0, -55.07}, control2: {-55.07, 0, -58.2}}]}
+        }
+        lane_b {
+          Path3D: {start: {-54.8, 0, 61.8}, closed: true, segments: [
+            {kind: Line, end: {54.8, 0, 61.8}},
+            {kind: CubicBezier, end: {61.8, 0, 54.8}, control1: {58.67, 0, 61.8}, control2: {61.8, 0, 58.67}},
+            {kind: Line, end: {61.8, 0, -54.8}},
+            {kind: CubicBezier, end: {54.8, 0, -61.8}, control1: {61.8, 0, -58.67}, control2: {58.67, 0, -61.8}},
+            {kind: Line, end: {-54.8, 0, -61.8}},
+            {kind: CubicBezier, end: {-61.8, 0, -54.8}, control1: {-58.67, 0, -61.8}, control2: {-61.8, 0, -58.67}},
+            {kind: Line, end: {-61.8, 0, 54.8}},
+            {kind: CubicBezier, end: {-54.8, 0, 61.8}, control1: {-61.8, 0, 58.67}, control2: {-58.67, 0, 61.8}}]}
+        }
+        rover {
+          PathFollow: {path: th(k, 3) > 0.5 ? lane_a : lane_b, speed: 8 + th(k, 5) * 3, distance: th(k, 4) * 460, mode: PathFollowLoop, orient: true}
+          model { Rotation: {0, 1.5708, 0}; Rover: {} }
+        }
+      }
+    }
+  }
+}
+
+convoy {
+  Position: {0, 0.1, 0}
+  lane {
+    Path3D: {start: {-248, 0, 2}, closed: true, segments: [
+        {kind: Line, end: {-185, 0, 2}},
+        {kind: CubicBezier, end: {-178, 0, 9}, control1: {-181.13, 0, 2}, control2: {-178, 0, 5.13}},
+        {kind: Line, end: {-178, 0, 51}},
+        {kind: CubicBezier, end: {-171, 0, 58}, control1: {-178, 0, 54.87}, control2: {-174.87, 0, 58}},
+        {kind: Line, end: {1018, 0, 58}},
+        {kind: CubicBezier, end: {1020, 0, 60}, control1: {1019.1, 0, 58}, control2: {1020, 0, 58.9}},
+        {kind: Line, end: {1020, 0, 60}},
+        {kind: CubicBezier, end: {1018, 0, 62}, control1: {1020, 0, 61.1}, control2: {1019.1, 0, 62}},
+        {kind: Line, end: {-175, 0, 62}},
+        {kind: CubicBezier, end: {-182, 0, 55}, control1: {-178.87, 0, 62}, control2: {-182, 0, 58.87}},
+        {kind: Line, end: {-182, 0, 13}},
+        {kind: CubicBezier, end: {-189, 0, 6}, control1: {-182, 0, 9.13}, control2: {-185.13, 0, 6}},
+        {kind: Line, end: {-248, 0, 6}},
+        {kind: CubicBezier, end: {-250, 0, 4}, control1: {-249.1, 0, 6}, control2: {-250, 0, 5.1}},
+        {kind: Line, end: {-250, 0, 4}},
+        {kind: CubicBezier, end: {-248, 0, 2}, control1: {-250, 0, 2.9}, control2: {-249.1, 0, 2}}]}
+  }
+  for t in 0..12 {
+    if age_q >= 40 + t * 70 {
+      "truck_{t}" {
+        PathFollow: {path: lane, speed: 11, distance: t * 223, mode: PathFollowLoop, orient: true}
+        Truck: {kind: t % 2}
+      }
+    }
+  }
+}
+
+streets {
+  Position: {0, 0.1, 0}
+  if age_q >= 160 {
+    inner {
+      Path3D: {start: {-51.2, 0, -58.2}, closed: true, segments: [
+          {kind: Line, end: {171.2, 0, -58.2}},
+          {kind: CubicBezier, end: {178.2, 0, -51.2}, control1: {175.07, 0, -58.2}, control2: {178.2, 0, -55.07}},
+          {kind: Line, end: {178.2, 0, 51.2}},
+          {kind: CubicBezier, end: {171.2, 0, 58.2}, control1: {178.2, 0, 55.07}, control2: {175.07, 0, 58.2}},
+          {kind: Line, end: {-51.2, 0, 58.2}},
+          {kind: CubicBezier, end: {-58.2, 0, 51.2}, control1: {-55.07, 0, 58.2}, control2: {-58.2, 0, 55.07}},
+          {kind: Line, end: {-58.2, 0, -51.2}},
+          {kind: CubicBezier, end: {-51.2, 0, -58.2}, control1: {-58.2, 0, -55.07}, control2: {-55.07, 0, -58.2}}]}
+    }
+    for c in 0..8 {
+      "cab_{c}" {
+        PathFollow: {path: inner, speed: 9 + (c % 3) * 1.5, distance: c * 59, mode: PathFollowLoop, orient: true}
+        Cab: {tint: c % 3}
+      }
+    }
+  }
+  if age_q >= 420 {
+    outer {
+      Path3D: {start: {-61.8, 0, -174.8}, closed: true, segments: [
+          {kind: Line, end: {-61.8, 0, 174.8}},
+          {kind: CubicBezier, end: {-54.8, 0, 181.8}, control1: {-61.8, 0, 178.67}, control2: {-58.67, 0, 181.8}},
+          {kind: Line, end: {534.8, 0, 181.8}},
+          {kind: CubicBezier, end: {541.8, 0, 174.8}, control1: {538.67, 0, 181.8}, control2: {541.8, 0, 178.67}},
+          {kind: Line, end: {541.8, 0, -174.8}},
+          {kind: CubicBezier, end: {534.8, 0, -181.8}, control1: {541.8, 0, -178.67}, control2: {538.67, 0, -181.8}},
+          {kind: Line, end: {-54.8, 0, -181.8}},
+          {kind: CubicBezier, end: {-61.8, 0, -174.8}, control1: {-58.67, 0, -181.8}, control2: {-61.8, 0, -178.67}}]}
+    }
+    for c in 0..14 {
+      "cab_o_{c}" {
+        PathFollow: {path: outer, speed: 12 + (c % 4), distance: c * 137, mode: PathFollowLoop, orient: true}
+        Cab: {tint: (c + 1) % 3}
+      }
+    }
+  }
+}
+
+haul {
+  Position: {0, 0, 0}
+  if age_q >= 70 {
+    road_a : Concrete { Position: {1245, 0.05, -627}; Box: {208, 0.08, 9} }
+    road_b : Concrete { Position: {1145, 0.05, -452}; Box: {9, 0.08, 358} }
+    route {
+      Path3D: {start: {1333, 0.1, -625}, closed: true, segments: [
+          {kind: Line, end: {1154, 0.1, -625}},
+          {kind: CubicBezier, end: {1147, 0.1, -618}, control1: {1150.13, 0.1, -625}, control2: {1147, 0.1, -621.87}},
+          {kind: Line, end: {1147, 0.1, -282}},
+          {kind: CubicBezier, end: {1145, 0.1, -280}, control1: {1147, 0.1, -280.9}, control2: {1146.1, 0.1, -280}},
+          {kind: Line, end: {1145, 0.1, -280}},
+          {kind: CubicBezier, end: {1143, 0.1, -282}, control1: {1143.9, 0.1, -280}, control2: {1143, 0.1, -280.9}},
+          {kind: Line, end: {1143, 0.1, -622}},
+          {kind: CubicBezier, end: {1150, 0.1, -629}, control1: {1143, 0.1, -625.87}, control2: {1146.13, 0.1, -629}},
+          {kind: Line, end: {1333, 0.1, -629}},
+          {kind: CubicBezier, end: {1335, 0.1, -627}, control1: {1334.1, 0.1, -629}, control2: {1335, 0.1, -628.1}},
+          {kind: Line, end: {1335, 0.1, -627}},
+          {kind: CubicBezier, end: {1333, 0.1, -625}, control1: {1335, 0.1, -625.9}, control2: {1334.1, 0.1, -625}}]}
+    }
+    for t in 0..5 {
+      if age_q >= 70 + t * 120 {
+        "tanker_{t}" {
+          PathFollow: {path: route, speed: 9, distance: t * 220, mode: PathFollowLoop, orient: true}
+          Truck: {kind: 2}
+        }
+      }
+    }
+  }
+}
+
+maglev {
+  Position: {0, 0, -60}
+  if age_q >= 300 {
+    const xe: f32 = min(-60 + (age_q - 300) * 2.4, 1140)
+    const span: i32 = floor((xe + 60) / 30)
+    for p in 0..41 {
+      if p <= span {
+        "pier_{p}" {
+          Position: {-60 + p * 30, 0, 0}
+          col : Concrete { Position: {0, 5, 0}; Box: {1.4, 10, 1.4} }
+          head : Concrete { Position: {0, 10.3, 0}; Box: {1.6, 0.6, 9} }
+        }
+      }
+    }
+    beam_n : Steel { Position: {(xe - 60) / 2, 11, -3}; Box: {xe + 60, 0.9, 1.6} }
+    beam_s : Steel { Position: {(xe - 60) / 2, 11, 3}; Box: {xe + 60, 0.9, 1.6} }
+    glow_n : Lamp { Position: {(xe - 60) / 2, 10.5, -3.85}; Rgb: {120, 200, 255}; Emissive = {color: {110, 190, 255}}; Box: {xe + 60, 0.12, 0.1} }
+    glow_s : Lamp { Position: {(xe - 60) / 2, 10.5, 3.85}; Rgb: {120, 200, 255}; Emissive = {color: {110, 190, 255}}; Box: {xe + 60, 0.12, 0.1} }
+    for s in 0..4 {
+      if -60 + s * 360 + 120 <= xe {
+        "station_{s}" {
+          Position: {-60 + s * 360 + 120, 0, 0}
+          deck : Concrete { Position: {0, 10.2, 0}; Box: {44, 0.6, 16} }
+          roof : ShellDim { Position: {0, 16.4, 0}; Box: {46, 0.5, 15} }
+          skylight : Skylight { Position: {0, 16.7, 0}; Box: {40, 0.2, 5} }
+          for q in 0..4 {
+            "post_{q}" : Steel { Position: {q * 14 - 21, 13.3, q % 2 == 0 ? -7 : 7}; Box: {0.6, 6, 0.6} }
+          }
+          stair_a : Shell { Position: {-14, 5, 0}; Box: {6, 10, 6} }
+          stair_b : Shell { Position: {14, 5, 0}; Box: {6, 10, 6} }
+          glaze_a : Storefront { Position: {-14, 5.5, 3.04}; Box: {4.4, 8, 0.1} }
+          glaze_b : Storefront { Position: {14, 5.5, 3.04}; Box: {4.4, 8, 0.1} }
+          door_a : DarkSteel { Position: {-14, 1.3, -3.04}; Box: {2.4, 2.6, 0.1} }
+          door_b : DarkSteel { Position: {14, 1.3, -3.04}; Box: {2.4, 2.6, 0.1} }
+          band_a : Accent { Position: {-14, 9.6, 0}; Box: {6.1, 0.5, 6.1} }
+          band_b : Accent { Position: {14, 9.6, 0}; Box: {6.1, 0.5, 6.1} }
+          strip : Lamp { Position: {0, 10.55, 0}; Box: {42, 0.1, 0.3} }
+          edge_n : Hazard { Position: {0, 10.52, 7.6}; Box: {44, 0.05, 0.5} }
+          edge_s : Hazard { Position: {0, 10.52, -7.6}; Box: {44, 0.05, 0.5} }
+          screen_n : Storefront { Position: {0, 11.3, 5.6}; Box: {36, 1.1, 0.08} }
+          screen_s : Storefront { Position: {0, 11.3, -5.6}; Box: {36, 1.1, 0.08} }
+          rail_n : Steel { Position: {0, 11.9, 5.6}; Box: {36, 0.1, 0.14} }
+          rail_s : Steel { Position: {0, 11.9, -5.6}; Box: {36, 0.1, 0.14} }
+          fascia : Accent { Position: {0, 16.1, 7.55}; Box: {46, 0.8, 0.12} }
+          fascia_b : Accent { Position: {0, 16.1, -7.55}; Box: {46, 0.8, 0.12} }
+          sign : Lamp { Position: {0, 15, 7.4}; Rgb: {120, 190, 255}; Emissive = {color: {110, 180, 255}}; Box: {8, 0.9, 0.1} }
+          for k in 0..4 {
+            "bench_{k}" : DarkSteel { Position: {k * 9 - 13.5, 10.9, 0}; Box: {4, 0.5, 1} }
+          }
+        }
+      }
+    }
+    route {
+      Path3D: {start: {-50, 12.4, -3}, closed: true, segments: [
+        {kind: Line, end: {xe - 10, 12.4, -3}},
+        {kind: CubicBezier, end: {xe - 10, 12.4, 3}, control1: {xe - 2, 12.4, -3}, control2: {xe - 2, 12.4, 3}},
+        {kind: Line, end: {-50, 12.4, 3}},
+        {kind: CubicBezier, end: {-50, 12.4, -3}, control1: {-58, 12.4, 3}, control2: {-58, 12.4, -3}}]}
+    }
+    for t in 0..2 {
+      for c in 0..4 {
+        "train_{t}_{c}" {
+          PathFollow: {path: route, speed: 26, distance: t * (xe + 60) + c * 11.5, mode: PathFollowLoop, orient: true}
+          body : Hull { Position: {0, 1.5, 0}; Box: {2.8, 2.5, 10.6} }
+          roof : ShellDim { Position: {0, 2.85, 0}; Box: {2.4, 0.25, 9.8} }
+          band : Visor { Position: {0, 1.85, 0}; Box: {2.86, 0.85, 9.0} }
+          stripe : Accent { Position: {0, 0.95, 0}; Box: {2.86, 0.3, 10.62} }
+          door_a : DarkSteel { Position: {1.44, 1.45, -2.4}; Box: {0.04, 2.0, 1.4} }
+          door_b : DarkSteel { Position: {1.44, 1.45, 2.4}; Box: {0.04, 2.0, 1.4} }
+          door_c : DarkSteel { Position: {-1.44, 1.45, -2.4}; Box: {0.04, 2.0, 1.4} }
+          door_d : DarkSteel { Position: {-1.44, 1.45, 2.4}; Box: {0.04, 2.0, 1.4} }
+          bogie_a : DarkSteel { Position: {0, 0.15, -3.6}; Box: {2.2, 0.4, 2.4} }
+          bogie_b : DarkSteel { Position: {0, 0.15, 3.6}; Box: {2.2, 0.4, 2.4} }
+          gang : DarkSteel { Position: {0, 1.5, 5.45}; Box: {2.2, 2.2, 0.3} }
+          vent : Steel { Position: {0, 3.05, 1.5}; Box: {1.4, 0.2, 2.4} }
+          if c == 3 {
+            nose : Hull { Position: {0, 1.2, -5.9}; Rotation: {-0.5, 0, 0}; Box: {2.8, 1.6, 1.4} }
+            screen : Visor { Position: {0, 2.25, -5.55}; Rotation: {0.55, 0, 0}; Box: {2.5, 0.9, 0.06} }
+            head : Lamp { Position: {0, 0.85, -6.5}; Box: {2.0, 0.14, 0.06} }
+          }
+          if c == 0 {
+            tail { Position: {0, 1.0, 5.62}; Box: {2.0, 0.14, 0.04}; Rgb: {255, 60, 40}; Emissive: {strength: 6, color: {255, 40, 30}} }
+          }
+        }
+      }
+    }
+  }
+}
+
+skyway {
+  Position: {0, 0, 0}
+  for k in 0..14 {
+    if age_q >= 260 + k * 52 {
+      const fam: i32 = k % 3
+      const cx: f32 = -200 + th(k, 21) * 1300
+      const cz: f32 = (th(k, 22) - 0.5) * 900
+      const hx: f32 = 120 + th(k, 23) * 380
+      const hz: f32 = 80 + th(k, 24) * 220
+      const alt: f32 = fam == 0 ? 36 + th(k, 25) * 22 : (fam == 1 ? 62 + th(k, 25) * 34 : 48 + th(k, 25) * 18)
+      "lane_{k}" {
+        Position: {cx, alt, cz}
+        route {
+          if th(k, 26) > 0.5 {
+            Path3D: {start: {-hx + 50, 0, -hz}, closed: true, segments: [
+              {kind: Line, end: {hx - 50, 0, -hz}},
+              {kind: CubicBezier, end: {hx, 0, -hz + 50}, control1: {hx - 22.38, 0, -hz}, control2: {hx, 0, -hz + 22.38}},
+              {kind: Line, end: {hx, 0, hz - 50}},
+              {kind: CubicBezier, end: {hx - 50, 0, hz}, control1: {hx, 0, hz - 22.38}, control2: {hx - 22.38, 0, hz}},
+              {kind: Line, end: {-hx + 50, 0, hz}},
+              {kind: CubicBezier, end: {-hx, 0, hz - 50}, control1: {-hx + 22.38, 0, hz}, control2: {-hx, 0, hz - 22.38}},
+              {kind: Line, end: {-hx, 0, -hz + 50}},
+              {kind: CubicBezier, end: {-hx + 50, 0, -hz}, control1: {-hx, 0, -hz + 22.38}, control2: {-hx + 22.38, 0, -hz}}]}
+          } else {
+            Path3D: {start: {-hx + 50, 0, hz}, closed: true, segments: [
+              {kind: Line, end: {hx - 50, 0, hz}},
+              {kind: CubicBezier, end: {hx, 0, hz - 50}, control1: {hx - 22.38, 0, hz}, control2: {hx, 0, hz - 22.38}},
+              {kind: Line, end: {hx, 0, -hz + 50}},
+              {kind: CubicBezier, end: {hx - 50, 0, -hz}, control1: {hx, 0, -hz + 22.38}, control2: {hx - 22.38, 0, -hz}},
+              {kind: Line, end: {-hx + 50, 0, -hz}},
+              {kind: CubicBezier, end: {-hx, 0, -hz + 50}, control1: {-hx + 22.38, 0, -hz}, control2: {-hx, 0, -hz + 22.38}},
+              {kind: Line, end: {-hx, 0, hz - 50}},
+              {kind: CubicBezier, end: {-hx + 50, 0, hz}, control1: {-hx, 0, hz - 22.38}, control2: {-hx + 22.38, 0, hz}}]}
+          }
+        }
+        for s in 0..3 {
+          if s < (fam == 0 ? 3 : (fam == 1 ? 2 : 1)) {
+            "drone_{s}" {
+              PathFollow: {path: route, speed: fam == 0 ? 19 : (fam == 1 ? 26 : 12), distance: s * (hx + hz) * 4 / 3 + th(k, 27) * 300, mode: PathFollowLoop, orient: true}
+              frame {
+                Rotation: {fam == 2 ? -0.04 : -0.1, 0, 0}
+                if fam == 0 {
+                  CourierDrone: {spin: 38}
+                } else if fam == 1 {
+                  AirTaxi: {spin: 30}
+                } else {
+                  HeavyLifter: {spin: 20}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+flight {
+  Position: {-720, 0.6, 0}
+  if age_q >= 3 {
+    ship { Position: {0, 0, 0}; Rocket: {} }
+  }
+  glare {
+    Position: {0, -14, 0}
+    Rgb: {255, 170, 100}
+    PointLight: {intensity: 0, range: 260}
+  }
+  plume {
+    Position: {0, -6, 0}
+    Scale: {0, 0, 0}
+    core {
+      Rotation: {3.1416, 0, 0}
+      Position: {0, -4, 0}
+      Cone: {radius: 3.2, length: 26, segments: 16, smooth: true}
+      Rgb: {0, 0, 0}
+      Emissive: {strength: 40, color: {255, 190, 120}}
+      Opacity: {0.85}
+      BlendMode: {Additive}
+      NoShadow
+    }
+    halo {
+      Position: {0, -10, 0}
+      Scale: {0.55, 2.2, 0.55}
+      Sphere: {radius: 9, segments: 16, smooth: true}
+      Rgb: {0, 0, 0}
+      Emissive: {strength: 6, color: {255, 150, 80}}
+      Opacity: {0.35}
+      BlendMode: {Additive}
+      NoShadow
+    }
+  }
+}
+
+liftoff {
+  Position: {-720, 1, 0}
+  Emitter: {
+    max: 5000, rate: 0, shape: EmitterDisc, radius: 6, direction: {0, 0.15, 0}, spread: 80,
+    speed: {14, 30}, radial: {0.6, 1}, lifetime: {5, 9}, size: {5, 11}, opacity: {0.1, 0.25},
+    color: {200, 150, 120}, color_variance: {20, 16, 12}, seed: 7
+  }
+  Forces: {gravity: {0, 0.5, 0}, turbulence: 2, turbulence_scale: 20, drag: 0.6}
+  Appearance: {blend: Alpha, lit: 1, softness: 1}
+  Curves: {
+    size: {keys: [{0, 0.5}, {0.4, 1.2}, {1, 2.6}]}
+    opacity: {keys: [{0, 0}, {0.1, 1}, {0.6, 0.7}, {1, 0}]}
+  }
+}
+
+async {
+  while true {
+    flight[Position].y = 0.6
+    flight.plume[Scale] = {0, 0, 0}
+    flight.glare[PointLight].intensity = 0
+    await delay(15)
+    mut t: f32 = age_q >= 3 ? 0 : 30
+    flight.plume[Scale] = {1, 1, 1}
+    while t < 30 {
+      await next_frame()
+      t += 1.0 / 60
+      flight[Position].y = 0.6 + 2.5 * t * t
+      flight[Position].x = -720 - 0.05 * t * t * t
+      flight.glare[PointLight].intensity = 60000 * min(t, 1) * (0.85 + 0.15 * sin(t * 47))
+      liftoff[Emitter].rate = t < 7 ? 900 : 0
+    }
+    flight[Position].x = -720
+  }
+}

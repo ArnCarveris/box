@@ -1,0 +1,14 @@
+using flecs.script
+using flecs.script.math
+
+fn rnd(i: i32, salt: i32) -> f32 {
+  const v: f64 = sin(i * 12.9898 + salt * 78.233) * 43758.5453
+  v - floor(v)
+}
+
+colony {
+  export mut age: f32 = 0
+  export mut age_q: f32 = 0
+  export mut hour: f32 = 14
+  export mut dust: f32 = 0.3
+}

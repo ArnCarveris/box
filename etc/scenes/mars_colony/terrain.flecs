@@ -1,0 +1,85 @@
+using flecs.script
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.view
+
+
+
+regolith_h { Gen: {width: 1024, seed: 31, layers: [
+  {kind: GenNoise, frequency: 6, octaves: 6, gain: 0.55, amount: 0.6}
+  {kind: GenNoise, frequency: 24, octaves: 4, amount: 0.25}
+  {kind: GenCells, count: 900, distance: GenNearest, amount: 0.12}
+]} }
+regolith_a { Gen: {source: regolith_h, output: GenAlbedo,
+  colors: [{0, {96, 44, 26}}, {0.35, {138, 66, 38}}, {0.6, {164, 86, 52}}, {0.85, {186, 110, 70}}, {1, {200, 132, 92}}]} }
+regolith_n { Gen: {source: regolith_h, output: GenNormal, strength: 2.5} }
+regolith { PbrTextures: {albedo: regolith_a, normal: regolith_n} }
+
+dark_mask {
+  n { nodes.Noise: {frequency: 5, octaves: 6, gain: 0.55, seed: 4} }
+  r { nodes.Noise: {frequency: 20, octaves: 3, fractal: NoiseRidged, seed: 8} }
+  m { nodes.Mix: {a: n, b: r, factor_value: {0.3, 0, 0, 0}} }
+  Graph: {output: m, width: 1024, format: GraphSingle}
+}
+
+dark_dust {
+  texture.Layer: {amount: 0.45, mask: dark_mask, contrast: 3, albedo: LayerMultiply, repeat: true}
+  Rgb: {150, 120, 110}
+  texture.Mapping: {mode: MappingWorld, size: 1800}
+}
+
+light_dust {
+  texture.Layer: {amount: 0.25, mask: dark_mask, cavity: -0.5, contrast: 2, albedo: LayerMultiply, repeat: true}
+  Rgb: {255, 228, 200}
+  texture.Mapping: {mode: MappingWorld, size: 700}
+}
+
+gravel {
+  mask {}
+  color {}
+  normal {}
+  stones { nodes.Cells: {count: 1600, seed: 61} }
+  sd { nodes.Split: {input: stones, channel: ChannelR} }
+  sid { nodes.Split: {input: stones, channel: ChannelG} }
+  stz { nodes.Split: {input: stones, channel: ChannelB} }
+  keep { nodes.Step: {input: stz, edge_value: {0.45, 0, 0, 0}} }
+  dome { nodes.Smoothstep: {input: sd, edge0_value: {0.42, 0, 0, 0}, edge1_value: {0.12, 0, 0, 0}} }
+  peb { nodes.Multiply: {a: dome, b: keep} }
+  grit { nodes.Noise: {frequency: 220, octaves: 2, seed: 62} }
+  mask {
+    patch { nodes.Noise: {frequency: 3, octaves: 3, seed: 63} }
+    pm { nodes.Smoothstep: {input: patch, edge0_value: {0.3, 0, 0, 0}, edge1_value: {0.7, 0, 0, 0}} }
+    p1 { nodes.Smoothstep: {input: peb, edge0_value: {0.05, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+    out { nodes.Multiply: {a: p1, b: pm} }
+    Graph: {output: out, width: 512, format: GraphSingle}
+  }
+  color {
+    out { nodes.Ramp: {input: sid, keys: [{0, {92, 46, 30}}, {0.5, {140, 74, 46}}, {0.8, {170, 104, 70}}, {1, {120, 96, 84}}]} }
+    Graph: {output: out, width: 512}
+  }
+  normal {
+    h_a { nodes.Multiply: {a: peb, b: sid} }
+    h { nodes.Mix: {a: h_a, b: grit, factor_value: {0.15, 0, 0, 0}} }
+    n { nodes.Normal: {height: h, strength: 5} }
+    Graph: {output: n, width: 512, format: GraphLinear}
+  }
+}
+
+pebbles {
+  texture.Layer: {amount: 0.85, mask: gravel.mask, contrast: 1, albedo: LayerMix, roughness: LayerKeep, normal: 0.8, repeat: true}
+  Rgb: {255, 255, 255}
+  PbrTextures: {albedo: gravel.color, normal: gravel.normal}
+  texture.Mapping: {mode: MappingWorld, size: 4}
+}
+
+ground {
+  Rotation: {-1.5708, 0, 0}
+  Quad: {8000, 8000}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+  PbrTextures: {albedo: regolith_a, normal: regolith_n}
+  texture.Transform: {scale_x: 400, scale_y: 400}
+  texture.Layers: {layers: [pebbles, dark_dust, light_dust]}
+}

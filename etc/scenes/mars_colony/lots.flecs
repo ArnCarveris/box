@@ -1,0 +1,437 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.particle
+using mats
+
+fn hash(i: i32, salt: i32) -> f32 {
+  const v: f64 = sin(i * 12.9898 + salt * 78.233) * 43758.5453
+  v - floor(v)
+}
+
+template Rover {
+  chassis : Shell { Position: {-0.2, 1.45, 0}; Box: {4.2, 1.3, 2.3} }
+  belly : DarkSteel { Position: {0, 0.85, 0}; Box: {4.8, 0.3, 1.6} }
+  skirt : ShellDim { Position: {-0.2, 0.95, 0}; Box: {4.3, 0.3, 2.42} }
+  cab : Shell { Position: {1.85, 1.55, 0}; Box: {1.3, 1.5, 2.2} }
+  cab_glass : Visor { Position: {2.42, 1.85, 0}; Rotation: {0, 0, 0.3}; Box: {0.08, 0.85, 2.1} }
+  cab_side_a : Visor { Position: {1.9, 1.85, 1.11}; Box: {0.9, 0.55, 0.04} }
+  cab_side_b : Visor { Position: {1.9, 1.85, -1.11}; Box: {0.9, 0.55, 0.04} }
+  cab_frame : DarkSteel { Position: {2.44, 1.85, 0}; Rotation: {0, 0, 0.3}; Box: {0.1, 0.9, 0.1} }
+  nose : ShellDim { Position: {2.65, 1.05, 0}; Box: {0.4, 0.7, 2.3} }
+  bumper : DarkSteel { Position: {2.9, 0.95, 0}; Box: {0.12, 0.3, 2.4} }
+  stripe : Accent { Position: {-0.2, 1.55, 0}; Box: {4.22, 0.22, 2.32} }
+  head_a : Lamp { Position: {2.87, 1.3, 0.8}; Box: {0.06, 0.18, 0.4} }
+  head_b : Lamp { Position: {2.87, 1.3, -0.8}; Box: {0.06, 0.18, 0.4} }
+  tail_a : Lamp { Position: {-2.33, 1.4, 0.9}; Rgb: {255, 60, 40}; Emissive = {color: {255, 40, 20}}; Box: {0.05, 0.25, 0.2} }
+  tail_b : Lamp { Position: {-2.33, 1.4, -0.9}; Rgb: {255, 60, 40}; Emissive = {color: {255, 40, 20}}; Box: {0.05, 0.25, 0.2} }
+  hatch : DarkSteel { Position: {-2.32, 1.5, 0}; Box: {0.06, 1.0, 1.1} }
+  hatch_win : Visor { Position: {-2.36, 1.75, 0}; Box: {0.04, 0.3, 0.5} }
+  step : DarkSteel { Position: {-2.6, 0.7, 0}; Box: {0.5, 0.08, 1.2} }
+  rack : DarkSteel { Position: {-0.6, 2.15, 0}; Box: {2.8, 0.08, 2} }
+  for rr in 0..4 {
+    "rack_post_{rr}" : DarkSteel { Position: {-0.6 + (rr % 2 - 0.5) * 2.7, 2.35, (floor(rr / 2) - 0.5) * 1.9}; Box: {0.06, 0.4, 0.06} }
+  }
+  rack_rail_a : DarkSteel { Position: {-0.6, 2.55, 0.95}; Box: {2.8, 0.05, 0.05} }
+  rack_rail_b : DarkSteel { Position: {-0.6, 2.55, -0.95}; Box: {2.8, 0.05, 0.05} }
+  pack : Cargo { Position: {-1, 2.5, 0.3}; Rgb: {210, 120, 70}; Box: {1.4, 0.6, 1.0} }
+  light_bar : Lamp { Position: {1.9, 2.35, 0}; Rgb: {255, 180, 60}; Emissive = {color: {255, 150, 40}}; Box: {0.2, 0.1, 1.2} }
+  ant : Steel { Position: {-2, 3, -0.8}; Cylinder: {radius: 0.04, length: 1.8, segments: 4} }
+  dish : Shell { Position: {0.4, 2.45, -0.6}; Rotation: {0.5, 0, 0}; Frustum: {radius_bottom: 0.1, radius_top: 0.5, length: 0.2, segments: 10} }
+  arm_base : Hazard { Position: {2.6, 1.6, 0.85}; Cylinder: {radius: 0.15, length: 0.3, segments: 8} }
+  arm_a : Hazard { Position: {2.95, 1.9, 0.85}; Rotation: {0, 0, -0.9}; Box: {0.9, 0.1, 0.1} }
+  arm_b : DarkSteel { Position: {3.35, 1.95, 0.85}; Rotation: {0, 0, 0.6}; Box: {0.5, 0.08, 0.08} }
+  for i in 0..6 {
+    "wheel_{i}" {
+      Position: {(i % 3 - 1) * 1.6, 0.5, (i < 3 ? 1 : -1) * 1.3}
+      tyre : DarkSteel { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.18, segments: 14, rings: 6} }
+      hub : Steel { Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.2, length: 0.4, segments: 8} }
+      fender : ShellDim { Position: {0, 0.62, 0}; Box: {1.2, 0.08, 0.5} }
+    }
+  }
+}
+
+template Clutter {
+  prop seed: i32 = 0
+  prop n: i32 = 5
+  prop rover: bool = true
+  for i in 0..n {
+    const c: f32 = hash(seed, 20 + i)
+    const up: bool = i == 4 && hash(seed, 25) > 0.5
+    "crate_{i}" {
+      Position: {up ? 3.2 : (i % 3) * 3.2, up ? 2.4 : 0, up ? 0 : floor(i / 3) * 3}
+      Rotation: {0, (hash(seed, 40 + i) - 0.5) * 0.3, 0}
+      body : Cargo {
+        Position: {0, 1.2, 0}
+        Box: {2.6, 2.3, 2.4}
+        Rgb: {c < 0.3 ? 210 : (c < 0.6 ? 196 : 120), c < 0.3 ? 120 : (c < 0.6 ? 192 : 134), c < 0.3 ? 70 : (c < 0.6 ? 186 : 146)}
+      }
+      skid : DarkSteel { Position: {0, 0.06, 0}; Box: {2.7, 0.12, 2.5} }
+      door : DarkSteel { Position: {1.31, 1.2, 0}; Box: {0.04, 2, 0.08} }
+    }
+  }
+  if rover && hash(seed, 30) > 0.4 {
+    rover { Position: {3, 0, 8}; Rotation: {0, hash(seed, 31) * 6.28, 0}; Rover: {} }
+  }
+}
+
+template Landmark {
+  prop seed: i32 = 0
+  const v: i32 = hash(seed, 51) < 0.25 ? 3 : floor(hash(seed, 50) * 3)
+  if v == 0 {
+    plinth : ShellDim { Position: {0, 1, 0}; Cylinder: {radius: 31, length: 2, segments: 24} }
+    dome : Shell { Position: {0, -8, 0}; IcoSphere: {radius: 30, segments: 2} }
+    oculus : Skylight { Position: {0, 21.6, 0}; Cylinder: {radius: 5, length: 0.6, segments: 12} }
+    oculus_rim : Accent { Position: {0, 21.4, 0}; Cylinder: {radius: 6, length: 0.6, segments: 12} }
+    plaza : Concrete { Position: {0, 0.06, 0}; Cylinder: {radius: 46, length: 0.12, segments: 32} }
+    windows : Glass { Position: {0, 3.4, 0}; Cylinder: {radius: 29.2, length: 2.2, segments: 40} }
+    stripe : Accent { Position: {0, 2.15, 0}; Cylinder: {radius: 31.1, length: 0.35, segments: 24} }
+    for p in 0..4 {
+      const pa: f32 = p * 1.5708
+      "portal_{p}" {
+        Position: {cos(pa) * 30.5, 0, sin(pa) * 30.5}
+        Rotation: {0, -pa, 0}
+        arch : ShellDim { Position: {0, 4, 0}; Box: {6, 8, 9} }
+        glaze : Storefront { Position: {3.05, 3.4, 0}; Box: {0.1, 5.6, 6.4} }
+        lintel : Accent { Position: {0.2, 8.2, 0}; Box: {6.6, 0.5, 9.6} }
+      }
+    }
+    for k in 0..3 {
+      "ant_{k}" : Steel { Position: {cos(k * 2.094) * 2.5, 25 + k * 1.5, sin(k * 2.094) * 2.5}; Cylinder: {radius: 0.15, length: 6 + k * 3, segments: 6} }
+    }
+    for i in 0..6 {
+      const a: f32 = i * 1.0472 + 0.5
+      "pod_{i}" { Position: {cos(a) * 40, 0, sin(a) * 40}; OctoPod: {r: 5, h: 4, seed: seed + i} }
+      "link_{i}" { Position: {cos(a) * 34, 0, sin(a) * 34}; Rotation: {0, -a, 0}; Corridor: {len: 8, r: 1.4} }
+    }
+  } else if v == 1 {
+    tower_a { Position: {-14, 0, 0}; Tower: {h: 90, r: 9} }
+    tower_b { Position: {14, 0, 0}; Tower: {h: 75, r: 9} }
+    bridge : Curtain { Position: {0, 58, 0}; Box: {20, 4, 5} }
+    bridge_top : Accent { Position: {0, 60.2, 0}; Box: {21, 0.4, 5.6} }
+    bridge_bot : ShellDim { Position: {0, 55.8, 0}; Box: {21, 0.5, 5.6} }
+    podium : ShellDim { Position: {0, 3, 0}; Box: {60, 6, 34} }
+    facade : Curtain { Position: {0, 2.8, 17.06}; Box: {54, 3.6, 0.1} }
+    facade_b : Curtain { Position: {0, 2.8, -17.06}; Box: {54, 3.6, 0.1} }
+    canopy : Accent { Position: {0, 5.2, 19.5}; Box: {22, 0.3, 5} }
+    deck : Concrete { Position: {0, 6.1, 0}; Box: {58, 0.2, 32} }
+    for g in 0..4 {
+      "bed_{g}" : Park { Position: {(g % 2) * 36 - 18 + (g % 2 == 0 ? -4 : 4), 6.5, floor(g / 2) * 20 - 10}; Box: {10, 0.6, 8} }
+    }
+  } else if v == 3 {
+    plaza : Concrete { Position: {0, 0.06, 0}; Cylinder: {radius: 44, length: 0.12, segments: 32} }
+    podium : ShellDim { Position: {0, 4, 0}; Cylinder: {radius: 30, length: 8, segments: 24} }
+    podium_glass : Storefront { Position: {0, 3.6, 0}; Cylinder: {radius: 30.1, length: 4, segments: 24} }
+    podium_lip : Accent { Position: {0, 8.1, 0}; Cylinder: {radius: 30.4, length: 0.4, segments: 24} }
+    podium_park : Park { Position: {0, 8.35, 0}; Cylinder: {radius: 29, length: 0.1, segments: 24} }
+    for s in 0..4 {
+      const y0: f32 = 8 + s * 38
+      const rb: f32 = 16 - s * 3
+      "stage_{s}" {
+        Position: {0, y0, 0}
+        shaft : Shell { Position: {0, 18, 0}; Frustum: {radius_bottom: rb, radius_top: rb - 2.4, length: 36, segments: 16, smooth: true} }
+        for b in 0..4 {
+          "band_{b}" : Curtain { Position: {0, 4 + b * 8.5, 0}; Frustum: {radius_bottom: rb - b * 0.6 + 0.08, radius_top: rb - b * 0.6 - 0.5, length: 3.2, segments: 16, smooth: true} }
+        }
+        terrace : ShellDim { Position: {0, 36.4, 0}; Cylinder: {radius: rb + 1.2, length: 0.8, segments: 16, smooth: true} }
+        garden : Park { Position: {0, 36.9, 0}; Cylinder: {radius: rb - 1, length: 0.3, segments: 16, smooth: true} }
+        lip : Accent { Position: {0, 36, 0}; Cylinder: {radius: rb + 1.3, length: 0.3, segments: 16, smooth: true} }
+      }
+    }
+    for f in 0..3 {
+      "fin_{f}" : ShellDim {
+        Position: {cos(f * 2.094) * 15, 38, sin(f * 2.094) * 15}
+        Rotation: {0, -f * 2.094, 0}
+        Box: {6, 60, 1.2}
+      }
+    }
+    crown : Hull { Position: {0, 166, 0}; Frustum: {radius_bottom: 6, radius_top: 1, length: 12, segments: 16, smooth: true} }
+    needle : Steel { Position: {0, 186, 0}; Cylinder: {radius: 0.4, length: 28, segments: 6} }
+    beacon : Lamp { Position: {0, 200.5, 0}; Rgb: {255, 70, 50}; Emissive = {color: {255, 50, 30}}; Sphere: {radius: 1, segments: 8} }
+    halo : Lamp { Position: {0, 160.5, 0}; Rgb: {255, 200, 140}; Tube: {radius: 6.4, thickness: 0.3, length: 0.4, segments: 24} }
+  } else {
+    hall : Green {
+      Position: {0, 0, 0}
+      Scale: {1, 0.42, 0.55}
+      IcoSphere: {radius: 34, segments: 3}
+    }
+    rim : ShellDim { Position: {0, 0.8, 0}; Scale: {1, 1, 0.55}; Cylinder: {radius: 34.5, length: 1.6, segments: 32} }
+    rim_stripe : Accent { Position: {0, 1.7, 0}; Scale: {1, 1, 0.55}; Cylinder: {radius: 34.7, length: 0.3, segments: 32} }
+    skylight : Skylight { Position: {0, 0.2, 0}; Scale: {0.85, 0.43, 0.14}; IcoSphere: {radius: 34, segments: 3} }
+    for i in 0..5 {
+      const rx: f32 = (i - 2) * 12
+      const rf: f32 = sqrt(1 - rx * rx / 1156)
+      "rib_{i}" : Steel {
+        Position: {rx, 0, 0}
+        Rotation: {0, 0, 1.5708}
+        Scale: {0.7636, 1, 1}
+        Tube: {radius: 18.8 * rf, thickness: 0.4, length: 0.6, segments: 40}
+      }
+    }
+    spine : Steel {
+      Position: {0, 0, 0}
+      Rotation: {1.5708, 0, 0}
+      Scale: {1, 1, 0.42}
+      Tube: {radius: 34.15, thickness: 0.4, length: 0.6, segments: 48}
+    }
+    for e in 0..2 {
+      "entry_{e}" {
+        Position: {(e * 2 - 1) * 35, 0, 0}
+        const sx: f32 = e * 2 - 1
+        court : Concrete { Position: {sx * 9, 0.05, 0}; Box: {12, 0.1, 18} }
+        hall : ShellDim { Position: {0, 2.5, 0}; Box: {6, 5, 10} }
+        glaze : Storefront { Position: {sx * 3.05, 2.2, 0}; Box: {0.1, 3.6, 7} }
+        for m in 0..4 {
+          "mull_{m}" : DarkSteel { Position: {sx * 3.12, 2.2, (m - 1.5) * 2.3}; Box: {0.08, 3.6, 0.14} }
+        }
+        doors : DarkSteel { Position: {sx * 3.14, 1.2, 0}; Box: {0.06, 2.4, 2.2} }
+        sign : Lamp { Position: {sx * 3.16, 4.4, 0}; Rgb: {255, 220, 180}; Box: {0.06, 0.35, 5} }
+        cap : Accent { Position: {sx * 0.8, 5.15, 0}; Box: {7.8, 0.3, 10.8} }
+        for f in 0..3 {
+          "fin_{f}" : Steel { Position: {sx * 4.4, 4.7, (f - 1) * 4.6}; Box: {2.8, 0.7, 0.18} }
+        }
+        for p in 0..2 {
+          "planter_{p}" : Concrete { Position: {sx * 9, 0.5, (p * 2 - 1) * 6.5}; Box: {6, 1, 2.4} }
+          "hedge_{p}" : Park { Position: {sx * 9, 1.2, (p * 2 - 1) * 6.5}; Box: {5.6, 0.5, 2} }
+        }
+      }
+    }
+    for i in 0..2 {
+      "wing_{i}" { Position: {0, 0, (i * 2 - 1) * 26}; Vault: {len: 40, r: 4} }
+    }
+  }
+}
+
+template Lot {
+  prop zone: i32 = 0
+  prop seed: i32 = 0
+  const v: i32 = floor(hash(seed, 1) * 3)
+  if zone != 4 && !(zone == 3 && v == 2) && hash(seed, 40) > 0.45 {
+    extra { Position: {11, 0, -15}; Clutter: {seed: seed + 1, n: 2 + floor(hash(seed, 41) * 4)} }
+  }
+
+  if zone == 0 {
+    if hash(seed, 60) > 0.72 {
+      const tiers: i32 = 2 + floor(hash(seed, 61) * 3)
+      const rot: f32 = floor(hash(seed, 62) * 2) * 1.5708
+      terrace {
+        Rotation: {0, rot, 0}
+        for t in 0..5 {
+          if t < tiers {
+            const w: f32 = 30 - t * 6
+            "tier_{t}" : Shell { Position: {t * 2.5, 2.2 + t * 4.4, 0}; Box: {w, 4.4, 20 - t * 3} }
+            "band_{t}" : Glass { Position: {t * 2.5, 2.6 + t * 4.4, 10.06 - t * 1.5}; Box: {w - 2, 1.4, 0.12} }
+            "garden_{t}" : Park { Position: {t * 2.5 - w / 2 + 2, 4.5 + t * 4.4, 0}; Box: {3.2, 0.4, 18 - t * 3} }
+            "fascia_{t}" : Accent { Position: {t * 2.5, 4.25 + t * 4.4, 10.06 - t * 1.5}; Box: {w + 0.1, 0.3, 0.14} }
+            "rail_{t}" : Steel { Position: {t * 2.5, 5.05 + t * 4.4, 8.6 - t * 1.5}; Box: {w - 4, 0.12, 0.12} }
+            "tglass_{t}" : Glass { Position: {t * 2.5 - w / 2 - 0.05, 2.5 + t * 4.4, 0}; Box: {0.1, 2.8, 17 - t * 3} }
+            "tlip_{t}" : Accent { Position: {t * 2.5 - w / 2 - 0.06, 4.25 + t * 4.4, 0}; Box: {0.14, 0.3, 20.1 - t * 3} }
+            "back_{t}" : Glass { Position: {t * 2.5, 2.6 + t * 4.4, -10.06 + t * 1.5}; Box: {w - 3, 1.4, 0.12} }
+            "trail_{t}" : Steel { Position: {t * 2.5 - w / 2 + 0.25, 5.25 + t * 4.4, 0}; Box: {0.08, 0.08, 18 - t * 3} }
+            "eglass_{t}" : Glass { Position: {t * 2.5 + w / 2 + 0.05, 2.6 + t * 4.4, 0}; Box: {0.1, 1.4, 15 - t * 3} }
+            "elip_{t}" : Accent { Position: {t * 2.5 + w / 2 + 0.07, 4.25 + t * 4.4, 0}; Box: {0.14, 0.3, 20.1 - t * 3} }
+            "esill_{t}" : ShellDim { Position: {t * 2.5 + w / 2 + 0.2, 1.85 + t * 4.4, 0}; Box: {0.4, 0.12, 15.4 - t * 3} }
+            for em in 0..6 {
+              if em * 2.5 < 15 - t * 3 {
+                "emul_{t}_{em}" : DarkSteel { Position: {t * 2.5 + w / 2 + 0.11, 2.6 + t * 4.4, -(15 - t * 3) / 2 + 1.25 + em * 2.5}; Box: {0.06, 1.4, 0.14} }
+              }
+            }
+            "shade_{t}" : ShellDim { Position: {t * 2.5, 3.5 + t * 4.4, 10.6 - t * 1.5}; Box: {w - 1.6, 0.12, 1.1} }
+            for m in 0..12 {
+              if m * 2.5 < w - 3 {
+                "mul_{t}_{m}" : DarkSteel { Position: {t * 2.5 - (w - 2) / 2 + 1.25 + m * 2.5, 2.6 + t * 4.4, 10.14 - t * 1.5}; Box: {0.14, 1.4, 0.06} }
+                "bmul_{t}_{m}" : DarkSteel { Position: {t * 2.5 - (w - 3) / 2 + 1.25 + m * 2.5, 2.6 + t * 4.4, -10.14 + t * 1.5}; Box: {0.14, 1.4, 0.06} }
+              }
+            }
+            for b in 0..3 {
+              "shrub_{t}_{b}" : Park { Position: {t * 2.5 - w / 2 + 2 + (hash(seed, 100 + t * 3 + b) - 0.5) * 1.6, 5.2 + t * 4.4, (b - 1) * (5.5 - t)}; IcoSphere: {radius: 0.8 + hash(seed, 110 + t * 3 + b) * 0.6, segments: 1} }
+            }
+          }
+        }
+        cap : ShellDim { Position: {(tiers - 1) * 2.5, 4.5 + (tiers - 1) * 4.4, 0}; Box: {32 - tiers * 6, 0.4, 22 - tiers * 3} }
+        const top: f32 = 4.7 + (tiers - 1) * 4.4
+        const cx: f32 = (tiers - 1) * 2.5
+        core : Shell { Position: {cx + 9.5 - tiers * 3, (top + 4) / 2, -4}; Box: {4.5, top + 4, 5} }
+        core_win : Glass { Position: {cx + 9.5 - tiers * 3, (top + 4) / 2, -1.45}; Box: {1.2, top + 2, 0.12} }
+        core_cap : Accent { Position: {cx + 9.5 - tiers * 3, top + 4.1, -4}; Box: {4.8, 0.3, 5.3} }
+        sol_a : Solar { Position: {cx - 3, top + 0.7, 2}; Rotation: {0.4, 0, 0}; Box: {7, 0.1, 3} }
+        sol_b : Solar { Position: {cx - 3, top + 0.7, -2.5}; Rotation: {0.4, 0, 0}; Box: {7, 0.1, 3} }
+        hvac : Steel { Position: {cx + 3, top + 0.6, 3}; Box: {3, 1.2, 2.4} }
+        lobby : Storefront { Position: {0, 1.4, 10.08}; Box: {8, 2.4, 0.14} }
+        canopy : Accent { Position: {0, 2.9, 11.4}; Box: {9, 0.2, 2.8} }
+      }
+    } else if hash(seed, 60) > 0.54 {
+      const fl: i32 = 3 + floor(hash(seed, 63) * 4)
+      const bh: f32 = 1.2 + fl * 3.6
+      block {
+        Rotation: {0, floor(hash(seed, 64) * 2) * 1.5708, 0}
+        plinth : ShellDim { Position: {0, 0.6, 0}; Box: {28, 1.2, 14} }
+        body : Shell { Position: {0, bh / 2 + 0.6, 0}; Box: {26, bh - 1.2, 12} }
+        for f in 0..6 {
+          if f < fl {
+            const fy: f32 = 1.2 + f * 3.6
+            if hash(seed, 70 + f) < 0.3 {
+              "win_f_{f}" : GlassDim { Position: {0, fy + 1.7, 6.04}; Box: {24, 1.5, 0.1} }
+            } else {
+              "win_f_{f}" : Glass { Position: {0, fy + 1.7, 6.04}; Box: {24, 1.5, 0.1} }
+            }
+            if hash(seed, 80 + f) < 0.3 {
+              "win_b_{f}" : GlassDim { Position: {0, fy + 1.7, -6.04}; Box: {24, 1.5, 0.1} }
+            } else {
+              "win_b_{f}" : Glass { Position: {0, fy + 1.7, -6.04}; Box: {24, 1.5, 0.1} }
+            }
+            "line_{f}" : ShellDim { Position: {0, fy + 0.05, 0}; Box: {26.3, 0.3, 12.3} }
+            if f % 2 == 1 {
+              "balc_{f}" : ShellDim { Position: {(f % 4 == 1 ? -6 : 6), fy + 0.15, 7.1}; Box: {11, 0.25, 2.2} }
+              "rail_{f}" : Steel { Position: {(f % 4 == 1 ? -6 : 6), fy + 1.05, 8.15}; Box: {11, 0.1, 0.1} }
+              "glass_rail_{f}" : GlassDim { Position: {(f % 4 == 1 ? -6 : 6), fy + 0.65, 8.17}; Box: {11, 0.9, 0.04} }
+            } else {
+              "shade_{f}" : Steel { Position: {0, fy + 2.75, 6.5}; Box: {24.4, 0.1, 0.9} }
+            }
+            "bshade_{f}" : Steel { Position: {0, fy + 2.75, -6.45}; Box: {24.4, 0.1, 0.8} }
+            "bbalc_{f}" : ShellDim { Position: {(f % 2 == 0 ? -8 : 2), fy + 0.15, -6.9}; Box: {6, 0.25, 1.8} }
+            "bbrail_{f}" : Steel { Position: {(f % 2 == 0 ? -8 : 2), fy + 1.05, -7.75}; Box: {6, 0.1, 0.1} }
+            "end_win_{f}" : Glass { Position: {-13.04, fy + 1.7, 2.5}; Box: {0.1, 1.5, 3} }
+            "end_win2_{f}" : Glass { Position: {-13.04, fy + 1.7, -2.5}; Box: {0.1, 1.5, 3} }
+          }
+        }
+        for k in 0..7 {
+          "fin_{k}" : ShellDim { Position: {(k - 3) * 4, bh / 2 + 0.6, 6.25}; Box: {0.35, bh - 1.2, 0.5} }
+        }
+        stair : Shell { Position: {14.6, bh / 2 + 1.4, -2}; Box: {3.6, bh + 2.8, 5} }
+        stair_win : Glass { Position: {16.45, bh / 2 + 1.4, -2}; Box: {0.1, bh, 1.2} }
+        stair_cap : Accent { Position: {14.6, bh + 2.9, -2}; Box: {3.9, 0.3, 5.3} }
+        parapet : ShellDim { Position: {0, bh + 0.75, 0}; Box: {26.2, 0.3, 12.2} }
+        cornice : Accent { Position: {0, bh + 0.45, 6.12}; Box: {26.4, 0.35, 0.2} }
+        cornice_b : Accent { Position: {0, bh + 0.45, -6.12}; Box: {26.4, 0.35, 0.2} }
+        sol_a : Solar { Position: {-6, bh + 1.4, 1}; Rotation: {0.35, 0, 0}; Box: {9, 0.1, 3.5} }
+        sol_b : Solar { Position: {-6, bh + 1.4, -3.5}; Rotation: {0.35, 0, 0}; Box: {9, 0.1, 3.5} }
+        hvac : Steel { Position: {5, bh + 1.3, -2}; Box: {4, 1.4, 3} }
+        wtank : Steel { Position: {9.5, bh + 1.8, 2}; Cylinder: {radius: 1.4, length: 2.4, segments: 10} }
+        entry : Storefront { Position: {0, 1.8, 6.6}; Box: {6, 2.4, 0.1} }
+        canopy : Accent { Position: {0, 3.2, 8}; Box: {7, 0.2, 3} }
+        end_strip : Accent { Position: {-13.06, bh / 2 + 0.6, 0}; Box: {0.1, bh - 1.2, 0.5} }
+        canopy_lamp : Lamp { Position: {0, 3.05, 9.3}; Box: {5, 0.08, 0.2} }
+        for p in 0..2 {
+          "canopy_post_{p}" : Steel { Position: {(p * 2 - 1) * 3.2, 1.6, 9.3}; Cylinder: {radius: 0.12, length: 3.2, segments: 6} }
+        }
+        if hash(seed, 65) > 0.5 {
+          pent : ShellDim { Position: {-4, bh + 2.3, -1}; Box: {12, 3.2, 7} }
+          pent_glass : Storefront { Position: {-4, bh + 2.2, 2.55}; Box: {11, 2.4, 0.1} }
+          pent_roof : Shell { Position: {-4, bh + 4.05, 0}; Box: {13.5, 0.3, 9.5} }
+          pent_deck : Park { Position: {-4, bh + 0.95, 4}; Box: {11, 0.1, 3.4} }
+        }
+      }
+    } else if v == 0 {
+      center { Position: {0, 0, 0}; HabDome: {r: 8.5} }
+      for i in 0..3 {
+        const a: f32 = i * 2.094 + hash(seed, 2)
+        "pod_{i}" { Position: {cos(a) * 15.5, 0, sin(a) * 15.5}; OctoPod: {r: 4.6, h: 4, seed: seed + i} }
+        "tube_{i}" { Position: {cos(a) * 10.5, 0, sin(a) * 10.5}; Rotation: {0, -a, 0}; Corridor: {len: 4, r: 1.2} }
+      }
+    } else if v == 1 {
+      for i in 0..4 {
+        const px: f32 = (i % 2) * 22 - 11
+        const pz: f32 = floor(i / 2) * 22 - 11
+        "pod_{i}" { Position: {px, 0, pz}; OctoPod: {r: 5.6, h: 4.4 + hash(seed, 7 + i) * 2, seed: seed + i} }
+      }
+      tube_a { Position: {0, 0, -11}; Corridor: {len: 11, r: 1.3} }
+      tube_b { Position: {0, 0, 11}; Corridor: {len: 11, r: 1.3} }
+      tube_c { Position: {-11, 0, 0}; Rotation: {0, 1.5708, 0}; Corridor: {len: 11, r: 1.3} }
+    } else {
+      for i in 0..3 {
+        "pod_{i}" { Position: {(i - 1) * 15, 0, 0}; OctoPod: {r: 5.8, h: 4 + hash(seed, 3 + i) * 4, seed: seed + i} }
+      }
+      tube_a { Position: {-7.5, 0, 0}; Corridor: {len: 4, r: 1.3} }
+      tube_b { Position: {7.5, 0, 0}; Corridor: {len: 4, r: 1.3} }
+      yard { Position: {-8, 0, 10}; Clutter: {seed: seed, n: 6} }
+    }
+  } else if zone == 1 {
+    if v == 0 {
+      dome { Position: {0, 0, 0}; Greenhouse: {r: 11} }
+    } else if v == 1 {
+      vault_a { Position: {0, 0, -6}; Vault: {len: 22, r: 4} }
+      vault_b { Position: {0, 0, 6}; Vault: {len: 22, r: 4} }
+    } else {
+      for i in 0..4 {
+        "dome_{i}" { Position: {(i % 2) * 17 - 8.5, 0, floor(i / 2) * 17 - 8.5}; Greenhouse: {r: 6.5} }
+      }
+    }
+  } else if zone == 2 {
+    hall { Position: {0, 0, -3}; Rotation: {0, v * 1.5708, 0}; Factory: {w: 26, d: 16, h: 5 + v, bays: 3 + v} }
+    for i in 0..2 {
+      "tank_{i}" { Position: {-8 + i * 16, 0, 12}; HTank: {len: 10, r: 1.6} }
+    }
+    stack : DarkSteel { Position: {11, 7, -10}; Cylinder: {radius: 0.8, length: 14, segments: 10} }
+    stack_band : Accent { Position: {11, 12.5, -10}; Cylinder: {radius: 0.85, length: 0.6, segments: 10} }
+    if hash(seed, 90) < 0.5 {
+      plume {
+        Position: {11, 14.2, -10}
+        Emitter: {
+          max: 200, rate: 10, shape: EmitterDisc, radius: 0.5, direction: {0, 1, 0}, spread: 10,
+          speed: {2, 3.5}, radial: {0, 0.2}, lifetime: {5, 8}, size: {1.2, 2.2}, opacity: {0.12, 0.25},
+          color: {228, 222, 214}, color_variance: {10, 10, 10}, seed: seed
+        }
+        Forces: {gravity: {0.6, 0.15, 0.2}, turbulence: 0.6, turbulence_scale: 8, drag: 0.3}
+        Appearance: {blend: Alpha, lit: 1, softness: 1}
+        Curves: {
+          size: {keys: [{0, 0.6}, {0.5, 1.6}, {1, 3.2}]}
+          opacity: {keys: [{0, 0}, {0.15, 1}, {1, 0}]}
+        }
+      }
+    }
+  } else if zone == 3 {
+    if v == 2 {
+      for i in 0..4 {
+        "row_{i}" { Position: {0, 0, (i - 1.5) * 8}; HTank: {len: 26, r: 2.2} }
+      }
+    } else if v == 1 {
+      for i in 0..6 {
+        const sx: f32 = (i % 3 - 1) * 10
+        const sz: f32 = (floor(i / 3) - 0.5) * 11
+        const sh: f32 = 14 + hash(seed, 20 + i) * 5
+        "silo_{i}" {
+          Position: {sx, 0, sz}
+          body : Steel { Position: {0, sh / 2, 0}; Cylinder: {radius: 4, length: sh, segments: 14, smooth: true} }
+          ring : Accent { Position: {0, sh * 0.8, 0}; Cylinder: {radius: 4.05, length: 0.6, segments: 14, smooth: true} }
+          roof : ShellDim { Position: {0, sh + 1, 0}; Frustum: {radius_bottom: 4.1, radius_top: 0.8, length: 2, segments: 14, smooth: true} }
+          ladder : DarkSteel { Position: {0, sh / 2, 4.05}; Box: {0.6, sh, 0.1} }
+        }
+      }
+      walk : Steel { Position: {0, 14.1, -5.5}; Box: {22, 0.3, 1.2} }
+      walk_b : Steel { Position: {0, 14.1, 5.5}; Box: {22, 0.3, 1.2} }
+      pump : ShellDim { Position: {0, 2, 14}; Box: {10, 4, 5} }
+      pump_band : Accent { Position: {0, 3.7, 14}; Box: {10.1, 0.4, 5.1} }
+    } else {
+      for i in 0..9 {
+        "tank_{i}" { Position: {(i % 3 - 1) * 10, 0, (floor(i / 3) - 1) * 10}; Tank: {r: 3.4} }
+      }
+      for m in 0..3 {
+        "main_{m}" : DarkSteel { Position: {0, 1.1, (m - 1) * 10 + 4.8}; Box: {26, 0.5, 0.5} }
+      }
+      header : DarkSteel { Position: {14, 1.1, 0}; Box: {0.6, 0.6, 22} }
+      pump : ShellDim { Position: {16.5, 1.8, -8}; Box: {4.5, 3.6, 6} }
+      pump_band : Accent { Position: {16.5, 3.4, -8}; Box: {4.6, 0.35, 6.1} }
+    }
+  } else if zone == 4 {
+    for i in 0..7 {
+      "row_{i}" { Position: {0, 0, (i - 3) * 4.6}; SolarRow: {len: 30, w: 3} }
+    }
+  } else {
+    if v == 0 && hash(seed, 66) > 0.5 {
+      tower { Position: {0, 0, 0}; Highrise: {h: 40 + hash(seed, 9) * 40, w: 14, seed: seed} }
+    } else if v == 0 {
+      tower { Position: {0, 0, 0}; Tower: {h: 34 + hash(seed, 9) * 30, r: 6} }
+      for i in 0..3 {
+        const a: f32 = i * 2.094
+        "pod_{i}" { Position: {cos(a) * 14, 0, sin(a) * 14}; OctoPod: {r: 3.5, h: 3, seed: seed + i} }
+      }
+    } else if hash(seed, 67) > 0.72 {
+      port { Position: {0, 0, 0}; Vertiport: {seed: seed} }
+    } else {
+      big { Position: {0, 0, 0}; HabDome: {r: 14} }
+    }
+  }
+}

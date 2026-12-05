@@ -1,0 +1,111 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.camera
+using box.view
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.input
+using box.picking
+using box.ui
+using box.widgets
+using colony
+
+const PANEL_W: f32 = 340
+const PAD: f32 = 16
+const INNER_W: f32 = PANEL_W - 2 * PAD
+const ACCENT: Rgb = {236, 140, 84}
+const INK: Rgb = {240, 232, 224}
+const MUTED: Rgb = {164, 146, 134}
+
+const year: i32 = floor(age)
+const sol: i32 = year * 669
+const pop: i32 = 6 + floor(pow(age / 1000, 2.6) * 250000)
+const phase: string = age < 25 ? "OUTPOST" : (age < 120 ? "SETTLEMENT" : (age < 350 ? "TOWN" : (age < 700 ? "CITY" : "METROPOLIS")))
+
+hud {
+  Scene: {}
+
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+
+  screen {
+    Fill: {surface: window}
+    Layout: {}
+    FocusScope
+
+    panel {
+      InputBlocker
+      Layout: {direction: Column, spacing: 10, padding: {PAD, PAD, PAD, PAD}}
+      Item: {h: Left, v: Bottom, x: 18, y: 18, width: {mode: Fixed, value: PANEL_W}}
+      Rect: {1, 1}
+      Rgb: {22, 14, 12}
+      Opacity: {0.88}
+      Border: {width: 1, radius: 6, color: {236, 140, 84, 90}}
+
+      head {
+        Layout: {direction: Column, spacing: 2}
+        Item: {width: {mode: Grow}}
+        kicker {
+          Text: {value: "ARCADIA PLANITIA  ·  SOL {sol}", size: 10}
+          Rgb: MUTED
+        }
+        title {
+          Text: {value: "MARS COLONY", size: 22, font: box.text.DefaultFontBold}
+          Rgb: INK
+        }
+        stage {
+          Text: {value: "YEAR {year}  ·  {phase}  ·  POP {pop}", size: 12, font: box.text.DefaultFontBold}
+          Rgb: ACCENT
+        }
+      }
+
+      Slider age(label: "Age", width: INNER_W - 34, min: 0, max: 1000, step: 1, unit: "y", value: colony.age)
+      Slider hour(label: "Hour", width: INNER_W - 34, min: 0, max: 24, step: 0.25, unit: "h", value: colony.hour)
+      Slider dust(label: "Dust", width: INNER_W - 34, min: 0, max: 100, step: 1, unit: "%", value: colony.dust * 100)
+
+      hint {
+        Text: {value: "WASD fly  ·  E/Q up/down  ·  right mouse look", size: 10}
+        Rgb: {120, 104, 96}
+      }
+    }
+  }
+
+  view {
+    View: {camera: hud.camera, order: 10, lighting: {enabled: false}, culling: {enabled: false}}
+  }
+}
+
+box {
+  ui {
+    theme {
+      Theme = {
+        accent: ACCENT, accent_text: {24, 12, 8}, surface: {44, 28, 22},
+        surface_alt: {34, 22, 18}, border: {104, 72, 58}, hover: {60, 40, 32},
+        pressed: {28, 18, 14}, text: INK, text_muted: MUTED, font_size: 13, radius: 3
+      }
+    }
+  }
+}
+
+async {
+  while true {
+    const e = await on.change(hud.screen.panel)
+    const w = e.widget
+    if w.has(Slider) && w == hud.screen.panel.hour {
+      colony.hour = w[Slider.mut].current
+    } else if w.has(Slider) && w == hud.screen.panel.dust {
+      colony.dust = w[Slider.mut].current / 100
+    } else if w.has(Slider) {
+      colony.age = w[Slider.mut].current
+      const q: f32 = floor(colony.age / 2) * 2
+      if q != colony.age_q {
+        colony.age_q = q
+      }
+    }
+  }
+}

@@ -1,0 +1,458 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using mats
+using colony
+
+template Rocket {
+  prop h: f32 = 38
+  prop r: f32 = 4.5
+  const b0: f32 = 3
+  const top: f32 = b0 + h
+  thrust : DarkSteel { Position: {0, b0 - 0.2, 0}; Cylinder: {radius: r * 0.96, length: 0.4, segments: 24} }
+  body : Hull {
+    Position: {0, b0 + h / 2, 0}
+    Cylinder: {radius: r, length: h, segments: 32, smooth: true}
+  }
+  for k in 0..7 {
+    "seam_{k}" : Steel { Position: {0, b0 + (k + 1) * h / 8, 0}; Cylinder: {radius: r * 1.006, length: 0.1, segments: 32} }
+  }
+  interstage : DarkSteel { Position: {0, b0 + h * 0.56, 0}; Cylinder: {radius: r * 1.014, length: 1.4, segments: 32} }
+  aft_band : DarkSteel { Position: {0, b0 + 0.9, 0}; Cylinder: {radius: r * 1.014, length: 1.8, segments: 32} }
+  raceway : DarkSteel { Position: {0, b0 + h * 0.5, -r - 0.12}; Box: {0.7, h * 0.92, 0.36} }
+  nose_a : Hull {
+    Position: {0, top + r * 0.6, 0}
+    Frustum: {radius_bottom: r, radius_top: r * 0.82, length: r * 1.2, segments: 32, smooth: true}
+  }
+  nose_b : Hull {
+    Position: {0, top + r * 1.2 + r * 0.6, 0}
+    Frustum: {radius_bottom: r * 0.82, radius_top: r * 0.5, length: r * 1.2, segments: 32, smooth: true}
+  }
+  nose_c : Hull {
+    Position: {0, top + r * 2.4 + r * 0.45, 0}
+    Frustum: {radius_bottom: r * 0.5, radius_top: r * 0.16, length: r * 0.9, segments: 32, smooth: true}
+  }
+  tip : DarkSteel {
+    Position: {0, top + r * 3.3, 0}
+    Sphere: {radius: r * 0.17, segments: 12, smooth: true}
+  }
+  band : Accent { Position: {0, b0 + h * 0.8, 0}; Cylinder: {radius: r * 1.01, length: 1.6, segments: 32} }
+  band_b : Accent { Position: {0, b0 + h * 0.8 - 1.6, 0}; Cylinder: {radius: r * 1.01, length: 0.3, segments: 32} }
+  for w in 0..7 {
+    "win_{w}" : Visor {
+      Position: {cos(w * 0.22 - 0.66) * r * 0.99, top - 2.2, sin(w * 0.22 - 0.66) * r * 0.99}
+      Rotation: {0, -(w * 0.22 - 0.66), 0}
+      Box: {0.2, 0.9, 0.62}
+    }
+  }
+  hatch : DarkSteel { Position: {r * 0.99, b0 + h * 0.66, 0}; Box: {0.2, 2.4, 1.6} }
+  hatch_lamp : Lamp { Position: {r * 1.02, b0 + h * 0.66 + 1.4, 0}; Box: {0.1, 0.12, 1.2} }
+  for c in 0..2 {
+    "canard_{c}" : Hull {
+      Position: {(c * 2 - 1) * r * 1.35, top + r * 0.9, 0}
+      Rotation: {0, 0, (c * 2 - 1) * -0.12}
+      Box: {r * 0.8, r * 1.3, 0.3}
+    }
+    "canard_root_{c}" : DarkSteel { Position: {(c * 2 - 1) * r * 0.96, top + r * 0.9, 0}; Box: {0.5, r * 1.2, 0.6} }
+    "flap_{c}" : Hull {
+      Position: {(c * 2 - 1) * r * 1.45, b0 + 5, 0}
+      Box: {r * 0.95, 8, 0.36}
+    }
+    "flap_root_{c}" : DarkSteel { Position: {(c * 2 - 1) * r * 0.98, b0 + 5, 0}; Box: {0.6, 7.6, 0.7} }
+  }
+  for q in 0..4 {
+    const qa: f32 = q * 1.5708 + 0.785
+    "rcs_{q}" : DarkSteel {
+      Position: {cos(qa) * r * 1.02, top - 4.5, -sin(qa) * r * 1.02}
+      Rotation: {0, qa, 0}
+      Box: {0.5, 0.9, 0.9}
+    }
+  }
+  bell_c : DarkSteel { Position: {0, b0 - 1.6, 0}; Frustum: {radius_bottom: r * 0.3, radius_top: r * 0.14, length: 2.4, segments: 16} }
+  for e in 0..3 {
+    "bell_{e}" : DarkSteel {
+      Position: {cos(e * 2.094 + 0.5) * r * 0.56, b0 - 1.6, sin(e * 2.094 + 0.5) * r * 0.56}
+      Frustum: {radius_bottom: r * 0.28, radius_top: r * 0.13, length: 2.4, segments: 16}
+    }
+    "throat_{e}" : Steel {
+      Position: {cos(e * 2.094 + 0.5) * r * 0.56, b0 - 0.3, sin(e * 2.094 + 0.5) * r * 0.56}
+      Cylinder: {radius: r * 0.12, length: 0.4, segments: 10}
+    }
+  }
+  for i in 0..4 {
+    "leg_{i}" {
+      Rotation: {0, i * 1.5708 + 0.785, 0}
+      strut : DarkSteel { Position: {r * 1.22, (b0 + 2.4) / 2, 0}; Rotation: {0, 0, 0.42}; Box: {0.55, 5.6, 0.55} }
+      brace : Steel { Position: {r * 1.05, b0 * 0.45, 0}; Rotation: {0, 0, 1.2}; Box: {0.25, r * 0.8, 0.25} }
+      foot : DarkSteel { Position: {r * 1.48, 0.12, 0}; Cylinder: {radius: 0.8, length: 0.24, segments: 10} }
+      housing : Hull { Position: {r * 1.02, b0 + 3.2, 0}; Box: {0.6, 3.2, 1.4} }
+    }
+  }
+}
+
+template YardGantry {
+  rig {
+    Position: {0, 0, 0}
+    for s in 0..2 {
+      "side_{s}" {
+        Position: {s * 124 - 62, 0, 0}
+        sill : Accent { Position: {0, 1.6, 0}; Box: {1.6, 1.2, 9} }
+        for l in 0..2 {
+          "leg_{l}" : Accent { Position: {0, 8.2, l * 7 - 3.5}; Rotation: {(l * 2 - 1) * 0.06, 0, 0}; Box: {1.3, 13.4, 1.3} }
+          "bogie_{l}" : DarkSteel { Position: {0, 0.9, l * 8 - 4}; Box: {1.4, 0.6, 2.6} }
+          "wheel_{l}" : DarkSteel { Position: {0, 0.6, l * 8 - 4}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.6, length: 1.1, segments: 12} }
+        }
+        brace : Accent { Position: {0, 7.5, 0}; Box: {0.5, 0.5, 7.4} }
+        diag : Accent { Position: {0, 4.6, 0}; Rotation: {0.92, 0, 0}; Box: {0.4, 0.4, 7.6} }
+        cap : Accent { Position: {0, 15, 0}; Box: {2, 1.4, 8.4} }
+        ladder : DarkSteel { Position: {0.75, 8, 3.2}; Box: {0.06, 13, 0.5} }
+      }
+    }
+    for g in 0..2 {
+      "girder_{g}" {
+        Position: {0, 15.6, g * 5 - 2.5}
+        top : Accent { Position: {0, 1.1, 0}; Box: {126, 0.4, 0.6} }
+        bot : Accent { Position: {0, -0.9, 0}; Box: {126, 0.5, 0.9} }
+        rail : DarkSteel { Position: {0, 1.35, 0}; Box: {126, 0.12, 0.2} }
+        for d in 0..31 {
+          "web_{d}" : Accent { Position: {d * 4 - 60, 0.1, 0}; Rotation: {0, 0, (d % 2 == 0 ? 1 : -1) * 0.62}; Box: {0.22, 2.4, 0.22} }
+        }
+      }
+    }
+    house : ShellDim { Position: {-55, 18.4, 0}; Box: {9, 2.8, 6} }
+    house_band : Accent { Position: {-55, 19.4, 3.02}; Box: {9, 0.4, 0.06} }
+    house_vent : DarkSteel { Position: {-52, 18.4, 3.04}; Box: {2, 1.4, 0.06} }
+    walk : DarkSteel { Position: {0, 14.6, 3.6}; Box: {120, 0.1, 1.2} }
+    walk_rail : Steel { Position: {0, 15.6, 4.15}; Box: {120, 0.06, 0.06} }
+    lamp : Lamp { Position: {0, 14.2, 0}; Rgb: {255, 180, 60}; Emissive = {color: {255, 160, 40}}; Box: {0.6, 0.3, 0.6} }
+    beacon_a : Lamp { Position: {-62, 16, 4.2}; Rgb: {255, 140, 40}; Emissive = {color: {255, 120, 30}}; Sphere: {radius: 0.3, segments: 6} }
+    beacon_b : Lamp { Position: {62, 16, 4.2}; Rgb: {255, 140, 40}; Emissive = {color: {255, 120, 30}}; Sphere: {radius: 0.3, segments: 6} }
+    trolley {
+      Position: {12, 0, 0}
+      frame : DarkSteel { Position: {0, 17.3, 0}; Box: {4.6, 0.8, 6} }
+      drum : Steel { Position: {0.6, 18.2, 0}; Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.7, length: 4, segments: 12} }
+      motor : ShellDim { Position: {-1.4, 18.2, 0}; Box: {1.4, 1.2, 2.4} }
+      cab : ShellDim { Position: {0, 13.6, 3.6}; Box: {2.4, 2, 2} }
+      cab_win : Visor { Position: {0, 13.4, 4.62}; Box: {2.1, 1.3, 0.06} }
+      cab_hang : DarkSteel { Position: {0, 15.6, 3.6}; Box: {0.3, 2.4, 0.3} }
+      for c in 0..4 {
+        "cable_{c}" : DarkSteel { Position: {(c % 2) * 3 - 1.5, 11.5, floor(c / 2) * 1.6 - 0.8}; Box: {0.06, 11, 0.06} }
+      }
+      head : DarkSteel { Position: {0, 6.4, 0}; Box: {3.6, 0.6, 2} }
+      spreader : Hazard { Position: {0, 5.8, 0}; Box: {12.2, 0.5, 2.4} }
+      for t in 0..4 {
+        "twist_{t}" : DarkSteel { Position: {(t % 2) * 11.6 - 5.8, 5.4, floor(t / 2) * 2 - 1}; Box: {0.4, 0.4, 0.4} }
+      }
+    }
+  }
+  async {
+    mut t: f32 = 0
+    while true {
+      await delay(0.05)
+      t += 0.05
+      rig[Position].z = sin(t * 0.07) * 28
+      rig.trolley[Position].x = sin(t * 0.19) * 40
+    }
+  }
+}
+
+template LaunchPad {
+  prop r: f32 = 30
+  prop rocket: bool = true
+  slab : Pad {
+    Position: {0, 0.3, 0}
+    Cylinder: {radius: r, length: 0.6, segments: 48}
+  }
+  ring : Marking {
+    Position: {0, 0.62, 0}
+    Tube: {radius: r * 0.62, thickness: 0.8, length: 0.04, segments: 48}
+  }
+  plinth : Concrete { Position: {0, 0.1, 0}; Cylinder: {radius: r + 2.5, length: 0.2, segments: 48} }
+  edge : Hazard { Position: {0, 0.61, 0}; Tube: {radius: r - 0.2, thickness: 0.9, length: 0.04, segments: 48} }
+  scorch : DarkSteel { Position: {0, 0.645, 0}; Rgb: {46, 38, 34}; PbrMaterial: {roughness: 1}; Cylinder: {radius: r * 0.33, length: 0.02, segments: 32} }
+  trench : DarkSteel { Position: {-11.4, 0.65, 0}; Rgb: {24, 22, 22}; Box: {10, 0.04, 5} }
+  for g in 0..14 {
+    "grate_{g}" : Steel { Position: {-6.8 - g * 0.68, 0.68, 0}; Box: {0.18, 0.06, 5.2} }
+  }
+  trench_lip_a : Steel { Position: {-11.4, 0.68, 2.6}; Box: {10, 0.1, 0.25} }
+  trench_lip_b : Steel { Position: {-11.4, 0.68, -2.6}; Box: {10, 0.1, 0.25} }
+  mount : DarkSteel { Position: {0, 0.85, 0}; Tube: {radius: 5.6, thickness: 1, length: 0.5, segments: 32} }
+  for c in 0..6 {
+    "clamp_{c}" {
+      Rotation: {0, c * 1.0472, 0}
+      base : Hazard { Position: {5.4, 1.4, 0}; Box: {1.4, 1.2, 1} }
+      jaw : DarkSteel { Position: {4.7, 2.2, 0}; Box: {0.6, 0.8, 0.7} }
+      pin : Steel { Position: {5.6, 2.1, 0}; Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.2, length: 1.2, segments: 8} }
+    }
+  }
+  footing : Concrete { Position: {r * 0.42, 0.9, 0}; Box: {7, 0.6, 7} }
+  hut : Shell { Position: {r * 0.42 + 6.5, 2.1, 5}; Box: {5, 3, 4} }
+  hut_door : DarkSteel { Position: {r * 0.42 + 6.5, 1.7, 7.02}; Box: {1.2, 2.2, 0.06} }
+  hut_band : Accent { Position: {r * 0.42 + 6.5, 3.3, 7.03}; Box: {5, 0.3, 0.05} }
+  hut_lamp : Lamp { Position: {r * 0.42 + 6.5, 3.0, 7.1}; Box: {0.8, 0.12, 0.12} }
+  tray : DarkSteel { Position: {r * 0.21 + 1, 0.72, 2.8}; Box: {r * 0.42 - 6, 0.16, 0.7} }
+  cross_a : Marking { Position: {0, 0.62, 0}; Rotation: {0, 0.785, 0}; Box: {r * 0.5, 0.04, 1.2} }
+  cross_b : Marking { Position: {0, 0.62, 0}; Rotation: {0, -0.785, 0}; Box: {r * 0.5, 0.04, 1.2} }
+  for i in 0..8 {
+    "light_{i}" : Lamp {
+      Position: {cos(i * 0.785) * (r - 1.2), 0.75, sin(i * 0.785) * (r - 1.2)}
+      Box: {0.6, 0.3, 0.6}
+    }
+  }
+  if rocket {
+    ship { Position: {0, 0.6, 0}; Rocket: {} }
+  }
+  tower {
+    Position: {r * 0.42, 0.6, 0}
+    for l in 0..4 {
+      "leg_{l}" : Steel { Position: {(l % 2) * 4 - 2, 26, floor(l / 2) * 4 - 2}; Box: {0.5, 52, 0.5} }
+    }
+    for b in 0..9 {
+      "bx_a_{b}" : Steel { Position: {0, 3 + b * 6, -2}; Box: {4, 0.3, 0.3} }
+      "bx_b_{b}" : Steel { Position: {0, 3 + b * 6, 2}; Box: {4, 0.3, 0.3} }
+      "bz_a_{b}" : Steel { Position: {-2, 3 + b * 6, 0}; Box: {0.3, 0.3, 4} }
+      "bz_b_{b}" : Steel { Position: {2, 3 + b * 6, 0}; Box: {0.3, 0.3, 4} }
+      if b < 8 { "dg_{b}" : DarkSteel { Position: {2, 6 + b * 6, 0}; Rotation: {(b % 2 == 0 ? 0.98 : -0.98), 0, 0}; Box: {0.2, 7.2, 0.2} } }
+    }
+    for p in 0..3 {
+      "deck_{p}" : DarkSteel { Position: {0, 14 + p * 14, 0}; Box: {5.2, 0.35, 5.2} }
+    }
+    arm : Hazard { Position: {-(r * 0.42 - 6.5) / 2 - 2, 40, 0}; Box: {r * 0.42 - 6.5, 1.2, 1.6} }
+    arm_b : Hazard { Position: {-(r * 0.42 - 6.5) / 2 - 2, 20, 0}; Box: {r * 0.42 - 6.5, 0.8, 1.2} }
+    hood : Shell { Position: {-r * 0.42 + 5.6, 40, 0}; Box: {1.6, 2.6, 2.6} }
+    top : Accent { Position: {0, 52.3, 0}; Box: {4.8, 0.6, 4.8} }
+    beacon : Lamp { Position: {0, 53.2, 0}; Rgb: {255, 70, 50}; Emissive = {color: {255, 50, 30}}; Sphere: {radius: 0.5, segments: 8} }
+    lightning : Steel { Position: {0, 58, 0}; Cylinder: {radius: 0.12, length: 10, segments: 6} }
+  }
+  deflect : Concrete { Position: {-r * 0.55, 2.2, 0}; Rotation: {0, 0, -0.5}; Box: {3, 6, r * 0.8} }
+  deflect_face : DarkSteel { Position: {-r * 0.55 + 1.3, 2.9, 0}; Rotation: {0, 0, -0.5}; Rgb: {50, 42, 38}; Box: {0.2, 5.2, r * 0.6} }
+  for f in 0..4 {
+    "deflect_rib_{f}" : Concrete { Position: {-r * 0.55 - 1.6, 1.6, (f - 1.5) * r * 0.24}; Box: {2.4, 3.2, 0.8} }
+  }
+  deluge : Shell { Position: {-r - 10, 6.2, r * 0.5}; Sphere: {radius: 5, segments: 16, smooth: true} }
+  deluge_band : Accent { Position: {-r - 10, 6.2, r * 0.5}; Cylinder: {radius: 5.08, length: 0.4, segments: 16} }
+  for k in 0..4 {
+    "deluge_leg_{k}" : Steel { Position: {-r - 10 + (k % 2) * 6 - 3, 2, r * 0.5 + floor(k / 2) * 6 - 3}; Box: {0.4, 4, 0.4} }
+  }
+  lox : DarkSteel { Position: {r * 0.42 + 2, 0.85, r * 0.5 + 4}; Box: {0.8, 0.5, r + 8} }
+  for m in 0..4 {
+    const a: f32 = m * 1.5708 + 0.785
+    "mast_{m}" {
+      Position: {cos(a) * (r + 5), 0, sin(a) * (r + 5)}
+      pole : Steel { Position: {0, 12, 0}; Box: {0.7, 24, 0.7} }
+      head : Lamp { Position: {0, 24.3, 0}; Box: {2.4, 1, 1.2} }
+      flood {
+        Position: {0, 24, 0}
+        Rotation: {0.62, atan2(-cos(a), -sin(a)), 0}
+        Rgb: {255, 236, 210}
+        SpotLight: {intensity: clamp(0.35 - sin((hour - 6) / 12 * 3.14159) * 2.5, 0, 1) * 9000, range: 90, inner_angle: 22, outer_angle: 38}
+      }
+    }
+  }
+}
+
+template Pipe {
+  prop len: f32 = 100
+  body : Steel {
+    Position: {0, 1.6, 0}
+    Rotation: {0, 0, 1.5708}
+    Cylinder: {radius: 0.45, length: len, segments: 8}
+  }
+  body_b : Steel {
+    Position: {0, 1.6, 1.3}
+    Rotation: {0, 0, 1.5708}
+    Cylinder: {radius: 0.35, length: len, segments: 8}
+  }
+  for i in 0..floor(len / 20) + 1 {
+    "post_{i}" : DarkSteel { Position: {i * 20 - len / 2, 0.8, 0.65}; Box: {0.4, 1.6, 2.4} }
+  }
+}
+
+template Trail {
+  prop len: f32 = 100
+  bed : Concrete {
+    Position: {0, 0.03, 0}
+    Box: {len, 0.06, 7}
+  }
+}
+
+const PAD_X: f32 = -720
+const DEPOT_X: f32 = -250
+
+fn pad_z(i: i32) -> f32 {
+  (i - 2) * 190
+}
+
+fn pad_x(i: i32) -> f32 {
+  -720 + abs(i - 2) * abs(i - 2) * 35
+}
+
+fn th3(i: i32, salt: i32) -> f32 {
+  const v: f64 = sin(i * 12.9898 + salt * 78.233) * 43758.5453
+  v - floor(v)
+}
+
+fn pad_born(i: i32) -> f32 {
+  match i {
+    2: 3
+    1: 70
+    3: 160
+    0: 300
+    _: 480
+  }
+}
+
+launch {
+  Position: {0, 0, 0}
+
+  for i in 0..5 {
+    const px: f32 = pad_x(i)
+    const pz: f32 = pad_z(i)
+    const dx: f32 = DEPOT_X - px
+    const dz: f32 = 0 - pz
+    const len: f32 = sqrt(dx * dx + dz * dz)
+    const ang: f32 = atan2(dz, dx)
+    if age_q >= pad_born(i) {
+      "pad_{i}" {
+        Position: {px, 0, pz}
+        LaunchPad: {rocket: i != 2 && floor(age_q / 15 + i * 2) % 3 != 0}
+      }
+      "pipe_{i}" {
+        Position: {(px + DEPOT_X) / 2, 0, pz / 2}
+        Rotation: {0, -ang, 0}
+        Pipe: {len: len - 60}
+      }
+    }
+    if age_q >= pad_born(i) + 10 && i != 4 {
+      const nx: f32 = pad_x(i + 1)
+      const nz: f32 = pad_z(i + 1)
+      const tl: f32 = sqrt((nx - px) * (nx - px) + (nz - pz) * (nz - pz))
+      "trail_{i}" {
+        Position: {(px + nx) / 2 - 40, 0, (pz + nz) / 2}
+        Rotation: {0, -atan2(nz - pz, nx - px), 0}
+        Trail: {len: tl}
+      }
+    }
+  }
+
+  if age_q >= 12 {
+    depot {
+      Position: {DEPOT_X, 0, 0}
+      for t in 0..4 {
+        if age_q >= 12 + t * 40 {
+          "tank_{t}" { Position: {0, 0, (t - 1.5) * 16}; Tank: {r: 5.5} }
+        }
+      }
+      if age_q >= 40 {
+        plant { Position: {-30, 0, 0}; Rotation: {0, 1.5708, 0}; Factory: {w: 40, d: 18, h: 6, bays: 4} }
+      }
+    }
+    if age_q >= 150 {
+      terminal {
+        Position: {-305, 0, -170}
+        apron : Pad { Position: {0, 0.03, 0}; Box: {104, 0.06, 56} }
+        hall : Shell { Position: {0, 4, 0}; Box: {72, 8, 22} }
+        glazing : Storefront { Position: {0, 4.4, 11.05}; Box: {68, 3.2, 0.2} }
+        vault : Shell { Position: {0, 8.4, 0}; Rotation: {0, 0, 1.5708}; Scale: {0.2, 1, 1}; Cylinder: {radius: 12, length: 70, segments: 32} }
+        skylight : Skylight { Position: {0, 10.75, 0}; Box: {66, 0.12, 2.6} }
+        for v in 0..12 {
+          "vrib_{v}" : ShellDim { Position: {v * 6 - 33, 8.4, 0}; Rotation: {0, 0, 1.5708}; Scale: {0.205, 1, 1}; Tube: {radius: 12.15, thickness: 0.3, length: 0.4, segments: 32} }
+        }
+        fascia : Accent { Position: {0, 8.2, 13.05}; Box: {76, 0.6, 0.12} }
+        fascia_b : Accent { Position: {0, 8.2, -13.05}; Box: {76, 0.6, 0.12} }
+        for c in 0..10 {
+          "col_{c}" : Steel { Position: {c * 7.6 - 34.2, 4, 12.4}; Cylinder: {radius: 0.28, length: 8, segments: 10} }
+        }
+        vest : Storefront { Position: {0, 1.4, 14.2}; Box: {10, 2.8, 6} }
+        vest_frame : DarkSteel { Position: {0, 2.86, 14.2}; Box: {10.2, 0.12, 6.2} }
+        vest_door : DarkSteel { Position: {0, 1.2, 17.22}; Box: {2.4, 2.4, 0.06} }
+        for pl in 0..2 {
+          "planter_{pl}" : Concrete { Position: {pl * 24 - 12, 0.4, 16}; Box: {8, 0.8, 1.8} }
+          "shrub_{pl}" : Green { Position: {pl * 24 - 12, 1.1, 16}; Scale: {1, 0.35, 0.25}; IcoSphere: {radius: 4, segments: 1} }
+        }
+        band : DarkSteel { Position: {0, 0.3, 11.06}; Box: {72, 0.6, 0.1} }
+        canopy : ShellDim { Position: {0, 8.2, 0}; Box: {76, 0.5, 26} }
+        lamp : Lamp { Position: {0, 8.5, 13.1}; Box: {76, 0.15, 0.15} }
+        for m in 0..12 {
+          "mullion_{m}" : ShellDim { Position: {m * 6 - 33, 4.4, 11.2}; Box: {0.4, 3.4, 0.3} }
+        }
+        sign : Accent { Position: {0, 7, 11.2}; Box: {30, 1.2, 0.2} }
+        sign_lamp : Lamp { Position: {0, 7, 11.32}; Box: {26, 0.3, 0.05} }
+        entry : ShellDim { Position: {0, 2.6, 16}; Box: {14, 0.35, 8} }
+        for p in 0..2 {
+          "entry_post_{p}" : Steel { Position: {p * 12 - 6, 1.3, 19.6}; Box: {0.3, 2.6, 0.3} }
+        }
+        for h in 0..3 {
+          "hvac_{h}" : Steel { Position: {h * 16 - 16, 9.3, -4}; Box: {5, 1.6, 4} }
+        }
+        for b in 0..3 {
+          "bridge_{b}" {
+            Position: {b * 22 - 22, 0, -11}
+            tube : Hull { Position: {0, 4, -9}; Box: {3, 3, 18} }
+            win : Glass { Position: {1.52, 4.2, -9}; Box: {0.08, 1, 16} }
+            leg : DarkSteel { Position: {0, 1.3, -16}; Box: {1.2, 2.6, 1.2} }
+            head : ShellDim { Position: {0, 4, -19}; Box: {4.2, 4, 3} }
+          }
+        }
+        tower { Position: {44, 0, -4}; Tower: {h: 27, r: 3.5} }
+        cab : Curtain { Position: {44, 31.5, -4}; Cylinder: {radius: 6, length: 3, segments: 8} }
+        cab_roof : ShellDim { Position: {44, 33.3, -4}; Cylinder: {radius: 6.6, length: 0.6, segments: 8} }
+        if age_q >= 420 {
+          wing : Shell { Position: {-20, 3, -22}; Box: {30, 6, 22} }
+          link : Hull { Position: {-20, 2, -11}; Box: {4, 3, 2} }
+        }
+      }
+    }
+    if age_q >= 90 {
+      yard {
+        Position: {-330, 0, 175}
+        ground : Pad { Position: {0, 0.03, 0}; Box: {132, 0.06, 70} }
+        access : Concrete { Position: {0, 0.05, -105}; Box: {6, 0.08, 140} }
+        const cap: i32 = min(floor((age_q - 90) / 12), 64)
+        for c in 0..64 {
+          if c < cap {
+            const row: i32 = floor(c / 8)
+            const col: i32 = c % 8
+            const lvl: i32 = floor(th3(c, 1) * 2)
+            const tint: i32 = floor(th3(c, 2) * 4)
+            "stack_{c}" {
+              Position: {col * 13.6 - 47.6 + (col >= 4 ? 4 : 0), 0, row * 7.6 - 26.6}
+              for l in 0..2 {
+                if l <= lvl {
+                  "box_{l}" : Cargo {
+                    Position: {0, 1.3 + l * 2.6, 0}
+                    Rotation: {0, (th3(c, 3) - 0.5) * 0.06, 0}
+                    Box: {12.2, 2.5, 2.4}
+                    Rgb: {tint == 0 ? 196 : tint == 1 ? 210 : tint == 2 ? 110 : 160, tint == 0 ? 92 : tint == 1 ? 200 : tint == 2 ? 120 : 150, tint == 0 ? 52 : tint == 1 ? 190 : tint == 2 ? 132 : 140}
+                    PbrMaterial: {roughness: 0.6, metallic: 0.3}
+                    door : DarkSteel { Position: {6.12, 0, 0}; Box: {0.06, 2.2, 2.1} }
+                    rail_t : DarkSteel { Position: {0, 1.2, 1.18}; Box: {12.2, 0.14, 0.1} }
+                    rail_b : DarkSteel { Position: {0, -1.2, 1.18}; Box: {12.2, 0.14, 0.1} }
+                    rail_t2 : DarkSteel { Position: {0, 1.2, -1.18}; Box: {12.2, 0.14, 0.1} }
+                    for q in 0..4 {
+                      "corner_{q}" : DarkSteel { Position: {(q % 2) * 12 - 6, 0, floor(q / 2) * 2.3 - 1.15}; Box: {0.2, 2.5, 0.2} }
+                    }
+                    bars : DarkSteel { Position: {6.16, 0, 0.5}; Box: {0.05, 2.1, 0.06} }
+                    bars2 : DarkSteel { Position: {6.16, 0, -0.5}; Box: {0.05, 2.1, 0.06} }
+                  }
+                }
+              }
+            }
+          }
+        }
+        for r in 0..2 {
+          "crail_{r}" : DarkSteel { Position: {r * 124 - 62, 0.1, 0}; Box: {0.4, 0.2, 70} }
+        }
+        gantry { YardGantry: {} }
+      }
+    }
+
+    spine {
+      Position: {(DEPOT_X - 180) / 2 + 30, 0, 0}
+      Trail: {len: 160}
+    }
+  }
+}

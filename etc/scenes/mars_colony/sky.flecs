@@ -1,0 +1,23 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.light
+using box.material
+using colony
+
+const day: f32 = sin((hour - 6) / 12 * 3.14159)
+const elev: f32 = max(day, -0.2)
+const lit: f32 = clamp(day * 4 + 0.3, 0, 1)
+const warm: f32 = clamp(1 - day * 2.2, 0, 1)
+
+sun {
+  Rotation: {0.05 + elev * 0.95, -2.4 + (hour - 12) * 0.12, 0}
+  DirectionalLight: {intensity: 0.05 + lit * (4.95 - dust * 3)}
+  Rgb: {255, 232 - warm * 70 - dust * 40, 210 - warm * 120 - dust * 85}
+}
+
+moon {
+  Rotation: {0.9, 0.8, 0}
+  DirectionalLight: {intensity: (1 - lit) * 0.5}
+  Rgb: {140, 165, 240}
+}

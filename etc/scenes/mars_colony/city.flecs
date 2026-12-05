@@ -1,0 +1,312 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using mats
+using colony
+
+const P: f32 = 120
+const LOT: f32 = 36
+const ROAD: f32 = 9
+
+fn h2(i: i32, salt: i32) -> f32 {
+  const v: f64 = sin(i * 12.9898 + salt * 78.233) * 43758.5453
+  v - floor(v)
+}
+
+fn block_born(bx: i32, bz: i32) -> f32 {
+  const d: f32 = sqrt(bx * bx * 1.0 + bz * bz * 1.4)
+  bx < -1 || bx > 9 || bz < -4 || bz > 4 ? 99999 : d < 0.5 ? 0 : 30 + pow(d / 9.5, 1.35) * 880 + h2(bx * 31 + bz * 7, 5) * 70
+}
+
+fn core_born(li: i32) -> f32 {
+  match li {
+    3: 1
+    5: 7
+    6: 12
+    1: 18
+    2: 24
+    0: 30
+    7: 38
+    _: 46
+  }
+}
+
+fn core_kind(li: i32) -> i32 {
+  match li {
+    3: 4
+    5: 1
+    6: 3
+    1: 0
+    2: 1
+    0: 0
+    7: 0
+    _: 2
+  }
+}
+
+fn block_kind(bx: i32, bz: i32) -> i32 {
+  const r: f32 = h2(bx * 17 + bz * 101, 11)
+  const d: f32 = sqrt(bx * bx * 1.0 + bz * bz)
+  d < 1.5 ? (r < 0.5 ? 0 : (r < 0.8 ? 1 : 3)) : (r < 0.38 ? 0 : (r < 0.56 ? 1 : (r < 0.7 ? 2 : (r < 0.8 ? 3 : (r < 0.88 ? 4 : 5)))))
+}
+
+template TransitTube {
+  prop h: f32 = 7
+  prop len: f32 = 129
+  tube : Hull { Position: {0, h, 0}; Rotation: {1.5708, 0, 0}; Cylinder: {radius: 1.3, length: len, segments: 16} }
+  win_a : GlassDim { Position: {1.18, h + 0.2, 0}; Box: {0.3, 0.55, len - 1} }
+  win_b : GlassDim { Position: {-1.18, h + 0.2, 0}; Box: {0.3, 0.55, len - 1} }
+  glow : Lamp { Position: {0, h + 1.31, 0}; Box: {0.2, 0.05, len} }
+  for s in 0..16 {
+    "ring_{s}" : DarkSteel { Position: {0, h, s * 8 - 60}; Rotation: {1.5708, 0, 0}; Tube: {radius: 1.42, thickness: 0.16, length: 0.35, segments: 16} }
+  }
+  for q in 0..5 {
+    "pylon_{q}" {
+      Position: {0, 0, q * 24 - 48}
+      base_a : Concrete { Position: {5.1, 0.15, 0}; Box: {1.4, 0.3, 1.6} }
+      base_b : Concrete { Position: {-5.1, 0.15, 0}; Box: {1.4, 0.3, 1.6} }
+      col_a : Concrete { Position: {5.1, (h - 1.2) / 2, 0}; Box: {0.6, h - 1.2, 0.8} }
+      col_b : Concrete { Position: {-5.1, (h - 1.2) / 2, 0}; Box: {0.6, h - 1.2, 0.8} }
+      head : Concrete { Position: {0, h - 1.45, 0}; Box: {10.8, 0.55, 1.0} }
+      knee_a : Concrete { Position: {4.4, h - 2.1, 0}; Rotation: {0, 0, 0.785}; Box: {0.35, 1.6, 0.6} }
+      knee_b : Concrete { Position: {-4.4, h - 2.1, 0}; Rotation: {0, 0, -0.785}; Box: {0.35, 1.6, 0.6} }
+      band_a : Hazard { Position: {5.1, 1.1, 0}; Box: {0.64, 0.5, 0.84} }
+      band_b : Hazard { Position: {-5.1, 1.1, 0}; Box: {0.64, 0.5, 0.84} }
+      saddle_a : DarkSteel { Position: {0.9, h - 1.05, 0}; Box: {0.5, 0.4, 1.2} }
+      saddle_b : DarkSteel { Position: {-0.9, h - 1.05, 0}; Box: {0.5, 0.4, 1.2} }
+    }
+  }
+}
+
+city {
+  Position: {0, 0, 0}
+
+
+  first { Position: {0, 0, 0}; HabDome: {r: 9} }
+  camp {
+    sol_a { Position: {-16, 0, -4}; Rotation: {0, 1.5708, 0}; SolarRow: {len: 12, w: 2.4} }
+    sol_b { Position: {-16, 0, 4}; Rotation: {0, 1.5708, 0}; SolarRow: {len: 12, w: 2.4} }
+    rover { Position: {13, 0, 13}; Rotation: {0, 0.7, 0}; Rover: {} }
+    crates { Position: {-14, 0, 12}; Clutter: {seed: 3, n: 4} }
+    mast : Steel { Position: {10, 6, -12}; Cylinder: {radius: 0.15, length: 12, segments: 6} }
+    flag : Accent { Position: {11.1, 10.8, -12}; Box: {2, 1.3, 0.05} }
+    lamp : Lamp { Position: {10, 12.2, -12}; Rgb: {255, 70, 50}; Emissive = {color: {255, 50, 30}}; Sphere: {radius: 0.25, segments: 6} }
+    path : Concrete { Position: {7, 0.03, 7}; Rotation: {0, -0.785, 0}; Box: {14, 0.06, 2.2} }
+    cable : DarkSteel { Position: {-11.5, 0.08, 0}; Box: {5, 0.12, 0.12} }
+    if age_q < 120 {
+      lander {
+        Position: {34, 0, -26}
+        Rotation: {0, 0.4, 0}
+        scorch : Regolith { Position: {0, 0.02, 0}; Rgb: {120, 66, 46}; Cylinder: {radius: 10, length: 0.03, segments: 28} }
+        scorch_m : Regolith { Position: {0, 0.025, 0}; Rgb: {92, 52, 40}; Cylinder: {radius: 7, length: 0.03, segments: 24} }
+        scorch_b : Regolith { Position: {0, 0.03, 0}; Rgb: {62, 40, 34}; Cylinder: {radius: 4, length: 0.03, segments: 20} }
+        bell : DarkSteel { Position: {0, 1.6, 0}; Frustum: {radius_bottom: 1.5, radius_top: 0.7, length: 1.6, segments: 16} }
+        skirt : DarkSteel { Position: {0, 2.6, 0}; Cylinder: {radius: 3.4, length: 0.5, segments: 16} }
+        body : Shell { Position: {0, 5.6, 0}; Frustum: {radius_bottom: 3.4, radius_top: 2.2, length: 5.6, segments: 16, smooth: true} }
+        band : Accent { Position: {0, 3.4, 0}; Frustum: {radius_bottom: 3.42, radius_top: 3.3, length: 0.6, segments: 16, smooth: true} }
+        nose : Shell { Position: {0, 9, 0}; Frustum: {radius_bottom: 2.2, radius_top: 0.9, length: 1.6, segments: 16, smooth: true} }
+        port : DarkSteel { Position: {0, 9.9, 0}; Cylinder: {radius: 0.8, length: 0.3, segments: 12} }
+        win_a : Visor { Position: {0, 7.6, 2.62}; Rotation: {-0.2, 0, 0}; Box: {1.4, 0.5, 0.08} }
+        hatch : DarkSteel { Position: {2.9, 4.6, 0}; Rotation: {0, 0, 0.21}; Box: {0.12, 2, 1.3} }
+        hatch_lamp : Lamp { Position: {3.05, 5.75, 0}; Box: {0.06, 0.1, 1} }
+        ladder_a : Steel { Position: {4.1, 2, 0.4}; Rotation: {0, 0, 0.35}; Box: {0.08, 4.4, 0.08} }
+        ladder_b : Steel { Position: {4.1, 2, -0.4}; Rotation: {0, 0, 0.35}; Box: {0.08, 4.4, 0.08} }
+        for rg in 0..6 {
+          "rung_{rg}" : Steel { Position: {4.7 - rg * 0.24, 0.4 + rg * 0.68, 0}; Box: {0.06, 0.06, 0.8} }
+        }
+        for lg in 0..4 {
+          const la: f32 = lg * 1.5708 + 0.785
+          "leg_{lg}" {
+            Position: {cos(la) * 3.2, 0, sin(la) * 3.2}
+            Rotation: {0, -la, 0}
+            strut : Steel { Position: {1.1, 1.7, 0}; Rotation: {0, 0, 0.55}; Cylinder: {radius: 0.14, length: 3.8, segments: 8} }
+            damper : DarkSteel { Position: {0.6, 1.4, 0}; Rotation: {0, 0, 1.0}; Cylinder: {radius: 0.1, length: 2.4, segments: 6} }
+            foot : DarkSteel { Position: {2.1, 0.12, 0}; Cylinder: {radius: 0.7, length: 0.24, segments: 12} }
+          }
+          "rcs_{lg}" {
+            Position: {cos(la + 0.785) * 2.6, 8, sin(la + 0.785) * 2.6}
+            pod : DarkSteel { Box: {0.5, 0.5, 0.5} }
+            noz : Steel { Position: {0, -0.4, 0}; Frustum: {radius_bottom: 0.18, radius_top: 0.08, length: 0.3, segments: 8} }
+          }
+        }
+      }
+      for tk in 0..2 {
+        "track_{tk}" : Regolith { Position: {21.5 + (tk - 0.5) * 2.3, 0.015, -3 + (tk - 0.5) * 1.2}; Rotation: {0, 1.077, 0}; Rgb: {124, 68, 46}; Box: {34, 0.02, 0.45} }
+      }
+    }
+  }
+
+  blocks {
+    for bx in -1..10 {
+      for bz in -4..5 {
+        const bb: f32 = block_born(bx, bz)
+        const bk: i32 = block_kind(bx, bz)
+        if age_q >= bb {
+          "b_{bx}_{bz}" {
+            Position: {bx * P, 0, bz * P}
+            if age_q >= bb + 60 { paving : Concrete { Position: {0, 0.02, 0}; Rgb: {146 + h2(bx * 5 + bz, 21) * 26, 120 + h2(bx * 5 + bz, 21) * 20, 102 + h2(bx * 5 + bz, 22) * 14}; Box: {P - ROAD, 0.04, P - ROAD} } }
+            for li in 0..9 {
+              const lx: i32 = li % 3
+              const lz: i32 = floor(li / 3)
+              const seed: i32 = (bx + 20) * 977 + (bz + 20) * 131 + li
+              const core: bool = bx == 0 && bz == 0
+              const lb: f32 = core ? core_born(li) : bb + h2(seed, 3) * 90
+              const mix: f32 = h2(seed, 4)
+              const k: i32 = core ? core_kind(li) : (mix < 0.25 ? 0 : bk)
+              const campus: bool = !core && h2(bx * 13 + bz * 29, 17) > 0.8
+              if campus && li == 4 && age_q >= bb + 40 {
+                landmark {
+                  Position: {0, 0, 0}
+                  Landmark: {seed: seed}
+                }
+              }
+              const skip: bool = campus && (li == 1 || li == 3 || li == 4 || li == 5 || li == 7)
+              if !skip && !(core && li == 4) && age_q >= lb {
+                "lot_{li}" {
+                  Position: {(lx - 1) * LOT, 0, (lz - 1) * LOT}
+                  Rotation: {0, floor(h2(seed, 6) * 4) * 1.5708, 0}
+                  Lot: {zone: k, seed: seed}
+                }
+              } else if !skip && !core && age_q >= lb - 30 {
+                "site_{li}" {
+                  Position: {(lx - 1) * LOT, 0, (lz - 1) * LOT}
+                  pit : DarkSteel { Position: {0, 0.05, 0}; Box: {28, 0.1, 28}; Rgb: {96, 58, 42} }
+                  hoard_n : ShellDim { Position: {0, 1.2, 15}; Box: {32, 2.4, 0.15} }
+                  hoard_s : ShellDim { Position: {0, 1.2, -15}; Box: {32, 2.4, 0.15} }
+                  hoard_e : ShellDim { Position: {16, 1.2, 0}; Box: {0.15, 2.4, 30} }
+                  hoard_w : ShellDim { Position: {-16, 1.2, 4}; Box: {0.15, 2.4, 22} }
+                  hoard_band : Accent { Position: {0, 2.2, 15.05}; Box: {32, 0.3, 0.1} }
+                  stack_a : Steel { Position: {-10, 0.5, -10}; Box: {8, 1, 2.2} }
+                  stack_b : Concrete { Position: {-9, 0.6, -6.5}; Box: {5, 1.2, 3} }
+                  for k in 0..3 {
+                    "beam_{k}" : Hazard { Position: {-10, 1.15 + k * 0.3, -10.5 + k * 0.5}; Box: {7.6, 0.3, 0.3} }
+                  }
+                  office : Cargo { Position: {11, 1.3, 11}; Rgb: {214, 200, 150}; Box: {6, 2.6, 2.6} }
+                  office_win : Glass { Position: {11, 1.6, 9.68}; Box: {3, 0.9, 0.06} }
+                  const prog: i32 = 1 + floor((age_q - lb + 30) / 8)
+                  for f in 0..5 {
+                    if f < prog {
+                      "slab_{f}" : Concrete { Position: {-4, 0.2 + f * 3.2, 2}; Box: {16, 0.4, 12} }
+                    }
+                  }
+                  for p in 0..4 {
+                    "post_{p}" : Steel { Position: {-4 + (p % 2) * 15 - 7.5, prog * 1.6, 2 + floor(p / 2) * 11 - 5.5}; Box: {0.3, prog * 3.2, 0.3} }
+                  }
+                  crane {
+                    Position: {9, 0, -9}
+                    base : Concrete { Position: {0, 0.4, 0}; Box: {4, 0.8, 4} }
+                    for l in 0..4 {
+                      "leg_{l}" : Hazard { Position: {(l % 2) * 1.4 - 0.7, 14, floor(l / 2) * 1.4 - 0.7}; Box: {0.18, 28, 0.18} }
+                    }
+                    for b in 0..9 {
+                      "rx_{b}" : Hazard { Position: {0, 1.5 + b * 3, -0.7}; Box: {1.4, 0.12, 0.12} }
+                      "rx2_{b}" : Hazard { Position: {0, 1.5 + b * 3, 0.7}; Box: {1.4, 0.12, 0.12} }
+                      "rz_{b}" : Hazard { Position: {-0.7, 1.5 + b * 3, 0}; Box: {0.12, 0.12, 1.4} }
+                      "rz2_{b}" : Hazard { Position: {0.7, 1.5 + b * 3, 0}; Box: {0.12, 0.12, 1.4} }
+                      "dg_{b}" : Hazard { Position: {0, 3 + b * 3, -0.7}; Rotation: {0, 0, (b % 2 == 0 ? 1 : -1) * 0.436}; Box: {0.1, 3.3, 0.1} }
+                    }
+                    jib {
+                      Position: {0, 28.5, 0}
+                      Rotation: {0, comms.sweep * (h2(seed, 8) > 0.5 ? 1.5 : -1.5) + h2(seed, 9) * 6.28, 0}
+                      slew : DarkSteel { Position: {0, -0.4, 0}; Cylinder: {radius: 1.1, length: 0.6, segments: 12} }
+                      cab : ShellDim { Position: {-0.4, -1.5, 1.3}; Box: {1.6, 1.8, 1.4} }
+                      cab_win : Visor { Position: {-1.22, -1.4, 1.3}; Box: {0.06, 1.1, 1.2} }
+                      apex : Hazard { Position: {0, 2.6, 0}; Box: {0.6, 5, 0.6} }
+                      tie_a : DarkSteel { Position: {-9, 1.4, 0}; Rotation: {0, 0, 0.13}; Box: {18.4, 0.08, 0.08} }
+                      tie_b : DarkSteel { Position: {3.5, 2.2, 0}; Rotation: {0, 0, -0.55}; Box: {7.6, 0.08, 0.08} }
+                      chord_a : Hazard { Position: {-8, 0, -0.45}; Box: {26, 0.14, 0.14} }
+                      chord_b : Hazard { Position: {-8, 0, 0.45}; Box: {26, 0.14, 0.14} }
+                      for z in 0..9 {
+                        "zig_{z}" : Hazard { Position: {-19.5 + z * 2.6, 0, 0}; Rotation: {0, (z % 2 == 0 ? 1 : -1) * 0.33, 0}; Box: {0.1, 0.14, 1.0} }
+                      }
+                      arm : Hazard { Position: {-8, 0.45, 0}; Box: {26, 0.16, 0.16} }
+                      trolley : DarkSteel { Position: {-16, -0.3, 0}; Box: {1.4, 0.4, 1.2} }
+                      weight : Concrete { Position: {4, -0.6, 0}; Box: {3, 1.6, 1.4} }
+                      cable : DarkSteel { Position: {-16, -6, 0}; Box: {0.1, 12, 0.1} }
+                      hook : DarkSteel { Position: {-16, -12.4, 0}; Box: {1.2, 0.8, 1.2} }
+                      tip : Lamp { Position: {-21, 0.7, 0}; Rgb: {255, 70, 50}; Emissive = {color: {255, 50, 30}}; Box: {0.6, 0.6, 0.6} }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  roads {
+    for bx in -1..11 {
+      for bz in -4..6 {
+        const own: f32 = block_born(bx, bz)
+        const west: f32 = min(own, block_born(bx - 1, bz)) + 8
+        const north: f32 = min(own, block_born(bx, bz - 1)) + 8
+        const xin: bool = bx < 10
+        const zin: bool = bz < 5
+        if zin && age_q >= west {
+          "v_{bx}_{bz}" : Road {
+            Position: {bx * P - P / 2, 0.04, bz * P}
+            Box: {ROAD, 0.08, P + ROAD}
+          }
+        }
+        if zin && age_q >= west + 60 && (bx + 1) % 3 == 0 {
+          "tv_{bx}_{bz}" {
+            Position: {bx * P - P / 2, 0, bz * P}
+            TransitTube: {h: 7, len: P + ROAD}
+          }
+        }
+        if xin && age_q >= north + 60 && (bz + 1) % 3 == 0 {
+          "th_{bx}_{bz}" {
+            Position: {bx * P, 0, bz * P - P / 2}
+            Rotation: {0, 1.5708, 0}
+            TransitTube: {h: 10.5, len: P + ROAD}
+          }
+        }
+        if xin && age_q >= north {
+          "h_{bx}_{bz}" : Road {
+            Position: {bx * P, 0.05, bz * P - P / 2}
+            Rotation: {0, 1.5708, 0}
+            Box: {ROAD, 0.08, P + ROAD}
+          }
+          "x_{bx}_{bz}" : Pad { Position: {bx * P - P / 2, 0.1, bz * P - P / 2}; Rgb: {72, 68, 66}; Box: {ROAD * 0.63, 0.02, ROAD + 0.1} }
+          if age_q >= north + 40 && age_q >= west {
+            "zc_{bx}_{bz}" {
+              Position: {bx * P - P / 2, 0.11, bz * P - P / 2}
+              for zs in 0..6 {
+                "e_{zs}" : Marking { Position: {ROAD / 2 + 2.2, 0, (zs - 2.5) * 1.4}; Box: {2.8, 0.02, 0.6} }
+                "w_{zs}" : Marking { Position: {-ROAD / 2 - 2.2, 0, (zs - 2.5) * 1.4}; Box: {2.8, 0.02, 0.6} }
+                "n_{zs}" : Marking { Position: {(zs - 2.5) * 1.4, 0, -ROAD / 2 - 2.2}; Box: {0.6, 0.02, 2.8} }
+                "s_{zs}" : Marking { Position: {(zs - 2.5) * 1.4, 0, ROAD / 2 + 2.2}; Box: {0.6, 0.02, 2.8} }
+              }
+              stop_e : Marking { Position: {ROAD / 2 + 4.2, 0, ROAD / 4}; Box: {0.35, 0.02, ROAD / 2 - 0.4} }
+              stop_w : Marking { Position: {-ROAD / 2 - 4.2, 0, -ROAD / 4}; Box: {0.35, 0.02, ROAD / 2 - 0.4} }
+              stop_n : Marking { Position: {ROAD / 4, 0, -ROAD / 2 - 4.2}; Box: {ROAD / 2 - 0.4, 0.02, 0.35} }
+              stop_s : Marking { Position: {-ROAD / 4, 0, ROAD / 2 + 4.2}; Box: {ROAD / 2 - 0.4, 0.02, 0.35} }
+              for bo in 0..4 {
+                "bollard_{bo}" : Hazard { Position: {(bo % 2 - 0.5) * (ROAD + 2.4), 0.45, (floor(bo / 2) - 0.5) * (ROAD + 2.4)}; Cylinder: {radius: 0.16, length: 0.9, segments: 8} }
+              }
+            }
+          }
+          if age_q >= north + 25 {
+            "hl_{bx}_{bz}" {
+              Position: {bx * P, 0, bz * P - P / 2}
+              for s in 0..3 {
+                "post_{s}" {
+                  Position: {(s - 1) * 36 + 18, 0, (s % 2) * 2 * (ROAD / 2 + 0.6) - (ROAD / 2 + 0.6)}
+                  Rotation: {0, (s % 2) * 3.1416, 0}
+                  pole : DarkSteel { Position: {0, 3, 0}; Cylinder: {radius: 0.09, length: 6, segments: 6} }
+                  arm : DarkSteel { Position: {0, 6, 0.6}; Box: {0.1, 0.1, 1.3} }
+                  head : Lamp { Position: {0, 5.9, 1.15}; Box: {0.5, 0.14, 0.8} }
+                  pool : Pool { Position: {0, 0.12, 1.6}; Box: {8, 0.01, 8} }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+include ui/widgets
+include mars_colony/state
+include mars_colony/materials
+include mars_colony/modules
+include mars_colony/lots
+include mars_colony/terrain
+include mars_colony/stage
+include mars_colony/hud
+include mars_colony/city
+include mars_colony/launch
+include mars_colony/infra
+include mars_colony/traffic
+include mars_colony/nature
+include mars_colony/sky
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+using box.surface
+using box.controllers
+
+$ {
+  box.app.FpsTarget: {60}
+  Scene: {environment: true, aerial_perspective: true, shader_features: {Extended: {texture_layers: true, triplanar: true, texture_blend: true, fresnel: true, blend_modes: true, alpha_cutout: true}}}
+}
+
+
+
