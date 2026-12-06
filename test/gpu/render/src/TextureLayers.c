@@ -421,6 +421,38 @@ void TextureLayers_altitude_below_band(void) {
     ecs_fini(world);
 }
 
+/** A layer whose mask is a TextureGraph on DomainWorld covers what is above its window and
+ * nothing outside it: both quads have the layer, the window of its mask of 1 spans the left one */
+void TextureLayers_window_mask(void) {
+    // materials/texture_layers
+    ecs_world_t *world = world_new("layers_window.png", true);
+    ecs_entity_t constant = ecs_new(world);
+    ecs_set(world, constant, TexConstant, {.value = {1, 1, 1, 1}});
+    ecs_entity_t mask = ecs_new(world);
+    ecs_set(world, mask, TextureGraph, {.output = constant, .width = 16,
+        .domain = DomainWorld, .window = {.x = -8, .z = -4, .width = 8},
+        .format = GraphSingle});
+    ecs_entity_t layer = layer_new(world, LayerMix, LayerKeep);
+    ecs_set(world, layer, Rgb, {200, 40, 30});
+    TextureLayer *l = ecs_get_mut(world, layer, TextureLayer);
+    l->mask = mask;
+    ecs_modified(world, layer, TextureLayer);
+    ecs_entity_t left = quad_new(world, -3.46f, (Rgb){40, 90, 220}, 0, 1);
+    ecs_set(world, left, TextureLayers, {.layers = {layer}});
+    ecs_entity_t right = quad_new(world, 3.46f, (Rgb){40, 90, 220}, 0, 1);
+    ecs_set(world, right, TextureLayers, {.layers = {layer}});
+
+    box_render_gpu_stats_t stats;
+    unsigned char *img = render(world, "layers_window.png", &stats);
+    unsigned char *inside = &img[(16 * 64 + 16) * 4];
+    unsigned char *outside = &img[(16 * 64 + 48) * 4];
+    test_assert(inside[0] > inside[2]);
+    test_assert(outside[2] > outside[0]);
+    stbi_image_free(img);
+
+    ecs_fini(world);
+}
+
 /** Create a headless world of Scene.water and Scene.texture_layers with a surface of 64 by 32
  * pixels that sees two horizontal Water quads from above at an angle, the sun mirrored in their
  * middle, one in each half of the image; the left one with a layer whose normal is a constant

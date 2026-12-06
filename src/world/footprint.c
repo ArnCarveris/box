@@ -16,10 +16,20 @@ typedef struct TerrainFootprint {
     ecs_query_t *query;  /**< Shape entities of the objects of the filter */
     ecs_entity_t filter; /**< Filter the query is for */
     bool dirty;          /**< An object moved: the shapes are computed again */
+    int32_t dropped;     /**< Shapes over BOX_TEX_FOOTPRINT_SHAPES last warned about, 0 for
+                          *   none */
 } TerrainFootprint;
 
 /** Component id of TerrainFootprint */
 static ECS_COMPONENT_DECLARE(TerrainFootprint);
+
+/** How the outline of a shape narrows where a ground cuts it */
+typedef enum box_footprint_cut_t {
+    BoxFootprintCutKeep = 0,     /**< It keeps its outline, as a box or a cylinder */
+    BoxFootprintCutEllipsoid = 1, /**< An ellipsoid around a middle at mid */
+    BoxFootprintCutTaper = 2     /**< Its radius goes from lo at the bottom to hi at the top,
+                                  *   of the radius of the outline */
+} box_footprint_cut_t;
 
 /** A shape before its object is known: its world middle and top and bottom */
 typedef struct box_footprint_shape_t {
@@ -27,6 +37,10 @@ typedef struct box_footprint_shape_t {
     double x;                /**< World x of the middle */
     double z;                /**< World z of the middle */
     float bottom;            /**< World y of the lowest point */
+    box_footprint_cut_t cut; /**< How the outline narrows at a ground */
+    float mid;               /**< World y of the middle of an ellipsoid */
+    float lo;                /**< Radius of a taper at the bottom, of the outline */
+    float hi;                /**< Radius of a taper at the top, of the outline */
     ecs_entity_t object;     /**< Object of the shape */
 } box_footprint_shape_t;
 
@@ -168,21 +182,31 @@ static void box_footprint_round(
     if (ecs_has(world, e, Sphere) || ecs_has(world, e, IcoSphere)) {
         s->profile = FootprintDome;
         s->rim = box_footprint_y(t, mid);
+        out->cut = BoxFootprintCutEllipsoid;
+        out->mid = s->rim;
     } else if (ecs_has(world, e, HemiSphere)) {
         s->profile = FootprintDome;
         s->rim = out->bottom;
+        out->cut = BoxFootprintCutEllipsoid;
+        out->mid = out->bottom;
     } else if (ecs_has(world, e, Capsule)) {
         s->profile = FootprintDome;
         s->rim = s->height - rx;
     } else if (ecs_has(world, e, Cone)) {
         s->profile = FootprintCone;
         s->rim = out->bottom;
+        out->cut = BoxFootprintCutTaper;
+        out->lo = 1;
     } else if (ecs_has(world, e, Frustum)) {
         const Frustum *f = ecs_get(world, e, Frustum);
+        float widest = glm_max(f->radius_top, f->radius_bottom);
         bool narrows = f->radius_top < f->radius_bottom && f->radius_bottom > 0;
         s->profile = narrows ? FootprintCone : FootprintFlat;
         s->plateau = narrows ? f->radius_top / f->radius_bottom : 0;
         s->rim = out->bottom;
+        out->cut = widest > 0 ? BoxFootprintCutTaper : BoxFootprintCutKeep;
+        out->lo = widest > 0 ? f->radius_bottom / widest : 1;
+        out->hi = widest > 0 ? f->radius_top / widest : 1;
     }
 }
 
@@ -303,6 +327,45 @@ done:
     return result;
 }
 
+/** Cut a shape at a ground: it ends at the ground and its outline is where the ground cuts it.
+ *
+ * @param s The shape, with world heights
+ * @param ground World y of the ground
+ * @return Whether a part of the shape is above the ground
+ */
+static bool box_footprint_cut(
+    box_footprint_shape_t *s,
+    float ground)
+{
+    bool result = s->shape.height > ground;
+    float scale = 1;
+    if (!result || s->bottom >= ground) {
+        goto done;
+    }
+
+    if (s->cut == BoxFootprintCutEllipsoid && ground > s->mid && s->shape.height > s->mid) {
+        float d = (ground - s->mid) / (s->shape.height - s->mid);
+        scale = sqrtf(glm_max(1 - d * d, 0));
+        s->shape.rim = ground;
+    } else if (s->cut == BoxFootprintCutTaper) {
+        float f = (ground - s->bottom) / glm_max(s->shape.height - s->bottom, 1e-6f);
+        float r = s->lo + (s->hi - s->lo) * f;
+        scale = glm_max(r, s->hi);
+        s->shape.plateau = s->shape.profile == FootprintCone && scale > 0
+            ? glm_min(s->hi / scale, 1) : s->shape.plateau;
+        s->shape.rim = ground;
+    } else if (s->shape.profile != FootprintFlat) {
+        s->shape.rim = glm_max(s->shape.rim, ground);
+    }
+
+    s->shape.half[0] *= scale;
+    s->shape.half[1] *= scale;
+    s->bottom = ground;
+
+done:
+    return result;
+}
+
 /** Order shapes by the area of their outline, the widest first, then by object.
  *
  * @param a The first shape
@@ -352,8 +415,8 @@ static void box_footprint_gather(
 }
 
 /** Compute the shapes of a TexFootprint from the objects of its filter: the base of an object
- * is its lowest point, and of its shapes those at least min_size wide are kept, the widest
- * BOX_TEX_FOOTPRINT_SHAPES of all.
+ * is its lowest point, above the ground with cut, and of its shapes those at least min_size
+ * wide are kept, the widest BOX_TEX_FOOTPRINT_SHAPES of all.
  *
  * @param world The world
  * @param fp The node
@@ -374,6 +437,14 @@ static void box_footprint_compute(
     box_footprint_gather(world, state, &shapes);
     box_footprint_shape_t *s = ecs_vec_first(&shapes);
     count = ecs_vec_count(&shapes);
+    for (i = 0; fp->cut && i < count; i ++) {
+        if (box_footprint_cut(&s[i], fp->ground)) {
+            s[kept ++] = s[i];
+        }
+    }
+
+    count = fp->cut ? kept : count;
+    kept = 0;
     for (i = 0; i < count; i ++) {
         float base = s[i].bottom;
         for (j = 0; j < count; j ++) {
@@ -393,13 +464,15 @@ static void box_footprint_compute(
         qsort(s, (size_t)kept, sizeof(box_footprint_shape_t), box_footprint_compare);
     }
 
-    if (kept > BOX_TEX_FOOTPRINT_SHAPES) {
+    if (kept > BOX_TEX_FOOTPRINT_SHAPES && kept != state->dropped) {
         char *filter = ecs_get_path(world, state->filter);
         ecs_warn("footprint of %s: %d shapes, the widest %d kept", filter, kept,
             BOX_TEX_FOOTPRINT_SHAPES);
         ecs_os_free(filter);
-        kept = BOX_TEX_FOOTPRINT_SHAPES;
     }
+
+    state->dropped = kept > BOX_TEX_FOOTPRINT_SHAPES ? kept : 0;
+    kept = kept > BOX_TEX_FOOTPRINT_SHAPES ? BOX_TEX_FOOTPRINT_SHAPES : kept;
 
     for (i = 0; i < kept; i ++) {
         lo[0] = glm_min(lo[0], s[i].x);

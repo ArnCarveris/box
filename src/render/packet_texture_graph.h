@@ -242,7 +242,7 @@ typedef struct box_render_texture_blend_t {
 } box_render_texture_blend_t;
 
 /** The values of one TextureLayer as the mesh shaders read them (TextureLayer of
- * mesh_layers.wgsl), the uniform buffer of its layer entity. 128 bytes. */
+ * mesh_layers.wgsl), the uniform buffer of its layer entity. 144 bytes. */
 typedef struct box_render_texture_layer_t {
     float color[4];         /**< Linear albedo constant (Rgb), then the amount clamped to 0..1;
                              *   0 does nothing */
@@ -256,12 +256,15 @@ typedef struct box_render_texture_layer_t {
                              *   the wrapped offset of its TextureScroll */
     uint32_t modes[4];      /**< TextureLayerBlend of the albedo, roughness, metallic and
                              *   occlusion */
-    uint32_t flags[4];      /**< BOX_RENDER_LAYER_HAS_*, _UV, _REPEAT, _GROUND, then the
-                             *   local altitude (above ground with _GROUND), altitude_fade (0
-                             *   none, < 0 below) as f32 bits, origin repeats mod PERIOD */
+    uint32_t flags[4];      /**< BOX_RENDER_LAYER_HAS_*, _UV, _REPEAT, _GROUND, _WINDOW, then
+                             *   the local altitude (above ground with _GROUND), altitude_fade
+                             *   (0 none, < 0 below) as f32 bits, origin repeats mod PERIOD */
     float origin[4];        /**< Wrapped offset of the world projection for the render
                              *   origin (box_render_origin_mapping); 0 with
                              *   BOX_RENDER_LAYER_UV */
+    float window[4];        /**< With BOX_RENDER_LAYER_WINDOW the factors and offsets of the
+                             *   local x and z that give the UVs of the mask in the window of
+                             *   its TextureGraph on DomainWorld */
 } box_render_texture_layer_t;
 
 /** The layers of a TextureLayers as a batch draws them, in the binding of a batch with

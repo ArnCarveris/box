@@ -25,7 +25,7 @@
 
 #ifdef BOX_RENDER_WGPU
 
-_Static_assert(sizeof(box_render_texture_layer_t) == 128, "TextureLayer of mesh_layers.wgsl");
+_Static_assert(sizeof(box_render_texture_layer_t) == 144, "TextureLayer of mesh_layers.wgsl");
 
 /** Make the bind group layouts and pipeline layouts of the layers variants, once. A scene
  * without a TextureLayers batch never makes them.

@@ -264,3 +264,95 @@ void Footprint_without_filter(void) {
 
     ecs_fini(world);
 }
+
+void Footprint_ground_cut(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t dome = ecs_new(world);
+    ecs_set(world, dome, Position, {0, 0, 0});
+    ecs_add_id(world, dome, tag);
+    ecs_entity_t cap = ecs_new_w_pair(world, EcsChildOf, dome);
+    ecs_set(world, cap, Position, {0, -5, 0});
+    ecs_set(world, cap, Sphere, {.segments = 32, .radius = 10});
+    ecs_entity_t lock = ecs_new_w_pair(world, EcsChildOf, dome);
+    ecs_set(world, lock, Position, {12, 1.5, 0});
+    ecs_set(world, lock, Box, {3, 3, 3});
+    ecs_entity_t buried = ecs_new_w_pair(world, EcsChildOf, dome);
+    ecs_set(world, buried, Position, {0, -12, 0});
+    ecs_set(world, buried, Box, {30, 2, 30});
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    const TexFootprint *f = ecs_get(world, fp, TexFootprint);
+    test_int(ecs_vec_count(&f->shapes), 3);
+    const TexFootprintShape *s = ecs_vec_first(&f->shapes);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        test_assert(fabsf(s[i].base + 15) < 0.1f);
+        if (s[i].kind == FootprintBox && s[i].half[0] < 2) {
+            test_bool(s[i].contact, false);
+        }
+    }
+
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f,
+        .cut = true, .ground = 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    f = ecs_get(world, fp, TexFootprint);
+    test_int(ecs_vec_count(&f->shapes), 2);
+    s = ecs_vec_first(&f->shapes);
+    int32_t found = 0;
+    for (i = 0; i < 2; i ++) {
+        double x = f->x + (double)s[i].center[0];
+        test_assert(fabsf(s[i].base) < 1e-3f);
+        test_bool(s[i].contact, true);
+        if (fabs(x) < 1e-3) {
+            test_int(s[i].kind, FootprintEllipse);
+            test_int(s[i].profile, FootprintDome);
+            test_assert(fabsf(s[i].half[0] - sqrtf(75)) < 0.15f);
+            test_assert(fabsf(s[i].height - 5) < 0.1f);
+            test_assert(fabsf(s[i].rim) < 1e-3f);
+            found |= 1;
+        } else if (fabs(x - 12) < 1e-3) {
+            test_int(s[i].kind, FootprintBox);
+            test_assert(fabsf(s[i].height - 3) < 1e-3f);
+            found |= 2;
+        }
+    }
+
+    test_int(found, 3);
+
+    ecs_fini(world);
+}
+
+void Footprint_ground_cut_cone(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t spire = ecs_new(world);
+    ecs_set(world, spire, Position, {0, 0, 0});
+    ecs_set(world, spire, Frustum, {.segments = 24, .length = 8, .radius_bottom = 4,
+        .radius_top = 0});
+    ecs_add_id(world, spire, tag);
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f,
+        .cut = true, .ground = 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    const TexFootprint *f = ecs_get(world, fp, TexFootprint);
+    test_int(ecs_vec_count(&f->shapes), 1);
+    const TexFootprintShape *s = ecs_vec_first(&f->shapes);
+    test_int(s->profile, FootprintCone);
+    test_assert(fabsf(s->half[0] - 2) < 1e-3f && fabsf(s->half[1] - 2) < 1e-3f);
+    test_assert(fabsf(s->height - 4) < 1e-3f);
+    test_assert(fabsf(s->rim) < 1e-3f && fabsf(s->base) < 1e-3f);
+
+    ecs_fini(world);
+}

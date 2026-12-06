@@ -1215,9 +1215,9 @@ ECS_STRUCT(TexFootprintShape, {
  * highest shape above the base of its object; distance is the signed distance in meters to the
  * nearest shape in contact, negative under it; base is the world y of the base of its object.
  *
- * With a filter the engine writes shapes from the shape entities that have the filter tag or an
- * ancestor with it, the nearest being the object. Its lowest point is its base, shapes within
- * slice of it touch the ground, outlines under min_size go; moves write the shapes again.
+ * With a filter the engine writes shapes of the shape entities with the filter tag or an ancestor
+ * with it, the nearest being the object, whose lowest point is its base (or ground with cut, for
+ * objects sunk in it). Shapes within slice of it touch the ground, outlines under min_size go.
  *
  * @code
  * fp   { nodes.Footprint: {filter: GroundContact, slice: 1.5} }
@@ -1230,6 +1230,8 @@ ECS_STRUCT(TexFootprint, {
                           *   to be in contact, 1 when the component is added */
     float min_size;      /**< Least length of an outline along one of its axes in meters, 0.5
                           *   when the component is added */
+    bool cut;            /**< Cut the objects at ground, false for their whole shapes */
+    float ground;        /**< World y the objects are cut at with cut */
     double x;            /**< World x of the origin of the shapes */
     double z;            /**< World z of the origin of the shapes */
     ecs_vec(TexFootprintShape) shapes; /**< Shapes, written by the engine with a filter */

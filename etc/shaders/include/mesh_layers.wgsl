@@ -24,6 +24,7 @@ struct TextureLayer {
     modes: vec4u,
     flags: vec4u,
     origin: vec4f,
+    window: vec4f,
 };
 
 const LAYER_KEEP: u32 = 0u;
@@ -37,6 +38,7 @@ const LAYER_HAS_MASK: u32 = 8u;
 const LAYER_UV: u32 = 16u;
 const LAYER_REPEAT: u32 = 32u;
 const LAYER_GROUND: u32 = 64u;
+const LAYER_WINDOW: u32 = 128u;
 
 // Slices of each layer in the array of the layer maps: albedo (display encoded, as stored),
 // ORM, normal and mask, from the first slice of the layers (after the heights of a blend).
@@ -355,6 +357,18 @@ fn layers_reach(y: f32, ground: f32) -> bool {
 // threshold over the score from 1 (nothing) to below 0 (everything allowed), the edge width
 // soft. A score of 0 (not allowed by the rules) stays uncovered at any amount, faded over the
 // edge width.
+// The mask of a layer whose mask is a TextureGraph on DomainWorld (LAYER_WINDOW): read from
+// above at the UVs window gives the local x and z, 0 outside its window
+fn layer_window_mask(maps: texture_2d_array<f32>, first: u32, l: TextureLayer, world: vec3f,
+    dx: vec3f, dy: vec3f) -> f32 {
+    let uv = world.xz * l.window.xy + l.window.zw;
+    let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
+    let half = 0.5 / vec2f(textureDimensions(maps).xy);
+    let m = layer_tap(maps, first + 3u, clamp(uv, half, vec2f(1.0) - half), dx.xz * l.window.xy,
+        dy.xz * l.window.xy).r;
+    return select(0.0, m, inside);
+}
+
 fn layer_coverage(l: TextureLayer, s: LayerSurface, mask: f32, altitude: f32) -> f32 {
     let facing = l.direction.w;
     let n = mix(s.normal, s.geometric, l.coverage.z);
@@ -437,8 +451,13 @@ fn apply_layers_at(maps: texture_2d_array<f32>, first: u32, world: vec3f, uv: ve
             continue;
         }
         let slice = first + k * LAYER_MAPS;
-        let masked = layer_sample(maps, slice, l, world, uv, s, dx, dy, ux, uy, LAYER_HAS_MASK);
-        let covered = layer_coverage(l, s, masked.mask, altitude);
+        var mask = 0.0;
+        if ((l.flags.x & LAYER_WINDOW) != 0u) {
+            mask = layer_window_mask(maps, slice, l, world, dx, dy);
+        } else {
+            mask = layer_sample(maps, slice, l, world, uv, s, dx, dy, ux, uy, LAYER_HAS_MASK).mask;
+        }
+        let covered = layer_coverage(l, s, mask, altitude);
         if (covered <= 0.0) {
             continue;
         }

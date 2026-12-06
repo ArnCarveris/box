@@ -380,6 +380,7 @@ static inline uint32_t box_render_page_kind(
 #define BOX_RENDER_LAYER_UV (16u)
 #define BOX_RENDER_LAYER_REPEAT (32u)
 #define BOX_RENDER_LAYER_GROUND (64u)
+#define BOX_RENDER_LAYER_WINDOW (128u)
 
 /** Anisotropic samples of the texture samplers when no surface sets them */
 #define BOX_RENDER_ANISOTROPY_DEFAULT (4)

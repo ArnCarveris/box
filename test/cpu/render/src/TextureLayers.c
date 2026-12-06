@@ -445,6 +445,41 @@ void TextureLayers_above_ground_pack(void) {
     ecs_fini(world);
 }
 
+/** A layer whose mask is a TextureGraph on DomainWorld packs the window flag and the factors and
+ * offsets of the local x and z that give the UVs of the texel centers of its window */
+void TextureLayers_window_pack(void) {
+    // materials/texture_layers
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_texture_layer_t v;
+    double origin[3] = {0};
+    ecs_entity_t mask = ecs_new(world);
+    ecs_set(world, mask, TextureGraph, {.width = 64, .domain = DomainWorld,
+        .window = {.x = 100, .z = 200, .width = 126}});
+    ecs_entity_t layer = ecs_new(world);
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .mask = mask});
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK | BOX_RENDER_LAYER_WINDOW);
+    test_flt(v.window[0], 1.0f / 128);
+    test_flt(v.window[1], 1.0f / 128);
+    test_flt(100 * v.window[0] + v.window[2], 0.5f / 64);
+    test_flt(200 * v.window[1] + v.window[3], 0.5f / 64);
+    test_flt(226 * v.window[0] + v.window[2], 1 - 0.5f / 64);
+
+    origin[0] = 1000;
+    origin[2] = -500;
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    test_flt((100 - 1000) * v.window[0] + v.window[2], 0.5f / 64);
+    test_flt((200 + 500) * v.window[1] + v.window[3], 0.5f / 64);
+
+    ecs_set(world, mask, TextureGraph, {.width = 64});
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK);
+    test_flt(v.window[0], 0);
+
+    ecs_fini(world);
+}
+
 void TextureLayers_batches_without_feature(void) {
     // materials/texture_layers
     box_render_null_t *null;

@@ -1300,6 +1300,41 @@ void box_draws_blend_world(
         ? box_draws_layer_clamp(blend->strata_tint, 0.0f, 1.0f, 0.0f) : 0.0f;
 }
 
+/** Pack the window of the mask of a layer that is a TextureGraph on DomainWorld: the factors and
+ * offsets that turn a local x and z into its UVs, at texel centers.
+ *
+ * @param world The world
+ * @param mask The mask texture entity
+ * @param origin The render origin
+ * @param out The values of the layer
+ */
+static void box_draws_layer_window(
+    const ecs_world_t *world,
+    ecs_entity_t mask,
+    const double *origin,
+    box_render_texture_layer_t *out)
+{
+    const TextureGraph *g = mask ? ecs_get(world, mask, TextureGraph) : NULL;
+    if (!g || g->domain != DomainWorld) {
+        goto done;
+    }
+
+    double w = g->width > 1 ? g->width : 512;
+    double h = g->height > 1 ? g->height : w;
+    double width = isfinite(g->window.width) && g->window.width > 0
+        ? g->window.width : w - 1;
+    double depth = isfinite(g->window.depth) && g->window.depth > 0
+        ? g->window.depth : width / (w - 1) * (h - 1);
+    double su = (w - 1) / (width * w), sv = (h - 1) / (depth * h);
+    out->flags[0] |= BOX_RENDER_LAYER_WINDOW;
+    out->window[0] = (float)su;
+    out->window[1] = (float)sv;
+    out->window[2] = (float)((origin[0] - g->window.x) * su + 0.5 / w);
+    out->window[3] = (float)((origin[2] - g->window.z) * sv + 0.5 / h);
+done:
+    return;
+}
+
 void box_draws_layer_pack(
     const ecs_world_t *world,
     ecs_entity_t e,
@@ -1386,6 +1421,8 @@ void box_draws_layer_pack(
         ecs_os_memcpy(&out->flags[1], &altitude, ECS_SIZEOF(float));
         ecs_os_memcpy(&out->flags[2], &l->altitude_fade, ECS_SIZEOF(float));
     }
+
+    box_draws_layer_window(world, l->mask, origin, out);
 done:
     return;
 }

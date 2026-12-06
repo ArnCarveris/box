@@ -1062,6 +1062,7 @@
                     "altitude_pack",
                     "repeat_pack",
                     "above_ground_pack",
+                    "window_pack",
                     "batches_without_feature",
                     "batches",
                     "add_remove",

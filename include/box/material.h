@@ -1011,8 +1011,9 @@ ECS_STRUCT(TextureLayer, {
                              *   is up */
     float facing;           /**< 0 ignores the orientation, 1 only covers surfaces that face
                              *   direction fully; clamped to 0..1 */
-    ecs_entity_t mask;      /**< Texture entity whose red is a coverage pattern, sampled with the
-                             *   mapping of the layer, 0 for none */
+    ecs_entity_t mask;      /**< Texture entity whose red is a coverage pattern, 0 for none: by
+                             *   the mapping of the layer, or a TextureGraph on DomainWorld from
+                             *   above in its window, covering nothing outside it */
     float cavity;           /**< -1..1: positive covers the occluded crevices first (puddles,
                              *   dust), negative the open ridges first (worn edges), 0 ignores
                              *   the occlusion */
