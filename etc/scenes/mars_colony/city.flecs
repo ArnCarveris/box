@@ -345,6 +345,23 @@ beltway {
     edge_a : Marking { Position: {0, 0.085, 0}; Sweep: {path: route, contour: line_a, rings: 256, segments: 1} }
     edge_b : Marking { Position: {0, 0.085, 0}; Sweep: {path: route, contour: line_b, rings: 256, segments: 1} }
     center : Marking { Position: {0, 0.085, 0}; Sweep: {path: route, contour: line_c, rings: 256, segments: 1} }
+    for q in 0..48 {
+      const side: i32 = floor(q / 12)
+      const t: f32 = (q % 12 - 5.5) / 5.5
+      const lx: f32 = side == 0 ? -194.5 : (side == 1 ? 1154.5 : 480 + t * 370)
+      const lz: f32 = side == 0 || side == 1 ? t * 255 : (side == 2 ? -560.5 : 560.5)
+      "lamp_{q}" {
+        Position: {lx, 0, lz}
+        Rotation: {0, side == 0 ? 1.5708 : (side == 1 ? -1.5708 : (side == 2 ? 0 : 3.1416)), 0}
+        pole : DarkSteel { Position: {0, 4.5, 0}; Cylinder: {radius: 0.11, length: 9, segments: 6} }
+        arm : DarkSteel { Position: {0, 9, 1.4}; Box: {0.12, 0.12, 3} }
+        head : Lamp { Position: {0, 8.9, 2.7}; Box: {0.6, 0.16, 1.1} }
+        pool : Pool { Position: {0, 0.12, 6}; Box: {22, 0.01, 22} }
+      }
+    }
+    dish_road : Road { Position: {150, 0.04, 655}; Box: {9, 0.08, 200} }
+    power_link : Road { Position: {1174, 0.04, 250}; Rotation: {0, 1.5708, 0}; Box: {9, 0.08, 50} }
+    power_road : Road { Position: {1196, 0.04, 425}; Box: {9, 0.08, 359} }
     for c in 0..8 {
       const sx: i32 = (c % 2) * 2 - 1
       const sz: i32 = (floor(c / 2) % 2) * 2 - 1
