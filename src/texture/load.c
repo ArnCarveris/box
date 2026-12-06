@@ -264,6 +264,29 @@ bool box_texture_inflate(
     return stbi_zlib_decode_buffer(out, out_size, data, size) == out_size;
 }
 
+void* box_texture_decode_memory(
+    const void *data,
+    int32_t size,
+    int32_t channels,
+    bool hdr,
+    int32_t *width,
+    int32_t *height)
+{
+    int w = 0, h = 0, n = 0;
+    void *result = NULL;
+    if (hdr != (stbi_is_hdr_from_memory(data, size) != 0)) {
+        goto done;
+    }
+
+    result = hdr
+        ? (void*)stbi_loadf_from_memory(data, size, &w, &h, &n, channels)
+        : (void*)stbi_load_from_memory(data, size, &w, &h, &n, channels);
+    *width = w;
+    *height = h;
+done:
+    return result;
+}
+
 /** Locate an image file, stamp it and read it.
  *
  * @param path The file, located as box_file_locate does, may be NULL

@@ -1175,6 +1175,25 @@ void box_texture_caches_init(
 void box_texture_caches_fini(
     box_textures_t *t);
 
+/** Decode an image file in memory: a PNG into bytes, or a Radiance .hdr into floats.
+ *
+ * @param data The bytes of the file
+ * @param size Bytes of the file
+ * @param channels Channels per texel of the result, added or dropped as stb_image does
+ * @param hdr Whether the file is a Radiance .hdr, decoded into floats
+ * @param width Receives the width
+ * @param height Receives the height
+ * @return The texels row by row from the top, freed with ecs_os_free, NULL when the file is not
+ * of the kind or cannot be decoded
+ */
+void* box_texture_decode_memory(
+    const void *data,
+    int32_t size,
+    int32_t channels,
+    bool hdr,
+    int32_t *width,
+    int32_t *height);
+
 /** Decompress a zlib stream into a buffer of the size it decompresses to.
  *
  * @param data The stream

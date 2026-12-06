@@ -5,7 +5,10 @@
  *
  * The images of a script file live in texture_cache/<file> next to it, with a file "hash" that
  * holds the hash of the code of the script; images from other code are removed. An image is
- * named by the hash of everything its graph computes it from, which its header repeats.
+ * named by the hash of everything its graph computes it from.
+ *
+ * The 8-bit formats are kept as PNG and GraphHdr as Radiance .hdr, which loses its alpha and
+ * negative values; the float formats fit neither and keep their texels after a header.
  */
 
 #include "texture.h"
@@ -16,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <stb_image_write.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -26,8 +30,14 @@
 /** Folder next to a script file that holds the folders of the images of its graphs */
 #define BOX_TEXTURE_CACHE_FOLDER "texture_cache"
 
-/** Extension of an image file */
-#define BOX_TEXTURE_CACHE_EXT ".tex"
+/** Extension of an image file of an 8-bit format */
+#define BOX_TEXTURE_CACHE_PNG ".png"
+
+/** Extension of an image file of GraphHdr */
+#define BOX_TEXTURE_CACHE_HDR ".hdr"
+
+/** Extension of an image file of a float format, its texels after a header */
+#define BOX_TEXTURE_CACHE_RAW ".tex"
 
 /** File in the folder of a script that holds the hash of its code */
 #define BOX_TEXTURE_CACHE_HASH "hash"
@@ -59,7 +69,7 @@ unsigned char* stbi_zlib_compress(
     int *out_len,
     int quality);
 
-/** Header of an image file, followed by its texels compressed with zlib */
+/** Header of an image file of a float format, followed by its texels compressed with zlib */
 typedef struct box_texture_cache_header_t {
     uint64_t magic;     /**< BOX_TEXTURE_CACHE_MAGIC */
     uint32_t version;   /**< BOX_TEXTURE_CACHE_VERSION */
@@ -78,13 +88,20 @@ typedef struct box_texture_cache_dir_t {
     uint64_t source;    /**< Hash of the code the folder was checked against, 0 before */
 } box_texture_cache_dir_t;
 
+/** Bytes of a file that is encoded in memory */
+typedef struct box_texture_cache_buf_t {
+    uint8_t *data;      /**< The bytes */
+    int32_t count;      /**< Bytes written */
+    int32_t size;       /**< Bytes allocated */
+} box_texture_cache_buf_t;
+
 /** A read or a write of an image file on a worker */
 typedef struct box_texture_cache_job_t {
     ecs_entity_t entity;        /**< The texture entity, 0 for a write */
     uint32_t serial;            /**< graph_serial of the graph the read is for */
     char *path;                 /**< The image file */
     box_texture_cache_header_t header; /**< What the file has to hold, the size of its texels
-                                 *   included */
+                                 *   included; a PNG or .hdr file holds only the texels */
     uint8_t *texels;            /**< Texels read, or to write */
 } box_texture_cache_job_t;
 
@@ -103,6 +120,19 @@ TextureReadbackFormat box_texture_graph_readback_format(
         : format == GraphHdr ? ReadbackRGBA16Float
         : format == GraphFloat ? ReadbackR32Float
         : format == GraphFloat4 ? ReadbackRGBA32Float : ReadbackRGBA8;
+}
+
+/** Get the extension of the image file of a graph format.
+ *
+ * @param format The format
+ * @return PNG for the 8-bit formats, .hdr for GraphHdr, the raw texels for the float formats
+ */
+static const char* box_texture_cache_ext(
+    TextureGraphFormat format)
+{
+    return format == GraphHdr ? BOX_TEXTURE_CACHE_HDR
+        : format == GraphFloat || format == GraphFloat4 ? BOX_TEXTURE_CACHE_RAW
+        : BOX_TEXTURE_CACHE_PNG;
 }
 
 /** Check whether the images of the graphs of a world are kept in files: TextureGraphFiles is
@@ -377,9 +407,17 @@ done:
 static bool box_texture_cache_is_image(
     const char *name)
 {
-    int32_t len = ecs_os_strlen(name), ext = ecs_os_strlen(BOX_TEXTURE_CACHE_EXT);
+    static const char *exts[] = {
+        BOX_TEXTURE_CACHE_PNG, BOX_TEXTURE_CACHE_HDR, BOX_TEXTURE_CACHE_RAW
+    };
+    int32_t i, len = ecs_os_strlen(name);
+    bool result = false;
+    for (i = 0; !result && i < 3; i ++) {
+        int32_t ext = ecs_os_strlen(exts[i]);
+        result = len > ext && !ecs_os_strcmp(name + len - ext, exts[i]);
+    }
 
-    return len > ext && !ecs_os_strcmp(name + len - ext, BOX_TEXTURE_CACHE_EXT);
+    return result;
 }
 
 /** Remove the image files of a folder, leaving any other file.
@@ -391,7 +429,7 @@ static void box_texture_cache_wipe(
 {
 #ifdef _WIN32
     WIN32_FIND_DATAA entry;
-    char *pattern = flecs_asprintf("%s/*%s", path, BOX_TEXTURE_CACHE_EXT);
+    char *pattern = flecs_asprintf("%s/*", path);
     HANDLE find = FindFirstFileA(pattern, &entry);
     ecs_os_free(pattern);
     if (find == INVALID_HANDLE_VALUE) {
@@ -509,19 +547,20 @@ static void box_texture_cache_job_free(
     ecs_os_free(job);
 }
 
-/** Read the image of a graph from its file on a worker: the texels when the file holds the image
- * the job expects, else none.
+/** Read the texels of an image of a float format from the bytes of its file, when its header
+ * matches the image the job expects.
  *
- * @param ctx The job
+ * @param job The job, receives the texels
+ * @param data The bytes of the file
+ * @param size Bytes of the file
  */
-static void box_texture_cache_read(
-    void *ctx)
+static void box_texture_cache_read_raw(
+    box_texture_cache_job_t *job,
+    const uint8_t *data,
+    int64_t size)
 {
-    box_texture_cache_job_t *job = ctx;
     const box_texture_cache_header_t *want = &job->header, *have;
-    int64_t size = 0;
-    uint8_t *data = box_file_read(job->path, 0, &size);
-    if (!data || size < (int64_t)sizeof(box_texture_cache_header_t)) {
+    if (size < (int64_t)sizeof(box_texture_cache_header_t)) {
         goto done;
     }
 
@@ -542,6 +581,72 @@ static void box_texture_cache_read(
     {
         ecs_os_free(job->texels);
         job->texels = NULL;
+    }
+
+done:
+    return;
+}
+
+/** Decode the texels of a PNG or .hdr image from the bytes of its file, when it has the size the
+ * job expects; the floats of a .hdr become the half floats of GraphHdr, with an alpha of 1.
+ *
+ * @param job The job, receives the texels
+ * @param data The bytes of the file
+ * @param size Bytes of the file
+ */
+static void box_texture_cache_read_image(
+    box_texture_cache_job_t *job,
+    const uint8_t *data,
+    int64_t size)
+{
+    const box_texture_cache_header_t *want = &job->header;
+    bool hdr = want->format == GraphHdr;
+    int32_t i, count, w = 0, h = 0, channels = want->format == GraphSingle ? 1 : 4;
+    void *texels = size <= INT32_MAX
+        ? box_texture_decode_memory(data, (int32_t)size, channels, hdr, &w, &h) : NULL;
+    if (!texels || (uint32_t)w != want->width || (uint32_t)h != want->height) {
+        goto done;
+    }
+
+    if (!hdr) {
+        job->texels = texels;
+        texels = NULL;
+        goto done;
+    }
+
+    count = w * h * 4;
+    uint16_t *half = ecs_os_malloc_n(uint16_t, count);
+    const float *value = texels;
+    for (i = 0; i < count; i ++) {
+        half[i] = box_float_to_half(value[i]);
+    }
+
+    job->texels = (uint8_t*)half;
+done:
+    ecs_os_free(texels);
+}
+
+/** Read the image of a graph from its file on a worker: the texels when the file holds the image
+ * the job expects, else none.
+ *
+ * @param ctx The job
+ */
+static void box_texture_cache_read(
+    void *ctx)
+{
+    box_texture_cache_job_t *job = ctx;
+    int64_t size = 0;
+    uint8_t *data = box_file_read(job->path, 0, &size);
+    if (!data) {
+        goto done;
+    }
+
+    if (!strcmp(box_texture_cache_ext((TextureGraphFormat)job->header.format),
+        BOX_TEXTURE_CACHE_RAW))
+    {
+        box_texture_cache_read_raw(job, data, size);
+    } else {
+        box_texture_cache_read_image(job, data, size);
     }
 
 done:
@@ -581,6 +686,71 @@ done:
     return;
 }
 
+/** Append bytes that stb_image_write encodes to a file in memory.
+ *
+ * @param ctx The box_texture_cache_buf_t
+ * @param data The bytes
+ * @param size Number of bytes
+ */
+static void box_texture_cache_append(
+    void *ctx,
+    void *data,
+    int size)
+{
+    box_texture_cache_buf_t *buf = ctx;
+    if (buf->count + size > buf->size) {
+        buf->size = (buf->count + size) * 2;
+        buf->data = ecs_os_realloc(buf->data, buf->size);
+    }
+
+    ecs_os_memcpy(buf->data + buf->count, data, size);
+    buf->count += size;
+}
+
+/** Encode the image of a job as the file of its format: a PNG of its bytes, a .hdr of its half
+ * floats, or the header and the compressed texels of a float format.
+ *
+ * @param job The job
+ * @param buf Receives the bytes of the file
+ * @return Whether the image was encoded
+ */
+static bool box_texture_cache_encode(
+    box_texture_cache_job_t *job,
+    box_texture_cache_buf_t *buf)
+{
+    box_texture_cache_header_t header = job->header;
+    TextureGraphFormat format = (TextureGraphFormat)header.format;
+    int w = (int)header.width, h = (int)header.height, i, count = w * h * 4, packed = 0;
+    bool result = false;
+    if (format == GraphHdr) {
+        float *value = ecs_os_malloc_n(float, count);
+        const uint16_t *half = (const uint16_t*)job->texels;
+        for (i = 0; i < count; i ++) {
+            value[i] = box_half_to_float(half[i]);
+        }
+
+        result = stbi_write_hdr_to_func(box_texture_cache_append, buf, w, h, 4, value) != 0;
+        ecs_os_free(value);
+    } else if (strcmp(box_texture_cache_ext(format), BOX_TEXTURE_CACHE_RAW)) {
+        int channels = format == GraphSingle ? 1 : 4;
+        result = stbi_write_png_to_func(box_texture_cache_append, buf, w, h, channels,
+            job->texels, w * channels) != 0;
+    } else {
+        unsigned char *data = stbi_zlib_compress(job->texels, (int)header.size, &packed,
+            BOX_TEXTURE_CACHE_LEVEL);
+        header.packed = (uint64_t)packed;
+        result = data != NULL;
+        if (result) {
+            box_texture_cache_append(buf, &header, (int)sizeof(header));
+            box_texture_cache_append(buf, data, packed);
+        }
+
+        free(data);
+    }
+
+    return result;
+}
+
 /** Write the image of a graph to its file on a worker.
  *
  * @param ctx The job
@@ -589,24 +759,20 @@ static void box_texture_cache_write(
     void *ctx)
 {
     box_texture_cache_job_t *job = ctx;
-    box_texture_cache_header_t header = job->header;
+    box_texture_cache_buf_t buf = {0};
     char *dir = ecs_os_strdup(job->path);
     char *sep = strrchr(dir, '/');
-    int packed = 0;
-    unsigned char *data = stbi_zlib_compress(job->texels, (int)header.size, &packed,
-        BOX_TEXTURE_CACHE_LEVEL);
     if (sep) {
         *sep = '\0';
     }
 
-    header.packed = (uint64_t)packed;
-    if (!data || box_texture_cache_mkdir(dir) || box_texture_cache_write_file(job->path, &header,
-        sizeof(header), data, (size_t)packed))
+    if (!box_texture_cache_encode(job, &buf) || box_texture_cache_mkdir(dir) ||
+        box_texture_cache_write_file(job->path, buf.data, (size_t)buf.count, NULL, 0))
     {
         ecs_dbg("texture cache: cannot write '%s'", job->path);
     }
 
-    free(data);
+    ecs_os_free(buf.data);
     ecs_os_free(dir);
 }
 
@@ -643,7 +809,7 @@ bool box_texture_cache_load(
     dir = box_texture_cache_dir(t, script, s->filename, source);
     tex->cache = ecs_os_calloc_t(box_texture_cache_entry_t);
     tex->cache->path = flecs_asprintf("%s/%016llx%s", dir, (unsigned long long)key,
-        BOX_TEXTURE_CACHE_EXT);
+        box_texture_cache_ext(graph->format));
     tex->cache->key = key;
     tex->cache->source = source;
 

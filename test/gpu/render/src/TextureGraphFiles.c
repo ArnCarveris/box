@@ -2,13 +2,14 @@
  * @file TextureGraphFiles.c
  * @brief Tests for TextureGraphFiles on the GPU backend: the images of the graphs of a script
  * are written next to it, a later load reads them without evaluating a graph and gets the same
- * texels in every format, a change of the script removes them, and graphs that depend on time
- * or worlds without the setting write nothing.
+ * texels, within the precision of .hdr for GraphHdr, a change of the script removes them, and
+ * graphs that depend on time or worlds without the setting write nothing.
  */
 
 #include <box.h>
 #include <bake_test.h>
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -70,7 +71,8 @@ void TextureGraphFiles_writes_images(void)
         DIR *d = opendir(cache);
         struct dirent *entry;
         while (d && (entry = readdir(d))) {
-            images += strstr(entry->d_name, ".tex") && !strstr(entry->d_name, ".tmp");
+            images += !strstr(entry->d_name, ".tmp") && (strstr(entry->d_name, ".png") ||
+                    strstr(entry->d_name, ".hdr") || strstr(entry->d_name, ".tex"));
         }
 
         if (d) {
@@ -96,6 +98,20 @@ void TextureGraphFiles_writes_images(void)
     test_assert(stats->evaluations > 0);
     test_assert(access(hash, F_OK) == 0);
     ecs_fini(world);
+
+    int32_t png = 0, hdr = 0, raw = 0;
+    DIR *types = opendir(cache);
+    struct dirent *type;
+    while ((type = readdir(types))) {
+        png += strstr(type->d_name, ".png") != NULL;
+        hdr += strstr(type->d_name, ".hdr") != NULL;
+        raw += strstr(type->d_name, ".tex") != NULL;
+    }
+
+    closedir(types);
+    test_int(png, 3);
+    test_int(hdr, 1);
+    test_int(raw, 2);
 
     DIR *d = opendir(cache);
     struct dirent *entry;
@@ -169,7 +185,8 @@ void TextureGraphFiles_reads_images(void)
             DIR *d = opendir(cache);
             struct dirent *entry;
             while (d && (entry = readdir(d))) {
-                images += strstr(entry->d_name, ".tex") && !strstr(entry->d_name, ".tmp");
+                images += !strstr(entry->d_name, ".tmp") && (strstr(entry->d_name, ".png") ||
+                    strstr(entry->d_name, ".hdr") || strstr(entry->d_name, ".tex"));
             }
 
             if (d) {
@@ -208,7 +225,28 @@ void TextureGraphFiles_reads_images(void)
             test_int(copy.width, copies[i].width);
             test_int(copy.height, copies[i].height);
             test_int(copy.format, copies[i].format);
-            test_assert(!memcmp(copy.data, texels[i], (size_t)size));
+            if (copy.format != ReadbackRGBA16Float) {
+                test_assert(!memcmp(copy.data, texels[i], (size_t)size));
+                continue;
+            }
+
+            const uint16_t *want = texels[i], *have = copy.data;
+            int32_t t, c;
+            for (t = 0; t < copy.width * copy.height; t ++) {
+                float rgb[3], largest = 0;
+                for (c = 0; c < 3; c ++) {
+                    rgb[c] = box_half_to_float(want[t * 4 + c]);
+                    rgb[c] = rgb[c] < 0 ? 0 : rgb[c];
+                    largest = rgb[c] > largest ? rgb[c] : largest;
+                }
+
+                for (c = 0; c < 3; c ++) {
+                    float got = box_half_to_float(have[t * 4 + c]);
+                    test_assert(fabsf(got - rgb[c]) <= largest / 64 + 0.001f);
+                }
+
+                test_flt(box_half_to_float(have[t * 4 + 3]), 1.0f);
+            }
         }
 
         ecs_fini(world);
@@ -285,7 +323,9 @@ void TextureGraphFiles_script_change_removes_images(void)
             DIR *d = opendir(cache);
             struct dirent *entry;
             while (d && (entry = readdir(d))) {
-                if (!strstr(entry->d_name, ".tex") || strstr(entry->d_name, ".tmp")) {
+                if (strstr(entry->d_name, ".tmp") || !(strstr(entry->d_name, ".png") ||
+                    strstr(entry->d_name, ".hdr") || strstr(entry->d_name, ".tex")))
+                {
                     continue;
                 }
 
@@ -491,7 +531,8 @@ void TextureGraphFiles_preview_evaluates_read_image(void)
             DIR *d = opendir(cache);
             struct dirent *entry;
             while (d && (entry = readdir(d))) {
-                images += strstr(entry->d_name, ".tex") && !strstr(entry->d_name, ".tmp");
+                images += !strstr(entry->d_name, ".tmp") && (strstr(entry->d_name, ".png") ||
+                    strstr(entry->d_name, ".hdr") || strstr(entry->d_name, ".tex"));
             }
 
             if (d) {
