@@ -58,6 +58,60 @@ fn block_kind(bx: i32, bz: i32) -> i32 {
   d < 1.5 ? (r < 0.5 ? 0 : (r < 0.8 ? 1 : 3)) : (dc < 1.3 ? (r < 0.8 ? 5 : 0) : (dc < 2.3 ? (r < 0.4 ? 0 : (r < 0.72 ? 5 : (r < 0.9 ? 1 : 2))) : (bz <= -3 ? (r < 0.5 ? 4 : (r < 0.78 ? 1 : 0)) : (bx >= 8 ? (r < 0.45 ? 2 : (r < 0.75 ? 3 : (r < 0.9 ? 0 : 4))) : (bx <= 0 ? (r < 0.35 ? 3 : (r < 0.6 ? 2 : 0)) : (bz >= 3 ? (r < 0.55 ? 1 : (r < 0.82 ? 0 : 4)) : (r < 0.5 ? 0 : (r < 0.72 ? 1 : (r < 0.84 ? 5 : (r < 0.93 ? 2 : 3))))))))))
 }
 
+fn arcaded(bx: i32, bz: i32, age: f32) -> bool {
+  age >= block_born(bx, bz) + 70 && block_kind(bx, bz) != 4 && !(bx == 0 && bz == 0) && h2(bx * 13 + bz * 29, 17) <= 0.8
+}
+
+fn lot_tall(seed: i32, lift: f32) -> bool {
+  h2(seed, 68) < 0.14 + lift * 0.42
+}
+
+fn lot_height(seed: i32, lift: f32) -> f32 {
+  h2(seed, 66) > 0.45 ? (24 + h2(seed, 9) * 20) * (1 + lift * 0.9) : (20 + h2(seed, 9) * 14) * (1 + lift * 0.6)
+}
+
+template SignalHead {
+  prop along_x: bool = true
+  foot : Hazard { Position: {6.4, 0.25, 9.4}; Cylinder: {radius: 0.85, length: 0.5, segments: 6} }
+  pylon : DarkSteel { Position: {6.4, 2.9, 9.4}; Frustum: {radius_bottom: 0.55, radius_top: 0.3, length: 5.4, segments: 6} }
+  boom : DarkSteel { Position: {3.7, 5.45, 9.4}; Box: {5.8, 0.34, 0.5} }
+  strut : DarkSteel { Position: {7.3, 1.5, 9.4}; Rotation: {0, 0, 0.55}; Box: {0.18, 3.4, 0.18} }
+  hood : DarkSteel { Position: {2.25, 5.2, 9.75}; Box: {4.2, 0.08, 0.5} }
+  totem : SignPanel { Position: {5.6, 0.8, 34}; Box: {0.5, 1.6, 0.36} }
+  totem_a : SignAmber { Position: {5.6, 1.25, 34.19}; Box: {0.36, 0.1, 0.03} }
+  totem_b : SignAmber { Position: {5.6, 0.95, 34.19}; Box: {0.36, 0.1, 0.03} }
+  if along_x {
+    spine : SigX { Position: {6.4, 2.9, 9.84}; Box: {0.16, 3.6, 0.08} }
+    bar : SigX { Position: {2.25, 4.98, 9.62}; Box: {3.9, 0.26, 0.1} }
+    stop : SigX { Position: {2.25, 0.005, 8.7}; Box: {4.1, 0.03, 0.34} }
+  } else {
+    spine : SigZ { Position: {6.4, 2.9, 9.84}; Box: {0.16, 3.6, 0.08} }
+    bar : SigZ { Position: {2.25, 4.98, 9.62}; Box: {3.9, 0.26, 0.1} }
+    stop : SigZ { Position: {2.25, 0.005, 8.7}; Box: {4.1, 0.03, 0.34} }
+  }
+  panel : SignPanel { Position: {6.4, 6.25, 9.5}; Box: {1.5, 1.1, 0.14} }
+  chevron_a : SignGlow { Position: {6.18, 6.25, 9.59}; Rotation: {0, 0, -0.7854}; Box: {0.14, 0.62, 0.03} }
+  chevron_b : SignGlow { Position: {6.62, 6.25, 9.59}; Rotation: {0, 0, 0.7854}; Box: {0.14, 0.62, 0.03} }
+  arrow : Marking { Position: {2.25, 0, 16.2}; Box: {0.26, 0.02, 2.6} }
+  arrow_a : Marking { Position: {1.86, 0, 14.6}; Rotation: {0, -0.6, 0}; Box: {0.26, 0.02, 1.5} }
+  arrow_b : Marking { Position: {2.64, 0, 14.6}; Rotation: {0, 0.6, 0}; Box: {0.26, 0.02, 1.5} }
+}
+
+template Skyway {
+  prop len: f32 = 30
+  prop r: f32 = 1.5
+  const n: i32 = floor(len / 4)
+  glass : GlassTube { Rotation: {1.5708, 0, 0}; Cylinder: {radius: r, length: len, segments: 20, smooth: true} }
+  deck : Concrete { Position: {0, 0 - r * 0.55, 0}; Box: {r * 1.5, 0.14, len} }
+  spine : Shell { Position: {0, r, 0}; Box: {0.6, 0.2, len} }
+  strip : Lamp { Position: {0, r * 0.86, 0}; Box: {0.12, 0.05, len - 1} }
+  for s in 0..28 {
+    if s <= n {
+      "rib_{s}" : Shell { Position: {0, 0, s * 4 - n * 2}; Rotation: {1.5708, 0, 0}; Tube: {radius: r + 0.1, thickness: 0.22, length: 0.34, segments: 20} }
+    }
+  }
+}
+
 template TransitTube {
   prop h: f32 = 7
   prop len: f32 = 129
@@ -155,6 +209,46 @@ city {
             Position: {bx * P, 0, bz * P}
             if age_q < bb + 60 { GroundContact }
             if age_q >= bb + 60 { paving : Concrete { Position: {0, 0.02, 0}; Rgb: {146 + h2(bx * 5 + bz, 21) * 26, 120 + h2(bx * 5 + bz, 21) * 20, 102 + h2(bx * 5 + bz, 22) * 14}; Box: {P - ROAD, 0.04, P - ROAD} } }
+            if arcaded(bx, bz, age_q) {
+              arcades {
+                for a in 0..2 {
+                  "ns_{a}" { Position: {(a * 2 - 1) * 18, 0.75, 0}; Skyway: {len: 104, r: 1.9} }
+                  "ew_{a}" { Position: {0, 0.75, (a * 2 - 1) * 18}; Rotation: {0, 1.5708, 0}; Skyway: {len: 104, r: 1.9} }
+                }
+                for n in 0..4 {
+                  "hub_{n}" {
+                    Position: {(n % 2 * 2 - 1) * 18, 0, (floor(n / 2) * 2 - 1) * 18}
+                    drum : Shell { Position: {0, 1.8, 0}; Cylinder: {radius: 3.3, length: 3.6, segments: 20, smooth: true} }
+                    band : Accent { Position: {0, 3.7, 0}; Cylinder: {radius: 3.45, length: 0.25, segments: 20, smooth: true} }
+                    lantern : GlassTube { Position: {0, 3.8, 0}; Scale: {1, 0.55, 1}; HemiSphere: {radius: 2.8, segments: 20, smooth: true} }
+                    glow : Lamp { Position: {0, 3.9, 0}; Cylinder: {radius: 0.5, length: 0.2, segments: 10} }
+                  }
+                }
+                for e in 0..8 {
+                  const side: i32 = floor(e / 2)
+                  const t: f32 = (e % 2 * 2 - 1) * 18
+                  "lift_{e}" {
+                    Position: {side == 0 ? 53.2 : (side == 1 ? -53.2 : t), 0, side == 2 ? 53.2 : (side == 3 ? -53.2 : t)}
+                    shaft : Shell { Position: {0, 4.4, 0}; Box: {3.6, 8.8, 3.6} }
+                    cap : Accent { Position: {0, 8.9, 0}; Box: {3.9, 0.25, 3.9} }
+                    slit_a : GlassStrip { Position: {0, 4.6, 1.82}; Box: {0.8, 6.4, 0.06} }
+                    slit_b : GlassStrip { Position: {0, 4.6, -1.82}; Box: {0.8, 6.4, 0.06} }
+                    slit_c : GlassStrip { Position: {1.82, 4.6, 0}; Box: {0.06, 6.4, 0.8} }
+                    slit_d : GlassStrip { Position: {-1.82, 4.6, 0}; Box: {0.06, 6.4, 0.8} }
+                  }
+                }
+                if arcaded(bx + 1, bz, age_q) && (bx + 2) % 3 != 0 {
+                  for a in 0..2 {
+                    "over_x_{a}" { Position: {60, 6.7, (a * 2 - 1) * 18}; Rotation: {0, 1.5708, 0}; Skyway: {len: 13.6, r: 1.3} }
+                  }
+                }
+                if arcaded(bx, bz + 1, age_q) && (bz + 2) % 3 != 0 {
+                  for a in 0..2 {
+                    "over_z_{a}" { Position: {(a * 2 - 1) * 18, 6.7, 60}; Skyway: {len: 13.6, r: 1.3} }
+                  }
+                }
+              }
+            }
             for li in 0..9 {
               const lx: i32 = li % 3
               const lz: i32 = floor(li / 3)
@@ -164,6 +258,15 @@ city {
               const mix: f32 = h2(seed, 4)
               const k: i32 = core ? core_kind(li) : (mix < 0.25 ? 0 : bk)
               const campus: bool = !core && h2(bx * 13 + bz * 29, 17) > 0.8
+              const lf: f32 = block_lift(bx, bz)
+              if !core && !campus && k == 5 && lot_tall(seed, lf) {
+                if lx < 2 && h2(seed + 1, 4) >= 0.25 && lot_tall(seed + 1, lf) && age_q >= bb + max(h2(seed, 3), h2(seed + 1, 3)) * 90 + 10 {
+                  "span_x_{li}" { Position: {(lx - 1) * LOT + 18, min(lot_height(seed, lf), lot_height(seed + 1, lf)) * 0.88 - 1.5, (lz - 1) * LOT}; Rotation: {0, 1.5708, 0}; Skyway: {len: 28, r: 1.4} }
+                }
+                if lz < 2 && h2(seed + 3, 4) >= 0.25 && lot_tall(seed + 3, lf) && age_q >= bb + max(h2(seed, 3), h2(seed + 3, 3)) * 90 + 10 {
+                  "span_z_{li}" { Position: {(lx - 1) * LOT, min(lot_height(seed, lf), lot_height(seed + 3, lf)) * 0.88 - 5, (lz - 1) * LOT + 18}; Skyway: {len: 28, r: 1.4} }
+                }
+              }
               if campus && li == 4 && age_q >= bb + 40 {
                 landmark {
                   Position: {0, 0, 0}
@@ -300,16 +403,10 @@ city {
           if age_q >= north + 40 && age_q >= west {
             "zc_{bx}_{bz}" {
               Position: {bx * P - P / 2, 0.11, bz * P - P / 2}
-              for zs in 0..6 {
-                "e_{zs}" : Marking { Position: {ROAD / 2 + 2.2, 0, (zs - 2.5) * 1.4}; Box: {2.8, 0.02, 0.6} }
-                "w_{zs}" : Marking { Position: {-ROAD / 2 - 2.2, 0, (zs - 2.5) * 1.4}; Box: {2.8, 0.02, 0.6} }
-                "n_{zs}" : Marking { Position: {(zs - 2.5) * 1.4, 0, -ROAD / 2 - 2.2}; Box: {0.6, 0.02, 2.8} }
-                "s_{zs}" : Marking { Position: {(zs - 2.5) * 1.4, 0, ROAD / 2 + 2.2}; Box: {0.6, 0.02, 2.8} }
-              }
-              stop_e : Marking { Position: {ROAD / 2 + 4.2, 0, ROAD / 4}; Box: {0.35, 0.02, ROAD / 2 - 0.4} }
-              stop_w : Marking { Position: {-ROAD / 2 - 4.2, 0, -ROAD / 4}; Box: {0.35, 0.02, ROAD / 2 - 0.4} }
-              stop_n : Marking { Position: {ROAD / 4, 0, -ROAD / 2 - 4.2}; Box: {ROAD / 2 - 0.4, 0.02, 0.35} }
-              stop_s : Marking { Position: {-ROAD / 4, 0, ROAD / 2 + 4.2}; Box: {ROAD / 2 - 0.4, 0.02, 0.35} }
+              east { Rotation: {0, 1.5708, 0}; SignalHead: {along_x: true} }
+              west { Rotation: {0, -1.5708, 0}; SignalHead: {along_x: true} }
+              north { Rotation: {0, 3.14159, 0}; SignalHead: {along_x: false} }
+              south { SignalHead: {along_x: false} }
               for bo in 0..4 {
                 "bollard_{bo}" : Hazard { Position: {(bo % 2 - 0.5) * (ROAD + 2.4), 0.45, (floor(bo / 2) - 0.5) * (ROAD + 2.4)}; Cylinder: {radius: 0.16, length: 0.9, segments: 8} }
               }
@@ -320,7 +417,7 @@ city {
               Position: {bx * P, 0, bz * P - P / 2}
               for s in 0..3 {
                 "post_{s}" {
-                  Position: {(s - 1) * 36 + 18, 0, (s % 2) * 2 * (ROAD / 2 + 0.6) - (ROAD / 2 + 0.6)}
+                  Position: {(s - 1) * 36, 0, (s % 2) * 2 * (ROAD / 2 + 0.6) - (ROAD / 2 + 0.6)}
                   Rotation: {0, (s % 2) * 3.1416, 0}
                   pole : DarkSteel { Position: {0, 3, 0}; Cylinder: {radius: 0.09, length: 6, segments: 6} }
                   arm : DarkSteel { Position: {0, 6, 0.6}; Box: {0.1, 0.1, 1.3} }

@@ -11,4 +11,5 @@ colony {
   export mut age_q: f32 = 0
   export mut hour: f32 = 14
   export mut dust: f32 = 0.3
+  export mut signal: i32 = 0
 }

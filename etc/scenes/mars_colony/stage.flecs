@@ -1,4 +1,5 @@
 using flecs.script
+using flecs.script.math
 using box.transform
 using box.material
 using box.light
@@ -13,7 +14,7 @@ using colony
 sky {
   Atmosphere: {sun: sun, units_per_km: 1000, ground_altitude: 0.2,
     medium: {rayleigh: {scale_height: 11, scattering_scale: 0.04},
-      mie: {scale_height: 10 + dust * 4, anisotropy: 0.65 - dust * 0.2, scattering_scale: 5 + dust * 18, tint: {255, 226 + dust * 16, 188 + dust * 30}}},
+      mie: {scale_height: 10 + dust * 4, anisotropy: 0.65 - dust * 0.2, scattering_scale: 3 + min(dust, 0.4) * 60 + max(dust - 0.4, 0) * 14, tint: {255, 212 + dust * 20, 166 + dust * 40}}},
     sun_disk_intensity: 4 - dust * 3.2, sun_radius: 0.18, aerial_distance: 20 - dust * 14, night_intensity: 0.007, night_tint: {120, 126, 170}}
 }
 
