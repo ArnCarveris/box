@@ -1,8 +1,8 @@
 using box.material
 using box.texture
 
-// Materials of the bunker compound, from the scenario's material table; a patterned material samples
-// the texture graphs of its pattern (textures.flecs) in world space, tinted by its Rgb.
+// Materials of the bunker compound, from the scenario's material table; a patterned material
+// samples the texture graphs of its pattern (textures.flecs) in world space, tinted by its Rgb.
 prefab BunkerMat_tiles { Rgb: {133, 138, 143}; PbrMaterial: {metallic: 0, roughness: 0.72}; PbrTextures: {albedo: BunkerTex_tiles, normal: BunkerTex_tiles_normal}; texture.Mapping: {mode: MappingFrame, size: 4} }
 prefab BunkerMat_plaster { Rgb: {158, 153, 140}; PbrMaterial: {metallic: 0, roughness: 0.96}; PbrTextures: {albedo: BunkerTex_noise}; texture.Mapping: {mode: MappingFrame, size: 5.3333} }
 prefab BunkerMat_panel { Rgb: {107, 117, 128}; PbrMaterial: {metallic: 0, roughness: 0.8}; PbrTextures: {albedo: BunkerTex_panels, normal: BunkerTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 4} }
@@ -76,7 +76,17 @@ BunkerTex_wave_normal {
 prefab BunkerMat_sea {
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.05}
-  Water: {shallow_color: {40, 128, 120}, deep_color: {13, 56, 61}, depth: 6, visibility: 3, refraction: 0.012, foam_color: {235, 242, 240}, foam_width: 0.25, ripple_scale: 2, ripple_velocity: {0.012, 0.02}}
+  Water: {
+    shallow_color: {40, 128, 120},
+    deep_color: {13, 56, 61},
+    depth: 6,
+    visibility: 3,
+    refraction: 0.012,
+    foam_color: {235, 242, 240},
+    foam_width: 0.25,
+    ripple_scale: 2,
+    ripple_velocity: {0.012, 0.02}
+  }
   PbrTextures: {normal: BunkerTex_wave_normal}
   texture.Mapping: {mode: MappingFrame, size: 9}
   texture.Scroll: {velocity: {0.006, 0.02}}

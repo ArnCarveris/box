@@ -1,0 +1,83 @@
+using box.transform
+using box.portal
+using box.geometry
+using box.material
+
+// The generator room off the basement hall: the two units of the island's power
+// (portal_bunker/grid) with their screens.
+// Positions are in the bunker's space; the room's contents are its children, which it owns.
+bunker {
+  generator { // Generator Room
+    VisArea: {
+      shape: [{-14, 6}, {-2, 6}, {-2, 12}, {-14, 12}],
+      y: -4,
+      height: 3.5,
+      ambient: {0.012, 0.008, 0.006},
+      hub: {-8, -2.2, 7},
+      materials: {floor: BunkerMat_wetconcrete, wall: BunkerMat_panel, ceiling: BunkerMat_concrete}
+    }
+    PortalBreaker: {demand: 4.9, essential: true}
+
+    // Walls, floor and ceiling, facing into the room
+    wall_1 : BunkerMat_panel { Position: {-8, -2.25, 6.1}; Quad: {12, 3.5} }
+    wall_2 : BunkerMat_panel { Position: {-2.1, -2.25, 9}; Rotation: {0, -1.5708, 0}; Quad: {6, 3.5} }
+    wall_3 : BunkerMat_panel { Position: {-8, -2.25, 11.9}; Rotation: {0, 3.1416, 0}; Quad: {12, 3.5} }
+    wall_4 : BunkerMat_panel { Position: {-13.9, -1.05, 9}; Rotation: {0, 1.5708, 0}; Quad: {6, 1.1} }
+    wall_5 : BunkerMat_panel { Position: {-13.9, -2.8, 7}; Rotation: {0, 1.5708, 0}; Quad: {2, 2.4} }
+    wall_6 : BunkerMat_panel { Position: {-13.9, -2.8, 11}; Rotation: {0, 1.5708, 0}; Quad: {2, 2.4} }
+    floor_1 : BunkerMat_wetconcrete { Position: {-8, -3.95, 9}; Rotation: {-1.5708, 0, 0}; Quad: {12, 6} }
+    ceiling_1 : BunkerMat_concrete { Position: {-8, -0.55, 9}; Rotation: {1.5708, 0, 0}; Quad: {12, 6} }
+
+    // Props
+    prop_21 : BunkerModel_camHousing { Position: {-2.382, -0.946, 6.425}; Rotation: {0, 2.138, 0} }
+    // Screen: generator
+    prop_53 : BunkerModel_generator { Position: {-9, -4, 9.6}; Rotation: {0, 3.1416, 0} }
+    // Screen: generator
+    prop_54 : BunkerModel_generator { Position: {-4.5, -4, 9.6}; Rotation: {0, 3.1416, 0} }
+    prop_55 : BunkerModel_pipeRun { Position: {-8, -0.8, 11.7}; Rotation: {0, 1.5708, 0}; Scale: {1, 1, 0.66} }
+    // Screen: power
+    prop_56 : BunkerModel_console { Position: {-12.8, -4, 7.5}; Rotation: {0, -1.5708, 0} }
+
+    // Lights
+    BunkerLamp light_34(
+      model: BunkerModel_ceilingLamp,
+      color: {255, 153, 64},
+      intensity: 8.8,
+      range: 5
+    ) {
+      Position: {-9, -0.6, 7.5}
+    }
+
+    BunkerLamp light_35(
+      model: BunkerModel_ceilingLamp,
+      color: {255, 153, 64},
+      intensity: 8.8,
+      range: 5
+    ) {
+      Position: {-4.5, -0.6, 10.5}
+    }
+
+    BunkerLamp light_36(color: {77, 255, 128}, intensity: 4, range: 2.5) {
+      Position: {-9, -2.4, 8.4}
+    }
+
+    // Signal: pulse
+    BunkerLamp light_37(
+      model: BunkerModel_redBeacon,
+      color: {255, 51, 26},
+      intensity: 6.4,
+      range: 4,
+      emergency: true
+    ) {
+      Position: {-2.4, -1.4, 6.4}
+    }
+
+    // Security camera (portal/cctv_screen.flecs)
+    PortalSecurityCamera cam05(
+      label: "CAM-05", title: "GENERATOR ROOM", place: "LEVEL -1 / EAST WALL",
+      yaw: 2.1375, pitch: -0.3662, phase: -2.5
+    ) {
+      Position: {-2.5, -1, 6.5}
+    }
+  }
+}

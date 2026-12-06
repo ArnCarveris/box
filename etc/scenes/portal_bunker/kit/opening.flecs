@@ -1,0 +1,174 @@
+using flecs.script
+using box.transform
+using box.geometry
+using box.material
+using box.portal
+
+// The bunker's openings. Opening is what every opening has, a size (width and height) and the
+// normal of its plane, so that a template can take any opening as a value(Opening) prop.
+//
+// BunkerDoor, BunkerWindow and BunkerHatch each add the VisPortal and build the frame around it:
+// bars of BunkerMat_frame 0.13 m thick and as deep as the walls (0.3 m) that reach 1 cm into the
+// opening, and a pane of BunkerMat_glass 2 cm thick in a glazed one.
+
+// The door and a hatch with a door add a PortalDoor (portal/door.flecs), which slides the panel.
+// Parts are in the opening's space; a wall opening's normal is along x or z. BunkerPass is a bare
+// doorway, a VisPortal only:
+//
+//   bunker { BunkerDoor p_entry(size: {2.2, 2.8}, normal: {0, 0, 1}) { Position: {0, 1.4, 0} } }
+struct Opening(size: box.types.vec2, normal: box.types.vec3)
+
+// The pane of a glazed opening, extent in size (2 cm thick across the opening): BunkerMat_glass,
+// coloured by a tint (rgb and opacity) when tint.w is set. The rgb is rounded half up in 0..255
+// (the f32 tint is a hair under the value written)
+template BunkerPane {
+  prop extent: box.types.vec3 = {1, 1, 0.02}
+  prop tint: box.types.vec4 = {0, 0, 0, 0}
+
+  (IsA, BunkerMat_glass)
+  Box: {extent.x, extent.y, extent.z}
+
+  if tint.w > 0 {
+    Rgb: {
+      math.round(tint.x * 255 + 0.01),
+      math.round(tint.y * 255 + 0.01),
+      math.round(tint.z * 255 + 0.01)
+    }
+    Opacity: {tint.w}
+  }
+}
+
+// The jambs and the lintel of an opening in a wall, and a sill when it has one
+template BunkerWallOpening : Opening {
+  prop size: box.types.vec2 = {1, 2}
+  prop normal: box.types.vec3 = {0, 0, 1}
+  prop has_sill: bool = false
+
+  // In a wall along z (normal along x) the bars' width and depth swap
+  const along_z: bool = math.abs(normal.x) > 0.5
+  const side: f32 = size.x / 2 + 0.055
+  const rise: f32 = size.y / 2 + 0.055
+  const span: f32 = size.x + 0.24
+  const bar_x: f32 = along_z ? 0.3 : 0.13
+  const bar_z: f32 = along_z ? 0.13 : 0.3
+
+  jamb_left : BunkerMat_frame {
+    Position: {along_z ? 0 : -side, 0, along_z ? -side : 0}
+    Box: {bar_x, size.y, bar_z}
+  }
+
+  jamb_right : BunkerMat_frame {
+    Position: {along_z ? 0 : side, 0, along_z ? side : 0}
+    Box: {bar_x, size.y, bar_z}
+  }
+
+  lintel : BunkerMat_frame {
+    Position: {0, rise, 0}
+    Box: {along_z ? 0.3 : span, 0.13, along_z ? span : 0.3}
+  }
+
+  if has_sill {
+    sill : BunkerMat_frame {
+      Position: {0, -rise, 0}
+      Box: {along_z ? 0.3 : span, 0.13, along_z ? span : 0.3}
+    }
+  }
+}
+
+// A door: an opening in a wall with a sliding panel that opens for the camera
+template BunkerDoor : BunkerWallOpening {
+  prop size: box.types.vec2 = {1, 2}
+  prop normal: box.types.vec3 = {0, 0, 1}
+  prop radius: f32 = 1.8                       // Distance at which it opens
+  prop material: entity = BunkerMat_autodoor   // Material of the panel
+
+  VisPortal: {kind: Door, size: size, normal: normal}
+  PortalDoor: {auto_open: true, radius: radius, material: material}
+}
+
+// A pass: an open doorway without frame or panel, where one part of a corridor meets the next
+template BunkerPass : Opening {
+  prop size: box.types.vec2 = {1, 2}
+  prop normal: box.types.vec3 = {0, 0, 1}
+
+  VisPortal: {kind: Door, size: size, normal: normal, pass_through: true}
+}
+
+// A window: an opening in a wall with a sill, glazed unless glass is false; a tint (rgb and
+// opacity) colours the pane and the light through it
+template BunkerWindow : BunkerWallOpening {
+  prop size: box.types.vec2 = {1, 1}
+  prop normal: box.types.vec3 = {0, 0, 1}
+  prop has_sill: bool = true
+  prop glass: bool = true
+  prop tint: box.types.vec4 = {0, 0, 0, 0}
+
+  const along_z: bool = math.abs(normal.x) > 0.5
+
+  VisPortal: {kind: Window, size: size, normal: normal, glass: glass, glass_tint: tint}
+
+  if glass {
+    BunkerPane pane(
+      extent: {along_z ? 0.02 : size.x, size.y, along_z ? size.x : 0.02},
+      tint: tint
+    ) {
+      Position: {0, 0, 0}
+    }
+  }
+}
+
+// A hatch: an opening in a floor or a ceiling, framed on its four sides, with a sliding panel
+// when door is set and glazed when glass is; a sky_only hatch shows only the sky
+template BunkerHatch : Opening {
+  prop size: box.types.vec2 = {1, 1}
+  prop normal: box.types.vec3 = {0, 1, 0}
+  prop door: bool = false
+  prop radius: f32 = 1.8
+  prop material: entity = BunkerMat_autodoor
+  prop glass: bool = false
+  prop tint: box.types.vec4 = {0, 0, 0, 0}
+  prop sky_only: bool = false
+
+  const side: f32 = size.x / 2 + 0.055
+  const end: f32 = size.y / 2 + 0.055
+  const span: f32 = size.x + 0.24
+
+  VisPortal: {
+    kind: Hatch,
+    size: size,
+    normal: normal,
+    glass: glass,
+    glass_tint: tint,
+    sky_only: sky_only
+  }
+
+  if door {
+    PortalDoor: {auto_open: true, radius: radius, material: material}
+  }
+
+  side_left : BunkerMat_frame {
+    Position: {-side, 0, 0}
+    Box: {0.13, 0.3, size.y}
+  }
+
+  side_right : BunkerMat_frame {
+    Position: {side, 0, 0}
+    Box: {0.13, 0.3, size.y}
+  }
+
+  end_far : BunkerMat_frame {
+    Position: {0, 0, end}
+    Box: {span, 0.3, 0.13}
+  }
+
+  end_near : BunkerMat_frame {
+    Position: {0, 0, -end}
+    Box: {span, 0.3, 0.13}
+  }
+
+  if glass {
+    BunkerPane pane(extent: {size.x, 0.02, size.y}, tint: tint) {
+      Position: {0, 0, 0}
+    }
+  }
+}

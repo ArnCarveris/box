@@ -1,0 +1,91 @@
+using box.transform
+using box.portal
+using box.geometry
+using box.material
+
+// The control room west of the corridor: the consoles with the access control, facility,
+// power, harbour and CCTV screens (portal_bunker/screens), and the hatch up to the loft.
+// Positions are in the bunker's space; the room's contents are its children, which it owns.
+bunker {
+  control { // Control Room
+    VisArea: {
+      shape: [{-12, 13}, {-1.5, 13}, {-1.5, 22}, {-12, 22}],
+      y: 0,
+      height: 3.5,
+      ambient: {0.01, 0.015, 0.02},
+      hub: {-6, 1.8, 17.5},
+      materials: {floor: BunkerMat_tiles, wall: BunkerMat_panel, ceiling: BunkerMat_panel}
+    }
+    PortalBreaker: {demand: 5.4, essential: true}
+
+    // Walls, floor and ceiling, facing into the room
+    wall_1 : BunkerMat_panel { Position: {-6.75, 1.75, 13.1}; Quad: {10.5, 3.5} }
+    wall_2 : BunkerMat_panel { Position: {-1.6, 2.95, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {9, 1.1} }
+    wall_3 : BunkerMat_panel { Position: {-1.6, 1.2, 14.8}; Rotation: {0, -1.5708, 0}; Quad: {3.6, 2.4} }
+    wall_4 : BunkerMat_panel { Position: {-1.6, 1.2, 20.2}; Rotation: {0, -1.5708, 0}; Quad: {3.6, 2.4} }
+    wall_5 : BunkerMat_panel { Position: {-6.75, 1.75, 21.9}; Rotation: {0, 3.1416, 0}; Quad: {10.5, 3.5} }
+    wall_6 : BunkerMat_panel { Position: {-11.9, 0.6, 17.5}; Rotation: {0, 1.5708, 0}; Quad: {9, 1.2} }
+    wall_7 : BunkerMat_panel { Position: {-11.9, 2.95, 17.5}; Rotation: {0, 1.5708, 0}; Quad: {9, 1.1} }
+    wall_8 : BunkerMat_panel { Position: {-11.9, 1.8, 14.25}; Rotation: {0, 1.5708, 0}; Quad: {2.5, 1.2} }
+    wall_9 : BunkerMat_panel { Position: {-11.9, 1.8, 20.75}; Rotation: {0, 1.5708, 0}; Quad: {2.5, 1.2} }
+    floor_1 : BunkerMat_tiles { Position: {-6.75, 0.05, 17.5}; Rotation: {-1.5708, 0, 0}; Quad: {10.5, 9} }
+    ceiling_1 : BunkerMat_panel { Position: {-6.75, 3.45, 14.15}; Rotation: {1.5708, 0, 0}; Quad: {10.5, 2.3} }
+    ceiling_2 : BunkerMat_panel { Position: {-6.75, 3.45, 19.35}; Rotation: {1.5708, 0, 0}; Quad: {10.5, 5.3} }
+    ceiling_3 : BunkerMat_panel { Position: {-9.35, 3.45, 16}; Rotation: {1.5708, 0, 0}; Quad: {5.3, 1.4} }
+    ceiling_4 : BunkerMat_panel { Position: {-3.4, 3.45, 16}; Rotation: {1.5708, 0, 0}; Quad: {3.8, 1.4} }
+
+    // Props
+    prop_14 : BunkerModel_console { Position: {-9, 0, 21.3} } // screen: facility
+    prop_15 : BunkerModel_console { Position: {-5.5, 0, 21.3} } // screen: doors
+    // Screen: harbour
+    prop_16 : BunkerModel_console { Position: {-11.3, 0, 14.3}; Rotation: {0, -1.5708, 0} }
+    prop_19 : BunkerModel_camHousing { Position: {-1.901, 3.135, 13.393}; Rotation: {0, 2.3963, 0} }
+    // Screen: cctv
+    prop_23 : BunkerModel_console { Position: {-2.2, 0, 14.3}; Rotation: {0, 1.5708, 0} }
+    prop_24 : BunkerModel_desk { Position: {-4, 0, 14.5} }
+    prop_25 : BunkerModel_ladder { Position: {-6, 0, 16.75} }
+
+    // Lights
+    BunkerLamp light_12(
+      model: BunkerModel_coldLamp,
+      color: {102, 204, 255},
+      intensity: 6.4,
+      range: 5
+    ) {
+      Position: {-9, 3.38, 15.5}
+    }
+
+    BunkerLamp light_13(
+      model: BunkerModel_coldLamp,
+      color: {102, 204, 255},
+      intensity: 6.4,
+      range: 5
+    ) {
+      Position: {-4, 3.38, 15.5}
+    }
+
+    BunkerLamp light_14(color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
+      Position: {-9, 1.7, 20.4}
+    }
+
+    BunkerLamp light_15(color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
+      Position: {-5.5, 1.7, 20.4}
+    }
+
+    BunkerLamp light_16(color: {51, 255, 153}, intensity: 4.8, range: 3) {
+      Position: {-10.4, 1.7, 14.3}
+    }
+
+    BunkerLamp light_17(color: {255, 204, 128}, intensity: 4, range: 2.5) {
+      Position: {-4, 1.5, 14.5}
+    }
+
+    // Security camera (portal/cctv_screen.flecs)
+    PortalSecurityCamera cam03(
+      label: "CAM-03", title: "CONTROL ROOM", place: "CONTROL / SE CORNER",
+      yaw: 2.3962, pitch: -0.2331, phase: -2
+    ) {
+      Position: {-2, 3.1, 13.5}
+    }
+  }
+}

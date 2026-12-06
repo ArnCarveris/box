@@ -1,0 +1,45 @@
+using box.geometry
+
+// The route of the freighter seen from above (x, z; the height is not used) and the outline of
+// its hull at the deck in its local frame (x, z), which the seabed and the quay must stay clear of
+freighter_voyage {
+  route {
+    Path3D: {
+      start: {55, 0, 29},
+      segments: [
+        {kind: CatmullRom, end: {55, 0, 75}},
+        {kind: CatmullRom, end: {55, 0, 125}},
+        {kind: CatmullRom, end: {55, 0, 160}},
+        {kind: CatmullRom, end: {20, 0, 190}},
+        {kind: CatmullRom, end: {-60, 0, 188}},
+        {kind: CatmullRom, end: {-130, 0, 150}},
+        {kind: CatmullRom, end: {-158, 0, 60}},
+        {kind: CatmullRom, end: {-155, 0, -40}},
+        {kind: CatmullRom, end: {-125, 0, -110}},
+        {kind: CatmullRom, end: {-50, 0, -140}},
+        {kind: CatmullRom, end: {20, 0, -140}},
+        {kind: CatmullRom, end: {55, 0, -110}},
+        {kind: CatmullRom, end: {55, 0, -70}},
+        {kind: CatmullRom, end: {55, 0, -40}}
+      ],
+      closed: true
+    }
+  }
+
+  outline {
+    Path2D: {
+      start: {49, -6},
+      segments: [
+        {kind: Line, end: {50, -8}},
+        {kind: Line, end: {60, -8}},
+        {kind: Line, end: {61, -6}},
+        {kind: Line, end: {61, 52}},
+        {kind: Line, end: {58.5, 60}},
+        {kind: Line, end: {55, 66}},
+        {kind: Line, end: {51.5, 60}},
+        {kind: Line, end: {49, 52}}
+      ],
+      closed: true
+    }
+  }
+}

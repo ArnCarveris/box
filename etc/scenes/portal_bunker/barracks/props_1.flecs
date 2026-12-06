@@ -1,0 +1,190 @@
+using box.transform
+using box.geometry
+
+// The furniture of the first storey of the barracks, room by room (barracks/building). Positions
+// are in the storey's space.
+bunker {
+  barracks {
+    floor_1 {
+      lobby { // Lobby
+        prop_200 : BunkerModel_noticeBoard { Position: {0.405, 1.15, 0.01}; Rotation: {0, 1.5708, 0} }
+      }
+
+      north_0 { // Bunk room
+        prop_201 : BunkerModel_bunk { Position: {-7.0967, 0.05, 5.61}; Rotation: {0, -1.5708, 0} }
+        prop_202 : BunkerModel_locker { Position: {-6.3467, 0.05, 4.26}; Rotation: {0, -1.5708, 0} }
+        prop_203 : BunkerModel_locker { Position: {-8.3, 0.05, 6.57}; Rotation: {0, 3.1416, 0} }
+        prop_204 : BunkerModel_smallTable { Position: {-6.3967, 0.05, 6.45}; Rotation: {0, -1.5708, 0} }
+        prop_205 : BunkerModel_stool { Position: {-6.8967, 0.05, 6.5}; Rotation: {0, -1.5708, 0} }
+        prop_206 : BunkerModel_footlocker { Position: {-8.61, 0.05, 4.27}; Rotation: {0, 1.5708, 0} }
+        prop_207 : BunkerModel_wallShelf { Position: {-8.695, 2.7, 4.78}; Rotation: {0, 1.5708, 0} }
+        prop_208 : BunkerModel_wallShelf { Position: {-6.2217, 2.7, 4.88}; Rotation: {0, -1.5708, 0} }
+        prop_209 : BunkerModel_rug { Position: {-7.455, 0.05, 4.55}; Scale: {0.65, 1, 1.04} }
+      }
+
+      north_1 { // Bunk room
+        prop_210 : BunkerModel_bunk { Position: {-4.8167, 0.05, 4.24}; Rotation: {0, 1.5708, 0} }
+        prop_211 : BunkerModel_bunk { Position: {-4.8167, 0.05, 6.37}; Rotation: {0, 4.7124, 0} }
+        prop_212 : BunkerModel_footlocker { Position: {-3.3233, 0.05, 6.37}; Rotation: {0, -1.5708, 0} }
+        prop_213 : BunkerModel_footlocker { Position: {-3.3233, 0.05, 4.32}; Rotation: {0, -1.5708, 0} }
+        prop_214 : BunkerModel_wallShelf { Position: {-5.7117, 2.7, 4.48}; Rotation: {0, 1.5708, 0} }
+        prop_215 : BunkerModel_wallShelf { Position: {-4.8467, 2.7, 6.695}; Rotation: {0, 3.1416, 0} }
+        prop_216 : BunkerModel_rug { Position: {-4.4717, 0.05, 5.3}; Scale: {0.65, 1, 1.04} }
+      }
+
+      north_2 { // Bunk room
+        prop_217 : BunkerModel_bunk { Position: {-1.2833, 0.05, 6.37}; Rotation: {0, 4.7124, 0} }
+        prop_218 : BunkerModel_locker { Position: {-2.2333, 0.05, 4.04} }
+        prop_219 : BunkerModel_locker { Position: {-0.38, 0.05, 5.36}; Rotation: {0, -1.5708, 0} }
+        prop_220 : BunkerModel_footlocker { Position: {-2.6433, 0.05, 6.27}; Rotation: {0, 1.5708, 0} }
+        prop_221 : BunkerModel_wallShelf { Position: {-0.255, 2.7, 4.98}; Rotation: {0, -1.5708, 0} }
+        prop_222 : BunkerModel_wallShelf { Position: {-2.1633, 2.7, 3.915} }
+        prop_223 : BunkerModel_rug { Position: {-1.2133, 0.05, 5.03}; Scale: {1, 1, 1.6} }
+      }
+
+      north_3 { // Bunk room
+        prop_224 : BunkerModel_bunk { Position: {1.8, 0.05, 6.37}; Rotation: {0, 4.7124, 0} }
+        prop_225 : BunkerModel_locker { Position: {2.3833, 0.05, 4.04} }
+        prop_226 : BunkerModel_locker { Position: {0.38, 0.05, 6.26}; Rotation: {0, 1.5708, 0} }
+        prop_227 : BunkerModel_footlocker { Position: {0.34, 0.05, 5.42}; Rotation: {0, 1.5708, 0} }
+        prop_228 : BunkerModel_wallShelf { Position: {0.255, 2.7, 5.58}; Rotation: {0, 1.5708, 0} }
+        prop_229 : BunkerModel_wallShelf { Position: {2.02, 2.7, 6.695}; Rotation: {0, 3.1416, 0} }
+        prop_230 : BunkerModel_rug { Position: {1.37, 0.05, 5.03}; Scale: {1, 1, 1.6} }
+      }
+
+      north_4 { // Bunk room
+        prop_231 : BunkerModel_bunk { Position: {5.3867, 0.05, 4.86} }
+        prop_232 : BunkerModel_bunk { Position: {4.5833, 0.05, 6.37}; Rotation: {0, 4.7124, 0} }
+        prop_233 : BunkerModel_locker { Position: {3.9333, 0.05, 4.04} }
+        prop_234 : BunkerModel_footlocker { Position: {3.3233, 0.05, 6.42}; Rotation: {0, 1.5708, 0} }
+        prop_235 : BunkerModel_wallShelf { Position: {4.5033, 2.7, 3.915} }
+        prop_236 : BunkerModel_wallShelf { Position: {4.6033, 2.7, 6.695}; Rotation: {0, 3.1416, 0} }
+        prop_237 : BunkerModel_rug { Position: {4.4533, 0.05, 5.22}; Scale: {0.8, 1, 1.28} }
+      }
+
+      north_5 { // Bunk room
+        prop_238 : BunkerModel_bunk { Position: {7.0967, 0.05, 5.61}; Rotation: {0, 1.5708, 0} }
+        prop_239 : BunkerModel_locker { Position: {6.3467, 0.05, 4.31}; Rotation: {0, 1.5708, 0} }
+        prop_240 : BunkerModel_locker { Position: {6.5667, 0.05, 6.57}; Rotation: {0, 3.1416, 0} }
+        prop_241 : BunkerModel_smallTable { Position: {8.52, 0.05, 6.45}; Rotation: {0, -1.5708, 0} }
+        prop_242 : BunkerModel_stool { Position: {8.02, 0.05, 6.5}; Rotation: {0, -1.5708, 0} }
+        prop_243 : BunkerModel_footlocker { Position: {8.61, 0.05, 4.27}; Rotation: {0, -1.5708, 0} }
+        prop_244 : BunkerModel_wallShelf { Position: {8.695, 2.7, 4.78}; Rotation: {0, -1.5708, 0} }
+        prop_245 : BunkerModel_wallShelf { Position: {6.2217, 2.7, 4.58}; Rotation: {0, 1.5708, 0} }
+        prop_246 : BunkerModel_rug { Position: {7.4617, 0.05, 4.55}; Scale: {0.65, 1, 1.04} }
+      }
+
+      south_0 { // Cabin
+        prop_247 : BunkerModel_bed { Position: {-7.82, 0.05, -6.275}; Rotation: {0, 1.5708, 0} }
+        prop_248 : BunkerModel_wardrobe { Position: {-6.3967, 0.05, -6.3}; Rotation: {0, -1.5708, 0} }
+        prop_249 : BunkerModel_footlocker { Position: {-6.3067, 0.05, -4.17}; Rotation: {0, -1.5708, 0} }
+        prop_250 : BunkerModel_smallTable { Position: {-8.45, 0.05, -4.09}; Rotation: {0, 3.1416, 0} }
+        prop_251 : BunkerModel_stool { Position: {-8.5, 0.05, -4.59}; Rotation: {0, 3.1416, 0} }
+        prop_252 : BunkerModel_wallShelf { Position: {-7.83, 2.7, -6.695} }
+        prop_253 : BunkerModel_rug { Position: {-7.455, 0.05, -5.08}; Scale: {0.85, 1, 1.3} }
+      }
+
+      south_1 { // Bunk room
+        prop_254 : BunkerModel_bunk { Position: {-4.8167, 0.05, -4.24}; Rotation: {0, 4.7124, 0} }
+        prop_255 : BunkerModel_bunk { Position: {-4.1333, 0.05, -6.37}; Rotation: {0, 1.5708, 0} }
+        prop_256 : BunkerModel_locker { Position: {-5.5867, 0.05, -6.3}; Rotation: {0, 1.5708, 0} }
+        prop_257 : BunkerModel_footlocker { Position: {-3.3233, 0.05, -4.19}; Rotation: {0, -1.5708, 0} }
+        prop_258 : BunkerModel_footlocker { Position: {-5.6267, 0.05, -5.24}; Rotation: {0, 1.5708, 0} }
+        prop_259 : BunkerModel_wallShelf { Position: {-5.7117, 2.7, -5.93}; Rotation: {0, 1.5708, 0} }
+        prop_260 : BunkerModel_wallShelf { Position: {-4.4467, 2.7, -6.695} }
+        prop_261 : BunkerModel_rug { Position: {-4.4717, 0.05, -5.31}; Scale: {0.65, 1, 1.04} }
+      }
+
+      south_2 { // Bunk room
+        prop_262 : BunkerModel_bunk { Position: {-1.3333, 0.05, -6.37}; Rotation: {0, 1.5708, 0} }
+        prop_263 : BunkerModel_locker { Position: {-2.3833, 0.05, -4.04}; Rotation: {0, 3.1416, 0} }
+        prop_264 : BunkerModel_locker { Position: {-0.38, 0.05, -5.4}; Rotation: {0, -1.5708, 0} }
+        prop_265 : BunkerModel_footlocker { Position: {-2.6433, 0.05, -6.39}; Rotation: {0, 1.5708, 0} }
+        prop_266 : BunkerModel_wallShelf { Position: {-0.8633, 2.7, -6.695} }
+        prop_267 : BunkerModel_wallShelf { Position: {-0.255, 2.7, -5.03}; Rotation: {0, -1.5708, 0} }
+        prop_268 : BunkerModel_rug { Position: {-1.3633, 0.05, -5.03}; Scale: {1, 1, 1.6} }
+      }
+
+      south_3 { // Bunk room
+        prop_269 : BunkerModel_bunk { Position: {1.8, 0.05, -6.37}; Rotation: {0, 1.5708, 0} }
+        prop_270 : BunkerModel_locker { Position: {0.38, 0.05, -6.2}; Rotation: {0, 1.5708, 0} }
+        prop_271 : BunkerModel_locker { Position: {2.25, 0.05, -4.04}; Rotation: {0, 3.1416, 0} }
+        prop_272 : BunkerModel_footlocker { Position: {0.34, 0.05, -5.34}; Rotation: {0, 1.5708, 0} }
+        prop_273 : BunkerModel_wallShelf { Position: {2.12, 2.7, -6.695} }
+        prop_274 : BunkerModel_wallShelf { Position: {0.255, 2.7, -4.93}; Rotation: {0, 1.5708, 0} }
+        prop_275 : BunkerModel_rug { Position: {1.22, 0.05, -5.03}; Scale: {1, 1, 1.6} }
+      }
+
+      south_4 { // Bunk room
+        prop_276 : BunkerModel_bunk { Position: {4.1833, 0.05, -4.24}; Rotation: {0, 4.7124, 0} }
+        prop_277 : BunkerModel_bunk { Position: {4.1833, 0.05, -6.37}; Rotation: {0, 1.5708, 0} }
+        prop_278 : BunkerModel_locker { Position: {5.5867, 0.05, -4.26}; Rotation: {0, -1.5708, 0} }
+        prop_279 : BunkerModel_locker { Position: {5.5867, 0.05, -6.35}; Rotation: {0, -1.5708, 0} }
+        prop_280 : BunkerModel_wallShelf { Position: {4.4033, 2.7, -3.915}; Rotation: {0, 3.1416, 0} }
+        prop_281 : BunkerModel_wallShelf { Position: {5.7117, 2.7, -5.43}; Rotation: {0, -1.5708, 0} }
+        prop_282 : BunkerModel_rug { Position: {4.4783, 0.05, -5.31}; Scale: {0.65, 1, 1.04} }
+      }
+
+      south_5 { // Bunk room
+        prop_283 : BunkerModel_bunk { Position: {7.0967, 0.05, -5.55}; Rotation: {0, 1.5708, 0} }
+        prop_284 : BunkerModel_locker { Position: {6.3467, 0.05, -4.26}; Rotation: {0, 1.5708, 0} }
+        prop_285 : BunkerModel_locker { Position: {6.7667, 0.05, -6.57} }
+        prop_286 : BunkerModel_smallTable { Position: {8.52, 0.05, -6.4}; Rotation: {0, -1.5708, 0} }
+        prop_287 : BunkerModel_stool { Position: {8.02, 0.05, -6.35}; Rotation: {0, -1.5708, 0} }
+        prop_288 : BunkerModel_footlocker { Position: {8.61, 0.05, -4.19}; Rotation: {0, -1.5708, 0} }
+        prop_289 : BunkerModel_wallShelf { Position: {8.695, 2.7, -4.73}; Rotation: {0, -1.5708, 0} }
+        prop_290 : BunkerModel_wallShelf { Position: {7.9867, 2.7, -6.695} }
+        prop_291 : BunkerModel_rug { Position: {7.4617, 0.05, -4.51}; Scale: {0.65, 1, 1.04} }
+      }
+
+      west_0 { // Bunk room
+        prop_310 : BunkerModel_bunk { Position: {-4.65, 0.05, -3.08}; Rotation: {0, 1.5708, 0} }
+        prop_311 : BunkerModel_bunk { Position: {-7.8, 0.05, -0.58}; Rotation: {0, 4.7124, 0} }
+        prop_312 : BunkerModel_bunk { Position: {-5.65, 0.05, -0.58}; Rotation: {0, 4.7124, 0} }
+        prop_313 : BunkerModel_bunk { Position: {-7.82, 0.05, -1.56}; Rotation: {0, 1.5708, 0} }
+        prop_314 : BunkerModel_locker { Position: {-8.57, 0.05, -3.06}; Rotation: {0, 1.5708, 0} }
+        prop_315 : BunkerModel_footlocker { Position: {-3.64, 0.05, -2.15}; Rotation: {0, -1.5708, 0} }
+        prop_316 : BunkerModel_footlocker { Position: {-6.29, 0.05, -3.32} }
+        prop_317 : BunkerModel_wallShelf { Position: {-8.13, 2.7, -0.255}; Rotation: {0, 3.1416, 0} }
+        prop_318 : BunkerModel_wallShelf { Position: {-5.43, 2.7, -0.255}; Rotation: {0, 3.1416, 0} }
+        prop_319 : BunkerModel_rug { Position: {-5.93, 0.05, -1.84}; Scale: {1.6, 1, 1} }
+      }
+
+      west_1 { // Cabin
+        prop_320 : BunkerModel_bed { Position: {-8.325, 0.05, 1.13} }
+        prop_321 : BunkerModel_cabinDesk { Position: {-3.705, 0.05, 2.85}; Rotation: {0, -1.5708, 0} }
+        prop_322 : BunkerModel_chair { Position: {-4.21, 0.05, 2.7}; Rotation: {0, 1.5708, 0} }
+        prop_323 : BunkerModel_wardrobe { Position: {-8.52, 0.05, 3.01}; Rotation: {0, 1.5708, 0} }
+        prop_324 : BunkerModel_footlocker { Position: {-5.14, 0.05, 0.34} }
+        prop_325 : BunkerModel_smallTable { Position: {-7.15, 0.05, 0.43} }
+        prop_326 : BunkerModel_stool { Position: {-7.1, 0.05, 0.93} }
+        prop_327 : BunkerModel_wallShelf { Position: {-8.695, 2.7, 1.12}; Rotation: {0, 1.5708, 0} }
+        prop_328 : BunkerModel_rug { Position: {-6.13, 0.05, 1.845}; Scale: {1.3, 1, 0.85} }
+      }
+
+      east_0 { // Bunk room
+        prop_292 : BunkerModel_bunk { Position: {4.45, 0.05, -3.08}; Rotation: {0, 1.5708, 0} }
+        prop_293 : BunkerModel_bunk { Position: {7.75, 0.05, -0.58}; Rotation: {0, 4.7124, 0} }
+        prop_294 : BunkerModel_bunk { Position: {5.6, 0.05, -0.58}; Rotation: {0, 4.7124, 0} }
+        prop_295 : BunkerModel_bunk { Position: {7.82, 0.05, -1.56}; Rotation: {0, -1.5708, 0} }
+        prop_296 : BunkerModel_locker { Position: {8.57, 0.05, -3.06}; Rotation: {0, -1.5708, 0} }
+        prop_297 : BunkerModel_locker { Position: {5.95, 0.05, -3.28} }
+        prop_298 : BunkerModel_wallShelf { Position: {6.12, 2.7, -3.405} }
+        prop_299 : BunkerModel_wallShelf { Position: {4.72, 2.7, -0.255}; Rotation: {0, 3.1416, 0} }
+        prop_300 : BunkerModel_rug { Position: {5.97, 0.05, -1.84}; Scale: {1.6, 1, 1} }
+      }
+
+      east_1 { // Bunk room
+        prop_301 : BunkerModel_bunk { Position: {7.8, 0.05, 0.58}; Rotation: {0, 1.5708, 0} }
+        prop_302 : BunkerModel_bunk { Position: {4.6, 0.05, 3.08}; Rotation: {0, 4.7124, 0} }
+        prop_303 : BunkerModel_bunk { Position: {5.65, 0.05, 0.58}; Rotation: {0, 1.5708, 0} }
+        prop_304 : BunkerModel_bunk { Position: {7.82, 0.05, 1.7}; Rotation: {0, -1.5708, 0} }
+        prop_305 : BunkerModel_locker { Position: {8.57, 0.05, 3.05}; Rotation: {0, -1.5708, 0} }
+        prop_306 : BunkerModel_footlocker { Position: {3.64, 0.05, 2.16}; Rotation: {0, 1.5708, 0} }
+        prop_307 : BunkerModel_wallShelf { Position: {3.555, 2.7, 2.82}; Rotation: {0, 1.5708, 0} }
+        prop_308 : BunkerModel_wallShelf { Position: {5.92, 2.7, 3.405}; Rotation: {0, 3.1416, 0} }
+        prop_309 : BunkerModel_rug { Position: {5.97, 0.05, 1.82}; Scale: {1.6, 1, 1} }
+      }
+    }
+  }
+}

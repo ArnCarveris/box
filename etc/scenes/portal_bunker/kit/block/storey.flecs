@@ -1,0 +1,114 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.portal
+
+// An opening of a storey: the kit opening it names
+template BlockPortal {
+  prop kind: value(Opening) = BunkerPass
+
+  kind
+}
+
+// A storey of a block: its rooms (BlockRoom), the openings between them, a window in the
+// middle of each outer side of a room that is not blind (BunkerWindow) and, under outside, the
+// bays of those sides and on the top storey the roofs (kit/block/facade).
+//
+// The storeys above and below decide which tops and bottoms of the bays show; the ground storey
+// has none below, the top storey none above. Positions are in the storey's space.
+template BlockStorey {
+  prop rooms: BlockSpace[] = []
+  prop openings: BlockOpening[] = []
+  prop below: BlockSpace[] = []           // Rooms of the storey below
+  prop above: BlockSpace[] = []           // Rooms of the storey above
+  prop beside: BlockSpace[] = []          // The block's spaces not the storey's (stairwell)
+  prop half: box.types.vec2 = {1, 1}      // Half the outline of the block
+  prop height: f32 = 3.2
+  prop power: entity = 0                  // Breaker of the lamps, 0 for plain lights
+  prop materials: VisAreaMaterials = {}
+  prop no_terrain: bool = false
+  prop footing: BlockSpace[] = []         // Spaces under the block that it stands on
+
+  const exterior: entity = materials.exterior
+  const roof: entity = materials.roof
+
+  const ground = below.count() == 0
+  const top = above.count() == 0
+  const holes = block_holes(rooms, openings, half)
+
+  for r in rooms {
+    "{r.name}" {
+      BlockRoom: {
+        min: r.min, max: r.max, height: height, holes: holes, reveals: r.reveals, lamp: !r.unlit,
+        power: power, materials: materials, no_terrain: no_terrain
+      }
+    }
+  }
+
+  // The openings between rooms, and the windows of the outer sides
+  for i in 0..openings.count() {
+    const o = openings[i]
+
+    "opening_{i}" {
+      BlockPortal: {kind: o.kind}
+      Position: {o.at.x, o.at.y, o.at.z}
+    }
+  }
+
+  for r in rooms {
+    for s in 0..4 {
+      if !r.blind && block_outer(r, s, half) {
+        const at: f32 = block_side_at(r, s)
+        const u: f32 = (block_side_from(r, s) + block_side_to(r, s)) / 2
+        const out: f32 = block_side_out(s)
+
+        "window_{r.name}_{s}" {
+          BunkerWindow: {size: {1.2, 1}, normal: {s < 2 ? 0 : out, 0, s < 2 ? out : 0}}
+          Position: {s < 2 ? u : at, 1.6, s < 2 ? at : u}
+        }
+      }
+    }
+  }
+
+  outside {
+    for r in rooms {
+      for s in 0..4 {
+        if block_outer(r, s, half) {
+          const from: f32 = block_side_from(r, s)
+          const to: f32 = block_side_to(r, s)
+          const corner: f32 = s < 2 ? half.x : half.y
+
+          "bay_{r.name}_{s}" {
+            BlockBay: {
+              holes: holes, along_z: s >= 2, at: block_side_at(r, s), out: block_side_out(s),
+              from: from, to: to, height: height, top: top, ground: ground,
+              open_above: top || !block_covers(above, s, from, to, half),
+              open_below: ground || !block_covers(below, s, from, to, half),
+              corner_from: abs(from + corner) < 0.001, corner_to: abs(to - corner) < 0.001,
+              buried_from: block_buried(rooms, holes, s, from - 0.1, from, height, half),
+              buried_to: block_buried(rooms, holes, s, to, to + 0.1, height, half),
+              material: exterior, footing: footing
+            }
+          }
+        }
+      }
+    }
+
+    // An edge of a roof shows where it is inside the outline and no neighbour's roof covers it
+    if top {
+      const all = rooms + beside
+
+      for r in rooms {
+        "roof_{r.name}" {
+          BlockRoof: {
+            min: r.min, max: r.max, height: height, material: roof,
+            show_south: !block_outer(r, 0, half) && !block_abutted(all, r, 0),
+            show_north: !block_outer(r, 1, half) && !block_abutted(all, r, 1),
+            show_west: !block_outer(r, 2, half) && !block_abutted(all, r, 2),
+            show_east: !block_outer(r, 3, half) && !block_abutted(all, r, 3)
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,9 +1,11 @@
 using box.texture
 
 // Textures of the bunker compound's material patterns, as texture graphs: near white albedos the
-// material's Rgb tints, and normal maps of the joints. Each image covers a whole number of pattern
-// repeats (noted per texture); materials.flecs maps them in world space with a size of that number
-// over the pattern's scale. Copied by tools/convert.mjs from tools/portal_bunker_textures.flecs.
+// material's Rgb tints, and normal maps of the joints.
+//
+// Each image covers a whole number of pattern repeats (noted per texture); materials.flecs maps
+// them in world space with a size of that number over the pattern's scale. Copied by
+// tools/convert.mjs from tools/portal_bunker_textures.flecs.
 
 // Tiles: 4 x 4 square tiles with grout, each a little lighter or darker
 BunkerTex_tiles {

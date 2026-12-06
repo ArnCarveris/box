@@ -1,0 +1,51 @@
+using box.transform
+using box.portal
+using box.geometry
+using box.material
+
+// The vault, behind the heavy door at the south end of the basement hall.
+// Positions are in the bunker's space; the room's contents are its children, which it owns.
+bunker {
+  vault { // Vault
+    VisArea: {
+      shape: [{-24, -14}, {-14, -14}, {-14, -6}, {-24, -6}],
+      y: -4,
+      height: 3.5,
+      ambient: {0.006, 0.007, 0.009},
+      hub: {-19, -2.2, -10},
+      materials: {floor: BunkerMat_tiles, wall: BunkerMat_panel, ceiling: BunkerMat_panel}
+    }
+    PortalBreaker: {demand: 2.7}
+
+    // Walls, floor and ceiling, facing into the room
+    wall_1 : BunkerMat_panel { Position: {-19, -2.25, -13.9}; Quad: {10, 3.5} }
+    wall_2 : BunkerMat_panel { Position: {-14.1, -2.25, -10}; Rotation: {0, -1.5708, 0}; Quad: {8, 3.5} }
+    wall_3 : BunkerMat_panel { Position: {-19, -1.05, -6.1}; Rotation: {0, 3.1416, 0}; Quad: {10, 1.1} }
+    wall_4 : BunkerMat_panel { Position: {-22, -2.8, -6.1}; Rotation: {0, 3.1416, 0}; Quad: {4, 2.4} }
+    wall_5 : BunkerMat_panel { Position: {-16, -2.8, -6.1}; Rotation: {0, 3.1416, 0}; Quad: {4, 2.4} }
+    wall_6 : BunkerMat_panel { Position: {-23.9, -2.25, -10}; Rotation: {0, 1.5708, 0}; Quad: {8, 3.5} }
+    floor_1 : BunkerMat_tiles { Position: {-19, -3.95, -10}; Rotation: {-1.5708, 0, 0}; Quad: {10, 8} }
+    ceiling_1 : BunkerMat_panel { Position: {-19, -0.55, -10}; Rotation: {1.5708, 0, 0}; Quad: {10, 8} }
+
+    // Props
+    prop_57 : BunkerModel_safe { Position: {-19, -4, -13.3} }
+    prop_58 : BunkerModel_shelf { Position: {-23.5, -4, -10}; Rotation: {0, 1.5708, 0} }
+    prop_59 : BunkerModel_shelf { Position: {-14.5, -4, -10}; Rotation: {0, 1.5708, 0} }
+    prop_60 : BunkerModel_crate { Position: {-16, -4, -12.8}; Rotation: {0, 0.1396, 0} }
+
+    // Lights
+    // Signal: flicker
+    BunkerLamp light_38(
+      model: BunkerModel_coldLamp,
+      color: {128, 153, 255},
+      intensity: 6.4,
+      range: 5
+    ) {
+      Position: {-19, -0.6, -10}
+    }
+
+    BunkerLamp light_39(color: {255, 204, 77}, intensity: 4, range: 3) {
+      Position: {-23.5, -2, -13.5}
+    }
+  }
+}

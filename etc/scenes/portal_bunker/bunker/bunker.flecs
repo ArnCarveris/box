@@ -1,0 +1,12 @@
+using box.transform
+
+// The bunker compound: the bunker's rooms and the brick shed (bunker/<room>.flecs), their
+// openings (bunker/openings.flecs), the outside (bunker/exterior.flecs, bunker/yard.flecs) and the
+// barracks (barracks/) are children of bunker.
+//
+// Each room is a VisArea that owns what it holds, each opening a VisPortal, with a PortalDoor
+// (portal/door.flecs) on the doors. The Position places the rooms with their portals, so a
+// WorldOrigin shift moves both.
+bunker {
+  Position: {0, 0, 0}
+}

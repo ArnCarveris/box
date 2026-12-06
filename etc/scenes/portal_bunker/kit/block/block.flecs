@@ -1,0 +1,91 @@
+using flecs.script
+using box.transform
+using box.geometry
+using box.material
+using box.portal
+
+// A block: storeys of the same outline (BlockStorey) around a stairwell that runs through all of
+// them, the plan of the barracks (barracks/building) and of the freighter's deckhouse. Every
+// storey has the rooms and openings of core; the ground storey adds ground, the others upper.
+//
+// materials are the surfaces of every room (the stairwell's floor and flights are stair_floor).
+// A block with a demand is one area of the power grid: the PortalBreaker is on the instance and
+// its lamps follow it; without one its lamps are plain lights.
+
+// The instance's Position places the block, the origin in the middle of the outline at the
+// ground; storey i is floor_<i>, its rooms floor_<i>.<room>, the stairwell stair. Props of a room
+// are its children:
+//
+//   bunker { Block barracks(core: {...}, ground: {...}, upper: {...}) { Position: {...} } }
+template Block {
+  prop half: box.types.vec2 = {8.95, 6.95}   // Half the outline
+  prop height: f32 = 3.2                      // Of a storey
+  prop storeys: i32 = 3
+  prop core: BlockPlan = {}
+  prop ground: BlockPlan = {}
+  prop upper: BlockPlan = {}
+  prop shaft: BlockSpace = {}                 // The stairwell
+  prop demand: f32 = 0                        // kW, 0 for a block off the grid
+
+  prop materials: VisAreaMaterials = {
+    floor: BunkerMat_tiles, wall: BunkerMat_plaster, ceiling: BunkerMat_panel,
+    exterior: BunkerMat_concrete, roof: BunkerMat_roof
+  }
+
+  prop stair_floor: entity = BunkerMat_concrete
+  prop no_terrain: bool = false               // The terrain does not cut into the rooms
+  prop footing: BlockSpace[] = []             // Spaces under the block whose roof it stands on
+
+  const none: BlockSpace[] = []
+  const upper_rooms: BlockSpace[] = core.rooms + upper.rooms
+  const power: entity = demand > 0 ? this : 0
+
+  const stair_materials: VisAreaMaterials = {
+    floor: stair_floor, wall: materials.wall, ceiling: materials.ceiling,
+    exterior: materials.exterior, roof: materials.roof
+  }
+
+  if demand > 0 {
+    PortalBreaker: {demand: demand}
+  }
+
+  for i in 0..storeys {
+    const rooms: BlockSpace[] = core.rooms + (i == 0 ? ground.rooms : upper.rooms)
+    const openings: BlockOpening[] = core.openings + (i == 0 ? ground.openings : upper.openings)
+    const below: BlockSpace[] = i == 0 ? none : core.rooms + (i == 1 ? ground.rooms : upper.rooms)
+    const above: BlockSpace[] = i == storeys - 1 ? none : upper_rooms
+
+    "floor_{i}" {
+      Position: {0, i * height, 0}
+
+      BlockStorey: {
+        rooms: rooms, openings: openings, below: below, above: above,
+        beside: [shaft], half: half, height: height, power: power,
+        materials: materials, no_terrain: no_terrain, footing: footing
+      }
+    }
+  }
+
+  // The stairwell, with the doors of the core of every storey in its walls; its flights, lamps
+  // and the landings' sills are data of each block
+  stair {
+    BlockRoom: {
+      min: shaft.min, max: shaft.max, height: storeys * height, lamp: false,
+      holes: block_stack(block_holes(none, core.openings, half), storeys, height),
+      materials: stair_materials, no_terrain: no_terrain, power: power
+    }
+  }
+
+  const roof: entity = materials.roof
+
+  stair_roof {
+    (IsA, roof)
+    Position: {
+      (shaft.min.x + shaft.max.x) / 2,
+      storeys * height + 0.2,
+      (shaft.min.y + shaft.max.y) / 2
+    }
+    Rotation: {-1.5708, 0, 0}
+    Quad: {shaft.max.x - shaft.min.x, shaft.max.y - shaft.min.y}
+  }
+}

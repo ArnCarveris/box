@@ -1,0 +1,45 @@
+using flecs.script
+using box.transform
+
+// CCTV (portal/cctv_screen.flecs): the six security cameras of the original are in their rooms
+// and the yard (bunker/), eyes at the housings of props 17 to 22, panning 0.35 rad either way at
+// 0.3 rad/s from a phase of their x. Here the CCTV screen on the control room console (prop_23).
+//
+// The feed renders the selected camera while the screen is seen within 12 m. The texture is
+// declared first so that the screen can name it before the feed adds to it.
+bunker {
+  cctv_state { PortalCctvState: {selected: 0} }
+
+  cctv_feed {
+    texture {}
+  }
+
+  control {
+    prop_23 {
+      PortalCctvScreen screen(
+        width: 1.92,
+        height: 0.72,
+        cameras: [
+          bunker.hall.cam01, bunker.corridor.cam02, bunker.control.cam03,
+          bunker.atrium.cam04, bunker.generator.cam05, bunker.outside.cam06
+        ],
+        state: bunker.cctv_state,
+        picture: bunker.cctv_feed.texture)
+      {
+        Position: {0, 1.35, 0.208}
+        Rotation: {0, 3.14159265, 0}
+      }
+    }
+  }
+
+  cctv_feed {
+    PortalCctvFeed: {
+      cameras: [
+        bunker.hall.cam01, bunker.corridor.cam02, bunker.control.cam03,
+        bunker.atrium.cam04, bunker.generator.cam05, bunker.outside.cam06
+      ],
+      state: bunker.cctv_state,
+      seen: bunker.control.prop_23.screen
+    }
+  }
+}

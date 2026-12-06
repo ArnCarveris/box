@@ -1,0 +1,282 @@
+using flecs.script
+using flecs.script.math
+
+// The plan of a storey of a block (kit/block/block), in the block's space: x across, z along the
+// depth, the outline a rectangle of half extents half centred on the origin.
+//
+// Sides of a room are numbered 0 south (min z), 1 north (max z), 2 west (min x), 3 east (max x);
+// u runs along a side, v up.
+
+// A room: its rectangle; a blind room gets no windows, a room with reveals turns the slivers of
+// wall beside its openings into reveals, an unlit room gets no lamp
+struct BlockSpace(
+  name: string,
+  min: box.types.vec2,
+  max: box.types.vec2,
+  blind: bool,
+  reveals: bool,
+  unlit: bool
+)
+
+// An opening of a storey: any kit opening (portal_bunker/kit/opening) and its centre
+struct BlockOpening(kind: value(Opening), at: box.types.vec3)
+
+// What a storey holds: rooms and the openings between them (windows come from the outline)
+struct BlockPlan(rooms: vector(BlockSpace), openings: vector(BlockOpening))
+
+// A hole in a wall: centre, size (width, height) and normal
+struct BlockHole(at: box.types.vec3, size: box.types.vec2, normal: box.types.vec3)
+
+// A rectangle of a wall: u0..u1 along it, v0..v1 up
+struct BlockRect(u0: f32, u1: f32, v0: f32, v1: f32)
+
+// The rooms of a rectangle split into nx by nz cells, named prefix_<first>, prefix_<first + 1>...
+fn block_grid(
+  prefix: string, first: i32, nx: i32, nz: i32, min: box.types.vec2, max: box.types.vec2
+) -> vector(BlockSpace) {
+  mut rooms: vector(BlockSpace) = []
+  const w: f32 = (max.x - min.x) / nx
+  const d: f32 = (max.y - min.y) / nz
+
+  for j in 0..nz {
+    for i in 0..nx {
+      const k: i32 = first + j * nx + i
+      const lo: box.types.vec2 = {min.x + i * w, min.y + j * d}
+      const hi: box.types.vec2 = {min.x + (i + 1) * w, min.y + (j + 1) * d}
+
+      rooms = rooms + [{name: "{prefix}_{k}", min: lo, max: hi}]
+    }
+  }
+
+  rooms
+}
+
+// The plane of side s of a room (its z for a south or north side, its x for west or east)
+fn block_side_at(r: BlockSpace, s: i32) -> f32 {
+  match s {
+    0: r.min.y
+    1: r.max.y
+    2: r.min.x
+    _: r.max.x
+  }
+}
+
+// Where side s of a room starts and ends along u
+fn block_side_from(r: BlockSpace, s: i32) -> f32 {
+  s < 2 ? r.min.x : r.min.y
+}
+
+fn block_side_to(r: BlockSpace, s: i32) -> f32 {
+  s < 2 ? r.max.x : r.max.y
+}
+
+// The sign of the normal of side s that points out of the room
+fn block_side_out(s: i32) -> f32 {
+  s == 0 || s == 2 ? -1 : 1
+}
+
+// Whether side s of a room is on the outline of the block
+fn block_outer(r: BlockSpace, s: i32, half: box.types.vec2) -> bool {
+  const edge: f32 = block_side_out(s) * (s < 2 ? half.y : half.x)
+  abs(block_side_at(r, s) - edge) < 0.001
+}
+
+// Whether a room of rooms has side s on the outline over all of from..to (a storey above or below
+// whose outer wall covers this one)
+fn block_covers(
+  rooms: vector(BlockSpace), s: i32, from: f32, to: f32, half: box.types.vec2
+) -> bool {
+  mut found = false
+
+  for r in rooms {
+    const spans = block_side_from(r, s) <= from + 0.001 && block_side_to(r, s) >= to - 0.001
+
+    if block_outer(r, s, half) && spans {
+      found = true
+    }
+  }
+
+  found
+}
+
+// Whether another room of rooms meets side s of room r with a side that covers all of it
+fn block_abutted(rooms: vector(BlockSpace), r: BlockSpace, s: i32) -> bool {
+  const opposite: i32 = s == 0 ? 1 : (s == 1 ? 0 : (s == 2 ? 3 : 2))
+  const at: f32 = block_side_at(r, s)
+  const from: f32 = block_side_from(r, s)
+  const to: f32 = block_side_to(r, s)
+  mut found = false
+
+  for o in rooms {
+    const meets = abs(block_side_at(o, opposite) - at) < 0.001
+    const starts = block_side_from(o, opposite) <= from + 0.001
+    const spans = starts && block_side_to(o, opposite) >= to - 0.001
+
+    if o.name != r.name && meets && spans {
+      found = true
+    }
+  }
+
+  found
+}
+
+// Whether the plan of a piece of the outer layer of a side (kit/block/facade), u0..u1 along it
+// and 0.1 m thick out of the plane at, overlaps one of spaces
+fn block_over(
+  spaces: vector(BlockSpace), along_z: bool, at: f32, out: f32, u0: f32, u1: f32
+) -> bool {
+  const a0: f32 = min(at, at + out * 0.1)
+  const a1: f32 = max(at, at + out * 0.1)
+  const x0: f32 = along_z ? a0 : u0
+  const x1: f32 = along_z ? a1 : u1
+  const z0: f32 = along_z ? u0 : a0
+  const z1: f32 = along_z ? u1 : a1
+  mut found = false
+
+  for s in spaces {
+    const in_x = x0 < s.max.x - 0.001 && s.min.x < x1 - 0.001
+    const in_z = z0 < s.max.y - 0.001 && s.min.y < z1 - 0.001
+
+    if in_x && in_z {
+      found = true
+    }
+  }
+
+  found
+}
+
+// The holes of openings, and of the windows: one in the middle of each outer side of a room that
+// is not blind, 1.2 m wide, 1 m high, its sill 1.1 m up
+fn block_holes(
+  rooms: vector(BlockSpace), openings: vector(BlockOpening), half: box.types.vec2
+) -> vector(BlockHole) {
+  mut holes: vector(BlockHole) = []
+
+  for o in openings {
+    const kind = o.kind
+    holes = holes + [{at: o.at, size: kind.size, normal: kind.normal}]
+  }
+
+  for r in rooms {
+    for s in 0..4 {
+      if !r.blind && block_outer(r, s, half) {
+        const at: f32 = block_side_at(r, s)
+        const u: f32 = (block_side_from(r, s) + block_side_to(r, s)) / 2
+        const out: f32 = block_side_out(s)
+        const centre: box.types.vec3 = {s < 2 ? u : at, 1.6, s < 2 ? at : u}
+        const normal: box.types.vec3 = {s < 2 ? 0 : out, 0, s < 2 ? out : 0}
+
+        holes = holes + [{at: centre, size: {1.2, 1}, normal: normal}]
+      }
+    }
+  }
+
+  holes
+}
+
+// Holes moved up by dy (a storey's holes in the stairwell, which spans every storey)
+fn block_lift(holes: vector(BlockHole), dy: f32) -> vector(BlockHole) {
+  mut lifted: vector(BlockHole) = []
+
+  for h in holes {
+    lifted = lifted + [{at: {h.at.x, h.at.y + dy, h.at.z}, size: h.size, normal: h.normal}]
+  }
+
+  lifted
+}
+
+// The holes of a storey repeated on each of count storeys of the given height
+fn block_stack(holes: vector(BlockHole), count: i32, height: f32) -> vector(BlockHole) {
+  mut stacked: vector(BlockHole) = []
+
+  for i in 0..count {
+    stacked = stacked + block_lift(holes, i * height)
+  }
+
+  stacked
+}
+
+// A rectangle with a hole cut out: what is left below, above, left and right of it
+fn block_cut(rects: vector(BlockRect), h: BlockRect) -> vector(BlockRect) {
+  mut left: vector(BlockRect) = []
+
+  for r in rects {
+    const in_u = r.u0 < h.u1 - 0.0001 && h.u0 < r.u1 - 0.0001
+    const hit = in_u && r.v0 < h.v1 - 0.0001 && h.v0 < r.v1 - 0.0001
+
+    if !hit {
+      left = left + [r]
+    } else {
+      const v0: f32 = max(r.v0, h.v0)
+      const v1: f32 = min(r.v1, h.v1)
+
+      if h.v0 > r.v0 && h.v0 - r.v0 > 0.001 {
+        left = left + [{u0: r.u0, u1: r.u1, v0: r.v0, v1: h.v0}]
+      }
+
+      if h.v1 < r.v1 && r.v1 - h.v1 > 0.001 {
+        left = left + [{u0: r.u0, u1: r.u1, v0: h.v1, v1: r.v1}]
+      }
+
+      if h.u0 > r.u0 && h.u0 - r.u0 > 0.001 && v1 - v0 > 0.001 {
+        left = left + [{u0: r.u0, u1: h.u0, v0: v0, v1: v1}]
+      }
+
+      if h.u1 < r.u1 && r.u1 - h.u1 > 0.001 && v1 - v0 > 0.001 {
+        left = left + [{u0: h.u1, u1: r.u1, v0: v0, v1: v1}]
+      }
+    }
+  }
+
+  left
+}
+
+// The pieces of a wall from..to along u and v0..v1 up, in the plane x = at (along_z) or z = at,
+// once the holes in that plane are cut out of it
+fn block_pieces(
+  holes: vector(BlockHole), along_z: bool, at: f32, from: f32, to: f32, v0: f32, v1: f32
+) -> vector(BlockRect) {
+  mut pieces: vector(BlockRect) = [{u0: from, u1: to, v0: v0, v1: v1}]
+
+  for h in holes {
+    const in_x = abs(h.normal.x) > 0.5
+    const plane: f32 = in_x ? h.at.x : h.at.z
+    const u: f32 = in_x ? h.at.z : h.at.x
+
+    if in_x == along_z && abs(plane - at) < 0.05 {
+      const half_w: f32 = h.size.x / 2
+      const half_h: f32 = h.size.y / 2
+      const r: BlockRect = {u - half_w, u + half_w, h.at.y - half_h, h.at.y + half_h}
+      pieces = block_cut(pieces, r)
+    }
+  }
+
+  pieces
+}
+
+// Whether u0..u1 along the outer side s of a storey of the given height lies in the bay of
+// another room, in a piece of it from the bottom to the top (a side with no hole there)
+fn block_buried(
+  rooms: vector(BlockSpace), holes: vector(BlockHole), s: i32, u0: f32, u1: f32, height: f32,
+  half: box.types.vec2
+) -> bool {
+  const t: f32 = height + 0.2
+  mut found = false
+
+  for o in rooms {
+    const from: f32 = block_side_from(o, s)
+    const to: f32 = block_side_to(o, s)
+
+    if block_outer(o, s, half) && from <= u0 + 0.001 && to >= u1 - 0.001 {
+      const pieces = block_pieces(holes, s >= 2, block_side_at(o, s), from, to, 0, t)
+
+      for p in pieces {
+        if p.u0 <= u0 + 0.0001 && p.u1 >= u1 - 0.0001 && p.v0 <= 0.0001 && p.v1 >= t - 0.0001 {
+          found = true
+        }
+      }
+    }
+  }
+
+  found
+}

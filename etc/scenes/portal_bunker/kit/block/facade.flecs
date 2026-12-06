@@ -1,0 +1,221 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+
+// The outside of a block. An outer side of a room is a bay: a layer of the exterior material
+// 0.1 m thick outside the side, from the floor to 0.2 m over the ceiling (the roof's thickness),
+// with the holes of its window or door cut out, and a column 0.1 m wide past each end.
+//
+// Only the faces nothing covers are drawn: the face out, the sill, head and jambs of the hole,
+// the column ends, the top of the top storey, the bottom of the ground storey, and a top or
+// bottom where the storey above or below has no bay over the whole of this one.
+
+// These are faces of no room: the bays are children of a storey's outside, which has no VisArea.
+
+// A box of the outer layer, u0..u1 along the side and v0..v1 up, drawn by the faces asked for:
+// out of the building, in, the ends at u0 (lo) and u1 (hi), top and bottom
+template BlockSlab {
+  prop along_z: bool = false              // Along z (in the plane x = at), else along x
+  prop at: f32 = 0                        // Plane of the side; the layer is on its outer side
+  prop out: f32 = 1                       // Sign of the normal out of the building
+  prop u0: f32 = 0
+  prop u1: f32 = 1
+  prop v0: f32 = 0
+  prop v1: f32 = 1
+  prop face_out: bool = true
+  prop face_in: bool = false
+  prop face_lo: bool = false
+  prop face_hi: bool = false
+  prop face_top: bool = false
+  prop face_bottom: bool = false
+  prop material: entity = BunkerMat_concrete
+
+  const uc: f32 = (u0 + u1) / 2
+  const vc: f32 = (v0 + v1) / 2
+  const mid: f32 = at + out * 0.05
+
+  if face_out {
+    const n: f32 = at + out * 0.1
+
+    outer {
+      (IsA, material)
+      Position: {along_z ? n : uc, vc, along_z ? uc : n}
+      Rotation: {0, along_z ? (out > 0 ? 1.5708 : -1.5708) : (out > 0 ? 0 : 3.1416), 0}
+      Quad: {u1 - u0, v1 - v0}
+    }
+  }
+
+  if face_in {
+    inner {
+      (IsA, material)
+      Position: {along_z ? at : uc, vc, along_z ? uc : at}
+      Rotation: {0, along_z ? (out > 0 ? -1.5708 : 1.5708) : (out > 0 ? 3.1416 : 0), 0}
+      Quad: {u1 - u0, v1 - v0}
+    }
+  }
+
+  if face_lo {
+    end_lo {
+      (IsA, material)
+      Position: {along_z ? mid : u0, vc, along_z ? u0 : mid}
+      Rotation: {0, along_z ? 3.1416 : -1.5708, 0}
+      Quad: {0.1, v1 - v0}
+    }
+  }
+
+  if face_hi {
+    end_hi {
+      (IsA, material)
+      Position: {along_z ? mid : u1, vc, along_z ? u1 : mid}
+      Rotation: {0, along_z ? 0 : 1.5708, 0}
+      Quad: {0.1, v1 - v0}
+    }
+  }
+
+  if face_top {
+    top {
+      (IsA, material)
+      Position: {along_z ? mid : uc, v1, along_z ? uc : mid}
+      Rotation: {-1.5708, 0, 0}
+      Quad: {along_z ? 0.1 : u1 - u0, along_z ? u1 - u0 : 0.1}
+    }
+  }
+
+  if face_bottom {
+    bottom {
+      (IsA, material)
+      Position: {along_z ? mid : uc, v0, along_z ? uc : mid}
+      Rotation: {1.5708, 0, 0}
+      Quad: {along_z ? 0.1 : u1 - u0, along_z ? u1 - u0 : 0.1}
+    }
+  }
+}
+
+// A bay: the outer layer of one outer side of a room. open_above and open_below: no bay of the
+// storey above (below) covers it, or it is the top (ground) storey; top and ground: the storey
+// is the top (ground) one.
+//
+// A column at a corner of the building belongs to the bay along x. On the ground storey no bottom
+// shows over the roof of a footing, a space under the block that it stands on.
+template BlockBay {
+  prop holes: BlockHole[] = []
+  prop along_z: bool = false
+  prop at: f32 = 0
+  prop out: f32 = 1
+  prop from: f32 = 0
+  prop to: f32 = 1
+  prop height: f32 = 3.2                  // Of the storey; the layer is 0.2 m higher
+  prop open_above: bool = false
+  prop open_below: bool = false
+  prop top: bool = false
+  prop ground: bool = false
+  prop corner_from: bool = false          // The side starts at a corner of the building
+  prop corner_to: bool = false            // The side ends at one
+  prop buried_from: bool = false          // The column at from is inside a neighbour's solid bay
+  prop buried_to: bool = false            // The column at to is
+  prop material: entity = BunkerMat_concrete
+  prop footing: BlockSpace[] = []
+
+  const t: f32 = height + 0.2
+  const footed_from = block_over(footing, along_z, at, out, from - 0.1, from)
+  const footed_to = block_over(footing, along_z, at, out, to, to + 0.1)
+  const pieces = block_pieces(holes, along_z, at, from, to, 0, t)
+
+  // A piece shows its ends where they face the hole, its top where it is the sill (a piece of
+  // the whole width under the hole) or the top of the layer, its bottom likewise
+  for i in 0..pieces.count() {
+    const p = pieces[i]
+    const whole = p.u0 <= from + 0.0001 && p.u1 >= to - 0.0001
+    const up = p.v1 >= t - 0.0001 ? open_above : whole
+    const footed = block_over(footing, along_z, at, out, p.u0, p.u1)
+    const down = p.v0 <= 0.0001 ? open_below && !(ground && footed) : whole
+
+    "piece_{i}" {
+      BlockSlab: {
+        along_z: along_z, at: at, out: out, u0: p.u0, u1: p.u1, v0: p.v0, v1: p.v1,
+        face_lo: p.u0 > from + 0.0001, face_hi: p.u1 < to - 0.0001, face_top: up, face_bottom: down,
+        material: material
+      }
+    }
+  }
+
+  // The columns show their outer end unless it is inside a neighbour's bay; one at a corner
+  // shows all four sides
+  if !(corner_from && along_z) {
+    BlockSlab column_from(
+      along_z: along_z, at: at, out: out, u0: from - 0.1, u1: from, v0: 0, v1: t,
+      face_lo: !buried_from, face_in: corner_from, face_hi: corner_from, face_top: top,
+      face_bottom: ground && !footed_from,
+      material: material)
+  }
+
+  if !(corner_to && along_z) {
+    BlockSlab column_to(
+      along_z: along_z, at: at, out: out, u0: to, u1: to + 0.1, v0: 0, v1: t,
+      face_hi: !buried_to, face_in: corner_to, face_lo: corner_to, face_top: top,
+      face_bottom: ground && !footed_to,
+      material: material)
+  }
+}
+
+// The roof of a room of the top storey: a slab 0.2 m thick over it, of the roof material, showing
+// its top and the edges that no roof of a neighbour covers
+template BlockRoof {
+  prop min: box.types.vec2 = {0, 0}
+  prop max: box.types.vec2 = {1, 1}
+  prop height: f32 = 3.2
+  prop show_south: bool = false
+  prop show_north: bool = false
+  prop show_west: bool = false
+  prop show_east: bool = false
+  prop material: entity = BunkerMat_roof
+
+  const cx: f32 = (min.x + max.x) / 2
+  const cz: f32 = (min.y + max.y) / 2
+  const y: f32 = height + 0.1
+
+  top {
+    (IsA, material)
+    Position: {cx, height + 0.2, cz}
+    Rotation: {-1.5708, 0, 0}
+    Quad: {max.x - min.x, max.y - min.y}
+  }
+
+  if show_south {
+    south {
+      (IsA, material)
+      Position: {cx, y, min.y}
+      Rotation: {0, 3.1416, 0}
+      Quad: {max.x - min.x, 0.2}
+    }
+  }
+
+  if show_north {
+    north {
+      (IsA, material)
+      Position: {cx, y, max.y}
+      Rotation: {0, 0, 0}
+      Quad: {max.x - min.x, 0.2}
+    }
+  }
+
+  if show_west {
+    west {
+      (IsA, material)
+      Position: {min.x, y, cz}
+      Rotation: {0, -1.5708, 0}
+      Quad: {max.y - min.y, 0.2}
+    }
+  }
+
+  if show_east {
+    east {
+      (IsA, material)
+      Position: {max.x, y, cz}
+      Rotation: {0, 1.5708, 0}
+      Quad: {max.y - min.y, 0.2}
+    }
+  }
+}

@@ -1,0 +1,58 @@
+using box.transform
+using box.portal
+using box.geometry
+using box.material
+
+// The storage room south of the corridor, with its own door outside.
+// Positions are in the bunker's space; the room's contents are its children, which it owns.
+bunker {
+  storage { // Storage
+    VisArea: {
+      shape: [{4, 11}, {14, 11}, {14, 19}, {4, 19}],
+      y: 0,
+      height: 3,
+      ambient: {0.01, 0.009, 0.008},
+      fog: {0.1, 0.08, 0.06, 0.05},
+      hub: {9, 1.8, 15},
+      materials: {floor: BunkerMat_concrete, wall: BunkerMat_concrete, ceiling: BunkerMat_panel}
+    }
+    PortalBreaker: {demand: 3.2}
+
+    // Walls, floor and ceiling, facing into the room
+    wall_1 : BunkerMat_concrete { Position: {9, 1.5, 11.1}; Quad: {10, 3} }
+    wall_2 : BunkerMat_concrete { Position: {13.9, 2.7, 15}; Rotation: {0, -1.5708, 0}; Quad: {8, 0.6} }
+    wall_3 : BunkerMat_concrete { Position: {13.9, 1.2, 12.5}; Rotation: {0, -1.5708, 0}; Quad: {3, 2.4} }
+    wall_4 : BunkerMat_concrete { Position: {13.9, 1.2, 17.5}; Rotation: {0, -1.5708, 0}; Quad: {3, 2.4} }
+    wall_5 : BunkerMat_concrete { Position: {9, 2.7, 18.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 0.6} }
+    wall_6 : BunkerMat_concrete { Position: {7.5, 1.2, 18.9}; Rotation: {0, 3.1416, 0}; Quad: {7, 2.4} }
+    wall_7 : BunkerMat_concrete { Position: {13.5, 1.2, 18.9}; Rotation: {0, 3.1416, 0}; Quad: {1, 2.4} }
+    wall_8 : BunkerMat_concrete { Position: {4.1, 1.5, 15}; Rotation: {0, 1.5708, 0}; Quad: {8, 3} }
+    floor_1 : BunkerMat_concrete { Position: {9, 0.05, 15}; Rotation: {-1.5708, 0, 0}; Quad: {10, 8} }
+    ceiling_1 : BunkerMat_panel { Position: {9, 2.95, 15}; Rotation: {1.5708, 0, 0}; Quad: {10, 8} }
+
+    // Props
+    prop_34 : BunkerModel_shelf { Position: {6, 0, 11.5} }
+    prop_35 : BunkerModel_shelf { Position: {8.5, 0, 11.5} }
+    prop_36 : BunkerModel_shelf { Position: {11, 0, 11.5} }
+    prop_37 : BunkerModel_shelf { Position: {4.5, 0, 15}; Rotation: {0, 1.5708, 0} }
+    prop_38 : BunkerModel_crate { Position: {9, 0, 15.5}; Rotation: {0, 0.1745, 0} }
+    prop_39 : BunkerModel_crate { Position: {10.2, 0, 15.8}; Rotation: {0, -0.0873, 0} }
+    prop_40 : BunkerModel_crate { Position: {9.6, 1, 15.6}; Rotation: {0, 0.4363, 0} }
+    prop_41 : BunkerModel_barrel { Position: {13.2, 0, 12} }
+
+    // Lights
+    // Signal: flicker
+    BunkerLamp light_23(
+      model: BunkerModel_ceilingLamp,
+      color: {255, 204, 128},
+      intensity: 9.6,
+      range: 6
+    ) {
+      Position: {9, 2.88, 15}
+    }
+
+    BunkerLamp light_24(model: BunkerModel_bulb, color: {255, 153, 77}, intensity: 4.8, range: 3) {
+      Position: {5.5, 2.4, 18.2}
+    }
+  }
+}

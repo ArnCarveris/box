@@ -1,0 +1,245 @@
+using box.transform
+using box.camera
+
+// The scenario's viewpoints, shown with --camera views.<name>
+views {
+  outside_the_bunker { // Outside the bunker
+    Position: {0, 1.7, -16}
+    Rotation: {-0.0312, -3.1416, 0}
+    Camera: {fov: 70}
+  }
+
+  compound_overview { // Compound overview
+    Position: {-30, 26, -38}
+    Rotation: {-0.4306, -2.583, 0}
+    Camera: {fov: 70}
+  }
+
+  entrance_hall { // Entrance Hall
+    Position: {0, 1.7, 1.5}
+    Rotation: {-0.0118, -3.1416, 0}
+    Camera: {fov: 70}
+  }
+
+  control_room { // Control Room
+    Position: {-2.5, 1.7, 14}
+    Rotation: {-0.0292, 2.3217, 0}
+    Camera: {fov: 70}
+  }
+
+  loft { // Loft
+    Position: {-4, 5.2, 15}
+    Rotation: {-0.0767, 2.2655, 0}
+    Camera: {fov: 70}
+  }
+
+  atrium { // Atrium
+    Position: {5, 1.7, 23}
+    Rotation: {0.1777, -2.4669, 0}
+    Camera: {fov: 70}
+  }
+
+  storage { // Storage
+    Position: {5, 1.7, 12}
+    Rotation: {-0.05, -2.2143, 0}
+    Camera: {fov: 70}
+  }
+
+  brick_shed { // Brick Shed
+    Position: {21, 1.7, -3}
+    Rotation: {-0.0589, -0.7854, 0}
+    Camera: {fov: 70}
+  }
+
+  generator_room { // Generator Room
+    Position: {-3, -2.3, 7}
+    Rotation: {-0.0278, 1.9513, 0}
+    Camera: {fov: 70}
+  }
+
+  basement_hall { // Basement Hall
+    Position: {-15, -2.3, 11}
+    Rotation: {-0.0168, 0.4636, 0}
+    Camera: {fov: 70}
+  }
+
+  vault { // Vault
+    Position: {-15, -2.3, -7}
+    Rotation: {-0.05, 0.9273, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks { // Barracks
+    Position: {-42, 1.7, 22}
+    Rotation: {0.0811, -3.1416, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_quarters { // Barracks quarters
+    Position: {-42, 5, 32.5}
+    Rotation: {-0.0666, -1.5708, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_stairwell { // Barracks stairwell
+    Position: {-42.8, 1.7, 36.2}
+    Rotation: {0.376, -3.1416, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_upper_corridor { // Barracks upper corridor
+    Position: {-45, 4.9, 35.05}
+    Rotation: {-0.0476, -1.5708, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations { // Barracks operations
+    Position: {-50.6, 2.2, 34.7}
+    Rotation: {-0.1688, -2.0878, 0}
+    Camera: {fov: 70}
+  }
+
+  deckhouse { // Deckhouse
+    Position: {40, 9.5, 22}
+    Rotation: {-0.0909, -2.3884, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_bunk_room { // Barracks bunk room
+    Position: {-45.9, 5, 36.3}
+    Rotation: {-0.2392, 1.6374, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_small_bunk_room { // Barracks small bunk room
+    Position: {-45.4, 8.1, 43.3}
+    Rotation: {-0.4999, 1.212, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_officer_cabin { // Barracks officer cabin
+    Position: {-45.8, 5, 38.5}
+    Rotation: {-0.2142, 1.9991, 0}
+    Camera: {fov: 70}
+  }
+
+  deckhouse_cabin { // Deckhouse cabin
+    Position: {57, 6.8, 33}
+    Rotation: {-0.4516, -1.8158, 0}
+    Camera: {fov: 70}
+  }
+
+  deckhouse_small_cabin { // Deckhouse small cabin
+    Position: {51.5, 6.8, 37.1}
+    Rotation: {-0.5737, 2.3848, 0}
+    Camera: {fov: 70}
+  }
+
+  deckhouse_mess { // Deckhouse mess
+    Position: {54.7, 6.8, 41.7}
+    Rotation: {-0.4937, 2.3086, 0}
+    Camera: {fov: 70}
+  }
+
+  deckhouse_corridor { // Deckhouse corridor
+    Position: {52.1, 6.7, 35.14}
+    Rotation: {-0.0508, -1.5708, 0}
+    Camera: {fov: 70}
+  }
+
+  hall_window { // Hall window
+    Position: {1, 1.7, 2.5}
+    Rotation: {0.0685, -2.1112, 0}
+    Camera: {fov: 70}
+  }
+
+  atrium_skylight { // Atrium skylight
+    Position: {7, 1.7, 24.5}
+    Rotation: {0.9535, -2.6779, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_4 { // barracks Operations 0 4
+    Position: {-42.35, 2.25, 42.01}
+    Rotation: {-0.3907, 2.1632, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_5 { // barracks Operations 0 5
+    Position: {-37.875, 2.25, 42.01}
+    Rotation: {-0.3907, 2.1632, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_6 { // barracks Operations 0 6
+    Position: {-37.175, 2.25, 44.6}
+    Rotation: {-0.3907, -0.9784, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_meeting_room_0_8 { // barracks Meeting room 0 8
+    Position: {-46.625, 2.25, 31.4}
+    Rotation: {-0.3777, 2.1386, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_9 { // barracks Operations 0 9
+    Position: {-45.925, 2.25, 33.99}
+    Rotation: {-0.3777, -1.003, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_10 { // barracks Operations 0 10
+    Position: {-39.85, 2.25, 33.99}
+    Rotation: {-0.4573, -0.8405, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_11 { // barracks Operations 0 11
+    Position: {-36.275, 2.25, 31.4}
+    Rotation: {-0.4573, -2.3011, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_12 { // barracks Operations 0 12
+    Position: {-38.35, 2.25, 37.65}
+    Rotation: {-0.313, -1.0412, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_14 { // barracks Operations 0 14
+    Position: {-45.65, 2.25, 37.65}
+    Rotation: {-0.313, 1.0412, 0}
+    Camera: {fov: 70}
+  }
+
+  barracks_operations_0_15 { // barracks Operations 0 15
+    Position: {-45.65, 2.25, 38.35}
+    Rotation: {-0.313, 2.1004, 0}
+    Camera: {fov: 70}
+  }
+
+  quay_freighter { // On the quay beside the freighter
+    Position: {44, 2.2, -22}
+    Rotation: {-0.05, -2.75, 0}
+    Camera: {fov: 70}
+  }
+
+  island_from_the_sea { // The island and the docked freighter from the sea
+    Position: {120, 28, -40}
+    Rotation: {-0.22, 2.1, 0}
+    Camera: {fov: 70}
+  }
+
+  freighter_bow { // On the freighter's bow deck, looking aft
+    Position: {56.6, 7, 62}
+    Rotation: {-0.12, 0.25, 0}
+    Camera: {fov: 70}
+  }
+
+  freighter_hold { // In the freighter's cargo hold
+    Position: {55, 0.5, 9}
+    Rotation: {-0.3, 3.1416, 0}
+    Camera: {fov: 70}
+  }
+}

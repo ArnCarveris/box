@@ -1,0 +1,31 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+
+// A flight of the stairwell of a block (kit/block/block): steps of material 0.91 m wide and
+// 0.28 m deep from base up rise, the top step first, each a slab 0.25 m thick under its tread
+// (cut off at base). up is the way it climbs along z, x where it stands.
+template BlockFlight {
+  prop x: f32 = 0
+  prop base: f32 = 0
+  prop up: f32 = 1
+  prop rise: f32 = 1.6
+  prop steps: i32 = 9
+  prop run: f32 = 0.28
+  prop material: entity = BunkerMat_concrete
+
+  const step: f32 = rise / steps
+
+  for k in 0..steps {
+    const tread: f32 = base + rise - step * k
+    const h: f32 = min(0.25 + step, tread - base)
+
+    "step_{k}" {
+      (IsA, material)
+      Position: {x, tread - h / 2, up * (run * (steps - 1) / 2 - run * k)}
+      Rotation: {0, up > 0 ? 3.1416 : 0, 0}
+      Box: {0.91, h, run}
+    }
+  }
+}

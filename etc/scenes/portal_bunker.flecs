@@ -1,12 +1,16 @@
-// Portal bunker compound, ported from the WebGPU Entities scenario of the same name: the bunker,
-// its rooms and their walls, floors, roofs and frames (shell), the brick shed, the quay and the docked
-// freighter's props, and the lights, with the rooms,
-// openings and occluders as VisArea, VisPortal and VisOccluder components (see
-// include/box/portal.h) and the doors as PortalDoor templates (portal/door.flecs). Walk with
-// WASD (Shift runs, Space jumps, W/S climb ladders, you swim in the sea, F flies); the doors open
-// for the camera, and what is behind closed or unseen portals is not drawn. The access control
-// screen on the control room console (portal_bunker/screens) locks and unlocks the doors: aim
-// the cursor at it within 3 m and click.
+// Portal bunker compound, ported from the WebGPU Entities scenario of the same name, grouped by
+// place: the bunker and the brick shed (portal_bunker/bunker), the barracks and the freighter at
+// the quay, each room with its walls, props and lights, on the island under the sky (sky.flecs).
+//
+// The barracks and the freighter's deckhouse are blocks (kit/block); the viewpoints are in
+// portal_bunker/views. This file holds the settings, the walker's camera and its view.
+
+// Rooms, openings and occluders are VisArea, VisPortal and VisOccluder (include/box/portal.h),
+// the doors PortalDoor templates (portal/door.flecs); what is behind closed or unseen portals is
+// not drawn. Walk with WASD (Shift runs, Space jumps, W/S climb ladders, swim in the sea, F flies).
+//
+// The doors open for the camera. The access control screen on the control room console
+// (portal_bunker/screens) locks and unlocks them: aim the cursor at it within 3 m and click.
 include ui/widgets
 include portal/door
 include portal/power
@@ -22,35 +26,71 @@ include portal/engine_screen
 include portal/navigation_screen
 include portal/helm_screen
 include portal/cctv_screen
-include portal_bunker/textures
-include portal_bunker/materials
-include portal_bunker/rooms
-include portal_bunker/models
-include portal_bunker/shell
-include portal_bunker/props
-include portal_bunker/power
-include portal_bunker/lights
+include portal_bunker/assets/textures
+include portal_bunker/assets/materials
+include portal_bunker/assets/models
+include portal_bunker/assets/furniture
+include portal_bunker/kit/lamp
+include portal_bunker/kit/opening
+include portal_bunker/bunker/bunker
+include portal_bunker/bunker/hall
+include portal_bunker/bunker/corridor
+include portal_bunker/bunker/control
+include portal_bunker/bunker/loft
+include portal_bunker/bunker/atrium
+include portal_bunker/bunker/storage
+include portal_bunker/bunker/shed
+include portal_bunker/bunker/stairwell
+include portal_bunker/bunker/basement
+include portal_bunker/bunker/generator
+include portal_bunker/bunker/vault
+include portal_bunker/bunker/openings
+include portal_bunker/bunker/exterior
+include portal_bunker/bunker/yard
+include portal_bunker/kit/block/plan
+include portal_bunker/kit/block/room
+include portal_bunker/kit/block/facade
+include portal_bunker/kit/block/storey
+include portal_bunker/kit/block/flight
+include portal_bunker/kit/block/block
+include portal_bunker/barracks/building
+include portal_bunker/barracks/stair
+include portal_bunker/barracks/props_0
+include portal_bunker/barracks/props_1
+include portal_bunker/barracks/props_2
+include portal_bunker/freighter/hull
+include portal_bunker/freighter/bulwark
+include portal_bunker/freighter/engine
+include portal_bunker/freighter/hold
+include portal_bunker/freighter/mess
+include portal_bunker/freighter/bridge
+include portal_bunker/freighter/openings
+include portal_bunker/freighter/exterior
+include portal_bunker/freighter/deckhouse
+include portal_bunker/freighter/deckhouse_props_0
+include portal_bunker/freighter/deckhouse_props_1
 include portal_bunker/island
-include portal_bunker/ship
-include portal_bunker/screens
+include portal_bunker/grid
+include portal_bunker/screens/bunker
+include portal_bunker/screens/ship
+include portal_bunker/screens/cctv
+include portal_bunker/freighter/voyage
+include portal_bunker/freighter/freighter
+include portal_bunker/sky
+include portal_bunker/views
 
-using flecs.script.math
 using box.transform
-using box.geometry
-using box.material
 using box.camera
 using box.view
-using box.light
 using box.effects
 using box.surface
 using box.controllers
-using box.atmosphere
-using box.texture
 
 $ {
   box.app.FpsTarget: {60}
   Scene: {environment: true, aerial_perspective: true, reflections: true,
-    shader_features: {Extended: {blend_modes: true, fresnel: true, water: true, texture_scroll: true},
+    shader_features: {
+      Extended: {blend_modes: true, fresnel: true, water: true, texture_scroll: true},
       Terrain: {texture_blend: true}}}
 }
 
@@ -69,358 +109,6 @@ camera {
     turn_speed: 1.8, sensitivity: 0.0022, ground: -12
   }
   box.portal.PortalActor
-}
-
-// Ladders climb; the hull collides by its triangles, not its bounds (the bulwark's bounds would be a
-// slab over the whole ship). The island is a Terrain, which the walker collides with as it is
-BunkerModel_ladder { Climbable }
-
-// The route of the freighter seen from above (x, z; the height is not used) and the outline of
-// its hull at the deck in its local frame (x, z), which the seabed and the quay must stay clear of
-freighter_voyage {
-  route {
-    Path3D: {
-      start: {55, 0, 29},
-      segments: [
-        {kind: CatmullRom, end: {55, 0, 75}},
-        {kind: CatmullRom, end: {55, 0, 125}},
-        {kind: CatmullRom, end: {55, 0, 160}},
-        {kind: CatmullRom, end: {20, 0, 190}},
-        {kind: CatmullRom, end: {-60, 0, 188}},
-        {kind: CatmullRom, end: {-130, 0, 150}},
-        {kind: CatmullRom, end: {-158, 0, 60}},
-        {kind: CatmullRom, end: {-155, 0, -40}},
-        {kind: CatmullRom, end: {-125, 0, -110}},
-        {kind: CatmullRom, end: {-50, 0, -140}},
-        {kind: CatmullRom, end: {20, 0, -140}},
-        {kind: CatmullRom, end: {55, 0, -110}},
-        {kind: CatmullRom, end: {55, 0, -70}},
-        {kind: CatmullRom, end: {55, 0, -40}}
-      ],
-      closed: true
-    }
-  }
-
-  outline {
-    Path2D: {
-      start: {49, -6},
-      segments: [
-        {kind: Line, end: {50, -8}},
-        {kind: Line, end: {60, -8}},
-        {kind: Line, end: {61, -6}},
-        {kind: Line, end: {61, 52}},
-        {kind: Line, end: {58.5, 60}},
-        {kind: Line, end: {55, 66}},
-        {kind: Line, end: {51.5, 60}},
-        {kind: Line, end: {49, 52}}
-      ],
-      closed: true
-    }
-  }
-}
-
-// The freighter is the mover of the whole ship: the docked pose is its local frame (the identity), and
-// moving or turning it carries the ship's rooms, portals, doors, lights, screens and props, which are
-// its children (portal_bunker/rooms, shell, props, lights, screens).
-freighter {
-  Position: {0, 0, 0}
-  Rotation: {0, 0, 0}
-  DynamicTransform
-  texture.Frame
-  hull { TriangleCollider }
-  antifouling { TriangleCollider }
-  deck { TriangleCollider }
-  bulwark { TriangleCollider }
-
-  // The helm on the bridge: the wheel turns with the rudder about the fore-and-aft axis, the lever
-  // tilts with the throttle; a click on the wheel within reach takes the helm like F at the stand
-  helm_wheel {
-    (box.portal.InArea, freighter.ship_bridge)
-    Position: {55, 9.2, 1.82}
-    Rotation: {0, 0, 0}
-    DynamicTransform
-    texture.Frame
-    box.picking.PickRange: {distance: 2.5}
-    box.picking.ActionTrigger: {action: box.controllers.helm.Use}
-    rim : BunkerMat_metal { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.025} }
-    spoke_across : BunkerMat_metal { Box: {0.66, 0.03, 0.03} }
-    spoke_along : BunkerMat_metal { Box: {0.03, 0.66, 0.03} }
-    hub : BunkerMat_steel { Position: {0, 0, -0.03}; Box: {0.08, 0.08, 0.08} }
-  }
-
-  helm_lever {
-    (box.portal.InArea, freighter.ship_bridge)
-    Position: {55.55, 9.1, 2.05}
-    Rotation: {0, 0, 0}
-    DynamicTransform
-    texture.Frame
-    stick : BunkerMat_steel { Position: {0, 0.2, 0}; Box: {0.04, 0.4, 0.04} }
-    knob : BunkerMat_metal { Position: {0, 0.42, 0}; Box: {0.08, 0.08, 0.08} }
-  }
-
-  // The voyage of the original (scenario vehicles.freighter): round the island on the route of
-  // freighter_voyage.route, docking at its first waypoint, the quay
-  Vessel: {
-    route: freighter_voyage.route, pivot: {55, -1.2, 29}, dock: 0, speed: 7, accel: 0.35,
-    wait: 30, max_speed: 9, max_yaw_rate: 0.12, yaw_response: 2.5, steer_heel: 0.6,
-    max_heel: 0.1047, waves: {0.0192, 0.0314, 0.25}, outline: freighter_voyage.outline,
-    keel: -5, deck: 5, inset: 1.2, water: -1.2, stand: {55, 8, 0.65}, reach: 1.6,
-    wheel: helm_wheel, lever: helm_lever
-  }
-}
-
-// The sky: the sun and the moon are top of atmosphere values, the engine turns them over the day
-// (TimeOfDay on sky; its hour, time_scale and pause are set with the time command). The sun comes
-// first so the portals take it as the light that shines through apertures
-sun {
-  DirectionalLight: {intensity: 3 * PI}
-  Rgb: {255, 248, 236}
-}
-
-moon {
-  DirectionalLight: {intensity: 0.45 * PI}
-  Rgb: {190, 210, 255}
-}
-
-sky {
-  Atmosphere: {
-    sun: sun,
-    moon: moon,
-    units_per_km: 220,
-    sea_level: 0,
-    ground_altitude: 3.2,
-    mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 0.8, tint: {255, 236, 214}},
-    ozone_scale: 2,
-    night_tint: {64, 88, 190},
-    night_intensity: 0.055,
-    sun_disk_intensity: 8,
-    sun_radius: 1.1,
-    moon_radius: 1.6,
-    moon_disk_intensity: 24,
-    earthshine: 0.05
-  }
-  TimeOfDay: {
-    hour: 9.5,
-    day_of_year: 172,
-    latitude: 21.4,
-    north: 30,
-    time_scale: 0.1,
-    sun: sun,
-    moon: moon
-  }
-}
-
-sky_cloud_h {
-  Gen: {width: 512, height: 512, seed: 23, layers: [{kind: GenNoise, frequency: 7, octaves: 5, gain: 0.5}]}
-}
-
-// Three layers drifting with the wind: low scattered clouds, a broken middle deck and thin high ones
-cloud_low { CloudLayer: {texture: sky_cloud_h, size: 3000, altitude: 900, threshold: 0.6, softness: 0.08, density: 0.9, velocity: {6, 3}} }
-cloud_mid { CloudLayer: {texture: sky_cloud_h, size: 6500, altitude: 1500, threshold: 0.66, softness: 0.12, density: 0.7, offset: {900, 400}, velocity: {9, 4}} }
-cloud_high { CloudLayer: {texture: sky_cloud_h, size: 11000, altitude: 2400, threshold: 0.72, softness: 0.16, density: 0.4, offset: {300, 1700}, velocity: {14, 6}} }
-
-// The scenario's viewpoints, shown with --camera views.<name>
-views {
-  outside_the_bunker { // Outside the bunker
-    Position: {0, 1.7, -16}
-    Rotation: {-0.0312, -3.1416, 0}
-    Camera: {fov: 70}
-  }
-  compound_overview { // Compound overview
-    Position: {-30, 26, -38}
-    Rotation: {-0.4306, -2.583, 0}
-    Camera: {fov: 70}
-  }
-  entrance_hall { // Entrance Hall
-    Position: {0, 1.7, 1.5}
-    Rotation: {-0.0118, -3.1416, 0}
-    Camera: {fov: 70}
-  }
-  control_room { // Control Room
-    Position: {-2.5, 1.7, 14}
-    Rotation: {-0.0292, 2.3217, 0}
-    Camera: {fov: 70}
-  }
-  loft { // Loft
-    Position: {-4, 5.2, 15}
-    Rotation: {-0.0767, 2.2655, 0}
-    Camera: {fov: 70}
-  }
-  atrium { // Atrium
-    Position: {5, 1.7, 23}
-    Rotation: {0.1777, -2.4669, 0}
-    Camera: {fov: 70}
-  }
-  storage { // Storage
-    Position: {5, 1.7, 12}
-    Rotation: {-0.05, -2.2143, 0}
-    Camera: {fov: 70}
-  }
-  brick_shed { // Brick Shed
-    Position: {21, 1.7, -3}
-    Rotation: {-0.0589, -0.7854, 0}
-    Camera: {fov: 70}
-  }
-  generator_room { // Generator Room
-    Position: {-3, -2.3, 7}
-    Rotation: {-0.0278, 1.9513, 0}
-    Camera: {fov: 70}
-  }
-  basement_hall { // Basement Hall
-    Position: {-15, -2.3, 11}
-    Rotation: {-0.0168, 0.4636, 0}
-    Camera: {fov: 70}
-  }
-  vault { // Vault
-    Position: {-15, -2.3, -7}
-    Rotation: {-0.05, 0.9273, 0}
-    Camera: {fov: 70}
-  }
-  barracks { // Barracks
-    Position: {-42, 1.7, 22}
-    Rotation: {0.0811, -3.1416, 0}
-    Camera: {fov: 70}
-  }
-  barracks_quarters { // Barracks quarters
-    Position: {-42, 5, 32.5}
-    Rotation: {-0.0666, -1.5708, 0}
-    Camera: {fov: 70}
-  }
-  barracks_stairwell { // Barracks stairwell
-    Position: {-42.8, 1.7, 36.2}
-    Rotation: {0.376, -3.1416, 0}
-    Camera: {fov: 70}
-  }
-  barracks_upper_corridor { // Barracks upper corridor
-    Position: {-45, 4.9, 35.05}
-    Rotation: {-0.0476, -1.5708, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations { // Barracks operations
-    Position: {-50.6, 2.2, 34.7}
-    Rotation: {-0.1688, -2.0878, 0}
-    Camera: {fov: 70}
-  }
-  deckhouse { // Deckhouse
-    Position: {40, 9.5, 22}
-    Rotation: {-0.0909, -2.3884, 0}
-    Camera: {fov: 70}
-  }
-  barracks_bunk_room { // Barracks bunk room
-    Position: {-45.9, 5, 36.3}
-    Rotation: {-0.2392, 1.6374, 0}
-    Camera: {fov: 70}
-  }
-  barracks_small_bunk_room { // Barracks small bunk room
-    Position: {-45.4, 8.1, 43.3}
-    Rotation: {-0.4999, 1.212, 0}
-    Camera: {fov: 70}
-  }
-  barracks_officer_cabin { // Barracks officer cabin
-    Position: {-45.8, 5, 38.5}
-    Rotation: {-0.2142, 1.9991, 0}
-    Camera: {fov: 70}
-  }
-  deckhouse_cabin { // Deckhouse cabin
-    Position: {57, 6.8, 33}
-    Rotation: {-0.4516, -1.8158, 0}
-    Camera: {fov: 70}
-  }
-  deckhouse_small_cabin { // Deckhouse small cabin
-    Position: {51.5, 6.8, 37.1}
-    Rotation: {-0.5737, 2.3848, 0}
-    Camera: {fov: 70}
-  }
-  deckhouse_mess { // Deckhouse mess
-    Position: {54.7, 6.8, 41.7}
-    Rotation: {-0.4937, 2.3086, 0}
-    Camera: {fov: 70}
-  }
-  deckhouse_corridor { // Deckhouse corridor
-    Position: {52.1, 6.7, 35.14}
-    Rotation: {-0.0508, -1.5708, 0}
-    Camera: {fov: 70}
-  }
-  hall_window { // Hall window
-    Position: {1, 1.7, 2.5}
-    Rotation: {0.0685, -2.1112, 0}
-    Camera: {fov: 70}
-  }
-  atrium_skylight { // Atrium skylight
-    Position: {7, 1.7, 24.5}
-    Rotation: {0.9535, -2.6779, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_4 { // barracks Operations 0 4
-    Position: {-42.35, 2.25, 42.01}
-    Rotation: {-0.3907, 2.1632, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_5 { // barracks Operations 0 5
-    Position: {-37.875, 2.25, 42.01}
-    Rotation: {-0.3907, 2.1632, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_6 { // barracks Operations 0 6
-    Position: {-37.175, 2.25, 44.6}
-    Rotation: {-0.3907, -0.9784, 0}
-    Camera: {fov: 70}
-  }
-  barracks_meeting_room_0_8 { // barracks Meeting room 0 8
-    Position: {-46.625, 2.25, 31.4}
-    Rotation: {-0.3777, 2.1386, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_9 { // barracks Operations 0 9
-    Position: {-45.925, 2.25, 33.99}
-    Rotation: {-0.3777, -1.003, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_10 { // barracks Operations 0 10
-    Position: {-39.85, 2.25, 33.99}
-    Rotation: {-0.4573, -0.8405, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_11 { // barracks Operations 0 11
-    Position: {-36.275, 2.25, 31.4}
-    Rotation: {-0.4573, -2.3011, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_12 { // barracks Operations 0 12
-    Position: {-38.35, 2.25, 37.65}
-    Rotation: {-0.313, -1.0412, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_14 { // barracks Operations 0 14
-    Position: {-45.65, 2.25, 37.65}
-    Rotation: {-0.313, 1.0412, 0}
-    Camera: {fov: 70}
-  }
-  barracks_operations_0_15 { // barracks Operations 0 15
-    Position: {-45.65, 2.25, 38.35}
-    Rotation: {-0.313, 2.1004, 0}
-    Camera: {fov: 70}
-  }
-  quay_freighter { // On the quay beside the freighter
-    Position: {44, 2.2, -22}
-    Rotation: {-0.05, -2.75, 0}
-    Camera: {fov: 70}
-  }
-  island_from_the_sea { // The island and the docked freighter from the sea
-    Position: {120, 28, -40}
-    Rotation: {-0.22, 2.1, 0}
-    Camera: {fov: 70}
-  }
-  freighter_bow { // On the freighter's bow deck, looking aft
-    Position: {56.6, 7, 62}
-    Rotation: {-0.12, 0.25, 0}
-    Camera: {fov: 70}
-  }
-  freighter_hold { // In the freighter's cargo hold
-    Position: {55, 0.5, 9}
-    Rotation: {-0.3, 3.1416, 0}
-    Camera: {fov: 70}
-  }
 }
 
 view {

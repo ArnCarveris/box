@@ -1,0 +1,61 @@
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.controllers
+using box.texture
+
+// The freighter is the mover of the whole ship: the docked pose is its local frame (the
+// identity), and moving or turning it carries its children, the ship's rooms, portals, doors,
+// lights, screens and props (the other files of freighter/, screens/ship).
+//
+// Its Vessel sails it on the voyage of freighter/voyage.
+freighter {
+  Position: {0, 0, 0}
+  Rotation: {0, 0, 0}
+  DynamicTransform
+  texture.Frame
+
+  // The hull collides by its triangles, not its bounds (the bulwark's bounds would be a slab over
+  // the whole ship)
+  hull { TriangleCollider }
+  antifouling { TriangleCollider }
+  deck { TriangleCollider }
+  bulwark { TriangleCollider }
+
+  // The helm on the bridge: the wheel turns with the rudder about the fore-and-aft axis, the lever
+  // tilts with the throttle; a click on the wheel within reach takes the helm like F at the stand
+  helm_wheel {
+    (box.portal.InArea, freighter.ship_bridge)
+    Position: {55, 9.2, 1.82}
+    Rotation: {0, 0, 0}
+    DynamicTransform
+    texture.Frame
+    box.picking.PickRange: {distance: 2.5}
+    box.picking.ActionTrigger: {action: box.controllers.helm.Use}
+    rim : BunkerMat_metal { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.025} }
+    spoke_across : BunkerMat_metal { Box: {0.66, 0.03, 0.03} }
+    spoke_along : BunkerMat_metal { Box: {0.03, 0.66, 0.03} }
+    hub : BunkerMat_steel { Position: {0, 0, -0.03}; Box: {0.08, 0.08, 0.08} }
+  }
+
+  helm_lever {
+    (box.portal.InArea, freighter.ship_bridge)
+    Position: {55.55, 9.1, 2.05}
+    Rotation: {0, 0, 0}
+    DynamicTransform
+    texture.Frame
+    stick : BunkerMat_steel { Position: {0, 0.2, 0}; Box: {0.04, 0.4, 0.04} }
+    knob : BunkerMat_metal { Position: {0, 0.42, 0}; Box: {0.08, 0.08, 0.08} }
+  }
+
+  // The voyage of the original (scenario vehicles.freighter): round the island on the route of
+  // freighter_voyage.route, docking at its first waypoint, the quay
+  Vessel: {
+    route: freighter_voyage.route, pivot: {55, -1.2, 29}, dock: 0, speed: 7, accel: 0.35,
+    wait: 30, max_speed: 9, max_yaw_rate: 0.12, yaw_response: 2.5, steer_heel: 0.6,
+    max_heel: 0.1047, waves: {0.0192, 0.0314, 0.25}, outline: freighter_voyage.outline,
+    keel: -5, deck: 5, inset: 1.2, water: -1.2, stand: {55, 8, 0.65}, reach: 1.6,
+    wheel: helm_wheel, lever: helm_lever
+  }
+}

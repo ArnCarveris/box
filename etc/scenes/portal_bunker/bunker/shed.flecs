@@ -1,0 +1,58 @@
+using box.transform
+using box.portal
+using box.geometry
+using box.material
+
+// The brick shed east of the bunker, a room of the compound on its own.
+// Positions are in the bunker's space; the room's contents are its children, which it owns.
+bunker {
+  shed { // Brick Shed
+    VisArea: {
+      shape: [{20, -10}, {28, -10}, {28, -2}, {20, -2}],
+      y: 0,
+      height: 3.5,
+      ambient: {0.016, 0.013, 0.01},
+      hub: {24, 1.8, -6},
+      materials: {
+        floor: BunkerMat_woodfloor,
+        wall: BunkerMat_bricks,
+        ceiling: BunkerMat_wood,
+        exterior: BunkerMat_bricks
+      }
+    }
+    PortalBreaker: {demand: 3.2}
+
+    // Walls, floor and ceiling, facing into the room
+    wall_1 : BunkerMat_bricks { Position: {24, 1.75, -9.9}; Quad: {8, 3.5} }
+    wall_2 : BunkerMat_bricks { Position: {27.9, 1.75, -6}; Rotation: {0, -1.5708, 0}; Quad: {8, 3.5} }
+    wall_3 : BunkerMat_bricks { Position: {24, 0.75, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 1.5} }
+    wall_4 : BunkerMat_bricks { Position: {24, 3, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 1} }
+    wall_5 : BunkerMat_bricks { Position: {21.4, 2, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {2.8, 1} }
+    wall_6 : BunkerMat_bricks { Position: {26.6, 2, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {2.8, 1} }
+    wall_7 : BunkerMat_bricks { Position: {20.1, 2.95, -6}; Rotation: {0, 1.5708, 0}; Quad: {8, 1.1} }
+    wall_8 : BunkerMat_bricks { Position: {20.1, 1.2, -8.45}; Rotation: {0, 1.5708, 0}; Quad: {3.1, 2.4} }
+    wall_9 : BunkerMat_bricks { Position: {20.1, 1.2, -3.55}; Rotation: {0, 1.5708, 0}; Quad: {3.1, 2.4} }
+    floor_1 : BunkerMat_woodfloor { Position: {24, 0.05, -6}; Rotation: {-1.5708, 0, 0}; Quad: {8, 8} }
+    ceiling_1 : BunkerMat_wood { Position: {24, 3.45, -6}; Rotation: {1.5708, 0, 0}; Quad: {8, 8} }
+
+    // Props
+    prop_42 : BunkerModel_crate { Position: {26.5, 0, -8.5} }
+    prop_43 : BunkerModel_crate { Position: {26.4, 1, -8.4}; Rotation: {0, 0.3491, 0} }
+    prop_44 : BunkerModel_barrel { Position: {22, 0, -9} }
+    prop_45 : BunkerModel_desk { Position: {25, 0, -3} }
+
+    // Lights
+    BunkerLamp light_25(
+      model: BunkerModel_bulb,
+      color: {255, 166, 89},
+      intensity: 9.6,
+      range: 5.5
+    ) {
+      Position: {24, 2.9, -6}
+    }
+
+    BunkerLamp light_26(color: {255, 128, 51}, intensity: 4.8, range: 3) {
+      Position: {26.5, 1.2, -9.6}
+    }
+  }
+}

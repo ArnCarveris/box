@@ -1,0 +1,128 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.portal
+using box.light
+
+// A wall of a room: the inner face of one side, 0.1 m inside it, with the holes of the
+// openings in its plane cut out. With reveals, a sliver beside an opening at the end of the wall
+// becomes a reveal, the face of the opening's side.
+template BlockWall {
+  prop holes: BlockHole[] = []
+  prop along_z: bool = false              // Along z (in the plane x = at), else along x
+  prop at: f32 = 0                        // Plane of the side
+  prop inward: f32 = 1                    // Sign of the normal that faces into the room
+  prop from: f32 = 0                      // Where the side starts along u
+  prop to: f32 = 1                        // Where it ends
+  prop height: f32 = 3.2
+  prop reveals: bool = false
+  prop material: entity = BunkerMat_plaster
+
+  const pieces = block_pieces(holes, along_z, at, from, to, 0, height)
+
+  for i in 0..pieces.count() {
+    const p = pieces[i]
+    const v: f32 = (p.v0 + p.v1) / 2
+    const at_end = p.u0 <= from + 0.0001 || p.u1 >= to - 0.0001
+    const sliver = reveals && p.u1 - p.u0 < 0.1001 && at_end && p.v0 < 0.0001
+
+    if sliver {
+      // The reveal stands at the end of the sliver that meets the opening, facing it
+      const meets_hi = p.u0 <= from + 0.0001
+      const u: f32 = meets_hi ? p.u1 : p.u0
+      const n: f32 = at + inward * 0.05
+
+      "reveal_{i}" {
+        (IsA, material)
+        Position: {along_z ? n : u, v, along_z ? u : n}
+        Rotation: {0, along_z ? (meets_hi ? 0 : 3.1416) : (meets_hi ? 1.5708 : -1.5708), 0}
+        Quad: {0.1, p.v1 - p.v0}
+      }
+    } else {
+      const u: f32 = (p.u0 + p.u1) / 2
+      const n: f32 = at + inward * 0.1
+
+      "piece_{i}" {
+        (IsA, material)
+        Position: {along_z ? n : u, v, along_z ? u : n}
+        Rotation: {0, along_z ? (inward > 0 ? 1.5708 : -1.5708) : (inward > 0 ? 0 : 3.1416), 0}
+        Quad: {p.u1 - p.u0, p.v1 - p.v0}
+      }
+    }
+  }
+}
+
+// A room of a block: its VisArea, floor, ceiling and walls of the materials, and a lamp in the
+// middle of the ceiling on the breaker of the block (power), or a plain light when power is 0.
+// Positions are in the space of its parent; the room's contents are its children, which it owns.
+template BlockRoom {
+  prop min: box.types.vec2 = {0, 0}
+  prop max: box.types.vec2 = {1, 1}
+  prop height: f32 = 3.2
+  prop holes: BlockHole[] = []           // Openings and windows, cut out of the walls
+  prop reveals: bool = false
+  prop power: entity = 0
+  prop lamp: bool = true
+  prop materials: VisAreaMaterials = {}
+  prop no_terrain: bool = false
+
+  const w: f32 = max.x - min.x
+  const d: f32 = max.y - min.y
+  const cx: f32 = (min.x + max.x) / 2
+  const cz: f32 = (min.y + max.y) / 2
+  const range: f32 = 1 + sqrt(w * w + d * d) / 2
+  const floor_material: entity = materials.floor
+  const ceiling_material: entity = materials.ceiling
+  const wall: entity = materials.wall
+
+  VisArea: {
+    shape: [{min.x, min.y}, {max.x, min.y}, {max.x, max.y}, {min.x, max.y}], y: 0, height: height,
+    ambient: {0.008, 0.008, 0.01}, materials: materials, no_terrain: no_terrain
+  }
+
+  floor {
+    (IsA, floor_material)
+    Position: {cx, 0.05, cz}
+    Rotation: {-1.5708, 0, 0}
+    Quad: {w, d}
+  }
+
+  ceiling {
+    (IsA, ceiling_material)
+    Position: {cx, height - 0.05, cz}
+    Rotation: {1.5708, 0, 0}
+    Quad: {w, d}
+  }
+
+  // The lamp reaches the corners of the room and a metre beyond
+  if lamp {
+    light {
+      Position: {cx, height - 0.25, cz}
+      Rgb: {255, 209, 153}
+
+      if power != 0 {
+        PortalLamp: {area: power, intensity: 3.6, range: range}
+      } else {
+        PointLight: {intensity: 3.6, range: range}
+      }
+    }
+  }
+
+  BlockWall wall_south(
+    along_z: false, at: min.y, inward: 1, from: min.x, to: max.x,
+    height: height, holes: holes, reveals: reveals, material: wall)
+
+  BlockWall wall_north(
+    along_z: false, at: max.y, inward: -1, from: min.x, to: max.x,
+    height: height, holes: holes, reveals: reveals, material: wall)
+
+  BlockWall wall_west(
+    along_z: true, at: min.x, inward: 1, from: min.y, to: max.y,
+    height: height, holes: holes, reveals: reveals, material: wall)
+
+  BlockWall wall_east(
+    along_z: true, at: max.x, inward: -1, from: min.y, to: max.y,
+    height: height, holes: holes, reveals: reveals, material: wall)
+}

@@ -1,0 +1,87 @@
+using box.transform
+using box.portal
+using box.geometry
+using box.material
+
+// The basement hall, below ground: the way to the generator room and the vault.
+// Positions are in the bunker's space; the room's contents are its children, which it owns.
+bunker {
+  basement { // Basement Hall
+    VisArea: {
+      shape: [{-24, -6}, {-14, -6}, {-14, 12}, {-24, 12}],
+      y: -4,
+      height: 3.5,
+      ambient: {0.008, 0.009, 0.011},
+      fog: {0.02, 0.025, 0.03, 0.035},
+      hub: {-19, -2.2, 3},
+      materials: {
+        floor: BunkerMat_wetconcrete,
+        wall: BunkerMat_concrete,
+        ceiling: BunkerMat_concrete
+      }
+    }
+    PortalBreaker: {demand: 4.9, essential: true}
+
+    // Walls, floor and ceiling, facing into the room
+    wall_1 : BunkerMat_concrete { Position: {-19, -1.05, -5.9}; Quad: {10, 1.1} }
+    wall_2 : BunkerMat_concrete { Position: {-22, -2.8, -5.9}; Quad: {4, 2.4} }
+    wall_3 : BunkerMat_concrete { Position: {-16, -2.8, -5.9}; Quad: {4, 2.4} }
+    wall_4 : BunkerMat_concrete { Position: {-14.1, -1.05, 3}; Rotation: {0, -1.5708, 0}; Quad: {18, 1.1} }
+    wall_5 : BunkerMat_concrete { Position: {-14.1, -2.8, -1.95}; Rotation: {0, -1.5708, 0}; Quad: {8.1, 2.4} }
+    wall_6 : BunkerMat_concrete { Position: {-14.1, -2.8, 5.95}; Rotation: {0, -1.5708, 0}; Quad: {4.1, 2.4} }
+    wall_7 : BunkerMat_concrete { Position: {-14.1, -2.8, 11}; Rotation: {0, -1.5708, 0}; Quad: {2, 2.4} }
+    wall_8 : BunkerMat_concrete { Position: {-19, -2.25, 11.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 3.5} }
+    wall_9 : BunkerMat_concrete { Position: {-23.9, -2.25, 3}; Rotation: {0, 1.5708, 0}; Quad: {18, 3.5} }
+    floor_1 : BunkerMat_wetconcrete { Position: {-19, -3.95, 3}; Rotation: {-1.5708, 0, 0}; Quad: {10, 18} }
+    ceiling_1 : BunkerMat_concrete { Position: {-19, -0.55, 3}; Rotation: {1.5708, 0, 0}; Quad: {10, 18} }
+
+    // Props
+    prop_46 : BunkerModel_pipeRun { Position: {-23.4, -0.8, 3} }
+    prop_47 : BunkerModel_shelf { Position: {-23.5, -4, -2}; Rotation: {0, 1.5708, 0} }
+    prop_48 : BunkerModel_shelf { Position: {-23.5, -4, 0.5}; Rotation: {0, 1.5708, 0} }
+    prop_49 : BunkerModel_barrel { Position: {-15, -4, -5.2} }
+    prop_50 : BunkerModel_barrel { Position: {-15.8, -4, -5.4} }
+    prop_51 : BunkerModel_crate { Position: {-22.8, -4, 10.8}; Rotation: {0, 0.2094, 0} }
+    prop_52 : BunkerModel_crateSmall { Position: {-21.6, -4, 11.2}; Rotation: {0, 0.6981, 0} }
+
+    // Lights
+    BunkerLamp light_30(
+      model: BunkerModel_coldLamp,
+      color: {153, 204, 255},
+      intensity: 7.2,
+      range: 5
+    ) {
+      Position: {-19, -0.6, -3}
+    }
+
+    BunkerLamp light_31(
+      model: BunkerModel_coldLamp,
+      color: {153, 204, 255},
+      intensity: 7.2,
+      range: 5
+    ) {
+      Position: {-19, -0.6, 3}
+    }
+
+    // Signal: flicker
+    BunkerLamp light_32(
+      model: BunkerModel_coldLamp,
+      color: {153, 204, 255},
+      intensity: 7.2,
+      range: 5
+    ) {
+      Position: {-19, -0.6, 9}
+    }
+
+    // Signal: pulse
+    BunkerLamp light_33(
+      model: BunkerModel_redBeacon,
+      color: {255, 64, 26},
+      intensity: 6.4,
+      range: 4,
+      emergency: true
+    ) {
+      Position: {-23.6, -2, 6}
+    }
+  }
+}

@@ -1,0 +1,27 @@
+// The power of the island: two generator units in the generator room and a breaker per area, the
+// eleven areas of the bunker and the barracks as one. The ship has its own power, not modelled
+// here: its areas are always lit.
+//
+// The breakers are in the areas; their lamps follow them (portal/power.flecs), and the power and
+// unit screens (screens/bunker) switch them. Demand is 1.5 kW and 0.12 kW per unit of lamp
+// intensity; a unit carries 60 kW, so a single unit is a little short of the whole island.
+
+using flecs.script
+
+bunker {
+  g1 {
+    PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.82, capacity: 60}
+  }
+
+  g2 {
+    PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.82, capacity: 60}
+  }
+
+  PortalGrid grid(
+    areas: [
+      bunker.hall, bunker.corridor, bunker.control, bunker.loft, bunker.atrium, bunker.storage,
+      bunker.shed, bunker.stairwell, bunker.basement, bunker.generator, bunker.vault,
+      bunker.barracks
+    ],
+    units: [bunker.g1, bunker.g2])
+}

@@ -1,0 +1,26 @@
+using box.transform
+using box.geometry
+using box.material
+using box.portal
+
+// The stairwell of the barracks (barracks/building): two flights (kit/block/flight) a storey,
+// the stairwell model, two lamps and the sills of the doorways over the ground storey.
+// Positions are in the building's space.
+bunker {
+  barracks {
+    stair {
+      BlockFlight flight_0(x: -1.38, base: 0, up: 1)
+      BlockFlight flight_1(x: -0.22, base: 1.6, up: -1)
+      BlockFlight flight_2(x: -1.38, base: 3.2, up: 1)
+      BlockFlight flight_3(x: -0.22, base: 4.8, up: -1)
+
+      model : BunkerModel_barracks_stairwell { Position: {0, 0, 0} }
+
+      sill_1 : BunkerMat_plaster { Position: {-0.8, 3.2, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
+      sill_2 : BunkerMat_plaster { Position: {-0.8, 6.4, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
+
+      light_1 { Position: {-0.8, 2.9, 1.74}; Rgb: {255, 209, 153}; PortalLamp: {area: bunker.barracks, intensity: 3.6, range: 3.84} }
+      light_2 { Position: {-0.8, 6.1, 1.74}; Rgb: {255, 209, 153}; PortalLamp: {area: bunker.barracks, intensity: 3.6, range: 3.84} }
+    }
+  }
+}
