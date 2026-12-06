@@ -292,6 +292,10 @@ static void box_helm_turn(
 
 /** Keep the pilot of a vessel at the stand, its eye above it, at the pose of this frame.
  *
+ * The pilot first rides the vessel from its pose of the last frame, so the view turns with it
+ * as a walker's on its deck does; held at the pose of this frame, its own ride would see the
+ * vessel still.
+ *
  * @param world The world
  * @param e The vessel
  * @param vessel The settings
@@ -305,6 +309,13 @@ static void box_helm_hold(
 {
     FirstPersonController *fp = ecs_get_mut(world, pilot, FirstPersonController);
     Position *p = ecs_get_mut(world, pilot, Position);
+    Rotation *r = ecs_get_mut(world, pilot, Rotation);
+    if (fp && p && r && fp->carrier == e &&
+        box_controller_ride(world, &fp->carrier, fp->carrier_pose, p, r))
+    {
+        ecs_modified(world, pilot, Rotation);
+    }
+
     float height = fp && fp->height > 0 ? fp->height : (fp ? fp->eye : 0);
     vec3 eye = { vessel->stand[0], vessel->stand[1] + height, vessel->stand[2] };
     vec3 at;

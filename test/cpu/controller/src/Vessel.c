@@ -457,6 +457,36 @@ static float vessel_feet(
     return local[1];
 }
 
+void Vessel_pilot_view_turns_with_vessel(void) {
+    // controllers/helm, controllers/ride
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t ship = vessel_ship(world);
+    ecs_entity_t fp = vessel_take(world);
+    vessel_hold(world, KeyW, 4);
+    vessel_run(world, 2);
+
+    /* At the helm the view turns with the vessel, as a walker's on its deck does: steering to
+     * starboard, it keeps looking the same way along the vessel */
+    float before = ecs_get(world, fp, Rotation)->y - ecs_get(world, ship, Rotation)->y;
+    float heading = vessel_status(world)->heading;
+    vessel_hold(world, KeyD, 3);
+    vessel_run(world, 2);
+    test_assert(vessel_status(world)->heading < heading - 0.1f);
+    test_assert(vessel_status(world)->pilot == fp);
+
+    float after = ecs_get(world, fp, Rotation)->y - ecs_get(world, ship, Rotation)->y;
+    test_assert(fabsf(after - before) < 0.01f);
+
+    /* And keeps turning with it once it lets go */
+    box_input_key_press(world, KeyF, 1);
+    vessel_run(world, 0.3f);
+    test_assert(vessel_status(world)->pilot == 0);
+    before = ecs_get(world, fp, Rotation)->y - ecs_get(world, ship, Rotation)->y;
+    test_assert(fabsf(before - after) < 0.01f);
+
+    ecs_fini(world);
+}
+
 void Vessel_pilot_lets_go_holding_use(void) {
     // controllers/helm, controllers/first_person
     ecs_world_t *world = vessel_world();

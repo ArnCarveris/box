@@ -237,6 +237,7 @@
                     "autopilot_rejoins",
                     "walker_rides",
                     "pilot_lets_go_holding_use",
+                    "pilot_view_turns_with_vessel",
                     "hold_stays_dry"
                 ]
             },
