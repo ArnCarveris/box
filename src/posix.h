@@ -177,6 +177,28 @@ int box_posix_lstat(
     const char *path,
     struct stat *st);
 
+#else
+
+#include <fcntl.h>
+#include <unistd.h>
+
+/** Whether a path is absolute */
+#define BOX_POSIX_ABSOLUTE(path) ((path)[0] == '/')
+
+/** Flags that open a folder without following a symbolic link */
+#define BOX_POSIX_DIR_FLAGS (O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+
+/** Remove everything in an open folder without following symbolic links.
+ *
+ * @param fd The folder, which this closes
+ * @param depth Folder levels above this one
+ */
+void box_posix_rmtree_fd(
+    int fd,
+    int depth);
+
+#endif
+
 /** Remove a folder and everything in it without following links or junctions, the folder
  * itself included: a link is removed, not what it points to.
  *
@@ -186,14 +208,5 @@ int box_posix_lstat(
 void box_posix_rmtree(
     const char *path,
     int depth);
-
-#else
-
-#include <unistd.h>
-
-/** Whether a path is absolute */
-#define BOX_POSIX_ABSOLUTE(path) ((path)[0] == '/')
-
-#endif
 
 #endif

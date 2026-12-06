@@ -306,6 +306,9 @@ static const box_app_option_t box_app_options[] = {
     { "no-shader-cache", NULL, BoxAppOptionFlag, offsetof(App, no_shader_cache), 0, 0, false,
         0, NULL, "compile every shader from scratch, without the shader caches\n"
         "of the OS, driver or browser" },
+    { "clear-shader-cache", NULL, BoxAppOptionFlag, offsetof(App, clear_shader_cache), 0, 0,
+        false, 0, NULL, "remove the shader cache of the OS before the first shader\n"
+        "compiles, macOS only (the Metal shader cache)" },
     { "unguarded", NULL, BoxAppOptionFlag, offsetof(App, unguarded), 0, 0, false, 0, NULL,
         "start a headless run even when the machine is oversubscribed" },
     { "async-loads", NULL, BoxAppOptionFlag, offsetof(App, async_loads), 0, 0, false, 0, NULL,

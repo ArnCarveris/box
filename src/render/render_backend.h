@@ -434,20 +434,27 @@ bool box_render_texture_graph_reads(
     ecs_world_t *world,
     ecs_vec_t *out);
 
+/** Settings of the GPU backend, fixed when it is created */
+typedef struct box_render_gpu_backend_desc_t {
+    bool no_shader_cache;       /**< Every entry point of a shader module is renamed with a
+                                 *   suffix unique to the backend, and so are the entry points
+                                 *   the pipelines name. The name is part of the code the driver
+                                 *   compiles on every platform, so no shader cache of the OS,
+                                 *   driver or browser holds a compile of it */
+    bool clear_shader_cache;    /**< The shader cache of the OS is removed when the backend is
+                                 *   created, before its device compiles a shader: the Metal
+                                 *   shader cache of the process on macOS, a warning elsewhere */
+} box_render_gpu_backend_desc_t;
+
 /** Create the backend that renders with webgpu, available when built with BOX_RENDER_WGPU.
  *
  * The device is created by init on the thread that renders and released by fini.
  *
- * Without the shader cache every entry point of a shader module is renamed with a suffix unique
- * to the backend, and so are the entry points the pipelines name. The name is part of the code
- * the driver compiles on every platform, so no shader cache of the OS, driver or browser holds
- * a compile of it.
- *
- * @param no_shader_cache Shaders compile without the shader caches
+ * @param desc Settings of the backend
  * @return The backend, which frees its state with its free callback
  */
 box_render_backend_t box_render_gpu_backend(
-    bool no_shader_cache);
+    const box_render_gpu_backend_desc_t *desc);
 
 /** Get the GPU backend of a world.
  *

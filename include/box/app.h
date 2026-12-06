@@ -81,6 +81,9 @@ ECS_STRUCT(App, {
                             *   the files of TextureGraphFiles, set by --no-texture-cache */
     bool no_shader_cache; /**< Shaders compile from scratch instead of from the shader caches
                            *   of the OS, driver or browser, set by --no-shader-cache */
+    bool clear_shader_cache; /**< Remove the shader cache of the OS before the first shader
+                              *   compiles, only the Metal cache of macOS, set by
+                              *   --clear-shader-cache */
     bool fail_on_error; /**< A run during which an error was logged fails, by --fail-on-error */
     bool benchmark;     /**< Time BOX_APP_BENCHMARK_FRAMES settled, unpaced frames without
                          *   vsync at 4K, print the result and exit, by --benchmark */

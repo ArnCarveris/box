@@ -33,6 +33,7 @@
 #include "gpu_texture.h"
 #include "gpu_texture_graph.h"
 #include "gpu_water.h"
+#include "gpu_shader_cache.h"
 #include <math.h>
 #include <time.h>
 
@@ -1523,11 +1524,15 @@ static char* box_gpu_shader_salt_new(
 }
 
 box_render_backend_t box_render_gpu_backend(
-    bool no_shader_cache)
+    const box_render_gpu_backend_desc_t *desc)
 {
     box_gpu_t *gpu = ecs_os_calloc_t(box_gpu_t);
     gpu->lock = ecs_os_mutex_new();
-    gpu->shader_salt = no_shader_cache ? box_gpu_shader_salt_new(gpu) : NULL;
+    gpu->shader_salt = desc->no_shader_cache ? box_gpu_shader_salt_new(gpu) : NULL;
+    if (desc->clear_shader_cache) {
+        box_gpu_shader_cache_clear();
+    }
+
     gpu->options_set.cull_window = BOX_GPU_CULL_WINDOW;
     gpu->options = gpu->options_set;
     gpu->profile_log = getenv("BOX_GPU_PROFILE") != NULL;
@@ -1670,10 +1675,10 @@ bool box_render_gpu_shader_result(
 #else
 
 box_render_backend_t box_render_gpu_backend(
-    bool no_shader_cache)
+    const box_render_gpu_backend_desc_t *desc)
 {
     box_render_backend_t result = {0};
-    (void)no_shader_cache;
+    (void)desc;
 
     return result;
 }
