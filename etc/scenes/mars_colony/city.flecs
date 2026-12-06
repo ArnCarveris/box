@@ -84,8 +84,9 @@ city {
   Position: {0, 0, 0}
 
 
-  first { Position: {0, 0, 0}; HabDome: {r: 9} }
+  first { Position: {0, 0, 0}; HabDome: {r: 9}; GroundContact }
   camp {
+    GroundContact
     sol_a { Position: {-16, 0, -4}; Rotation: {0, 1.5708, 0}; SolarRow: {len: 12, w: 2.4} }
     sol_b { Position: {-16, 0, 4}; Rotation: {0, 1.5708, 0}; SolarRow: {len: 12, w: 2.4} }
     rover { Position: {13, 0, 13}; Rotation: {0, 0.7, 0}; Rover: {} }
@@ -146,6 +147,7 @@ city {
         if age_q >= bb {
           "b_{bx}_{bz}" {
             Position: {bx * P, 0, bz * P}
+            if age_q < bb + 60 && bx >= -1 && bx <= 1 && bz >= -1 && bz <= 1 { GroundContact }
             if age_q >= bb + 60 { paving : Concrete { Position: {0, 0.02, 0}; Rgb: {146 + h2(bx * 5 + bz, 21) * 26, 120 + h2(bx * 5 + bz, 21) * 20, 102 + h2(bx * 5 + bz, 22) * 14}; Box: {P - ROAD, 0.04, P - ROAD} } }
             for li in 0..9 {
               const lx: i32 = li % 3

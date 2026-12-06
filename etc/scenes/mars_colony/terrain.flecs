@@ -4,6 +4,7 @@ using box.geometry
 using box.material
 using box.texture
 using box.view
+using colony
 
 
 
@@ -74,6 +75,43 @@ pebbles {
   texture.Mapping: {mode: MappingWorld, size: 4}
 }
 
+GroundContact {}
+
+drift_mask {
+  fp { nodes.Footprint: {filter: GroundContact, slice: 1, min_size: 2.5, cut: true, ground: 0} }
+  tall { nodes.Split: {input: fp, channel: ChannelG} }
+  dist { nodes.Split: {input: fp, channel: ChannelB} }
+  lee { nodes.WindShadow: {height: tall, distance: dist, direction: {0.55, 0.835}, angle_min: 5, angle_max: 20, length_min: 1.5, length_max: 5, taper: 0.2, reach: 48, height_min: 0.8, windward: 0.7, windward_reach: 7} }
+  apron_d { nodes.Smoothstep: {input: dist, edge0_value: {3, 0, 0, 0}, edge1_value: {0.2, 0, 0, 0}} }
+  apron { nodes.Multiply: {a: apron_d, b_value: {0.45, 0, 0, 0}} }
+  dep_a { nodes.Max: {a: lee, b: apron} }
+  dep { nodes.Blur: {input: dep_a, radius: 2.5} }
+  wave { nodes.Noise: {frequency: 0.25, octaves: 5, seed: 171} }
+  broad { nodes.Remap: {input: wave, from_min: 0.2, from_max: 0.8, to_min: 0.45, to_max: 1.2, clamp: true} }
+  grain { nodes.Noise: {frequency: 1.6, octaves: 2, seed: 172} }
+  fine { nodes.Remap: {input: grain, from_min: 0, from_max: 1, to_min: 0.7, to_max: 1.1, clamp: true} }
+  breakup { nodes.Multiply: {a: broad, b: fine} }
+  lumpy { nodes.Multiply: {a: dep, b: breakup} }
+  xz { nodes.Coords: {} }
+  cx { nodes.Split: {input: xz, channel: ChannelR} }
+  cz { nodes.Split: {input: xz, channel: ChannelG} }
+  fx0 { nodes.Smoothstep: {input: cx, edge0_value: {0, 0, 0, 0}, edge1_value: {24, 0, 0, 0}} }
+  fx1 { nodes.Smoothstep: {input: cx, edge0_value: {511.5, 0, 0, 0}, edge1_value: {487.5, 0, 0, 0}} }
+  fz0 { nodes.Smoothstep: {input: cz, edge0_value: {0, 0, 0, 0}, edge1_value: {24, 0, 0, 0}} }
+  fz1 { nodes.Smoothstep: {input: cz, edge0_value: {511.5, 0, 0, 0}, edge1_value: {487.5, 0, 0, 0}} }
+  fx { nodes.Min: {a: fx0, b: fx1} }
+  fz { nodes.Min: {a: fz0, b: fz1} }
+  fade { nodes.Min: {a: fx, b: fz} }
+  out { nodes.Multiply: {a: lumpy, b: fade} }
+  Graph: {output: out, width: 1024, domain: DomainWorld, window: {x: -256, z: -256, width: 511.5}, format: GraphSingle}
+}
+
+drift {
+  texture.Layer: {amount: 0.55 + dust * 0.45, mask: drift_mask, contrast: 1.6, albedo: LayerMix, roughness: LayerMix, normal: 0.55}
+  Rgb: {176, 100, 62}
+  PbrMaterial: {roughness: 1}
+}
+
 ground {
   Rotation: {-1.5708, 0, 0}
   Quad: {8000, 8000}
@@ -81,5 +119,5 @@ ground {
   PbrMaterial: {roughness: 0.95}
   PbrTextures: {albedo: regolith_a, normal: regolith_n}
   texture.Transform: {scale_x: 400, scale_y: 400}
-  texture.Layers: {layers: [pebbles, dark_dust, light_dust]}
+  texture.Layers: {layers: [pebbles, dark_dust, light_dust, drift]}
 }

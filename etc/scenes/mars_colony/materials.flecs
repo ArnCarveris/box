@@ -307,7 +307,7 @@ mats {
   }
 
   splash {
-    texture.Layer: {amount: 0.32 + dust * 0.4, facing: 0, mask: smask, contrast: 2, albedo: LayerMix, roughness: LayerMix, altitude: 3.2, altitude_fade: -3.2, porosity: 0.5}
+    texture.Layer: {amount: 0.32 + dust * 0.4, facing: 0, mask: smask, contrast: 2, albedo: LayerMix, roughness: LayerMix, altitude: 3.2, altitude_fade: -3.2, above_ground: true, porosity: 0.5}
     Rgb: {150, 80, 48}
     PbrMaterial: {roughness: 0.92}
     texture.Mapping: {mode: MappingWorld, size: 6}
