@@ -82,7 +82,7 @@ template Landmark {
   const v: i32 = hash(seed, 51) < 0.25 ? 3 : floor(hash(seed, 50) * 3)
   if v == 0 {
     plinth : ShellDim { Position: {0, 1, 0}; Cylinder: {radius: 31, length: 2, segments: 24} }
-    dome : Shell { Position: {0, -8, 0}; IcoSphere: {radius: 30, segments: 2} }
+    dome : Shell { Position: {0, -8, 0}; Sphere: {radius: 30, segments: 24} }
     oculus : Skylight { Position: {0, 21.6, 0}; Cylinder: {radius: 5, length: 0.6, segments: 12} }
     oculus_rim : Accent { Position: {0, 21.4, 0}; Cylinder: {radius: 6, length: 0.6, segments: 12} }
     plaza : Concrete { Position: {0, 0.06, 0}; Cylinder: {radius: 46, length: 0.12, segments: 32} }
@@ -155,7 +155,7 @@ template Landmark {
     hall : Green {
       Position: {0, 0, 0}
       Scale: {1, 0.42, 0.55}
-      IcoSphere: {radius: 34, segments: 3}
+      Sphere: {radius: 34, segments: 32, smooth: true}
     }
     rim : ShellDim { Position: {0, 0.8, 0}; Scale: {1, 1, 0.55}; Cylinder: {radius: 34.5, length: 1.6, segments: 32} }
     rim_stripe : Accent { Position: {0, 1.7, 0}; Scale: {1, 1, 0.55}; Cylinder: {radius: 34.7, length: 0.3, segments: 32} }

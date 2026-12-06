@@ -359,8 +359,8 @@ maglev {
           strip : Lamp { Position: {0, 10.55, 0}; Box: {42, 0.1, 0.3} }
           edge_n : Hazard { Position: {0, 10.52, 7.6}; Box: {44, 0.05, 0.5} }
           edge_s : Hazard { Position: {0, 10.52, -7.6}; Box: {44, 0.05, 0.5} }
-          screen_n : Storefront { Position: {0, 11.3, 5.6}; Box: {36, 1.1, 0.08} }
-          screen_s : Storefront { Position: {0, 11.3, -5.6}; Box: {36, 1.1, 0.08} }
+          screen_n : ScreenGlass { Position: {0, 11.3, 5.6}; Box: {36, 1.1, 0.08} }
+          screen_s : ScreenGlass { Position: {0, 11.3, -5.6}; Box: {36, 1.1, 0.08} }
           rail_n : Steel { Position: {0, 11.9, 5.6}; Box: {36, 0.1, 0.14} }
           rail_s : Steel { Position: {0, 11.9, -5.6}; Box: {36, 0.1, 0.14} }
           fascia : Accent { Position: {0, 16.1, 7.55}; Box: {46, 0.8, 0.12} }

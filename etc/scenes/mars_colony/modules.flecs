@@ -13,7 +13,7 @@ template HabDome {
   }
   dome : Shell {
     Position: {0, 2.4 - r * 0.3, 0}
-    IcoSphere: {radius: r, segments: 2}
+    Sphere: {radius: r, segments: 12}
   }
   stripe : Accent {
     Position: {0, 2.1, 0}
@@ -50,7 +50,7 @@ template HabDome {
       door : DarkSteel { Position: {r + 3.22, 1.4, 0}; Box: {0.1, 2.2, 1.6} }
       lamp : Lamp { Position: {r + 3.24, 2.75, 0}; Box: {0.1, 0.14, 1.3} }
       frame : Accent { Position: {r + 3.21, 1.5, 0}; Box: {0.06, 2.5, 2} }
-      door_win : Storefront { Position: {r + 3.28, 1.9, 0}; Box: {0.04, 0.5, 0.7} }
+      door_win : DoorGlass { Position: {r + 3.28, 1.9, 0}; Box: {0.04, 0.5, 0.7} }
       step : Concrete { Position: {r + 3.9, 0.1, 0}; Box: {1.4, 0.2, 2.4} }
       vent : DarkSteel { Position: {r + 1.6, 3.6, 1}; Box: {1, 0.5, 0.8} }
     }
@@ -117,7 +117,7 @@ template OctoPod {
   vest : ShellDim { Position: {0, 1.5, r + 0.9}; Box: {2.6, 3, 2.4} }
   vest_frame : Accent { Position: {0, 1.4, r + 2.1}; Box: {1.8, 2.6, 0.06} }
   door : DarkSteel { Position: {0, 1.3, r + 2.14}; Box: {1.3, 2.2, 0.06} }
-  door_win : Storefront { Position: {0, 1.85, r + 2.18}; Box: {0.6, 0.5, 0.04} }
+  door_win : DoorGlass { Position: {0, 1.85, r + 2.18}; Box: {0.6, 0.5, 0.04} }
   canopy : Steel { Position: {0, 3.05, r + 2.5}; Rotation: {-0.12, 0, 0}; Box: {3, 0.1, 1.4} }
   lamp : Lamp { Position: {0, 2.88, r + 2.6}; Box: {1.1, 0.06, 0.4} }
   step : Concrete { Position: {0, 0.1, r + 2.9}; Box: {2.2, 0.2, 1.2} }
@@ -135,7 +135,7 @@ template OctoPod {
     deck_rail : Steel { Position: {0, h + r * 0.4 + 0.55, 0}; Tube: {radius: r * 0.48 + 0.9, thickness: 0.05, length: 0.06, segments: 16} }
   }
   if v == 2 {
-    garden_green : Green { Position: {0, h + r * 0.3, 0}; Scale: {1, 0.55, 1}; IcoSphere: {radius: r * 0.6, segments: 1} }
+    garden_green : Green { Position: {0, h + r * 0.3, 0}; Scale: {1, 0.55, 1}; Sphere: {radius: r * 0.6, segments: 8} }
     for ga in 0..3 {
       "garden_arch_{ga}" : Steel { Position: {0, h + r * 0.3, 0}; Rotation: {1.5708, 0, ga * 1.0472}; Scale: {1, 1, 0.56}; Torus: {radius: r * 0.61, tube: 0.06, segments: 24, rings: 4} }
     }
@@ -159,8 +159,8 @@ template Corridor {
     Rotation: {0, 0, 1.5708}
     Cylinder: {radius: r, length: len, segments: 8}
   }
-  win_a : GlassDim { Position: {0, r + 0.45, r * 0.93}; Box: {len * 0.8, 0.45, 0.1} }
-  win_b : GlassDim { Position: {0, r + 0.45, -r * 0.93}; Box: {len * 0.8, 0.45, 0.1} }
+  win_a : GlassStrip { Position: {0, r + 0.45, r * 0.93}; Box: {len * 0.8, 0.45, 0.1} }
+  win_b : GlassStrip { Position: {0, r + 0.45, -r * 0.93}; Box: {len * 0.8, 0.45, 0.1} }
   tray : DarkSteel { Position: {0, r * 2 + 0.3, 0}; Box: {len, 0.12, 0.5} }
   for k in 0..floor(len / 3) + 1 {
     "rib_{k}" : DarkSteel {
@@ -183,7 +183,7 @@ template Greenhouse {
   }
   dome : Green {
     Position: {0, 1.2 - r * 0.25, 0}
-    IcoSphere: {radius: r, segments: 2}
+    Sphere: {radius: r, segments: 12}
   }
   for k in 0..3 {
     "arch_{k}" : Steel {
@@ -204,7 +204,7 @@ template Greenhouse {
   vest : ShellDim { Position: {0, 1.4, r + 1.1}; Box: {2.4, 2.8, 2.6} }
   vest_cap : Accent { Position: {0, 2.86, r + 1.1}; Box: {2.6, 0.14, 2.8} }
   door : DarkSteel { Position: {0, 1.2, r + 2.42}; Box: {1.2, 2, 0.08} }
-  door_win : Storefront { Position: {0, 1.7, r + 2.47}; Box: {0.5, 0.4, 0.04} }
+  door_win : DoorGlass { Position: {0, 1.7, r + 2.47}; Box: {0.5, 0.4, 0.04} }
   lamp : Lamp { Position: {0, 2.45, r + 2.46}; Box: {0.9, 0.12, 0.08} }
   nutr : Steel { Position: {r * 0.8, 1.6, r * 0.8}; Cylinder: {radius: 1.1, length: 3.2, segments: 10} }
   nutr_cap : Accent { Position: {r * 0.8, 3.3, r * 0.8}; Cylinder: {radius: 1.15, length: 0.2, segments: 10} }
@@ -220,7 +220,7 @@ template Vault {
   body : Green {
     Position: {0, 0.5, 0}
     Rotation: {0, 0, 1.5708}
-    Capsule: {radius: r, length: len, segments: 12}
+    Cylinder: {radius: r, length: len + r * 1.4, segments: 12}
   }
   ribs : ShellDim {
     Position: {0, 0.5, 0}
@@ -251,12 +251,12 @@ template Vault {
   for e in 0..2 {
     "end_{e}" {
       Position: {(e * 2 - 1) * (len / 2 + r * 0.7), 0, 0}
-      wall : ShellDim { Position: {0, r * 0.55, 0}; Box: {0.6, r * 1.1, r * 1.3} }
+      wall : ShellDim { Position: {0, 0.5, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.03, length: 0.6, segments: 12} }
       door : DarkSteel { Position: {(e * 2 - 1) * 0.32, 1.1, 0}; Box: {0.08, 2, 1.3} }
       lamp : Lamp { Position: {(e * 2 - 1) * 0.34, 2.4, 0}; Box: {0.08, 0.14, 1.1} }
-      win_a : Glass { Position: {(e * 2 - 1) * 0.32, r * 0.7, r * 0.42}; Box: {0.06, r * 0.4, 0.8} }
-      win_b : Glass { Position: {(e * 2 - 1) * 0.32, r * 0.7, -r * 0.42}; Box: {0.06, r * 0.4, 0.8} }
-      band : Accent { Position: {0, r * 1.1, 0}; Box: {0.7, 0.25, r * 1.35} }
+      win_a : Glass { Position: {(e * 2 - 1) * 0.32, r * 0.6, r * 0.42}; Box: {0.06, r * 0.4, 0.8} }
+      win_b : Glass { Position: {(e * 2 - 1) * 0.32, r * 0.6, -r * 0.42}; Box: {0.06, r * 0.4, 0.8} }
+      band : Accent { Position: {0, 0.5, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.07, length: 0.3, segments: 12} }
     }
   }
 }

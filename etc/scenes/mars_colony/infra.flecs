@@ -336,7 +336,7 @@ template Dish {
     yoke : DarkSteel { Position: {0, 0, 0}; Box: {r * 0.5, r * 0.18, r * 0.3} }
     head {
       Rotation: {tilt, 0, 0}
-      bowl : Shell { Position: {0, 0, r * 0.33}; Rotation: {1.5708, 0, 0}; EllipsoidShell: {radius: {r, r * 0.35, r}, longitude_start: 0, longitude_end: 6.2832, latitude_start: -1.5708, latitude_end: 0, thickness: r * 0.03, segments: 28, rings: 8} }
+      bowl : Shell { Position: {0, 0, r * 0.33}; Rotation: {1.5708, 0, 0}; box.material.texture.Mapping: {mode: MappingUv}; box.material.texture.Transform: {scale_x: 7, scale_y: 2}; EllipsoidShell: {radius: {r, r * 0.35, r}, longitude_start: 0, longitude_end: 6.2832, latitude_start: -1.5708, latitude_end: 0, thickness: r * 0.03, segments: 28, rings: 8} }
       rim : DarkSteel { Position: {0, 0, r * 0.33}; Rotation: {1.5708, 0, 0}; Tube: {radius: r * 1.01, thickness: r * 0.025, length: r * 0.05, segments: 28} }
       back : DarkSteel { Position: {0, 0, -r * 0.08}; Rotation: {1.5708, 0, 0}; Frustum: {radius_bottom: r * 0.18, radius_top: r * 0.45, length: r * 0.18, segments: 12} }
       for fs in 0..4 {

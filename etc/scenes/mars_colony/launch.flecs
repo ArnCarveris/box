@@ -372,7 +372,7 @@ launch {
         vest_door : DarkSteel { Position: {0, 1.2, 17.22}; Box: {2.4, 2.4, 0.06} }
         for pl in 0..2 {
           "planter_{pl}" : Concrete { Position: {pl * 24 - 12, 0.4, 16}; Box: {8, 0.8, 1.8} }
-          "shrub_{pl}" : Green { Position: {pl * 24 - 12, 1.1, 16}; Scale: {1, 0.35, 0.25}; IcoSphere: {radius: 4, segments: 1} }
+          "shrub_{pl}" : Green { Position: {pl * 24 - 12, 1.1, 16}; Scale: {1, 0.35, 0.25}; Sphere: {radius: 4, segments: 8} }
         }
         band : DarkSteel { Position: {0, 0.3, 11.06}; Box: {72, 0.6, 0.1} }
         canopy : ShellDim { Position: {0, 8.2, 0}; Box: {76, 0.5, 26} }
