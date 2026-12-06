@@ -13,9 +13,10 @@
 
 /** State of a TexFootprint node with a filter, on the node entity */
 typedef struct TerrainFootprint {
-    ecs_query_t *query;  /**< Shape entities of the objects of the filter */
-    ecs_entity_t filter; /**< Filter the query is for */
-    bool dirty;          /**< An object moved: the shapes are computed again */
+    ecs_query_t *query;    /**< Shape entities of the objects of the filter */
+    ecs_entity_t filter;   /**< Filter the query is for */
+    ecs_entity_t observer; /**< Observer of the filter coming to or leaving an entity */
+    bool dirty;            /**< An object changed or moved: the shapes are computed again */
     int32_t dropped;     /**< Shapes over BOX_TEX_FOOTPRINT_SHAPES last warned about, 0 for
                           *   none */
 } TerrainFootprint;
@@ -99,6 +100,74 @@ static void box_footprint_move(
         d[i] = s[i];
         ecs_os_memset_t(&s[i], 0, TerrainFootprint);
     }
+}
+
+/** Stop watching the filter of a node: delete its observer and free its query.
+ *
+ * @param world The world
+ * @param state The state of the node
+ */
+static void box_footprint_unwatch(
+    ecs_world_t *world,
+    TerrainFootprint *state)
+{
+    if (state->observer && ecs_is_alive(world, state->observer)) {
+        ecs_delete(world, state->observer);
+    }
+
+    state->observer = 0;
+    box_footprint_fini(state);
+}
+
+/** Delete the observers of TerrainFootprint components that are removed.
+ *
+ * @param it The iterator
+ */
+static void box_footprint_on_remove(
+    ecs_iter_t *it)
+{
+    TerrainFootprint *state = ecs_field(it, TerrainFootprint, 0);
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
+    int32_t i;
+    for (i = 0; !ecs_is_fini(world) && i < it->count; i ++) {
+        if (state[i].observer && ecs_is_alive(world, state[i].observer)) {
+            ecs_delete(it->world, state[i].observer);
+        }
+
+        state[i].observer = 0;
+    }
+}
+
+/** Mark the nodes whose filter an entity has, itself or on an ancestor, to compute their shapes
+ * again.
+ *
+ * @param world The world
+ * @param entities The entities
+ * @param count Number of entities
+ */
+static void box_footprint_touch(
+    ecs_world_t *world,
+    const ecs_entity_t *entities,
+    int32_t count)
+{
+    int32_t i, j;
+    if (ecs_is_fini(world) || !ecs_id_in_use(world, ecs_id(TerrainFootprint))) {
+        goto done;
+    }
+
+    ecs_iter_t it = ecs_each(world, TerrainFootprint);
+    while (ecs_each_next(&it)) {
+        TerrainFootprint *state = ecs_field(&it, TerrainFootprint, 0);
+        for (i = 0; i < it.count; i ++) {
+            for (j = 0; state[i].filter && !state[i].dirty && j < count; j ++) {
+                state[i].dirty = ecs_get_target_for_id(world, entities[j], EcsChildOf,
+                    state[i].filter) != 0;
+            }
+        }
+    }
+
+done:
+    return;
 }
 
 /** Get the local bounds of a shape entity: the bounds of its surface or its unit mesh times the
@@ -387,6 +456,22 @@ static int box_footprint_compare(
     return result;
 }
 
+/** Order shapes by their object.
+ *
+ * @param a The first shape
+ * @param b The second shape
+ * @return Their order
+ */
+static int box_footprint_compare_object(
+    const void *a,
+    const void *b)
+{
+    ecs_entity_t oa = ((const box_footprint_shape_t*)a)->object;
+    ecs_entity_t ob = ((const box_footprint_shape_t*)b)->object;
+
+    return oa < ob ? -1 : oa > ob ? 1 : 0;
+}
+
 /** Gather the shapes of the objects of a filter in world space, but those of dynamic entities
  * (DynamicTransform), the moving parts of objects, which the ground does not keep a trace of.
  *
@@ -437,7 +522,7 @@ static void box_footprint_compute(
     double origin[2])
 {
     ecs_vec_t shapes = {0};
-    int32_t i, j, count, kept = 0;
+    int32_t i, j, k, count, kept = 0;
     double lo[2] = { DBL_MAX, DBL_MAX }, hi[2] = { -DBL_MAX, -DBL_MAX };
     box_footprint_gather(world, state, &shapes);
     box_footprint_shape_t *s = ecs_vec_first(&shapes);
@@ -450,13 +535,23 @@ static void box_footprint_compute(
 
     count = fp->cut ? kept : count;
     kept = 0;
-    for (i = 0; i < count; i ++) {
+    if (count > 1) {
+        qsort(s, (size_t)count, sizeof(box_footprint_shape_t), box_footprint_compare_object);
+    }
+
+    for (i = 0; i < count; i = j) {
         float base = s[i].bottom;
-        for (j = 0; j < count; j ++) {
-            base = s[j].object == s[i].object ? glm_min(base, s[j].bottom) : base;
+        for (j = i; j < count && s[j].object == s[i].object; j ++) {
+            base = glm_min(base, s[j].bottom);
         }
 
-        s[i].shape.base = base;
+        for (k = i; k < j; k ++) {
+            s[k].shape.base = base;
+        }
+    }
+
+    for (i = 0; i < count; i ++) {
+        float base = s[i].shape.base;
         s[i].shape.contact = s[i].bottom - base <= fp->slice;
         s[i].shape.height -= base;
         s[i].shape.rim = s[i].shape.profile ? s[i].shape.rim - base : 0;
@@ -500,26 +595,54 @@ static void box_footprint_compute(
     ecs_vec_fini_t(NULL, &shapes, box_footprint_shape_t);
 }
 
-/** Make the query of the shapes of the objects of the filter of a node.
+/** Mark the node of an observer of a filter to compute its shapes again, as an entity got or
+ * lost the filter.
+ *
+ * @param it The iterator
+ */
+static void BoxTerrainFootprintFilter(
+    ecs_iter_t *it)
+{
+    const ecs_entity_t *node = it->ctx;
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
+    TerrainFootprint *state = !ecs_is_fini(world) && ecs_is_alive(world, *node) ?
+        ecs_get_mut(world, *node, TerrainFootprint) : NULL;
+    if (state) {
+        state->dirty = true;
+    }
+}
+
+/** Watch the filter of a node: make the query of the shapes of the objects of the filter and
+ * the observer of the entities that get or lose the filter.
  *
  * @param world The world
+ * @param node The node
  * @param state The state of the node
  * @param filter The filter
  */
-static void box_footprint_query(
+static void box_footprint_watch(
     ecs_world_t *world,
+    ecs_entity_t node,
     TerrainFootprint *state,
     ecs_entity_t filter)
 {
-    box_footprint_fini(state);
+    box_footprint_unwatch(world, state);
     state->query = ecs_query(world, {
         .terms = {
             { .id = ecs_id(ShapeMesh), .inout = EcsIn, .src.id = EcsSelf },
             { .id = filter, .inout = EcsInOutFilter, .src.id = EcsSelf | EcsUp,
                 .trav = EcsChildOf }
         },
-        .cache_kind = EcsQueryCacheAuto,
-        .flags = EcsQueryDetectChanges
+        .cache_kind = EcsQueryCacheAuto
+    });
+    ecs_entity_t *ctx = ecs_os_malloc_t(ecs_entity_t);
+    *ctx = node;
+    state->observer = ecs_observer(world, {
+        .query.terms = {{ .id = filter, .inout = EcsInOutNone, .src.id = EcsSelf }},
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxTerrainFootprintFilter,
+        .ctx = ctx,
+        .ctx_free = ecs_os_api.free_
     });
     state->filter = filter;
     state->dirty = true;
@@ -544,8 +667,8 @@ static bool box_footprint_differs(
             count * ECS_SIZEOF(TexFootprintShape)));
 }
 
-/** Keep the shapes of the TexFootprint nodes with a filter: compute them again when the shape
- * entities of their objects change or move, and set the node when they differ.
+/** Keep the shapes of the TexFootprint nodes with a filter: compute them again when the
+ * observers or the moved callback marked them, and set the node when they differ.
  *
  * @param it The iterator
  */
@@ -560,16 +683,15 @@ static void BoxTerrainFootprints(
         ecs_vec_t shapes = {0};
         double origin[2];
         if (!fp[i].filter) {
-            box_footprint_fini(&state[i]);
+            box_footprint_unwatch(world, &state[i]);
             continue;
         }
 
         if (fp[i].filter != state[i].filter || !state[i].query) {
-            box_footprint_query(world, &state[i], fp[i].filter);
+            box_footprint_watch(world, it->entities[i], &state[i], fp[i].filter);
         }
 
-        bool changed = ecs_query_changed(state[i].query);
-        if (!changed && !state[i].dirty) {
+        if (!state[i].dirty) {
             continue;
         }
 
@@ -581,6 +703,7 @@ static void BoxTerrainFootprints(
             fp[i].x = origin[0];
             fp[i].z = origin[1];
             ecs_modified(it->world, it->entities[i], TexFootprint);
+            state[i].dirty = false;
         } else {
             ecs_vec_fini_t(NULL, &shapes, TexFootprintShape);
         }
@@ -607,7 +730,7 @@ static void BoxTerrainFootprintSet(
  * @param world The world
  * @param entities The entities that moved
  * @param count Number of entities
- * @param ctx The query of the nodes
+ * @param ctx Unused
  */
 static void box_footprint_moved(
     ecs_world_t *world,
@@ -615,35 +738,34 @@ static void box_footprint_moved(
     int32_t count,
     void *ctx)
 {
-    ecs_query_t *nodes = ctx;
-    int32_t i, j;
-    if (!ecs_query_is_true(nodes)) {
-        goto done;
-    }
-
-    ecs_iter_t it = ecs_query_iter(world, nodes);
-    while (ecs_query_next(&it)) {
-        TerrainFootprint *state = ecs_field(&it, TerrainFootprint, 0);
-        for (i = 0; i < it.count; i ++) {
-            for (j = 0; state[i].filter && !state[i].dirty && j < count; j ++) {
-                state[i].dirty = ecs_get_target_for_id(world, entities[j], EcsChildOf,
-                    state[i].filter) != 0;
-            }
-        }
-    }
-
-done:
-    return;
+    (void)ctx;
+    box_footprint_touch(world, entities, count);
 }
 
-/** Free the query of the nodes of the moved callback.
+/** Mark the nodes whose objects contain an entity whose static shape was set or removed. The
+ * shapes of dynamic entities are not in a footprint.
  *
- * @param ctx The query
+ * @param it The iterator
  */
-static void box_footprint_moved_free(
-    void *ctx)
+static void BoxTerrainFootprintShape(
+    ecs_iter_t *it)
 {
-    ecs_query_fini(ctx);
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
+    if (!box_transform_dynamic(world, it->table)) {
+        box_footprint_touch(world, it->entities, it->count);
+    }
+}
+
+/** Mark the nodes whose objects contain an entity that got or lost a parent, or got or lost
+ * DynamicTransform.
+ *
+ * @param it The iterator
+ */
+static void BoxTerrainFootprintTouch(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
+    box_footprint_touch(world, it->entities, it->count);
 }
 
 void box_world_footprints_import(
@@ -655,7 +777,8 @@ void box_world_footprints_import(
         .ctor = flecs_default_ctor,
         .dtor = box_footprint_dtor,
         .move = box_footprint_move,
-        .move_ctor = box_footprint_move
+        .move_ctor = box_footprint_move,
+        .on_remove = box_footprint_on_remove
     });
     ecs_add_pair(world, ecs_id(TexFootprint), EcsWith, ecs_id(TerrainFootprint));
 
@@ -680,8 +803,27 @@ void box_world_footprints_import(
         .callback = BoxTerrainFootprintSet
     });
 
-    box_transform_on_moved(world, box_footprint_moved, ecs_query(world, {
-        .terms = {{ .id = ecs_id(TerrainFootprint), .src.id = EcsSelf }},
-        .cache_kind = EcsQueryCacheAuto
-    }), box_footprint_moved_free);
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "FootprintShape" }),
+        .query.terms = {{ .id = ecs_id(ShapeMesh), .inout = EcsInOutNone, .src.id = EcsSelf }},
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = BoxTerrainFootprintShape
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "FootprintChildOf" }),
+        .query.terms = {{ .id = ecs_pair(EcsChildOf, EcsWildcard), .inout = EcsInOutNone }},
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxTerrainFootprintTouch
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "FootprintParent" }),
+        .query.terms = {{ .id = ecs_id(EcsParent), .inout = EcsInOutNone }},
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = BoxTerrainFootprintTouch
+    });
+
+    box_transform_on_dynamic(world, BoxTerrainFootprintTouch, NULL, NULL);
+    box_transform_on_moved(world, box_footprint_moved, NULL, NULL);
 }

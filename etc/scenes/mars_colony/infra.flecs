@@ -211,7 +211,7 @@ template Derrick {
   head : Accent { Position: {0, 16.2, 0}; Box: {2.2, 1.4, 2.2} }
   sheave : Steel { Position: {0, 17.3, 0}; Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.8, length: 0.3, segments: 12} }
   string : Steel { Position: {0, 9, 0}; Cylinder: {radius: 0.18, length: 14, segments: 6} }
-  block : Hazard { Position: {0, 12, 0}; Box: {0.8, 1.2, 0.8} }
+  block : Hazard { Position: {0, 12, 0}; DynamicTransform; Box: {0.8, 1.2, 0.8} }
   pump : ShellDim { Position: {4, 1.5, 0}; Box: {3, 3, 2.5} }
   pump_band : Accent { Position: {4, 2.7, 0}; Box: {3.1, 0.3, 2.6} }
   hose : DarkSteel { Position: {0, 0.6, 0}; Cylinder: {radius: 0.5, length: 1.2, segments: 8} }

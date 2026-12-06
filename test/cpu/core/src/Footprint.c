@@ -423,3 +423,178 @@ void Footprint_dynamic_ignored(void) {
 
     ecs_fini(world);
 }
+
+void Footprint_shape_added_removed(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t root = ecs_new(world);
+    ecs_set(world, root, Position, {0, 0, 0});
+    ecs_add_id(world, root, tag);
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 0);
+
+    ecs_entity_t hut = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, hut, Position, {0, 1, 0});
+    ecs_set(world, hut, Box, {4, 2, 4});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 1);
+
+    ecs_set(world, hut, Box, {8, 2, 4});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    const TexFootprintShape *s = ecs_vec_first(&ecs_get(world, fp, TexFootprint)->shapes);
+    test_assert(fabsf(glm_max(s->half[0], s->half[1]) - 4) < 1e-4f);
+
+    ecs_delete(world, hut);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 0);
+
+    ecs_fini(world);
+}
+
+void Footprint_reparented(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t root = ecs_new(world);
+    ecs_set(world, root, Position, {0, 0, 0});
+    ecs_add_id(world, root, tag);
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, Position, {0, 0, 0});
+    ecs_entity_t hut = ecs_new_w_pair(world, EcsChildOf, other);
+    ecs_set(world, hut, Position, {0, 1, 0});
+    ecs_set(world, hut, Box, {4, 2, 4});
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 0);
+
+    ecs_add_pair(world, hut, EcsChildOf, root);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 1);
+
+    ecs_add_pair(world, hut, EcsChildOf, other);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 0);
+
+    ecs_fini(world);
+}
+
+void Footprint_parent_hierarchy(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t root = ecs_new(world);
+    ecs_set(world, root, Position, {0, 0, 0});
+    ecs_add_id(world, root, tag);
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, Position, {50, 0, 0});
+    ecs_entity_t mid = ecs_new_w_parent(world, other, NULL);
+    ecs_set(world, mid, Position, {0, 0, 0});
+    ecs_entity_t rock = ecs_new_w_parent(world, mid, NULL);
+    ecs_set(world, rock, Position, {0, 1, 0});
+    ecs_set(world, rock, Box, {2, 2, 2});
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 0);
+
+    ecs_entity_t hut = ecs_new_w_parent(world, root, NULL);
+    ecs_set(world, hut, Position, {0, 1, 0});
+    ecs_set(world, hut, Box, {4, 2, 4});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 1);
+
+    ecs_add_id(world, other, tag);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 2);
+
+    ecs_fini(world);
+}
+
+void Footprint_became_dynamic(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t root = ecs_new(world);
+    ecs_set(world, root, Position, {0, 0, 0});
+    ecs_add_id(world, root, tag);
+    ecs_entity_t arm = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, arm, Position, {0, 10, 0});
+    ecs_entity_t boom = ecs_new_w_pair(world, EcsChildOf, arm);
+    ecs_set(world, boom, Position, {6, 0, 0});
+    ecs_set(world, boom, Box, {12, 1, 1});
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 1);
+
+    ecs_add_id(world, arm, DynamicTransform);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 0);
+
+    ecs_remove_id(world, arm, DynamicTransform);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 1);
+
+    ecs_fini(world);
+}
+
+void Footprint_settled_not_computed(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t root = ecs_new(world);
+    ecs_set(world, root, Position, {0, 0, 0});
+    ecs_add_id(world, root, tag);
+    ecs_entity_t hut = ecs_new_w_parent(world, root, NULL);
+    ecs_set(world, hut, Position, {0, 1, 0});
+    ecs_set(world, hut, Box, {4, 2, 4});
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, Position, {50, 0, 0});
+    ecs_entity_t mid = ecs_new_w_parent(world, other, NULL);
+    ecs_set(world, mid, Position, {0, 0, 0});
+    ecs_entity_t rock = ecs_new_w_parent(world, mid, NULL);
+    ecs_set(world, rock, Position, {0, 1, 0});
+    ecs_set(world, rock, Box, {2, 2, 2});
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 1);
+
+    TexFootprint *f = ecs_get_mut(world, fp, TexFootprint);
+    ecs_vec_clear(&f->shapes);
+    ecs_set(world, rock, Position, {0, 2, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 0);
+
+    ecs_set(world, hut, Position, {0, 2, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 1);
+
+    ecs_fini(world);
+}

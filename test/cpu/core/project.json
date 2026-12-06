@@ -510,7 +510,12 @@
                     "ground_cut",
                     "ground_cut_cone",
                     "range_keeps_all",
-                    "dynamic_ignored"
+                    "dynamic_ignored",
+                    "shape_added_removed",
+                    "reparented",
+                    "parent_hierarchy",
+                    "became_dynamic",
+                    "settled_not_computed"
                 ]
             },
             {
