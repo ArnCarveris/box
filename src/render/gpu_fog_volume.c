@@ -35,9 +35,9 @@
  * reflection probes and their SH, probe buffer of the view) and the records */
 #define BOX_GPU_FOG_STORAGE (6u)
 
-/** Sampled textures per shader stage the fragment stage of the forward pass binds: the twelve of
- * the view group, with the fog grid, and the five of the material group */
-#define BOX_GPU_FOG_SAMPLED (17u)
+/** Sampled textures per shader stage the fragment stage of the forward pass binds: the thirteen
+ * of the view group, with the fog grid and the ground map, and the five of the material group */
+#define BOX_GPU_FOG_SAMPLED (18u)
 
 /** Packets after which the grid of a view that drew no fog volumes is released */
 #define BOX_GPU_FROXELS_IDLE (120u)

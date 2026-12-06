@@ -1838,7 +1838,8 @@
                     "coarse_levels_further_out",
                     "beyond_windows_not_found",
                     "untagged_has_no_bindings",
-                    "grid_built_on_change"
+                    "grid_built_on_change",
+                    "ground_layer"
                 ]
             },
             {

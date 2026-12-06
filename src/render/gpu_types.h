@@ -70,6 +70,9 @@ typedef struct box_gpu_effects_t box_gpu_effects_t;
 /** Pipelines of the ambient occlusion (Gtao) and its images per target and view */
 typedef struct box_gpu_gtao_t box_gpu_gtao_t;
 
+/** Ground maps of the scenes and their pipeline (gpu_ground.c) */
+typedef struct box_gpu_ground_t box_gpu_ground_t;
+
 /** Pipelines and white fallback of the opaque snapshot of transmission */
 typedef struct box_gpu_transmission_t box_gpu_transmission_t;
 
@@ -679,6 +682,10 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   the grid, 1 for orthographic, unused */
     vec4 shadow_plane;              /**< Dot with a world position gives the view depth the
                                      *   shadows fade and end by, in the camera that culls */
+    vec4 ground;                    /**< Ground map of the scene (gpu_ground.c): local x and z
+                                     *   of its first texel, meters between texels, texels
+                                     *   along an edge, 0 without one */
+    vec4 ground_plane;              /**< Local height of world height 0, three unused */
 } box_gpu_view_uniforms_t;
 
 /** Camera a view culls with in a target, as box_gpu_lens_write makes it */
@@ -735,8 +742,13 @@ _Static_assert(sizeof(box_gpu_view_uniforms_t) <= BOX_GPU_VIEW_STRIDE,
  * (fog_grid, fog_range). */
 #define BOX_GPU_FOG_GRID_BINDING (29)
 
+/** Binding of the view group of the ground map of the scene of the view (gpu_ground.c), an
+ * R32Float texture of local ground heights, ground_map of mesh_layers.wgsl; 1x1 without one.
+ * Its window is in the View uniform (ground, ground_plane). */
+#define BOX_GPU_GROUND_BINDING (30)
+
 /** Bindings of the view group, the highest binding plus one */
-#define BOX_GPU_VIEW_BINDINGS (30)
+#define BOX_GPU_VIEW_BINDINGS (31)
 
 /** Binding of the transmittance and sky irradiance LUT array of the planet lights in the view
  * group */
@@ -897,6 +909,7 @@ typedef struct box_gpu_t {
     uint32_t canvas;                /**< Target presented on the page canvas, 0 for none */
     box_gpu_effects_t *effects;     /**< Effect passes of the views */
     box_gpu_gtao_t *gtao;           /**< Ambient occlusion of the views */
+    box_gpu_ground_t *ground;       /**< Ground maps of the scenes */
     struct box_gpu_histories_t *histories; /**< Histories of the views and the history
                                      *   textures of the temporal passes (gpu_history.c) */
     box_gpu_transmission_t *transmission; /**< Opaque snapshots of transmission */

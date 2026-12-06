@@ -107,6 +107,11 @@ struct View {
     // Dot with a world position gives the view depth the shadows fade and end by (shadow_params),
     // in the camera the view culls with
     shadow_plane: vec4f,
+    // Ground map of the scene of the view (gpu_ground.c), see mesh_layers.wgsl: local x and z of
+    // its first texel, meters between texels and texels along an edge, 0 without one
+    ground: vec4f,
+    // x: local height of world height 0, the ground outside the ground map; y, z, w: unused
+    ground_plane: vec4f,
 };
 
 // World position of a uv of the image, (0, 0) at its top left, at a clip depth.
