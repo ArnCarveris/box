@@ -11,6 +11,7 @@ include mars_colony/launch
 include mars_colony/infra
 include mars_colony/traffic
 include mars_colony/nature
+include mars_colony/frontier
 include mars_colony/sky
 using box.transform
 using box.geometry

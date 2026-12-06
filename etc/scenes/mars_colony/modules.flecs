@@ -132,7 +132,7 @@ template OctoPod {
     upper : Shell { Rgb: {222 - tn, 212 - tn * 1.2, 194 - tn * 1.5}; Position: {0, h + r * 0.4 + 1.3, 0}; Rotation: {0, 0.3927, 0}; Cylinder: {radius: r * 0.55, length: 2.6, segments: 8} }
     upper_band : GlassDim { Position: {0, h + r * 0.4 + 1.4, 0}; Rotation: {0, 0.3927, 0}; Cylinder: {radius: r * 0.56, length: 1.1, segments: 8} }
     upper_cap : Accent { Position: {0, h + r * 0.4 + 2.68, 0}; Rotation: {0, 0.3927, 0}; Cylinder: {radius: r * 0.6, length: 0.2, segments: 8} }
-    deck_rail : Steel { Position: {0, h + r * 0.4 + 0.55, 0}; Tube: {radius: r * 0.48 + 0.9, thickness: 0.05, length: 0.06, segments: 16} }
+    deck_rail : Steel { Position: {0, h + r * 0.4 + 0.55, 0}; Tube: {radius: r * 0.48 + 0.9, thickness: 0.05, length: 0.06, segments: 32} }
   }
   if v == 2 {
     garden_green : Green { Position: {0, h + r * 0.3, 0}; Scale: {1, 0.55, 1}; Sphere: {radius: r * 0.6, segments: 8} }
@@ -285,7 +285,7 @@ template Tank {
   prop r: f32 = 3
   ball : Shell {
     Position: {0, r + 1.2, 0}
-    Sphere: {radius: r, segments: 20, smooth: true}
+    Sphere: {radius: r, segments: 28, smooth: true}
   }
   for i in 0..4 {
     const la: f32 = i * 1.5708 + 0.785
@@ -318,7 +318,7 @@ template HTank {
   body : Steel {
     Position: {0, r + 0.6, 0}
     Rotation: {0, 0, 1.5708}
-    Capsule: {radius: r, length: len, segments: 16, smooth: true}
+    Capsule: {radius: r, length: len, segments: 32, smooth: true}
   }
   seam_a : DarkSteel { Position: {len / 2, r + 0.6, 0}; Rotation: {0, 0, 1.5708}; Tube: {radius: r * 1.01, thickness: 0.06, length: 0.12, segments: 24} }
   seam_b : DarkSteel { Position: {-len / 2, r + 0.6, 0}; Rotation: {0, 0, 1.5708}; Tube: {radius: r * 1.01, thickness: 0.06, length: 0.12, segments: 24} }
@@ -326,8 +326,8 @@ template HTank {
   saddle_b : DarkSteel { Position: {-len * 0.3, 0.6, 0}; Box: {0.6, 1.2, r * 1.6} }
   pad_a : Concrete { Position: {len * 0.3, 0.1, 0}; Box: {1.2, 0.2, r * 1.9} }
   pad_b : Concrete { Position: {-len * 0.3, 0.1, 0}; Box: {1.2, 0.2, r * 1.9} }
-  band_a : Accent { Position: {len * 0.15, r + 0.6, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.03, length: 0.35, segments: 16} }
-  band_b : Accent { Position: {-len * 0.15, r + 0.6, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.03, length: 0.35, segments: 16} }
+  band_a : Accent { Position: {len * 0.15, r + 0.6, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.03, length: 0.35, segments: 32} }
+  band_b : Accent { Position: {-len * 0.15, r + 0.6, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.03, length: 0.35, segments: 32} }
   hatch : DarkSteel { Position: {len * 0.35, r * 2 + 0.65, 0}; Cylinder: {radius: r * 0.25, length: 0.3, segments: 8} }
   nozzle_a : Steel { Position: {-len * 0.1, r * 2 + 0.75, 0}; Cylinder: {radius: 0.18, length: 0.5, segments: 8} }
   flange_a : DarkSteel { Position: {-len * 0.1, r * 2 + 1.02, 0}; Cylinder: {radius: 0.3, length: 0.08, segments: 8} }
@@ -534,9 +534,9 @@ template Cab {
   const cg: f32 = tint == 0 ? 96 : (tint == 1 ? 128 : 184)
   const cb: f32 = tint == 0 ? 40 : (tint == 1 ? 140 : 40)
   frame : DarkSteel { Position: {0, 0.62, 0.1}; Box: {1.5, 0.2, 4.3} }
-  hull : Hull { Position: {0, 1.15, 0.1}; Rgb: {222, 218, 210}; Box: {2.2, 0.9, 4.2} }
+  hull : Hull { Position: {0, 1.15, 0.1}; Rgb: {222, 218, 210}; RoundedBox: {2.2, 0.9, 4.2, 0.12} }
   band : Hull { Position: {0, 1.32, 0.1}; Rgb: {cr, cg, cb}; Box: {2.22, 0.16, 4.22} }
-  roof : Hull { Position: {0, 2.12, 0.35}; Rgb: {222, 218, 210}; Box: {1.56, 0.14, 3.5} }
+  roof : Hull { Position: {0, 2.12, 0.35}; Rgb: {222, 218, 210}; RoundedBox: {1.56, 0.14, 3.5, 0.12} }
   wind : Visor { Position: {0, 1.86, -1.68}; Rotation: {0.72, 0, 0}; Box: {1.62, 0.76, 0.05} }
   for wp in 0..4 {
     "wpost_{wp}" : DarkSteel { Position: {(wp - 1.5) * 0.54, 1.86, -1.69}; Rotation: {0.72, 0, 0}; Box: {wp == 0 || wp == 3 ? 0.1 : 0.05, 0.78, 0.07} }
@@ -578,7 +578,7 @@ template Cab {
     const wz: f32 = floor(w / 2) == 0 ? -1.35 : (floor(w / 2) == 1 ? 0.25 : 1.75)
     "wheel_{w}" {
       Position: {wx, 0.5, wz}
-      tyre : DarkSteel { Rotation: {0, 0, 1.5708}; Rgb: {44, 44, 46}; Cylinder: {radius: 0.5, length: 0.38, segments: 16} }
+      tyre : DarkSteel { Rotation: {0, 0, 1.5708}; Rgb: {44, 44, 46}; Cylinder: {radius: 0.5, length: 0.38, segments: 32} }
       hub : Steel { Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.27, length: 0.4, segments: 10} }
     }
   }
@@ -642,7 +642,7 @@ template Vertiport {
   craft {
     Position: {0, 8.6, 0}
     Rotation: {0, (seed % 7) * 0.9, 0}
-    hull : Hull { Position: {0, 1.3, 0}; Rotation: {1.5708, 0, 0}; Scale: {1, 1, 0.5}; Capsule: {radius: 1.8, length: 7, segments: 14, smooth: true} }
+    hull : Hull { Position: {0, 1.3, 0}; Rotation: {1.5708, 0, 0}; Scale: {1, 1, 0.5}; Capsule: {radius: 1.8, length: 7, segments: 28, smooth: true} }
     canopy : Skylight { Position: {0, 2.05, 2.2}; Rotation: {1.5708, 0, 0}; Scale: {1, 1, 0.45}; Capsule: {radius: 0.9, length: 1.6, segments: 10, smooth: true} }
     stripe : Accent { Position: {0, 1.35, 0}; Box: {3.7, 0.25, 6} }
     wing : DarkSteel { Position: {0, 1.1, -0.6}; Box: {9, 0.25, 2.4} }
@@ -670,18 +670,18 @@ template Tower {
   prop r: f32 = 6
   shaft : Shell {
     Position: {0, h / 2, 0}
-    Cylinder: {radius: r, length: h, segments: 16, smooth: true}
+    Cylinder: {radius: r, length: h, segments: 32, smooth: true}
   }
   for i in 0..32 {
     const fy: f32 = 7 + i * 3.6
     if fy < h - 3 && (fy < h * 0.66 - 1.5 || fy > h * 0.66 + 4.5) {
       "band_{i}" : Curtain {
         Position: {0, fy + 1.6, 0}
-        Cylinder: {radius: r * 1.008, length: 2.3, segments: 16, smooth: true}
+        Cylinder: {radius: r * 1.008, length: 2.3, segments: 32, smooth: true}
       }
       "slab_{i}" : ShellDim {
         Position: {0, fy, 0}
-        Cylinder: {radius: r * 1.03, length: 0.3, segments: 16, smooth: true}
+        Cylinder: {radius: r * 1.03, length: 0.3, segments: 32, smooth: true}
       }
     }
   }
@@ -692,21 +692,21 @@ template Tower {
   plant_grill : DarkSteel { Position: {r * 0.2, h + 3.6, r * 0.25 + 0.02}; Box: {r * 0.5, 1, 0.04} }
   crown : ShellDim {
     Position: {0, h + 1, 0}
-    Frustum: {radius_bottom: r, radius_top: r * 0.6, length: 2, segments: 16, smooth: true}
+    Frustum: {radius_bottom: r, radius_top: r * 0.6, length: 2, segments: 32, smooth: true}
   }
   crown_b : Accent {
     Position: {0, h + 2.4, 0}
-    Cylinder: {radius: r * 0.62, length: 0.8, segments: 16, smooth: true}
+    Cylinder: {radius: r * 0.62, length: 0.8, segments: 32, smooth: true}
   }
   spire : Steel { Position: {0, h + 2.8 + h * 0.12, 0}; Cylinder: {radius: 0.18, length: h * 0.24, segments: 6} }
   beacon : Lamp { Position: {0, h + 2.8 + h * 0.24, 0}; Rgb: {255, 80, 60}; Emissive = {color: {255, 60, 40}}; Sphere: {radius: 0.5, segments: 8} }
   garden : Park {
     Position: {0, h * 0.66, 0}
-    Cylinder: {radius: r * 1.22, length: 1.4, segments: 16, smooth: true}
+    Cylinder: {radius: r * 1.22, length: 1.4, segments: 32, smooth: true}
   }
   garden_lip : ShellDim {
     Position: {0, h * 0.66 + 3.4, 0}
-    Cylinder: {radius: r * 1.3, length: 0.35, segments: 16, smooth: true}
+    Cylinder: {radius: r * 1.3, length: 0.35, segments: 32, smooth: true}
   }
   for f in 0..4 {
     "spine_{f}" : ShellDim {
@@ -717,14 +717,14 @@ template Tower {
   }
   base : ShellDim {
     Position: {0, 2.5, 0}
-    Cylinder: {radius: r * 1.6, length: 5, segments: 16, smooth: true}
+    Cylinder: {radius: r * 1.6, length: 5, segments: 32, smooth: true}
   }
   lobby : Storefront {
     Position: {0, 2.2, 0}
-    Cylinder: {radius: r * 1.62, length: 2.6, segments: 16, smooth: true}
+    Cylinder: {radius: r * 1.62, length: 2.6, segments: 32, smooth: true}
   }
   base_lip : Accent {
     Position: {0, 5.1, 0}
-    Cylinder: {radius: r * 1.66, length: 0.3, segments: 16, smooth: true}
+    Cylinder: {radius: r * 1.66, length: 0.3, segments: 32, smooth: true}
   }
 }

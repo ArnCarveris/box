@@ -76,11 +76,11 @@ template Rocket {
       Box: {0.5, 0.9, 0.9}
     }
   }
-  bell_c : DarkSteel { Position: {0, b0 - 1.6, 0}; Frustum: {radius_bottom: r * 0.3, radius_top: r * 0.14, length: 2.4, segments: 16} }
+  bell_c : DarkSteel { Position: {0, b0 - 1.6, 0}; Frustum: {radius_bottom: r * 0.3, radius_top: r * 0.14, length: 2.4, segments: 32} }
   for e in 0..3 {
     "bell_{e}" : DarkSteel {
       Position: {cos(e * 2.094 + 0.5) * r * 0.56, b0 - 1.6, sin(e * 2.094 + 0.5) * r * 0.56}
-      Frustum: {radius_bottom: r * 0.28, radius_top: r * 0.13, length: 2.4, segments: 16}
+      Frustum: {radius_bottom: r * 0.28, radius_top: r * 0.13, length: 2.4, segments: 32}
     }
     "throat_{e}" : Steel {
       Position: {cos(e * 2.094 + 0.5) * r * 0.56, b0 - 0.3, sin(e * 2.094 + 0.5) * r * 0.56}
@@ -238,8 +238,8 @@ template LaunchPad {
   for f in 0..4 {
     "deflect_rib_{f}" : Concrete { Position: {-r * 0.55 - 1.6, 1.6, (f - 1.5) * r * 0.24}; Box: {2.4, 3.2, 0.8} }
   }
-  deluge : Shell { Position: {-r - 10, 6.2, r * 0.5}; Sphere: {radius: 5, segments: 16, smooth: true} }
-  deluge_band : Accent { Position: {-r - 10, 6.2, r * 0.5}; Cylinder: {radius: 5.08, length: 0.4, segments: 16} }
+  deluge : Shell { Position: {-r - 10, 6.2, r * 0.5}; Sphere: {radius: 5, segments: 32, smooth: true} }
+  deluge_band : Accent { Position: {-r - 10, 6.2, r * 0.5}; Cylinder: {radius: 5.08, length: 0.4, segments: 32} }
   for k in 0..4 {
     "deluge_leg_{k}" : Steel { Position: {-r - 10 + (k % 2) * 6 - 3, 2, r * 0.5 + floor(k / 2) * 6 - 3}; Box: {0.4, 4, 0.4} }
   }
@@ -342,9 +342,9 @@ template LandingZone {
   for t in 0..2 {
     "tank_{t}" {
       Position: {-r * 0.4 + t * 7, 0, r + 9}
-      body : Steel { Position: {0, 2.6, 0}; Capsule: {radius: 2, length: 2.4, segments: 14, smooth: true} }
-      skirt : Concrete { Position: {0, 0.4, 0}; Cylinder: {radius: 2.1, length: 0.8, segments: 14} }
-      band : Hazard { Position: {0, 2.6, 0}; Cylinder: {radius: 2.04, length: 0.3, segments: 14} }
+      body : Steel { Position: {0, 2.6, 0}; Capsule: {radius: 2, length: 2.4, segments: 28, smooth: true} }
+      skirt : Concrete { Position: {0, 0.4, 0}; Cylinder: {radius: 2.1, length: 0.8, segments: 28} }
+      band : Hazard { Position: {0, 2.6, 0}; Cylinder: {radius: 2.04, length: 0.3, segments: 28} }
     }
   }
   feed : DarkSteel { Position: {0, 0.75, r * 0.5 + 4}; Box: {0.5, 0.3, r + 6} }

@@ -23,9 +23,9 @@ fn tb(bx: i32, bz: i32) -> f32 {
 template Truck {
   prop kind: i32 = 0
   chassis : DarkSteel { Position: {0, 0.75, 1.2}; Box: {1.5, 0.4, 11.6} }
-  cab : Accent { Position: {0, 2.05, -4.2}; Box: {2.5, 2.2, 2.3} }
-  cab_low : Accent { Position: {0, 1.15, -4.55}; Box: {2.5, 0.7, 1.6} }
-  fairing : ShellDim { Position: {0, 3.4, -3.85}; Box: {2.3, 0.5, 1.6} }
+  cab : Accent { Position: {0, 2.05, -4.2}; RoundedBox: {2.5, 2.2, 2.3, 0.16} }
+  cab_low : Accent { Position: {0, 1.15, -4.55}; RoundedBox: {2.5, 0.7, 1.6, 0.16} }
+  fairing : ShellDim { Position: {0, 3.4, -3.85}; RoundedBox: {2.3, 0.5, 1.6, 0.16} }
   wind : Visor { Position: {0, 2.45, -5.36}; Rotation: {0.12, 0, 0}; Box: {2.2, 0.95, 0.06} }
   side_a : Visor { Position: {1.26, 2.45, -4.6}; Box: {0.04, 0.8, 1.1} }
   side_b : Visor { Position: {-1.26, 2.45, -4.6}; Box: {0.04, 0.8, 1.1} }
@@ -41,7 +41,7 @@ template Truck {
   tank_air : Steel { Position: {0.95, 0.85, -2.6}; Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.25, length: 1.2, segments: 8} }
   hitch : DarkSteel { Position: {0, 1.05, -2.2}; Box: {1.2, 0.15, 1.0} }
   if kind == 0 {
-    load : Cargo { Position: {0, 2.4, 2.2}; Rgb: {200, 112, 64}; Box: {2.5, 2.6, 8} }
+    load : Cargo { Position: {0, 2.4, 2.2}; Rgb: {200, 112, 64}; RoundedBox: {2.5, 2.6, 8, 0.16} }
     load_rib_a : DarkSteel { Position: {0, 2.4, -1.82}; Box: {2.56, 2.66, 0.08} }
     load_rib_b : DarkSteel { Position: {0, 2.4, 6.22}; Box: {2.56, 2.66, 0.08} }
     bed : DarkSteel { Position: {0, 1.05, 2.2}; Box: {2.4, 0.2, 8.2} }
@@ -64,10 +64,10 @@ template Truck {
     const wz: f32 = w == 0 ? -4.4 : (w == 1 ? -1.4 : (w == 2 ? 4.2 : 5.5))
     "axle_{w}" {
       Position: {0, 0.55, wz}
-      tyre_a : DarkSteel { Position: {1.05, 0, 0}; Rotation: {0, 0, 1.5708}; Torus: {radius: 0.36, tube: 0.18, segments: 12, rings: 6} }
-      tyre_b : DarkSteel { Position: {-1.05, 0, 0}; Rotation: {0, 0, 1.5708}; Torus: {radius: 0.36, tube: 0.18, segments: 12, rings: 6} }
-      hub_a : Steel { Position: {1.08, 0, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.2, length: 0.38, segments: 8} }
-      hub_b : Steel { Position: {-1.08, 0, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.2, length: 0.38, segments: 8} }
+      tyre_a : DarkSteel { Position: {1.05, 0, 0}; Rotation: {0, 0, 1.5708}; Torus: {radius: 0.36, tube: 0.18, segments: 22, rings: 10, smooth: true} }
+      tyre_b : DarkSteel { Position: {-1.05, 0, 0}; Rotation: {0, 0, 1.5708}; Torus: {radius: 0.36, tube: 0.18, segments: 22, rings: 10, smooth: true} }
+      hub_a : Steel { Position: {1.08, 0, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.2, length: 0.38, segments: 14} }
+      hub_b : Steel { Position: {-1.08, 0, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.2, length: 0.38, segments: 14} }
       fender : DarkSteel { Position: {0, 0.62, 0}; Box: {2.7, 0.06, 1.0} }
     }
   }

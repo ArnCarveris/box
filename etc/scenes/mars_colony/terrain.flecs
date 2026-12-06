@@ -11,13 +11,13 @@ using colony
 
 
 regolith_h { Gen: {width: 1024, seed: 31, layers: [
-  {kind: GenNoise, frequency: 17, octaves: 6, gain: 0.6, amount: 0.5}
-  {kind: GenNoise, frequency: 61, octaves: 4, amount: 0.3}
-  {kind: GenCells, count: 4200, distance: GenNearest, amount: 0.14}
+  {kind: GenNoise, frequency: 19, octaves: 7, gain: 0.66, amount: 0.55}
+  {kind: GenNoise, frequency: 131, octaves: 3, amount: 0.3}
+  {kind: GenCells, count: 2600, distance: GenNearest, amount: 0.07}
 ]} }
 regolith_a { Gen: {source: regolith_h, output: GenAlbedo,
-  colors: [{0, {96, 44, 26}}, {0.35, {138, 66, 38}}, {0.6, {164, 86, 52}}, {0.85, {186, 110, 70}}, {1, {200, 132, 92}}]} }
-regolith_n { Gen: {source: regolith_h, output: GenNormal, strength: 2.5} }
+  colors: [{0, {112, 52, 30}}, {0.35, {146, 72, 42}}, {0.6, {166, 88, 54}}, {0.85, {184, 108, 70}}, {1, {198, 128, 88}}]} }
+regolith_n { Gen: {source: regolith_h, output: GenNormal, strength: 3.6} }
 regolith { PbrTextures: {albedo: regolith_a, normal: regolith_n} }
 
 dark_mask {
@@ -37,6 +37,12 @@ dark_dust {
   texture.Mapping: {mode: MappingWorld, size: 2600}
 }
 
+patch_dust {
+  texture.Layer: {amount: 0.4, mask: dark_mask, contrast: 1.5, albedo: LayerMultiply, repeat: true}
+  Rgb: {206, 172, 150}
+  texture.Mapping: {mode: MappingWorld, size: 29}
+}
+
 mid_dust {
   texture.Layer: {amount: 0.42, mask: dark_mask, contrast: 1.3, albedo: LayerMultiply, repeat: true}
   Rgb: {196, 160, 142}
@@ -53,11 +59,11 @@ gravel {
   mask {}
   color {}
   normal {}
-  stones { nodes.Cells: {count: 1600, seed: 61} }
+  stones { nodes.Cells: {count: 700, seed: 61} }
   sd { nodes.Split: {input: stones, channel: ChannelR} }
   sid { nodes.Split: {input: stones, channel: ChannelG} }
   stz { nodes.Split: {input: stones, channel: ChannelB} }
-  keep { nodes.Step: {input: stz, edge_value: {0.45, 0, 0, 0}} }
+  keep { nodes.Step: {input: stz, edge_value: {0.6, 0, 0, 0}} }
   dome { nodes.Smoothstep: {input: sd, edge0_value: {0.42, 0, 0, 0}, edge1_value: {0.12, 0, 0, 0}} }
   peb { nodes.Multiply: {a: dome, b: keep} }
   grit { nodes.Noise: {frequency: 220, octaves: 2, seed: 62} }
@@ -81,10 +87,10 @@ gravel {
 }
 
 pebbles {
-  texture.Layer: {amount: 0.85, mask: gravel.mask, contrast: 1, albedo: LayerMix, roughness: LayerKeep, normal: 0.8, repeat: true}
+  texture.Layer: {amount: 0.8, mask: gravel.mask, contrast: 1, albedo: LayerMix, roughness: LayerKeep, normal: 1, repeat: true}
   Rgb: {255, 255, 255}
   PbrTextures: {albedo: gravel.color, normal: gravel.normal}
-  texture.Mapping: {mode: MappingWorld, size: 4}
+  texture.Mapping: {mode: MappingWorld, size: 7}
 }
 
 GroundContact {}
@@ -261,8 +267,8 @@ ground {
 
   Terrain: {height: height, masks: masks, tile_size: 32, levels: 9, extent: 12000, min_height: -260, max_height: 760}
   texture.Blend: {layers: [regolith, drift_dust, cliff, basalt], heights: [regolith_h, 0, cliff_h, basalt_h], contrast: 3, variation: 0.6, strata: 3}
-  texture.Mapping: {mode: MappingWorld, size: 37, blend: 0.2}
-  texture.Layers: {layers: [pebbles, mid_dust, dark_dust, light_dust]}
+  texture.Mapping: {mode: MappingWorld, size: 9, blend: 0.2}
+  texture.Layers: {layers: [pebbles, patch_dust, mid_dust, dark_dust]}
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.95}
 }

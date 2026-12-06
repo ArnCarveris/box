@@ -156,9 +156,9 @@ template Reactor {
   for k in 0..2 {
     "ctank_{k}" {
       Position: {33, 0, (k * 2 - 1) * 5}
-      body : Steel { Position: {0, 4.6, 0}; Capsule: {radius: 2.2, length: 4.8, segments: 16} }
-      band : Hazard { Position: {0, 5, 0}; Cylinder: {radius: 2.24, length: 0.4, segments: 16} }
-      skirt : Concrete { Position: {0, 0.6, 0}; Cylinder: {radius: 2.4, length: 1.2, segments: 16} }
+      body : Steel { Position: {0, 4.6, 0}; Capsule: {radius: 2.2, length: 4.8, segments: 32} }
+      band : Hazard { Position: {0, 5, 0}; Cylinder: {radius: 2.24, length: 0.4, segments: 32} }
+      skirt : Concrete { Position: {0, 0.6, 0}; Cylinder: {radius: 2.4, length: 1.2, segments: 32} }
     }
   }
   path : Marking { Position: {0, 0.21, 0}; Tube: {radius: 13.5, thickness: 0.3, length: 0.01, segments: 48} }
@@ -343,8 +343,8 @@ template Dish {
   prop yaw: f32 = 0
   prop tilt: f32 = 0.7
   base : Concrete { Position: {0, 0.4, 0}; Cylinder: {radius: r * 0.45, length: 0.8, segments: 12} }
-  ped : Steel { Position: {0, r * 0.4 + 0.8, 0}; Frustum: {radius_bottom: r * 0.2, radius_top: r * 0.11, length: r * 0.8, segments: 16} }
-  turn : DarkSteel { Position: {0, r * 0.8 + 0.8, 0}; Cylinder: {radius: r * 0.16, length: r * 0.06, segments: 16} }
+  ped : Steel { Position: {0, r * 0.4 + 0.8, 0}; Frustum: {radius_bottom: r * 0.2, radius_top: r * 0.11, length: r * 0.8, segments: 32} }
+  turn : DarkSteel { Position: {0, r * 0.8 + 0.8, 0}; Cylinder: {radius: r * 0.16, length: r * 0.06, segments: 32} }
   mount {
     Position: {0, r * 0.95 + 0.8, 0}
     Rotation: {0, yaw, 0}

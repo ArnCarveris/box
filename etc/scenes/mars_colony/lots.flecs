@@ -12,15 +12,15 @@ fn hash(i: i32, salt: i32) -> f32 {
 }
 
 template Rover {
-  chassis : Shell { Position: {-0.2, 1.45, 0}; Box: {4.2, 1.3, 2.3} }
+  chassis : Shell { Position: {-0.2, 1.45, 0}; RoundedBox: {4.2, 1.3, 2.3, 0.14} }
   belly : DarkSteel { Position: {0, 0.85, 0}; Box: {4.8, 0.3, 1.6} }
   skirt : ShellDim { Position: {-0.2, 0.95, 0}; Box: {4.3, 0.3, 2.42} }
-  cab : Shell { Position: {1.85, 1.55, 0}; Box: {1.3, 1.5, 2.2} }
+  cab : Shell { Position: {1.85, 1.55, 0}; RoundedBox: {1.3, 1.5, 2.2, 0.14} }
   cab_glass : Visor { Position: {2.42, 1.85, 0}; Rotation: {0, 0, 0.3}; Box: {0.08, 0.85, 2.1} }
   cab_side_a : Visor { Position: {1.9, 1.85, 1.11}; Box: {0.9, 0.55, 0.04} }
   cab_side_b : Visor { Position: {1.9, 1.85, -1.11}; Box: {0.9, 0.55, 0.04} }
   cab_frame : DarkSteel { Position: {2.44, 1.85, 0}; Rotation: {0, 0, 0.3}; Box: {0.1, 0.9, 0.1} }
-  nose : ShellDim { Position: {2.65, 1.05, 0}; Box: {0.4, 0.7, 2.3} }
+  nose : ShellDim { Position: {2.65, 1.05, 0}; RoundedBox: {0.4, 0.7, 2.3, 0.14} }
   bumper : DarkSteel { Position: {2.9, 0.95, 0}; Box: {0.12, 0.3, 2.4} }
   stripe : Accent { Position: {-0.2, 1.55, 0}; Box: {4.22, 0.22, 2.32} }
   head_a : Lamp { Position: {2.87, 1.3, 0.8}; Box: {0.06, 0.18, 0.4} }
@@ -46,11 +46,20 @@ template Rover {
   for i in 0..6 {
     "wheel_{i}" {
       Position: {(i % 3 - 1) * 1.6, 0.5, (i < 3 ? 1 : -1) * 1.3}
-      tyre : DarkSteel { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.18, segments: 14, rings: 6} }
-      hub : Steel { Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.2, length: 0.4, segments: 8} }
+      tyre : DarkSteel { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.18, segments: 22, rings: 10, smooth: true} }
+      hub : Steel { Rotation: {1.5708, 0, 0}; Cylinder: {radius: 0.2, length: 0.4, segments: 28} }
       fender : ShellDim { Position: {0, 0.62, 0}; Box: {1.2, 0.08, 0.5} }
     }
   }
+}
+
+template Person {
+  prop tint: i32 = 0
+  body : Suit { Position: {0, 0.98, 0}; Rgb: {tint == 0 ? 232 : (tint == 1 ? 226 : 90), tint == 0 ? 228 : (tint == 1 ? 132 : 130), tint == 0 ? 220 : (tint == 1 ? 60 : 170)}; Capsule: {radius: 0.2, length: 0.62, segments: 8, smooth: true} }
+  legs : DarkSteel { Position: {0, 0.36, 0}; Box: {0.34, 0.72, 0.22} }
+  pack : Steel { Position: {0, 1.12, -0.24}; Box: {0.34, 0.5, 0.18} }
+  helmet : Suit { Position: {0, 1.62, 0}; Sphere: {radius: 0.2, segments: 10, smooth: true} }
+  visor : Visor { Position: {0, 1.63, 0.07}; Sphere: {radius: 0.165, segments: 8, smooth: true} }
 }
 
 template Clutter {
@@ -131,13 +140,13 @@ template Landmark {
       const rb: f32 = 16 - s * 3
       "stage_{s}" {
         Position: {0, y0, 0}
-        shaft : Shell { Position: {0, 18, 0}; Frustum: {radius_bottom: rb, radius_top: rb - 2.4, length: 36, segments: 16, smooth: true} }
+        shaft : Shell { Position: {0, 18, 0}; Frustum: {radius_bottom: rb, radius_top: rb - 2.4, length: 36, segments: 32, smooth: true} }
         for b in 0..4 {
-          "band_{b}" : Curtain { Position: {0, 4 + b * 8.5, 0}; Frustum: {radius_bottom: rb - b * 0.6 + 0.08, radius_top: rb - b * 0.6 - 0.5, length: 3.2, segments: 16, smooth: true} }
+          "band_{b}" : Curtain { Position: {0, 4 + b * 8.5, 0}; Frustum: {radius_bottom: rb - b * 0.6 + 0.08, radius_top: rb - b * 0.6 - 0.5, length: 3.2, segments: 32, smooth: true} }
         }
-        terrace : ShellDim { Position: {0, 36.4, 0}; Cylinder: {radius: rb + 1.2, length: 0.8, segments: 16, smooth: true} }
-        garden : Park { Position: {0, 36.9, 0}; Cylinder: {radius: rb - 1, length: 0.3, segments: 16, smooth: true} }
-        lip : Accent { Position: {0, 36, 0}; Cylinder: {radius: rb + 1.3, length: 0.3, segments: 16, smooth: true} }
+        terrace : ShellDim { Position: {0, 36.4, 0}; Cylinder: {radius: rb + 1.2, length: 0.8, segments: 32, smooth: true} }
+        garden : Park { Position: {0, 36.9, 0}; Cylinder: {radius: rb - 1, length: 0.3, segments: 32, smooth: true} }
+        lip : Accent { Position: {0, 36, 0}; Cylinder: {radius: rb + 1.3, length: 0.3, segments: 32, smooth: true} }
       }
     }
     for f in 0..3 {
@@ -147,7 +156,7 @@ template Landmark {
         Box: {6, 60, 1.2}
       }
     }
-    crown : Hull { Position: {0, 166, 0}; Frustum: {radius_bottom: 6, radius_top: 1, length: 12, segments: 16, smooth: true} }
+    crown : Hull { Position: {0, 166, 0}; Frustum: {radius_bottom: 6, radius_top: 1, length: 12, segments: 32, smooth: true} }
     needle : Steel { Position: {0, 186, 0}; Cylinder: {radius: 0.4, length: 28, segments: 6} }
     beacon : Lamp { Position: {0, 200.5, 0}; Rgb: {255, 70, 50}; Emissive = {color: {255, 50, 30}}; Sphere: {radius: 1, segments: 8} }
     halo : Lamp { Position: {0, 160.5, 0}; Rgb: {255, 200, 140}; Tube: {radius: 6.4, thickness: 0.3, length: 0.4, segments: 24} }
@@ -231,6 +240,26 @@ template Lot {
   prop seed: i32 = 0
   prop lift: f32 = 0
   const v: i32 = floor(hash(seed, 1) * 3)
+  if zone != 4 {
+    for pp in 0..4 {
+      if hash(seed, 200 + pp) > 0.35 {
+        const side: f32 = pp % 2 == 0 ? 1 : -1
+        const along: f32 = (hash(seed, 210 + pp) - 0.5) * 30
+        "walker_{pp}" {
+          Position: {pp < 2 ? along : side * 16.8, 0.1, pp < 2 ? side * 16.8 : along}
+          Rotation: {0, hash(seed, 220 + pp) * 6.28, 0}
+          Person: {tint: floor(hash(seed, 230 + pp) * 3)}
+        }
+        if hash(seed, 240 + pp) > 0.6 {
+          "friend_{pp}" {
+            Position: {(pp < 2 ? along : side * 16.8) + 0.7, 0.1, (pp < 2 ? side * 16.8 : along) + 0.5}
+            Rotation: {0, hash(seed, 220 + pp) * 6.28 + 2.6, 0}
+            Person: {tint: floor(hash(seed, 250 + pp) * 3)}
+          }
+        }
+      }
+    }
+  }
   if zone != 4 && !(zone == 3 && v == 2) && hash(seed, 40) > 0.45 {
     extra { Position: {11, 0, -15}; Clutter: {seed: seed + 1, n: 2 + floor(hash(seed, 41) * 4)} }
   }
@@ -417,9 +446,9 @@ template Lot {
         const sh: f32 = 14 + hash(seed, 20 + i) * 5
         "silo_{i}" {
           Position: {sx, 0, sz}
-          body : Steel { Position: {0, sh / 2, 0}; Cylinder: {radius: 4, length: sh, segments: 14, smooth: true} }
-          ring : Accent { Position: {0, sh * 0.8, 0}; Cylinder: {radius: 4.05, length: 0.6, segments: 14, smooth: true} }
-          roof : ShellDim { Position: {0, sh + 1, 0}; Frustum: {radius_bottom: 4.1, radius_top: 0.8, length: 2, segments: 14, smooth: true} }
+          body : Steel { Position: {0, sh / 2, 0}; Cylinder: {radius: 4, length: sh, segments: 28, smooth: true} }
+          ring : Accent { Position: {0, sh * 0.8, 0}; Cylinder: {radius: 4.05, length: 0.6, segments: 28, smooth: true} }
+          roof : ShellDim { Position: {0, sh + 1, 0}; Frustum: {radius_bottom: 4.1, radius_top: 0.8, length: 2, segments: 28, smooth: true} }
           ladder : DarkSteel { Position: {0, sh / 2, 4.05}; Box: {0.6, sh, 0.1} }
         }
       }
