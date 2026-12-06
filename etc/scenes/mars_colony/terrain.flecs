@@ -1,4 +1,5 @@
 using flecs.script
+using flecs.script.math
 using box.transform
 using box.geometry
 using box.material
@@ -115,6 +116,9 @@ basalt_a { Gen: {source: basalt_h, output: GenAlbedo,
 basalt_n { Gen: {source: basalt_h, output: GenNormal, strength: 2} }
 basalt { PbrTextures: {albedo: basalt_a, normal: basalt_n} }
 
+const mine_radius: f32 = 40 + floor(min(age_q, 900) / 100) * 8
+const mine_depth: f32 = age_q >= 80 ? mine_radius * 0.36 : 0
+
 ground {
   place { nodes.Center: {x: 350, z: -25} }
   oval { nodes.Multiply: {a: place, b_value: {0.00069, 0.0008, 0, 0}} }
@@ -193,7 +197,27 @@ ground {
   h1 { nodes.Add: {a: h1_a, b: worn} }
   h2 { nodes.Add: {a: h1, b: pits} }
   h3 { nodes.Add: {a: h2, b: pocks} }
-  height { nodes.Add: {a: h3, b: rift} }
+  h4 { nodes.Add: {a: h3, b: rift} }
+  mine_p { nodes.Center: {x: 1350, z: -260} }
+  mine_r { nodes.Length: {input: mine_p} }
+  mine_rn { nodes.Multiply: {a: mine_r, b_value: {1 / mine_radius, 0, 0, 0}} }
+  mine_steps {
+    nodes.Curve: {input: mine_rn, curve: {keys: [
+      {0, -1}, {0.34, -1}, {0.38, -0.83}, {0.47, -0.83}, {0.5, -0.67}, {0.59, -0.67}, {0.62, -0.5}, {0.71, -0.5},
+      {0.74, -0.33}, {0.83, -0.33}, {0.86, -0.17}, {0.95, -0.17}, {0.98, 0}, {1.02, 0}, {1.08, 0.08}, {1.16, 0.08},
+      {1.28, 0}, {400, 0}
+    ]}}
+  }
+  mine_line { nodes.Remap: {input: mine_rn, from_min: 0.36, from_max: 1, to_min: -1, to_max: 0, clamp: true} }
+  mine_x { nodes.Split: {input: mine_p, channel: ChannelR} }
+  mine_z { nodes.Split: {input: mine_p, channel: ChannelG} }
+  mine_az { nodes.Abs: {input: mine_z} }
+  mine_lane { nodes.Smoothstep: {input: mine_az, edge0_value: {8, 0, 0, 0}, edge1_value: {4.5, 0, 0, 0}} }
+  mine_west { nodes.Smoothstep: {input: mine_x, edge0_value: {0, 0, 0, 0}, edge1_value: {-6, 0, 0, 0}} }
+  mine_w { nodes.Multiply: {a: mine_lane, b: mine_west} }
+  mine_shape { nodes.Mix: {a: mine_steps, b: mine_line, factor: mine_w} }
+  mine_h { nodes.Multiply: {a: mine_shape, b_value: {mine_depth, 0, 0, 0}} }
+  height { nodes.Add: {a: h4, b: mine_h} }
 
   steep { nodes.Slope: {height: height} }
   rock_w { nodes.Smoothstep: {input: steep, edge0_value: {0.45, 0, 0, 0}, edge1_value: {0.9, 0, 0, 0}} }

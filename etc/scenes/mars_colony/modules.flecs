@@ -9,15 +9,15 @@ template HabDome {
   prop r: f32 = 9
   base : ShellDim {
     Position: {0, 1.2, 0}
-    Cylinder: {radius: r * 1.08, length: 2.4, segments: 10}
+    Cylinder: {radius: r * 1.08, length: 2.4, segments: 28}
   }
   dome : Shell {
     Position: {0, 2.4 - r * 0.3, 0}
-    Sphere: {radius: r, segments: 12}
+    Sphere: {radius: r, segments: 28, smooth: true}
   }
   stripe : Accent {
     Position: {0, 2.1, 0}
-    Cylinder: {radius: r * 1.085, length: 0.35, segments: 10}
+    Cylinder: {radius: r * 1.085, length: 0.35, segments: 28}
   }
   rim : Skylight {
     Position: {0, 2.55, 0}
@@ -179,11 +179,11 @@ template Greenhouse {
   prop r: f32 = 8
   base : ShellDim {
     Position: {0, 0.6, 0}
-    Cylinder: {radius: r * 1.02, length: 1.2, segments: 12}
+    Cylinder: {radius: r * 1.02, length: 1.2, segments: 28}
   }
   dome : Green {
     Position: {0, 1.2 - r * 0.25, 0}
-    Sphere: {radius: r, segments: 12}
+    Sphere: {radius: r, segments: 28, smooth: true}
   }
   for k in 0..3 {
     "arch_{k}" : Steel {
@@ -199,7 +199,7 @@ template Greenhouse {
   crown : DarkSteel { Position: {0, 1.2 + r * 0.74, 0}; Cylinder: {radius: r * 0.16, length: 0.3, segments: 10} }
   stripe : Accent {
     Position: {0, 1.05, 0}
-    Cylinder: {radius: r * 1.035, length: 0.25, segments: 12}
+    Cylinder: {radius: r * 1.035, length: 0.25, segments: 28}
   }
   vest : ShellDim { Position: {0, 1.4, r + 1.1}; Box: {2.4, 2.8, 2.6} }
   vest_cap : Accent { Position: {0, 2.86, r + 1.1}; Box: {2.6, 0.14, 2.8} }
@@ -220,7 +220,7 @@ template Vault {
   body : Green {
     Position: {0, 0.5, 0}
     Rotation: {0, 0, 1.5708}
-    Cylinder: {radius: r, length: len + r * 1.4, segments: 12}
+    Cylinder: {radius: r, length: len + r * 1.4, segments: 24, smooth: true}
   }
   ribs : ShellDim {
     Position: {0, 0.5, 0}
@@ -228,7 +228,7 @@ template Vault {
       "rib_{i}" {
         Position: {(i - 2.5) * len / 6, 0, 0}
         Rotation: {0, 0, 1.5708}
-        Cylinder: {radius: r * 1.03, length: 0.6, segments: 12}
+        Cylinder: {radius: r * 1.03, length: 0.6, segments: 24}
       }
     }
   }
@@ -251,12 +251,12 @@ template Vault {
   for e in 0..2 {
     "end_{e}" {
       Position: {(e * 2 - 1) * (len / 2 + r * 0.7), 0, 0}
-      wall : ShellDim { Position: {0, 0.5, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.03, length: 0.6, segments: 12} }
+      wall : ShellDim { Position: {0, 0.5, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.03, length: 0.6, segments: 24} }
       door : DarkSteel { Position: {(e * 2 - 1) * 0.32, 1.1, 0}; Box: {0.08, 2, 1.3} }
       lamp : Lamp { Position: {(e * 2 - 1) * 0.34, 2.4, 0}; Box: {0.08, 0.14, 1.1} }
       win_a : Glass { Position: {(e * 2 - 1) * 0.32, r * 0.6, r * 0.42}; Box: {0.06, r * 0.4, 0.8} }
       win_b : Glass { Position: {(e * 2 - 1) * 0.32, r * 0.6, -r * 0.42}; Box: {0.06, r * 0.4, 0.8} }
-      band : Accent { Position: {0, 0.5, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.07, length: 0.3, segments: 12} }
+      band : Accent { Position: {0, 0.5, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: r * 1.07, length: 0.3, segments: 24} }
     }
   }
 }
