@@ -111,6 +111,7 @@ static void box_draws_free(
     ecs_vec_fini_t(NULL, &d->sorted, box_draw_sorted_t);
     ecs_vec_fini_t(NULL, &d->shadow_regions, box_render_shadow_region_t);
     ecs_vec_fini_t(NULL, &d->swaying, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &d->fit_unsupported, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->shadow_materials, uint32_t);
     ecs_vec_fini_t(NULL, &d->dirty, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->moved, box_draw_moved_t);
@@ -1774,6 +1775,7 @@ void box_render_draws_init(
     ecs_vec_init_t(NULL, &d->sorted, box_draw_sorted_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_regions, box_render_shadow_region_t, 0);
     ecs_vec_init_t(NULL, &d->swaying, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &d->fit_unsupported, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_materials, uint32_t, 0);
     ecs_vec_init_t(NULL, &d->planets, ecs_entity_t, 0);
     ecs_map_init(&d->lookup, NULL);
@@ -1843,7 +1845,7 @@ void box_render_draws_init(
     box_draws_observers(world, d);
     box_draws_transform_observers(world, d);
     box_draws_mover_observers(world);
-    box_draws_fit_init(world);
+    box_draws_fit_init(world, d);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Draws" }),

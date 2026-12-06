@@ -258,13 +258,12 @@ done:
  * @param world The world
  * @param stage The stage for the changes
  * @param e The entity
- * @param report Whether to log a shape MappingFit does not support
+ * @return What its MappingFit does with its shape
  */
-static void box_fit_update(
+static box_fit_kind_t box_fit_update(
     ecs_world_t *world,
     ecs_world_t *stage,
-    ecs_entity_t e,
-    bool report)
+    ecs_entity_t e)
 {
     const TextureFit *old = ecs_owns(world, e, TextureFit) ? ecs_get(world, e, TextureFit) : NULL;
     TextureFit fit = {0};
@@ -279,46 +278,65 @@ static void box_fit_update(
         ecs_remove(stage, e, TextureFit);
     }
 
-    if (kind == BOX_FIT_UNSUPPORTED && report) {
-        char *path = ecs_get_path(world, e);
-        ecs_err("MappingFit does not support the shape of %s, whose texture is not fitted: "
-            "it fits a Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, Cylinder, "
-            "Cone, Frustum, Tube, Capsule, Sphere, HemiSphere and Torus", path);
-        ecs_os_free(path);
-    }
+    return kind;
 }
 
 /** Follow a set TextureMapping, on the entity or on a base it inherits it from, and a set
- * ShapeMesh.
+ * ShapeMesh. A shape MappingFit does not support is listed for the next frame to report, which
+ * a log that is captured while a script loads would drop here.
  *
  * @param it The iterator of the observer
  */
 static void BoxFitOnChange(
     ecs_iter_t *it)
 {
+    box_render_draws_t *d = it->ctx;
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
-        box_fit_update(it->world, it->stage, it->entities[i], true);
+        if (box_fit_update(it->world, it->stage, it->entities[i]) == BOX_FIT_UNSUPPORTED) {
+            *ecs_vec_append_t(NULL, &d->fit_unsupported, ecs_entity_t) = it->entities[i];
+        }
     }
 }
 
-/** Fit the shapes with a TextureFit again, whose world scale or shape may have changed.
+/** Fit the shapes with a TextureFit again, whose world scale or shape may have changed, and
+ * report the listed shapes MappingFit does not support.
  *
  * @param it The iterator of the system
  */
 static void BoxFitRefresh(
     ecs_iter_t *it)
 {
+    box_render_draws_t *d = it->ctx;
+    ecs_world_t *world = it->world;
+    TextureFit fit;
     int32_t i;
     while (ecs_query_next(it)) {
         for (i = 0; i < it->count; i ++) {
-            box_fit_update(it->world, it->stage, it->entities[i], false);
+            box_fit_update(it->world, it->stage, it->entities[i]);
         }
     }
+
+    for (i = 0; i < ecs_vec_count(&d->fit_unsupported); i ++) {
+        ecs_entity_t e = *ecs_vec_get_t(&d->fit_unsupported, ecs_entity_t, i);
+        bool repeat = i > 0 && *ecs_vec_get_t(&d->fit_unsupported, ecs_entity_t, i - 1) == e;
+        if (!repeat && ecs_is_alive(world, e) &&
+            box_fit_of(world, e, &fit) == BOX_FIT_UNSUPPORTED)
+        {
+            char *path = ecs_get_path(world, e);
+            ecs_err("MappingFit does not support the shape of %s, whose texture is not fitted: "
+                "it fits a Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, "
+                "Cylinder, Cone, Frustum, Tube, Capsule, Sphere, HemiSphere and Torus", path);
+            ecs_os_free(path);
+        }
+    }
+
+    ecs_vec_clear(&d->fit_unsupported);
 }
 
 void box_draws_fit_init(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    box_render_draws_t *d)
 {
     box_draws_observer(world, "FitOnTextureMapping", (ecs_observer_desc_t){
         .query.terms = {{
@@ -335,6 +353,7 @@ void box_draws_fit_init(
         .entity = ecs_entity(world, { .name = "extract.TextureFit" }),
         .phase = EcsPostUpdate,
         .query.terms = {{ .id = ecs_id(TextureFit), .src.id = EcsSelf }},
-        .run = BoxFitRefresh
+        .run = BoxFitRefresh,
+        .ctx = d
     });
 }

@@ -969,6 +969,8 @@ typedef struct box_render_draws_t {
     ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
     ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
+    ecs_vec_t fit_unsupported;  /**< ecs_entity_t, shapes a MappingFit may not support, which
+                                 *   the next frame reports (texture_fit.c) */
 } box_render_draws_t;
 
 /** Get the state of the draw extract of a world. While ecs_fini deletes the entities the state
@@ -1075,9 +1077,11 @@ void box_draws_observer(
  * MappingFit TextureMapping up to date (texture_fit.c).
  *
  * @param world The world
+ * @param d The state
  */
 void box_draws_fit_init(
-    ecs_world_t *world);
+    ecs_world_t *world,
+    box_render_draws_t *d);
 
 /** Compute the batch key of a shape.
  *
