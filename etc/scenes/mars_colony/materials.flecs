@@ -2,6 +2,7 @@ using flecs.script
 using flecs.script.math
 using box.material
 using box.texture
+using box.light
 using colony
 
 const night: f32 = clamp(0.35 - sin((hour - 6) / 12 * 3.14159) * 2.5, 0, 1)
@@ -199,9 +200,15 @@ mats {
       Graph: {output: out, width: 256, height: 256}
     }
     emissive {
-      glow { nodes.Ramp: {input: v, keys: [{0, {255, 206, 150}}, {1, {150, 120, 90}}]} }
-      out { nodes.Multiply: {a: glow, b: mask} }
-      Graph: {output: out, width: 256, height: 256}
+      glow { nodes.Ramp: {input: v, keys: [{0, {255, 214, 160}}, {0.55, {200, 150, 104}}, {1, {96, 74, 56}}]} }
+      racks { nodes.Blocks: {courses: 5, per_course: 7, gap: 0.03, stagger: 0.5, jitter: 0.3, softness: 0.02, seed: 105} }
+      rack_t { nodes.Split: {input: racks, channel: ChannelA} }
+      rack_m { nodes.Split: {input: racks, channel: ChannelR} }
+      goods { nodes.Ramp: {input: rack_t, keys: [{0, {70, 60, 56}}, {0.35, {255, 236, 210}}, {0.6, {150, 190, 220}}, {0.8, {255, 170, 110}}, {1, {255, 255, 255}}]} }
+      shelf { nodes.Mix: {a_value: {0.5, 0.45, 0.4, 1}, b: goods, factor: rack_m} }
+      inside { nodes.Multiply: {a: glow, b: shelf} }
+      out { nodes.Multiply: {a: inside, b: mask} }
+      Graph: {output: out, width: 512, height: 512}
     }
   }
 
@@ -366,19 +373,24 @@ mats {
   prefab GlassDim { Rgb: {200, 200, 206}; PbrMaterial: {roughness: 0.16, metallic: 0.25}; ClearCoat: {strength: 0.8, roughness: 0.06}; Fresnel: {color: {214, 178, 150}, strength: 0.12, power: 4, bias: 0}; Emissive: {strength: night * 0.7, color: {255, 230, 200}}; PbrTextures: {albedo: panes.albedo, emissive: panes.emissive}; texture.Mapping: {mode: MappingFit, size: 1.5} }
   prefab GlassStrip : GlassDim { texture.Mapping: {mode: MappingFit, size: 0.5} }
   prefab Curtain { Rgb: {255, 232, 204}; PbrMaterial: {roughness: 0.08, metallic: 0.85}; ClearCoat: {strength: 1, roughness: 0.02}; Fresnel: {color: {226, 186, 150}, strength: 0.35, power: 3, bias: 0}; Emissive: {strength: night * 1.5, color: {255, 255, 255}}; PbrTextures: {albedo: curtain.albedo, emissive: curtain.emissive}; texture.Mapping: {mode: MappingFit, size: 13.6} }
-  prefab Storefront { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.08, metallic: 0.15}; ClearCoat: {strength: 1, roughness: 0.03}; Fresnel: {color: {220, 184, 156}, strength: 0.3, power: 3.5, bias: 0}; Emissive: {strength: 0.35 + night * 2.2, color: {255, 255, 255}}; PbrTextures: {albedo: shop.albedo, emissive: shop.emissive}; texture.Mapping: {mode: MappingFit, size: 3} }
+  prefab Storefront { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.08, metallic: 0.15}; ClearCoat: {strength: 1, roughness: 0.03}; Fresnel: {color: {220, 184, 156}, strength: 0.3, power: 3.5, bias: 0}; Emissive: {strength: 0.3 + night * 2.6, color: {255, 255, 255}}; PbrTextures: {albedo: shop.albedo, emissive: shop.emissive}; texture.Mapping: {mode: MappingFit, size: 3} }
   prefab DoorGlass : Storefront { texture.Mapping: {mode: MappingFit, size: 0.6} }
   prefab ScreenGlass : Storefront { texture.Mapping: {mode: MappingFit, size: 1.1} }
   prefab Skylight { Rgb: {112, 140, 150}; PbrMaterial: {roughness: 0.04, metallic: 0.7}; ClearCoat: {strength: 1, roughness: 0.02}; Fresnel: {color: {236, 200, 168}, strength: 0.6, power: 3, bias: 0.02}; Emissive: {strength: night * 0.9, color: {255, 214, 170}} }
   prefab Visor { Rgb: {44, 54, 62}; PbrMaterial: {roughness: 0.04, metallic: 0.6}; ClearCoat: {strength: 1, roughness: 0.01}; Fresnel: {color: {230, 196, 166}, strength: 0.45, power: 3, bias: 0}; Emissive: {strength: night * 0.3, color: {255, 220, 180}} }
   prefab Solar { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.22, metallic: 0.15}; PbrTextures: {albedo: cells.albedo, orm: cells.orm}; texture.Mapping: {mode: MappingFit, size: 2.4} }
   prefab Green { Rgb: {112, 150, 92}; PbrMaterial: {roughness: 0.42, metallic: 0.05}; Emissive: {strength: 0.1 + night * 0.16, color: {190 + night * 40, 230 - night * 60, 150 + night * 50}}; PbrTextures: {albedo: lattice.albedo, emissive: lattice.emissive}; texture.Mapping: {mode: MappingFit, size: 6} }
+  prefab GlassHouse { Rgb: {176, 226, 196}; Opacity: {0.3}; BlendMode: AlphaBlend; PbrMaterial: {roughness: 0.05, metallic: 0.1}; ClearCoat: {strength: 1, roughness: 0.03}; Fresnel: {color: {255, 226, 196}, strength: 0.9, power: 2.5, bias: 0.04} }
+  prefab GrowLight { Rgb: {255, 150, 230}; Emissive: {strength: 0.5 + night * 7, color: {255, 96, 220}} }
+  prefab Crop { Rgb: {214, 255, 190}; PbrMaterial: {roughness: 0.8}; PbrTextures: {albedo: turf.albedo, normal: turf.normal}; texture.Mapping: {mode: MappingObject, size: 3} }
+  prefab Soil { Rgb: {96, 66, 48}; PbrMaterial: {roughness: 1}; PbrTextures: {albedo: slab.albedo, normal: slab.normal}; texture.Mapping: {mode: MappingObject, size: 4} }
   prefab Park { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.85}; PbrTextures: {albedo: turf.albedo, normal: turf.normal}; texture.Mapping: {mode: MappingObject, size: 6} }
   prefab Pool { Rgb: {0, 0, 0}; BlendMode: Additive; Emissive: {strength: night * 1.4, color: {255, 196, 130}}; PbrTextures: {emissive: glow.emissive} }
   prefab Cargo { Rgb: {200, 120, 70}; PbrMaterial: {roughness: 0.6, metallic: 0.3}; PbrTextures: {albedo: corr.albedo, normal: corr.normal}; texture.Mapping: {mode: MappingFit, size: 2.6}; texture.Layers: {layers: [settle, splash]} }
   prefab Radiator { Rgb: {168, 170, 174}; PbrMaterial: {roughness: 0.4, metallic: 0.6}; PbrTextures: {albedo: corr.albedo, normal: corr.normal}; texture.Mapping: {mode: MappingFit, size: 3}; texture.Layers: {layers: [settle, splash]} }
   prefab Road { Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.85}; PbrTextures: {albedo: road.albedo, normal: slab.normal}; texture.Mapping: {mode: MappingObject, size: 9}; texture.Layers: {layers: [settle]} }
-  prefab Lamp { Rgb: {255, 240, 210}; Emissive: {strength: 6 + night * 10, color: {255, 236, 200}} }
+  prefab Lamp { Rgb: {255, 240, 210}; Emissive: {strength: 1.2 + night * 14, color: {255, 236, 200}} }
+  prefab StreetLight { Rgb: {night * 255, night * 224, night * 186}; PointLight: {intensity: 150, range: 34} }
   prefab Accent { Rgb: {220, 110, 52}; PbrMaterial: {roughness: 0.5}; PbrTextures: {albedo: panel.albedo, normal: panel.normal, orm: panel.orm}; texture.Mapping: {mode: MappingFit, size: 5}; texture.Layers: {layers: [settle, splash]} }
   prefab Hazard { Rgb: {232, 186, 40}; PbrMaterial: {roughness: 0.5}; PbrTextures: {albedo: metal.albedo, normal: metal.normal}; texture.Mapping: {mode: MappingObject, size: 3} }
   prefab Regolith { Rgb: {150, 84, 54}; PbrMaterial: {roughness: 1}; PbrTextures: {albedo: strata.albedo, normal: strata.normal}; texture.Mapping: {mode: MappingObject, size: 70} }

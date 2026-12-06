@@ -152,14 +152,36 @@ template Landmark {
     beacon : Lamp { Position: {0, 200.5, 0}; Rgb: {255, 70, 50}; Emissive = {color: {255, 50, 30}}; Sphere: {radius: 1, segments: 8} }
     halo : Lamp { Position: {0, 160.5, 0}; Rgb: {255, 200, 140}; Tube: {radius: 6.4, thickness: 0.3, length: 0.4, segments: 24} }
   } else {
-    hall : Green {
+    hall : GlassHouse {
       Position: {0, 0, 0}
       Scale: {1, 0.42, 0.55}
-      Sphere: {radius: 34, segments: 32, smooth: true}
+      Sphere: {radius: 34, segments: 40, smooth: true}
+    }
+    lawn : Park { Position: {0, 0.3, 0}; Scale: {1, 1, 0.55}; Cylinder: {radius: 33, length: 0.3, segments: 40} }
+    pond : Skylight { Position: {-9, 0.48, 2}; Scale: {1, 1, 0.5}; Cylinder: {radius: 7, length: 0.06, segments: 28} }
+    pond_rim : Concrete { Position: {-9, 0.44, 2}; Scale: {1, 1, 0.5}; Tube: {radius: 7.5, thickness: 0.6, length: 0.2, segments: 28} }
+    promenade : Concrete { Position: {0, 0.47, 0}; Box: {62, 0.06, 2.4} }
+    cross_walk : Concrete { Position: {8, 0.47, 0}; Box: {2.4, 0.06, 30} }
+    for t in 0..16 {
+      const ta: f32 = t * 2.399
+      const tr: f32 = 0.25 + (t % 5) * 0.15
+      const tx: f32 = cos(ta) * 27 * tr + 3
+      const tz: f32 = sin(ta) * 13 * tr
+      const th: f32 = 2.4 + (t % 3) * 0.9
+      if abs(tz) > 2.2 && (abs(tx + 9) > 8 || abs(tz - 2) > 4.5) {
+        "tree_{t}" {
+          Position: {tx, 0.4, tz}
+          trunk : Regolith { Position: {0, th / 2, 0}; Cylinder: {radius: 0.22, length: th, segments: 6} }
+          crown : Crop { Position: {0, th + 1.2, 0}; Rgb: {170 + (t % 4) * 22, 240, 150 + (t % 3) * 30}; Scale: {1, 0.8, 1}; IcoSphere: {radius: 1.9 + (t % 2) * 0.5, segments: 2} }
+          tuft : Crop { Position: {0.9, th + 0.4, 0.5}; IcoSphere: {radius: 1.1, segments: 1} }
+        }
+      }
+    }
+    for g in 0..5 {
+      "grow_{g}" : GrowLight { Position: {(g - 2) * 12, 0.42 * 34 * sqrt(1 - (g - 2) * (g - 2) * 144 / 1156) - 0.9, 0}; Box: {0.3, 0.12, 18 * sqrt(1 - (g - 2) * (g - 2) * 144 / 1156)} }
     }
     rim : ShellDim { Position: {0, 0.8, 0}; Scale: {1, 1, 0.55}; Cylinder: {radius: 34.5, length: 1.6, segments: 32} }
     rim_stripe : Accent { Position: {0, 1.7, 0}; Scale: {1, 1, 0.55}; Cylinder: {radius: 34.7, length: 0.3, segments: 32} }
-    skylight : Skylight { Position: {0, 0.2, 0}; Scale: {0.85, 0.43, 0.14}; IcoSphere: {radius: 34, segments: 3} }
     for i in 0..5 {
       const rx: f32 = (i - 2) * 12
       const rf: f32 = sqrt(1 - rx * rx / 1156)
