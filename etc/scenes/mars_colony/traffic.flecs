@@ -16,7 +16,8 @@ fn th(i: i32, salt: i32) -> f32 {
 
 fn tb(bx: i32, bz: i32) -> f32 {
   const d: f32 = sqrt(bx * bx * 1.0 + bz * bz * 1.4)
-  bx < -1 || bx > 9 || bz < -4 || bz > 4 ? 99999 : d < 0.5 ? 0 : 30 + pow(d / 9.5, 1.35) * 880 + th(bx * 31 + bz * 7, 5) * 70
+  const oval: f32 = (bx - 4) * (bx - 4) / 31.36 + bz * bz / 21.16
+  bx < -1 || bx > 9 || bz < -4 || bz > 4 || oval > 1.06 ? 99999 : d < 0.5 ? 0 : 30 + pow(d / 9.5, 1.35) * 880 + th(bx * 31 + bz * 7, 5) * 70
 }
 
 template Truck {
@@ -247,6 +248,22 @@ convoy {
   }
 }
 
+orbital {
+  Position: {0, 0.12, 0}
+  if age_q >= 600 {
+    for t in 0..14 {
+      "rig_{t}" {
+        PathFollow: {path: beltway.route, speed: 14 + (t % 3) * 2, distance: t * 331, mode: PathFollowLoop, orient: true}
+        if t % 2 == 0 {
+          model { Position: {t % 4 == 0 ? 3.2 : -3.2, 0, 0}; Truck: {kind: t % 3} }
+        } else {
+          model { Position: {t % 4 == 1 ? 3.2 : -3.2, 0, 0}; Cab: {tint: t % 3} }
+        }
+      }
+    }
+  }
+}
+
 streets {
   Position: {0, 0.1, 0}
   if age_q >= 160 {
@@ -466,73 +483,145 @@ skyway {
   }
 }
 
-flight {
-  Position: {-720, 0.6, 0}
+template Sortie {
+  prop h: f32 = 38
+  prop r: f32 = 4.5
+  prop dwell: f32 = 15
+  prop away: f32 = 18
+  prop lead: f32 = 0
+  const k: f32 = r / 4.5
+  craft {
+    Position: {0, 0, 0}
+    Rotation: {0, 0, 0}
+    Scale: {1, 1, 1}
+    DynamicTransform
+    ship { Rocket: {h: h, r: r} }
+    glare {
+      Position: {0, -14 * k, 0}
+      Rgb: {255, 170, 100}
+      PointLight: {intensity: 0, range: 260}
+    }
+    plume {
+      Position: {0, 2.4 - 6 * k, 0}
+      Scale: {0, 0, 0}
+      core {
+        Rotation: {3.1416, 0, 0}
+        Position: {0, -4, 0}
+        Cone: {radius: 3.2, length: 26, segments: 16, smooth: true}
+        Rgb: {0, 0, 0}
+        Emissive: {strength: 40, color: {255, 190, 120}}
+        Opacity: {0.85}
+        BlendMode: {Additive}
+        NoShadow
+      }
+      shock {
+        Rotation: {3.1416, 0, 0}
+        Position: {0, 1, 0}
+        Cone: {radius: 1.5, length: 12, segments: 12, smooth: true}
+        Rgb: {0, 0, 0}
+        Emissive: {strength: 90, color: {255, 240, 220}}
+        Opacity: {0.9}
+        BlendMode: {Additive}
+        NoShadow
+      }
+      halo {
+        Position: {0, -10, 0}
+        Scale: {0.55, 2.2, 0.55}
+        Sphere: {radius: 9, segments: 16, smooth: true}
+        Rgb: {0, 0, 0}
+        Emissive: {strength: 6, color: {255, 150, 80}}
+        Opacity: {0.35}
+        BlendMode: {Additive}
+        NoShadow
+      }
+    }
+    wake {
+      Position: {0, -10 * k, 0}
+      Emitter: {
+        max: 6000, rate: 0, shape: EmitterSphere, radius: 2.5 * k, direction: {0, -1, 0}, spread: 14,
+        speed: {3, 9}, lifetime: {16, 26}, size: {7 * k, 13 * k}, opacity: {0.1, 0.22},
+        color: {232, 214, 198}, color_variance: {12, 10, 8}, seed: 11
+      }
+      Forces: {gravity: {0, 0.1, 0}, turbulence: 2.5, turbulence_scale: 30, drag: 0.5}
+      Appearance: {blend: Alpha, lit: 1, softness: 1}
+      Curves: {
+        size: {keys: [{0, 0.4}, {0.3, 1.4}, {1, 3.4}]}
+        opacity: {keys: [{0, 0}, {0.05, 1}, {0.5, 0.5}, {1, 0}]}
+      }
+    }
+  }
+  dust {
+    Position: {0, 0.4, 0}
+    Emitter: {
+      max: 5000, rate: 0, shape: EmitterDisc, radius: 6 * k, direction: {0, 0.15, 0}, spread: 80,
+      speed: {14, 30}, radial: {0.6, 1}, lifetime: {5, 9}, size: {5, 11}, opacity: {0.1, 0.25},
+      color: {200, 150, 120}, color_variance: {20, 16, 12}, seed: 7
+    }
+    Forces: {gravity: {0, 0.5, 0}, turbulence: 2, turbulence_scale: 20, drag: 0.6}
+    Appearance: {blend: Alpha, lit: 1, softness: 1}
+    Curves: {
+      size: {keys: [{0, 0.5}, {0.4, 1.2}, {1, 2.6}]}
+      opacity: {keys: [{0, 0}, {0.1, 1}, {0.6, 0.7}, {1, 0}]}
+    }
+  }
+  async {
+    mut t: f32 = 0
+    mut burn: f32 = 0
+    await delay(lead)
+    while true {
+      craft[Position] = {0, 0, 0}
+      craft[Rotation] = {0, 0, 0}
+      craft.plume[Scale] = {0, 0, 0}
+      craft.glare[PointLight].intensity = 0
+      craft.wake[Emitter].rate = 0
+      dust[Emitter].rate = 0
+      await delay(dwell)
+      t = 0
+      while t < 36 {
+        await next_frame()
+        t += 1.0 / 60
+        burn = min(t / 1.2, 1) * (0.92 + 0.08 * sin(t * 47))
+        craft[Position] = {-0.035 * t * t * t, 2.1 * t * t, 0}
+        craft[Rotation] = {0, 0, atan(0.025 * t)}
+        craft.plume[Scale] = {k * burn, k * burn, k * burn}
+        craft.glare[PointLight].intensity = 60000 * k * burn
+        craft.wake[Emitter].rate = t > 1.5 ? 160 : 0
+        dust[Emitter].rate = t < 6 ? 900 * k : 0
+      }
+      craft[Scale] = {0, 0, 0}
+      craft.plume[Scale] = {0, 0, 0}
+      craft.glare[PointLight].intensity = 0
+      craft.wake[Emitter].rate = 0
+      await delay(away)
+      craft[Scale] = {1, 1, 1}
+      t = 32
+      while t > 0 {
+        await next_frame()
+        t = max(t - 1.0 / 60, 0)
+        burn = clamp((25 - t) / 1.5, 0, 1) * (0.9 + 0.1 * sin(t * 53)) * (t > 0.05 ? 1 : 0)
+        craft[Position] = {-0.04 * t * t * t, 1.4 * t * t + 2.5 * t, 0}
+        craft[Rotation] = {0, 0, atan2(0.12 * t * t, 2.8 * t + 2.5)}
+        craft.plume[Scale] = {k * burn, k * burn * (0.6 + min(t, 8) * 0.05), k * burn}
+        craft.glare[PointLight].intensity = 60000 * k * burn
+        craft.wake[Emitter].rate = t < 25 && t > 2 ? 120 : 0
+        dust[Emitter].rate = t < 5 && t > 0.1 ? 800 * k : 0
+      }
+    }
+  }
+}
+
+sorties {
+  Position: {0, 0, 0}
   if age_q >= 3 {
-    ship { Position: {0, 0, 0}; Rocket: {} }
+    main { Position: {-720, 0.6, 0}; Sortie: {dwell: 15, away: 14} }
   }
-  glare {
-    Position: {0, -14, 0}
-    Rgb: {255, 170, 100}
-    PointLight: {intensity: 0, range: 260}
+  if age_q >= 32 {
+    hop_1 { Position: {-930, 0.6, 0}; Sortie: {h: 22, r: 3.2, dwell: 24, away: 22, lead: 40} }
   }
-  plume {
-    Position: {0, -6, 0}
-    Scale: {0, 0, 0}
-    core {
-      Rotation: {3.1416, 0, 0}
-      Position: {0, -4, 0}
-      Cone: {radius: 3.2, length: 26, segments: 16, smooth: true}
-      Rgb: {0, 0, 0}
-      Emissive: {strength: 40, color: {255, 190, 120}}
-      Opacity: {0.85}
-      BlendMode: {Additive}
-      NoShadow
-    }
-    halo {
-      Position: {0, -10, 0}
-      Scale: {0.55, 2.2, 0.55}
-      Sphere: {radius: 9, segments: 16, smooth: true}
-      Rgb: {0, 0, 0}
-      Emissive: {strength: 6, color: {255, 150, 80}}
-      Opacity: {0.35}
-      BlendMode: {Additive}
-      NoShadow
-    }
+  if age_q >= 242 {
+    hop_0 { Position: {-930, 0.6, -170}; Rotation: {0, 0.5, 0}; Sortie: {h: 22, r: 3.2, dwell: 34, away: 30, lead: 8} }
   }
-}
-
-liftoff {
-  Position: {-720, 1, 0}
-  Emitter: {
-    max: 5000, rate: 0, shape: EmitterDisc, radius: 6, direction: {0, 0.15, 0}, spread: 80,
-    speed: {14, 30}, radial: {0.6, 1}, lifetime: {5, 9}, size: {5, 11}, opacity: {0.1, 0.25},
-    color: {200, 150, 120}, color_variance: {20, 16, 12}, seed: 7
-  }
-  Forces: {gravity: {0, 0.5, 0}, turbulence: 2, turbulence_scale: 20, drag: 0.6}
-  Appearance: {blend: Alpha, lit: 1, softness: 1}
-  Curves: {
-    size: {keys: [{0, 0.5}, {0.4, 1.2}, {1, 2.6}]}
-    opacity: {keys: [{0, 0}, {0.1, 1}, {0.6, 0.7}, {1, 0}]}
-  }
-}
-
-async {
-  while true {
-    flight[Position].y = 0.6
-    flight.plume[Scale] = {0, 0, 0}
-    flight.glare[PointLight].intensity = 0
-    await delay(15)
-    mut t: f32 = age_q >= 3 ? 0 : 30
-    flight.plume[Scale] = {1, 1, 1}
-    while t < 30 {
-      await next_frame()
-      t += 1.0 / 60
-      flight[Position].y = 0.6 + 2.5 * t * t
-      flight[Position].x = -720 - 0.05 * t * t * t
-      flight.glare[PointLight].intensity = 60000 * min(t, 1) * (0.85 + 0.15 * sin(t * 47))
-      liftoff[Emitter].rate = t < 7 ? 900 : 0
-    }
-    flight[Position].x = -720
+  if age_q >= 462 {
+    hop_2 { Position: {-930, 0.6, 170}; Rotation: {0, -0.5, 0}; Sortie: {h: 28, r: 3.8, dwell: 20, away: 40, lead: 70} }
   }
 }

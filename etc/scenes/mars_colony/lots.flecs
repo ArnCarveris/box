@@ -207,6 +207,7 @@ template Landmark {
 template Lot {
   prop zone: i32 = 0
   prop seed: i32 = 0
+  prop lift: f32 = 0
   const v: i32 = floor(hash(seed, 1) * 3)
   if zone != 4 && !(zone == 3 && v == 2) && hash(seed, 40) > 0.45 {
     extra { Position: {11, 0, -15}; Clutter: {seed: seed + 1, n: 2 + floor(hash(seed, 41) * 4)} }
@@ -420,10 +421,11 @@ template Lot {
       "row_{i}" { Position: {0, 0, (i - 3) * 4.6}; SolarRow: {len: 30, w: 3} }
     }
   } else {
-    if v == 0 && hash(seed, 66) > 0.5 {
-      tower { Position: {0, 0, 0}; Highrise: {h: 40 + hash(seed, 9) * 40, w: 14, seed: seed} }
-    } else if v == 0 {
-      tower { Position: {0, 0, 0}; Tower: {h: 34 + hash(seed, 9) * 30, r: 6} }
+    const tall: bool = v == 0 || hash(seed, 68) < lift * 0.8
+    if tall && hash(seed, 66) > 0.5 - lift * 0.35 {
+      tower { Position: {0, 0, 0}; Highrise: {h: (40 + hash(seed, 9) * 40) * (1 + lift * 1.5), w: 14 + lift * 5, seed: seed} }
+    } else if tall {
+      tower { Position: {0, 0, 0}; Tower: {h: (34 + hash(seed, 9) * 30) * (1 + lift * 0.8), r: 6 + lift * 1.5} }
       for i in 0..3 {
         const a: f32 = i * 2.094
         "pod_{i}" { Position: {cos(a) * 14, 0, sin(a) * 14}; OctoPod: {r: 3.5, h: 3, seed: seed + i} }

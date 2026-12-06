@@ -14,13 +14,10 @@ fn nh(i: i32, salt: i32) -> f32 {
 }
 
 fn clear_zone(x: f32, z: f32) -> bool {
-  (x > -260 && x < 1200 && z > -960 && z < 600) || (x > -800 && x < -200 && z > -460 && z < 460) || (x > 1100 && x < 1500 && z > -400 && z < 700) || (x > 50 && x < 250 && z > 730 && z < 950) || (x > 1300 && x < 1520 && z > -720 && z < -540)
+  (x > -260 && x < 1200 && z > -960 && z < 600) || (x > -1120 && x < -200 && z > -560 && z < 560) || (x > 1100 && x < 1500 && z > -400 && z < 700) || (x > 50 && x < 250 && z > 730 && z < 950) || (x > 1300 && x < 1520 && z > -720 && z < -540)
 }
 
-prefab Rock { Rgb: {92, 58, 44}; PbrMaterial: {roughness: 0.95}; PbrTextures: {albedo: strata.albedo, normal: strata.normal}; texture.Mapping: {mode: MappingObject, size: 4} }
-prefab CraterRim { Rgb: {168, 96, 62}; PbrMaterial: {roughness: 1}; PbrTextures: {albedo: strata.albedo, normal: strata.normal}; texture.Mapping: {mode: MappingObject, size: 30} }
-prefab CraterFloor { Rgb: {104, 56, 38}; PbrMaterial: {roughness: 1} }
-prefab Mesa { Rgb: {140, 78, 52}; PbrMaterial: {roughness: 1}; PbrTextures: {albedo: strata.albedo, normal: strata.normal}; texture.Mapping: {mode: MappingObject, size: 60} }
+prefab Rock { Rgb: {128, 78, 56}; PbrMaterial: {roughness: 0.95}; PbrTextures: {albedo: strata.albedo, normal: strata.normal}; texture.Mapping: {mode: MappingObject, size: 3, blend: 0.3}; texture.Layers: {layers: [settle]} }
 
 nature {
   Position: {0, 0, 0}
@@ -28,53 +25,20 @@ nature {
   rocks {
     for i in 0..3000 {
       const cl: i32 = floor(nh(i, 7) * 60)
-      const x: f32 = (nh(cl, 8) - 0.5) * 3400 + (nh(i, 1) - 0.5) * 260
-      const z: f32 = (nh(cl, 9) - 0.5) * 3400 + (nh(i, 2) - 0.5) * 260
+      const x: f32 = 350 + (nh(cl, 8) - 0.5) * 3000 + (nh(i, 1) - 0.5) * 260
+      const z: f32 = (nh(cl, 9) - 0.5) * 2600 - 25 + (nh(i, 2) - 0.5) * 260
       const s: f32 = 0.5 + pow(nh(i, 3), 4) * 7
-      if !clear_zone(x, z) {
-        "r_{i}" : Rock {
-          Position: {x, s * 0.25, z}
-          Rotation: {nh(i, 4) * 3, nh(i, 5) * 3, 0}
-          Scale: {s, s * 0.6, s * (0.7 + nh(i, 6) * 0.6)}
-          IcoSphere: {radius: 1, segments: 0}
-        }
-      }
-    }
-  }
-
-  craters {
-    for i in 0..26 {
-      const x: f32 = (nh(i, 11) - 0.5) * 4200
-      const z: f32 = (nh(i, 12) - 0.5) * 4200
-      const r: f32 = 12 + pow(nh(i, 13), 2) * 90
-      if !clear_zone(x, z) {
-        "c_{i}" {
-          Position: {x, 0, z}
-          rim : CraterRim { Position: {0, 0, 0}; Scale: {1, 0.12, 1}; Torus: {radius: r, tube: r * 0.18, segments: 48, rings: 10, smooth: true} }
-          floor : CraterFloor { Position: {0, 0.02, 0}; Cylinder: {radius: r * 0.95, length: 0.04, segments: 48} }
-        }
-      }
-    }
-  }
-
-  mesas {
-    for i in 0..14 {
-      const a: f32 = i * 0.449 + nh(i, 21) * 0.3
-      const d: f32 = 3000 + nh(i, 22) * 900
-      const w: f32 = 180 + nh(i, 23) * 380
-      const h: f32 = 50 + nh(i, 24) * 110
-      "m_{i}" {
-        Position: {cos(a) * d, -2, sin(a) * d}
-        Rotation: {0, nh(i, 25) * 3, 0}
-        Scale: {1, 1, 0.5 + nh(i, 26) * 0.8}
-        talus : Mesa { Position: {0, h * 0.14, 0}; Rgb: {168, 96, 62}; Frustum: {radius_bottom: w * 1.22, radius_top: w * 0.86, length: h * 0.28, segments: 11} }
-        cliff : Mesa { Position: {0, h * 0.28 + h * 0.22, 0}; Frustum: {radius_bottom: w * 0.86, radius_top: w * 0.8, length: h * 0.44, segments: 11} }
-        stratum : Mesa { Position: {0, h * 0.73, 0}; Rgb: {112, 60, 42}; Frustum: {radius_bottom: w * 0.8, radius_top: w * 0.79, length: h * 0.04, segments: 11} }
-        upper : Mesa { Position: {0, h * 0.75 + h * 0.08, 0}; Rgb: {150, 86, 58}; Frustum: {radius_bottom: w * 0.79, radius_top: w * 0.74, length: h * 0.16, segments: 11} }
-        cap : Mesa { Position: {0, h * 0.91 + h * 0.04, 0}; Rgb: {96, 54, 40}; Frustum: {radius_bottom: w * 0.75, radius_top: w * 0.72, length: h * 0.08, segments: 11} }
-        if nh(i, 27) > 0.45 {
-          butte : Mesa { Position: {w * 1.35, h * 0.3, w * 0.2}; Rgb: {132, 74, 50}; Frustum: {radius_bottom: w * 0.16, radius_top: w * 0.08, length: h * 0.6, segments: 7} }
-          butte_cap : Mesa { Position: {w * 1.35, h * 0.62, w * 0.2}; Rgb: {96, 54, 40}; Frustum: {radius_bottom: w * 0.085, radius_top: w * 0.07, length: h * 0.04, segments: 7} }
+      const ex: f32 = (x - 350) / 1450
+      const ez: f32 = (z + 25) / 1250
+      if !clear_zone(x, z) && ex * ex + ez * ez < 1.02 {
+        "r_{i}" {
+          Position: {x, s * 0.2, z}
+          Rotation: {nh(i, 4) * 0.5, nh(i, 5) * 6, nh(i, 6) * 0.5}
+          main : Rock { Scale: {s, s * 0.62, s * (0.7 + nh(i, 6) * 0.6)}; IcoSphere: {radius: 1, segments: 1} }
+          if s > 1.6 {
+            lump : Rock { Position: {s * 0.55, -s * 0.1, s * 0.2}; Rotation: {0.4, 1.1, 0.2}; Scale: {s * 0.6, s * 0.45, s * 0.7}; IcoSphere: {radius: 1, segments: 1} }
+            chip : Rock { Position: {-s * 0.5, -s * 0.12, -s * 0.45}; Rotation: {0.2, 2.3, 0.5}; Scale: {s * 0.42, s * 0.3, s * 0.36}; IcoSphere: {radius: 1, segments: 0} }
+          }
         }
       }
     }

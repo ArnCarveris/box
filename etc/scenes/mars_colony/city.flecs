@@ -17,7 +17,12 @@ fn h2(i: i32, salt: i32) -> f32 {
 
 fn block_born(bx: i32, bz: i32) -> f32 {
   const d: f32 = sqrt(bx * bx * 1.0 + bz * bz * 1.4)
-  bx < -1 || bx > 9 || bz < -4 || bz > 4 ? 99999 : d < 0.5 ? 0 : 30 + pow(d / 9.5, 1.35) * 880 + h2(bx * 31 + bz * 7, 5) * 70
+  const oval: f32 = (bx - 4) * (bx - 4) / 31.36 + bz * bz / 21.16
+  bx < -1 || bx > 9 || bz < -4 || bz > 4 || oval > 1.06 ? 99999 : d < 0.5 ? 0 : 30 + pow(d / 9.5, 1.35) * 880 + h2(bx * 31 + bz * 7, 5) * 70
+}
+
+fn block_lift(bx: i32, bz: i32) -> f32 {
+  clamp(1 - sqrt((bx - 4) * (bx - 4) * 0.55 + bz * bz * 1.0) / 2.4, 0, 1)
 }
 
 fn core_born(li: i32) -> f32 {
@@ -49,7 +54,8 @@ fn core_kind(li: i32) -> i32 {
 fn block_kind(bx: i32, bz: i32) -> i32 {
   const r: f32 = h2(bx * 17 + bz * 101, 11)
   const d: f32 = sqrt(bx * bx * 1.0 + bz * bz)
-  d < 1.5 ? (r < 0.5 ? 0 : (r < 0.8 ? 1 : 3)) : (r < 0.38 ? 0 : (r < 0.56 ? 1 : (r < 0.7 ? 2 : (r < 0.8 ? 3 : (r < 0.88 ? 4 : 5)))))
+  const dc: f32 = sqrt((bx - 4) * (bx - 4) * 0.55 + bz * bz * 1.0)
+  d < 1.5 ? (r < 0.5 ? 0 : (r < 0.8 ? 1 : 3)) : (dc < 1.3 ? (r < 0.8 ? 5 : 0) : (dc < 2.3 ? (r < 0.4 ? 0 : (r < 0.72 ? 5 : (r < 0.9 ? 1 : 2))) : (bz <= -3 ? (r < 0.5 ? 4 : (r < 0.78 ? 1 : 0)) : (bx >= 8 ? (r < 0.45 ? 2 : (r < 0.75 ? 3 : (r < 0.9 ? 0 : 4))) : (bx <= 0 ? (r < 0.35 ? 3 : (r < 0.6 ? 2 : 0)) : (bz >= 3 ? (r < 0.55 ? 1 : (r < 0.82 ? 0 : 4)) : (r < 0.5 ? 0 : (r < 0.72 ? 1 : (r < 0.84 ? 5 : (r < 0.93 ? 2 : 3))))))))))
 }
 
 template TransitTube {
@@ -169,7 +175,7 @@ city {
                 "lot_{li}" {
                   Position: {(lx - 1) * LOT, 0, (lz - 1) * LOT}
                   Rotation: {0, floor(h2(seed, 6) * 4) * 1.5708, 0}
-                  Lot: {zone: k, seed: seed}
+                  Lot: {zone: k, seed: seed, lift: core ? 0 : block_lift(bx, bz)}
                 }
               } else if !skip && !core && age_q >= lb - 30 {
                 "site_{li}" {
@@ -309,6 +315,48 @@ city {
             }
           }
         }
+      }
+    }
+  }
+}
+
+beltway {
+  Position: {0, 0, 0}
+  strip { Path2D: {start: {-6.5, 0}, segments: [{kind: Line, end: {6.5, 0}}]} }
+  curb { Path2D: {start: {-8, 0}, segments: [{kind: Line, end: {8, 0}}]} }
+  line_a { Path2D: {start: {-5.9, 0}, segments: [{kind: Line, end: {-5.5, 0}}]} }
+  line_b { Path2D: {start: {5.5, 0}, segments: [{kind: Line, end: {5.9, 0}}]} }
+  line_c { Path2D: {start: {-0.15, 0}, segments: [{kind: Line, end: {0.15, 0}}]} }
+  route {
+    Path3D: {start: {-186, 0, -270}, closed: true, segments: [
+      {kind: CatmullRom, end: {-186, 0, 0}}, {kind: CatmullRom, end: {-186, 0, 270}},
+      {kind: CatmullRom, end: {-170, 0, 335}}, {kind: CatmullRom, end: {-67, 0, 438}}, {kind: CatmullRom, end: {36, 0, 541}},
+      {kind: CatmullRom, end: {95, 0, 552}}, {kind: CatmullRom, end: {480, 0, 552}}, {kind: CatmullRom, end: {865, 0, 552}},
+      {kind: CatmullRom, end: {924, 0, 541}}, {kind: CatmullRom, end: {1027, 0, 438}}, {kind: CatmullRom, end: {1130, 0, 335}},
+      {kind: CatmullRom, end: {1146, 0, 270}}, {kind: CatmullRom, end: {1146, 0, 0}}, {kind: CatmullRom, end: {1146, 0, -270}},
+      {kind: CatmullRom, end: {1130, 0, -335}}, {kind: CatmullRom, end: {1027, 0, -438}}, {kind: CatmullRom, end: {924, 0, -541}},
+      {kind: CatmullRom, end: {865, 0, -552}}, {kind: CatmullRom, end: {480, 0, -552}}, {kind: CatmullRom, end: {95, 0, -552}},
+      {kind: CatmullRom, end: {36, 0, -541}}, {kind: CatmullRom, end: {-67, 0, -438}}, {kind: CatmullRom, end: {-170, 0, -335}},
+      {kind: CatmullRom, end: {-186, 0, -270}}]}
+  }
+  if age_q >= 600 {
+    bed : Kerb { Position: {0, 0.03, 0}; Sweep: {path: route, contour: curb, rings: 256, segments: 1} }
+    lane : Tarmac { Position: {0, 0.07, 0}; Sweep: {path: route, contour: strip, rings: 256, segments: 1} }
+    edge_a : Marking { Position: {0, 0.085, 0}; Sweep: {path: route, contour: line_a, rings: 256, segments: 1} }
+    edge_b : Marking { Position: {0, 0.085, 0}; Sweep: {path: route, contour: line_b, rings: 256, segments: 1} }
+    center : Marking { Position: {0, 0.085, 0}; Sweep: {path: route, contour: line_c, rings: 256, segments: 1} }
+    for c in 0..8 {
+      const sx: i32 = (c % 2) * 2 - 1
+      const sz: i32 = (floor(c / 2) % 2) * 2 - 1
+      const far: bool = c >= 4
+      const cx: f32 = 480 + sx * (far ? 420 : 540)
+      const cz: f32 = sz * (far ? 420 : 300)
+      "corner_{c}" {
+        Position: {cx + sx * 34, 0, cz + sz * 34}
+        apron : Concrete { Position: {0, 0.03, 0}; Rgb: {150, 124, 104}; Cylinder: {radius: 31, length: 0.06, segments: 40} }
+        rim : Marking { Position: {0, 0.07, 0}; Tube: {radius: 30.6, thickness: 0.5, length: 0.02, segments: 40} }
+        link : Road { Position: {-sx * 25, 0.04, -sz * 25}; Rotation: {0, sx * sz * 0.785, 0}; Box: {9, 0.08, 24} }
+        plot { Rotation: {0, 0.785, 0}; Lot: {zone: far ? 1 : 5, seed: 7700 + c * 13} }
       }
     }
   }

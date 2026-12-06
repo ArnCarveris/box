@@ -13,7 +13,7 @@ using colony
 sky {
   Atmosphere: {sun: sun, units_per_km: 1000, ground_altitude: 0.2,
     medium: {rayleigh: {scale_height: 11, scattering_scale: 0.04},
-      mie: {scale_height: 10 + dust * 4, anisotropy: 0.65 - dust * 0.2, scattering_scale: 2 + dust * 14, tint: {255, 175 + dust * 40, 120 + dust * 60}}},
+      mie: {scale_height: 10 + dust * 4, anisotropy: 0.65 - dust * 0.2, scattering_scale: 6 + dust * 16, tint: {255, 186 + dust * 40, 132 + dust * 60}}},
     sun_disk_intensity: 4 - dust * 3.2, sun_radius: 0.18, aerial_distance: 20 - dust * 14}
 }
 
@@ -24,7 +24,7 @@ window { Surface: {width: 1600, height: 950, vsync: true} }
 camera {
   Position: {0, 60, 120}
   Rotation: {-0.45, 0, 0}
-  Camera: {fov: 45, near_: 0.5, far_: 8000}
+  Camera: {fov: 45, near_: 0.5, far_: 30000}
   CameraController: {speed: 40, boost: 6}
 }
 

@@ -280,6 +280,93 @@ template Trail {
   }
 }
 
+template LandingZone {
+  prop r: f32 = 24
+  prop tag: i32 = 0
+  berm : Regolith { Position: {0, 0, 0}; Rgb: {156, 90, 58}; Scale: {1, 0.3, 1}; Torus: {radius: r + 13, tube: 7, segments: 48, rings: 8, smooth: true} }
+  plinth : Concrete { Position: {0, 0.12, 0}; Cylinder: {radius: r + 3, length: 0.24, segments: 48} }
+  slab : Pad { Position: {0, 0.3, 0}; Cylinder: {radius: r, length: 0.6, segments: 48} }
+  edge : Hazard { Position: {0, 0.61, 0}; Tube: {radius: r - 0.3, thickness: 0.8, length: 0.04, segments: 48} }
+  ring : Marking { Position: {0, 0.62, 0}; Tube: {radius: r * 0.55, thickness: 0.7, length: 0.04, segments: 48} }
+  aim : Marking { Position: {0, 0.62, 0}; Tube: {radius: r * 0.16, thickness: 0.5, length: 0.04, segments: 32} }
+  scorch : DarkSteel { Position: {0, 0.635, 0}; Rgb: {46, 38, 34}; PbrMaterial: {roughness: 1}; Cylinder: {radius: r * 0.42, length: 0.02, segments: 32} }
+  for q in 0..4 {
+    "tick_{q}" : Marking { Position: {cos(q * 1.5708) * r * 0.76, 0.62, sin(q * 1.5708) * r * 0.76}; Rotation: {0, -q * 1.5708, 0}; Box: {r * 0.34, 0.04, 1.1} }
+    "chev_{q}_a" : Hazard { Position: {cos(q * 1.5708 + 0.785) * r * 0.76, 0.62, sin(q * 1.5708 + 0.785) * r * 0.76}; Rotation: {0, -(q * 1.5708 + 0.785) + 0.6, 0}; Box: {r * 0.2, 0.04, 0.8} }
+    "chev_{q}_b" : Hazard { Position: {cos(q * 1.5708 + 0.785) * r * 0.76, 0.62, sin(q * 1.5708 + 0.785) * r * 0.76}; Rotation: {0, -(q * 1.5708 + 0.785) - 0.6, 0}; Box: {r * 0.2, 0.04, 0.8} }
+  }
+  for n in 0..3 {
+    if n <= tag {
+      "pip_{n}" : Marking { Position: {r * 0.3, 0.62, (n - tag / 2.0) * 2.6}; Box: {5, 0.04, 1.2} }
+    }
+  }
+  for i in 0..16 {
+    "light_{i}" : Lamp {
+      Position: {cos(i * 0.3927) * (r - 1.4), 0.72, sin(i * 0.3927) * (r - 1.4)}
+      Rgb: {120, 255, 170}; Emissive = {color: {90, 255, 150}}
+      Box: {0.5, 0.24, 0.5}
+    }
+  }
+  for a in 0..9 {
+    "lead_{a}" {
+      Position: {-r - 16 - a * 13, 0, 0}
+      bar : DarkSteel { Position: {0, 0.5, 0}; Box: {0.3, 0.2, 9 - a * 0.4} }
+      post_a : DarkSteel { Position: {0, 0.25, 3.6 - a * 0.2}; Box: {0.2, 0.5, 0.2} }
+      post_b : DarkSteel { Position: {0, 0.25, -3.6 + a * 0.2}; Box: {0.2, 0.5, 0.2} }
+      for b in 0..5 {
+        "lamp_{b}" : Lamp { Position: {0, 0.68, (b - 2) * (2.1 - a * 0.1)}; Box: {0.4, 0.16, 0.4} }
+      }
+    }
+  }
+  for w in 0..2 {
+    "wing_{w}" {
+      Position: {-r - 16, 0, (w * 2 - 1) * 9}
+      for b in 0..4 {
+        "lamp_{b}" : Lamp { Position: {0, 0.5, (w * 2 - 1) * b * 2.2}; Rgb: {255, 80, 60}; Emissive = {color: {255, 60, 40}}; Box: {0.4, 0.3, 0.4} }
+      }
+    }
+  }
+  hut : Shell { Position: {r * 0.5, 1.9, r + 9}; Box: {7, 3.2, 4.4} }
+  hut_roof : ShellDim { Position: {r * 0.5, 3.6, r + 9}; Box: {7.6, 0.25, 5} }
+  hut_win : Glass { Position: {r * 0.5, 2.2, r + 6.78}; Box: {4.6, 1, 0.06} }
+  hut_band : Accent { Position: {r * 0.5, 3.3, r + 6.78}; Box: {7, 0.3, 0.06} }
+  hut_door : DarkSteel { Position: {r * 0.5 + 3.52, 1.4, r + 9}; Box: {0.06, 2.2, 1.2} }
+  mast : Steel { Position: {r * 0.5 - 5, 6, r + 9}; Cylinder: {radius: 0.12, length: 12, segments: 6} }
+  sock : Accent { Position: {r * 0.5 - 3.6, 11.4, r + 9}; Rotation: {0, 0, -0.2}; Frustum: {radius_bottom: 0.2, radius_top: 0.5, length: 2.8, segments: 8}; Scale: {1, 1, 1} }
+  mast_lamp : Lamp { Position: {r * 0.5 - 5, 12.2, r + 9}; Rgb: {255, 70, 50}; Emissive = {color: {255, 50, 30}}; Sphere: {radius: 0.25, segments: 6} }
+  for t in 0..2 {
+    "tank_{t}" {
+      Position: {-r * 0.4 + t * 7, 0, r + 9}
+      body : Steel { Position: {0, 2.6, 0}; Capsule: {radius: 2, length: 2.4, segments: 14, smooth: true} }
+      skirt : Concrete { Position: {0, 0.4, 0}; Cylinder: {radius: 2.1, length: 0.8, segments: 14} }
+      band : Hazard { Position: {0, 2.6, 0}; Cylinder: {radius: 2.04, length: 0.3, segments: 14} }
+    }
+  }
+  feed : DarkSteel { Position: {0, 0.75, r * 0.5 + 4}; Box: {0.5, 0.3, r + 6} }
+  for f in 0..4 {
+    const a: f32 = f * 1.5708 + 0.785
+    "mast_{f}" {
+      Position: {cos(a) * (r + 5), 0, sin(a) * (r + 5)}
+      pole : Steel { Position: {0, 8, 0}; Box: {0.5, 16, 0.5} }
+      head : Lamp { Position: {0, 16.3, 0}; Box: {1.8, 0.7, 1} }
+      flood {
+        Position: {0, 16, 0}
+        Rotation: {0.62, atan2(-cos(a), -sin(a)), 0}
+        Rgb: {255, 236, 210}
+        SpotLight: {intensity: clamp(0.35 - sin((hour - 6) / 12 * 3.14159) * 2.5, 0, 1) * 6000, range: 70, inner_angle: 22, outer_angle: 38}
+      }
+    }
+  }
+}
+
+fn lz_born(i: i32) -> f32 {
+  match i {
+    1: 30
+    0: 240
+    _: 460
+  }
+}
+
 const PAD_X: f32 = -720
 const DEPOT_X: f32 = -250
 
@@ -323,21 +410,32 @@ launch {
         LaunchPad: {rocket: i != 2 && floor(age_q / 15 + i * 2) % 3 != 0}
       }
       "pipe_{i}" {
-        Position: {(px + DEPOT_X) / 2, 0, pz / 2}
-        Rotation: {0, -ang, 0}
-        Pipe: {len: len - 60}
+        Position: {px + 39, 0, pz + 8}
+        Pipe: {len: 18}
       }
     }
-    if age_q >= pad_born(i) + 10 && i != 4 {
-      const nx: f32 = pad_x(i + 1)
-      const nz: f32 = pad_z(i + 1)
-      const tl: f32 = sqrt((nx - px) * (nx - px) + (nz - pz) * (nz - pz))
-      "trail_{i}" {
-        Position: {(px + nx) / 2 - 40, 0, (pz + nz) / 2}
-        Rotation: {0, -atan2(nz - pz, nx - px), 0}
-        Trail: {len: tl}
+    if age_q >= pad_born(i) + 10 {
+      "spur_{i}" : Road { Position: {px + 46, 0.045, pz}; Rotation: {0, 1.5708, 0}; Box: {9, 0.08, 34} }
+      "apron_{i}" : Pad { Position: {px + 59, 0.05, pz}; Rgb: {72, 68, 66}; Cylinder: {radius: 9, length: 0.09, segments: 24} }
+    }
+  }
+
+  for i in 0..3 {
+    if age_q >= lz_born(i) {
+      "lz_{i}" { Position: {-930, 0, (i - 1) * 170}; LandingZone: {tag: i} }
+      "lz_spur_{i}" : Road { Position: {-880, 0.045, (i - 1) * 170}; Rotation: {0, 1.5708, 0}; Box: {9, 0.08, 48} }
+    }
+  }
+  if age_q >= 30 {
+    for c in 0..2 {
+      if c == 0 || age_q >= 240 {
+        "lz_link_{c}" : Road { Position: {-754, 0.045, (c * 2 - 1) * -95}; Rotation: {0, 1.5708, 0}; Box: {9, 0.08, 214} }
+        "lz_node_{c}" : Pad { Position: {-860, 0.05, (c * 2 - 1) * -95}; Rgb: {72, 68, 66}; Cylinder: {radius: 8, length: 0.09, segments: 24} }
       }
     }
+    const lz_s: f32 = age_q >= 240 ? -170 : 0
+    const lz_n: f32 = age_q >= 460 ? 170 : 95
+    lz_collector : Road { Position: {-860, 0.04, (lz_s + lz_n) / 2}; Box: {9, 0.08, lz_n - lz_s + 9} }
   }
 
   if age_q >= 12 {
@@ -412,7 +510,7 @@ launch {
       yard {
         Position: {-330, 0, 175}
         ground : Pad { Position: {0, 0.03, 0}; Box: {132, 0.06, 70} }
-        access : Concrete { Position: {0, 0.05, -105}; Box: {6, 0.08, 140} }
+        access : Road { Position: {0, 0.04, -75}; Box: {9, 0.08, 80} }
         const cap: i32 = min(floor((age_q - 90) / 12), 64)
         for c in 0..64 {
           if c < cap {
@@ -452,9 +550,79 @@ launch {
       }
     }
 
-    spine {
-      Position: {(DEPOT_X - 180) / 2 + 30, 0, 0}
-      Trail: {len: 160}
+    depot_apron : Pad { Position: {-219, 0.03, 4}; Box: {86, 0.06, 14} }
+    if age_q < 600 {
+      depot_link : Road { Position: {-186, 0.04, 30}; Box: {13, 0.08, 69} }
+    }
+    artery_s : Road { Position: {-417, 0.045, 60}; Rotation: {0, 1.5708, 0}; Box: {9, 0.08, 474} }
+    if age_q >= 70 {
+      artery_n : Road { Position: {-417, 0.045, -60}; Rotation: {0, 1.5708, 0}; Box: {9, 0.08, 474} }
+    }
+    if age_q >= 150 {
+      terminal_link : Road { Position: {-305, 0.04, -103}; Box: {9, 0.08, 78} }
+    }
+  }
+}
+
+crawlerway {
+  Position: {0, 0, 0}
+  strip { Path2D: {start: {-6.5, 0}, segments: [{kind: Line, end: {6.5, 0}}]} }
+  curb { Path2D: {start: {-8, 0}, segments: [{kind: Line, end: {8, 0}}]} }
+  line_a { Path2D: {start: {-5.9, 0}, segments: [{kind: Line, end: {-5.5, 0}}]} }
+  line_b { Path2D: {start: {5.5, 0}, segments: [{kind: Line, end: {5.9, 0}}]} }
+  line_c { Path2D: {start: {-0.2, 0}, segments: [{kind: Line, end: {0.2, 0}}]} }
+  round { Path2D: {start: {0.45, 0}, closed: true, segments: [
+    {kind: Line, end: {0.318, 0.318}}, {kind: Line, end: {0, 0.45}}, {kind: Line, end: {-0.318, 0.318}},
+    {kind: Line, end: {-0.45, 0}}, {kind: Line, end: {-0.318, -0.318}}, {kind: Line, end: {0, -0.45}}, {kind: Line, end: {0.318, -0.318}}]} }
+  bore { Profile2D: {outer: round} }
+  if age_q >= 13 {
+    const reach: i32 = age_q >= 310 ? 2 : (age_q >= 80 ? 1 : 0)
+    const south: i32 = age_q >= 490 ? 2 : (age_q >= 170 ? 1 : 0)
+    const x0: f32 = reach == 2 ? -440 : (reach == 1 ? -560 : -650)
+    const z0: f32 = reach == 2 ? -500 : (reach == 1 ? -300 : -114)
+    const x1: f32 = reach == 2 ? -521 : (reach == 1 ? -601 : -655)
+    const z1: f32 = reach == 2 ? -380 : (reach == 1 ? -240 : -80)
+    const x2: f32 = reach >= 1 ? -626 : -660
+    const z2: f32 = reach >= 1 ? -190 : -40
+    const x4: f32 = south >= 1 ? -626 : -660
+    const z4: f32 = south >= 1 ? 190 : 40
+    const x5: f32 = south == 2 ? -521 : (south == 1 ? -601 : -655)
+    const z5: f32 = south == 2 ? 380 : (south == 1 ? 240 : 80)
+    const x6: f32 = south == 2 ? -440 : (south == 1 ? -560 : -650)
+    const z6: f32 = south == 2 ? 500 : (south == 1 ? 300 : 114)
+    route {
+      Path3D: {start: {x0, 0, z0}, segments: [
+        {kind: CatmullRom, end: {x1, 0, z1}}, {kind: CatmullRom, end: {x2, 0, z2}}, {kind: CatmullRom, end: {-661, 0, 0}},
+        {kind: CatmullRom, end: {x4, 0, z4}}, {kind: CatmullRom, end: {x5, 0, z5}}, {kind: CatmullRom, end: {x6, 0, z6}}]}
+    }
+    header {
+      Path3D: {start: {x0 - 11, 1.6, z0 + 8}, segments: [
+        {kind: CatmullRom, end: {x1 - 11, 1.6, z1 + 6}}, {kind: CatmullRom, end: {x2 - 11, 1.6, z2 + 3}}, {kind: CatmullRom, end: {-672, 1.6, 0}},
+        {kind: CatmullRom, end: {x4 - 11, 1.6, z4 - 3}}, {kind: CatmullRom, end: {x5 - 11, 1.6, z5 - 6}}, {kind: CatmullRom, end: {x6 - 11, 1.6, z6 - 8}}]}
+    }
+    bed : Kerb { Position: {0, 0.03, 0}; Sweep: {path: route, contour: curb, rings: 96, segments: 1} }
+    lane : Tarmac { Position: {0, 0.06, 0}; Sweep: {path: route, contour: strip, rings: 96, segments: 1} }
+    edge_a : Marking { Position: {0, 0.075, 0}; Sweep: {path: route, contour: line_a, rings: 96, segments: 1} }
+    edge_b : Marking { Position: {0, 0.075, 0}; Sweep: {path: route, contour: line_b, rings: 96, segments: 1} }
+    center : Hazard { Position: {0, 0.075, 0}; Sweep: {path: route, contour: line_c, rings: 96, segments: 1} }
+    main : Steel { Sweep: {path: header, profile: bore, rings: 96} }
+    trunk { Position: {-456.5, 0, 9}; Pipe: {len: 389} }
+    cross {
+      Position: {-661, 0, 9}
+      riser_a : Steel { Position: {-10, 4.2, 0}; Cylinder: {radius: 0.45, length: 6, segments: 8} }
+      riser_b : Steel { Position: {10, 4.2, 0}; Cylinder: {radius: 0.45, length: 6, segments: 8} }
+      span : Steel { Position: {0, 7.2, 0}; Rotation: {0, 0, 1.5708}; Cylinder: {radius: 0.45, length: 20.9, segments: 8} }
+      for q in 0..2 {
+        "bent_{q}" {
+          Position: {(q * 2 - 1) * 9, 0, 0}
+          leg_a : Hazard { Position: {0, 3.4, 1.2}; Box: {0.35, 6.8, 0.35} }
+          leg_b : Hazard { Position: {0, 3.4, -1.2}; Box: {0.35, 6.8, 0.35} }
+          cap : Hazard { Position: {0, 6.6, 0}; Box: {0.4, 0.3, 2.8} }
+          foot : Concrete { Position: {0, 0.15, 0}; Box: {1.4, 0.3, 4} }
+        }
+      }
+      truss : Hazard { Position: {0, 6.5, 0}; Box: {18, 0.3, 0.3} }
+      sign : Lamp { Position: {0, 6.1, 0}; Rgb: {255, 180, 60}; Emissive = {color: {255, 160, 40}}; Box: {6, 0.25, 0.1} }
     }
   }
 }
