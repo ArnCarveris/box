@@ -71,32 +71,71 @@ static void box_render_debug_loop(
     }
 }
 
+/** Get a corner of the volume of an area where it is now. The outline of an area a mover
+ * carries stays at the rest of the mover, so the corner is placed with the mover's transform.
+ *
+ * @param mover The mover of the area, NULL when it does not move
+ * @param point Corner of the outline, x and z
+ * @param y Height of the corner
+ * @param out Receives the corner
+ */
+static void box_render_debug_area_corner(
+    const box_portal_mover_t *mover,
+    const float *point,
+    float y,
+    vec3 out)
+{
+    vec3 at = { point[0], y, point[1] };
+
+    if (mover) {
+        glm_mat4_mulv3(ECS_CONST_CAST(vec4*, mover->delta), at, 1.0f, out);
+    } else {
+        glm_vec3_copy(at, out);
+    }
+}
+
 /** Add the volume of an area to the lines of a view: its outline at the floor and at the
- * ceiling and an edge at each corner.
+ * ceiling and an edge at each corner. The volume of an area a mover carries goes where the
+ * mover is.
  *
  * @param index The index
- * @param area The area
+ * @param at Index of the area in the index
  * @param p The packet
  * @param v The view
  * @param style BOX_RENDER_DEBUG_STYLE_* of the lines
  */
 static void box_render_debug_area(
     const box_portal_index_t *index,
-    const box_portal_area_t *area,
+    int32_t at,
     box_render_packet_t *p,
     box_render_view_t *v,
     uint32_t style)
 {
+    const box_portal_area_t *area = ecs_vec_get_t(&index->areas, box_portal_area_t, at);
+    const box_portal_mover_t *mover = NULL;
+
+    if (area->mover >= 0) {
+        mover = ecs_vec_get_t(&index->movers, box_portal_mover_t, area->mover);
+    }
+
+    if (mover && mover->moved) {
+        area = ecs_vec_get_t(&index->rest_areas, box_portal_area_t, at);
+    } else {
+        mover = NULL;
+    }
+
     const vec2 *points = ecs_vec_get_t(&index->points, vec2, area->point_first);
     int32_t i, count = area->point_count;
 
     for (i = 0; i < count; i ++) {
         const float *a = points[i];
         const float *b = points[(i + 1) % count];
-        vec3 floor_a = { a[0], area->y, a[1] };
-        vec3 floor_b = { b[0], area->y, b[1] };
-        vec3 top_a = { a[0], area->top, a[1] };
-        vec3 top_b = { b[0], area->top, b[1] };
+        vec3 floor_a, floor_b, top_a, top_b;
+
+        box_render_debug_area_corner(mover, a, area->y, floor_a);
+        box_render_debug_area_corner(mover, b, area->y, floor_b);
+        box_render_debug_area_corner(mover, a, area->top, top_a);
+        box_render_debug_area_corner(mover, b, area->top, top_b);
 
         box_render_debug_segment(p, v, floor_a, floor_b, style);
         box_render_debug_segment(p, v, top_a, top_b, style);
@@ -264,7 +303,7 @@ static void box_render_debug_unseen_areas(
         const box_portal_area_t *area = ecs_vec_get_t(&index->areas, box_portal_area_t, i);
 
         if (area->scene == v->scene && !box_render_debug_reached(vis, i)) {
-            box_render_debug_area(index, area, p, v, BOX_RENDER_DEBUG_STYLE_AREA_UNSEEN);
+            box_render_debug_area(index, i, p, v, BOX_RENDER_DEBUG_STYLE_AREA_UNSEEN);
         }
     }
 }
@@ -462,8 +501,7 @@ void box_render_debug_portals(
     if (settings->areas) {
         for (i = 0; i < count; i ++) {
             if (!box_render_debug_repeats(entries, i)) {
-                box_render_debug_area(index,
-                    ecs_vec_get_t(&index->areas, box_portal_area_t, entries[i].area), p, v,
+                box_render_debug_area(index, entries[i].area, p, v,
                     entries[i].area == vis->root ? BOX_RENDER_DEBUG_STYLE_AREA_HERE :
                         BOX_RENDER_DEBUG_STYLE_AREA_SEEN);
             }
