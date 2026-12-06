@@ -508,7 +508,8 @@
                     "moves_and_deletes",
                     "without_filter",
                     "ground_cut",
-                    "ground_cut_cone"
+                    "ground_cut_cone",
+                    "range_keeps_all"
                 ]
             },
             {

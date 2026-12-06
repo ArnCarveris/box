@@ -356,3 +356,35 @@ void Footprint_ground_cut_cone(void) {
 
     ecs_fini(world);
 }
+
+void Footprint_range_keeps_all(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    int32_t i, count = BOX_TEX_FOOTPRINT_SHAPES + 72;
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t crate = ecs_new(world);
+        ecs_set(world, crate, Position, {(float)(i % 20) * 10, 1, (float)(i / 20) * 10});
+        ecs_set(world, crate, Box, {2 + (float)i * 0.01f, 2, 2});
+        ecs_add_id(world, crate, tag);
+    }
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f, .range = 16});
+    ecs_entity_t capped = ecs_new(world);
+    ecs_set(world, capped, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f});
+    ecs_log_set_level(-4);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_log_set_level(-1);
+
+    const TexFootprint *f = ecs_get(world, fp, TexFootprint);
+    test_int(ecs_vec_count(&f->shapes), count);
+    const TexFootprintShape *s = ecs_vec_first(&f->shapes);
+    test_assert(s[0].half[0] > s[count - 1].half[0]);
+    test_int(ecs_vec_count(&ecs_get(world, capped, TexFootprint)->shapes),
+        BOX_TEX_FOOTPRINT_SHAPES);
+
+    ecs_fini(world);
+}

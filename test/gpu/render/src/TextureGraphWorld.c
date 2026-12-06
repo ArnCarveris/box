@@ -790,3 +790,90 @@ void TextureGraphWorld_wind_shadow_windows_match(void) {
 
     ecs_fini(world);
 }
+
+/** A Footprint with a range packs per window the shapes within range of its texels, so windows of
+ * a world of more shapes than a node takes evaluate; the distance stops at the range, where the
+ * base is 0, and adjacent windows agree on their shared edges */
+void TextureGraphWorld_footprint_range(void) {
+    // materials/textures
+    ecs_world_t *world = tw_world();
+    ecs_entity_t fp = ecs_new(world);
+    TexFootprint *f = ecs_ensure(world, fp, TexFootprint);
+    int32_t i, j;
+    f->range = 10;
+    for (i = 0; i < 20; i ++) {
+        for (j = 0; j < 15; j ++) {
+            TexFootprintShape *box = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+            *box = (TexFootprintShape){.center = {i * 30.0f, j * 30.0f}, .half = {2, 2},
+                .height = 4, .base = 2, .contact = true};
+        }
+    }
+
+    ecs_modified(world, fp, TexFootprint);
+
+    /* A meter per texel from 28, 28, the shared edges cross the shapes at 60 */
+    ecs_entity_t tex[3] = {
+        tw_graph(world, fp, 33, 28, 28, 32, GraphFloat4),
+        tw_graph(world, fp, 33, 60, 28, 32, GraphFloat4),
+        tw_graph(world, fp, 33, 28, 60, 32, GraphFloat4)
+    };
+    tw_wait(world, tex[0], 1);
+    tw_wait(world, tex[1], 1);
+    tw_wait(world, tex[2], 1);
+    float *img = tw_read(world, tex[0], 0, 33, 33);
+    const float *mid = &img[(2 * 33 + 2) * 4];
+    const float *near = &img[(2 * 33 + 6) * 4];
+    const float *gap = &img[(17 * 33 + 17) * 4];
+    test_flt(mid[0], 1);
+    test_flt(mid[1], 4);
+    test_assert(fabsf(mid[2] + 2) < 1e-3f);
+    test_flt(mid[3], 2);
+    test_assert(fabsf(near[2] - 2) < 1e-3f);
+    test_flt(near[3], 2);
+    test_flt(gap[2], 10);
+    test_flt(gap[3], 0);
+    ecs_os_free(img);
+    tw_expect_node(world, tex, fp, 33, 4, 1e-3f, "footprint");
+
+    ecs_fini(world);
+}
+
+/** A WindShadow over a Footprint with a short range reads the shapes within range of the apron of
+ * its window, so a drift crosses into the window downwind of the one with its obstacle */
+void TextureGraphWorld_wind_shadow_range(void) {
+    // materials/textures
+    ecs_world_t *world = tw_world();
+    ecs_entity_t fp = ecs_new(world), height = ecs_new(world), dist = ecs_new(world);
+    ecs_entity_t wind = ecs_new(world);
+    TexFootprint *f = ecs_ensure(world, fp, TexFootprint);
+    f->range = 2;
+    TexFootprintShape *box = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *box = (TexFootprintShape){.center = {26, 30}, .half = {4, 4}, .height = 8,
+        .contact = true};
+    ecs_modified(world, fp, TexFootprint);
+    ecs_set(world, height, TexSplit, {.input = fp, .channel = ChannelG});
+    ecs_set(world, dist, TexSplit, {.input = fp, .channel = ChannelB});
+    TexWindShadow *w = ecs_ensure(world, wind, TexWindShadow);
+    w->height = height;
+    w->distance = dist;
+    w->direction[0] = 1;
+    w->direction[1] = 0;
+    ecs_modified(world, wind, TexWindShadow);
+
+    /* The obstacle crosses the bottom of the first window, its drift runs into the one at its
+     * right */
+    ecs_entity_t tex[3] = {
+        tw_graph(world, wind, 33, 0, 0, 32, GraphFloat),
+        tw_graph(world, wind, 33, 32, 0, 32, GraphFloat),
+        tw_graph(world, wind, 33, 0, 32, 32, GraphFloat)
+    };
+    tw_wait(world, tex[0], 1);
+    tw_wait(world, tex[1], 1);
+    tw_wait(world, tex[2], 1);
+    float *img = tw_read(world, tex[1], 0, 33, 33);
+    test_assert(img[(30 * 33 + 0) * 4] > 0.3f);
+    ecs_os_free(img);
+    tw_expect_node(world, tex, 0, 33, 1, 1e-4f, "wind shadow");
+
+    ecs_fini(world);
+}

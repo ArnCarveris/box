@@ -10,20 +10,25 @@
 /** Pack the keys of a TexRamp: (position, r, g, b) with the display encoded channels in 0..1.
  *
  * @param node The TexRamp
- * @param count Number of keys
+ * @param area Not used, every key is packed
+ * @param max Most keys
  * @param out Receives a vec4 per key
+ * @param count Receives the number of keys
  * @return NULL, every ramp is valid
  */
 static char* box_texture_ramp_pack(
     const void *node,
-    int32_t count,
-    uint32_t *out)
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count)
 {
     const TexRamp *ramp = node;
     const TextureGenKey *keys = ecs_vec_first_t(&ramp->keys, TextureGenKey);
     float *f = (float*)out;
     int32_t i;
-    for (i = 0; i < count; i ++) {
+    *count = glm_imin(ecs_vec_count(&ramp->keys), max);
+    for (i = 0; i < *count; i ++) {
         f[i * 4] = keys[i].position;
         f[i * 4 + 1] = keys[i].color.r / 255.0f;
         f[i * 4 + 2] = keys[i].color.g / 255.0f;
@@ -37,31 +42,36 @@ static char* box_texture_ramp_pack(
  * controls of the span from the key to the next, box_curve_span_controls, zero for the last.
  *
  * @param node The TexCurve
- * @param count Number of keys
+ * @param area Not used, every key is packed
+ * @param max Most keys
  * @param out Receives a vec4 per key
+ * @param count Receives the number of keys
  * @return Why the curve is invalid, NULL when it is valid
  */
 static char* box_texture_curve_pack(
     const void *node,
-    int32_t count,
-    uint32_t *out)
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count)
 {
     const TexCurve *curve = node;
     const CurveKey *keys = ecs_vec_first_t(&curve->curve.keys, CurveKey);
     float *f = (float*)out;
     char *problem = box_curve_validate(&curve->curve);
     char *result = NULL;
-    int32_t i;
+    int32_t i, n = glm_imin(ecs_vec_count(&curve->curve.keys), max);
+    *count = n;
     if (problem) {
         result = flecs_asprintf("curve %s", problem);
         ecs_os_free(problem);
         goto done;
     }
 
-    for (i = 0; i < count; i ++) {
+    for (i = 0; i < n; i ++) {
         f[i * 4] = keys[i].time;
         f[i * 4 + 1] = keys[i].value;
-        if (i + 1 < count) {
+        if (i + 1 < n) {
             box_curve_span_controls(&curve->curve, i, &f[i * 4 + 2], &f[i * 4 + 3]);
         }
     }

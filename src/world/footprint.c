@@ -416,7 +416,7 @@ static void box_footprint_gather(
 
 /** Compute the shapes of a TexFootprint from the objects of its filter: the base of an object
  * is its lowest point, above the ground with cut, and of its shapes those at least min_size
- * wide are kept, the widest BOX_TEX_FOOTPRINT_SHAPES of all.
+ * wide are kept, widest first, without a range the widest BOX_TEX_FOOTPRINT_SHAPES of all.
  *
  * @param world The world
  * @param fp The node
@@ -464,15 +464,16 @@ static void box_footprint_compute(
         qsort(s, (size_t)kept, sizeof(box_footprint_shape_t), box_footprint_compare);
     }
 
-    if (kept > BOX_TEX_FOOTPRINT_SHAPES && kept != state->dropped) {
+    int32_t most = fp->range > 0 ? INT32_MAX : BOX_TEX_FOOTPRINT_SHAPES;
+    if (kept > most && kept != state->dropped) {
         char *filter = ecs_get_path(world, state->filter);
         ecs_warn("footprint of %s: %d shapes, the widest %d kept", filter, kept,
             BOX_TEX_FOOTPRINT_SHAPES);
         ecs_os_free(filter);
     }
 
-    state->dropped = kept > BOX_TEX_FOOTPRINT_SHAPES ? kept : 0;
-    kept = kept > BOX_TEX_FOOTPRINT_SHAPES ? BOX_TEX_FOOTPRINT_SHAPES : kept;
+    state->dropped = kept > most ? kept : 0;
+    kept = kept > most ? most : kept;
 
     for (i = 0; i < kept; i ++) {
         lo[0] = glm_min(lo[0], s[i].x);

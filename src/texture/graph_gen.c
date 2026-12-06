@@ -653,19 +653,24 @@ static float box_texture_gen_float(
 /** Pack the colors of a TexPalette: a word per channel.
  *
  * @param node The TexPalette
- * @param count Number of colors
+ * @param area Not used, every color is packed
+ * @param max Most colors
  * @param out Receives a vec4 per color
+ * @param count Receives the number of colors
  * @return NULL, every palette is valid
  */
 static char* box_texture_palette_pack(
     const void *node,
-    int32_t count,
-    uint32_t *out)
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count)
 {
     const TexPalette *palette = node;
     const rgb *colors = ecs_vec_first_t(&palette->colors, rgb);
     int32_t i;
-    for (i = 0; i < count; i ++) {
+    *count = glm_imin(ecs_vec_count(&palette->colors), max);
+    for (i = 0; i < *count; i ++) {
         out[i * 4] = colors[i].r;
         out[i * 4 + 1] = colors[i].g;
         out[i * 4 + 2] = colors[i].b;

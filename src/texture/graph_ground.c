@@ -6,33 +6,69 @@
 
 #include "texture.h"
 
+/** Whether a shape of a TexFootprint is within its range of an area.
+ *
+ * @param fp The TexFootprint
+ * @param s The shape
+ * @param area World x and z of the least and the greatest corner of the area
+ * @return Whether it is
+ */
+static bool box_texture_footprint_near(
+    const TexFootprint *fp,
+    const TexFootprintShape *s,
+    const double *area)
+{
+    double x = fp->x + s->center[0], z = fp->z + s->center[1];
+    double dx = glm_max(glm_max(area[0] - x, x - area[2]), 0.0);
+    double dz = glm_max(glm_max(area[1] - z, z - area[3]), 0.0);
+
+    return sqrt(dx * dx + dz * dz) - hypot(s->half[0], s->half[1]) <= fp->range;
+}
+
 /** Pack the shapes of a TexFootprint: per shape (center, half) and (the angle as a fraction of a
  * turn in bits 0..15, the plateau in 16..23, the kind in 24..25, the profile in 26..27, contact
  * in 28; height, rim, base).
  *
+ * With a range and an area only the first max of the shapes within range of the area, which the
+ * engine writes widest first.
+ *
  * @param node The TexFootprint
- * @param count Number of shapes
+ * @param area The area of the graph on DomainWorld, NULL for none
+ * @param max Most shapes
  * @param out Receives two vec4 per shape
+ * @param count Receives the number of shapes written
  * @return Why a shape is invalid, NULL when they are valid
  */
 static char* box_texture_footprint_pack(
     const void *node,
-    int32_t count,
-    uint32_t *out)
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count)
 {
     const TexFootprint *fp = node;
     const TexFootprintShape *shapes = ecs_vec_first(&fp->shapes);
+    bool culls = area && fp->range > 0;
     char *result = NULL;
-    int32_t i;
-    for (i = 0; i < count && !result; i ++) {
+    int32_t i, n = ecs_vec_count(&fp->shapes);
+    *count = 0;
+    if (n > max && !culls) {
+        result = flecs_asprintf("has %d shapes, more than %d", n, max);
+    }
+
+    for (i = 0; i < n && !result; i ++) {
         const TexFootprintShape *s = &shapes[i];
-        uint32_t *v = &out[i * 8];
+        uint32_t *v = &out[*count * 8];
         double turn = fmod((double)s->angle / 360.0, 1.0);
         float plateau = glm_clamp(s->plateau, 0.0f, 1.0f);
         if (!(s->half[0] >= 0) || !(s->half[1] >= 0) || !isfinite(s->half[0]) ||
             !isfinite(s->half[1]) || !isfinite(s->angle))
         {
             result = flecs_asprintf("shape %d has an invalid size or angle", i);
+        }
+
+        if (result || *count >= max || (culls && !box_texture_footprint_near(fp, s, area))) {
+            continue;
         }
 
         turn = turn < 0 ? turn + 1.0 : turn;
@@ -46,6 +82,7 @@ static char* box_texture_footprint_pack(
         ecs_os_memcpy(&v[5], &s->height, ECS_SIZEOF(float));
         ecs_os_memcpy(&v[6], &s->rim, ECS_SIZEOF(float));
         ecs_os_memcpy(&v[7], &s->base, ECS_SIZEOF(float));
+        (*count) ++;
     }
 
     return result;
@@ -92,13 +129,17 @@ void box_texture_ground_register(
     box_texture_node_register(world, &(box_texture_node_desc_t){
         .component = ecs_id(TexFootprint),
         .output = TexVector,
+        .params = {
+            { "range", offsetof(TexFootprint, range), ECS_SIZEOF(float), BOX_TEXTURE_PARAM_F32 }
+        },
         .array = {
             .name = "shapes",
             .offset = offsetof(TexFootprint, shapes),
             .size = ECS_SIZEOF(TexFootprintShape),
             .max = BOX_TEX_FOOTPRINT_SHAPES,
             .stride = 2,
-            .pack = box_texture_footprint_pack
+            .pack = box_texture_footprint_pack,
+            .area = true
         },
         .function = "box_tex_footprint",
         .file = "etc/shaders/texture_nodes/footprint.wgsl",

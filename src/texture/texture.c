@@ -1560,7 +1560,8 @@ static void box_texture_defaults(
     });
     box_types_default(world, TexFootprint, {
         .slice = 1,
-        .min_size = 0.5f
+        .min_size = 0.5f,
+        .range = 64
     });
     box_types_default(world, TexWindShadow, {
         .direction = {1, 0},

@@ -32,6 +32,8 @@ struct box_texture_graph_build_t {
     float spacing[2];           /**< Meters between neighbouring texels on DomainWorld */
     ecs_vec_t window;           /**< uint8_t, window elements of the nodes on DomainWorld, which
                                  *   follow the parameter bytes of every node */
+    ecs_vec_t areas;            /**< int32_t, nodes on DomainWorld whose array parameter is packed
+                                 *   for the area of the graph once its apron is known */
 };
 
 /** Result of a node that was not compiled */
@@ -507,6 +509,7 @@ done:
  * @param ptr Its node component
  * @param params Its parameter bytes, zeroed
  * @param offset Offset of its parameter bytes in the graph parameters
+ * @param area The area the graph evaluates on DomainWorld for the pack of the kind, NULL for none
  */
 static void box_texture_graph_array(
     box_texture_graph_build_t *b,
@@ -514,7 +517,8 @@ static void box_texture_graph_array(
     const box_texture_node_kind_t *kind,
     const uint8_t *ptr,
     uint8_t *params,
-    int32_t offset)
+    int32_t offset,
+    const double *area)
 {
     const ecs_vec_t *vec = (const ecs_vec_t*)(ptr + kind->array.offset);
     int32_t i, count = ecs_vec_count(vec);
@@ -522,16 +526,15 @@ static void box_texture_graph_array(
     uint32_t *header = (uint32_t*)(params + kind->array_header);
     uint32_t *elements = (uint32_t*)(params + first);
     char *problem = NULL;
-    if (count > kind->array.max) {
+    if (count > kind->array.max && !(kind->array.area && area)) {
         box_graph_walk_node_error(&b->walk, e, "has %d elements in %s, more than %d", count,
             kind->array.name, kind->array.max);
         goto done;
     }
 
     header[0] = (uint32_t)((offset + first) / 16);
-    header[1] = (uint32_t)count;
     if (kind->array.pack) {
-        problem = kind->array.pack(ptr, count, elements);
+        problem = kind->array.pack(ptr, area, kind->array.max, elements, &count);
     } else {
         const uint8_t *data = ecs_vec_first(vec);
         for (i = 0; i < count; i ++) {
@@ -540,6 +543,7 @@ static void box_texture_graph_array(
         }
     }
 
+    header[1] = (uint32_t)count;
     if (problem) {
         char *name = box_graph_entity_name(b->world, e);
         box_graph_walk_error(&b->walk, "node '%s': %s", name, problem);
@@ -650,8 +654,10 @@ static int32_t box_texture_graph_append(
         ecs_os_memcpy(params + kind->types_offset, &word, ECS_SIZEOF(uint32_t));
     }
 
-    if (kind->array.name) {
-        box_texture_graph_array(b, e, kind, ptr, params, offset);
+    if (kind->array.name && kind->array.area && b->domain == DomainWorld && e) {
+        ecs_vec_append_t(NULL, &b->areas, int32_t)[0] = result;
+    } else if (kind->array.name) {
+        box_texture_graph_array(b, e, kind, ptr, params, offset, NULL);
     }
 
     int32_t window = -1, reach = 0;
@@ -1059,6 +1065,35 @@ static int32_t box_texture_graph_apron(
     return result;
 }
 
+/** Pack the array parameters of the nodes on DomainWorld that depend on the area the graph
+ * evaluates: its window grown by its apron.
+ *
+ * @param b The build, its nodes in topological order
+ * @param graph The TextureGraph
+ */
+static void box_texture_graph_areas(
+    box_texture_graph_build_t *b,
+    const TextureGraph *graph)
+{
+    int32_t i, width, height, count = ecs_vec_count(&b->areas);
+    int32_t apron = count ? box_texture_graph_apron(b) : 0;
+    box_texture_capped_size(b->world, b->t, graph->width, graph->height, &width, &height);
+    double area[4] = {
+        b->origin[0] - apron * (double)b->spacing[0],
+        b->origin[1] - apron * (double)b->spacing[1],
+        b->origin[0] + (width - 1 + apron) * (double)b->spacing[0],
+        b->origin[1] + (height - 1 + apron) * (double)b->spacing[1]
+    };
+    for (i = 0; i < count && !b->walk.error; i ++) {
+        const box_texture_graph_node_t *node = ecs_vec_get_t(&b->nodes, box_texture_graph_node_t,
+            *ecs_vec_get_t(&b->areas, int32_t, i));
+        const box_texture_node_kind_t *kind = box_texture_node_kind(b->t, node->kind);
+        const uint8_t *ptr = ecs_get_id(b->world, node->entity, kind->component);
+        box_texture_graph_array(b, node->entity, kind, ptr,
+            ecs_vec_get_t(&b->params, uint8_t, node->params), node->params, area);
+    }
+}
+
 /** Compile the walk of a build into a graph with its hashes.
  *
  * @param b The build
@@ -1144,6 +1179,7 @@ box_texture_graph_build_t* box_texture_graph_make(
     b->t = t;
     b->domain = DomainPlane;
     ecs_vec_init_t(NULL, &b->window, uint8_t, 0);
+    ecs_vec_init_t(NULL, &b->areas, int32_t, 0);
     ecs_vec_init_t(NULL, &b->nodes, box_texture_graph_node_t, 0);
     ecs_vec_init_t(NULL, &b->params, uint8_t, 0);
     ecs_vec_init_t(NULL, &b->textures, box_texture_graph_texture_t, 0);
@@ -1170,11 +1206,16 @@ box_texture_graph_t* box_texture_graph_make_end(
     char **error)
 {
     box_texture_graph_t *result = NULL;
+    if (!b->walk.error) {
+        box_texture_graph_areas(b, graph);
+    }
+
     *error = b->walk.error;
     if (!b->walk.error) {
         result = box_texture_graph_compile(b, graph);
     }
 
+    ecs_vec_fini_t(NULL, &b->areas, int32_t);
     ecs_vec_fini_t(NULL, &b->nodes, box_texture_graph_node_t);
     ecs_vec_fini_t(NULL, &b->params, uint8_t);
     ecs_vec_fini_t(NULL, &b->textures, box_texture_graph_texture_t);
@@ -1324,6 +1365,7 @@ static void box_texture_graph_build(
     }
 
     ecs_vec_init_t(NULL, &b.window, uint8_t, 0);
+    ecs_vec_init_t(NULL, &b.areas, int32_t, 0);
     ecs_vec_init_t(NULL, &b.nodes, box_texture_graph_node_t, 0);
     ecs_vec_init_t(NULL, &b.params, uint8_t, 0);
     ecs_vec_init_t(NULL, &b.textures, box_texture_graph_texture_t, 0);
@@ -1331,6 +1373,11 @@ static void box_texture_graph_build(
     ecs_vec_clear(&tex->reached);
     state = box_graph_walk_run(&b.walk, graph->output, &output);
     box_graph_reach_add(&t->reach, e, &tex->reached);
+    if (state == BOX_GRAPH_WALK_OK) {
+        box_texture_graph_areas(&b, graph);
+        state = b.walk.error ? BOX_GRAPH_WALK_ERROR : state;
+    }
+
     if (state == BOX_GRAPH_WALK_ERROR) {
         box_texture_fail(world, t, e, b.walk.error);
     } else if (state == BOX_GRAPH_WALK_WAIT) {
@@ -1348,6 +1395,7 @@ static void box_texture_graph_build(
     ecs_vec_fini_t(NULL, &b.params, uint8_t);
     ecs_vec_fini_t(NULL, &b.textures, box_texture_graph_texture_t);
     ecs_vec_fini_t(NULL, &b.window, uint8_t);
+    ecs_vec_fini_t(NULL, &b.areas, int32_t);
 done:
     return;
 }

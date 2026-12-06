@@ -1213,11 +1213,11 @@ ECS_STRUCT(TexFootprintShape, {
  *
  * Coverage is 1 under a shape in contact, antialiased over a texel; height is the top of the
  * highest shape above the base of its object; distance is the signed distance in meters to the
- * nearest shape in contact, negative under it; base is the world y of the base of its object.
+ * nearest shape in contact (at most range), negative under it; base is the y of its object base.
  *
- * With a filter the engine writes shapes of the shape entities with the filter tag or an ancestor
- * with it, the nearest being the object, whose lowest point is its base (or ground with cut, for
- * objects sunk in it). Shapes within slice of it touch the ground, outlines under min_size go.
+ * A filter makes the engine write the shapes of entities with the tag or an ancestor with it, the
+ * nearest the object, its lowest point (or ground with cut) its base; shapes within slice of it
+ * touch the ground. With a range a graph packs the shapes within range of its texels.
  *
  * @code
  * fp   { nodes.Footprint: {filter: GroundContact, slice: 1.5} }
@@ -1232,6 +1232,9 @@ ECS_STRUCT(TexFootprint, {
                           *   when the component is added */
     bool cut;            /**< Cut the objects at ground, false for their whole shapes */
     float ground;        /**< World y the objects are cut at with cut */
+    float range;         /**< Meters the distance reaches, 0 for no limit, 64 when the component
+                          *   is added; each window of a terrain can then have its own
+                          *   BOX_TEX_FOOTPRINT_SHAPES of the shapes */
     double x;            /**< World x of the origin of the shapes */
     double z;            /**< World z of the origin of the shapes */
     ecs_vec(TexFootprintShape) shapes; /**< Shapes, written by the engine with a filter */
@@ -1400,21 +1403,26 @@ typedef struct box_texture_node_param_t {
 /** Pack the elements of the array parameter of a node into the parameter buffer.
  *
  * @param node The node component
- * @param count Number of elements, at most the max of the array
+ * @param area With box_texture_node_array_t.area on DomainWorld the world x and z of the first
+ * and last texel the graph evaluates, its window and apron; else NULL, the elements at most max
+ * @param max Most elements out takes
  * @param out Receives stride vec4s of 32 bit words per element, zeroed before the call
+ * @param count Receives the number of elements written
  * @return Why the elements are invalid, freed with ecs_os_free, NULL when they are valid
  */
 typedef char* (*box_texture_node_pack_t)(
     const void *node,
-    int32_t count,
-    uint32_t *out);
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count);
 
 /** The array parameter of a node kind: the elements of an ecs_vec_t member, a variable number
  * of values such as the keys of a ramp.
  *
- * A node reserves max vec4 elements after the constants of its inputs, so the count changes the
- * parameter bytes, never the graph structure; more fail the graph. A vec4u after the parameters, at
- * TextureNodeKind.array_header, holds the first element index in box_texgraph_params and the count.
+ * A node reserves max vec4 elements after its input constants: the count changes parameter bytes,
+ * not the graph structure; more fail the graph unless pack takes the area. A vec4u after the
+ * parameters (TextureNodeKind.array_header) holds the first box_texgraph_params index and count.
  */
 typedef struct box_texture_node_array_t {
     const char *name;           /**< Name of the ecs_vec_t member, NULL for none */
@@ -1425,6 +1433,8 @@ typedef struct box_texture_node_array_t {
                                  *   BOX_TEXTURE_NODE_ARRAY_MAX */
     box_texture_node_pack_t pack; /**< Writes the elements, NULL to copy them */
     int32_t stride;             /**< vec4s of an element, 0 for 1 */
+    bool area;                  /**< pack takes the area a graph on DomainWorld evaluates and
+                                 *   writes at most max of the elements, of any number */
 } box_texture_node_array_t;
 
 /** Type of the value of a node of a kind whose output is TexAny.
