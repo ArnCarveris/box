@@ -307,6 +307,7 @@ fn pad_born(i: i32) -> f32 {
 
 launch {
   Position: {0, 0, 0}
+  GroundContact
 
   for i in 0..5 {
     const px: f32 = pad_x(i)

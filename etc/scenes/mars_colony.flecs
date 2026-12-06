@@ -23,7 +23,7 @@ using box.controllers
 
 $ {
   box.app.FpsTarget: {60}
-  Scene: {environment: true, aerial_perspective: true, shader_features: {Extended: {texture_layers: true, triplanar: true, texture_blend: true, fresnel: true, blend_modes: true, alpha_cutout: true}}}
+  Scene: {environment: true, aerial_perspective: true, shader_features: {Extended: {texture_layers: true, triplanar: true, texture_blend: true, fresnel: true, blend_modes: true, alpha_cutout: true}, Terrain: {texture_blend: true, texture_layers: true}}}
 }
 
 
