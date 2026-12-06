@@ -410,6 +410,41 @@ void TextureLayers_repeat_pack(void) {
     ecs_fini(world);
 }
 
+/** A layer whose altitude is above the ground packs the ground flag and its altitude without
+ * the render origin, which the ground under the fragment is measured from */
+void TextureLayers_above_ground_pack(void) {
+    // materials/texture_layers
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_texture_layer_t v;
+    double origin[3] = {0};
+    float altitude, fade;
+    ecs_entity_t layer = ecs_new(world);
+
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 1.5f, .altitude_fade = -0.5f,
+        .above_ground = true});
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 3000, 0});
+    ecs_add(world, focus, WorldFocus);
+    ecs_progress(world, 0);
+    box_render_origin(world, origin);
+    test_assert(origin[1] != 0);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    memcpy(&altitude, &v.flags[1], sizeof(float));
+    memcpy(&fade, &v.flags[2], sizeof(float));
+    test_uint(v.flags[0], BOX_RENDER_LAYER_GROUND);
+    test_flt(altitude, 1.5f);
+    test_flt(fade, -0.5f);
+
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 1.5f, .altitude_fade = -0.5f});
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    memcpy(&altitude, &v.flags[1], sizeof(float));
+    test_uint(v.flags[0], 0);
+    test_flt(altitude, (float)(1.5 - origin[1]));
+
+    ecs_fini(world);
+}
+
 void TextureLayers_batches_without_feature(void) {
     // materials/texture_layers
     box_render_null_t *null;

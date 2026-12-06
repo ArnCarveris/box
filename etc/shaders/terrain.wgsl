@@ -814,7 +814,7 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
         let b = terrain_blend_layers(f, geometric);
         s = surface_of(f, geometric, b.layers);
 #ifdef BOX_TEXTURE_LAYERS
-        if (layers_reach(f.world.y)) {
+        if (layers_reach(f.world.y, layers_ground(f.world))) {
             s = layered(f, s, blend_heights, blending.count, b.low);
             covered = layers_covered;
         }

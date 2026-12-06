@@ -1061,6 +1061,7 @@
                     "pack",
                     "altitude_pack",
                     "repeat_pack",
+                    "above_ground_pack",
                     "batches_without_feature",
                     "batches",
                     "add_remove",
@@ -1202,7 +1203,8 @@
                 "id": "TextureNodeKind",
                 "testcases": [
                     "blur_follows_input_type",
-                    "erosion_defaults"
+                    "erosion_defaults",
+                    "ground_kinds"
                 ]
             },
             {

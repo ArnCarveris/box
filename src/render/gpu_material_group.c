@@ -131,10 +131,12 @@ static void box_gpu_layer_buffers_hold(
                 .size = sizeof(box_render_texture_layer_t)
             });
             box_gpu_queue_write_buffer(gpu->queue, b->buffer, 0, values, sizeof(*values));
+            box_gpu_ground_layers(gpu, NULL, values);
             b->values = *values;
             ecs_map_insert_ptr(&gpu->blends->layer_buffers, l->entities[k], b);
         } else if (ecs_os_memcmp(&b->values, values, ECS_SIZEOF(*values))) {
             box_gpu_queue_write_buffer(gpu->queue, b->buffer, 0, values, sizeof(*values));
+            box_gpu_ground_layers(gpu, &b->values, values);
             b->values = *values;
         }
 
@@ -157,6 +159,7 @@ static void box_gpu_layer_buffers_release(
         box_gpu_layer_buffer_t *b = l->entities[k] ? ecs_map_get_deref(
             &gpu->blends->layer_buffers, box_gpu_layer_buffer_t, l->entities[k]) : NULL;
         if (b && -- b->refs <= 0) {
+            box_gpu_ground_layers(gpu, &b->values, NULL);
             wgpuBufferRelease(b->buffer);
             ecs_map_remove(&gpu->blends->layer_buffers, l->entities[k]);
             ecs_os_free(b);

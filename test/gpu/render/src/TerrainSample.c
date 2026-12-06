@@ -17,6 +17,9 @@
 #include "render_test.h"
 #include "terrain.h"
 #include "gpu_probes.h"
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#include <stb_image.h>
 
 /** Seconds of a frame */
 #define TS_DELTA (1.0f / 60.0f)
@@ -464,5 +467,55 @@ void TerrainSample_grid_built_on_change(void) {
     ts_probe_absolute(world, terrain, (const double (*)[2])xz, TS_POINTS, results);
     ts_expect_queries(world, terrain, (const double (*)[2])xz, results, TS_POINTS, 0.0f);
     ts_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+/** A layer whose altitude is above the ground covers a quad on the hills up to 2 meters over
+ * the terrain under it, not the world height: row 38 of the center column sees 1 meter and row
+ * 20 3.6 meters over the ground at (32, 32) */
+void TerrainSample_ground_layer(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = ts_world(&terrain);
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_blend = true,
+        .shader_features.Extended.texture_layers = true});
+    ecs_entity_t capture = ecs_lookup(world, "capture");
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1,
+        .write_to_file = "terrain_ground_layer.png"});
+    ts_wait(world, terrain, -8, -8, 72, 72);
+    float ground = 0;
+    test_bool(box_terrain_height(world, terrain, 32, 32, &ground), true);
+
+    ecs_entity_t walker = ecs_lookup(world, "sample_walker");
+    ecs_set(world, walker, Position, {32, ground + 3, 38});
+    ecs_entity_t layer = ecs_new(world);
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .direction = {0, 0, 1}, .contrast = 8,
+        .albedo = LayerMix, .roughness = LayerKeep, .metallic = LayerKeep,
+        .occlusion = LayerKeep, .altitude = 2, .altitude_fade = -0.1f, .above_ground = true});
+    ecs_set(world, layer, Rgb, {200, 40, 30});
+    ecs_entity_t quad = ecs_new(world);
+    ecs_set(world, quad, Position, {32, ground + 2.5f, 32});
+    ecs_set(world, quad, Quad, {4, 4});
+    ecs_set(world, quad, Rgb, {40, 90, 220});
+    ecs_set(world, quad, PbrMaterial, {.roughness = 1});
+    ecs_set(world, quad, TextureLayers, {.layers = {layer}});
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        ts_frame(world);
+    }
+
+    ts_expect_no_errors(world);
+    const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    char *path = flecs_asprintf("%s/terrain_ground_layer.png", tmp);
+    int w = 0, h = 0, n = 0;
+    unsigned char *img = stbi_load(path, &w, &h, &n, 4);
+    test_assert(img != NULL);
+    test_int(w, 64);
+    test_int(h, 48);
+    const unsigned char *covered = &img[(38 * 64 + 32) * 4];
+    const unsigned char *above = &img[(20 * 64 + 32) * 4];
+    test_assert(covered[0] > covered[2]);
+    test_assert(above[2] > above[0]);
+    stbi_image_free(img);
+    ecs_os_free(path);
     ecs_fini(world);
 }

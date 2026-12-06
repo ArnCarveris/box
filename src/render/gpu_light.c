@@ -16,6 +16,7 @@
 #include "gpu_environment.h"
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
+#include "gpu_terrain.h"
 #include "reflect.h"
 #include "packet_light.h"
 #include "packet_water.h"
@@ -782,7 +783,10 @@ WGPUBindGroupLayout box_gpu_light_layout(
         box_gpu_entry_uniform(BOX_GPU_WATER_WAVES_BINDING, WGPUShaderStage_Fragment,
             BOX_RENDER_WATER_WAVE_SETS * sizeof(box_render_water_waves_t)),
         [BOX_GPU_FOG_GRID_BINDING] = box_gpu_entry_texture(BOX_GPU_FOG_GRID_BINDING,
-            WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D)
+            WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D),
+        [BOX_GPU_GROUND_BINDING] = box_gpu_entry_texture(BOX_GPU_GROUND_BINDING,
+            WGPUShaderStage_Fragment, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D)
     };
     WGPUBindGroupLayoutDescriptor layout = {
         .entryCount = BOX_GPU_VIEW_BINDINGS, .entries = entries };
@@ -887,6 +891,10 @@ static void box_gpu_light_entries(
     entries[BOX_GPU_FOG_GRID_BINDING] = (WGPUBindGroupEntry){
         .binding = BOX_GPU_FOG_GRID_BINDING,
         .textureView = box_gpu_fog_volumes_grid_view(gpu, t, v)
+    };
+    entries[BOX_GPU_GROUND_BINDING] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_GROUND_BINDING,
+        .textureView = box_gpu_ground_view(gpu, v ? v->scene : 0)
     };
     ecs_os_memcpy_n(out, entries, WGPUBindGroupEntry, BOX_GPU_VIEW_BINDINGS);
 }

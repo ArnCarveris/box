@@ -647,3 +647,146 @@ void TextureGraphWorld_float_material_defaults(void) {
 
     ecs_fini(world);
 }
+
+void TextureGraphWorld_footprint_values(void) {
+    // materials/textures
+    ecs_world_t *world = tw_world();
+    ecs_entity_t fp = ecs_new(world);
+    TexFootprint *f = ecs_ensure(world, fp, TexFootprint);
+    f->x = 100;
+    f->z = 200;
+    TexFootprintShape *box = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *box = (TexFootprintShape){.half = {4, 2}, .kind = FootprintBox, .height = 6, .base = 1.5f,
+        .contact = true};
+    TexFootprintShape *dome = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *dome = (TexFootprintShape){.center = {20, 0}, .half = {3, 3}, .kind = FootprintEllipse,
+        .profile = FootprintDome, .height = 5, .base = -4};
+    ecs_modified(world, fp, TexFootprint);
+
+    /* A meter per texel, texel (i, j) at (i - 20, j - 20) from the origin of the shapes */
+    ecs_entity_t tex = tw_graph(world, fp, 41, 80, 180, 40, GraphFloat4);
+    tw_wait(world, tex, 1);
+    float *img = tw_read(world, tex, 0, 41, 41);
+    const float *mid = &img[(20 * 41 + 20) * 4];
+    const float *side = &img[(20 * 41 + 30) * 4];
+    const float *top = &img[(20 * 41 + 40) * 4];
+    const float *past = &img[(23 * 41 + 20) * 4];
+    test_flt(mid[0], 1);
+    test_flt(mid[1], 6);
+    test_assert(fabsf(mid[2] + 2) < 1e-3f);
+    test_flt(mid[3], 1.5f);
+    test_flt(side[0], 0);
+    test_flt(side[1], 0);
+    test_assert(fabsf(side[2] - 6) < 1e-3f);
+    test_flt(side[3], 1.5f);
+    test_assert(fabsf(top[1] - 5) < 1e-3f);
+    test_assert(fabsf(top[2] - 16) < 1e-3f);
+    test_flt(top[3], 1.5f);
+    test_assert(fabsf(past[2] - 1) < 1e-3f);
+    test_flt(past[0], 0);
+
+    ecs_os_free(img);
+    ecs_fini(world);
+}
+
+void TextureGraphWorld_footprint_rotated(void) {
+    // materials/textures
+    ecs_world_t *world = tw_world();
+    ecs_entity_t fp = ecs_new(world);
+    TexFootprint *f = ecs_ensure(world, fp, TexFootprint);
+    TexFootprintShape *box = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *box = (TexFootprintShape){.half = {8, 1}, .angle = 90, .height = 3, .contact = true};
+    ecs_modified(world, fp, TexFootprint);
+
+    /* Turned a quarter, the long axis runs along z */
+    ecs_entity_t tex = tw_graph(world, fp, 21, -10, -10, 20, GraphFloat4);
+    tw_wait(world, tex, 1);
+    float *img = tw_read(world, tex, 0, 21, 21);
+    test_flt(img[(16 * 21 + 10) * 4], 1);
+    test_flt(img[(4 * 21 + 10) * 4], 1);
+    test_flt(img[(10 * 21 + 16) * 4], 0);
+    test_assert(fabsf(img[(10 * 21 + 16) * 4 + 2] - 5) < 1e-2f);
+
+    ecs_os_free(img);
+    ecs_fini(world);
+}
+
+void TextureGraphWorld_wind_shadow(void) {
+    // materials/textures
+    ecs_world_t *world = tw_world();
+    ecs_entity_t fp = ecs_new(world), height = ecs_new(world), dist = ecs_new(world);
+    ecs_entity_t wind = ecs_new(world);
+    TexFootprint *f = ecs_ensure(world, fp, TexFootprint);
+    TexFootprintShape *box = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *box = (TexFootprintShape){.half = {10, 10}, .height = 10, .contact = true};
+    ecs_modified(world, fp, TexFootprint);
+    ecs_set(world, height, TexSplit, {.input = fp, .channel = ChannelG});
+    ecs_set(world, dist, TexSplit, {.input = fp, .channel = ChannelB});
+    TexWindShadow *w = ecs_ensure(world, wind, TexWindShadow);
+    w->height = height;
+    w->distance = dist;
+    ecs_modified(world, wind, TexWindShadow);
+
+    /* A meter per texel from x -30 and z -50, the wind blows toward +x */
+    ecs_entity_t tex = tw_graph(world, wind, 101, -30, -50, 100, GraphFloat);
+    tw_wait(world, tex, 1);
+    float *img = tw_read(world, tex, 0, 101, 101);
+    float behind = img[(50 * 101 + 50) * 4];
+    float side = img[(59 * 101 + 50) * 4];
+    float near_side = img[(58 * 101 + 42) * 4];
+    float upwind = img[(50 * 101 + 10) * 4];
+    float pile = img[(50 * 101 + 18) * 4];
+    float far = img[(50 * 101 + 100) * 4];
+    float inside = img[(50 * 101 + 30) * 4];
+    printf("behind %g side %g near side %g upwind %g pile %g far %g\n", (double)behind,
+        (double)side, (double)near_side, (double)upwind, (double)pile, (double)far);
+    test_assert(behind > 0.5f);
+    test_assert(side < behind * 0.5f);
+    test_assert(near_side > side);
+    test_assert(upwind < 0.05f);
+    test_assert(pile > 0.3f && pile < behind);
+    test_assert(far < 0.05f);
+    test_flt(inside, 0);
+
+    ecs_os_free(img);
+    ecs_fini(world);
+}
+
+void TextureGraphWorld_wind_shadow_windows_match(void) {
+    // materials/textures
+    ecs_world_t *world = tw_world();
+    ecs_entity_t fp = ecs_new(world), height = ecs_new(world), dist = ecs_new(world);
+    ecs_entity_t wind = ecs_new(world);
+    TexFootprint *f = ecs_ensure(world, fp, TexFootprint);
+    f->x = 5000;
+    f->z = -3000;
+    TexFootprintShape *box = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *box = (TexFootprintShape){.center = {-4, 3}, .half = {9, 6}, .angle = 30, .height = 9,
+        .contact = true};
+    TexFootprintShape *dome = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *dome = (TexFootprintShape){.center = {10, -12}, .half = {7, 7}, .kind = FootprintEllipse,
+        .profile = FootprintDome, .height = 8, .base = 2, .contact = true};
+    ecs_modified(world, fp, TexFootprint);
+    ecs_set(world, height, TexSplit, {.input = fp, .channel = ChannelG});
+    ecs_set(world, dist, TexSplit, {.input = fp, .channel = ChannelB});
+    TexWindShadow *w = ecs_ensure(world, wind, TexWindShadow);
+    w->height = height;
+    w->distance = dist;
+    w->direction[0] = 0.8f;
+    w->direction[1] = 0.6f;
+    ecs_modified(world, wind, TexWindShadow);
+
+    /* The shared edges of the windows cross the shapes and their drifts */
+    ecs_entity_t tex[3] = {
+        tw_graph(world, wind, 33, 4970, -3030, 32, GraphFloat),
+        tw_graph(world, wind, 33, 5002, -3030, 32, GraphFloat),
+        tw_graph(world, wind, 33, 4970, -2998, 32, GraphFloat)
+    };
+    tw_wait(world, tex[0], 1);
+    tw_wait(world, tex[1], 1);
+    tw_wait(world, tex[2], 1);
+    tw_expect_node(world, tex, 0, 33, 1, 1e-4f, "wind shadow");
+    tw_expect_node(world, tex, fp, 33, 3, 1e-3f, "footprint");
+
+    ecs_fini(world);
+}

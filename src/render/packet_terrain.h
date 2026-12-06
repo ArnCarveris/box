@@ -82,6 +82,7 @@ typedef struct box_render_terrain_index_t {
  * filled by the terrain_heights of the same packet. */
 typedef struct box_render_terrain_sample_t {
     ecs_entity_t terrain;   /**< The terrain entity, the key of its bindings in the backend */
+    ecs_entity_t scene;     /**< Scene of the terrain, 0 for the default scene */
     uint32_t mesh;          /**< Handle of the grid mesh of the tiles, 0 before one draws */
     uint32_t grid;          /**< Data offset of the cells, levels * cells * cells uint32_t */
     int32_t levels;         /**< Levels of detail, 0 when nothing is indexed yet */

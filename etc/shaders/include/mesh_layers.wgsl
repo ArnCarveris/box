@@ -36,6 +36,7 @@ const LAYER_HAS_NORMAL: u32 = 4u;
 const LAYER_HAS_MASK: u32 = 8u;
 const LAYER_UV: u32 = 16u;
 const LAYER_REPEAT: u32 = 32u;
+const LAYER_GROUND: u32 = 64u;
 
 // Slices of each layer in the array of the layer maps: albedo (display encoded, as stored),
 // ORM, normal and mask, from the first slice of the layers (after the heights of a blend).
@@ -49,6 +50,10 @@ const LAYER_MAPS: u32 = 4u;
 @group(1) @binding(15) var<uniform> texture_layer1: TextureLayer;
 @group(1) @binding(16) var<uniform> texture_layer2: TextureLayer;
 @group(1) @binding(17) var<uniform> texture_layer3: TextureLayer;
+
+// Local heights of the ground of the scene of the view around the render origin, a texel per
+// view.ground.z meters from the texel at view.ground.xy (gpu_ground.c)
+@group(0) @binding(30) var ground_map: texture_2d<f32>;
 
 fn texture_layer(k: u32) -> TextureLayer {
     switch k {
@@ -276,28 +281,68 @@ fn layer_sample(maps: texture_2d_array<f32>, first: u32, l: TextureLayer, world:
     return o;
 }
 
-// How far a local world height is into the altitude band of a layer, 0 at its altitude to 1 at
-// its altitude plus its fade: above the altitude for a positive fade, below it for a negative
-// one, 0 on the other side; 1 for a layer without a fade
-fn layer_altitude(l: TextureLayer, y: f32) -> f32 {
-    let fade = bitcast<f32>(l.flags.z);
-    return select(1.0, clamp((y - bitcast<f32>(l.flags.y)) / fade, 0.0, 1.0), fade != 0.0);
+// Local height of the ground under a local world position: the ground map between its texels,
+// world height 0 outside it or without one
+fn layer_ground(world: vec3f) -> f32 {
+    let g = view.ground;
+    let p = (world.xz - g.xy) / max(g.z, 1e-6);
+    let last = g.w - 1.0;
+    if (g.w < 2.0 || any(p < vec2f(0.0)) || any(p > vec2f(last))) {
+        return view.ground_plane.x;
+    }
+    let i = min(vec2i(floor(p)), vec2i(i32(last) - 1));
+    let f = p - vec2f(i);
+    let a = textureLoad(ground_map, i, 0).x;
+    let b = textureLoad(ground_map, i + vec2i(1, 0), 0).x;
+    let c = textureLoad(ground_map, i + vec2i(0, 1), 0).x;
+    let d = textureLoad(ground_map, i + vec2i(1, 1), 0).x;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-// Whether a layer can cover a fragment at a local world height: it has an amount and the height is
-// on the side of its altitude its fade points to, or it has no fade (layer_altitude).
-fn layer_reaches(color: vec4f, flags: vec4u, y: f32) -> bool {
+// Local height of the ground under a fragment when a layer measures its altitude above the
+// ground (LAYER_GROUND), else 0, read without the layers
+fn layers_ground(world: vec3f) -> f32 {
+    let flags = texture_layer0.flags.x | texture_layer1.flags.x | texture_layer2.flags.x |
+        texture_layer3.flags.x;
+    if ((flags & LAYER_GROUND) == 0u) {
+        return 0.0;
+    }
+    return layer_ground(world);
+}
+
+// Height of a fragment for the altitude of a layer: above the ground for LAYER_GROUND, else the
+// local world height
+fn layer_height(flags: vec4u, y: f32, ground: f32) -> f32 {
+    return select(y, y - ground, (flags.x & LAYER_GROUND) != 0u);
+}
+
+// How far a fragment at local world height y over a ground at local height ground is into the
+// altitude band of a layer, 0 at its altitude to 1 at its altitude plus its fade: above the
+// altitude for a positive fade, below it for a negative one, 0 on the other side; 1 for a layer
+// without a fade
+fn layer_altitude(l: TextureLayer, y: f32, ground: f32) -> f32 {
+    let fade = bitcast<f32>(l.flags.z);
+    let h = layer_height(l.flags, y, ground);
+    return select(1.0, clamp((h - bitcast<f32>(l.flags.y)) / fade, 0.0, 1.0), fade != 0.0);
+}
+
+// Whether a layer can cover a fragment at a local world height over a ground: it has an amount
+// and the height is on the side of its altitude its fade points to, or it has no fade
+// (layer_altitude).
+fn layer_reaches(color: vec4f, flags: vec4u, y: f32, ground: f32) -> bool {
     let fade = bitcast<f32>(flags.z);
     let altitude = bitcast<f32>(flags.y);
-    return color.a > 0.0 && (fade == 0.0 || select(y > altitude, y < altitude, fade < 0.0));
+    let h = layer_height(flags, y, ground);
+    return color.a > 0.0 && (fade == 0.0 || select(h > altitude, h < altitude, fade < 0.0));
 }
 
-// Whether any layer can cover a fragment at a local world height, read without the layers.
-fn layers_reach(y: f32) -> bool {
-    return layer_reaches(texture_layer0.color, texture_layer0.flags, y) ||
-        layer_reaches(texture_layer1.color, texture_layer1.flags, y) ||
-        layer_reaches(texture_layer2.color, texture_layer2.flags, y) ||
-        layer_reaches(texture_layer3.color, texture_layer3.flags, y);
+// Whether any layer can cover a fragment at a local world height over a ground, read without the
+// layers.
+fn layers_reach(y: f32, ground: f32) -> bool {
+    return layer_reaches(texture_layer0.color, texture_layer0.flags, y, ground) ||
+        layer_reaches(texture_layer1.color, texture_layer1.flags, y, ground) ||
+        layer_reaches(texture_layer2.color, texture_layer2.flags, y, ground) ||
+        layer_reaches(texture_layer3.color, texture_layer3.flags, y, ground);
 }
 
 // How much of a fragment a layer covers. The score is how well the normal faces the direction
@@ -378,7 +423,8 @@ fn apply_layers_at(maps: texture_2d_array<f32>, first: u32, world: vec3f, uv: ve
     let dy = dpdy(world);
     let ux = dpdx(uv);
     let uy = dpdy(uv);
-    if (!layers_reach(world.y)) {
+    let ground = layers_ground(world);
+    if (!layers_reach(world.y, ground)) {
         return s;
     }
     for (var k = 0u; k < 4u; k++) {
@@ -386,7 +432,7 @@ fn apply_layers_at(maps: texture_2d_array<f32>, first: u32, world: vec3f, uv: ve
         if (l.color.a <= 0.0) {
             continue;
         }
-        let altitude = layer_altitude(l, world.y);
+        let altitude = layer_altitude(l, world.y, ground);
         if (layer_coverage(l, s, 1.0, altitude) <= 0.0) {
             continue;
         }

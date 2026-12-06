@@ -1014,6 +1014,8 @@ static void box_render_terrain_sample(
     box_render_terrain_sample_t *s = ecs_vec_append_t(NULL, &p->terrain_samples,
         box_render_terrain_sample_t);
     *s = c->sample;
+    s->scene = box_view_scene_of(world, e);
+    box_render_packet_use(p, BOX_RENDER_SHADER_GROUND_MAP);
     if (c->size) {
         uint32_t offset;
         uint32_t *grid = box_render_packet_reserve(p, c->size, &offset);

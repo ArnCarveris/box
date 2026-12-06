@@ -23,6 +23,7 @@
 #include "gpu_light.h"
 #include "gpu_material.h"
 #include "gpu_shadow.h"
+#include "gpu_terrain.h"
 #include <float.h>
 #include <stddef.h>
 
@@ -701,6 +702,7 @@ static void box_gpu_bake_face(
     box_gpu_light_uniforms(gpu, rv, proj, u);
     box_gpu_lens_shadow_plane(rv->view_matrix, u->shadow_plane);
     box_gpu_origin_split(gpu->origin, u->origin);
+    box_gpu_ground_uniforms(gpu, rv->scene, gpu->origin, u);
     u->grid[0] = 1;
     u->grid[1] = 1;
     u->grid[2] = 1;

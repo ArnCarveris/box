@@ -133,6 +133,9 @@
     X(DEBUG_FRUSTUM, "debug_frustum", "debug_frustum", NULL) \
     /** The engine shader that draws the cascades of the debug pass of a view */ \
     X(DEBUG_CASCADES, "debug_cascades", "debug_cascades", NULL) \
+    /** The engine compute shader that samples the ground of a scene around the render \
+     * origin into its ground map (gpu_ground.c) */ \
+    X(GROUND_MAP, "ground_map", "ground_map", NULL) \
     /** The shared code of the texture graph stages, which the GPU backend puts in \
      * front of the stages it generates instead of compiling it alone */ \
     X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL)
@@ -376,6 +379,7 @@ static inline uint32_t box_render_page_kind(
 #define BOX_RENDER_LAYER_HAS_MASK (8u)
 #define BOX_RENDER_LAYER_UV (16u)
 #define BOX_RENDER_LAYER_REPEAT (32u)
+#define BOX_RENDER_LAYER_GROUND (64u)
 
 /** Anisotropic samples of the texture samplers when no surface sets them */
 #define BOX_RENDER_ANISOTROPY_DEFAULT (4)

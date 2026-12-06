@@ -256,9 +256,9 @@ typedef struct box_render_texture_layer_t {
                              *   the wrapped offset of its TextureScroll */
     uint32_t modes[4];      /**< TextureLayerBlend of the albedo, roughness, metallic and
                              *   occlusion */
-    uint32_t flags[4];      /**< BOX_RENDER_LAYER_HAS_*, _UV and _REPEAT, then f32 bits of
-                             *   the local TextureLayer.altitude and of altitude_fade (0 for none,
-                             *   < 0 covers below), origin repeats mod BOX_RENDER_LAYER_PERIOD */
+    uint32_t flags[4];      /**< BOX_RENDER_LAYER_HAS_*, _UV, _REPEAT, _GROUND, then the
+                             *   local altitude (above ground with _GROUND), altitude_fade (0
+                             *   none, < 0 below) as f32 bits, origin repeats mod PERIOD */
     float origin[4];        /**< Wrapped offset of the world projection for the render
                              *   origin (box_render_origin_mapping); 0 with
                              *   BOX_RENDER_LAYER_UV */
