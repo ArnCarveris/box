@@ -1,0 +1,767 @@
+/**
+ * @file texture/cache.c
+ * @brief Files that keep the images of the texture graphs next to the script files that declare
+ * them, so a later load reads an image instead of compiling and evaluating its graph.
+ *
+ * The images of a script file live in texture_cache/<file> next to it, with a file "hash" that
+ * holds the hash of the code of the script; images from other code are removed. An image is
+ * named by the hash of everything its graph computes it from, which its header repeats.
+ */
+
+#include "texture.h"
+#include "../render/render.h"
+#include "../render/preprocess.h"
+#include "../posix.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dirent.h>
+#endif
+
+/** Folder next to a script file that holds the folders of the images of its graphs */
+#define BOX_TEXTURE_CACHE_FOLDER "texture_cache"
+
+/** Extension of an image file */
+#define BOX_TEXTURE_CACHE_EXT ".tex"
+
+/** File in the folder of a script that holds the hash of its code */
+#define BOX_TEXTURE_CACHE_HASH "hash"
+
+/** First bytes of an image file, "BOXTGC" */
+#define BOX_TEXTURE_CACHE_MAGIC (0x434754584f42ull)
+
+/** Version of the image files and of the code generation of the graph stages: an image of
+ * another version is not read */
+#define BOX_TEXTURE_CACHE_VERSION (1u)
+
+/** Compression level of the texels of an image file */
+#define BOX_TEXTURE_CACHE_LEVEL (5)
+
+/** Shared code of the graph stages, BOX_RENDER_SHADER_TEXTURE_GRAPH */
+#define BOX_TEXTURE_CACHE_PRELUDE "etc/shaders/texture_graph.wgsl"
+
+/** Compress bytes into a zlib stream, from stb_image_write (render/capture.c).
+ *
+ * @param data The bytes
+ * @param data_len Number of bytes
+ * @param out_len Receives the bytes of the stream
+ * @param quality Compression level
+ * @return The stream allocated with malloc, NULL on failure
+ */
+unsigned char* stbi_zlib_compress(
+    unsigned char *data,
+    int data_len,
+    int *out_len,
+    int quality);
+
+/** Header of an image file, followed by its texels compressed with zlib */
+typedef struct box_texture_cache_header_t {
+    uint64_t magic;     /**< BOX_TEXTURE_CACHE_MAGIC */
+    uint32_t version;   /**< BOX_TEXTURE_CACHE_VERSION */
+    uint32_t format;    /**< TextureGraphFormat of the image */
+    uint32_t width;     /**< Width of the image */
+    uint32_t height;    /**< Height of the image */
+    uint64_t key;       /**< Hash of what the graph computes the image from */
+    uint64_t source;    /**< Hash of the code of the script file that declares the graph */
+    uint64_t size;      /**< Bytes of the texels */
+    uint64_t packed;    /**< Bytes of the compressed texels after the header */
+} box_texture_cache_header_t;
+
+/** The folder of the images of the graphs of a script file */
+typedef struct box_texture_cache_dir_t {
+    char *path;         /**< The folder, NULL when the script has no file */
+    uint64_t source;    /**< Hash of the code the folder was checked against, 0 before */
+} box_texture_cache_dir_t;
+
+/** A read or a write of an image file on a worker */
+typedef struct box_texture_cache_job_t {
+    ecs_entity_t entity;        /**< The texture entity, 0 for a write */
+    uint32_t serial;            /**< graph_serial of the graph the read is for */
+    char *path;                 /**< The image file */
+    box_texture_cache_header_t header; /**< What the file has to hold, the size of its texels
+                                 *   included */
+    uint8_t *texels;            /**< Texels read, or to write */
+} box_texture_cache_job_t;
+
+int32_t box_texture_graph_texel_size(
+    TextureGraphFormat format)
+{
+    return format == GraphSingle ? 1
+        : format == GraphHdr ? 8
+        : format == GraphFloat4 ? 16 : 4;
+}
+
+TextureReadbackFormat box_texture_graph_readback_format(
+    TextureGraphFormat format)
+{
+    return format == GraphSingle ? ReadbackR8
+        : format == GraphHdr ? ReadbackRGBA16Float
+        : format == GraphFloat ? ReadbackR32Float
+        : format == GraphFloat4 ? ReadbackRGBA32Float : ReadbackRGBA8;
+}
+
+/** Check whether the images of the graphs of a world are kept in files: TextureGraphFiles is
+ * enabled, or box_app_run runs the world without App.no_texture_cache.
+ *
+ * @param world The world or a stage
+ * @return Whether they are kept
+ */
+static bool box_texture_cache_enabled(
+    const ecs_world_t *world)
+{
+    const TextureGraphFiles *files = ecs_singleton_get(world, TextureGraphFiles);
+    const App *app = ecs_singleton_get(world, App);
+    const AppStatus *status = ecs_singleton_get(world, AppStatus);
+
+    return (files && files->enabled) ||
+        (app && status && status->running && !app->no_texture_cache);
+}
+
+/** Check whether the image of a compiled graph depends only on the graph: it samples no
+ * texture and none of its nodes depends on time.
+ *
+ * @param t The registry
+ * @param graph The graph
+ * @return Whether its image can be kept
+ */
+static bool box_texture_cache_static(
+    const box_textures_t *t,
+    const box_texture_graph_t *graph)
+{
+    bool result = !graph->texture_count && graph->node_count > 0;
+    int32_t i;
+    for (i = 0; result && i < graph->node_count; i ++) {
+        const box_texture_graph_node_t *node = &graph->nodes[i];
+        const box_texture_node_kind_t *kind = box_texture_node_kind(t, node->kind);
+        bool animated = kind && (kind->flags & BOX_TEXTURE_NODE_ANIMATED);
+        if (animated && (kind->flags & BOX_TEXTURE_NODE_TIME_SCALE) && node->param_size >= 4) {
+            float scale;
+            ecs_os_memcpy(&scale, graph->params + node->params, ECS_SIZEOF(float));
+            animated = scale != 0;
+        }
+
+        result = kind && !animated && !(kind->flags & BOX_TEXTURE_NODE_SAMPLES) &&
+            node->texture < 0;
+    }
+
+    return result;
+}
+
+/** Hash a string with its terminator, an empty one for NULL.
+ *
+ * @param h The running hash
+ * @param str The string
+ * @return The hash
+ */
+static uint64_t box_texture_cache_hash_str(
+    uint64_t h,
+    const char *str)
+{
+    str = str ? str : "";
+
+    return box_hash_bytes(h, str, ecs_os_strlen(str) + 1);
+}
+
+/** Get the hash of the shared code of the graph stages, preprocessing it on first use.
+ *
+ * @param t The registry
+ * @return The hash, 0 when the code cannot be preprocessed
+ */
+static uint64_t box_texture_cache_prelude(
+    box_textures_t *t)
+{
+    box_shader_output_t out;
+    if (t->cache_prelude) {
+        goto done;
+    }
+
+    if (!box_shader_preprocess(&(box_shader_desc_t){ .path = BOX_TEXTURE_CACHE_PRELUDE }, &out)) {
+        t->cache_prelude = box_texture_cache_hash_str(BOX_HASH_SEED, out.code);
+    }
+
+    box_shader_output_fini(&out);
+done:
+    return t->cache_prelude;
+}
+
+/** Hash what a node kind contributes to the code of a graph: its function, its WGSL and the
+ * layout of its parameters.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param h The running hash
+ * @param kind The kind
+ * @return The hash
+ */
+static uint64_t box_texture_cache_hash_kind(
+    ecs_world_t *world,
+    box_textures_t *t,
+    uint64_t h,
+    box_texture_node_kind_t *kind)
+{
+    h = box_texture_cache_hash_str(h, kind->function);
+    h = box_texture_cache_hash_str(h, box_texture_node_kind_source(world, t, kind));
+    h = box_hash_bytes(h, &kind->output, ECS_SIZEOF(kind->output));
+    h = box_hash_bytes(h, &kind->flags, ECS_SIZEOF(kind->flags));
+    h = box_hash_bytes(h, &kind->passes, ECS_SIZEOF(kind->passes));
+    h = box_hash_bytes(h, &kind->input_count, ECS_SIZEOF(kind->input_count));
+    h = box_hash_bytes(h, &kind->param_size, ECS_SIZEOF(kind->param_size));
+
+    return box_hash_bytes(h, &kind->node_size, ECS_SIZEOF(kind->node_size));
+}
+
+/** Hash everything a static graph computes its image from: the version of the image files,
+ * the shared code of the stages, the size, domain and format of the image, and per node the
+ * code of its kind, its inputs and its parameters.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param graph The graph
+ * @return The key, 0 when it cannot be computed
+ */
+static uint64_t box_texture_cache_key(
+    ecs_world_t *world,
+    box_textures_t *t,
+    const box_texture_graph_t *graph)
+{
+    uint32_t version = BOX_TEXTURE_CACHE_VERSION;
+    uint64_t prelude = box_texture_cache_prelude(t), h = BOX_HASH_SEED;
+    int32_t i;
+    if (!prelude) {
+        h = 0;
+        goto done;
+    }
+
+    h = box_hash_bytes(h, &version, ECS_SIZEOF(version));
+    h = box_hash_bytes(h, &prelude, ECS_SIZEOF(prelude));
+    h = box_hash_bytes(h, &graph->width, ECS_SIZEOF(graph->width));
+    h = box_hash_bytes(h, &graph->height, ECS_SIZEOF(graph->height));
+    h = box_hash_bytes(h, &graph->domain, ECS_SIZEOF(graph->domain));
+    h = box_hash_bytes(h, graph->region, ECS_SIZEOF(graph->region));
+    h = box_hash_bytes(h, graph->origin, ECS_SIZEOF(graph->origin));
+    h = box_hash_bytes(h, graph->spacing, ECS_SIZEOF(graph->spacing));
+    h = box_hash_bytes(h, &graph->apron, ECS_SIZEOF(graph->apron));
+    h = box_hash_bytes(h, &graph->format, ECS_SIZEOF(graph->format));
+    h = box_hash_bytes(h, &graph->node_count, ECS_SIZEOF(graph->node_count));
+    h = box_hash_bytes(h, &graph->param_size, ECS_SIZEOF(graph->param_size));
+    if (graph->param_size) {
+        h = box_hash_bytes(h, graph->params, graph->param_size);
+    }
+
+    for (i = 0; i < graph->node_count; i ++) {
+        const box_texture_graph_node_t *node = &graph->nodes[i];
+        h = box_texture_cache_hash_kind(world, t, h, box_texture_node_kind(t, node->kind));
+        h = box_hash_bytes(h, &node->output, ECS_SIZEOF(node->output));
+        h = box_hash_bytes(h, node->inputs, ECS_SIZEOF(node->inputs));
+        h = box_hash_bytes(h, &node->params, ECS_SIZEOF(node->params));
+        h = box_hash_bytes(h, &node->param_size, ECS_SIZEOF(node->param_size));
+        h = box_hash_bytes(h, &node->window, ECS_SIZEOF(node->window));
+        h = box_hash_bytes(h, &node->reach, ECS_SIZEOF(node->reach));
+    }
+
+    h = h ? h : 1;
+done:
+    return h;
+}
+
+/** Get the folder of the images of the graphs of a script file: texture_cache/<name> next to
+ * it, its name without the .flecs extension.
+ *
+ * @param filename The script file
+ * @return The folder, freed by the caller
+ */
+static char* box_texture_cache_folder(
+    const char *filename)
+{
+    const char *name = filename, *ext, *p;
+    int32_t len;
+    for (p = filename; *p; p ++) {
+        if (*p == '/' || *p == '\\') {
+            name = p + 1;
+        }
+    }
+
+    len = ecs_os_strlen(name);
+    ext = len > 6 ? name + len - 6 : NULL;
+    len -= ext && !ecs_os_strcmp(ext, ".flecs") ? 6 : 0;
+
+    return flecs_asprintf("%.*s%s/%.*s", (int)(name - filename), filename,
+        BOX_TEXTURE_CACHE_FOLDER, (int)len, name);
+}
+
+/** Create a folder and the folders above it that do not exist.
+ *
+ * @param path The folder
+ * @return 0 when the folder exists, nonzero when it could not be created
+ */
+static int box_texture_cache_mkdir(
+    const char *path)
+{
+    char *buf = ecs_os_strdup(path);
+    struct stat st;
+    char *p;
+    int result = 0;
+    for (p = buf + 1; *p; p ++) {
+        if (*p != '/' && *p != '\\') {
+            continue;
+        }
+
+        char sep = *p;
+        *p = '\0';
+        if (stat(buf, &st)) {
+            mkdir(buf, 0755);
+        }
+
+        *p = sep;
+    }
+
+    if (stat(buf, &st)) {
+        mkdir(buf, 0755);
+    }
+
+    result = stat(buf, &st) || !S_ISDIR(st.st_mode);
+    ecs_os_free(buf);
+
+    return result;
+}
+
+/** Write a file through a temporary file in its folder that is renamed to it, so a reader never
+ * sees a partial file.
+ *
+ * @param path The file
+ * @param head Bytes to write first
+ * @param head_size Number of bytes of head
+ * @param body Bytes to write after head, may be NULL
+ * @param body_size Number of bytes of body
+ * @return 0 on success, nonzero otherwise
+ */
+static int box_texture_cache_write_file(
+    const char *path,
+    const void *head,
+    size_t head_size,
+    const void *body,
+    size_t body_size)
+{
+    char *tmp = flecs_asprintf("%s.%d.tmp", path, (int)getpid());
+    FILE *f = fopen(tmp, "wb");
+    int result = -1;
+    if (!f) {
+        goto done;
+    }
+
+    bool ok = fwrite(head, 1, head_size, f) == head_size &&
+        (!body_size || fwrite(body, 1, body_size, f) == body_size);
+    ok = !fclose(f) && ok;
+    if (!ok || rename(tmp, path)) {
+        remove(tmp);
+        goto done;
+    }
+
+    result = 0;
+done:
+    ecs_os_free(tmp);
+
+    return result;
+}
+
+/** Check whether a file name ends with the extension of an image file.
+ *
+ * @param name The file name
+ * @return Whether it is an image file
+ */
+static bool box_texture_cache_is_image(
+    const char *name)
+{
+    int32_t len = ecs_os_strlen(name), ext = ecs_os_strlen(BOX_TEXTURE_CACHE_EXT);
+
+    return len > ext && !ecs_os_strcmp(name + len - ext, BOX_TEXTURE_CACHE_EXT);
+}
+
+/** Remove the image files of a folder, leaving any other file.
+ *
+ * @param path The folder
+ */
+static void box_texture_cache_wipe(
+    const char *path)
+{
+#ifdef _WIN32
+    WIN32_FIND_DATAA entry;
+    char *pattern = flecs_asprintf("%s/*%s", path, BOX_TEXTURE_CACHE_EXT);
+    HANDLE find = FindFirstFileA(pattern, &entry);
+    ecs_os_free(pattern);
+    if (find == INVALID_HANDLE_VALUE) {
+        goto done;
+    }
+
+    do {
+        if (!(entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+            box_texture_cache_is_image(entry.cFileName))
+        {
+            char *file = flecs_asprintf("%s/%s", path, entry.cFileName);
+            remove(file);
+            ecs_os_free(file);
+        }
+    } while (FindNextFileA(find, &entry));
+
+    FindClose(find);
+#else
+    DIR *dir = opendir(path);
+    struct dirent *entry;
+    if (!dir) {
+        goto done;
+    }
+
+    while ((entry = readdir(dir))) {
+        if (box_texture_cache_is_image(entry->d_name)) {
+            char *file = flecs_asprintf("%s/%s", path, entry->d_name);
+            remove(file);
+            ecs_os_free(file);
+        }
+    }
+
+    closedir(dir);
+#endif
+done:
+    return;
+}
+
+/** Bring the folder of a script file to the hash of its code: when the folder holds the hash of
+ * other code its images are removed and the hash is replaced.
+ *
+ * @param path The folder
+ * @param source Hash of the code
+ */
+static void box_texture_cache_check(
+    const char *path,
+    uint64_t source)
+{
+    char *file = flecs_asprintf("%s/%s", path, BOX_TEXTURE_CACHE_HASH);
+    char *stored = box_file_read(file, 64, NULL);
+    char hex[17];
+    ecs_os_snprintf(hex, ECS_SIZEOF(hex), "%016llx", (unsigned long long)source);
+    if (stored && !strncmp(stored, hex, 16)) {
+        goto done;
+    }
+
+    if (stored) {
+        ecs_trace("texture cache '%s': the script changed, removing its images", path);
+        box_texture_cache_wipe(path);
+    }
+
+    if (box_texture_cache_mkdir(path) || box_texture_cache_write_file(file, hex, 16, NULL, 0)) {
+        ecs_dbg("texture cache '%s': cannot write the hash of the script", path);
+    }
+
+done:
+    ecs_os_free(stored);
+    ecs_os_free(file);
+}
+
+/** Get the folder of the images of the graphs of a script, checked against the hash of its
+ * code.
+ *
+ * @param t The registry
+ * @param script The script entity
+ * @param filename Its file
+ * @param source Hash of its code
+ * @return The folder, NULL when it has none
+ */
+static const char* box_texture_cache_dir(
+    box_textures_t *t,
+    ecs_entity_t script,
+    const char *filename,
+    uint64_t source)
+{
+    box_texture_cache_dir_t *dir = ecs_map_get_deref(&t->cache_dirs, box_texture_cache_dir_t,
+        script);
+    if (!dir) {
+        dir = ecs_os_calloc_t(box_texture_cache_dir_t);
+        ecs_map_insert_ptr(&t->cache_dirs, script, dir);
+    }
+
+    if (!dir->path) {
+        dir->path = box_texture_cache_folder(filename);
+    }
+
+    if (dir->source != source) {
+        box_texture_cache_check(dir->path, source);
+        dir->source = source;
+    }
+
+    return dir->path;
+}
+
+/** Free a job of an image file.
+ *
+ * @param ctx The job
+ */
+static void box_texture_cache_job_free(
+    void *ctx)
+{
+    box_texture_cache_job_t *job = ctx;
+    ecs_os_free(job->path);
+    ecs_os_free(job->texels);
+    ecs_os_free(job);
+}
+
+/** Read the image of a graph from its file on a worker: the texels when the file holds the image
+ * the job expects, else none.
+ *
+ * @param ctx The job
+ */
+static void box_texture_cache_read(
+    void *ctx)
+{
+    box_texture_cache_job_t *job = ctx;
+    const box_texture_cache_header_t *want = &job->header, *have;
+    int64_t size = 0;
+    uint8_t *data = box_file_read(job->path, 0, &size);
+    if (!data || size < (int64_t)sizeof(box_texture_cache_header_t)) {
+        goto done;
+    }
+
+    have = (const box_texture_cache_header_t*)data;
+    if (have->magic != want->magic || have->version != want->version ||
+        have->format != want->format || have->width != want->width ||
+        have->height != want->height || have->key != want->key ||
+        have->source != want->source || have->size != want->size ||
+        have->packed != (uint64_t)size - sizeof(box_texture_cache_header_t) ||
+        have->size > INT32_MAX || have->packed > INT32_MAX)
+    {
+        goto done;
+    }
+
+    job->texels = ecs_os_malloc((ecs_size_t)want->size);
+    if (!box_texture_inflate(data + sizeof(box_texture_cache_header_t), (int32_t)have->packed,
+        job->texels, (int32_t)want->size))
+    {
+        ecs_os_free(job->texels);
+        job->texels = NULL;
+    }
+
+done:
+    ecs_os_free(data);
+}
+
+/** Give a texture the image of its graph that was read from its file, or send its graph to the
+ * backend when the file did not have it, unless the texture took another graph since.
+ *
+ * @param world The world
+ * @param ctx The job
+ */
+static void box_texture_cache_read_complete(
+    ecs_world_t *world,
+    void *ctx)
+{
+    box_texture_cache_job_t *job = ctx;
+    box_textures_t *t = box_textures_get(world);
+    box_texture_t *tex = box_texture_entry(t, job->entity);
+    if (!tex || !tex->graph || !tex->cache || tex->graph_serial != job->serial) {
+        goto done;
+    }
+
+    if (!job->texels) {
+        ecs_dbg("texture cache: no image for '%s', evaluating its graph", job->path);
+        tex->cache->write = true;
+        box_texture_graph_queue(t, tex);
+        goto done;
+    }
+
+    tex->graph_cached = true;
+    tex->graph_pending = false;
+    box_texture_accept(world, t, tex, job->texels, tex->graph->width, tex->graph->height,
+        tex->graph->format == GraphSingle);
+    job->texels = NULL;
+done:
+    return;
+}
+
+/** Write the image of a graph to its file on a worker.
+ *
+ * @param ctx The job
+ */
+static void box_texture_cache_write(
+    void *ctx)
+{
+    box_texture_cache_job_t *job = ctx;
+    box_texture_cache_header_t header = job->header;
+    char *dir = ecs_os_strdup(job->path);
+    char *sep = strrchr(dir, '/');
+    int packed = 0;
+    unsigned char *data = stbi_zlib_compress(job->texels, (int)header.size, &packed,
+        BOX_TEXTURE_CACHE_LEVEL);
+    if (sep) {
+        *sep = '\0';
+    }
+
+    header.packed = (uint64_t)packed;
+    if (!data || box_texture_cache_mkdir(dir) || box_texture_cache_write_file(job->path, &header,
+        sizeof(header), data, (size_t)packed))
+    {
+        ecs_dbg("texture cache: cannot write '%s'", job->path);
+    }
+
+    free(data);
+    ecs_os_free(dir);
+}
+
+bool box_texture_cache_load(
+    ecs_world_t *world,
+    box_textures_t *t,
+    box_texture_t *tex)
+{
+    const box_texture_graph_t *graph = tex->graph;
+    const ecs_world_t *real = ecs_get_world(world);
+    ecs_entity_t script = 0;
+    const EcsScript *s = NULL;
+    const char *dir;
+    uint64_t key, source;
+    bool result = false;
+    box_texture_cache_free(tex->cache);
+    tex->cache = NULL;
+    if (!box_texture_cache_enabled(world) || !box_texture_cache_static(t, graph)) {
+        goto done;
+    }
+
+    script = ecs_script_entity_owner(real, tex->entity);
+    s = script ? ecs_get(real, script, EcsScript) : NULL;
+    if (!s || !s->filename || !s->code) {
+        goto done;
+    }
+
+    key = box_texture_cache_key(world, t, graph);
+    if (!key) {
+        goto done;
+    }
+
+    source = box_texture_cache_hash_str(BOX_HASH_SEED, s->code);
+    dir = box_texture_cache_dir(t, script, s->filename, source);
+    tex->cache = ecs_os_calloc_t(box_texture_cache_entry_t);
+    tex->cache->path = flecs_asprintf("%s/%016llx%s", dir, (unsigned long long)key,
+        BOX_TEXTURE_CACHE_EXT);
+    tex->cache->key = key;
+    tex->cache->source = source;
+
+    box_texture_cache_job_t *job = ecs_os_calloc_t(box_texture_cache_job_t);
+    job->entity = tex->entity;
+    job->serial = tex->graph_serial;
+    job->path = ecs_os_strdup(tex->cache->path);
+    job->header = (box_texture_cache_header_t){
+        .magic = BOX_TEXTURE_CACHE_MAGIC,
+        .version = BOX_TEXTURE_CACHE_VERSION,
+        .format = (uint32_t)graph->format,
+        .width = (uint32_t)graph->width,
+        .height = (uint32_t)graph->height,
+        .key = key,
+        .source = source,
+        .size = (uint64_t)graph->width * (uint64_t)graph->height *
+            (uint64_t)box_texture_graph_texel_size(graph->format)
+    };
+    result = !box_job_submit(world, &(box_job_desc_t){
+        .work = box_texture_cache_read,
+        .complete = box_texture_cache_read_complete,
+        .ctx_free = box_texture_cache_job_free,
+        .ctx = job,
+        .group = t->loads,
+        .entity = tex->entity
+    });
+    if (!result) {
+        box_texture_cache_job_free(job);
+        tex->cache->write = true;
+    }
+
+done:
+    return result;
+}
+
+void box_texture_cache_store(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t texture,
+    uint32_t ticket,
+    void **texels,
+    int32_t width,
+    int32_t height,
+    TextureReadbackFormat format)
+{
+    box_texture_t *tex = box_texture_entry(t, texture);
+    box_texture_cache_entry_t *entry = tex ? tex->cache : NULL;
+    const box_texture_graph_t *graph = tex ? tex->graph : NULL;
+    uint64_t written;
+    if (!entry || !graph || entry->ticket != ticket) {
+        goto done;
+    }
+
+    entry->ticket = 0;
+    written = box_hash_bytes(box_texture_cache_hash_str(BOX_HASH_SEED, entry->path),
+        &entry->source, ECS_SIZEOF(entry->source));
+    if (!*texels || width != graph->width || height != graph->height ||
+        format != box_texture_graph_readback_format(graph->format) ||
+        ecs_map_get(&t->cache_written, written))
+    {
+        goto done;
+    }
+
+    ecs_map_insert(&t->cache_written, written, 1);
+    box_texture_cache_job_t *job = ecs_os_calloc_t(box_texture_cache_job_t);
+    job->path = ecs_os_strdup(entry->path);
+    job->texels = *texels;
+    job->header = (box_texture_cache_header_t){
+        .magic = BOX_TEXTURE_CACHE_MAGIC,
+        .version = BOX_TEXTURE_CACHE_VERSION,
+        .format = (uint32_t)graph->format,
+        .width = (uint32_t)width,
+        .height = (uint32_t)height,
+        .key = entry->key,
+        .source = entry->source,
+        .size = (uint64_t)width * (uint64_t)height *
+            (uint64_t)box_texture_graph_texel_size(graph->format)
+    };
+    *texels = NULL;
+    if (box_job_submit(world, &(box_job_desc_t){
+        .work = box_texture_cache_write,
+        .ctx_free = box_texture_cache_job_free,
+        .ctx = job,
+        .group = t->cache_writes
+    })) {
+        box_texture_cache_job_free(job);
+    }
+
+done:
+    return;
+}
+
+void box_texture_cache_free(
+    box_texture_cache_entry_t *entry)
+{
+    if (entry) {
+        ecs_os_free(entry->path);
+        ecs_os_free(entry);
+    }
+}
+
+void box_texture_caches_init(
+    box_textures_t *t)
+{
+    ecs_map_init(&t->cache_dirs, NULL);
+    ecs_map_init(&t->cache_written, NULL);
+}
+
+void box_texture_caches_fini(
+    box_textures_t *t)
+{
+    ecs_map_iter_t it = ecs_map_iter(&t->cache_dirs);
+    while (ecs_map_next(&it)) {
+        box_texture_cache_dir_t *dir = ecs_map_ptr(&it);
+        ecs_os_free(dir->path);
+        ecs_os_free(dir);
+    }
+
+    ecs_map_fini(&t->cache_dirs);
+    ecs_map_fini(&t->cache_written);
+}

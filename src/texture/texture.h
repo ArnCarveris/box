@@ -55,6 +55,11 @@ typedef struct box_texture_t {
                              *   not arrive, counted in the registry */
     uint32_t graph_outcome; /**< Serial of the last graph whose outcome the current backend
                              *   reported, 0 for none: it reports a serial once */
+    bool graph_cached;      /**< The image of its graph was read from the file of the graph and
+                             *   sent as pixels in the format of the graph: the backend does
+                             *   not have the graph */
+    struct box_texture_cache_entry_t *cache; /**< File of the image of its graph, NULL when
+                             *   the image of the graph is not kept in a file */
 } box_texture_t;
 
 /** A node of a graph as the CPU function of its kind sees it: whole images of double values,
@@ -256,6 +261,14 @@ typedef struct box_textures_t {
                                  *   TextureReadback or image changed or its readback is in
                                  *   flight */
     int32_t previews;           /**< Entities with a TextureNodePreview */
+    ecs_map_t cache_dirs;       /**< Hash of the path of a cache folder to its
+                                 *   box_texture_cache_dir_t */
+    ecs_map_t cache_written;    /**< Hash of the path and the script code of the image files
+                                 *   written or being written */
+    box_job_group_t cache_writes; /**< Job group of the writes of the image files */
+    uint64_t cache_prelude;     /**< Hash of the shared code of the graph stages, 0 before it
+                                 *   was read */
+    uint32_t cache_ticket;      /**< Number of the next readback of an image to write */
 } box_textures_t;
 
 /** Singleton that holds the registry of a world */
@@ -1039,5 +1052,141 @@ void box_textures_reload(
 uint32_t box_textures_anisotropy(
     const ecs_world_t *world,
     box_textures_t *t);
+
+/** The file that keeps the image of the graph of a texture (TextureGraphFiles) */
+typedef struct box_texture_cache_entry_t {
+    char *path;                 /**< The image file */
+    uint64_t key;               /**< Hash of what the graph computes its image from */
+    uint64_t source;            /**< Hash of the code of the script file that declares it */
+    uint32_t ticket;            /**< Ticket of the readback of the image to write, 0 for none */
+    bool write;                 /**< The file did not have the image: it is written once the
+                                 *   backend evaluated the graph */
+} box_texture_cache_entry_t;
+
+/** Give a texture a new image: queue it for the backend, set its Texture size and make its
+ * status Ready at the next revision.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param tex The registry entry of the texture
+ * @param pixels The rows of the image, taken over
+ * @param width Width of the image
+ * @param height Height of the image
+ * @param single_channel Whether the rows are R8 instead of RGBA8
+ */
+void box_texture_accept(
+    ecs_world_t *world,
+    box_textures_t *t,
+    box_texture_t *tex,
+    uint8_t *pixels,
+    int32_t width,
+    int32_t height,
+    bool single_channel);
+
+/** Get the bytes of a texel of the image of a TextureGraph.
+ *
+ * @param format The format of the image
+ * @return 1 for GraphSingle, 8 for GraphHdr, 16 for GraphFloat4, else 4
+ */
+int32_t box_texture_graph_texel_size(
+    TextureGraphFormat format);
+
+/** Get the layout of the CPU copy of the image of a TextureGraph.
+ *
+ * @param format The format of the image
+ * @return The layout of its texels
+ */
+TextureReadbackFormat box_texture_graph_readback_format(
+    TextureGraphFormat format);
+
+/** Queue the compiled graph of a texture for the backend.
+ *
+ * @param t The registry
+ * @param tex The texture, with a graph
+ */
+void box_texture_graph_queue(
+    box_textures_t *t,
+    box_texture_t *tex);
+
+/** Send the graph of a texture whose image was read from its file to the backend, which then
+ * evaluates it: to read one of its nodes, or after its pixels are gone. The image stays until
+ * the evaluation replaces it.
+ *
+ * @param t The registry
+ * @param tex The texture
+ */
+void box_texture_graph_evaluate(
+    box_textures_t *t,
+    box_texture_t *tex);
+
+/** Start reading the image of the graph a texture just took from its file, when the image of the
+ * graph is kept in a file: the read gives the texture its image, or sends the graph to the
+ * backend when the file does not have it.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param tex The texture, with its new graph
+ * @return Whether the read started; the graph is not queued for the backend then
+ */
+bool box_texture_cache_load(
+    ecs_world_t *world,
+    box_textures_t *t,
+    box_texture_t *tex);
+
+/** Write an image of a graph the backend read back for its file to the file, on a worker.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param texture The texture entity
+ * @param ticket Ticket of the readback
+ * @param texels The texels of the image, taken when they are written
+ * @param width Width of the image
+ * @param height Height of the image
+ * @param format Layout of the texels
+ */
+void box_texture_cache_store(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t texture,
+    uint32_t ticket,
+    void **texels,
+    int32_t width,
+    int32_t height,
+    TextureReadbackFormat format);
+
+/** Free the file entry of a texture.
+ *
+ * @param entry The entry, may be NULL
+ */
+void box_texture_cache_free(
+    box_texture_cache_entry_t *entry);
+
+/** Create the state of the image files of a registry.
+ *
+ * @param t The registry
+ */
+void box_texture_caches_init(
+    box_textures_t *t);
+
+/** Free the state of the image files of a registry.
+ *
+ * @param t The registry
+ */
+void box_texture_caches_fini(
+    box_textures_t *t);
+
+/** Decompress a zlib stream into a buffer of the size it decompresses to.
+ *
+ * @param data The stream
+ * @param size Bytes of the stream
+ * @param out Receives the bytes
+ * @param out_size Bytes the stream decompresses to
+ * @return Whether the stream decompressed to exactly out_size bytes
+ */
+bool box_texture_inflate(
+    const void *data,
+    int32_t size,
+    void *out,
+    int32_t out_size);
 
 #endif

@@ -511,8 +511,8 @@ static void box_render_preview_request(
         goto done;
     }
 
-    ticket = BOX_RENDER_PREVIEW_TICKET | (p->next_ticket & ~BOX_RENDER_PREVIEW_TICKET);
-    p->next_ticket = (p->next_ticket + 1) & ~BOX_RENDER_PREVIEW_TICKET;
+    ticket = BOX_RENDER_PREVIEW_TICKET | (p->next_ticket & ~BOX_RENDER_READBACK_TICKET_MASK);
+    p->next_ticket = (p->next_ticket + 1) & ~BOX_RENDER_READBACK_TICKET_MASK;
     p->next_ticket = p->next_ticket ? p->next_ticket : 1;
     if (box_render_texture_graph_read(world, tex->entity, node, ticket)) {
         preview->ticket = ticket;

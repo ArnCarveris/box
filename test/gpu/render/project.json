@@ -1676,6 +1676,17 @@
                 ]
             },
             {
+                "id": "TextureGraphFiles",
+                "testcases": [
+                    "writes_images",
+                    "reads_images",
+                    "script_change_removes_images",
+                    "disabled_writes_nothing",
+                    "animated_not_written",
+                    "preview_evaluates_read_image"
+                ]
+            },
+            {
                 "id": "TextureReadback",
                 "testcases": [
                     "r32float",

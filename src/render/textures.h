@@ -65,6 +65,10 @@ void box_render_textures_init(
 /** Bit set in the tickets of the readbacks of the TextureReadback copies */
 #define BOX_RENDER_READBACK_TICKET (0x40000000u)
 
+/** Bits of the tickets of the readbacks of the images written to their files
+ * (TextureGraphFiles): the readback bit and the bit of the previews */
+#define BOX_RENDER_CACHE_TICKET (0xC0000000u)
+
 /** Bits of a ticket that tell its owner: the readback bit and the bit of the previews */
 #define BOX_RENDER_READBACK_TICKET_MASK (0xC0000000u)
 

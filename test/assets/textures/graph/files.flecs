@@ -1,0 +1,16 @@
+// Graphs whose images TextureGraphFiles keeps: one per format, and two graphs of one image.
+
+using box.texture
+
+files {
+  noise { nodes.Noise: {frequency: 6, octaves: 3, seed: 11} }
+  uv { nodes.Coords: {scale: 3} }
+  wave { nodes.Mix: {a: uv, b: noise, factor_value: {0.4, 0.4, 0.4, 0.4}} }
+  color { Graph: {output: wave, width: 48, height: 32} }
+  color_copy { Graph: {output: wave, width: 48, height: 32} }
+  linear { Graph: {output: wave, width: 48, height: 32, format: GraphLinear} }
+  single { Graph: {output: noise, width: 48, height: 32, format: GraphSingle} }
+  hdr { Graph: {output: wave, width: 48, height: 32, format: GraphHdr} }
+  float { Graph: {output: noise, width: 48, height: 32, format: GraphFloat} }
+  float4 { Graph: {output: wave, width: 48, height: 32, format: GraphFloat4} }
+}

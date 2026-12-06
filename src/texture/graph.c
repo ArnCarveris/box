@@ -145,6 +145,9 @@ void box_texture_graph_clear(
     tex->graph_sent = false;
     tex->graph_pending = false;
     tex->graph_outcome = 0;
+    tex->graph_cached = false;
+    box_texture_cache_free(tex->cache);
+    tex->cache = NULL;
     if (tex->graph_awaited) {
         tex->graph_awaited = false;
         t->graph_awaited --;
@@ -1272,8 +1275,60 @@ static bool box_texture_graph_deferred(
     return box_render_gpu_device(world, &device) && !device.failed;
 }
 
+void box_texture_graph_queue(
+    box_textures_t *t,
+    box_texture_t *tex)
+{
+    if (!tex->graph_queued) {
+        tex->graph_queued = true;
+        *ecs_vec_append_t(NULL, &t->graph_queued, ecs_entity_t) = tex->entity;
+    }
+}
+
+/** Take the graph of a texture from the backend, whose image is read from its file instead:
+ * a graph in the queue is not sent and a sent one is destroyed.
+ *
+ * @param t The registry
+ * @param tex The texture
+ */
+static void box_texture_graph_unsend(
+    box_textures_t *t,
+    box_texture_t *tex)
+{
+    tex->graph_queued = false;
+    if (tex->graph_sent && tex->handle) {
+        *ecs_vec_append_t(NULL, &t->graph_released, uint32_t) = tex->handle;
+    }
+
+    tex->graph_sent = false;
+    if (tex->graph_awaited) {
+        tex->graph_awaited = false;
+        t->graph_awaited --;
+    }
+}
+
+void box_texture_graph_evaluate(
+    box_textures_t *t,
+    box_texture_t *tex)
+{
+    if (!tex->graph || !tex->graph_cached) {
+        goto done;
+    }
+
+    tex->graph_cached = false;
+    ecs_os_free(tex->pixels);
+    tex->pixels = NULL;
+    if (tex->cache) {
+        tex->cache->write = false;
+    }
+
+    box_texture_graph_queue(t, tex);
+done:
+    return;
+}
+
 /** Take a compiled graph into the entry of its texture and queue it for the backend, unless
- * it makes the image the backend already has.
+ * it makes the image the backend already has or its image is read from its file.
  *
  * With a backend that evaluates the graphs the texture stays loading until the outcome of its
  * evaluation arrives from the render extract, else it is ready at once.
@@ -1311,11 +1366,22 @@ static void box_texture_graph_accept(
     tex->single_channel = graph->format == GraphSingle;
     tex->graph_serial ++;
     tex->graph_pending = deferred;
-    if (!tex->graph_queued) {
-        tex->graph_queued = true;
-        *ecs_vec_append_t(NULL, &t->graph_queued, ecs_entity_t) = e;
+    if (tex->graph_cached) {
+        tex->graph_cached = false;
+        ecs_os_free(tex->pixels);
+        tex->pixels = NULL;
     }
 
+    if (!deferred) {
+        box_texture_cache_free(tex->cache);
+        tex->cache = NULL;
+    } else if (box_texture_cache_load(world, t, tex)) {
+        box_texture_graph_unsend(t, tex);
+        box_texture_status(world, e, LoadPending, revision, NULL);
+        goto done;
+    }
+
+    box_texture_graph_queue(t, tex);
     if (deferred) {
         box_texture_status(world, e, LoadPending, revision, NULL);
         goto done;

@@ -360,6 +360,20 @@ ECS_STRUCT(TextureGraphCache, {
                      *   evicted while it holds more */
 });
 
+/** Settings of the files that keep the images of the texture graphs, a singleton.
+ *
+ * The image of a graph a script file declares is written after its first evaluation to the folder
+ * texture_cache/<file> next to the file, and later loads read it instead of evaluating the graph.
+ *
+ * The folder keeps the hash of the code of the file, whose change removes its images. An image is
+ * named by the hash of what the graph computes it from, so instances of a template share it.
+ * Graphs that depend on time or sample a texture, and those of the CPU backend, are not kept.
+ */
+ECS_STRUCT(TextureGraphFiles, {
+    bool enabled; /**< Keep the images in any world, such as one that tests it; a run of
+                   *   box_app_run keeps them unless App.no_texture_cache is set */
+});
+
 /** Node of a TextureGraph with a constant value */
 ECS_STRUCT(TexConstant, {
     vec4 value; /**< The value */

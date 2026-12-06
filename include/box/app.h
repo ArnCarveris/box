@@ -77,6 +77,8 @@ ECS_STRUCT(App, {
     char *shaders;      /**< File the preprocessed shaders are written to instead of a run, set
                          *   by --shaders (box_shader_write), NULL for none */
     bool no_audio;      /**< Open no audio output, set by --no-audio */
+    bool no_texture_cache; /**< Evaluate every texture graph instead of reading its image from
+                            *   the files of TextureGraphFiles, set by --no-texture-cache */
     bool fail_on_error; /**< A run during which an error was logged fails, by --fail-on-error */
     bool benchmark;     /**< Time BOX_APP_BENCHMARK_FRAMES settled, unpaced frames without
                          *   vsync at 4K, print the result and exit, by --benchmark */

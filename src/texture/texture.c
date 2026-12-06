@@ -42,6 +42,7 @@ static void box_textures_free(
 
     ecs_map_fini(&t->gen_dirty);
     box_texture_graphs_fini(t);
+    box_texture_caches_fini(t);
     ecs_vec_fini_t(NULL, &t->queued, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->released, uint32_t);
     ecs_vec_fini_t(NULL, &t->free_handles, uint32_t);
@@ -199,18 +200,7 @@ static void box_texture_work(
     }
 }
 
-/** Give a texture a new image: queue it for the backend, set its Texture size and make its
- * status Ready at the next revision.
- *
- * @param world The world or a stage
- * @param t The registry
- * @param tex The registry entry of the texture
- * @param pixels The rows of the image, taken over
- * @param width Width of the image
- * @param height Height of the image
- * @param single_channel Whether the rows are R8 instead of RGBA8
- */
-static void box_texture_accept(
+void box_texture_accept(
     ecs_world_t *world,
     box_textures_t *t,
     box_texture_t *tex,
@@ -352,6 +342,7 @@ static void box_texture_entry_free(
     if (tex) {
         ecs_os_free(tex->pixels);
         box_texture_graph_free(tex->graph);
+        box_texture_cache_free(tex->cache);
         ecs_vec_fini_t(NULL, &tex->reached, ecs_entity_t);
         ecs_os_free(tex);
     }
@@ -1416,6 +1407,7 @@ static void box_texture_register(
     BOX_TEXTURE_COMPONENT(world, TextureGraphFormat, "Format");
     BOX_TEXTURE_COMPONENT(world, TextureGraphWindow, "Window");
     BOX_TEXTURE_COMPONENT(world, TextureGraphCache, "Cache");
+    BOX_TEXTURE_COMPONENT(world, TextureGraphFiles, "Files");
     BOX_TEXTURE_COMPONENT(world, TextureNodePort, "Port");
     BOX_TEXTURE_COMPONENT(world, TextureNodeParam, "Param");
     BOX_TEXTURE_COMPONENT(world, TextureNodeKind, "NodeKind");
@@ -1646,6 +1638,7 @@ void BoxTextureImport(
     ecs_map_init(&t->gen_dirty, NULL);
     ecs_vec_init_t(NULL, &t->readback_dirty, ecs_entity_t, 0);
     ecs_map_init(&t->handles, NULL);
+    box_texture_caches_init(t);
     t->next_handle = 1;
     t->entries = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Entries" }),
@@ -1679,6 +1672,9 @@ void BoxTextureImport(
         .headless_wait = BOX_TEXTURE_HEADLESS_WAIT,
         .warn = box_textures_warn_timeout,
         .requests = t->loads
+    });
+    t->cache_writes = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "texture cache"
     });
     ecs_singleton_ensure(world, TextureRegistry)->textures = t;
     box_texture_graphs_init(world, t);

@@ -173,7 +173,8 @@ uint32_t box_render_texture_target_handle(
         ? BOX_RENDER_TEXTURE_TARGET | (uint32_t)*target : 0;
 }
 
-/** Get the bytes of the image of a texture: four per pixel, one for a single channel image.
+/** Get the bytes of the image of a texture: four per pixel, one for a single channel image, or
+ * the texels of the format of its graph for the image of a graph read from its file.
  *
  * @param tex The texture
  * @return Bytes of its pixels
@@ -181,7 +182,11 @@ uint32_t box_render_texture_target_handle(
 static uint32_t box_render_texture_size(
     const box_texture_t *tex)
 {
-    return (uint32_t)tex->width * (uint32_t)tex->height * (tex->single_channel ? 1u : 4u);
+    uint32_t texel = tex->graph_cached && tex->graph
+        ? (uint32_t)box_texture_graph_texel_size(tex->graph->format)
+        : tex->single_channel ? 1u : 4u;
+
+    return (uint32_t)tex->width * (uint32_t)tex->height * texel;
 }
 
 /** Give a texture a backend handle on first use, a released one when there is one.
@@ -508,6 +513,28 @@ static box_texture_t* box_render_texture_graph_of(
     return result && result->graph ? result : NULL;
 }
 
+/** Request the readback of the image of a graph the backend evaluated, to write it to the file
+ * of the graph.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param tex The texture, whose graph the backend has
+ */
+static void box_render_texture_cache_read(
+    ecs_world_t *world,
+    box_textures_t *t,
+    box_texture_t *tex)
+{
+    uint32_t ticket;
+    t->cache_ticket = (t->cache_ticket + 1) & ~BOX_RENDER_READBACK_TICKET_MASK;
+    t->cache_ticket = t->cache_ticket ? t->cache_ticket : 1;
+    ticket = BOX_RENDER_CACHE_TICKET | t->cache_ticket;
+    tex->cache->write = false;
+    if (box_render_gpu_texture_graph_read(world, tex->handle, -1, ticket)) {
+        tex->cache->ticket = ticket;
+    }
+}
+
 /** Apply an outcome of the GPU backend to the texture of its graph, unless a newer graph was
  * taken since: the first evaluation writes Texture and makes the texture ready with the next
  * revision, a failure fails it with the error and the node it came from.
@@ -562,6 +589,10 @@ static void box_render_texture_graph_outcome(
     ecs_set(world, tex->entity, Texture, {
         .width = tex->graph->width, .height = tex->graph->height });
     box_texture_status(world, tex->entity, LoadReady, revision + 1, NULL);
+    if (tex->cache && tex->cache->write) {
+        box_render_texture_cache_read(world, t, tex);
+    }
+
 done:
     return;
 }
@@ -603,11 +634,15 @@ bool box_render_texture_graph_read(
     uint32_t ticket)
 {
     box_textures_t *t = box_textures_get(world);
-    const box_texture_t *tex = t && texture
+    box_texture_t *tex = t && texture
         ? box_texture_entry(t, texture)
         : NULL;
     int32_t i, index = -1;
     bool result = false;
+    if (tex && tex->graph_cached) {
+        box_texture_graph_evaluate(t, tex);
+    }
+
     if (!tex || !tex->graph || !tex->handle || !tex->graph_sent) {
         goto done;
     }
@@ -652,7 +687,10 @@ static bool box_render_texture_reads_drain(
         r->texture = tex ? tex->entity : 0;
         r->node = tex && r->index >= 0 && r->index < tex->graph->node_count
             ? tex->graph->nodes[r->index].entity : 0;
-        if ((r->ticket & BOX_RENDER_READBACK_TICKET_MASK) == BOX_RENDER_READBACK_TICKET) {
+        if ((r->ticket & BOX_RENDER_READBACK_TICKET_MASK) == BOX_RENDER_CACHE_TICKET) {
+            box_texture_cache_store(world, t, r->texture, r->ticket, &r->texels, r->width,
+                r->height, r->format);
+        } else if ((r->ticket & BOX_RENDER_READBACK_TICKET_MASK) == BOX_RENDER_READBACK_TICKET) {
             box_render_texture_readback_deliver(world, r);
         } else if (r->ticket & BOX_RENDER_PREVIEW_TICKET) {
             box_render_texture_preview_deliver(world, stage, r);
@@ -717,7 +755,11 @@ static void box_render_texture_graphs_requeue(
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             box_texture_t *tex = entries[i].texture;
-            if (tex->graph && !tex->graph_queued) {
+            if (tex->graph_cached && !tex->pixels) {
+                tex->graph_cached = false;
+            }
+
+            if (tex->graph && !tex->graph_cached && !tex->graph_queued) {
                 tex->graph_queued = true;
                 *ecs_vec_append_t(NULL, &t->graph_queued, ecs_entity_t) = tex->entity;
             }
@@ -750,10 +792,16 @@ static uint32_t box_render_texture_send(
     desc->width = (uint32_t)tex->width;
     desc->height = (uint32_t)tex->height;
     desc->single_channel = tex->single_channel;
+    desc->graph = tex->graph_cached && tex->graph;
+    desc->format = desc->graph ? (uint32_t)tex->graph->format : 0u;
     ecs_os_memcpy(desc + 1, tex->pixels, (ecs_size_t)size);
     tex->sent = true;
     tex->revision ++;
     box_texture_readback_touch(t, tex->entity);
+    if (desc->graph && !box_texture_readback_get(t, tex->entity)) {
+        ecs_os_free(tex->pixels);
+        tex->pixels = NULL;
+    }
 
     return size;
 }

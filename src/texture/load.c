@@ -255,6 +255,15 @@ void box_texture_decode_init(void)
     }
 }
 
+bool box_texture_inflate(
+    const void *data,
+    int32_t size,
+    void *out,
+    int32_t out_size)
+{
+    return stbi_zlib_decode_buffer(out, out_size, data, size) == out_size;
+}
+
 /** Locate an image file, stamp it and read it.
  *
  * @param path The file, located as box_file_locate does, may be NULL

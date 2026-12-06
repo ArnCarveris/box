@@ -849,8 +849,8 @@ typedef struct box_render_mesh_edges_t {
     uint32_t index_count;   /**< Indices of the mesh, then as many neighbors */
 } box_render_mesh_edges_t;
 
-/** Description of a BOX_RENDER_TEXTURE create, followed by its RGBA8 pixels row by row, or its
- * R8 pixels for a single channel texture.
+/** Description of a BOX_RENDER_TEXTURE create, followed by its RGBA8 pixels row by row, its R8
+ * pixels for a single channel texture, or the texels of the image of a texture graph.
  *
  * The first row is the top of the image, at v 0. Creating an existing handle replaces the
  * image; the backend generates the mip levels. A single channel texture is sampled as
@@ -860,6 +860,9 @@ typedef struct box_render_texture_desc_t {
     uint32_t width;         /**< Width in pixels */
     uint32_t height;        /**< Height in pixels */
     bool single_channel;    /**< The pixels are R8, one byte each; false for an update */
+    bool graph;             /**< The texels are the image of a texture graph read from its file,
+                             *   which the backend stores as the evaluation of the graph does */
+    uint32_t format;        /**< TextureGraphFormat of the texels of a graph image */
 } box_render_texture_desc_t;
 
 /** Description of a BOX_RENDER_TEXTURE update, followed by the RGBA8 pixels of its region row

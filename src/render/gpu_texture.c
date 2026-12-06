@@ -389,6 +389,36 @@ done:
     return;
 }
 
+/** Store the image of a texture graph read from its file as the evaluation of the graph stores
+ * it: in the output texture of the graph, in the format of the graph, then its mip levels.
+ *
+ * @param gpu The backend
+ * @param handle Handle of the texture
+ * @param desc The image, followed by its texels
+ */
+static void box_gpu_texture_graph_image(
+    box_gpu_t *gpu,
+    uint32_t handle,
+    const box_render_texture_desc_t *desc)
+{
+    WGPUTextureFormat format = box_gpu_tg_image_format(desc->format);
+    uint32_t texel = box_gpu_tg_texel_size(format);
+    box_gpu_texture_t *tex = box_gpu_texture_output(gpu, handle, desc->width, desc->height,
+        format, desc->format == GraphColor);
+    WGPUTexelCopyTextureInfo dst = {
+        .texture = tex->texture,
+        .aspect = WGPUTextureAspect_All
+    };
+    WGPUTexelCopyBufferLayout layout = {
+        .bytesPerRow = desc->width * texel,
+        .rowsPerImage = desc->height
+    };
+    WGPUExtent3D extent = { desc->width, desc->height, 1 };
+    box_gpu_queue_write_texture(gpu->queue, &dst, desc + 1,
+        (size_t)desc->width * desc->height * texel, &layout, &extent);
+    box_gpu_texture_output_written(gpu, handle);
+}
+
 void box_gpu_texture_apply(
     box_gpu_t *gpu,
     box_render_resource_op_t op,
@@ -397,6 +427,11 @@ void box_gpu_texture_apply(
 {
     if (op == BOX_RENDER_UPDATE && desc) {
         box_gpu_texture_update(gpu, handle, (const box_render_texture_region_t*)desc);
+        goto done;
+    }
+
+    if (op != BOX_RENDER_DESTROY && desc && desc->graph && desc->width && desc->height) {
+        box_gpu_texture_graph_image(gpu, handle, desc);
         goto done;
     }
 
