@@ -1,20 +1,78 @@
+include voyage
+include hull
+include bulwark
+include engine
+include hold
+include mess
+include bridge
+include deckhouse/deckhouse
+
+using flecs.script
 using flecs.script.math
 using box.transform
 using box.geometry
 using box.material
 using box.controllers
 using box.texture
+using box.light
 
-// The freighter is the mover of the whole ship: the docked pose is its local frame (the
-// identity), and moving or turning it carries its children, the ship's rooms, portals, doors,
-// lights, screens and props (the other files of freighter/, screens/ship).
+// The freighter at the quay: the hull and the bulwark (hull.flecs, bulwark.flecs), the rooms of
+// the aft deckhouse below and on the deck (<room>.flecs), the crew deckhouse forward (deckhouse/),
+// the things on the deck, the helm and the screens' feed. The freighter is the mover of the whole
+// ship: the docked pose is its local frame (the identity), and moving or turning it carries its
+// children. Positions are in the freighter's space; the scene places it (Freighter freighter).
 //
-// Its Vessel sails it on the voyage of freighter/voyage.
-freighter {
-  Position: {0, 0, 0}
+// Every place is a template that the place holding it instantiates, so a place's file names only
+// what is its own or handed in. Each room is a VisArea that owns what it holds, each opening a
+// VisPortal, with a PortalDoor (portal/door.flecs) on the doors. A room's outside (its exterior
+// faces and roofs) and its openings sit beside the room, where the outdoors owns them. Its Vessel
+// sails it on the voyage of voyage.flecs.
+template Freighter {
   Rotation: {0, 0, 0}
   DynamicTransform
   texture.Frame
+
+  // The hull, one mesh each
+  FreighterHull hull
+  FreighterAntifouling antifouling
+  FreighterDeck deck
+  FreighterBulwark bulwark
+
+  // Rooms
+  ShipEngine ship_engine(ship: this)
+  ShipHold ship_hold
+  ShipMess ship_mess
+  ShipBridge ship_bridge(ship: this, route: ship_route)
+
+  // The outside of the rooms, with their openings
+  ShipEngineExterior ship_engine_exterior
+  ShipHoldExterior ship_hold_exterior
+  ShipMessExterior ship_mess_exterior
+  ShipBridgeExterior ship_bridge_exterior
+
+  // The things on the deck, which the outdoors owns
+  outside {
+    // Props
+    prop_76 : BunkerModel_funnel { Position: {55, 11, -2.5} }
+    prop_77 : BunkerModel_radar { Position: {55, 15.2, -2.5} }
+    prop_78 : BunkerModel_mast { Position: {55, 5, 60} }
+    prop_79 : BunkerModel_shipCrane { Position: {55, 5, 11} }
+    prop_80 : BunkerModel_shipCrane { Position: {55, 5, 46}; Rotation: {0, 3.1416, 0} }
+    prop_81 : BunkerModel_lifeboat { Position: {50, 6.2, -3.2} }
+    prop_82 : BunkerModel_containerGreen { Position: {55, 5, 49}; Rotation: {0, 1.5708, 0} }
+    prop_83 : BunkerModel_bollard { Position: {50, 5, 30} }
+    prop_84 : BunkerModel_bollard { Position: {60, 5, 30} }
+
+    // Lights
+    light_43 : BunkerModel_wallLamp { Position: {55, 7.6, 5.3}; Rgb: {255, 230, 179}; PointLight: {intensity: 7.2, range: 12} }
+    // Signal: pulse
+    light_44 { Position: {55, 14.9, 60}; Rgb: {255, 51, 26}; PointLight: {intensity: 4.8, range: 6} }
+  }
+
+  // The crew deckhouse forward, on the roof of the cargo hold
+  Deckhouse deckhouse {
+    Position: {55, 5, 38}
+  }
 
   // The hull collides by its triangles, not its bounds (the bulwark's bounds would be a slab over
   // the whole ship)
@@ -26,7 +84,7 @@ freighter {
   // The helm on the bridge: the wheel turns with the rudder about the fore-and-aft axis, the lever
   // tilts with the throttle; a click on the wheel within reach takes the helm like F at the stand
   helm_wheel {
-    (box.portal.InArea, freighter.ship_bridge)
+    (box.portal.InArea, ship_bridge)
     Position: {55, 9.2, 1.82}
     Rotation: {0, 0, 0}
     DynamicTransform
@@ -40,7 +98,7 @@ freighter {
   }
 
   helm_lever {
-    (box.portal.InArea, freighter.ship_bridge)
+    (box.portal.InArea, ship_bridge)
     Position: {55.55, 9.1, 2.05}
     Rotation: {0, 0, 0}
     DynamicTransform
@@ -58,4 +116,13 @@ freighter {
     keel: -5, deck: 5, inset: 1.2, water: -1.2, stand: {55, 8, 0.65}, reach: 1.6,
     wheel: helm_wheel, lever: helm_lever
   }
+
+  // What the ship's screens show (portal/ship_chart.flecs): its Vessel runs it, and ship_feed
+  // writes this PortalShipStatus from it; the screens follow
+  PortalShipStatus: {
+    x: 55, z: 30, heading: 90, speed: 0, rudder: 0, telegraph: 0, rpm: 38, load: 0.04,
+    exhaust: 140, heel: 0.3, trim: 0.5, eta: -1, sails: 272, moored: true, manual: true
+  }
+
+  PortalShipFeed ship_feed(ship: this)
 }

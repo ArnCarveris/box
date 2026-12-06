@@ -1,63 +1,252 @@
+using flecs.script
 using box.transform
 using box.portal
 using box.geometry
 using box.material
 using box.light
 
-// The bridge on top of the aft deckhouse: the helm (freighter/freighter) and its screens.
-// Positions are in the freighter's space, at the docked pose.
-freighter {
-  ship_bridge { // Freighter Bridge
-    VisArea: {
-      shape: [{52, -4}, {58, -4}, {58, 3}, {52, 3}],
-      y: 8,
-      height: 3,
-      ambient: {0.03, 0.035, 0.04},
-      materials: {
-        floor: BunkerMat_woodfloor,
-        wall: BunkerMat_shipwall,
-        ceiling: BunkerMat_panel,
-        exterior: BunkerMat_shipwhite,
-        roof: BunkerMat_shipdeck
-      },
-      no_terrain: true,
-      no_nav: true
+// The bridge on top of the aft deckhouse: its consoles with the navigation and helm screens,
+// its door and windows; the ship has the helm. Positions are in the freighter's space, at the
+// docked pose; the room's contents are its children, which it owns.
+template ShipBridge { // Freighter Bridge
+  prop ship: entity = 0               // The ship the screens show
+  prop route: PortalWaypoint[] = []   // The marks of its route, the navigation screen's chart
+
+  VisArea: {
+    shape: [{52, -4}, {58, -4}, {58, 3}, {52, 3}],
+    y: 8,
+    height: 3,
+    ambient: {0.03, 0.035, 0.04},
+    materials: {
+      floor: BunkerMat_woodfloor,
+      wall: BunkerMat_shipwall,
+      ceiling: BunkerMat_panel,
+      exterior: BunkerMat_shipwhite,
+      roof: BunkerMat_shipdeck
+    },
+    no_terrain: true,
+    no_nav: true
+  }
+
+  // Walls, floor and ceiling, facing into the room
+  wall_1 : BunkerMat_shipwall { Position: {55, 9.5, -3.9}; Quad: {6, 3} }
+  wall_2_sill : BunkerMat_shipwall { Position: {57.95, 8.1, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  wall_2 : BunkerMat_shipwall { Position: {57.9, 8.05, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 0.1} }
+  wall_3 : BunkerMat_shipwall { Position: {57.9, 10.575, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 0.85} }
+  wall_4 : BunkerMat_shipwall { Position: {57.9, 10.125, -1.65}; Rotation: {0, -1.5708, 0}; Quad: {4.7, 0.05} }
+  wall_5 : BunkerMat_shipwall { Position: {57.9, 10.125, 2.45}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 0.05} }
+  wall_6 : BunkerMat_shipwall { Position: {57.9, 9.1, -3.25}; Rotation: {0, -1.5708, 0}; Quad: {1.5, 2} }
+  wall_7 : BunkerMat_shipwall { Position: {57.9, 8.675, 0.75}; Rotation: {0, -1.5708, 0}; Quad: {4.5, 1.15} }
+  wall_8 : BunkerMat_shipwall { Position: {57.9, 9.675, -0.4}; Rotation: {0, -1.5708, 0}; Quad: {2.2, 0.85} }
+  wall_9 : BunkerMat_shipwall { Position: {57.9, 9.675, 2.45}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 0.85} }
+  wall_10 : BunkerMat_shipwall { Position: {55, 8.625, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {6, 1.25} }
+  wall_11 : BunkerMat_shipwall { Position: {55, 10.575, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {6, 0.85} }
+  wall_12 : BunkerMat_shipwall { Position: {52.425, 9.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.85, 0.9} }
+  wall_13 : BunkerMat_shipwall { Position: {54.25, 9.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.2, 0.9} }
+  wall_14 : BunkerMat_shipwall { Position: {55.75, 9.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.2, 0.9} }
+  wall_15 : BunkerMat_shipwall { Position: {57.575, 9.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.85, 0.9} }
+  wall_16 : BunkerMat_shipwall { Position: {52.1, 8.625, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 1.25} }
+  wall_17 : BunkerMat_shipwall { Position: {52.1, 10.575, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.85} }
+  wall_18 : BunkerMat_shipwall { Position: {52.1, 9.7, -2.25}; Rotation: {0, 1.5708, 0}; Quad: {3.5, 0.9} }
+  wall_19 : BunkerMat_shipwall { Position: {52.1, 9.7, 2.25}; Rotation: {0, 1.5708, 0}; Quad: {1.5, 0.9} }
+  floor_1 : BunkerMat_woodfloor { Position: {55, 8.05, -3.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 1} }
+  floor_2 : BunkerMat_woodfloor { Position: {55, 8.05, 0.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 5} }
+  floor_3 : BunkerMat_woodfloor { Position: {54, 8.05, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {4, 1} }
+  floor_4 : BunkerMat_woodfloor { Position: {57.5, 8.05, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
+  ceiling_1 : BunkerMat_panel { Position: {55, 10.95, -0.5}; Rotation: {1.5708, 0, 0}; Quad: {6, 7} }
+
+  // Props
+  prop_104 : BunkerModel_bridgeConsole { Position: {53.6, 8, 2.4} }
+  prop_105 : BunkerModel_bridgeConsole { Position: {56.4, 8, 2.4} }
+  prop_106 : BunkerModel_helm { Position: {55, 8, 2.1} }
+
+  // Lights
+  light_56 : BunkerModel_coldLamp { Position: {55, 10.9, -1}; Rgb: {179, 217, 255}; PointLight: {intensity: 6.4, range: 5} }
+  light_57 { Position: {55, 9.4, 2.7}; Rgb: {51, 255, 153}; PointLight: {intensity: 4, range: 3} }
+
+  // Screens on the sloping face of the consoles: navigation (portal/navigation_screen.flecs)
+  // and helm (portal/helm_screen.flecs)
+  prop_104 {
+    PortalNavigationScreen screen(
+      width: 1.12, height: 0.47,
+      ship: ship, route: route, x0: -200, z0: -170, x1: 100, z1: 220
+    ) {
+      Position: {0, 1.0483, 0.0938}
+      Rotation: {-0.6109, 3.14159265, 0}
+    }
+  }
+
+  prop_105 {
+    PortalHelmScreen screen(width: 1.12, height: 0.47, ship: ship) {
+      Position: {0, 1.0483, 0.0938}
+      Rotation: {-0.6109, 3.14159265, 0}
+    }
+  }
+}
+
+// The bridge's outside: the exterior faces of its walls and its roof, which the outdoors owns,
+// and its door and windows, VisPortals that own themselves. The ship puts it beside the room,
+// not in it
+template ShipBridgeExterior {
+  ship_bridge_ext_1_top : BunkerMat_shipwhite { Position: {55, 11.2, -4.05}; Rotation: {-1.5708, 0, 0}; Quad: {6, 0.1} }
+  ship_bridge_ext_1_zn : BunkerMat_shipwhite { Position: {55, 9.6, -4.1}; Rotation: {0, 3.1416, 0}; Quad: {6, 3.2} }
+  ship_bridge_ext_2_xp : BunkerMat_shipwhite { Position: {58.1, 8.05, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.1} }
+  ship_bridge_ext_2_top : BunkerMat_shipwhite { Position: {58.05, 8.1, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  ship_bridge_ext_3_xp : BunkerMat_shipwhite { Position: {58.1, 10.675, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 1.05} }
+  ship_bridge_ext_3_top : BunkerMat_shipwhite { Position: {58.05, 11.2, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  ship_bridge_ext_3_bottom : BunkerMat_shipwhite { Position: {58.05, 10.15, -0.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 7} }
+  ship_bridge_ext_4_xp : BunkerMat_shipwhite { Position: {58.1, 10.125, -1.65}; Rotation: {0, 1.5708, 0}; Quad: {4.7, 0.05} }
+  ship_bridge_ext_4_bottom : BunkerMat_shipwhite { Position: {58.05, 10.1, -1.65}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 4.7} }
+  ship_bridge_ext_4_zp : BunkerMat_shipwhite { Position: {58.05, 10.125, 0.7}; Quad: {0.1, 0.05} }
+  ship_bridge_ext_5_xp : BunkerMat_shipwhite { Position: {58.1, 10.125, 2.45}; Rotation: {0, 1.5708, 0}; Quad: {1.1, 0.05} }
+  ship_bridge_ext_5_zn : BunkerMat_shipwhite { Position: {58.05, 10.125, 1.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.05} }
+  ship_bridge_ext_6_xp : BunkerMat_shipwhite { Position: {58.1, 9.1, -3.25}; Rotation: {0, 1.5708, 0}; Quad: {1.5, 2} }
+  ship_bridge_ext_6_zp : BunkerMat_shipwhite { Position: {58.05, 9.1, -2.5}; Quad: {0.1, 2} }
+  ship_bridge_ext_7_xp : BunkerMat_shipwhite { Position: {58.1, 8.675, 0.75}; Rotation: {0, 1.5708, 0}; Quad: {4.5, 1.15} }
+  ship_bridge_ext_7_top : BunkerMat_shipwhite { Position: {58.05, 9.25, 0.75}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 4.5} }
+  ship_bridge_ext_7_zn : BunkerMat_shipwhite { Position: {58.05, 8.675, -1.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 1.15} }
+  ship_bridge_ext_8_xp : BunkerMat_shipwhite { Position: {58.1, 9.675, -0.4}; Rotation: {0, 1.5708, 0}; Quad: {2.2, 0.85} }
+  ship_bridge_ext_8_zp : BunkerMat_shipwhite { Position: {58.05, 9.675, 0.7}; Quad: {0.1, 0.85} }
+  ship_bridge_ext_8_zn : BunkerMat_shipwhite { Position: {58.05, 9.675, -1.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.85} }
+  ship_bridge_ext_9_xp : BunkerMat_shipwhite { Position: {58.1, 9.675, 2.45}; Rotation: {0, 1.5708, 0}; Quad: {1.1, 0.85} }
+  ship_bridge_ext_9_zn : BunkerMat_shipwhite { Position: {58.05, 9.675, 1.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.85} }
+  ship_bridge_ext_10_top : BunkerMat_shipwhite { Position: {55, 9.25, 3.05}; Rotation: {-1.5708, 0, 0}; Quad: {6, 0.1} }
+  ship_bridge_ext_10_zp : BunkerMat_shipwhite { Position: {55, 8.625, 3.1}; Quad: {6, 1.25} }
+  ship_bridge_ext_11_top : BunkerMat_shipwhite { Position: {55, 11.2, 3.05}; Rotation: {-1.5708, 0, 0}; Quad: {6, 0.1} }
+  ship_bridge_ext_11_bottom : BunkerMat_shipwhite { Position: {55, 10.15, 3.05}; Rotation: {1.5708, 0, 0}; Quad: {6, 0.1} }
+  ship_bridge_ext_11_zp : BunkerMat_shipwhite { Position: {55, 10.675, 3.1}; Quad: {6, 1.05} }
+  ship_bridge_ext_12_xp : BunkerMat_shipwhite { Position: {52.85, 9.7, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 0.9} }
+  ship_bridge_ext_12_zp : BunkerMat_shipwhite { Position: {52.425, 9.7, 3.1}; Quad: {0.85, 0.9} }
+  ship_bridge_ext_13_xp : BunkerMat_shipwhite { Position: {54.35, 9.7, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 0.9} }
+  ship_bridge_ext_13_xn : BunkerMat_shipwhite { Position: {54.15, 9.7, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 0.9} }
+  ship_bridge_ext_13_zp : BunkerMat_shipwhite { Position: {54.25, 9.7, 3.1}; Quad: {0.2, 0.9} }
+  ship_bridge_ext_14_xp : BunkerMat_shipwhite { Position: {55.85, 9.7, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 0.9} }
+  ship_bridge_ext_14_xn : BunkerMat_shipwhite { Position: {55.65, 9.7, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 0.9} }
+  ship_bridge_ext_14_zp : BunkerMat_shipwhite { Position: {55.75, 9.7, 3.1}; Quad: {0.2, 0.9} }
+  ship_bridge_ext_15_xn : BunkerMat_shipwhite { Position: {57.15, 9.7, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 0.9} }
+  ship_bridge_ext_15_zp : BunkerMat_shipwhite { Position: {57.575, 9.7, 3.1}; Quad: {0.85, 0.9} }
+  ship_bridge_ext_16_xn : BunkerMat_shipwhite { Position: {51.9, 8.625, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 1.25} }
+  ship_bridge_ext_16_top : BunkerMat_shipwhite { Position: {51.95, 9.25, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  ship_bridge_ext_17_xn : BunkerMat_shipwhite { Position: {51.9, 10.675, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 1.05} }
+  ship_bridge_ext_17_top : BunkerMat_shipwhite { Position: {51.95, 11.2, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
+  ship_bridge_ext_17_bottom : BunkerMat_shipwhite { Position: {51.95, 10.15, -0.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 7} }
+  ship_bridge_ext_18_xn : BunkerMat_shipwhite { Position: {51.9, 9.7, -2.25}; Rotation: {0, -1.5708, 0}; Quad: {3.5, 0.9} }
+  ship_bridge_ext_18_zp : BunkerMat_shipwhite { Position: {51.95, 9.7, -0.5}; Quad: {0.1, 0.9} }
+  ship_bridge_ext_19_xn : BunkerMat_shipwhite { Position: {51.9, 9.7, 2.25}; Rotation: {0, -1.5708, 0}; Quad: {1.5, 0.9} }
+  ship_bridge_ext_19_zn : BunkerMat_shipwhite { Position: {51.95, 9.7, 1.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 0.9} }
+  ship_bridge_ext_20_xn : BunkerMat_shipwhite { Position: {51.9, 9.6, -4.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_20_top : BunkerMat_shipwhite { Position: {51.95, 11.2, -4.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ship_bridge_ext_20_zp : BunkerMat_shipwhite { Position: {51.95, 9.6, -4}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_20_zn : BunkerMat_shipwhite { Position: {51.95, 9.6, -4.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_21_xp : BunkerMat_shipwhite { Position: {58.1, 9.6, -4.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_21_top : BunkerMat_shipwhite { Position: {58.05, 11.2, -4.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ship_bridge_ext_21_zp : BunkerMat_shipwhite { Position: {58.05, 9.6, -4}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_21_zn : BunkerMat_shipwhite { Position: {58.05, 9.6, -4.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_22_xp : BunkerMat_shipwhite { Position: {58.1, 9.6, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_22_xn : BunkerMat_shipwhite { Position: {58, 9.6, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_22_top : BunkerMat_shipwhite { Position: {58.05, 11.2, 3.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ship_bridge_ext_22_zp : BunkerMat_shipwhite { Position: {58.05, 9.6, 3.1}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_22_zn : BunkerMat_shipwhite { Position: {58.05, 9.6, 3}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_23_xp : BunkerMat_shipwhite { Position: {52, 9.6, 3.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_23_xn : BunkerMat_shipwhite { Position: {51.9, 9.6, 3.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_23_top : BunkerMat_shipwhite { Position: {51.95, 11.2, 3.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  ship_bridge_ext_23_zp : BunkerMat_shipwhite { Position: {51.95, 9.6, 3.1}; Quad: {0.1, 3.2} }
+  ship_bridge_ext_23_zn : BunkerMat_shipwhite { Position: {51.95, 9.6, 3}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  ship_bridge_roof_1 : BunkerMat_shipdeck { Position: {55, 11.2, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 7} }
+
+  // Openings, with their frames and panes as children in the opening's space
+  p_ship_bridge_door {
+    Position: {58, 9.1, -2}
+    VisPortal: {kind: Door, size: {1, 2}, normal: {1, 0, 0}}
+    PortalDoor: {auto_open: true, style: "Ship", material: BunkerMat_shipdoor}
+
+    p_ship_bridge_door_frame_1 : BunkerMat_frame { Position: {0, 0, -0.555}; Box: {0.3, 2, 0.13} }
+    p_ship_bridge_door_frame_2 : BunkerMat_frame { Position: {0, 0, 0.555}; Box: {0.3, 2, 0.13} }
+    p_ship_bridge_door_frame_3 : BunkerMat_frame { Position: {0, 1.055, 0}; Box: {0.3, 0.13, 1.24} }
+  }
+
+  p_bridge_win_1 {
+    Position: {53.5, 9.7, 3}
+    VisPortal: {
+      kind: Window,
+      size: {1.3, 0.9},
+      normal: {0, 0, 1},
+      glass: true,
+      glass_tint: {0.4, 0.55, 0.6, 0.12}
     }
 
-    // Walls, floor and ceiling, facing into the room
-    wall_1 : BunkerMat_shipwall { Position: {55, 9.5, -3.9}; Quad: {6, 3} }
-    wall_2_sill : BunkerMat_shipwall { Position: {57.95, 8.1, -0.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 7} }
-    wall_2 : BunkerMat_shipwall { Position: {57.9, 8.05, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 0.1} }
-    wall_3 : BunkerMat_shipwall { Position: {57.9, 10.575, -0.5}; Rotation: {0, -1.5708, 0}; Quad: {7, 0.85} }
-    wall_4 : BunkerMat_shipwall { Position: {57.9, 10.125, -1.65}; Rotation: {0, -1.5708, 0}; Quad: {4.7, 0.05} }
-    wall_5 : BunkerMat_shipwall { Position: {57.9, 10.125, 2.45}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 0.05} }
-    wall_6 : BunkerMat_shipwall { Position: {57.9, 9.1, -3.25}; Rotation: {0, -1.5708, 0}; Quad: {1.5, 2} }
-    wall_7 : BunkerMat_shipwall { Position: {57.9, 8.675, 0.75}; Rotation: {0, -1.5708, 0}; Quad: {4.5, 1.15} }
-    wall_8 : BunkerMat_shipwall { Position: {57.9, 9.675, -0.4}; Rotation: {0, -1.5708, 0}; Quad: {2.2, 0.85} }
-    wall_9 : BunkerMat_shipwall { Position: {57.9, 9.675, 2.45}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 0.85} }
-    wall_10 : BunkerMat_shipwall { Position: {55, 8.625, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {6, 1.25} }
-    wall_11 : BunkerMat_shipwall { Position: {55, 10.575, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {6, 0.85} }
-    wall_12 : BunkerMat_shipwall { Position: {52.425, 9.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.85, 0.9} }
-    wall_13 : BunkerMat_shipwall { Position: {54.25, 9.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.2, 0.9} }
-    wall_14 : BunkerMat_shipwall { Position: {55.75, 9.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.2, 0.9} }
-    wall_15 : BunkerMat_shipwall { Position: {57.575, 9.7, 2.9}; Rotation: {0, 3.1416, 0}; Quad: {0.85, 0.9} }
-    wall_16 : BunkerMat_shipwall { Position: {52.1, 8.625, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 1.25} }
-    wall_17 : BunkerMat_shipwall { Position: {52.1, 10.575, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.85} }
-    wall_18 : BunkerMat_shipwall { Position: {52.1, 9.7, -2.25}; Rotation: {0, 1.5708, 0}; Quad: {3.5, 0.9} }
-    wall_19 : BunkerMat_shipwall { Position: {52.1, 9.7, 2.25}; Rotation: {0, 1.5708, 0}; Quad: {1.5, 0.9} }
-    floor_1 : BunkerMat_woodfloor { Position: {55, 8.05, -3.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 1} }
-    floor_2 : BunkerMat_woodfloor { Position: {55, 8.05, 0.5}; Rotation: {-1.5708, 0, 0}; Quad: {6, 5} }
-    floor_3 : BunkerMat_woodfloor { Position: {54, 8.05, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {4, 1} }
-    floor_4 : BunkerMat_woodfloor { Position: {57.5, 8.05, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
-    ceiling_1 : BunkerMat_panel { Position: {55, 10.95, -0.5}; Rotation: {1.5708, 0, 0}; Quad: {6, 7} }
+    p_bridge_win_1_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_1_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_1_frame_3 : BunkerMat_frame { Position: {0, 0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_1_frame_4 : BunkerMat_frame { Position: {0, -0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_1_pane_1 : BunkerMat_glass { Position: {0, 0, 0}; Box: {1.3, 0.9, 0.02}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
 
-    // Props
-    prop_104 : BunkerModel_bridgeConsole { Position: {53.6, 8, 2.4} } // screen: navigation
-    prop_105 : BunkerModel_bridgeConsole { Position: {56.4, 8, 2.4} } // screen: helm
-    prop_106 : BunkerModel_helm { Position: {55, 8, 2.1} }
+  p_bridge_win_2 {
+    Position: {55, 9.7, 3}
+    VisPortal: {
+      kind: Window,
+      size: {1.3, 0.9},
+      normal: {0, 0, 1},
+      glass: true,
+      glass_tint: {0.4, 0.55, 0.6, 0.12}
+    }
 
-    // Lights
-    light_56 : BunkerModel_coldLamp { Position: {55, 10.9, -1}; Rgb: {179, 217, 255}; PointLight: {intensity: 6.4, range: 5} }
-    light_57 { Position: {55, 9.4, 2.7}; Rgb: {51, 255, 153}; PointLight: {intensity: 4, range: 3} }
+    p_bridge_win_2_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_2_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_2_frame_3 : BunkerMat_frame { Position: {0, 0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_2_frame_4 : BunkerMat_frame { Position: {0, -0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_2_pane_1 : BunkerMat_glass { Position: {0, 0, 0}; Box: {1.3, 0.9, 0.02}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
+
+  p_bridge_win_3 {
+    Position: {56.5, 9.7, 3}
+    VisPortal: {
+      kind: Window,
+      size: {1.3, 0.9},
+      normal: {0, 0, 1},
+      glass: true,
+      glass_tint: {0.4, 0.55, 0.6, 0.12}
+    }
+
+    p_bridge_win_3_frame_1 : BunkerMat_frame { Position: {-0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_3_frame_2 : BunkerMat_frame { Position: {0.705, 0, 0}; Box: {0.13, 0.9, 0.3} }
+    p_bridge_win_3_frame_3 : BunkerMat_frame { Position: {0, 0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_3_frame_4 : BunkerMat_frame { Position: {0, -0.505, 0}; Box: {1.54, 0.13, 0.3} }
+    p_bridge_win_3_pane_1 : BunkerMat_glass { Position: {0, 0, 0}; Box: {1.3, 0.9, 0.02}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
+
+  p_bridge_win_p {
+    Position: {52, 9.7, 0.5}
+    VisPortal: {
+      kind: Window,
+      size: {2, 0.9},
+      normal: {-1, 0, 0},
+      glass: true,
+      glass_tint: {0.4, 0.55, 0.6, 0.12}
+    }
+
+    p_bridge_win_p_frame_1 : BunkerMat_frame { Position: {0, 0, -1.055}; Box: {0.3, 0.9, 0.13} }
+    p_bridge_win_p_frame_2 : BunkerMat_frame { Position: {0, 0, 1.055}; Box: {0.3, 0.9, 0.13} }
+    p_bridge_win_p_frame_3 : BunkerMat_frame { Position: {0, 0.505, 0}; Box: {0.3, 0.13, 2.24} }
+    p_bridge_win_p_frame_4 : BunkerMat_frame { Position: {0, -0.505, 0}; Box: {0.3, 0.13, 2.24} }
+    p_bridge_win_p_pane_1 : BunkerMat_glass { Position: {0, 0, 0}; Box: {0.02, 0.9, 2}; Rgb: {102, 140, 153}; Opacity: {0.12} }
+  }
+
+  p_bridge_win_s {
+    Position: {58, 9.7, 1.3}
+    VisPortal: {
+      kind: Window,
+      size: {1.2, 0.9},
+      normal: {1, 0, 0},
+      glass: true,
+      glass_tint: {0.4, 0.55, 0.6, 0.12}
+    }
+
+    p_bridge_win_s_frame_1 : BunkerMat_frame { Position: {0, 0, -0.655}; Box: {0.3, 0.9, 0.13} }
+    p_bridge_win_s_frame_2 : BunkerMat_frame { Position: {0, 0, 0.655}; Box: {0.3, 0.9, 0.13} }
+    p_bridge_win_s_frame_3 : BunkerMat_frame { Position: {0, 0.505, 0}; Box: {0.3, 0.13, 1.44} }
+    p_bridge_win_s_frame_4 : BunkerMat_frame { Position: {0, -0.505, 0}; Box: {0.3, 0.13, 1.44} }
+    p_bridge_win_s_pane_1 : BunkerMat_glass { Position: {0, 0, 0}; Box: {0.02, 0.9, 1.2}; Rgb: {102, 140, 153}; Opacity: {0.12} }
   }
 }

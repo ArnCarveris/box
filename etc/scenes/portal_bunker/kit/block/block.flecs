@@ -5,7 +5,7 @@ using box.material
 using box.portal
 
 // A block: storeys of the same outline (BlockStorey) around a stairwell that runs through all of
-// them, the plan of the barracks (barracks/building) and of the freighter's deckhouse. Every
+// them, the plan of the barracks (bunker/barracks) and of the freighter's deckhouse. Every
 // storey has the rooms and openings of core; the ground storey adds ground, the others upper.
 //
 // materials are the surfaces of every room (the stairwell's floor and flights are stair_floor).
@@ -14,9 +14,9 @@ using box.portal
 
 // The instance's Position places the block, the origin in the middle of the outline at the
 // ground; storey i is floor_<i>, its rooms floor_<i>.<room>, the stairwell stair. Props of a room
-// are its children:
+// are its children. A building's template sets it on itself and furnishes its storeys:
 //
-//   bunker { Block barracks(core: {...}, ground: {...}, upper: {...}) { Position: {...} } }
+//   template Barracks { Block: {core: {...}, ground: {...}}; floor_0 { BarracksGround } }
 template Block {
   prop half: box.types.vec2 = {8.95, 6.95}   // Half the outline
   prop height: f32 = 3.2                      // Of a storey

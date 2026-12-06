@@ -5,109 +5,155 @@ using box.material
 
 // The L-corridor, from the hall north and then east to the storage and the atrium.
 // Positions are in the bunker's space; the room's contents are its children, which it owns.
-bunker {
-  corridor { // L-Corridor
-    VisArea: {
-      shape: [{-1.5, 10}, {1.5, 10}, {1.5, 19}, {16, 19}, {16, 22}, {-1.5, 22}],
-      y: 0,
-      height: 3,
-      ambient: {0.012, 0.014, 0.018},
-      hub: {0, 1.8, 20.5},
-      materials: {floor: BunkerMat_panel, wall: BunkerMat_panel, ceiling: BunkerMat_panel}
-    }
-    PortalBreaker: {demand: 7.4}
-
-    // Walls, floor and ceiling, facing into the room
-    wall_1 : BunkerMat_panel { Position: {0, 2.8, 10.1}; Quad: {3, 0.4} }
-    wall_2 : BunkerMat_panel { Position: {-1.35, 1.3, 10.1}; Quad: {0.3, 2.6} }
-    wall_3 : BunkerMat_panel { Position: {1.35, 1.3, 10.1}; Quad: {0.3, 2.6} }
-    wall_4 : BunkerMat_panel { Position: {1.4, 1.5, 14.55}; Rotation: {0, -1.5708, 0}; Quad: {9.1, 3} }
-    wall_5 : BunkerMat_panel { Position: {8.7, 2.7, 19.1}; Quad: {14.6, 0.6} }
-    wall_6 : BunkerMat_panel { Position: {6.2, 1.2, 19.1}; Quad: {9.6, 2.4} }
-    wall_7 : BunkerMat_panel { Position: {14.5, 1.2, 19.1}; Quad: {3, 2.4} }
-    wall_8 : BunkerMat_panel { Position: {15.9, 0.5, 20.5}; Rotation: {0, -1.5708, 0}; Quad: {3, 1} }
-    wall_9 : BunkerMat_panel { Position: {15.9, 2.6, 20.5}; Rotation: {0, -1.5708, 0}; Quad: {3, 0.8} }
-    wall_10 : BunkerMat_panel { Position: {15.9, 1.6, 19.25}; Rotation: {0, -1.5708, 0}; Quad: {0.5, 1.2} }
-    wall_11 : BunkerMat_panel { Position: {15.9, 1.6, 21.75}; Rotation: {0, -1.5708, 0}; Quad: {0.5, 1.2} }
-    wall_12 : BunkerMat_panel { Position: {7.25, 2.9, 21.9}; Rotation: {0, 3.1416, 0}; Quad: {17.5, 0.2} }
-    wall_13 : BunkerMat_panel { Position: {3, 1.4, 21.9}; Rotation: {0, 3.1416, 0}; Quad: {9, 2.8} }
-    wall_14 : BunkerMat_panel { Position: {13.25, 1.4, 21.9}; Rotation: {0, 3.1416, 0}; Quad: {5.5, 2.8} }
-    wall_15 : BunkerMat_panel { Position: {-1.4, 2.7, 16}; Rotation: {0, 1.5708, 0}; Quad: {12, 0.6} }
-    wall_16 : BunkerMat_panel { Position: {-1.4, 1.2, 13.3}; Rotation: {0, 1.5708, 0}; Quad: {6.6, 2.4} }
-    wall_17 : BunkerMat_panel { Position: {-1.4, 1.2, 20.2}; Rotation: {0, 1.5708, 0}; Quad: {3.6, 2.4} }
-    floor_1 : BunkerMat_panel { Position: {0, 0.05, 14.5}; Rotation: {-1.5708, 0, 0}; Quad: {3, 9} }
-    floor_2 : BunkerMat_panel { Position: {7.25, 0.05, 20.5}; Rotation: {-1.5708, 0, 0}; Quad: {17.5, 3} }
-    ceiling_1 : BunkerMat_panel { Position: {0, 2.95, 14.5}; Rotation: {1.5708, 0, 0}; Quad: {3, 9} }
-    ceiling_2 : BunkerMat_panel { Position: {7.25, 2.95, 20.5}; Rotation: {1.5708, 0, 0}; Quad: {17.5, 3} }
-
-    // Props
-    prop_12 : BunkerModel_crateSmall { Position: {0.9, 0, 12}; Rotation: {0, 0.2094, 0} }
-    prop_13 : BunkerModel_barrel { Position: {15.3, 0, 21.4} }
-    prop_18 : BunkerModel_camHousing { Position: {1.121, 2.631, 10.255}; Rotation: {0, 2.9985, 0} }
-
-    // Lights
-    BunkerLamp light_6(
-      model: BunkerModel_coldLamp,
-      color: {179, 217, 255},
-      intensity: 8,
-      range: 4.5
-    ) {
-      Position: {0, 2.88, 12}
-    }
-
-    BunkerLamp light_7(
-      model: BunkerModel_coldLamp,
-      color: {179, 217, 255},
-      intensity: 8,
-      range: 4.5
-    ) {
-      Position: {0, 2.88, 16}
-    }
-
-    BunkerLamp light_8(
-      model: BunkerModel_coldLamp,
-      color: {179, 217, 255},
-      intensity: 8,
-      range: 4.5
-    ) {
-      Position: {0, 2.88, 20.5}
-    }
-
-    BunkerLamp light_9(
-      model: BunkerModel_coldLamp,
-      color: {179, 217, 255},
-      intensity: 8,
-      range: 4.5
-    ) {
-      Position: {5, 2.88, 20.5}
-    }
-
-    BunkerLamp light_10(
-      model: BunkerModel_coldLamp,
-      color: {179, 217, 255},
-      intensity: 8,
-      range: 4.5
-    ) {
-      Position: {10, 2.88, 20.5}
-    }
-
-    // Signal: pulse
-    BunkerLamp light_11(
-      model: BunkerModel_redBeacon,
-      color: {255, 51, 26},
-      intensity: 8.8,
-      range: 5,
-      emergency: true
-    ) {
-      Position: {14.5, 2.85, 20.5}
-    }
-
-    // Security camera (portal/cctv_screen.flecs)
-    PortalSecurityCamera cam02(
-      label: "CAM-02", title: "L-CORRIDOR", place: "CORRIDOR / SOUTH END",
-      yaw: 2.9979, pitch: -0.2054, phase: 1.1
-    ) {
-      Position: {1.1, 2.6, 10.4}
-    }
+template BunkerCorridor { // L-Corridor
+  VisArea: {
+    shape: [{-1.5, 10}, {1.5, 10}, {1.5, 19}, {16, 19}, {16, 22}, {-1.5, 22}],
+    y: 0,
+    height: 3,
+    ambient: {0.012, 0.014, 0.018},
+    hub: {0, 1.8, 20.5},
+    materials: {floor: BunkerMat_panel, wall: BunkerMat_panel, ceiling: BunkerMat_panel}
   }
+  PortalBreaker: {demand: 7.4}
+
+  // Walls, floor and ceiling, facing into the room
+  wall_1 : BunkerMat_panel { Position: {0, 2.8, 10.1}; Quad: {3, 0.4} }
+  wall_2 : BunkerMat_panel { Position: {-1.35, 1.3, 10.1}; Quad: {0.3, 2.6} }
+  wall_3 : BunkerMat_panel { Position: {1.35, 1.3, 10.1}; Quad: {0.3, 2.6} }
+  wall_4 : BunkerMat_panel { Position: {1.4, 1.5, 14.55}; Rotation: {0, -1.5708, 0}; Quad: {9.1, 3} }
+  wall_5 : BunkerMat_panel { Position: {8.7, 2.7, 19.1}; Quad: {14.6, 0.6} }
+  wall_6 : BunkerMat_panel { Position: {6.2, 1.2, 19.1}; Quad: {9.6, 2.4} }
+  wall_7 : BunkerMat_panel { Position: {14.5, 1.2, 19.1}; Quad: {3, 2.4} }
+  wall_8 : BunkerMat_panel { Position: {15.9, 0.5, 20.5}; Rotation: {0, -1.5708, 0}; Quad: {3, 1} }
+  wall_9 : BunkerMat_panel { Position: {15.9, 2.6, 20.5}; Rotation: {0, -1.5708, 0}; Quad: {3, 0.8} }
+  wall_10 : BunkerMat_panel { Position: {15.9, 1.6, 19.25}; Rotation: {0, -1.5708, 0}; Quad: {0.5, 1.2} }
+  wall_11 : BunkerMat_panel { Position: {15.9, 1.6, 21.75}; Rotation: {0, -1.5708, 0}; Quad: {0.5, 1.2} }
+  wall_12 : BunkerMat_panel { Position: {7.25, 2.9, 21.9}; Rotation: {0, 3.1416, 0}; Quad: {17.5, 0.2} }
+  wall_13 : BunkerMat_panel { Position: {3, 1.4, 21.9}; Rotation: {0, 3.1416, 0}; Quad: {9, 2.8} }
+  wall_14 : BunkerMat_panel { Position: {13.25, 1.4, 21.9}; Rotation: {0, 3.1416, 0}; Quad: {5.5, 2.8} }
+  wall_15 : BunkerMat_panel { Position: {-1.4, 2.7, 16}; Rotation: {0, 1.5708, 0}; Quad: {12, 0.6} }
+  wall_16 : BunkerMat_panel { Position: {-1.4, 1.2, 13.3}; Rotation: {0, 1.5708, 0}; Quad: {6.6, 2.4} }
+  wall_17 : BunkerMat_panel { Position: {-1.4, 1.2, 20.2}; Rotation: {0, 1.5708, 0}; Quad: {3.6, 2.4} }
+  floor_1 : BunkerMat_panel { Position: {0, 0.05, 14.5}; Rotation: {-1.5708, 0, 0}; Quad: {3, 9} }
+  floor_2 : BunkerMat_panel { Position: {7.25, 0.05, 20.5}; Rotation: {-1.5708, 0, 0}; Quad: {17.5, 3} }
+  ceiling_1 : BunkerMat_panel { Position: {0, 2.95, 14.5}; Rotation: {1.5708, 0, 0}; Quad: {3, 9} }
+  ceiling_2 : BunkerMat_panel { Position: {7.25, 2.95, 20.5}; Rotation: {1.5708, 0, 0}; Quad: {17.5, 3} }
+
+  // Props
+  prop_12 : BunkerModel_crateSmall { Position: {0.9, 0, 12}; Rotation: {0, 0.2094, 0} }
+  prop_13 : BunkerModel_barrel { Position: {15.3, 0, 21.4} }
+  prop_18 : BunkerModel_camHousing { Position: {1.121, 2.631, 10.255}; Rotation: {0, 2.9985, 0} }
+
+  // Lights
+  BunkerLamp light_6(
+    model: BunkerModel_coldLamp,
+    color: {179, 217, 255},
+    intensity: 8,
+    range: 4.5
+  ) {
+    Position: {0, 2.88, 12}
+  }
+
+  BunkerLamp light_7(
+    model: BunkerModel_coldLamp,
+    color: {179, 217, 255},
+    intensity: 8,
+    range: 4.5
+  ) {
+    Position: {0, 2.88, 16}
+  }
+
+  BunkerLamp light_8(
+    model: BunkerModel_coldLamp,
+    color: {179, 217, 255},
+    intensity: 8,
+    range: 4.5
+  ) {
+    Position: {0, 2.88, 20.5}
+  }
+
+  BunkerLamp light_9(
+    model: BunkerModel_coldLamp,
+    color: {179, 217, 255},
+    intensity: 8,
+    range: 4.5
+  ) {
+    Position: {5, 2.88, 20.5}
+  }
+
+  BunkerLamp light_10(
+    model: BunkerModel_coldLamp,
+    color: {179, 217, 255},
+    intensity: 8,
+    range: 4.5
+  ) {
+    Position: {10, 2.88, 20.5}
+  }
+
+  // Signal: pulse
+  BunkerLamp light_11(
+    model: BunkerModel_redBeacon,
+    color: {255, 51, 26},
+    intensity: 8.8,
+    range: 5,
+    emergency: true
+  ) {
+    Position: {14.5, 2.85, 20.5}
+  }
+
+  // Security camera (portal/cctv_screen.flecs)
+  PortalSecurityCamera cam02(
+    label: "CAM-02", title: "L-CORRIDOR", place: "CORRIDOR / SOUTH END",
+    yaw: 2.9979, pitch: -0.2054, phase: 1.1
+  ) {
+    Position: {1.1, 2.6, 10.4}
+  }
+}
+
+// The corridor's outside: the exterior faces of its walls and its roof, which the outdoors owns (no room
+// above them); the building puts it beside the room, not in it
+template BunkerCorridorExterior {
+  corridor_ext_1_xp : BunkerMat_concrete { Position: {1.6, 1.6, 14.5}; Rotation: {0, 1.5708, 0}; Quad: {9, 3.2} }
+  corridor_ext_1_top : BunkerMat_concrete { Position: {1.55, 3.2, 14.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 9} }
+  corridor_ext_1_bottom : BunkerMat_concrete { Position: {1.55, 0, 14.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 9} }
+  corridor_ext_2_top : BunkerMat_concrete { Position: {2.75, 3.2, 18.95}; Rotation: {-1.5708, 0, 0}; Quad: {2.5, 0.1} }
+  corridor_ext_2_bottom : BunkerMat_concrete { Position: {2.75, 0, 18.95}; Rotation: {1.5708, 0, 0}; Quad: {2.5, 0.1} }
+  corridor_ext_2_zn : BunkerMat_concrete { Position: {2.75, 1.6, 18.9}; Rotation: {0, 3.1416, 0}; Quad: {2.5, 3.2} }
+  corridor_ext_3_top : BunkerMat_concrete { Position: {15, 3.2, 18.95}; Rotation: {-1.5708, 0, 0}; Quad: {2, 0.1} }
+  corridor_ext_3_bottom : BunkerMat_concrete { Position: {15, 0, 18.95}; Rotation: {1.5708, 0, 0}; Quad: {2, 0.1} }
+  corridor_ext_3_zn : BunkerMat_concrete { Position: {15, 1.6, 18.9}; Rotation: {0, 3.1416, 0}; Quad: {2, 3.2} }
+  corridor_ext_4_xp : BunkerMat_concrete { Position: {16.1, 0.5, 20.5}; Rotation: {0, 1.5708, 0}; Quad: {3, 1} }
+  corridor_ext_4_top : BunkerMat_concrete { Position: {16.05, 1, 20.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 3} }
+  corridor_ext_4_bottom : BunkerMat_concrete { Position: {16.05, 0, 20.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 3} }
+  corridor_ext_5_xp : BunkerMat_concrete { Position: {16.1, 2.7, 20.5}; Rotation: {0, 1.5708, 0}; Quad: {3, 1} }
+  corridor_ext_5_top : BunkerMat_concrete { Position: {16.05, 3.2, 20.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 3} }
+  corridor_ext_5_bottom : BunkerMat_concrete { Position: {16.05, 2.2, 20.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 3} }
+  corridor_ext_6_xp : BunkerMat_concrete { Position: {16.1, 1.6, 19.25}; Rotation: {0, 1.5708, 0}; Quad: {0.5, 1.2} }
+  corridor_ext_6_zp : BunkerMat_concrete { Position: {16.05, 1.6, 19.5}; Quad: {0.1, 1.2} }
+  corridor_ext_7_xp : BunkerMat_concrete { Position: {16.1, 1.6, 21.75}; Rotation: {0, 1.5708, 0}; Quad: {0.5, 1.2} }
+  corridor_ext_7_zn : BunkerMat_concrete { Position: {16.05, 1.6, 21.5}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 1.2} }
+  corridor_ext_8_top : BunkerMat_concrete { Position: {1.25, 3.2, 22.05}; Rotation: {-1.5708, 0, 0}; Quad: {5.5, 0.1} }
+  corridor_ext_8_bottom : BunkerMat_concrete { Position: {1.25, 0, 22.05}; Rotation: {1.5708, 0, 0}; Quad: {5.5, 0.1} }
+  corridor_ext_8_zp : BunkerMat_concrete { Position: {1.25, 1.6, 22.1}; Quad: {5.5, 3.2} }
+  corridor_ext_9_top : BunkerMat_concrete { Position: {15, 3.2, 22.05}; Rotation: {-1.5708, 0, 0}; Quad: {2, 0.1} }
+  corridor_ext_9_bottom : BunkerMat_concrete { Position: {15, 0, 22.05}; Rotation: {1.5708, 0, 0}; Quad: {2, 0.1} }
+  corridor_ext_9_zp : BunkerMat_concrete { Position: {15, 1.6, 22.1}; Quad: {2, 3.2} }
+  corridor_ext_10_xn : BunkerMat_concrete { Position: {-1.6, 1.6, 11.5}; Rotation: {0, -1.5708, 0}; Quad: {3, 3.2} }
+  corridor_ext_10_top : BunkerMat_concrete { Position: {-1.55, 3.2, 11.5}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 3} }
+  corridor_ext_10_bottom : BunkerMat_concrete { Position: {-1.55, 0, 11.5}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 3} }
+  corridor_ext_11_xp : BunkerMat_concrete { Position: {16.1, 1.6, 18.95}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  corridor_ext_11_top : BunkerMat_concrete { Position: {16.05, 3.2, 18.95}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  corridor_ext_11_bottom : BunkerMat_concrete { Position: {16.05, 0, 18.95}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  corridor_ext_11_zp : BunkerMat_concrete { Position: {16.05, 1.6, 19}; Quad: {0.1, 3.2} }
+  corridor_ext_11_zn : BunkerMat_concrete { Position: {16.05, 1.6, 18.9}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  corridor_ext_12_xp : BunkerMat_concrete { Position: {16.1, 1.6, 22.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.2} }
+  corridor_ext_12_top : BunkerMat_concrete { Position: {16.05, 3.2, 22.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  corridor_ext_12_bottom : BunkerMat_concrete { Position: {16.05, 0, 22.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  corridor_ext_12_zp : BunkerMat_concrete { Position: {16.05, 1.6, 22.1}; Quad: {0.1, 3.2} }
+  corridor_ext_12_zn : BunkerMat_concrete { Position: {16.05, 1.6, 22}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.2} }
+  corridor_ext_13_bottom : BunkerMat_concrete { Position: {-1.55, 0, 22.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  corridor_ext_13_zp : BunkerMat_concrete { Position: {-1.55, 1.6, 22.1}; Quad: {0.1, 3.2} }
+  corridor_roof_1 : BunkerMat_roof { Position: {0, 3.2, 14.5}; Rotation: {-1.5708, 0, 0}; Quad: {3, 9} }
+  corridor_roof_2_top : BunkerMat_roof { Position: {7.25, 3.2, 20.5}; Rotation: {-1.5708, 0, 0}; Quad: {17.5, 3} }
+  corridor_roof_2_zn : BunkerMat_roof { Position: {7.25, 3.1, 19}; Rotation: {0, 3.1416, 0}; Quad: {17.5, 0.2} }
 }

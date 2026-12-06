@@ -1,14 +1,22 @@
+include ground
+include first
+include second
+include stair
+
 using box.transform
 
 // The barracks block west of the bunker (kit/block/block): three storeys round a stairwell, one
-// area of the power grid (portal_bunker/grid). Positions are in the building's space: x east,
-// z north, the origin in the middle at the ground.
+// area of the bunker's power grid. Positions are in the building's space: x east, z north, the
+// origin in the middle at the ground; the bunker places it.
 //
 // On every storey the lobby east of the stairwell and four corridors round them; on the ground
 // storey the mess, operations and meeting rooms and the entrance from the south, over it bunk
 // rooms and cabins. Doors are 2.15 m high, 1 m wide on the ground storey and 0.9 m above.
-bunker {
-  Block barracks(
+//
+// The furniture of each storey is in its file (ground, first, second), the stairwell's parts in
+// stair.flecs, each a template that the barracks applies to the storey or the stair Block makes.
+template Barracks {
+  Block: {
     half: {8.95, 6.95},
     demand: 28.3,   // kW: 1.5 and 0.12 per unit of intensity of the lamps
     shaft: {name: "stair", min: {-1.9, -2.26}, max: {0.3, 2.26}},
@@ -82,8 +90,11 @@ bunker {
         {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {-2.9833, 1.075, -5.305}},
         {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {2.9833, 1.075, -5.305}}
       ]
-    })
-  {
-    Position: {-42, 0, 38}
+    }
   }
+
+  floor_0 { BarracksGround }
+  floor_1 { BarracksFirst }
+  floor_2 { BarracksSecond }
+  stair { BarracksStair }
 }

@@ -4,8 +4,8 @@ using box.portal
 // BunkerLamp: a lamp of a room of the bunker, a PortalLamp (portal/power.flecs) on the breaker of
 // the room it is declared in, which is its parent, with the model of its fitting if it has one.
 //
-//   bunker { hall { BunkerLamp light_0(model: BunkerModel_ceilingLamp, intensity: 10.4) {
-//     Position: {-3.5, 4.85, 2.5} } } }
+//   template BunkerHall { BunkerLamp light_0(model: BunkerModel_ceilingLamp, intensity: 10.4) {
+//     Position: {-3.5, 4.85, 2.5} } }
 template BunkerLamp {
   prop model: entity = 0              // Prefab of the fitting, 0 for a bare light
   prop color: Rgb = {255, 255, 255}   // Colour of the light

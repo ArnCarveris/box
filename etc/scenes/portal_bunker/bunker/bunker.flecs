@@ -1,12 +1,255 @@
-using box.transform
+include hall
+include corridor
+include control
+include loft
+include atrium
+include storage
+include shed
+include stairwell
+include basement
+include generator
+include vault
+include yard
+include barracks/barracks
 
-// The bunker compound: the bunker's rooms and the brick shed (bunker/<room>.flecs), their
-// openings (bunker/openings.flecs), the outside (bunker/exterior.flecs, bunker/yard.flecs) and the
-// barracks (barracks/) are children of bunker.
+using flecs.script
+using box.transform
+using box.portal
+
+// The bunker compound: the bunker's rooms and the brick shed (<room>.flecs), the barracks
+// (barracks/) and the yard (yard.flecs), with the openings, the occluders and the power.
+// Positions are in the bunker's space; the scene places the compound (Bunker bunker), so a
+// WorldOrigin shift moves the rooms with their portals.
 //
-// Each room is a VisArea that owns what it holds, each opening a VisPortal, with a PortalDoor
-// (portal/door.flecs) on the doors. The Position places the rooms with their portals, so a
-// WorldOrigin shift moves both.
-bunker {
-  Position: {0, 0, 0}
+// Every place is a template that the place holding it instantiates, so a place's file names only
+// what is its own or handed in. Each room is a VisArea that owns what it holds, each opening a
+// VisPortal, with a PortalDoor (portal/door.flecs) on the doors. A room's outside (its exterior
+// faces and roofs), the yard and the occluders sit beside the rooms, where the outdoors owns them.
+template Bunker {
+  prop ship: entity = 0               // The ship the harbour screen shows
+  prop route: PortalWaypoint[] = []   // The marks of its route round the island
+  prop viewer: entity = 0             // The camera, the viewer of the facility screen
+
+  // Rooms
+  BunkerHall hall
+  BunkerCorridor corridor
+  BunkerControl control
+  BunkerLoft loft
+  BunkerAtrium atrium
+  BunkerStorage storage
+  BunkerShed shed
+  BunkerStairwell stairwell
+  BunkerBasement basement
+  BunkerGenerator generator
+  BunkerVault vault
+
+  // The barracks block west of the bunker
+  Barracks barracks {
+    Position: {-42, 0, 38}
+  }
+
+  // The outside of the rooms
+  BunkerHallExterior hall_exterior
+  BunkerCorridorExterior corridor_exterior
+  BunkerControlExterior control_exterior
+  BunkerLoftExterior loft_exterior
+  BunkerAtriumExterior atrium_exterior
+  BunkerStorageExterior storage_exterior
+  BunkerShedExterior shed_exterior
+  BunkerStairwellExterior stairwell_exterior
+
+  // Openings: a VisPortal per door, window and hatch, which both rooms it joins own. Their frames
+  // and panes are their children, the door panels made by PortalDoor; the parts are in the
+  // opening's space
+  BunkerDoor p_entry(size: {2.2, 2.8}, normal: {0, 0, 1}) {
+    Position: {0, 1.4, 0}
+  }
+
+  BunkerWindow p_hall_win(size: {3, 1.8}, normal: {1, 0, 0}) {
+    Position: {6, 2.1, 5}
+  }
+
+  BunkerDoor p_hall_corr(size: {2.4, 2.6}, normal: {0, 0, 1}) {
+    Position: {0, 1.3, 10}
+  }
+
+  BunkerDoor p_hall_stairs(size: {1.8, 2.4}, normal: {-1, 0, 0}) {
+    Position: {-6, 1.2, 3}
+  }
+
+  BunkerDoor p_corr_ctrl(size: {1.8, 2.4}, normal: {-1, 0, 0}) {
+    Position: {-1.5, 1.2, 17.5}
+  }
+
+  BunkerWindow p_ctrl_win(size: {4, 1.2}, normal: {-1, 0, 0}, tint: {0.45, 0.65, 0.7, 0.14}) {
+    Position: {-12, 1.8, 17.5}
+  }
+
+  BunkerHatch p_hatch(size: {1.4, 1.4}, door: true, radius: 2.6) {
+    Position: {-6, 3.5, 16}
+  }
+
+  BunkerWindow p_loft_win(size: {3, 1.2}, normal: {-1, 0, 0}, tint: {0.7, 0.6, 0.45, 0.16}) {
+    Position: {-11, 5, 17.5}
+  }
+
+  BunkerDoor p_corr_atr(size: {3, 2.8}, normal: {0, 0, 1}) {
+    Position: {9, 1.4, 22}
+  }
+
+  BunkerHatch p_skylight(size: {5, 6}, glass: true, tint: {0.6, 0.75, 0.8, 0.1}, sky_only: true) {
+    Position: {9, 8, 28}
+  }
+
+  BunkerWindow p_corr_win(size: {2, 1.2}, normal: {1, 0, 0}, glass: false) {
+    Position: {16, 1.6, 20.5}
+  }
+
+  BunkerDoor p_corr_store(size: {2, 2.4}, normal: {0, 0, -1}) {
+    Position: {12, 1.2, 19}
+  }
+
+  BunkerDoor p_store_exit(size: {2, 2.4}, normal: {1, 0, 0}) {
+    Position: {14, 1.2, 15}
+  }
+
+  BunkerDoor p_shed_door(size: {1.8, 2.4}, normal: {1, 0, 0}) {
+    Position: {20, 1.2, -6}
+  }
+
+  BunkerWindow p_shed_win(size: {2.4, 1}, normal: {0, 0, 1}) {
+    Position: {24, 2, -2}
+  }
+
+  BunkerWindow p_stairs_win(size: {2, 1}, normal: {0, 0, -1}, tint: {0.5, 0.6, 0.55, 0.2}) {
+    Position: {-10, 1.7, 1}
+  }
+
+  BunkerDoor p_stairs_base(size: {1.8, 2.4}, normal: {-1, 0, 0}) {
+    Position: {-14, -2.8, 3}
+  }
+
+  BunkerDoor p_base_gen(size: {2, 2.4}, normal: {1, 0, 0}) {
+    Position: {-14, -2.8, 9}
+  }
+
+  BunkerDoor p_base_vault(size: {2, 2.4}, normal: {0, 0, -1}, material: BunkerMat_door) {
+    Position: {-19, -2.8, -6}
+  }
+
+  // The yard and the quay
+  BunkerYard yard
+
+  // Occluders: only the first 16 count, so they stay in this order
+  occ_barrier { Position: {-20, 2.4, -5}; VisOccluder: {size: {29.6, 4.6}, normal: {1, 0, 0}} }
+  occ_pillar { Position: {9, 3.95, 30.5}; VisOccluder: {size: {1.5, 7.7}, normal: {0, 0, 1}, auto_orient_y: true} }
+
+  // Solid parts of the exterior walls (the _ext_ faces without openings), largest first
+  occ_atrium_w { Position: {3.9, 4.1, 28.05}; VisOccluder: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
+  occ_atrium_e { Position: {14.1, 4.1, 28.05}; VisOccluder: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
+  occ_atrium_n { Position: {9, 4.1, 34.1}; VisOccluder: {size: {10.2, 8.2}, normal: {0, 0, 1}} }
+  occ_atrium_s { Position: {9, 5.6, 21.9}; VisOccluder: {size: {10, 5.2}, normal: {0, 0, 1}} }
+  occ_ctrl_n { Position: {-6.75, 1.85, 22.1}; VisOccluder: {size: {10.7, 3.7}, normal: {0, 0, 1}} }
+  occ_ctrl_s { Position: {-6.8, 1.85, 12.9}; VisOccluder: {size: {10.6, 3.7}, normal: {0, 0, 1}} }
+  occ_storage_s { Position: {9, 1.6, 10.9}; VisOccluder: {size: {10.2, 3.2}, normal: {0, 0, 1}} }
+  occ_shed_e { Position: {28.1, 1.85, -6}; VisOccluder: {size: {8.2, 3.7}, normal: {1, 0, 0}} }
+  occ_shed_s { Position: {24, 1.85, -10.1}; VisOccluder: {size: {8.2, 3.7}, normal: {0, 0, 1}} }
+  occ_hall_s { Position: {0, 4, -0.1}; VisOccluder: {size: {12.2, 2.4}, normal: {0, 0, 1}} }
+  occ_corridor_e { Position: {1.6, 1.6, 14.5}; VisOccluder: {size: {9, 3.2}, normal: {1, 0, 0}} }
+  occ_hall_n { Position: {0, 4.1, 10.1}; VisOccluder: {size: {12.2, 2.2}, normal: {0, 0, 1}} }
+  occ_hall_w { Position: {-6.1, 2.6, 7.55}; VisOccluder: {size: {5.1, 5.2}, normal: {1, 0, 0}} }
+  occ_stairs_n { Position: {-10.05, 1.6, 5.1}; VisOccluder: {size: {8.1, 3.2}, normal: {0, 0, 1}} }
+  occ_loft_s { Position: {-7, 5.1, 13.9}; VisOccluder: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
+  occ_loft_n { Position: {-7, 5.1, 21.1}; VisOccluder: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
+  occ_storage_w { Position: {3.9, 1.6, 14.95}; VisOccluder: {size: {8.1, 3.2}, normal: {1, 0, 0}} }
+  occ_loft_e { Position: {-2.9, 5.1, 17.5}; VisOccluder: {size: {7.2, 3.2}, normal: {1, 0, 0}} }
+  occ_hall_e { Position: {6.1, 4.1, 5}; VisOccluder: {size: {10.2, 2.2}, normal: {1, 0, 0}} }
+
+  // Power: two generator units in the generator room and a breaker per area, the eleven areas of
+  // the bunker and the barracks as one. The ship has its own power, not modelled here: its areas
+  // are always lit. The breakers are in the areas, their lamps follow them (portal/power.flecs),
+  // and the generator room's screens switch them. Demand is 1.5 kW and 0.12 kW per unit of lamp
+  // intensity; a unit carries 60 kW, so a single unit is a little short of the whole island.
+  g1 {
+    PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.82, capacity: 60}
+  }
+
+  g2 {
+    PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.82, capacity: 60}
+  }
+
+  const areas: entity[] = [
+    hall, corridor, control, loft, atrium, storage, shed, stairwell, basement, generator, vault,
+    barracks
+  ]
+
+  PortalGrid grid(areas: areas, units: [g1, g2])
+
+  // CCTV (portal/cctv_screen.flecs): the six security cameras of the original are in their rooms
+  // and the yard, eyes at the housings of props 17 to 22, panning 0.35 rad either way at 0.3 rad/s
+  // from a phase of their x. The state holds the selected camera; the feed renders it while the
+  // control room's screen is seen within 12 m, into a texture declared first so that the screen
+  // can name it before the feed adds to it.
+  cctv_state { PortalCctvState: {selected: 0} }
+
+  cctv_feed {
+    texture {}
+  }
+
+  // What the screens show. The cameras and the CCTV screen are made by the rooms' templates, so
+  // they are declared here for the lists to name them
+  hall { cam01 {} }
+  corridor { cam02 {} }
+
+  control {
+    cam03 {}
+    prop_23 { screen {} }
+  }
+
+  atrium { cam04 {} }
+  generator { cam05 {} }
+  yard { cam06 {} }
+
+  const cameras: entity[] = [
+    hall.cam01, corridor.cam02, control.cam03, atrium.cam04, generator.cam05, yard.cam06
+  ]
+
+  // The bunker's doors, in the order of the original scenario
+  const doors: entity[] = [
+    p_entry, p_hall_corr, p_hall_stairs, p_corr_ctrl, p_hatch, p_corr_atr, p_corr_store,
+    p_store_exit, p_shed_door, p_stairs_base, p_base_gen, p_base_vault
+  ]
+
+  control {
+    BunkerControlScreens: {
+      ship: ship,
+      route: route,
+      doors: doors,
+      rooms: [
+        {hall, "ENTRANCE HALL", 0, -6, 0, 12, 10},
+        {corridor, "L-CORRIDOR", 0, -1.5, 10, 3, 12},
+        {corridor, "", 0, 1.5, 19, 14.5, 3},
+        {control, "CONTROL ROOM", 0, -12, 13, 10.5, 9},
+        {atrium, "ATRIUM", 0, 4, 22, 10, 12},
+        {storage, "STORAGE", 0, 4, 11, 10, 8},
+        {shed, "SHED", 0, 20, -10, 8, 8},
+        {stairwell, "STAIRS", 1, -14, 1, 8, 4},
+        {basement, "BASEMENT HALL", 1, -24, -6, 10, 18},
+        {generator, "GENERATOR ROOM", 1, -14, 6, 12, 6},
+        {vault, "VAULT", 1, -24, -14, 10, 8}
+      ],
+      cameras: cameras,
+      state: cctv_state,
+      picture: cctv_feed.texture,
+      viewer: viewer
+    }
+  }
+
+  generator {
+    BunkerGeneratorScreens: {grid: grid, areas: areas, g1: g1, g2: g2}
+  }
+
+  cctv_feed {
+    PortalCctvFeed: {cameras: cameras, state: cctv_state, seen: control.prop_23.screen}
+  }
 }

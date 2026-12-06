@@ -15,7 +15,7 @@ using box.portal
 // Parts are in the opening's space; a wall opening's normal is along x or z. BunkerPass is a bare
 // doorway, a VisPortal only:
 //
-//   bunker { BunkerDoor p_entry(size: {2.2, 2.8}, normal: {0, 0, 1}) { Position: {0, 1.4, 0} } }
+//   template Bunker { BunkerDoor p_entry(size: {2.2, 2.8}, normal: {0, 0, 1}) { Position: {0, 1.4, 0} } }
 struct Opening(size: box.types.vec2, normal: box.types.vec3)
 
 // The pane of a glazed opening, extent in size (2 cm thick across the opening): BunkerMat_glass,

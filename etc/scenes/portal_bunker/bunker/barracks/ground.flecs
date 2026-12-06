@@ -1,0 +1,176 @@
+using box.transform
+using box.geometry
+
+// The furniture of the ground storey of the barracks, room by room (barracks.flecs). Positions
+// are in the storey's space.
+template BarracksGround {
+  lobby { // Lobby
+    prop_110 : BunkerModel_noticeBoard { Position: {1.795, 1.15, -0.04}; Rotation: {0, -1.5708, 0} }
+  }
+
+  north_0 { // Mess
+    prop_111 : BunkerModel_messTableSmall { Position: {-8.15, 0.05, 6.42}; Rotation: {0, 4.7124, 0} }
+    prop_112 : BunkerModel_stool { Position: {-7.85, 0.05, 5.77}; Rotation: {0, 3.1416, 0} }
+    prop_113 : BunkerModel_stool { Position: {-8.45, 0.05, 5.77}; Rotation: {0, 3.1416, 0} }
+    prop_114 : BunkerModel_messTableSmall { Position: {-8.2, 0.05, 4.19}; Rotation: {0, 1.5708, 0} }
+    prop_115 : BunkerModel_stool { Position: {-8.5, 0.05, 4.84} }
+    prop_116 : BunkerModel_stool { Position: {-7.9, 0.05, 4.84} }
+    prop_117 : BunkerModel_locker { Position: {-5.075, 0.05, 4.04} }
+    prop_118 : BunkerModel_crateSmall { Position: {-4.905, 0.05, 6.5}; Rotation: {0, -1.5708, 0} }
+    prop_119 : BunkerModel_crateSmall { Position: {-5.65, 0.05, 6.52}; Rotation: {0, 3.1416, 0} }
+    prop_120 : BunkerModel_barrel { Position: {-6.55, 0.05, 4.14} }
+    prop_121 : BunkerModel_wallShelf { Position: {-6.53, 2.7, 6.695}; Rotation: {0, 3.1416, 0} }
+  }
+
+  north_1 { // Operations
+    prop_122 : BunkerModel_bridgeConsole { Position: {-3.625, 0.05, 4.15}; Rotation: {0, 3.1416, 0} }
+    prop_123 : BunkerModel_mapBoard { Position: {-0.105, 1, 5.28}; Rotation: {0, -1.5708, 0} }
+    prop_124 : BunkerModel_mapTableSmall { Position: {-2.755, 0.05, 5.93} }
+    prop_125 : BunkerModel_locker { Position: {-0.6, 0.05, 6.57}; Rotation: {0, 3.1416, 0} }
+    prop_126 : BunkerModel_wallShelf { Position: {-2.755, 2.7, 3.915} }
+    desk_0 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-1.4441, 0.74, 5.8177}; Box: {1.4, 0.04, 0.7} }
+    desk_1 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-0.7941, 0.36, 5.8177}; Box: {0.06, 0.72, 0.6} }
+    desk_2 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-2.0941, 0.36, 5.8177}; Box: {0.06, 0.72, 0.6} }
+    desk_3 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-1.4441, 0.225, 5.1677}; Box: {0.5, 0.45, 0.4} }
+  }
+
+  north_2 { // Operations
+    prop_127 : BunkerModel_bridgeConsole { Position: {3.7, 0.05, 6.46}; Rotation: {0, 6.2832, 0} }
+    prop_128 : BunkerModel_mapBoard { Position: {2.82, 1, 3.765} }
+    prop_129 : BunkerModel_mapTableSmall { Position: {2.67, 0.05, 5.13} }
+    prop_130 : BunkerModel_bridgeConsole { Position: {0.49, 0.05, 5.91}; Rotation: {0, 4.7124, 0} }
+    prop_131 : BunkerModel_wallShelf { Position: {0.255, 2.7, 5.08}; Rotation: {0, 1.5708, 0} }
+    desk_4 : BunkerMat_plan_0_46_0_32_0_20 { Position: {1.8353, 0.74, 5.9281}; Box: {1.4, 0.04, 0.7} }
+    desk_5 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {2.4853, 0.36, 5.9281}; Box: {0.06, 0.72, 0.6} }
+    desk_6 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {1.1853, 0.36, 5.9281}; Box: {0.06, 0.72, 0.6} }
+    desk_7 : BunkerMat_plan_0_16_0_16_0_17 { Position: {1.8353, 0.225, 5.2781}; Box: {0.5, 0.45, 0.4} }
+  }
+
+  north_3 { // Operations
+    prop_132 : BunkerModel_bridgeConsole { Position: {8.2, 0.05, 4.14}; Rotation: {0, 3.1416, 0} }
+    prop_133 : BunkerModel_officeChair { Position: {8.2, 0.05, 4.79}; Rotation: {0, 3.1416, 0} }
+    prop_134 : BunkerModel_mapBoard { Position: {6.545, 1, 3.765} }
+    prop_135 : BunkerModel_mapTable { Position: {6.695, 0.05, 4.48} }
+    prop_136 : BunkerModel_bridgeConsole { Position: {8.47, 0.05, 6.2}; Rotation: {0, 1.5708, 0} }
+    prop_137 : BunkerModel_officeChair { Position: {7.82, 0.05, 6.2}; Rotation: {0, 1.5708, 0} }
+    prop_138 : BunkerModel_bridgeConsole { Position: {5.225, 0.05, 6.46}; Rotation: {0, 6.2832, 0} }
+    prop_139 : BunkerModel_locker { Position: {5.075, 0.05, 4.04} }
+    prop_140 : BunkerModel_wallShelf { Position: {8.695, 2.7, 5.38}; Rotation: {0, -1.5708, 0} }
+    desk_8 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0101, 0.74, 5.7132}; Box: {0.7, 0.04, 1.4} }
+    desk_9 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.0101, 0.36, 5.0632}; Box: {0.6, 0.72, 0.06} }
+    desk_10 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.0101, 0.36, 6.3632}; Box: {0.6, 0.72, 0.06} }
+    desk_11 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.3601, 0.225, 5.7132}; Box: {0.4, 0.45, 0.5} }
+  }
+
+  south_0 { // Meeting room
+    prop_141 : BunkerModel_wallScreen { Position: {-6.68, 1.2, -3.765}; Rotation: {0, 3.1416, 0} }
+    prop_142 : BunkerModel_whiteboardSmall { Position: {-5.23, 1.05, -6.845} }
+    prop_143 : BunkerModel_confTable { Position: {-6.68, 0.05, -5.3} }
+    prop_144 : BunkerModel_officeChair { Position: {-7.48, 0.05, -4.5}; Rotation: {0, 3.1416, 0} }
+    prop_145 : BunkerModel_officeChair { Position: {-7.48, 0.05, -6.1} }
+    prop_146 : BunkerModel_officeChair { Position: {-6.68, 0.05, -4.5}; Rotation: {0, 3.1416, 0} }
+    prop_147 : BunkerModel_officeChair { Position: {-6.68, 0.05, -6.1} }
+    prop_148 : BunkerModel_officeChair { Position: {-5.88, 0.05, -4.5}; Rotation: {0, 3.1416, 0} }
+    prop_149 : BunkerModel_officeChair { Position: {-5.88, 0.05, -6.1} }
+    prop_150 : BunkerModel_sideboard { Position: {-8.58, 0.05, -6.05}; Rotation: {0, 1.5708, 0} }
+    prop_151 : BunkerModel_locker { Position: {-4.95, 0.05, -4.04}; Rotation: {0, 3.1416, 0} }
+    prop_152 : BunkerModel_wallShelf { Position: {-8.695, 2.7, -5.93}; Rotation: {0, 1.5708, 0} }
+  }
+
+  south_1 { // Operations
+    prop_153 : BunkerModel_bridgeConsole { Position: {-0.375, 0.05, -6.47}; Rotation: {0, 3.1416, 0} }
+    prop_154 : BunkerModel_officeChair { Position: {-0.375, 0.05, -5.82}; Rotation: {0, 3.1416, 0} }
+    prop_155 : BunkerModel_mapBoard { Position: {-2.705, 1, -3.765}; Rotation: {0, 3.1416, 0} }
+    prop_156 : BunkerModel_mapTable { Position: {-1.955, 0.05, -5.33} }
+    prop_157 : BunkerModel_bridgeConsole { Position: {-3.325, 0.05, -6.46}; Rotation: {0, 3.1416, 0} }
+    prop_158 : BunkerModel_bridgeConsole { Position: {-1.975, 0.05, -6.46}; Rotation: {0, 3.1416, 0} }
+    prop_159 : BunkerModel_wallShelf { Position: {0.145, 2.7, -4.73}; Rotation: {0, -1.5708, 0} }
+  }
+
+  south_2 { // Operations
+    prop_160 : BunkerModel_bridgeConsole { Position: {2.28, 0.05, -6.15}; Rotation: {0, 4.7124, 0} }
+    prop_161 : BunkerModel_officeChair { Position: {2.93, 0.05, -6.15}; Rotation: {0, 4.7124, 0} }
+    prop_162 : BunkerModel_mapBoard { Position: {5.27, 1, -5.33}; Rotation: {0, -1.5708, 0} }
+    prop_163 : BunkerModel_mapTable { Position: {3.92, 0.05, -4.23} }
+    prop_164 : BunkerModel_locker { Position: {4.35, 0.05, -6.57} }
+    prop_165 : BunkerModel_wallShelf { Position: {5.12, 2.7, -5.13}; Rotation: {0, -1.5708, 0} }
+    desk_12 : BunkerMat_plan_0_46_0_32_0_20 { Position: {4.3574, 0.74, -5.4596}; Box: {0.7, 0.04, 1.4} }
+    desk_13 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {4.3574, 0.36, -4.8096}; Box: {0.6, 0.72, 0.06} }
+    desk_14 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {4.3574, 0.36, -6.1096}; Box: {0.6, 0.72, 0.06} }
+    desk_15 : BunkerMat_plan_0_16_0_16_0_17 { Position: {5.0074, 0.225, -5.4596}; Box: {0.4, 0.45, 0.5} }
+  }
+
+  south_3 { // Operations
+    prop_166 : BunkerModel_bridgeConsole { Position: {5.865, 0.05, -4.55}; Rotation: {0, 4.7124, 0} }
+    prop_167 : BunkerModel_mapBoardSmall { Position: {5.48, 1.05, -6.03}; Rotation: {0, 1.5708, 0} }
+    prop_168 : BunkerModel_mapTableSmall { Position: {8.195, 0.05, -5.28} }
+    prop_169 : BunkerModel_locker { Position: {8.35, 0.05, -6.57} }
+    prop_170 : BunkerModel_wallShelf { Position: {7.895, 2.7, -6.695} }
+    desk_16 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.8944, 0.74, -5.8915}; Box: {1.4, 0.04, 0.7} }
+    desk_17 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.5444, 0.36, -5.8915}; Box: {0.06, 0.72, 0.6} }
+    desk_18 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {6.2444, 0.36, -5.8915}; Box: {0.06, 0.72, 0.6} }
+    desk_19 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.8944, 0.225, -6.5415}; Box: {0.5, 0.45, 0.4} }
+  }
+
+  west_0 { // Operations
+    prop_179 : BunkerModel_console { Position: {-4.55, 0.05, -3.18}; Rotation: {0, 3.1416, 0} }
+    prop_180 : BunkerModel_officeChair { Position: {-5.05, 0.05, -2.48}; Rotation: {0, 3.1416, 0} }
+    prop_181 : BunkerModel_officeChair { Position: {-4.05, 0.05, -2.48}; Rotation: {0, 3.1416, 0} }
+    prop_182 : BunkerModel_mapBoard { Position: {-5.98, 1, -0.105}; Rotation: {0, 3.1416, 0} }
+    prop_183 : BunkerModel_mapTable { Position: {-5.73, 0.05, -1.74} }
+    prop_184 : BunkerModel_bridgeConsole { Position: {-8.2, 0.05, -3.18}; Rotation: {0, 3.1416, 0} }
+    prop_185 : BunkerModel_officeChair { Position: {-8.2, 0.05, -2.53}; Rotation: {0, 3.1416, 0} }
+    prop_186 : BunkerModel_desk { Position: {-7.95, 0.05, -0.53}; Rotation: {0, 3.1416, 0} }
+    prop_187 : BunkerModel_deskMonitor { Position: {-8.2, 0.05, -0.38}; Rotation: {0, 3.1416, 0} }
+    prop_188 : BunkerModel_officeChair { Position: {-8.2, 0.05, -1.23}; Rotation: {0, 6.2832, 0} }
+    prop_189 : BunkerModel_wallShelf { Position: {-8.695, 2.7, -2.34}; Rotation: {0, 1.5708, 0} }
+    desk_33 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-6.7895, 0.74, -2.6318}; Box: {1.4, 0.04, 0.7} }
+    desk_34 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-7.4395, 0.36, -2.6318}; Box: {0.06, 0.72, 0.6} }
+    desk_35 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-6.1395, 0.36, -2.6318}; Box: {0.06, 0.72, 0.6} }
+    desk_36 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-6.7895, 0.225, -1.9818}; Box: {0.5, 0.45, 0.4} }
+  }
+
+  west_1 { // Operations
+    prop_190 : BunkerModel_bridgeConsole { Position: {-4.05, 0.05, 3.18}; Rotation: {0, 6.2832, 0} }
+    prop_191 : BunkerModel_officeChair { Position: {-4.05, 0.05, 2.53}; Rotation: {0, 6.2832, 0} }
+    prop_192 : BunkerModel_mapBoard { Position: {-6.13, 1, 3.555}; Rotation: {0, 3.1416, 0} }
+    prop_193 : BunkerModel_mapTable { Position: {-6.13, 0.05, 1.92} }
+    prop_194 : BunkerModel_bridgeConsole { Position: {-5.35, 0.05, 0.48}; Rotation: {0, 3.1416, 0} }
+    prop_195 : BunkerModel_officeChair { Position: {-5.35, 0.05, 1.13}; Rotation: {0, 3.1416, 0} }
+    prop_196 : BunkerModel_bridgeConsole { Position: {-8.47, 0.05, 2.91}; Rotation: {0, 4.7124, 0} }
+    prop_197 : BunkerModel_officeChair { Position: {-7.82, 0.05, 2.91}; Rotation: {0, 4.7124, 0} }
+    prop_198 : BunkerModel_locker { Position: {-8.57, 0.05, 0.7}; Rotation: {0, 1.5708, 0} }
+    prop_199 : BunkerModel_wallShelf { Position: {-4.73, 2.7, 3.405}; Rotation: {0, 3.1416, 0} }
+    desk_37 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-7.5078, 0.74, 1.0107}; Box: {1.4, 0.04, 0.7} }
+    desk_38 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-6.8578, 0.36, 1.0107}; Box: {0.06, 0.72, 0.6} }
+    desk_39 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-8.1578, 0.36, 1.0107}; Box: {0.06, 0.72, 0.6} }
+    desk_40 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-7.5078, 0.225, 0.3607}; Box: {0.5, 0.45, 0.4} }
+  }
+
+  east_0 { // Operations
+    prop_171 : BunkerModel_bridgeConsole { Position: {4.05, 0.05, -3.18}; Rotation: {0, 3.1416, 0} }
+    prop_172 : BunkerModel_officeChair { Position: {4.05, 0.05, -2.53}; Rotation: {0, 3.1416, 0} }
+    prop_173 : BunkerModel_mapBoard { Position: {6.12, 1, -0.105}; Rotation: {0, 3.1416, 0} }
+    prop_174 : BunkerModel_mapTable { Position: {6.12, 0.05, -0.59} }
+    prop_175 : BunkerModel_bridgeConsole { Position: {8.47, 0.05, -0.81}; Rotation: {0, 1.5708, 0} }
+    prop_176 : BunkerModel_officeChair { Position: {7.82, 0.05, -0.81}; Rotation: {0, 1.5708, 0} }
+    prop_177 : BunkerModel_bridgeConsole { Position: {8.46, 0.05, -2.91}; Rotation: {0, 1.5708, 0} }
+    prop_178 : BunkerModel_wallShelf { Position: {7.52, 2.7, -0.255}; Rotation: {0, 3.1416, 0} }
+    desk_20 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.4507, 0.74, -1.4868}; Box: {1.4, 0.04, 0.7} }
+    desk_21 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.1007, 0.36, -1.4868}; Box: {0.06, 0.72, 0.6} }
+    desk_22 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {5.8007, 0.36, -1.4868}; Box: {0.06, 0.72, 0.6} }
+    desk_23 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.4507, 0.225, -2.1368}; Box: {0.5, 0.45, 0.4} }
+  }
+
+  east_1 { // Mess
+    desk_24 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.6869, 0.74, 1.9222}; Box: {0.9, 0.04, 1.5} }
+    desk_25 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.3169, 0.36, 2.5922}; Box: {0.06, 0.72, 0.06} }
+    desk_26 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.3169, 0.36, 1.2522}; Box: {0.06, 0.72, 0.06} }
+    desk_27 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0569, 0.36, 2.5922}; Box: {0.06, 0.72, 0.06} }
+    desk_28 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0569, 0.36, 1.2522}; Box: {0.06, 0.72, 0.06} }
+    desk_29 : BunkerMat_plan_0_30_0_34_0_42 { Position: {5.9569, 0.225, 2.1722}; Box: {0.4, 0.45, 0.4} }
+    desk_30 : BunkerMat_plan_0_46_0_32_0_20 { Position: {5.7619, 0.675, 2.1722}; Box: {0.05, 0.45, 0.4} }
+    desk_31 : BunkerMat_plan_0_30_0_34_0_42 { Position: {7.4169, 0.225, 1.6722}; Box: {0.4, 0.45, 0.4} }
+    desk_32 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.6119, 0.675, 1.6722}; Box: {0.05, 0.45, 0.4} }
+  }
+}

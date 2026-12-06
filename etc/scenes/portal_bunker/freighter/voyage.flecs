@@ -1,7 +1,9 @@
+using flecs.script
 using box.geometry
 
-// The route of the freighter seen from above (x, z; the height is not used) and the outline of
-// its hull at the deck in its local frame (x, z), which the seabed and the quay must stay clear of
+// The voyage of the freighter (freighter.flecs), data that is not part of the ship: the route
+// seen from above in world space (x, z; the height is not used) and the outline of its hull at
+// the deck in its local frame (x, z), which the seabed and the quay must stay clear of
 freighter_voyage {
   route {
     Path3D: {
@@ -43,3 +45,12 @@ freighter_voyage {
     }
   }
 }
+
+// The marks of its route round the island (every other waypoint of the route), the chart of the
+// screens that show the ship: the bridge's navigation screen and the bunker's harbour screen,
+// which the scene hands it
+export const ship_route: PortalWaypoint[] = [
+  {"QUAY", 55, 29}, {"NORTH CHANNEL", 55, 125}, {"NORTH CAPE", 20, 190}, {"NORTH BAY", -130, 150},
+  {"WEST POINT", -158, 60}, {"SOUTH WEST", -125, -110}, {"SOUTH BAR", 20, -140},
+  {"FAIRWAY", 55, -70}
+]

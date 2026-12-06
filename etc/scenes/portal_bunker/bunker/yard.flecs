@@ -4,89 +4,63 @@ using box.geometry
 using box.material
 using box.light
 
-// The bunker's yard: the outdoor props of the compound and the quay, the lamp posts, the
-// roof camera and the occluders, all owned by the outdoors. Positions are in the bunker's space.
-bunker {
-  outside {
-    // Props of the yard and the quay
-    prop_0 : BunkerModel_lampPost { Position: {3, 0, -3} }
-    prop_1 : BunkerModel_barrierWall { Position: {-20, 0, -5} }
-    prop_2 : BunkerModel_barrel { Position: {-3.5, 0, -2} }
-    prop_3 : BunkerModel_barrel { Position: {-4.3, 0, -1.6} }
-    prop_4 : BunkerModel_crate { Position: {5, 0, -2.5}; Rotation: {0, 0.3491, 0} }
-    prop_22 : BunkerModel_camHousing { Position: {5.355, 6.214, -0.635}; Rotation: {0, -1.8047, 0} }
-    prop_61 : BunkerModel_quay { Position: {44, 0, 20} }
-    prop_62 : BunkerModel_gantry { Position: {44, 0.5, 32}; Scale: {1, 1.3, 1} }
-    prop_63 : BunkerModel_bollard { Position: {47.3, 0.5, 0} }
-    prop_64 : BunkerModel_bollard { Position: {47.3, 0.5, 20} }
-    prop_65 : BunkerModel_bollard { Position: {47.3, 0.5, 40} }
-    prop_66 : BunkerModel_bollard { Position: {47.3, 0.5, 60} }
-    prop_67 : BunkerModel_lampPost { Position: {41, 0.5, 5} }
-    prop_68 : BunkerModel_lampPost { Position: {41, 0.5, 50} }
-    prop_69 : BunkerModel_containerRed { Position: {42, 0.5, -12} }
-    prop_70 : BunkerModel_containerBlue { Position: {42, 3.1, -12} }
-    prop_71 : BunkerModel_containerGreen { Position: {44.8, 0.5, -12} }
-    prop_72 : BunkerModel_containerYellow { Position: {42, 0.5, -4} }
-    prop_73 : BunkerModel_containerBlue { Position: {43, 0.5, 64}; Rotation: {0, 1.5708, 0} }
-    prop_74 : BunkerModel_crate { Position: {45.5, 0.5, 8}; Rotation: {0, 0.2094, 0} }
-    prop_75 : BunkerModel_barrel { Position: {46.4, 0.5, 9.2} }
+// The bunker's yard: the outdoor props of the compound and the quay, the steps of the gangway,
+// the lamp posts and the camera on the hall's roof, all owned by the outdoors (the building puts
+// the yard beside its rooms). Positions are in the bunker's space.
+template BunkerYard {
+  // Props of the yard and the quay
+  prop_0 : BunkerModel_lampPost { Position: {3, 0, -3} }
+  prop_1 : BunkerModel_barrierWall { Position: {-20, 0, -5} }
+  prop_2 : BunkerModel_barrel { Position: {-3.5, 0, -2} }
+  prop_3 : BunkerModel_barrel { Position: {-4.3, 0, -1.6} }
+  prop_4 : BunkerModel_crate { Position: {5, 0, -2.5}; Rotation: {0, 0.3491, 0} }
+  prop_22 : BunkerModel_camHousing { Position: {5.355, 6.214, -0.635}; Rotation: {0, -1.8047, 0} }
+  prop_61 : BunkerModel_quay { Position: {44, 0, 20} }
+  prop_62 : BunkerModel_gantry { Position: {44, 0.5, 32}; Scale: {1, 1.3, 1} }
+  prop_63 : BunkerModel_bollard { Position: {47.3, 0.5, 0} }
+  prop_64 : BunkerModel_bollard { Position: {47.3, 0.5, 20} }
+  prop_65 : BunkerModel_bollard { Position: {47.3, 0.5, 40} }
+  prop_66 : BunkerModel_bollard { Position: {47.3, 0.5, 60} }
+  prop_67 : BunkerModel_lampPost { Position: {41, 0.5, 5} }
+  prop_68 : BunkerModel_lampPost { Position: {41, 0.5, 50} }
+  prop_69 : BunkerModel_containerRed { Position: {42, 0.5, -12} }
+  prop_70 : BunkerModel_containerBlue { Position: {42, 3.1, -12} }
+  prop_71 : BunkerModel_containerGreen { Position: {44.8, 0.5, -12} }
+  prop_72 : BunkerModel_containerYellow { Position: {42, 0.5, -4} }
+  prop_73 : BunkerModel_containerBlue { Position: {43, 0.5, 64}; Rotation: {0, 1.5708, 0} }
+  prop_74 : BunkerModel_crate { Position: {45.5, 0.5, 8}; Rotation: {0, 0.2094, 0} }
+  prop_75 : BunkerModel_barrel { Position: {46.4, 0.5, 9.2} }
 
-    // The steps of the gangway from the quay up to the freighter's deck
-    step_1_0 : BunkerMat_steel { Position: {48.7611, 2.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4.25, 0.2778} }
-    step_1_1 : BunkerMat_steel { Position: {48.4833, 2.5, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4, 0.2778} }
-    step_1_2 : BunkerMat_steel { Position: {48.2056, 2.375, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.75, 0.2778} }
-    step_1_3 : BunkerMat_steel { Position: {47.9278, 2.25, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.5, 0.2778} }
-    step_1_4 : BunkerMat_steel { Position: {47.65, 2.125, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.25, 0.2778} }
-    step_1_5 : BunkerMat_steel { Position: {47.3722, 2, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3, 0.2778} }
-    step_1_6 : BunkerMat_steel { Position: {47.0944, 1.875, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.75, 0.2778} }
-    step_1_7 : BunkerMat_steel { Position: {46.8167, 1.75, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.5, 0.2778} }
-    step_1_8 : BunkerMat_steel { Position: {46.5389, 1.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.25, 0.2778} }
-    step_1_9 : BunkerMat_steel { Position: {46.2611, 1.5, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2, 0.2778} }
-    step_1_10 : BunkerMat_steel { Position: {45.9833, 1.375, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.75, 0.2778} }
-    step_1_11 : BunkerMat_steel { Position: {45.7056, 1.25, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.5, 0.2778} }
-    step_1_12 : BunkerMat_steel { Position: {45.4278, 1.125, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.25, 0.2778} }
-    step_1_13 : BunkerMat_steel { Position: {45.15, 1, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1, 0.2778} }
-    step_1_14 : BunkerMat_steel { Position: {44.8722, 0.875, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.75, 0.2778} }
-    step_1_15 : BunkerMat_steel { Position: {44.5944, 0.75, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.5, 0.2778} }
-    step_1_16 : BunkerMat_steel { Position: {44.3167, 0.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.25, 0.2778} }
-    step_1_17 : BunkerMat_steel { Position: {44.0389, 0.525, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.05, 0.2778} }
+  // The steps of the gangway from the quay up to the freighter's deck
+  step_1_0 : BunkerMat_steel { Position: {48.7611, 2.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4.25, 0.2778} }
+  step_1_1 : BunkerMat_steel { Position: {48.4833, 2.5, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4, 0.2778} }
+  step_1_2 : BunkerMat_steel { Position: {48.2056, 2.375, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.75, 0.2778} }
+  step_1_3 : BunkerMat_steel { Position: {47.9278, 2.25, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.5, 0.2778} }
+  step_1_4 : BunkerMat_steel { Position: {47.65, 2.125, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.25, 0.2778} }
+  step_1_5 : BunkerMat_steel { Position: {47.3722, 2, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3, 0.2778} }
+  step_1_6 : BunkerMat_steel { Position: {47.0944, 1.875, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.75, 0.2778} }
+  step_1_7 : BunkerMat_steel { Position: {46.8167, 1.75, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.5, 0.2778} }
+  step_1_8 : BunkerMat_steel { Position: {46.5389, 1.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.25, 0.2778} }
+  step_1_9 : BunkerMat_steel { Position: {46.2611, 1.5, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2, 0.2778} }
+  step_1_10 : BunkerMat_steel { Position: {45.9833, 1.375, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.75, 0.2778} }
+  step_1_11 : BunkerMat_steel { Position: {45.7056, 1.25, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.5, 0.2778} }
+  step_1_12 : BunkerMat_steel { Position: {45.4278, 1.125, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.25, 0.2778} }
+  step_1_13 : BunkerMat_steel { Position: {45.15, 1, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1, 0.2778} }
+  step_1_14 : BunkerMat_steel { Position: {44.8722, 0.875, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.75, 0.2778} }
+  step_1_15 : BunkerMat_steel { Position: {44.5944, 0.75, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.5, 0.2778} }
+  step_1_16 : BunkerMat_steel { Position: {44.3167, 0.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.25, 0.2778} }
+  step_1_17 : BunkerMat_steel { Position: {44.0389, 0.525, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.05, 0.2778} }
 
-    // Lamp posts
-    light_40 { Position: {3.7, 4, -3}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 9} }
-    light_41 { Position: {41.7, 4, 5}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 10} }
-    light_42 { Position: {41.7, 4, 50}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 10} }
+  // Lamp posts
+  light_40 { Position: {3.7, 4, -3}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 9} }
+  light_41 { Position: {41.7, 4, 5}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 10} }
+  light_42 { Position: {41.7, 4, 50}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 10} }
 
-    // Security camera on the hall's roof (portal/cctv_screen.flecs)
-    PortalSecurityCamera cam06(
-      label: "CAM-06", title: "HARBOUR", place: "HALL ROOF / SOUTH EDGE",
-      yaw: -1.8046, pitch: -0.0916, phase: 5.5
-    ) {
-      Position: {5.5, 6.2, -0.6}
-    }
-
-    // Occluders: only the first 16 count, so they stay in this order
-    occ_barrier { Position: {-20, 2.4, -5}; VisOccluder: {size: {29.6, 4.6}, normal: {1, 0, 0}} }
-    occ_pillar { Position: {9, 3.95, 30.5}; VisOccluder: {size: {1.5, 7.7}, normal: {0, 0, 1}, auto_orient_y: true} }
-
-    // Solid parts of the exterior walls (the _ext_ faces without openings), largest first
-    occ_atrium_w { Position: {3.9, 4.1, 28.05}; VisOccluder: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
-    occ_atrium_e { Position: {14.1, 4.1, 28.05}; VisOccluder: {size: {12.1, 8.2}, normal: {1, 0, 0}} }
-    occ_atrium_n { Position: {9, 4.1, 34.1}; VisOccluder: {size: {10.2, 8.2}, normal: {0, 0, 1}} }
-    occ_atrium_s { Position: {9, 5.6, 21.9}; VisOccluder: {size: {10, 5.2}, normal: {0, 0, 1}} }
-    occ_ctrl_n { Position: {-6.75, 1.85, 22.1}; VisOccluder: {size: {10.7, 3.7}, normal: {0, 0, 1}} }
-    occ_ctrl_s { Position: {-6.8, 1.85, 12.9}; VisOccluder: {size: {10.6, 3.7}, normal: {0, 0, 1}} }
-    occ_storage_s { Position: {9, 1.6, 10.9}; VisOccluder: {size: {10.2, 3.2}, normal: {0, 0, 1}} }
-    occ_shed_e { Position: {28.1, 1.85, -6}; VisOccluder: {size: {8.2, 3.7}, normal: {1, 0, 0}} }
-    occ_shed_s { Position: {24, 1.85, -10.1}; VisOccluder: {size: {8.2, 3.7}, normal: {0, 0, 1}} }
-    occ_hall_s { Position: {0, 4, -0.1}; VisOccluder: {size: {12.2, 2.4}, normal: {0, 0, 1}} }
-    occ_corridor_e { Position: {1.6, 1.6, 14.5}; VisOccluder: {size: {9, 3.2}, normal: {1, 0, 0}} }
-    occ_hall_n { Position: {0, 4.1, 10.1}; VisOccluder: {size: {12.2, 2.2}, normal: {0, 0, 1}} }
-    occ_hall_w { Position: {-6.1, 2.6, 7.55}; VisOccluder: {size: {5.1, 5.2}, normal: {1, 0, 0}} }
-    occ_stairs_n { Position: {-10.05, 1.6, 5.1}; VisOccluder: {size: {8.1, 3.2}, normal: {0, 0, 1}} }
-    occ_loft_s { Position: {-7, 5.1, 13.9}; VisOccluder: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
-    occ_loft_n { Position: {-7, 5.1, 21.1}; VisOccluder: {size: {8.2, 3.2}, normal: {0, 0, 1}} }
-    occ_storage_w { Position: {3.9, 1.6, 14.95}; VisOccluder: {size: {8.1, 3.2}, normal: {1, 0, 0}} }
-    occ_loft_e { Position: {-2.9, 5.1, 17.5}; VisOccluder: {size: {7.2, 3.2}, normal: {1, 0, 0}} }
-    occ_hall_e { Position: {6.1, 4.1, 5}; VisOccluder: {size: {10.2, 2.2}, normal: {1, 0, 0}} }
+  // Security camera on the hall's roof (portal/cctv_screen.flecs)
+  PortalSecurityCamera cam06(
+    label: "CAM-06", title: "HARBOUR", place: "HALL ROOF / SOUTH EDGE",
+    yaw: -1.8046, pitch: -0.0916, phase: 5.5
+  ) {
+    Position: {5.5, 6.2, -0.6}
   }
 }

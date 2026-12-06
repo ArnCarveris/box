@@ -5,54 +5,103 @@ using box.material
 
 // The brick shed east of the bunker, a room of the compound on its own.
 // Positions are in the bunker's space; the room's contents are its children, which it owns.
-bunker {
-  shed { // Brick Shed
-    VisArea: {
-      shape: [{20, -10}, {28, -10}, {28, -2}, {20, -2}],
-      y: 0,
-      height: 3.5,
-      ambient: {0.016, 0.013, 0.01},
-      hub: {24, 1.8, -6},
-      materials: {
-        floor: BunkerMat_woodfloor,
-        wall: BunkerMat_bricks,
-        ceiling: BunkerMat_wood,
-        exterior: BunkerMat_bricks
-      }
-    }
-    PortalBreaker: {demand: 3.2}
-
-    // Walls, floor and ceiling, facing into the room
-    wall_1 : BunkerMat_bricks { Position: {24, 1.75, -9.9}; Quad: {8, 3.5} }
-    wall_2 : BunkerMat_bricks { Position: {27.9, 1.75, -6}; Rotation: {0, -1.5708, 0}; Quad: {8, 3.5} }
-    wall_3 : BunkerMat_bricks { Position: {24, 0.75, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 1.5} }
-    wall_4 : BunkerMat_bricks { Position: {24, 3, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 1} }
-    wall_5 : BunkerMat_bricks { Position: {21.4, 2, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {2.8, 1} }
-    wall_6 : BunkerMat_bricks { Position: {26.6, 2, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {2.8, 1} }
-    wall_7 : BunkerMat_bricks { Position: {20.1, 2.95, -6}; Rotation: {0, 1.5708, 0}; Quad: {8, 1.1} }
-    wall_8 : BunkerMat_bricks { Position: {20.1, 1.2, -8.45}; Rotation: {0, 1.5708, 0}; Quad: {3.1, 2.4} }
-    wall_9 : BunkerMat_bricks { Position: {20.1, 1.2, -3.55}; Rotation: {0, 1.5708, 0}; Quad: {3.1, 2.4} }
-    floor_1 : BunkerMat_woodfloor { Position: {24, 0.05, -6}; Rotation: {-1.5708, 0, 0}; Quad: {8, 8} }
-    ceiling_1 : BunkerMat_wood { Position: {24, 3.45, -6}; Rotation: {1.5708, 0, 0}; Quad: {8, 8} }
-
-    // Props
-    prop_42 : BunkerModel_crate { Position: {26.5, 0, -8.5} }
-    prop_43 : BunkerModel_crate { Position: {26.4, 1, -8.4}; Rotation: {0, 0.3491, 0} }
-    prop_44 : BunkerModel_barrel { Position: {22, 0, -9} }
-    prop_45 : BunkerModel_desk { Position: {25, 0, -3} }
-
-    // Lights
-    BunkerLamp light_25(
-      model: BunkerModel_bulb,
-      color: {255, 166, 89},
-      intensity: 9.6,
-      range: 5.5
-    ) {
-      Position: {24, 2.9, -6}
-    }
-
-    BunkerLamp light_26(color: {255, 128, 51}, intensity: 4.8, range: 3) {
-      Position: {26.5, 1.2, -9.6}
+template BunkerShed { // Brick Shed
+  VisArea: {
+    shape: [{20, -10}, {28, -10}, {28, -2}, {20, -2}],
+    y: 0,
+    height: 3.5,
+    ambient: {0.016, 0.013, 0.01},
+    hub: {24, 1.8, -6},
+    materials: {
+      floor: BunkerMat_woodfloor,
+      wall: BunkerMat_bricks,
+      ceiling: BunkerMat_wood,
+      exterior: BunkerMat_bricks
     }
   }
+  PortalBreaker: {demand: 3.2}
+
+  // Walls, floor and ceiling, facing into the room
+  wall_1 : BunkerMat_bricks { Position: {24, 1.75, -9.9}; Quad: {8, 3.5} }
+  wall_2 : BunkerMat_bricks { Position: {27.9, 1.75, -6}; Rotation: {0, -1.5708, 0}; Quad: {8, 3.5} }
+  wall_3 : BunkerMat_bricks { Position: {24, 0.75, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 1.5} }
+  wall_4 : BunkerMat_bricks { Position: {24, 3, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 1} }
+  wall_5 : BunkerMat_bricks { Position: {21.4, 2, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {2.8, 1} }
+  wall_6 : BunkerMat_bricks { Position: {26.6, 2, -2.1}; Rotation: {0, 3.1416, 0}; Quad: {2.8, 1} }
+  wall_7 : BunkerMat_bricks { Position: {20.1, 2.95, -6}; Rotation: {0, 1.5708, 0}; Quad: {8, 1.1} }
+  wall_8 : BunkerMat_bricks { Position: {20.1, 1.2, -8.45}; Rotation: {0, 1.5708, 0}; Quad: {3.1, 2.4} }
+  wall_9 : BunkerMat_bricks { Position: {20.1, 1.2, -3.55}; Rotation: {0, 1.5708, 0}; Quad: {3.1, 2.4} }
+  floor_1 : BunkerMat_woodfloor { Position: {24, 0.05, -6}; Rotation: {-1.5708, 0, 0}; Quad: {8, 8} }
+  ceiling_1 : BunkerMat_wood { Position: {24, 3.45, -6}; Rotation: {1.5708, 0, 0}; Quad: {8, 8} }
+
+  // Props
+  prop_42 : BunkerModel_crate { Position: {26.5, 0, -8.5} }
+  prop_43 : BunkerModel_crate { Position: {26.4, 1, -8.4}; Rotation: {0, 0.3491, 0} }
+  prop_44 : BunkerModel_barrel { Position: {22, 0, -9} }
+  prop_45 : BunkerModel_desk { Position: {25, 0, -3} }
+
+  // Lights
+  BunkerLamp light_25(
+    model: BunkerModel_bulb,
+    color: {255, 166, 89},
+    intensity: 9.6,
+    range: 5.5
+  ) {
+    Position: {24, 2.9, -6}
+  }
+
+  BunkerLamp light_26(color: {255, 128, 51}, intensity: 4.8, range: 3) {
+    Position: {26.5, 1.2, -9.6}
+  }
+}
+
+// The shed's outside: the exterior faces of its walls and its roof, which the outdoors owns (no room
+// above them); the building puts it beside the room, not in it
+template BunkerShedExterior {
+  shed_ext_1_top : BunkerMat_bricks { Position: {24, 3.7, -10.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  shed_ext_1_bottom : BunkerMat_bricks { Position: {24, 0, -10.05}; Rotation: {1.5708, 0, 0}; Quad: {8, 0.1} }
+  shed_ext_1_zn : BunkerMat_bricks { Position: {24, 1.85, -10.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 3.7} }
+  shed_ext_2_xp : BunkerMat_bricks { Position: {28.1, 1.85, -6}; Rotation: {0, 1.5708, 0}; Quad: {8, 3.7} }
+  shed_ext_2_top : BunkerMat_bricks { Position: {28.05, 3.7, -6}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 8} }
+  shed_ext_2_bottom : BunkerMat_bricks { Position: {28.05, 0, -6}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 8} }
+  shed_ext_3_top : BunkerMat_bricks { Position: {24, 1.5, -1.95}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  shed_ext_3_bottom : BunkerMat_bricks { Position: {24, 0, -1.95}; Rotation: {1.5708, 0, 0}; Quad: {8, 0.1} }
+  shed_ext_3_zp : BunkerMat_bricks { Position: {24, 0.75, -1.9}; Quad: {8, 1.5} }
+  shed_ext_4_top : BunkerMat_bricks { Position: {24, 3.7, -1.95}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  shed_ext_4_bottom : BunkerMat_bricks { Position: {24, 2.5, -1.95}; Rotation: {1.5708, 0, 0}; Quad: {8, 0.1} }
+  shed_ext_4_zp : BunkerMat_bricks { Position: {24, 3.1, -1.9}; Quad: {8, 1.2} }
+  shed_ext_5_xp : BunkerMat_bricks { Position: {22.8, 2, -1.95}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 1} }
+  shed_ext_5_zp : BunkerMat_bricks { Position: {21.4, 2, -1.9}; Quad: {2.8, 1} }
+  shed_ext_6_xn : BunkerMat_bricks { Position: {25.2, 2, -1.95}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 1} }
+  shed_ext_6_zp : BunkerMat_bricks { Position: {26.6, 2, -1.9}; Quad: {2.8, 1} }
+  shed_ext_7_xn : BunkerMat_bricks { Position: {19.9, 3.05, -6}; Rotation: {0, -1.5708, 0}; Quad: {8, 1.3} }
+  shed_ext_7_top : BunkerMat_bricks { Position: {19.95, 3.7, -6}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 8} }
+  shed_ext_7_bottom : BunkerMat_bricks { Position: {19.95, 2.4, -6}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 8} }
+  shed_ext_8_xn : BunkerMat_bricks { Position: {19.9, 1.2, -8.45}; Rotation: {0, -1.5708, 0}; Quad: {3.1, 2.4} }
+  shed_ext_8_bottom : BunkerMat_bricks { Position: {19.95, 0, -8.45}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 3.1} }
+  shed_ext_8_zp : BunkerMat_bricks { Position: {19.95, 1.2, -6.9}; Quad: {0.1, 2.4} }
+  shed_ext_9_xn : BunkerMat_bricks { Position: {19.9, 1.2, -3.55}; Rotation: {0, -1.5708, 0}; Quad: {3.1, 2.4} }
+  shed_ext_9_bottom : BunkerMat_bricks { Position: {19.95, 0, -3.55}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 3.1} }
+  shed_ext_9_zn : BunkerMat_bricks { Position: {19.95, 1.2, -5.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 2.4} }
+  shed_ext_10_xn : BunkerMat_bricks { Position: {19.9, 1.85, -10.05}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.7} }
+  shed_ext_10_top : BunkerMat_bricks { Position: {19.95, 3.7, -10.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  shed_ext_10_bottom : BunkerMat_bricks { Position: {19.95, 0, -10.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  shed_ext_10_zp : BunkerMat_bricks { Position: {19.95, 1.85, -10}; Quad: {0.1, 3.7} }
+  shed_ext_10_zn : BunkerMat_bricks { Position: {19.95, 1.85, -10.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.7} }
+  shed_ext_11_xp : BunkerMat_bricks { Position: {28.1, 1.85, -10.05}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.7} }
+  shed_ext_11_top : BunkerMat_bricks { Position: {28.05, 3.7, -10.05}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  shed_ext_11_bottom : BunkerMat_bricks { Position: {28.05, 0, -10.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  shed_ext_11_zn : BunkerMat_bricks { Position: {28.05, 1.85, -10.1}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.7} }
+  shed_ext_12_xp : BunkerMat_bricks { Position: {28.1, 1.85, -1.95}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.7} }
+  shed_ext_12_xn : BunkerMat_bricks { Position: {28, 1.85, -1.95}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.7} }
+  shed_ext_12_top : BunkerMat_bricks { Position: {28.05, 3.7, -1.95}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  shed_ext_12_bottom : BunkerMat_bricks { Position: {28.05, 0, -1.95}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  shed_ext_12_zp : BunkerMat_bricks { Position: {28.05, 1.85, -1.9}; Quad: {0.1, 3.7} }
+  shed_ext_13_xp : BunkerMat_bricks { Position: {20, 1.85, -1.95}; Rotation: {0, 1.5708, 0}; Quad: {0.1, 3.7} }
+  shed_ext_13_xn : BunkerMat_bricks { Position: {19.9, 1.85, -1.95}; Rotation: {0, -1.5708, 0}; Quad: {0.1, 3.7} }
+  shed_ext_13_top : BunkerMat_bricks { Position: {19.95, 3.7, -1.95}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  shed_ext_13_bottom : BunkerMat_bricks { Position: {19.95, 0, -1.95}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
+  shed_ext_13_zp : BunkerMat_bricks { Position: {19.95, 1.85, -1.9}; Quad: {0.1, 3.7} }
+  shed_ext_13_zn : BunkerMat_bricks { Position: {19.95, 1.85, -2}; Rotation: {0, 3.1416, 0}; Quad: {0.1, 3.7} }
+  shed_roof_1 : BunkerMat_roof { Position: {24, 3.7, -6}; Rotation: {-1.5708, 0, 0}; Quad: {8, 8} }
 }

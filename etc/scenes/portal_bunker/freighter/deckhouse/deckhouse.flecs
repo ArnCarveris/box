@@ -1,3 +1,6 @@
+include lower
+include upper
+
 using box.transform
 using box.geometry
 using box.material
@@ -5,13 +8,15 @@ using box.light
 
 // The crew deckhouse forward on the freighter's deck (kit/block/block): two decks round a
 // stairwell, off the power grid, its lamps plain lights. Positions are in the deckhouse's space:
-// x across the ship, z towards the bow, the origin in the middle at the deck.
+// x across the ship, z towards the bow, the origin in the middle at the deck; the freighter
+// places it.
 //
 // On both decks the lobby east of the stairwell, four corridors and the cabins and messes round
 // them, the entry corridor in the south row with the door out on the lower deck. Cabin doors are
-// 0.8 by 2.15 m; the furniture is in freighter/deckhouse_props_<deck>.
-freighter {
-  Block deckhouse(
+// 0.8 by 2.15 m. The furniture of each deck is in its file (lower, upper), a template that the
+// deckhouse applies to the deck the Block makes.
+template Deckhouse {
+  Block: {
     half: {5.45, 5.95},
     height: 2.9,
     storeys: 2,
@@ -26,8 +31,7 @@ freighter {
     },
 
     core: {
-      rooms:
-        [
+      rooms: [
         {name: "lobby", min: {0.3, -2.26}, max: {1.9, 2.26}, reveals: true},
         {name: "hall_north", min: {-3.1, 2.26}, max: {3.1, 3.46}},
         {name: "hall_south", min: {-3.1, -3.46}, max: {3.1, -2.26}},
@@ -72,21 +76,22 @@ freighter {
       openings: [
         {kind: BunkerDoor(size: {1, 2.2}, normal: {0, 0, -1}), at: {1.1, 1.1, -5.95}}
       ]
-    })
-  {
-    Position: {55, 5, 38}
-
-    // The stairwell: two flights, its model, the lamp over the lower landing and the sill of the
-    // upper deck's doorway
-    stair {
-      BlockFlight flight_0(x: -1.38, base: 0, up: 1, rise: 1.45, material: BunkerMat_steel)
-      BlockFlight flight_1(x: -0.22, base: 1.45, up: -1, rise: 1.45, material: BunkerMat_steel)
-
-      model : BunkerModel_deckhouse_stairwell { Position: {0, 0, 0} }
-
-      sill : BunkerMat_shipwall { Position: {-0.8, 2.9, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
-
-      light { Position: {-0.8, 2.6, 1.74}; Rgb: {255, 209, 153}; PointLight: {intensity: 3.6, range: 3.48} }
     }
   }
+
+  // The stairwell: two flights, its model, the lamp over the lower landing and the sill of the
+  // upper deck's doorway
+  stair {
+    BlockFlight flight_0(x: -1.38, base: 0, up: 1, rise: 1.45, material: BunkerMat_steel)
+    BlockFlight flight_1(x: -0.22, base: 1.45, up: -1, rise: 1.45, material: BunkerMat_steel)
+
+    model : BunkerModel_deckhouse_stairwell { Position: {0, 0, 0} }
+
+    sill : BunkerMat_shipwall { Position: {-0.8, 2.9, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
+
+    light { Position: {-0.8, 2.6, 1.74}; Rgb: {255, 209, 153}; PointLight: {intensity: 3.6, range: 3.48} }
+  }
+
+  floor_0 { DeckhouseLower }
+  floor_1 { DeckhouseUpper }
 }
