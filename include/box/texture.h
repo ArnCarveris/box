@@ -1403,8 +1403,10 @@ typedef struct box_texture_node_param_t {
 /** Pack the elements of the array parameter of a node into the parameter buffer.
  *
  * @param node The node component
- * @param area With box_texture_node_array_t.area on DomainWorld the world x and z of the first
- * and last texel the graph evaluates, its window and apron; else NULL, the elements at most max
+ * @param origin With box_texture_node_array_t.area on DomainWorld the world x and z of the first
+ * texel of the window, else NULL
+ * @param area With origin the world x and z of the first and last texel the graph evaluates, its
+ * window and apron; else NULL, the elements at most max
  * @param max Most elements out takes
  * @param out Receives stride vec4s of 32 bit words per element, zeroed before the call
  * @param count Receives the number of elements written
@@ -1412,6 +1414,7 @@ typedef struct box_texture_node_param_t {
  */
 typedef char* (*box_texture_node_pack_t)(
     const void *node,
+    const double *origin,
     const double *area,
     int32_t max,
     uint32_t *out,

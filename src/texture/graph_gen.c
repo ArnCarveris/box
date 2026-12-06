@@ -653,6 +653,7 @@ static float box_texture_gen_float(
 /** Pack the colors of a TexPalette: a word per channel.
  *
  * @param node The TexPalette
+ * @param origin Not used
  * @param area Not used, every color is packed
  * @param max Most colors
  * @param out Receives a vec4 per color
@@ -661,6 +662,7 @@ static float box_texture_gen_float(
  */
 static char* box_texture_palette_pack(
     const void *node,
+    const double *origin,
     const double *area,
     int32_t max,
     uint32_t *out,

@@ -388,3 +388,38 @@ void Footprint_range_keeps_all(void) {
 
     ecs_fini(world);
 }
+
+void Footprint_dynamic_ignored(void) {
+    // textures/graph
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t root = ecs_new(world);
+    ecs_set(world, root, Position, {0, 0, 0});
+    ecs_add_id(world, root, tag);
+    ecs_entity_t hut = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, hut, Position, {0, 1, 0});
+    ecs_set(world, hut, Box, {4, 2, 4});
+    ecs_entity_t arm = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, arm, Position, {0, 10, 0});
+    ecs_add_id(world, arm, DynamicTransform);
+    ecs_entity_t boom = ecs_new_w_pair(world, EcsChildOf, arm);
+    ecs_set(world, boom, Position, {6, 0, 0});
+    ecs_set(world, boom, Box, {12, 1, 1});
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, TexFootprint, {.filter = tag, .slice = 1, .min_size = 0.5f});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    const TexFootprint *f = ecs_get(world, fp, TexFootprint);
+    test_int(ecs_vec_count(&f->shapes), 1);
+    const TexFootprintShape *s = ecs_vec_first(&f->shapes);
+    test_assert(fabsf(s->height - 2) < 1e-4f);
+
+    ecs_set(world, arm, Rotation, {0, 1, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_vec_count(&ecs_get(world, fp, TexFootprint)->shapes), 1);
+
+    ecs_fini(world);
+}

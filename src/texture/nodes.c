@@ -10,6 +10,7 @@
 /** Pack the keys of a TexRamp: (position, r, g, b) with the display encoded channels in 0..1.
  *
  * @param node The TexRamp
+ * @param origin Not used
  * @param area Not used, every key is packed
  * @param max Most keys
  * @param out Receives a vec4 per key
@@ -18,6 +19,7 @@
  */
 static char* box_texture_ramp_pack(
     const void *node,
+    const double *origin,
     const double *area,
     int32_t max,
     uint32_t *out,
@@ -42,6 +44,7 @@ static char* box_texture_ramp_pack(
  * controls of the span from the key to the next, box_curve_span_controls, zero for the last.
  *
  * @param node The TexCurve
+ * @param origin Not used
  * @param area Not used, every key is packed
  * @param max Most keys
  * @param out Receives a vec4 per key
@@ -50,6 +53,7 @@ static char* box_texture_ramp_pack(
  */
 static char* box_texture_curve_pack(
     const void *node,
+    const double *origin,
     const double *area,
     int32_t max,
     uint32_t *out,

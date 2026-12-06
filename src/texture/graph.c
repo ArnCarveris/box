@@ -509,7 +509,8 @@ done:
  * @param ptr Its node component
  * @param params Its parameter bytes, zeroed
  * @param offset Offset of its parameter bytes in the graph parameters
- * @param area The area the graph evaluates on DomainWorld for the pack of the kind, NULL for none
+ * @param origin The origin of the window on DomainWorld for the pack of the kind, NULL for none
+ * @param area The area the graph evaluates with origin, NULL for none
  */
 static void box_texture_graph_array(
     box_texture_graph_build_t *b,
@@ -518,6 +519,7 @@ static void box_texture_graph_array(
     const uint8_t *ptr,
     uint8_t *params,
     int32_t offset,
+    const double *origin,
     const double *area)
 {
     const ecs_vec_t *vec = (const ecs_vec_t*)(ptr + kind->array.offset);
@@ -534,7 +536,7 @@ static void box_texture_graph_array(
 
     header[0] = (uint32_t)((offset + first) / 16);
     if (kind->array.pack) {
-        problem = kind->array.pack(ptr, area, kind->array.max, elements, &count);
+        problem = kind->array.pack(ptr, origin, area, kind->array.max, elements, &count);
     } else {
         const uint8_t *data = ecs_vec_first(vec);
         for (i = 0; i < count; i ++) {
@@ -657,7 +659,7 @@ static int32_t box_texture_graph_append(
     if (kind->array.name && kind->array.area && b->domain == DomainWorld && e) {
         ecs_vec_append_t(NULL, &b->areas, int32_t)[0] = result;
     } else if (kind->array.name) {
-        box_texture_graph_array(b, e, kind, ptr, params, offset, NULL);
+        box_texture_graph_array(b, e, kind, ptr, params, offset, NULL, NULL);
     }
 
     int32_t window = -1, reach = 0;
@@ -1090,7 +1092,7 @@ static void box_texture_graph_areas(
         const box_texture_node_kind_t *kind = box_texture_node_kind(b->t, node->kind);
         const uint8_t *ptr = ecs_get_id(b->world, node->entity, kind->component);
         box_texture_graph_array(b, node->entity, kind, ptr,
-            ecs_vec_get_t(&b->params, uint8_t, node->params), node->params, area);
+            ecs_vec_get_t(&b->params, uint8_t, node->params), node->params, b->origin, area);
     }
 }
 

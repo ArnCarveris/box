@@ -1671,7 +1671,8 @@
                     "wind_shadow",
                     "wind_shadow_windows_match",
                     "footprint_range",
-                    "wind_shadow_range"
+                    "wind_shadow_range",
+                    "footprint_far_move"
                 ]
             },
             {

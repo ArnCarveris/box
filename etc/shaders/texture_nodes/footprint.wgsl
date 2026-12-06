@@ -2,7 +2,7 @@
 // texel. A shape is two elements (box_texture_footprint_pack): (center, half) and (bits, height,
 // rim, base), the bits holding the angle as a fraction of a turn in 0..15, the plateau in
 // 16..23, the kind in 24..25, the profile in 26..27 and contact in 28. On the world the centers
-// are relative to an origin, the window element the origin of the window less it. The distance
+// are relative to the origin of the window. The distance
 // stops at the range of the node above 0, where the base is 0.
 
 const BOX_TEX_FOOTPRINT_FAR: f32 = 1e6;
@@ -42,15 +42,13 @@ fn box_tex_footprint_top(bits: u32, q: vec2f, half: vec2f, height: f32, rim: f32
     return mix(height, rim, s);
 }
 
-fn box_tex_footprint(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, window: u32)
-    -> vec4f {
+fn box_tex_footprint(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) -> vec4f {
     let range = bitcast<f32>(p[0].x);
     let first = p[1].x;
     let count = p[1].y;
-    var pos = coords.xy;
+    let pos = coords.xy;
     var texel = 1.0 / box_texgraph_unit();
     if (box_texgraph_stage.domain == 2u) {
-        pos += bitcast<vec2f>(box_texgraph_params[window].xy);
         texel = min(box_texgraph_stage.world.x, box_texgraph_stage.world.y);
     }
     var best = BOX_TEX_FOOTPRINT_FAR;

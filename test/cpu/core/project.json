@@ -509,7 +509,8 @@
                     "without_filter",
                     "ground_cut",
                     "ground_cut_cone",
-                    "range_keeps_all"
+                    "range_keeps_all",
+                    "dynamic_ignored"
                 ]
             },
             {

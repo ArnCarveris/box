@@ -96,6 +96,7 @@ template Rocket {
 template YardGantry {
   rig {
     Position: {0, 0, 0}
+    DynamicTransform
     for s in 0..2 {
       "side_{s}" {
         Position: {s * 124 - 62, 0, 0}
