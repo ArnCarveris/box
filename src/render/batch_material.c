@@ -868,6 +868,21 @@ void box_draws_material_pack(
         out->mapping_size = isfinite(size) && size > 0.0f ? size : 1.0f;
     }
 
+    if (material->mapping && material->mapping->mode == MappingFit) {
+        float size = material->mapping->size;
+        const TextureFit *fit = material->fit;
+        out->mapping = BOX_RENDER_MAPPING_FIT;
+        out->mapping_size = isfinite(size) && size > 0.0f ? size : 1.0f;
+        if (fit) {
+            out->mapping = BOX_RENDER_MAPPING_FIT_UV |
+                ((uint32_t)(fit->caps & 3u) << BOX_RENDER_MAPPING_CAPS_SHIFT) |
+                (box_draws_half(fit->cap_v * out->uv[1]) << 16);
+            out->mapping_size = fit->cap_u * out->uv[0];
+            out->uv[0] *= fit->wall_u;
+            out->uv[1] *= fit->wall_v;
+        }
+    }
+
     if (material->water && material->mapping && out->water_ripple_scale > 0.0f &&
         (material->mapping->mode == MappingWorld || material->mapping->mode == MappingFrame) &&
         (material->origin[0] != 0.0 || material->origin[2] != 0.0))
@@ -1210,7 +1225,8 @@ static bool box_draws_extended(
     const TextureMapping *mapping = result || !(f & BOX_RENDER_FEATURE_TRIPLANAR)
         ? NULL : ecs_get(world, e, TextureMapping);
     ecs_iter_t it;
-    if (mapping && mapping->mode != MappingUv && isfinite(mapping->blend) &&
+    if (mapping && mapping->mode != MappingUv && mapping->mode != MappingFit &&
+        isfinite(mapping->blend) &&
         mapping->blend >= 0.5f / 65535.0f)
     {
         result = true;

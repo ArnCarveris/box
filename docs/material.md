@@ -45,7 +45,7 @@ unset fields.
 | `PbrTextures` | `albedo`, `emissive`, `orm`, `normal` (texture entities, 0 none) | Albedo display encoded, multiplies Rgb and opacity. ORM stored: R occlusion, G x roughness, B x metallic. Normal: tangent space, green up |
 | `texture.Transform` | `scale_x` 1, `scale_y` 1, `offset_x` 0, `offset_y` 0 | UV scale then offset; UV 0,0 = top left |
 | `texture.Wrap` (enum) | `Repeat` (default), `Clamp`, `Mirror` | Sampler addressing |
-| `texture.Mapping` | `mode` MappingUv / MappingObject / MappingWorld / MappingFrame, `size` 1, `blend` 0 | Planar projection on the dominant normal axis; `blend` > 0 = triplanar (needs `Scene.shader_features.Extended.triplanar`) |
+| `texture.Mapping` | `mode` MappingUv / MappingObject / MappingWorld / MappingFrame / MappingFit, `size` 1, `blend` 0 | Planar projection on the dominant normal axis; `blend` > 0 = triplanar (needs `Scene.shader_features.Extended.triplanar`). MappingFit: whole repeats of about `size` on every face, from edge to edge, on Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, Cylinder, Cone, Frustum, Tube, Capsule, Sphere, HemiSphere, Torus; other shapes log an error |
 | `texture.Frame` (tag) | | Frame for MappingFrame (and the scale reference of MappingObject) for its subtree |
 | `texture.Scroll` | `velocity`, `normal_velocity` (texture widths/s) | Endless UV scroll; needs `Scene.shader_features.Extended.texture_scroll` |
 | `texture.Blend` | `mask`, `layers[4]` (entities with PbrTextures + optional texture.Transform), `heights[4]`, `contrast` 0 | Mask RGBA weighs layers 0..3; needs `Scene.shader_features.Extended.texture_blend`. Shape's PbrTextures ignored except emissive |

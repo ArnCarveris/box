@@ -900,20 +900,24 @@ ECS_ENUM(TextureMappingMode, {
     MappingObject = 1,  /**< Projected from the object space position times the instance scale,
                          *   relative to the scale of the nearest TextureFrame if any */
     MappingWorld = 2,   /**< Projected from the world position, fixed in the world */
-    MappingFrame = 3    /**< Projected from the position in the space of the nearest
+    MappingFrame = 3,   /**< Projected from the position in the space of the nearest
                          *   TextureFrame, the shape or an ancestor; moves and scales with
                          *   that frame */
+    MappingFit = 4      /**< Whole repeats of about size on every face of the shape, starting
+                         *   at its edges (see TextureMapping) */
 });
 
 /** How the texture coordinates of a material are made, default MappingUv with a size of 1 and a
- * blend of 0, inherited by instances, like TextureTransform.
+ * blend of 0, inherited by instances, like TextureTransform, which applies after the mapping.
+ * Parametric surfaces keep their own UVs, except as Sweep describes.
  *
  * MappingObject projects the object position times the instance scale (over the TextureFrame
  * scale), MappingWorld the world position, MappingFrame the position in the nearest TextureFrame
  * (else the world), over size onto the dominant axis plane like a Box; blend mixes all three.
  *
- * TextureTransform applies after the mapping. Parametric surfaces keep their own UVs, except a
- * Sweep with MappingObject (see Sweep) and MappingFrame, which projects them too.
+ * MappingFit rounds the length of every face over size to whole repeats that fill it from edge
+ * to edge (under half of size: the start of one repeat). It fits the bounds of the flat shapes
+ * and the UVs of the round ones (see TextureFit); other shapes log an error. blend is ignored.
  */
 ECS_STRUCT(TextureMapping, {
     TextureMappingMode mode; /**< Source of the texture coordinates */
@@ -922,6 +926,25 @@ ECS_STRUCT(TextureMapping, {
                          *   is 1 */
     float blend;        /**< Width of the triplanar blend, 0..1, default 0 for the hard
                          *   projection on the dominant axis; clamped to 0..1, not finite is 0 */
+});
+
+/** Flat caps of a round shape for TextureFit.caps */
+typedef enum box_texture_fit_cap_t {
+    BOX_TEXTURE_FIT_TOP = 1,    /**< The faces with the normal +y are a cap */
+    BOX_TEXTURE_FIT_BOTTOM = 2  /**< The faces with the normal -y are a cap */
+} box_texture_fit_cap_t;
+
+/** Repeats of the texture of a round shape with a MappingFit TextureMapping. The renderer
+ * writes it from the shape, its world scale and its mapping: not for scenes to set. It gives the
+ * shape a material record of its own.
+ */
+ECS_STRUCT(TextureFit, {
+    float wall_u;       /**< Repeats around the axis, a whole number of at least 1 */
+    float wall_v;       /**< Repeats along the wall, whole, or the part of one a short wall
+                         *   shows */
+    float cap_u;        /**< Repeats across the caps along x, as wall_v */
+    float cap_v;        /**< Repeats across the caps along z, as wall_v */
+    uint8_t caps;       /**< box_texture_fit_cap_t of the flat caps of the shape */
 });
 
 /** Texture entities for each PBR layer, 0 for none, inherited by instances like Rgb, part of the

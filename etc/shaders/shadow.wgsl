@@ -187,14 +187,17 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
         !(v.normal.x == 0.0 && v.normal.z == 0.0 && v.normal.y != 0.0)) {
         (*o).uv.x -= 2.0 * material.uv.x;
     }
-    if (material_mapped(material) && !material_world(material) && surface_data.p[0].x == 1.0) {
+    if (material_mapped(material) && !material_world(material) &&
+        !material_fit_uv(material) && surface_data.p[0].x == 1.0) {
         (*o).uv = surface_sweep_lengths(v.uv, v.vertex) / material.mapping_size *
             material.uv.xy + material.uv.zw;
     }
     (*o).mapped = 0.0;
     (*o).object = vec4f(0.0);
     (*o).object_normal = vec3f(0.0);
-    if (material_mapped(material) && surface_data.p[0].x == 0.0) {
+    if (material_fit_uv(material)) {
+        (*o).uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_mapped(material) && surface_data.p[0].x == 0.0) {
         cutout_mapping(v, material, v.position, v.normal, o);
     } else if (material_frame(material)) {
         let local = place_local(v.position, v.normal);
@@ -220,6 +223,11 @@ fn cutout_mapping(v: VertexIn, material: Material, position: vec3f, normal: vec3
     (*o).mapped = 1.0 + material_blend(material);
     (*o).uv = mapping_offset(material);
     (*o).object = mapping_object(material, position, scale);
+    if (material_fit(material)) {
+        (*o).mapped = 1.0;
+        (*o).uv = material.uv.zw;
+        (*o).object = mapping_fit(material, position, scale);
+    }
     (*o).object_normal = normal;
     if (material_world(material)) {
         let flip = select(1.0, -1.0, dot(c0, cross(c1, c2)) < 0.0);
@@ -251,7 +259,9 @@ fn cutout_attributes_mesh(v: VertexIn, o: ptr<function, CasterOut>) {
     (*o).mapped = 0.0;
     (*o).object = vec4f(0.0);
     (*o).object_normal = vec3f(0.0);
-    if (material_mapped(material)) {
+    if (material_fit_uv(material)) {
+        (*o).uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_mapped(material)) {
         cutout_mapping(v, material, v.position, v.normal, o);
     }
     (*o).alpha = shading.alpha;

@@ -1,0 +1,77 @@
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+
+// texture.Mapping MappingFit: every shape inherits one material with a tiling panel texture,
+// 2 by 2 plates per repeat with dark joints, and a size of 1. On every face the joints run from
+// edge to edge and a plate is never cut by an edge of the face, whatever the size of the shape.
+//
+// Front row, the flat shapes, whose bounds are fitted: a 3.4 by 1.7 by 0.5 wall (3 by 2 repeats
+// on its front, 3 by 1 on its top after rounding 0.5 up), a 3 by 0.25 by 0.7 band whose thin
+// sides show the start of one repeat, a turned 1.3 cube with one repeat per face and a prism.
+// Middle row, round shapes with caps: a smooth cylinder, a faceted one of 8 sides whose joints
+// lie on the edges between its facets, a cone, a frustum and a tube, with whole repeats around
+// the axis and across the caps.
+// Back row, round shapes without caps: a lying capsule, a sphere, a hemisphere and a torus.
+camera {
+  Position: {0, 7.2, 8.6}
+  Rotation: {-0.68, 0, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {26, 30, 40, 255}}, shadows: {enabled: true}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.7}
+}
+
+sun {
+  Rotation: {0.9, 0.5, 0}
+  DirectionalLight: {intensity: 3}
+  Rgb: {255, 248, 236}
+}
+
+panel {
+  plates { nodes.Blocks: {courses: 2, per_course: 2, gap: 0.035, stagger: 0, jitter: 0, softness: 0, seed: 7} }
+  mask { nodes.Split: {input: plates, channel: ChannelR} }
+  tone { nodes.Split: {input: plates, channel: ChannelA} }
+  paint { nodes.Ramp: {input: tone, keys: [{0, {214, 120, 60}}, {0.5, {232, 196, 120}}, {1, {150, 190, 214}}]} }
+  out { nodes.Mix: {a_value: {0.05, 0.05, 0.06, 1}, b: paint, factor: mask} }
+  Graph: {output: out, width: 256, height: 256}
+}
+
+prefab Panel {
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.8}
+  PbrTextures: {albedo: panel}
+  texture.Mapping: {mode: MappingFit, size: 1}
+}
+
+floor {
+  Position: {0, -0.1, 0}
+  Box: {24, 0.2, 16}
+  Rgb: {90, 94, 104}
+  PbrMaterial: {roughness: 0.9}
+}
+
+wall : Panel { Position: {-4.4, 0.85, 2.6}; Rotation: {0, 0.3, 0}; Box: {3.4, 1.7, 0.5} }
+band : Panel { Position: {-0.4, 0.5, 2.6}; Rotation: {0, 0.3, 0}; Box: {3, 0.25, 0.7} }
+cube : Panel { Position: {2.5, 0.65, 2.6}; Rotation: {0, 0.6, 0}; Box: {1.3, 1.3, 1.3} }
+prism : Panel { Position: {4.9, 0.7, 2.6}; Rotation: {0, 0.5, 0}; TrianglePrism: {1.8, 1.4, 1.4} }
+
+cylinder : Panel { Position: {-5, 0.85, -0.2}; Cylinder: {length: 1.7, radius: 0.8, segments: 32, smooth: true} }
+faceted : Panel { Position: {-2.6, 0.85, -0.2}; Cylinder: {length: 1.7, radius: 0.8, segments: 8} }
+cone : Panel { Position: {-0.2, 0.8, -0.2}; Cone: {length: 1.6, radius: 0.9, segments: 32, smooth: true} }
+frustum : Panel { Position: {2.3, 0.7, -0.2}; Frustum: {length: 1.4, radius_bottom: 1, radius_top: 0.55, segments: 32, smooth: true} }
+tube : Panel { Position: {4.9, 0.5, -0.2}; Tube: {length: 1, radius: 0.95, thickness: 0.3, segments: 32, smooth: true} }
+
+capsule : Panel { Position: {-4.4, 0.6, -3}; Rotation: {0, 0, 1.5708}; Capsule: {length: 2, radius: 0.6, segments: 24, smooth: true} }
+sphere : Panel { Position: {-1.2, 0.9, -3}; Sphere: {radius: 0.9, segments: 32, smooth: true} }
+dome : Panel { Position: {1.4, 0, -3}; HemiSphere: {radius: 1, segments: 32, smooth: true} }
+torus : Panel { Position: {4.2, 0.35, -3}; Torus: {radius: 0.9, tube: 0.32, segments: 32, rings: 16, smooth: true} }

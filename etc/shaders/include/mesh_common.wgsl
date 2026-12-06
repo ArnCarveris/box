@@ -474,6 +474,12 @@ fn vertex_mapping(o: ptr<function, VertexShading>, v: VertexIn, material: Materi
     } else {
         (*o).object = mapping_object(material, v.position,
             object_scale(slot_of(v.slot), p.model, scale));
+        if (material_fit(material)) {
+            (*o).mapped = 1.0;
+            (*o).uv = material.uv.zw;
+            (*o).object = mapping_fit(material, v.position,
+                object_scale(slot_of(v.slot), p.model, scale));
+        }
         (*o).object_normal = v.normal;
         if (blend > 0.0) {
             (*o).rotation = mapping_rotation(p.model[0].xyz, p.model[1].xyz, p.model[2].xyz);
@@ -486,7 +492,9 @@ fn vertex_mapping(o: ptr<function, VertexShading>, v: VertexIn, material: Materi
 fn vertex_shading(v: VertexIn, shading: MeshShading, material: Material, p: Placed, scale: vec3f,
     normal: vec3f) -> VertexShading {
     var o = vertex_base(v, shading, material);
-    if (material_mapped(material)) {
+    if (material_fit_uv(material)) {
+        o.uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_mapped(material)) {
         vertex_mapping(&o, v, material, p, scale, normal);
     }
     return o;
@@ -495,12 +503,14 @@ fn vertex_shading(v: VertexIn, shading: MeshShading, material: Material, p: Plac
 fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material, p: Placed,
     scale: vec3f, normal: vec3f) -> VertexShading {
     var o = vertex_base(v, shading, material);
-    if (material_mapped(material) && (surface_data.p[0].x == 0.0 ||
+    if (material_fit_uv(material)) {
+        o.uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_mapped(material) && (surface_data.p[0].x == 0.0 ||
         surface_data.p[0].x == TERRAIN_SURFACE || material_frame(material))) {
         vertex_mapping(&o, v, material, p, scale, normal);
     }
     if (material_mapped(material) && !material_world(material) && !material_frame(material) &&
-        surface_data.p[0].x == 1.0) {
+        !material_fit_uv(material) && surface_data.p[0].x == 1.0) {
         o.uv = surface_sweep_lengths(v.uv, v.vertex) / material.mapping_size *
             material.uv.xy + material.uv.zw;
     }

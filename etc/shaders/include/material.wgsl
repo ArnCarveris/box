@@ -55,11 +55,15 @@ struct Material {
     // words instead, both 0 without: the phase of the waves (0..1 over Water.shore_period,
     // water_shore_phase) and Water.shore_reach (0 for none, water_shore_reach)
     diffuse_blur: f32,
-    // TextureMapping.mode | blend << 16, the blend a unorm16 (unpack2x16unorm): mode 0 the UVs
-    // of the mesh, 1 projected from the object position, 2 from the world position
+    // TextureMapping.mode in the low byte | blend << 16, the blend a unorm16 (unpack2x16unorm):
+    // mode 0 the UVs of the mesh, 1 projected from the object position, 2 from the world
+    // position, 3 from the texture frame. Mode 4, a MappingFit, projects the bounds of the shape
+    // with whole repeats (mapping_fit). Mode 5, the MappingFit of a round shape, scales the UVs
+    // of the mesh (mapping_fit_uv): bits 8 and 9 tell that the faces with the normal +y and -y
+    // are caps, and the high half is the repeats across the caps along v as a half float
     mapping: u32,
-    // TextureMapping.size of a MappingObject or MappingWorld material, world units per repeat;
-    // 0 for the UVs
+    // TextureMapping.size of a projected material and of mode 4, world units per repeat; 0 for
+    // the UVs. Of mode 5 the repeats across the caps along u, and uv.xy the repeats of the wall
     mapping_size: f32,
     // Wrapped TextureScroll.normal_velocity offset the normal map adds to its UVs, 0 without one
     normal_offset: vec2f,
@@ -317,18 +321,51 @@ fn material_fetch(id: u32) -> Material {
 // The material projects its texture coordinates from the object or the world position
 // (MappingObject or MappingWorld).
 fn material_mapped(m: Material) -> bool {
-    return (m.mapping & 0xffffu) != 0u;
+    return (m.mapping & 0xffu) != 0u;
 }
 
 // The material projects its texture coordinates from the world position (MappingWorld).
 fn material_world(m: Material) -> bool {
-    return (m.mapping & 0xffffu) == 2u;
+    return (m.mapping & 0xffu) == 2u;
 }
 
 // The material projects its texture coordinates from the position in the space of the texture
 // frame of its instance (MappingFrame).
 fn material_frame(m: Material) -> bool {
-    return (m.mapping & 0xffffu) == 3u;
+    return (m.mapping & 0xffu) == 3u;
+}
+
+// The material fits whole repeats to the bounds of its shape (MappingFit).
+fn material_fit(m: Material) -> bool {
+    return (m.mapping & 0xffu) == 4u;
+}
+
+// The material fits whole repeats to the UVs of its round shape (MappingFit with a TextureFit).
+fn material_fit_uv(m: Material) -> bool {
+    return (m.mapping & 0xffu) == 5u;
+}
+
+// What a vertex of a material_fit material passes on in place of mapping_object: along each
+// axis the length of the bounds of the shape (its unit mesh spans -0.5..0.5, times the scale of
+// its instance) over the mapping size rounds to a whole number of repeats, which start at the
+// bounds; an axis under half a repeat keeps the size and shows the start of one. The
+// TextureTransform scale multiplies the repeats, and its offset alone is the offset of the
+// projection.
+fn mapping_fit(m: Material, position: vec3f, scale: vec3f) -> vec4f {
+    let k = scale / m.mapping_size;
+    let n = round(k);
+    let p = (position + vec3f(0.5)) * select(k, n, n >= vec3f(1.0));
+    return vec4f(p.x * m.uv.x, p.y * m.uv.y, p.z * m.uv.x, p.x * m.uv.y);
+}
+
+// Texture coordinates of a vertex of a material_fit_uv material: the UVs of the mesh times the
+// repeats of the wall (uv.xy), or on a flat cap, a vertex with a vertical normal on a side the
+// material marks as one, times the repeats across the caps.
+fn mapping_fit_uv(m: Material, uv: vec2f, normal: vec3f) -> vec2f {
+    let top = (m.mapping & 0x100u) != 0u && normal.y > 0.9999;
+    let bottom = (m.mapping & 0x200u) != 0u && normal.y < -0.9999;
+    let caps = vec2f(m.mapping_size, unpack2x16float(m.mapping).y);
+    return uv * select(m.uv.xy, caps, top || bottom) + m.uv.zw;
 }
 
 // TextureMapping.blend of the material, 0..1, 0 for the hard projection.

@@ -205,6 +205,18 @@ typedef struct box_render_shading_t {
                              *   order of its tree */
 } box_render_shading_t;
 
+/** box_render_material_t.mapping of a MappingFit material that projects the bounds of its
+ * shape: no blend, and mapping_size is the size of the mapping */
+#define BOX_RENDER_MAPPING_FIT (4u)
+
+/** Mode of a MappingFit material with a TextureFit, which scales the UVs of its mesh. Its caps
+ * start at BOX_RENDER_MAPPING_CAPS_SHIFT, the repeats across them are mapping_size along u and
+ * the half float from bit 16 along v, and uv holds the repeats of the wall. */
+#define BOX_RENDER_MAPPING_FIT_UV (5u)
+
+/** First bit of the box_texture_fit_cap_t of a BOX_RENDER_MAPPING_FIT_UV material */
+#define BOX_RENDER_MAPPING_CAPS_SHIFT (8)
+
 /** A record of the material table (BOX_RENDER_BUFFER_MATERIALS), Material of material.wgsl: the
  * material of a prefab or of a shape that owns material components, slot 0 the default one */
 typedef struct box_render_material_t {
@@ -263,12 +275,12 @@ typedef struct box_render_material_t {
                              *   which tells a record without them */
         };
     };
-    uint32_t mapping;       /**< TextureMapping.mode | blend << 16, the blend a unorm16
-                             *   clamped to 0..1 (0 when not finite); MappingUv (0) without one
-                             *   or for MappingUv, whose blend is dropped */
-    float mapping_size;     /**< TextureMapping.size of a projected mapping, 1 when
-                             *   it is not positive and finite; 0 for MappingUv, so it matches
-                             *   the record without one */
+    uint32_t mapping;       /**< TextureMapping.mode in the low byte | blend << 16, a unorm16
+                             *   clamped to 0..1; MappingUv (0) without one. For a MappingFit
+                             *   see BOX_RENDER_MAPPING_FIT and BOX_RENDER_MAPPING_FIT_UV */
+    float mapping_size;     /**< TextureMapping.size of a projected mapping, 1 when it is
+                             *   not positive and finite; 0 for MappingUv. For a MappingFit see
+                             *   BOX_RENDER_MAPPING_FIT and BOX_RENDER_MAPPING_FIT_UV */
     float normal_offset[2]; /**< Wrapped TextureScroll.normal_velocity offset the normal map
                              *   adds to uv, 0 without one */
     union {                 /**< The Fresnel of a record without Water, the WaterCaustics of
