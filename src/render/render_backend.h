@@ -438,9 +438,16 @@ bool box_render_texture_graph_reads(
  *
  * The device is created by init on the thread that renders and released by fini.
  *
+ * Without the shader cache every entry point of a shader module is renamed with a suffix unique
+ * to the backend, and so are the entry points the pipelines name. The name is part of the code
+ * the driver compiles on every platform, so no shader cache of the OS, driver or browser holds
+ * a compile of it.
+ *
+ * @param no_shader_cache Shaders compile without the shader caches
  * @return The backend, which frees its state with its free callback
  */
-box_render_backend_t box_render_gpu_backend(void);
+box_render_backend_t box_render_gpu_backend(
+    bool no_shader_cache);
 
 /** Get the GPU backend of a world.
  *

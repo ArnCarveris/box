@@ -34,6 +34,7 @@
 #include "gpu_texture_graph.h"
 #include "gpu_water.h"
 #include <math.h>
+#include <time.h>
 
 #ifdef BOX_RENDER_WGPU
 
@@ -1060,6 +1061,7 @@ static void box_gpu_free(
     ecs_vec_fini_t(NULL, &gpu->graph_reads, box_render_texture_read_t);
     ecs_vec_fini_t(NULL, &gpu->timings, box_render_gpu_timing_t);
     ecs_vec_fini_t(NULL, &gpu->held_compiles, void*);
+    ecs_os_free(gpu->shader_salt);
     ecs_os_mutex_free(gpu->lock);
     ecs_os_free(gpu);
 }
@@ -1500,10 +1502,32 @@ static void box_gpu_flush(
     box_gpu_stats_publish(gpu);
 }
 
-box_render_backend_t box_render_gpu_backend(void)
+/** Create the suffix that renames the entry points of a backend without the shader cache,
+ * unique to the process: hashed from the wall clock, the monotonic clock and the addresses the
+ * process was given.
+ *
+ * @param gpu The backend
+ * @return The suffix, owned by the caller
+ */
+static char* box_gpu_shader_salt_new(
+    const box_gpu_t *gpu)
+{
+    time_t wall = time(NULL);
+    uint64_t now = ecs_os_now();
+    uintptr_t addresses[2] = { (uintptr_t)gpu, (uintptr_t)&wall };
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &wall, ECS_SIZEOF(wall));
+    hash = box_hash_bytes(hash, &now, ECS_SIZEOF(now));
+    hash = box_hash_bytes(hash, addresses, ECS_SIZEOF(addresses));
+
+    return flecs_asprintf("_nocache_%016llx", (unsigned long long)hash);
+}
+
+box_render_backend_t box_render_gpu_backend(
+    bool no_shader_cache)
 {
     box_gpu_t *gpu = ecs_os_calloc_t(box_gpu_t);
     gpu->lock = ecs_os_mutex_new();
+    gpu->shader_salt = no_shader_cache ? box_gpu_shader_salt_new(gpu) : NULL;
     gpu->options_set.cull_window = BOX_GPU_CULL_WINDOW;
     gpu->options = gpu->options_set;
     gpu->profile_log = getenv("BOX_GPU_PROFILE") != NULL;
@@ -1645,9 +1669,11 @@ bool box_render_gpu_shader_result(
 
 #else
 
-box_render_backend_t box_render_gpu_backend(void)
+box_render_backend_t box_render_gpu_backend(
+    bool no_shader_cache)
 {
     box_render_backend_t result = {0};
+    (void)no_shader_cache;
 
     return result;
 }

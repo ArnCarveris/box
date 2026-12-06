@@ -79,6 +79,8 @@ ECS_STRUCT(App, {
     bool no_audio;      /**< Open no audio output, set by --no-audio */
     bool no_texture_cache; /**< Evaluate every texture graph instead of reading its image from
                             *   the files of TextureGraphFiles, set by --no-texture-cache */
+    bool no_shader_cache; /**< Shaders compile from scratch instead of from the shader caches
+                           *   of the OS, driver or browser, set by --no-shader-cache */
     bool fail_on_error; /**< A run during which an error was logged fails, by --fail-on-error */
     bool benchmark;     /**< Time BOX_APP_BENCHMARK_FRAMES settled, unpaced frames without
                          *   vsync at 4K, print the result and exit, by --benchmark */

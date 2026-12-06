@@ -902,6 +902,9 @@ typedef struct box_gpu_t {
                                      *   when the timing or BOX_GPU_PROFILE first needs them */
     bool profile_log;               /**< The BOX_GPU_PROFILE environment variable is set: the
                                      *   passes are timed and their means logged */
+    char *shader_salt;              /**< Suffix of the entry point names of the shader
+                                     *   modules and pipelines, which keeps the compiles out of
+                                     *   the shader caches, NULL to use the caches */
     uint64_t buffer_writes;         /**< Writes to buffers, the version of the last one */
     box_render_gpu_stats_t stats;   /**< Counters and gauges read by the main thread */
     box_render_gpu_counters_t pending; /**< Counter changes not yet published, render thread

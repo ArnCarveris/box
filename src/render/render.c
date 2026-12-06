@@ -137,7 +137,8 @@ void box_render_use_gpu(
     box_render_ring_t *ring = box_render_get_ring(world);
 #ifdef BOX_RENDER_WGPU
     if (box_render_ring_is_default(ring)) {
-        box_render_backend_t backend = box_render_gpu_backend();
+        const App *app = ecs_id(App) ? ecs_singleton_get(world, App) : NULL;
+        box_render_backend_t backend = box_render_gpu_backend(app && app->no_shader_cache);
         box_render_ring_set_backend(ring, &backend);
     }
 #else

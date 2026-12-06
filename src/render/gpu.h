@@ -732,6 +732,17 @@ void box_gpu_shader_apply(
     uint32_t handle,
     const box_render_shader_desc_t *desc);
 
+/** Rename the entry points of WGSL code with the shader salt of the backend, see
+ * box_render_gpu_backend.
+ *
+ * @param gpu The backend
+ * @param code The code
+ * @return The renamed code, owned by the caller, NULL when the backend uses the shader caches
+ */
+char* box_gpu_shader_salt_code(
+    const box_gpu_t *gpu,
+    const char *code);
+
 /** Get the module of a shader.
  *
  * @param gpu The backend

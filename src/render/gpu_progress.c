@@ -203,9 +203,10 @@ void box_gpu_progress_init(
     box_gpu_t *gpu)
 {
     box_gpu_progress_t *p = ecs_os_calloc_t(box_gpu_progress_t);
+    char *salted = box_gpu_shader_salt_code(gpu, box_gpu_progress_code);
     WGPUShaderSourceWGSL wgsl = {
         .chain = { .sType = WGPUSType_ShaderSourceWGSL },
-        .code = { .data = box_gpu_progress_code, .length = WGPU_STRLEN }
+        .code = { .data = salted ? salted : box_gpu_progress_code, .length = WGPU_STRLEN }
     };
     WGPUShaderModuleDescriptor desc = {
         .nextInChain = &wgsl.chain,
@@ -215,6 +216,7 @@ void box_gpu_progress_init(
     ecs_vec_init_t(NULL, &p->pipelines, box_gpu_progress_pipeline_t, 0);
     ecs_vec_init_t(NULL, &p->quads, box_gpu_progress_quad_t, 0);
     p->module = wgpuDeviceCreateShaderModule(gpu->device, &desc);
+    ecs_os_free(salted);
     p->layout = wgpuDeviceCreatePipelineLayout(gpu->device, &layout);
     gpu->progress = p;
 }
@@ -247,9 +249,12 @@ static WGPURenderPipeline box_gpu_progress_create(
         .format = format,
         .writeMask = WGPUColorWriteMask_All
     };
+    const char *salt = gpu->shader_salt ? gpu->shader_salt : "";
+    char *vs = flecs_asprintf("vs_main%s", salt);
+    char *fs = flecs_asprintf("fs_main%s", salt);
     WGPUFragmentState fragment = {
         .module = p->module,
-        .entryPoint = { .data = "fs_main", .length = WGPU_STRLEN },
+        .entryPoint = { .data = fs, .length = WGPU_STRLEN },
         .targetCount = 1,
         .targets = &target
     };
@@ -258,7 +263,7 @@ static WGPURenderPipeline box_gpu_progress_create(
         .layout = p->layout,
         .vertex = {
             .module = p->module,
-            .entryPoint = { .data = "vs_main", .length = WGPU_STRLEN },
+            .entryPoint = { .data = vs, .length = WGPU_STRLEN },
             .bufferCount = 1,
             .buffers = &buffer
         },
@@ -273,6 +278,9 @@ static WGPURenderPipeline box_gpu_progress_create(
     if (p->module && p->layout) {
         result = wgpuDeviceCreateRenderPipeline(gpu->device, &desc);
     }
+
+    ecs_os_free(vs);
+    ecs_os_free(fs);
 
     return result;
 }

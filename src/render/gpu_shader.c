@@ -354,6 +354,115 @@ static void box_gpu_compile_create(
 
 #endif
 
+/** Test whether a character belongs to a WGSL identifier or number.
+ *
+ * @param ch The character
+ * @return Whether it does, true for every byte of a multibyte character
+ */
+static bool box_gpu_wgsl_word_char(
+    char ch)
+{
+    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+        ch == '_' || (unsigned char)ch >= 0x80;
+}
+
+/** Test whether a word of WGSL code is a keyword or name.
+ *
+ * @param word The word
+ * @param len Length of the word
+ * @param name The keyword or name
+ * @return Whether the word is the name
+ */
+static bool box_gpu_wgsl_is(
+    const char *word,
+    size_t len,
+    const char *name)
+{
+    return len == strlen(name) && !strncmp(word, name, len);
+}
+
+/** Skip the blank space and the comments at a position in WGSL code.
+ *
+ * @param ptr The position
+ * @return The position of the next token, at the terminator when there is none
+ */
+static const char* box_gpu_wgsl_skip(
+    const char *ptr)
+{
+    bool skipping = true;
+    while (skipping) {
+        if (ptr[0] == '/' && ptr[1] == '/') {
+            ptr += strcspn(ptr, "\n");
+        } else if (ptr[0] == '/' && ptr[1] == '*') {
+            int32_t depth = 1;
+            ptr += 2;
+            while (ptr[0] && depth) {
+                if (ptr[0] == '/' && ptr[1] == '*') {
+                    depth ++;
+                    ptr += 2;
+                } else if (ptr[0] == '*' && ptr[1] == '/') {
+                    depth --;
+                    ptr += 2;
+                } else {
+                    ptr ++;
+                }
+            }
+        } else if (ptr[0] == ' ' || ptr[0] == '\t' || ptr[0] == '\n' || ptr[0] == '\r' ||
+            ptr[0] == '\v' || ptr[0] == '\f')
+        {
+            ptr ++;
+        } else {
+            skipping = false;
+        }
+    }
+
+    return ptr;
+}
+
+char* box_gpu_shader_salt_code(
+    const box_gpu_t *gpu,
+    const char *code)
+{
+    char *result = NULL;
+    if (!gpu->shader_salt) {
+        goto done;
+    }
+
+    ecs_strbuf_t buf = ECS_STRBUF_INIT;
+    const char *ptr = code, *copied = code;
+    bool attribute = false, stage = false, fn = false;
+    while (*(ptr = box_gpu_wgsl_skip(ptr))) {
+        const char *word = ptr;
+        while (box_gpu_wgsl_word_char(*ptr)) {
+            ptr ++;
+        }
+
+        size_t len = (size_t)(ptr - word);
+        if (!len) {
+            attribute = *ptr == '@';
+            ptr ++;
+        } else if (attribute && (box_gpu_wgsl_is(word, len, "vertex") ||
+            box_gpu_wgsl_is(word, len, "fragment") || box_gpu_wgsl_is(word, len, "compute")))
+        {
+            stage = true;
+            attribute = false;
+        } else if (stage && fn) {
+            ecs_strbuf_appendstrn(&buf, copied, (int32_t)(ptr - copied));
+            ecs_strbuf_appendstr(&buf, gpu->shader_salt);
+            copied = ptr;
+            stage = fn = attribute = false;
+        } else {
+            fn = stage && box_gpu_wgsl_is(word, len, "fn");
+            attribute = false;
+        }
+    }
+
+    ecs_strbuf_appendstr(&buf, copied);
+    result = ecs_strbuf_get(&buf);
+done:
+    return result;
+}
+
 /** Compile a module from preprocessed code; it replaces the module of its handle once its
  * outcome arrives, and a failed module is reported and released.
  *
@@ -372,9 +481,10 @@ static void box_gpu_shader_compile(
 {
     box_gpu_compile_t *compile = ecs_os_calloc_t(box_gpu_compile_t);
     box_gpu_shader_slot_t *slot = box_gpu_shader_slot(gpu, handle);
+    char *salted = box_gpu_shader_salt_code(gpu, code);
     WGPUShaderSourceWGSL wgsl = {
         .chain = { .sType = WGPUSType_ShaderSourceWGSL },
-        .code = { .data = code, .length = WGPU_STRLEN }
+        .code = { .data = salted ? salted : code, .length = WGPU_STRLEN }
     };
     WGPUShaderModuleDescriptor desc = {
         .nextInChain = &wgsl.chain,
@@ -386,6 +496,7 @@ static void box_gpu_shader_compile(
     compile->revision = revision;
     slot->requested = revision;
     box_gpu_compile_create(gpu, compile, &desc);
+    ecs_os_free(salted);
     if (compile->arrived) {
         box_gpu_compile_finish(compile);
         box_gpu_compile_free(compile);
