@@ -877,3 +877,44 @@ void TextureGraphWorld_wind_shadow_range(void) {
 
     ecs_fini(world);
 }
+
+/** A window of a Footprint with a range is not evaluated again when only shapes out of its range
+ * move, even as the origin of the shapes moves with them; one in range of a moved shape is */
+void TextureGraphWorld_footprint_far_move(void) {
+    // materials/textures
+    ecs_world_t *world = tw_world();
+    ecs_entity_t fp = ecs_new(world);
+    TexFootprint *f = ecs_ensure(world, fp, TexFootprint);
+    f->range = 8;
+    TexFootprintShape *near = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *near = (TexFootprintShape){.center = {-100, 0}, .half = {4, 4}, .height = 5,
+        .contact = true};
+    TexFootprintShape *far = ecs_vec_append_t(NULL, &f->shapes, TexFootprintShape);
+    *far = (TexFootprintShape){.center = {100, 0}, .half = {4, 4}, .height = 5,
+        .contact = true};
+    ecs_modified(world, fp, TexFootprint);
+    ecs_entity_t still = tw_graph(world, fp, 33, -116, -16, 32, GraphFloat4);
+    ecs_entity_t moved = tw_graph(world, fp, 33, 84, -16, 32, GraphFloat4);
+    tw_wait(world, still, 1);
+    tw_wait(world, moved, 1);
+    int32_t revision = ecs_get(world, still, TextureStatus)->revision;
+    int32_t moved_revision = ecs_get(world, moved, TextureStatus)->revision;
+
+    f = ecs_ensure(world, fp, TexFootprint);
+    f->x = 3;
+    TexFootprintShape *shapes = ecs_vec_first(&f->shapes);
+    shapes[0].center[0] = -103;
+    shapes[1].center[0] = 103;
+    ecs_modified(world, fp, TexFootprint);
+    tw_wait(world, moved, moved_revision + 1);
+    tw_frames(world, 3);
+    test_int(ecs_get(world, still, TextureStatus)->revision, revision);
+    test_int(ecs_get(world, moved, TextureStatus)->revision, moved_revision + 1);
+
+    float *img = tw_read(world, moved, 0, 33, 33);
+    test_flt(img[(16 * 33 + 19) * 4], 1);
+    test_flt(img[(16 * 33 + 31) * 4], 0);
+    ecs_os_free(img);
+
+    ecs_fini(world);
+}

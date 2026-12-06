@@ -387,7 +387,8 @@ static int box_footprint_compare(
     return result;
 }
 
-/** Gather the shapes of the objects of a filter in world space.
+/** Gather the shapes of the objects of a filter in world space, but those of dynamic entities
+ * (DynamicTransform), the moving parts of objects, which the ground does not keep a trace of.
  *
  * @param world The world
  * @param state The state of the node
@@ -403,6 +404,10 @@ static void box_footprint_gather(
     while (ecs_query_next(&it)) {
         const ShapeMesh *sm = ecs_field(&it, ShapeMesh, 0);
         ecs_entity_t src = ecs_field_src(&it, 1);
+        if (box_transform_dynamic(world, it.table)) {
+            continue;
+        }
+
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t object = src ? ecs_get_target_for_id(world, src, EcsChildOf,
                 state->filter) : it.entities[i];

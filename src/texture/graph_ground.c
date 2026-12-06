@@ -29,10 +29,12 @@ static bool box_texture_footprint_near(
  * turn in bits 0..15, the plateau in 16..23, the kind in 24..25, the profile in 26..27, contact
  * in 28; height, rim, base).
  *
- * With a range and an area only the first max of the shapes within range of the area, which the
- * engine writes widest first.
+ * On DomainWorld the centers are relative to the origin of the window, so a graph changes only
+ * when its own shapes do. With a range only the first max of the shapes within range of the area,
+ * which the engine writes widest first.
  *
  * @param node The TexFootprint
+ * @param origin The origin of the window on DomainWorld, NULL for none
  * @param area The area of the graph on DomainWorld, NULL for none
  * @param max Most shapes
  * @param out Receives two vec4 per shape
@@ -41,6 +43,7 @@ static bool box_texture_footprint_near(
  */
 static char* box_texture_footprint_pack(
     const void *node,
+    const double *origin,
     const double *area,
     int32_t max,
     uint32_t *out,
@@ -71,8 +74,12 @@ static char* box_texture_footprint_pack(
             continue;
         }
 
+        float center[2] = {
+            origin ? (float)(fp->x + s->center[0] - origin[0]) : s->center[0],
+            origin ? (float)(fp->z + s->center[1] - origin[1]) : s->center[1]
+        };
         turn = turn < 0 ? turn + 1.0 : turn;
-        ecs_os_memcpy(&v[0], s->center, 2 * ECS_SIZEOF(float));
+        ecs_os_memcpy(&v[0], center, 2 * ECS_SIZEOF(float));
         ecs_os_memcpy(&v[2], s->half, 2 * ECS_SIZEOF(float));
         v[4] = ((uint32_t)(turn * 65536.0) & 0xffffu) |
             ((uint32_t)(plateau * 255.0f + 0.5f) << 16) |
@@ -86,23 +93,6 @@ static char* box_texture_footprint_pack(
     }
 
     return result;
-}
-
-/** Write the window element of a TexFootprint node: the origin of the window less the origin
- * of the shapes in x and z, subtracted in double precision.
- *
- * @param node The TexFootprint
- * @param origin World x and z of the origin of the window
- * @param out Receives one vec4
- */
-static void box_texture_footprint_window(
-    const void *node,
-    const double origin[2],
-    uint32_t *out)
-{
-    const TexFootprint *fp = node;
-    float o[2] = { (float)(origin[0] - fp->x), (float)(origin[1] - fp->z) };
-    ecs_os_memcpy(out, o, ECS_SIZEOF(o));
 }
 
 /** Get the reach of a TexWindShadow node on DomainWorld: the longer of its walks upwind and
@@ -142,9 +132,7 @@ void box_texture_ground_register(
             .area = true
         },
         .function = "box_tex_footprint",
-        .file = "etc/shaders/texture_nodes/footprint.wgsl",
-        .window = box_texture_footprint_window,
-        .window_size = 1
+        .file = "etc/shaders/texture_nodes/footprint.wgsl"
     });
 
     box_texture_node_register(world, &(box_texture_node_desc_t){
