@@ -432,6 +432,81 @@ void Vessel_walker_rides(void) {
     ecs_fini(world);
 }
 
+/** Get how high the feet of a walker are in the frame of the vessel.
+ *
+ * @param world The world
+ * @param fp The walker
+ * @return The height of its feet in the frame of the vessel
+ */
+static float vessel_feet(
+    ecs_world_t *world,
+    ecs_entity_t fp)
+{
+    WorldTransform buf;
+    const WorldTransform *w = box_transform_world(world, vessel_ship(world), &buf);
+    test_assert(w != NULL);
+
+    mat4 inverse;
+    glm_mat4_inv(ECS_CONST_CAST(vec4*, w->m), inverse);
+
+    const Position *p = ecs_get(world, fp, Position);
+    const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
+    vec3 local;
+    glm_mat4_mulv3(inverse, (vec3){ p->x, p->y - c->height, p->z }, 1.0f, local);
+
+    return local[1];
+}
+
+void Vessel_pilot_lets_go_holding_use(void) {
+    // controllers/helm, controllers/first_person
+    ecs_world_t *world = vessel_world();
+    ecs_entity_t ship = vessel_ship(world);
+    ecs_entity_t fp = vessel_take(world);
+    vessel_hold(world, KeyW, 4);
+    vessel_run(world, 2);
+    test_assert(vessel_status(world)->speed > 3);
+
+    /* F held over several frames, as a key is pressed by hand: the walker lets go of the helm,
+     * and Fly, on the same key, does not take it off the deck the vessel carries on */
+    box_input_key(world, KeyF, true);
+    int32_t flown = 0, off = 0, away = 0;
+    float worst = 0;
+    for (int32_t i = 0; i < 25; i ++) {
+        if (i == 5) {
+            box_input_key(world, KeyF, false);
+        }
+
+        ecs_progress(world, VESSEL_DT);
+        const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
+        flown += c->flying;
+        off += !c->grounded;
+        away += c->carrier != ship;
+        worst = fmaxf(worst, fabsf(vessel_feet(world, fp) - 2));
+    }
+
+    const VesselStatus *s = vessel_status(world);
+    test_assert(s->pilot == 0);
+    test_assert(s->mode != VesselManual);
+    test_int(flown, 0);
+    test_int(off, 0);
+    test_int(away, 0);
+    test_assert(worst < 0.02f);
+
+    const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
+    test_assert(c->actions == ecs_lookup(world, "box.controllers.first_person"));
+
+    /* It walks off from the stand, still on the deck */
+    vessel_hold(world, KeyS, 0.5f);
+    vessel_run(world, 1);
+    c = ecs_get(world, fp, FirstPersonController);
+    test_bool(c->flying, false);
+    test_bool(c->grounded, true);
+    test_assert(c->carrier == ship);
+    test_assert(fabsf(vessel_feet(world, fp) - 2) < 0.02f);
+
+    ecs_fini(world);
+}
+
 /** Put a first person controller in the world with its eye at a point, its ground plane far
  * below the floors of the scene.
  *

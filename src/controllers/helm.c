@@ -169,16 +169,16 @@ static ecs_entity_t box_helm_nearest(
     return best;
 }
 
-/** Give the pilot of a vessel its own actions back and let the autopilot steer.
+/** Give a pilot that let go of a vessel its own actions back.
  *
  * @param world The world
- * @param status The state, pilot cleared
+ * @param status The state, leaving cleared
  */
-static void box_helm_let_go(
+static void box_helm_give_back(
     ecs_world_t *world,
     VesselStatus *status)
 {
-    ecs_entity_t pilot = status->pilot;
+    ecs_entity_t pilot = status->leaving;
     FirstPersonController *fp = pilot && ecs_is_alive(world, pilot)
         ? ecs_get_mut(world, pilot, FirstPersonController)
         : NULL;
@@ -187,8 +187,23 @@ static void box_helm_let_go(
         ecs_modified(world, pilot, FirstPersonController);
     }
 
-    status->pilot = 0;
+    status->leaving = 0;
     status->pilot_actions = 0;
+}
+
+/** Let go of the helm of a vessel and let the autopilot steer.
+ *
+ * The pilot gets its own actions back once Use is up (box_helm_use): its actions are enabled
+ * when it does, and one of them bound to the key of Use, held then, would go down there as
+ * pressed, as Fly on F takes it off the deck the vessel carries on.
+ *
+ * @param status The state, pilot cleared
+ */
+static void box_helm_let_go(
+    VesselStatus *status)
+{
+    status->leaving = status->pilot;
+    status->pilot = 0;
     status->mode = VesselRejoining;
     status->backoff = 0;
 }
@@ -236,13 +251,17 @@ void box_helm_use(
     ecs_entity_t pilot = status->pilot;
     bool gone = pilot &&
         (!ecs_is_alive(world, pilot) || !ecs_has(world, pilot, FirstPersonController));
+    if (status->leaving && !in->held[BoxHelmUse]) {
+        box_helm_give_back(world, status);
+    }
+
     if (gone) {
         status->pilot = 0;
         status->pilot_actions = 0;
         status->mode = VesselRejoining;
         status->backoff = 0;
     } else if (in->pressed[BoxHelmUse] && pilot) {
-        box_helm_let_go(world, status);
+        box_helm_let_go(status);
     } else if (in->pressed[BoxHelmUse]) {
         box_helm_take(world, e, vessel, status);
     }

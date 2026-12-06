@@ -832,12 +832,13 @@ void box_helm_steer(
     float dt);
 
 /** Hand the helm to the first person controller within reach of the stand, or let it go when
- * its pilot uses it again (controllers/helm.c).
+ * its pilot uses it again, giving the pilot its own actions back once Use is up
+ * (controllers/helm.c).
  *
  * @param world The world
  * @param e The vessel
  * @param vessel The settings
- * @param status The state, pilot and mode written
+ * @param status The state, pilot, leaving and mode written
  * @param in The helm actions
  */
 void box_helm_use(

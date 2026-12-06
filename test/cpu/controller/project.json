@@ -236,6 +236,7 @@
                     "open_water_turns",
                     "autopilot_rejoins",
                     "walker_rides",
+                    "pilot_lets_go_holding_use",
                     "hold_stays_dry"
                 ]
             },

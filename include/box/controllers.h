@@ -201,6 +201,7 @@ ECS_STRUCT(VesselStatus, {
     int32_t bumps;        /**< Collisions that stopped the vessel so far */
     ecs_entity_t pilot;   /**< First person controller at the helm, 0 for none */
     ecs_entity_t pilot_actions; /**< The pilot's own action scope, given back when it lets go */
+    ecs_entity_t leaving; /**< Pilot that let go, given its own actions back once Use is up */
     bool placed;          /**< The vessel was put on its route, false to put it at the dock */
 });
 
