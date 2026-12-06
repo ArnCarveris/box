@@ -66,6 +66,7 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(debug_boxes, box_render_debug_box_t),
     BOX_RENDER_PACKET_VEC(debug_poses, mat4),
     BOX_RENDER_PACKET_VEC(transitions, box_render_transition_record_t),
+    BOX_RENDER_PACKET_VEC(progress, box_render_progress_t),
     BOX_RENDER_PACKET_VEC(data, uint8_t),
 };
 

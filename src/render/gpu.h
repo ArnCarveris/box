@@ -660,6 +660,40 @@ void box_gpu_target_apply(
     uint32_t handle,
     const box_render_target_desc_t *desc);
 
+/** Create the startup progress pass: its shader, built into the backend, compiles before any
+ * other, so the progress of the startup draws from the first frame.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_progress_init(
+    box_gpu_t *gpu);
+
+/** Draw the tasks of the startup progress of a packet in the middle of an image, when the
+ * packet shows it. The pipeline of the format of the image is created on its first draw,
+ * without waiting for the pipelines that are created in the background.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param desc Size of the target in pixels and points
+ * @param format Format of the image
+ * @param encoder The encoder of the frame
+ * @param view The image
+ */
+void box_gpu_progress_draw(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_target_desc_t *desc,
+    WGPUTextureFormat format,
+    WGPUCommandEncoder encoder,
+    WGPUTextureView view);
+
+/** Release the startup progress pass.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_progress_fini(
+    box_gpu_t *gpu);
+
 /** Clear a target, scale its scene to the presented image, capture it and present it.
  *
  * A window presents each frame once, FIFO with vsync; flecs paces a cap with its target fps.

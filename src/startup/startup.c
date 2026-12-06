@@ -1,20 +1,18 @@
 /**
  * @file startup/startup.c
- * @brief Registers the box.startup module: the StartupOverlay singleton and the system that
- * opens the startup overlay while a task of InProgressTask blocks, a scene and view of its own
- * whose panel is an instance of the template of etc/startup/startup.flecs.
+ * @brief Registers the box.startup module: the StartupOverlay singleton, the system that opens
+ * it while a task of InProgressTask blocks, and the extract that sends the tasks to the renderer.
  *
- * The script draws everything the panel shows from InProgressTask, which box.task writes. The
- * module decides when the overlay is open; its Overlay of box.ui creates the scene, camera and
- * view, places the panel in the middle of the surface and loads the script.
+ * The renderer draws the overlay itself (render/gpu_progress.c), with a shader and a font of its
+ * own, so the progress shows before any shader, font or script of the engine is loaded.
  */
 
 #define BOX_STARTUP_IMPL
 #include <box.h>
+#include "../render/render.h"
 
 /** State of the startup overlay of a world, owned by the module */
 typedef struct box_startup_t {
-    ecs_entity_t overlay;       /**< Entity of the Overlay of box.ui that shows the panel */
     int32_t idle;               /**< Frames in a row without a blocking task */
 } box_startup_t;
 
@@ -69,7 +67,7 @@ done:
     return;
 }
 
-/** Open and close the overlay from the tasks in progress. box.ui shows it.
+/** Open and close the overlay from the tasks in progress.
  *
  * @param it Iterator of the system, which has no terms
  */
@@ -80,30 +78,46 @@ static void BoxStartupUpdate(
     box_startup_t *st = it->ctx;
     const StartupOverlay *cur = ecs_singleton_get(world, StartupOverlay);
     StartupOverlay value = cur ? *cur : (StartupOverlay){0};
-    const Overlay *overlay;
     box_startup_decide(world, st, &value);
     if (!cur || cur->open != value.open || cur->finished != value.finished) {
         ecs_singleton_set_ptr(world, StartupOverlay, &value);
     }
-
-    overlay = ecs_get(world, st->overlay, Overlay);
-    if (overlay && overlay->open != value.open) {
-        ecs_get_mut(world, st->overlay, Overlay)->open = value.open;
-        ecs_modified(world, st->overlay, Overlay);
-    }
 }
 
-void box_startup_script(
-    ecs_world_t *world,
-    const char *path)
+/** Send the tasks of InProgressTask to the renderer while the overlay is open.
+ *
+ * @param it Iterator of the system, which has no terms
+ */
+static void BoxStartupExtract(
+    ecs_iter_t *it)
 {
-    ecs_entity_t overlay = ecs_lookup(world, "box.startup.overlay");
-    Overlay *o = overlay ? ecs_get_mut(world, overlay, Overlay) : NULL;
-    if (o) {
-        ecs_os_free(o->script);
-        o->script = ecs_os_strdup(path ? path : BOX_STARTUP_SCRIPT_PATH);
-        ecs_modified(world, overlay, Overlay);
+    ecs_world_t *world = it->world;
+    const StartupOverlay *overlay = ecs_singleton_get(world, StartupOverlay);
+    const InProgressTask *tasks = ecs_singleton_get(world, InProgressTask);
+    box_render_packet_t *p;
+    int32_t i, count = tasks ? tasks->count : 0;
+    if (!overlay || !overlay->open) {
+        goto done;
     }
+
+    p = box_render_packet(it->stage);
+    p->startup = true;
+    for (i = 0; i < count; i ++) {
+        const InProgressTaskItem *task = &tasks->tasks[i];
+        box_render_progress_t *out = ecs_vec_append_t(NULL, &p->progress,
+            box_render_progress_t);
+        ecs_os_memset_t(out, 0, box_render_progress_t);
+        if (task->name) {
+            ecs_os_strncpy(out->name, task->name, BOX_RENDER_PROGRESS_NAME - 1);
+        }
+
+        out->done = task->done;
+        out->total = task->total;
+        out->blocking = task->blocking;
+    }
+
+done:
+    return;
 }
 
 /** Free the overlay state when its system is deleted.
@@ -122,41 +136,27 @@ void BoxStartupImport(
     ECS_MODULE(world, BoxStartup);
     ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxTask);
-    ECS_IMPORT(world, BoxTransform);
-    ECS_IMPORT(world, BoxGeometry);
-    ECS_IMPORT(world, BoxCamera);
-    ECS_IMPORT(world, BoxSurface);
-    ECS_IMPORT(world, BoxView);
-    ECS_IMPORT(world, BoxMaterial);
-    ECS_IMPORT(world, BoxLayout);
-    ECS_IMPORT(world, BoxText);
     ECS_IMPORT(world, BoxApp);
-    ECS_IMPORT(world, BoxUi);
-    ECS_IMPORT(world, BoxSpatial);
+    ECS_IMPORT(world, BoxRender);
 
     ecs_set_name_prefix(world, "Startup");
     ECS_META_COMPONENT(world, StartupOverlay);
     ecs_set_name_prefix(world, NULL);
     ecs_set_hooks(world, StartupOverlay, { .ctor = flecs_default_ctor });
-
-    box_startup_t *st = ecs_os_calloc_t(box_startup_t);
     ecs_singleton_add(world, StartupOverlay);
-    st->overlay = ecs_entity(world, { .name = "overlay" });
-    ecs_set(world, st->overlay, Overlay, {
-        .scope = ECS_CONST_CAST(char*, BOX_STARTUP_SCOPE),
-        .script = ECS_CONST_CAST(char*, BOX_STARTUP_SCRIPT_PATH),
-        .panel = ECS_CONST_CAST(char*, BOX_STARTUP_TEMPLATE),
-        .layout = { .direction = DirectionRow, .h = AlignCenter, .v = VAlignMiddle },
-        .order = BOX_VIEW_ORDER_STARTUP,
-        .pass_through = true
-    });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Update" }),
         .phase = EcsOnLoad,
         .run = BoxStartupUpdate,
-        .ctx = st,
+        .ctx = ecs_os_calloc_t(box_startup_t),
         .ctx_free = box_startup_free,
         .immediate = true
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "Extract" }),
+        .phase = RenderExtract,
+        .run = BoxStartupExtract
     });
 }

@@ -432,6 +432,7 @@ static int box_gpu_init(
         gpu->limits = WGPU_LIMITS_INIT;
     }
 
+    box_gpu_progress_init(gpu);
     box_gpu_blit_init(gpu);
     box_gpu_texture_init(gpu);
     box_gpu_draw_init(gpu);
@@ -1011,6 +1012,7 @@ static void box_gpu_fini(
         box_gpu_grass_fini(gpu);
         box_gpu_terrain_fini(gpu);
         box_gpu_compose_fini(gpu);
+        box_gpu_progress_fini(gpu);
     }
 
     box_gpu_pipeline_set_fini(&gpu->blits);

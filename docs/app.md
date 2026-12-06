@@ -150,7 +150,7 @@ python3 tools/publish etc/scenes/castle              # boxweb (release, embeds a
 - `boxrun.html#<args>`: the URL hash holds the command line, space separated, e.g.
   `boxrun.html#--fps 30 etc/scenes/town.flecs`. `?preload=<path>` (repeatable) fetches a file
   from the server into the same path of the page's file system before `main` runs.
-- `boxweb` embeds `etc/{shaders,fonts,luts,environments,assets,fps,startup,editor}`; the publish
+- `boxweb` embeds `etc/{shaders,fonts,luts,environments,assets,fps,editor}`; the publish
   loader fetches the scene and its folder (`etc/scenes/<scene>/`) into the file system.
 - Needs WebGPU and wasm SIMD (`-msimd128`, enforced at compile time). No threads: jobs and file
   watch run inline. No REST port: run commands with

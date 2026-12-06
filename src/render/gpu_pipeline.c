@@ -815,9 +815,9 @@ static void* box_gpu_pipeline_worker(
 
 /** Queue the creation of a pipeline for the workers, starting them on first use.
  *
- * The newest request goes first, as the startup overlay draws last in a frame and its pipelines
- * are the last ones requested. Render pipelines go before compute pipelines, so draws such as
- * those of the overlay are not held back by them.
+ * The newest request goes first, as the overlays such as the fps panel draw last in a frame
+ * and their pipelines are the last ones requested. Render pipelines go before compute
+ * pipelines, so draws such as those of the overlays are not held back by them.
  *
  * @param c The cache
  * @param p The pipeline

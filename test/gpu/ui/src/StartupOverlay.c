@@ -1,8 +1,7 @@
 /**
  * @file StartupOverlay.c
  * @brief The startup overlay draws its panel in the middle of the surface over the game while a
- * blocking task is in progress, and the game alone once it closed. The overlay loads the copy of
- * its script in test/assets/startup.
+ * blocking task is in progress, and the game alone once it closed.
  */
 
 #include <box.h>
@@ -20,11 +19,11 @@
 /** Height of the surface of the tests in points */
 #define STARTUP_H (360)
 
-/** Frames a test waits at most for the overlay to close, while its fonts load */
+/** Frames a test waits at most for the overlay to close */
 #define STARTUP_WAIT (2000)
 
 /** Create a headless world whose game view clears to blue, a surface that is written to a file
- * and an overlay that may open and loads the script of the tests.
+ * and an overlay that may open.
  *
  * @param file Name of the PNG in the temporary folder
  * @return The world
@@ -34,7 +33,6 @@ static ecs_world_t* startup_world(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_startup_script(world, "test/assets/startup/startup.flecs");
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;

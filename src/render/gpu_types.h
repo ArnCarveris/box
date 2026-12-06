@@ -780,6 +780,8 @@ typedef struct box_gpu_t {
     WGPUPipelineLayout blit_pipeline_layout; /**< Pipeline layout of the blit */
     WGPUSampler sampler;            /**< Linear sampler of the blit */
     box_gpu_pipeline_set_t blits;   /**< Blit pipeline per color format */
+    struct box_gpu_progress_t *progress; /**< The startup progress pass, ready before any
+                                     *   other shader (gpu_progress.c) */
     WGPUBindGroupLayout view_layout; /**< Bind group layout of the view uniforms */
     WGPUBindGroupLayout material_layout; /**< Bind group layout of the texture layers */
     WGPUBuffer draw_kinds;          /**< DrawKind of mesh.wgsl of every kind, a

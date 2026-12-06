@@ -1081,6 +1081,18 @@ typedef struct box_render_target_t {
     bool exclusive;         /**< Renders only the views whose target is this handle */
 } box_render_target_t;
 
+/** Bytes of the name of a task of the startup progress, its terminator included */
+#define BOX_RENDER_PROGRESS_NAME (64)
+
+/** A task of the startup progress, which the backend draws over the targets that are not
+ * exclusive nor render into a texture, without shaders, fonts or scripts of the engine */
+typedef struct box_render_progress_t {
+    char name[BOX_RENDER_PROGRESS_NAME]; /**< What the task is, cut to fit */
+    int32_t done;           /**< Units done */
+    int32_t total;          /**< Units in all, 0 when unknown */
+    bool blocking;          /**< The task blocks the scene */
+} box_render_progress_t;
+
 /** Instanced draw of one mesh with one pipeline, drawn by the views of its scene.
  *
  * Opaque batches come first in a packet; the blended instances follow as draws of one view,
@@ -1221,7 +1233,7 @@ typedef struct box_render_wind_t {
 } box_render_wind_t;
 
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (36)
+#define BOX_RENDER_PACKET_VECS (37)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -1245,6 +1257,8 @@ typedef struct box_render_packet_t {
     bool spread;            /**< The frame does not wait for its loads (a window, or
                              *   App.async_loads): the texture graphs to evaluate are spread
                              *   over the frames (box_gpu_texture_graphs_evaluate) */
+    bool startup;           /**< The startup progress shows, a panel with the tasks of progress
+                             *   over the targets that are not exclusive nor textures */
     bool vsync;             /**< A window target of the frame presents with vsync */
     float refresh;          /**< Refresh rate in Hz of the display of that window, 0 unknown */
     uint32_t anisotropy;    /**< Anisotropic samples of the texture samplers, 1 to 16 */
@@ -1307,6 +1321,8 @@ typedef struct box_render_packet_t {
             ecs_vec_t debug_poses;  /**< mat4, the matrices that place the boxes of the views */
             ecs_vec_t transitions;  /**< box_render_transition_record_t in the order they were
                                      *   made, empty in a world without Transition */
+            ecs_vec_t progress;     /**< box_render_progress_t, the tasks of the startup progress
+                                     *   while it shows */
             ecs_vec_t data;         /**< Bytes the resources and uploads point into */
         };
         ecs_vec_t vecs[BOX_RENDER_PACKET_VECS]; /**< The vectors above, in their order */

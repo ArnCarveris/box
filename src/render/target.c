@@ -734,6 +734,10 @@ void box_gpu_target_render(
         box_gpu_target_draw(gpu, t, packet, frame, encoder, view, texture);
     }
 
+    if (!frame->exclusive && !t->desc.texture) {
+        box_gpu_progress_draw(gpu, packet, &t->desc, t->format, encoder, view);
+    }
+
     if (box_gpu_target_captures(frame)) {
         box_gpu_capture_encode(gpu, t, encoder, texture);
     }

@@ -643,13 +643,13 @@
                     "opens_while_blocking",
                     "not_for_non_blocking",
                     "lists_tasks",
+                    "open_without_tasks",
                     "closes_when_none_blocks",
                     "does_not_reopen",
                     "no_task_in_first_frames",
                     "disabled",
                     "app_run_with_window",
-                    "headless_never_opens",
-                    "script_from_test_folder"
+                    "headless_never_opens"
                 ]
             },
             {
