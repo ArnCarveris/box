@@ -4,6 +4,8 @@ using box.transform
 using box.light
 using box.material
 using box.geometry
+using box.texture
+using box.atmosphere
 using colony
 
 const day: f32 = sin((hour - 6) / 12 * 3.14159)
@@ -11,7 +13,16 @@ const elev: f32 = max(day, -0.2)
 const lit: f32 = clamp(day * 4 + 0.3, 0, 1)
 const warm: f32 = clamp(1 - day * 2.2, 0, 1)
 
+cirrus_tex { Gen: {width: 512, seed: 31, layers: [
+  {kind: GenNoise, frequency: 3, octaves: 5, gain: 0.58},
+  {kind: GenNoise, frequency: 11, octaves: 3, amount: 0.22, seed: 4}]} }
+veil_tex { Gen: {width: 256, seed: 77, layers: [{kind: GenNoise, frequency: 2, octaves: 4, gain: 0.5}]} }
+
+cirrus { CloudLayer: {texture: cirrus_tex, size: 26000, altitude: 5200, threshold: 0.6, softness: 0.2, density: 0.55 - dust * 0.3, velocity: {14, 5}, tint: {255, 226, 204}} }
+veil { CloudLayer: {texture: veil_tex, size: 60000, altitude: 9000, threshold: 0.52, softness: 0.3, density: 0.28, velocity: {5, -3}, tint: {236, 214, 206}} }
+
 sun {
+  Cookie: {texture: cirrus_tex, size: 26000, height: 5200, threshold: 0.6, softness: 0.2, strength: 0.3, velocity: {14, 5}}
   Rotation: {0.05 + elev * 0.95, -2.4 + (hour - 12) * 0.12, 0}
   DirectionalLight: {intensity: 0.05 + lit * (6.2 - dust * 3.6)}
   Rgb: {255, 232 - warm * 70 - dust * 40, 210 - warm * 120 - dust * 85}
