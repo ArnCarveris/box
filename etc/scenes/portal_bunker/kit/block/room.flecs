@@ -79,7 +79,7 @@ template BlockRoom {
 
   VisArea: {
     shape: [{min.x, min.y}, {max.x, min.y}, {max.x, max.y}, {min.x, max.y}], y: 0, height: height,
-    ambient: {0.008, 0.008, 0.01}, materials: materials, no_terrain: no_terrain
+    ambient: {0.008, 0.008, 0.01}, no_terrain: no_terrain
   }
 
   floor {

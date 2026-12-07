@@ -11,8 +11,7 @@ template BunkerStairwellInterior : ConstructionPart {
     y: -4,
     height: 7,
     ambient: {0.012, 0.012, 0.014},
-    hub: {-10, 0.6, 3},
-    materials: {floor: BunkerMat_wetconcrete, wall: BunkerMat_concrete, ceiling: BunkerMat_panel}
+    hub: {-10, 0.6, 3}
   }
 
   // Walls, floor and ceiling, facing into the room

@@ -12,13 +12,6 @@ template ShipHoldInterior : ConstructionPart {
     y: -2,
     height: 7,
     ambient: {0.01, 0.011, 0.012},
-    materials: {
-      floor: BunkerMat_steel,
-      wall: BunkerMat_hullpaint,
-      ceiling: BunkerMat_steel,
-      roof: BunkerMat_shipdeck
-    },
-    shell_from: 5,
     no_terrain: true,
     no_nav: true
   }

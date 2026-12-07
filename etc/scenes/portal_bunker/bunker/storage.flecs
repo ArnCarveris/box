@@ -12,8 +12,7 @@ template BunkerStorageInterior : ConstructionPart {
     height: 3,
     ambient: {0.01, 0.009, 0.008},
     fog: {0.1, 0.08, 0.06, 0.05},
-    hub: {9, 1.8, 15},
-    materials: {floor: BunkerMat_concrete, wall: BunkerMat_concrete, ceiling: BunkerMat_panel}
+    hub: {9, 1.8, 15}
   }
 
   // Walls, floor and ceiling, facing into the room

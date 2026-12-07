@@ -15,13 +15,6 @@ template ShipEngineInterior : ConstructionPart {
     height: 7,
     ambient: {0.012, 0.01, 0.008},
     fog: {0.05, 0.04, 0.03, 0.03},
-    materials: {
-      floor: BunkerMat_steel,
-      wall: BunkerMat_steel,
-      ceiling: BunkerMat_steel,
-      roof: BunkerMat_shipdeck
-    },
-    shell_from: 5,
     no_terrain: true,
     no_nav: true
   }

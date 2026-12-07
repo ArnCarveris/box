@@ -12,12 +12,7 @@ template BunkerBasementInterior : ConstructionPart {
     height: 3.5,
     ambient: {0.008, 0.009, 0.011},
     fog: {0.02, 0.025, 0.03, 0.035},
-    hub: {-19, -2.2, 3},
-    materials: {
-      floor: BunkerMat_wetconcrete,
-      wall: BunkerMat_concrete,
-      ceiling: BunkerMat_concrete
-    }
+    hub: {-19, -2.2, 3}
   }
 
   // Walls, floor and ceiling, facing into the room

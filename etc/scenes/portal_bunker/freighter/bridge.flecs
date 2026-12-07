@@ -14,13 +14,6 @@ template ShipBridgeInterior : ConstructionPart {
     y: 8,
     height: 3,
     ambient: {0.03, 0.035, 0.04},
-    materials: {
-      floor: BunkerMat_woodfloor,
-      wall: BunkerMat_shipwall,
-      ceiling: BunkerMat_panel,
-      exterior: BunkerMat_shipwhite,
-      roof: BunkerMat_shipdeck
-    },
     no_terrain: true,
     no_nav: true
   }

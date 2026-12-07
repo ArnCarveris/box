@@ -14,13 +14,6 @@ template ShipMessInterior : ConstructionPart {
     y: 5,
     height: 3,
     ambient: {0.02, 0.018, 0.016},
-    materials: {
-      floor: BunkerMat_tiles,
-      wall: BunkerMat_shipwall,
-      ceiling: BunkerMat_panel,
-      exterior: BunkerMat_shipwhite,
-      roof: BunkerMat_shipdeck
-    },
     no_terrain: true,
     no_nav: true
   }

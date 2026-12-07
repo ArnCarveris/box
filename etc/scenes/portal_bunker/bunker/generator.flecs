@@ -13,8 +13,7 @@ template BunkerGeneratorInterior : ConstructionPart {
     y: -4,
     height: 3.5,
     ambient: {0.012, 0.008, 0.006},
-    hub: {-8, -2.2, 7},
-    materials: {floor: BunkerMat_wetconcrete, wall: BunkerMat_panel, ceiling: BunkerMat_concrete}
+    hub: {-8, -2.2, 7}
   }
 
   // Walls, floor and ceiling, facing into the room

@@ -12,8 +12,7 @@ template BunkerHallInterior : ConstructionPart {
     y: 0,
     height: 5,
     ambient: {0.018, 0.018, 0.022},
-    hub: {0, 1.8, 5},
-    materials: {floor: BunkerMat_tiles, wall: BunkerMat_plaster, ceiling: BunkerMat_panel}
+    hub: {0, 1.8, 5}
   }
 
   // Walls, floor and ceiling, facing into the room

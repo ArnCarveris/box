@@ -11,13 +11,7 @@ template BunkerShedInterior : ConstructionPart {
     y: 0,
     height: 3.5,
     ambient: {0.016, 0.013, 0.01},
-    hub: {24, 1.8, -6},
-    materials: {
-      floor: BunkerMat_woodfloor,
-      wall: BunkerMat_bricks,
-      ceiling: BunkerMat_wood,
-      exterior: BunkerMat_bricks
-    }
+    hub: {24, 1.8, -6}
   }
 
   // Walls, floor and ceiling, facing into the room

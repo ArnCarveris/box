@@ -37,7 +37,6 @@ ECS_STRUCT(VisAreaMaterials, {
 /** A room: the outline extruded from y up by height.
  *
  * Portals connect areas; every portal with an area on one side only opens to the outdoors.
- * Edges that two areas share get no exterior face, and an area below ground gets no shell.
  *
  * @par A room with a door to the outside:
  * @code
@@ -56,9 +55,6 @@ ECS_STRUCT(VisArea, {
                                  *   roofless areas, default 0 */
     vec4 fog;                   /**< Fog color in x, y, z and density in w, density 0 for none */
     vec3 hub;                   /**< Point of the area that routes between areas */
-    VisAreaMaterials materials; /**< Surfaces */
-    float shell_from;           /**< Height below which the walls get no outer shell, 0 for the
-                                 *   whole area */
     bool no_terrain;            /**< The terrain does not cut into the area */
     bool no_nav;                /**< Routes do not pass through the area */
 });
