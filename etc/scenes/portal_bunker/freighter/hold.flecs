@@ -11,7 +11,6 @@ template ShipHoldInterior : ConstructionPart {
   Position: {0, -2, 0}
 
   VisArea: {
-    height: 7,
     ambient: {0.01, 0.011, 0.012},
     no_terrain: true,
     no_nav: true

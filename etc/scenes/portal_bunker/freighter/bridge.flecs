@@ -13,7 +13,6 @@ template ShipBridgeInterior : ConstructionPart {
   Position: {0, 8, 0}
 
   VisArea: {
-    height: 3,
     ambient: {0.03, 0.035, 0.04},
     no_terrain: true,
     no_nav: true

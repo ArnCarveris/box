@@ -11,7 +11,6 @@ template BunkerGeneratorInterior : ConstructionPart {
   Position: {0, -4, 0}
 
   VisArea: {
-    height: 3.5,
     ambient: {0.012, 0.008, 0.006},
     hub: {-8, 1.8, 7}
   }

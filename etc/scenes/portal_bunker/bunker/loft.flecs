@@ -10,7 +10,6 @@ template BunkerLoftInterior : ConstructionPart {
   Position: {0, 3.5, 0}
 
   VisArea: {
-    height: 3,
     ambient: {0.018, 0.015, 0.012},
     hub: {-6, 1.7, 17.5}
   }

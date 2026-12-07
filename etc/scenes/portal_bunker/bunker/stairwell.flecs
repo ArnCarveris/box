@@ -10,7 +10,6 @@ template BunkerStairwellInterior : ConstructionPart {
   Position: {0, -4, 0}
 
   VisArea: {
-    height: 7,
     ambient: {0.012, 0.012, 0.014},
     hub: {-10, 4.6, 3}
   }

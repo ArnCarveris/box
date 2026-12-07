@@ -10,7 +10,6 @@ template BunkerBasementInterior : ConstructionPart {
   Position: {0, -4, 0}
 
   VisArea: {
-    height: 3.5,
     ambient: {0.008, 0.009, 0.011},
     fog: {0.02, 0.025, 0.03, 0.035},
     hub: {-19, 1.8, 3}

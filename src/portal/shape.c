@@ -1,6 +1,7 @@
 /**
  * @file portal/shape.c
- * @brief Gives an area without an outline the outline of its floor.
+ * @brief Gives an area without an outline the outline of its floor, and an area without a height
+ * the height of its walls.
  *
  * The floor of an area is the quads among its children that face up at their lowest level, so a
  * sill above the floor is not part of it. The outline is their union in the area's own space.
@@ -14,6 +15,9 @@
 
 /** Least y of the unit normal of a quad that faces up */
 #define BOX_PORTAL_SHAPE_FACING (0.99f)
+
+/** Greatest y of the unit normal of a quad that stands upright */
+#define BOX_PORTAL_SHAPE_UPRIGHT (0.01f)
 
 /** Distance above the lowest floor quad at which a quad is no longer floor */
 #define BOX_PORTAL_SHAPE_LEVEL (0.01f)
@@ -172,6 +176,65 @@ static void box_portal_shape_floor(
     }
 
     ecs_vec_set_count_t(NULL, rects, box_portal_rect_t, kept);
+}
+
+/** Find the highest top of the upright quads among the descendants of an entity, other areas
+ * and their descendants left out.
+ *
+ * @param world The world
+ * @param parent The entity
+ * @param m The transform of the entity into the space of the area
+ * @param top The highest top so far, raised by the walls found
+ */
+static void box_portal_shape_walls(
+    const ecs_world_t *world,
+    ecs_entity_t parent,
+    mat4 m,
+    float *top)
+{
+    static const float signs[4][2] = { {-1, -1}, {1, -1}, {1, 1}, {-1, 1} };
+    int32_t i, k;
+
+    ecs_iter_t it = ecs_children(world, parent);
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t e = it.entities[i];
+            mat4 local, child;
+
+            if (ecs_has(world, e, VisArea)) {
+                continue;
+            }
+
+            box_portal_shape_local(world, e, local);
+            glm_mat4_mul(m, local, child);
+
+            const Quad *quad = ecs_get(world, e, Quad);
+
+            if (quad && quad->x > 0 && quad->y > 0) {
+                vec3 normal, up = { 0, 0, 1 };
+
+                glm_mat4_mulv3(child, up, 0.0f, normal);
+
+                if (glm_vec3_norm(normal) > 1e-6f) {
+                    glm_vec3_normalize(normal);
+
+                    if (fabsf(normal[1]) < BOX_PORTAL_SHAPE_UPRIGHT) {
+                        for (k = 0; k < 4; k ++) {
+                            vec3 corner = {
+                                signs[k][0] * quad->x * 0.5f, signs[k][1] * quad->y * 0.5f, 0
+                            };
+                            vec3 at;
+
+                            glm_mat4_mulv3(child, corner, 1.0f, at);
+                            *top = glm_max(*top, at[1]);
+                        }
+                    }
+                }
+            }
+
+            box_portal_shape_walls(world, e, child, top);
+        }
+    }
 }
 
 /** Compare two floats for qsort.
@@ -526,7 +589,32 @@ static void box_portal_shape_warn(
     }
 }
 
-/** Give each area without an outline the outline of its floor.
+/** Give an area without a height the height of its walls.
+ *
+ * @param world The world
+ * @param e The area
+ * @param area Its VisArea
+ * @return Whether it got a height
+ */
+static bool box_portal_shape_height(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    VisArea *area)
+{
+    float top = 0;
+    mat4 m = GLM_MAT4_IDENTITY_INIT;
+
+    box_portal_shape_walls(world, e, m, &top);
+
+    if (top > 0) {
+        area->height = top;
+    }
+
+    return top > 0;
+}
+
+/** Give each area without an outline the outline of its floor, and each area without a height
+ * the height of its walls.
  *
  * @param it The system iterator
  */
@@ -544,6 +632,10 @@ static void BoxPortalAreaShapes(
         VisArea *area = &areas[i];
         ecs_entity_t e = it->entities[i];
         bool straight = true;
+
+        if (area->height <= 0 && box_portal_shape_height(it->world, e, area)) {
+            ecs_modified(it->world, e, VisArea);
+        }
 
         if (ecs_vec_count(&area->shape)) {
             continue;

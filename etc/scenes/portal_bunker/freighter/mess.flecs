@@ -12,7 +12,6 @@ template ShipMessInterior : ConstructionPart {
   Position: {0, 5, 0}
 
   VisArea: {
-    height: 3,
     ambient: {0.02, 0.018, 0.016},
     no_terrain: true,
     no_nav: true

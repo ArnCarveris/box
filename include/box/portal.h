@@ -49,7 +49,8 @@ ECS_STRUCT(VisAreaMaterials, {
 ECS_STRUCT(VisArea, {
     ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding; left empty,
                                  *   the outline of the floor quads among its children */
-    float height;               /**< Distance from the floor to the ceiling */
+    float height;               /**< Distance from the floor to the ceiling; left 0, the
+                                 *   highest top of the upright quads among its descendants */
     vec3 ambient;               /**< Ambient light of the area, linear */
     float sun;                  /**< Unshadowed sun on top of the sun through portals, for
                                  *   roofless areas, default 0 */

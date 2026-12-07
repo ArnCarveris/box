@@ -88,6 +88,20 @@
                 ]
             },
             {
+                "id": "PortalHeight",
+                "testcases": [
+                    "top_of_walls",
+                    "grouped_walls",
+                    "in_own_space",
+                    "turned_wall",
+                    "given_height_kept",
+                    "inner_area_left_out",
+                    "no_walls",
+                    "index_uses_height",
+                    "follows_script_update"
+                ]
+            },
+            {
                 "id": "PortalDoor",
                 "testcases": [
                     "starts_shut",

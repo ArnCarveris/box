@@ -1,0 +1,70 @@
+// Areas of the box.portal tests whose height comes from their walls: an area without a height
+// gets the highest top of the upright quads among its descendants, other areas left out.
+//
+// room: walls 3.5 m high round a floor 4 by 4 at x 0, a lower wall and a ceiling under the top
+// grouped: walls 3 m high in a group of its own with a Position, as a wall template makes them
+// raised: an area at y 10, walls 2.5 m high in its own space
+// turned: a wall turned a quarter about y, 4 m high
+// given: a height of its own, under its walls
+// outer: walls 3 m high round an inner area whose walls are 6 m high
+// bare: a floor and no walls
+
+using box.transform
+using box.geometry
+using box.portal
+
+walls {
+  room {
+    VisArea: {}
+    floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 4} }
+    ceiling { Position: {0, 3.45, 0}; Rotation: {1.5708, 0, 0}; Quad: {4, 4} }
+    wall_south { Position: {0, 1.75, -2}; Quad: {4, 3.5} }
+    wall_north { Position: {0, 1.75, 2}; Rotation: {0, 3.1416, 0}; Quad: {4, 3.5} }
+    wall_west { Position: {-2, 1, 0}; Rotation: {0, 1.5708, 0}; Quad: {4, 2} }
+  }
+
+  grouped {
+    VisArea: {}
+    floor { Position: {20, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 4} }
+    wall {
+      Position: {20, 0, -2}
+      piece_0 { Position: {-1, 1.5, 0}; Quad: {2, 3} }
+      piece_1 { Position: {1, 1, 0}; Quad: {2, 2} }
+    }
+  }
+
+  raised {
+    Position: {40, 10, 0}
+    VisArea: {}
+    floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 4} }
+    wall { Position: {0, 1.25, -2}; Quad: {4, 2.5} }
+  }
+
+  turned {
+    VisArea: {}
+    floor { Position: {60, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 4} }
+    wall { Position: {58, 2, 0}; Rotation: {0, -1.5708, 0}; Quad: {4, 4} }
+  }
+
+  given {
+    VisArea: {height: 2}
+    floor { Position: {80, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 4} }
+    wall { Position: {80, 1.5, -2}; Quad: {4, 3} }
+  }
+
+  outer {
+    VisArea: {}
+    floor { Position: {100, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {8, 8} }
+    wall { Position: {100, 1.5, -4}; Quad: {8, 3} }
+    inner {
+      VisArea: {}
+      floor { Position: {100, 0.05, 10}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }
+      wall { Position: {100, 3, 9}; Quad: {2, 6} }
+    }
+  }
+
+  bare {
+    VisArea: {}
+    floor { Position: {120, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 4} }
+  }
+}

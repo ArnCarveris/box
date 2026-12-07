@@ -12,7 +12,6 @@ template ShipEngineInterior : ConstructionPart {
   Position: {0, -2, 0}
 
   VisArea: {
-    height: 7,
     ambient: {0.012, 0.01, 0.008},
     fog: {0.05, 0.04, 0.03, 0.03},
     no_terrain: true,
