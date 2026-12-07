@@ -247,6 +247,15 @@
                 ]
             },
             {
+                "id": "ScriptTemplate",
+                "testcases": [
+                    "shared_children_instantiated",
+                    "delete_instance_with_shared_children",
+                    "delete_parent_with_shared_children",
+                    "fini_with_shared_children"
+                ]
+            },
+            {
                 "id": "Scatter",
                 "testcases": [
                     "defaults",

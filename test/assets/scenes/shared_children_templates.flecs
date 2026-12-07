@@ -1,0 +1,39 @@
+// Two unrelated templates on one instance that name the same children: Rooms makes them in a for
+// loop, Furniture furnishes one of them. A block storey and its furniture have this shape.
+//
+// Template roots are released in the order of the template ids, so Furniture comes before Rooms
+// and Furnishing after it: house_a and house_b release them in both orders.
+
+Room {}
+
+template Furniture {
+  room_0 {
+    chair {}
+  }
+}
+
+template Rooms {
+  for i in 0..2 {
+    "room_{i}" {
+      Room
+    }
+  }
+}
+
+template Furnishing {
+  room_1 {
+    table {}
+  }
+}
+
+street {
+  house_a {
+    Rooms: {}
+    Furniture: {}
+  }
+
+  house_b {
+    Rooms: {}
+    Furnishing: {}
+  }
+}
