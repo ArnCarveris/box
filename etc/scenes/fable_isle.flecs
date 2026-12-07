@@ -106,9 +106,23 @@ cloud_high {
 $ {
   box.app.FpsTarget: {60}
   Scene: {reflections: true, punctual_shadows: true, environment: true, aerial_perspective: true,
-    cookies: true, shader_features: {Extended: {blend_modes: true, transmission: true,
-    triplanar: true, clear_coat: true, sheen: true, diffuse_transmission: true,
-    texture_scroll: true, water: true, fresnel: true, alpha_cutout: true}}}
+    cookies: true}
+}
+
+shaders {
+  opaque {
+    MeshShader: {
+      triplanar: true,
+      sheen: true,
+      clear_coat: true,
+      diffuse_transmission: true,
+      surfaces: true
+    }
+  }
+  glass { MeshShader: {transmission: true, clear_coat: true} }
+  water { MeshShader: {water: true} }
+  blended { MeshShader: {blend: AlphaBlend, surfaces: true} }
+  glow { MeshShader: {blend: Additive} }
 }
 
 rig {

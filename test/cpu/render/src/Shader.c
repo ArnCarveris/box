@@ -881,7 +881,7 @@ void Shader_engine_shaders_are_components(void)
     ECS_IMPORT(world, Box);
 
     const char *names[] = {
-        "box.shader.builtin.blit", "box.shader.builtin.mesh", "box.shader.builtin.scatter"
+        "box.shader.builtin.blit", "box.shader.builtin.shadow", "box.shader.builtin.scatter"
     };
     int32_t i;
     for (i = 0; i < 3; i ++) {
@@ -940,7 +940,7 @@ void Shader_write_records(void)
             app_found = true;
         }
 
-        if (!strcmp(name, "box.shader.builtin.terrain_layers")) {
+        if (!strcmp(name, "box.shader.builtin.shadow_clip")) {
             test_assert(strstr(code, "#ifdef") == NULL);
             test_assert(strstr(code, "#include") == NULL);
             variant_found = true;

@@ -37,15 +37,13 @@
 
 /** Create the world of the cases lifted by a height: the camera above the origin looking down, a
  * white floor, a sun at 45 degrees that shadows toward +z, a little ambient light and shadows,
- * in a scene with Scene.wind or without it. The camera and the floor are lifted, so a lifted
+ * in a scene with a MeshShader with wind. The camera and the floor are lifted, so a lifted
  * scene captures as one at height 0.
  *
- * @param wind Whether the scene has Scene.wind
  * @param lift World height the camera and the floor are lifted by
  * @return The world
  */
 static ecs_world_t* sway_world_at(
-    bool wind,
     float lift)
 {
     ecs_world_t *world = ecs_init();
@@ -56,7 +54,8 @@ static ecs_world_t* sway_world_at(
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.intensity = 0.2f});
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = wind});
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.wind = true});
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 12 + lift, 0});
@@ -85,13 +84,11 @@ static ecs_world_t* sway_world_at(
 
 /** Create the world of the cases at height 0 (sway_world_at).
  *
- * @param wind Whether the scene has Scene.wind
  * @return The world
  */
-static ecs_world_t* sway_world(
-    bool wind)
+static ecs_world_t* sway_world(void)
 {
-    return sway_world_at(wind, 0);
+    return sway_world_at(0);
 }
 
 /** Set the wind of the cases: along +x without gusts.
@@ -272,7 +269,7 @@ static float sway_pole_column(
 /** A calm wind draws a swaying pole and its shadow exactly as a pole without a WindSway */
 void WindSway_calm_matches_without(void) {
     // materials/wind_sway
-    ecs_world_t *world = sway_world(true);
+    ecs_world_t *world = sway_world();
     sway_wind(world, 0);
     ecs_entity_t pole = sway_pole(world, true);
     sway_frames(world, 30);
@@ -292,7 +289,7 @@ void WindSway_calm_matches_without(void) {
  * frames */
 void WindSway_bends_downwind(void) {
     // materials/wind_sway
-    ecs_world_t *world = sway_world(true);
+    ecs_world_t *world = sway_world();
     sway_wind(world, 0);
     sway_pole(world, true);
     sway_frames(world, 3);
@@ -321,7 +318,7 @@ void WindSway_bends_downwind(void) {
  * along +z, shifts toward +x */
 void WindSway_shadow_follows(void) {
     // materials/wind_sway
-    ecs_world_t *world = sway_world(true);
+    ecs_world_t *world = sway_world();
     sway_wind(world, 0);
     sway_pole(world, true);
     sway_frames(world, 3);
@@ -344,17 +341,17 @@ void WindSway_shadow_follows(void) {
     ecs_fini(world);
 }
 
-/** A strong wind in a scene with Scene.wind draws a mesh without a WindSway and its shadow
- * exactly as the same scene without Scene.wind */
+/** A strong wind in a scene with a MeshShader with wind draws a mesh without a WindSway and its
+ * shadow exactly as the same scene without the MeshShader */
 void WindSway_plain_mesh_unchanged(void) {
     // materials/wind_sway
-    ecs_world_t *world = sway_world(true);
+    ecs_world_t *world = sway_world();
     sway_wind(world, 30);
     sway_pole(world, false);
     sway_frames(world, 30);
     unsigned char *wind = sway_render(world, "wind_plain_on.png");
 
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = false});
+    ecs_delete_with(world, ecs_id(MeshShader));
     sway_frames(world, 3);
     unsigned char *still = sway_render(world, "wind_plain_off.png");
     test_assert(!memcmp(wind, still, SWAY_SIZE * SWAY_SIZE * 4));
@@ -370,30 +367,11 @@ void WindSway_plain_mesh_unchanged(void) {
     ecs_fini(world);
 }
 
-/** Without Scene.wind a pole with a WindSway draws as without it in a strong wind */
-void WindSway_scene_off_draws_without(void) {
-    // materials/wind_sway
-    ecs_world_t *world = sway_world(false);
-    sway_wind(world, 30);
-    ecs_entity_t pole = sway_pole(world, true);
-    sway_frames(world, 30);
-    unsigned char *off = sway_render(world, "wind_off_sway.png");
-
-    ecs_remove(world, pole, WindSway);
-    sway_frames(world, 3);
-    unsigned char *rigid = sway_render(world, "wind_off_rigid.png");
-    test_assert(!memcmp(off, rigid, SWAY_SIZE * SWAY_SIZE * 4));
-
-    stbi_image_free(off);
-    stbi_image_free(rigid);
-    ecs_fini(world);
-}
-
 /** A gusty wind rolls gusts through the pole: as the gust bands travel past it, the pole leans
  * further and straightens again, so its top moves well beyond the gentle sway around its lean */
 void WindSway_gusts_roll(void) {
     // materials/wind_sway
-    ecs_world_t *world = sway_world(true);
+    ecs_world_t *world = sway_world();
     ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 10, .gust = 1,
         .gust_scale = 4});
     sway_pole(world, true);
@@ -445,7 +423,7 @@ static sway_shift_t sway_shift(
     char calm_name[64], windy_name[64];
     snprintf(calm_name, sizeof(calm_name), "%s_calm.png", name);
     snprintf(windy_name, sizeof(windy_name), "%s_windy.png", name);
-    ecs_world_t *world = sway_world_at(true, lift);
+    ecs_world_t *world = sway_world_at(lift);
     sway_wind(world, 0);
     sway_pole_at(world, lift, local);
     sway_frames(world, 3);

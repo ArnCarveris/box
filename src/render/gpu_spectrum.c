@@ -3,7 +3,7 @@
  * @brief Spectra of WaterSpectrum in the webgpu backend: per spectrum an initial spectrum buffer,
  * a buffer of the rows transformed and an rgba16float texture array with mips, a layer per
  * cascade, which compute passes fill before the targets (water_spectrum.wgsl), and the spectrum
- * of the scene of a view bound in its view group for the Water fragments (mesh_extended.wgsl).
+ * of the scene of a view bound in its view group for the Water fragments (mesh.wgsl).
  *
  * When a spectrum is new or its revision changed the spectrum pass draws its initial spectrum.
  * Every frame the rows pass evolves it to the time and inverse FFTs its rows, the columns pass

@@ -294,9 +294,9 @@ ECS_STRUCT(ReflectionProbe, {
  * the water surface. The plane passes through the world position of the entity and faces its local
  * +Y in world space; scale is ignored.
  *
- * In a scene with Scene.planar_reflections, each lit view with a perspective camera renders the
- * scene mirrored about the plane into an HDR image before its forward pass, aligned with its screen
- * and lit like it, when the plane crosses its frustum with the camera on its front side.
+ * In a scene with a MeshShader with planar_reflection, each lit view with a perspective camera
+ * renders the scene mirrored about the plane into an HDR image before its forward pass, aligned
+ * with its screen and lit like it, when the plane crosses its frustum on the camera's front side.
  *
  * The 3D mesh of the entity, Water too, shows the image as its indirect specular in place of the
  * probes and environment, offset by distortion times its normal map tilt, blurred by roughness and
@@ -306,7 +306,7 @@ ECS_STRUCT(ReflectionProbe, {
  * - Only the BOX_PLANAR_REFLECTION_MAX nearest planes of a view render, a plane unbounded for
  *   these tests; probe, reflection and bake captures and orthographic views render none. Where
  *   the image shows nothing or a view renders no image of the plane, the probes reflect.
- * - Without Scene.planar_reflections the shape draws as without the component and no reflection
+ * - Without such a MeshShader the shape draws as without the component and no reflection
  *   pass runs. 2D shapes and text ignore it.
  * - It draws the opaque, alpha tested and blended meshes, the sky and the particles, not the
  *   shape of the entity itself, transmissive shapes or Water shapes (no reflections of

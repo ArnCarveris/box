@@ -240,30 +240,12 @@ void box_gpu_mesh_vertex_layout(
     };
 }
 
-size_t box_gpu_mesh_vertex_constants(
-    uint32_t overrides,
-    size_t scene,
+size_t box_gpu_shadow_vertex_constants(
     bool wind,
     bool range,
     WGPUConstantEntry *out)
 {
-    static const char *keys[BOX_GPU_MESH_VERTEX_SCENE] = {
-        "material_texture_scroll", "scene_planet_light", "water", "material_fresnel",
-        "scene_planar", "material_distortion"
-    };
-    static const uint32_t bits[BOX_GPU_MESH_VERTEX_SCENE] = {
-        BOX_RENDER_OVERRIDE_TEXTURE_SCROLL, BOX_RENDER_OVERRIDE_PLANET_LIGHT,
-        BOX_RENDER_OVERRIDE_WATER, BOX_RENDER_OVERRIDE_FRESNEL, BOX_RENDER_OVERRIDE_PLANAR,
-        BOX_RENDER_OVERRIDE_DISTORTION
-    };
     size_t count = 0;
-    for (; count < scene; count ++) {
-        out[count] = (WGPUConstantEntry){
-            .key = { .data = keys[count], .length = WGPU_STRLEN },
-            .value = overrides & bits[count] ? 1.0 : 0.0
-        };
-    }
-
     if (wind) {
         out[count ++] = (WGPUConstantEntry){
             .key = { .data = "material_wind", .length = WGPU_STRLEN },

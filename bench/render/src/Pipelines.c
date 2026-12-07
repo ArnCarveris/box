@@ -22,6 +22,8 @@ void Pipelines_state_combinations(
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     bench_world_gpu(world);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.double_sided = true});
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 200});

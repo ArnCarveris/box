@@ -16,7 +16,12 @@ using box.surface
 using box.perf
 
 $ {
-  Scene: {baked: true, planar_reflections: true}
+  Scene: {baked: true}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  mirror { MeshShader: {planar_reflection: true} }
 }
 
 $ {

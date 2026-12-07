@@ -6,8 +6,8 @@ using box.camera
 using box.view
 using box.light
 
-// Isolation of texture.Layers, in two scenes drawn by two views: on top with
-// Scene.texture_layers, below the same shapes in a scene without it. In each row the shapes on
+// Isolation of texture.Layers, in two scenes drawn by two views: on top with MeshShaders that
+// have texture_layers, below the same shapes in a scene without them. In each row the shapes on
 // the right carry a full snow layer and the shapes on the left have none; the left halves of the
 // two rows must look the same, and below the shapes on the right draw as if they had no layers.
 
@@ -77,8 +77,16 @@ template Shapes {
 }
 
 layers_on {
-  Scene: {shader_features: {Extended: {alpha_cutout: true, texture_blend: true,
-    texture_layers: true}}}
+  Scene: {}
+
+  shaders {
+    plain { MeshShader: {} }
+    blend { MeshShader: {texture_blend: true} }
+    cutout { MeshShader: {alpha_cutout: true, double_sided: true} }
+    layered { MeshShader: {texture_layers: true} }
+    layered_blend { MeshShader: {texture_blend: true, texture_layers: true} }
+    layered_cutout { MeshShader: {alpha_cutout: true, texture_layers: true, double_sided: true} }
+  }
 
   sun {
     Rotation: {0.8, 0.5, 0}
@@ -98,7 +106,13 @@ layers_on {
 }
 
 layers_off {
-  Scene: {shader_features: {Extended: {alpha_cutout: true, texture_blend: true}}}
+  Scene: {}
+
+  shaders {
+    plain { MeshShader: {} }
+    blend { MeshShader: {texture_blend: true} }
+    cutout { MeshShader: {alpha_cutout: true, double_sided: true} }
+  }
 
   sun {
     Rotation: {0.8, 0.5, 0}

@@ -284,7 +284,6 @@
                     "deleted_planet_frees_slot",
                     "no_planet_unbound",
                     "feature_off_unbound",
-                    "override_follows_feature",
                     "view_features",
                     "scaled_parent_scales_light",
                     "scaled_planet_scales_light"
@@ -875,25 +874,12 @@
             {
                 "id": "MeshShader",
                 "testcases": [
-                    "add_fresnel_moves_to_extended",
-                    "mapping_blend_change_moves_shape",
                     "frame_mapping_batch",
-                    "add_sheen_moves_to_extended",
-                    "remove_clear_coat_moves_to_mesh_shader",
-                    "prefab_anisotropy_change_moves_instances",
-                    "scene_features_change_moves_shapes",
-                    "scene_root_features",
                     "view_features_default",
                     "view_features_literal",
                     "view_features_from_scene",
                     "view_opts_out_of_scene_features",
-                    "scene_features_script",
-                    "texture_scroll_scene_feature",
-                    "overrides_off_by_default",
-                    "overrides_independent",
-                    "overrides_without_new_features",
-                    "feature_matrix",
-                    "distortion_feature_costs_nothing"
+                    "scene_features_script"
                 ]
             },
             {
@@ -913,9 +899,7 @@
                     "extract_record",
                     "extract_rotated_wall",
                     "extract_limit",
-                    "extract_views_without",
-                    "extract_needs_scene_feature",
-                    "shape_draws_with_extended"
+                    "extract_views_without"
                 ]
             },
             {
@@ -1038,7 +1022,6 @@
                     "reach_pivots",
                     "sway_vertex",
                     "sway_ancestors",
-                    "scene_feature",
                     "batches",
                     "calm_and_removed",
                     "spot_tile_kept_without_sway",
@@ -1060,7 +1043,6 @@
             {
                 "id": "TextureLayers",
                 "testcases": [
-                    "scene_feature",
                     "pack",
                     "altitude_pack",
                     "repeat_pack",

@@ -14,16 +14,16 @@ coat, sheen, anisotropy, transmission, water, ...), texture layers and UV mappin
 |---|---|---|
 | `Rgb` | `r, g, b` (display encoded bytes) | Base color. Without Rgb a shape is {204,204,204} |
 | `Opacity` | `value` 1 | Multiplies into every shape below the entity (no shape needed on it). < 1 = sorted blended pass, no shadow. In a UI tree it composites the subtree instead |
-| `AlphaCutoff` | `value` 0.5 | Alpha test (opacity x albedo alpha). Opaque/no BlendMode: drawn in the opaque pass with holes in depth and shadows. Needs `Scene.shader_features.Extended.alpha_cutout` |
+| `AlphaCutoff` | `value` 0.5 | Alpha test (opacity x albedo alpha). Opaque/no BlendMode: drawn in the opaque pass with holes in depth and shadows. Needs a `MeshShader` with `alpha_cutout` |
 | `Tint` | `r, g, b, a` (a = strength, 0 none, 255 replace) | Mixes base color before lighting; composes down ChildOf/Parent. Not emission; bakes ignore it |
 | `PbrMaterial` | `metallic` 0, `roughness` 1 | Unset fields keep the default: a PbrMaterial with only metallic is fully rough |
 | `Emissive` | `strength` 0, `color` | Not tinted |
-| `BlendMode` (enum) | `Opaque`, `AlphaBlend`, `PremultipliedAlpha`, `Additive`, `Multiply`, `Screen`, `Subtractive`, `Min`, `Max` | Needs `Scene.shader_features.Extended.blend_modes` |
+| `BlendMode` (enum) | `Opaque`, `AlphaBlend`, `PremultipliedAlpha`, `Additive`, `Multiply`, `Screen`, `Subtractive`, `Min`, `Max` | A 3D shape needs a `MeshShader` with its `blend` |
 | `BackFaceMode` (enum) | `BackFaceCull` (default), `BackFacePlain` | Plain: back faces show material constants, no textures |
 
 ## Extension layers (3D meshes only; 2D shapes and text ignore them)
 
-| Component | Fields (defaults) | Scene flag |
+| Component | Fields (defaults) | `MeshShader` member |
 |---|---|---|
 | `ClearCoat` | `strength` 1, `roughness` 0 | `clear_coat` |
 | `SpecularAnisotropy` | `strength` 1, `rotation` 0 (rad from +U) | `anisotropy` |
@@ -45,11 +45,11 @@ unset fields.
 | `PbrTextures` | `albedo`, `emissive`, `orm`, `normal` (texture entities, 0 none) | Albedo display encoded, multiplies Rgb and opacity. ORM stored: R occlusion, G x roughness, B x metallic. Normal: tangent space, green up |
 | `texture.Transform` | `scale_x` 1, `scale_y` 1, `offset_x` 0, `offset_y` 0 | UV scale then offset; UV 0,0 = top left |
 | `texture.Wrap` (enum) | `Repeat` (default), `Clamp`, `Mirror` | Sampler addressing |
-| `texture.Mapping` | `mode` MappingUv / MappingObject / MappingWorld / MappingFrame / MappingFit, `size` 1, `blend` 0 | Planar projection on the dominant normal axis; `blend` > 0 = triplanar (needs `Scene.shader_features.Extended.triplanar`). MappingFit: whole repeats of about `size` on every face, from edge to edge, on Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, Cylinder, Cone, Frustum, Tube, Capsule, Sphere, HemiSphere, Torus; other shapes log an error |
+| `texture.Mapping` | `mode` MappingUv / MappingObject / MappingWorld / MappingFrame / MappingFit, `size` 1, `blend` 0 | Planar projection on the dominant normal axis; `blend` > 0 = triplanar (needs a `MeshShader` with `triplanar`). MappingFit: whole repeats of about `size` on every face, from edge to edge, on Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, Cylinder, Cone, Frustum, Tube, Capsule, Sphere, HemiSphere, Torus; other shapes log an error |
 | `texture.Frame` (tag) | | Frame for MappingFrame (and the scale reference of MappingObject) for its subtree |
-| `texture.Scroll` | `velocity`, `normal_velocity` (texture widths/s) | Endless UV scroll; needs `Scene.shader_features.Extended.texture_scroll` |
-| `texture.Blend` | `mask`, `layers[4]` (entities with PbrTextures + optional texture.Transform), `heights[4]`, `contrast` 0 | Mask RGBA weighs layers 0..3; needs `Scene.shader_features.Extended.texture_blend`. Shape's PbrTextures ignored except emissive |
-| `texture.Layers` | `layers[4]` (entities with `texture.Layer`, 0 unused) | Applied in order over the resolved surface (after PbrTextures, texture.Blend or TileTerrain, before lighting); needs `Scene.shader_features.Extended.texture_layers`. Part of the batch like PbrTextures |
+| `texture.Scroll` | `velocity`, `normal_velocity` (texture widths/s) | Endless UV scroll; `normal_velocity` needs a `MeshShader` with `texture_scroll` |
+| `texture.Blend` | `mask`, `layers[4]` (entities with PbrTextures + optional texture.Transform), `heights[4]`, `contrast` 0 | Mask RGBA weighs layers 0..3; needs a `MeshShader` with `texture_blend`. Shape's PbrTextures ignored except emissive |
+| `texture.Layers` | `layers[4]` (entities with `texture.Layer`, 0 unused) | Applied in order over the resolved surface (after PbrTextures, texture.Blend or TileTerrain, before lighting); needs a `MeshShader` with `texture_layers`. Part of the batch like PbrTextures |
 | `texture.Layer` | `amount` 1, `direction` {0,1,0}, `facing` 0, `mask` 0, `cavity` 0, `contrast` 8, `albedo` LayerMix, `roughness` LayerMix, `metallic` LayerKeep, `occlusion` LayerKeep, `normal` 0, `porosity` 0, `repeat` false (true samples the projected maps once so they repeat every mapping size, false hides the repetition with three samples per map) | On a layer entity, with its own Rgb, PbrMaterial, PbrTextures, texture.Mapping (default world), texture.Transform, texture.Scroll |
 
 ## Texture layers
@@ -82,14 +82,16 @@ TileTerrain. Weather (snow, wet, puddles) is a set of layer entities a scene ani
   Lagarde's wet surfaces model).
 - Alpha never changes; alpha tested shapes keep their holes. Transmission and Distortion shapes,
   2D shapes and text ignore layers. Probe and reflection captures see them.
-- `Water` (in a scene with `Scene.shader_features.Extended.water`) uses only the normals of its
+- `Water` (with a `MeshShader` with `water` and `texture_layers`) uses only the normals of its
   layers: they blend into its ripple normal by their coverage (`normal` times the coverage, the
   cavity ignored), before the waves. Their albedo, roughness, metallic and occlusion do nothing on
   Water. Rain on a brook is the puddle layer with a `Ripples` graph as its normal (texture.md).
 
 ```flecs
-$ { Scene: {shader_features: {Extended: {texture_layers: true, texture_blend: true,
-  alpha_cutout: true}}} }
+shaders {
+  layered { MeshShader: {texture_layers: true} }
+  water { MeshShader: {water: true, texture_layers: true} }
+}
 
 snow_noise { n { nodes.Noise: {frequency: 6, octaves: 4} }
   Graph: {output: n, width: 256, format: GraphSingle} }
@@ -146,9 +148,15 @@ assets {
   prefab Leaf { Rgb: {111, 145, 100}; BackFaceMode: {BackFacePlain}; PbrMaterial: {roughness: 0.85} }
 }
 
-$ { Scene: {shader_features: {Extended: {transmission: true, clear_coat: true, triplanar: true,
-  texture_blend: true, water: true, texture_scroll: true, alpha_cutout: true, wind: true}}}
-  Wind: {direction: {1, 0}, speed: 5} }
+$ { Wind: {direction: {1, 0}, speed: 5} }
+shaders {
+  hull { MeshShader: {triplanar: true} }
+  ice { MeshShader: {transmission: true, clear_coat: true} }
+  leaf { MeshShader: {double_sided: true} }
+  ground { MeshShader: {texture_blend: true} }
+  river { MeshShader: {water: true} }
+  grass { MeshShader: {alpha_cutout: true, double_sided: true, wind: true} }
+}
 
 ground { Box: {30, 0.2, 30}; Rgb: {255, 255, 255}; PbrMaterial: {roughness: 1}
   texture.Blend: {mask: patches, layers: [dirt_a, dirt_b]}
@@ -166,9 +174,9 @@ prefab Grass { Quad: {0.3, 0.8}; PbrTextures: {albedo: blade}; AlphaCutoff: {}
   `WindSway`, `texture.Transform`, `texture.Mapping`, `texture.Scroll`, `PbrTextures`,
   `texture.Blend` and `texture.Layers` are inherited by prefab instances (OnInstantiate Inherit). Changing the prefab updates all
   instances that do not override.
-- `Scene` features are all false by default. A shape needing a feature that is off draws as if
-  it lacked the component (no error). Set them on the Scene root, or `$ { Scene: {...} }` for
-  the default scene.
+- A scene without a `MeshShader` has the implicit `{surfaces: true}`. A shape needing a feature
+  no `MeshShader` of its scene has draws as if it lacked the component, with an error. A
+  `MeshShader` goes on an entity in its scene.
 - Opacity < 1 (own times ancestors') or a non-Opaque BlendMode moves the shape to the sorted
   blended pass, where it casts no shadow.
 - `Transmission`, `Distortion` and `Water` draw in the blended pass over a snapshot of what the
@@ -211,12 +219,11 @@ prefab Grass { Quad: {0.3, 0.8}; PbrTextures: {albedo: blade}; AlphaCutoff: {}
   change every frame.
 - `PbrTextures` and `texture.Blend` are part of the batch, not the material table: every distinct
   texture set is a separate batch.
-- `texture.Layers` is part of the batch: shapes with the same layers share a batch drawn with the
-  layers entry points of separate modules of the mesh shaders (compiled with `BOX_TEXTURE_LAYERS`,
-  only in scenes with `Scene.shader_features.Extended.texture_layers`) and their own bind group
-  layouts. Shapes without it keep their shader modules, pipelines, bind groups, material records and
-  batches unchanged, with `Scene.shader_features.Extended.texture_layers` on or off; a Water batch
-  with layers draws with the `fs_water_layers` entry point, Water without layers keeps its pipeline.
+- `texture.Layers` is part of the batch: shapes with the same layers share a batch drawn with a
+  `MeshShader` with `texture_layers` (its module is compiled with `BOX_TEXTURE_LAYERS`) and their
+  own bind group layouts. Shapes without it keep their shader modules, pipelines, bind groups,
+  material records and batches unchanged; a Water batch with layers draws with a `MeshShader` with
+  `water` and `texture_layers`, Water without layers keeps its pipeline.
   The values of a layer live in one small uniform buffer per layer entity, written only when they
   change, so animating `amount` touches no shape and no batch. The maps of the layers (and their
   masks) are blitted into one texture array per layer set, built again when an image changes (every

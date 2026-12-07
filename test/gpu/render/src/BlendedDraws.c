@@ -21,7 +21,8 @@ void BlendedDraws_interleaved_batches_blend_back_to_front(void) {
     // render_fixes/blended_draws
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -92,7 +93,8 @@ void BlendedDraws_long_run_blends_back_to_front(void) {
     // render_fixes/blended_draws
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;

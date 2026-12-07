@@ -15,12 +15,17 @@ include paris/charm
 using flecs.script
 using box.view
 using box.surface
+using box.material
 
 $ {
   box.app.FpsTarget: {60}
   Scene: {baked: true, reflections: true, punctual_shadows: true, environment: true,
-    aerial_perspective: true, planar_reflections: true, shader_features: {Extended: {sheen: true,
-    clear_coat: true, water: true, texture_scroll: true, blend_modes: true}}}
+    aerial_perspective: true}
+}
+
+shaders {
+  opaque { MeshShader: {sheen: true, clear_coat: true, surfaces: true} }
+  river { MeshShader: {water: true, planar_reflection: true} }
 }
 
 window { Surface: {width: 1600, height: 1000, vsync: true} }

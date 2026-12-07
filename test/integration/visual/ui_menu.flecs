@@ -8,7 +8,7 @@ using box.layout
 using box.text
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 world_camera {
@@ -47,7 +47,7 @@ ball {
 }
 
 hud {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 
   camera {
     Position: {0, 0, 100}
@@ -110,7 +110,7 @@ template Button {
 }
 
 menu {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 
   camera {
     Position: {0, 0, 100}

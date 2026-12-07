@@ -83,14 +83,25 @@ void ShaderCompile_failed_recompile_keeps_module(void) {
     test_assert(px[(32 * 64 + 32) * 4 + 1] < 40);
     stbi_image_free(px);
 
-    ecs_entity_t mesh = ecs_lookup(world, "box.shader.builtin.mesh");
+    ecs_entity_t mesh = 0;
+    ecs_iter_t it = ecs_children(world, ecs_lookup(world, "box.shader.builtin"));
+    while (ecs_children_next(&it)) {
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            if (!strncmp(ecs_get_name(world, it.entities[i]), "mesh_", 5)) {
+                mesh = it.entities[i];
+            }
+        }
+    }
+
     test_assert(mesh != 0);
     char *orig = ecs_os_strdup(ecs_get(world, mesh, Shader)->path);
+    char *defines = ecs_os_strdup(ecs_get(world, mesh, Shader)->defines);
     char *bad = flecs_asprintf("%s/bad_mesh.wgsl", tmp);
     FILE *f = fopen(bad, "w");
     fputs("fn f() -> f32 { return undefined_name; }\n", f);
     fclose(f);
-    ecs_set(world, mesh, Shader, {.path = bad});
+    ecs_set(world, mesh, Shader, {.path = bad, .defines = defines});
     ecs_log_set_level(-4);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
@@ -110,7 +121,7 @@ void ShaderCompile_failed_recompile_keeps_module(void) {
     test_assert(px[(32 * 64 + 32) * 4 + 1] < 40);
     stbi_image_free(px);
 
-    ecs_set(world, mesh, Shader, {.path = orig});
+    ecs_set(world, mesh, Shader, {.path = orig, .defines = defines});
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     ecs_progress(world, 1.0f / 60);
@@ -125,6 +136,7 @@ void ShaderCompile_failed_recompile_keeps_module(void) {
     stbi_image_free(px);
 
     ecs_os_free(orig);
+    ecs_os_free(defines);
     ecs_os_free(bad);
     ecs_os_free(png);
     ecs_fini(world);

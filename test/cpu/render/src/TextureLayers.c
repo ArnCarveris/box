@@ -208,29 +208,6 @@ static void layers_wait(
     layers_frame(world);
 }
 
-void TextureLayers_scene_feature(void) {
-    // materials/texture_layers
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_uint(box_render_scene_features(world, 0) & BOX_RENDER_FEATURE_TEXTURE_LAYERS, 0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
-    test_uint(box_render_scene_features(world, 0), BOX_RENDER_FEATURE_TEXTURE_LAYERS);
-
-    /* The feature compiles no override: the pipelines of the shapes without layers are those
-     * of a scene without it */
-    uint32_t shaders[2] = { BOX_RENDER_SHADER_MESH, BOX_RENDER_SHADER_MESH_EXTENDED };
-    int32_t s;
-    for (s = 0; s < 2; s ++) {
-        test_uint(box_render_mesh_overrides(shaders[s], BOX_RENDER_FEATURE_TEXTURE_LAYERS,
-            false, false), 0);
-        test_uint(box_render_mesh_overrides(shaders[s], BOX_RENDER_FEATURE_TEXTURE_LAYERS |
-            BOX_RENDER_FEATURE_SHEEN, false, false), box_render_mesh_overrides(shaders[s],
-            BOX_RENDER_FEATURE_SHEEN, false, false));
-    }
-
-    ecs_fini(world);
-}
-
 void TextureLayers_pack(void) {
     // materials/texture_layers
     ecs_world_t *world = ecs_init();
@@ -384,7 +361,7 @@ void TextureLayers_altitude_pack(void) {
     ecs_fini(world);
 }
 
-/** Without Scene.texture_layers a shape with TextureLayers keys and draws as without them */
+/** Without a texture_layers MeshShader a shape with TextureLayers keys and draws as without them */
 /** A layer with repeat packs the repeat flag next to the flags of its maps and its mapping */
 void TextureLayers_repeat_pack(void) {
     ecs_world_t *world = ecs_init();
@@ -503,14 +480,15 @@ void TextureLayers_batches_without_feature(void) {
     box_render_null_free(null);
 }
 
-/** In a scene with Scene.texture_layers a shape without TextureLayers keeps the batch, draw and
- * pipeline it has without the feature; shapes with the same layers share a batch of their own,
- * instances of a prefab with layers too, and other layers make another batch */
+/** In a scene with a texture_layers MeshShader a shape without TextureLayers keeps the batch,
+ * draw and pipeline it has without the feature; shapes with the same layers share a batch of
+ * their own, instances of a prefab with layers too, and other layers make another batch */
 void TextureLayers_batches(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t snow = ecs_new(world);
     ecs_add(world, snow, TextureLayer);
     ecs_entity_t wet = ecs_new(world);
@@ -534,7 +512,7 @@ void TextureLayers_batches(void) {
 
     box_draw_batch_t *pb = layers_batch(world, plain);
     test_bool(box_draws_key_layered(&pb->key), false);
-    test_int(pb->key.pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(box_render_is_mesh(pb->key.pipeline));
     const box_render_batch_t *pd = layers_draw(world, null, plain);
     test_bool(pd->texture_layers, false);
     test_uint(pd->binding, 0);
@@ -548,7 +526,7 @@ void TextureLayers_batches(void) {
     box_draw_batch_t *fb = layers_batch(world, first);
     test_uint(fb->key.layers[0], snow);
     test_uint(fb->key.layers[1], 0);
-    test_int(fb->key.pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(box_render_is_mesh(fb->key.pipeline));
     test_uint(fb->key.mesh, pb->key.mesh);
 
     const box_render_batch_t *fd = layers_draw(world, null, first);
@@ -580,7 +558,8 @@ void TextureLayers_add_remove(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t snow = ecs_new(world);
     ecs_add(world, snow, TextureLayer);
     ecs_entity_t plain = layers_box(world, 0);
@@ -618,7 +597,7 @@ void TextureLayers_amount_animates(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
     ecs_entity_t snow = ecs_new(world);
     ecs_set(world, snow, TextureLayer, {.amount = 0.2f, .direction = {0, 1, 0},
         .contrast = 8, .albedo = LayerMix, .roughness = LayerMix});
@@ -667,7 +646,7 @@ void TextureLayers_record_maps(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
     ecs_entity_t rgb = layers_texture(world, LAYERS_RGB_PNG);
     ecs_entity_t gray = layers_texture(world, LAYERS_GRAY_PNG);
     ecs_entity_t snow = ecs_new(world);
@@ -711,8 +690,7 @@ void TextureLayers_ignored(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true,
-        .shader_features.Extended.transmission = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     ecs_entity_t snow = ecs_new(world);
     ecs_add(world, snow, TextureLayer);
     ecs_entity_t glass = layers_box(world, 0);
@@ -755,16 +733,18 @@ static const box_render_batch_t* layers_water_draw(
     return result;
 }
 
-/** A Water shape with TextureLayers in a scene with Scene.water and Scene.texture_layers keys
- * its layers and draws them with the layers record; a Water shape without them keeps the batch
- * and draw it has without the feature, and without Scene.water a Water shape with layers is an
- * opaque layered mesh */
+/** A Water shape with TextureLayers in a scene with a MeshShader with water and texture_layers
+ * keys its layers and draws them with the layers record; a Water shape without them keeps the
+ * batch and draw it has without the feature, and without a water MeshShader a Water shape with
+ * layers is an opaque layered mesh */
 void TextureLayers_water(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true,
-        .shader_features.Extended.water = true});
+    ecs_entity_t layered_water = ecs_new(world);
+    ecs_set(world, layered_water, MeshShader, {.water = true, .texture_layers = true});
+    ecs_entity_t plain_water = ecs_new(world);
+    ecs_set(world, plain_water, MeshShader, {.water = true});
     ecs_entity_t rain = ecs_new(world);
     ecs_set(world, rain, TextureLayer, {.amount = 1, .normal = 1});
     ecs_entity_t brook = layers_box(world, 0);
@@ -778,7 +758,7 @@ void TextureLayers_water(void) {
     box_draw_batch_t *bb = layers_batch(world, brook);
     test_bool(bb->key.water, true);
     test_bool(bb->key.transmissive, true);
-    test_int(bb->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+    test_assert(box_render_is_mesh(bb->key.pipeline));
     test_bool(box_draws_key_layered(&bb->key), true);
     test_uint(bb->key.layers[0], rain);
 
@@ -801,7 +781,10 @@ void TextureLayers_water(void) {
     test_assert(draw != NULL);
     test_bool(draw->texture_layers, false);
 
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_delete(world, layered_water);
+    ecs_delete(world, plain_water);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
     layers_frame(world);
     layers_frame(world);
     bb = layers_batch(world, brook);

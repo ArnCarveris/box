@@ -9,7 +9,7 @@ using box.text
 using box.picking
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 const wait = box.command.commands.mouse_sweep("[220, 295]", "[220, 295]", 1, 1)
@@ -117,7 +117,7 @@ template PickCheck {
 }
 
 menu {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 
   camera {
     Position: {0, 0, 100}

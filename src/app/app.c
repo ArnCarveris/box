@@ -907,6 +907,35 @@ char* box_app_locate(
     return result ? result : ecs_os_strdup(path);
 }
 
+/** Load the scene of the run (App.scene) as a script, when it has one.
+ *
+ * @param world The world
+ * @param app The App singleton
+ */
+static void box_app_load_scene(
+    ecs_world_t *world,
+    const App *app)
+{
+    if (app->scene && app->scene[0]) {
+        char *scene = box_app_locate(app->scene);
+        ecs_trace("loading scene '%s'", app->scene);
+        ecs_entity_t script = ecs_script(world, {
+            .entity = ecs_new_from_path_w_sep(world, 0, app->scene, "/", "/"),
+            .filename = scene
+        });
+        const EcsScript *loaded = script ? ecs_get(world, script, EcsScript) : NULL;
+        box_app_clock(world)->scene = script;
+        ecs_os_free(scene);
+        if (!loaded || !loaded->script || loaded->error) {
+            ecs_err("failed to load scene '%s'", app->scene);
+        } else {
+            ecs_trace("loaded scene '%s'", app->scene);
+        }
+    } else {
+        ecs_trace("no scene specified");
+    }
+}
+
 /** Check the settings of a run and load its scene.
  *
  * ecs_script returns the entity of a managed script also when it fails to parse or evaluate. A
@@ -945,24 +974,7 @@ static int box_app_start(
         goto done;
     }
 
-    if (app->scene && app->scene[0]) {
-        char *scene = box_app_locate(app->scene);
-        ecs_trace("loading scene '%s'", app->scene);
-        ecs_entity_t script = ecs_script(world, {
-            .entity = ecs_new_from_path_w_sep(world, 0, app->scene, "/", "/"),
-            .filename = scene
-        });
-        const EcsScript *loaded = script ? ecs_get(world, script, EcsScript) : NULL;
-        box_app_clock(world)->scene = script;
-        ecs_os_free(scene);
-        if (!loaded || !loaded->script || loaded->error) {
-            ecs_err("failed to load scene '%s'", app->scene);
-        } else {
-            ecs_trace("loaded scene '%s'", app->scene);
-        }
-    } else {
-        ecs_trace("no scene specified");
-    }
+    box_app_load_scene(world, app);
 
     ecs_trace("creating views%s", app->headless ? " (headless)" : "");
     if (box_app_views(world)) {
@@ -1070,7 +1082,8 @@ int box_app_run(
     const App *app = ecs_singleton_get(world, App);
     int result;
     if (app && app->shaders) {
-        result = box_shader_write(world, app->shaders);
+        box_app_load_scene(world, app);
+        result = box_shader_write(world, ecs_singleton_get(world, App)->shaders);
         goto done;
     }
 

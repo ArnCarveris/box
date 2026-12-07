@@ -7,7 +7,13 @@ using box.view
 using box.light
 
 $ {
-  Scene: {shader_features: {Extended: {alpha_cutout: true, blend_modes: true, texture_blend: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  cutout { MeshShader: {alpha_cutout: true, texture_blend: true} }
+  blended { MeshShader: {blend: AlphaBlend, texture_blend: true} }
 }
 
 // texture.Blend on alpha tested and blended shapes. On the left a blended fence panel, a Quad with

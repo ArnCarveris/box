@@ -238,6 +238,8 @@ void VertexReveal_mesh_upload(void) {
     // geometry/vertex_data
     box_render_null_t *null;
     ecs_world_t *world = reveal_world(&null);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.vertex_data = true});
     ecs_entity_t plain = reveal_shape(world, -2, false);
     ecs_entity_t data = reveal_shape(world, 2, true);
     uint32_t size = 0;
@@ -281,12 +283,14 @@ void VertexReveal_mesh_upload(void) {
 }
 
 /** A shape with a VertexReveal draws in the alpha tested batches of a scene with
- * Scene.alpha_cutout, in its plain batch without it; a shape without one keeps its batch */
+ * an alpha_cutout MeshShader, in its plain batch without it; a shape without one keeps its batch */
 void VertexReveal_batches(void) {
     // materials/vertex_reveal
     box_render_null_t *null;
     ecs_world_t *world = reveal_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.vertex_data = true});
+    ecs_entity_t cutout_shader = ecs_new(world);
+    ecs_set(world, cutout_shader, MeshShader, {.alpha_cutout = true, .vertex_data = true});
     ecs_entity_t plain = reveal_shape(world, -2, true);
     ecs_entity_t revealed = reveal_shape(world, 2, true);
     ecs_set(world, revealed, VertexReveal, {.channel = 0, .threshold = 0.5f});
@@ -307,9 +311,9 @@ void VertexReveal_batches(void) {
     reveal_frame(world, null);
     test_bool(reveal_batch(world, revealed)->key.cutout, false);
 
-    /* Without Scene.alpha_cutout it draws as without it */
+    /* Without an alpha_cutout MeshShader it draws as without it */
     ecs_set(world, revealed, VertexReveal, {.channel = 0, .threshold = 0.5f});
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = false});
+    ecs_delete(world, cutout_shader);
     reveal_frame(world, null);
     reveal_frame(world, null);
     test_bool(reveal_batch(world, revealed)->key.cutout, false);
@@ -324,7 +328,7 @@ void VertexReveal_threshold_animates(void) {
     // materials/vertex_reveal
     box_render_null_t *null;
     ecs_world_t *world = reveal_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true, .vertex_data = true});
     ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
     reveal_mesh_set(world, prefab, true);
     ecs_set(world, prefab, VertexReveal, {.channel = 0, .threshold = 0.1f});

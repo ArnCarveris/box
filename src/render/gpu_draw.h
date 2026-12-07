@@ -37,19 +37,11 @@ bool box_gpu_vertex_data(
     const box_gpu_t *gpu,
     const box_render_batch_t *b);
 
-/** Number of the scene override constants of the vertex stage of a mesh shader, the leading
- * BOX_GPU_MESH_VERTEX_PLAIN of which a plain mesh shader has */
-#define BOX_GPU_MESH_VERTEX_SCENE (6)
+/** Most override constants box_gpu_shadow_vertex_constants writes */
+#define BOX_GPU_SHADOW_VERTEX_CONSTANTS (2)
 
-/** Number of the scene override constants of the vertex stage of a plain mesh shader:
- * material_texture_scroll and scene_planet_light */
-#define BOX_GPU_MESH_VERTEX_PLAIN (2)
-
-/** Most override constants box_gpu_mesh_vertex_constants writes */
-#define BOX_GPU_MESH_VERTEX_CONSTANTS (BOX_GPU_MESH_VERTEX_SCENE + 2)
-
-/** The draw_range override constant, set, of the stages of the pipelines of instances with a
- * DrawRange */
+/** The draw_range override constant, set, of the stages of the shadow pipelines of instances
+ * with a DrawRange */
 extern const WGPUConstantEntry box_gpu_draw_range;
 
 /** Vertex buffer layouts of the mesh draws of the mesh, prepass, bake and shadow pipelines.
@@ -62,21 +54,14 @@ extern const WGPUConstantEntry box_gpu_draw_range;
 void box_gpu_mesh_vertex_layout(
     WGPUVertexBufferLayout *out);
 
-/** Fill the override constants of the vertex stage of a mesh pipeline.
+/** Fill the override constants of the vertex stage of a shadow pipeline.
  *
- * @param overrides The overrides that are true (box_render_mesh_overrides); the water and
- * material_distortion constants follow BOX_RENDER_OVERRIDE_WATER and
- * BOX_RENDER_OVERRIDE_DISTORTION
- * @param scene The number of scene constants: 0 for a stage without them,
- * BOX_GPU_MESH_VERTEX_PLAIN or BOX_GPU_MESH_VERTEX_SCENE
  * @param wind Whether to add material_wind, set
  * @param range Whether to add draw_range, set
- * @param out Receives the constants, at most BOX_GPU_MESH_VERTEX_CONSTANTS
+ * @param out Receives the constants, at most BOX_GPU_SHADOW_VERTEX_CONSTANTS
  * @return The number of constants
  */
-size_t box_gpu_mesh_vertex_constants(
-    uint32_t overrides,
-    size_t scene,
+size_t box_gpu_shadow_vertex_constants(
     bool wind,
     bool range,
     WGPUConstantEntry *out);

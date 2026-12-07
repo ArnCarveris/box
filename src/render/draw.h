@@ -191,14 +191,14 @@ typedef struct box_draw_key_t {
     ecs_entity_t scene;     /**< Scene root, 0 for the default scene */
     uint32_t mesh;          /**< Mesh handle */
     uint32_t pipeline;      /**< Shader handle of the pipeline */
+    uint32_t depth;         /**< Shader handle of the depth prepass of a mesh, 0 for 2D shapes */
     uint8_t blend;          /**< Resolved BlendMode, Opaque unless the shape blends */
     bool cutout;            /**< A 3D shape with AlphaCutoff, alpha tested */
-    bool transmissive;      /**< A 3D shape that has or inherits Transmission, or Distortion
-                             *   with Scene.distortion: blend is AlphaBlend, so it draws in the
+    bool transmissive;      /**< A 3D shape that has or inherits Transmission or Distortion
+                             *   its MeshShader has: blend is AlphaBlend, so it draws in the
                              *   sorted blended pass, cutout and shadow are false */
-    bool water;             /**< A 3D shape that has or inherits Water in a scene with
-                             *   Scene.water: transmissive too, drawn by the extended mesh
-                             *   shader without a TextureBlend */
+    bool water;             /**< A 3D shape that has or inherits Water and whose MeshShader has
+                             *   water: transmissive too, drawn without a TextureBlend */
     ecs_entity_t foam;      /**< Water.foam_texture of a water shape, 0 for none */
     uint8_t back_face;      /**< BackFaceMode */
     uint8_t wrap;           /**< TextureWrap of the texture samplers */
@@ -232,9 +232,9 @@ typedef struct box_draw_key_t {
                              *   of the 2D shape shader */
     bool polygon;           /**< Polygons (Polygon2D), drawn with the polygon variant of the 2D
                              *   shape shader */
-    bool wind;              /**< 3D shapes that have or inherit a WindSway in a scene with
-                             *   Scene.wind: their pipelines move the vertices
-                             *   (material_wind), other batches keep those without it */
+    bool wind;              /**< 3D shapes that have or inherit a WindSway and whose
+                             *   MeshShader has wind: their pipelines move the vertices
+                             *   (material_wind) */
     bool skin;              /**< 3D shapes of a Skin (BOX_SKIN_SURFACE): they draw with the
                              *   pipelines of wind, which bind the clock their clips play by,
                              *   and their shadows render again every frame */
@@ -251,14 +251,20 @@ typedef struct box_draw_key_t {
                              *   textures[0] is the owner of the TextureBlend, textures[2] and
                              *   textures[3] are 0, so the key does not grow */
     ecs_entity_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture entities of PbrTextures */
-    ecs_entity_t layers[BOX_RENDER_LAYERS]; /**< TextureLayers.layers of a 3D shape of a scene
-                             *   with Scene.texture_layers that is not transmissive, all 0 without:
+    ecs_entity_t layers[BOX_RENDER_LAYERS]; /**< TextureLayers.layers of a 3D shape whose
+                             *   shader has texture_layers and that is not transmissive, else 0:
                              *   such shapes share a batch and draw with the layers variants.
                              *
                              *   Follows textures, which the key compares with it as one block */
     uint32_t atlas;         /**< Texture handle of the glyph atlas page of a glyph batch, or 0 */
-    uint32_t features;      /**< BOX_RENDER_FEATURE_* features of the scene of a 3D shape, 0 for
-                             *   2D shapes and texts */
+    uint32_t features;      /**< BOX_RENDER_FEATURE_* features a 3D shape draws with, 0 for 2D
+                             *   shapes and texts: the lighting features of its scene and the
+                             *   features of the MeshShader it matched or of the terrain shader */
+    uint8_t variant_blend;  /**< BlendMode of the MeshShader a 3D shape matched */
+    uint8_t request_blend;  /**< BlendMode a 3D shape asks for, which it draws with when its
+                             *   MeshShader has it */
+    bool request_cutout;    /**< A 3D shape asks for an alpha test, which it draws with when its
+                             *   MeshShader has it */
     uint32_t planet;        /**< Planet light slot of the nearest PlanetAtmosphere at or above a
                              *   3D shape of a scene with Scene.planet_light, 0 for none */
     ecs_entity_t atmosphere; /**< Nearest PlanetAtmosphere at or above a blended 3D shape, 0 for
@@ -561,7 +567,8 @@ typedef struct box_draw_binding_key_t {
     uint32_t wrap;          /**< TextureWrap of the sampler */
     uint32_t mesh;          /**< Mesh of a TextureBlend batch, the grid mesh of a Terrain with
                              *   masks, else 0 */
-    uint32_t pad;           /**< Unused, zero */
+    uint32_t layered;       /**< 1 for a batch that binds a layers group, also a terrain batch
+                             *   without TextureLayers whose terrain shader has texture_layers */
     ecs_entity_t blend;     /**< Owner of the TextureBlend, 0 for none */
     ecs_entity_t layers[BOX_RENDER_LAYERS]; /**< Entities of the TextureLayers, all 0 for none */
 } box_draw_binding_key_t;
@@ -880,7 +887,7 @@ typedef struct box_render_draws_t {
     ecs_query_t *dynamic_text_materials; /**< Texts with DynamicMaterial, self or up */
     ecs_query_t *extended;          /**< Shapes with Sheen, ClearCoat, SpecularAnisotropy,
                                      *   DiffuseTransmission or Fresnel, self or up IsA, which
-                                     *   draw with the extended mesh shader */
+                                     *   need a mesh shader with their feature */
     uint32_t text_mesh;         /**< Mesh handle of the glyph quad */
     ecs_vec_t batches;          /**< box_draw_batch_t by index */
     ecs_vec_t free_batches;     /**< int32_t, indices of batches not in use */
@@ -1086,12 +1093,12 @@ void box_draws_fit_init(
 /** Compute the batch key of a shape.
  *
  * A shape under an active Opacity transition (TransitionOpacity) is keyed as if its alpha were
- * below 1. A 3D shape draws with the mesh shader box_draws_shader picks, with the features
- * box_draws_features gives; the Scene features that are off are ignored.
+ * below 1. A 3D shape draws with the MeshShader of its scene that matches what it needs
+ * (box_render_variant_match), a terrain tile with the terrain shader of its scene.
  *
- * A 3D shape that has or inherits Transmission, Distortion (box_draws_distorted), or Water
- * with Scene.water (without its TextureBlend), is transmissive: it draws in the sorted blended
- * pass, is not alpha tested and casts no shadow, whatever BlendMode, Opacity and AlphaCutoff.
+ * A 3D shape with Transmission, Distortion (box_draws_distorted) or Water whose shader has it
+ * is transmissive: it draws in the sorted blended pass, is not alpha tested and casts no
+ * shadow, whatever BlendMode, Opacity and AlphaCutoff.
  *
  * @param world The world
  * @param d The state
@@ -1101,8 +1108,9 @@ void box_draws_fit_init(
  * @param material Its material (box_draws_shape_material), whose alpha, 2D shape, alpha test,
  *   vertex reveal and transmission the key follows
  * @param key Receives the key
+ * @return Whether the shape is drawn, false for a 3D shape no MeshShader of its scene can draw
  */
-void box_draws_key(
+bool box_draws_key(
     ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t e,

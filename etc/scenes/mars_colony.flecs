@@ -24,7 +24,14 @@ using box.controllers
 
 $ {
   box.app.FpsTarget: {60}
-  Scene: {environment: true, aerial_perspective: true, shader_features: {Extended: {texture_layers: true, triplanar: true, texture_blend: true, fresnel: true, clear_coat: true, blend_modes: true, alpha_cutout: true}, Terrain: {texture_blend: true, texture_layers: true, triplanar: true}}}
+  Scene: {environment: true, aerial_perspective: true, terrain: {texture_blend: true, texture_layers: true, triplanar: true}}
+}
+
+shaders {
+  opaque { MeshShader: {clear_coat: true, fresnel: true} }
+  layered { MeshShader: {texture_layers: true, triplanar: true} }
+  glass { MeshShader: {blend: AlphaBlend, clear_coat: true, fresnel: true} }
+  additive { MeshShader: {blend: Additive} }
 }
 
 

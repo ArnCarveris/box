@@ -11,7 +11,12 @@ using box.atmosphere
 // which is not hazed.
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  blended { MeshShader: {blend: AlphaBlend} }
 }
 
 camera {

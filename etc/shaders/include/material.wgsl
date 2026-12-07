@@ -147,7 +147,7 @@ struct Material {
     motion: array<vec4f, 4>,
 };
 
-// The Wind of the frame (Scene.wind), which record 0 holds (box_render_material_clock_t): its
+// The Wind of the frame (MeshShader.wind), which record 0 holds (box_render_material_clock_t): its
 // normalized world X and Z direction, the wrapped world offset of its gust field, its speed,
 // gust (0..1), 1 over its gust scale and the phase of its sway (0..1).
 struct FrameWind {
@@ -479,6 +479,7 @@ fn mapping_offset(m: Material) -> vec2f {
     return 0.5 * m.uv.xy + m.uv.zw;
 }
 
+#ifndef BOX_NO_SURFACES
 // Texture coordinates of a Sweep vertex as lengths in the units of its path, for a MappingObject
 // material: on the walls the uv fractions times the lengths in p[9] (x outer ring, y holes, whose
 // u starts at 2, z along the path), on the caps uv times p[2].xy. The region is the material
@@ -495,6 +496,7 @@ fn surface_sweep_lengths(uv: vec2f, vertex: u32) -> vec2f {
     }
     return result;
 }
+#endif
 
 // Texture coordinates of a fragment of a MappingObject, MappingWorld or MappingFrame material,
 // projected onto the plane of the dominant axis of its object (world, frame) normal, oriented

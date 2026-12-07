@@ -201,7 +201,9 @@ void WaterCaustics_frame_wrapped(void) {
 void WaterCaustics_filters(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true});
+    ecs_entity_t water_shader = ecs_new(world);
+    ecs_set(world, water_shader, MeshShader, {.water = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     box_render_draws_t *d = draws_of(world);
     float out[2];
 
@@ -222,8 +224,8 @@ void WaterCaustics_filters(void) {
     test_flt(record_of(world, id_of(world, a))->caustics_strength, 0);
     test_bool(box_draws_water_caustics_find(&d->materials, a, out), false);
 
-    /* A scene without Scene.water packs neither the Water nor its caustics */
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = false});
+    /* A scene without a water MeshShader packs neither the Water nor its caustics */
+    ecs_delete(world, water_shader);
     ecs_entity_t c = pond_new(world, 4);
     ecs_entity_t e = pond_new(world, 6);
     ecs_add(world, c, WaterCaustics);

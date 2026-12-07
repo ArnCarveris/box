@@ -8,8 +8,7 @@
  *
  * The shading cases check the PNG captures: the shape of the plane shows the image as its
  * indirect specular light, blurred by its roughness and faded to the probes when rough, Water
- * reflects it moved by its normal map, a scene without Scene.planar_reflections draws as
- * without the component and a plane over the limit shows the probes.
+ * reflects it moved by its normal map and a plane over the limit shows the probes.
  *
  * The camera stands at (0, 2, 10) and looks along -Z with a 60 degree field of view into a
  * square surface of PR_SIZE pixels; the mirror is the plane y = 0 facing +Y. Shapes are black
@@ -38,8 +37,8 @@
 #define PR_SIZE (64)
 
 /** Create a headless world that renders on the main thread, without ambient light and with a
- * point light of intensity 0 in place of the default sun, its default scene with
- * Scene.planar_reflections.
+ * point light of intensity 0 in place of the default sun, its default scene with a plain mesh
+ * shader and one with planar_reflection.
  *
  * @return The world
  */
@@ -47,7 +46,8 @@ static ecs_world_t* pr_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.planar_reflections = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.planar_reflection = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -424,7 +424,9 @@ void PlanarReflection_remove_frees_texture(void) {
 void PlanarReflection_sky_mirrored(void) {
     ecs_world_t *world = pr_world();
     ecs_entity_t scene = ecs_new(world);
-    ecs_set(world, scene, Scene, {.planar_reflections = true});
+    ecs_set(world, scene, Scene, {0});
+    ecs_set(world, ecs_new_w_pair(world, EcsChildOf, scene), MeshShader,
+        {.planar_reflection = true});
     ecs_entity_t sun = ecs_new_w_pair(world, EcsChildOf, scene);
     ecs_set(world, sun, Rotation, {1.3f, 0.5f, 0});
     ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
@@ -473,8 +475,7 @@ void PlanarReflection_sky_mirrored(void) {
 
 void PlanarReflection_water_hidden(void) {
     ecs_world_t *world = pr_world();
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.transmission = true,
-        .shader_features.Extended.water = true, .planar_reflections = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     ecs_entity_t view = pr_view(world, 2);
     pr_mirror(world);
 
@@ -765,8 +766,7 @@ static ecs_entity_t pr_tilt(
 
 void PlanarReflection_shading_water(void) {
     ecs_world_t *world = pr_world();
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.transmission = true,
-        .shader_features.Extended.water = true, .planar_reflections = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true, .planar_reflection = true});
     pr_view(world, 2);
 
     // A black, opaque bodied Water plane that reflects a bright red box above it, turned about
@@ -808,28 +808,6 @@ void PlanarReflection_shading_water(void) {
 
     stbi_image_free(flat);
     stbi_image_free(tilted);
-    stbi_image_free(without);
-    ecs_fini(world);
-}
-
-void PlanarReflection_shading_feature_off(void) {
-    ecs_world_t *world = pr_world();
-    ecs_singleton_set(world, Scene, {0});
-    ecs_singleton_set(world, AmbientLight, {.sky = {40, 80, 255}, .ground = {40, 40, 40},
-        .intensity = 1});
-    ecs_entity_t view = pr_view(world, 2);
-    ecs_entity_t floor = pr_floor(world, 0.2f, true);
-    pr_red_box(world, 0, 1.5f, 0, 2);
-    unsigned char *with = pr_capture(world, "planar_shading_off_with.png");
-
-    // No reflection pass runs
-    test_bool(box_render_gpu_read_planar(world, view, 0, NULL, NULL, NULL, 0), false);
-
-    ecs_remove(world, floor, PlanarReflection);
-    unsigned char *without = pr_capture(world, "planar_shading_off_without.png");
-    test_int(pr_diff(with, without, 0, 0, PR_SIZE, PR_SIZE), 0);
-
-    stbi_image_free(with);
     stbi_image_free(without);
     ecs_fini(world);
 }

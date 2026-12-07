@@ -11,10 +11,18 @@ include meridian_gate/portal
 include meridian_gate/stage
 include meridian_gate/hud
 using box.view
+using box.material
 
 $ {
   box.app.FpsTarget: {120}
-  Scene: {environment: true, shader_features: {Extended: {texture_layers: true, triplanar: true, fresnel: true,
-    transmission: true, distortion: true, blend_modes: true, texture_scroll: true}}}
+  Scene: {environment: true}
   box.startup.Overlay: {disabled: false}
+}
+
+shaders {
+  opaque { MeshShader: {fresnel: true, surfaces: true} }
+  double_sided { MeshShader: {double_sided: true} }
+  layered { MeshShader: {texture_layers: true, surfaces: true} }
+  glow { MeshShader: {blend: Additive} }
+  portal { MeshShader: {transmission: true} }
 }

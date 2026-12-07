@@ -6,10 +6,6 @@ using box.camera
 using box.view
 using box.light
 
-$ {
-  Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
-}
-
 // A shallow pool (Water) over a sandy floor that slopes from a dry shore in front of the camera
 // to 2.3 deep at the back, seen from above at an angle in a high sun from behind. Its
 // WaterCaustics draw a moving web of bright lines on the sand that is sharp in the shallows and
@@ -20,8 +16,13 @@ $ {
 // frames: 3
 // delta-time: 1/3
 water_caustics {
-  Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
+  Scene: {}
   AmbientLight: {sky: {150, 175, 210}, ground: {80, 72, 58}, intensity: 0.5}
+
+  shaders {
+    plain { MeshShader: {} }
+    water { MeshShader: {water: true, texture_scroll: true} }
+  }
 
   sun {
     Rotation: {1.0, 0.6, 0}

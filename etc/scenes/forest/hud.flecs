@@ -165,7 +165,7 @@ window {
 }
 
 hud {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 
   camera {
     Position: {0, 0, 100}

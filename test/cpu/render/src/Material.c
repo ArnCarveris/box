@@ -176,13 +176,9 @@ void Material_alpha_cutoff_batches(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true, .blend = AlphaBlend});
     box_render_null_t *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(null);
     box_render_set_backend(world, &backend);
@@ -244,13 +240,8 @@ void Material_alpha_cutoff_prefab_and_dynamic(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
     box_render_null_t *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(null);
     box_render_set_backend(world, &backend);
@@ -417,13 +408,9 @@ void Material_transmission_override_permutations(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true, .transmission = true});
     box_render_null_t *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(null);
     box_render_set_backend(world, &backend);
@@ -519,13 +506,9 @@ void Material_transmission_dynamic_material_keeps_batch(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true, .transmission = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
     box_render_null_t *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(null);
     box_render_set_backend(world, &backend);
@@ -1817,13 +1800,9 @@ void Material_texture_blend_batches(void) {
     box_render_null_t *null;
     ecs_world_t *world = blend_world(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t a = blend_texture(world, BLEND_RGB_PNG);
     ecs_entity_t g = blend_texture(world, BLEND_GRAY_PNG);
     ecs_entity_t grass = ecs_new(world);
@@ -1896,13 +1875,9 @@ void Material_texture_blend_prefab(void) {
     box_render_null_t *null;
     ecs_world_t *world = blend_world(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t a = blend_texture(world, BLEND_RGB_PNG);
     ecs_entity_t mask = blend_texture(world, BLEND_MASK_PNG);
     ecs_entity_t grass = ecs_new(world);
@@ -1952,13 +1927,8 @@ void Material_texture_blend_layer_changes(void) {
     box_render_null_t *null;
     ecs_world_t *world = blend_world(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true});
     ecs_entity_t a = blend_texture(world, BLEND_RGB_PNG);
     ecs_entity_t g = blend_texture(world, BLEND_GRAY_PNG);
     ecs_entity_t layer = ecs_new(world);
@@ -2012,13 +1982,8 @@ void Material_texture_blend_layer_deleted(void) {
     box_render_null_t *null;
     ecs_world_t *world = blend_world(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true});
     ecs_entity_t a = blend_texture(world, BLEND_RGB_PNG);
     ecs_entity_t g = blend_texture(world, BLEND_GRAY_PNG);
     ecs_entity_t grass = ecs_new(world);
@@ -2065,13 +2030,8 @@ void Material_texture_blend_height_record(void) {
     box_render_null_t *null;
     ecs_world_t *world = blend_world(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true});
     ecs_entity_t a = blend_texture(world, BLEND_RGB_PNG);
     ecs_entity_t g = blend_texture(world, BLEND_GRAY_PNG);
     ecs_entity_t h = blend_texture(world, BLEND_GRAY_PNG);
@@ -2153,13 +2113,8 @@ void Material_texture_blend_height_key(void) {
     box_render_null_t *null;
     ecs_world_t *world = blend_world(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true});
     ecs_entity_t a = blend_texture(world, BLEND_RGB_PNG);
     ecs_entity_t g = blend_texture(world, BLEND_GRAY_PNG);
     ecs_entity_t grass = ecs_new(world);
@@ -2256,13 +2211,11 @@ void Material_texture_blend_every_shape(void) {
     box_render_null_t *null;
     ecs_world_t *world = blend_world(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true, .texture_blend = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend, .texture_blend = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true, .texture_blend = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true, .triplanar = true});
     ecs_entity_t a = blend_texture(world, BLEND_RGB_PNG);
     ecs_entity_t g = blend_texture(world, BLEND_GRAY_PNG);
     ecs_entity_t layer = ecs_new(world);

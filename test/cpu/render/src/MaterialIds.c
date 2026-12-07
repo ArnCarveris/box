@@ -699,13 +699,8 @@ void MaterialIds_transmission_prefab_slot(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     ecs_entity_t prefab = prefab_new(world);
     ecs_set(world, prefab, Transmission, {.transmission_factor = 1, .ior = 1.45f,
         .thickness_factor = 0.5f, .attenuation_distance = 2,
@@ -1301,13 +1296,8 @@ void MaterialIds_shared_cutoff_change_records_shadow(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
     ecs_vec_t *regions = regions_of(world);
     ecs_entity_t a = shape_new(world, 0, 10, 200, 30);
     ecs_entity_t b = shape_new(world, 6, 10, 200, 30);
@@ -1364,7 +1354,7 @@ void MaterialIds_texture_scroll_private_slot(void) {
     // materials/material_ids
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_scroll = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_scroll = true});
     ecs_entity_t a = ecs_new(world);
     ecs_set(world, a, Box, {1, 1, 1});
     ecs_set(world, a, Position, {0, 0, 0});

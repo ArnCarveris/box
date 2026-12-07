@@ -12,6 +12,7 @@
  */
 
 #include "draw.h"
+#include "variants.h"
 #include "draw_store.h"
 #include "captures.h"
 #include "packet_probe.h"
@@ -670,10 +671,13 @@ done:
     return result;
 }
 
-/** Make the scene of an impostor, with the material features of the scene of its source.
+/** Make the scene of an impostor, with the mesh shaders of the scene of its source.
  *
- * The scene draws unlit, so the lighting features are off, and without Wind, TextureScroll,
- * Fresnel and the transmissive features, which would make the views differ.
+ * The scene draws unlit, so the lighting features are off. Its shaders are those of the source
+ * scene without Wind, TextureScroll, Fresnel, the planar reflections and the dithered ranges,
+ * and without the transmissive ones, which would make the views differ.
+ *
+ * Its shapes draw without those features, and no error is logged for them.
  *
  * @param world The world
  * @param source The entity with Impostor
@@ -683,25 +687,25 @@ static ecs_entity_t box_impostor_scene(
     ecs_world_t *world,
     ecs_entity_t source)
 {
-    ecs_entity_t scene = box_view_scene_of(world, source);
-    const Scene *from = scene ? ecs_get(world, scene, Scene) : ecs_singleton_get(world, Scene);
-    Scene features = {0};
-    if (from) {
-        const ShaderFeatures *m = &from->shader_features.Extended;
-        ShaderFeatures *to = &features.shader_features.Extended;
-        to->alpha_cutout = m->alpha_cutout;
-        to->blend_modes = m->blend_modes;
-        to->texture_blend = m->texture_blend;
-        to->triplanar = m->triplanar;
-        to->texture_layers = m->texture_layers;
-        to->sheen = m->sheen;
-        to->clear_coat = m->clear_coat;
-        to->anisotropy = m->anisotropy;
-        to->diffuse_transmission = m->diffuse_transmission;
-    }
-
+    int32_t i, count;
+    const box_render_variant_t *variants = box_render_variants_of(world,
+        box_view_scene_of(world, source), &count);
     ecs_entity_t result = ecs_new_w_id(world, RenderImpostorScene);
-    ecs_set_ptr(world, result, Scene, &features);
+    ecs_set(world, result, Scene, {0});
+    box_render_variants_quiet(world, result);
+    for (i = 0; i < count; i ++) {
+        MeshShader m = variants[i].desc;
+        if (m.transmission || m.water || m.distortion || m.impostors) {
+            continue;
+        }
+
+        m.wind = false;
+        m.texture_scroll = false;
+        m.fresnel = false;
+        m.planar_reflection = false;
+        m.draw_range = false;
+        ecs_set_ptr(world, ecs_new_w_pair(world, EcsChildOf, result), MeshShader, &m);
+    }
 
     return result;
 }

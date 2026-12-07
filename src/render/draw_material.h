@@ -25,13 +25,13 @@ box_render_transform_t* box_draws_slot_frame(
     box_draw_batch_t *b,
     int32_t slot);
 
-/** Check whether a 3D shape is transmissive by a Distortion its scene enables
- * (Scene.distortion): it has or inherits one, or fades out a removed one with on_remove, which
- * keeps it transmissive until the fade ends.
+/** Check whether a 3D shape is transmissive by a Distortion its features enable
+ * (BOX_RENDER_FEATURE_DISTORTION): it has or inherits one, or fades out a removed one with
+ * on_remove, which keeps it transmissive until the fade ends.
  *
  * @param world The world
  * @param e The entity
- * @param features The scene features of its key
+ * @param features The features of its MeshShader, or the feature to ask for one
  * @return Whether it draws over the snapshot for its Distortion
  */
 bool box_draws_distorted(
@@ -49,35 +49,21 @@ bool box_draws_terrain(
     const ecs_world_t *world,
     ecs_entity_t e);
 
-/** Get the BOX_RENDER_FEATURE_* features a 3D shape draws with: the Terrain shader features of
- * its scene for a terrain tile (box_render_terrain_features), else the Extended ones
- * (box_render_scene_features).
+/** Get the shading features a 3D shape needs of its mesh shader.
  *
- * @param world The world
- * @param e The entity
- * @param scene The scene of the shape
- * @return The features
- */
-uint32_t box_draws_features(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_entity_t scene);
-
-/** Get the mesh shader a 3D shape draws with: BOX_RENDER_SHADER_TERRAIN for a terrain tile,
- * BOX_RENDER_SHADER_MESH_EXTENDED when box_draws_extended says so, else
- * BOX_RENDER_SHADER_MESH.
+ * BOX_RENDER_FEATURE_SHEEN, CLEAR_COAT, ANISOTROPY, DIFFUSE_TRANSMISSION and FRESNEL for the
+ * components it has or fades out with on_remove, so the fade renders with the same shader,
+ * TRIPLANAR for a TextureMapping with a blend and PLANAR for a PlanarReflection.
  *
  * @param world The world
  * @param d The state
  * @param e The entity
- * @param key Its key, with every field but the pipeline set
- * @return The shader handle
+ * @return The features
  */
-uint32_t box_draws_shader(
+uint32_t box_draws_shading_request(
     const ecs_world_t *world,
     const box_render_draws_t *d,
-    ecs_entity_t e,
-    const box_draw_key_t *key);
+    ecs_entity_t e);
 
 /** Look up the texture frame and the mapping mode of a shape, which its frame record is written
  * from until the shape or its ancestors change.
@@ -219,7 +205,7 @@ void box_draws_material_of(
     box_draw_material_t *out);
 
 /** Phase of the noise of a Distortion at a time: speed times time wrapped to [0, 1) in double
- * precision, the period over which the noise of mesh_extended.wgsl repeats in time.
+ * precision, the period over which the noise of mesh.wgsl repeats in time.
  *
  * @param speed Distortion.speed, features per second
  * @param time Total render time
@@ -315,13 +301,13 @@ bool box_draws_cutout(
     const Shape2D *shape2d);
 
 /** Check whether a shape is alpha tested in its scene: box_draws_cutout or a 3D shape with a
- * VertexReveal, which discards in the alpha tested path, only when its scene has
+ * VertexReveal, which discards in the alpha tested path, only when features has
  * BOX_RENDER_FEATURE_ALPHA_CUTOUT.
  *
  * @param cutoff The AlphaCutoff of the shape, NULL for none
  * @param reveal The VertexReveal of the shape, NULL for none
  * @param shape2d The resolved 2D shape, NULL for a 3D shape
- * @param features BOX_RENDER_FEATURE_* features of the scene of a 3D shape
+ * @param features Features of the MeshShader of a 3D shape, or the ones it asks for
  * @return Whether its fragments are tested against the cutoff
  */
 bool box_draws_scene_cutout(
@@ -331,13 +317,13 @@ bool box_draws_scene_cutout(
     uint32_t features);
 
 /** Resolve the blend mode a shape draws with in its scene: box_draws_blend, Opaque for a 3D
- * shape whose scene lacks BOX_RENDER_FEATURE_BLEND_MODES.
+ * shape whose features lack BOX_RENDER_FEATURE_BLEND_MODES.
  *
  * @param mode The BlendMode of the shape, NULL for Opaque
  * @param alpha The resolved alpha of the shape
  * @param cutout Whether the shape is alpha tested (box_draws_scene_cutout)
  * @param shape2d The resolved 2D shape, NULL for a 3D shape
- * @param features BOX_RENDER_FEATURE_* features of the scene of a 3D shape
+ * @param features Features of the MeshShader of a 3D shape, or the ones it asks for
  * @return The blend mode
  */
 uint8_t box_draws_scene_blend(

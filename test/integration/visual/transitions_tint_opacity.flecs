@@ -15,7 +15,12 @@ using box.app
 using box.transition
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  blended { MeshShader: {blend: AlphaBlend} }
 }
 
 camera {

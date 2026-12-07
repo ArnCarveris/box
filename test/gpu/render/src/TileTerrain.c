@@ -25,7 +25,9 @@ void TileTerrain_variants(void) {
     app->headless = true;
     app->unpaced = true;
     ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_blend = true});
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true});
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 6});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});

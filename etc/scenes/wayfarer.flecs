@@ -16,5 +16,5 @@ include wayfarer/logic
 
 $ {
   box.app.FpsTarget: {60}
-  box.view.Scene: {shader_features: {Extended: {blend_modes: true}}}
+  box.view.Scene: {}
 }

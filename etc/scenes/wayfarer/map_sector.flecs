@@ -260,7 +260,15 @@ assets {
   }
 
   template MapLayer {
-    Scene: {shader_features: {Extended: {blend_modes: true, fresnel: true, clear_coat: true}}}
+    Scene: {}
+
+    shaders {
+      opaque { MeshShader: {clear_coat: true, fresnel: true, surfaces: true} }
+      alpha { MeshShader: {blend: AlphaBlend} }
+      alpha_double_sided { MeshShader: {blend: AlphaBlend, double_sided: true} }
+      additive { MeshShader: {blend: Additive} }
+      additive_double_sided { MeshShader: {blend: Additive, double_sided: true} }
+    }
 
     ambient {
       box.light.AmbientLight: {sky: {40, 50, 70}, ground: {20, 24, 34}, intensity: 0.5}

@@ -15,7 +15,7 @@ enable clip_distances;
 #include "include/place_local.wgsl"
 #include "include/fullscreen_triangle.wgsl"
 
-// The casters of a WindSway material move by the Wind (Scene.wind) as the mesh shaders move
+// The casters of a WindSway material move by the Wind (MeshShader.wind) as the mesh shaders move
 // them, set per pipeline for the batches whose shapes have one (caster_wind).
 override material_wind: bool = false;
 

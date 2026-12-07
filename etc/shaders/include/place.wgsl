@@ -5,8 +5,12 @@
 #pragma once
 #include "instance.wgsl"
 #include "material.wgsl"
+#ifndef BOX_NO_WIND
 #include "wind.wgsl"
+#endif
+#ifndef BOX_NO_SURFACES
 #include "skin.wgsl"
+#endif
 #include "draw_range.wgsl"
 #include "place_local.wgsl"
 
@@ -37,6 +41,7 @@ fn place_at(v: VertexIn, position: vec3f, normal: vec3f) -> Placed {
         vec4f(0.0, 0.0, 0.0, 1.0));
 }
 
+#ifndef BOX_NO_WIND
 // A placed vertex moved by the wind (wind.wgsl): its world and clip position move, the origin of
 // its shape is the translation of its model matrix.
 fn place_wind(p: Placed, m: Material) -> Placed {
@@ -48,11 +53,13 @@ fn place_wind(p: Placed, m: Material) -> Placed {
     result.turn = w.turn;
     return result;
 }
+#endif
 
 fn place_mesh(v: VertexIn) -> Placed {
     return place_at(v, v.position, v.normal);
 }
 
+#ifndef BOX_NO_SURFACES
 fn place(v: VertexIn) -> Placed {
     if (slot_of(v.slot) < arrayLength(&surfaces)) {
         surface_data = surfaces[slot_of(v.slot)];
@@ -60,3 +67,4 @@ fn place(v: VertexIn) -> Placed {
     let local = place_local(v.position, v.normal);
     return place_at(v, local.position, local.normal);
 }
+#endif

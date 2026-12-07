@@ -422,20 +422,6 @@ void PlanetSurfaceLight_feature_off_unbound(void) {
     box_render_null_free(null);
 }
 
-void PlanetSurfaceLight_override_follows_feature(void) {
-    // planet_atmosphere/surface_light
-    uint32_t mesh = box_render_mesh_overrides(BOX_RENDER_SHADER_MESH,
-        BOX_RENDER_FEATURE_PLANET_LIGHT, false, false);
-    uint32_t extended = box_render_mesh_overrides(BOX_RENDER_SHADER_MESH_EXTENDED,
-        BOX_RENDER_FEATURE_PLANET_LIGHT, true, false);
-    test_uint(mesh, BOX_RENDER_OVERRIDE_PLANET_LIGHT);
-    test_uint(extended, BOX_RENDER_OVERRIDE_PLANET_LIGHT | BOX_RENDER_OVERRIDE_TRANSMISSIVE);
-    test_assert(BOX_RENDER_OVERRIDE_PLANET_LIGHT < (1u << BOX_RENDER_MESH_OVERRIDES_PLAIN));
-    test_str(box_render_mesh_override_key(7), "scene_planet_light");
-    test_uint(box_render_mesh_overrides(BOX_RENDER_SHADER_MESH, 0, false, false) &
-        BOX_RENDER_OVERRIDE_PLANET_LIGHT, 0);
-}
-
 void PlanetSurfaceLight_view_features(void) {
     // planet_atmosphere/surface_light
     box_render_null_t *null;

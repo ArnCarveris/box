@@ -704,22 +704,22 @@ _Static_assert(sizeof(box_gpu_view_uniforms_t) <= BOX_GPU_VIEW_STRIDE,
 #define BOX_GPU_PLANET_LIGHTS_BINDING (22)
 
 /** Binding of the view group of the wave table of the Water materials
- * (BOX_RENDER_BUFFER_WATER_WAVES), water_wave_sets of mesh_extended.wgsl */
+ * (BOX_RENDER_BUFFER_WATER_WAVES), water_wave_sets of mesh.wgsl */
 #define BOX_GPU_WATER_WAVES_BINDING (24)
 
 /** Binding of the view group of the heights of the field of WaterRipples of the scene of the
- * view, an r32float read only storage texture, water_ripple_heights of mesh_extended.wgsl; a 1x1
+ * view, an r32float read only storage texture, water_ripple_heights of mesh.wgsl; a 1x1
  * zero texture without one. Its record is in the View uniform (ripple_a, ripple_b, ripple_c). */
 #define BOX_GPU_RIPPLES_HEIGHTS_BINDING (25)
 
 /** Binding of the view group of the foam of the field of WaterRipples of the scene of the view,
- * an r32float read only storage texture, water_ripple_foam of mesh_extended.wgsl; the 1x1 zero
+ * an r32float read only storage texture, water_ripple_foam of mesh.wgsl; the 1x1 zero
  * texture without one. */
 #define BOX_GPU_RIPPLES_FOAM_BINDING (26)
 
 /** Binding of the view group of the velocity of the field of WaterRipples of the scene of the
  * view, a read-only rgba32float storage texture in the addressing of the heights,
- * water_ripple_flow of mesh_extended.wgsl.
+ * water_ripple_flow of mesh.wgsl.
  *
  * The world velocity of the water of a cell (xy) and its velocity relative to the frame of the
  * field (zw); the 1x1 zero texture without one. */
@@ -727,7 +727,7 @@ _Static_assert(sizeof(box_gpu_view_uniforms_t) <= BOX_GPU_VIEW_STRIDE,
 
 /** Binding of the view group of the slopes of the spectrum of WaterSpectrum of the scene of the
  * view, an rgba16float 2D array with mips sampled through the cookie sampler (binding 18),
- * water_spectrum of mesh_extended.wgsl.
+ * water_spectrum of mesh.wgsl.
  *
  * A layer per cascade of the slope along X and Z, the height and the square of the slope; a 1x1
  * zero array without one. Its record is in the View uniform (spectrum_a, spectrum_b,

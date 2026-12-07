@@ -61,7 +61,7 @@ void TerrainDraw_tiles_one_batch(void) {
     }
 
     test_int(batches, 1);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_TERRAIN);
+    test_assert(box_render_is_terrain(b->key.pipeline));
     test_bool(b->key.surface, true);
     test_int(ecs_vec_count(&b->entities), status->drawn);
 

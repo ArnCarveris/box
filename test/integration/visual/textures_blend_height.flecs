@@ -7,7 +7,12 @@ using box.view
 using box.light
 
 $ {
-  Scene: {shader_features: {Extended: {texture_blend: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  blend { MeshShader: {texture_blend: true} }
 }
 
 // Height based texture.Blend transitions: two quads blend a cobble layer (top half of the mask)

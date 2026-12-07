@@ -48,8 +48,8 @@ struct Job {
     // Page slot plus one of the instance no frustum of the group draws, the shape of a planar
     // reflection, 0 for none.
     exclude: u32,
-    // A batch with a WindSway (Scene.wind): the bits of the world distance its vertices move at
-    // most, which the world box of each instance grows by; 0 for the other batches. The level
+    // A batch with a WindSway (MeshShader.wind): the bits of the world distance its vertices move
+    // at most, which the world box of each instance grows by; 0 for the other batches. The level
     // jobs of cull_lod use it otherwise.
     reach: u32,
     // DrawRange near, far and fade of the batch, 0 for none (draw_range.wgsl); w: the levels a

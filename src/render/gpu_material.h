@@ -75,7 +75,7 @@ WGPUBindGroup box_gpu_material_group(
 #define BOX_GPU_DRAW_KIND_BINDING (11)
 
 /** Binding of the foam texture of a water batch in the material group (foam_map of
- * mesh_extended.wgsl), white for a batch without one */
+ * mesh.wgsl), white for a batch without one */
 #define BOX_GPU_MATERIAL_FOAM_BINDING (12)
 
 /** Bytes between two DrawKinds in draw_kinds, the largest uniform offset alignment */

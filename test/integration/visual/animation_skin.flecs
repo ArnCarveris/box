@@ -31,6 +31,11 @@ $ {
   AmbientLight: {intensity: 0.3}
 }
 
+shaders {
+  plain { MeshShader: {} }
+  skinned { MeshShader: {wind: true, surfaces: true, vertex_data: true} }
+}
+
 floor {
   Position: {0, -0.1, 0}
   Box: {16, 0.2, 8}

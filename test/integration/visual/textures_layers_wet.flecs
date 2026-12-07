@@ -12,7 +12,14 @@ using box.light
 //
 // frames: 10
 $ {
-  Scene: {shader_features: {Extended: {alpha_cutout: true, texture_layers: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  layered { MeshShader: {texture_layers: true} }
+  cutout { MeshShader: {alpha_cutout: true, double_sided: true} }
+  layered_cutout { MeshShader: {alpha_cutout: true, texture_layers: true, double_sided: true} }
 }
 
 camera {

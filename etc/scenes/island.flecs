@@ -44,23 +44,37 @@ $ {
     environment: true,
     aerial_perspective: true,
     cookies: true,
-    shader_features: {
-      Extended: {
-        alpha_cutout: true,
-        blend_modes: true,
-        texture_blend: true,
-        triplanar: true,
-        diffuse_transmission: true,
-        texture_scroll: true,
-        water: true,
-        texture_layers: true,
-        wind: true
-      },
-      Terrain: {
-        texture_blend: true,
-        texture_layers: true,
-        triplanar: true
-      }
+    terrain: {
+      texture_blend: true,
+      texture_layers: true,
+      triplanar: true
+    }
+  }
+}
+
+shaders {
+  opaque { box.material.MeshShader: {} }
+  blended { box.material.MeshShader: {blend: AlphaBlend, surfaces: true} }
+  cards { box.material.MeshShader: {impostors: true} }
+  layered {
+    box.material.MeshShader: {
+      alpha_cutout: true,
+      triplanar: true,
+      diffuse_transmission: true,
+      wind: true,
+      texture_layers: true,
+      draw_range: true
+    }
+  }
+  water { box.material.MeshShader: {water: true, texture_layers: true} }
+  layered_vertex {
+    box.material.MeshShader: {
+      alpha_cutout: true,
+      diffuse_transmission: true,
+      wind: true,
+      texture_layers: true,
+      vertex_data: true,
+      draw_range: true
     }
   }
 }

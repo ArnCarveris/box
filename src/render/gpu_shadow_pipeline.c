@@ -104,8 +104,8 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
     bool wind = key & BOX_GPU_SHADOW_WIND;
     bool data = key & BOX_GPU_SHADOW_DATA;
     bool range = key & BOX_GPU_SHADOW_RANGE;
-    WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
-    size_t vertex_count = box_gpu_mesh_vertex_constants(0, 0, wind, range, vertex_constants);
+    WGPUConstantEntry vertex_constants[BOX_GPU_SHADOW_VERTEX_CONSTANTS];
+    size_t vertex_count = box_gpu_shadow_vertex_constants(wind, range, vertex_constants);
 
     static const char *vertex[2][2][2] = {
         { { "vs", "vs_surface" }, { "vs_cutout", "vs_cutout_surface" } },

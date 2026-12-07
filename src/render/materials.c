@@ -281,8 +281,8 @@ static bool box_materials_distortion_moves(
 }
 
 /** Pack the record of an owner from the material components it owns or inherits, its
- * TextureScroll offsets and Distortion phase at the time of the table. The ones its scene does
- * not enable (Scene.texture_scroll, Scene.water, Scene.distortion) are left out.
+ * TextureScroll offsets and Distortion phase at the time of the table. The ones no MeshShader of
+ * its scene has (wind, water, distortion) are left out.
  *
  * The WaterWaves of its Water get a set of the wave table here if they have none yet, and its
  * WaterCaustics the water frame of its WaterFlow.
@@ -378,8 +378,8 @@ void box_draws_material_moved(
  * in, that has WaterWaves, WaterCaustics that move or a WaterFlow with textures, or a
  * Distortion that moves.
  *
- * Only in a scene that enables it (Scene.texture_scroll, Scene.wind, Scene.water,
- * Scene.distortion).
+ * A WindSway, Water or Distortion only in a scene with a MeshShader that has it (wind, water,
+ * distortion).
  *
  * @param world The world
  * @param e The entity
@@ -404,7 +404,7 @@ static bool box_materials_scrolls(
     }
 
     uint32_t features = box_materials_features(world, e);
-    result = (scroll && (features & BOX_RENDER_FEATURE_TEXTURE_SCROLL)) ||
+    result = scroll != NULL ||
         (sway && (features & BOX_RENDER_FEATURE_WIND)) ||
         (moves && (features & BOX_RENDER_FEATURE_WATER)) ||
         (distorts && (features & BOX_RENDER_FEATURE_DISTORTION) &&
@@ -1046,7 +1046,7 @@ static bool box_materials_slotted(
 
 /** Check whether adding or removing a material component changes the batch key of the shapes
  * that have it: the alpha test (AlphaCutoff, VertexReveal), transmission, distortion, water, a
- * PlanarReflection and the material features of the extended mesh shader.
+ * PlanarReflection and the material lobes a MeshShader has a feature for.
  *
  * A TextureMapping changes it when set too.
  *
@@ -1239,9 +1239,8 @@ void box_draws_material_of(
         }
     }
 
-    if (out->scroll || out->water || out->distortion || out->sway) {
+    if (out->water || out->distortion || out->sway) {
         uint32_t features = box_materials_features(world, owner);
-        out->scroll = features & BOX_RENDER_FEATURE_TEXTURE_SCROLL ? out->scroll : NULL;
         out->sway = features & BOX_RENDER_FEATURE_WIND ? out->sway : NULL;
         out->water = features & BOX_RENDER_FEATURE_WATER ? out->water : NULL;
         out->waves = out->water ? out->waves : NULL;

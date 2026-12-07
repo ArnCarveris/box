@@ -236,11 +236,8 @@ void box_render_packet_batch_use(
     const box_render_batch_t *b)
 {
     box_render_packet_use(p, b->pipeline);
-    if (b->texture_layers) {
-        box_render_packet_use(p, box_render_mesh_layers(b->pipeline));
-    }
-
     if (box_render_is_mesh(b->pipeline)) {
+        box_render_packet_use(p, b->depth);
         box_render_packet_use(p, BOX_RENDER_SHADER_CLUSTER);
         box_render_packet_use(p, BOX_RENDER_SHADER_SHADOW);
         box_render_packet_use(p, BOX_RENDER_SHADER_SHADOW_CLIP);
@@ -260,22 +257,6 @@ void box_render_packet_view_use(
     box_render_packet_t *p,
     const box_render_view_t *v)
 {
-    const uint32_t shading = BOX_RENDER_FEATURE_MATERIALS &
-        ~(BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_TRANSMISSION |
-            BOX_RENDER_FEATURE_DISTORTION | BOX_RENDER_FEATURE_WATER);
-    uint32_t f = v->scene_features;
-    if (f & BOX_RENDER_FEATURE_MATERIALS) {
-        box_render_packet_use(p, BOX_RENDER_SHADER_MESH_EXTENDED);
-    }
-
-    if (f & BOX_RENDER_FEATURE_TEXTURE_LAYERS) {
-        box_render_packet_use(p, BOX_RENDER_SHADER_MESH_LAYERS);
-        if (f & shading) {
-            box_render_packet_use(p, BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS);
-            box_render_packet_use(p, BOX_RENDER_SHADER_TERRAIN_LAYERS);
-        }
-    }
-
     if (v->debug.grid.enabled) {
         box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_GRID);
     }

@@ -13,7 +13,7 @@
 #include "water.h"
 #include <math.h>
 
-/** Create a world with Scene.water that renders with a null backend and has a view.
+/** Create a world with a water MeshShader that renders with a null backend and has a view.
  *
  * @param null Receives the backend
  * @return The world
@@ -23,7 +23,7 @@ static ecs_world_t* world_new(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true});
+    ecs_set(world, ecs_entity(world, {.name = "water_shader"}), MeshShader, {.water = true});
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
@@ -449,13 +449,13 @@ void WaterRipples_no_field(void) {
     test_int(ecs_vec_count(&null->last.water_ripples), 0);
     test_int(ecs_vec_count(&null->last.ripple_sources), 0);
 
-    /* Without Scene.water the Water does nothing */
+    /* Without a water MeshShader the Water does nothing */
     ecs_enable(world, disabled, true);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = false});
+    ecs_delete(world, ecs_lookup(world, "water_shader"));
     frame_dt(world, 1.0f / 60);
     test_int(ecs_vec_count(&null->last.water_ripples), 0);
 
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     frame_dt(world, 1.0f / 60);
     test_int(ecs_vec_count(&null->last.water_ripples), 1);
     test_assert(field_of(null, disabled) != NULL);
@@ -879,6 +879,7 @@ void WaterRipples_flow_outside(void) {
 void WaterRipples_flows_collected(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t pond = pond_new(world);
 
     /* A length farther from the center of the window first, then one over it */

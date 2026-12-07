@@ -127,15 +127,12 @@ typedef struct box_render_shadow_atlas_desc_t {
     int32_t resolution;     /**< Edge of the atlas in texels, a power of two */
 } box_render_shadow_atlas_desc_t;
 
-/** Planet surface light (Scene.planet_light): both mesh shaders attenuate the sun of the
- * PlanetAtmosphere of an instance by its transmittance (scene_planet_light override) */
+/** Planet surface light (Scene.planet_light): the mesh shaders attenuate the sun of the
+ * PlanetAtmosphere of an instance by its transmittance (BOX_PLANET_LIGHT) */
 #define BOX_RENDER_FEATURE_PLANET_LIGHT (1u << 20)
 
-/** The scene features of the mesh shader */
+/** The lighting features of a Scene, without the planet light */
 #define BOX_RENDER_FEATURE_LIGHTING (0x3Fu)
-
-/** Bit of the scene_planet_light override */
-#define BOX_RENDER_OVERRIDE_PLANET_LIGHT (1u << 7)
 
 /** Planet light slots, slot 0 is none: a mesh shape whose nearest PlanetAtmosphere at or above
  * it has a slot from 1 to BOX_RENDER_PLANET_LIGHT_MAX - 1 attenuates the light of its sun */

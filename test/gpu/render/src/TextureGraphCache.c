@@ -491,7 +491,9 @@ void TextureGraphCache_animated(void) {
  * normal 0, samples does not update; it does once the layer shows it. */
 void TextureGraphCache_layer_zero_skips_update(void) {
     ecs_world_t *world = tg_world();
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
     tg_run_file(world, GRAPH_ANIMATED);
     ecs_entity_t tex = ecs_lookup(world, "graph_animated.image");
     ecs_entity_t quad = ecs_lookup(world, "graph_animated.quad");

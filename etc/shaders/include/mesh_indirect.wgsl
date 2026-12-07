@@ -26,6 +26,7 @@ fn view_samples_volume() -> bool {
     return scene_baked && volume.size.w != 0u;
 }
 
+#ifdef BOX_BAKED
 // Point of the octahedral map of a direction, in [0, 1] on each axis.
 fn octahedral_uv(d: vec3f) -> vec2f {
     var p = d.xy / (abs(d.x) + abs(d.y) + abs(d.z));
@@ -151,7 +152,9 @@ fn volume_irradiance(world: vec3f, n: vec3f, spec: vec3f) -> Indirect {
     return Indirect(volume_resolve(diffuse, total, reach, n),
         volume_resolve(specular, total, reach, spec));
 }
+#endif
 
+#ifdef BOX_REFLECTIONS
 // A world direction or offset in the frame of the boxes of a reflection probe.
 fn probe_local(p: ReflectionProbe, v: vec3f) -> vec3f {
     return vec3f(dot(v, p.axes[0].xyz), dot(v, p.axes[1].xyz), dot(v, p.axes[2].xyz));
@@ -227,6 +230,7 @@ fn scene_probe_radiance(p: ReflectionProbe, world: vec3f, spec: vec3f, mip: f32,
     old.slot = p.previous;
     return mix(radiance, probe_radiance(old, world, spec, mip, grid), clamp(p.fade, 0.0, 1.0));
 }
+#endif
 
 // Prefiltered radiance of the environment of the view along spec, an infinitely distant probe.
 // For a view that samples baked lighting it is normalized as probe_radiance normalizes a probe.
@@ -244,6 +248,7 @@ fn environment_radiance(spec: vec3f, roughness: f32, grid: vec3f) -> vec3f {
     return radiance * clamp(scale, REFLECTION_NORMALIZE_MIN, REFLECTION_NORMALIZE_MAX);
 }
 
+#ifdef BOX_REFLECTIONS
 // Indirect specular light from the reflection probes of a cluster, in blend order: each one takes
 // its fade weight of the weight still left. The scene probe, last in the probe buffer, takes what
 // is left, else the environment of the view, else the fallback.
@@ -280,20 +285,25 @@ fn reflections(world: vec3f, spec: vec3f, roughness: f32, cluster: u32, fallback
 
     return sum;
 }
+#endif
 
 // Every texture it reads is read with textureSampleLevel, so it may run in non uniform control
 // flow.
 fn indirect_light(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: u32) -> Indirect {
     var e: Indirect;
+    e = Indirect(view_ambient(n), view_ambient(spec));
+#ifdef BOX_BAKED
     if (view_samples_volume()) {
         e = volume_irradiance(world, n, spec);
-    } else {
-        e = Indirect(view_ambient(n), view_ambient(spec));
     }
+#endif
 
-    if (scene_reflections && view.reflection.x > 0u) {
+#ifdef BOX_REFLECTIONS
+    if (view.reflection.x > 0u) {
         e.specular = reflections(world, spec, roughness, cluster, e.specular);
-    } else if (scene_environment && view.environment.w > 0.0) {
+    } else
+#endif
+    if (scene_environment && view.environment.w > 0.0) {
         e.specular = environment_radiance(spec, roughness, e.specular);
     }
 
@@ -337,6 +347,7 @@ struct IndirectLobes {
     coat: vec3f,
 };
 
+#ifdef BOX_BAKED
 fn volume_lobes(world: vec3f, n: vec3f, spec: vec3f, back: bool, nc: vec3f, spec_coat: vec3f,
     coat: bool) -> IndirectLobes {
     let size = volume.size.xyz;
@@ -407,7 +418,9 @@ fn volume_lobes(world: vec3f, n: vec3f, spec: vec3f, back: bool, nc: vec3f, spec
         volume_resolve(back_diffuse, back_total, back_reach, nb),
         volume_resolve(coat_specular, coat_total, coat_reach, spec_coat));
 }
+#endif
 
+#ifdef BOX_REFLECTIONS
 struct Reflected {
     base: vec3f,
     coat: vec3f,
@@ -462,23 +475,28 @@ fn reflections_lobes(world: vec3f, spec: vec3f, roughness: f32, fallback: vec3f,
 
     return Reflected(sum, sum_coat);
 }
+#endif
 
 fn indirect_lobes(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: u32, back: bool,
     nc: vec3f, spec_coat: vec3f, coat_roughness: f32, coat: bool) -> IndirectLobes {
     var e: IndirectLobes;
+    e = IndirectLobes(view_ambient(n), view_ambient(spec), view_ambient(-n),
+        view_ambient(spec_coat));
+#ifdef BOX_BAKED
     if (view_samples_volume()) {
         e = volume_lobes(world, n, spec, back, nc, spec_coat, coat);
-    } else {
-        e = IndirectLobes(view_ambient(n), view_ambient(spec), view_ambient(-n),
-            view_ambient(spec_coat));
     }
+#endif
 
-    if (scene_reflections && view.reflection.x > 0u) {
+#ifdef BOX_REFLECTIONS
+    if (view.reflection.x > 0u) {
         let r = reflections_lobes(world, spec, roughness, e.specular, coat, spec_coat,
             coat_roughness, e.coat, cluster);
         e.specular = r.base;
         e.coat = r.coat;
-    } else if (scene_environment && view.environment.w > 0.0) {
+    } else
+#endif
+    if (scene_environment && view.environment.w > 0.0) {
         e.specular = environment_radiance(spec, roughness, e.specular);
         if (coat) {
             e.coat = environment_radiance(spec_coat, coat_roughness, e.coat);

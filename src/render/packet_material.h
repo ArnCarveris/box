@@ -1,7 +1,7 @@
 /**
  * @file render/packet_material.h
  * @brief Packet records of the materials: the material table, the mesh shading and the shader
- * features and overrides.
+ * features and their defines.
  */
 
 #ifndef BOX_RENDER_PACKET_MATERIAL_H
@@ -31,135 +31,104 @@
  * features of a view only */
 #define BOX_RENDER_FEATURE_DEPTH_PREPASS (1u << 16)
 
-/** Planar reflections (Scene.planar_reflections): the views render the images of the
- * PlanarReflections of the scene, and their shapes draw with the extended mesh shader, whose
- * scene_planar override samples them */
+/** Planar reflections (MeshShader.planar_reflection): the views render the images of the
+ * PlanarReflections of the scene, and the shapes of the planes draw with a shader that samples
+ * them (BOX_PLANAR) */
 #define BOX_RENDER_FEATURE_PLANAR (1u << 18)
 
-/** TextureScroll (Scene.texture_scroll): the materials pack the scroll offsets, and both mesh
- * shaders sample the normal map at the offset of its normal_velocity (material_texture_scroll
- * override); without it a shape with a TextureScroll draws as without one */
+/** TextureScroll (MeshShader.texture_scroll): the shader samples the normal map at the offset
+ * of its normal_velocity (BOX_TEXTURE_SCROLL) */
 #define BOX_RENDER_FEATURE_TEXTURE_SCROLL (1u << 19)
 
-/** Distortion (Scene.distortion): its shapes draw transmissive, and the transmissive pipelines
- * of the extended mesh shader offset the snapshot by its noise (material_distortion override) */
+/** Distortion (MeshShader.distortion): its shapes draw transmissive, and the shader offsets
+ * the snapshot by its noise (BOX_DISTORTION) */
 #define BOX_RENDER_FEATURE_DISTORTION (1u << 21)
 
-/** Wind (Scene.wind): the materials pack their WindSway with the Wind of the frame.
+/** Wind (MeshShader.wind): the materials pack their WindSway with the Wind of the frame.
  *
- * The batches of the shapes with one (box_render_batch_t.wind) draw with the material_wind
- * override of every vertex stage, which moves their vertices; the other batches keep the
- * pipelines of a scene without it */
+ * The vertex stages of the shader move the vertices of its shapes (BOX_WIND), and the batches
+ * of the shapes with a WindSway (box_render_batch_t.wind) cast shadows with the material_wind
+ * override of the shadow shader */
 #define BOX_RENDER_FEATURE_WIND (1u << 22)
 
-/** The scene features that draw with the extended mesh shader */
-#define BOX_RENDER_FEATURE_MATERIALS (0x3FC0u | BOX_RENDER_FEATURE_WATER | \
-    BOX_RENDER_FEATURE_PLANAR | BOX_RENDER_FEATURE_DISTORTION)
+/** Parametric surfaces (MeshShader.surfaces): the vertex stage places the vertices of a
+ * surface from its parameters (BOX_SURFACES) */
+#define BOX_RENDER_FEATURE_SURFACES (1u << 24)
 
-/** The scene features that are overrides in the order of their bits, which key the pipelines
- * of the mesh shaders with the TEXTURE_SCROLL, PLANET_LIGHT and PLANAR features; the
- * transmission override follows the transmissive pipelines instead */
-#define BOX_RENDER_FEATURE_OVERRIDES (0xFFFu)
+/** Per vertex data (MeshShader.vertex_data): the vertex stage reads the data stream of the mesh
+ * (BOX_VERTEX_DATA), which its draws bind in vertex buffer slot 2 */
+#define BOX_RENDER_FEATURE_VERTEX_DATA (1u << 25)
 
-/** Overrides of the extended mesh shader, bit i the override box_render_mesh_override_key(i).
+/** DrawRange (MeshShader.draw_range): the fragments dither the fades (BOX_DRAW_RANGE) */
+#define BOX_RENDER_FEATURE_DRAW_RANGE (1u << 26)
+
+/** Impostor cards (MeshShader.impostors): the shader draws the cards of an Impostor
+ * (BOX_IMPOSTORS) and nothing else */
+#define BOX_RENDER_FEATURE_IMPOSTORS (1u << 27)
+
+/** Back faces (MeshShader.double_sided): the pipelines do not cull them */
+#define BOX_RENDER_FEATURE_DOUBLE_SIDED (1u << 28)
+
+/** The features of a MeshShader with impostors, which has no others, and the features the cards
+ * of an Impostor need: they are alpha tested, read their per vertex data, dither their range and
+ * are not culled */
+#define BOX_RENDER_FEATURE_IMPOSTOR_CARDS (BOX_RENDER_FEATURE_IMPOSTORS | \
+    BOX_RENDER_FEATURE_ALPHA_CUTOUT | BOX_RENDER_FEATURE_VERTEX_DATA | \
+    BOX_RENDER_FEATURE_DRAW_RANGE | BOX_RENDER_FEATURE_DOUBLE_SIDED)
+
+/** The features of a MeshShader, the others are the lighting features of a Scene */
+#define BOX_RENDER_FEATURE_MATERIALS (0xFFC0u | BOX_RENDER_FEATURE_WATER | \
+    BOX_RENDER_FEATURE_PLANAR | BOX_RENDER_FEATURE_DISTORTION | \
+    BOX_RENDER_FEATURE_ALPHA_CUTOUT | BOX_RENDER_FEATURE_TEXTURE_SCROLL | \
+    BOX_RENDER_FEATURE_WIND | BOX_RENDER_FEATURE_TEXTURE_LAYERS | \
+    BOX_RENDER_FEATURE_SURFACES | BOX_RENDER_FEATURE_VERTEX_DATA | \
+    BOX_RENDER_FEATURE_DRAW_RANGE | BOX_RENDER_FEATURE_IMPOSTORS | \
+    BOX_RENDER_FEATURE_DOUBLE_SIDED)
+
+/** The features of a MeshShader whose shapes are transmissive: they sample the opaque snapshot,
+ * do not blend and do not write depth */
+#define BOX_RENDER_FEATURE_TRANSMISSIVE (BOX_RENDER_FEATURE_TRANSMISSION | \
+    BOX_RENDER_FEATURE_DISTORTION | BOX_RENDER_FEATURE_WATER)
+
+/** The features of a MeshShader a shape has to match exactly, with its blend mode and whether it
+ * is transmissive: a shader with one cannot draw a shape without it */
+#define BOX_RENDER_FEATURE_EXACT (BOX_RENDER_FEATURE_WATER | BOX_RENDER_FEATURE_TEXTURE_BLEND | \
+    BOX_RENDER_FEATURE_TEXTURE_LAYERS | BOX_RENDER_FEATURE_VERTEX_DATA | \
+    BOX_RENDER_FEATURE_IMPOSTORS | BOX_RENDER_FEATURE_DOUBLE_SIDED)
+
+/** The features of a shader that change its depth prepass: the others are compiled out of its
+ * depth module, so the shaders that only differ in them share one */
+#define BOX_RENDER_FEATURE_DEPTH (BOX_RENDER_FEATURE_ALPHA_CUTOUT | \
+    BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_WIND | BOX_RENDER_FEATURE_SURFACES | \
+    BOX_RENDER_FEATURE_VERTEX_DATA | BOX_RENDER_FEATURE_DRAW_RANGE | \
+    BOX_RENDER_FEATURE_IMPOSTORS)
+
+/** The lighting features of a Scene, which every mesh shader of the scene is compiled with */
+#define BOX_RENDER_FEATURE_SCENE (BOX_RENDER_FEATURE_LIGHTING | BOX_RENDER_FEATURE_PLANET_LIGHT)
+
+/** Features a define of the mesh shaders exists for */
+#define BOX_RENDER_FEATURE_DEFINES (29)
+
+/** Get the define of the mesh shaders of a feature: a shader with the feature is preprocessed
+ * with it, so the code of a feature that is off is not part of its module.
  *
- * In order: the lighting ones, material_texture_scroll, scene_planet_light, the material ones,
- * scene_planar, transmissive, water and material_distortion; the mesh shader has the first
- * PLAIN ones. */
-#define BOX_RENDER_MESH_OVERRIDES (18)
-
-/** Overrides of the mesh shader: the lighting ones, material_texture_scroll and
- * scene_planet_light */
-#define BOX_RENDER_MESH_OVERRIDES_PLAIN (8)
-
-/** Bit of the material_texture_scroll override */
-#define BOX_RENDER_OVERRIDE_TEXTURE_SCROLL (1u << 6)
-
-/** Bit of the material_triplanar override */
-#define BOX_RENDER_OVERRIDE_TRIPLANAR (1u << 12)
-
-/** Bit of the material_fresnel override */
-#define BOX_RENDER_OVERRIDE_FRESNEL (1u << 13)
-
-/** Bit of the scene_planar override */
-#define BOX_RENDER_OVERRIDE_PLANAR (1u << 14)
-
-/** Bit of the transmissive override */
-#define BOX_RENDER_OVERRIDE_TRANSMISSIVE (1u << 15)
-
-/** Bit of the material_distortion override */
-#define BOX_RENDER_OVERRIDE_DISTORTION (1u << 17)
-
-/** The overrides that come from the scene features, without transmissive, water and
- * material_distortion */
-#define BOX_RENDER_OVERRIDE_SCENE (0x7FFFu)
-
-/** Get the name of an override of the mesh shaders.
- *
- * @param index Index of the override, below BOX_RENDER_MESH_OVERRIDES
- * @return Its name in the mesh shaders
+ * @param bit Bit of the BOX_RENDER_FEATURE_* feature, below BOX_RENDER_FEATURE_DEFINES
+ * @return The define, NULL for a feature without one
  */
-static inline const char* box_render_mesh_override_key(
-    int32_t index)
+static inline const char* box_render_feature_define(
+    int32_t bit)
 {
-    static const char *keys[BOX_RENDER_MESH_OVERRIDES] = {
-        "scene_baked", "scene_reflections", "scene_punctual_shadows", "scene_cookies",
-        "scene_environment", "scene_aerial", "material_texture_scroll", "scene_planet_light",
-        "material_sheen", "material_clear_coat", "material_anisotropy",
-        "material_diffuse_transmission", "material_triplanar", "material_fresnel",
-        "scene_planar", "transmissive", "water", "material_distortion"
+    static const char *defines[BOX_RENDER_FEATURE_DEFINES] = {
+        "BOX_BAKED", "BOX_REFLECTIONS", "BOX_PUNCTUAL_SHADOWS", "BOX_COOKIES",
+        "BOX_ENVIRONMENT", "BOX_AERIAL", "BOX_SHEEN", "BOX_CLEAR_COAT", "BOX_ANISOTROPY",
+        "BOX_DIFFUSE_TRANSMISSION", "BOX_TRIPLANAR", "BOX_FRESNEL", "BOX_TRANSMISSION",
+        "BOX_TEXTURE_BLEND", "BOX_ALPHA_CUTOUT", NULL, NULL, "BOX_WATER", "BOX_PLANAR",
+        "BOX_TEXTURE_SCROLL", "BOX_PLANET_LIGHT", "BOX_DISTORTION", "BOX_WIND",
+        "BOX_TEXTURE_LAYERS", "BOX_SURFACES", "BOX_VERTEX_DATA", "BOX_DRAW_RANGE",
+        "BOX_IMPOSTORS", NULL
     };
 
-    return keys[index];
-}
-
-/** Compute the override values of a pipeline of a mesh shader, a scene feature that is off
- * compiles out its code.
- *
- * The mesh shader takes the lighting features, the TextureScroll and the planet light ones,
- * the terrain shader those and material_triplanar (box_render_terrain_override_count), the
- * extended mesh shader all of them.
- *
- * Transmissive is on for the pipelines of transmissive shapes, water for those of transmissive
- * Water shapes and material_distortion for the transmissive ones of a scene with
- * Scene.distortion.
- *
- * @param shader The shader handle, 0 overrides for one that is not a mesh shader
- * @param features BOX_RENDER_FEATURE_* features of the scene the pipeline draws
- * @param transmissive Whether the pipeline draws transmissive shapes
- * @param water Whether the pipeline draws Water shapes, with transmissive
- * @return The overrides that are true, bit i the override box_render_mesh_override_key(i)
- */
-static inline uint32_t box_render_mesh_overrides(
-    uint32_t shader,
-    uint32_t features,
-    bool transmissive,
-    bool water)
-{
-    uint32_t result = 0;
-    if (!box_render_is_mesh(shader)) {
-        goto done;
-    }
-
-    result = (features & BOX_RENDER_FEATURE_LIGHTING) |
-        (features & BOX_RENDER_FEATURE_TEXTURE_SCROLL ? BOX_RENDER_OVERRIDE_TEXTURE_SCROLL : 0u) |
-        (features & BOX_RENDER_FEATURE_PLANET_LIGHT ? BOX_RENDER_OVERRIDE_PLANET_LIGHT : 0u);
-    if (shader == BOX_RENDER_SHADER_TERRAIN) {
-        result |= features & BOX_RENDER_FEATURE_TRIPLANAR ? BOX_RENDER_OVERRIDE_TRIPLANAR : 0u;
-    }
-
-    if (shader != BOX_RENDER_SHADER_MESH_EXTENDED) {
-        goto done;
-    }
-
-    result |= (features & BOX_RENDER_FEATURE_OVERRIDES & ~BOX_RENDER_FEATURE_LIGHTING) << 2;
-    result |= features & BOX_RENDER_FEATURE_PLANAR ? BOX_RENDER_OVERRIDE_PLANAR : 0u;
-    result |= transmissive ? BOX_RENDER_OVERRIDE_TRANSMISSIVE : 0u;
-    result |= transmissive && water ? BOX_RENDER_OVERRIDE_WATER : 0u;
-    result |= transmissive && (features & BOX_RENDER_FEATURE_DISTORTION)
-        ? BOX_RENDER_OVERRIDE_DISTORTION : 0u;
-done:
-    return result;
+    return defines[bit];
 }
 
 /** Shading constants of a 2D shape or glyph, the shading stream of a 2D instance page, which

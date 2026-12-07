@@ -121,6 +121,7 @@ void MeshGraph_tube_with_spheres(void) {
 void MeshGraph_branching_tree(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    ecs_set(world, ecs_new(world), MeshShader, {.vertex_data = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -252,6 +253,7 @@ static unsigned char* mesh_graph_crown(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    ecs_set(world, ecs_new(world), MeshShader, {.vertex_data = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;

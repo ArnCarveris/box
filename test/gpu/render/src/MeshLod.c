@@ -350,6 +350,7 @@ void MeshLod_levels_per_view(void) {
     for (i = 0; i < count; i ++) {
         ecs_entity_t scene = ecs_new(world);
         ecs_add(world, scene, Scene);
+        ecs_set(world, ecs_new_w_pair(world, EcsChildOf, scene), MeshShader, {.draw_range = true});
         ecs_entity_t camera = camera_new(world);
         ecs_add_pair(world, camera, EcsChildOf, scene);
         view[i] = view_new(world, camera, views[i].lod, views[i].culling, views[i].occlusion);

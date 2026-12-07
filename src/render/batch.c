@@ -1512,11 +1512,15 @@ static void box_draws_fill_material(
             }
         }
 
+        bool mesh = !box_draws_is_2d(b);
         bool cutout = box_draws_scene_cutout(material.cutoff,
-            box_draws_at(reveals, reveal_step, i), material.shape2d, b->key.features);
+            box_draws_at(reveals, reveal_step, i), material.shape2d,
+            mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT : b->key.features);
         uint8_t blend = box_draws_scene_blend(box_draws_at(modes, mode_step, i), alpha, cutout,
-            material.shape2d, b->key.features);
-        if (!b->key.transmissive && (blend != b->key.blend || cutout != b->key.cutout)) {
+            material.shape2d, mesh ? BOX_RENDER_FEATURE_BLEND_MODES : b->key.features);
+        uint8_t was_blend = mesh ? b->key.request_blend : b->key.blend;
+        bool was_cutout = mesh ? b->key.request_cutout : b->key.cutout;
+        if (!b->key.transmissive && (blend != was_blend || cutout != was_cutout)) {
             box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
         }
     }

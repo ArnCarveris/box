@@ -101,7 +101,7 @@ bool box_gpu_layered(
     const box_render_batch_t *b)
 {
     return b->texture_layers && box_render_is_mesh(b->pipeline) && (!b->transmissive ||
-        (b->water && b->pipeline == BOX_RENDER_SHADER_MESH_EXTENDED));
+        b->water);
 }
 
 /** Hold the uniform buffers of the layer entities of a TextureLayers, created on first use, and

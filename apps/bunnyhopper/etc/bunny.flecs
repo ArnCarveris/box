@@ -11,10 +11,6 @@ using box.animation
 using box.transition
 using bunnyhopper
 
-$ {
-  box.view.Scene: {shader_features: {Extended: {sheen: true}}}
-}
-
 // Soft white fur with a sheen at grazing angles
 prefab BunnyFur {
   Rgb: {240, 240, 240}

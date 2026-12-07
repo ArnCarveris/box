@@ -6,6 +6,10 @@ using box.camera
 using box.view
 using box.light
 
+shaders {
+  scrolling { MeshShader: {texture_scroll: true} }
+}
+
 // Endless UV scrolling (texture.Scroll), 2 s in, lit by a low sun from the right. The top row
 // has four checker quads: on the left one that does not scroll, then one whose UVs scrolled at
 // 0.0625 texture widths per second along U (half a checker cell, the pattern moves toward -x),
@@ -16,10 +20,6 @@ using box.light
 // texture.Scroll.
 // frames: 3
 // delta-time: 2/3
-$ {
-  Scene: {shader_features: {Extended: {texture_scroll: true}}}
-}
-
 scroll {
   AmbientLight: {sky: {120, 140, 170}, ground: {40, 40, 40}, intensity: 0.8}
 

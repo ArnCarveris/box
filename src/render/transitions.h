@@ -30,8 +30,8 @@ typedef struct box_render_transition_field_t {
 /** The component is a value of a slot of the material table */
 #define BOX_RENDER_TRANSITION_TABLE (1u << 1)
 
-/** The component is a material lobe that keeps a shape on the extended mesh shader while it
- * leaves (box_render_transitions_leaving): Sheen, ClearCoat, SpecularAnisotropy,
+/** The component is a material lobe that keeps a shape on the mesh shader with its feature while
+ * it leaves (box_render_transitions_leaving): Sheen, ClearCoat, SpecularAnisotropy,
  * DiffuseTransmission, Fresnel and Distortion */
 #define BOX_RENDER_TRANSITION_LOBE (1u << 2)
 
@@ -591,7 +591,7 @@ void box_transitions_compare(
     const void *value);
 
 /** Mark the shapes that read the material lobes of a node as changed when one leaves: a lobe with
- * on_remove keeps them on the extended mesh shader (box_render_transitions_leaving), so their key
+ * on_remove keeps them on the mesh shader with it (box_render_transitions_leaving), so their key
  * changes when the node is destroyed. Marks the entity of the node and its IsA instances.
  *
  * @param world The world

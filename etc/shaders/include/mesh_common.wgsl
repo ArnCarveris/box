@@ -1,94 +1,165 @@
-// Bindings, vertex stage and depth only entry points shared by the mesh shaders: mesh.wgsl draws
-// the meshes without the material features of mesh_extended.wgsl, which draws the rest.
-// Both share the pipeline layouts of the forward pass and the scene features below, set per
-// pipeline from the Scene of the scene it draws (box_gpu_feature_constants): a scene
-// with a feature off compiles its pipelines without that code.
+// Bindings, vertex stage and depth only entry points shared by the mesh shaders: the modules of
+// mesh.wgsl and terrain.wgsl. They share the pipeline layouts of the forward pass and the
+// features below, set per module by the defines of the lighting features of its Scene and of
+// the features of its MeshShader or terrain shader: a module with a feature off is compiled
+// without that code.
 #pragma once
 
+#ifndef BOX_TERRAIN
+#ifndef BOX_SURFACES
+#define BOX_NO_SURFACES
+#endif
+#ifndef BOX_WIND
+#define BOX_NO_WIND
+#endif
+#endif
 #include "instance.wgsl"
 #include "material.wgsl"
+#include "view.wgsl"
+#ifndef BOX_DEPTH_ONLY
 #include "lights.wgsl"
 #include "attenuation.wgsl"
 #include "shadow.wgsl"
+#ifdef BOX_PUNCTUAL_SHADOWS
 #include "spot_shadow.wgsl"
 #include "point_shadow.wgsl"
+#endif
+#ifdef BOX_COOKIES
 #include "cookie.wgsl"
+#endif
+#ifdef BOX_WATER
+#include "cookie.wgsl"
+#endif
 #include "ambient.wgsl"
 #include "probes.wgsl"
 #include "aerial.wgsl"
 #include "fog_blend.wgsl"
+#ifdef BOX_PLANET_LIGHT
 #include "planet_light.wgsl"
+#endif
+#endif
 #include "draw_range.wgsl"
 
 // Probe volume irradiance with the visibility of the probes (Scene.baked).
-override scene_baked: bool = false;
+#ifdef BOX_BAKED
+const scene_baked: bool = true;
+#else
+const scene_baked: bool = false;
+#endif
 
 // Reflection probes, normalized by the probe volume with scene_baked
 // (Scene.reflections).
-override scene_reflections: bool = false;
+#ifdef BOX_REFLECTIONS
+const scene_reflections: bool = true;
+#else
+const scene_reflections: bool = false;
+#endif
 
 // Shadows of the spot and point lights with a tile (Scene.punctual_shadows).
-override scene_punctual_shadows: bool = false;
+#ifdef BOX_PUNCTUAL_SHADOWS
+const scene_punctual_shadows: bool = true;
+#else
+const scene_punctual_shadows: bool = false;
+#endif
 
 // Cookie of the first directional light (Scene.cookies).
-override scene_cookies: bool = false;
+#ifdef BOX_COOKIES
+const scene_cookies: bool = true;
+#else
+const scene_cookies: bool = false;
+#endif
 
 // Prefiltered environment cubemap and its SH ambient (Scene.environment).
-override scene_environment: bool = false;
+#ifdef BOX_ENVIRONMENT
+const scene_environment: bool = true;
+#else
+const scene_environment: bool = false;
+#endif
 
 // Aerial perspective of the atmosphere (Scene.aerial_perspective).
-override scene_aerial: bool = false;
+#ifdef BOX_AERIAL
+const scene_aerial: bool = true;
+#else
+const scene_aerial: bool = false;
+#endif
 
-// Normal map offset of a TextureScroll (Scene.texture_scroll), its UV scroll is in the uv
+// Normal map offset of a TextureScroll (MeshShader.texture_scroll), its UV scroll is in the uv
 // transform of the material record.
-override material_texture_scroll: bool = false;
+#ifdef BOX_TEXTURE_SCROLL
+const material_texture_scroll: bool = true;
+#else
+const material_texture_scroll: bool = false;
+#endif
 
 // The sun of the PlanetAtmosphere of an instance reaches its fragments through the
 // transmittance of the atmosphere (Scene.planet_light): the vertex stage passes the planet light
 // slot of the instance and the direct light attenuates the sun (planet_light.wgsl).
-override scene_planet_light: bool = false;
+#ifdef BOX_PLANET_LIGHT
+const scene_planet_light: bool = true;
+#else
+const scene_planet_light: bool = false;
+#endif
 
-// Fresnel of the extended mesh shader (Scene.fresnel): the vertex stage passes the Fresnel of the
-// material and the fragment stage adds its rim. The mesh shader leaves it false.
-override material_fresnel: bool = false;
+// Fresnel (MeshShader.fresnel): the vertex stage passes the Fresnel of the
+// material and the fragment stage adds its rim.
+#ifdef BOX_FRESNEL
+const material_fresnel: bool = true;
+#else
+const material_fresnel: bool = false;
+#endif
 
 // The shapes of PlanarReflections reflect the mirrored images of the view
-// (Scene.planar_reflections): the vertex stage finds the reflection slot of an instance
-// (planar_owner). The mesh shader leaves it false.
-override scene_planar: bool = false;
+// (MeshShader.planar_reflection): the vertex stage finds the reflection slot of an instance
+// (planar_owner).
+#ifdef BOX_PLANAR
+const scene_planar: bool = true;
+#else
+const scene_planar: bool = false;
+#endif
 
-// Water shapes of a scene with Scene.water, set by the extended mesh shader with transmissive:
+// Water shapes (MeshShader.water), set with transmissive:
 // the vertex stage passes the Water fields of the material (vo_water).
-override water: bool = false;
+#ifdef BOX_WATER
+const water: bool = true;
+#else
+const water: bool = false;
+#endif
 
-// Transmissive shapes of a scene with Scene.distortion, set by the extended mesh shader with
+// Transmissive shapes of a MeshShader with distortion, set with
 // transmissive: the vertex stage passes the Distortion of the material (vo_distortion) and the
 // position its noise is sampled at, and the snapshot is offset by the noise. Water pipelines
 // ignore it.
-override material_distortion: bool = false;
+#ifdef BOX_DISTORTION
+const material_distortion: bool = true;
+#else
+const material_distortion: bool = false;
+#endif
 
-// The vertices of a WindSway material move by the Wind (Scene.wind), set per pipeline for the
-// batches whose shapes have one: every vertex stage reads the material of its instance and
-// places the vertex with place_wind. The other batches leave it false.
-override material_wind: bool = false;
+// The vertices of a WindSway material move by the Wind (MeshShader.wind): every vertex stage
+// reads the material of its instance and places the vertex with place_wind.
+#ifdef BOX_WIND
+const material_wind: bool = true;
+#else
+const material_wind: bool = false;
+#endif
 
-// The instances of the batch have a DrawRange (box_render_batch_t.range), set per pipeline: the
+// The instances can have a DrawRange (MeshShader.draw_range, box_render_batch_t.range): the
 // vertex stages pass the dither code the cull pass packed above the slot of the instance
-// (range_of), and the fragment stages discard the pixels the dither drops. The other batches
-// leave it false and never discard for it.
-override draw_range: bool = false;
-
-// The batch binds an emissive map and an ORM map (box_render_batch_t.textures), set per pipeline
-// of the mesh shaders: without one the fragment stages skip its sample and take the value of the
-// default white pixel. The terrain shader leaves them true.
-override material_emissive_map: bool = true;
-override material_orm_map: bool = true;
+// (range_of), and the fragment stages discard the pixels the dither drops. The other modules
+// never discard for it.
+#ifdef BOX_DRAW_RANGE
+const draw_range: bool = true;
+#else
+const draw_range: bool = false;
+#endif
 
 const MIN_ROUGHNESS: f32 = 0.045;
 
 @group(0) @binding(0) var<uniform> view: View;
+#ifndef BOX_DEPTH_ONLY
 @group(0) @binding(1) var<storage, read> lights: array<Light>;
 @group(0) @binding(2) var<storage, read> clusters: array<u32>;
+#endif
 
 @group(1) @binding(0) var albedo_map: texture_2d<f32>;
 @group(1) @binding(1) var emissive_map: texture_2d<f32>;
@@ -96,6 +167,7 @@ const MIN_ROUGHNESS: f32 = 0.045;
 @group(1) @binding(3) var normal_map: texture_2d<f32>;
 @group(1) @binding(4) var material_sampler: sampler;
 
+#ifndef BOX_DEPTH_ONLY
 // Reflection probes of the scene in blend order (box_render_reflection_probe_t), the cubemap
 // array with a slot per probe, mip k of N prefiltered for the perceptual roughness k / (N - 1)
 // (bake_sh.wgsl), and the L2 SH irradiance of each slot, as a probe of the volume holds it.
@@ -113,16 +185,22 @@ const MIN_ROUGHNESS: f32 = 0.045;
 // Ambient occlusion of the view (Gtao) at the render size, read at the pixel of a fragment; a
 // view without Gtao, and the probe and reflection captures, bind a 1x1 white image.
 @group(0) @binding(14) var gtao_image: texture_2d<f32>;
+#endif
 
 @group(2) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
+#ifndef BOX_NO_SURFACES
 @group(2) @binding(1) var<storage, read> surface_assets: array<vec4f>;
+#endif
 @group(2) @binding(2) var<storage, read> shadings: array<MeshShading>;
+#ifndef BOX_NO_SURFACES
 @group(2) @binding(3) var<storage, read> surfaces: array<SurfaceData>;
+#endif
 @group(2) @binding(4) var<storage, read> materials: array<Material>;
 // Transforms relative to the texture frame, read by MappingFrame materials only: the frame
 // pages have the stream, the other pages bind one zero record.
 @group(2) @binding(5) var<storage, read> frames: array<InstanceTransform>;
 
+#ifndef BOX_DEPTH_ONLY
 // Texels per edge of the octahedral distance map of a probe.
 const VISIBILITY_SIZE: i32 = 8;
 
@@ -145,10 +223,12 @@ const REFLECTION_EPSILON: f32 = 1e-3;
 // more than the capture point of the probe.
 const REFLECTION_NORMALIZE_MIN: f32 = 0.0;
 const REFLECTION_NORMALIZE_MAX: f32 = 2.0;
+#endif
 
 #include "place.wgsl"
 #include "math.wgsl"
 
+#ifndef BOX_DEPTH_ONLY
 struct VertexOut {
     @builtin(position) @invariant pos: vec4f,
     @location(0) world: vec3f,
@@ -199,6 +279,7 @@ struct VertexOut {
     // fragment stage has no inter stage variable left.
     @location(9) @interpolate(flat) planar: u32,
 };
+#endif
 
 // Slot of the material table of an instance, below the planet light slot of its shading.
 fn shading_material(s: MeshShading) -> u32 {
@@ -214,20 +295,25 @@ fn shading_planet(s: MeshShading) -> u32 {
 // vertex as it was placed otherwise, or when its material does not sway.
 fn placed_wind(v: VertexIn, p: Placed) -> Placed {
     var result = p;
+#ifndef BOX_NO_WIND
     if (material_wind) {
         let m = material_fetch(shading_material(shadings[slot_of(v.slot)]));
         if (wind_sways(m)) {
             result = place_wind(p, m);
         }
     }
+#endif
     return result;
 }
 
+#ifndef BOX_DEPTH_ONLY
 // Make the sun of the planet of a fragment light it, with scene_planet_light.
 fn planet_fragment(f: VertexOut) {
+#ifdef BOX_PLANET_LIGHT
     if (scene_planet_light) {
         fragment_planet = (f.planar >> 8u) & 0xFFu;
     }
+#endif
 }
 
 // Discard a fragment the dither of the DrawRange of its instance drops, with draw_range.
@@ -236,12 +322,14 @@ fn range_fragment(f: VertexOut) {
         discard;
     }
 }
+#endif
 
 // Dither code of the DrawRange of an instance from its visible slot; 0 without draw_range.
 fn vertex_range(slot: u32) -> u32 {
     return select(0u, range_of(slot), draw_range);
 }
 
+#ifndef BOX_DEPTH_ONLY
 // UVs of the normal map of a fragment: the UVs moved by the TextureScroll.normal_velocity offset
 // with material_texture_scroll, else the UVs.
 fn normal_uv(f: VertexOut, uv: vec2f) -> vec2f {
@@ -251,6 +339,7 @@ fn normal_uv(f: VertexOut, uv: vec2f) -> vec2f {
     return uv;
 }
 
+#ifdef BOX_WATER
 // The Water fields of the material of a fragment of a Water pipeline, the others zero but the
 // scatter words (water_scatter_color, water_scatter) and the shore words (water_shore_phase,
 // water_shore_reach).
@@ -319,7 +408,9 @@ fn vo_water_caustics(f: VertexOut) -> WaterCausticsOut {
     let sd = unpack2x16float(f.fresnel_color.y);
     return WaterCausticsOut(f.fresnel.xy, f.fresnel.z, f.fresnel.w, sd.x, sd.y);
 }
+#endif
 
+#ifdef BOX_DISTORTION
 // The Distortion of the material of a fragment of a material_distortion pipeline: strength,
 // the factors that turn object.xyz into noise coordinates (x for its x and z, y for its y),
 // phase and the DISTORTION_* flags, 0 without one.
@@ -334,6 +425,7 @@ fn vo_distortion(f: VertexOut) -> DistortionOut {
     return DistortionOut(bitcast<f32>(f.flat4.x), unpack2x16float(f.flat4.y),
         bitcast<f32>(f.flat4.z), f.flat4.w);
 }
+#endif
 
 fn vo_emissive(f: VertexOut) -> vec3f {
     return vec3f(unpack2x16float(f.flat0.x), unpack2x16float(f.flat0.y).x);
@@ -388,6 +480,7 @@ fn vo_transmission(f: VertexOut) -> vec4f {
 fn vo_rotation(f: VertexOut) -> vec4f {
     return vec4f(unpack2x16snorm(f.flat3.x), unpack2x16snorm(f.flat3.y));
 }
+#endif
 
 // A MappingObject or MappingWorld material on a plain mesh, or a MappingFrame material on any
 // mesh, sets mapped to 1 plus its blend, uv to the offset of its projection and object and
@@ -500,6 +593,7 @@ fn vertex_shading(v: VertexIn, shading: MeshShading, material: Material, p: Plac
     return o;
 }
 
+#ifndef BOX_NO_SURFACES
 fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material, p: Placed,
     scale: vec3f, normal: vec3f) -> VertexShading {
     var o = vertex_base(v, shading, material);
@@ -545,6 +639,7 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
     }
     return o;
 }
+#endif
 
 struct ModelFrame {
     normal: vec3f,
@@ -559,12 +654,14 @@ fn model_frame(p: Placed) -> ModelFrame {
     let flip = select(1.0, -1.0, dot(c0, cross(c1, c2)) < 0.0);
     let scale = vec3f(length(c0), length(c1), length(c2));
     var normal = cofactor * p.normal * flip;
+#ifndef BOX_NO_WIND
     if (material_wind) {
         // The normal of a branch turned about its pivot, then of a surface moved sideways by an
         // offset that grows along world Y
         normal = quat_rotate(p.turn, normal);
         normal.y -= dot(p.slope, normal);
     }
+#endif
     return ModelFrame(normal, scale);
 }
 
@@ -573,6 +670,8 @@ fn vertex_scalars(material: Material, mapped: f32) -> vec2u {
         pack2x16float(vec2f(material.diffuse_blur, mapped)));
 }
 
+#ifndef BOX_DEPTH_ONLY
+#ifdef BOX_DISTORTION
 // The Distortion of a material_distortion pipeline: its noise follows the object position
 // times the scale of the instance (world units that move and rotate with the shape) in object,
 // which the fragment stage reads only for a projected mapping. A projected mapping keeps its
@@ -590,6 +689,7 @@ fn vertex_distortion(o: ptr<function, VertexOut>, p: Placed, material: Material,
     (*o).flat4 = vec4u(bitcast<u32>(material.distortion_strength), pack2x16float(k),
         bitcast<u32>(material.distortion_phase), material.distortion_flags);
 }
+#endif
 
 fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading)
     -> VertexOut
@@ -623,6 +723,7 @@ fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading
         o.fresnel_color = material.fresnel_color;
     }
     o.flat4 = vec4u(0u);
+#ifdef BOX_WATER
     if (water) {
         let absorption = material.water_flags >> 8u;
         o.flat2 = vec4u((material.water_shallow & 0xFFFFFFu) | (absorption << 24u),
@@ -659,11 +760,15 @@ fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading
         o.fresnel = vec4f(bitcast<vec2f>(material.fresnel_color), material.fresnel_power,
             material.fresnel_opacity);
     }
+#endif
+#ifdef BOX_DISTORTION
     if (material_distortion && !water && material.distortion_flags != 0u) {
         vertex_distortion(&o, p, material, frame, s.mapped);
     }
+#endif
     return o;
 }
+#endif
 
 // range: the dither code of the DrawRange of the instance with draw_range, 0 without.
 struct DepthOut {
@@ -701,11 +806,13 @@ fn range_discard(range: u32, pos: vec4f) {
     }
 }
 
+#ifndef BOX_DEPTH_ONLY
 // Whether the alpha test of the cutout entry points of the forward pass discards a fragment of
 // an alpha: below the cutoff of its material or hidden by its VertexReveal.
 fn cut_out(f: VertexOut, alpha: f32) -> bool {
     return alpha < vo_scalars(f).x || !revealed(f.object_normal.w, f.pos.xy);
 }
+#endif
 
 // Whether the alpha test of the depth prepass discards a fragment of an alpha, as cut_out.
 fn cut_out_depth(f: CutoutOut, alpha: f32) -> bool {
@@ -716,6 +823,7 @@ fn cutout_scalars(f: CutoutOut) -> vec4f {
     return vec4f(unpack2x16float(f.scalars.x), unpack2x16float(f.scalars.y));
 }
 
+#ifdef BOX_PLANAR
 // Planar reflection slot plus one of the view whose plane an instance is the shape of, 0 for
 // none: the slot of the instance in its page and its transform match those the view records
 // for the slot. The views without planar reflections, and the reflections themselves, record
@@ -733,54 +841,44 @@ fn planar_owner(slot: u32) -> u32 {
     }
     return result;
 }
+#endif
 
+#ifndef BOX_DEPTH_ONLY
 // Pass the dither code of the DrawRange of an instance with draw_range.
 fn vertex_range_out(o: ptr<function, VertexOut>, v: VertexIn) {
     (*o).planar |= vertex_range(v.slot) << 16u;
 }
+#endif
 
+#ifndef BOX_DEPTH_ONLY
+#ifndef BOX_TERRAIN
+// The vertex of the forward pass: of a module with surfaces a parametric surface is placed
+// (place), else a plain mesh (place_mesh).
 fn mesh_vertex(v: VertexIn) -> VertexOut {
     let shading = shadings[slot_of(v.slot)];
     let material = material_fetch(shading_material(shading));
-    let p = placed_wind(v, place_mesh(v));
-    let frame = model_frame(p);
-    var o = vertex_out(p, material, frame,
-        vertex_shading(v, shading, material, p, frame.scale, frame.normal));
-    if (scene_planar) {
-        o.planar = planar_owner(slot_of(v.slot));
-    }
-    if (scene_planet_light) {
-        o.planar |= shading_planet(shading) << 8u;
-    }
-    vertex_range_out(&o, v);
-    return o;
-}
-
-@vertex fn vs(v: VertexIn) -> VertexOut {
-    return mesh_vertex(v);
-}
-
-fn mesh_vertex_surface(v: VertexIn) -> VertexOut {
-    let shading = shadings[slot_of(v.slot)];
-    let material = material_fetch(shading_material(shading));
+#ifdef BOX_SURFACES
     let p = placed_wind(v, place(v));
     let frame = model_frame(p);
     var o = vertex_out(p, material, frame,
         vertex_shading_surface(v, shading, material, p, frame.scale, frame.normal));
-    if (scene_planar) {
-        o.planar = planar_owner(slot_of(v.slot));
-    }
-    if (scene_planet_light) {
-        o.planar |= shading_planet(shading) << 8u;
-    }
+#else
+    let p = placed_wind(v, place_mesh(v));
+    let frame = model_frame(p);
+    var o = vertex_out(p, material, frame,
+        vertex_shading(v, shading, material, p, frame.scale, frame.normal));
+#endif
+#ifdef BOX_PLANAR
+    o.planar = planar_owner(slot_of(v.slot));
+#endif
+#ifdef BOX_PLANET_LIGHT
+    o.planar |= shading_planet(shading) << 8u;
+#endif
     vertex_range_out(&o, v);
     return o;
 }
 
-@vertex fn vs_surface(v: VertexIn) -> VertexOut {
-    return mesh_vertex_surface(v);
-}
-
+#ifdef BOX_VERTEX_DATA
 // Pass the occlusion of a VertexOcclusion material on in object.w of a vertex whose material
 // takes the UVs of the mesh (vo_occlusion), where nothing else reads it.
 fn vertex_occlusion_out(o: ptr<function, VertexOut>, material: Material, d: VertexData) {
@@ -789,15 +887,7 @@ fn vertex_occlusion_out(o: ptr<function, VertexOut>, material: Material, d: Vert
     }
 }
 
-// Make the bones and weights of a vertex with per vertex data and the clock of the frame
-// available to skin_vertex, for the instances of a Skin, whose pipelines are those of
-// material_wind and so bind the material table.
-fn vertex_skin_data(d: VertexData) {
-    if (material_wind) {
-        skin_vertex_data(d.data0, d.data1, vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
-    }
-}
-
+#ifdef BOX_SURFACES
 // The material of a vertex of a Skin, from its per vertex data: its linear color (data2.rgb)
 // and roughness (data2.a) multiply those of the instance, its metallic (data3.x) adds to it.
 // A vertex of a shape of the rig without textures (data3.y 0) shows none of the instance: its
@@ -813,96 +903,105 @@ fn vertex_skin_shade(o: ptr<function, VertexOut>, d: VertexData) {
         }
     }
 }
+#endif
+#endif
 
-// The vertex stages of the meshes with per vertex data (box_gpu_vertex_data): the reveal edge
-// of the data is passed on in VertexOut.object_normal.w, the occlusion in object.w.
-@vertex fn vs_data(v: VertexIn, d: VertexData) -> VertexOut {
-    wind_vertex_data(d.data0, d.data2, d.data3);
+#ifndef BOX_IMPOSTORS
+// The vertex stage of the forward pass. With per vertex data the reveal edge of the data is
+// passed on in VertexOut.object_normal.w, the occlusion in object.w.
+#ifdef BOX_VERTEX_DATA
+@vertex fn vs(v: VertexIn, d: VertexData) -> VertexOut {
+    vertex_data(d);
     var o = mesh_vertex(v);
-    let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
-    o.object_normal.w = reveal_edge(material, d.data0, d.data1);
-    vertex_occlusion_out(&o, material, d);
-    return o;
-}
-
-@vertex fn vs_surface_data(v: VertexIn, d: VertexData) -> VertexOut {
-    wind_vertex_data(d.data0, d.data2, d.data3);
-    vertex_skin_data(d);
-    var o = mesh_vertex_surface(v);
+#ifdef BOX_SURFACES
     vertex_skin_shade(&o, d);
+#endif
     let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
     o.object_normal.w = reveal_edge(material, d.data0, d.data1);
     vertex_occlusion_out(&o, material, d);
     return o;
 }
-
-@vertex fn vs_depth(v: VertexIn) -> DepthOut {
-    return depth_out(v.slot, placed_wind(v, place_mesh(v)));
+#else
+@vertex fn vs(v: VertexIn) -> VertexOut {
+    return mesh_vertex(v);
 }
+#endif
+#endif
+#endif
+#endif
 
-@vertex fn vs_depth_surface(v: VertexIn) -> DepthOut {
-    return depth_out(v.slot, placed_wind(v, place(v)));
-}
-
-// The depth prepass of the swaying meshes with per vertex data, which a WindSway with pivots
-// reads.
-@vertex fn vs_depth_data(v: VertexIn, d: VertexData) -> DepthOut {
+#ifdef BOX_VERTEX_DATA
+// Make the per vertex data of a vertex available to the wind and, of a module with surfaces
+// and wind, the bones and weights and the clock of the frame to skin_vertex, for the instances
+// of a Skin.
+fn vertex_data(d: VertexData) {
+#ifdef BOX_WIND
     wind_vertex_data(d.data0, d.data2, d.data3);
-    return depth_out(v.slot, placed_wind(v, place_mesh(v)));
+#endif
+#ifdef BOX_SURFACES
+#ifdef BOX_WIND
+    skin_vertex_data(d.data0, d.data1,
+        vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
+#endif
+#endif
 }
+#endif
 
-@vertex fn vs_depth_surface_data(v: VertexIn, d: VertexData) -> DepthOut {
-    wind_vertex_data(d.data0, d.data2, d.data3);
-    vertex_skin_data(d);
-    return depth_out(v.slot, placed_wind(v, place(v)));
-}
-
+#ifndef BOX_TERRAIN
+#ifndef BOX_IMPOSTORS
+#ifdef BOX_ALPHA_CUTOUT
+// The vertex of the alpha tested depth prepass, with what the alpha test reads.
 fn cutout_vertex(v: VertexIn) -> CutoutOut {
     let shading = shadings[slot_of(v.slot)];
     let material = material_fetch(shading_material(shading));
-    let p = placed_wind(v, place_mesh(v));
-    let frame = model_frame(p);
-    return cutout_out(p, material,
-        vertex_shading(v, shading, material, p, frame.scale, frame.normal),
-        vertex_range(v.slot));
-}
-
-@vertex fn vs_cutout(v: VertexIn) -> CutoutOut {
-    return cutout_vertex(v);
-}
-
-fn cutout_vertex_surface(v: VertexIn) -> CutoutOut {
-    let shading = shadings[slot_of(v.slot)];
-    let material = material_fetch(shading_material(shading));
+#ifdef BOX_SURFACES
     let p = placed_wind(v, place(v));
     let frame = model_frame(p);
     return cutout_out(p, material,
         vertex_shading_surface(v, shading, material, p, frame.scale, frame.normal),
         vertex_range(v.slot));
+#else
+    let p = placed_wind(v, place_mesh(v));
+    let frame = model_frame(p);
+    return cutout_out(p, material,
+        vertex_shading(v, shading, material, p, frame.scale, frame.normal),
+        vertex_range(v.slot));
+#endif
 }
 
-@vertex fn vs_cutout_surface(v: VertexIn) -> CutoutOut {
-    return cutout_vertex_surface(v);
-}
-
-// The alpha tested depth prepass of the meshes with per vertex data, with its reveal edge.
-@vertex fn vs_cutout_data(v: VertexIn, d: VertexData) -> CutoutOut {
-    wind_vertex_data(d.data0, d.data2, d.data3);
+#ifdef BOX_VERTEX_DATA
+@vertex fn vs_depth(v: VertexIn, d: VertexData) -> CutoutOut {
+    vertex_data(d);
     var o = cutout_vertex(v);
     let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
     o.reveal = reveal_edge(material, d.data0, d.data1);
     return o;
 }
-
-@vertex fn vs_cutout_surface_data(v: VertexIn, d: VertexData) -> CutoutOut {
-    wind_vertex_data(d.data0, d.data2, d.data3);
-    vertex_skin_data(d);
-    var o = cutout_vertex_surface(v);
-    let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
-    o.reveal = reveal_edge(material, d.data0, d.data1);
-    return o;
+#else
+@vertex fn vs_depth(v: VertexIn) -> CutoutOut {
+    return cutout_vertex(v);
 }
+#endif
+#else
+// The vertex of the depth prepass of a module without an alpha test: per vertex data is read
+// for a WindSway with pivots and for a Skin.
+#ifdef BOX_VERTEX_DATA
+@vertex fn vs_depth(v: VertexIn, d: VertexData) -> DepthOut {
+    vertex_data(d);
+#else
+@vertex fn vs_depth(v: VertexIn) -> DepthOut {
+#endif
+#ifdef BOX_SURFACES
+    return depth_out(v.slot, placed_wind(v, place(v)));
+#else
+    return depth_out(v.slot, placed_wind(v, place_mesh(v)));
+#endif
+}
+#endif
+#endif
+#endif
 
+#ifndef BOX_DEPTH_ONLY
 struct DrawKind {
     blend_mode: u32,
     transmissive: u32,
@@ -972,44 +1071,49 @@ fn output(color: vec3f, alpha: f32) -> vec4f {
         }
     }
 }
+#endif
 
-// Depth prepass of a lit view (box_gpu_draw_prepass) for the meshes without an alpha test.
-@fragment fn fs_depth() {
-}
-
-// fs_depth of a batch with a DrawRange (draw_range): discards what the dither drops.
-@fragment fn fs_depth_range(f: DepthOut) {
+#ifndef BOX_IMPOSTORS
+#ifdef BOX_ALPHA_CUTOUT
+// Discard a fragment of the depth prepass that the DrawRange or the alpha test of its instance
+// drops, as the forward pass does.
+fn depth_cutout(f: CutoutOut) {
     range_discard(f.range, f.pos);
-}
-
-// Overdraw heat map of a view (box_gpu_debug_overdraw_record): the prepass again, each entry
-// point adding one to the count of its kind where its fragment passes, the plain meshes in red
-// and the alpha tested ones in green.
-@fragment fn fs_count() -> @location(0) vec4f {
-    return vec4f(1.0, 0.0, 0.0, 0.0);
-}
-
-@fragment fn fs_count_range(f: DepthOut) -> @location(0) vec4f {
-    range_discard(f.range, f.pos);
-    return vec4f(1.0, 0.0, 0.0, 0.0);
-}
-
-@fragment fn fs_depth_cutout(f: CutoutOut) {
-    range_discard(f.range, f.pos);
+#ifdef BOX_TEXTURE_BLEND
+    let albedo = blend_alpha(blend_albedo, blend_mask, blend_heights, material_sampler, blending,
+        f.uv, cutout_scalars(f).w, f.object, f.object_normal);
+#else
     let albedo = mapping_alpha(albedo_map, material_sampler, f.uv, cutout_scalars(f).w, f.object,
         f.object_normal);
+#endif
     if (cut_out_depth(f, f.alpha * albedo)) {
         discard;
     }
 }
 
-@fragment fn fs_count_cutout(f: CutoutOut) -> @location(0) vec4f {
-    range_discard(f.range, f.pos);
-    let albedo = mapping_alpha(albedo_map, material_sampler, f.uv, cutout_scalars(f).w, f.object,
-        f.object_normal);
-    if (cut_out_depth(f, f.alpha * albedo)) {
-        discard;
-    }
+// Depth prepass of a lit view (box_gpu_draw_prepass) of an alpha tested module.
+@fragment fn fs_depth(f: CutoutOut) {
+    depth_cutout(f);
+}
 
+// Overdraw heat map of a view (box_gpu_debug_overdraw_record): the prepass again, adding one to
+// the count of its kind where its fragment passes, the alpha tested modules in green.
+@fragment fn fs_count(f: CutoutOut) -> @location(0) vec4f {
+    depth_cutout(f);
     return vec4f(0.0, 1.0, 0.0, 0.0);
 }
+#else
+// Depth prepass of a lit view (box_gpu_draw_prepass) of a module without an alpha test, which
+// discards what the dither of a DrawRange drops.
+@fragment fn fs_depth(f: DepthOut) {
+    range_discard(f.range, f.pos);
+}
+
+// Overdraw heat map of a view (box_gpu_debug_overdraw_record): the prepass again, adding one to
+// the count of its kind where its fragment passes, the plain modules in red.
+@fragment fn fs_count(f: DepthOut) -> @location(0) vec4f {
+    range_discard(f.range, f.pos);
+    return vec4f(1.0, 0.0, 0.0, 0.0);
+}
+#endif
+#endif

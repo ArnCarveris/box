@@ -86,18 +86,7 @@ $ {
     reflections: false,
     cookies: false,
     environment: false,
-    aerial_perspective: false,
-    shader_features: {
-      Extended: {
-        alpha_cutout: true,
-        blend_modes: false,
-        transmission: true,
-        texture_blend: false,
-        triplanar: false,
-        clear_coat: false,
-        diffuse_transmission: false
-      }
-    }
+    aerial_perspective: false
   }
   ReflectionBake: {
     resolution: 128,
@@ -115,6 +104,12 @@ $ {
     budget_ms: 8,
     compute: hud.screen.options.body.baked[Checkbox.mut].current
   }
+}
+
+shaders {
+  opaque { MeshShader: {alpha_cutout: true, surfaces: true} }
+  opaque_double_sided { MeshShader: {alpha_cutout: true, double_sided: true, surfaces: true} }
+  glass { MeshShader: {transmission: true} }
 }
 
 jungle_city {

@@ -316,9 +316,7 @@
                     "foam_at_shore",
                     "foam_texture_breaks_up",
                     "sky_counts_as_deep",
-                    "above_not_leaked",
-                    "off_draws_without_water",
-                    "off_equals_without_water"
+                    "above_not_leaked"
                 ]
             },
             {
@@ -401,18 +399,15 @@
                     "slopes_mean_zero",
                     "variance_grows_with_wind",
                     "changes_over_time",
-                    "flat_without_wind",
-                    "ignored_without_water"
+                    "flat_without_wind"
                 ]
             },
             {
                 "id": "Distortion",
                 "testcases": [
                     "moves_stripes",
-                    "without_scene_transmission",
                     "with_transmission_moves_stripes",
                     "zero_strength_matches",
-                    "off_matches_without_distortion",
                     "changes_over_time",
                     "still_without_speed",
                     "moves_with_shape"
@@ -424,8 +419,7 @@
                     "red_rim_at_silhouette",
                     "bias_lights_center",
                     "opacity_raises_rim_alpha",
-                    "opacity_ignored_when_opaque",
-                    "scene_off_unchanged"
+                    "opacity_ignored_when_opaque"
                 ]
             },
             {
@@ -442,7 +436,6 @@
                     "bends_downwind",
                     "shadow_follows",
                     "plain_mesh_unchanged",
-                    "scene_off_draws_without",
                     "gusts_roll",
                     "local_base_any_height"
                 ]
@@ -476,8 +469,7 @@
                     "shifts_checker",
                     "adds_to_texture_transform",
                     "normal_velocity_moves_normal_only",
-                    "ignored_by_2d",
-                    "flag_off_draws_without"
+                    "ignored_by_2d"
                 ]
             },
             {
@@ -575,7 +567,6 @@
                     "porosity",
                     "texture_blend",
                     "amount_animates",
-                    "flag_off",
                     "altitude_below",
                     "altitude_below_above",
                     "altitude_below_band",
@@ -1515,7 +1506,6 @@
                     "shading_roughness_blurs",
                     "shading_rough_matches_probe",
                     "shading_water",
-                    "shading_feature_off",
                     "shading_over_limit"
                 ]
             },

@@ -22,8 +22,8 @@
 /** Cells per side of the fields */
 #define RIPPLES_RES (128)
 
-/** Create a headless world that renders on the main thread, with Scene.water, a sun and a camera
- * above the origin looking down, drawn into a small offscreen surface.
+/** Create a headless world that renders on the main thread, with a MeshShader for water, a sun
+ * and a camera above the origin looking down, drawn into a small offscreen surface.
  *
  * @return The world
  */
@@ -31,9 +31,9 @@ static ecs_world_t* ripples_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.reflections = true, .environment = true,
-        .shader_features.Extended.transmission = true, .shader_features.Extended.fresnel = true,
-        .shader_features.Extended.water = true});
+    ecs_singleton_set(world, Scene, {.reflections = true, .environment = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;

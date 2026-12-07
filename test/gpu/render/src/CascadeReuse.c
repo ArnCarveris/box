@@ -215,7 +215,7 @@ static ShadowSettings reuse_settings(
 static void reuse_sway(
     const reuse_scene_t *s)
 {
-    ecs_singleton_set(s->world, Scene, {.shader_features.Extended.wind = true});
+    ecs_set(s->world, ecs_new(s->world), MeshShader, {.wind = true});
     ecs_entity_t e = ecs_new(s->world);
     ecs_set(s->world, e, Position, {3, 1.5f, 0});
     ecs_set(s->world, e, Box, {0.3f, 3, 0.3f});

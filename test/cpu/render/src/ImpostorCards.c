@@ -36,6 +36,8 @@ static ecs_world_t* cards_world(
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
+    ecs_set(world, ecs_new(world), MeshShader, {.draw_range = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.impostors = true});
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -327,7 +329,7 @@ void ImpostorCards_packet_batch_binds_atlases(void) {
     test_int(count, 1);
     test_assert(found != NULL);
     test_int(found->instance_count, 2);
-    test_int(found->pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(box_render_is_mesh(found->pipeline));
     test_bool(found->cutout, true);
     test_int(found->blend, Opaque);
     test_flt(found->range[0], 50);

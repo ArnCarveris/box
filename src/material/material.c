@@ -432,6 +432,7 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, VertexReveal);
     ECS_META_COMPONENT(world, VertexOcclusion);
     ECS_META_COMPONENT(world, BlendMode);
+    ECS_META_COMPONENT(world, MeshShader);
     ECS_META_COMPONENT(world, BackFaceMode);
     ECS_META_COMPONENT(world, PbrTextures);
 

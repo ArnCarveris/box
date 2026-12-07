@@ -32,15 +32,7 @@ using assets
 $ {
   box.app.FpsTarget: {60}
   Scene: {
-    environment: true,
-    shader_features: {
-      Extended: {
-        alpha_cutout: true,
-        blend_modes: true,
-        texture_blend: true,
-        sheen: true
-      }
-    }
+    environment: true
   }
 
   if hour > 19 || hour < 5.5 {
@@ -50,6 +42,12 @@ $ {
   } else {
     AmbientLight: {sky: {150, 170, 205}, ground: {96, 86, 64}, intensity: 0.4}
   }
+}
+
+shaders {
+  opaque { MeshShader: {sheen: true, surfaces: true} }
+  ground { MeshShader: {texture_blend: true} }
+  alpha { MeshShader: {blend: AlphaBlend, surfaces: true} }
 }
 
 window { Surface: {width: 1600, height: 960, vsync: true} }

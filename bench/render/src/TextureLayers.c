@@ -45,8 +45,13 @@ static void bench_layers_frame(
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     bench_world_gpu(world);
-    ecs_singleton_set(world, Scene, {
-        .shader_features.Extended.texture_layers = which != BENCH_LAYERS_OFF});
+    if (which == BENCH_LAYERS_ON) {
+        ecs_set(world, ecs_new(world), MeshShader, {0});
+    }
+
+    if (which != BENCH_LAYERS_OFF) {
+        ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
+    }
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 60, 70});

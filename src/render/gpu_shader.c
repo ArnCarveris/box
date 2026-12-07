@@ -144,8 +144,7 @@ static void box_gpu_shader_install(
     slot->installed = revision;
     ecs_os_free(slot->label);
     slot->label = ecs_os_strdup(label);
-    if (box_render_is_mesh(handle) || box_render_is_mesh_layers(handle) ||
-        handle == BOX_RENDER_SHADER_SHAPE2D)
+    if (box_render_is_mesh(handle) || handle == BOX_RENDER_SHADER_SHAPE2D)
     {
         box_gpu_forward_reset(gpu, true);
     }
@@ -583,8 +582,7 @@ static void box_gpu_shader_release(
 
     if (handle == BOX_RENDER_SHADER_BLIT) {
         box_gpu_pipeline_set_fini(&gpu->blits);
-    } else if (box_render_is_mesh(handle) || box_render_is_mesh_layers(handle) ||
-        handle == BOX_RENDER_SHADER_SHAPE2D)
+    } else if (box_render_is_mesh(handle) || handle == BOX_RENDER_SHADER_SHAPE2D)
     {
         box_gpu_forward_reset(gpu, false);
     }

@@ -631,38 +631,16 @@ void Wind_sway_ancestors(void) {
     test_flt(out[2][0], -(float)BOX_MATERIAL_SWAY_BIAS / BOX_MATERIAL_SWAY_GRID);
 }
 
-/** Scene.wind is a feature of the scene that turns on no override of the mesh shaders: the
- * pipelines of a scene with it are those of a scene without it, except the wind batches */
-void Wind_scene_feature(void) {
-    // atmosphere/wind
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_uint(box_render_scene_features(world, 0) & BOX_RENDER_FEATURE_WIND, 0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = true});
-    test_uint(box_render_scene_features(world, 0), BOX_RENDER_FEATURE_WIND);
-
-    uint32_t shaders[2] = { BOX_RENDER_SHADER_MESH, BOX_RENDER_SHADER_MESH_EXTENDED };
-    int32_t s;
-    for (s = 0; s < 2; s ++) {
-        test_uint(box_render_mesh_overrides(shaders[s], BOX_RENDER_FEATURE_WIND, false, false),
-            0);
-        test_uint(box_render_mesh_overrides(shaders[s], BOX_RENDER_FEATURE_WIND |
-            BOX_RENDER_FEATURE_SHEEN, true, false), box_render_mesh_overrides(shaders[s],
-            BOX_RENDER_FEATURE_SHEEN, true, false));
-    }
-
-    ecs_fini(world);
-}
-
-/** In a scene with Scene.wind a shape with a WindSway gets a wind batch of its own, whose draw
- * moves its vertices and grows its bounds; a shape without one keeps the batch, the record and
- * the bounds it has in a scene without the wind */
+/** In a scene with a wind MeshShader a shape with a WindSway gets a wind batch of its own, whose
+ * draw moves its vertices and grows its bounds; a shape without one keeps the batch, the record
+ * and the bounds it has in a scene without the wind */
 void Wind_batches(void) {
     // materials/wind_sway
     box_render_null_t *null;
     ecs_entity_t view;
     ecs_world_t *world = wind_world(&null, &view);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = true});
+    ecs_entity_t wind_shader = ecs_new(world);
+    ecs_set(world, wind_shader, MeshShader, {.wind = true});
     ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 8, .gust = 0.5f,
         .gust_scale = 20});
     ecs_entity_t plain = wind_box(world, 0, 0);
@@ -678,8 +656,8 @@ void Wind_batches(void) {
     test_bool(pb->key.wind, false);
     test_bool(tb->key.wind, true);
     test_assert(pb->key.features & BOX_RENDER_FEATURE_WIND);
-    test_int(pb->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_int(tb->key.pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(box_render_is_mesh(pb->key.pipeline));
+    test_assert(box_render_is_mesh(tb->key.pipeline));
 
     const box_render_batch_t *pd = wind_draw(world, null, plain);
     test_bool(pd->wind, false);
@@ -717,7 +695,7 @@ void Wind_batches(void) {
     }
 
     /* The plain box has the bounds it has without the wind (in a world of its own, as without
-     * Scene.wind it shares the batch of the box that no longer sways) */
+     * a wind MeshShader it shares the batch of the box that no longer sways) */
     box_render_null_t *ref_null;
     ecs_entity_t ref_view;
     ecs_world_t *ref = wind_world(&ref_null, &ref_view);
@@ -733,11 +711,11 @@ void Wind_batches(void) {
     ecs_fini(ref);
     box_render_null_free(ref_null);
 
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = false});
+    ecs_delete(world, wind_shader);
     wind_frame(world, null);
     wind_frame(world, null);
 
-    /* Without Scene.wind the swaying shape draws as without its WindSway */
+    /* Without a wind MeshShader the swaying shape draws as without its WindSway */
     tb = wind_batch(world, tree);
     test_bool(tb->key.wind, false);
     td = wind_draw(world, null, tree);
@@ -759,7 +737,7 @@ void Wind_calm_and_removed(void) {
     box_render_null_t *null;
     ecs_entity_t view;
     ecs_world_t *world = wind_world(&null, &view);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.wind = true});
     ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 0});
     ecs_entity_t plain = wind_box(world, 0, 0);
     ecs_entity_t tree = wind_box(world, 3, 0);
@@ -831,7 +809,7 @@ static bool wind_tile_renders(
     return tile->render;
 }
 
-/** Turn on the shadows of the view and Scene.punctual_shadows with Scene.wind.
+/** Turn on the shadows of the view and Scene.punctual_shadows with a wind MeshShader.
  *
  * @param world The world
  * @param view The view
@@ -843,8 +821,8 @@ static void wind_shadows(
     View *v = ecs_get_mut(world, view, View);
     v->shadows.enabled = true;
     ecs_modified(world, view, View);
-    ecs_singleton_set(world, Scene, {.punctual_shadows = true,
-        .shader_features.Extended.wind = true});
+    ecs_singleton_set(world, Scene, {.punctual_shadows = true});
+    ecs_set(world, ecs_entity(world, {.name = "wind_shader"}), MeshShader, {.wind = true});
 }
 
 /** A cached spot shadow tile whose casters do not sway is not rendered again while a strong
@@ -903,9 +881,9 @@ void Wind_spot_tile_renders_with_sway(void) {
     test_bool(wind_tile_renders(world, null, light), false);
     test_bool(wind_tile_renders(world, null, light), false);
 
-    /* Without Scene.wind it does not sway, and the tile is kept */
+    /* Without a wind MeshShader it does not sway, and the tile is kept */
     ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 5});
-    ecs_singleton_set(world, Scene, {.punctual_shadows = true});
+    ecs_delete(world, ecs_lookup(world, "wind_shader"));
     wind_frame(world, null);
     test_bool(wind_tile_renders(world, null, light), false);
     test_bool(wind_tile_renders(world, null, light), false);
@@ -931,7 +909,7 @@ void Wind_cascades_render_with_sway(void) {
     v->shadows.interval[2] = 2;
     v->shadows.interval[3] = 2;
     ecs_modified(world, view, View);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.wind = true});
     ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 5});
     wind_box(world, 0, 0);
     int32_t f;
@@ -968,7 +946,7 @@ void Wind_reach_follows_changes(void) {
     box_render_null_t *null;
     ecs_entity_t view;
     ecs_world_t *world = wind_world(&null, &view);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.wind = true});
     ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 8, .gust = 0.5f,
         .gust_scale = 20});
     ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);

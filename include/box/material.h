@@ -232,7 +232,7 @@ ECS_STRUCT(Emissive, {
  * emission, which Tint does not change and captures include.
  *
  * opacity * f adds to the alpha (up to 1) of a blended shape (Opacity under 1 or a BlendMode).
- * The specular Fresnel is unchanged. Needs Scene.shader_features.Extended.fresnel, else it is
+ * The specular Fresnel is unchanged. Needs a MeshShader with fresnel, else it is
  * ignored; 2D shapes and text ignore it.
  */
 ECS_STRUCT(Fresnel, {
@@ -291,7 +291,7 @@ ECS_STRUCT(Transmission, {
  * top. With Transmission it adds to the refraction, alone it is sharp. Water ignores it.
  *
  * Packed every frame while speed is not 0. Transitionable: the floats interpolate linearly, on_add
- * and on_remove from and to a strength of 0. Needs Scene.shader_features.Extended.distortion, else
+ * and on_remove from and to a strength of 0. Needs a MeshShader with distortion, else
  * it is ignored; 2D shapes and text ignore it.
  */
 ECS_STRUCT(Distortion, {
@@ -364,7 +364,7 @@ ECS_STRUCT(Distortion, {
  *
  * Waves are its PbrTextures.normal (TextureScroll, ripple_scale), under WaterWaves, WaterSpectrum
  * and WaterRipples; distant water widens its roughness to keep glints. Needs
- * Scene.shader_features.Extended.water, else it is ignored; 2D shapes and text ignore it.
+ * a MeshShader with water, else it is ignored; 2D shapes and text ignore it.
  */
 ECS_STRUCT(Water, {
     Rgb shallow_color;      /**< Color of the body where it is shallow, display encoded */
@@ -435,7 +435,7 @@ ECS_STRUCT(WaterWave, {
  *
  * Phases integrate in double precision on the CPU, so changing speed or flow moves on smoothly.
  * At most BOX_RENDER_WATER_WAVE_SETS - 1 materials show waves, later ones are flat. Needs Water
- * and Scene.shader_features.Extended.water, else it does nothing. Its fields have no transition.
+ * and a MeshShader with water, else it does nothing. Its fields have no transition.
  */
 ECS_STRUCT(WaterWaves, {
     WaterWave waves[4]; /**< The waves, BOX_MATERIAL_WATER_WAVES; a wavelength of 0 skips one */
@@ -483,7 +483,7 @@ ECS_STRUCT(WaterWaves, {
  *
  * Like WaterWaves it changes only the shading normal, adding to them in the WaterFlow frame. A view
  * uses the first WaterSpectrum of its scene, more log an error. Needs Water and
- * Scene.shader_features.Extended.water. A disabled entity costs nothing. No transition.
+ * a MeshShader with water. A disabled entity costs nothing. No transition.
  */
 ECS_STRUCT(WaterSpectrum, {
     float wind_speed;       /**< Wind speed at 10 m above the water, m/s; 0 or less (or not
@@ -542,7 +542,7 @@ ECS_STRUCT(WaterFlow, {
  * light there (shadow, cookie, elevation). They fade out with depth and foam covers them.
  *
  * The pattern drifts with the WaterFlow and changes with the render time times speed, packing the
- * record every frame. Needs Water and Scene.shader_features.Extended.water; a strength of 0 or
+ * record every frame. Needs Water and a MeshShader with water; a strength of 0 or
  * less draws as without one. Its fields have no transition.
  */
 ECS_STRUCT(WaterCaustics, {
@@ -597,7 +597,7 @@ ECS_STRUCT(WaterCaustics, {
  *
  * A foam channel takes RippleSource.foam, box_material_foam_at and crest_foam, spreads, fades and
  * draws like shore foam. Water fragments in the window add the field normal. A view uses the first
- * field of its scene, more log an error. Needs Water and Scene.shader_features.Extended.water.
+ * field of its scene, more log an error. Needs Water and a MeshShader with water.
  */
 ECS_STRUCT(WaterRipples, {
     float size;             /**< World units of the side of the square field, 0 or less (or
@@ -702,6 +702,42 @@ ECS_ENUM(BlendMode, {
     Max = 8                 /**< The brighter of the fragment and the target */
 });
 
+/** One mesh shader of a scene (the nearest ancestor with Scene, else the default scene), with
+ * the lighting features of its Scene. The engine compiles no others; a scene without one has
+ * the implicit {surfaces: true}. Terrain tiles draw with Scene.terrain instead.
+ *
+ * A shape draws with the shader that has what it needs and the fewest other features, else
+ * with the one that loses the fewest, with an error. The blend, a transmissive member, water,
+ * texture_blend, texture_layers, vertex_data and impostors have to match exactly.
+ */
+ECS_STRUCT(MeshShader, {
+    bool alpha_cutout;      /**< AlphaCutoff and VertexReveal, else the shapes are not tested */
+    BlendMode blend;        /**< The blend mode of its shapes: a shape with a BlendMode or an
+                             *   alpha below 1 needs a shader with its mode, Opaque for the
+                             *   others */
+    bool transmission;      /**< Transmission */
+    bool texture_blend;     /**< TextureBlend, else the shapes draw with their PbrTextures */
+    bool triplanar;         /**< A TextureMapping blend above 0, else the hard projection */
+    bool sheen;             /**< Sheen */
+    bool clear_coat;        /**< ClearCoat */
+    bool anisotropy;        /**< SpecularAnisotropy */
+    bool diffuse_transmission; /**< DiffuseTransmission */
+    bool fresnel;           /**< Fresnel */
+    bool water;             /**< Water */
+    bool distortion;        /**< Distortion */
+    bool texture_scroll;    /**< The normal map offset of a TextureScroll */
+    bool wind;              /**< WindSway moved by the Wind, and the shapes of a Skin */
+    bool texture_layers;    /**< TextureLayers */
+    bool planar_reflection; /**< PlanarReflection: the shape of the plane shows the mirrored
+                             *   image */
+    bool double_sided;      /**< The back faces draw (BackFacePlain), else they are culled */
+    bool surfaces;          /**< Parametric surfaces: extrusions, sweeps, lathes, lofts, shells,
+                             *   beveled prisms and skins */
+    bool vertex_data;       /**< Meshes with per vertex data (Mesh3.data0 to data3) */
+    bool draw_range;        /**< Shapes with a DrawRange, which dither their fades */
+    bool impostors;         /**< The cards of an Impostor, nothing else */
+});
+
 /** What the faces pointing away from the camera show, default BackFaceCull */
 ECS_ENUM(BackFaceMode, {
     BackFaceCull = 0,     /**< Nothing, the faces are culled */
@@ -740,8 +776,8 @@ ECS_STRUCT(TextureTransform, {
  * map moves by normal_velocity on top. Offsets wrap in double precision to 0..2 (WrapMirror).
  *
  * Its record is packed every frame; a capture sees the offset of its frame. TextureBlend layers
- * scroll by the velocity of the shape, not normal_velocity. Needs
- * Scene.shader_features.Extended.texture_scroll, else it is ignored and not packed every frame.
+ * scroll by the velocity of the shape, not normal_velocity. normal_velocity needs
+ * a MeshShader with texture_scroll, else it is ignored.
  */
 ECS_STRUCT(TextureScroll, {
     vec2 velocity;        /**< Texture widths per second added to the UV offset of every layer */
@@ -757,7 +793,7 @@ ECS_STRUCT(TextureScroll, {
  * over each triangle: fragments below threshold (above with invert) are discarded, with a dithered
  * edge softness channel units wide. A part with all vertices below it is not drawn.
  *
- * It draws alpha tested in every pass, needing Scene.shader_features.Extended.alpha_cutout. The
+ * It draws alpha tested in every pass, needing a MeshShader with alpha_cutout. The
  * threshold is in the material record: writing it animates every shape of the material at once.
  * Meshes without per vertex data, 2D shapes and text ignore it.
  */
@@ -823,7 +859,7 @@ ECS_STRUCT(VertexOcclusion, {
  *
  * With pivots, branches of a merged mesh turn rigidly about their pivots by branch, swinging at
  * level times branch_frequency, with each of their ancestors. Packed every frame. Needs
- * Scene.shader_features.Extended.wind, else it is ignored; 2D shapes and text ignore it.
+ * a MeshShader with wind, else it is ignored; 2D shapes and text ignore it.
  */
 ECS_STRUCT(WindSway, {
     float bend;             /**< World units a vertex at height moves per unit of wind speed,
@@ -1025,7 +1061,7 @@ ECS_ENUM(TextureLayerBlend, {
  * direction (see facing) times the mask, raised in cavities by cavity; amount thresholds it.
  *
  * Each property keeps, mixes or multiplies by the coverage; fields are read every frame, so they
- * animate without rebatching. Needs Scene.shader_features.Extended.texture_layers; Transmission,
+ * animate without rebatching. Needs a MeshShader with texture_layers; Transmission,
  * Distortion, 2D shapes and text ignore it, a Water shape uses only its normal.
  */
 ECS_STRUCT(TextureLayer, {
@@ -1068,9 +1104,9 @@ ECS_STRUCT(TextureLayer, {
  * surface of a 3D shape, after its PbrTextures, TextureBlend or TileTerrain and before lighting,
  * inherited by instances and part of the batch of a shape like PbrTextures.
  *
- * Shapes with the same layers share a batch and draw with their own mesh shader variants. A shape
- * without TextureLayers or in a scene without Scene.shader_features.Extended.texture_layers draws
- * as without the feature. A layer entity of 0, deleted or without TextureLayer does nothing.
+ * Shapes with the same layers share a batch and draw with a MeshShader with texture_layers. A
+ * shape without TextureLayers or in a scene without such a MeshShader draws as without the
+ * feature. A layer entity of 0, deleted or without TextureLayer does nothing.
  */
 ECS_STRUCT(TextureLayers, {
     ecs_entity_t layers[4]; /**< Entities with TextureLayer, 0 for an unused slot */

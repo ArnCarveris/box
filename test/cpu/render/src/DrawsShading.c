@@ -37,7 +37,8 @@ static ecs_world_t* world_new(void)
     box_render_null_t *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(null);
     box_render_set_backend(world, &backend);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -206,6 +207,7 @@ void DrawsShading_opacity_fade_moves_to_blended_and_back(void) {
 
 void DrawsShading_opacity_fade_keeps_blended_batch(void) {
     ecs_world_t *world = world_new();
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = Additive});
     ecs_entity_t root = box_new(world, 0, 0), shapes[COUNT];
     tree_new(world, root, shapes);
     ecs_set(world, root, Opacity, {0.5f});
@@ -365,6 +367,8 @@ void DrawsShading_light_fixture_ancestor_keeps_key(void) {
 
 void DrawsShading_fade_with_other_change_rekeys(void) {
     ecs_world_t *world = world_new();
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = Additive});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend, .double_sided = true});
     ecs_entity_t root = box_new(world, 0, 0), shapes[COUNT];
     tree_new(world, root, shapes);
     ecs_set(world, root, Opacity, {0.5f});

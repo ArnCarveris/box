@@ -395,7 +395,7 @@ void WaterWaves_pack(void) {
 void WaterWaves_moving_record(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     ecs_entity_t a = pond_new(world, 0);
     ecs_entity_t b = pond_new(world, 2);
     frame_dt(world, 1.0f / 60.0f);
@@ -469,7 +469,9 @@ void WaterWaves_moving_record(void) {
 void WaterWaves_filters(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true});
+    ecs_entity_t water_shader = ecs_new(world);
+    ecs_set(world, water_shader, MeshShader, {.water = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     WaterWaves waves = swell();
     box_render_draws_t *d = draws_of(world);
 
@@ -499,8 +501,8 @@ void WaterWaves_filters(void) {
     test_uint(id_of(world, c), id_of(world, e));
     test_uint(set_of(record_of(world, id_of(world, c))), 0);
 
-    /* A scene without Scene.water packs neither the Water nor its waves or flow words */
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = false});
+    /* A scene without a water MeshShader packs neither the Water nor its waves or flow words */
+    ecs_delete(world, water_shader);
     ecs_entity_t w = pond_new(world, 8);
     ecs_entity_t f = pond_new(world, 10);
     ecs_entity_t p = pond_new(world, 12);
@@ -522,7 +524,7 @@ void WaterWaves_filters(void) {
 void WaterWaves_prefab_instances(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
     ecs_set(world, prefab, Box, {1, 1, 1});
     ecs_add(world, prefab, Water);

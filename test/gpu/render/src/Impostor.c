@@ -51,7 +51,8 @@ static ecs_world_t* impostor_world(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true, .draw_range = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.impostors = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;

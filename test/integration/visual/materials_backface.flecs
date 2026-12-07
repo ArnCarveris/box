@@ -4,6 +4,11 @@ using box.material
 using box.camera
 using box.view
 
+shaders {
+  plain { MeshShader: {} }
+  two_sided { MeshShader: {double_sided: true} }
+}
+
 camera {
   Position: {0, 2.5, 7}
   Rotation: {-0.3, 0, 0}

@@ -34,7 +34,7 @@ no per-frame cost, no view shadows). Without a `Bake` in the scene every mode is
 
 | Component | Fields (defaults) | Notes |
 |---|---|---|
-| `PlanarReflection` | `resolution` 0.5 (0.125..1), `clip_offset` 0.02, `distortion` 0.02 | Mirror about the plane through the entity facing local +Y. Needs `Scene.planar_reflections`. Max `BOX_PLANAR_REFLECTION_MAX` = 2 per view |
+| `PlanarReflection` | `resolution` 0.5 (0.125..1), `clip_offset` 0.02, `distortion` 0.02 | Mirror about the plane through the entity facing local +Y. Needs a `MeshShader` with `planar_reflection`. Max `BOX_PLANAR_REFLECTION_MAX` = 2 per view |
 | `FogVolume` | `extent` {5,5,5}, `density` 0.1, `color` white, `absorption` 0, `asymmetry` 0.3, `edge_fade` 1, `sun_inscatter`/`ambient_inscatter`/`light_inscatter` 1, `noise_strength` 0, `noise_scale` 4, `wind`, `shape` FogVolumeBox (or FogVolumeEllipsoid, inscribed in the box, or FogVolumeUnbounded, all space), `height_falloff` 0 (thins toward the top; unbounded: above the entity), `edge_noise` 0 (noise erodes the faded border) | Box, ellipsoid or scene-wide fog lit in the froxel grid of each view with `LightSettings.fog_volumes` (ctor true), up to `LightSettings.fog_distance` (ctor 100); max 32 per view, unbounded ones kept first |
 | `StarField` | `count` 20000 (max 1e6), `seed` 1, `brightness` 6, `falloff` 4, `size` 1.5 px, `temperature_min` 3000, `temperature_max` 12000, `saturation` 0.6, `band` 0.4, `band_width` 8 | GPU generated stars behind all geometry; galactic plane = local XZ. Not seen by captures/IBL |
 | `Environment` | `resolution` 256 (power of two 8..1024), `filter` Ggx/Box | Environment source cubemap; adds `EnvironmentStatus` (`version`, `error`) |
@@ -94,7 +94,7 @@ mirror { Position: {0, 1.5, -4}; Rotation: {1.5708, 0, 0}; Box: {2, 0.05, 3}
 - Casters: `NoShadow` (material.h) and blended shapes cast none; `LightFixture` shapes skip only
   the tiles of lights inside their world bounds (use on bulbs, lantern glass).
 - Scene features gate shaders (all false by default): `baked`, `reflections`,
-  `punctual_shadows`, `cookies`, `environment`, `planar_reflections`. A view samples bake and
+  `punctual_shadows`, `cookies`, `environment`. A view samples bake and
   probes only with `LightSettings.baked` / `.reflections` (View ctor sets both true).
 - `View.lighting.enabled: false` draws base color + emission only.
 - Bake: a change of static shapes or lights rebakes reachable probes; dynamic shapes rebake

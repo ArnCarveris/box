@@ -16,7 +16,7 @@ using box.editor
 using box.console
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 exposure {

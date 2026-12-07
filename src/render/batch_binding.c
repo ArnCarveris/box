@@ -224,9 +224,12 @@ void box_draws_batch_binding(
         key.mesh = b->key.mesh;
     }
 
-    out->texture_layers = d->world && box_draws_key_layered(&b->key);
+    out->texture_layers = d->world && (box_draws_key_layered(&b->key) ||
+        (box_render_is_terrain(b->key.pipeline) &&
+            (b->key.features & BOX_RENDER_FEATURE_TEXTURE_LAYERS)));
     if (out->texture_layers) {
         ecs_os_memcpy_n(key.layers, b->key.layers, ecs_entity_t, BOX_RENDER_LAYERS);
+        key.layered = 1;
     }
 
     ecs_os_memcpy_n(key.textures, out->textures, uint32_t, BOX_RENDER_TEXTURE_SLOTS);

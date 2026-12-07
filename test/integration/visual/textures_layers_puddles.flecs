@@ -13,7 +13,12 @@ using box.light
 //
 // frames: 10
 $ {
-  Scene: {shader_features: {Extended: {texture_layers: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  layered { MeshShader: {texture_layers: true} }
 }
 
 camera {

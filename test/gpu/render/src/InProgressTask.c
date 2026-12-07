@@ -174,7 +174,7 @@ void InProgressTask_held_pipeline_blocks(void) {
     const InProgressTask *t = NULL;
     box_render_gpu_stats_t before, stats;
     int32_t i, frames, building = 0;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     for (i = 0; i < 20; i ++) {
         t = task_frame(world);
     }
@@ -186,6 +186,7 @@ void InProgressTask_held_pipeline_blocks(void) {
     test_bool(box_render_gpu_get_options(world, &options), true);
     options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
     test_bool(box_render_gpu_set_options(world, &options), true);
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = Additive});
     ecs_entity_t cube = ecs_new(world);
     ecs_set(world, cube, Box, {1, 1, 1});
     ecs_set(world, cube, Position, {1, 0, 0});
@@ -235,7 +236,7 @@ void InProgressTask_fini_with_held_pipeline(void) {
     ecs_world_t *world = task_world();
     box_render_gpu_stats_t stats;
     int32_t i;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     for (i = 0; i < 20; i ++) {
         task_frame(world);
     }
@@ -243,6 +244,7 @@ void InProgressTask_fini_with_held_pipeline(void) {
     test_bool(box_render_gpu_get_options(world, &options), true);
     options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
     test_bool(box_render_gpu_set_options(world, &options), true);
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = Screen});
     ecs_entity_t cube = ecs_new(world);
     ecs_set(world, cube, Box, {1, 1, 1});
     ecs_set(world, cube, Position, {-1, 0, 0});
@@ -260,7 +262,7 @@ void InProgressTask_background_pipelines(void) {
     box_render_gpu_options_t options;
     ecs_world_t *world = task_world_new(false);
     box_render_gpu_stats_t stats;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     const InProgressTask *t = task_frame(world);
     int32_t i;
     for (i = 0; i < 1000 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
@@ -271,6 +273,7 @@ void InProgressTask_background_pipelines(void) {
     test_bool(box_render_gpu_get_options(world, &options), true);
     options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
     test_bool(box_render_gpu_set_options(world, &options), true);
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = Additive});
     ecs_entity_t cube = ecs_new(world);
     ecs_set(world, cube, Box, {1, 1, 1});
     ecs_set(world, cube, Position, {1, 0, 0});
@@ -316,6 +319,7 @@ void InProgressTask_failed_pipeline_ends_task(void) {
     ecs_world_t *world = task_world_new(false);
     box_render_gpu_stats_t before, stats;
     int32_t i;
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     const InProgressTask *t = task_frame(world);
     for (i = 0; i < 1000 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
         t = task_frame(world);
@@ -330,7 +334,20 @@ void InProgressTask_failed_pipeline_ends_task(void) {
     fputs(task_unbound, f);
     fclose(f);
 
-    ecs_entity_t mesh = ecs_lookup(world, "box.shader.builtin.mesh");
+    ecs_entity_t mesh = 0;
+    ecs_iter_t builtin = ecs_children(world, ecs_lookup(world, "box.shader.builtin"));
+    while (ecs_children_next(&builtin)) {
+        int32_t child;
+        for (child = 0; child < builtin.count; child ++) {
+            const Shader *shader = ecs_get(world, builtin.entities[child], Shader);
+            if (shader && shader->path && !ecs_os_strcmp(shader->path, "etc/shaders/mesh.wgsl") &&
+                (!shader->defines || !strstr(shader->defines, "BOX_DEPTH_ONLY")))
+            {
+                mesh = builtin.entities[child];
+            }
+        }
+    }
+
     test_assert(mesh != 0);
     test_bool(box_render_gpu_get_options(world, &options), true);
     options.compile_delivery = BOX_RENDER_COMPILE_HOLD;

@@ -78,23 +78,25 @@ cube {
 
 ## Scene features (gotcha #1)
 
-`Scene` members (view.h) choose what the mesh shaders of a scene support; **all are false by
-default**. A shape that needs a feature its scene lacks draws as if it did not have it (no error).
-Members: `baked`, `reflections`, `punctual_shadows`, `cookies`, `environment`,
-`aerial_perspective`, `alpha_cutout`, `blend_modes`, `transmission`, `texture_blend`, `triplanar`,
-`sheen`, `clear_coat`, `anisotropy`, `diffuse_transmission`, `fresnel`, `water`, `distortion`,
-`planar_reflections`, `texture_scroll`, `planet_light`, `wind` (only the batches of `WindSway`
-shapes get the wind pipelines; every other batch keeps those of a scene without it).
+`Scene` members (view.h) choose the lighting the mesh shaders of a scene support; **all are false
+by default**: `baked`, `reflections`, `punctual_shadows`, `cookies`, `environment`,
+`aerial_perspective`, `planet_light`. Each `MeshShader` of a scene (material.h) is one mesh shader:
+`alpha_cutout`, `blend`, `transmission`, `texture_blend`, `triplanar`, `sheen`, `clear_coat`,
+`anisotropy`, `diffuse_transmission`, `fresnel`, `water`, `distortion`, `texture_scroll`, `wind`,
+`texture_layers`, `planar_reflection`, `double_sided`, `surfaces`, `vertex_data`, `draw_range`,
+`impostors`. A shape draws with the smallest one that has what it needs; when none has a feature
+it draws as if it did not have it, with an error. A scene without a `MeshShader` has the implicit
+`{surfaces: true}`.
 
 - Default scene: `$ { Scene: {...} }`. Nested scene: `Scene` on a root entity; an entity belongs
   to its nearest ancestor with `Scene`.
 - A view renders only the scene of its camera: put the camera inside the scene it should see.
 - `View.lighting.baked/reflections/atmosphere/depth_prepass` can only turn off features the scene
   has; turning them off compiles no other pipelines.
-- Each feature set is its own pipeline; Transmission, triplanar mapping, Sheen, ClearCoat,
-  SpecularAnisotropy, DiffuseTransmission and Fresnel draw with the heavier `mesh_extended` shader.
-- `AlphaCutoff` without `alpha_cutout` draws opaque; `Opacity` < 1 or a `BlendMode` without
-  `blend_modes` draws opaque.
+- Each `MeshShader` is its own module of `mesh.wgsl`, preprocessed with the defines of its
+  features and of the lighting features of its scene.
+- `AlphaCutoff` without `alpha_cutout` draws opaque; `Opacity` < 1 or a `BlendMode` without a
+  `MeshShader` with its `blend` draws opaque.
 
 ## Debug drawing (`View.debug`, `ViewDebug`)
 
@@ -144,10 +146,10 @@ until every submitted packet rendered and its captures are written.
 
 ## Shaders
 
-Engine shaders are entities `box.shader.builtin.<name>` (`mesh`, `mesh_extended`, `shape2d`,
+Engine shaders are entities `box.shader.builtin.<name>` (`shape2d`,
 `shadow`, `cull`, `scatter`, `tonemap`, `bloom`, `smaa`, `gtao`, `fog`, `atmosphere`,
-`debug_grid`, ...) with `Shader {path: "etc/shaders/<name>.wgsl"}`. Most compile only once a
-batch uses them.
+`debug_grid`, ...) with `Shader {path: "etc/shaders/<name>.wgsl"}`; the mesh shaders are
+`mesh_<hash>`, one per set of defines of `mesh.wgsl`. Most compile only once a batch uses them.
 
 - Preprocessor: `#include "file"` (relative to the includer, then like a path), `#define NAME
   value` (object-like only; function macros are an error), `#undef`, `#ifdef`, `#ifndef`, `#else`,

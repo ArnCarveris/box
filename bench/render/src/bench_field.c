@@ -57,6 +57,10 @@ ecs_world_t* bench_field(
             .shadows = true, .shadow_resolution = 512});
     }
 
+    if (desc->far > 0) {
+        ecs_set(world, ecs_new(world), MeshShader, {.draw_range = true});
+    }
+
     for (x = 0; x < BENCH_FIELD_X; x ++) {
         for (z = 0; z < BENCH_FIELD_Z; z ++) {
             ecs_entity_t e = ecs_new(world);

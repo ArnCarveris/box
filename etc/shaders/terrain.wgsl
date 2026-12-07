@@ -1,6 +1,6 @@
 // Forward pass and depth prepass of the tiles of a Terrain (box.terrain), which always draw with
-// this shader (BOX_RENDER_SHADER_TERRAIN) with the Terrain shader features of their scene
-// (SceneShaderFeatures): texture_blend, triplanar and texture_layers. A tile reads the values of
+// this shader with the terrain shader features of their scene
+// (Scene.terrain): texture_blend, triplanar and texture_layers. A tile reads the values of
 // its surface from the surface stream (TerrainTileParams), its heights from the surface assets
 // of the grid mesh, and passes on only what its fragments read (TerrainOut). The fragments are
 // lit as the mesh shader lights them: a GGX specular and a Lambert diffuse lobe.
@@ -8,7 +8,7 @@
 // fs_terrain shades the layers of the TextureBlend of the terrain weighed by the masks of the
 // tile (BLEND_TERRAIN), and beyond the blades of a Grass on the terrain its far field
 // (terrain_grass), fs_terrain_plain the PbrTextures of a terrain without one. With
-// BOX_TEXTURE_LAYERS (BOX_RENDER_SHADER_TERRAIN_LAYERS) both apply the TextureLayers of the
+// BOX_TEXTURE_LAYERS both apply the TextureLayers of the
 // terrain. vs_terrain_bake and fs_terrain_bake bake the material of a tile with masks into its
 // cell of the bake atlas of the grid mesh (box_gpu_terrain_bake).
 #include "include/mesh_common.wgsl"
@@ -26,7 +26,11 @@
 
 // Terrain.triplanar of the scene: a TextureMapping blend above 0 blends the projections of the
 // three axes, else the hard projection.
-override material_triplanar: bool = true;
+#ifdef BOX_TRIPLANAR
+const material_triplanar: bool = true;
+#else
+const material_triplanar: bool = false;
+#endif
 
 // The bake atlas of the grid mesh of a terrain blend (gpu_terrain.c), blending.bake describing
 // it: layer 0 the square root of the albedo and the occlusion (0 for a cell not baked), layer 1
@@ -106,9 +110,11 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
         pack2x16float(material.emissive.xy),
         pack2x16float(vec2f(material.emissive.z, 0.0)));
     o.extra = vertex_range(v.slot) << 16u;
+#ifdef BOX_PLANET_LIGHT
     if (scene_planet_light) {
         o.extra |= shading_planet(shading) << 8u;
     }
+#endif
     return o;
 }
 
@@ -773,9 +779,11 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
     if (draw_range && !range_keeps(f.extra >> 16u, f.pos.xy)) {
         discard;
     }
+#ifdef BOX_PLANET_LIGHT
     if (scene_planet_light) {
         fragment_planet = (f.extra >> 8u) & 0xFFu;
     }
+#endif
     var s = shaded;
     s.occlusion = min(s.occlusion, view_occlusion(f.pos));
     let v = normalize(view.camera.xyz - f.world);

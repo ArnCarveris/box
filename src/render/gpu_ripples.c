@@ -3,7 +3,7 @@
  * @brief Fields of WaterRipples in the webgpu backend: two r32float height textures and two
  * r32float foam textures per field, stepped by the damped wave equation in compute passes before
  * the targets, and the field of the scene of a view bound in its view group for the Water
- * fragments (mesh_extended.wgsl).
+ * fragments (mesh.wgsl).
  *
  * A step reads the latest heights from one texture and the ones before from the other, which it
  * overwrites with the new heights; the two then swap, and the foam with them. Cells are addressed

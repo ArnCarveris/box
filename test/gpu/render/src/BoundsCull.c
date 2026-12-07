@@ -343,6 +343,8 @@ void BoundsCull_skipped_keeps_pipelines(void) {
     // culling/bounds
     box_render_gpu_options_t options;
     ecs_world_t *world = bounds_world();
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.double_sided = true});
     ecs_entity_t camera = 0;
     ecs_entity_t view = bounds_ortho_view(world, &camera, true, false);
     bounds_box(world, 0, 0, 0);

@@ -22,8 +22,9 @@
 /** First texture handle of the impostor atlases, see render/impostor.c */
 #define BOX_RENDER_IMPOSTOR_TEXTURE_FIRST (0x70000000u)
 
-/** Scene features (the members of Scene) of the mesh shaders, each the override of the same
- * name; the lighting ones also gate the uniforms of the views of the scene */
+/** Features of the mesh shaders (the lighting members of Scene and the members of MeshShader),
+ * each a define of them (box_render_feature_define); the lighting ones also gate the uniforms
+ * of the views of the scene */
 #define BOX_RENDER_FEATURE_BAKED (1u << 0)
 
 /** Channels of an impostor frame (box_render_view_t.impostor), each its own view and atlas.

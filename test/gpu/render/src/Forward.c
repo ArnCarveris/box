@@ -317,7 +317,20 @@ void Forward_shape_added_and_removed(void) {
     test_assert(px != NULL);
     test_assert(px[(8 * 16 + 8) * 4] > 40);
     stbi_image_free(px);
-    ecs_entity_t mesh = ecs_lookup(world, "box.shader.builtin.mesh");
+    ecs_entity_t mesh = 0;
+    ecs_iter_t builtin = ecs_children(world, ecs_lookup(world, "box.shader.builtin"));
+    while (ecs_children_next(&builtin)) {
+        int32_t child;
+        for (child = 0; child < builtin.count; child ++) {
+            const Shader *shader = ecs_get(world, builtin.entities[child], Shader);
+            if (shader && shader->path && !ecs_os_strcmp(shader->path, "etc/shaders/mesh.wgsl") &&
+                (!shader->defines || !strstr(shader->defines, "BOX_DEPTH_ONLY")))
+            {
+                mesh = builtin.entities[child];
+            }
+        }
+    }
+
     test_bool(ecs_get(world, mesh, ShaderStatus)->ok, true);
 
     ecs_delete(world, box);

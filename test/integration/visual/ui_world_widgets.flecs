@@ -12,7 +12,7 @@ using box.ui
 using box.widgets
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 camera {

@@ -1,4 +1,4 @@
-// Wind sway of the vertices of a WindSway material (Scene.wind), the same in every pass that
+// Wind sway of the vertices of a WindSway material (MeshShader.wind), the same in every pass that
 // places them: the forward and depth prepass vertex stages of the mesh shaders, the shadow
 // casters and the wireframe. The includer declares the material table (material.wgsl).
 //

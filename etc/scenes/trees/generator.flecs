@@ -4,8 +4,9 @@
 // graphs, and the presets of the species (TreeBeech, TreeOak, TreeBirch, TreeSpruce, TreeFir,
 // TreePine, TreeWillow and TreeSnag) with an age to grow them young.
 //
-// A scene includes this, then places the trees, such as trees.flecs. The Scene needs
-// alpha_cutout, diffuse_transmission and wind, and triplanar for the bark.
+// A scene includes this, then places the trees, such as trees.flecs. The scene needs
+// a MeshShader with alpha_cutout, diffuse_transmission, wind and vertex_data, and triplanar for
+// the bark.
 include textures
 include materials
 include tree

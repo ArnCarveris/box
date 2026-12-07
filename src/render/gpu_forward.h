@@ -33,14 +33,11 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     const box_render_batch_t *b,
     WGPUTextureFormat count);
 
-/** Request the pipelines of the extended mesh shader a view of a scene with material features
- * draws with, so they compile before the first shape needs them; other blend modes than
- * AlphaBlend compile on first use.
+/** Request the pipelines of the mesh shaders of the scene of a view, so they compile when the
+ * view first renders and not when a shape first draws with them: the forward pipeline of each,
+ * and for the opaque ones of a view with a depth prepass the Equal one and the prepass one.
  *
- * A format, scene features and prepass flag requests them once until box_gpu_forward_reset.
- *
- * Those are the opaque, alpha tested and TextureBlend ones of both back face modes with the
- * depth states of the view, the alpha blended and the transmissive ones, each when enabled.
+ * A shader, format and prepass flag requests them once until box_gpu_forward_reset.
  *
  * @param gpu The backend
  * @param format The format of the color target of the view
@@ -93,7 +90,7 @@ WGPURenderPipeline box_gpu_forward_pipeline(
  * module of the forward pipeline of the batch, into the BOX_GPU_TERRAIN_BAKE_LAYERS layers.
  *
  * @param gpu The backend
- * @param b The batch, a TextureBlend batch of the extended mesh shader with surfaces
+ * @param b The batch, a TextureBlend batch of the terrain shader with surfaces
  * @param layout The pipeline layout: the layout of the forward pipeline of the batch with the
  * bake group in place of the volume group
  * @return The pipeline, NULL for another batch or while it is created

@@ -45,6 +45,11 @@ void PipelineCache_every_state_combination_draws(void) {
     ecs_vec_fini_t(NULL, &value.effects, ViewEffect);
 
     int32_t i;
+    for (i = 0; i < 36; i ++) {
+        ecs_set(world, ecs_new(world), MeshShader, {.blend = (BlendMode)(i % 9),
+            .double_sided = (i / 9) % 2, .alpha_cutout = i >= 18});
+    }
+
     for (i = 0; i < 54; i ++) {
         ecs_entity_t e = ecs_new(world);
         BlendMode blend = (BlendMode)(i % 9);
@@ -116,13 +121,10 @@ void PipelineCache_invalid_back_face_mode_keeps_states_apart(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.double_sided = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -202,7 +204,20 @@ void PipelineCache_released_shader_draws_nothing(void) {
     test_assert(px[(16 * 32 + 16) * 4 + 1] < 40);
     stbi_image_free(px);
 
-    ecs_entity_t mesh_shader = ecs_lookup(world, "box.shader.builtin.mesh");
+    ecs_entity_t mesh_shader = 0;
+    ecs_iter_t builtin = ecs_children(world, ecs_lookup(world, "box.shader.builtin"));
+    while (ecs_children_next(&builtin)) {
+        int32_t child;
+        for (child = 0; child < builtin.count; child ++) {
+            const Shader *shader = ecs_get(world, builtin.entities[child], Shader);
+            if (shader && shader->path && !ecs_os_strcmp(shader->path, "etc/shaders/mesh.wgsl") &&
+                (!shader->defines || !strstr(shader->defines, "BOX_DEPTH_ONLY")))
+            {
+                mesh_shader = builtin.entities[child];
+            }
+        }
+    }
+
     ecs_remove(world, mesh_shader, Shader);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);

@@ -6,7 +6,7 @@ using box.camera
 using box.view
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 camera {

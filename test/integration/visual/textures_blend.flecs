@@ -7,7 +7,12 @@ using box.view
 using box.light
 
 $ {
-  Scene: {shader_features: {Extended: {texture_blend: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  blend { MeshShader: {texture_blend: true} }
 }
 
 // texture.Blend: the large plane blends four layers under a mask of four quadrants with soft

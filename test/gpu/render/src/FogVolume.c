@@ -626,9 +626,10 @@ void FogVolume_pass_contract(void) {
     ecs_world_t *world = fv_world(0.3f);
     ecs_entity_t view = fv_view(world, fv_camera(world, 0, 0), true);
     fv_view_shadows(world, view);
-    ecs_singleton_set(world, Scene, {.punctual_shadows = true,
-        .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true});
+    ecs_singleton_set(world, Scene, {.punctual_shadows = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     fv_wall(world, 0, -20, 40, FV_WALL);
     ecs_entity_t cube = ecs_new(world);
     ecs_set(world, cube, Position, {1, 0, -8});
@@ -1004,7 +1005,8 @@ void FogVolume_in_transmission_snapshot(void) {
     const char *file = "fog_glass.png";
     int32_t got[2], k;
     ecs_world_t *world = fv_world(0.5f);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.transmission = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     fv_view(world, fv_camera(world, 0, 0), true);
     ecs_entity_t glass = ecs_new(world);
     ecs_set(world, glass, Position, {0, 0, -4});
@@ -1038,7 +1040,8 @@ void FogVolume_transmissive_inside_fogged(void) {
     const char *file = "fog_panel_inside.png";
     int32_t got[2], k;
     ecs_world_t *world = fv_world(0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.transmission = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     fv_view(world, fv_camera(world, 0, 0), true);
     ecs_entity_t panel = fv_wall(world, 0, -10, 3, FV_WALL);
     fv_volume(world, (float[]){0, 0, -10}, (float[]){10, 10, 4}, 0.3f, 1);
@@ -1068,7 +1071,8 @@ void FogVolume_transmissive_in_front_not_fogged(void) {
     const char *file = "fog_front.png";
     int32_t got[2], k;
     ecs_world_t *world = fv_world(0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.transmission = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     fv_view(world, fv_camera(world, 0, 0), true);
     fv_glass_panel(world, -4, 2, FV_WALL);
     for (k = 0; k < 2; k ++) {
@@ -1095,7 +1099,8 @@ void FogVolume_transmissive_inside_fogged_once(void) {
     const char *file = "fog_panel_once.png";
     int32_t got[2][2], k;
     ecs_world_t *world = fv_world(0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.transmission = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     fv_view(world, fv_camera(world, 0, 0), true);
     fv_wall(world, 0, -20, 40, FV_WALL);
     ecs_entity_t panel = fv_glass_panel(world, -10, 3, 0);
@@ -2104,7 +2109,8 @@ void FogVolume_blended_inside_fogged(void) {
     const char *file = "fog_blend_in.png";
     int32_t got[2], k;
     ecs_world_t *world = fv_world(0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     fv_view(world, fv_camera(world, 0, 0), true);
     fv_blended_panel(world, -10, 3, FV_WALL);
     for (k = 0; k < 2; k ++) {
@@ -2132,7 +2138,8 @@ void FogVolume_blended_behind_fogged(void) {
     const char *file = "fog_blend_behind.png";
     int32_t got[3], k;
     ecs_world_t *world = fv_world(0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     fv_view(world, fv_camera(world, 0, 0), true);
     ecs_entity_t panel = fv_blended_panel(world, -20, 3, FV_WALL);
     for (k = 0; k < 3; k ++) {
@@ -2163,7 +2170,8 @@ void FogVolume_blended_fog_color(void) {
     float z[2] = { -10, -20 };
     int32_t i;
     ecs_world_t *world = fv_world(0.5f);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     fv_view(world, fv_camera(world, 0, 0), true);
     ecs_entity_t panel = fv_blended_panel(world, z[0], 3, 0);
     for (i = 0; i < 2; i ++) {
@@ -2191,7 +2199,8 @@ void FogVolume_blended_in_front_unchanged(void) {
     const char *file = "fog_blend_front.png";
     int32_t got[2], k;
     ecs_world_t *world = fv_world(0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     fv_view(world, fv_camera(world, 0, 0), true);
     fv_blended_panel(world, -4, 3, FV_WALL);
     for (k = 0; k < 2; k ++) {
@@ -2264,7 +2273,8 @@ void FogVolume_no_fog_blended_unchanged(void) {
     unsigned char *px[3];
     int32_t k;
     ecs_world_t *world = fv_world(0.3f);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     ecs_entity_t view = fv_view(world, fv_camera(world, 0, 0), false);
     fv_wall(world, 0, -20, 40, 60);
     fv_blended_panel(world, -8, 3, FV_WALL);

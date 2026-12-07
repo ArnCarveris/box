@@ -9,6 +9,8 @@
  */
 
 #include "draw.h"
+#include "variants.h"
+#include "packet_material.h"
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_mover.h"
@@ -212,8 +214,9 @@ static float box_draws_card_fade(
  * @param imp The cards of its impostor
  * @param shape The mesh of the cards
  * @param key Receives the key
+ * @return Whether the cards are drawn, false in a scene without a MeshShader with impostors
  */
-static void box_draws_card_key(
+static bool box_draws_card_key(
     const ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t inst,
@@ -223,11 +226,22 @@ static void box_draws_card_key(
     box_draw_key_t *key)
 {
     const ecs_table_t *table = ecs_get_table(world, inst);
+    const box_render_variant_t *v;
+    bool result = false;
     ecs_os_memset_t(key, 0, box_draw_key_t);
     key->scene = box_view_scene_of(world, inst);
-    key->features = box_render_scene_features(world, key->scene);
+    v = box_render_variant_match(world, key->scene, BOX_RENDER_FEATURE_IMPOSTOR_CARDS, Opaque);
+    if (!v) {
+        goto done;
+    }
+
+    result = true;
+    key->features = (box_render_scene_features(world, key->scene) & BOX_RENDER_FEATURE_SCENE) |
+        v->features;
     key->mesh = shape->mesh;
-    key->pipeline = BOX_RENDER_SHADER_MESH;
+    key->pipeline = v->shader;
+    key->depth = v->depth;
+    key->request_cutout = true;
     key->impostor = c->impostor;
     key->blend = Opaque;
     key->cutout = true;
@@ -246,6 +260,9 @@ static void box_draws_card_key(
         ecs_entity_t planet = box_draws_planet_of(world, inst);
         key->planet = planet ? box_draws_planet_slot(d, planet) : 0u;
     }
+
+done:
+    return result;
 }
 
 /** Write the streams of a card that changed and record the shadow regions of a caster.
@@ -330,7 +347,7 @@ static void box_draws_card_update(
         s->fade = box_draws_card_fade(world, inst, &s->tint);
         s->tinted = s->tint.keep < 1.0f;
         box_draws_shape_material(world, imp->card, s, &material);
-        box_draws_card_key(world, d, inst, c, imp, shape, &key);
+        drawn = box_draws_card_key(world, d, inst, c, imp, shape, &key);
     }
 
     if (s->batch >= 0) {

@@ -1081,8 +1081,7 @@ bool box_gpu_draw_overdraw(
     uint32_t width,
     uint32_t height)
 {
-    bool result = box_gpu_shader_get(gpu, BOX_RENDER_SHADER_MESH) != NULL ||
-        box_gpu_shader_get(gpu, BOX_RENDER_SHADER_MESH_EXTENDED) != NULL;
+    bool result = v->shader_count > 0;
     if (!result) {
         goto done;
     }

@@ -228,8 +228,8 @@ int32_t box_render_planar_select(
     int32_t count,
     int32_t *out);
 
-/** Register the system that gives every lit perspective view of a scene with
- * Scene.planar_reflections the PlanarReflections of the
+/** Register the system that gives every lit perspective view of a scene with a MeshShader
+ * with planar_reflection the PlanarReflections of the
  * scene of its camera it renders (box_render_planar_select), after the light extract.
  *
  * @param world The world

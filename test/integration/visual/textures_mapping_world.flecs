@@ -7,7 +7,12 @@ using box.view
 using box.light
 
 $ {
-  Scene: {shader_features: {Extended: {triplanar: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  mapped { MeshShader: {triplanar: true} }
 }
 
 // World space and triplanar texture mapping (texture.Mapping MappingWorld and blend).

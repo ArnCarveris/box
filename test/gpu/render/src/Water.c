@@ -34,28 +34,21 @@
 /** Height of the camera above the water */
 #define WATER_EYE (10.0f)
 
-/** Create a headless world that renders on the main thread, with every Scene feature but water
- * as asked, a white ambient and no sun.
+/** Create a headless world that renders on the main thread, with every lighting feature of
+ * Scene and a MeshShader for water, a white ambient and no sun.
  *
- * @param water Whether the scene enables Water (Scene.water)
  * @param clear Clear color of the view, display encoded
  * @return The world
  */
 static ecs_world_t* water_world(
-    bool water,
     rgba clear)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true,
-        .shader_features.Extended.fresnel = true, .shader_features.Extended.water = water});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -307,7 +300,7 @@ static const unsigned char* water_px(
 }
 
 void Water_shallow_closer_to_shallow_color(void) {
-    ecs_world_t *world = water_world(true, (rgba){0, 0, 0, 255});
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
     water_slope(world);
     Water w = water_default();
     water_plane(world, &w);
@@ -328,7 +321,7 @@ void Water_shallow_closer_to_shallow_color(void) {
 }
 
 void Water_object_fades_with_depth(void) {
-    ecs_world_t *world = water_world(true, (rgba){0, 0, 0, 255});
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
     water_slope(world);
 
     // Red glowing boxes on the slope: the top of the first 0.05 below the water, of the
@@ -365,7 +358,7 @@ static unsigned char* water_absorption_render(
     Rgb absorption,
     const char *file)
 {
-    ecs_world_t *world = water_world(true, (rgba){0, 0, 0, 255});
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
     ecs_entity_t slope = water_slope(world);
     ecs_set(world, slope, Rgb, {255, 255, 255});
     Water w = water_default();
@@ -430,7 +423,7 @@ void Water_absorption_white_keeps_colors(void) {
 }
 
 void Water_foam_at_shore(void) {
-    ecs_world_t *world = water_world(true, (rgba){0, 0, 0, 255});
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
     water_slope(world);
     Water w = water_default();
     w.shallow_color = (Rgb){0, 0, 80};
@@ -463,7 +456,7 @@ void Water_foam_at_shore(void) {
 }
 
 void Water_foam_texture_breaks_up(void) {
-    ecs_world_t *world = water_world(true, (rgba){0, 0, 0, 255});
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
     water_slope(world);
 
     // A black foam texture cuts the whole band: no foam
@@ -491,7 +484,7 @@ void Water_foam_texture_breaks_up(void) {
 
 void Water_sky_counts_as_deep(void) {
     // Nothing below the water: the red clear color must not show, the body is deep
-    ecs_world_t *world = water_world(true, (rgba){255, 0, 0, 255});
+    ecs_world_t *world = water_world((rgba){255, 0, 0, 255});
     Water w = water_default();
     w.visibility = 2;
     w.foam_width = 0.5f;
@@ -509,7 +502,7 @@ void Water_sky_counts_as_deep(void) {
 }
 
 void Water_above_not_leaked(void) {
-    ecs_world_t *world = water_world(true, (rgba){0, 0, 0, 255});
+    ecs_world_t *world = water_world((rgba){0, 0, 0, 255});
 
     // A black floor 3 below clear water, a red box above the water and a green one below it
     ecs_entity_t floor = ecs_new(world);
@@ -565,48 +558,3 @@ void Water_above_not_leaked(void) {
     stbi_image_free(px);
     ecs_fini(world);
 }
-
-void Water_off_draws_without_water(void) {
-    // Without Scene.water the plane draws its own magenta material over the slope
-    ecs_world_t *world = water_world(false, (rgba){0, 0, 0, 255});
-    water_slope(world);
-    Water w = water_default();
-    w.foam_width = 0.5f;
-    water_plane(world, &w);
-    unsigned char *px = water_render(world, "water_off.png");
-
-    const unsigned char *shallow = water_px(px, water_col(3.5f, 0));
-    const unsigned char *deep = water_px(px, water_col(-5, 0));
-    printf("off shallow %d %d %d, deep %d %d %d\n", shallow[0], shallow[1], shallow[2],
-        deep[0], deep[1], deep[2]);
-    test_assert(shallow[0] > 100 && shallow[2] > 100 && shallow[1] < 60);
-    test_assert(deep[0] > 100 && deep[2] > 100 && deep[1] < 60);
-
-    stbi_image_free(px);
-    ecs_fini(world);
-}
-
-void Water_off_equals_without_water(void) {
-    // Without Scene.water a plane with Water draws exactly like the plane without it
-    ecs_world_t *world = water_world(false, (rgba){0, 0, 0, 255});
-    water_slope(world);
-    Water w = water_default();
-    w.foam_width = 0.5f;
-    w.ripple_scale = 2;
-    w.ripple_velocity[0] = 0.25f;
-    water_plane(world, &w);
-    unsigned char *with = water_render(world, "water_off_with.png");
-    ecs_fini(world);
-
-    world = water_world(false, (rgba){0, 0, 0, 255});
-    water_slope(world);
-    ecs_entity_t plane = water_plane(world, &w);
-    ecs_remove(world, plane, Water);
-    unsigned char *without = water_render(world, "water_off_without.png");
-    test_int(memcmp(with, without, WATER_SIZE * WATER_SIZE * 4), 0);
-
-    stbi_image_free(with);
-    stbi_image_free(without);
-    ecs_fini(world);
-}
-

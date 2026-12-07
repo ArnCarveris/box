@@ -6,7 +6,7 @@ using box.view
 using box.perf
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 // The worst case of Polygon2D: 12 overlapping polygons of 512 curved edges each, a ring with a

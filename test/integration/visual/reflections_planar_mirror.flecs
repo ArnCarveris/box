@@ -6,7 +6,7 @@ using box.view
 using box.light
 
 $ {
-  Scene: {reflections: true, planar_reflections: true}
+  Scene: {reflections: true}
 }
 
 // A room with a glossy dark floor and a wall mirror, both with a PlanarReflection. A red box, a
@@ -17,7 +17,12 @@ $ {
 // Both mirror images have the exposure of the probe of the room, which the floor fades to where
 // its image shows nothing.
 room {
-  Scene: {reflections: true, planar_reflections: true}
+  Scene: {reflections: true}
+
+  shaders {
+    plain { MeshShader: {} }
+    mirror { MeshShader: {planar_reflection: true} }
+  }
   ReflectionBake: {resolution: 128}
   AmbientLight: {intensity: 0.05}
 

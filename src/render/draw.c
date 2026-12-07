@@ -12,6 +12,7 @@
  */
 
 #include "draw.h"
+#include "variants.h"
 #include "draw_batch.h"
 #include "draw_box_shadow.h"
 #include "draw_clip.h"
@@ -730,6 +731,33 @@ static void BoxDrawsOnSceneFeatures(
     }
 }
 
+/** Mark every 3D shape after a MeshShader was set or removed, which changes the shader the
+ * shapes of its scene match, and with it their keys and their material records.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxDrawsOnMeshShader(
+    ecs_iter_t *it)
+{
+    box_render_draws_t *d = it->ctx;
+    if (ecs_is_fini(it->world)) {
+        goto done;
+    }
+
+    box_draws_materials_refresh(d);
+    ecs_iter_t shapes = ecs_each(it->world, ShapeMesh);
+    while (ecs_each_next(&shapes)) {
+        int32_t i;
+        for (i = 0; i < shapes.count; i ++) {
+            box_draws_material_changed(d, shapes.entities[i]);
+            box_draws_mark(it->world, d, shapes.entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
+        }
+    }
+
+done:
+    return;
+}
+
 /** Get the entity whose TextureBlend a 3D shape draws with: the shape itself when it owns a
  * TileTerrain, a Terrain with a TextureBlend itself, else the owner of the TextureBlend it has
  * or inherits, 0 when it has neither or is no mesh shape.
@@ -766,7 +794,69 @@ done:
     return result;
 }
 
-void box_draws_key(
+/** Get the features a 3D shape that is not a terrain tile needs of its mesh shader
+ * (BOX_RENDER_FEATURE_MATERIALS), from its components, its mesh and its key.
+ *
+ * @param world The world
+ * @param d The state
+ * @param e The entity
+ * @param shape Its mesh
+ * @param surface Its surface, NULL for a mesh with vertices of its own
+ * @param material Its material
+ * @param key Its key, with its scene, range and back face mode set; receives the blend mode
+ * and the alpha test the shape asks for (request_blend, request_cutout)
+ * @return The features
+ */
+static uint32_t box_draws_request(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    const ShapeMesh *shape,
+    const ShapeSurface *surface,
+    const box_draw_material_t *material,
+    box_draw_key_t *key)
+{
+    float kind = surface ? surface->surface.p[0][0] : 0.0f;
+    const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh);
+    bool fading = ecs_has_id(world, e, TransitionOpacity);
+    bool water = ecs_get(world, e, Water) != NULL;
+    bool transmissive = water || material->transmission != NULL ||
+        box_draws_distorted(world, e, BOX_RENDER_FEATURE_DISTORTION);
+    uint32_t result = box_draws_shading_request(world, d, e);
+    key->request_cutout = box_draws_scene_cutout(material->cutoff, material->reveal, NULL,
+        BOX_RENDER_FEATURE_ALPHA_CUTOUT);
+    key->request_blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
+        fading ? 0.0f : box_draws_alpha(material), key->request_cutout, NULL,
+        BOX_RENDER_FEATURE_BLEND_MODES);
+    result |= key->request_cutout ? BOX_RENDER_FEATURE_ALPHA_CUTOUT : 0u;
+    result |= material->transmission ? BOX_RENDER_FEATURE_TRANSMISSION : 0u;
+    result |= water ? BOX_RENDER_FEATURE_WATER : 0u;
+    result |= !water && box_draws_distorted(world, e, BOX_RENDER_FEATURE_DISTORTION)
+        ? BOX_RENDER_FEATURE_DISTORTION : 0u;
+    result |= material->scroll && (material->scroll->normal_velocity[0] != 0.0f ||
+        material->scroll->normal_velocity[1] != 0.0f) ? BOX_RENDER_FEATURE_TEXTURE_SCROLL : 0u;
+    result |= ecs_get(world, e, WindSway) || kind == (float)BOX_SKIN_SURFACE
+        ? BOX_RENDER_FEATURE_WIND : 0u;
+    result |= kind != 0.0f ? BOX_RENDER_FEATURE_SURFACES : 0u;
+    result |= mesh && mesh->data ? BOX_RENDER_FEATURE_VERTEX_DATA : 0u;
+    result |= key->range[0] > 0.0f || key->range[1] > 0.0f ? BOX_RENDER_FEATURE_DRAW_RANGE : 0u;
+    result |= key->back_face != BackFaceCull ? BOX_RENDER_FEATURE_DOUBLE_SIDED : 0u;
+    if (!water && ecs_id_in_use(world, ecs_id(TextureBlend)) && ecs_get(world, e, TextureBlend)) {
+        result |= BOX_RENDER_FEATURE_TEXTURE_BLEND;
+    }
+
+    if (ecs_id_in_use(world, ecs_id(TileTerrain)) && ecs_owns(world, e, TileTerrain)) {
+        result |= BOX_RENDER_FEATURE_TEXTURE_BLEND;
+    }
+
+    if ((water || !transmissive) && ecs_get(world, e, TextureLayers)) {
+        result |= BOX_RENDER_FEATURE_TEXTURE_LAYERS;
+    }
+
+    return result;
+}
+
+bool box_draws_key(
     ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t e,
@@ -781,15 +871,39 @@ void box_draws_key(
     const TextureWrap *wrap = ecs_get(world, e, TextureWrap);
     const Shape2D *shape2d = material->shape2d;
     bool fading = ecs_has_id(world, e, TransitionOpacity);
+    bool result = true;
     ecs_os_memset_t(key, 0, box_draw_key_t);
     key->scene = box_draws_scene(world, d, e);
-    key->features = shape2d ? 0u : box_draws_features(world, e, key->scene);
+    key->back_face = back_face ? (uint8_t)*back_face : (uint8_t)BackFaceCull;
+    key->pipeline = BOX_RENDER_SHADER_SHAPE2D;
+    if (!shape2d) {
+        box_draws_range(world, d, e, key->range);
+    }
+
+    if (!shape2d && box_draws_terrain(world, e)) {
+        key->features = box_render_terrain_features(world, key->scene);
+        key->pipeline = box_render_terrain_shader(world, key->scene);
+        key->depth = key->pipeline;
+    } else if (!shape2d) {
+        const box_render_variant_t *v = box_render_variant_match(world, key->scene,
+            box_draws_request(world, d, e, shape, surface, material, key), key->request_blend);
+        if (!v) {
+            result = false;
+            goto done;
+        }
+
+        key->features = (box_render_scene_features(world, key->scene) &
+            BOX_RENDER_FEATURE_SCENE) | v->features;
+        key->pipeline = v->shader;
+        key->depth = v->depth;
+        key->variant_blend = v->blend;
+    }
+
     key->cutout = box_draws_scene_cutout(material->cutoff, material->reveal, shape2d,
         key->features);
     key->blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
         fading ? 0.0f : box_draws_alpha(material),
         key->cutout, shape2d, key->features);
-    key->back_face = back_face ? (uint8_t)*back_face : (uint8_t)BackFaceCull;
     key->wrap = wrap ? (uint8_t)*wrap : (uint8_t)WrapRepeat;
     if (textures) {
         key->textures[0] = textures->albedo;
@@ -799,7 +913,6 @@ void box_draws_key(
     }
 
     key->mesh = shape->mesh;
-    key->pipeline = shape2d ? BOX_RENDER_SHADER_SHAPE2D : BOX_RENDER_SHADER_MESH;
     key->surface = kind != 0.0f;
     if (!shape2d) {
         const TextureMapping *mapping = ecs_get(world, e, TextureMapping);
@@ -830,9 +943,6 @@ void box_draws_key(
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
     key->skin = !shape2d && kind == (float)BOX_SKIN_SURFACE;
-    if (!shape2d) {
-        box_draws_range(world, d, e, key->range);
-    }
 
     key->transmissive = !shape2d && (key->features & BOX_RENDER_FEATURE_TRANSMISSION) &&
         material->transmission != NULL;
@@ -863,10 +973,6 @@ void box_draws_key(
         key->textures[3] = 0;
     }
 
-    if (!shape2d) {
-        key->pipeline = box_draws_shader(world, d, e, key);
-    }
-
     const TextureLayers *layers = shape2d || (key->transmissive && !key->water) ||
         !box_render_is_mesh(key->pipeline) || !(key->features & BOX_RENDER_FEATURE_TEXTURE_LAYERS)
         ? NULL : ecs_get(world, e, TextureLayers);
@@ -882,39 +988,8 @@ void box_draws_key(
     }
 
     box_draws_key_bake(world, e, !shape2d, key);
-}
-
-/** Update the fields of the key of a 3D shape that follow its blend and its alpha test, for a
- * change that keeps the rest of its key (BOX_DRAW_FADE): as box_draws_key computes them.
- *
- * @param world The world
- * @param d The state
- * @param e The entity
- * @param material Its material
- * @param key The key of its batch, updated
- */
-static void box_draws_key_blend(
-    ecs_world_t *world,
-    box_render_draws_t *d,
-    ecs_entity_t e,
-    const box_draw_material_t *material,
-    box_draw_key_t *key)
-{
-    bool fading = ecs_has_id(world, e, TransitionOpacity);
-    bool planet_light = key->features & BOX_RENDER_FEATURE_PLANET_LIGHT;
-    key->cutout = box_draws_scene_cutout(material->cutoff, material->reveal, NULL,
-        key->features);
-    key->blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
-        fading ? 0.0f : box_draws_alpha(material), key->cutout, NULL, key->features);
-    key->planet = 0;
-    key->atmosphere = 0;
-    if (planet_light || key->blend != Opaque) {
-        ecs_entity_t planet = box_draws_planet_of(world, e);
-        key->planet = planet && planet_light ? box_draws_planet_slot(d, planet) : 0u;
-        key->atmosphere = key->blend != Opaque ? planet : 0;
-    }
-
-    box_draws_key_bake(world, e, true, key);
+done:
+    return result;
 }
 
 /** Check whether a shape whose change is its material slot, or the Opacity or Tint of an
@@ -933,15 +1008,16 @@ static bool box_draws_blend_kept(
     const box_draw_key_t *key,
     const box_draw_material_t *material)
 {
-    bool result = key->transmissive;
-    if (!result) {
-        bool fading = ecs_has_id(world, e, TransitionOpacity);
-        bool cutout = box_draws_scene_cutout(material->cutoff, material->reveal,
-            material->shape2d, key->features);
-        result = cutout == key->cutout && box_draws_scene_blend(ecs_get(world, e, BlendMode),
+    bool fading = ecs_has_id(world, e, TransitionOpacity);
+    bool mesh = !material->shape2d;
+    uint32_t features = mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT | BOX_RENDER_FEATURE_BLEND_MODES
+        : key->features;
+    bool cutout = box_draws_scene_cutout(material->cutoff, material->reveal,
+        material->shape2d, features);
+    bool result = cutout == (mesh ? key->request_cutout : key->cutout) &&
+        box_draws_scene_blend(ecs_get(world, e, BlendMode),
             fading ? 0.0f : box_draws_alpha(material), cutout, material->shape2d,
-            key->features) == key->blend;
-    }
+            features) == (mesh ? key->request_blend : key->blend);
 
     return result;
 }
@@ -1083,15 +1159,7 @@ static void box_draws_update_shape(
             }
         }
 
-        if (!(kinds & BOX_DRAW_KEY) && s->batch >= 0 && !material.shape2d &&
-            box_render_is_mesh(box_draws_batch(d, s->batch)->key.pipeline) &&
-            !box_draws_batch(d, s->batch)->key.transmissive)
-        {
-            key = box_draws_batch(d, s->batch)->key;
-            box_draws_key_blend(world, d, e, &material, &key);
-        } else {
-            box_draws_key(world, d, e, shape, shape_surface, &material, &key);
-        }
+        drawn = box_draws_key(world, d, e, shape, shape_surface, &material, &key);
     }
 
     if (s->batch >= 0) {
@@ -1577,6 +1645,9 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnSceneFeatures", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Scene) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSceneFeatures);
+    box_draws_observer(world, "DrawsOnMeshShader", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(MeshShader) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnMeshShader);
     box_draws_observer(world, "DrawsOnReflectionBake", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ReflectionBake) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnLightBake);

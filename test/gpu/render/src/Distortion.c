@@ -44,20 +44,16 @@ typedef enum dist_kind_t {
 } dist_kind_t;
 
 /** Create a headless world that renders on the main thread with an orthographic camera, no
- * light and Scene.distortion as asked.
+ * light and the mesh shaders of the cases: a plain one and a transmissive one with Distortion.
  *
- * @param distortion Whether the scene enables Distortion (Scene.distortion)
  * @return The world
  */
-static ecs_world_t* dist_world(
-    bool distortion)
+static ecs_world_t* dist_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.fresnel = true,
-        .shader_features.Extended.distortion = distortion});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true, .distortion = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -140,19 +136,17 @@ done:
 
 /** Create a scene: the stripes and the box under one parent at the origin.
  *
- * @param distortion Whether the scene enables Distortion
  * @param kind What the box has
  * @param d Its Distortion, for the kinds with one
  * @param parent Receives the parent, NULL for none
  * @return The world
  */
 static ecs_world_t* dist_scene(
-    bool distortion,
     dist_kind_t kind,
     const Distortion *d,
     ecs_entity_t *parent)
 {
-    ecs_world_t *world = dist_world(distortion);
+    ecs_world_t *world = dist_world();
     ecs_entity_t root = ecs_new(world);
     ecs_set(world, root, Position, {0, 0, 0});
     dist_stripes(world, root);
@@ -273,7 +267,7 @@ static int32_t dist_diff(
 static const Distortion dist_haze = { .strength = 0.05f, .scale = 1, .speed = 0 };
 
 void Distortion_moves_stripes(void) {
-    ecs_world_t *world = dist_world(true);
+    ecs_world_t *world = dist_world();
     ecs_entity_t root = ecs_new(world);
     dist_stripes(world, root);
     ecs_entity_t box = dist_box(world, root, DIST_ALONE, &dist_haze);
@@ -309,34 +303,8 @@ void Distortion_moves_stripes(void) {
     ecs_fini(world);
 }
 
-void Distortion_without_scene_transmission(void) {
-    ecs_world_t *world = dist_world(true);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.fresnel = true,
-        .shader_features.Extended.distortion = true});
-    ecs_entity_t root = ecs_new(world);
-    dist_stripes(world, root);
-    ecs_entity_t box = dist_box(world, root, DIST_ALONE, &dist_haze);
-    dist_surface(world, "distortion_alone.png");
-    dist_frames(world, 4);
-    unsigned char *haze = dist_load(world, "distortion_alone.png");
-    ecs_delete(world, box);
-    dist_frames(world, 4);
-    unsigned char *stripes = dist_load(world, "distortion_alone.png");
-
-    /* Scene.distortion alone takes the snapshot and bends it */
-    int32_t max = 0;
-    int32_t moved = dist_diff(stripes, haze, DIST_LO, DIST_HI, 0, &max);
-    printf("without Scene.transmission: %d pixels differ, max %d\n", moved, max);
-    test_assert(moved > (DIST_HI - DIST_LO) * (DIST_HI - DIST_LO) / 10);
-    test_assert(max > 100);
-    stbi_image_free(haze);
-    stbi_image_free(stripes);
-    ecs_fini(world);
-}
-
 void Distortion_with_transmission_moves_stripes(void) {
-    ecs_world_t *world = dist_world(true);
+    ecs_world_t *world = dist_world();
     ecs_entity_t root = ecs_new(world);
     dist_stripes(world, root);
     ecs_entity_t box = dist_box(world, root, DIST_GLASS_DISTORT, &dist_haze);
@@ -362,7 +330,7 @@ void Distortion_zero_strength_matches(void) {
     int32_t limits[2] = {3, 1};
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        ecs_world_t *world = dist_world(true);
+        ecs_world_t *world = dist_world();
         ecs_entity_t root = ecs_new(world);
         dist_stripes(world, root);
         ecs_entity_t box = dist_box(world, root, kinds[i], &zero);
@@ -391,31 +359,10 @@ void Distortion_zero_strength_matches(void) {
     }
 }
 
-void Distortion_off_matches_without_distortion(void) {
-    ecs_world_t *world = dist_world(false);
-    ecs_entity_t root = ecs_new(world);
-    dist_stripes(world, root);
-    ecs_entity_t box = dist_box(world, root, DIST_GLASS_DISTORT, &dist_haze);
-    dist_surface(world, "distortion_off.png");
-    dist_frames(world, 4);
-    unsigned char *haze = dist_load(world, "distortion_off.png");
-    ecs_remove(world, box, Distortion);
-    dist_frames(world, 4);
-    unsigned char *glass = dist_load(world, "distortion_off.png");
-    int32_t max = 0;
-    int32_t differ = dist_diff(glass, haze, 0, DIST_SIZE, 0, &max);
-    printf("off: %d pixels differ, max %d\n", differ, max);
-    test_int(differ, 0);
-    test_assert(max <= 1);
-    stbi_image_free(glass);
-    stbi_image_free(haze);
-    ecs_fini(world);
-}
-
 void Distortion_changes_over_time(void) {
     Distortion moving = dist_haze;
     moving.speed = 1;
-    ecs_world_t *world = dist_scene(true, DIST_ALONE, &moving, NULL);
+    ecs_world_t *world = dist_scene(DIST_ALONE, &moving, NULL);
     dist_surface(world, "distortion_time.png");
     dist_frames(world, 4);
     unsigned char *a = dist_load(world, "distortion_time.png");
@@ -433,7 +380,7 @@ void Distortion_changes_over_time(void) {
 }
 
 void Distortion_still_without_speed(void) {
-    ecs_world_t *world = dist_scene(true, DIST_ALONE, &dist_haze, NULL);
+    ecs_world_t *world = dist_scene(DIST_ALONE, &dist_haze, NULL);
     dist_surface(world, "distortion_still.png");
     dist_frames(world, 4);
     unsigned char *a = dist_load(world, "distortion_still.png");
@@ -451,7 +398,7 @@ void Distortion_still_without_speed(void) {
 
 void Distortion_moves_with_shape(void) {
     ecs_entity_t parent;
-    ecs_world_t *world = dist_scene(true, DIST_ALONE, &dist_haze, &parent);
+    ecs_world_t *world = dist_scene(DIST_ALONE, &dist_haze, &parent);
     dist_surface(world, "distortion_move.png");
     dist_frames(world, 4);
     unsigned char *a = dist_load(world, "distortion_move.png");

@@ -3,7 +3,7 @@
  * @brief Gives every lit perspective view the PlanarReflections of its scene it renders a
  * mirrored image of, for the planar reflection pass of the backend (gpu_planar.c).
  *
- * A view of a scene with Scene.planar_reflections takes the planes of its scene that cross its
+ * A view of a scene with a MeshShader with planar_reflection takes the planes that cross its
  * frustum with the camera on their front side, the nearest BOX_PLANAR_REFLECTION_MAX; a record
  * holds the mirrored camera and the instance of the shape of the plane, which samples the image.
  */
@@ -262,8 +262,8 @@ static void box_planar_record(
     }
 }
 
-/** Give every lit perspective view of a scene with Scene.planar_reflections the planes of the
- * scene of its camera it renders.
+/** Give every lit perspective view of a scene with a MeshShader with planar_reflection the
+ * planes of the scene of its camera it renders.
  *
  * @param it The iterator of the system
  */

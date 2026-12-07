@@ -141,8 +141,8 @@ static void cache_scene(
     v->clear = (ClearSettings){.enabled = true, .color = {0, 0, 0, 255}};
     v->shadows.enabled = true;
     ecs_modified(world, view, View);
-    ecs_singleton_set(world, Scene, {.punctual_shadows = true,
-        .shader_features.Extended.alpha_cutout = true});
+    ecs_singleton_set(world, Scene, {.punctual_shadows = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
 
     out->world = world;
     out->camera = camera;

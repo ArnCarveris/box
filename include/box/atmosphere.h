@@ -244,7 +244,7 @@ ECS_STRUCT(TimeOfDayStatus, {
 #define BOX_WIND_GUST_PERIOD (32.0)
 
 /** Wind that bends and flutters the vertices of the shapes with a WindSway, a singleton for every
- * scene with Scene.shader_features.Extended.wind. Adding it adds WindStatus, which the engine
+ * scene with a MeshShader with wind. Adding it adds WindStatus, which the engine
  * advances.
  *
  * The strength at a point is speed times a gust factor in 1 +- gust, from a field of broad bands

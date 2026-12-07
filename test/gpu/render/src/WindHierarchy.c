@@ -122,7 +122,7 @@ static void hier_rotate(
     p[1] = pivot[1] - x * sinf(angle) + y * cosf(angle);
 }
 
-/** Create the world of the cases, in a scene with Scene.wind.
+/** Create the world of the cases, in a scene with MeshShaders with wind.
  *
  * @param side Whether the camera looks along -z at the tree in front of a black background,
  * else straight down at a white floor with shadows
@@ -141,7 +141,9 @@ static ecs_world_t* hier_world_view(
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.intensity = side ? 1.0f : 0.2f});
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = true});
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.wind = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.wind = true, .vertex_data = true});
 
     ecs_entity_t camera = ecs_new(world);
     if (side) {
@@ -178,7 +180,7 @@ static ecs_world_t* hier_world_view(
     return world;
 }
 
-/** Create the world of the cases, in a scene with Scene.wind.
+/** Create the world of the cases, in a scene with MeshShaders with wind.
  *
  * @param side Whether the camera looks along -z at the tree in front of a black background,
  * else straight down at a white floor with shadows

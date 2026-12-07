@@ -6,10 +6,6 @@ using box.camera
 using box.view
 using box.light
 
-$ {
-  Scene: {shader_features: {Extended: {water: true}}}
-}
-
 // Open water under a breeze of 6 m/s whose waves come from a WaterSpectrum: hundreds of waves of
 // different lengths in two cascades, each travelling at its own speed, instead of a scrolled
 // normal map. Seen from a low camera 2 units above the water, the left half of the image looks
@@ -21,8 +17,12 @@ $ {
 // frames: 3
 // delta-time: 1/3
 toward {
-  Scene: {shader_features: {Extended: {water: true}}}
+  Scene: {}
   AmbientLight: {sky: {120, 140, 180}, ground: {40, 46, 52}, intensity: 0.4}
+
+  shaders {
+    water { MeshShader: {water: true} }
+  }
 
   sun {
     Rotation: {0.1, 0.43, 0}
@@ -58,8 +58,12 @@ toward {
 }
 
 away {
-  Scene: {shader_features: {Extended: {water: true}}}
+  Scene: {}
   AmbientLight: {sky: {120, 140, 180}, ground: {40, 46, 52}, intensity: 0.4}
+
+  shaders {
+    water { MeshShader: {water: true} }
+  }
 
   sun {
     Rotation: {0.1, 0.43, 0}

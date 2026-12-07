@@ -476,8 +476,9 @@ void TerrainSample_grid_built_on_change(void) {
 void TerrainSample_ground_layer(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = ts_world(&terrain);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_blend = true,
-        .shader_features.Extended.texture_layers = true});
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
     ecs_entity_t capture = ecs_lookup(world, "capture");
     ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1,
         .write_to_file = "terrain_ground_layer.png"});

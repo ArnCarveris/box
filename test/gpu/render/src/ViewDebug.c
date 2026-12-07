@@ -66,13 +66,7 @@ static ecs_world_t* dg_world(void)
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -1368,13 +1362,7 @@ void ViewDebug_light_probes_at_grid(void) {
     // debug/probes
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     ViewDebug debug = {.light_probes = true};
     ecs_entity_t scene = dp_grid_scene(world, &debug);
     int32_t passes;
@@ -1482,13 +1470,7 @@ void ViewDebug_light_probes_invalid_marked(void) {
     // debug/probes
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     LightBake bake = dp_light_bake(2, 0);
     ecs_entity_t scene = dp_scene(world, &bake, NULL, 1);
     ecs_entity_t floor = dp_box(world, scene, (float[]){0, 0, 0}, (float[]){20, 1, 20},
@@ -1610,13 +1592,7 @@ void ViewDebug_reflection_probes_mirror(void) {
     // debug/probes
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     ViewDebug debug = {.reflection_probes = true, .probe_size = 0.5f};
     ecs_entity_t scene = dp_room(world, 0, &debug);
     dg_surface(world, DG_SIZE, DG_SIZE, "reflection_mirror.png");
@@ -1662,13 +1638,7 @@ void ViewDebug_reflection_boxes(void) {
     vec3 extent = {2.5f, 1, 1.5f}, projection = {1.5f, 0.5f, 0.75f};
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     ReflectionBake bake = dp_reflection_bake(1);
     ecs_entity_t scene = dp_scene(world, NULL, &bake, 0);
     dp_box(world, scene, (float[]){0, -3, 0}, (float[]){1, 0.2f, 1}, (Rgb){0, 0, 0}, 0);
@@ -1796,13 +1766,7 @@ void ViewDebug_probe_spheres(void) {
     // debug/probes
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     ViewDebug debug = {.reflection_probes = true};
     ecs_entity_t view;
     ecs_entity_t scene = dp_gray_scene(world, &debug, &view);
@@ -2466,6 +2430,9 @@ void ViewDebug_wire_transmissive_and_blended(void) {
     int32_t k;
     for (k = 0; k < 2; k ++) {
         ecs_world_t *world = dg_world();
+        ecs_set(world, ecs_new(world), MeshShader, {0});
+        ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
+        ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
         dw_view(world, dw_camera(world, 10), k ? WireframeOverlay : WireframeOff, dw_green, 1);
         ecs_entity_t back = dw_shape(world, 0, 0, -4, (Rgb){120, 40, 40});
         ecs_set(world, back, Box, {20, 20, 0.5f});
@@ -2829,6 +2796,8 @@ void ViewDebug_overdraw_layers(void) {
 
 void ViewDebug_overdraw_back_faces(void) {
     ecs_world_t *world = dg_world();
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.double_sided = true});
     ecs_entity_t view = dg_view(world, dw_camera(world, 10), NULL);
     ecs_get_mut(world, view, View)->debug.overdraw = OverdrawAll;
     ecs_modified(world, view, View);
@@ -2893,6 +2862,8 @@ void ViewDebug_overdraw_order(void) {
 
 void ViewDebug_overdraw_all(void) {
     ecs_world_t *world = dg_world();
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
     ecs_entity_t view = dg_view(world, dw_camera(world, 10), NULL);
     View *v = ecs_get_mut(world, view, View);
     v->debug.overdraw = OverdrawAll;
@@ -2921,13 +2892,9 @@ void ViewDebug_overdraw_all(void) {
 void ViewDebug_overdraw_plain(void) {
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
     ecs_entity_t view = dg_view(world, dw_camera(world, 10), NULL);
     View *v = ecs_get_mut(world, view, View);
     v->debug.overdraw = OverdrawPlain;
@@ -2956,13 +2923,9 @@ void ViewDebug_overdraw_plain(void) {
 void ViewDebug_overdraw_cutout(void) {
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
     ecs_entity_t view = dg_view(world, dw_camera(world, 10), NULL);
     View *v = ecs_get_mut(world, view, View);
     v->debug.overdraw = OverdrawCutout;
@@ -2991,13 +2954,9 @@ void ViewDebug_overdraw_cutout(void) {
 void ViewDebug_overdraw_cutout_discard(void) {
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
     ecs_entity_t view = dg_view(world, dw_camera(world, 10), NULL);
     View *v = ecs_get_mut(world, view, View);
     v->debug.overdraw = OverdrawAll;

@@ -13,29 +13,7 @@
 @group(1) @binding(9) var<uniform> blending: BlendUniforms;
 @group(1) @binding(10) var blend_heights: texture_2d_array<f32>;
 
-// Depth prepass of a lit view (box_gpu_draw_prepass_draws). fs_depth_cutout_blend discards what
-// fs_blend_cutout discards; the forward pass after the prepass does not alpha test, its Equal
-// depth test rejects those.
-@fragment fn fs_depth_cutout_blend(f: CutoutOut) {
-    range_discard(f.range, f.pos);
-    let albedo = blend_alpha(blend_albedo, blend_mask, blend_heights, material_sampler, blending,
-        f.uv, cutout_scalars(f).w, f.object, f.object_normal);
-    if (cut_out_depth(f, f.alpha * albedo)) {
-        discard;
-    }
-}
-
-@fragment fn fs_count_cutout_blend(f: CutoutOut) -> @location(0) vec4f {
-    range_discard(f.range, f.pos);
-    let albedo = blend_alpha(blend_albedo, blend_mask, blend_heights, material_sampler, blending,
-        f.uv, cutout_scalars(f).w, f.object, f.object_normal);
-    if (cut_out_depth(f, f.alpha * albedo)) {
-        discard;
-    }
-
-    return vec4f(0.0, 1.0, 0.0, 0.0);
-}
-
+#ifndef BOX_DEPTH_ONLY
 struct BlendFragment {
     uv: vec2f,
     gx: vec2f,
@@ -224,3 +202,4 @@ fn blend_layers(f: VertexOut, geometric: vec3f, front: bool) -> Layers {
     }
     return blend_maps(geometric, b, albedo, front);
 }
+#endif

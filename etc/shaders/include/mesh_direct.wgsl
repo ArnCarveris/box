@@ -97,10 +97,9 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
 {
     var sum = Lit(vec3f(0.0), vec3f(0.0));
     var sky = vec3f(0.0);
-    var planet = PlanetSun(vec3f(0.0), vec3f(1.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0));
-    if (scene_planet_light) {
-        planet = planet_light_sun(fragment_planet, world);
-    }
+#ifdef BOX_PLANET_LIGHT
+    let planet = planet_light_sun(fragment_planet, world);
+#endif
     let directional = view.lights.x;
     var count = directional;
     var first = 0u;
@@ -130,12 +129,14 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
             var visible = 1.0;
             if (i < directional) {
                 l = normalize(light.position);
+#ifdef BOX_PLANET_LIGHT
                 if (scene_planet_light) {
                     if (side == 0u) {
                         sky += planet_light_sky(planet, l, s.normal) * light.color;
                     }
                     radiance *= planet_light_factor(planet, l);
                 }
+#endif
                 if (!light_reaches(s.geometric, l, side)) {
                     continue;
                 }
@@ -145,9 +146,11 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                     } else {
                         visible = shadow_factor(at, n) * (1.0 - s.shade);
                     }
+#ifdef BOX_COOKIES
                     if (scene_cookies) {
                         visible *= light_cookie(at, l, n);
                     }
+#endif
                 }
             } else {
                 let delta = light.position - at;
@@ -157,9 +160,11 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                     continue;
                 }
                 radiance *= attenuation(light, l, dist);
-                if (scene_punctual_shadows && light.shadow < view.spot_config.x) {
+#ifdef BOX_PUNCTUAL_SHADOWS
+                if (light.shadow < view.spot_config.x) {
                     visible = punctual_shadow(light, at, n);
                 }
+#endif
             }
 
             let lit = light_lobes(s, v, l, radiance, side);
@@ -168,9 +173,11 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
         }
     }
 
+#ifdef BOX_PLANET_LIGHT
     if (scene_planet_light) {
         sum.diffuse += s.albedo * (1.0 - s.metallic) * (s.occlusion / PI) * sky;
     }
+#endif
 
     return sum;
 }

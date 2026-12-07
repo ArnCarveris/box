@@ -6,10 +6,6 @@ using box.camera
 using box.view
 using box.light
 
-$ {
-  Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
-}
-
 // Deep open water (Water over nothing, so the body is fully deep) under a swell, seen toward a
 // late afternoon sun low ahead of the camera. Water.scatter lights the body with the sunlight
 // scattered inside it: the crests of the swell seen against the sun glow turquoise
@@ -18,8 +14,12 @@ $ {
 // frames: 3
 // delta-time: 1/3
 water_scatter {
-  Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
+  Scene: {}
   AmbientLight: {sky: {120, 140, 180}, ground: {40, 46, 52}, intensity: 0.4}
+
+  shaders {
+    water { MeshShader: {water: true, texture_scroll: true} }
+  }
 
   sun {
     Rotation: {0.12, 0.1, 0}

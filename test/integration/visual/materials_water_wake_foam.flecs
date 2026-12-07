@@ -7,10 +7,6 @@ using box.view
 using box.light
 using box.movement
 
-$ {
-  Scene: {shader_features: {Extended: {water: true}}}
-}
-
 // A pond (Water) with WaterRipples and foam in a sandy terrain bowl, seen from above at an angle.
 // A small boat (a RippleSource with foam) crosses it along +x at 2.5 units per second and leaves
 // a foaming trail, broken up by the foam_texture of the Water, that spreads a little, fades and
@@ -20,8 +16,14 @@ $ {
 // frames: 30
 // delta-time: 1/20
 water_wake_foam {
-  Scene: {shader_features: {Extended: {water: true}}}
+  Scene: {}
   AmbientLight: {sky: {140, 165, 205}, ground: {70, 64, 52}, intensity: 0.6}
+
+  shaders {
+    plain { MeshShader: {} }
+    water { MeshShader: {water: true} }
+    two_sided { MeshShader: {double_sided: true, surfaces: true} }
+  }
 
   sun {
     Rotation: {0.3, 0.2, 0}

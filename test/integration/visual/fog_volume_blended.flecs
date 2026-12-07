@@ -6,10 +6,6 @@ using box.view
 using box.light
 using box.particle
 
-$ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
-}
-
 // Particles and translucent shapes fogged at their own depth: on the left a gray smoke column
 // and a red translucent panel stand inside a gray fog bank, on the right the same smoke and
 // panel stand in clear air. The smoke and the panel in the bank fade into the fog with the depth
@@ -29,6 +25,11 @@ main_view {
 
 $ {
   AmbientLight: {sky: {120, 130, 150}, ground: {50, 46, 40}}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  blended { MeshShader: {blend: AlphaBlend} }
 }
 
 sun {

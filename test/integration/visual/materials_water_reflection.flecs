@@ -6,11 +6,6 @@ using box.camera
 using box.view
 using box.light
 
-$ {
-  Scene: {planar_reflections: true, shader_features: {Extended: {water: true,
-    texture_scroll: true}}}
-}
-
 // A pond (Water) with a PlanarReflection, in a sandy terrain bowl turned on
 // a Lathe, seen from above at an angle and lit by a low sun from the left. On the far shore a red
 // hut, a tree, a white post and a yellow ball stand on the sand; the water mirrors them sharply,
@@ -21,9 +16,14 @@ $ {
 // frames: 3
 // delta-time: 1/3
 water {
-  Scene: {planar_reflections: true, shader_features: {Extended: {water: true,
-    texture_scroll: true}}}
+  Scene: {}
   AmbientLight: {sky: {150, 175, 210}, ground: {70, 64, 52}, intensity: 0.7}
+
+  shaders {
+    plain { MeshShader: {} }
+    pond { MeshShader: {water: true, texture_scroll: true, planar_reflection: true} }
+    two_sided { MeshShader: {double_sided: true, surfaces: true} }
+  }
 
   sun {
     Rotation: {-0.55, -1.1, 0}

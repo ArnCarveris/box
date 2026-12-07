@@ -174,6 +174,7 @@ fn impostor_dropped(f: ImpostorOut, alpha: f32) -> bool {
     return (draw_range && !range_keeps(f.misc.x, f.pos.xy)) || alpha < IMPOSTOR_CUTOFF;
 }
 
+#ifndef BOX_DEPTH_ONLY
 // Distance toward the sun, in radii of the bounding sphere, of the point a card is lit at from
 // the point it shows: the card casts from the view nearest the light, whose surface differs from
 // the blend of the views toward the camera, and would shadow itself where they disagree.
@@ -195,9 +196,11 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     let world = impostor_world(f, c);
     let n = impostor_world_normal(model, c.normal);
     let scalars = unpack2x16unorm(f.misc.z);
+#ifdef BOX_PLANET_LIGHT
     if (scene_planet_light) {
         fragment_planet = f.misc.y & 0xFFu;
     }
+#endif
 
     var s: Surface;
     s.albedo = c.albedo;
@@ -209,7 +212,8 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     s.normal = n;
     s.geometric = n;
     let v = normalize(view.camera.xyz - world);
-    let reflected = shade(s, v, impostor_lit_at(model, world, f.eye.w * f.weights.w));
+    let reflected = shade_split(s, v, impostor_lit_at(model, world, f.eye.w * f.weights.w),
+        PlanarLookup(0u, vec2f(0.0)));
     var color = reflected.diffuse + reflected.specular;
     if (scene_aerial && view.aerial.w > 0.0) {
         color = aerial_perspective(color, 1.0, f.pos, world);
@@ -232,6 +236,7 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
 @fragment fn fs_impostor_equal(f: ImpostorOut) -> @location(0) vec4f {
     return impostor_lit(f, impostor_surface(f));
 }
+#endif
 
 // The depth prepass of the cards writes the depth of their plane where they cover.
 @fragment fn fs_impostor_depth(f: ImpostorOut) {

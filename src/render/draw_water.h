@@ -90,7 +90,7 @@ uint32_t box_draws_water_waves_set(
 
 /** Integrate the phases of every set of the wave table to the time of the table with the
  * WaterWaves and WaterFlow of its owner, and free the sets whose owner is gone, no longer owns
- * a slot or lost its Water, WaterWaves or Scene.water.
+ * a slot or lost its Water, WaterWaves or the water MeshShader of its scene.
  *
  * @param world The world
  * @param m The table
@@ -191,8 +191,8 @@ bool box_draws_water_caustics_find(
     float *out);
 
 /** Forget the water frames of the WaterCaustics whose owner is gone, no longer owns a slot or
- * lost its Water, WaterCaustics, WaterFlow or Scene.water. The frames themselves are moved on
- * when their record is packed (box_draws_water_caustics_frame) and by the shader between.
+ * lost its Water, WaterCaustics, WaterFlow or the water MeshShader of its scene. The frames are
+ * moved on when their record is packed (box_draws_water_caustics_frame) and by the shader between.
  *
  * @param world The world
  * @param m The table

@@ -1,9 +1,7 @@
-// TextureLayers of the layers entry points of the mesh shaders (the _layers fragment entry
-// points, box_gpu_layered): up to four layers that change the resolved surface before it
-// is lit. The mesh shaders include it and their _layers entry points only with
-// BOX_TEXTURE_LAYERS, the separate layers modules (BOX_RENDER_SHADER_MESH_LAYERS), so the
-// modules of the batches without TextureLayers are unchanged. The includer includes
-// mesh_common.wgsl and mesh_surface.wgsl first.
+// TextureLayers of the mesh shaders (box_gpu_layered): up to four layers that change the
+// resolved surface before it is lit. The mesh shaders include it only with
+// BOX_TEXTURE_LAYERS, so the modules of the batches without TextureLayers are unchanged. The
+// includer includes mesh_common.wgsl and mesh_surface.wgsl first.
 #pragma once
 #include "math.wgsl"
 
@@ -87,6 +85,7 @@ struct LayerSurface {
     low: f32,
 };
 
+#ifdef BOX_TEXTURE_BLEND
 // How low a fragment of a TextureBlend lies for the cavity of the layers: 1 - the height of its
 // layers with a height image, weighted as they blend; 0 without heights (a contrast of 0) and on
 // the tiles of a TileTerrain.
@@ -106,6 +105,7 @@ fn blend_low(b: BlendFragment) -> f32 {
     }
     return select(0.0, clamp(1.0 - h / w, 0.0, 1.0), w > 0.0);
 }
+#endif
 
 // What the maps of one layer give a fragment: the albedo times its constant in linear light,
 // the ORM, the world normal and the mask.

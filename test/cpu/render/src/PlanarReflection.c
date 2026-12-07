@@ -21,7 +21,7 @@
 #include <box_render_null.h>
 
 /** Create a world that renders into a null backend, its default scene with
- * Scene.planar_reflections.
+ * a MeshShader with planar_reflection.
  *
  * @param null Receives the backend
  * @return The world
@@ -34,26 +34,9 @@ static ecs_world_t* world_new(
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
-    ecs_singleton_set(world, Scene, {.planar_reflections = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.planar_reflection = true});
 
     return world;
-}
-
-/** Get the shader of the batch a shape draws in.
- *
- * @param world The world
- * @param e The shape
- * @return The pipeline of its batch key
- */
-static uint32_t pipeline_of(
-    ecs_world_t *world,
-    ecs_entity_t e)
-{
-    box_render_draws_t *d = box_draws_state(world);
-    const DrawSlot *slot = ecs_get(world, e, DrawSlot);
-    test_assert(slot != NULL && slot->batch >= 0);
-
-    return box_draws_batch(d, slot->batch)->key.pipeline;
 }
 
 /** Run a frame and wait until the backend rendered it.
@@ -566,7 +549,9 @@ void PlanarReflection_extract_views_without(void) {
     ecs_world_t *world = world_new(&null);
     ecs_entity_t unlit = view_new(world, 0, false);
     ecs_entity_t scene = ecs_new(world);
-    ecs_set(world, scene, Scene, {.planar_reflections = true});
+    ecs_add(world, scene, Scene);
+    ecs_set(world, ecs_new_w_pair(world, EcsChildOf, scene), MeshShader,
+        {.planar_reflection = true});
     ecs_entity_t other = view_new(world, scene, true);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 1, 10});
@@ -582,82 +567,6 @@ void PlanarReflection_extract_views_without(void) {
     test_int(packet_view(null, unlit)->planar_count, 0);
     test_int(packet_view(null, other)->planar_count, 0);
     test_int(packet_view(null, ortho)->planar_count, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void PlanarReflection_extract_needs_scene_feature(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_singleton_set(world, Scene, {.planar_reflections = false});
-    ecs_entity_t view = view_new(world, 0, true);
-    ecs_entity_t mirror = ecs_new(world);
-    ecs_set(world, mirror, Position, {0, 0, 0});
-    ecs_add(world, mirror, PlanarReflection);
-    frame(world);
-
-    // Without Scene.planar_reflections the view renders no reflection
-    const box_render_view_t *v = packet_view(null, view);
-    test_int(v->planar_count, 0);
-    test_int(ecs_vec_count(&null->last.planar_reflections), 0);
-    test_assert(!(v->scene_features & BOX_RENDER_FEATURE_PLANAR));
-
-    ecs_singleton_set(world, Scene, {.planar_reflections = true});
-    frame(world);
-    v = packet_view(null, view);
-    test_assert(v->scene_features & BOX_RENDER_FEATURE_PLANAR);
-    test_int(v->planar_count, 1);
-    test_assert(record_of(null, v, 0)->entity == mirror);
-
-    // A scene of its own without the feature renders none, whatever the default scene does
-    ecs_entity_t scene = ecs_new(world);
-    ecs_add(world, scene, Scene);
-    ecs_entity_t other = view_new(world, scene, true);
-    ecs_entity_t inner = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, inner, Position, {0, 0, 0});
-    ecs_add(world, inner, PlanarReflection);
-    frame(world);
-    test_int(packet_view(null, other)->planar_count, 0);
-    test_int(packet_view(null, view)->planar_count, 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void PlanarReflection_shape_draws_with_extended(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    view_new(world, 0, true);
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, Position, {3, 0, 0});
-    ecs_set(world, plain, Box, {1, 1, 1});
-    ecs_entity_t mirror = ecs_new(world);
-    ecs_set(world, mirror, Position, {0, 0, 0});
-    ecs_set(world, mirror, Box, {4, 0.1f, 4});
-    ecs_add(world, mirror, PlanarReflection);
-    frame(world);
-
-    test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH_EXTENDED);
-    test_int(pipeline_of(world, plain), BOX_RENDER_SHADER_MESH);
-
-    // Removing the component moves the shape back to the mesh shader
-    ecs_remove(world, mirror, PlanarReflection);
-    frame(world);
-    test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH);
-
-    ecs_add(world, mirror, PlanarReflection);
-    frame(world);
-    test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH_EXTENDED);
-
-    // A scene without Scene.planar_reflections draws the shape as without the component
-    ecs_singleton_set(world, Scene, {.planar_reflections = false});
-    frame(world);
-    test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH);
-
-    ecs_singleton_set(world, Scene, {.planar_reflections = true});
-    frame(world);
-    test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH_EXTENDED);
 
     ecs_fini(world);
     box_render_null_free(null);

@@ -202,15 +202,13 @@ static inline const char* box_render_texture_node_kind_source(
     return box_render_texture_node_kind_function(kind) + kind->function_size;
 }
 
-/** Scene features of the mesh shaders without an override: the TextureBlend entry points of the
- * mesh shaders, and the alpha test and blend modes of the DrawKind */
+/** TextureBlend (MeshShader.texture_blend, Scene.terrain.texture_blend): the shader samples the
+ * layers of a TextureBlend in place of the PbrTextures (BOX_TEXTURE_BLEND) */
 #define BOX_RENDER_FEATURE_TEXTURE_BLEND (1u << 13)
 
-/** Texture layers (Scene.texture_layers): the batches of the shapes with TextureLayers
- * (box_render_batch_t.texture_layers) draw with the layers entry points of the layers modules
- * of the mesh shaders (box_render_mesh_layers) and their own bind group layouts.
- *
- * The other batches keep the modules and pipelines of a scene without it */
+/** Texture layers (MeshShader.texture_layers, Scene.terrain.texture_layers): the batches of the
+ * shapes with TextureLayers (box_render_batch_t.texture_layers) draw with a shader that applies
+ * them (BOX_TEXTURE_LAYERS) and their own bind group layouts */
 #define BOX_RENDER_FEATURE_TEXTURE_LAYERS (1u << 23)
 
 /** The textures and transforms of a TextureBlend or a TileTerrain as a batch draws them, in the

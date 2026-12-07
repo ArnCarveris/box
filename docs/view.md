@@ -94,23 +94,29 @@ Enum constants are written in full in scripts (`WireframeOverlay`, not `Overlay`
 renders only its camera's scene, lit by that scene's lights.
 
 All fields are false by default (smallest shaders); a shape needing a disabled feature draws as if it
-did not have it. The lighting features apply to every mesh shader: `baked, reflections,
-punctual_shadows, cookies, environment, aerial_perspective, planar_reflections, planet_light`.
-The material features are per shader in `shader_features`: `Extended` for the mesh shaders that draw
-every 3D shape but the terrain tiles, `Terrain` for the terrain shader, which always draws the tiles
-of a `Terrain` (`docs/terrain.md`): `alpha_cutout, blend_modes, transmission, texture_blend,
+did not have it. The lighting features apply to every mesh shader of the scene: `baked, reflections,
+punctual_shadows, cookies, environment, aerial_perspective, planet_light`.
+The material features are per mesh shader: each `MeshShader` (`box.material`) in the scene is one
+shader that draws 3D shapes, with `alpha_cutout, blend, transmission, texture_blend,
 triplanar, sheen, clear_coat, anisotropy, diffuse_transmission, fresnel, water, distortion,
-texture_scroll, wind, texture_layers`. The terrain shader reads `texture_blend`, `triplanar` and
-`texture_layers` only.
+texture_scroll, wind, texture_layers, planar_reflection, double_sided, surfaces, vertex_data,
+draw_range, impostors`. A shape draws with the smallest one that has what it needs; a scene without
+a `MeshShader` has the implicit `{surfaces: true}`. The terrain shader, which always draws the tiles
+of a `Terrain` (`docs/terrain.md`), reads `Scene.terrain`: `texture_blend`, `triplanar`,
+`texture_layers` and `draw_range`.
 
 ```flecs
 $ { Scene: {baked: true, reflections: true, environment: true} }
-// BlendMode and Opacity < 1 draw opaque without blend_modes
-hud { Scene: {shader_features: {Extended: {blend_modes: true}}} }
+// a 3D shape with a BlendMode or Opacity < 1 draws opaque without a MeshShader with its blend
+shaders {
+  plain { MeshShader: {surfaces: true} }
+  blended { MeshShader: {blend: AlphaBlend, surfaces: true} }
+}
 ```
 
 Gotcha: a 3D feature that "does nothing" (alpha cutout, transparency, reflections) is usually a
-missing `Scene` flag, or the view flag (`lighting.baked`, `lighting.reflections`) is off.
+missing `MeshShader` or `Scene` flag, or the view flag (`lighting.baked`, `lighting.reflections`) is
+off.
 
 ## C API
 
