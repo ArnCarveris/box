@@ -13,10 +13,17 @@ using box.portal
 // its lamps follow it; without one its lamps are plain lights.
 
 // The instance's Position places the block, the origin in the middle of the outline at the
-// ground; storey i is floor_<i>, its rooms floor_<i>.<room>, the stairwell stair. Props of a room
-// are its children. A building's template sets it on itself and furnishes its storeys:
+// ground; storey i is floor_<i>, its rooms floor_<i>.<room>, the stairwell stair. A building is a
+// Block with its own plan and its own furniture: a template per storey, applied to floor_<i>,
+// whose props are children of the rooms they are in (lobby { prop_1 {...} }), and the fittings
+// of the stairwell (its flights, model, lamps and sills), applied to stair. Each is derived from
+// BlockFurniture. A building's template sets it on itself:
 //
-//   template Barracks { Block: {core: {...}, ground: {...}}; floor_0 { BarracksGround } }
+//   template Barracks {
+//     Block: {core: {...}, ground: {...}, furniture: [BarracksGround, ...], fittings: BarracksStair}
+//   }
+struct BlockFurniture()
+
 template Block {
   prop half: box.types.vec2 = {8.95, 6.95}   // Half the outline
   prop height: f32 = 3.2                      // Of a storey
@@ -35,6 +42,8 @@ template Block {
   prop stair_floor: entity = BunkerMat_concrete
   prop no_terrain: bool = false               // The terrain does not cut into the rooms
   prop footing: BlockSpace[] = []             // Spaces under the block whose roof it stands on
+  prop furniture: value(BlockFurniture)[] = []   // A template per storey, from the ground up
+  prop fittings: value(BlockFurniture)           // The stairwell's flights, model, lamps and sills
 
   const none: BlockSpace[] = []
   const upper_rooms: BlockSpace[] = core.rooms + upper.rooms
@@ -63,6 +72,10 @@ template Block {
         beside: [shaft], half: half, height: height, power: power,
         materials: materials, no_terrain: no_terrain, footing: footing
       }
+
+      if i < furniture.count() {
+        furniture[i]
+      }
     }
   }
 
@@ -74,6 +87,8 @@ template Block {
       holes: block_stack(block_holes(none, core.openings, half), storeys, height),
       materials: stair_materials, no_terrain: no_terrain, power: power
     }
+
+    fittings
   }
 
   const roof: entity = materials.roof

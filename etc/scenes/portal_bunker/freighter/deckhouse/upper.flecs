@@ -3,7 +3,7 @@ using box.geometry
 
 // The furniture of the upper deck of the crew deckhouse, room by room (deckhouse.flecs). Positions
 // are in the deck's space.
-template DeckhouseUpper {
+template DeckhouseUpper : BlockFurniture {
   lobby { // Lobby
     prop_517 : BunkerModel_noticeBoard { Position: {1.795, 1.15, -0.09}; Rotation: {0, -1.5708, 0} }
   }

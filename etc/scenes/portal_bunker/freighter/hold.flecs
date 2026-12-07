@@ -5,8 +5,8 @@ using box.material
 using box.light
 
 // The freighter's cargo hold below the deck, under the cargo hatch. Positions are in the
-// freighter's space, at the docked pose; the room's contents are its children, which it owns.
-template ShipHold { // Freighter Cargo Hold
+// freighter's space, at the docked pose; the interior's contents are its children, which it owns.
+template ShipHoldInterior : ConstructionPart {
   VisArea: {
     shape: [{50, 7}, {60, 7}, {60, 50}, {50, 50}],
     y: -2,
@@ -56,8 +56,8 @@ template ShipHold { // Freighter Cargo Hold
 }
 
 // The cargo hold's outside: the deck over it round the cargo hatch, which the outdoors owns,
-// and the hatch, a VisPortal that owns itself. The ship puts it beside the room, not in it
-template ShipHoldExterior {
+// and the hatch, a VisPortal that owns itself. The room holds it beside its interior, not in it
+template ShipHoldExterior : ConstructionPart {
   ship_hold_roof_1_xp : BunkerMat_shipdeck { Position: {60, 5.1, 11}; Rotation: {0, 1.5708, 0}; Quad: {8, 0.2} }
   ship_hold_roof_1_xn : BunkerMat_shipdeck { Position: {50, 5.1, 11}; Rotation: {0, -1.5708, 0}; Quad: {8, 0.2} }
   ship_hold_roof_1_top : BunkerMat_shipdeck { Position: {55, 5.2, 11}; Rotation: {-1.5708, 0, 0}; Quad: {10, 8} }
@@ -96,4 +96,10 @@ template ShipHoldExterior {
     p_cargo_hatch_frame_3 : BunkerMat_frame { Position: {0, 0, 7.055}; Box: {6.24, 0.3, 0.13} }
     p_cargo_hatch_frame_4 : BunkerMat_frame { Position: {0, 0, -7.055}; Box: {6.24, 0.3, 0.13} }
   }
+}
+
+// The room the ship holds (kit/construction): its interior and its exterior
+template ShipHold : ShipRoom { // Freighter Cargo Hold
+  prop inside: value(ConstructionPart) = ShipHoldInterior
+  prop outside: value(ConstructionPart)[] = [ShipHoldExterior]
 }

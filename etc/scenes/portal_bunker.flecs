@@ -31,6 +31,7 @@ include portal_bunker/assets/textures
 include portal_bunker/assets/materials
 include portal_bunker/assets/models
 include portal_bunker/assets/furniture
+include portal_bunker/kit/construction
 include portal_bunker/kit/lamp
 include portal_bunker/kit/opening
 include portal_bunker/kit/block/plan

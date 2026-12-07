@@ -1,0 +1,34 @@
+using box.portal
+
+// Construction: a place of a building or a ship, a group of its two halves, each a template
+// derived from ConstructionPart:
+// - interior: the VisArea and what it owns (walls, props, lamps, cameras, screens);
+// - exterior: its outside faces and roof, with any openings in them, which the outdoors owns,
+//   so it is beside the interior, not in it. A room under ground has none.
+// A place with a demand is one area of the power grid: its PortalBreaker is on the place, made
+// before the interior, so that the lamps of the interior (kit/lamp) find it. The place and its
+// halves have no Position: positions are in the space of the building or ship that holds it.
+//
+//   template BunkerHall : Construction {
+//     prop inside: value(ConstructionPart) = BunkerHallInterior
+//     prop outside: value(ConstructionPart)[] = [BunkerHallExterior]
+//     prop demand: f32 = 7.9
+//   }
+struct ConstructionPart()
+
+template Construction {
+  prop inside: value(ConstructionPart)          // The interior
+  prop outside: value(ConstructionPart)[] = []  // The exterior, none for a room under ground
+  prop demand: f32 = 0                          // kW, 0 for a place off the grid
+  prop essential: bool = false                  // Load shedding keeps it on
+
+  if demand > 0 {
+    PortalBreaker: {demand: demand, essential: essential}
+  }
+
+  interior { inside }
+
+  for part in outside {
+    exterior { part }
+  }
+}

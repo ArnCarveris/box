@@ -4,8 +4,8 @@ using box.geometry
 using box.material
 
 // The stairwell from the hall down to the basement, under the terrain.
-// Positions are in the bunker's space; the room's contents are its children, which it owns.
-template BunkerStairwell { // Stairwell
+// Positions are in the bunker's space; the interior's contents are its children, which it owns.
+template BunkerStairwellInterior : ConstructionPart {
   VisArea: {
     shape: [{-14, 1}, {-6, 1}, {-6, 5}, {-14, 5}],
     y: -4,
@@ -14,7 +14,6 @@ template BunkerStairwell { // Stairwell
     hub: {-10, 0.6, 3},
     materials: {floor: BunkerMat_wetconcrete, wall: BunkerMat_concrete, ceiling: BunkerMat_panel}
   }
-  PortalBreaker: {demand: 3.9, essential: true}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_concrete { Position: {-10, -1.4, 1.1}; Quad: {8, 5.2} }
@@ -77,8 +76,8 @@ template BunkerStairwell { // Stairwell
 }
 
 // The stairwell's outside: the exterior faces of its walls and its roof, which the outdoors owns (no room
-// above them); the building puts it beside the room, not in it
-template BunkerStairwellExterior {
+// above them); the room holds it beside its interior, not in it
+template BunkerStairwellExterior : ConstructionPart {
   stairwell_ext_1_top : BunkerMat_concrete { Position: {-10, 1.2, 0.95}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
   stairwell_ext_1_bottom : BunkerMat_concrete { Position: {-10, -0.05, 0.95}; Rotation: {1.5708, 0, 0}; Quad: {8, 0.1} }
   stairwell_ext_1_zn : BunkerMat_concrete { Position: {-10, 0.575, 0.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 1.25} }
@@ -109,4 +108,12 @@ template BunkerStairwellExterior {
   stairwell_ext_9_bottom : BunkerMat_concrete { Position: {-14.05, -0.05, 5.05}; Rotation: {1.5708, 0, 0}; Quad: {0.1, 0.1} }
   stairwell_ext_9_zp : BunkerMat_concrete { Position: {-14.05, 1.575, 5.1}; Quad: {0.1, 3.25} }
   stairwell_roof_1 : BunkerMat_roof { Position: {-10, 3.2, 3}; Rotation: {-1.5708, 0, 0}; Quad: {8, 4} }
+}
+
+// The room the bunker holds (kit/construction): its interior, its exterior and its breaker
+template BunkerStairwell : Construction { // Stairwell
+  prop inside: value(ConstructionPart) = BunkerStairwellInterior
+  prop outside: value(ConstructionPart)[] = [BunkerStairwellExterior]
+  prop demand: f32 = 3.9
+  prop essential: bool = true
 }

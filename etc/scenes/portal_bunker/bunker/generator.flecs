@@ -6,8 +6,8 @@ using box.material
 
 // The generator room off the basement hall: the two units of the island's power
 // (the bunker's grid) with their screens (BunkerGeneratorScreens below).
-// Positions are in the bunker's space; the room's contents are its children, which it owns.
-template BunkerGenerator { // Generator Room
+// Positions are in the bunker's space; the interior's contents are its children, which it owns.
+template BunkerGeneratorInterior : ConstructionPart {
   VisArea: {
     shape: [{-14, 6}, {-2, 6}, {-2, 12}, {-14, 12}],
     y: -4,
@@ -16,7 +16,6 @@ template BunkerGenerator { // Generator Room
     hub: {-8, -2.2, 7},
     materials: {floor: BunkerMat_wetconcrete, wall: BunkerMat_panel, ceiling: BunkerMat_concrete}
   }
-  PortalBreaker: {demand: 4.9, essential: true}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_panel { Position: {-8, -2.25, 6.1}; Quad: {12, 3.5} }
@@ -79,6 +78,13 @@ template BunkerGenerator { // Generator Room
   ) {
     Position: {-2.5, -1, 6.5}
   }
+}
+
+// The room the bunker holds (kit/construction): its interior and its breaker
+template BunkerGenerator : Construction { // Generator Room
+  prop inside: value(ConstructionPart) = BunkerGeneratorInterior
+  prop demand: f32 = 4.9
+  prop essential: bool = true
 }
 
 // The screens of the generator room: the power distribution on the console (prop_56,

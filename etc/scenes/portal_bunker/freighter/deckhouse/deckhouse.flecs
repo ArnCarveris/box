@@ -1,5 +1,6 @@
 include lower
 include upper
+include stair
 
 using box.transform
 using box.geometry
@@ -13,8 +14,8 @@ using box.light
 //
 // On both decks the lobby east of the stairwell, four corridors and the cabins and messes round
 // them, the entry corridor in the south row with the door out on the lower deck. Cabin doors are
-// 0.8 by 2.15 m. The furniture of each deck is in its file (lower, upper), a template that the
-// deckhouse applies to the deck the Block makes.
+// 0.8 by 2.15 m. The furniture of each deck is in its file (lower, upper), the stairwell's fittings
+// in stair.flecs, each a BlockFurniture template that Block applies to its deck or its stair.
 template Deckhouse {
   Block: {
     half: {5.45, 5.95},
@@ -24,6 +25,8 @@ template Deckhouse {
     no_terrain: true,
     footing: [{name: "hold", min: {-5, -31}, max: {5, 12}}],   // The roof of the cargo hold
     stair_floor: BunkerMat_steel,
+    furniture: [DeckhouseLower, DeckhouseUpper],
+    fittings: DeckhouseStair,
 
     materials: {
       floor: BunkerMat_shipdeck, wall: BunkerMat_shipwall, ceiling: BunkerMat_shipwhite,
@@ -78,20 +81,4 @@ template Deckhouse {
       ]
     }
   }
-
-  // The stairwell: two flights, its model, the lamp over the lower landing and the sill of the
-  // upper deck's doorway
-  stair {
-    BlockFlight flight_0(x: -1.38, base: 0, up: 1, rise: 1.45, material: BunkerMat_steel)
-    BlockFlight flight_1(x: -0.22, base: 1.45, up: -1, rise: 1.45, material: BunkerMat_steel)
-
-    model : BunkerModel_deckhouse_stairwell { Position: {0, 0, 0} }
-
-    sill : BunkerMat_shipwall { Position: {-0.8, 2.9, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
-
-    light { Position: {-0.8, 2.6, 1.74}; Rgb: {255, 209, 153}; PointLight: {intensity: 3.6, range: 3.48} }
-  }
-
-  floor_0 { DeckhouseLower }
-  floor_1 { DeckhouseUpper }
 }

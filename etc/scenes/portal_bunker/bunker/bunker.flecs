@@ -22,15 +22,16 @@ using box.portal
 // WorldOrigin shift moves the rooms with their portals.
 //
 // Every place is a template that the place holding it instantiates, so a place's file names only
-// what is its own or handed in. Each room is a VisArea that owns what it holds, each opening a
-// VisPortal, with a PortalDoor (portal/door.flecs) on the doors. A room's outside (its exterior
-// faces and roofs), the yard and the occluders sit beside the rooms, where the outdoors owns them.
+// what is its own or handed in. Each room is a Construction (kit/construction) with its breaker:
+// its interior, a VisArea that owns what it holds, and beside it its exterior (its exterior faces
+// and roof), which the outdoors owns, as it owns the yard and the occluders. Each opening is a
+// VisPortal, with a PortalDoor (portal/door.flecs) on the doors.
 template Bunker {
   prop ship: entity = 0               // The ship the harbour screen shows
   prop route: PortalWaypoint[] = []   // The marks of its route round the island
   prop viewer: entity = 0             // The camera, the viewer of the facility screen
 
-  // Rooms
+  // Rooms, each its interior and its exterior
   BunkerHall hall
   BunkerCorridor corridor
   BunkerControl control
@@ -47,16 +48,6 @@ template Bunker {
   Barracks barracks {
     Position: {-42, 0, 38}
   }
-
-  // The outside of the rooms
-  BunkerHallExterior hall_exterior
-  BunkerCorridorExterior corridor_exterior
-  BunkerControlExterior control_exterior
-  BunkerLoftExterior loft_exterior
-  BunkerAtriumExterior atrium_exterior
-  BunkerStorageExterior storage_exterior
-  BunkerShedExterior shed_exterior
-  BunkerStairwellExterior stairwell_exterior
 
   // Openings: a VisPortal per door, window and hatch, which both rooms it joins own. Their frames
   // and panes are their children, the door panels made by PortalDoor; the parts are in the
@@ -167,7 +158,7 @@ template Bunker {
 
   // Power: two generator units in the generator room and a breaker per area, the eleven areas of
   // the bunker and the barracks as one. The ship has its own power, not modelled here: its areas
-  // are always lit. The breakers are in the areas, their lamps follow them (portal/power.flecs),
+  // are always lit. The breakers are on the rooms, their lamps follow them (portal/power.flecs),
   // and the generator room's screens switch them. Demand is 1.5 kW and 0.12 kW per unit of lamp
   // intensity; a unit carries 60 kW, so a single unit is a little short of the whole island.
   g1 {
@@ -196,22 +187,25 @@ template Bunker {
     texture {}
   }
 
-  // What the screens show. The cameras and the CCTV screen are made by the rooms' templates, so
-  // they are declared here for the lists to name them
-  hall { cam01 {} }
-  corridor { cam02 {} }
+  // What the screens show. The cameras and the CCTV screen are made by the rooms' templates, in
+  // their interiors, so they are declared here for the lists to name them
+  hall { interior { cam01 {} } }
+  corridor { interior { cam02 {} } }
 
   control {
-    cam03 {}
-    prop_23 { screen {} }
+    interior {
+      cam03 {}
+      prop_23 { screen {} }
+    }
   }
 
-  atrium { cam04 {} }
-  generator { cam05 {} }
+  atrium { interior { cam04 {} } }
+  generator { interior { cam05 {} } }
   yard { cam06 {} }
 
   const cameras: entity[] = [
-    hall.cam01, corridor.cam02, control.cam03, atrium.cam04, generator.cam05, yard.cam06
+    hall.interior.cam01, corridor.interior.cam02, control.interior.cam03, atrium.interior.cam04,
+    generator.interior.cam05, yard.cam06
   ]
 
   // The bunker's doors, in the order of the original scenario
@@ -220,36 +214,41 @@ template Bunker {
     p_store_exit, p_shed_door, p_stairs_base, p_base_gen, p_base_vault
   ]
 
+  // The screens are on the consoles in the rooms' interiors
   control {
-    BunkerControlScreens: {
-      ship: ship,
-      route: route,
-      doors: doors,
-      rooms: [
-        {hall, "ENTRANCE HALL", 0, -6, 0, 12, 10},
-        {corridor, "L-CORRIDOR", 0, -1.5, 10, 3, 12},
-        {corridor, "", 0, 1.5, 19, 14.5, 3},
-        {control, "CONTROL ROOM", 0, -12, 13, 10.5, 9},
-        {atrium, "ATRIUM", 0, 4, 22, 10, 12},
-        {storage, "STORAGE", 0, 4, 11, 10, 8},
-        {shed, "SHED", 0, 20, -10, 8, 8},
-        {stairwell, "STAIRS", 1, -14, 1, 8, 4},
-        {basement, "BASEMENT HALL", 1, -24, -6, 10, 18},
-        {generator, "GENERATOR ROOM", 1, -14, 6, 12, 6},
-        {vault, "VAULT", 1, -24, -14, 10, 8}
-      ],
-      cameras: cameras,
-      state: cctv_state,
-      picture: cctv_feed.texture,
-      viewer: viewer
+    interior {
+      BunkerControlScreens: {
+        ship: ship,
+        route: route,
+        doors: doors,
+        rooms: [
+          {hall, "ENTRANCE HALL", 0, -6, 0, 12, 10},
+          {corridor, "L-CORRIDOR", 0, -1.5, 10, 3, 12},
+          {corridor, "", 0, 1.5, 19, 14.5, 3},
+          {control, "CONTROL ROOM", 0, -12, 13, 10.5, 9},
+          {atrium, "ATRIUM", 0, 4, 22, 10, 12},
+          {storage, "STORAGE", 0, 4, 11, 10, 8},
+          {shed, "SHED", 0, 20, -10, 8, 8},
+          {stairwell, "STAIRS", 1, -14, 1, 8, 4},
+          {basement, "BASEMENT HALL", 1, -24, -6, 10, 18},
+          {generator, "GENERATOR ROOM", 1, -14, 6, 12, 6},
+          {vault, "VAULT", 1, -24, -14, 10, 8}
+        ],
+        cameras: cameras,
+        state: cctv_state,
+        picture: cctv_feed.texture,
+        viewer: viewer
+      }
     }
   }
 
   generator {
-    BunkerGeneratorScreens: {grid: grid, areas: areas, g1: g1, g2: g2}
+    interior {
+      BunkerGeneratorScreens: {grid: grid, areas: areas, g1: g1, g2: g2}
+    }
   }
 
   cctv_feed {
-    PortalCctvFeed: {cameras: cameras, state: cctv_state, seen: control.prop_23.screen}
+    PortalCctvFeed: {cameras: cameras, state: cctv_state, seen: control.interior.prop_23.screen}
   }
 }

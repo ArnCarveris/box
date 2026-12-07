@@ -1,4 +1,5 @@
 include voyage
+include room
 include hull
 include bulwark
 include engine
@@ -23,10 +24,10 @@ using box.light
 // children. Positions are in the freighter's space; the scene places it (Freighter freighter).
 //
 // Every place is a template that the place holding it instantiates, so a place's file names only
-// what is its own or handed in. Each room is a VisArea that owns what it holds, each opening a
-// VisPortal, with a PortalDoor (portal/door.flecs) on the doors. A room's outside (its exterior
-// faces and roofs) and its openings sit beside the room, where the outdoors owns them. Its Vessel
-// sails it on the voyage of voyage.flecs.
+// what is its own or handed in. Each room is a ShipRoom (room.flecs, kit/construction): its
+// interior, a VisArea that owns what it holds, and beside it its exterior (its exterior faces,
+// roofs and openings), which the outdoors owns. Each opening is a VisPortal, with a PortalDoor
+// (portal/door.flecs) on the doors. Its Vessel sails it on the voyage of voyage.flecs.
 template Freighter {
   Rotation: {0, 0, 0}
   DynamicTransform
@@ -38,17 +39,11 @@ template Freighter {
   FreighterDeck deck
   FreighterBulwark bulwark
 
-  // Rooms
+  // Rooms, each its interior and its exterior with its openings
   ShipEngine ship_engine(ship: this)
   ShipHold ship_hold
   ShipMess ship_mess
   ShipBridge ship_bridge(ship: this, route: ship_route)
-
-  // The outside of the rooms, with their openings
-  ShipEngineExterior ship_engine_exterior
-  ShipHoldExterior ship_hold_exterior
-  ShipMessExterior ship_mess_exterior
-  ShipBridgeExterior ship_bridge_exterior
 
   // The things on the deck, which the outdoors owns
   outside {
@@ -82,9 +77,12 @@ template Freighter {
   bulwark { TriangleCollider }
 
   // The helm on the bridge: the wheel turns with the rudder about the fore-and-aft axis, the lever
-  // tilts with the throttle; a click on the wheel within reach takes the helm like F at the stand
+  // tilts with the throttle; a click on the wheel within reach takes the helm like F at the stand.
+  // The bridge's area is made by its template, so it is declared here for InArea to name it
+  ship_bridge { interior {} }
+
   helm_wheel {
-    (box.portal.InArea, ship_bridge)
+    (box.portal.InArea, ship_bridge.interior)
     Position: {55, 9.2, 1.82}
     Rotation: {0, 0, 0}
     DynamicTransform
@@ -98,7 +96,7 @@ template Freighter {
   }
 
   helm_lever {
-    (box.portal.InArea, ship_bridge)
+    (box.portal.InArea, ship_bridge.interior)
     Position: {55.55, 9.1, 2.05}
     Rotation: {0, 0, 0}
     DynamicTransform

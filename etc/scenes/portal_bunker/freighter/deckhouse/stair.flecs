@@ -1,0 +1,18 @@
+using box.transform
+using box.geometry
+using box.material
+using box.light
+
+// The stairwell of the crew deckhouse (deckhouse.flecs): two flights (kit/block/flight), the
+// stairwell model, the lamp over the lower landing and the sill of the upper deck's doorway.
+// Positions are in the deckhouse's space.
+template DeckhouseStair : BlockFurniture {
+  BlockFlight flight_0(x: -1.38, base: 0, up: 1, rise: 1.45, material: BunkerMat_steel)
+  BlockFlight flight_1(x: -0.22, base: 1.45, up: -1, rise: 1.45, material: BunkerMat_steel)
+
+  model : BunkerModel_deckhouse_stairwell { Position: {0, 0, 0} }
+
+  sill : BunkerMat_shipwall { Position: {-0.8, 2.9, -2.21}; Rotation: {-1.5708, 0, 0}; Quad: {2.2, 0.1} }
+
+  light { Position: {-0.8, 2.6, 1.74}; Rgb: {255, 209, 153}; PointLight: {intensity: 3.6, range: 3.48} }
+}

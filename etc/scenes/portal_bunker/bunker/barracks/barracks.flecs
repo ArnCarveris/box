@@ -13,12 +13,14 @@ using box.transform
 // storey the mess, operations and meeting rooms and the entrance from the south, over it bunk
 // rooms and cabins. Doors are 2.15 m high, 1 m wide on the ground storey and 0.9 m above.
 //
-// The furniture of each storey is in its file (ground, first, second), the stairwell's parts in
-// stair.flecs, each a template that the barracks applies to the storey or the stair Block makes.
+// The furniture of each storey is in its file (ground, first, second), the stairwell's fittings in
+// stair.flecs, each a BlockFurniture template that Block applies to its storey or its stair.
 template Barracks {
   Block: {
     half: {8.95, 6.95},
     demand: 28.3,   // kW: 1.5 and 0.12 per unit of intensity of the lamps
+    furniture: [BarracksGround, BarracksFirst, BarracksSecond],
+    fittings: BarracksStair,
     shaft: {name: "stair", min: {-1.9, -2.26}, max: {0.3, 2.26}},
 
     core: {
@@ -92,9 +94,4 @@ template Barracks {
       ]
     }
   }
-
-  floor_0 { BarracksGround }
-  floor_1 { BarracksFirst }
-  floor_2 { BarracksSecond }
-  stair { BarracksStair }
 }

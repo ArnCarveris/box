@@ -6,7 +6,7 @@ using box.portal
 // The stairwell of the barracks (barracks.flecs): two flights (kit/block/flight) a storey,
 // the stairwell model, two lamps and the sills of the doorways over the ground storey.
 // Positions are in the building's space.
-template BarracksStair {
+template BarracksStair : BlockFurniture {
   BlockFlight flight_0(x: -1.38, base: 0, up: 1)
   BlockFlight flight_1(x: -0.22, base: 1.6, up: -1)
   BlockFlight flight_2(x: -1.38, base: 3.2, up: 1)

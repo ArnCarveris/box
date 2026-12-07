@@ -4,8 +4,8 @@ using box.geometry
 using box.material
 
 // The basement hall, below ground: the way to the generator room and the vault.
-// Positions are in the bunker's space; the room's contents are its children, which it owns.
-template BunkerBasement { // Basement Hall
+// Positions are in the bunker's space; the interior's contents are its children, which it owns.
+template BunkerBasementInterior : ConstructionPart {
   VisArea: {
     shape: [{-24, -6}, {-14, -6}, {-14, 12}, {-24, 12}],
     y: -4,
@@ -19,7 +19,6 @@ template BunkerBasement { // Basement Hall
       ceiling: BunkerMat_concrete
     }
   }
-  PortalBreaker: {demand: 4.9, essential: true}
 
   // Walls, floor and ceiling, facing into the room
   wall_1 : BunkerMat_concrete { Position: {-19, -1.05, -5.9}; Quad: {10, 1.1} }
@@ -82,4 +81,11 @@ template BunkerBasement { // Basement Hall
   ) {
     Position: {-23.6, -2, 6}
   }
+}
+
+// The room the bunker holds (kit/construction): its interior and its breaker
+template BunkerBasement : Construction { // Basement Hall
+  prop inside: value(ConstructionPart) = BunkerBasementInterior
+  prop demand: f32 = 4.9
+  prop essential: bool = true
 }

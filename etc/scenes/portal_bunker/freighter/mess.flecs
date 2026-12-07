@@ -6,9 +6,9 @@ using box.light
 
 // The crew deck in the aft deckhouse, above the engine room and under the bridge, with its
 // doors to the deck, its portholes and the hatches up to the bridge and down to the engine
-// room. Positions are in the freighter's space, at the docked pose; the room's contents are
+// room. Positions are in the freighter's space, at the docked pose; the interior's contents are
 // its children, which it owns.
-template ShipMess { // Freighter Crew Deck
+template ShipMessInterior : ConstructionPart {
   VisArea: {
     shape: [{51, -5}, {59, -5}, {59, 5}, {51, 5}],
     y: 5,
@@ -68,9 +68,9 @@ template ShipMess { // Freighter Crew Deck
 }
 
 // The crew deck's outside: the exterior faces of its walls and its roof, which the outdoors
-// owns, and its openings, VisPortals that own themselves. The ship puts it beside the room,
+// owns, and its openings, VisPortals that own themselves. The room holds it beside its interior,
 // not in it
-template ShipMessExterior {
+template ShipMessExterior : ConstructionPart {
   ship_mess_ext_1_top : BunkerMat_shipwhite { Position: {55, 8.2, -5.05}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
   ship_mess_ext_1_zn : BunkerMat_shipwhite { Position: {55, 6.6, -5.1}; Rotation: {0, 3.1416, 0}; Quad: {8, 3.2} }
   ship_mess_ext_2_xp : BunkerMat_shipwhite { Position: {59.1, 5.05, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 0.1} }
@@ -237,4 +237,10 @@ template ShipMessExterior {
     p_ship_hatch_down_frame_3 : BunkerMat_frame { Position: {0, 0, 0.555}; Box: {1.24, 0.3, 0.13} }
     p_ship_hatch_down_frame_4 : BunkerMat_frame { Position: {0, 0, -0.555}; Box: {1.24, 0.3, 0.13} }
   }
+}
+
+// The room the ship holds (kit/construction): its interior and its exterior
+template ShipMess : ShipRoom { // Freighter Crew Deck
+  prop inside: value(ConstructionPart) = ShipMessInterior
+  prop outside: value(ConstructionPart)[] = [ShipMessExterior]
 }

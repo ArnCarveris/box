@@ -3,7 +3,7 @@ using box.geometry
 
 // The furniture of the ground storey of the barracks, room by room (barracks.flecs). Positions
 // are in the storey's space.
-template BarracksGround {
+template BarracksGround : BlockFurniture {
   lobby { // Lobby
     prop_110 : BunkerModel_noticeBoard { Position: {1.795, 1.15, -0.04}; Rotation: {0, -1.5708, 0} }
   }

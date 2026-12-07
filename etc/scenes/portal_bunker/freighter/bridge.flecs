@@ -7,11 +7,8 @@ using box.light
 
 // The bridge on top of the aft deckhouse: its consoles with the navigation and helm screens,
 // its door and windows; the ship has the helm. Positions are in the freighter's space, at the
-// docked pose; the room's contents are its children, which it owns.
-template ShipBridge { // Freighter Bridge
-  prop ship: entity = 0               // The ship the screens show
-  prop route: PortalWaypoint[] = []   // The marks of its route, the navigation screen's chart
-
+// docked pose; the interior's contents are its children, which it owns.
+template ShipBridgeInterior : ConstructionPart, parent ShipRoom {
   VisArea: {
     shape: [{52, -4}, {58, -4}, {58, 3}, {52, 3}],
     y: 8,
@@ -85,9 +82,9 @@ template ShipBridge { // Freighter Bridge
 }
 
 // The bridge's outside: the exterior faces of its walls and its roof, which the outdoors owns,
-// and its door and windows, VisPortals that own themselves. The ship puts it beside the room,
+// and its door and windows, VisPortals that own themselves. The room holds it beside its interior,
 // not in it
-template ShipBridgeExterior {
+template ShipBridgeExterior : ConstructionPart {
   ship_bridge_ext_1_top : BunkerMat_shipwhite { Position: {55, 11.2, -4.05}; Rotation: {-1.5708, 0, 0}; Quad: {6, 0.1} }
   ship_bridge_ext_1_zn : BunkerMat_shipwhite { Position: {55, 9.6, -4.1}; Rotation: {0, 3.1416, 0}; Quad: {6, 3.2} }
   ship_bridge_ext_2_xp : BunkerMat_shipwhite { Position: {58.1, 8.05, -0.5}; Rotation: {0, 1.5708, 0}; Quad: {7, 0.1} }
@@ -249,4 +246,11 @@ template ShipBridgeExterior {
     p_bridge_win_s_frame_4 : BunkerMat_frame { Position: {0, -0.505, 0}; Box: {0.3, 0.13, 1.44} }
     p_bridge_win_s_pane_1 : BunkerMat_glass { Position: {0, 0, 0}; Box: {0.02, 0.9, 1.2}; Rgb: {102, 140, 153}; Opacity: {0.12} }
   }
+}
+
+// The room the ship holds (kit/construction): its interior and its exterior. The interior's
+// screens show the ship, which it reads as its parent's (ShipRoom)
+template ShipBridge : ShipRoom { // Freighter Bridge
+  prop inside: value(ConstructionPart) = ShipBridgeInterior
+  prop outside: value(ConstructionPart)[] = [ShipBridgeExterior]
 }
