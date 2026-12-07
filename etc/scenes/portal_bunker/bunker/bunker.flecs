@@ -10,7 +10,10 @@ include basement
 include generator
 include vault
 include yard
-include barracks/barracks
+include barracks/ground
+include barracks/first
+include barracks/second
+include barracks/stair
 
 using flecs.script
 using box.transform
@@ -44,8 +47,92 @@ template Bunker {
   BunkerGenerator generator
   BunkerVault vault
 
-  // The barracks block west of the bunker
-  Barracks barracks {
+  // The barracks west of the bunker, a block (kit/block/block): three storeys round a stairwell,
+  // one area of the power grid. Its positions are in its own space: x east, z north, the origin in
+  // the middle at the ground.
+  //
+  // On every storey the lobby east of the stairwell and four corridors round them; on the ground
+  // storey the mess, operations and meeting rooms and the entrance from the south, over it bunk
+  // rooms and cabins. Doors are 2.15 m high, 1 m wide on the ground storey and 0.9 m above. The
+  // furniture of each storey and the stairwell's fittings are in barracks/.
+  Block barracks(
+    half: {8.95, 6.95},
+    demand: 28.3,   // kW: 1.5 and 0.12 per unit of intensity of the lamps
+    furniture: [BarracksGround, BarracksFirst, BarracksSecond],
+    fittings: BarracksStair,
+    shaft: {name: "stair", min: {-1.9, -2.26}, max: {0.3, 2.26}},
+
+    core: {
+      rooms: [
+        {name: "lobby", min: {0.3, -2.26}, max: {1.9, 2.26}, reveals: true},
+        {name: "hall_north", min: {-3.3, 2.26}, max: {3.3, 3.66}},
+        {name: "hall_south", min: {-3.3, -3.66}, max: {3.3, -2.26}},
+        {name: "hall_west", min: {-3.3, -2.26}, max: {-1.9, 2.26}},
+        {name: "hall_east", min: {1.9, -2.26}, max: {3.3, 2.26}}
+      ],
+      openings: [
+        {kind: BunkerPass(size: {1.4, 3.2}, normal: {0, 0, 1}), at: {-2.6, 1.6, 2.26}},
+        {kind: BunkerPass(size: {1.4, 3.2}, normal: {0, 0, 1}), at: {2.6, 1.6, 2.26}},
+        {kind: BunkerPass(size: {1.4, 3.2}, normal: {0, 0, 1}), at: {-2.6, 1.6, -2.26}},
+        {kind: BunkerPass(size: {1.4, 3.2}, normal: {0, 0, 1}), at: {2.6, 1.6, -2.26}},
+        {kind: BunkerPass(size: {1.48, 3.15}, normal: {0, 0, 1}), at: {1.1, 1.575, 2.26}},
+        {kind: BunkerPass(size: {1.48, 3.15}, normal: {0, 0, 1}), at: {1.1, 1.575, -2.26}},
+        {kind: BunkerDoor(size: {1.1, 2.15}, normal: {0, 0, 1}), at: {-0.8, 1.075, -2.26}}
+      ]
+    },
+
+    ground: {
+      rooms:
+        block_grid("north", 0, 4, 1, {-8.95, 3.66}, {8.95, 6.95}) +
+        block_grid("south", 0, 2, 1, {-8.95, -6.95}, {0.4, -3.66}) +
+        [{name: "entry", min: {0.4, -6.95}, max: {1.8, -3.66}, blind: true, reveals: true}] +
+        block_grid("south", 2, 2, 1, {1.8, -6.95}, {8.95, -3.66}) +
+        block_grid("west", 0, 1, 2, {-8.95, -3.66}, {-3.3, 3.66}) +
+        block_grid("east", 0, 1, 2, {3.3, -3.66}, {8.95, 3.66}),
+      openings: [
+        {kind: BunkerPass(size: {1.28, 3.15}, normal: {0, 0, 1}), at: {1.1, 1.575, -3.66}},
+        {kind: BunkerDoor(size: {1.2, 2.2}, normal: {0, 0, -1}), at: {1.1, 1.1, -6.95}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {0, 0, 1}), at: {-1.05, 1.075, 3.66}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {0, 0, 1}), at: {1.05, 1.075, 3.66}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {0, 0, 1}), at: {-0.85, 1.075, -3.66}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {0, 0, 1}), at: {7.1625, 1.075, -3.66}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {1.8, 1.075, -4.705}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {3.3, 1.075, -1.13}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {3.3, 1.075, 1.13}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {-3.3, 1.075, -1.13}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {-3.3, 1.075, 1.13}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {-4.475, 1.075, 5.305}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {4.475, 1.075, 5.305}},
+        {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {-4.275, 1.075, -5.305}}
+      ]
+    },
+
+    upper: {
+      rooms:
+        block_grid("north", 0, 6, 1, {-8.95, 3.66}, {8.95, 6.95}) +
+        block_grid("south", 0, 6, 1, {-8.95, -6.95}, {8.95, -3.66}) +
+        block_grid("west", 0, 1, 2, {-8.95, -3.66}, {-3.3, 3.66}) +
+        block_grid("east", 0, 1, 2, {3.3, -3.66}, {8.95, 3.66}),
+      openings: [
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {-0.8917, 1.075, 3.66}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {0.8917, 1.075, 3.66}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {-0.8917, 1.075, -3.66}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {0.8917, 1.075, -3.66}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {-7.4583, 1.075, 3.66}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {7.4583, 1.075, 3.66}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {-7.4583, 1.075, -3.66}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {7.4583, 1.075, -3.66}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {3.3, 1.075, -1.13}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {3.3, 1.075, 1.13}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {-3.3, 1.075, -1.13}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {-3.3, 1.075, 1.13}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {-2.9833, 1.075, 5.305}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {2.9833, 1.075, 5.305}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {-2.9833, 1.075, -5.305}},
+        {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {2.9833, 1.075, -5.305}}
+      ]
+    }
+  ) {
     Position: {-42, 0, 38}
   }
 

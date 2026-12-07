@@ -17,11 +17,10 @@ using box.portal
 // Block with its own plan and its own furniture: a template per storey, applied to floor_<i>,
 // whose props are children of the rooms they are in (lobby { prop_1 {...} }), and the fittings
 // of the stairwell (its flights, model, lamps and sills), applied to stair. Each is derived from
-// BlockFurniture. A building's template sets it on itself:
+// BlockFurniture. The place that holds a building instantiates it:
 //
-//   template Barracks {
-//     Block: {core: {...}, ground: {...}, furniture: [BarracksGround, ...], fittings: BarracksStair}
-//   }
+//   Block barracks(core: {...}, ground: {...}, furniture: [BarracksGround, ...],
+//     fittings: BarracksStair) { Position: {-42, 0, 38} }
 struct BlockFurniture()
 
 template Block {

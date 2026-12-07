@@ -1,7 +1,7 @@
 using box.transform
 using box.geometry
 
-// The furniture of the ground storey of the barracks, room by room (barracks.flecs). Positions
+// The furniture of the ground storey of the barracks, room by room (the bunker's Block barracks). Positions
 // are in the storey's space.
 template BarracksGround : BlockFurniture {
   lobby { // Lobby

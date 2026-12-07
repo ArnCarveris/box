@@ -3,7 +3,7 @@ using box.geometry
 using box.material
 using box.light
 
-// The stairwell of the crew deckhouse (deckhouse.flecs): two flights (kit/block/flight), the
+// The stairwell of the crew deckhouse (the freighter's Block deckhouse): two flights (kit/block/flight), the
 // stairwell model, the lamp over the lower landing and the sill of the upper deck's doorway.
 // Positions are in the deckhouse's space.
 template DeckhouseStair : BlockFurniture {
