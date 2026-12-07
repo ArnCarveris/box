@@ -380,6 +380,8 @@ void box_portal_traverse(
 typedef struct box_portal_frozen_t {
     box_portal_camera_t camera; /**< The camera it looked from */
     box_portal_vis_t vis;   /**< What it saw, the portals open or shut as they were */
+    ecs_entity_t mover;     /**< Mover that carries the area it froze in, 0 for none */
+    mat4 frame;             /**< World transform of the mover when it froze */
     int32_t areas;          /**< Areas of the index it indexes */
     int32_t portals;        /**< Portals of the index it indexes */
 } box_portal_frozen_t;
@@ -406,6 +408,21 @@ void box_portal_freeze(
     ecs_entity_t view,
     const box_portal_camera_t *camera,
     const box_portal_vis_t *vis);
+
+/** Get a frozen traversal where the area it froze in is now: its camera and its planes moved
+ * with the mover that carries that area since it froze, the traversal as it was when the area
+ * does not move.
+ *
+ * @param index The index
+ * @param frozen The traversal
+ * @param camera Receives its camera
+ * @param out Receives its entries, started with box_portal_vis_init
+ */
+void box_portal_frozen_placed(
+    const box_portal_index_t *index,
+    const box_portal_frozen_t *frozen,
+    box_portal_camera_t *camera,
+    box_portal_vis_t *out);
 
 /** Drop the traversal a view keeps, when it is no longer frozen.
  *

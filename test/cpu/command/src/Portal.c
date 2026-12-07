@@ -251,8 +251,12 @@ void Portal_status_prints_traversal(void) {
 
     ecs_set(world, view, PortalStatus, {
         .area = 0, .areas = 1, .entries = 1, .frozen = true, .truncated = true });
-    portal_cmd_has(world, s, "portal", "camera area outdoors  [frozen]");
+    portal_cmd_has(world, s, "portal", "camera area outdoors  [frozen]\n");
     portal_cmd_has(world, s, "portal", "outdoors not seen  view culls nothing  [truncated]");
+
+    ecs_set(world, view, PortalStatus, {
+        .area = hall, .current_area = 0, .areas = 1, .entries = 1, .frozen = true });
+    portal_cmd_has(world, s, "portal", "camera area hall  [frozen]  now in outdoors\n");
 
     ecs_fini(world);
 }

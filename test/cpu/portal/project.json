@@ -184,7 +184,8 @@
                     "traverse_turned",
                     "owner_moves_with_area",
                     "block_sees_turned",
-                    "shade_area_turned"
+                    "shade_area_turned",
+                    "frozen_follows_mover"
                 ]
             },
             {

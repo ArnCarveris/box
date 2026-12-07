@@ -158,7 +158,11 @@ extern ECS_TAG_DECLARE(InArea);
  * extracted, set on the View entity of a view with CullSettings.portals. Read only.
  */
 ECS_STRUCT(PortalStatus, {
-    ecs_entity_t area;      /**< Area that holds the camera, 0 for the outdoors */
+    ecs_entity_t area;      /**< Area the traversal started in, 0 for the outdoors: the area
+                             *   that holds the camera, or while frozen the one that held it
+                             *   when it froze */
+    ecs_entity_t current_area; /**< Area that holds the camera now, 0 for the outdoors: the
+                             *   same as area unless frozen */
     int32_t areas;          /**< Areas the camera sees, the outdoors included */
     int32_t entries;        /**< Areas as seen through a chain of portals: an area seen through
                              *   two portals counts twice */

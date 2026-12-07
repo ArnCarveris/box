@@ -254,8 +254,15 @@ static void box_cmd_portal_status(
             view->debug.portal.occluders ? "on" : "off");
 
         if (status) {
-            ecs_strbuf_append(&buf, "camera area %s%s\n",
+            ecs_strbuf_append(&buf, "camera area %s%s",
                 box_cmd_portal_area(world, status->area), status->frozen ? "  [frozen]" : "");
+
+            if (status->frozen && status->current_area != status->area) {
+                ecs_strbuf_append(&buf, "  now in %s",
+                    box_cmd_portal_area(world, status->current_area));
+            }
+
+            ecs_strbuf_appendstr(&buf, "\n");
             ecs_strbuf_append(&buf, "areas %d  entries %d  outdoors %s  view culls %s%s\n",
                 status->areas, status->entries, status->outdoors ? "seen" : "not seen",
                 status->culling ? "by it" : "nothing",

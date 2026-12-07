@@ -7,6 +7,8 @@
  * still tests the frustum of the view itself, so the wider one draws nothing more.
  *
  * A frozen traversal still culls, but has no portal marks: they only fit the eye it ran from.
+ * It stays in the frame of the area it froze in, which a mover may carry
+ * (box_portal_frozen_placed).
  */
 
 #include "render.h"
@@ -81,6 +83,7 @@ static int32_t box_render_portals_areas(
  * @param view The view entity
  * @param index The index
  * @param vis What its camera saw
+ * @param current Index of the area that holds the camera now
  * @param culling Whether the view culls by it
  * @param frozen Whether the traversal is from the camera as it was when it froze
  */
@@ -90,12 +93,14 @@ static void box_render_portals_status(
     ecs_entity_t view,
     const box_portal_index_t *index,
     const box_portal_vis_t *vis,
+    int32_t current,
     bool culling,
     bool frozen)
 {
-    const PortalStatus *current = ecs_get(world, view, PortalStatus);
+    const PortalStatus *last = ecs_get(world, view, PortalStatus);
     PortalStatus status = {
         .area = ecs_vec_get_t(&index->areas, box_portal_area_t, vis->root)->entity,
+        .current_area = ecs_vec_get_t(&index->areas, box_portal_area_t, current)->entity,
         .areas = box_render_portals_areas(vis),
         .entries = ecs_vec_count(&vis->entries),
         .portals_tested = vis->tested,
@@ -107,13 +112,14 @@ static void box_render_portals_status(
         .truncated = vis->truncated
     };
 
-    bool same = current && current->area == status.area && current->areas == status.areas &&
-        current->entries == status.entries &&
-        current->portals_tested == status.portals_tested &&
-        current->portals_passed == status.portals_passed &&
-        current->portals_closed == status.portals_closed &&
-        current->outdoors == status.outdoors && current->culling == status.culling &&
-        current->frozen == status.frozen && current->truncated == status.truncated;
+    bool same = last && last->area == status.area &&
+        last->current_area == status.current_area && last->areas == status.areas &&
+        last->entries == status.entries &&
+        last->portals_tested == status.portals_tested &&
+        last->portals_passed == status.portals_passed &&
+        last->portals_closed == status.portals_closed &&
+        last->outdoors == status.outdoors && last->culling == status.culling &&
+        last->frozen == status.frozen && last->truncated == status.truncated;
 
     if (!same) {
         ecs_set_ptr(stage, view, PortalStatus, &status);
@@ -250,6 +256,7 @@ void box_render_portals(
         const box_portal_frozen_t *kept = NULL;
         const box_portal_vis_t *seen = &vis;
         box_portal_camera_t camera;
+        int32_t current;
         bool frozen;
 
         v->portal_first = ecs_vec_count(&p->portals);
@@ -287,11 +294,12 @@ void box_render_portals(
         }
 
         if (kept) {
-            camera = kept->camera;
-            seen = &kept->vis;
+            box_portal_frozen_placed(index, kept, &camera, &vis);
+            current = box_portal_index_area_at(index, v->scene, v->camera_transform[3]);
         } else {
             box_render_portals_camera(v, aspect, &camera);
             box_portal_traverse(index, v->scene, &camera, &vis);
+            current = vis.root;
 
             if (frozen) {
                 box_portal_freeze(index, v->view, &camera, &vis);
@@ -312,8 +320,8 @@ void box_render_portals(
 
         box_render_debug_portals(index, seen, camera.eye, &view->debug.portal,
             frozen ? &camera : NULL, p, v);
-        box_render_portals_status(world, stage, v->view, index, seen, v->portal_count > 0,
-            frozen);
+        box_render_portals_status(world, stage, v->view, index, seen, current,
+            v->portal_count > 0, frozen);
         box_render_portals_tree(world, stage, v->view, index, seen);
     }
 

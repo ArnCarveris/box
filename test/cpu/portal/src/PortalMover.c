@@ -236,3 +236,55 @@ void PortalMover_shade_area_turned(void) {
     ecs_vec_fini_t(NULL, &block, vec4);
     ecs_fini(world);
 }
+
+void PortalMover_frozen_follows_mover(void) {
+    ecs_world_t *world = portal_mover_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    ecs_entity_t view = ecs_new(world);
+    box_portal_camera_t camera, placed;
+    box_portal_vis_t vis, seen;
+    mat4 m;
+    vec3 eye, ahead, beside;
+
+    box_portal_vis_init(&vis);
+    box_portal_vis_init(&seen);
+
+    /* Frozen in the hall looking out of its entry, the rooms at the origin */
+    portal_test_camera(&camera, 0, 1.5f, 5, PORTAL_TEST_SOUTH);
+    box_portal_traverse(index, 0, &camera, &vis);
+    box_portal_freeze(index, view, &camera, &vis);
+
+    /* The rooms sail on and turn: the frozen view goes with the hall */
+    portal_mover_place(world, 100, 50, 0.3f, m);
+    index = box_portal_index(world);
+    const box_portal_frozen_t *kept = box_portal_frozen(index, view);
+    test_assert(kept != NULL);
+    box_portal_frozen_placed(index, kept, &placed, &seen);
+
+    glm_mat4_mulv3(m, (vec3){0, 1.5f, 5}, 1.0f, eye);
+    test_assert(glm_vec3_distance(eye, placed.eye) < 0.01f);
+
+    glm_mat4_mulv3(m, (vec3){0, 1.5f, -6}, 1.0f, ahead);
+    glm_mat4_mulv3(m, (vec3){8, 1.5f, -6}, 1.0f, beside);
+    test_bool(portal_test_sees_owned(world, &seen, BOX_PORTAL_OWNER_OUTDOORS,
+        ahead[0], ahead[1], ahead[2], 0.2f), true);
+    test_bool(portal_test_sees_owned(world, &seen, BOX_PORTAL_OWNER_OUTDOORS,
+        beside[0], beside[1], beside[2], 0.2f), false);
+
+    /* Where the entry was when it froze is no longer looked out of */
+    test_bool(portal_test_sees_owned(world, &seen, BOX_PORTAL_OWNER_OUTDOORS,
+        0, 1.5f, -6, 0.2f), false);
+
+    /* Back at the rest, it is the traversal as it froze */
+    portal_mover_place(world, 0, 0, 0, m);
+    index = box_portal_index(world);
+    box_portal_frozen_placed(index, box_portal_frozen(index, view), &placed, &seen);
+    test_assert(glm_vec3_distance(camera.eye, placed.eye) < 0.01f);
+    test_bool(portal_test_sees_owned(world, &seen, BOX_PORTAL_OWNER_OUTDOORS,
+        0, 1.5f, -6, 0.2f), true);
+
+    box_portal_thaw(index, view);
+    box_portal_vis_fini(&seen);
+    box_portal_vis_fini(&vis);
+    ecs_fini(world);
+}

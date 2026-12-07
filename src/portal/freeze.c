@@ -1,9 +1,60 @@
 /**
  * @file portal/freeze.c
  * @brief The traversals of the views that are frozen, kept as they were when they froze.
+ *
+ * A traversal that froze in an area a mover carries stays in the frame of that mover: when the
+ * mover moves on, the frozen eye, frustum and planes go with it, as they would stay with an area
+ * that does not move.
  */
 
 #include "portal.h"
+
+/** Get the transform from where the mover of a frozen traversal was when it froze to where
+ * it is now.
+ *
+ * @param index The index
+ * @param frozen The traversal
+ * @param out Receives the transform
+ * @return Whether the mover moved since it froze
+ */
+static bool box_portal_frozen_delta(
+    const box_portal_index_t *index,
+    const box_portal_frozen_t *frozen,
+    mat4 out)
+{
+    const box_portal_mover_t *movers = ecs_vec_first_t(&index->movers, box_portal_mover_t);
+    int32_t i, count = ecs_vec_count(&index->movers);
+    bool result = false;
+    mat4 inverse;
+
+    for (i = 0; i < count && frozen->mover && !result; i ++) {
+        if (movers[i].entity != frozen->mover) {
+            continue;
+        }
+
+        glm_mat4_inv(ECS_CONST_CAST(vec4*, frozen->frame), inverse);
+        glm_mat4_mul(ECS_CONST_CAST(vec4*, movers[i].placed), inverse, out);
+        result = true;
+    }
+
+    return result;
+}
+
+/** Move a world space plane with a rigid transform.
+ *
+ * @param delta The transform
+ * @param plane The plane, inside where non negative, moved in place
+ */
+static void box_portal_frozen_plane(
+    mat4 delta,
+    float *plane)
+{
+    vec3 normal;
+
+    glm_mat4_mulv3(delta, plane, 0.0f, normal);
+    plane[3] -= glm_vec3_dot(normal, delta[3]);
+    glm_vec3_copy(normal, plane);
+}
 
 /** Free a frozen traversal.
  *
@@ -44,6 +95,8 @@ void box_portal_freeze(
 {
     ecs_map_t *map = ECS_CONST_CAST(ecs_map_t*, &index->frozen);
     box_portal_frozen_t *kept = ecs_os_calloc_t(box_portal_frozen_t);
+    const box_portal_area_t *root;
+    const box_portal_mover_t *mover;
 
     box_portal_thaw(index, view);
 
@@ -54,7 +107,48 @@ void box_portal_freeze(
     kept->areas = ecs_vec_count(&index->areas);
     kept->portals = ecs_vec_count(&index->portals);
 
+    root = ecs_vec_get_t(&index->areas, box_portal_area_t, vis->root);
+    if (root->mover >= 0) {
+        mover = ecs_vec_get_t(&index->movers, box_portal_mover_t, root->mover);
+        kept->mover = mover->entity;
+        glm_mat4_copy(ECS_CONST_CAST(vec4*, mover->placed), kept->frame);
+    }
+
     ecs_map_insert(map, view, (ecs_map_val_t)(uintptr_t)kept);
+}
+
+void box_portal_frozen_placed(
+    const box_portal_index_t *index,
+    const box_portal_frozen_t *frozen,
+    box_portal_camera_t *camera,
+    box_portal_vis_t *out)
+{
+    box_portal_entry_t *entries;
+    int32_t i, k, count;
+    mat4 delta;
+
+    *camera = frozen->camera;
+    box_portal_vis_copy(out, &frozen->vis);
+
+    if (!box_portal_frozen_delta(index, frozen, delta)) {
+        goto done;
+    }
+
+    glm_mat4_mulv3(delta, ECS_CONST_CAST(float*, frozen->camera.eye), 1.0f, camera->eye);
+    for (k = 0; k < 6; k ++) {
+        box_portal_frozen_plane(delta, camera->planes[k]);
+    }
+
+    entries = ecs_vec_first_t(&out->entries, box_portal_entry_t);
+    count = ecs_vec_count(&out->entries);
+
+    for (i = 0; i < count; i ++) {
+        for (k = 0; k < entries[i].plane_count; k ++) {
+            box_portal_frozen_plane(delta, entries[i].planes[k]);
+        }
+    }
+done:
+    return;
 }
 
 void box_portal_thaw(

@@ -520,8 +520,9 @@ void Portal_freeze_keeps_traversal(void) {
     test_assert(status != NULL);
     test_bool(status->frozen, true);
     test_assert(status->area == ecs_lookup(t.world, "rooms.hall"));
+    test_assert(status->current_area == ecs_lookup(t.world, "rooms.side"));
     out = portal_gpu_run(&t, "portal");
-    test_assert(strstr(out, "camera area hall  [frozen]") != NULL);
+    test_assert(strstr(out, "camera area hall  [frozen]  now in side\n") != NULL);
     ecs_os_free(out);
 
     out = portal_gpu_run(&t, "portal.freeze off");
