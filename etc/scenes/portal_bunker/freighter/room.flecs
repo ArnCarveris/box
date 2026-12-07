@@ -1,8 +1,0 @@
-using box.portal
-
-// A room of the freighter (kit/construction). The ship hands it the ship and its route, which the
-// screens of its interior show: an interior that shows them is ConstructionPart, parent ShipRoom.
-template ShipRoom : Construction {
-  prop ship: entity = 0               // The ship the screens show
-  prop route: PortalWaypoint[] = []   // The marks of its route, the navigation screen's chart
-}

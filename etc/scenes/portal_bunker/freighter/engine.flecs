@@ -8,7 +8,7 @@ using box.light
 // The freighter's engine room, aft below the deck: the engine and its screen, and the bulkhead
 // door forward to the hold. Positions are in the freighter's space, at the docked pose; the
 // interior's contents are its children, which it owns.
-template ShipEngineInterior : ConstructionPart, parent ShipRoom {
+template ShipEngineInterior : ConstructionPart {
   VisArea: {
     shape: [{50, -6}, {60, -6}, {60, 7}, {50, 7}],
     y: -2,
@@ -99,9 +99,9 @@ template ShipEngineExterior : ConstructionPart {
   }
 }
 
-// The room the ship holds (kit/construction): its interior and its exterior. The interior's
-// screens show the ship, which it reads as its parent's (ShipRoom)
-template ShipEngine : ShipRoom { // Freighter Engine Room
+// The room the ship holds (kit/construction): its interior and its exterior. The ship hands it
+// the ship (and its route) that the interior's screens show
+template ShipEngine : Construction { // Freighter Engine Room
   prop inside: value(ConstructionPart) = ShipEngineInterior
   prop outside: value(ConstructionPart)[] = [ShipEngineExterior]
 }

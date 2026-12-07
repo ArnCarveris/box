@@ -1,8 +1,8 @@
 using box.portal
 
 // Construction: a place of a building or a ship, a group of its two halves, each a template
-// derived from ConstructionPart, whose room the place sets to itself (a prop default cannot
-// be this, so the place hands it in):
+// derived from ConstructionPart. The place hands both what they may name: itself as room (a
+// prop default cannot be this), and the ship and its route that its screens show:
 // - interior: the VisArea and what it owns (walls, props, lamps, cameras, screens);
 // - exterior: its outside faces and roof, with any openings in them, which the outdoors owns,
 //   so it is beside the interior, not in it. A room under ground has none.
@@ -19,21 +19,25 @@ using box.portal
 //     prop outside: value(ConstructionPart)[] = [BunkerHallExterior]
 //     prop demand: f32 = 7.9
 //   }
-struct ConstructionPart(room: entity)   // room: the place that holds the part
+// room: the place that holds the part; ship: the entity with the PortalShipStatus the screens
+// show, 0 for none; route: the marks of the ship's route
+struct ConstructionPart(room: entity, ship: entity, route: PortalWaypoint[])
 
 template Construction {
   prop inside: value(ConstructionPart)          // The interior
   prop outside: value(ConstructionPart)[] = []  // The exterior, none for a room under ground
   prop demand: f32 = 0                          // kW, 0 for a place off the grid
   prop essential: bool = false                  // Load shedding keeps it on
+  prop ship: entity = 0                         // The ship its screens show, 0 for none
+  prop route: PortalWaypoint[] = []             // The marks of its route
 
   if demand > 0 {
     PortalBreaker: {demand: demand, essential: essential}
   }
 
-  interior { inside: {room: this} }
+  interior { inside: {room: this, ship: ship, route: route} }
 
   for part in outside {
-    exterior { part: {room: this} }
+    exterior { part: {room: this, ship: ship, route: route} }
   }
 }

@@ -8,7 +8,7 @@ using box.light
 // The bridge on top of the aft deckhouse: its consoles with the navigation and helm screens,
 // its door and windows; the ship has the helm. Positions are in the freighter's space, at the
 // docked pose; the interior's contents are its children, which it owns.
-template ShipBridgeInterior : ConstructionPart, parent ShipRoom {
+template ShipBridgeInterior : ConstructionPart {
   VisArea: {
     shape: [{52, -4}, {58, -4}, {58, 3}, {52, 3}],
     y: 8,
@@ -248,9 +248,9 @@ template ShipBridgeExterior : ConstructionPart {
   }
 }
 
-// The room the ship holds (kit/construction): its interior and its exterior. The interior's
-// screens show the ship, which it reads as its parent's (ShipRoom)
-template ShipBridge : ShipRoom { // Freighter Bridge
+// The room the ship holds (kit/construction): its interior and its exterior. The ship hands it
+// the ship (and its route) that the interior's screens show
+template ShipBridge : Construction { // Freighter Bridge
   prop inside: value(ConstructionPart) = ShipBridgeInterior
   prop outside: value(ConstructionPart)[] = [ShipBridgeExterior]
 }
