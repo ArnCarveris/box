@@ -106,7 +106,6 @@ struct CullJob {
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
 
 const GROUP: u32 = 64u;
-const SH_COEFFICIENTS: u32 = 9u;
 // vec4 of the ZH3 of a light probe (include/sh.wgsl)
 const ZH3_VECTORS: u32 = 4u;
 

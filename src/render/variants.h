@@ -78,13 +78,13 @@ uint32_t box_render_terrain_shader(
     const ecs_world_t *world,
     ecs_entity_t scene);
 
-/** Stop logging the features the shapes of a scene lose, for a scene the engine draws without
- * some features on purpose.
+/** Make a scene the scene of an impostor bake: the features its shapes lose are not logged,
+ * and its shaders write the channels of the impostor frames (BOX_IMPOSTOR_BAKE).
  *
  * @param world The world
  * @param scene The scene root
  */
-void box_render_variants_quiet(
+void box_render_variants_impostor_scene(
     ecs_world_t *world,
     ecs_entity_t scene);
 

@@ -69,6 +69,10 @@
 /** Back faces (MeshShader.double_sided): the pipelines do not cull them */
 #define BOX_RENDER_FEATURE_DOUBLE_SIDED (1u << 28)
 
+/** The shaders of the scene of an impostor bake, which write the channels of its frames
+ * (BOX_IMPOSTOR_BAKE) */
+#define BOX_RENDER_FEATURE_IMPOSTOR_BAKE (1u << 29)
+
 /** The features of a MeshShader with impostors, which has no others, and the features the cards
  * of an Impostor need: they are alpha tested, read their per vertex data, dither their range and
  * are not culled */
@@ -99,7 +103,8 @@
 /** The features of a shader that change its depth prepass: the others are compiled out of its
  * depth module, so the shaders that only differ in them share one */
 #define BOX_RENDER_FEATURE_DEPTH (BOX_RENDER_FEATURE_ALPHA_CUTOUT | \
-    BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_WIND | BOX_RENDER_FEATURE_SURFACES | \
+    BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_TRIPLANAR | \
+    BOX_RENDER_FEATURE_WIND | BOX_RENDER_FEATURE_SURFACES | \
     BOX_RENDER_FEATURE_VERTEX_DATA | BOX_RENDER_FEATURE_DRAW_RANGE | \
     BOX_RENDER_FEATURE_IMPOSTORS)
 
@@ -107,7 +112,7 @@
 #define BOX_RENDER_FEATURE_SCENE (BOX_RENDER_FEATURE_LIGHTING | BOX_RENDER_FEATURE_PLANET_LIGHT)
 
 /** Features a define of the mesh shaders exists for */
-#define BOX_RENDER_FEATURE_DEFINES (29)
+#define BOX_RENDER_FEATURE_DEFINES (30)
 
 /** Get the define of the mesh shaders of a feature: a shader with the feature is preprocessed
  * with it, so the code of a feature that is off is not part of its module.
@@ -122,10 +127,10 @@ static inline const char* box_render_feature_define(
         "BOX_BAKED", "BOX_REFLECTIONS", "BOX_PUNCTUAL_SHADOWS", "BOX_COOKIES",
         "BOX_ENVIRONMENT", "BOX_AERIAL", "BOX_SHEEN", "BOX_CLEAR_COAT", "BOX_ANISOTROPY",
         "BOX_DIFFUSE_TRANSMISSION", "BOX_TRIPLANAR", "BOX_FRESNEL", "BOX_TRANSMISSION",
-        "BOX_TEXTURE_BLEND", "BOX_ALPHA_CUTOUT", NULL, NULL, "BOX_WATER", "BOX_PLANAR",
+        "BOX_TEXTURE_BLEND", "BOX_ALPHA_CUTOUT", "BOX_BLENDED", NULL, "BOX_WATER", "BOX_PLANAR",
         "BOX_TEXTURE_SCROLL", "BOX_PLANET_LIGHT", "BOX_DISTORTION", "BOX_WIND",
         "BOX_TEXTURE_LAYERS", "BOX_SURFACES", "BOX_VERTEX_DATA", "BOX_DRAW_RANGE",
-        "BOX_IMPOSTORS", NULL
+        "BOX_IMPOSTORS", NULL, "BOX_IMPOSTOR_BAKE"
     };
 
     return defines[bit];

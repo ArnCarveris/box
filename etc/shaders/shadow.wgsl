@@ -115,7 +115,7 @@ struct PointShadowOut {
 };
 
 // A world position of a vertex of a caster moved by the WindSway of its material with
-// material_wind, as place_wind of place.wgsl moves it; the position otherwise.
+// BOX_WIND, as place_wind of place.wgsl moves it; the position otherwise.
 fn caster_wind(slot: u32, world: vec3f, model: mat4x4f) -> vec3f {
     var result = world;
     if (material_wind) {

@@ -171,7 +171,12 @@ fn impostor_world(f: ImpostorOut, s: ImpostorSurface) -> vec3f {
 
 // Whether the dither of the DrawRange of a card or its coverage drops a fragment.
 fn impostor_dropped(f: ImpostorOut, alpha: f32) -> bool {
-    return (draw_range && !range_keeps(f.misc.x, f.pos.xy)) || alpha < IMPOSTOR_CUTOFF;
+#ifdef BOX_DRAW_RANGE
+    if (!range_keeps(f.misc.x, f.pos.xy)) {
+        return true;
+    }
+#endif
+    return alpha < IMPOSTOR_CUTOFF;
 }
 
 #ifndef BOX_DEPTH_ONLY
@@ -197,9 +202,7 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     let n = impostor_world_normal(model, c.normal);
     let scalars = unpack2x16unorm(f.misc.z);
 #ifdef BOX_PLANET_LIGHT
-    if (scene_planet_light) {
-        fragment_planet = f.misc.y & 0xFFu;
-    }
+    fragment_planet = f.misc.y & 0xFFu;
 #endif
 
     var s: Surface;
@@ -215,9 +218,11 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     let reflected = shade_split(s, v, impostor_lit_at(model, world, f.eye.w * f.weights.w),
         PlanarLookup(0u, vec2f(0.0)));
     var color = reflected.diffuse + reflected.specular;
-    if (scene_aerial && view.aerial.w > 0.0) {
+#ifdef BOX_AERIAL
+    if (view.aerial.w > 0.0) {
         color = aerial_perspective(color, 1.0, f.pos, world);
     }
+#endif
 
     return output(color, 1.0);
 }

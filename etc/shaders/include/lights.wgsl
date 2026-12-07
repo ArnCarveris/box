@@ -10,6 +10,7 @@
 #include "view.wgsl"
 #include "light.wgsl"
 
+#ifndef BOX_NO_REFLECTIONS
 // A resident reflection probe of the scene, see box_render_reflection_probe_t. The influence
 // and projection boxes are centered on center and oriented by axes.
 struct ReflectionProbe {
@@ -29,6 +30,7 @@ struct ReflectionProbe {
     fade: f32,
     pad0: u32,
 };
+#endif
 
 // Reflection probes a cluster lists at most.
 const CLUSTER_PROBES: u32 = 8u;
@@ -41,10 +43,12 @@ fn cluster_lights(count: u32) -> u32 {
     return count & ((1u << CLUSTER_PROBE_SHIFT) - 1u);
 }
 
+#ifndef BOX_NO_REFLECTIONS
 // Reflection probes a cluster lists after its lights, from its count word.
 fn cluster_probes(count: u32) -> u32 {
     return count >> CLUSTER_PROBE_SHIFT;
 }
+#endif
 
 // View space position with the depth in front of the camera as a positive z.
 fn cluster_view_position(v: View, world: vec3f) -> vec3f {
@@ -78,6 +82,7 @@ fn cluster_index(v: View, p: vec3f) -> u32 {
     return x + y * v.grid.x + z * v.grid.x * v.grid.y;
 }
 
+#ifndef BOX_NO_ENVIRONMENT
 // A world direction in the frame of the environment of a view, which the view turns about +Y by
 // its yaw as Rotation.y turns an entity.
 fn environment_direction(v: View, d: vec3f) -> vec3f {
@@ -85,3 +90,4 @@ fn environment_direction(v: View, d: vec3f) -> vec3f {
     let s = v.environment.z;
     return vec3f(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
 }
+#endif

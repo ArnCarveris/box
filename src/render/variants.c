@@ -30,8 +30,8 @@ typedef struct box_variant_scene_t {
 /** State of the mesh shaders of the scenes */
 typedef struct box_variants_t {
     ecs_map_t scenes;       /**< Scene root (0 for the default scene) to box_variant_scene_t */
-    ecs_map_t quiet;        /**< The scene roots whose shapes lose features without an error
-                             *   (box_render_variants_quiet) */
+    ecs_map_t quiet;        /**< The scene roots of the impostor bakes
+                             *   (box_render_variants_impostor_scene) */
     ecs_query_t *query;     /**< The entities with MeshShader */
     bool dirty;             /**< A MeshShader or a Scene changed since the scenes were built */
 } box_variants_t;
@@ -144,8 +144,8 @@ uint32_t box_render_variant_features(
 /** Get the module of a shader: of the mesh shader for the features of a MeshShader and its
  * scene, of its depth prepass, or of the terrain shader.
  *
- * A transmissive shader other than Water ignores TextureLayers. The depth module keeps the
- * BOX_RENDER_FEATURE_DEPTH features that change it and is compiled with BOX_DEPTH_ONLY.
+ * A transmissive shader other than Water ignores TextureLayers, Water every material lobe but
+ * its own. The depth module keeps the BOX_RENDER_FEATURE_DEPTH features and has BOX_DEPTH_ONLY.
  *
  * @param world The world
  * @param terrain Whether the module is of the terrain shader
@@ -169,11 +169,18 @@ static uint32_t box_variants_module(
         features &= ~BOX_RENDER_FEATURE_TEXTURE_LAYERS;
     }
 
+    if (features & BOX_RENDER_FEATURE_WATER) {
+        features &= ~(BOX_RENDER_FEATURE_DISTORTION | BOX_RENDER_FEATURE_TRANSMISSION |
+            BOX_RENDER_FEATURE_SHEEN | BOX_RENDER_FEATURE_CLEAR_COAT |
+            BOX_RENDER_FEATURE_ANISOTROPY | BOX_RENDER_FEATURE_DIFFUSE_TRANSMISSION |
+            BOX_RENDER_FEATURE_FRESNEL);
+    }
+
     if (depth) {
         features &= BOX_RENDER_FEATURE_DEPTH;
         features &= features & reads ? ~0u : ~BOX_RENDER_FEATURE_VERTEX_DATA;
         features &= features & BOX_RENDER_FEATURE_ALPHA_CUTOUT
-            ? ~0u : ~BOX_RENDER_FEATURE_TEXTURE_BLEND;
+            ? ~0u : ~(BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_TRIPLANAR);
         ecs_strbuf_appendlit(&defines, "BOX_DEPTH_ONLY");
     }
 
@@ -214,7 +221,7 @@ static void box_variants_add(
     const MeshShader *m)
 {
     box_render_variant_t *v = ecs_vec_append_t(NULL, &s->variants, box_render_variant_t);
-    const uint32_t state = BOX_RENDER_FEATURE_DOUBLE_SIDED | BOX_RENDER_FEATURE_BLEND_MODES;
+    const uint32_t state = BOX_RENDER_FEATURE_DOUBLE_SIDED;
     v->entity = entity;
     v->features = box_render_variant_features(m);
     v->blend = (uint8_t)m->blend;
@@ -249,6 +256,10 @@ static box_variant_scene_t* box_variants_scene_new(
     box_variant_scene_t *result = ecs_os_calloc_t(box_variant_scene_t);
     const Scene *f = box_variants_scene_get(world, scene);
     result->lighting = box_variants_lighting(f);
+    if (ecs_map_get(&state->quiet, scene)) {
+        result->lighting |= BOX_RENDER_FEATURE_IMPOSTOR_BAKE;
+    }
+
     result->features = result->lighting;
     result->terrain_features = result->lighting;
     if (f) {
@@ -572,13 +583,14 @@ done:
     return;
 }
 
-void box_render_variants_quiet(
+void box_render_variants_impostor_scene(
     ecs_world_t *world,
     ecs_entity_t scene)
 {
     const RenderVariants *variants = ecs_singleton_get(world, RenderVariants);
     if (variants && variants->state) {
         ecs_map_ensure(&variants->state->quiet, scene);
+        variants->state->dirty = true;
     }
 }
 

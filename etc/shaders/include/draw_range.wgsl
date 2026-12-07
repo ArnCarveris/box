@@ -19,6 +19,7 @@ fn slot_of(packed: u32) -> u32 {
     return packed & RANGE_SLOT_MASK;
 }
 
+#ifndef BOX_NO_DRAW_RANGE
 // Dither code of a visible slot, 0 to draw every pixel.
 fn range_of(packed: u32) -> u32 {
     return packed >> RANGE_SLOT_BITS;
@@ -84,3 +85,4 @@ fn range_keeps(code: u32, pos: vec2f) -> bool {
     let t = f32(code & 0xFFu);
     return code == 0u || select((n < t), (n >= t), (code & RANGE_FADE_OUT) != 0u);
 }
+#endif

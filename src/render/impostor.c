@@ -692,7 +692,7 @@ static ecs_entity_t box_impostor_scene(
         box_view_scene_of(world, source), &count);
     ecs_entity_t result = ecs_new_w_id(world, RenderImpostorScene);
     ecs_set(world, result, Scene, {0});
-    box_render_variants_quiet(world, result);
+    box_render_variants_impostor_scene(world, result);
     for (i = 0; i < count; i ++) {
         MeshShader m = variants[i].desc;
         if (m.transmission || m.water || m.distortion || m.impostors) {

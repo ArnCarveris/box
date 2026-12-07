@@ -147,6 +147,7 @@ struct Material {
     motion: array<vec4f, 4>,
 };
 
+#ifndef BOX_NO_WIND
 // The Wind of the frame (MeshShader.wind), which record 0 holds (box_render_material_clock_t): its
 // normalized world X and Z direction, the wrapped world offset of its gust field, its speed,
 // gust (0..1), 1 over its gust scale and the phase of its sway (0..1).
@@ -166,7 +167,9 @@ fn frame_wind() -> FrameWind {
     let c2 = materials[0].motion[2];
     return FrameWind(c1.xy, c0.zw, c1.z, c1.w, c2.x, c2.y);
 }
+#endif
 
+#ifndef BOX_NO_WATER
 // Water.scatter_color of a Water record, display encoded, r | g << 8 | b << 16, 0 without a
 // scatter.
 fn water_scatter_color(m: Material) -> u32 {
@@ -209,6 +212,7 @@ const WATER_FLOW_PERIOD: f32 = 1.0;
 // (BOX_RENDER_WATER_WAVES_SHIFT, BOX_RENDER_WATER_WAVES_MASK).
 const WATER_WAVES_SHIFT: u32 = 1u;
 const WATER_WAVES_MASK: u32 = 0x7Fu;
+#endif
 
 // Flag of a record with a Distortion (BOX_RENDER_DISTORTION_PRESENT).
 const DISTORTION_PRESENT: u32 = 1u;
@@ -234,6 +238,7 @@ const REVEAL_NONE: f32 = 1e4;
 // Smallest softness a reveal edge divides by, which makes a hard edge of a softness of 0.
 const REVEAL_HARD: f32 = 1e-5;
 
+#ifndef BOX_NO_REVEAL
 // Reveal edge of a vertex of a VertexReveal material from its per vertex data: the distance of
 // its channel above the threshold (below it with REVEAL_INVERT) over the softness, which is
 // linear in the channel, so the interpolated edge is that of the interpolated channel. The
@@ -252,7 +257,9 @@ fn reveal_edge(m: Material, data0: vec4f, data1: vec4f) -> f32 {
     }
     return result;
 }
+#endif
 
+#ifndef BOX_NO_VERTEX_DATA
 // Flag of the VertexOcclusion of a record (BOX_RENDER_OCCLUSION_PRESENT) and the bit its data
 // channel starts at (BOX_RENDER_OCCLUSION_CHANNEL_SHIFT).
 const OCCLUSION_PRESENT: u32 = 128u;
@@ -269,7 +276,9 @@ fn vertex_occlusion(m: Material, data0: vec4f, data1: vec4f) -> f32 {
     }
     return result;
 }
+#endif
 
+#ifndef BOX_NO_REVEAL
 // Whether a fragment with an interpolated reveal edge is drawn at a pixel: kept where the edge
 // is above an interleaved gradient noise of the pixel in 0..1, so a soft edge is dithered and a
 // hard one cut at the threshold.
@@ -277,6 +286,7 @@ fn revealed(edge: f32, pixel: vec2f) -> bool {
     let dither = interleaved_gradient_noise(floor(pixel));
     return edge >= 0.0 && edge >= dither;
 }
+#endif
 
 // Record of a material id at the time of the frame; an id past the table reads the default
 // material of slot 0. The words that change with the time are packed for the epoch of the
@@ -434,6 +444,7 @@ fn mapping_frame(m: Material, relative: mat4x4f, position: vec3f, normal: vec3f)
     return FrameMapping(mapping_object(m, (relative * vec4f(position, 1.0)).xyz, vec3f(1.0)), n);
 }
 
+#ifndef BOX_NO_TRIPLANAR
 // Rotation of the texture frame of an instance in the world as a quaternion, which turns the
 // axes of a MappingFrame projection to the world: the model matrix times the inverse of the
 // transform relative to the frame (the adjugate, by the sign of the determinant), whose columns
@@ -472,6 +483,7 @@ fn mapping_rotation(c0: vec3f, c1: vec3f, c2: vec3f) -> vec4f {
     }
     return normalize(q);
 }
+#endif
 
 // What mapping_uv adds after the projection: the TextureTransform offset, and half the scale,
 // so a unit cube with a size of 1 maps as its UVs do.
@@ -514,6 +526,7 @@ fn mapping_uv(object: vec4f, normal: vec3f, offset: vec2f) -> vec2f {
     return select(side, top, a.y >= max(a.x, a.z)) + offset;
 }
 
+#ifndef BOX_NO_PROJECTION
 // The axis mapping_uv projects on: 0 for x, 1 for y, 2 for z.
 fn mapping_axis(normal: vec3f) -> u32 {
     let a = abs(normal);
@@ -564,6 +577,7 @@ fn tangent_along(v: vec3f, n: vec3f) -> vec3f {
     let p = v - n * dot(n, v);
     return p * inverseSqrt(max(dot(p, p), 1e-12));
 }
+#endif
 
 // Albedo alpha of an alpha tested fragment. mapped is 0 for mesh UVs, nonzero for a projected
 // mapping (uv its offset), above 1 for a triplanar blend. mapped is flat, the same for every
@@ -572,6 +586,7 @@ fn tangent_along(v: vec3f, n: vec3f) -> vec3f {
 fn mapping_alpha(albedo: texture_2d<f32>, smp: sampler, uv: vec2f, mapped: f32, object: vec4f,
     normal: vec3f) -> f32 {
     var alpha = 0.0;
+#ifndef BOX_NO_PROJECTION
     if (mapped > 1.0) {
         let dx = dpdx(object);
         let dy = dpdy(object);
@@ -585,23 +600,27 @@ fn mapping_alpha(albedo: texture_2d<f32>, smp: sampler, uv: vec2f, mapped: f32, 
                 alpha += w[k] * textureSampleGrad(albedo, smp, planes[k] + uv, gx[k], gy[k]).a;
             }
         }
-    } else {
-        var at = uv;
-        if (mapped != 0.0) {
-            at = mapping_uv(object, normal, uv);
-        }
-        alpha = textureSample(albedo, smp, at).a;
+        return alpha;
     }
+#endif
+    var at = uv;
+    if (mapped != 0.0) {
+        at = mapping_uv(object, normal, uv);
+    }
+    alpha = textureSample(albedo, smp, at).a;
     return alpha;
 }
 
+#ifndef BOX_NO_FRESNEL
 // Rim factor of a Fresnel: saturate(bias + pow(1 - saturate(ndv), power)), ndv the cosine
 // between the shading normal and the direction toward the camera.
 fn fresnel_factor(ndv: f32, power: f32, bias: f32) -> f32 {
     let x = max(1.0 - saturate(ndv), 1e-6);
     return saturate(bias + pow(x, power));
 }
+#endif
 
+#ifndef BOX_NO_WATER
 // Mix factor of the deep color of a Water body at a water depth d along its normal:
 // 1 - exp(-3 d / depth), 1 where nothing is behind (deep).
 fn water_depth_mix(d: f32, depth: f32, deep: bool) -> f32 {
@@ -704,6 +723,7 @@ fn water_shore(d: f32, reach: f32, phase: f32, deep: bool) -> f32 {
     let band = strength * b * b * (3.0 - 2.0 * b);
     return max(crest, band);
 }
+#endif
 
 // Base color of a material mixed toward a composed tint (xyz added, w kept, see
 // mesh_shading_tint) in display encoding, then converted to linear light.

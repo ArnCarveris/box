@@ -24,8 +24,6 @@ struct Volume {
 @group(3) @binding(2) var<storage, read> cell_valid: array<u32>;
 @group(3) @binding(3) var<storage, read> probe_visibility: array<u32>;
 
-const SH_COEFFICIENTS: u32 = 9u;
-
 // vec4 of a probe of the volume, BOX_GPU_VOLUME_PROBE_SIZE bytes
 const VOLUME_PROBE_VECTORS: u32 = 4u;
 

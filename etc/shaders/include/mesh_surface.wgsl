@@ -53,6 +53,7 @@ fn orm_grad(uv: vec2f, gx: vec2f, gy: vec2f) -> vec3f {
     return textureSampleGrad(orm_map, material_sampler, uv, gx, gy).rgb;
 }
 
+#ifdef BOX_TRIPLANAR
 // The layers of a fragment with a triplanar mapping of its PbrTextures: object its position and
 // normal its normal in object space, offset the offset of the mapping, normal_offset that of the
 // UVs of the normal map (TextureScroll.normal_velocity), blend the blend of the TextureMapping
@@ -98,6 +99,7 @@ fn triplanar_layers(object: vec4f, normal: vec3f, offset: vec2f, normal_offset: 
     o.normal = select(geometric, normalize(sum), dot(sum, sum) > 1e-12);
     return o;
 }
+#endif
 
 // The layers of a fragment without a triplanar blend. Only called when vo_scalars(f).w (flat) is
 // at most 1, the same for every fragment of a quad, so the implicit derivatives hold.

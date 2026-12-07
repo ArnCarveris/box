@@ -2,6 +2,14 @@
 // for one MeshShader of a scene (box_render_variant_match): the defines of the lighting features
 // of the scene and of the features of the MeshShader choose its code, and a module compiled with
 // BOX_DEPTH_ONLY has the depth prepass alone.
+#ifdef BOX_CLEAR_COAT
+#define BOX_LOBES
+#endif
+#ifdef BOX_DIFFUSE_TRANSMISSION
+#ifndef BOX_LOBES
+#define BOX_LOBES
+#endif
+#endif
 #include "include/mesh_common.wgsl"
 #ifdef BOX_TEXTURE_BLEND
 #include "include/mesh_blend.wgsl"
@@ -12,41 +20,6 @@
 #include "include/mesh_surface.wgsl"
 #ifdef BOX_TEXTURE_LAYERS
 #include "include/mesh_layers.wgsl"
-#endif
-
-// The material features of the MeshShader compile out the code of those it lacks. transmissive
-// is set for the modules of Transmission, Distortion and Water shapes, through which the opaque
-// snapshot of the view shows. material_fresnel, scene_planar, water and material_distortion are
-// in mesh_common.wgsl, the vertex stage reads them too.
-#ifdef BOX_SHEEN
-const material_sheen: bool = true;
-#else
-const material_sheen: bool = false;
-#endif
-#ifdef BOX_ANISOTROPY
-const material_anisotropy: bool = true;
-#else
-const material_anisotropy: bool = false;
-#endif
-#ifdef BOX_CLEAR_COAT
-const material_clear_coat: bool = true;
-#else
-const material_clear_coat: bool = false;
-#endif
-#ifdef BOX_DIFFUSE_TRANSMISSION
-const material_diffuse_transmission: bool = true;
-#else
-const material_diffuse_transmission: bool = false;
-#endif
-#ifdef BOX_TRIPLANAR
-const material_triplanar: bool = true;
-#else
-const material_triplanar: bool = false;
-#endif
-#ifdef BOX_TRANSMISSIVE
-const transmissive: bool = true;
-#else
-const transmissive: bool = false;
 #endif
 
 #ifdef BOX_WATER
@@ -144,16 +117,24 @@ struct Surface {
     emissive: vec3f,
     normal: vec3f,
     geometric: vec3f,
+#ifdef BOX_CLEAR_COAT
     coat: f32,
     coat_roughness: f32,
+#endif
+#ifdef BOX_ANISOTROPY
     anisotropy: f32,
     tangent: vec3f,
     bitangent: vec3f,
+#endif
+#ifdef BOX_SHEEN
     sheen: vec3f,
     sheen_roughness: f32,
+#endif
+#ifdef BOX_DIFFUSE_TRANSMISSION
     back_color: vec3f,
     back_factor: f32,
     thickness: f32,
+#endif
     shade: f32,
 };
 
@@ -254,7 +235,7 @@ fn surface(f: VertexOut, front: bool) -> Surface {
 #ifdef BOX_TRIPLANAR
     if (vo_scalars(f).w > 1.0) {
         layers = triplanar_layers(f.object, f.object_normal.xyz, f.uv.xy,
-            select(vec2f(0.0), f.normal_offset, material_texture_scroll), vo_scalars(f).w - 1.0,
+            vo_normal_offset(f), vo_scalars(f).w - 1.0,
             vo_rotation(f), geometric);
     } else {
         layers = hard_layers(f, geometric);
@@ -280,10 +261,14 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
     s.emissive = vo_emissive(f);
     s.normal = -geometric;
     s.geometric = -geometric;
+#ifdef BOX_CLEAR_COAT
     s.coat = clamp(vo_layers(f).x, 0.0, 1.0);
     s.coat_roughness = clamp(vo_layers(f).y, MIN_ROUGHNESS, 1.0);
+#endif
+#ifdef BOX_SHEEN
     s.sheen = max(vo_sheen(f).rgb, vec3f(0.0));
     s.sheen_roughness = clamp(vo_sheen(f).w, SHEEN_MIN_ROUGHNESS, 1.0);
+#endif
     if (front && !vo_textured(f)) {
         s.normal = geometric;
         s.geometric = geometric;
@@ -296,14 +281,15 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
         s.emissive *= emissive;
         s.normal = mapped;
         s.geometric = geometric;
-    } else if (kind.alpha_cutout != 0u) {
+    }
+#ifdef BOX_ALPHA_CUTOUT
+    if (!front && kind.alpha_cutout != 0u) {
         s.alpha *= albedo.a;
     }
+#endif
 
-    s.back_factor = 0.0;
-    if (material_diffuse_transmission) {
-        s.back_factor = clamp(vo_diffuse_transmission(f).w, 0.0, 1.0);
-    }
+#ifdef BOX_DIFFUSE_TRANSMISSION
+    s.back_factor = clamp(vo_diffuse_transmission(f).w, 0.0, 1.0);
     s.back_color = vec3f(0.0);
     s.thickness = 0.0;
     if (s.back_factor > 0.0) {
@@ -311,13 +297,14 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
             (1.0 - s.metallic) * s.back_factor;
         s.thickness = max(vo_scalars(f).y, 0.0);
     }
+#endif
 
+#ifdef BOX_ANISOTROPY
     // The direction of the anisotropy: the tangent of the frame turned by the rotation around
     // the normal, made perpendicular to the shading normal.
     s.anisotropy = 0.0;
     s.tangent = vec3f(0.0);
     s.bitangent = vec3f(0.0);
-#ifdef BOX_ANISOTROPY
     if (vo_layers(f).z > 0.0 && !frame.degenerate) {
         let rotation = vo_layers(f).w * (2.0 * PI);
         let dir = frame.tangent * cos(rotation) + frame.bitangent * sin(rotation);
@@ -353,10 +340,10 @@ fn visibility_smith_anisotropic(at: f32, ab: f32, ndl: f32, ndv: f32,
 }
 #endif
 
+#ifdef BOX_SHEEN
 // Smallest sheen roughness, as three.js clamps it.
 const SHEEN_MIN_ROUGHNESS: f32 = 0.07;
 
-#ifdef BOX_SHEEN
 // Charlie sheen distribution (Estevez and Kulla) at the squared roughness alpha.
 fn distribution_charlie(alpha: f32, ndh: f32) -> f32 {
     let inv = 1.0 / alpha;
@@ -399,13 +386,13 @@ fn brdf(s: Surface, v: vec3f, l: vec3f, radiance: vec3f) -> Lit {
     let n = s.normal;
     let a = s.roughness * s.roughness;
     var f0 = mix(vec3f(0.04), s.albedo, s.metallic);
-    if (water) {
-        f0 = vec3f(WATER_F0);
-    }
+#ifdef BOX_WATER
+    f0 = vec3f(WATER_F0);
+#endif
     var diffuse_color = s.albedo * (1.0 - s.metallic);
-    if (s.back_factor > 0.0) {
-        diffuse_color *= 1.0 - s.back_factor;
-    }
+#ifdef BOX_DIFFUSE_TRANSMISSION
+    diffuse_color *= 1.0 - s.back_factor;
+#endif
     let ndv = max(dot(n, v), 1e-4);
     let h = normalize(l + v);
     let ndl = max(dot(n, l), 0.0);
@@ -455,6 +442,7 @@ fn brdf(s: Surface, v: vec3f, l: vec3f, radiance: vec3f) -> Lit {
     return lit;
 }
 
+#ifdef BOX_DIFFUSE_TRANSMISSION
 // Light passed through the surface toward the eye by the back lobe of a diffuse transmission, of
 // one light arriving from direction l with a radiance at the far side: a Lambert lobe on the
 // inverted normal, faded by its shadow terminator (shadow_terminator), without a Fresnel term or
@@ -476,13 +464,16 @@ fn brdf_back(s: Surface, v: vec3f, l: vec3f, radiance: vec3f) -> vec3f {
 #endif
     return back;
 }
+#endif
 
 // The front lobes of a light for side 0, the back lobe of a diffuse transmission for side 1
 // (lights_direct).
 fn light_lobes(s: Surface, v: vec3f, l: vec3f, radiance: vec3f, side: u32) -> Lit {
+#ifdef BOX_DIFFUSE_TRANSMISSION
     if (side == 1u) {
         return Lit(brdf_back(s, v, l, radiance), vec3f(0.0));
     }
+#endif
 
     return brdf(s, v, l, radiance);
 }
@@ -498,10 +489,12 @@ struct PlanarLookup {
 // the view with an image this frame (planar_owner).
 fn planar_lookup(f: VertexOut) -> PlanarLookup {
     var slot = 0u;
+#ifdef BOX_PLANAR
     let planar = f.planar & 0xFFu;
-    if (scene_planar && planar > 0u && planar <= 2u && view.planar[planar - 1u].w > 0.0) {
+    if (planar > 0u && planar <= 2u && view.planar[planar - 1u].w > 0.0) {
         slot = planar;
     }
+#endif
     return PlanarLookup(slot, f.pos.xy * view.viewport.zw);
 }
 
@@ -513,7 +506,7 @@ fn planar_lookup(f: VertexOut) -> PlanarLookup {
 #ifdef BOX_PLANAR
 fn planar_radiance(p: PlanarLookup, n: vec3f, geometric: vec3f, roughness: f32,
     fallback: vec3f) -> vec3f {
-    if (!scene_planar || p.slot == 0u) {
+    if (p.slot == 0u) {
         return fallback;
     }
 
@@ -550,9 +543,11 @@ fn planar_radiance(p: PlanarLookup, n: vec3f, geometric: vec3f, roughness: f32,
 // The shape of a planar reflection reflects its image (planar_radiance) in place of the probes,
 // with the base and the clear coat.
 fn shade_split(s: Surface, v: vec3f, world: vec3f, planar: PlanarLookup) -> Lit {
+#ifdef BOX_IMPOSTOR_BAKE
     if (view.lights.z > 1u) {
         return impostor_channel(s.albedo, s.normal, world);
     }
+#endif
 
     if (view.lights.z == 0u) {
         return Lit(s.albedo, s.emissive);
@@ -561,13 +556,13 @@ fn shade_split(s: Surface, v: vec3f, world: vec3f, planar: PlanarLookup) -> Lit 
     let n = s.normal;
     let a = s.roughness * s.roughness;
     var f0 = mix(vec3f(0.04), s.albedo, s.metallic);
-    if (water) {
-        f0 = vec3f(WATER_F0);
-    }
+#ifdef BOX_WATER
+    f0 = vec3f(WATER_F0);
+#endif
     var diffuse_color = s.albedo * (1.0 - s.metallic);
-    if (s.back_factor > 0.0) {
-        diffuse_color *= 1.0 - s.back_factor;
-    }
+#ifdef BOX_DIFFUSE_TRANSMISSION
+    diffuse_color *= 1.0 - s.back_factor;
+#endif
     let ndv = max(dot(n, v), 1e-4);
     let ab = env_brdf(s.roughness, ndv);
     var r = reflect(-v, n);
@@ -588,18 +583,27 @@ fn shade_split(s: Surface, v: vec3f, world: vec3f, planar: PlanarLookup) -> Lit 
 #endif
     let spec = mix(r, n, a);
     let cluster = fragment_cluster(world);
+#ifdef BOX_LOBES
+    var back = false;
+#ifdef BOX_DIFFUSE_TRANSMISSION
+    back = s.back_factor > 0.0;
+#endif
+#ifdef BOX_CLEAR_COAT
     let nc = s.geometric;
     let ac = s.coat_roughness * s.coat_roughness;
     let spec_coat = mix(reflect(-v, nc), nc, ac);
-    let coat = material_clear_coat && s.coat > 0.0;
-    let e = indirect_lobes(world, n, spec, s.roughness, cluster, s.back_factor > 0.0, nc,
-        spec_coat, s.coat_roughness, coat);
+    let coat = s.coat > 0.0;
+    let e = indirect_lobes(world, n, spec, s.roughness, cluster, back, nc, spec_coat,
+        s.coat_roughness, coat);
+#else
+    let e = indirect_lobes(world, n, spec, s.roughness, cluster, back, n, spec, s.roughness,
+        false);
+#endif
+#else
+    let e = indirect_light(world, n, spec, s.roughness, cluster);
+#endif
     let specular_light = planar_radiance(planar, n, s.geometric, s.roughness, e.specular);
     let diffuse_light = e.diffuse;
-    var coat_light = e.coat;
-    if (coat) {
-        coat_light = planar_radiance(planar, nc, nc, s.coat_roughness, e.coat);
-    }
 
     // The split sum scale and bias already integrate the Fresnel over the GGX lobe of the
     // roughness, so the grazing reflection of a rough surface fades without a roughness aware
@@ -609,10 +613,12 @@ fn shade_split(s: Surface, v: vec3f, world: vec3f, planar: PlanarLookup) -> Lit 
         specular_occlusion(ndv, s.occlusion, a);
     var indirect_diffuse = (vec3f(1.0) - specular_albedo) * diffuse_color * diffuse_light *
         s.occlusion;
+#ifdef BOX_DIFFUSE_TRANSMISSION
     var indirect_back = vec3f(0.0);
     if (s.back_factor > 0.0) {
         indirect_back = s.back_color * e.back;
     }
+#endif
 
     // A sheen reflects the indirect diffuse light by the fit of its albedo, and the base keeps
     // its compensation of what it reflects without one; the coat below covers both.
@@ -623,28 +629,39 @@ fn shade_split(s: Surface, v: vec3f, world: vec3f, planar: PlanarLookup) -> Lit 
             s.occlusion;
         indirect_specular = indirect_specular * comp + indirect_sheen;
         indirect_diffuse *= comp;
+#ifdef BOX_DIFFUSE_TRANSMISSION
         indirect_back *= comp;
+#endif
     }
 #endif
 
     // The clear coat reflects the light along the reflection about its own normal at its own
     // roughness, by the split sum albedo of a dielectric, and the base below it what it does not.
+#ifdef BOX_CLEAR_COAT
     if (coat) {
+        let coat_light = planar_radiance(planar, nc, nc, s.coat_roughness, e.coat);
         let ndv_coat = max(dot(nc, v), 1e-4);
         let ab_coat = env_brdf(s.coat_roughness, ndv_coat);
         let coat_albedo = (0.04 * ab_coat.x + ab_coat.y) * s.coat;
         indirect_specular = indirect_specular * (1.0 - coat_albedo) +
             coat_albedo * coat_light * specular_occlusion(ndv_coat, s.occlusion, ac);
         indirect_diffuse *= 1.0 - coat_albedo;
+#ifdef BOX_DIFFUSE_TRANSMISSION
         indirect_back *= 1.0 - coat_albedo;
+#endif
     }
+#endif
 
+#ifdef BOX_DIFFUSE_TRANSMISSION
     if (s.back_factor > 0.0) {
         indirect_diffuse += indirect_back;
     }
 
     let sides = select(1u, 2u, s.back_factor > 0.0);
     let direct = lights_direct(s, v, world, cluster, sides, s.thickness);
+#else
+    let direct = lights_direct(s, v, world, cluster, 1u, 0.0);
+#endif
     return Lit(direct.diffuse + indirect_diffuse, direct.specular + indirect_specular +
         s.emissive);
 }
@@ -729,29 +746,27 @@ fn distortion_noise(p: vec3f, phase: f32) -> vec2f {
 }
 #endif
 
-// Screen space offset of the snapshot by the Distortion of a fragment of a material_distortion
+// Screen space offset of the snapshot by the Distortion of a fragment of a BOX_DISTORTION
 // pipeline, in UVs: its noise at the object position of the fragment times its strength, a
 // fraction of the image height on both axes; 0 without one.
 fn distortion_offset(f: VertexOut) -> vec2f {
     var result = vec2f(0.0);
 #ifdef BOX_DISTORTION
-    if (material_distortion && !water) {
-        let d = vo_distortion(f);
-        if (d.strength > 0.0) {
-            let n = distortion_noise(f.object.xyz * d.frequency.xyx, d.phase);
-            let aspect = view.viewport.y * view.viewport.z;
-            result = d.strength * vec2f(n.x * aspect, -n.y);
-        }
+    let d = vo_distortion(f);
+    if (d.strength > 0.0) {
+        let n = distortion_noise(f.object.xyz * d.frequency.xyx, d.phase);
+        let aspect = view.viewport.y * view.viewport.z;
+        result = d.strength * vec2f(n.x * aspect, -n.y);
     }
 #endif
     return result;
 }
 
-// Whether a fragment of a material_distortion pipeline has a Distortion without Transmission
+// Whether a fragment of a BOX_DISTORTION pipeline has a Distortion without Transmission
 // (DISTORTION_SHARP).
 fn distortion_sharp(f: VertexOut) -> bool {
 #ifdef BOX_DISTORTION
-    return !water && (vo_distortion(f).flags & DISTORTION_SHARP) != 0u;
+    return (vo_distortion(f).flags & DISTORTION_SHARP) != 0u;
 #else
     return false;
 #endif
@@ -767,9 +782,11 @@ fn distortion_sharp(f: VertexOut) -> bool {
 // without Fresnel, the albedo or absorption.
 fn transmission(f: VertexOut, s: Surface, v: vec3f, reflected: Lit) -> vec4f {
     var ap = vec4f(0.0, 0.0, 0.0, 1.0);
-    if (scene_aerial && view.aerial.w > 0.0) {
+#ifdef BOX_AERIAL
+    if (view.aerial.w > 0.0) {
         ap = aerial_sample(f.pos, f.world);
     }
+#endif
 
     let factor = vo_transmission(f).x;
     let ior = vo_transmission(f).y;
@@ -1503,9 +1520,7 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
 
     var k = above * shadow_factor(world, n);
 #ifdef BOX_COOKIES
-    if (scene_cookies) {
-        k *= light_cookie(world, l, n);
-    }
+    k *= light_cookie(world, l, n);
 #endif
     if (k <= 0.0) {
         return vec3f(1.0);
@@ -1558,19 +1573,16 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     let m = vo_water(f);
     var s = shaded;
     s.metallic = 0.0;
-    s.back_factor = 0.0;
-    s.back_color = vec3f(0.0);
-    s.coat = 0.0;
-    s.sheen = vec3f(0.0);
-    s.anisotropy = 0.0;
     s.albedo = vec3f(1.0);
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade_split(s, v, f.world, planar_lookup(f));
 
     var ap = vec4f(0.0, 0.0, 0.0, 1.0);
-    if (scene_aerial && view.aerial.w > 0.0) {
+#ifdef BOX_AERIAL
+    if (view.aerial.w > 0.0) {
         ap = aerial_sample(f.pos, f.world);
     }
+#endif
 
     // The tilt of the normal map in view space moves the screen point, by a fraction of the
     // image height on both axes.
@@ -1653,9 +1665,7 @@ fn water_scatter_light(world: vec3f, s: Surface, v: vec3f, height: f32, ambient:
     let l = normalize(lights[0].position);
     var visible = shadow_factor(world, s.geometric);
 #ifdef BOX_COOKIES
-    if (scene_cookies) {
-        visible *= light_cookie(world, l, s.geometric);
-    }
+    visible *= light_cookie(world, l, s.geometric);
 #endif
     let toward = pow(saturate(dot(v, -l)), 4.0);
     let away = pow(saturate(0.5 - 0.5 * dot(l, s.normal)), 3.0);
@@ -1693,15 +1703,13 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     planet_fragment(f);
     var s = shaded;
     s.occlusion *= vo_occlusion(f);
-    if (!transmissive && kind.blend_mode == 0u) {
-        s.occlusion = min(s.occlusion, view_occlusion(f.pos));
-    }
+#ifndef BOX_BLENDED
+    s.occlusion = min(s.occlusion, view_occlusion(f.pos));
+#endif
 
     let v = normalize(view.camera.xyz - f.world);
 #ifdef BOX_FRESNEL
-    if (material_fresnel) {
-        s = fresnel_rim(f, s, v);
-    }
+    s = fresnel_rim(f, s, v);
 #endif
     let reflected = shade_split(s, v, f.world, planar_lookup(f));
 #ifdef BOX_TRANSMISSIVE
@@ -1709,13 +1717,17 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
 #else
 
     var color = reflected.diffuse + reflected.specular;
-    if (scene_aerial && view.aerial.w > 0.0) {
+#ifdef BOX_AERIAL
+    if (view.aerial.w > 0.0) {
         color = aerial_perspective(color, s.alpha, f.pos, f.world);
     }
+#endif
 
+#ifdef BOX_BLENDED
     if (view.fog_grid.w > 0.0) {
         color = fog_blended(color, s.alpha, f.pos, f.world);
     }
+#endif
 
     return output(color, s.alpha);
 #endif
@@ -1736,14 +1748,18 @@ fn layered(f: VertexOut, front: bool, s: Surface, maps: texture_2d_array<f32>, f
         o.roughness = l.roughness;
         o.occlusion = l.occlusion;
         o.normal = l.normal;
+#ifdef BOX_DIFFUSE_TRANSMISSION
         if (o.back_factor > 0.0) {
             o.back_color = max(vo_diffuse_transmission(f).rgb, vec3f(0.0)) * o.albedo *
                 (1.0 - o.metallic) * o.back_factor;
         }
+#endif
+#ifdef BOX_ANISOTROPY
         if (o.anisotropy > 0.0) {
             o.tangent = layer_along(o.tangent, o.normal);
             o.bitangent = cross(o.normal, o.tangent);
         }
+#endif
     }
     return o;
 }

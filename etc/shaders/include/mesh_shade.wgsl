@@ -44,9 +44,11 @@ fn light_lobes(s: Surface, v: vec3f, l: vec3f, radiance: vec3f, side: u32) -> Li
 // surface fades without a roughness aware f90. What the lobe reflects is not available to the
 // diffuse term, as 1 - F in light_lobes().
 fn shade(s: Surface, v: vec3f, world: vec3f) -> Lit {
+#ifdef BOX_IMPOSTOR_BAKE
     if (view.lights.z > 1u) {
         return impostor_channel(s.albedo, s.normal, world);
     }
+#endif
 
     if (view.lights.z == 0u) {
         return Lit(s.albedo, s.emissive);

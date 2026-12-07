@@ -1,7 +1,7 @@
 // Direct light of the mesh shaders: the GGX terms and the shadow terminator of a shading normal
 // (shadow_terminator) both share, and the loop over the lights of a fragment, with the shadows
-// of the spot and point lights (scene_punctual_shadows) and the cookie of the first directional
-// light (scene_cookies). The includer includes mesh_common.wgsl first and declares the Surface of
+// of the spot and point lights (BOX_PUNCTUAL_SHADOWS) and the cookie of the first directional
+// light (BOX_COOKIES). The includer includes mesh_common.wgsl first and declares the Surface of
 // its fragments, with at least the albedo, the metallic, the occlusion, the shading normal, the
 // geometric normal and shade, the share of the first directional light the heights of a terrain
 // hold back (0 for none), and light_lobes, the light its surface reflects of one light, whose
@@ -15,6 +15,7 @@ struct Lit {
     specular: vec3f,
 };
 
+#ifdef BOX_IMPOSTOR_BAKE
 // What a view of an impostor frame (render/impostor.c) shows, unlit and without the emission:
 // view.lights.z 2 the albedo, 3 the world space normal as n * 0.5 + 0.5, 4 the depth of the
 // fragment in the box of the frame, 0 at the near plane and 1 at the far plane of the
@@ -34,6 +35,7 @@ fn impostor_channel(albedo: vec3f, normal: vec3f, world: vec3f) -> Lit {
         }
     }
 }
+#endif
 
 fn distribution_ggx(ndh: f32, a: f32) -> f32 {
     let a2 = a * a;
@@ -85,7 +87,7 @@ fn light_reaches(ng: vec3f, l: vec3f, side: u32) -> bool {
 }
 
 // Direct light: the directional lights, then the lights of the cluster. With
-// scene_planet_light the sun of the planet of the fragment (fragment_planet) is attenuated by
+// BOX_PLANET_LIGHT the sun of the planet of the fragment (fragment_planet) is attenuated by
 // the transmittance of its atmosphere at world, and its sky lights the diffuse term
 // (planet_light_sky) as a Lambert surface, unshadowed but occluded. With sides 2 each light
 // is evaluated again thickness behind the surface along the view ray, for the back lobe of a
@@ -130,26 +132,23 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
             if (i < directional) {
                 l = normalize(light.position);
 #ifdef BOX_PLANET_LIGHT
-                if (scene_planet_light) {
-                    if (side == 0u) {
-                        sky += planet_light_sky(planet, l, s.normal) * light.color;
-                    }
-                    radiance *= planet_light_factor(planet, l);
+                if (side == 0u) {
+                    sky += planet_light_sky(planet, l, s.normal) * light.color;
                 }
+                radiance *= planet_light_factor(planet, l);
 #endif
                 if (!light_reaches(s.geometric, l, side)) {
                     continue;
                 }
                 if (i == 0u) {
+                    visible = shadow_factor(at, n) * (1.0 - s.shade);
+#ifdef BOX_DIFFUSE_TRANSMISSION
                     if (side == 1u) {
                         visible = shadow_factor_back(at, n) * (1.0 - s.shade);
-                    } else {
-                        visible = shadow_factor(at, n) * (1.0 - s.shade);
                     }
+#endif
 #ifdef BOX_COOKIES
-                    if (scene_cookies) {
-                        visible *= light_cookie(at, l, n);
-                    }
+                    visible *= light_cookie(at, l, n);
 #endif
                 }
             } else {
@@ -174,9 +173,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
     }
 
 #ifdef BOX_PLANET_LIGHT
-    if (scene_planet_light) {
-        sum.diffuse += s.albedo * (1.0 - s.metallic) * (s.occlusion / PI) * sky;
-    }
+    sum.diffuse += s.albedo * (1.0 - s.metallic) * (s.occlusion / PI) * sky;
 #endif
 
     return sum;

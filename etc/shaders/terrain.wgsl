@@ -24,14 +24,6 @@
 #include "include/mesh_layers.wgsl"
 #endif
 
-// Terrain.triplanar of the scene: a TextureMapping blend above 0 blends the projections of the
-// three axes, else the hard projection.
-#ifdef BOX_TRIPLANAR
-const material_triplanar: bool = true;
-#else
-const material_triplanar: bool = false;
-#endif
-
 // The bake atlas of the grid mesh of a terrain blend (gpu_terrain.c), blending.bake describing
 // it: layer 0 the square root of the albedo and the occlusion (0 for a cell not baked), layer 1
 // x and z of the normal as n * 0.5 + 0.5, the roughness and the metallic, layer 2 the light of
@@ -111,9 +103,7 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
         pack2x16float(vec2f(material.emissive.z, 0.0)));
     o.extra = vertex_range(v.slot) << 16u;
 #ifdef BOX_PLANET_LIGHT
-    if (scene_planet_light) {
-        o.extra |= shading_planet(shading) << 8u;
-    }
+    o.extra |= shading_planet(shading) << 8u;
 #endif
     return o;
 }
@@ -507,7 +497,8 @@ fn terrain_blend_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
     o.layers.albedo = vec4f(0.0);
     o.layers.emissive = vec3f(1.0);
     o.layers.orm = vec3f(0.0);
-    if (material_triplanar && mapped > 1.0) {
+#ifdef BOX_TRIPLANAR
+    if (mapped > 1.0) {
         let strata = terrain_strata(f);
         let object = f.object + vec4f(0.0, strata.lift, 0.0, 0.0);
         let dx = dpdx(object);
@@ -542,6 +533,7 @@ fn terrain_blend_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
         o.layers.normal = select(geometric, normalize(normal), dot(normal, normal) > 1e-12);
         return o;
     }
+#endif
 
     var uv = f.uv.xy;
     if (mapped != 0.0) {
@@ -564,10 +556,12 @@ fn terrain_blend_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
 @diagnostic(off, derivative_uniformity)
 fn terrain_plain_layers(f: TerrainOut, geometric: vec3f) -> Layers {
     let mapped = tf_mapped(f);
-    if (material_triplanar && mapped > 1.0) {
+#ifdef BOX_TRIPLANAR
+    if (mapped > 1.0) {
         return triplanar_layers(f.object, f.normal, f.uv.xy, vec2f(0.0), mapped - 1.0,
             vec4f(0.0, 0.0, 0.0, 1.0), geometric);
     }
+#endif
 
     var uv = f.uv.xy;
     if (mapped != 0.0) {
@@ -776,22 +770,24 @@ fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -
 }
 
 fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
-    if (draw_range && !range_keeps(f.extra >> 16u, f.pos.xy)) {
+#ifdef BOX_DRAW_RANGE
+    if (!range_keeps(f.extra >> 16u, f.pos.xy)) {
         discard;
     }
+#endif
 #ifdef BOX_PLANET_LIGHT
-    if (scene_planet_light) {
-        fragment_planet = (f.extra >> 8u) & 0xFFu;
-    }
+    fragment_planet = (f.extra >> 8u) & 0xFFu;
 #endif
     var s = shaded;
     s.occlusion = min(s.occlusion, view_occlusion(f.pos));
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade(s, v, f.world);
     var color = reflected.diffuse + reflected.specular;
-    if (scene_aerial && view.aerial.w > 0.0) {
+#ifdef BOX_AERIAL
+    if (view.aerial.w > 0.0) {
         color = aerial_perspective(color, 1.0, f.pos, f.world);
     }
+#endif
 
     return vec4f(color, 1.0);
 }
