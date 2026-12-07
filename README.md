@@ -124,3 +124,13 @@ The most interesting parts of the code base are (I think):
 - How components are used to drive every feature of the engine
 - The performance critical parts, like transform propagation, transitions, BVH management
 - How games are structured
+
+## Dependencies
+Box is built with these libraries:
+- [flecs](https://github.com/SanderMertens/flecs)
+- [cglm](https://github.com/recp/cglm)
+- [stb](https://github.com/nothings/stb)
+- [resvg](https://github.com/linebender/resvg)
+- [miniaudio](https://github.com/mackron/miniaudio)
+- [glfw](https://github.com/glfw/glfw)
+- [wgpu](https://github.com/gfx-rs/wgpu-native)
