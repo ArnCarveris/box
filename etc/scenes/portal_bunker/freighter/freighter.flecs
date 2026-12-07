@@ -26,10 +26,11 @@ using box.light
 // children. Positions are in the freighter's space; the scene places it (Freighter freighter).
 //
 // Every place is a template that the place holding it instantiates, so a place's file names only
-// what is its own or handed in. Each room is a ShipRoom (room.flecs, kit/construction): its
-// interior, a VisArea that owns what it holds, and beside it its exterior (its exterior faces,
-// roofs and openings), which the outdoors owns. Each opening is a VisPortal, with a PortalDoor
-// (portal/door.flecs) on the doors. Its Vessel sails it on the voyage of voyage.flecs.
+// what is its own or handed in. Each room is a Construction (kit/construction): its interior, a
+// VisArea that owns what it holds, and beside it its exterior (its exterior faces, roofs and
+// openings), which the outdoors owns. A room whose screens show the ship and its route is a
+// ShipRoom (room.flecs). Each opening is a VisPortal, with a PortalDoor (portal/door.flecs) on the
+// doors. Its Vessel sails it on the voyage of voyage.flecs.
 template Freighter {
   Rotation: {0, 0, 0}
   DynamicTransform

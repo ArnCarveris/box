@@ -240,7 +240,7 @@ template ShipMessExterior : ConstructionPart {
 }
 
 // The room the ship holds (kit/construction): its interior and its exterior
-template ShipMess : ShipRoom { // Freighter Crew Deck
+template ShipMess : Construction { // Freighter Crew Deck
   prop inside: value(ConstructionPart) = ShipMessInterior
   prop outside: value(ConstructionPart)[] = [ShipMessExterior]
 }
