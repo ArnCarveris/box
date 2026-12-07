@@ -6,8 +6,6 @@ using box.material
 // The L-corridor, from the hall north and then east to the storage and the atrium.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerCorridorInterior : ConstructionPart {
-  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
-
   VisArea: {
     shape: [{-1.5, 10}, {1.5, 10}, {1.5, 19}, {16, 19}, {16, 22}, {-1.5, 22}],
     y: 0,

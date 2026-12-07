@@ -1,7 +1,8 @@
 using box.portal
 
 // Construction: a place of a building or a ship, a group of its two halves, each a template
-// derived from ConstructionPart:
+// derived from ConstructionPart, whose room the place sets to itself (a prop default cannot
+// be this, so the place hands it in):
 // - interior: the VisArea and what it owns (walls, props, lamps, cameras, screens);
 // - exterior: its outside faces and roof, with any openings in them, which the outdoors owns,
 //   so it is beside the interior, not in it. A room under ground has none.
@@ -9,12 +10,16 @@ using box.portal
 // before the interior, so that the lamps of the interior (kit/lamp) find it. The place and its
 // halves have no Position: positions are in the space of the building or ship that holds it.
 //
+//   template BunkerHallInterior : ConstructionPart {
+//     BunkerLamp light_0(area: room, intensity: 10.4) { Position: {-3.5, 4.85, 2.5} }
+//   }
+//
 //   template BunkerHall : Construction {
 //     prop inside: value(ConstructionPart) = BunkerHallInterior
 //     prop outside: value(ConstructionPart)[] = [BunkerHallExterior]
 //     prop demand: f32 = 7.9
 //   }
-struct ConstructionPart()
+struct ConstructionPart(room: entity)   // room: the place that holds the part
 
 template Construction {
   prop inside: value(ConstructionPart)          // The interior
@@ -26,9 +31,9 @@ template Construction {
     PortalBreaker: {demand: demand, essential: essential}
   }
 
-  interior { inside }
+  interior { inside: {room: this} }
 
   for part in outside {
-    exterior { part }
+    exterior { part: {room: this} }
   }
 }

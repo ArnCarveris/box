@@ -6,8 +6,6 @@ using box.material
 // The basement hall, below ground: the way to the generator room and the vault.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerBasementInterior : ConstructionPart {
-  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
-
   VisArea: {
     shape: [{-24, -6}, {-14, -6}, {-14, 12}, {-24, 12}],
     y: -4,

@@ -6,8 +6,6 @@ using box.material
 // The brick shed east of the bunker, a room of the compound on its own.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerShedInterior : ConstructionPart {
-  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
-
   VisArea: {
     shape: [{20, -10}, {28, -10}, {28, -2}, {20, -2}],
     y: 0,
