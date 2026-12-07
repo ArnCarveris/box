@@ -242,7 +242,7 @@ void PortalCctv_offline_feed_renders_nothing(void) {
     "using box.surface\n" \
     "window { Surface: {width: 1280, height: 720} }\n" \
     "room {\n" \
-    "  VisArea: {shape: [{-5, -20}, {5, -20}, {5, -10}, {-5, -10}], y: 0, height: 3}\n" \
+    "  VisArea: {shape: [{-5, -20}, {5, -20}, {5, -10}, {-5, -10}], height: 3}\n" \
     "}\n" \
     "door {\n" \
     "  Position: {0, 1.2, -10}\n" \

@@ -19,7 +19,7 @@
     "using box.surface\n" \
     "window { Surface: {width: 1280, height: 720} }\n" \
     "back {\n" \
-    "  VisArea: {shape: [{-15, -20}, {15, -20}, {15, -10}, {-15, -10}], y: 0, height: 3}\n" \
+    "  VisArea: {shape: [{-15, -20}, {15, -20}, {15, -10}, {-15, -10}], height: 3}\n" \
     "}\n" \
     "doors {\n" \
     "  a {\n" \

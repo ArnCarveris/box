@@ -122,7 +122,7 @@ static ab_ship_t ab_ship(
         "  Position: {3000, 0, 0}\n"
         "  Rotation: {0, 0, 0}\n"
         "  room {\n"
-        "    VisArea: {shape: [{-3, -3}, {3, -3}, {3, 3}, {-3, 3}], y: 0, height: 3,\n"
+        "    VisArea: {shape: [{-3, -3}, {3, -3}, {3, 3}, {-3, 3}], height: 3,\n"
         "      ambient: {0.01, 0.01, 0.01}}\n"
         "  }\n"
         "  door {\n"

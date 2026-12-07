@@ -78,7 +78,7 @@ template BlockRoom {
   const wall: entity = materials.wall
 
   VisArea: {
-    y: 0, height: height,
+    height: height,
     ambient: {0.008, 0.008, 0.01}, no_terrain: no_terrain
   }
 

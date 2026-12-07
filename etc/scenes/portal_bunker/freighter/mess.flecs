@@ -4,13 +4,14 @@ using box.geometry
 using box.material
 using box.light
 
-// The crew deck in the aft deckhouse, above the engine room and under the bridge, with its
-// doors to the deck, its portholes and the hatches up to the bridge and down to the engine
-// room. Positions are in the freighter's space, at the docked pose; the interior's contents are
-// its children, which it owns.
+// The crew deck in the aft deckhouse, above the engine room and under the bridge, with its doors to
+// the deck, its portholes and the hatches up to the bridge and down to the engine room. Positions
+// are in the freighter's space, at the docked pose, moved to the floor by the interior's Position;
+// the interior's contents are its children, which it owns.
 template ShipMessInterior : ConstructionPart {
+  Position: {0, 5, 0}
+
   VisArea: {
-    y: 5,
     height: 3,
     ambient: {0.02, 0.018, 0.016},
     no_terrain: true,
@@ -18,45 +19,45 @@ template ShipMessInterior : ConstructionPart {
   }
 
   // Walls, floor and ceiling, facing into the room
-  wall_1 : BunkerMat_shipwall { Position: {55, 6.5, -4.9}; Quad: {8, 3} }
-  wall_2_sill : BunkerMat_shipwall { Position: {58.95, 5.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
-  wall_2 : BunkerMat_shipwall { Position: {58.9, 5.05, 0}; Rotation: {0, -1.5708, 0}; Quad: {10, 0.1} }
-  wall_3 : BunkerMat_shipwall { Position: {58.9, 7.55, 0}; Rotation: {0, -1.5708, 0}; Quad: {10, 0.9} }
-  wall_4 : BunkerMat_shipwall { Position: {58.9, 5.8, -2.5}; Rotation: {0, -1.5708, 0}; Quad: {5, 1.4} }
-  wall_5 : BunkerMat_shipwall { Position: {58.9, 6.8, -4.15}; Rotation: {0, -1.5708, 0}; Quad: {1.7, 0.6} }
-  wall_6 : BunkerMat_shipwall { Position: {58.9, 6.8, -1.35}; Rotation: {0, -1.5708, 0}; Quad: {2.7, 0.6} }
-  wall_7 : BunkerMat_shipwall { Position: {58.9, 6.1, 3}; Rotation: {0, -1.5708, 0}; Quad: {4, 2} }
-  wall_8_sill : BunkerMat_shipwall { Position: {55, 5.1, 4.95}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
-  wall_8 : BunkerMat_shipwall { Position: {55, 5.05, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 0.1} }
-  wall_9 : BunkerMat_shipwall { Position: {55, 7.55, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 0.9} }
-  wall_10 : BunkerMat_shipwall { Position: {52.75, 6.1, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {3.5, 2} }
-  wall_11 : BunkerMat_shipwall { Position: {57.25, 6.1, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {3.5, 2} }
-  wall_12_sill : BunkerMat_shipwall { Position: {51.05, 5.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
-  wall_12 : BunkerMat_shipwall { Position: {51.1, 5.05, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 0.1} }
-  wall_13 : BunkerMat_shipwall { Position: {51.1, 7.55, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 0.9} }
-  wall_14 : BunkerMat_shipwall { Position: {51.1, 5.8, -2.5}; Rotation: {0, 1.5708, 0}; Quad: {5, 1.4} }
-  wall_15 : BunkerMat_shipwall { Position: {51.1, 6.8, -4.15}; Rotation: {0, 1.5708, 0}; Quad: {1.7, 0.6} }
-  wall_16 : BunkerMat_shipwall { Position: {51.1, 6.8, -1.35}; Rotation: {0, 1.5708, 0}; Quad: {2.7, 0.6} }
-  wall_17 : BunkerMat_shipwall { Position: {51.1, 6.1, 3}; Rotation: {0, 1.5708, 0}; Quad: {4, 2} }
-  floor_1 : BunkerMat_tiles { Position: {55, 5.05, -4.25}; Rotation: {-1.5708, 0, 0}; Quad: {8, 1.5} }
-  floor_2 : BunkerMat_tiles { Position: {55, 5.05, 1.25}; Rotation: {-1.5708, 0, 0}; Quad: {8, 7.5} }
-  floor_3 : BunkerMat_tiles { Position: {51.75, 5.05, -3}; Rotation: {-1.5708, 0, 0}; Quad: {1.5, 1} }
-  floor_4 : BunkerMat_tiles { Position: {56.25, 5.05, -3}; Rotation: {-1.5708, 0, 0}; Quad: {5.5, 1} }
-  ceiling_1 : BunkerMat_panel { Position: {55, 7.95, -4}; Rotation: {1.5708, 0, 0}; Quad: {8, 2} }
-  ceiling_2 : BunkerMat_panel { Position: {55, 7.95, 1.5}; Rotation: {1.5708, 0, 0}; Quad: {8, 7} }
-  ceiling_3 : BunkerMat_panel { Position: {53.5, 7.95, -2.5}; Rotation: {1.5708, 0, 0}; Quad: {5, 1} }
-  ceiling_4 : BunkerMat_panel { Position: {58, 7.95, -2.5}; Rotation: {1.5708, 0, 0}; Quad: {2, 1} }
+  wall_1 : BunkerMat_shipwall { Position: {55, 1.5, -4.9}; Quad: {8, 3} }
+  wall_2_sill : BunkerMat_shipwall { Position: {58.95, 0.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  wall_2 : BunkerMat_shipwall { Position: {58.9, 0.05, 0}; Rotation: {0, -1.5708, 0}; Quad: {10, 0.1} }
+  wall_3 : BunkerMat_shipwall { Position: {58.9, 2.55, 0}; Rotation: {0, -1.5708, 0}; Quad: {10, 0.9} }
+  wall_4 : BunkerMat_shipwall { Position: {58.9, 0.8, -2.5}; Rotation: {0, -1.5708, 0}; Quad: {5, 1.4} }
+  wall_5 : BunkerMat_shipwall { Position: {58.9, 1.8, -4.15}; Rotation: {0, -1.5708, 0}; Quad: {1.7, 0.6} }
+  wall_6 : BunkerMat_shipwall { Position: {58.9, 1.8, -1.35}; Rotation: {0, -1.5708, 0}; Quad: {2.7, 0.6} }
+  wall_7 : BunkerMat_shipwall { Position: {58.9, 1.1, 3}; Rotation: {0, -1.5708, 0}; Quad: {4, 2} }
+  wall_8_sill : BunkerMat_shipwall { Position: {55, 0.1, 4.95}; Rotation: {-1.5708, 0, 0}; Quad: {8, 0.1} }
+  wall_8 : BunkerMat_shipwall { Position: {55, 0.05, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 0.1} }
+  wall_9 : BunkerMat_shipwall { Position: {55, 2.55, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 0.9} }
+  wall_10 : BunkerMat_shipwall { Position: {52.75, 1.1, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {3.5, 2} }
+  wall_11 : BunkerMat_shipwall { Position: {57.25, 1.1, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {3.5, 2} }
+  wall_12_sill : BunkerMat_shipwall { Position: {51.05, 0.1, 0}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 10} }
+  wall_12 : BunkerMat_shipwall { Position: {51.1, 0.05, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 0.1} }
+  wall_13 : BunkerMat_shipwall { Position: {51.1, 2.55, 0}; Rotation: {0, 1.5708, 0}; Quad: {10, 0.9} }
+  wall_14 : BunkerMat_shipwall { Position: {51.1, 0.8, -2.5}; Rotation: {0, 1.5708, 0}; Quad: {5, 1.4} }
+  wall_15 : BunkerMat_shipwall { Position: {51.1, 1.8, -4.15}; Rotation: {0, 1.5708, 0}; Quad: {1.7, 0.6} }
+  wall_16 : BunkerMat_shipwall { Position: {51.1, 1.8, -1.35}; Rotation: {0, 1.5708, 0}; Quad: {2.7, 0.6} }
+  wall_17 : BunkerMat_shipwall { Position: {51.1, 1.1, 3}; Rotation: {0, 1.5708, 0}; Quad: {4, 2} }
+  floor_1 : BunkerMat_tiles { Position: {55, 0.05, -4.25}; Rotation: {-1.5708, 0, 0}; Quad: {8, 1.5} }
+  floor_2 : BunkerMat_tiles { Position: {55, 0.05, 1.25}; Rotation: {-1.5708, 0, 0}; Quad: {8, 7.5} }
+  floor_3 : BunkerMat_tiles { Position: {51.75, 0.05, -3}; Rotation: {-1.5708, 0, 0}; Quad: {1.5, 1} }
+  floor_4 : BunkerMat_tiles { Position: {56.25, 0.05, -3}; Rotation: {-1.5708, 0, 0}; Quad: {5.5, 1} }
+  ceiling_1 : BunkerMat_panel { Position: {55, 2.95, -4}; Rotation: {1.5708, 0, 0}; Quad: {8, 2} }
+  ceiling_2 : BunkerMat_panel { Position: {55, 2.95, 1.5}; Rotation: {1.5708, 0, 0}; Quad: {8, 7} }
+  ceiling_3 : BunkerMat_panel { Position: {53.5, 2.95, -2.5}; Rotation: {1.5708, 0, 0}; Quad: {5, 1} }
+  ceiling_4 : BunkerMat_panel { Position: {58, 2.95, -2.5}; Rotation: {1.5708, 0, 0}; Quad: {2, 1} }
 
   // Props
-  prop_100 : BunkerModel_messTable { Position: {57, 5, 2.6} }
-  prop_101 : BunkerModel_bunk { Position: {51.6, 5, -3.6} }
-  prop_102 : BunkerModel_bunk { Position: {58.4, 5, -3.6} }
-  prop_103 : BunkerModel_ladder { Position: {56.5, 5, -1.95}; Scale: {1, 0.86, 1} }
+  prop_100 : BunkerModel_messTable { Position: {57, 0, 2.6} }
+  prop_101 : BunkerModel_bunk { Position: {51.6, 0, -3.6} }
+  prop_102 : BunkerModel_bunk { Position: {58.4, 0, -3.6} }
+  prop_103 : BunkerModel_ladder { Position: {56.5, 0, -1.95}; Scale: {1, 0.86, 1} }
 
   // Lights
-  light_53 : BunkerModel_bulb { Position: {53, 7.4, 2}; Rgb: {255, 204, 140}; PointLight: {intensity: 7.2, range: 4.5} }
-  light_54 : BunkerModel_bulb { Position: {57, 7.4, 2}; Rgb: {255, 204, 140}; PointLight: {intensity: 7.2, range: 4.5} }
-  light_55 : BunkerModel_bulb { Position: {54, 7.4, -3}; Rgb: {255, 204, 140}; PointLight: {intensity: 6.4, range: 4.5} }
+  light_53 : BunkerModel_bulb { Position: {53, 2.4, 2}; Rgb: {255, 204, 140}; PointLight: {intensity: 7.2, range: 4.5} }
+  light_54 : BunkerModel_bulb { Position: {57, 2.4, 2}; Rgb: {255, 204, 140}; PointLight: {intensity: 7.2, range: 4.5} }
+  light_55 : BunkerModel_bulb { Position: {54, 2.4, -3}; Rgb: {255, 204, 140}; PointLight: {intensity: 6.4, range: 4.5} }
 }
 
 // The crew deck's outside: the exterior faces of its walls and its roof, which the outdoors

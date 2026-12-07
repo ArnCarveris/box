@@ -14,8 +14,8 @@
     "using box.transform\n" \
     "using box.geometry\n" \
     "using box.portal\n" \
-    "west { VisArea: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], y: 0, height: 3} }\n" \
-    "east { VisArea: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], y: 0, height: 3} }\n" \
+    "west { VisArea: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
+    "east { VisArea: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \
     "door { Position: {0, 1.2, 0}; VisPortal: {kind: Door, size: {1.8, 2.4}, normal: {1, 0, 0}} }\n"
 
 /** Run a script and frames of 0.1 s.

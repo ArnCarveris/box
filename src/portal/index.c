@@ -282,7 +282,7 @@ static void box_portal_index_areas(
                 continue;
             }
 
-            box_portal_frame(world, index, ecs_get_parent(world, it.entities[i]), frame);
+            box_portal_frame(world, index, it.entities[i], frame);
 
             int32_t area = ecs_vec_count(&index->areas);
             box_portal_area_t *a = ecs_vec_append_t(NULL, &index->areas, box_portal_area_t);
@@ -296,7 +296,7 @@ static void box_portal_index_areas(
             a->max[0] = a->max[1] = -FLT_MAX;
 
             for (k = 0; k < count; k ++) {
-                vec3 local = { shape[k][0], src->y, shape[k][1] };
+                vec3 local = { shape[k][0], 0, shape[k][1] };
                 vec3 at;
                 glm_mat4_mulv3(frame, local, 1.0f, at);
 
@@ -680,8 +680,8 @@ static void BoxPortalIndexPortalChanged(
     }
 }
 
-/** Mark the index changed when an entity whose world transform placed part of it moved, or a
- * portal or occluder got its transform.
+/** Mark the index changed when an entity whose world transform placed part of it moved, or an
+ * area, portal or occluder got its transform.
  *
  * @param world The world
  * @param entities The entities whose static transform changed
@@ -704,7 +704,8 @@ static void box_portal_index_moved(
         if (ecs_map_get(&index->frames, e)) {
             index->dirty = true;
         } else if (ecs_is_alive(world, e) &&
-            (ecs_has(world, e, VisPortal) || ecs_has(world, e, VisOccluder)))
+            (ecs_has(world, e, VisArea) || ecs_has(world, e, VisPortal) ||
+                ecs_has(world, e, VisOccluder)))
         {
             index->dirty = true;
         }

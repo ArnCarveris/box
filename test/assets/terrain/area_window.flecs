@@ -15,7 +15,8 @@ using box.world
 
 terrain_area_window {
   room {
-    VisArea: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], y: -4, height: 6}
+    Position: {0, -4, 0}
+    VisArea: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 6}
   }
 
   window {

@@ -7,8 +7,9 @@ using box.portal
 // - exterior: its outside faces and roof, with any openings in them, which the outdoors owns,
 //   so it is beside the interior, not in it. A room under ground has none.
 // A place with a demand is one area of the power grid: its PortalBreaker is on the place, made
-// before the interior, so that the lamps of the interior (kit/lamp) find it. The place and its
-// halves have no Position: positions are in the space of the building or ship that holds it.
+// before the interior, so that the lamps of the interior (kit/lamp) find it. The place has no
+// Position: positions are in the space of the building or ship that holds it. An interior whose
+// floor is not at 0 there has a Position that moves it to its floor.
 //
 //   template BunkerHallInterior : ConstructionPart {
 //     BunkerLamp light_0(area: room, intensity: 10.4) { Position: {-3.5, 4.85, 2.5} }

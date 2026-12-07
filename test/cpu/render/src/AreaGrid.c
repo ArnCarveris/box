@@ -40,7 +40,7 @@ static ecs_world_t* ag_world(
         "  Position: {100, 0, 50}\n"
         "  Rotation: {0, 0.4, 0}\n"
         "  room {\n"
-        "    VisArea: {shape: [{-3, -2}, {3, -2}, {3, 2}, {-3, 2}], y: 0, height: 3}\n"
+        "    VisArea: {shape: [{-3, -2}, {3, -2}, {3, 2}, {-3, 2}], height: 3}\n"
         "  }\n"
         "  door {\n"
         "    Position: {0, 1.2, 2}\n"
@@ -245,7 +245,7 @@ void AreaGrid_area_edit_regrids(void) {
         "using box.portal\n"
         "ship {\n"
         "  room {\n"
-        "    VisArea: {shape: [{-4, -2}, {4, -2}, {4, 2}, {-4, 2}], y: 0, height: 3}\n"
+        "    VisArea: {shape: [{-4, -2}, {4, -2}, {4, 2}, {-4, 2}], height: 3}\n"
         "  }\n"
         "}\n", NULL), 0);
     ag_frame(world);

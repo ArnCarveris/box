@@ -14,11 +14,11 @@
     "using box.portal\n" \
     "hall {\n" \
     "  PortalBreaker: {demand: 20}\n" \
-    "  VisArea: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], y: 0, height: 3}\n" \
+    "  VisArea: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3}\n" \
     "}\n" \
     "vault {\n" \
     "  PortalBreaker: {demand: 30}\n" \
-    "  VisArea: {shape: [{10, 0}, {20, 0}, {20, 10}, {10, 10}], y: 0, height: 3}\n" \
+    "  VisArea: {shape: [{10, 0}, {20, 0}, {20, 10}, {10, 10}], height: 3}\n" \
     "}\n" \
     "doors {\n" \
     "  a {\n" \

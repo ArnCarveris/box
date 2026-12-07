@@ -18,10 +18,10 @@ using box.portal
 
 annex_world {
   room {
-    VisArea: {shape: [{-5, 0}, {5, 0}, {5, 15}, {-5, 15}], y: 0, height: 3}
+    VisArea: {shape: [{-5, 0}, {5, 0}, {5, 15}, {-5, 15}], height: 3}
   }
   annex {
-    VisArea: {shape: [{5, 5}, {15, 5}, {15, 15}, {5, 15}], y: 0, height: 3}
+    VisArea: {shape: [{5, 5}, {15, 5}, {15, 15}, {5, 15}], height: 3}
   }
 
   door {

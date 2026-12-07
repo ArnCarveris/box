@@ -3,51 +3,53 @@ using box.portal
 using box.geometry
 using box.material
 
-// The stairwell from the hall down to the basement, under the terrain.
-// Positions are in the bunker's space; the interior's contents are its children, which it owns.
+// The stairwell from the hall down to the basement, under the terrain. Positions are in the
+// bunker's space, moved to the floor by the interior's Position; the interior's contents are its
+// children, which it owns.
 template BunkerStairwellInterior : ConstructionPart {
+  Position: {0, -4, 0}
+
   VisArea: {
-    y: -4,
     height: 7,
     ambient: {0.012, 0.012, 0.014},
-    hub: {-10, 0.6, 3}
+    hub: {-10, 4.6, 3}
   }
 
   // Walls, floor and ceiling, facing into the room
-  wall_1 : BunkerMat_concrete { Position: {-10, -1.4, 1.1}; Quad: {8, 5.2} }
-  wall_2 : BunkerMat_concrete { Position: {-10, 2.6, 1.1}; Quad: {8, 0.8} }
-  wall_3 : BunkerMat_concrete { Position: {-12.5, 1.7, 1.1}; Quad: {3, 1} }
-  wall_4 : BunkerMat_concrete { Position: {-7.5, 1.7, 1.1}; Quad: {3, 1} }
-  wall_5_sill : BunkerMat_concrete { Position: {-6.05, 0, 3}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 4} }
-  wall_5 : BunkerMat_concrete { Position: {-6.1, -2, 3}; Rotation: {0, -1.5708, 0}; Quad: {4, 4} }
-  wall_6 : BunkerMat_concrete { Position: {-6.1, 2.7, 3}; Rotation: {0, -1.5708, 0}; Quad: {4, 0.6} }
-  wall_7 : BunkerMat_concrete { Position: {-6.1, 1.2, 1.55}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 2.4} }
-  wall_8 : BunkerMat_concrete { Position: {-6.1, 1.2, 4.45}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 2.4} }
-  wall_9 : BunkerMat_concrete { Position: {-10, -0.5, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 7} }
-  wall_10 : BunkerMat_concrete { Position: {-13.9, 0.7, 3}; Rotation: {0, 1.5708, 0}; Quad: {4, 4.6} }
-  wall_11 : BunkerMat_concrete { Position: {-13.9, -2.8, 1.55}; Rotation: {0, 1.5708, 0}; Quad: {1.1, 2.4} }
-  wall_12 : BunkerMat_concrete { Position: {-13.9, -2.8, 4.45}; Rotation: {0, 1.5708, 0}; Quad: {1.1, 2.4} }
-  floor_1 : BunkerMat_wetconcrete { Position: {-10, -3.95, 3}; Rotation: {-1.5708, 0, 0}; Quad: {8, 4} }
-  ceiling_1 : BunkerMat_panel { Position: {-10, 2.95, 3}; Rotation: {1.5708, 0, 0}; Quad: {8, 4} }
+  wall_1 : BunkerMat_concrete { Position: {-10, 2.6, 1.1}; Quad: {8, 5.2} }
+  wall_2 : BunkerMat_concrete { Position: {-10, 6.6, 1.1}; Quad: {8, 0.8} }
+  wall_3 : BunkerMat_concrete { Position: {-12.5, 5.7, 1.1}; Quad: {3, 1} }
+  wall_4 : BunkerMat_concrete { Position: {-7.5, 5.7, 1.1}; Quad: {3, 1} }
+  wall_5_sill : BunkerMat_concrete { Position: {-6.05, 4, 3}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 4} }
+  wall_5 : BunkerMat_concrete { Position: {-6.1, 2, 3}; Rotation: {0, -1.5708, 0}; Quad: {4, 4} }
+  wall_6 : BunkerMat_concrete { Position: {-6.1, 6.7, 3}; Rotation: {0, -1.5708, 0}; Quad: {4, 0.6} }
+  wall_7 : BunkerMat_concrete { Position: {-6.1, 5.2, 1.55}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 2.4} }
+  wall_8 : BunkerMat_concrete { Position: {-6.1, 5.2, 4.45}; Rotation: {0, -1.5708, 0}; Quad: {1.1, 2.4} }
+  wall_9 : BunkerMat_concrete { Position: {-10, 3.5, 4.9}; Rotation: {0, 3.1416, 0}; Quad: {8, 7} }
+  wall_10 : BunkerMat_concrete { Position: {-13.9, 4.7, 3}; Rotation: {0, 1.5708, 0}; Quad: {4, 4.6} }
+  wall_11 : BunkerMat_concrete { Position: {-13.9, 1.2, 1.55}; Rotation: {0, 1.5708, 0}; Quad: {1.1, 2.4} }
+  wall_12 : BunkerMat_concrete { Position: {-13.9, 1.2, 4.45}; Rotation: {0, 1.5708, 0}; Quad: {1.1, 2.4} }
+  floor_1 : BunkerMat_wetconcrete { Position: {-10, 0.05, 3}; Rotation: {-1.5708, 0, 0}; Quad: {8, 4} }
+  ceiling_1 : BunkerMat_panel { Position: {-10, 6.95, 3}; Rotation: {1.5708, 0, 0}; Quad: {8, 4} }
 
   // Stairs
-  step_0_0 : BunkerMat_concrete { Position: {-7.3812, -2.125, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 3.75, 0.3625} }
-  step_0_1 : BunkerMat_concrete { Position: {-7.7437, -2.25, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 3.5, 0.3625} }
-  step_0_2 : BunkerMat_concrete { Position: {-8.1062, -2.375, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 3.25, 0.3625} }
-  step_0_3 : BunkerMat_concrete { Position: {-8.4687, -2.5, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 3, 0.3625} }
-  step_0_4 : BunkerMat_concrete { Position: {-8.8312, -2.625, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 2.75, 0.3625} }
-  step_0_5 : BunkerMat_concrete { Position: {-9.1937, -2.75, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 2.5, 0.3625} }
-  step_0_6 : BunkerMat_concrete { Position: {-9.5562, -2.875, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 2.25, 0.3625} }
-  step_0_7 : BunkerMat_concrete { Position: {-9.9187, -3, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 2, 0.3625} }
-  step_0_8 : BunkerMat_concrete { Position: {-10.2812, -3.125, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 1.75, 0.3625} }
-  step_0_9 : BunkerMat_concrete { Position: {-10.6437, -3.25, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 1.5, 0.3625} }
-  step_0_10 : BunkerMat_concrete { Position: {-11.0062, -3.375, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 1.25, 0.3625} }
-  step_0_11 : BunkerMat_concrete { Position: {-11.3687, -3.5, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 1, 0.3625} }
-  step_0_12 : BunkerMat_concrete { Position: {-11.7312, -3.625, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 0.75, 0.3625} }
-  step_0_13 : BunkerMat_concrete { Position: {-12.0937, -3.75, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 0.5, 0.3625} }
-  step_0_14 : BunkerMat_concrete { Position: {-12.4562, -3.875, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 0.25, 0.3625} }
-  step_0_15 : BunkerMat_concrete { Position: {-12.8187, -3.975, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 0.05, 0.3625} }
-  landing_0 : BunkerMat_concrete { Position: {-6.65, -2, 3}; Box: {1.1, 4, 3.6} }
+  step_0_0 : BunkerMat_concrete { Position: {-7.3812, 1.875, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 3.75, 0.3625} }
+  step_0_1 : BunkerMat_concrete { Position: {-7.7437, 1.75, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 3.5, 0.3625} }
+  step_0_2 : BunkerMat_concrete { Position: {-8.1062, 1.625, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 3.25, 0.3625} }
+  step_0_3 : BunkerMat_concrete { Position: {-8.4687, 1.5, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 3, 0.3625} }
+  step_0_4 : BunkerMat_concrete { Position: {-8.8312, 1.375, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 2.75, 0.3625} }
+  step_0_5 : BunkerMat_concrete { Position: {-9.1937, 1.25, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 2.5, 0.3625} }
+  step_0_6 : BunkerMat_concrete { Position: {-9.5562, 1.125, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 2.25, 0.3625} }
+  step_0_7 : BunkerMat_concrete { Position: {-9.9187, 1, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 2, 0.3625} }
+  step_0_8 : BunkerMat_concrete { Position: {-10.2812, 0.875, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 1.75, 0.3625} }
+  step_0_9 : BunkerMat_concrete { Position: {-10.6437, 0.75, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 1.5, 0.3625} }
+  step_0_10 : BunkerMat_concrete { Position: {-11.0062, 0.625, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 1.25, 0.3625} }
+  step_0_11 : BunkerMat_concrete { Position: {-11.3687, 0.5, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 1, 0.3625} }
+  step_0_12 : BunkerMat_concrete { Position: {-11.7312, 0.375, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 0.75, 0.3625} }
+  step_0_13 : BunkerMat_concrete { Position: {-12.0937, 0.25, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 0.5, 0.3625} }
+  step_0_14 : BunkerMat_concrete { Position: {-12.4562, 0.125, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 0.25, 0.3625} }
+  step_0_15 : BunkerMat_concrete { Position: {-12.8187, 0.025, 3}; Rotation: {0, -1.5708, 0}; Box: {3.6, 0.05, 0.3625} }
+  landing_0 : BunkerMat_concrete { Position: {-6.65, 2, 3}; Box: {1.1, 4, 3.6} }
 
   // Lights
   BunkerLamp light_27(
@@ -57,7 +59,7 @@ template BunkerStairwellInterior : ConstructionPart {
     intensity: 7.2,
     range: 5
   ) {
-    Position: {-8, 2.85, 3}
+    Position: {-8, 6.85, 3}
   }
 
   BunkerLamp light_28(
@@ -67,11 +69,11 @@ template BunkerStairwellInterior : ConstructionPart {
     intensity: 5.6,
     range: 3.5
   ) {
-    Position: {-11, 0.3, 4.8}
+    Position: {-11, 4.3, 4.8}
   }
 
   BunkerLamp light_29(area: room, color: {204, 217, 255}, intensity: 7.2, range: 5) {
-    Position: {-13.5, -0.6, 3}
+    Position: {-13.5, 3.4, 3}
   }
 }
 

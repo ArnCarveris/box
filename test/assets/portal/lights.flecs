@@ -20,19 +20,19 @@ using box.portal
 
 lit {
   hall {
-    VisArea: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], y: 0, height: 3,
+    VisArea: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,
       ambient: {0.02, 0.03, 0.04}, fog: {0.3, 0.4, 0.5, 0.05}}
   }
   store {
-    VisArea: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], y: 0, height: 3,
+    VisArea: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3,
       ambient: {0.01, 0.01, 0.01}, sun: 0.25}
   }
   vault {
-    VisArea: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], y: 0, height: 3,
+    VisArea: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3,
       fog: {0.1, 0.1, 0.1, 0.2}}
   }
   side {
-    VisArea: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], y: 0, height: 3}
+    VisArea: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
   }
 
   entry {

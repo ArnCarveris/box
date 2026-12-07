@@ -5,10 +5,12 @@ using box.material
 using box.light
 
 // The freighter's cargo hold below the deck, under the cargo hatch. Positions are in the
-// freighter's space, at the docked pose; the interior's contents are its children, which it owns.
+// freighter's space, at the docked pose, moved to the floor by the interior's Position; the
+// interior's contents are its children, which it owns.
 template ShipHoldInterior : ConstructionPart {
+  Position: {0, -2, 0}
+
   VisArea: {
-    y: -2,
     height: 7,
     ambient: {0.01, 0.011, 0.012},
     no_terrain: true,
@@ -16,35 +18,35 @@ template ShipHoldInterior : ConstructionPart {
   }
 
   // Walls, floor and ceiling, facing into the room
-  wall_1 : BunkerMat_hullpaint { Position: {55, 2.7, 7.1}; Quad: {10, 4.6} }
-  wall_2 : BunkerMat_hullpaint { Position: {52.1, -0.8, 7.1}; Quad: {4.2, 2.4} }
-  wall_3 : BunkerMat_hullpaint { Position: {57.9, -0.8, 7.1}; Quad: {4.2, 2.4} }
-  wall_4 : BunkerMat_hullpaint { Position: {59.9, 1.5, 28.5}; Rotation: {0, -1.5708, 0}; Quad: {43, 7} }
-  wall_5 : BunkerMat_hullpaint { Position: {55, 1.5, 49.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 7} }
-  wall_6 : BunkerMat_hullpaint { Position: {50.1, 1.5, 28.5}; Rotation: {0, 1.5708, 0}; Quad: {43, 7} }
-  floor_1 : BunkerMat_steel { Position: {55, -1.95, 28.5}; Rotation: {-1.5708, 0, 0}; Quad: {10, 43} }
-  ceiling_1 : BunkerMat_steel { Position: {55, 4.95, 11}; Rotation: {1.5708, 0, 0}; Quad: {10, 8} }
-  ceiling_2 : BunkerMat_steel { Position: {55, 4.95, 39.5}; Rotation: {1.5708, 0, 0}; Quad: {10, 21} }
-  ceiling_3 : BunkerMat_steel { Position: {51, 4.95, 22}; Rotation: {1.5708, 0, 0}; Quad: {2, 14} }
-  ceiling_4 : BunkerMat_steel { Position: {59, 4.95, 22}; Rotation: {1.5708, 0, 0}; Quad: {2, 14} }
+  wall_1 : BunkerMat_hullpaint { Position: {55, 4.7, 7.1}; Quad: {10, 4.6} }
+  wall_2 : BunkerMat_hullpaint { Position: {52.1, 1.2, 7.1}; Quad: {4.2, 2.4} }
+  wall_3 : BunkerMat_hullpaint { Position: {57.9, 1.2, 7.1}; Quad: {4.2, 2.4} }
+  wall_4 : BunkerMat_hullpaint { Position: {59.9, 3.5, 28.5}; Rotation: {0, -1.5708, 0}; Quad: {43, 7} }
+  wall_5 : BunkerMat_hullpaint { Position: {55, 3.5, 49.9}; Rotation: {0, 3.1416, 0}; Quad: {10, 7} }
+  wall_6 : BunkerMat_hullpaint { Position: {50.1, 3.5, 28.5}; Rotation: {0, 1.5708, 0}; Quad: {43, 7} }
+  floor_1 : BunkerMat_steel { Position: {55, 0.05, 28.5}; Rotation: {-1.5708, 0, 0}; Quad: {10, 43} }
+  ceiling_1 : BunkerMat_steel { Position: {55, 6.95, 11}; Rotation: {1.5708, 0, 0}; Quad: {10, 8} }
+  ceiling_2 : BunkerMat_steel { Position: {55, 6.95, 39.5}; Rotation: {1.5708, 0, 0}; Quad: {10, 21} }
+  ceiling_3 : BunkerMat_steel { Position: {51, 6.95, 22}; Rotation: {1.5708, 0, 0}; Quad: {2, 14} }
+  ceiling_4 : BunkerMat_steel { Position: {59, 6.95, 22}; Rotation: {1.5708, 0, 0}; Quad: {2, 14} }
 
   // Props
-  prop_91 : BunkerModel_containerRed { Position: {52.5, -2, 12} }
-  prop_92 : BunkerModel_containerBlue { Position: {52.5, 0.6, 12} }
-  prop_93 : BunkerModel_containerYellow { Position: {57.5, -2, 12} }
-  prop_94 : BunkerModel_containerGreen { Position: {52.5, -2, 40} }
-  prop_95 : BunkerModel_containerRed { Position: {57.5, -2, 40} }
-  prop_96 : BunkerModel_containerBlue { Position: {57.5, 0.6, 40} }
-  prop_97 : BunkerModel_containerYellow { Position: {52.5, -2, 46.5} }
-  prop_98 : BunkerModel_crate { Position: {55, -2, 24}; Rotation: {0, 0.3491, 0} }
-  prop_99 : BunkerModel_crate { Position: {56.2, -2, 25.2}; Rotation: {0, -0.1396, 0} }
+  prop_91 : BunkerModel_containerRed { Position: {52.5, 0, 12} }
+  prop_92 : BunkerModel_containerBlue { Position: {52.5, 2.6, 12} }
+  prop_93 : BunkerModel_containerYellow { Position: {57.5, 0, 12} }
+  prop_94 : BunkerModel_containerGreen { Position: {52.5, 0, 40} }
+  prop_95 : BunkerModel_containerRed { Position: {57.5, 0, 40} }
+  prop_96 : BunkerModel_containerBlue { Position: {57.5, 2.6, 40} }
+  prop_97 : BunkerModel_containerYellow { Position: {52.5, 0, 46.5} }
+  prop_98 : BunkerModel_crate { Position: {55, 0, 24}; Rotation: {0, 0.3491, 0} }
+  prop_99 : BunkerModel_crate { Position: {56.2, 0, 25.2}; Rotation: {0, -0.1396, 0} }
 
   // Lights
-  light_49 : BunkerModel_coldLamp { Position: {55, 4.6, 10}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
-  light_50 : BunkerModel_coldLamp { Position: {55, 4.6, 36}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
+  light_49 : BunkerModel_coldLamp { Position: {55, 6.6, 10}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
+  light_50 : BunkerModel_coldLamp { Position: {55, 6.6, 36}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
   // Signal: flicker
-  light_51 : BunkerModel_coldLamp { Position: {55, 4.6, 46}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
-  light_52 : BunkerModel_wallLamp { Position: {50.3, 0.5, 26}; Rgb: {255, 179, 102}; PointLight: {intensity: 4.8, range: 4} }
+  light_51 : BunkerModel_coldLamp { Position: {55, 6.6, 46}; Rgb: {179, 204, 255}; PointLight: {intensity: 8, range: 8} }
+  light_52 : BunkerModel_wallLamp { Position: {50.3, 2.5, 26}; Rgb: {255, 179, 102}; PointLight: {intensity: 4.8, range: 4} }
 }
 
 // The cargo hold's outside: the deck over it round the cargo hatch, which the outdoors owns,

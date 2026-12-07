@@ -3,7 +3,7 @@
  * @brief Gives an area without an outline the outline of its floor.
  *
  * The floor of an area is the quads among its children that face up at their lowest level, so a
- * sill above the floor is not part of it. The outline is their union in the area's parent space.
+ * sill above the floor is not part of it. The outline is their union in the area's own space.
  *
  * Holes of the floor, such as a hatch, are filled. Floor quads not along x and z, and a floor in
  * parts that do not join or that touch only at a corner, give no outline. An area without one is
@@ -74,7 +74,7 @@ static void box_portal_shape_local(
 
 /** Add the rectangle of a child quad that faces up.
  *
- * @param m The transform of the quad into the space of the area's parent
+ * @param m The transform of the quad into the space of the area
  * @param quad The quad
  * @param rects Receives the rectangle
  */
@@ -129,23 +129,19 @@ static void box_portal_shape_floor(
 {
     float lowest = FLT_MAX;
     int32_t i, kept = 0;
-    mat4 frame;
-
-    box_portal_shape_local(world, area, frame);
 
     ecs_iter_t it = ecs_children(world, area);
     while (ecs_children_next(&it)) {
         for (i = 0; i < it.count; i ++) {
             const Quad *quad = ecs_get(world, it.entities[i], Quad);
             vec3 normal, up = { 0, 0, 1 };
-            mat4 local, m;
+            mat4 m;
 
             if (!quad || quad->x <= 0 || quad->y <= 0) {
                 continue;
             }
 
-            box_portal_shape_local(world, it.entities[i], local);
-            glm_mat4_mul(frame, local, m);
+            box_portal_shape_local(world, it.entities[i], m);
             glm_mat4_mulv3(m, up, 0.0f, normal);
 
             if (glm_vec3_norm(normal) < 1e-6f) {

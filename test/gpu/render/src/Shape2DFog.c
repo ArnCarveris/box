@@ -125,9 +125,11 @@ static ecs_world_t* s2f_world(
 
     // The outline of the room is in absolute coordinates, so it is written out at the scene
     char *script = flecs_asprintf(
+        "using box.transform\n"
         "using box.portal\n"
         "room {\n"
-        "  VisArea: {shape: [{%f, %f}, {%f, %f}, {%f, %f}, {%f, %f}], y: -5, height: 10,\n"
+        "  Position: {0, -5, 0}\n"
+        "  VisArea: {shape: [{%f, %f}, {%f, %f}, {%f, %f}, {%f, %f}], height: 10,\n"
         "    ambient: {0, 0, 0}, fog: {%f, %f, %f, %f}}\n"
         "}\n",
         (double)(x - 10), (double)(z - 12), (double)(x + 10), (double)(z - 12),

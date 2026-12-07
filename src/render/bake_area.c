@@ -299,9 +299,8 @@ static bool box_bake_area_outline(
     vec2 *pts = ecs_vec_first_t(&a->outline, vec2);
     for (i = 0; i < count; i ++) {
         vec3 low, high;
-        glm_mat4_mulv3(rel, (vec3){ shape[i][0], area->y, shape[i][1] }, 1.0f, low);
-        glm_mat4_mulv3(rel, (vec3){ shape[i][0], area->y + area->height, shape[i][1] }, 1.0f,
-            high);
+        glm_mat4_mulv3(rel, (vec3){ shape[i][0], 0, shape[i][1] }, 1.0f, low);
+        glm_mat4_mulv3(rel, (vec3){ shape[i][0], area->height, shape[i][1] }, 1.0f, high);
         result |= pts[i][0] != low[0] || pts[i][1] != low[2];
         pts[i][0] = low[0];
         pts[i][1] = low[2];

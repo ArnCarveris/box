@@ -79,9 +79,11 @@ static ecs_world_t* s2d_world(
 
     if (fog) {
         char *script = flecs_asprintf(
+            "using box.transform\n"
             "using box.portal\n"
             "room {\n"
-            "  VisArea: {shape: [{-10, -12}, {10, -12}, {10, 4}, {-10, 4}], y: -5,\n"
+            "  Position: {0, -5, 0}\n"
+            "  VisArea: {shape: [{-10, -12}, {10, -12}, {10, 4}, {-10, 4}],\n"
             "    height: 10, ambient: {0, 0, 0}, fog: {%f, %f, %f, %f}}\n"
             "}\n",
             (double)S2D_FOG_COLOR, (double)S2D_FOG_COLOR, (double)S2D_FOG_COLOR,

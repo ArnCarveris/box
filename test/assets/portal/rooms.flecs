@@ -18,19 +18,19 @@ using box.portal
 
 rooms {
   hall {
-    VisArea: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], y: 0, height: 3}
+    VisArea: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3}
   }
   store {
-    VisArea: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], y: 0, height: 3}
+    VisArea: {shape: [{5, 0}, {15, 0}, {15, 10}, {5, 10}], height: 3}
   }
   vault {
-    VisArea: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], y: 0, height: 3}
+    VisArea: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
   }
   side {
-    VisArea: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], y: 0, height: 3}
+    VisArea: {shape: [{-5, 10}, {5, 10}, {5, 20}, {-5, 20}], height: 3}
   }
   bend {
-    VisArea: {shape: [{40, 0}, {50, 0}, {50, 4}, {44, 4}, {44, 10}, {40, 10}], y: 0, height: 3}
+    VisArea: {shape: [{40, 0}, {50, 0}, {50, 4}, {44, 4}, {44, 10}, {40, 10}], height: 3}
   }
 
   entry {

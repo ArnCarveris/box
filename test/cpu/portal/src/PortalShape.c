@@ -102,12 +102,15 @@ void PortalShape_hole_filled(void) {
     ecs_fini(world);
 }
 
-void PortalShape_in_parent_space(void) {
-    // The shape is in the space of the area's parent, as the area's own transform moves its floor
+void PortalShape_in_own_space(void) {
+    // The shape is in the area's own space, and the area's transform places it in the world
     ecs_world_t *world = shape_test_world();
-    const vec2 moved[] = { {48, -1}, {52, -1}, {52, 1}, {48, 1} };
+    ecs_entity_t e = ecs_lookup(world, "floors.moved");
+    const vec2 moved[] = { {-2, -1}, {2, -1}, {2, 1}, {-2, 1} };
 
     shape_test_expect(world, "floors.moved", moved, 4);
+    test_assert(box_portal_area_at(world, 0, (vec3){50, 1, 0}) == e);
+    test_assert(box_portal_area_at(world, 0, (vec3){-1.8f, 1, -0.5f}) == 0);
 
     ecs_fini(world);
 }
@@ -152,7 +155,7 @@ void PortalShape_split_floor(void) {
         "using box.geometry\n"
         "using box.portal\n"
         "split {\n"
-        "  VisArea: {y: 0, height: 3}\n"
+        "  VisArea: {height: 3}\n"
         "  floor_1 { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "  floor_2 { Position: {10, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "}\n", NULL), 0);
@@ -190,7 +193,7 @@ void PortalShape_follows_script_update(void) {
             "using box.geometry\n"
             "using box.portal\n"
             "room {\n"
-            "  VisArea: {y: 0, height: 3}\n"
+            "  VisArea: {height: 3}\n"
             "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
             "}\n"
     });
@@ -206,7 +209,7 @@ void PortalShape_follows_script_update(void) {
         "using box.geometry\n"
         "using box.portal\n"
         "room {\n"
-        "  VisArea: {y: 0, height: 3}\n"
+        "  VisArea: {height: 3}\n"
         "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {6, 2} }\n"
         "}\n"), 0);
     ecs_progress(world, 0.1f);
@@ -227,19 +230,19 @@ void PortalShape_follows_script_reload(void) {
         "using box.portal\n"
         "template Room {\n"
         "  prop w: f32 = 4\n"
-        "  VisArea: {y: 0, height: 3}\n"
+        "  VisArea: {height: 3}\n"
         "  floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {w, 2} }\n"
         "}\n";
     char *first = flecs_asprintf("%s%s", head,
         "Room room(w: 4)\n"
         "plain {\n"
-        "  VisArea: {y: 0, height: 3}\n"
+        "  VisArea: {height: 3}\n"
         "  floor { Position: {20, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }\n"
         "}\n");
     char *second = flecs_asprintf("%s%s", head,
         "Room room(w: 6)\n"
         "plain {\n"
-        "  VisArea: {y: 0, height: 3}\n"
+        "  VisArea: {height: 3}\n"
         "  floor { Position: {20, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }\n"
         "}\n");
     const vec2 room_before[] = { {-2, -1}, {2, -1}, {2, 1}, {-2, 1} };

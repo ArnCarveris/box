@@ -34,14 +34,14 @@ ECS_STRUCT(VisAreaMaterials, {
     ecs_entity_t roof;     /**< Roof above the ceiling */
 });
 
-/** A room: the outline extruded from y up by height.
+/** A room: the outline in the area's own space, extruded from its origin up by height.
  *
  * Portals connect areas; every portal with an area on one side only opens to the outdoors.
  *
  * @par A room with a door to the outside:
  * @code
  * hall {
- *   VisArea: {shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}], y: 0, height: 5,
+ *   VisArea: {shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}], height: 5,
  *     ambient: {0.018, 0.018, 0.022}, hub: {0, 1.8, 5}}
  * }
  * @endcode
@@ -49,7 +49,6 @@ ECS_STRUCT(VisAreaMaterials, {
 ECS_STRUCT(VisArea, {
     ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding; left empty,
                                  *   the outline of the floor quads among its children */
-    float y;                    /**< Height of the floor */
     float height;               /**< Distance from the floor to the ceiling */
     vec3 ambient;               /**< Ambient light of the area, linear */
     float sun;                  /**< Unshadowed sun on top of the sun through portals, for

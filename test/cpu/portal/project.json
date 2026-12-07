@@ -77,7 +77,7 @@
                 "testcases": [
                     "union_of_floors",
                     "hole_filled",
-                    "in_parent_space",
+                    "in_own_space",
                     "turned_floor",
                     "given_shape_kept",
                     "no_floor",

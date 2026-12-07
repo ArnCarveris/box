@@ -14,7 +14,8 @@ using box.world
 
 terrain_area_lamp {
   room {
-    VisArea: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], y: -1, height: 4}
+    Position: {0, -1, 0}
+    VisArea: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 4}
   }
 
   window {

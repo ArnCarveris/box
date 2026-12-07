@@ -14,14 +14,14 @@ using box.portal
 
 floors {
   ell {
-    VisArea: {y: 0, height: 3}
+    VisArea: {height: 3}
     floor_1 { Position: {0, 0.05, 4.5}; Rotation: {-1.5708, 0, 0}; Quad: {3, 9} }
     floor_2 { Position: {7.25, 0.05, 10.5}; Rotation: {-1.5708, 0, 0}; Quad: {17.5, 3} }
     ceiling { Position: {7.25, 2.95, 6}; Rotation: {1.5708, 0, 0}; Quad: {17.5, 12} }
   }
 
   hatch {
-    VisArea: {y: 0, height: 3}
+    VisArea: {height: 3}
     floor_south { Position: {30, 0.05, 1}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }
     floor_north { Position: {30, 0.05, 5}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }
     floor_west { Position: {28.5, 0.05, 3}; Rotation: {-1.5708, 0, 0}; Quad: {1, 2} }
@@ -31,22 +31,22 @@ floors {
 
   moved {
     Position: {50, 0, 0}
-    VisArea: {y: 0, height: 3}
+    VisArea: {height: 3}
     floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }
   }
 
   turned {
-    VisArea: {y: 0, height: 3}
+    VisArea: {height: 3}
     floor { Position: {70, 0.05, 0}; Rotation: {-1.5708, 1.5708, 0}; Quad: {4, 2} }
   }
 
   given {
-    VisArea: {shape: [{80, 0}, {84, 0}, {84, 4}, {80, 4}], y: 0, height: 3}
+    VisArea: {shape: [{80, 0}, {84, 0}, {84, 4}, {80, 4}], height: 3}
     floor { Position: {90, 0.05, 2}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }
   }
 
   bare {
-    VisArea: {y: 0, height: 3}
+    VisArea: {height: 3}
     wall { Position: {100, 1.5, 0}; Quad: {4, 3} }
   }
 }
