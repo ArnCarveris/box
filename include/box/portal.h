@@ -47,7 +47,8 @@ ECS_STRUCT(VisAreaMaterials, {
  * @endcode
  */
 ECS_STRUCT(VisArea, {
-    ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding */
+    ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding; left empty,
+                                 *   the outline of the floor quads among its children */
     float y;                    /**< Height of the floor */
     float height;               /**< Distance from the floor to the ceiling */
     vec3 ambient;               /**< Ambient light of the area, linear */

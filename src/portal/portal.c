@@ -36,6 +36,7 @@ void BoxPortalImport(
     ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxTransform);
     ECS_IMPORT(world, BoxView);
+    ECS_IMPORT(world, BoxGeometry);
 
     ECS_META_COMPONENT(world, VisAreaMaterials);
     ECS_META_COMPONENT(world, VisArea);
@@ -50,6 +51,7 @@ void BoxPortalImport(
     ECS_META_COMPONENT(world, PortalTreeEntry);
     ECS_META_COMPONENT(world, PortalTree);
 
+    box_portal_shapes_import(world);
     box_portal_owners_import(world);
     box_portal_index_import(world);
     box_portal_sensors_import(world);

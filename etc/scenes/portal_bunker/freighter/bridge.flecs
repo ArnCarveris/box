@@ -10,7 +10,6 @@ using box.light
 // docked pose; the interior's contents are its children, which it owns.
 template ShipBridgeInterior : ConstructionPart {
   VisArea: {
-    shape: [{52, -4}, {58, -4}, {58, 3}, {52, 3}],
     y: 8,
     height: 3,
     ambient: {0.03, 0.035, 0.04},

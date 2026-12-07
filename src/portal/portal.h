@@ -626,6 +626,13 @@ void box_portal_actors_import(
 void box_portal_sensors_import(
     ecs_world_t *world);
 
+/** Register the system that gives each area without an outline the outline of its floor.
+ *
+ * @param world The world
+ */
+void box_portal_shapes_import(
+    ecs_world_t *world);
+
 #ifdef __cplusplus
 }
 #endif

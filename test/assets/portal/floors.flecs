@@ -1,0 +1,52 @@
+// Areas of the box.portal tests whose outline comes from their floor: an area without a shape
+// gets the outline of the quads among its children that face up at their lowest level.
+//
+// ell: an L of two floor quads under one ceiling, x -1.5..16, z 0..12
+// hatch: a floor around a hatch, x 28..32, z 0..6, with a sill above it that pokes out east
+// moved: an area moved to x 50, its floor quad 4 by 2 about its origin
+// turned: a floor quad 4 by 2 turned a quarter about y, x 69..71, z -2..2
+// given: a shape of its own, away from its floor quad
+// bare: walls and no floor
+
+using box.transform
+using box.geometry
+using box.portal
+
+floors {
+  ell {
+    VisArea: {y: 0, height: 3}
+    floor_1 { Position: {0, 0.05, 4.5}; Rotation: {-1.5708, 0, 0}; Quad: {3, 9} }
+    floor_2 { Position: {7.25, 0.05, 10.5}; Rotation: {-1.5708, 0, 0}; Quad: {17.5, 3} }
+    ceiling { Position: {7.25, 2.95, 6}; Rotation: {1.5708, 0, 0}; Quad: {17.5, 12} }
+  }
+
+  hatch {
+    VisArea: {y: 0, height: 3}
+    floor_south { Position: {30, 0.05, 1}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }
+    floor_north { Position: {30, 0.05, 5}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }
+    floor_west { Position: {28.5, 0.05, 3}; Rotation: {-1.5708, 0, 0}; Quad: {1, 2} }
+    floor_east { Position: {31.5, 0.05, 3}; Rotation: {-1.5708, 0, 0}; Quad: {1, 2} }
+    sill { Position: {32.05, 1, 3}; Rotation: {-1.5708, 0, 0}; Quad: {0.1, 2} }
+  }
+
+  moved {
+    Position: {50, 0, 0}
+    VisArea: {y: 0, height: 3}
+    floor { Position: {0, 0.05, 0}; Rotation: {-1.5708, 0, 0}; Quad: {4, 2} }
+  }
+
+  turned {
+    VisArea: {y: 0, height: 3}
+    floor { Position: {70, 0.05, 0}; Rotation: {-1.5708, 1.5708, 0}; Quad: {4, 2} }
+  }
+
+  given {
+    VisArea: {shape: [{80, 0}, {84, 0}, {84, 4}, {80, 4}], y: 0, height: 3}
+    floor { Position: {90, 0.05, 2}; Rotation: {-1.5708, 0, 0}; Quad: {2, 2} }
+  }
+
+  bare {
+    VisArea: {y: 0, height: 3}
+    wall { Position: {100, 1.5, 0}; Quad: {4, 3} }
+  }
+}

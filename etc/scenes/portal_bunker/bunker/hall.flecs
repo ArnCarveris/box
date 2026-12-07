@@ -8,7 +8,6 @@ using box.material
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerHallInterior : ConstructionPart {
   VisArea: {
-    shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}],
     y: 0,
     height: 5,
     ambient: {0.018, 0.018, 0.022},

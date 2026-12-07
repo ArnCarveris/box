@@ -10,7 +10,6 @@ using box.light
 // interior's contents are its children, which it owns.
 template ShipEngineInterior : ConstructionPart {
   VisArea: {
-    shape: [{50, -6}, {60, -6}, {60, 7}, {50, 7}],
     y: -2,
     height: 7,
     ambient: {0.012, 0.01, 0.008},
