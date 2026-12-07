@@ -124,7 +124,7 @@ void box_gpu_spectra_init(
             WGPUStorageTextureAccess_WriteOnly, BOX_GPU_SPECTRUM_FORMAT,
             WGPUTextureViewDimension_2DArray)
     };
-    s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = entries });
     s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
 
@@ -135,7 +135,7 @@ void box_gpu_spectra_init(
             WGPUStorageTextureAccess_WriteOnly, BOX_GPU_SPECTRUM_FORMAT,
             WGPUTextureViewDimension_2DArray)
     };
-    s->mip_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->mip_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = mip_entries });
     s->mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->mip_layout);
 

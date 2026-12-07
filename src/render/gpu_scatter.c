@@ -39,7 +39,7 @@ void box_gpu_scatter_init(
     };
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 2, .entries = entries };
     gpu->scatter = ecs_os_calloc_t(box_gpu_scatter_t);
-    gpu->scatter->layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    gpu->scatter->layout = box_gpu_bind_layout_create(gpu, &layout);
     gpu->scatter->pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->scatter->layout);
 }
 

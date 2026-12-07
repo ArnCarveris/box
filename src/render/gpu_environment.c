@@ -260,7 +260,7 @@ static box_gpu_env_process_t* box_gpu_env_process_get(
             WGPUTextureViewDimension_2DArray)
     };
     s = ecs_os_calloc_t(box_gpu_env_process_t);
-    s->sh_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->sh_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
     s->sh_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->sh_layout);
     ecs_map_init(&s->sources, NULL);
@@ -505,7 +505,7 @@ static box_gpu_env_background_t* box_gpu_env_background_get(
         box_gpu_entry_sampler(6, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
     };
     s = ecs_os_calloc_t(box_gpu_env_background_t);
-    s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = entries });
     s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
     gpu->environment_background = s;

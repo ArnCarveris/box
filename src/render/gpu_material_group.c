@@ -54,12 +54,12 @@ static void box_gpu_layer_layouts(
 
     ecs_assert(n == BOX_GPU_LAYER_ENTRIES, ECS_INTERNAL_ERROR, NULL);
     ecs_assert(b == BOX_GPU_BLEND_LAYER_ENTRIES, ECS_INTERNAL_ERROR, NULL);
-    gpu->layer_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->layer_layout = box_gpu_bind_layout_reducible(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = BOX_GPU_LAYER_ENTRIES,
             .entries = plain
         });
-    gpu->blend_layer_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->blend_layer_layout = box_gpu_bind_layout_reducible(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = BOX_GPU_BLEND_LAYER_ENTRIES,
             .entries = blend
@@ -67,17 +67,9 @@ static void box_gpu_layer_layouts(
     WGPUBindGroupLayout groups[4] = {
         gpu->view_layout, gpu->layer_layout, gpu->instance_layout, gpu->probe_volumes->layout
     };
-    gpu->layer_mesh_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 4,
-            .bindGroupLayouts = groups
-        });
+    gpu->layer_mesh_layout = box_gpu_layout_get(gpu, groups, 4);
     groups[1] = gpu->blend_layer_layout;
-    gpu->blend_layer_mesh_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 4,
-            .bindGroupLayouts = groups
-        });
+    gpu->blend_layer_mesh_layout = box_gpu_layout_get(gpu, groups, 4);
     box_render_texture_layer_t none = {0};
     gpu->blends->layer_none = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
@@ -88,7 +80,7 @@ done:
     return;
 }
 
-WGPUPipelineLayout box_gpu_layer_pipeline_layout(
+const box_gpu_layout_t* box_gpu_layer_pipeline_layout(
     box_gpu_t *gpu,
     bool blend)
 {
@@ -181,7 +173,7 @@ static void box_gpu_layer_group_free(
         gpu->blends->arrays_stale = true;
     }
 
-    BOX_GPU_RELEASE(g->group, wgpuBindGroupRelease);
+    box_gpu_layout_group_release(gpu, &g->group);
     ecs_os_memset_t(g, 0, box_gpu_layer_group_t);
 }
 
@@ -200,7 +192,7 @@ static void box_gpu_layer_group_bind(
 {
     WGPUBindGroupEntry entries[BOX_GPU_BLEND_LAYER_ENTRIES];
     int32_t i, n = 0;
-    BOX_GPU_RELEASE(g->group, wgpuBindGroupRelease);
+    box_gpu_layout_group_release(gpu, &g->group);
     if (bg) {
         n = box_gpu_blend_entries(gpu, bg, g->array->view, entries);
     } else {
@@ -225,7 +217,7 @@ static void box_gpu_layer_group_bind(
 
     g->version = g->array->version;
     g->base = bg ? bg->bound : 0;
-    g->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+    g->group = box_gpu_layout_group_create(gpu, &(WGPUBindGroupDescriptor){
         .layout = bg ? gpu->blend_layer_layout : gpu->layer_layout,
         .entryCount = (size_t)n,
         .entries = entries
@@ -456,21 +448,23 @@ uint64_t box_gpu_forward_content(
 void box_gpu_layer_layouts_fini(
     box_gpu_t *gpu)
 {
-    BOX_GPU_RELEASE(gpu->layer_mesh_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(gpu->blend_layer_mesh_layout, wgpuPipelineLayoutRelease);
+    gpu->layer_mesh_layout = NULL;
+    gpu->blend_layer_mesh_layout = NULL;
     BOX_GPU_RELEASE(gpu->layer_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->blend_layer_layout, wgpuBindGroupLayoutRelease);
 }
 
 /** Release the material groups of a binding.
  *
+ * @param gpu The backend
  * @param e The binding
  */
 static void box_gpu_binding_release(
+    box_gpu_t *gpu,
     box_gpu_binding_t *e)
 {
-    BOX_GPU_RELEASE(e->group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->self, wgpuBindGroupRelease);
+    box_gpu_layout_group_release(gpu, &e->group);
+    box_gpu_layout_group_release(gpu, &e->self);
     e->self_target = 0;
 }
 
@@ -482,7 +476,7 @@ void box_gpu_materials_forget(
     while (ecs_map_next(&it)) {
         box_gpu_binding_t *e = ecs_map_ptr(&it);
         if (box_gpu_binding_binds(e, handle)) {
-            box_gpu_binding_release(e);
+            box_gpu_binding_release(gpu, e);
         }
     }
 }
@@ -501,7 +495,7 @@ static void box_gpu_binding_free(
     box_gpu_t *gpu,
     box_gpu_binding_t *e)
 {
-    box_gpu_binding_release(e);
+    box_gpu_binding_release(gpu, e);
     box_gpu_blend_group_free(gpu, &e->blend);
     box_gpu_layer_group_free(gpu, &e->layers);
     box_gpu_layer_group_free(gpu, &e->self_layers);
@@ -521,7 +515,7 @@ void box_gpu_materials_clear(
     }
 
     ecs_map_clear(&gpu->bindings);
-    box_gpu_binding_release(&gpu->binding_none);
+    box_gpu_binding_release(gpu, &gpu->binding_none);
 }
 
 void box_gpu_binding_apply(
@@ -547,7 +541,7 @@ void box_gpu_binding_apply(
     } else if (ecs_os_memcmp(e->desc.textures, desc->textures, ECS_SIZEOF(desc->textures)) ||
         e->desc.foam != desc->foam || e->desc.wrap != desc->wrap)
     {
-        box_gpu_binding_release(e);
+        box_gpu_binding_release(gpu, e);
     }
 
     if (desc->texture_layers) {
@@ -800,7 +794,7 @@ static WGPUBindGroup box_gpu_binding_group(
     WGPUBindGroupEntry entries[BOX_GPU_MATERIAL_ENTRIES];
     box_gpu_binding_textures(e, target, textures);
 
-    return wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+    return box_gpu_layout_group_create(gpu, &(WGPUBindGroupDescriptor){
         .layout = gpu->material_layout,
         .entryCount = (size_t)box_gpu_material_entries(gpu, textures, e->desc.wrap, anisotropy,
             entries),
@@ -824,7 +818,7 @@ WGPUBindGroup box_gpu_material_group(
 
     if (gpu->rendering && box_gpu_binding_binds(e, BOX_RENDER_TEXTURE_TARGET | gpu->rendering)) {
         if (!e->self || e->self_target != gpu->rendering || e->self_anisotropy != anisotropy) {
-            BOX_GPU_RELEASE(e->self, wgpuBindGroupRelease);
+            box_gpu_layout_group_release(gpu, &e->self);
             e->self = box_gpu_binding_group(gpu, e, gpu->rendering, anisotropy);
             e->self_target = gpu->rendering;
             e->self_anisotropy = anisotropy;
@@ -835,7 +829,7 @@ WGPUBindGroup box_gpu_material_group(
     }
 
     if (!e->group || e->anisotropy != anisotropy) {
-        BOX_GPU_RELEASE(e->group, wgpuBindGroupRelease);
+        box_gpu_layout_group_release(gpu, &e->group);
         e->group = box_gpu_binding_group(gpu, e, 0, anisotropy);
         e->anisotropy = anisotropy;
     }
@@ -951,7 +945,7 @@ static void box_gpu_blend_group_free(
         }
     }
 
-    BOX_GPU_RELEASE(g->group, wgpuBindGroupRelease);
+    box_gpu_layout_group_release(gpu, &g->group);
     BOX_GPU_RELEASE(g->uniforms, wgpuBufferRelease);
     ecs_os_memset_t(g, 0, box_gpu_blend_group_t);
 }
@@ -972,7 +966,7 @@ static void box_gpu_blend_group_bind(
     box_gpu_blend_uniforms_t u = {0};
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS] = { 0, g->emissive, 0, 0 };
     int32_t m;
-    BOX_GPU_RELEASE(g->group, wgpuBindGroupRelease);
+    box_gpu_layout_group_release(gpu, &g->group);
     ecs_os_memcpy(u.transforms, g->blend.transforms, ECS_SIZEOF(u.transforms));
     u.count = g->arrays[0]->key.count;
     u.flags = (mask ? BOX_GPU_BLEND_MASKED : 0) |
@@ -1015,7 +1009,7 @@ static void box_gpu_blend_group_bind(
     g->mask_generation = box_gpu_blend_mask_generation(gpu, &g->blend);
     g->emissive_generation = box_gpu_blend_generation(gpu, g->emissive);
     g->bound = gpu->blends->frame;
-    g->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+    g->group = box_gpu_layout_group_create(gpu, &(WGPUBindGroupDescriptor){
         .layout = gpu->blend_layout,
         .entryCount = (size_t)count,
         .entries = entries

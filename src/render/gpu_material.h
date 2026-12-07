@@ -129,13 +129,13 @@ uint64_t box_gpu_forward_content(
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
 
-/** Get the pipeline layout of the layers variants of the mesh pipelines, made on first use.
+/** Get the layouts of the layers variants of the mesh pipelines, made on first use.
  *
  * @param gpu The backend
  * @param blend Whether the variant blends the layers of a TextureBlend
  * @return The layout
  */
-WGPUPipelineLayout box_gpu_layer_pipeline_layout(
+const box_gpu_layout_t* box_gpu_layer_pipeline_layout(
     box_gpu_t *gpu,
     bool blend);
 

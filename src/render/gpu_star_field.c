@@ -36,7 +36,7 @@ typedef struct box_gpu_star_uniforms_t {
 
 struct box_gpu_star_fields_t {
     WGPUBindGroupLayout layout;     /**< Uniform of a draw */
-    WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
+    const box_gpu_layout_t *pipeline_layout; /**< View group and the group of a draw */
     box_gpu_pipeline_set_t pipelines; /**< Pipeline per color format */
     box_gpu_ring_t ring;            /**< Uniforms of the draws of the packet */
 };
@@ -47,14 +47,10 @@ void box_gpu_star_fields_init(
     box_gpu_star_fields_t *f = ecs_os_calloc_t(box_gpu_star_fields_t);
     WGPUBindGroupLayoutEntry entry = box_gpu_entry_uniform(0, WGPUShaderStage_Vertex,
         sizeof(box_gpu_star_uniforms_t));
-    f->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    f->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
     WGPUBindGroupLayout groups[2] = { gpu->view_layout, f->layout };
-    f->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = groups
-        });
+    f->pipeline_layout = box_gpu_layout_get(gpu, groups, 2);
     gpu->star_fields = f;
 }
 
@@ -69,7 +65,6 @@ void box_gpu_star_fields_fini(
     box_gpu_pipeline_set_fini(&f->pipelines);
     box_gpu_ring_fini(&f->ring);
 
-    wgpuPipelineLayoutRelease(f->pipeline_layout);
     wgpuBindGroupLayoutRelease(f->layout);
     ecs_os_free(f);
     gpu->star_fields = NULL;
@@ -104,7 +99,7 @@ static WGPURenderPipeline box_gpu_star_pipeline(
 
     return box_gpu_pipeline_set_get(gpu, &f->pipelines, 0, &(box_gpu_pass_desc_t){
         .shader = BOX_RENDER_SHADER_STAR_FIELD,
-        .layout = f->pipeline_layout,
+        .groups = f->pipeline_layout,
         .format = format,
         .blend = &box_gpu_blend_add,
         .depth = WGPUCompareFunction_GreaterEqual

@@ -147,8 +147,8 @@ typedef struct box_gpu_atlas_read_t {
  * of the scenes */
 typedef struct box_gpu_shadows_t {
     WGPUBindGroupLayout layout;     /**< Bind group layout of the shadow pass */
-    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the shadow pass: the
-                                     *   cascade, the instance and the material group */
+    const box_gpu_layout_t *pipeline_layout; /**< Layouts of the shadow pass: the cascade,
+                                     *   the instance and the material group */
     box_gpu_pipeline_t *pipelines[BOX_GPU_SHADOW_KEYS]; /**< Held entry of the shadow pipeline
                                      *   of each key: the plain and alpha tested ones of the
                                      *   cascades and of the point light octants once they exist,
@@ -161,8 +161,8 @@ typedef struct box_gpu_shadows_t {
                                      *   created, else NULL */
     int32_t revision;               /**< Revision of the shader the pipelines were made with */
     int32_t requested;              /**< Revision of the shader of the last request */
-    WGPUPipelineLayout blend_layout; /**< Pipeline layout of the alpha tested casters
-                                     *   with a TextureBlend: the shadow pass groups and the blend
+    const box_gpu_layout_t *blend_layout; /**< Layouts of the alpha tested casters with a
+                                     *   TextureBlend: the shadow pass groups and the blend
                                      *   group, NULL until the first one draws */
     uint32_t point_shader;          /**< Handle of the shadow shader variant they were made
                                      *   with, BOX_RENDER_SHADER_SHADOW_CLIP or _SHADOW */

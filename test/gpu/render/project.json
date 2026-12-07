@@ -1070,6 +1070,14 @@
                 ]
             },
             {
+                "id": "SampledTextures",
+                "testcases": [
+                    "water_planar_layers",
+                    "glass_texture_blend",
+                    "blended_layers"
+                ]
+            },
+            {
                 "id": "BatchChunks",
                 "testcases": [
                     "instances_past_binding_limit_render",

@@ -242,7 +242,7 @@ static inline bool box_gpu_inspect_depth(
         &(WGPUShaderModuleDescriptor){ .nextInChain = &wgsl.chain });
     box_shader_output_fini(&code);
     WGPUBindGroupLayoutEntry entry = box_gpu_entry_readonly(0, WGPUShaderStage_Fragment, 0);
-    WGPUBindGroupLayout layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    WGPUBindGroupLayout layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
     WGPUPipelineLayout pipeline_layout = box_gpu_pipeline_layout1(gpu, layout);
     WGPUConstantEntry constant = {

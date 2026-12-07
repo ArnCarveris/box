@@ -35,10 +35,6 @@
  * reflection probes and their SH, probe buffer of the view) and the records */
 #define BOX_GPU_FOG_STORAGE (6u)
 
-/** Sampled textures per shader stage the fragment stage of the forward pass binds: the thirteen
- * of the view group, with the fog grid and the ground map, and the five of the material group */
-#define BOX_GPU_FOG_SAMPLED (18u)
-
 /** Packets after which the grid of a view that drew no fog volumes is released */
 #define BOX_GPU_FROXELS_IDLE (120u)
 
@@ -90,9 +86,9 @@ struct box_gpu_fog_volumes_t {
     box_gpu_group_t view_group;     /**< Binds the view buffer with view_layout */
     WGPUBindGroupLayout apply_layout; /**< Records, uniform, depth, glass depth, integrated
                                        * grid, and the height fog and its sky color */
-    WGPUPipelineLayout inject_pipeline_layout; /**< View group and inject_layout */
+    const box_gpu_layout_t *inject_pipeline_layout; /**< View group and inject_layout */
     WGPUPipelineLayout integrate_pipeline_layout; /**< view_layout and integrate_layout */
-    WGPUPipelineLayout apply_pipeline_layout; /**< View group and apply_layout */
+    const box_gpu_layout_t *apply_pipeline_layout; /**< View group and apply_layout */
     box_gpu_compute_set_t compute;  /**< Pipelines of the inject and integrate entry points */
     box_gpu_pipeline_set_t pipelines; /**< Apply pipeline per color format */
     uint64_t packet;                /**< Packets begun */
@@ -222,7 +218,7 @@ static WGPUBindGroupLayout box_gpu_fog_apply_layout(
             WGPUTextureViewDimension_2D)
     };
 
-    return wgpuDeviceCreateBindGroupLayout(gpu->device,
+    return box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = apply });
 }
 
@@ -261,7 +257,6 @@ void box_gpu_fog_volumes_init(
 {
     box_gpu_fog_volumes_t *f = ecs_os_calloc_t(box_gpu_fog_volumes_t);
     uint32_t storage = gpu->limits.maxStorageBuffersPerShaderStage;
-    uint32_t sampled = gpu->limits.maxSampledTexturesPerShaderStage;
     WGPUBindGroupLayoutEntry inject[7] = {
         box_gpu_entry_readonly(0, WGPUShaderStage_Compute, sizeof(box_render_fog_volume_t)),
         box_gpu_entry_dynamic(1, WGPUShaderStage_Compute, BOX_GPU_FOG_UNIFORM_SIZE),
@@ -283,9 +278,9 @@ void box_gpu_fog_volumes_init(
             WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_RGBA16Float,
             WGPUTextureViewDimension_3D)
     };
-    f->inject_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    f->inject_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = inject });
-    f->integrate_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    f->integrate_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = integrate });
     f->apply_layout = box_gpu_fog_apply_layout(gpu);
     f->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
@@ -328,35 +323,21 @@ void box_gpu_fog_volumes_init(
     WGPUBindGroupLayout inject_groups[2] = { gpu->view_layout, f->inject_layout };
     WGPUBindGroupLayoutEntry view = box_gpu_entry_dynamic(0, WGPUShaderStage_Compute,
         sizeof(box_gpu_view_uniforms_t));
-    f->view_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    f->view_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &view });
     WGPUBindGroupLayout integrate_groups[2] = { f->view_layout, f->integrate_layout };
     WGPUBindGroupLayout apply_groups[2] = { gpu->view_layout, f->apply_layout };
-    f->inject_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = inject_groups
-        });
-    f->integrate_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    f->inject_pipeline_layout = box_gpu_layout_get(gpu, inject_groups, 2);
+    f->integrate_pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = integrate_groups
         });
-    f->apply_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = apply_groups
-        });
+    f->apply_pipeline_layout = box_gpu_layout_get(gpu, apply_groups, 2);
     if (storage != WGPU_LIMIT_U32_UNDEFINED && storage < BOX_GPU_FOG_STORAGE) {
         ecs_warn("fog volumes need %u storage buffers per shader stage, the device has %u",
             BOX_GPU_FOG_STORAGE, storage);
         f->unsupported = true;
-    }
-
-    if (sampled != WGPU_LIMIT_U32_UNDEFINED && sampled < BOX_GPU_FOG_SAMPLED) {
-        ecs_warn("the forward pass binds the fog grid in its view group and needs %u "
-            "sampled textures per shader stage, the device has %u", BOX_GPU_FOG_SAMPLED,
-            sampled);
     }
 
     gpu->fog_volumes = f;
@@ -377,9 +358,7 @@ void box_gpu_fog_volumes_fini(
     BOX_GPU_RELEASE(f->noise_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(f->noise, wgpuTextureRelease);
 
-    wgpuPipelineLayoutRelease(f->inject_pipeline_layout);
     wgpuPipelineLayoutRelease(f->integrate_pipeline_layout);
-    wgpuPipelineLayoutRelease(f->apply_pipeline_layout);
     wgpuBindGroupLayoutRelease(f->inject_layout);
     wgpuBindGroupLayoutRelease(f->integrate_layout);
     box_gpu_group_release(&f->view_group);
@@ -445,7 +424,7 @@ static WGPURenderPipeline box_gpu_fog_pipeline(
 
     return box_gpu_pipeline_set_get(gpu, &f->pipelines, 0, &(box_gpu_pass_desc_t){
         .shader = BOX_RENDER_SHADER_FOG_VOLUME,
-        .layout = f->apply_pipeline_layout,
+        .groups = f->apply_pipeline_layout,
         .format = format,
         .blend = &box_gpu_blend_scatter,
         .depth = WGPUCompareFunction_Always
@@ -463,7 +442,7 @@ static bool box_gpu_fog_compute_pipelines(
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
     box_gpu_compute_entry_t entries[2] = {
-        { f->inject_pipeline_layout, "inject" },
+        { NULL, "inject", f->inject_pipeline_layout },
         { f->integrate_pipeline_layout, "integrate" }
     };
 

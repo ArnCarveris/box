@@ -51,7 +51,7 @@ typedef struct box_gpu_planet_uniforms_t {
 
 struct box_gpu_planets_t {
     WGPUBindGroupLayout layout;     /**< Uniform, depth and LUTs of a draw */
-    WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
+    const box_gpu_layout_t *pipeline_layout; /**< View group and the group of a draw */
     box_gpu_pipeline_set_t pipelines; /**< Pipeline per color format */
     box_gpu_ring_t ring;            /**< Uniforms of the draws of the packet */
     WGPUBuffer lights;              /**< box_gpu_planet_light_t by planet light slot */
@@ -122,14 +122,10 @@ void box_gpu_planets_init(
             WGPUTextureViewDimension_2D),
         box_gpu_entry_sampler(4, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
     };
-    f->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    f->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5, .entries = entries });
     WGPUBindGroupLayout groups[2] = { gpu->view_layout, f->layout };
-    f->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = groups
-        });
+    f->pipeline_layout = box_gpu_layout_get(gpu, groups, 2);
     f->lights = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         .size = BOX_GPU_PLANET_LIGHTS_SIZE
@@ -159,7 +155,6 @@ void box_gpu_planets_fini(
     }
 
     wgpuBufferRelease(f->lights);
-    wgpuPipelineLayoutRelease(f->pipeline_layout);
     wgpuBindGroupLayoutRelease(f->layout);
     ecs_os_free(f);
     gpu->planets = NULL;
@@ -194,7 +189,7 @@ static WGPURenderPipeline box_gpu_planet_pipeline(
 
     return box_gpu_pipeline_set_get(gpu, &f->pipelines, 0, &(box_gpu_pass_desc_t){
         .shader = BOX_RENDER_SHADER_PLANET_ATMOSPHERE,
-        .layout = f->pipeline_layout,
+        .groups = f->pipeline_layout,
         .format = format,
         .blend = &box_gpu_blend_scatter,
         .depth = WGPUCompareFunction_Always,

@@ -91,14 +91,14 @@ WGPURenderPipeline box_gpu_forward_pipeline(
  *
  * @param gpu The backend
  * @param b The batch, a TextureBlend batch of the terrain shader with surfaces
- * @param layout The pipeline layout: the layout of the forward pipeline of the batch with the
- * bake group in place of the volume group
+ * @param layout The layouts: the layouts of the forward pipeline of the batch with the bake
+ * group in place of the volume group
  * @return The pipeline, NULL for another batch or while it is created
  */
 WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
-    WGPUPipelineLayout layout);
+    const box_gpu_layout_t *layout);
 
 #endif
 

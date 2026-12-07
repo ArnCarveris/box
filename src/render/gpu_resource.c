@@ -79,11 +79,11 @@ void box_gpu_instance_layouts_init(
         box_gpu_entry_readonly(4, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_readonly(5, WGPUShaderStage_Vertex, 0)
     };
-    gpu->instance_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->instance_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
-    gpu->transform_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->transform_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = entries });
-    gpu->material_instance_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->material_instance_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5, .entries = entries });
     gpu->no_materials = box_gpu_buffer_new(gpu, sizeof(box_render_material_t),
         WGPUBufferUsage_Storage);

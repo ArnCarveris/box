@@ -413,7 +413,7 @@ void box_gpu_volume_init(
     box_gpu_volume_uniforms_t none = { .size = { 1, 1, 1, 0 } };
     box_gpu_probe_volumes_t *pv = ecs_os_calloc_t(box_gpu_probe_volumes_t);
     gpu->probe_volumes = pv;
-    pv->layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    pv->layout = box_gpu_bind_layout_create(gpu, &layout);
     ecs_map_init(&pv->map, NULL);
     pv->none = box_gpu_volume_new(gpu, 1);
     box_gpu_queue_write_buffer(gpu->queue, pv->none->grid, 0, &none, sizeof(none));

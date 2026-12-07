@@ -84,7 +84,7 @@ void box_gpu_planar_init(
     ecs_vec_init_t(NULL, &result->images, box_gpu_planar_image_t*, 0);
     ecs_vec_init_t(NULL, &result->arrays, box_gpu_planar_array_t*, 0);
     ecs_vec_init_t(NULL, &result->passes, box_gpu_planar_pass_t, 0);
-    result->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    result->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
     result->pipeline_layout = box_gpu_pipeline_layout1(gpu, result->layout);
     result->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){

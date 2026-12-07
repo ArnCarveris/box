@@ -197,7 +197,7 @@ void box_gpu_ripples_init(
             WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_R32Float,
             WGPUTextureViewDimension_2D)
     };
-    s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
     s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
 
@@ -208,7 +208,7 @@ void box_gpu_ripples_init(
             WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_RGBA32Float,
             WGPUTextureViewDimension_2D)
     };
-    s->flow_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->flow_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = flow_entries });
     s->flow_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->flow_layout);
 
@@ -224,7 +224,7 @@ void box_gpu_ripples_init(
             WGPUStorageTextureAccess_ReadOnly, WGPUTextureFormat_RGBA32Float,
             WGPUTextureViewDimension_2D)
     };
-    s->advect_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->advect_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = advect_entries });
     s->advect_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->advect_layout);
 

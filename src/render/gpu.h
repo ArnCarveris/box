@@ -435,21 +435,25 @@ double box_gpu_timestamp_period(
  *
  * @param gpu The backend
  * @param desc The pipeline
+ * @param groups The layouts its pipeline layout follows from, NULL for the layout of desc
  * @return The held entry
  */
 box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
     box_gpu_t *gpu,
-    const WGPURenderPipelineDescriptor *desc);
+    const WGPURenderPipelineDescriptor *desc,
+    const box_gpu_layout_t *groups);
 
 /** Request a compute pipeline and hold its entry like box_gpu_render_pipeline_hold.
  *
  * @param gpu The backend
  * @param desc The pipeline
+ * @param groups The layouts its pipeline layout follows from, NULL for the layout of desc
  * @return The held entry
  */
 box_gpu_pipeline_t* box_gpu_compute_pipeline_hold(
     box_gpu_t *gpu,
-    const WGPUComputePipelineDescriptor *desc);
+    const WGPUComputePipelineDescriptor *desc,
+    const box_gpu_layout_t *groups);
 
 /** End a hold of an entry of the cache, which the sweep removes BOX_GPU_PIPELINE_KEEP packets
  * after its last hold or request ends. Every hold ends before the cache is released.
@@ -762,6 +766,21 @@ WGPUShaderModule box_gpu_shader_get(
 const char* box_gpu_shader_label(
     box_gpu_t *gpu,
     WGPUShaderModule module);
+
+/** Add the bindings an entry point of a shader module uses, the globals that it and the
+ * functions it calls name.
+ *
+ * @param gpu The backend
+ * @param module The module
+ * @param entry The entry point
+ * @param use Receives the bindings
+ * @return Whether the module is the module of a shader that has the entry point
+ */
+bool box_gpu_shader_use(
+    box_gpu_t *gpu,
+    WGPUShaderModule module,
+    WGPUStringView entry,
+    box_gpu_layout_use_t *use);
 
 /** Report the error of a pipeline that failed to create as the outcome of the shader whose
  * installed module it was created from, so its ShaderStatus shows the error. A pipeline of a

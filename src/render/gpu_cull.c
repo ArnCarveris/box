@@ -75,11 +75,11 @@ void box_gpu_cull_init(
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_transform_t)
     });
-    c->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    c->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
     box_gpu_hiz_init(gpu);
     WGPUBindGroupLayout groups[3] = { c->layout, gpu->transform_layout, c->history_layout };
-    c->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    c->pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 3,
             .bindGroupLayouts = groups

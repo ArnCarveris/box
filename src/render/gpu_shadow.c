@@ -35,16 +35,12 @@ void box_gpu_shadow_init(
         .maxAnisotropy = 1
     };
     gpu->shadows = ecs_os_calloc_t(box_gpu_shadows_t);
-    gpu->shadows->layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    gpu->shadows->layout = box_gpu_bind_layout_create(gpu, &layout);
     WGPUBindGroupLayout groups[3] = {
         gpu->shadows->layout, gpu->instance_layout, gpu->material_layout
     };
-    gpu->shadows->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 3,
-            .bindGroupLayouts = groups
-        });
-    gpu->shadows->clear_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    gpu->shadows->pipeline_layout = box_gpu_layout_get(gpu, groups, 3);
+    gpu->shadows->clear_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 0 });
     gpu->shadows->sampler = box_gpu_sampler(gpu, &sampler);
     gpu->shadows->empty_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
@@ -150,8 +146,6 @@ void box_gpu_shadow_fini(
 
     box_gpu_shadow_blocks_fini(&gpu->shadows->cascade_blocks);
 
-    BOX_GPU_RELEASE(gpu->shadows->pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(gpu->shadows->blend_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->shadows->clear_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->shadows->layout, wgpuBindGroupLayoutRelease);
     ecs_os_free(gpu->shadows);

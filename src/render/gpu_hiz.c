@@ -49,14 +49,14 @@ void box_gpu_hiz_init(
         box_gpu_entry_texture(1, WGPUShaderStage_Compute, WGPUTextureSampleType_UnfilterableFloat,
             WGPUTextureViewDimension_2D)
     };
-    c->hiz_first_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    c->hiz_first_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2 + BOX_GPU_HIZ_STEP, .entries = first });
-    c->hiz_reduce_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    c->hiz_reduce_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = 1 + BOX_GPU_HIZ_STEP,
             .entries = reduce
         });
-    c->history_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    c->history_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = history });
     c->hiz_first_pipeline_layout = box_gpu_pipeline_layout1(gpu, c->hiz_first_layout);
     c->hiz_reduce_pipeline_layout = box_gpu_pipeline_layout1(gpu, c->hiz_reduce_layout);

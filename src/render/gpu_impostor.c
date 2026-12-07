@@ -61,7 +61,7 @@ static box_gpu_impostor_t* box_gpu_impostor_get(
             WGPUTextureViewDimension_2D),
         box_gpu_entry_uniform(1, WGPUShaderStage_Fragment, sizeof(box_gpu_impostor_params_t))
     };
-    result->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    result->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
     result->pipeline_layout = box_gpu_pipeline_layout1(gpu, result->layout);
 done:

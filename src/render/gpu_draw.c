@@ -38,15 +38,15 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Create a pipeline layout of the forward pass: the view, a material group, the instance
- * streams and the probe volume.
+/** Get the layouts of the forward pass: the view, a material group, the instance streams and
+ * the probe volume.
  *
  * @param gpu The backend
  * @param material Layout of group 1, material_layout or the blend_layout of the texture_blend
  * variant
- * @return The pipeline layout
+ * @return The layouts
  */
-static WGPUPipelineLayout box_gpu_mesh_layout(
+static const box_gpu_layout_t* box_gpu_mesh_layout(
     box_gpu_t *gpu,
     WGPUBindGroupLayout material)
 {
@@ -54,10 +54,7 @@ static WGPUPipelineLayout box_gpu_mesh_layout(
         gpu->view_layout, material, gpu->instance_layout, gpu->probe_volumes->layout
     };
 
-    return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
-        .bindGroupLayoutCount = 4,
-        .bindGroupLayouts = groups
-    });
+    return box_gpu_layout_get(gpu, groups, 4);
 }
 
 void box_gpu_draw_init(
@@ -70,7 +67,7 @@ void box_gpu_draw_init(
     gpu->view_layout = box_gpu_light_layout(gpu);
     gpu->mesh_layout = box_gpu_mesh_layout(gpu, gpu->material_layout);
     gpu->blend_mesh_layout = box_gpu_mesh_layout(gpu, gpu->blend_layout);
-    gpu->prepass_empty_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->prepass_empty_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 0 });
     gpu->prepass_empty = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = gpu->prepass_empty_layout,
@@ -171,8 +168,8 @@ void box_gpu_draw_fini(
     box_gpu_debug_fini(gpu);
     box_gpu_planar_fini(gpu);
     BOX_GPU_RELEASE(gpu->view_buffer, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->mesh_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(gpu->blend_mesh_layout, wgpuPipelineLayoutRelease);
+    gpu->mesh_layout = NULL;
+    gpu->blend_mesh_layout = NULL;
     BOX_GPU_RELEASE(gpu->prepass_empty, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(gpu->prepass_empty_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->view_layout, wgpuBindGroupLayoutRelease);

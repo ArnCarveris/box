@@ -57,7 +57,7 @@ void box_gpu_ground_init(
             WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_R32Float,
             WGPUTextureViewDimension_2D)
     };
-    g->layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &(WGPUBindGroupLayoutDescriptor){
+    g->layout = box_gpu_bind_layout_create(gpu, &(WGPUBindGroupLayoutDescriptor){
         .entryCount = 2,
         .entries = entries
     });
@@ -125,7 +125,7 @@ static WGPUComputePipeline box_gpu_ground_pipeline(
     WGPUComputePipeline result = NULL;
     if (!g->pipeline_layout) {
         WGPUBindGroupLayout layouts[2] = { gpu->terrain->sample_layout, g->layout };
-        g->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+        g->pipeline_layout = box_gpu_pipeline_layout_create(gpu,
             &(WGPUPipelineLayoutDescriptor){
                 .bindGroupLayoutCount = 2,
                 .bindGroupLayouts = layouts

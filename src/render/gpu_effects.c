@@ -225,7 +225,7 @@ static void box_gpu_fx_layout_init(
 
     l->shader = shader;
     l->bindings = bindings;
-    l->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    l->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = count, .entries = entries });
     l->pipeline_layout = box_gpu_pipeline_layout1(gpu, l->layout);
 }
@@ -298,10 +298,10 @@ void box_gpu_effects_init(
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_SMAA, 0, frag | WGPUShaderStage_Vertex,
         smaa, 4);
     ecs_assert(l == fx->layouts + BOX_GPU_FX_LAYOUTS, ECS_INTERNAL_ERROR, NULL);
-    fx->measure_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    fx->measure_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = measure });
     fx->measure_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->measure_layout);
-    fx->bloom_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    fx->bloom_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = bloom });
     fx->bloom_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->bloom_layout);
     fx->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){

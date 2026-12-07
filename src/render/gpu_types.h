@@ -120,13 +120,22 @@ typedef struct box_gpu_capture_t box_gpu_capture_t;
 /** A render or compute pipeline of the pipeline cache, which owns it (gpu_pipeline.c) */
 typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
 
+/** The bind group layouts of pipelines whose pipeline layout follows from their shader
+ * (gpu_layout.h) */
+typedef struct box_gpu_layout_t box_gpu_layout_t;
+
+/** The layouts of the backend and its groups of reducible layouts (gpu_layout.c) */
+typedef struct box_gpu_layouts_t box_gpu_layouts_t;
+
 /** Most compute pipelines of a box_gpu_compute_set_t */
 #define BOX_GPU_COMPUTE_SET_MAX (8)
 
 /** The pipeline layout and entry point of a compute pipeline of a set */
 typedef struct box_gpu_compute_entry_t {
-    WGPUPipelineLayout layout;      /**< Pipeline layout */
+    WGPUPipelineLayout layout;      /**< Pipeline layout, NULL with groups */
     const char *entry;              /**< Entry point in the module of the shader of the set */
+    const box_gpu_layout_t *groups; /**< Layouts the pipeline layout follows from, NULL for
+                                     *   layout */
 } box_gpu_compute_entry_t;
 
 /** The compute pipelines of entry points of one shader, made again when the shader is
@@ -159,7 +168,9 @@ typedef struct box_gpu_pipeline_set_t {
 /** A render pipeline that draws into one color target, a depth target or both */
 typedef struct box_gpu_pass_desc_t {
     uint32_t shader;                /**< Handle of the shader */
-    WGPUPipelineLayout layout;      /**< Pipeline layout */
+    WGPUPipelineLayout layout;      /**< Pipeline layout, NULL with groups */
+    const box_gpu_layout_t *groups; /**< Layouts the pipeline layout follows from, NULL for
+                                     *   layout */
     const char *vertex;             /**< Vertex entry point, NULL for vs */
     const char *fragment;           /**< Fragment entry point, NULL for fs, or for no fragment
                                      *   stage without a color target */
@@ -207,6 +218,8 @@ typedef struct box_gpu_group_t {
     WGPUBindGroupEntry *entries;    /**< Entries of the group, referencing the bound objects so
                                      *   that a released handle is not reused under it */
     int32_t count;                  /**< Entries */
+    struct box_gpu_t *gpu;          /**< Backend that binds subsets of the group, NULL for
+                                     *   none */
 } box_gpu_group_t;
 
 /** A bind group of a cache of groups found by their layout and entries (box_gpu_group_find) */
@@ -802,7 +815,7 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout blend_layout; /**< Bind group layout of the texture_blend variant */
     WGPUTextureView blend_flat_heights; /**< One slice array view of white, the heights a blend
                                      *   with a contrast of 0 binds and does not sample */
-    WGPUPipelineLayout blend_mesh_layout; /**< Pipeline layout of the texture_blend variant of
+    const box_gpu_layout_t *blend_mesh_layout; /**< Layouts of the texture_blend variant of
                                      *   the forward pass: mesh_layout with blend_layout */
     struct box_gpu_blends_t *blends; /**< Texture arrays and layer buffers of the TextureBlend
                                      *   and TextureLayers bindings (gpu_texture_blend.h) */
@@ -810,13 +823,14 @@ typedef struct box_gpu_t {
                                      *   plain mesh pipelines, made on first use */
     WGPUBindGroupLayout blend_layer_layout; /**< Bind group layout of the layers variant of the
                                      *   texture_blend pipelines, made on first use */
-    WGPUPipelineLayout layer_mesh_layout; /**< mesh_layout with layer_layout */
-    WGPUPipelineLayout blend_layer_mesh_layout; /**< mesh_layout with blend_layer_layout */
+    const box_gpu_layout_t *layer_mesh_layout; /**< mesh_layout with layer_layout */
+    const box_gpu_layout_t *blend_layer_mesh_layout; /**< mesh_layout with
+                                     *   blend_layer_layout */
     struct box_gpu_batches_t *batches; /**< What the batches of the packet resolved to, with
                                      *   their bindings (gpu_batch.h) */
     uint32_t mesh_serial;           /**< Mesh creates, replacements and destroys applied, which
                                      *   the caches keyed on a mesh compare */
-    WGPUPipelineLayout mesh_layout; /**< Pipeline layout of the forward pass */
+    const box_gpu_layout_t *mesh_layout; /**< Layouts of the forward pass */
     WGPUBindGroupLayout prepass_empty_layout; /**< An empty bind group layout */
     WGPUBindGroup prepass_empty;    /**< The empty bind group of prepass_empty_layout */
     struct box_gpu_terrain_t *terrain; /**< Terrain sampling, walks and bakes (gpu_terrain.h) */
@@ -947,6 +961,7 @@ typedef struct box_gpu_t {
                                      *   without an environment */
     WGPUBuffer no_environment_sh;   /**< Zero SH uniform of views without an environment */
     ecs_vec_t captures;             /**< box_gpu_capture_t* whose readback is mapping */
+    box_gpu_layouts_t *layouts;     /**< Bind group and pipeline layouts, created on first use */
     struct box_gpu_pipelines_t *pipelines; /**< Render and compute pipelines created in the
                                      *   background, created by the first request */
     bool pipeline_wait;             /**< Requests of this packet wait for their pipeline:

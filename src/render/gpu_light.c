@@ -214,7 +214,7 @@ void box_gpu_light_init(
     };
     box_gpu_lights_t *l = ecs_os_calloc_t(box_gpu_lights_t);
     gpu->lights = l;
-    l->cluster_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    l->cluster_layout = box_gpu_bind_layout_create(gpu, &layout);
     l->cluster_pipeline_layout = box_gpu_pipeline_layout1(gpu, l->cluster_layout);
     l->none = wgpuDeviceCreateBuffer(gpu->device, &empty);
     l->no_probes = wgpuDeviceCreateBuffer(gpu->device, &no_probes);
@@ -795,7 +795,7 @@ WGPUBindGroupLayout box_gpu_light_layout(
         entries[i].visibility |= entries[i].storageTexture.access ? 0 : WGPUShaderStage_Compute;
     }
 
-    return wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    return box_gpu_bind_layout_reducible(gpu, &layout);
 }
 
 /** Fill the entries of the bind group of the forward pass of a view.
@@ -919,7 +919,7 @@ WGPUBindGroup box_gpu_light_group_with(
         .entries = entries
     };
 
-    return wgpuDeviceCreateBindGroup(gpu->device, &desc);
+    return box_gpu_layout_group_create(gpu, &desc);
 }
 
 WGPUBindGroup box_gpu_light_group(

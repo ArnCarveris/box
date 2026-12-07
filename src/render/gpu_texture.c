@@ -229,12 +229,12 @@ void box_gpu_texture_init(
         ? BOX_GPU_BLEND_ENTRIES : BOX_GPU_MATERIAL_ENTRIES];
     uint32_t kinds[BOX_GPU_DRAW_KINDS * BOX_GPU_DRAW_KIND_STRIDE / sizeof(uint32_t)] = {0};
     int32_t i;
-    gpu->material_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->material_layout = box_gpu_bind_layout_reducible(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = (size_t)box_gpu_material_layout_entries(entries),
             .entries = entries
         });
-    gpu->blend_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->blend_layout = box_gpu_bind_layout_reducible(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = (size_t)box_gpu_blend_layout_entries(entries),
             .entries = entries

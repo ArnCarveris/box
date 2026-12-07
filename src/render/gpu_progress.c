@@ -217,7 +217,7 @@ void box_gpu_progress_init(
     ecs_vec_init_t(NULL, &p->quads, box_gpu_progress_quad_t, 0);
     p->module = wgpuDeviceCreateShaderModule(gpu->device, &desc);
     ecs_os_free(salted);
-    p->layout = wgpuDeviceCreatePipelineLayout(gpu->device, &layout);
+    p->layout = box_gpu_pipeline_layout_create(gpu, &layout);
     gpu->progress = p;
 }
 

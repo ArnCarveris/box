@@ -79,7 +79,7 @@ typedef struct box_gpu_bvh_uniforms_t {
 /** The pipelines of a debug overlay: its shader and what its pipelines share */
 typedef struct box_gpu_debug_overlay_desc_t {
     uint32_t shader;                /**< Handle of the shader */
-    size_t layout;                  /**< Offset of its pipeline layout in box_gpu_debug_t */
+    size_t layout;                  /**< Offset of its layouts in box_gpu_debug_t */
     WGPUCompareFunction depth;      /**< Test against the depth of the view, which it does not
                                      *   write */
     WGPUPrimitiveTopology topology; /**< Primitives */
@@ -143,101 +143,69 @@ void box_gpu_debug_init(
     ecs_vec_init_t(NULL, &d->cascades_groups, box_gpu_cached_group_t, 0);
     WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment,
         sizeof(box_gpu_grid_uniforms_t));
-    d->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
     WGPUBindGroupLayout groups[2] = { gpu->view_layout, d->layout };
-    d->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = groups
-        });
+    d->pipeline_layout = box_gpu_layout_get(gpu, groups, 2);
     WGPUBindGroupLayoutEntry mesh_entries[3] = {
         box_gpu_entry_readonly(0, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_readonly(2, WGPUShaderStage_Vertex, 0)
     };
-    d->wire_mesh_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->wire_mesh_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = mesh_entries });
-    d->wire_data_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->wire_data_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mesh_entries });
     WGPUBindGroupLayoutEntry wire_entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment,
         sizeof(box_gpu_wire_uniforms_t));
-    d->wire_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->wire_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &wire_entry });
     WGPUBindGroupLayout wire_groups[4] = {
         gpu->view_layout, d->wire_mesh_layout, gpu->transform_layout, d->wire_layout
     };
-    d->wire_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 4,
-            .bindGroupLayouts = wire_groups
-        });
+    d->wire_pipeline_layout = box_gpu_layout_get(gpu, wire_groups, 4);
     WGPUBindGroupLayoutEntry wire_view = box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex,
         sizeof(box_gpu_view_uniforms_t));
-    d->wire_view_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->wire_view_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &wire_view });
     wire_groups[0] = d->wire_view_layout;
     wire_groups[2] = gpu->material_instance_layout;
-    d->wire_wind_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 4,
-            .bindGroupLayouts = wire_groups
-        });
+    d->wire_wind_layout = box_gpu_layout_get(gpu, wire_groups, 4);
     wire_groups[1] = d->wire_data_layout;
-    d->wire_wind_data_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 4,
-            .bindGroupLayouts = wire_groups
-        });
+    d->wire_wind_data_layout = box_gpu_layout_get(gpu, wire_groups, 4);
 
     WGPUBindGroupLayoutEntry probe = box_gpu_entry_dynamic(0,
         WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, sizeof(box_gpu_probe_uniforms_t));
-    d->probe_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->probe_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &probe });
     WGPUBindGroupLayout probe_groups[4] = {
         gpu->view_layout, d->probe_layout, gpu->prepass_empty_layout, gpu->probe_volumes->layout
     };
-    d->probe_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 4,
-            .bindGroupLayouts = probe_groups
-        });
+    d->probe_pipeline_layout = box_gpu_layout_get(gpu, probe_groups, 4);
 
     WGPUBindGroupLayoutEntry map_entry = box_gpu_entry_texture(3, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
-    d->overdraw_map_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->overdraw_map_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &map_entry });
     WGPUBindGroupLayout map_groups[2] = { gpu->view_layout, d->overdraw_map_layout };
-    d->overdraw_map_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = map_groups
-        });
+    d->overdraw_map_pipeline_layout = box_gpu_layout_get(gpu, map_groups, 2);
 
     WGPUBindGroupLayoutEntry bvh_entries[3] = {
         box_gpu_entry_readonly(0, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_dynamic(2, WGPUShaderStage_Vertex, sizeof(box_gpu_bvh_uniforms_t))
     };
-    d->bvh_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->bvh_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = bvh_entries });
     WGPUBindGroupLayout bvh_groups[2] = { gpu->view_layout, d->bvh_layout };
-    d->bvh_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = bvh_groups
-        });
+    d->bvh_pipeline_layout = box_gpu_layout_get(gpu, bvh_groups, 2);
 
     WGPUBindGroupLayoutEntry depth_entry = box_gpu_entry_texture(0, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Depth, WGPUTextureViewDimension_2D);
-    d->cascades_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->cascades_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &depth_entry });
     WGPUBindGroupLayout cascade_groups[2] = { gpu->view_layout, d->cascades_layout };
-    d->cascades_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = cascade_groups
-        });
+    d->cascades_pipeline_layout = box_gpu_layout_get(gpu, cascade_groups, 2);
     gpu->debug = d;
     box_gpu_frustum_init(gpu);
 }
@@ -258,9 +226,6 @@ void box_gpu_debug_fini(
     box_gpu_ring_fini(&d->ring);
     BOX_GPU_RELEASE(d->sequence, wgpuBufferRelease);
 
-    wgpuPipelineLayoutRelease(d->wire_pipeline_layout);
-    wgpuPipelineLayoutRelease(d->wire_wind_layout);
-    wgpuPipelineLayoutRelease(d->wire_wind_data_layout);
     wgpuBindGroupLayoutRelease(d->wire_view_layout);
     wgpuBindGroupLayoutRelease(d->wire_layout);
     wgpuBindGroupLayoutRelease(d->wire_mesh_layout);
@@ -273,7 +238,6 @@ void box_gpu_debug_fini(
     box_gpu_group_release(&d->wire_view_group);
     box_gpu_groups_fini(&d->cascades_groups);
 
-    wgpuPipelineLayoutRelease(d->probe_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->probe_layout);
 
     BOX_GPU_RELEASE(d->overdraw_group, wgpuBindGroupRelease);
@@ -282,7 +246,6 @@ void box_gpu_debug_fini(
     BOX_GPU_RELEASE(d->overdraw_depth_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(d->overdraw_depth, wgpuTextureRelease);
 
-    wgpuPipelineLayoutRelease(d->overdraw_map_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->overdraw_map_layout);
 
     box_gpu_group_release(&d->bvh_group);
@@ -291,14 +254,10 @@ void box_gpu_debug_fini(
     box_gpu_group_release(&d->frustum_group);
     box_gpu_ring_fini(&d->frustum_ring);
 
-    wgpuPipelineLayoutRelease(d->bvh_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->bvh_layout);
-    wgpuPipelineLayoutRelease(d->frustum_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->frustum_layout);
-    wgpuPipelineLayoutRelease(d->cascades_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->cascades_layout);
 
-    wgpuPipelineLayoutRelease(d->pipeline_layout);
     wgpuBindGroupLayoutRelease(d->layout);
     ecs_os_free(d);
     gpu->debug = NULL;
@@ -362,8 +321,8 @@ WGPURenderPipeline box_gpu_debug_pipeline(
     const box_gpu_debug_overlay_desc_t *o = &box_gpu_debug_overlays[overlay];
     box_gpu_pass_desc_t full = *desc;
     full.shader = o->shader;
-    full.layout = full.layout ? full.layout
-        : *(const WGPUPipelineLayout*)ECS_OFFSET(d, o->layout);
+    full.groups = full.layout || full.groups ? full.groups
+        : *(const box_gpu_layout_t* const*)ECS_OFFSET(d, o->layout);
     full.depth = full.depth ? full.depth : o->depth;
     full.topology = full.topology ? full.topology : o->topology;
     full.blend = full.blend ? full.blend : (o->over ? &box_gpu_blend_over : NULL);
@@ -412,7 +371,7 @@ static WGPURenderPipeline box_gpu_debug_wire_pipeline(
     return box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_WIRE,
         (uint32_t)overlay | ((uint32_t)wind << 1) | ((uint32_t)data << 2),
         &(box_gpu_pass_desc_t){
-            .layout = data ? d->wire_wind_data_layout
+            .groups = data ? d->wire_wind_data_layout
                 : wind ? d->wire_wind_layout : d->wire_pipeline_layout,
             .vertex = data ? "vs_wind_data" : wind ? "vs_wind" : "vs",
             .format = format,

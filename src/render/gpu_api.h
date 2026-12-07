@@ -8,6 +8,7 @@
 #define BOX_RENDER_GPU_API_H
 
 #include "gpu_types.h"
+#include "gpu_layout.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -82,6 +83,7 @@ static inline WGPUComputePassEncoder box_gpu_compute_pass_begin(
     box_gpu_api_flush(encoder);
     box_gpu_api.compute_passes ++;
     result = wgpuCommandEncoderBeginComputePass(encoder, desc);
+    box_gpu_bind_begin(result);
     if (plain && !s->pass) {
         s->encoder = encoder;
         s->pass = result;
@@ -304,10 +306,13 @@ static inline WGPURenderPassEncoder box_gpu_render_pass_begin(
     WGPUCommandEncoder encoder,
     WGPURenderPassDescriptor const * desc)
 {
+    WGPURenderPassEncoder result;
     box_gpu_api_flush(encoder);
     box_gpu_api.render_passes ++;
+    result = wgpuCommandEncoderBeginRenderPass(encoder, desc);
+    box_gpu_bind_begin(result);
 
-    return wgpuCommandEncoderBeginRenderPass(encoder, desc);
+    return result;
 }
 
 /** End the shared compute pass of an encoder and finish it.
@@ -383,8 +388,7 @@ static inline void box_gpu_pass_bind_pipeline(
     WGPURenderPassEncoder pass,
     WGPURenderPipeline pipeline)
 {
-    box_gpu_api.pipelines ++;
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+    box_gpu_bind_pipeline(BOX_GPU_BIND_RENDER, pass, pipeline);
 }
 
 /** Count a bind group set on a render pass and set it.
@@ -402,8 +406,7 @@ static inline void box_gpu_pass_bind_group(
     size_t count,
     uint32_t const * offsets)
 {
-    box_gpu_api.bind_groups ++;
-    wgpuRenderPassEncoderSetBindGroup(pass, index, group, count, offsets);
+    box_gpu_bind_group(BOX_GPU_BIND_RENDER, pass, index, group, count, offsets);
 }
 
 /** Count a pipeline set on a render bundle and set it.
@@ -415,8 +418,7 @@ static inline void box_gpu_bundle_bind_pipeline(
     WGPURenderBundleEncoder bundle,
     WGPURenderPipeline pipeline)
 {
-    box_gpu_api.pipelines ++;
-    wgpuRenderBundleEncoderSetPipeline(bundle, pipeline);
+    box_gpu_bind_pipeline(BOX_GPU_BIND_BUNDLE, bundle, pipeline);
 }
 
 /** Count a bind group set on a render bundle and set it.
@@ -434,8 +436,7 @@ static inline void box_gpu_bundle_bind_group(
     size_t count,
     uint32_t const * offsets)
 {
-    box_gpu_api.bind_groups ++;
-    wgpuRenderBundleEncoderSetBindGroup(bundle, index, group, count, offsets);
+    box_gpu_bind_group(BOX_GPU_BIND_BUNDLE, bundle, index, group, count, offsets);
 }
 
 /** Count a pipeline set on a compute pass and set it.
@@ -447,8 +448,7 @@ static inline void box_gpu_compute_bind_pipeline(
     WGPUComputePassEncoder pass,
     WGPUComputePipeline pipeline)
 {
-    box_gpu_api.pipelines ++;
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
+    box_gpu_bind_pipeline(BOX_GPU_BIND_COMPUTE, pass, pipeline);
 }
 
 /** Count a bind group set on a compute pass and set it.
@@ -466,8 +466,7 @@ static inline void box_gpu_compute_bind_group(
     size_t count,
     uint32_t const * offsets)
 {
-    box_gpu_api.bind_groups ++;
-    wgpuComputePassEncoderSetBindGroup(pass, index, group, count, offsets);
+    box_gpu_bind_group(BOX_GPU_BIND_COMPUTE, pass, index, group, count, offsets);
 }
 
 /** Count a vertex buffer set on a render pass and set it.

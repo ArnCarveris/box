@@ -133,7 +133,7 @@ box_gpu_tg_layout_t* box_gpu_tg_layout(
     result->inputs = inputs;
     result->textures = textures;
     result->format = format;
-    result->group = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    result->group = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = (size_t)count,
             .entries = entries
@@ -774,7 +774,7 @@ static bool box_gpu_tg_program_ready(
                         .module = module,
                         .entryPoint = { .data = "main", .length = WGPU_STRLEN }
                     }
-                });
+                }, NULL);
         }
 
         result = box_gpu_pipeline_compute(stage->pipeline) != NULL;

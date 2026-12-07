@@ -454,7 +454,7 @@ void box_gpu_terrain_init(
         box_gpu_entry_texture(3, stages, WGPUTextureSampleType_UnfilterableFloat,
             WGPUTextureViewDimension_2D)
     };
-    t->sample_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    t->sample_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = BOX_GPU_TERRAIN_SAMPLE_BINDINGS,
             .entries = entries
@@ -507,7 +507,7 @@ void box_gpu_terrain_fini(
     BOX_GPU_RELEASE(t->none_grid, wgpuBufferRelease);
 
     for (i = 0; i < 2; i ++) {
-        BOX_GPU_RELEASE(t->bake_layouts[i], wgpuPipelineLayoutRelease);
+        t->bake_layouts[i] = NULL;
     }
 
     BOX_GPU_RELEASE(t->bake_layout, wgpuBindGroupLayoutRelease);
@@ -1005,7 +1005,7 @@ static void box_gpu_terrain_bake_layouts(
         box_gpu_entry_readonly(BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING, WGPUShaderStage_Fragment,
             4 * sizeof(float))
     };
-    gpu->terrain->bake_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->terrain->bake_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = 3,
             .entries = entries
@@ -1013,18 +1013,10 @@ static void box_gpu_terrain_bake_layouts(
     WGPUBindGroupLayout groups[4] = {
         gpu->view_layout, gpu->blend_layout, gpu->instance_layout, gpu->terrain->bake_layout
     };
-    gpu->terrain->bake_layouts[0] = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 4,
-            .bindGroupLayouts = groups
-        });
+    gpu->terrain->bake_layouts[0] = box_gpu_layout_get(gpu, groups, 4);
     box_gpu_layer_pipeline_layout(gpu, true);
     groups[1] = gpu->blend_layer_layout;
-    gpu->terrain->bake_layouts[1] = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 4,
-            .bindGroupLayouts = groups
-        });
+    gpu->terrain->bake_layouts[1] = box_gpu_layout_get(gpu, groups, 4);
 done:
     return;
 }

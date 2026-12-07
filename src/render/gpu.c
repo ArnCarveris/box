@@ -209,7 +209,7 @@ static void box_gpu_blit_init(
         .lodMaxClamp = 32,
         .maxAnisotropy = 1
     };
-    gpu->blit_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    gpu->blit_layout = box_gpu_bind_layout_create(gpu, &layout);
     gpu->blit_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->blit_layout);
     gpu->sampler = box_gpu_sampler(gpu, &sampler);
 }
@@ -310,12 +310,6 @@ static void box_gpu_device_init(
             desc.requiredLimits = &limits;
         }
 
-        if (adapter.maxSampledTexturesPerShaderStage != WGPU_LIMIT_U32_UNDEFINED &&
-            adapter.maxSampledTexturesPerShaderStage > BOX_GPU_SAMPLED_TEXTURES)
-        {
-            limits.maxSampledTexturesPerShaderStage = adapter.maxSampledTexturesPerShaderStage;
-            desc.requiredLimits = &limits;
-        }
     }
 
     desc.uncapturedErrorCallbackInfo.callback = box_gpu_on_error;
@@ -580,6 +574,7 @@ static void box_gpu_render(
 {
     box_gpu_t *gpu = ctx;
     int32_t i, count = ecs_vec_count(&packet->resources);
+    box_gpu_layout_use(gpu);
     gpu->polled = false;
     box_gpu_batches_begin(gpu, packet);
     box_gpu_packet_count(gpu, packet);
@@ -754,6 +749,11 @@ static void box_gpu_group_unref(
     box_gpu_group_t *slot)
 {
     int32_t i;
+    if (slot->gpu) {
+        box_gpu_layout_group_remove(slot->gpu, slot->group);
+        slot->gpu = NULL;
+    }
+
     for (i = 0; i < slot->count; i ++) {
         WGPUBindGroupEntry *e = &slot->entries[i];
         BOX_GPU_RELEASE(e->buffer, wgpuBufferRelease);
@@ -841,6 +841,8 @@ WGPUBindGroup box_gpu_group_get(
         .entryCount = (size_t)count,
         .entries = entries
     });
+    box_gpu_layout_group_add(gpu, slot->group, layout, entries, count);
+    slot->gpu = gpu;
 done:
     return slot->group;
 }
@@ -1019,6 +1021,7 @@ static void box_gpu_fini(
 
     box_gpu_pipeline_set_fini(&gpu->blits);
     box_gpu_pipelines_fini(gpu);
+    box_gpu_layout_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
@@ -1181,7 +1184,7 @@ WGPUPipelineLayout box_gpu_pipeline_layout1(
     box_gpu_t *gpu,
     WGPUBindGroupLayout layout)
 {
-    return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
+    return box_gpu_pipeline_layout_create(gpu, &(WGPUPipelineLayoutDescriptor){
         .bindGroupLayoutCount = 1,
         .bindGroupLayouts = &layout
     });

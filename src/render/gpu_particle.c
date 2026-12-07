@@ -143,7 +143,7 @@ struct box_gpu_particles_t {
     WGPUBindGroupLayout draw_layout; /**< Blocks, particles, chunks, sprite, sampler, curves */
     WGPUBindGroupLayout depth_layout; /**< Depth of the view a soft particle reads, lights and
                                      *   clusters of the view */
-    WGPUPipelineLayout draw_pipeline_layout; /**< View uniforms, the draw, the depth */
+    const box_gpu_layout_t *draw_pipeline_layout; /**< View uniforms, the draw, the depth */
     box_gpu_pipeline_set_t draws;   /**< Draw pipeline per ParticleBlend and color format */
     WGPUBuffer blocks;              /**< box_render_particle_block_t per pool of the packet */
     uint64_t blocks_size;           /**< Bytes of the block buffer */
@@ -281,16 +281,12 @@ static void box_gpu_particle_draw_init(
         box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_readonly(2, WGPUShaderStage_Vertex, 0)
     };
-    s->draw_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->draw_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = draw });
-    s->depth_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->depth_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = target });
     WGPUBindGroupLayout groups[3] = { gpu->view_layout, s->draw_layout, s->depth_layout };
-    s->draw_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 3,
-            .bindGroupLayouts = groups
-        });
+    s->draw_pipeline_layout = box_gpu_layout_get(gpu, groups, 3);
     s->no_depth_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_DEPTH_FORMAT
     });
@@ -318,7 +314,7 @@ static void box_gpu_particle_cull_init(
     entries[0].buffer.type = WGPUBufferBindingType_Uniform;
     entries[0].buffer.hasDynamicOffset = true;
     entries[0].buffer.minBindingSize = sizeof(box_gpu_particle_cull_t);
-    s->cull_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->cull_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 9, .entries = entries });
     s->cull_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->cull_layout);
     ecs_vec_init_t(NULL, &s->cull_views, box_gpu_particle_view_t, 0);
@@ -350,7 +346,7 @@ void box_gpu_particles_init(
             BOX_GPU_PARTICLE_SIM_STORAGE, storage);
     }
 
-    s->sim_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->sim_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = sim });
     box_gpu_particle_draw_init(gpu, s);
     box_gpu_particle_cull_init(gpu, s);
@@ -412,7 +408,7 @@ void box_gpu_particles_fini(
     box_gpu_particle_cull_fini(s);
     BOX_GPU_RELEASE(s->sim_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->sim_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
+    s->draw_pipeline_layout = NULL;
     BOX_GPU_RELEASE(s->draw_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->depth_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->blocks, wgpuBufferRelease);
@@ -453,7 +449,7 @@ static void box_gpu_particle_sim_layout(
     }
 
     WGPUBindGroupLayout layouts[2] = { s->sim_layout, gpu->terrain->sample_layout };
-    s->sim_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    s->sim_pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = layouts
@@ -540,7 +536,7 @@ static WGPURenderPipeline box_gpu_particle_draw_pipeline(
     return box_gpu_pipeline_set_get(gpu, &gpu->particles->draws, blend_mode,
         &(box_gpu_pass_desc_t){
             .shader = BOX_RENDER_SHADER_PARTICLE_DRAW,
-            .layout = gpu->particles->draw_pipeline_layout,
+            .groups = gpu->particles->draw_pipeline_layout,
             .format = format,
             .blend = blend_mode == ParticleAdditive ? &box_gpu_blend_add : &blend,
             .depth = WGPUCompareFunction_Greater,

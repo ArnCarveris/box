@@ -119,8 +119,8 @@ typedef struct box_gpu_terrain_t {
     WGPUBindGroupLayout bake_layout; /**< Group 3 of the terrain bake pipelines: the
                                      *   terrain indices and the parameters of a bake, made on
                                      *   first use */
-    WGPUPipelineLayout bake_layouts[2]; /**< Pipeline layouts of the terrain bakes of
-                                     *   the blend and the blend layers variants */
+    const box_gpu_layout_t *bake_layouts[2]; /**< Layouts of the terrain bakes of the blend
+                                     *   and the blend layers variants */
     WGPUBuffer bake_params;         /**< Parameters of the bakes of a packet, one per draw at
                                      *   a dynamic offset */
     uint64_t bake_params_size;      /**< Bytes of bake_params */

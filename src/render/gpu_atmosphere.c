@@ -248,7 +248,7 @@ static void box_gpu_atmos_layout(
             WGPUStorageTextureAccess_WriteOnly, BOX_GPU_ATMOS_FORMAT, WGPUTextureViewDimension_2D);
     }
 
-    a->layouts[pass] = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    a->layouts[pass] = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = count, .entries = entries });
     a->pipeline_layouts[pass] = box_gpu_pipeline_layout1(gpu, a->layouts[pass]);
 }
@@ -281,7 +281,7 @@ static void box_gpu_atmos_sky_layout(
             WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     }
 
-    a->sky_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    a->sky_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5 + BOX_CLOUD_LAYER_MAX,
             .entries = entries });
     a->sky_pipeline_layout = box_gpu_pipeline_layout1(gpu, a->sky_layout);

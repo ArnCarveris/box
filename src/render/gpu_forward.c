@@ -319,9 +319,10 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
         .stencilFront = { .compare = WGPUCompareFunction_Always },
         .stencilBack = { .compare = WGPUCompareFunction_Always }
     };
+    const box_gpu_layout_t *groups = layers
+        ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
+        : s->texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout;
     WGPURenderPipelineDescriptor desc = {
-        .layout = layers ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
-            : s->texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout,
         .vertex = {
             .module = shader,
             .entryPoint = {
@@ -343,7 +344,7 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
         .fragment = &fragment
     };
 
-    return box_gpu_render_pipeline_hold(gpu, &desc);
+    return box_gpu_render_pipeline_hold(gpu, &desc, groups);
 }
 
 /** Fill the state of the depth prepass pipeline of a batch the prepass draws.
@@ -440,9 +441,10 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
         .stencilFront = { .compare = WGPUCompareFunction_Always },
         .stencilBack = { .compare = WGPUCompareFunction_Always }
     };
+    const box_gpu_layout_t *groups = s->layers
+        ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
+        : s->texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout;
     WGPURenderPipelineDescriptor desc = {
-        .layout = s->layers ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
-            : s->texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout,
         .vertex = {
             .module = shader,
             .entryPoint = { .data = vertex, .length = WGPU_STRLEN },
@@ -459,7 +461,7 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
         .fragment = &fragment
     };
 
-    return box_gpu_render_pipeline_hold(gpu, &desc);
+    return box_gpu_render_pipeline_hold(gpu, &desc, groups);
 }
 
 /** Check whether a batch draws in the depth prepass of a lit view: an opaque mesh of a mesh
@@ -593,7 +595,7 @@ done:
 WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
-    WGPUPipelineLayout layout)
+    const box_gpu_layout_t *layout)
 {
     WGPURenderPipeline result = NULL;
     bool layers = box_gpu_layered(b);
@@ -644,7 +646,6 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         .targets = targets
     };
     WGPURenderPipelineDescriptor desc = {
-        .layout = layout,
         .vertex = {
             .module = shader,
             .entryPoint = { .data = "vs_terrain_bake", .length = WGPU_STRLEN },
@@ -660,7 +661,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         .fragment = &fragment
     };
 
-    e = box_gpu_forward_add(gpu, key, box_gpu_render_pipeline_hold(gpu, &desc));
+    e = box_gpu_forward_add(gpu, key, box_gpu_render_pipeline_hold(gpu, &desc, layout));
 found:
     result = box_gpu_forward_settle(gpu, key, e);
 done:

@@ -171,9 +171,11 @@ static void box_gpu_bake_hold(
 
 /** Release the render bundles of the faces of a kind and what they hold.
  *
+ * @param gpu The backend
  * @param s The atlas and bundles of the kind
  */
 static void box_gpu_bake_bundles_free(
+    box_gpu_t *gpu,
     box_gpu_bake_set_t *s)
 {
     int32_t i;
@@ -181,7 +183,7 @@ static void box_gpu_bake_bundles_free(
         wgpuRenderBundleRelease(s->bundles[i]);
     }
 
-    BOX_GPU_RELEASE(s->faces_group, wgpuBindGroupRelease);
+    box_gpu_layout_group_release(gpu, &s->faces_group);
 
     if (s->bundles) {
         box_gpu_bake_hold(s, false);
@@ -190,22 +192,23 @@ static void box_gpu_bake_bundles_free(
     ecs_os_free(s->bundles);
     s->bundles = NULL;
     s->bundle_count = 0;
-    s->faces_group = NULL;
     ecs_os_memset_t(&s->key, 0, box_gpu_bake_key_t);
     ecs_vec_clear(&s->key_draws);
 }
 
 /** Release the capture state.
  *
+ * @param gpu The backend
  * @param b The capture state
  */
 static void box_gpu_bake_state_free(
+    box_gpu_t *gpu,
     box_gpu_bake_t *b)
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_BAKE_KINDS; i ++) {
         box_gpu_bake_atlas_free(&b->sets[i]);
-        box_gpu_bake_bundles_free(&b->sets[i]);
+        box_gpu_bake_bundles_free(gpu, &b->sets[i]);
         box_gpu_group_release(&b->sets[i].project_group);
         ecs_vec_fini_t(NULL, &b->sets[i].key_draws, box_gpu_bake_draw_t);
         ecs_vec_fini_t(NULL, &b->captured[i], box_render_bake_result_t);
@@ -264,7 +267,7 @@ static box_gpu_bake_t* box_gpu_bake_state_new(
         box_gpu_entry_readonly(4, WGPUShaderStage_Compute, 0),
         box_gpu_entry_storage(9, WGPUShaderStage_Compute)
     };
-    b->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    b->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
     b->pipeline_layout = box_gpu_pipeline_layout1(gpu, b->layout);
     WGPUBindGroupLayoutEntry cull[7] = {
@@ -276,7 +279,7 @@ static box_gpu_bake_t* box_gpu_bake_state_new(
         box_gpu_entry_readonly(18, WGPUShaderStage_Compute, 0),
         box_gpu_entry_readonly(21, WGPUShaderStage_Compute, 0)
     };
-    b->cull_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    b->cull_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = cull });
     WGPUBindGroupLayoutEntry bounds[5] = {
         cull[1],
@@ -285,16 +288,16 @@ static box_gpu_bake_t* box_gpu_bake_state_new(
         box_gpu_entry_readonly(19, WGPUShaderStage_Compute, 0),
         box_gpu_entry_storage(20, WGPUShaderStage_Compute)
     };
-    b->bounds_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    b->bounds_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5, .entries = bounds });
     WGPUBindGroupLayout cull_groups[2] = { b->cull_layout, gpu->transform_layout };
-    b->cull_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    b->cull_pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = cull_groups
         });
     WGPUBindGroupLayout bounds_groups[2] = { b->bounds_layout, gpu->transform_layout };
-    b->bounds_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    b->bounds_pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = bounds_groups
@@ -797,6 +800,7 @@ static WGPURenderBundle box_gpu_bake_bundle(
             .depthStencilFormat = BOX_GPU_DEPTH_FORMAT,
             .sampleCount = 1
         });
+    box_gpu_bind_begin(e);
     WGPURenderPipeline pipeline = NULL;
     WGPUBindGroup material = NULL, instances = NULL;
     uint32_t kind = 0;
@@ -891,7 +895,7 @@ static void box_gpu_bake_bundles(
         goto done;
     }
 
-    box_gpu_bake_bundles_free(s);
+    box_gpu_bake_bundles_free(gpu, s);
     s->key = key;
     ecs_vec_set_count_t(NULL, &s->key_draws, box_gpu_bake_draw_t, ecs_vec_count(&b->draws));
     if (ecs_vec_count(&b->draws)) {
@@ -1614,7 +1618,7 @@ void box_gpu_bake_fini(
         ecs_os_mutex_lock(gpu->lock);
         gpu->bake = NULL;
         ecs_os_mutex_unlock(gpu->lock);
-        box_gpu_bake_state_free(b);
+        box_gpu_bake_state_free(gpu, b);
     }
 }
 
