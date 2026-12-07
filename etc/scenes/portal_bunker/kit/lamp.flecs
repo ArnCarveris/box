@@ -2,12 +2,17 @@ using box.material
 using box.portal
 
 // BunkerLamp: a lamp of a room of the bunker, a PortalLamp (portal/power.flecs) on the breaker of
-// the room it is declared in (kit/construction): its parent is the room's interior, which the
-// room holds. With the model of its fitting if it has one.
+// its area, with the model of its fitting if it has one. A room's interior hands in the room
+// (kit/construction), which has the breaker:
 //
-//   template BunkerHallInterior : ConstructionPart { BunkerLamp light_0(model: BunkerModel_ceilingLamp,
-//     intensity: 10.4) { Position: {-3.5, 4.85, 2.5} } }
+//   template BunkerHallInterior : ConstructionPart {
+//     const room: entity = this.parent()
+//     BunkerLamp light_0(area: room, model: BunkerModel_ceilingLamp, intensity: 10.4) {
+//       Position: {-3.5, 4.85, 2.5}
+//     }
+//   }
 template BunkerLamp {
+  prop area: entity = 0               // Entity with the PortalBreaker, 0 for always lit
   prop model: entity = 0              // Prefab of the fitting, 0 for a bare light
   prop color: Rgb = {255, 255, 255}   // Colour of the light
   prop intensity: f32 = 1             // Intensity of the light when lit
@@ -15,7 +20,7 @@ template BunkerLamp {
   prop emergency: bool = false        // Stays lit without power
 
   Rgb: color
-  PortalLamp: {area: this.parent().parent(), intensity: intensity, range: range, emergency: emergency}
+  PortalLamp: {area: area, intensity: intensity, range: range, emergency: emergency}
 
   if model != 0 {
     (IsA, model)

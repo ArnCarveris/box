@@ -8,6 +8,8 @@ using box.material
 // power, harbour and CCTV screens (BunkerControlScreens below), and the hatch up to the loft.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerControlInterior : ConstructionPart {
+  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
+
   VisArea: {
     shape: [{-12, 13}, {-1.5, 13}, {-1.5, 22}, {-12, 22}],
     y: 0,
@@ -46,6 +48,7 @@ template BunkerControlInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_12(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {102, 204, 255},
     intensity: 6.4,
@@ -55,6 +58,7 @@ template BunkerControlInterior : ConstructionPart {
   }
 
   BunkerLamp light_13(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {102, 204, 255},
     intensity: 6.4,
@@ -63,19 +67,19 @@ template BunkerControlInterior : ConstructionPart {
     Position: {-4, 3.38, 15.5}
   }
 
-  BunkerLamp light_14(color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
+  BunkerLamp light_14(area: room, color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
     Position: {-9, 1.7, 20.4}
   }
 
-  BunkerLamp light_15(color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
+  BunkerLamp light_15(area: room, color: {51, 255, 153}, intensity: 5.6, range: 3.5) {
     Position: {-5.5, 1.7, 20.4}
   }
 
-  BunkerLamp light_16(color: {51, 255, 153}, intensity: 4.8, range: 3) {
+  BunkerLamp light_16(area: room, color: {51, 255, 153}, intensity: 4.8, range: 3) {
     Position: {-10.4, 1.7, 14.3}
   }
 
-  BunkerLamp light_17(color: {255, 204, 128}, intensity: 4, range: 2.5) {
+  BunkerLamp light_17(area: room, color: {255, 204, 128}, intensity: 4, range: 2.5) {
     Position: {-4, 1.5, 14.5}
   }
 

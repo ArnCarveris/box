@@ -8,6 +8,8 @@ using box.material
 // (the bunker's grid) with their screens (BunkerGeneratorScreens below).
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerGeneratorInterior : ConstructionPart {
+  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
+
   VisArea: {
     shape: [{-14, 6}, {-2, 6}, {-2, 12}, {-14, 12}],
     y: -4,
@@ -39,6 +41,7 @@ template BunkerGeneratorInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_34(
+    area: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 153, 64},
     intensity: 8.8,
@@ -48,6 +51,7 @@ template BunkerGeneratorInterior : ConstructionPart {
   }
 
   BunkerLamp light_35(
+    area: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 153, 64},
     intensity: 8.8,
@@ -56,12 +60,13 @@ template BunkerGeneratorInterior : ConstructionPart {
     Position: {-4.5, -0.6, 10.5}
   }
 
-  BunkerLamp light_36(color: {77, 255, 128}, intensity: 4, range: 2.5) {
+  BunkerLamp light_36(area: room, color: {77, 255, 128}, intensity: 4, range: 2.5) {
     Position: {-9, -2.4, 8.4}
   }
 
   // Signal: pulse
   BunkerLamp light_37(
+    area: room,
     model: BunkerModel_redBeacon,
     color: {255, 51, 26},
     intensity: 6.4,

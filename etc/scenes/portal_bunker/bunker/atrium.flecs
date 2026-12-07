@@ -6,6 +6,8 @@ using box.material
 // The atrium, the tall room at the end of the corridor under the skylight.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerAtriumInterior : ConstructionPart {
+  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
+
   VisArea: {
     shape: [{4, 22}, {14, 22}, {14, 34}, {4, 34}],
     y: 0,
@@ -38,11 +40,12 @@ template BunkerAtriumInterior : ConstructionPart {
   prop_33 : BunkerModel_bench { Position: {5.4, 0, 25}; Rotation: {0, 1.5708, 0} }
 
   // Lights
-  BunkerLamp light_20(color: {255, 242, 217}, intensity: 4.8, range: 9) {
+  BunkerLamp light_20(area: room, color: {255, 242, 217}, intensity: 4.8, range: 9) {
     Position: {9, 6.5, 26}
   }
 
   BunkerLamp light_21(
+    area: room,
     model: BunkerModel_wallLamp,
     color: {255, 191, 115},
     intensity: 6.4,
@@ -52,6 +55,7 @@ template BunkerAtriumInterior : ConstructionPart {
   }
 
   BunkerLamp light_22(
+    area: room,
     model: BunkerModel_wallLamp,
     color: {255, 191, 115},
     intensity: 6.4,

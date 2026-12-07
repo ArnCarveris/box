@@ -6,6 +6,8 @@ using box.material
 // The L-corridor, from the hall north and then east to the storage and the atrium.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerCorridorInterior : ConstructionPart {
+  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
+
   VisArea: {
     shape: [{-1.5, 10}, {1.5, 10}, {1.5, 19}, {16, 19}, {16, 22}, {-1.5, 22}],
     y: 0,
@@ -45,6 +47,7 @@ template BunkerCorridorInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_6(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -54,6 +57,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_7(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -63,6 +67,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_8(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -72,6 +77,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_9(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -81,6 +87,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_10(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -91,6 +98,7 @@ template BunkerCorridorInterior : ConstructionPart {
 
   // Signal: pulse
   BunkerLamp light_11(
+    area: room,
     model: BunkerModel_redBeacon,
     color: {255, 51, 26},
     intensity: 8.8,

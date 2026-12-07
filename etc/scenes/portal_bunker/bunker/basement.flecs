@@ -6,6 +6,8 @@ using box.material
 // The basement hall, below ground: the way to the generator room and the vault.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerBasementInterior : ConstructionPart {
+  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
+
   VisArea: {
     shape: [{-24, -6}, {-14, -6}, {-14, 12}, {-24, 12}],
     y: -4,
@@ -44,6 +46,7 @@ template BunkerBasementInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_30(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {153, 204, 255},
     intensity: 7.2,
@@ -53,6 +56,7 @@ template BunkerBasementInterior : ConstructionPart {
   }
 
   BunkerLamp light_31(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {153, 204, 255},
     intensity: 7.2,
@@ -63,6 +67,7 @@ template BunkerBasementInterior : ConstructionPart {
 
   // Signal: flicker
   BunkerLamp light_32(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {153, 204, 255},
     intensity: 7.2,
@@ -73,6 +78,7 @@ template BunkerBasementInterior : ConstructionPart {
 
   // Signal: pulse
   BunkerLamp light_33(
+    area: room,
     model: BunkerModel_redBeacon,
     color: {255, 64, 26},
     intensity: 6.4,

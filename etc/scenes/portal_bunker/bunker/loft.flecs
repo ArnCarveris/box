@@ -6,6 +6,8 @@ using box.material
 // The loft above the control room, up the ladder through the hatch.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerLoftInterior : ConstructionPart {
+  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
+
   VisArea: {
     shape: [{-11, 14}, {-3, 14}, {-3, 21}, {-11, 21}],
     y: 3.5,
@@ -35,11 +37,23 @@ template BunkerLoftInterior : ConstructionPart {
   prop_28 : BunkerModel_crateSmall { Position: {-9.8, 3.5, 14.8}; Rotation: {0, 0.6981, 0} }
 
   // Lights
-  BunkerLamp light_18(model: BunkerModel_bulb, color: {255, 179, 102}, intensity: 8, range: 4) {
+  BunkerLamp light_18(
+    area: room,
+    model: BunkerModel_bulb,
+    color: {255, 179, 102},
+    intensity: 8,
+    range: 4
+  ) {
     Position: {-8.5, 5.9, 19.5}
   }
 
-  BunkerLamp light_19(model: BunkerModel_bulb, color: {255, 179, 102}, intensity: 6.4, range: 4) {
+  BunkerLamp light_19(
+    area: room,
+    model: BunkerModel_bulb,
+    color: {255, 179, 102},
+    intensity: 6.4,
+    range: 4
+  ) {
     Position: {-4.5, 5.9, 15.5}
   }
 }

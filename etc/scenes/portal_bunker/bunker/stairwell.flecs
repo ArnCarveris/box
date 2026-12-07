@@ -6,6 +6,8 @@ using box.material
 // The stairwell from the hall down to the basement, under the terrain.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerStairwellInterior : ConstructionPart {
+  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
+
   VisArea: {
     shape: [{-14, 1}, {-6, 1}, {-6, 5}, {-14, 5}],
     y: -4,
@@ -53,6 +55,7 @@ template BunkerStairwellInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_27(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {204, 217, 255},
     intensity: 7.2,
@@ -62,6 +65,7 @@ template BunkerStairwellInterior : ConstructionPart {
   }
 
   BunkerLamp light_28(
+    area: room,
     model: BunkerModel_wallLamp,
     color: {255, 191, 115},
     intensity: 5.6,
@@ -70,7 +74,7 @@ template BunkerStairwellInterior : ConstructionPart {
     Position: {-11, 0.3, 4.8}
   }
 
-  BunkerLamp light_29(color: {204, 217, 255}, intensity: 7.2, range: 5) {
+  BunkerLamp light_29(area: room, color: {204, 217, 255}, intensity: 7.2, range: 5) {
     Position: {-13.5, -0.6, 3}
   }
 }

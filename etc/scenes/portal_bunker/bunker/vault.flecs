@@ -6,6 +6,8 @@ using box.material
 // The vault, behind the heavy door at the south end of the basement hall.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerVaultInterior : ConstructionPart {
+  const room: entity = this.parent()   // The room that holds it, whose breaker its lamps are on
+
   VisArea: {
     shape: [{-24, -14}, {-14, -14}, {-14, -6}, {-24, -6}],
     y: -4,
@@ -34,6 +36,7 @@ template BunkerVaultInterior : ConstructionPart {
   // Lights
   // Signal: flicker
   BunkerLamp light_38(
+    area: room,
     model: BunkerModel_coldLamp,
     color: {128, 153, 255},
     intensity: 6.4,
@@ -42,7 +45,7 @@ template BunkerVaultInterior : ConstructionPart {
     Position: {-19, -0.6, -10}
   }
 
-  BunkerLamp light_39(color: {255, 204, 77}, intensity: 4, range: 3) {
+  BunkerLamp light_39(area: room, color: {255, 204, 77}, intensity: 4, range: 3) {
     Position: {-23.5, -2, -13.5}
   }
 }
