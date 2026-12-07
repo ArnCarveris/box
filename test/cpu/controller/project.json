@@ -192,6 +192,7 @@
                     "deck_heaves",
                     "wall_keeps_place",
                     "plate_keeps_place",
+                    "plate_in_group_keeps_place",
                     "deck_turns_walk"
                 ]
             },
