@@ -131,6 +131,26 @@ template ShipMessExterior : ConstructionPart {
   ship_mess_roof_7 : BunkerMat_shipdeck { Position: {51.5, 8.2, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
   ship_mess_roof_8 : BunkerMat_shipdeck { Position: {58.5, 8.2, -2.5}; Rotation: {-1.5708, 0, 0}; Quad: {1, 1} }
 
+  // The railing round the edge of the roof, the deck round the bridge, which its door opens onto.
+  // The sides have the corner posts
+  Railing ship_mess_rail_stbd(length: 9.94, posts: 9, material: BunkerMat_shipwhite) {
+    Position: {58.97, 8.2, 0}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing ship_mess_rail_port(length: 9.94, posts: 9, material: BunkerMat_shipwhite) {
+    Position: {51.03, 8.2, 0}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing ship_mess_rail_fwd(length: 7.94, posts: 7, ends: false, material: BunkerMat_shipwhite) {
+    Position: {55, 8.2, 4.97}
+  }
+
+  Railing ship_mess_rail_aft(length: 7.94, posts: 7, ends: false, material: BunkerMat_shipwhite) {
+    Position: {55, 8.2, -4.97}
+  }
+
   // Openings, with their frames and panes as children in the opening's space
   p_ship_port {
     Position: {51, 6.1, 0.5}

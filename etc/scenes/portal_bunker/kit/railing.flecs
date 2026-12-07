@@ -1,0 +1,51 @@
+using box.transform
+using box.geometry
+
+// Railing: a guard rail along x, centred on its Position, standing on the floor at y 0: posts
+// from end to end, a top rail at height and a middle rail at half of it. Each part collides as
+// its box, so a walker stops at it. Two railings that meet at a corner share its post: the one
+// with ends false leaves out its end posts.
+//
+//   Railing rail_bow(length: 7.94, posts: 7, ends: false, material: BunkerMat_shipwhite) {
+//     Position: {55, 8.2, 4.97}
+//   }
+template Railing {
+  prop length: f32 = 2          // Length along x, from end post to end post
+  prop posts: i32 = 3           // Posts, the two ends included
+  prop ends: bool = true        // It has its end posts
+  prop height: f32 = 1          // Height of the top of the top rail
+  prop material: entity = 0     // Material prefab of the parts, 0 for the default
+
+  const step: f32 = length / (posts - 1)
+
+  for i in 0..posts {
+    if ends || (i > 0 && i < posts - 1) {
+      "post_{i}" {
+        Position: {-length / 2 + i * step, height / 2, 0}
+        Box: {0.05, height, 0.05}
+
+        if material != 0 {
+          (IsA, material)
+        }
+      }
+    }
+  }
+
+  top {
+    Position: {0, height - 0.025, 0}
+    Box: {length + 0.05, 0.05, 0.05}
+
+    if material != 0 {
+      (IsA, material)
+    }
+  }
+
+  middle {
+    Position: {0, height / 2, 0}
+    Box: {length, 0.04, 0.04}
+
+    if material != 0 {
+      (IsA, material)
+    }
+  }
+}
