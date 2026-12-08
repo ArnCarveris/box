@@ -41,3 +41,14 @@ prefab CargoShipMat_wire {
   Rgb: {46, 46, 46}
   PbrMaterial: {metallic: 0.6, roughness: 0.5}
 }
+
+// The engine room's paint: yellow fuel and oil pipes, green pumps
+prefab CargoShipMat_pipe {
+  Rgb: {222, 170, 24}
+  PbrMaterial: {metallic: 0.1, roughness: 0.45}
+}
+
+prefab CargoShipMat_pump {
+  Rgb: {72, 150, 124}
+  PbrMaterial: {metallic: 0.2, roughness: 0.5}
+}

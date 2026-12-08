@@ -49,7 +49,8 @@ template CargoShip {
 
   // The rooms below the decks (below.flecs): the cargo hold, seen into through the hatches
   // (hatch.flecs), the engine room under the poop and the store and workshop either side of it,
-  // with the doors from the engine room to the hold and the well deck, and into the side rooms
+  // with the doors from the engine room to the hold and the well deck, and into the side rooms,
+  // and the technical rooms in the hull either side of the engine room's technical deck
   CargoShipHold hold {
     Position: {0, -5, 0}
   }
@@ -82,6 +83,45 @@ template CargoShip {
     Position: {-3.5, 5.075, -13.5}
   }
 
+  // The technical rooms either side of the engine room on its technical deck (ship y -2): the
+  // doors and windows from its catwalks, and the windows at the waterline through the hull
+  CargoShipTechRoom tech_port(side: -1) {
+    Position: {0, -2, 0}
+  }
+
+  CargoShipTechRoom tech_starboard(side: 1) {
+    Position: {0, -2, 0}
+  }
+
+  const tech_glass: box.types.vec4 = {0.4, 0.55, 0.6, 0.12}
+  const sea_glass: box.types.vec4 = {0.5, 0.6, 0.6, 0.18}
+
+  BunkerDoor door_tech_port(size: {1.1, 2.2}, normal: {1, 0, 0}, material: BunkerMat_shipdoor) {
+    Position: {-6.5, -0.9, -36.5}
+  }
+
+  BunkerDoor door_tech_starboard(size: {1.1, 2.2}, normal: {1, 0, 0}, material: BunkerMat_shipdoor) {
+    Position: {6.5, -0.9, -36.5}
+  }
+
+  for i in 0..3 {
+    BunkerWindow "window_tech_port_{i}"(size: {1.4, 0.9}, normal: {1, 0, 0}, tint: tech_glass) {
+      Position: {-6.5, -0.55, -33.5 + 3 * i}
+    }
+
+    BunkerWindow "window_tech_starboard_{i}"(size: {1.4, 0.9}, normal: {1, 0, 0}, tint: tech_glass) {
+      Position: {6.5, -0.55, -33.5 + 3 * i}
+    }
+
+    BunkerWindow "window_sea_port_{i}"(size: {1, 1.2}, normal: {1, 0, 0}, tint: sea_glass) {
+      Position: {-9.35, -0.9, -34 + 3.5 * i}
+    }
+
+    BunkerWindow "window_sea_starboard_{i}"(size: {1, 1.2}, normal: {1, 0, 0}, tint: sea_glass) {
+      Position: {9.35, -0.9, -34 + 3.5 * i}
+    }
+  }
+
   // The deckhouse on the poop and the bridge on its roof (the bridge deck, y 10.5)
   CargoShipDeckhouse deckhouse {
     Position: {0, 6.95, -28.75}
@@ -96,18 +136,20 @@ template CargoShip {
   // by the bridge's storey, so it is declared here for InArea to name it
   bridge { wheelhouse {} }
 
-  // The lift (kit/lift) from the engine room's floor through the deckhouse's cross passage to the
-  // wheelhouse, starboard of the middle, its doors forward; the rooms its landings are in are
-  // made by the storeys, so the deckhouse's is declared here for the lift to name
+  // The lift (kit/lift) from the engine room's floor, by its perimeter catwalk, through the
+  // deckhouse's cross passage to the wheelhouse, starboard of the middle, its doors forward; the
+  // rooms its landings are in are made by the storeys, so the deckhouse's is declared here for
+  // the lift to name
   deckhouse { hall {} }
 
   Lift lift(
     floors: [
       {name: "ENGINE ROOM", height: 0, room: engine_room},
+      {name: "CATWALK", height: 9, room: engine_room},
       {name: "DECKHOUSE", height: 11.95, room: deckhouse.hall},
       {name: "BRIDGE", height: 15.5, room: bridge.wheelhouse}
     ],
-    height: 18.7, start: 2, roof: BunkerMat_shipdeck
+    height: 18.7, start: 3, roof: BunkerMat_shipdeck
   ) {
     Position: {1.9, -5, -23.2}
   }

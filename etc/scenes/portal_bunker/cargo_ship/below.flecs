@@ -127,9 +127,35 @@ template CargoShipHold {
   }
 }
 
+// A pump on the engine room's floor: its motor aft along z, its casing forward with the outlet
+// rising from it, on a bedplate
+prefab CargoShipModel_pump {
+  base : BunkerMat_steel { Position: {0, 0.08, 0}; Box: {0.7, 0.16, 1.5} }
+  motor : CargoShipMat_pump { Position: {0, 0.5, -0.3}; Rotation: {1.5708, 0, 0}; Cylinder: {segments: 12, length: 0.8, radius: 0.27} }
+  fan : CargoShipMat_pump { Position: {0, 0.5, -0.74}; Rotation: {1.5708, 0, 0}; Cylinder: {segments: 12, length: 0.08, radius: 0.22} }
+  casing : CargoShipMat_pump { Position: {0, 0.5, 0.4}; Cylinder: {segments: 12, length: 0.5, radius: 0.3} }
+  outlet : CargoShipMat_pipe { Position: {0, 1.15, 0.4}; Cylinder: {segments: 10, length: 0.8, radius: 0.08} }
+}
+
+// A duplex filter: two yellow pots on a stand, a cross pipe and the change-over valve's wheel
+prefab CargoShipModel_filter {
+  base : BunkerMat_steel { Position: {0, 0.05, 0}; Box: {1, 0.1, 0.5} }
+  pot_0 : CargoShipMat_pipe { Position: {-0.28, 0.6, 0}; Cylinder: {segments: 12, length: 1, radius: 0.19} }
+  pot_1 : CargoShipMat_pipe { Position: {0.28, 0.6, 0}; Cylinder: {segments: 12, length: 1, radius: 0.19} }
+  cross : CargoShipMat_pipe { Position: {0, 0.85, 0}; Box: {0.6, 0.12, 0.12} }
+  stem : BunkerMat_metal { Position: {0, 1, 0}; Box: {0.03, 0.2, 0.03} }
+  wheel : BunkerMat_containerRed { Position: {0, 1.1, 0}; Torus: {radius: 0.14, tube: 0.02} }
+}
+
 // The engine room under the poop, 13 by 26.5 m and 12 m high: the main engine and two
 // generators on its floor with the door into the hold, and the upper landing at the well deck's
-// height with the door out onto it, stairs down from it by way of a middle gallery. The lift's
+// height with the door out onto it, stairs down from it by way of a middle gallery. Round the
+// engine 3 m up runs the technical deck, catwalks along the sides and the after wall, with the
+// doors and windows of the technical rooms either side (CargoShipTechRoom), stairs up to it from
+// the floor and on up to the gallery, and a platform close round the engine at its cylinder
+// heads, bridged to the catwalks; pumps, filters and yellow piping round the engine. At the
+// upper landing's height a wide catwalk runs round the whole room, with a landing at the lift's
+// door, which stops there. The lift's
 // shaft (kit/lift) stands in it, x 0.7 to 3.1 and z -24.4 to -22, which its outline leaves out
 // by a cut of no width from the starboard wall; its casing is 0.1 m outside, the room's.
 template CargoShipEngineRoom {
@@ -143,7 +169,15 @@ template CargoShipEngineRoom {
     ],
     holes: [
       {at: {4, 1.1, -13.5}, size: {1.1, 2.2}, normal: {0, 0, 1}},
-      {at: {-3.5, 10.075, -13.5}, size: {1.1, 2.15}, normal: {0, 0, 1}}
+      {at: {-3.5, 10.075, -13.5}, size: {1.1, 2.15}, normal: {0, 0, 1}},
+      {at: {-6.5, 4.1, -36.5}, size: {1.1, 2.2}, normal: {1, 0, 0}},
+      {at: {-6.5, 4.45, -33.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},
+      {at: {-6.5, 4.45, -30.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},
+      {at: {-6.5, 4.45, -27.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},
+      {at: {6.5, 4.1, -36.5}, size: {1.1, 2.2}, normal: {1, 0, 0}},
+      {at: {6.5, 4.45, -33.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},
+      {at: {6.5, 4.45, -30.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},
+      {at: {6.5, 4.45, -27.5}, size: {1.4, 0.9}, normal: {1, 0, 0}}
     ],
     materials: {
       floor: BunkerMat_steel, wall: BunkerMat_shipwall, ceiling: BunkerMat_steel,
@@ -167,7 +201,11 @@ template CargoShipEngineRoom {
   // doors at its lowest floor, which builds the door and its screen
   BlockWall lift_fore(
     along_z: false, at: -22, inward: 1, from: 0.6, to: 3.2, height: 11.9,
-    holes: [{at: {1.9, 1.05, -22}, size: {1, 2.1}, normal: {0, 0, 1}}], material: BunkerMat_shipwall)
+    holes: [
+      {at: {1.9, 1.05, -22}, size: {1, 2.1}, normal: {0, 0, 1}},
+      {at: {1.9, 10.05, -22}, size: {1, 2.1}, normal: {0, 0, 1}}
+    ],
+    material: BunkerMat_shipwall)
 
   BlockWall lift_aft(
     along_z: false, at: -24.4, inward: -1, from: 0.6, to: 3.2, height: 11.9,
@@ -197,16 +235,54 @@ template CargoShipEngineRoom {
   gallery : BunkerMat_steel { Position: {0, 4.6, -14.5}; Box: {13, 0.2, 2} }
   landing : BunkerMat_steel { Position: {-4.5, 8.9, -14.5}; Box: {4, 0.2, 2} }
 
-  Railing rail_gallery(length: 11.5, posts: 9, material: BunkerMat_steel) {
-    Position: {-0.75, 4.7, -15.55}
+  Railing rail_gallery(length: 10.35, posts: 8, material: BunkerMat_steel) {
+    Position: {-0.175, 4.7, -15.55}
   }
 
-  Railing rail_landing(length: 4, posts: 4, material: BunkerMat_steel) {
-    Position: {-4.5, 9, -15.55}
+  // The perimeter catwalk at the landing's height (y 9), 1.5 m wide: along the port, after and
+  // starboard walls, and forward from the landing along the gallery's stair (z -16 to -14.5) to
+  // the starboard one, with a corner piece aft of the landing; the lift's landing off the
+  // starboard one at the shaft's door (kit/lift, its CATWALK floor)
+  ring_port : BunkerMat_steel { Position: {-5.75, 8.9, -27.75}; Box: {1.5, 0.2, 24.5} }
+  ring_aft : BunkerMat_steel { Position: {0, 8.9, -39.25}; Box: {10, 0.2, 1.5} }
+  ring_starboard : BunkerMat_steel { Position: {5.75, 8.9, -26.75}; Box: {1.5, 0.2, 26.5} }
+  ring_fore : BunkerMat_steel { Position: {1.25, 8.9, -15.25}; Box: {7.5, 0.2, 1.5} }
+  ring_corner : BunkerMat_steel { Position: {-3.75, 8.9, -15.75}; Box: {2.5, 0.2, 0.5} }
+  lift_landing : BunkerMat_steel { Position: {2.8, 8.9, -21.15}; Box: {4.4, 0.2, 1.5} }
+
+  Railing rail_ring_port(length: 22.5, posts: 13, material: BunkerMat_steel) {
+    Position: {-4.97, 9, -27.25}
+    Rotation: {0, 1.5708, 0}
   }
 
-  Railing rail_landing_end(length: 1, posts: 2, material: BunkerMat_steel) {
-    Position: {-2.45, 9, -15}
+  Railing rail_ring_aft(length: 10, posts: 7, material: BunkerMat_steel) {
+    Position: {0, 9, -38.47}
+  }
+
+  Railing rail_ring_starboard_aft(length: 16.6, posts: 10, material: BunkerMat_steel) {
+    Position: {4.97, 9, -30.2}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_ring_starboard_fore(length: 4.4, posts: 4, material: BunkerMat_steel) {
+    Position: {4.97, 9, -18.2}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_ring_fore_aft(length: 10, posts: 7, material: BunkerMat_steel) {
+    Position: {0, 9, -15.97}
+  }
+
+  Railing rail_ring_fore(length: 7.5, posts: 6, material: BunkerMat_steel) {
+    Position: {1.25, 9, -14.53}
+  }
+
+  Railing rail_lift_landing(length: 4.4, posts: 4, material: BunkerMat_steel) {
+    Position: {2.8, 9, -20.43}
+  }
+
+  Railing rail_lift_landing_end(length: 1.5, posts: 2, material: BunkerMat_steel) {
+    Position: {0.63, 9, -21.15}
     Rotation: {0, 1.5708, 0}
   }
 
@@ -219,6 +295,163 @@ template CargoShipEngineRoom {
 
   BlockFlight stair_lower(base: 0, up: 1, rise: 4.7, steps: 17, material: BunkerMat_steel) {
     Position: {5.5, 0, -17.88}
+  }
+
+  // The technical deck (y 3): catwalks along the port and starboard walls, the starboard one
+  // stopping short of the lower stair, and along the after wall clear of the generators, with a
+  // landing off the starboard one at the head of the stair up from the floor
+  catwalk_port : BunkerMat_steel { Position: {-5.9, 2.9, -28.6}; Box: {1.2, 0.2, 22.8} }
+  catwalk_starboard : BunkerMat_steel { Position: {5.9, 2.9, -30.2}; Box: {1.2, 0.2, 19.6} }
+  catwalk_aft : BunkerMat_steel { Position: {0, 2.9, -39.4}; Box: {10.6, 0.2, 1.2} }
+  catwalk_landing : BunkerMat_steel { Position: {4.7, 2.9, -29.59}; Box: {1.2, 0.2, 1.02} }
+
+  Railing rail_catwalk_port_aft(length: 8.7, posts: 6, material: BunkerMat_steel) {
+    Position: {-5.33, 3, -34.45}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_catwalk_port_fore(length: 11.88, posts: 8, material: BunkerMat_steel) {
+    Position: {-5.33, 3, -23.14}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_catwalk_starboard_aft(length: 8.7, posts: 6, material: BunkerMat_steel) {
+    Position: {5.33, 3, -34.45}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_catwalk_starboard_fore(length: 8.68, posts: 6, material: BunkerMat_steel) {
+    Position: {5.33, 3, -24.74}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_catwalk_starboard_end(length: 1.2, posts: 2, material: BunkerMat_steel) {
+    Position: {5.9, 3, -20.43}
+  }
+
+  Railing rail_catwalk_aft_port(length: 4.8, posts: 4, material: BunkerMat_steel) {
+    Position: {-2.9, 3, -38.83}
+  }
+
+  Railing rail_catwalk_aft_starboard(length: 4.8, posts: 4, material: BunkerMat_steel) {
+    Position: {2.9, 3, -38.83}
+  }
+
+  Railing rail_landing_aft(length: 1.2, posts: 2, material: BunkerMat_steel) {
+    Position: {4.7, 3, -30.07}
+  }
+
+  // The engine platform, at the deck's height round the engine (x within 2.4, z -35.3 to
+  // -25.7) whose top stands 0.84 m over it with the cylinder heads above, and the bridges out to
+  // the port catwalk, the starboard landing and the after catwalk
+  platform_port : BunkerMat_steel { Position: {-2.925, 2.9, -30.5}; Box: {0.95, 0.2, 11.6} }
+  platform_starboard : BunkerMat_steel { Position: {2.925, 2.9, -30.5}; Box: {0.95, 0.2, 11.6} }
+  platform_aft : BunkerMat_steel { Position: {0, 2.9, -35.825}; Box: {4.9, 0.2, 0.95} }
+  platform_fore : BunkerMat_steel { Position: {0, 2.9, -25.175}; Box: {4.9, 0.2, 0.95} }
+  bridge_port : BunkerMat_steel { Position: {-4.35, 2.9, -29.59}; Box: {1.9, 0.2, 1.02} }
+  bridge_starboard : BunkerMat_steel { Position: {3.75, 2.9, -29.59}; Box: {0.7, 0.2, 1.02} }
+  bridge_aft : BunkerMat_steel { Position: {0, 2.9, -37.55}; Box: {1, 0.2, 2.5} }
+
+  Railing rail_platform_port_aft(length: 6.2, posts: 5, material: BunkerMat_steel) {
+    Position: {-3.37, 3, -33.2}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_platform_port_fore(length: 4.38, posts: 4, material: BunkerMat_steel) {
+    Position: {-3.37, 3, -26.89}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_platform_starboard_aft(length: 6.2, posts: 5, material: BunkerMat_steel) {
+    Position: {3.37, 3, -33.2}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_platform_starboard_fore(length: 4.38, posts: 4, material: BunkerMat_steel) {
+    Position: {3.37, 3, -26.89}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_platform_aft_port(length: 2.9, posts: 3, material: BunkerMat_steel) {
+    Position: {-1.95, 3, -36.27}
+  }
+
+  Railing rail_platform_aft_starboard(length: 2.9, posts: 3, material: BunkerMat_steel) {
+    Position: {1.95, 3, -36.27}
+  }
+
+  Railing rail_platform_fore(length: 6.8, posts: 6, material: BunkerMat_steel) {
+    Position: {0, 3, -24.73}
+  }
+
+  Railing rail_bridge_port_aft(length: 1.9, posts: 2, material: BunkerMat_steel) {
+    Position: {-4.35, 3, -30.07}
+  }
+
+  Railing rail_bridge_port_fore(length: 1.9, posts: 2, material: BunkerMat_steel) {
+    Position: {-4.35, 3, -29.11}
+  }
+
+  Railing rail_bridge_starboard_aft(length: 0.7, posts: 2, material: BunkerMat_steel) {
+    Position: {3.75, 3, -30.07}
+  }
+
+  Railing rail_bridge_starboard_fore(length: 0.7, posts: 2, material: BunkerMat_steel) {
+    Position: {3.75, 3, -29.11}
+  }
+
+  Railing rail_bridge_aft_port(length: 2.5, posts: 3, material: BunkerMat_steel) {
+    Position: {-0.47, 3, -37.55}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_bridge_aft_starboard(length: 2.5, posts: 3, material: BunkerMat_steel) {
+    Position: {0.47, 3, -37.55}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  // Round the engine: the fuel headers along its sides over its top with a feed down to each
+  // cylinder, the white exhaust uptake from its after end to the deckhead, pumps and filters on
+  // the floor either side, and a yellow and a lagged white pipe along each side wall under the
+  // catwalks
+  header_port : CargoShipMat_pipe { Position: {-2.25, 4.1, -30.5}; Rotation: {1.5708, 0, 0}; Cylinder: {segments: 10, length: 9.4, radius: 0.08} }
+  header_starboard : CargoShipMat_pipe { Position: {2.25, 4.1, -30.5}; Rotation: {1.5708, 0, 0}; Cylinder: {segments: 10, length: 9.4, radius: 0.08} }
+
+  for i in 0..6 {
+    "feed_port_{i}" {
+      (IsA, CargoShipMat_pipe)
+      Position: {-2.25, 3.95, -34.5 + 1.6 * i}
+      Box: {0.05, 0.25, 0.05}
+    }
+
+    "feed_starboard_{i}" {
+      (IsA, CargoShipMat_pipe)
+      Position: {2.25, 3.95, -34.5 + 1.6 * i}
+      Box: {0.05, 0.25, 0.05}
+    }
+  }
+
+  uptake : BunkerMat_shipwhite { Position: {0, 9.5, -34.4}; Cylinder: {segments: 16, length: 4.8, radius: 0.45} }
+
+  pump_0 : CargoShipModel_pump { Position: {-4.6, 0, -33.5} }
+  pump_1 : CargoShipModel_pump { Position: {-4.6, 0, -27} }
+  pump_2 : CargoShipModel_pump { Position: {4.4, 0, -33.5} }
+  filter_0 : CargoShipModel_filter { Position: {-5.8, 0, -30.4}; Rotation: {0, 1.5708, 0} }
+  filter_1 : CargoShipModel_filter { Position: {5.8, 0, -31.2}; Rotation: {0, 1.5708, 0} }
+
+  pipe_port : CargoShipMat_pipe { Position: {-6.25, 2.3, -30}; Rotation: {1.5708, 0, 0}; Cylinder: {segments: 10, length: 16, radius: 0.08} }
+  lagging_port : BunkerMat_shipwhite { Position: {-6.2, 1.8, -30}; Rotation: {1.5708, 0, 0}; Cylinder: {segments: 12, length: 16, radius: 0.13} }
+  pipe_starboard : CargoShipMat_pipe { Position: {6.25, 2.3, -30}; Rotation: {1.5708, 0, 0}; Cylinder: {segments: 10, length: 16, radius: 0.08} }
+  lagging_starboard : BunkerMat_shipwhite { Position: {6.2, 1.8, -30}; Rotation: {1.5708, 0, 0}; Cylinder: {segments: 12, length: 16, radius: 0.13} }
+
+  // Stairs to the technical deck: up aft from the floor beside the engine to the landing, and on
+  // from the port catwalk forward up to the gallery
+  BlockFlight stair_deck(base: 0, up: -1, rise: 3, steps: 11, material: BunkerMat_steel) {
+    Position: {4.6, 0, -27.54}
+  }
+
+  BlockFlight stair_gallery(base: 3, up: 1, rise: 1.7, steps: 6, material: BunkerMat_steel) {
+    Position: {-5.9, 0, -16.34}
   }
 
   // Lights
@@ -249,7 +482,7 @@ template CargoShipEngineRoom {
 
   // Over the console, which the lamps up under the deck leave dark
   light_4 : BunkerModel_wallLamp {
-    Position: {-6.34, 2.8, -19.2}
+    Position: {-6.34, 2.2, -19.2}
     Rotation: {0, 1.5708, 0}
     Rgb: {255, 179, 102}
     PointLight: {intensity: 5, range: 7}
@@ -301,4 +534,40 @@ template CargoShipWorkshop {
   locker_1 : BunkerModel_footlocker { Position: {8.4, 0, -25.2} }
   crate_0 : BunkerModel_crateSmall { Position: {9.2, 0, -24.8}; Rotation: {0, 0.3, 0} }
   barrel_0 : BunkerModel_barrel { Position: {7.2, 0, -15.2} }
+}
+
+// A technical room in the hull either side of the engine room, on its technical deck (the
+// engine room's y 3), 16 m long from the engine room's side (x 6.5) out to the hull: its door
+// and three windows onto the engine room in its inner wall, and three windows at the waterline
+// in its outer wall (x 9.35, PORT_WALL of R&D/tools/cargo_ship_hull.py, which cuts and lines their
+// holes in the hull). side is 1 to starboard, -1 to port; the ship holds the doors and windows.
+template CargoShipTechRoom {
+  prop side: f32 = 1
+
+  BlockRoom: {
+    min: {side > 0 ? 6.5 : -9.35, -38.5}, max: {side > 0 ? 9.35 : -6.5, -22.5}, height: 2.6,
+    no_terrain: true,
+    holes: [
+      {at: {side * 6.5, 1.1, -36.5}, size: {1.1, 2.2}, normal: {1, 0, 0}},
+      {at: {side * 6.5, 1.45, -33.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},
+      {at: {side * 6.5, 1.45, -30.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},
+      {at: {side * 6.5, 1.45, -27.5}, size: {1.4, 0.9}, normal: {1, 0, 0}},
+      {at: {side * 9.35, 1.1, -34}, size: {1, 1.2}, normal: {1, 0, 0}},
+      {at: {side * 9.35, 1.1, -30.5}, size: {1, 1.2}, normal: {1, 0, 0}},
+      {at: {side * 9.35, 1.1, -27}, size: {1, 1.2}, normal: {1, 0, 0}}
+    ],
+    materials: {
+      floor: BunkerMat_steel, wall: BunkerMat_shipwall, ceiling: BunkerMat_steel,
+      exterior: BunkerMat_shipwall, roof: BunkerMat_steel
+    }
+  }
+
+  // Switchboards at either end, their faces to the room, shelves aft of the door and the pipes
+  // along the outer wall under its windows
+  board_fore : BunkerModel_console { Position: {side * 7.9, 0, -23} }
+  board_aft : BunkerModel_console { Position: {side * 7.9, 0, -38}; Rotation: {0, 3.14159265, 0} }
+  shelf : BunkerModel_shelf { Position: {side * 8.9, 0, -36}; Rotation: {0, side * -1.5708, 0} }
+  pipes : BunkerModel_pipeRun { Position: {side * 8.85, 0.25, -30}; Scale: {1, 1, 0.55} }
+  barrel_0 : BunkerModel_barrel { Position: {side * 7.1, 0, -25} }
+  barrel_1 : BunkerModel_barrel { Position: {side * 7.1, 0, -25.8} }
 }
