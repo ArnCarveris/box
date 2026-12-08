@@ -562,6 +562,70 @@ void Shapes2D_coplanar_draw_in_order(void) {
     ecs_fini(world);
 }
 
+void Shapes2D_float_over_lifted_element(void) {
+    // ui/shapes_2d
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 10});
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {
+        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    ecs_entity_t root = ecs_new(world);
+    ecs_set(world, root, Position, {0, 0, 0});
+    ecs_entity_t field = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, field, Position, {0, 0, 0});
+    ecs_set(world, field, Rect, {40, 40});
+    ecs_set(world, field, Rgb, {0, 0, 255});
+    ecs_entity_t lifted = ecs_new_w_pair(world, EcsChildOf, field);
+    ecs_set(world, lifted, Position, {0, 0, 2});
+    ecs_set(world, lifted, Rect, {20, 20});
+    ecs_set(world, lifted, Rgb, {255, 0, 0});
+    ecs_entity_t popup = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, popup, Position, {0, 0, 0});
+    ecs_set(world, popup, Rect, {30, 30});
+    ecs_set(world, popup, Rgb, {0, 255, 0});
+    ecs_set(world, popup, LayoutFloat, {0});
+    ecs_entity_t inner = ecs_new_w_pair(world, EcsChildOf, popup);
+    ecs_set(world, inner, Position, {8, 0, 1});
+    ecs_set(world, inner, Rect, {6, 6});
+    ecs_set(world, inner, Rgb, {255, 255, 255});
+    ecs_entity_t second = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, second, Position, {-8, 0, 0});
+    ecs_set(world, second, Rect, {6, 6});
+    ecs_set(world, second, Rgb, {255, 255, 0});
+    ecs_set(world, second, LayoutFloat, {0});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Surface, {.width = 64, .height = 64, .write_to_file = "float_lift.png",
+        .resolution_scale = 1});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+
+    char *path = flecs_asprintf("%s/float_lift.png",
+        ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w = 0, h = 0, n = 0;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    unsigned char *c = &px[(32 * 64 + 32) * 4];
+    test_assert(c[0] < 10 && c[1] > 245 && c[2] < 10);
+    c = &px[(32 * 64 + 40) * 4];
+    test_assert(c[0] > 245 && c[1] > 245 && c[2] > 245);
+    c = &px[(32 * 64 + 24) * 4];
+    test_assert(c[0] > 245 && c[1] > 245 && c[2] < 10);
+    c = &px[(32 * 64 + 50) * 4];
+    test_assert(c[0] < 10 && c[1] < 10 && c[2] > 245);
+
+    stbi_image_free(px);
+    ecs_os_free(path);
+    ecs_fini(world);
+}
+
 /** What a turned panel holds in front of it, in the order its children are created */
 typedef enum Shapes2D_siblings_t {
     Shapes2DFill,       /**< The green fill alone, the mask of its pixels */

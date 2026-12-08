@@ -26,6 +26,10 @@
 /** Bit of the sibling rank in a path key that puts a clipped overlay after its siblings */
 #define BOX_DRAWS_RANK_OVERLAY (0x80000000u)
 
+/** Bit of the rank in the shading of a 2D slot that floats: it draws over what its view drew
+ * before it, whatever its depth */
+#define BOX_DRAWS_RANK_FLOATING (0x80000000u)
+
 /** Bits of the sibling rank in a path key below BOX_DRAWS_RANK_OVERLAY */
 #define BOX_DRAWS_RANK_MASK (0x7fffffffu)
 
@@ -443,7 +447,7 @@ static void box_draws_rank_write(
  *
  * Rank the shadow, the shape and the glyphs of every entity in the order of its tree
  * (box_draws_rank_next), the floating elements of a tree after the rest of it, and write the
- * ranks that changed.
+ * ranks that changed, those of floating elements with BOX_DRAWS_RANK_FLOATING.
  *
  * @param world The world
  * @param d The state
@@ -463,9 +467,10 @@ static void box_draws_order_runs(
         }
 
         ecs_map_val_t *tree = ecs_map_ensure(&d->tree_ranks, order[i].tree);
+        uint32_t top = order[i].floating ? BOX_DRAWS_RANK_FLOATING : 0;
         BoxShadowSlot *bs = d->box_shadows ? ecs_get_mut(world, e, BoxShadowSlot) : NULL;
         if (bs && bs->batch >= 0) {
-            bs->rank = box_draws_rank_next(tree, bs->rank);
+            bs->rank = box_draws_rank_next(tree, bs->rank & ~BOX_DRAWS_RANK_FLOATING) | top;
             box_draws_run_add(d, bs->batch, bs->slot);
             box_draws_rank_write(box_draws_batch(d, bs->batch), bs->slot, bs->rank);
         }
@@ -474,7 +479,7 @@ static void box_draws_order_runs(
         if (s && s->batch >= 0 &&
             box_draws_batch(d, s->batch)->key.pipeline == BOX_RENDER_SHADER_SHAPE2D)
         {
-            s->rank = box_draws_rank_next(tree, s->rank);
+            s->rank = box_draws_rank_next(tree, s->rank & ~BOX_DRAWS_RANK_FLOATING) | top;
             box_draws_run_add(d, s->batch, s->slot);
             box_draws_rank_write(box_draws_batch(d, s->batch), s->slot, s->rank);
         }
@@ -482,7 +487,7 @@ static void box_draws_order_runs(
         TextSlots *ts = ecs_get_mut(world, e, TextSlots);
         int32_t glyphs = ts ? ecs_vec_count(&ts->slots) : 0;
         if (glyphs) {
-            ts->rank = box_draws_rank_next(tree, ts->rank);
+            ts->rank = box_draws_rank_next(tree, ts->rank & ~BOX_DRAWS_RANK_FLOATING) | top;
         }
 
         for (g = 0; g < glyphs; g ++) {
