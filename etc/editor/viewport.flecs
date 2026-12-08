@@ -249,8 +249,9 @@ template ViewportPanel {
       if this.has(WorldTransform) && this.has(box.layout.Bounds) {
         const b = this[box.layout.Bounds]
         const p = this[WorldTransform].position
-        box.command.commands.edit.view_rect(view, p.x + state.window_w / 2 - b.width / 2,
-          state.window_h / 2 - p.y - b.height / 2, b.width, b.height)
+        const screen = screen_size()
+        box.command.commands.edit.view_rect(view, p.x + screen.width / 2 - b.width / 2,
+          screen.height / 2 - p.y - b.height / 2, b.width, b.height)
       }
 
       await next_frame()

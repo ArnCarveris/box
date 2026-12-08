@@ -4,6 +4,7 @@
 
 module box.editor
 
+using flecs.script.math
 using box.types
 
 // One step of the undo history: the code of every script the step changed, before and after
@@ -144,8 +145,6 @@ state {
   export mut drag_zone: string = ""
   export mut drag_x: f32 = 0
   export mut drag_y: f32 = 0
-  export mut window_w: f32 = 1280
-  export mut window_h: f32 = 720
 
   // Hierarchy: expanded entities and the name filter
   export mut expanded: entity[] = []
@@ -212,4 +211,29 @@ state {
   export mut viewports: i32 = 1
   export mut focus_view: i32 = 0
   export mut restore_views: i32 = 4
+}
+
+// The size of the workspace of the editor in points, the size of the window it fills
+fn screen_size() -> box.layout.Bounds {
+  const root: entity = 0
+  const screen = root.lookup("box.editor.ui.screen")
+  mut size: box.layout.Bounds = {}
+
+  if screen != 0 && screen.has(box.layout.Bounds) {
+    size = screen[box.layout.Bounds]
+  }
+
+  size
+}
+
+// Where a panel that floats with its top left corner at a point goes in a window of a size:
+// the nearest place that keeps the corner and part of its header in the window
+fn float_spot(x: f32, y: f32, screen: box.layout.Bounds) -> vec2 {
+  {clamp(x, 0, max(screen.width - 80, 0)), clamp(y, 0, max(screen.height - 40, 0))}
+}
+
+// Whether a menu, a context menu or the list of components to add is open. A press outside
+// of it closes it
+fn menu_open() -> bool {
+  state.menu != "" || state.popup.count() > 0 || state.adding
 }

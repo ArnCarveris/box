@@ -195,22 +195,30 @@ template ContextMenu {
   }
 }
 
-// Covers the window under an open menu, a press on it closes the menu. It exists while no
-// menu is open too, without a size, so that the list of a menu is always drawn after it
+// Covers the window under an open menu, a press on it closes the menu; top leaves the menu bar
+// uncovered. It exists while no menu is open too, without a size, so that the list of a menu
+// is always drawn after it
 template MenuBackdrop {
+  prop open: bool = false
   prop top: f32 = 0
-  prop width: f32 = 0
-  prop height: f32 = 0
 
   Position: {0, 0, 0}
-  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, y: -top}
-  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: max(height - top, 0)}}
-  Interactive
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
+  Layout: {direction: Column, padding: {top, 0, 0, 0}}
+  Item: {width: {mode: open ? Grow : Fixed, value: open ? 1 : 0},
+    height: {mode: open ? Grow : Fixed, value: open ? 1 : 0}}
 
-  async {
-    while true {
-      await on.press(this)
-      box.command.commands.run("edit.menu_close")
+  if open {
+    cover {
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      Interactive
+
+      async {
+        while true {
+          await on.press(this)
+          box.command.commands.run("edit.menu_close")
+        }
+      }
     }
   }
 }

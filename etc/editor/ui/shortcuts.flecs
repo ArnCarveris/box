@@ -109,10 +109,7 @@ template ShortcutColumn {
 
 // The dark cover of the editor under the dialog, a press on it closes the dialog
 template DialogShade {
-  prop width: f32 = 0
-  prop height: f32 = 0
-
-  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
   Rect: {1, 1}
   Rgb: {0, 0, 0}
   Opacity: {0.55}
@@ -127,17 +124,16 @@ template DialogShade {
 }
 
 template ShortcutsDialog {
-  prop width: f32 = 0
-  prop height: f32 = 0
-
   const open = state.shortcuts
 
   Position: {0, 0, 0}
   Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
   Layout: {}
+  Item: {width: {mode: open ? Grow : Fixed, value: open ? 1 : 0},
+    height: {mode: open ? Grow : Fixed, value: open ? 1 : 0}}
 
   if open {
-    DialogShade shade(width: width, height: height)
+    DialogShade shade()
 
     dialog {
       Position: {0, 0, 0}

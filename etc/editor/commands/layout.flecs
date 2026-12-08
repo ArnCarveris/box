@@ -39,17 +39,19 @@ fn menu(name: string) -> string {
   const closed: string[] = []
   state.popup = none
   state.submenus = closed
+  state.adding = false
   state.menu = state.menu == name ? "" : name
   state.menu
 }
 
-// Close the open menu or context menu
+// Close the open menu, context menu or list of components to add
 fn menu_close() -> bool {
   const none: MenuItem[] = []
   const closed: string[] = []
   state.menu = ""
   state.popup = none
   state.submenus = closed
+  state.adding = false
   true
 }
 
@@ -75,7 +77,7 @@ fn submenu_open(level: i32, key: string) -> i32 {
 
 // What Escape does: close the open menu, else the list of keyboard shortcuts, else deselect
 fn escape() -> bool {
-  if state.menu != "" || state.popup.count() > 0 {
+  if menu_open() {
     menu_close()
   } else if state.shortcuts {
     state.shortcuts = false
@@ -105,6 +107,7 @@ fn popup(items: MenuItem[], x: f32, y: f32) -> bool {
   const closed: string[] = []
   state.menu = ""
   state.submenus = closed
+  state.adding = false
   state.popup_x = x
   state.popup_y = y
   state.popup = items
@@ -131,8 +134,9 @@ fn component_popup(e: entity, component: id) -> bool {
   popup(component_menu(e, component), cursor.x - 160, cursor.y + 10)
 }
 
-// Open or close the list of components that can be added
+// Open or close the list of components that can be added, which closes the open menu
 fn adding(open: bool) -> bool {
+  menu_close()
   state.adding = open
   open
 }
@@ -293,9 +297,9 @@ fn float_panel(name: string, x: f32, y: f32) -> bool {
   const slot = panel_slot(name)
 
   if slot.name != "" {
+    const spot = float_spot(x, y, screen_size())
     panel_put(
-      {name: slot.name, title: slot.title, dock: "float", open: true,
-        x: clamp(x, 0, max(state.window_w - 80, 0)), y: clamp(y, 0, max(state.window_h - 40, 0)),
+      {name: slot.name, title: slot.title, dock: "float", open: true, x: spot.x, y: spot.y,
         w: slot.w, h: slot.h})
 
     if slot.dock != "float" {
@@ -324,9 +328,10 @@ fn panel_size(name: string, dw: f32, dh: f32) -> bool {
 // it is dropped there: left, right or bottom near those edges of the window, else float
 fn panel_drag(name: string, x: f32, y: f32, dx: f32, dy: f32) -> string {
   const slot = panel_slot(name)
+  const screen = screen_size()
   const top: f32 = 62
-  const bottom: f32 = state.window_h - 22
-  const zone = x < state.window_w * 0.14 ? "left" : x > state.window_w * 0.86 ? "right" :
+  const bottom: f32 = screen.height - 22
+  const zone = x < screen.width * 0.14 ? "left" : x > screen.width * 0.86 ? "right" :
     y > bottom - (bottom - top) * 0.22 ? "bottom" : "float"
 
   if slot.dock == "float" {

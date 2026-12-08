@@ -228,31 +228,32 @@ template FloatPanel {
   }
 }
 
-// Shows where the panel that is dragged goes when it is dropped: the place of the dock it goes
-// into, or the place it floats at
+// Shows where the panel that is dragged goes when it is dropped: a side of the body of the
+// workspace, the bottom of its center or the place it floats at
 template DropHint {
+  prop body: entity = 0
+  prop center: entity = 0
+
   const zone = state.drag_zone
-  const top: f32 = skin.menu_h + skin.tool_h + 1
-  const bottom: f32 = skin.status_h + 1
-  const tall: f32 = state.window_h - top - bottom
   const side = zone == "left" || zone == "right"
+  const wide = zone == "bottom"
   const dragged = panel_slot_of(state.drag_panel)
   const float = zone == "float" && dragged.dock != "float"
-  const w: f32 = zone == "bottom" ? state.window_w - state.left_w - state.right_w - 10 :
-    zone == "left" ? state.left_w : zone == "right" ? state.right_w : float ? dragged.w : 0
-  const h: f32 = zone == "bottom" ? state.bottom_h : side ? tall : float ? dragged.h : 0
-  const float_x = clamp(state.drag_x - 60, 0, max(state.window_w - 80, 0))
-  const float_y = clamp(state.drag_y - 14, 0, max(state.window_h - 40, 0))
+  const w: f32 = zone == "left" ? state.left_w : zone == "right" ? state.right_w :
+    float ? dragged.w : 0
+  const h: f32 = wide ? state.bottom_h : float ? dragged.h : 0
+  const spot = float_spot(state.drag_x - 60, state.drag_y - 14, this.parent()[layout.Bounds])
 
   Position: {0, 0, 90}
   Float: {
-    h: zone == "right" ? Right : Left, v: zone == "bottom" ? Bottom : Top,
-    anchor_h: zone == "right" ? Right : Left, anchor_v: zone == "bottom" ? Bottom : Top,
-    x: zone == "bottom" ? state.left_w + 5 : float ? float_x : 0,
-    y: zone == "bottom" ? bottom : float ? -float_y : -top
+    anchor: side ? body : wide ? center : 0,
+    h: zone == "right" ? Right : Left, v: wide ? Bottom : Top,
+    anchor_h: zone == "right" ? Right : Left, anchor_v: wide ? Bottom : Top,
+    x: float ? spot.x : 0, y: float ? -spot.y : 0
   }
   Layout: {}
-  Item: {width: {mode: Fixed, value: w}, height: {mode: Fixed, value: h}}
+  Item: {width: {mode: wide ? Grow : Fixed, value: wide ? 1 : w},
+    height: {mode: side ? Grow : Fixed, value: side ? 1 : h}}
 
   if w > 0 {
     tint {

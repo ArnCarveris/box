@@ -145,8 +145,6 @@ template StatusBar {
 template Workspace {
   prop window: entity = 0
 
-  const size = window[Surface]
-
   Fill: {surface: window}
   Layout: {direction: Column}
   FocusScope
@@ -159,7 +157,7 @@ template Workspace {
       const typing = ui.focused() != 0 && ui.focused().has(TextEdit)
       const command = key_command(e.key, e.ctrl || e.meta, e.shift)
 
-      if e.key == "Escape" && (state.menu != "" || state.popup.count() > 0 || state.shortcuts) {
+      if e.key == "Escape" && (menu_open() || state.shortcuts) {
         box.command.commands.edit.escape()
       } else if command != "" && (!typing || e.ctrl || e.meta) {
         box.command.commands.run(command)
@@ -169,10 +167,7 @@ template Workspace {
 
   KeyActions keys()
 
-  MenuBackdrop backdrop(
-    top: state.popup.count() > 0 ? 0 : skin.menu_h,
-    width: state.menu != "" || state.popup.count() > 0 ? size.width : 0,
-    height: state.menu != "" || state.popup.count() > 0 ? size.height : 0)
+  MenuBackdrop backdrop(open: menu_open(), top: state.menu != "" ? skin.menu_h : 0)
 
   MenuBar menubar()
   ToolBar toolbar()
@@ -240,22 +235,11 @@ template Workspace {
     }
   }
 
-  DropHint hint()
+  DropHint hint(body: this.lookup("body"), center: this.lookup("body.center"))
   DragGhost ghost()
   AssetGhost asset_ghost()
-  ShortcutsDialog shortcuts(width: size.width, height: size.height)
+  ShortcutsDialog shortcuts()
   ContextMenu popup()
-
-  async {
-    while true {
-      if size.width != state.window_w || size.height != state.window_h {
-        state.window_w = size.width
-        state.window_h = size.height
-      }
-
-      await next_frame()
-    }
-  }
 }
 
 ui {
