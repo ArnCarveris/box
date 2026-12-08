@@ -183,6 +183,7 @@ static void box_vessel_cruise(
 }
 
 /** Steer by throttle and rudder off the route, checking the hull against what is around it.
+ * Pressed against something, the rudder still swings the hull in place, so it can steer off.
  *
  * @param world The world
  * @param e The vessel
@@ -227,6 +228,11 @@ static void box_vessel_steer(
         : box_vessel_blocked(world, e, vessel, y, sx, sz, status->heading);
     bool straight = !turn && (ahead == 0 || (now > 0 && ahead <= now));
 
+    int32_t spun = turn || straight
+        ? 0
+        : box_vessel_blocked(world, e, vessel, y, status->x, status->z, h);
+    bool spin = !turn && !straight && (spun == 0 || (now > 0 && spun <= now));
+
     if (turn) {
         status->x = nx;
         status->z = nz;
@@ -236,7 +242,12 @@ static void box_vessel_steer(
         status->x = sx;
         status->z = sz;
     } else {
-        status->yaw_rate = 0;
+        if (spin) {
+            status->heading = box_vessel_wrap_angle(h);
+        } else {
+            status->yaw_rate = 0;
+        }
+
         status->speed = BOX_VESSEL_BUMP * v;
         status->bumps ++;
         if (!status->pilot) {

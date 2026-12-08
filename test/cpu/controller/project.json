@@ -234,6 +234,7 @@
                     "rudder_reverses_astern",
                     "quay_ahead_stops",
                     "turn_into_quay_goes_straight",
+                    "steers_off_quay",
                     "open_water_turns",
                     "autopilot_rejoins",
                     "walker_rides",

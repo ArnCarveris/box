@@ -355,6 +355,30 @@ void Vessel_turn_into_quay_goes_straight(void) {
     ecs_fini(world);
 }
 
+void Vessel_steers_off_quay(void) {
+    // controllers/hull, controllers/vessel: pressed into the quay along its side by a turn to
+    // port, the bow swings off it with the rudder to starboard and the vessel leaves
+    ecs_world_t *world = vessel_world();
+    vessel_quay(world, 4.5f, 30, 0, (Box){ 2, 3, 80 });
+    vessel_take(world);
+
+    box_input_key(world, KeyW, true);
+    vessel_hold(world, KeyA, 6);
+    int32_t bumps = vessel_status(world)->bumps;
+    float pinned = vessel_status(world)->heading;
+    float z = vessel_status(world)->z;
+    test_assert(bumps > 0);
+
+    vessel_hold(world, KeyD, 10);
+    box_input_key(world, KeyW, false);
+
+    const VesselStatus *s = vessel_status(world);
+    test_assert(s->heading < pinned - 0.05f);
+    test_assert(s->z > z + 10);
+
+    ecs_fini(world);
+}
+
 void Vessel_open_water_turns(void) {
     // controllers/hull: the same turn with no quay beside the hull
     ecs_world_t *world = vessel_world();
