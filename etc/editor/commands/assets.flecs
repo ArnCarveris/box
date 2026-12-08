@@ -135,10 +135,12 @@ fn asset_popup(path: string, kind: string) -> bool {
   popup(asset_menu(path, kind), cursor.x, cursor.y)
 }
 
-// Show a script in the script editor: a script entity, or the script that declares an entity
+// Show a script in the script editor: the script that declares an entity or a template, or a
+// script entity
 fn edit_script(e: entity) -> entity {
   const nil: entity = 0
-  const owner = reflect.alive(e) && e.has(flecs.script.Script) ? e : declared_by(e)
+  const declared = declared_by(e)
+  const owner = declared != 0 ? declared : reflect.alive(e) && e.has(flecs.script.Script) ? e : nil
 
   if owner != 0 {
     state.source = owner
