@@ -615,7 +615,7 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
     }
     if (material_mapped(material) && !material_world(material) && !material_frame(material) &&
         !material_fit_uv(material) && surface_data.p[0].x == 1.0) {
-        o.uv = surface_sweep_lengths(v.uv, v.vertex) / material.mapping_size *
+        o.uv = surface_sweep_lengths(v.uv, vertex_local(v)) / material.mapping_size *
             material.uv.xy + material.uv.zw;
     }
     if (surface_data.p[0].x != 0.0) {
@@ -633,7 +633,8 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
         var material_region = 2;
         if (surface_data.p[0].x >= 1.0 && surface_data.p[0].x <= 6.0) {
             // A parametric surface is baked with the material region of each vertex
-            material_region = i32(surface_assets[v.vertex / 4u][v.vertex % 4u]);
+            let vertex = vertex_local(v);
+            material_region = i32(surface_assets[surface_asset_base + vertex / 4u][vertex % 4u]);
         } else if (region == 0 || region == 1) {
             material_region = region;
         } else if (region == 2 || region == 3 || region == 8 || region == 9) {

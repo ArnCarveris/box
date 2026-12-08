@@ -383,7 +383,8 @@ static void box_gpu_cull_page_upload(
 
     bool lists_new, scan_new;
     box_gpu_buffer_reserve(gpu, &pg->visible, &pg->visible_size,
-        (uint64_t)pg->used * sizeof(uint32_t), WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex,
+        (uint64_t)pg->used * sizeof(box_gpu_visible_t),
+        WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex,
         BOX_GPU_CULL_MIN_SIZE);
     lists_new = box_gpu_buffer_reserve(gpu, &pg->lists, &pg->lists_size,
         (uint64_t)lists * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
@@ -738,7 +739,7 @@ static bool box_gpu_cull_run(
     WGPUBindGroup instances = any ? *bound : NULL;
     uint32_t offsets[2] = { uniform, frustums };
     if (!instances) {
-        instances = box_gpu_instance_group(gpu, buffer, 0, NULL, false);
+        instances = box_gpu_instance_group(gpu, buffer, NULL, false);
     }
 
     if (!instances) {
@@ -1221,8 +1222,12 @@ done:
 
 /** Record one indirect draw of a mesh over a run of visible slots.
  *
- * A mesh with per vertex data binds its data stream in vertex buffer slot 2; a level of detail
- * without data of a batch whose mesh has it does not draw, as its pipeline reads the stream.
+ * The draw binds the page of the mesh pool as the vertex and index buffer, and its arguments
+ * find the mesh in it with firstIndex and baseVertex, so the draws of a page bind them once.
+ *
+ * A mesh with per vertex data binds its vertices at their offset and its data stream in vertex
+ * buffer slot 2; a level of detail without data of a batch whose mesh has it does not draw, as
+ * its pipeline reads the stream.
  *
  * @param gpu The backend
  * @param pass The render pass
@@ -1254,8 +1259,7 @@ static bool box_gpu_cull_draw_mesh(
 {
     box_gpu_cull_t *c = gpu->cull;
     box_gpu_mesh_t *m = level ? r->level_meshes[level] : r->mesh;
-    WGPUBindGroup instances = box_gpu_page_group(gpu, r->page, b->instances,
-        level ? r->levels[level] : b->mesh, m, shading);
+    WGPUBindGroup instances = box_gpu_page_group(gpu, r->page, b->instances, m, shading);
     bool result = instances && args != UINT32_MAX && (m->data_size || !r->data);
     if (!result) {
         goto done;
@@ -1275,10 +1279,11 @@ static bool box_gpu_cull_draw_mesh(
         *bound = instances;
     }
 
-    if (c->mesh_vertices != m->buffer || c->mesh_vertex_offset != m->offset) {
-        box_gpu_pass_bind_vertices(pass, 0, m->buffer, m->offset, m->vertex_size);
+    if (c->mesh_vertices != m->buffer || c->mesh_vertex_offset != m->vertex_bind) {
+        box_gpu_pass_bind_vertices(pass, 0, m->buffer, m->vertex_bind,
+            m->vertex_bind ? m->vertex_size : WGPU_WHOLE_SIZE);
         c->mesh_vertices = m->buffer;
-        c->mesh_vertex_offset = m->offset;
+        c->mesh_vertex_offset = m->vertex_bind;
     }
 
     if (m->data_size && (c->mesh_data != m->buffer || c->mesh_data_offset != m->data_offset)) {
@@ -1290,18 +1295,16 @@ static bool box_gpu_cull_draw_mesh(
 
     WGPUBuffer visible = ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, (int32_t)page)->visible;
     if (!gpu->first_instance) {
-        box_gpu_pass_bind_vertices(pass, 1, visible,
-            (uint64_t)base * sizeof(uint32_t), (uint64_t)count * sizeof(uint32_t));
+        box_gpu_pass_bind_vertices(pass, 1, visible, (uint64_t)base * sizeof(box_gpu_visible_t),
+            (uint64_t)count * sizeof(box_gpu_visible_t));
     } else if (c->mesh_visible != visible) {
         box_gpu_pass_bind_vertices(pass, 1, visible, 0, WGPU_WHOLE_SIZE);
         c->mesh_visible = visible;
     }
 
-    if (c->mesh_indices != m->buffer || c->mesh_index_offset != m->index_offset) {
-        box_gpu_pass_bind_indices(
-            pass, m->buffer, WGPUIndexFormat_Uint32, m->index_offset, m->index_size);
+    if (c->mesh_indices != m->buffer) {
+        box_gpu_pass_bind_indices(pass, m->buffer, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
         c->mesh_indices = m->buffer;
-        c->mesh_index_offset = m->index_offset;
     }
 
     box_gpu_pass_draw_indexed_indirect(pass, c->args,
@@ -1406,13 +1409,61 @@ int32_t box_gpu_draw_run(
     return result;
 }
 
+WGPUBuffer box_gpu_cull_wire_args(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_gpu_cull_view_t *cv)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    WGPUBuffer result = NULL;
+    int32_t i;
+    if (!cv || !cv->draw_count || !c->args) {
+        goto done;
+    }
+
+    uint64_t record = BOX_GPU_INDIRECT_ARGS * sizeof(uint32_t);
+    result = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Indirect | WGPUBufferUsage_CopyDst,
+        .size = (uint64_t)cv->draw_count * record,
+        .mappedAtCreation = true
+    });
+    uint32_t *words = wgpuBufferGetMappedRange(result, 0, (size_t)cv->draw_count * record);
+    for (i = 0; i < cv->draw_count; i ++) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+            &c->draws, box_gpu_cull_draw_t, cv->first_draw + i);
+        uint32_t *w = &words[i * BOX_GPU_INDIRECT_ARGS];
+        ecs_os_memset_n(w, 0, uint32_t, BOX_GPU_INDIRECT_ARGS);
+        if (d->args != UINT32_MAX) {
+            const uint32_t *a = ecs_vec_get_t(
+                &c->arg_data, uint32_t, (int32_t)(d->args * BOX_GPU_DRAW_ARGS));
+            w[0] = a[0];
+            w[4] = a[4];
+        }
+    }
+
+    wgpuBufferUnmap(result);
+    for (i = 0; i < cv->draw_count; i ++) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+            &c->draws, box_gpu_cull_draw_t, cv->first_draw + i);
+        if (d->args != UINT32_MAX && !d->skip) {
+            box_gpu_encoder_copy_buffer(encoder, c->args,
+                ((uint64_t)d->args * BOX_GPU_DRAW_ARGS + 1) * sizeof(uint32_t), result,
+                (uint64_t)i * record + sizeof(uint32_t), sizeof(uint32_t));
+        }
+    }
+
+done:
+    return result;
+}
+
 bool box_gpu_cull_draw_wire(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
     const box_render_packet_t *packet,
     const box_gpu_cull_draw_t *draw,
     uint32_t group,
-    bool late,
+    WGPUBuffer args,
+    uint32_t record,
     WGPUBuffer sequence,
     bool shading,
     WGPUBindGroup *bound)
@@ -1422,11 +1473,9 @@ bool box_gpu_cull_draw_wire(
         &packet->batches, box_render_batch_t, draw->batch);
     box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
     WGPUBindGroup instances = !m ? NULL : shading
-        ? box_gpu_instance_group_material(gpu, b->instances, b->mesh, m)
-        : box_gpu_instance_group(gpu, b->instances, b->mesh, m, false);
-    uint32_t args = late ? draw->late : draw->args;
-    uint32_t base = late ? draw->base + draw->count : draw->base;
-    bool result = m && instances && sequence && args != UINT32_MAX;
+        ? box_gpu_instance_group_material(gpu, b->instances, m)
+        : box_gpu_instance_group(gpu, b->instances, m, false);
+    bool result = m && instances && args && sequence && draw->args != UINT32_MAX;
     if (!result) {
         goto done;
     }
@@ -1435,9 +1484,6 @@ bool box_gpu_cull_draw_wire(
     c->mesh_indices = NULL;
     c->mesh_visible = NULL;
     c->mesh_data = NULL;
-    ecs_assert(!ecs_vec_get_t(&c->arg_data, uint32_t, (int32_t)args * BOX_GPU_DRAW_ARGS)[2] &&
-        !ecs_vec_get_t(&c->arg_data, uint32_t, (int32_t)args * BOX_GPU_DRAW_ARGS)[3],
-        ECS_INTERNAL_ERROR, "a wire draw needs firstIndex and baseVertex 0");
     if (instances != *bound) {
         box_gpu_pass_bind_group(pass, group, instances, 0, NULL);
         gpu->pending.instance_binds ++;
@@ -1446,12 +1492,13 @@ bool box_gpu_cull_draw_wire(
 
     box_gpu_pass_bind_vertices(pass, 0, ecs_vec_get_t(&c->pages,
         box_gpu_cull_page_t, (int32_t)draw->page)->visible,
-        gpu->first_instance ? 0 : (uint64_t)base * sizeof(uint32_t),
-        gpu->first_instance ? WGPU_WHOLE_SIZE : (uint64_t)draw->count * sizeof(uint32_t));
+        gpu->first_instance ? 0 : (uint64_t)draw->base * sizeof(box_gpu_visible_t),
+        gpu->first_instance ? WGPU_WHOLE_SIZE :
+            (uint64_t)draw->count * sizeof(box_gpu_visible_t));
     box_gpu_pass_bind_indices(
         pass, sequence, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
-    box_gpu_pass_draw_indexed_indirect(pass, c->args,
-        (uint64_t)args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
+    box_gpu_pass_draw_indexed_indirect(pass, args,
+        (uint64_t)record * BOX_GPU_INDIRECT_ARGS * sizeof(uint32_t));
 done:
     return result;
 }

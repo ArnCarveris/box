@@ -29,9 +29,9 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Visible slots the probes of a chunk may use at most, which fill the 128 MiB storage binding
+/** Visible entries the probes of a chunk may use at most, which fill the 128 MiB storage binding
  * of WebGPU */
-#define BOX_GPU_BAKE_VISIBLE (1 << 25)
+#define BOX_GPU_BAKE_VISIBLE ((int64_t)(1 << 27) / (int64_t)sizeof(box_gpu_visible_t))
 
 /** Texels of the face atlas at most */
 #define BOX_GPU_BAKE_TEXELS (1 << 22)
@@ -416,6 +416,7 @@ static void box_gpu_bake_jobs(
             job->draws = (uint32_t)draws;
             job->stride = b->stride;
             job->blocks = (uint32_t)ecs_vec_count(&b->block_data);
+            job->asset_base = m->asset_base;
             box_gpu_batch_bounds(gpu, rb, job->center, job->extent);
 
             uint32_t start;
@@ -469,9 +470,8 @@ static void box_gpu_bake_draws(
                 .pipeline = box_gpu_forward_pipeline(gpu, BOX_GPU_HDR_FORMAT, rb, false),
                 .material = box_gpu_forward_group(gpu, packet, rb),
                 .kind = box_gpu_draw_kind(rb, false),
-                .instances = box_gpu_page_group(gpu, r->page, rb->instances, rb->mesh, m,
-                    true),
-                .page = box_gpu_page_group(gpu, r->page, rb->instances, 0, NULL, false),
+                .instances = box_gpu_page_group(gpu, r->page, rb->instances, m, true),
+                .page = box_gpu_page_group(gpu, r->page, rb->instances, NULL, false),
                 .buffer = m->buffer,
                 .mesh = m->id,
                 .vertex_offset = m->offset,
@@ -500,10 +500,10 @@ static void box_gpu_bake_draws(
     grown |= box_gpu_buffer_reserve(gpu, &b->block_bounds, &b->block_bounds_size,
         (uint64_t)glm_max(blocks, 1) * BOX_GPU_BAKE_BOUNDS_SIZE, WGPUBufferUsage_Storage, 256);
     grown |= box_gpu_buffer_reserve(gpu, &b->slots, &b->slots_size,
-        faces * glm_max(b->stride, 1) * sizeof(uint32_t),
+        faces * glm_max(b->stride, 1) * sizeof(box_gpu_visible_t),
         WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex, 256);
     grown |= box_gpu_buffer_reserve(gpu, &b->args, &b->args_size,
-        faces * (uint64_t)glm_max(draws, 1) * BOX_GPU_DRAW_ARGS * sizeof(uint32_t),
+        faces * (uint64_t)glm_max(draws, 1) * BOX_GPU_INDIRECT_ARGS * sizeof(uint32_t),
         WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect, 256);
     grown |= box_gpu_buffer_reserve(gpu, &b->lists, &b->lists_size,
         (uint64_t)glm_max(lists, 1) * sizeof(uint32_t), WGPUBufferUsage_Storage, 256);
@@ -841,12 +841,12 @@ static WGPURenderBundle box_gpu_bake_bundle(
             gpu->pending.data_binds ++;
         }
 
-        box_gpu_bundle_bind_vertices(e, 1, b->slots, first * sizeof(uint32_t),
-            (uint64_t)draw->count * sizeof(uint32_t));
+        box_gpu_bundle_bind_vertices(e, 1, b->slots, first * sizeof(box_gpu_visible_t),
+            (uint64_t)draw->count * sizeof(box_gpu_visible_t));
         box_gpu_bundle_bind_indices(
             e, draw->buffer, WGPUIndexFormat_Uint32, draw->index_offset, draw->index_size);
         box_gpu_bundle_draw_indexed_indirect(e, b->args,
-            args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
+            args * BOX_GPU_INDIRECT_ARGS * sizeof(uint32_t));
     }
 
     WGPURenderBundle result = wgpuRenderBundleEncoderFinish(e, NULL);

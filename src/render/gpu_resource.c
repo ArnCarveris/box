@@ -47,10 +47,14 @@ static void box_gpu_mesh_free(
     box_gpu_mesh_t *m)
 {
     box_gpu_debug_mesh_free(m);
-    wgpuBufferRelease(m->surface_assets);
+    if (m->own_assets) {
+        box_gpu_instance_groups_drop(gpu, m->surface_assets);
+        wgpuBufferRelease(m->surface_assets);
+    }
+
     box_gpu_terrain_mesh_free(m);
     if (m->buffer) {
-        box_gpu_mesh_pool_free(gpu, m->page, m->offset, m->alloc_size);
+        box_gpu_mesh_pool_free(gpu, m->page, m->range, m->alloc_size);
     }
 
     ecs_os_free(m);
@@ -203,13 +207,16 @@ static bool box_gpu_instance_streams(
     return result;
 }
 
-/** Get the bind group of an instance page with the surface assets of a mesh, made on use. A
- * group the page has is returned without a lookup of its streams.
+/** Get the bind group of an instance page with the buffer of the surface assets of a mesh, made
+ * on use. A group the page has is returned without a lookup of its streams.
+ *
+ * Every mesh of a page of the mesh pool shares the group of the page, which binds the page buffer
+ * up to the largest storage binding: the surface assets of a mesh lead its range, which starts in
+ * it as a page only outgrows it for one mesh.
  *
  * @param gpu The backend
  * @param b The transform stream of the page
  * @param page Handle of the transform stream of the page
- * @param handle Handle of the mesh
  * @param m The mesh, NULL for a pass that reads no surface assets
  * @param binds The streams to bind, box_gpu_instance_binds_t
  * @return The bind group, NULL when a stream of the page is missing or not a storage buffer
@@ -218,15 +225,14 @@ static WGPUBindGroup box_gpu_instance_group_binds(
     box_gpu_t *gpu,
     box_gpu_buffer_t *b,
     uint32_t page,
-    uint32_t handle,
     const box_gpu_mesh_t *m,
     int32_t binds)
 {
     WGPUBindGroup result = NULL;
     box_gpu_buffer_t *streams[BOX_RENDER_INSTANCE_STREAMS];
-    box_gpu_instance_group_t *g = NULL;
-    int32_t i;
-    if (!m || !m->assets) {
+    box_gpu_instance_group_t *g;
+    int32_t i, count = ecs_vec_count(&b->asset_groups);
+    if (!m) {
         WGPUBindGroup *groups[3] = { &b->transforms, &b->instances, &b->materials };
         WGPUBindGroup *group = groups[binds];
         if (!*group && box_gpu_instance_streams(gpu, page, streams)) {
@@ -238,37 +244,28 @@ static WGPUBindGroup box_gpu_instance_group_binds(
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&b->mesh_groups); i ++) {
-        g = ecs_vec_get_t(&b->mesh_groups, box_gpu_instance_group_t, i);
-        if (g->mesh == handle && g->binds == binds) {
-            break;
+    for (i = 0; i < count; i ++) {
+        g = ecs_vec_get_t(&b->asset_groups, box_gpu_instance_group_t, i);
+        if (g->assets == m->surface_assets && g->binds == binds) {
+            result = g->group;
+            goto done;
         }
-
-        g = NULL;
-    }
-
-    if (g && g->assets == m->surface_assets) {
-        result = g->group;
-        goto done;
     }
 
     if (!box_gpu_instance_streams(gpu, page, streams)) {
         goto done;
     }
 
-    if (g) {
-        wgpuBindGroupRelease(g->group);
-        wgpuBufferRelease(g->assets);
-    } else {
-        g = ecs_vec_append_t(NULL, &b->mesh_groups, box_gpu_instance_group_t);
-        g->mesh = handle;
-        g->binds = binds;
+    uint64_t size = m->own_assets ? m->surface_asset_size : wgpuBufferGetSize(m->surface_assets);
+    if (size > gpu->limits.maxStorageBufferBindingSize) {
+        size = gpu->limits.maxStorageBufferBindingSize;
     }
 
+    g = ecs_vec_append_t(NULL, &b->asset_groups, box_gpu_instance_group_t);
     g->assets = m->surface_assets;
+    g->binds = binds;
     wgpuBufferAddRef(g->assets);
-    g->group = box_gpu_instance_group_new(gpu, streams, m->surface_assets,
-        m->surface_asset_size, binds);
+    g->group = box_gpu_instance_group_new(gpu, streams, m->surface_assets, size, binds);
     result = g->group;
 done:
     return result;
@@ -293,34 +290,30 @@ WGPUBindGroup box_gpu_page_group(
     box_gpu_t *gpu,
     box_gpu_buffer_t *b,
     uint32_t page,
-    uint32_t handle,
     const box_gpu_mesh_t *m,
     bool shading)
 {
-    return b ? box_gpu_instance_group_binds(gpu, b, page, handle, m,
+    return b ? box_gpu_instance_group_binds(gpu, b, page, m,
         shading ? BOX_GPU_INSTANCE_ALL : BOX_GPU_INSTANCE_TRANSFORMS) : NULL;
 }
 
 WGPUBindGroup box_gpu_instance_group(
     box_gpu_t *gpu,
     uint32_t page,
-    uint32_t handle,
     const box_gpu_mesh_t *m,
     bool shading)
 {
-    return box_gpu_page_group(gpu, box_gpu_instance_page(gpu, page), page, handle, m, shading);
+    return box_gpu_page_group(gpu, box_gpu_instance_page(gpu, page), page, m, shading);
 }
 
 WGPUBindGroup box_gpu_instance_group_material(
     box_gpu_t *gpu,
     uint32_t page,
-    uint32_t handle,
     const box_gpu_mesh_t *m)
 {
     box_gpu_buffer_t *b = box_gpu_instance_page(gpu, page);
 
-    return b ? box_gpu_instance_group_binds(gpu, b, page, handle, m,
-        BOX_GPU_INSTANCE_MATERIALS) : NULL;
+    return b ? box_gpu_instance_group_binds(gpu, b, page, m, BOX_GPU_INSTANCE_MATERIALS) : NULL;
 }
 
 void box_gpu_instance_groups_release(
@@ -331,37 +324,31 @@ void box_gpu_instance_groups_release(
     BOX_GPU_RELEASE(b->transforms, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(b->materials, wgpuBindGroupRelease);
 
-    for (i = 0; i < ecs_vec_count(&b->mesh_groups); i ++) {
+    for (i = 0; i < ecs_vec_count(&b->asset_groups); i ++) {
         box_gpu_instance_group_t *g = ecs_vec_get_t(
-            &b->mesh_groups, box_gpu_instance_group_t, i);
+            &b->asset_groups, box_gpu_instance_group_t, i);
         wgpuBindGroupRelease(g->group);
         wgpuBufferRelease(g->assets);
     }
 
-    ecs_vec_clear(&b->mesh_groups);
+    ecs_vec_clear(&b->asset_groups);
 }
 
-/** Release the bind groups of the instance pages with the surface assets of a mesh, once the
- * mesh is released.
- *
- * @param gpu The backend
- * @param handle Handle of the mesh
- */
-static void box_gpu_instance_groups_drop(
+void box_gpu_instance_groups_drop(
     box_gpu_t *gpu,
-    uint32_t handle)
+    WGPUBuffer assets)
 {
     ecs_map_iter_t it = ecs_map_iter(&gpu->buffers);
     int32_t i;
     while (ecs_map_next(&it)) {
         box_gpu_buffer_t *b = ecs_map_ptr(&it);
-        for (i = ecs_vec_count(&b->mesh_groups) - 1; i >= 0; i --) {
+        for (i = ecs_vec_count(&b->asset_groups) - 1; i >= 0; i --) {
             box_gpu_instance_group_t *g = ecs_vec_get_t(
-                &b->mesh_groups, box_gpu_instance_group_t, i);
-            if (g->mesh == handle) {
+                &b->asset_groups, box_gpu_instance_group_t, i);
+            if (g->assets == assets) {
                 wgpuBindGroupRelease(g->group);
                 wgpuBufferRelease(g->assets);
-                ecs_vec_remove_t(&b->mesh_groups, box_gpu_instance_group_t, i);
+                ecs_vec_remove_t(&b->asset_groups, box_gpu_instance_group_t, i);
             }
         }
     }
@@ -412,7 +399,7 @@ static void box_gpu_buffer_free(
     box_gpu_buffer_t *b)
 {
     box_gpu_instance_groups_release(b);
-    ecs_vec_fini_t(NULL, &b->mesh_groups, box_gpu_instance_group_t);
+    ecs_vec_fini_t(NULL, &b->asset_groups, box_gpu_instance_group_t);
     box_gpu_group_release(&b->compose_group);
     BOX_GPU_RELEASE(b->composed, wgpuBufferRelease);
 
@@ -455,10 +442,6 @@ void box_gpu_mesh_apply(
 {
     box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, handle);
     if (m) {
-        if (m->assets) {
-            box_gpu_instance_groups_drop(gpu, handle);
-        }
-
         ecs_map_remove(&gpu->meshes, handle);
         box_gpu_mesh_free(gpu, m);
     }
@@ -481,20 +464,19 @@ void box_gpu_mesh_apply(
     }
 
     const uint8_t *vertices = (const uint8_t*)(desc + 1);
-    uint64_t vertex_span = (vertex_size + BOX_GPU_MESH_ALIGN - 1) &
-        ~(uint64_t)(BOX_GPU_MESH_ALIGN - 1);
+    uint64_t asset_span = box_gpu_mesh_align(asset_size);
+    uint64_t vertex_span = box_gpu_mesh_align(vertex_size);
     uint64_t data_size = desc->data
         ? (uint64_t)desc->vertex_count * BOX_RENDER_DATA_VECS * sizeof(vec4) : 0;
-    uint64_t data_span = (data_size + BOX_GPU_MESH_ALIGN - 1) &
-        ~(uint64_t)(BOX_GPU_MESH_ALIGN - 1);
-    uint64_t alloc_size = vertex_span + data_span + index_size;
+    uint64_t data_span = box_gpu_mesh_align(data_size);
+    uint64_t alloc_size = asset_span + vertex_span + data_span + index_size;
     if (alloc_size > limits->maxBufferSize) {
         ecs_err("surface mesh exceeds device buffer capacity");
         goto done;
     }
 
     m = ecs_os_calloc_t(box_gpu_mesh_t);
-    if (!box_gpu_mesh_pool_alloc(gpu, alloc_size, &m->page, &m->offset)) {
+    if (!box_gpu_mesh_pool_alloc(gpu, alloc_size, &m->page, &m->range)) {
         ecs_err("failed to allocate mesh buffer space");
         ecs_os_free(m);
         goto done;
@@ -502,22 +484,29 @@ void box_gpu_mesh_apply(
 
     m->buffer = box_gpu_mesh_pool_buffer(gpu, m->page);
     m->alloc_size = alloc_size;
+    m->offset = m->range + asset_span;
     m->vertex_size = vertex_size;
     m->data_offset = m->offset + vertex_span;
     m->data_size = data_size;
-    m->index_offset = m->offset + vertex_span + data_span;
+    m->index_offset = m->data_offset + data_span;
     m->index_size = index_size;
+    m->vertex_bind = data_size ? m->offset : 0;
+    m->base_vertex = (uint32_t)((m->offset - m->vertex_bind) / sizeof(box_vertex_t));
+    m->first_index = (uint32_t)(m->index_offset / sizeof(uint32_t));
     m->id = ++ gpu->mesh_ids;
     m->wireable = vertex_size <= limits->maxStorageBufferBindingSize &&
         index_size * 2 <= limits->maxStorageBufferBindingSize &&
         data_size <= limits->maxStorageBufferBindingSize;
-    m->surface_asset_size = desc->surface_asset_count ?
-        (uint64_t)desc->surface_asset_count * sizeof(vec4) : sizeof(vec4);
+    m->surface_assets = m->buffer;
+    m->surface_asset_size = asset_size;
+    m->asset_base = (uint32_t)(m->range / sizeof(vec4));
     m->assets = desc->surface_asset_count != 0;
-    m->surface_assets = box_gpu_buffer_new(gpu, m->surface_asset_size, WGPUBufferUsage_Storage);
     if (desc->surface_asset_count) {
-        box_gpu_queue_write_buffer(gpu->queue, m->surface_assets, 0,
-            vertices + vertex_size + index_size, m->surface_asset_size);
+        box_gpu_queue_write_buffer(gpu->queue, m->buffer, m->range,
+            vertices + vertex_size + index_size, (size_t)asset_size);
+    } else {
+        vec4 zero = {0};
+        box_gpu_queue_write_buffer(gpu->queue, m->buffer, m->range, zero, sizeof(vec4));
     }
 
     m->index_count = desc->index_count;
@@ -611,7 +600,7 @@ void box_gpu_buffer_apply(
 
     created = ecs_os_calloc_t(box_gpu_buffer_t);
     created->buffer = box_gpu_buffer_new(gpu, desc->size, usage);
-    ecs_vec_init_t(NULL, &created->mesh_groups, box_gpu_instance_group_t, 0);
+    ecs_vec_init_t(NULL, &created->asset_groups, box_gpu_instance_group_t, 0);
     created->size = desc->size;
     created->usage = desc->usage;
     created->version = ++ gpu->buffer_writes;

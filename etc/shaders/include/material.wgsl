@@ -499,7 +499,7 @@ fn mapping_offset(m: Material) -> vec2f {
 // baked. See box_surface_build_lengths of src/geometry/surface_math.c.
 fn surface_sweep_lengths(uv: vec2f, vertex: u32) -> vec2f {
     let p = surface_data.p;
-    let region = i32(surface_assets[vertex / 4u][vertex % 4u]);
+    let region = i32(surface_assets[surface_asset_base + vertex / 4u][vertex % 4u]);
     var result = uv * p[2].xy;
     if (region == 0) {
         result = uv * p[9].xz;

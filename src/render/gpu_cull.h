@@ -96,8 +96,17 @@ typedef struct box_gpu_cull_history_t {
 /** Invocations of a workgroup of the cull shader */
 #define BOX_GPU_CULL_GROUP (64)
 
-/** Words of the indexed indirect draw arguments of one draw */
-#define BOX_GPU_DRAW_ARGS (5)
+/** Words of indexed indirect draw arguments: index count, instance count, firstIndex, baseVertex
+ * and firstInstance */
+#define BOX_GPU_INDIRECT_ARGS (5)
+
+/** Words of the arguments of a draw of the cull pass: its indexed indirect draw arguments, then
+ * the surface asset base of its mesh, which the cull pass writes with baseVertex into the visible
+ * entries of the draw (box_gpu_visible_t, ARGS of cull.wgsl) */
+#define BOX_GPU_DRAW_ARGS (6)
+
+/** Word of the surface asset base in the arguments of a draw */
+#define BOX_GPU_DRAW_ASSETS (5)
 
 /** Scan words of a workgroup of a parallel dispatch: two mask words and its count or offset */
 #define BOX_GPU_CULL_SCAN_WORDS (3)
@@ -478,8 +487,7 @@ typedef struct box_gpu_cull_t {
                                      *   indirect-first-instance, NULL for none */
     WGPUBuffer mesh_data;           /**< Per vertex data bound at slot 2 of mesh_pass */
     uint64_t mesh_data_offset;      /**< Its offset */
-    WGPUBuffer mesh_indices;        /**< Index buffer bound in mesh_pass */
-    uint64_t mesh_index_offset;     /**< Its offset */
+    WGPUBuffer mesh_indices;        /**< Index buffer bound whole in mesh_pass */
 } box_gpu_cull_t;
 
 /** Create the layouts of the cull pass and the layout that binds instance buffers.
@@ -519,15 +527,15 @@ void box_gpu_instance_layouts_fini(
 
 /** Get the bind group of an instance page for the draws of a mesh, made on first use.
  *
- * The draws of every mesh without surface assets share one group per page, so a pass sets it
- * once per page; a mesh with surface assets has a group of its own per page.
+ * The group binds the buffer the surface assets of the mesh are in: the draws of every mesh of a
+ * page of the mesh pool share one group per instance page, so a pass sets it once per instance
+ * page and mesh page; a mesh with its own surface assets has a group of its own.
  *
  * The groups live with the transform stream of the page and are released when any stream of the
  * page is created again or destroyed, and every group when the material table is.
  *
  * @param gpu The backend
  * @param page Handle of the transform stream of the page, box_render_batch_t.instances
- * @param handle Handle of the mesh
  * @param m The mesh, NULL for a pass that reads no surface assets, such as the cull
  * @param shading Bind the shading stream too (instance_layout), else transform_layout
  * @return The bind group, NULL when a stream of the page is missing or not a storage buffer
@@ -535,7 +543,6 @@ void box_gpu_instance_layouts_fini(
 WGPUBindGroup box_gpu_instance_group(
     box_gpu_t *gpu,
     uint32_t page,
-    uint32_t handle,
     const box_gpu_mesh_t *m,
     bool shading);
 
@@ -545,7 +552,6 @@ WGPUBindGroup box_gpu_instance_group(
  * @param gpu The backend
  * @param b The transform stream of the page (box_gpu_batch_t.page), NULL for none
  * @param page Handle of the transform stream of the page
- * @param handle Handle of the mesh
  * @param m The mesh, NULL for a pass that reads no surface assets
  * @param shading Bind the shading stream too (instance_layout), else transform_layout
  * @return The bind group, NULL without a page or when a stream of the page is missing or not a
@@ -555,7 +561,6 @@ WGPUBindGroup box_gpu_page_group(
     box_gpu_t *gpu,
     box_gpu_buffer_t *b,
     uint32_t page,
-    uint32_t handle,
     const box_gpu_mesh_t *m,
     bool shading);
 
@@ -565,14 +570,12 @@ WGPUBindGroup box_gpu_page_group(
  *
  * @param gpu The backend
  * @param page Handle of the transform stream of the page, box_render_batch_t.instances
- * @param handle Handle of the mesh
  * @param m The mesh
  * @return The bind group, NULL when a stream of the page is missing or not a storage buffer
  */
 WGPUBindGroup box_gpu_instance_group_material(
     box_gpu_t *gpu,
     uint32_t page,
-    uint32_t handle,
     const box_gpu_mesh_t *m);
 
 /** Write the frustum planes of a clip space matrix, normalized and in world space.
@@ -1119,20 +1122,38 @@ int32_t box_gpu_draw_run(
     box_gpu_draw_resolve_t resolve,
     void *ctx);
 
-/** Record the wire draw of a batch of a cull view (debug_wire.wgsl): the indirect draw of
- * box_gpu_cull_draw with its arguments unchanged, the shared sequence 0, 1, 2, ... as the index
- * buffer and the visible slots at vertex slot 0; the shader loads index and vertex itself.
+/** Make the arguments of the wire draws of a cull view: per draw of the view the arguments of
+ * its early or only phase with firstIndex and baseVertex 0, its instance count copied from the
+ * arguments the cull pass wrote in the encoder. The copies are recorded before the pass that
+ * draws the wires.
  *
- * firstIndex, baseVertex and firstInstance are 0 (gpu_cull_group.c), so vertex_index runs 0 to
- * index_count - 1. Binds the depth only instance group at group, the caller the mesh group. Every
- * kept instance draws with the batch mesh at level 0, also for a draw with levels of detail.
+ * @param gpu The backend
+ * @param encoder The encoder of the target, after its cull pass
+ * @param cv The cull view
+ * @return The arguments, BOX_GPU_INDIRECT_ARGS words per draw of the view, which the caller
+ * releases; NULL for a view without draws
+ */
+WGPUBuffer box_gpu_cull_wire_args(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_gpu_cull_view_t *cv);
+
+/** Record the wire draw of a batch of a cull view (debug_wire.wgsl): the indirect draw of
+ * box_gpu_cull_draw with its wire arguments (box_gpu_cull_wire_args), the shared sequence 0, 1,
+ * 2, ... as the index buffer and the visible entries at vertex slot 0; the shader loads index and
+ * vertex itself.
+ *
+ * firstIndex and baseVertex of the wire arguments are 0, so vertex_index runs 0 to index_count -
+ * 1. Binds the depth only instance group at group, the caller the mesh group. Every kept instance
+ * draws with the batch mesh at level 0, also for a draw with levels of detail.
  *
  * @param gpu The backend
  * @param pass The render pass
  * @param packet The packet
  * @param draw The draw
  * @param group Bind group index the instance page is bound at
- * @param late Draw what the late phase kept instead of the early or only phase
+ * @param args The wire arguments of the cull view of the draw
+ * @param record Index of the draw in its cull view, its record in args
  * @param sequence Index buffer of the sequence, at least index_count of the mesh long
  * @param shading Bind the shading stream and material table of the page too, for the wire
  * pipeline of the batches with a WindSway (material_instance_layout)
@@ -1145,7 +1166,8 @@ bool box_gpu_cull_draw_wire(
     const box_render_packet_t *packet,
     const box_gpu_cull_draw_t *draw,
     uint32_t group,
-    bool late,
+    WGPUBuffer args,
+    uint32_t record,
     WGPUBuffer sequence,
     bool shading,
     WGPUBindGroup *bound);

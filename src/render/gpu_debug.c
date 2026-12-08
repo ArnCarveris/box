@@ -20,6 +20,7 @@
 #include "gpu_debug.h"
 #include "gpu_draw.h"
 #include "reflect.h"
+#include <stddef.h>
 
 #ifdef BOX_RENDER_WGPU
 
@@ -357,14 +358,19 @@ static WGPURenderPipeline box_gpu_debug_wire_pipeline(
 {
     box_gpu_debug_t *d = gpu->debug;
     bool overlay = mode == WireframeOverlay;
-    WGPUVertexAttribute slot_attr = {
-        .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 0
+    WGPUVertexAttribute slot_attrs[2] = {
+        { .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 0 },
+        {
+            .format = WGPUVertexFormat_Uint32x2,
+            .offset = offsetof(box_gpu_visible_t, asset_base),
+            .shaderLocation = 1
+        }
     };
     WGPUVertexBufferLayout slots = {
         .stepMode = WGPUVertexStepMode_Instance,
-        .arrayStride = sizeof(uint32_t),
-        .attributeCount = 1,
-        .attributes = &slot_attr
+        .arrayStride = sizeof(box_gpu_visible_t),
+        .attributeCount = 2,
+        .attributes = slot_attrs
     };
     data = wind && data;
 
@@ -856,8 +862,8 @@ static bool box_gpu_debug_view_sequence(
 }
 
 /** Record the wire draws of a view in its debug pass: every mesh batch of its cull view with
- * the early arguments the cull pass wrote, which hold what the late phase kept too, as
- * box_gpu_draw_batches draws them.
+ * the instance counts of the early arguments the cull pass wrote, which hold what the late phase
+ * kept too, as box_gpu_draw_batches draws them.
  *
  * The batches with a WindSway draw with the wind pipeline of the mode, once it exists, with
  * the view uniform alone at group 0; those whose mesh has per vertex data with its data variant
@@ -871,6 +877,7 @@ static bool box_gpu_debug_view_sequence(
  * @param group The view group bound in the pass
  * @param slot Slot of the view in the view buffer
  * @param format The format of the color target
+ * @param args The wire arguments of the cull view of the view (box_gpu_cull_wire_args)
  */
 static void box_gpu_debug_wire_draws(
     box_gpu_t *gpu,
@@ -880,7 +887,8 @@ static void box_gpu_debug_wire_draws(
     const box_render_view_t *v,
     WGPUBindGroup group,
     int32_t slot,
-    WGPUTextureFormat format)
+    WGPUTextureFormat format,
+    WGPUBuffer args)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     WGPUBindGroup instances = NULL, mesh = NULL, wire = NULL, view = NULL;
@@ -933,8 +941,8 @@ static void box_gpu_debug_wire_draws(
             mesh = mesh_group;
         }
 
-        if (box_gpu_cull_draw_wire(gpu, pass, packet, d, 2, false, gpu->debug->sequence,
-            b->wind, &instances))
+        if (box_gpu_cull_draw_wire(gpu, pass, packet, d, 2, args, (uint32_t)i,
+            gpu->debug->sequence, b->wind, &instances))
         {
             gpu->pending.draws ++;
         }
@@ -1140,6 +1148,8 @@ void box_gpu_debug_record(
         .depthStencilAttachment = &depth
     };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
+    WGPUBuffer wire_args = wire
+        ? box_gpu_cull_wire_args(gpu, encoder, box_gpu_cull_view(gpu, slot, -1)) : NULL;
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "debug");
     box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     if (overdraw) {
@@ -1161,7 +1171,7 @@ void box_gpu_debug_record(
     }
 
     if (wire) {
-        box_gpu_debug_wire_draws(gpu, pass, wire, packet, v, group, slot, t->format);
+        box_gpu_debug_wire_draws(gpu, pass, wire, packet, v, group, slot, t->format, wire_args);
     }
 
     if (lights || reflections) {
@@ -1203,6 +1213,9 @@ void box_gpu_debug_record(
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
+    if (wire_args) {
+        wgpuBufferRelease(wire_args);
+    }
 
     gpu->pending.debug_passes ++;
 done:

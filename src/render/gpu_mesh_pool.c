@@ -3,8 +3,8 @@
  * @brief Pool of large buffers the vertices and indices of meshes are suballocated from.
  *
  * Each page is a buffer with a sorted list of free ranges. A range is taken from the first page
- * that fits it, and a new page is created when none does. The per vertex data of a mesh that has
- * it is a range of its own after its vertices, a vertex stream only its draws bind.
+ * that fits it, and a new page is created when none does. The range of a mesh holds its surface
+ * assets, its vertices, its per vertex data and its indices (box_gpu_mesh_t).
  */
 
 #include "gpu.h"
@@ -13,22 +13,12 @@
 #include "packet_light.h"
 #include "packet_material.h"
 #include "packet_water.h"
+#include <stddef.h>
 
 #ifdef BOX_RENDER_WGPU
 
 /** Bytes of a page of the mesh pool, unless a range needs a larger one */
 #define BOX_GPU_MESH_PAGE_SIZE (32ull * 1024 * 1024)
-
-/** Round a size up to a multiple of BOX_GPU_MESH_ALIGN.
- *
- * @param size Bytes
- * @return The rounded size
- */
-static uint64_t box_gpu_mesh_pool_align(
-    uint64_t size)
-{
-    return (size + BOX_GPU_MESH_ALIGN - 1) & ~(uint64_t)(BOX_GPU_MESH_ALIGN - 1);
-}
 
 /** Take a range from the first free range of a page that fits it.
  *
@@ -99,7 +89,7 @@ bool box_gpu_mesh_pool_alloc(
 {
     int32_t i, count = ecs_vec_count(&gpu->mesh_pages);
     bool result = false;
-    size = box_gpu_mesh_pool_align(size);
+    size = box_gpu_mesh_align(size);
     for (i = 0; i < count; i ++) {
         box_gpu_mesh_page_t *pg = ecs_vec_get_t(&gpu->mesh_pages, box_gpu_mesh_page_t, i);
         if (box_gpu_mesh_pool_take(pg, size, offset)) {
@@ -127,7 +117,7 @@ void box_gpu_mesh_pool_free(
 {
     box_gpu_mesh_page_t *pg = ecs_vec_get_t(&gpu->mesh_pages, box_gpu_mesh_page_t, page);
     int32_t i, count = ecs_vec_count(&pg->free);
-    size = box_gpu_mesh_pool_align(size);
+    size = box_gpu_mesh_align(size);
     for (i = 0; i < count; i ++) {
         if (ecs_vec_get_t(&pg->free, box_gpu_mesh_range_t, i)->offset > offset) {
             break;
@@ -199,9 +189,15 @@ static const WGPUVertexAttribute box_gpu_mesh_vertex_attrs[3] = {
     { .format = WGPUVertexFormat_Float32x2, .offset = 24, .shaderLocation = 2 }
 };
 
-/** Attribute of the instance stream of a mesh draw: the slot of the instance */
-static const WGPUVertexAttribute box_gpu_mesh_slot_attr = {
-    .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3
+/** Attributes of the visible entries of a mesh draw (box_gpu_visible_t): the slot of the
+ * instance, then the surface asset base and baseVertex of the mesh (VertexIn.draw) */
+static const WGPUVertexAttribute box_gpu_mesh_slot_attrs[2] = {
+    { .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3 },
+    {
+        .format = WGPUVertexFormat_Uint32x2,
+        .offset = offsetof(box_gpu_visible_t, asset_base),
+        .shaderLocation = 8
+    }
 };
 
 /** Attributes of the per vertex data stream of a mesh: data0 to data3 (VertexData) */
@@ -228,9 +224,9 @@ void box_gpu_mesh_vertex_layout(
     };
     out[1] = (WGPUVertexBufferLayout){
         .stepMode = WGPUVertexStepMode_Instance,
-        .arrayStride = sizeof(uint32_t),
-        .attributeCount = 1,
-        .attributes = &box_gpu_mesh_slot_attr
+        .arrayStride = sizeof(box_gpu_visible_t),
+        .attributeCount = 2,
+        .attributes = box_gpu_mesh_slot_attrs
     };
     out[2] = (WGPUVertexBufferLayout){
         .stepMode = WGPUVertexStepMode_Vertex,

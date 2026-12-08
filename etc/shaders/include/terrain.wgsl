@@ -57,7 +57,7 @@ fn terrain_grid_texel(grid: vec4f, slot: u32, x: i32, z: i32) -> f32 {
     let cx = u32(clamp(x, 0, w - 1));
     let cz = u32(clamp(z, 0, w - 1));
     let i = slot * row * u32(w + (w + 1) / 2) + cz * row + cx;
-    return surface_assets[i >> 2u][i & 3u];
+    return surface_assets[surface_asset_base + (i >> 2u)][i & 3u];
 }
 
 // Height of a texel of the rough heights of the tile of a slot, clamped to the image.
@@ -68,7 +68,7 @@ fn terrain_grid_rough_texel(grid: vec4f, slot: u32, x: i32, z: i32) -> f32 {
     let cx = u32(clamp(x, 0, r - 1));
     let cz = u32(clamp(z, 0, r - 1));
     let i = slot * row * u32(w + r) + (u32(w) + cz) * row + cx;
-    return surface_assets[i >> 2u][i & 3u];
+    return surface_assets[surface_asset_base + (i >> 2u)][i & 3u];
 }
 
 // Height at a position on the grid of a tile in vertex steps from its first vertex, bilinear

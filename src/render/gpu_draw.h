@@ -46,8 +46,10 @@ extern const WGPUConstantEntry box_gpu_draw_range;
 
 /** Vertex buffer layouts of the mesh draws of the mesh, prepass, bake and shadow pipelines.
  *
- * Slot 0 holds the vertices of the mesh (box_vertex_t), slot 1 the slot of the instance and
- * slot 2 the per vertex data stream of the _data entry points (VertexData, locations 4 to 7).
+ * Slot 0 holds the vertices of the mesh (box_vertex_t), slot 1 the visible entries
+ * (box_gpu_visible_t): the slot of the instance at location 3, the surface asset base and
+ * baseVertex of the mesh at location 8; slot 2 the per vertex data stream of the _data entry
+ * points (VertexData, locations 4 to 7).
  *
  * @param out Receives the three layouts, which point to static attributes
  */
@@ -110,6 +112,17 @@ void box_gpu_forward_reset(
 
 /** Bytes every range of the mesh pool is a multiple of and aligned to */
 #define BOX_GPU_MESH_ALIGN (256)
+
+/** Round a size up to a multiple of BOX_GPU_MESH_ALIGN.
+ *
+ * @param size Bytes
+ * @return The rounded size
+ */
+static inline uint64_t box_gpu_mesh_align(
+    uint64_t size)
+{
+    return (size + BOX_GPU_MESH_ALIGN - 1) & ~(uint64_t)(BOX_GPU_MESH_ALIGN - 1);
+}
 
 /** Allocate a range of the mesh pool, creating a page when no page has a free range that fits.
  *
@@ -380,6 +393,16 @@ void box_gpu_compose(
  */
 void box_gpu_instance_groups_release(
     box_gpu_buffer_t *b);
+
+/** Release the instance bind groups of every instance page with a buffer of surface assets,
+ * before the buffer is released: the own surface assets of a mesh.
+ *
+ * @param gpu The backend
+ * @param assets The buffer of surface assets
+ */
+void box_gpu_instance_groups_drop(
+    box_gpu_t *gpu,
+    WGPUBuffer assets);
 
 #endif
 

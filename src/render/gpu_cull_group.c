@@ -211,6 +211,21 @@ static uint64_t box_gpu_cull_draw_slots(
     return twice ? n * (2 + 3 * l) : n * (1 + l);
 }
 
+/** Get the visible entries a cull page holds at most: the entries (box_gpu_visible_t) of the
+ * words of box_render_gpu_options_t.cull_window, at least one.
+ *
+ * @param gpu The backend
+ * @return The entries
+ */
+static uint64_t box_gpu_cull_window(
+    const box_gpu_t *gpu)
+{
+    uint64_t result = (uint64_t)gpu->options.cull_window * sizeof(uint32_t) /
+        sizeof(box_gpu_visible_t);
+
+    return result ? result : 1;
+}
+
 /** Append the level job of a draw with levels of detail for a phase (box_gpu_cull_lod_job_t).
  *
  * The job of the late phase goes to the late jobs of the group, which follow its other jobs. A
@@ -582,6 +597,28 @@ done:
     return;
 }
 
+/** Add the arguments of a draw of a mesh before culling: its indices, no instances, the first
+ * index and vertex of the mesh in its page, the first instance of its visible entries and the
+ * surface asset base of the mesh.
+ *
+ * @param gpu The backend
+ * @param m The mesh
+ * @param first First visible entry of the draw
+ */
+static void box_gpu_cull_args_add(
+    box_gpu_t *gpu,
+    const box_gpu_mesh_t *m,
+    uint32_t first)
+{
+    uint32_t *args = ecs_vec_grow_t(NULL, &gpu->cull->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
+    args[0] = m->index_count;
+    args[1] = 0;
+    args[2] = m->first_index;
+    args[3] = m->base_vertex;
+    args[4] = gpu->first_instance ? first : 0;
+    args[BOX_GPU_DRAW_ASSETS] = m->asset_base;
+}
+
 /** Add the draws of a batch to some of the frustums of the group being added that draw it,
  * with their jobs and dispatches.
  *
@@ -633,11 +670,11 @@ static void box_gpu_cull_batch_part(
 
     box_gpu_cull_page_t *pg = c->page_count
         ? ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, c->page_count - 1) : NULL;
-    if (!pg || (pg->used && (uint64_t)pg->used + slots > gpu->options.cull_window)) {
+    if (!pg || (pg->used && (uint64_t)pg->used + slots > box_gpu_cull_window(gpu))) {
         pg = box_gpu_cull_page_next(c);
     }
 
-    ecs_assert(pg->used + slots <= gpu->options.cull_window || box_gpu_cull_bits(mask) == 1,
+    ecs_assert(pg->used + slots <= box_gpu_cull_window(gpu) || box_gpu_cull_bits(mask) == 1,
         ECS_INTERNAL_ERROR, NULL);
 
     for (f = 0; f < g->view_count; f ++) {
@@ -661,12 +698,7 @@ static void box_gpu_cull_batch_part(
         d->count = range->count;
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
-            uint32_t *args = ecs_vec_grow_t(NULL, &c->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
-            args[0] = r->mesh->index_count;
-            args[1] = 0;
-            args[2] = 0;
-            args[3] = 0;
-            args[4] = gpu->first_instance ? d->base + (uint32_t)i * d->count : 0;
+            box_gpu_cull_args_add(gpu, r->mesh, d->base + (uint32_t)i * d->count);
         }
 
         d->lod = UINT32_MAX;
@@ -681,19 +713,13 @@ static void box_gpu_cull_batch_part(
             pg->used += (uint32_t)levels * (d->lod_stride + (twice ? range->count : 0));
             for (i = 0; i < (twice ? 3 : 1); i ++) {
                 for (l = 0; l < levels; l ++) {
-                    uint32_t *args = ecs_vec_grow_t(
-                        NULL, &c->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
                     uint32_t run = d->lod_base + (uint32_t)l * d->lod_stride;
                     if (i == 1) {
                         run = d->lod_base + (uint32_t)levels * d->lod_stride +
                             (uint32_t)l * d->count;
                     }
 
-                    args[0] = r->level_meshes[l]->index_count;
-                    args[1] = 0;
-                    args[2] = 0;
-                    args[3] = 0;
-                    args[4] = gpu->first_instance ? run : 0;
+                    box_gpu_cull_args_add(gpu, r->level_meshes[l], run);
                 }
             }
 
@@ -829,7 +855,7 @@ static void box_gpu_cull_batch_add(
         }
 
         uint64_t own = box_gpu_cull_draw_slots(range->count, late && f == hist, levels);
-        if (part && slots + own > gpu->options.cull_window) {
+        if (part && slots + own > box_gpu_cull_window(gpu)) {
             box_gpu_cull_batch_part(gpu, packet, group, range, part, filled, history, hist);
             part = 0;
             slots = 0;

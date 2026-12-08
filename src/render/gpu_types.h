@@ -277,14 +277,30 @@ typedef struct box_gpu_shader_t {
     int32_t revision;               /**< Times the module was compiled under its handle */
 } box_gpu_shader_t;
 
-/** Vertex and index buffers of a mesh */
+/** Vertex and index buffers of a mesh.
+ *
+ * The range of a mesh in its page of the mesh pool holds its surface assets, its vertices, its
+ * per vertex data and its indices. Its draws bind the page as the vertex and index buffer and
+ * the surface assets of every mesh of the page in one instance group, and find their own with
+ * firstIndex, baseVertex and asset_base, which the cull pass writes next to each visible slot. */
 typedef struct box_gpu_mesh_t {
-    WGPUBuffer surface_assets;      /**< Surface assets the shaders read, one vec4 without any */
-    uint64_t surface_asset_size;    /**< Bytes of the surface assets */
-    bool assets;                    /**< The mesh has surface assets, so its draws bind them */
+    WGPUBuffer surface_assets;      /**< Buffer the shaders read the surface assets from: the
+                                     *   page buffer, or the buffer of the mesh (own_assets) */
+    uint64_t surface_asset_size;    /**< Bytes of the surface assets, one zero vec4 without any */
+    uint32_t asset_base;            /**< First vec4 of the surface assets in surface_assets */
+    bool own_assets;                /**< surface_assets is a buffer of the mesh, released with
+                                     *   it: the heights of a grid mesh of terrain tiles */
+    bool assets;                    /**< The mesh has surface assets */
     WGPUBuffer buffer;              /**< Mesh pool page buffer with the vertices and indices */
     int32_t page;                   /**< Page of the mesh pool */
+    uint64_t range;                 /**< Offset of its range in the page buffer */
     uint64_t offset;                /**< Offset of the vertices in the page buffer */
+    uint64_t vertex_bind;           /**< Offset its draws bind the page at as the vertex stream:
+                                     *   0, or offset for a mesh with per vertex data, whose data
+                                     *   stream its baseVertex can not index */
+    uint32_t base_vertex;           /**< baseVertex of its draws: its first vertex in the page
+                                     *   bound at vertex_bind */
+    uint32_t first_index;           /**< firstIndex of its draws: its first index in the page */
     uint64_t alloc_size;            /**< Bytes allocated from the page */
     uint64_t vertex_size;           /**< Bytes of the vertices */
     uint64_t index_offset;          /**< Offset of the indices in the page buffer */
@@ -311,6 +327,15 @@ typedef struct box_gpu_mesh_t {
     struct box_gpu_terrain_mesh_t *terrain; /**< Slots and atlases of a grid mesh of terrain
                                      *   tiles, NULL for other meshes (gpu_terrain.h) */
 } box_gpu_mesh_t;
+
+/** A visible entry of a mesh draw, its vertex stream at slot 1: the slot of an instance with the
+ * surface asset base and baseVertex of the mesh of the draw, which the cull pass copies from
+ * the arguments of the draw (BOX_GPU_DRAW_ARGS) */
+typedef struct box_gpu_visible_t {
+    uint32_t slot;                  /**< Page slot of the instance, with its dither code */
+    uint32_t asset_base;            /**< box_gpu_mesh_t.asset_base */
+    uint32_t base_vertex;           /**< box_gpu_mesh_t.base_vertex */
+} box_gpu_visible_t;
 
 /** Frames the CPU may submit before it waits for the GPU to finish the oldest */
 #define BOX_GPU_FRAMES_IN_FLIGHT (2)
@@ -536,11 +561,11 @@ typedef enum box_gpu_instance_binds_t {
     BOX_GPU_INSTANCE_MATERIALS = 2  /**< material_instance_layout: all but the frame stream */
 } box_gpu_instance_binds_t;
 
-/** Bind group of an instance page with the surface assets of a mesh that has them */
+/** Bind group of an instance page with a buffer of surface assets: a page of the mesh pool, which
+ * holds those of its meshes, or the buffer of a mesh with its own */
 typedef struct box_gpu_instance_group_t {
-    uint32_t mesh;                  /**< Handle of the mesh */
+    WGPUBuffer assets;              /**< The surface assets it binds, held */
     int32_t binds;                  /**< box_gpu_instance_binds_t, the layout it is made for */
-    WGPUBuffer assets;              /**< Surface assets of the mesh it binds, held */
     WGPUBindGroup group;            /**< The bind group */
 } box_gpu_instance_group_t;
 
@@ -557,8 +582,8 @@ typedef struct box_gpu_buffer_t {
     WGPUBindGroup materials;        /**< The same without the frame stream, for the wire draws
                                      *   of the batches with a WindSway
                                      *   (material_instance_layout) */
-    ecs_vec_t mesh_groups;          /**< box_gpu_instance_group_t, binds the page with the
-                                     *   surface assets of a mesh that has them, made on use */
+    ecs_vec_t asset_groups;         /**< box_gpu_instance_group_t, binds the page with a buffer
+                                     *   of surface assets, made on use */
     int64_t counted;                /**< Resolve of the batches that last listed the page
                                      *   (box_gpu_batches_t.mark) */
     uint64_t version;               /**< Write that last changed it, unique across buffers */

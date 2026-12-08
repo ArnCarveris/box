@@ -58,8 +58,17 @@ struct Job {
     range: vec4f,
 };
 
-// Words of the indexed indirect draw arguments of a draw; the instance count is the second.
-const ARGS: u32 = 5u;
+// Words of the arguments of a draw: its indexed indirect draw arguments, the instance count the
+// second and baseVertex the fourth, then the surface asset base of its mesh.
+const ARGS: u32 = 6u;
+
+// A visible entry of a draw, the vertex stream of its instances: the slot of an instance with the
+// surface asset base and baseVertex of the mesh of the draw (box_gpu_visible_t).
+struct Visible {
+    slot: u32,
+    asset_base: u32,
+    base_vertex: u32,
+};
 
 // Words of the counters of a cull view: drawn, frustum culled, range culled and one unused.
 const COUNTERS: u32 = 4u;
@@ -93,7 +102,7 @@ const LIST_WORDS: u32 = 4u;
 
 @group(0) @binding(0) var<uniform> cull: Cull;
 @group(0) @binding(1) var<storage, read> jobs: array<Job>;
-@group(0) @binding(2) var<storage, read_write> visible_slots: array<u32>;
+@group(0) @binding(2) var<storage, read_write> visible_slots: array<Visible>;
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> counters: array<atomic<u32>>;
 @group(0) @binding(5) var<storage, read> slot_lists: array<u32>;
@@ -220,6 +229,12 @@ fn range_at(job: Job, m: mat4x4f) -> vec2u {
 // Visible slot of an instance: its slot with the dither code of its thresholds above it.
 fn ranged_slot(slot: u32, t: vec2u) -> u32 {
     return slot | (range_code(t) << RANGE_SLOT_BITS);
+}
+
+// The visible entry of an instance slot drawn by the arguments of a draw.
+fn visible_entry(slot: u32, draw: u32) -> Visible {
+    return Visible(slot, atomicLoad(&args[draw * ARGS + 5u]),
+        atomicLoad(&args[draw * ARGS + 3u]));
 }
 
 // Whether the light of a frustum is inside a world space box, inclusive; false for a frustum
@@ -349,11 +364,12 @@ fn cull_instances(
             let below = countOneBits(mask & ((1u << bit) - 1u)) +
                 select(countOneBits(low), 0u, local < 32u);
             let e = entry + k * ENTRY_WORDS;
-            visible_slots[scan_words[e + 4u] + below] = packed;
+            let visible = visible_entry(packed, scan_words[e + 3u]);
+            visible_slots[scan_words[e + 4u] + below] = visible;
             let early = scan_words[e + 6u];
             if (early != 0u) {
                 let kept = atomicLoad(&args[(early - 1u) * ARGS + 1u]);
-                visible_slots[scan_words[e + 7u] + kept + below] = packed;
+                visible_slots[scan_words[e + 7u] + kept + below] = visible;
             }
         }
     }
@@ -491,12 +507,13 @@ fn cull_write(
                 select(countOneBits(low), 0u, local < 32u);
             let e = entry + k * ENTRY_WORDS;
             let offset = scan_words[words + 2u] + below;
-            visible_slots[scan_words[e + 4u] + offset] = packed;
+            let visible = visible_entry(packed, scan_words[e + 3u]);
+            visible_slots[scan_words[e + 4u] + offset] = visible;
             let early = scan_words[e + 6u];
             if (early != 0u) {
                 let kept = atomicLoad(&args[(early - 1u) * ARGS + 1u]) -
                     atomicLoad(&args[scan_words[e + 3u] * ARGS + 1u]);
-                visible_slots[scan_words[e + 7u] + kept + offset] = packed;
+                visible_slots[scan_words[e + 7u] + kept + offset] = visible;
             }
         }
     }
@@ -556,7 +573,7 @@ fn cull_ordered(
             let mask = select(high, low, local < 32u);
             let below = countOneBits(mask & ((1u << bit) - 1u)) +
                 select(countOneBits(low), 0u, local < 32u);
-            visible_slots[job.base + count + below] = packed;
+            visible_slots[job.base + count + below] = visible_entry(packed, job.args);
         }
 
         count += countOneBits(low) + countOneBits(high);
@@ -576,11 +593,12 @@ fn cull_ordered(
 // between levels above its slot.
 fn lod_append(job: Job, level: u32, slot: u32) {
     let at = atomicAdd(&args[(job.list + level) * ARGS + 1u], 1u);
-    visible_slots[job.base + level * job.history + at] = slot;
+    let visible = visible_entry(slot, job.list + level);
+    visible_slots[job.base + level * job.history + at] = visible;
     if (job.fixture != 0u) {
         let merged = atomicAdd(&args[(job.fixture - 1u + level) * ARGS + 1u], 1u);
         if (job.exclude != 0u) {
-            visible_slots[job.exclude - 1u + level * job.reach + merged] = slot;
+            visible_slots[job.exclude - 1u + level * job.reach + merged] = visible;
         }
     }
 }
@@ -616,7 +634,7 @@ fn cull_lod(
     let bias = u32(job.range.w);
     let fade = select(0.0, cull.lod.x, range_set(job.range) && bias == 0u);
     for (var i = group.x * 64u + local; i < total; i += groups.x * 64u) {
-        let slot = visible_slots[job.first + i];
+        let slot = visible_slots[job.first + i].slot;
         let m = instance_model(transforms[slot_of(slot)], cull.origin);
         let center = (m * vec4f(job.center, 1.0)).xyz;
         let scale = max(max(length(m[0].xyz), length(m[1].xyz)), length(m[2].xyz));

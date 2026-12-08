@@ -77,8 +77,8 @@ struct SkinPoses {
 // The poses of a clip around the time of the clip of the instance of surface_data, or around a
 // held time.
 fn skin_poses(clip: f32, held: bool, time: f32) -> SkinPoses {
-    let header = surface_assets[0];
-    let record = surface_assets[1u + u32(clip)];
+    let header = surface_assets[surface_asset_base + 0];
+    let record = surface_assets[surface_asset_base + 1u + u32(clip)];
     let last = max(record.y - 1.0, 0.0);
     var at = 0.0;
     if (record.z > 0.0) {
@@ -95,7 +95,8 @@ fn skin_poses(clip: f32, held: bool, time: f32) -> SkinPoses {
 fn skin_row(poses: SkinPoses, bone: u32, row: u32) -> vec4f {
     let a = poses.first + bone * 3u + row;
     let b = poses.next + bone * 3u + row;
-    return mix(surface_assets[a], surface_assets[b], poses.t);
+    return mix(surface_assets[surface_asset_base + a], surface_assets[surface_asset_base + b],
+        poses.t);
 }
 
 // A vertex of the bind pose of the instance of surface_data moved to the pose of its clip now:
@@ -104,7 +105,7 @@ fn skin_row(poses: SkinPoses, bone: u32, row: u32) -> vec4f {
 fn skin_vertex(position: vec3f, normal: vec3f) -> SkinVertex {
     var result = SkinVertex(position, normal);
     let clip = surface_data.p[2].x;
-    let clips = surface_assets[0].x;
+    let clips = surface_assets[surface_asset_base + 0].x;
     if (!skin_data || clip < 0.0 || clip >= clips) {
         return result;
     }

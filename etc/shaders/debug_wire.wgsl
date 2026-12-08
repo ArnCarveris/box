@@ -1,5 +1,5 @@
 // Wireframe of the debug pass of a view (ViewDebug.wireframe): the triangles of the mesh draws of
-// the view, drawn with the indirect arguments and visible slots its cull pass wrote, as its
+// the view, drawn with the instance counts and visible entries its cull pass wrote, as its
 // depth prepass draws them (group 2 is the instance group without the shading stream). The
 // batches with a WindSway draw with vs_wind, whose group 2 has the shading stream and the
 // material table, and move the vertices by the wind as the mesh shaders do; those whose mesh has
@@ -49,7 +49,7 @@ struct WireOut {
 };
 
 // The placement of a vertex of the wire mesh by the instance of a slot.
-fn wire_place(index: u32, slot: u32) -> Placed {
+fn wire_place(index: u32, slot: u32, assets: u32) -> Placed {
     let base = index * WIRE_VERTEX_FLOATS;
     var v: VertexIn;
     v.vertex = index;
@@ -58,12 +58,13 @@ fn wire_place(index: u32, slot: u32) -> Placed {
         wire_vertices[base + 5u]);
     v.uv = vec2f(wire_vertices[base + 6u], wire_vertices[base + 7u]);
     v.slot = slot;
+    v.draw = vec2u(assets, 0u);
     return place(v);
 }
 
 // wire_place moved by the wind of the frame with m, the material of the instance.
-fn wire_place_wind(index: u32, slot: u32, m: Material) -> Placed {
-    let p = wire_place(index, slot);
+fn wire_place_wind(index: u32, slot: u32, assets: u32, m: Material) -> Placed {
+    let p = wire_place(index, slot, assets);
     if (wind_sways(m)) {
         return place_wind(p, m);
     }
@@ -72,11 +73,11 @@ fn wire_place_wind(index: u32, slot: u32, m: Material) -> Placed {
 
 // wire_place of a vertex of a swaying mesh with per vertex data, which the pivots of a WindSway
 // come from, as the _data entry points of the mesh shaders read them.
-fn wire_place_data(index: u32, slot: u32, m: Material) -> Placed {
+fn wire_place_data(index: u32, slot: u32, assets: u32, m: Material) -> Placed {
     let d = index * WIRE_DATA_VECS;
     wind_vertex_data(wire_data[d], wire_data[d + 2u], wire_data[d + 3u]);
     skin_vertex_data(wire_data[d], wire_data[d + 1u], vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
-    return wire_place_wind(index, slot, m);
+    return wire_place_wind(index, slot, assets, m);
 }
 
 // Whether the triangle a, b, c of world positions faces the camera.
@@ -130,13 +131,14 @@ fn wire_vertex(i: u32, corners: array<u32, 6>, placed: array<vec4f, 6>, pos: vec
     return o;
 }
 
-@vertex fn vs(@builtin(vertex_index) i: u32, @location(0) slot: u32) -> WireOut {
+@vertex fn vs(@builtin(vertex_index) i: u32, @location(0) slot: u32,
+    @location(1) draw: vec2u) -> WireOut {
     var c = wire_corners(i);
     var world: array<vec4f, 6>;
     var pos = vec4f(0.0);
     for (var k = 0u; k < 6u; k++) {
         if (c[k] != WIRE_NONE) {
-            let p = wire_place(c[k], slot);
+            let p = wire_place(c[k], slot, draw.x);
             world[k] = p.world;
             pos = select(pos, p.pos, k == i % 3u);
         }
@@ -144,14 +146,15 @@ fn wire_vertex(i: u32, corners: array<u32, 6>, placed: array<vec4f, 6>, pos: vec
     return wire_vertex(i, c, world, pos);
 }
 
-@vertex fn vs_wind(@builtin(vertex_index) i: u32, @location(0) slot: u32) -> WireOut {
+@vertex fn vs_wind(@builtin(vertex_index) i: u32, @location(0) slot: u32,
+    @location(1) draw: vec2u) -> WireOut {
     let m = material_fetch(shadings[slot_of(slot)].material & 0xFFFFFFu);
     var c = wire_corners(i);
     var world: array<vec4f, 6>;
     var pos = vec4f(0.0);
     for (var k = 0u; k < 6u; k++) {
         if (c[k] != WIRE_NONE) {
-            let p = wire_place_wind(c[k], slot, m);
+            let p = wire_place_wind(c[k], slot, draw.x, m);
             world[k] = p.world;
             pos = select(pos, p.pos, k == i % 3u);
         }
@@ -160,14 +163,15 @@ fn wire_vertex(i: u32, corners: array<u32, 6>, placed: array<vec4f, 6>, pos: vec
 }
 
 // The wire draws of the swaying meshes with per vertex data, which a WindSway with pivots reads.
-@vertex fn vs_wind_data(@builtin(vertex_index) i: u32, @location(0) slot: u32) -> WireOut {
+@vertex fn vs_wind_data(@builtin(vertex_index) i: u32, @location(0) slot: u32,
+    @location(1) draw: vec2u) -> WireOut {
     let m = material_fetch(shadings[slot_of(slot)].material & 0xFFFFFFu);
     var c = wire_corners(i);
     var world: array<vec4f, 6>;
     var pos = vec4f(0.0);
     for (var k = 0u; k < 6u; k++) {
         if (c[k] != WIRE_NONE) {
-            let p = wire_place_data(c[k], slot, m);
+            let p = wire_place_data(c[k], slot, draw.x, m);
             world[k] = p.world;
             pos = select(pos, p.pos, k == i % 3u);
         }

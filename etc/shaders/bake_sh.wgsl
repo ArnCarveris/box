@@ -78,7 +78,16 @@ struct CullJob {
     stride: u32,
     // Block of the first instances of the batch
     blocks: u32,
-    pad0: u32,
+    // First record of the surface assets of the mesh of the batch in its page of the mesh pool
+    asset_base: u32,
+};
+
+// A visible entry of a draw: the slot of an instance with the surface asset base and baseVertex
+// of its mesh, 0 as the bake binds the vertices of each mesh at their offset.
+struct Visible {
+    slot: u32,
+    asset_base: u32,
+    base_vertex: u32,
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -87,7 +96,7 @@ struct CullJob {
 @group(0) @binding(3) var depths: texture_depth_2d;
 @group(0) @binding(4) var<storage, read> lights: array<Light>;
 @group(0) @binding(5) var<uniform> run: CullRun;
-@group(0) @binding(6) var<storage, read_write> slots: array<u32>;
+@group(0) @binding(6) var<storage, read_write> slots: array<Visible>;
 @group(0) @binding(7) var<storage, read_write> args: array<u32>;
 @group(0) @binding(8) var<storage, read> slot_lists: array<u32>;
 @group(0) @binding(9) var<storage, read_write> visibility: array<u32>;
@@ -440,7 +449,7 @@ fn cull(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) la
             if (((mask >> f) & 1u) != 0u) {
                 let at = (probe * 6u + f) * job.stride + job.region + running[f] +
                     face_count(before, f);
-                slots[at] = slot;
+                slots[at] = Visible(slot, job.asset_base, 0u);
             }
 
             running[f] += face_count(total, f);

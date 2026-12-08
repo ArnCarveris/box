@@ -170,7 +170,7 @@ typedef struct box_gpu_bake_job_t {
     uint32_t draws;                 /**< Batches of the chunk */
     uint32_t stride;                /**< Slots of a face, those of every batch */
     uint32_t blocks;                /**< Block of the first instances of the batch */
-    uint32_t pad;                   /**< Pads the job to the size of CullJob */
+    uint32_t asset_base;            /**< box_gpu_mesh_t.asset_base of the mesh of the batch */
 } box_gpu_bake_job_t;
 
 /** The batches of an instance page the cull of a chunk tests in one dispatch */
@@ -294,7 +294,8 @@ struct box_gpu_bake_t {
     uint64_t blocks_size;           /**< Bytes of blocks */
     WGPUBuffer block_bounds;        /**< Bounds of each block, which the first chunk takes */
     uint64_t block_bounds_size;     /**< Bytes of block_bounds */
-    WGPUBuffer slots;               /**< Visible slots of every face, batch by batch */
+    WGPUBuffer slots;               /**< Visible entries (box_gpu_visible_t) of every face, batch
+                                     *   by batch */
     uint64_t slots_size;            /**< Bytes of slots */
     WGPUBuffer args;                /**< Indirect draw arguments of every face and batch */
     uint64_t args_size;             /**< Bytes of args */
