@@ -89,7 +89,8 @@
                     "module_child_fini",
                     "module_child_text_fini",
                     "fixed_size_boundary",
-                    "root_deleted_during_layout"
+                    "root_deleted_during_layout",
+                    "rect_removed_during_layout"
                 ]
             },
             {

@@ -15,6 +15,13 @@ static void Layout_delete_ctx(ecs_iter_t *it) {
     }
 }
 
+static void Layout_remove_rect_ctx(ecs_iter_t *it) {
+    ecs_entity_t *other = it->ctx;
+    if (*other && ecs_is_alive(it->world, *other)) {
+        ecs_remove(it->world, *other, Rect);
+    }
+}
+
 void Layout_row_places_children(void) {
     // ui/layout
     ecs_world_t *world = ecs_init();
@@ -2287,6 +2294,40 @@ void Layout_root_deleted_during_layout(void) {
 
     test_assert(!ecs_is_alive(world, b));
     test_flt(ecs_get(world, a, LayoutBounds)->width, 100);
+
+    ecs_fini(world);
+}
+
+void Layout_rect_removed_during_layout(void) {
+    // ui/layout
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t p = ecs_new(world);
+    ecs_set(world, p, Layout, { .direction = DirectionColumn });
+    ecs_set(world, p, LayoutItem, {
+        .width = { SizeModeFixed, 100 }, .height = { SizeModeFixed, 100 } });
+    ecs_entity_t a = ecs_new_w_pair(world, EcsChildOf, p);
+    ecs_set(world, a, Rect, {20, 20});
+    ecs_entity_t c = ecs_new_w_pair(world, EcsChildOf, p);
+    ecs_set(world, c, Rect, {10, 10});
+    ecs_set(world, c, LayoutItem, {
+        .width = { SizeModeGrow }, .height = { SizeModeFixed, 30 } });
+
+    ecs_entity_t target = c;
+    ecs_observer(world, {
+        .query.terms = {{ ecs_id(LayoutBounds) }},
+        .events = { EcsOnSet },
+        .callback = Layout_remove_rect_ctx,
+        .ctx = &target
+    });
+
+    ecs_progress(world, 0);
+
+    test_assert(!ecs_has(world, c, Rect));
+    test_flt(ecs_get(world, a, LayoutBounds)->width, 20);
+    test_flt(ecs_get(world, c, LayoutBounds)->width, 100);
+    test_flt(ecs_get(world, c, LayoutBounds)->height, 30);
 
     ecs_fini(world);
 }
