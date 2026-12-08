@@ -271,6 +271,22 @@ void box_pick_view_at(
     const vec2 point,
     PickHit *out);
 
+/** Project a point of the scene of a view to its surface.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param view The view
+ * @param point The point in the scene of the view
+ * @param out Receives where the point is on the surface, not valid when the view has no
+ * camera or the point is behind a perspective camera
+ */
+void box_pick_view_project(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    const vec3 point,
+    ScreenPoint *out);
+
 /** Check whether one element is drawn after another in the hierarchy order of 2D drawing.
  *
  * Floating elements and their descendants draw after the others. Parents draw before their

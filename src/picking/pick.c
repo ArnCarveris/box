@@ -1722,6 +1722,42 @@ int32_t box_pick_input_views(
     return box_pick_views(world, st, &s, out);
 }
 
+/** Find the surface a view renders to: the surface whose view root is the parent of the view,
+ * else the surface the input is on.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param view The view
+ * @param s Receives the surface
+ */
+static void box_pick_view_surface(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    box_pick_surface_t *s)
+{
+    ecs_entity_t parent = view && ecs_is_alive(world, view) ? ecs_get_parent(world, view) : 0;
+    bool found = false;
+    ecs_iter_t it = ecs_query_iter(world, st->surfaces);
+    ecs_os_zeromem(s);
+    while (ecs_query_next(&it)) {
+        const Surface *surface = ecs_field(&it, Surface, 0);
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            if (!found && parent && surface[i].view_root == parent) {
+                s->view_root = parent;
+                s->width = (float)surface[i].width;
+                s->height = (float)surface[i].height;
+                found = true;
+            }
+        }
+    }
+
+    if (!found) {
+        box_pick_input_surface(world, st, s);
+    }
+}
+
 void box_pick_view_at(
     const ecs_world_t *world,
     box_pick_state_t *st,
@@ -1729,30 +1765,11 @@ void box_pick_view_at(
     const vec2 point,
     PickHit *out)
 {
-    ecs_entity_t parent = view && ecs_is_alive(world, view) ? ecs_get_parent(world, view) : 0;
-    box_pick_surface_t s = {0};
+    box_pick_surface_t s;
     box_pick_ray_t ray;
     box_pick_candidate_t hit;
-    bool found = false;
-    ecs_iter_t it = ecs_query_iter(world, st->surfaces);
     ecs_os_zeromem(out);
-    while (ecs_query_next(&it)) {
-        const Surface *surface = ecs_field(&it, Surface, 0);
-        int32_t i;
-        for (i = 0; i < it.count; i ++) {
-            if (!found && parent && surface[i].view_root == parent) {
-                s.view_root = parent;
-                s.width = (float)surface[i].width;
-                s.height = (float)surface[i].height;
-                found = true;
-            }
-        }
-    }
-
-    if (!found) {
-        box_pick_input_surface(world, st, &s);
-    }
-
+    box_pick_view_surface(world, st, view, &s);
     if (!view || !ecs_is_alive(world, view) || !box_pick_view_ray(world, view, &s, point, &ray)) {
         goto done;
     }
@@ -1767,6 +1784,42 @@ void box_pick_view_at(
         glm_vec3_add(out->point, ray.origin, out->point);
     }
 
+done:
+    return;
+}
+
+void box_pick_view_project(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    const vec3 point,
+    ScreenPoint *out)
+{
+    const View *v = view && ecs_is_alive(world, view) ? ecs_get(world, view, View) : NULL;
+    ecs_entity_t camera = v ? v->camera : 0;
+    const Camera *c = camera && ecs_is_alive(world, camera) ? ecs_get(world, camera, Camera) : 0;
+    box_pick_surface_t s;
+    mat4 transform, inverse, proj;
+    vec4 eye, clip;
+    ecs_os_zeromem(out);
+    box_pick_view_surface(world, st, view, &s);
+    if (!c || s.width <= 0 || s.height <= 0) {
+        goto done;
+    }
+
+    box_pick_transform(world, camera, transform);
+    glm_mat4_inv(transform, inverse);
+    box_camera_projection(c, s.width, s.height, proj);
+    glm_mat4_mulv(inverse, (vec4){ point[0], point[1], point[2], 1.0f }, eye);
+    glm_mat4_mulv(proj, eye, clip);
+    out->depth = -eye[2];
+    if (fabsf(clip[3]) < 1e-12f) {
+        goto done;
+    }
+
+    out->x = (clip[0] / clip[3] * 0.5f + 0.5f) * s.width;
+    out->y = (0.5f - clip[1] / clip[3] * 0.5f) * s.height;
+    out->valid = c->ortho || out->depth > 0;
 done:
     return;
 }

@@ -133,6 +133,27 @@ ECS_STRUCT(PickHit, {
     vec3 dir;            /**< Unit direction of the ray into the scene */
 });
 
+/** Where a point of the scene of a view is on its surface, the result of the script function
+ * box.picking.project(view, point). The inverse of box.picking.pick, which gives the ray
+ * through a point of the surface.
+ */
+ECS_STRUCT(ScreenPoint, {
+    bool valid;  /**< Whether the view has a camera and the point is in front of it */
+    float x;     /**< Points from the left of the surface, outside 0 to its width when the point
+                  *   is outside the view */
+    float y;     /**< Points from the top of the surface */
+    float depth; /**< Distance of the point in front of the camera along its view direction */
+});
+
+/** Where a ray meets a plane, the result of the script function
+ * box.picking.ray_plane(origin, dir, point, normal).
+ */
+ECS_STRUCT(RayPlaneHit, {
+    bool valid;     /**< Whether the ray meets the plane in front of its origin */
+    vec3 point;     /**< Where it meets the plane */
+    float distance; /**< Distance of point along the ray */
+});
+
 /** Get the world space ray through the cursor in a view, the ray picking casts in it.
  *
  * It follows only the camera of the view and the cursor of its surface (PickStatus.cursor), not
