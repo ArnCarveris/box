@@ -5,5 +5,6 @@ module box.editor
 
 include style
 include state
+include commands/history
 include viewport
 include workspace

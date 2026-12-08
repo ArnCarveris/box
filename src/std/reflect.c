@@ -339,6 +339,48 @@ static void box_std_reflect_count(
     }
 }
 
+/** The reflect.alive function: whether an entity exists.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives whether it is alive
+ */
+static void box_std_reflect_alive(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    (void)argc;
+    *(bool*)result->ptr = e && ecs_is_alive(ctx->world, e);
+}
+
+/** The reflect.ids function: the ids of an entity in the order of its type, components, tags
+ * and pairs.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives the ids, none for an entity that is not alive
+ */
+static void box_std_reflect_ids(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    const ecs_type_t *type = e && ecs_is_alive(world, e) ? ecs_get_type(world, e) : NULL;
+    int32_t i;
+    (void)argc;
+    for (i = 0; type && i < type->count; i ++) {
+        *ecs_vec_append_t(NULL, result->ptr, ecs_id_t) = type->array[i];
+    }
+}
+
 /** The reflect.id function: an id as text, the path of a component or a pair of two paths.
  *
  * @param ctx The call context
@@ -429,6 +471,17 @@ void box_std_reflect_init(
             { .name = "member", .type = string_t }, { .name = "value", .type = string_t }
         },
         .callback = box_std_reflect_set
+    });
+    ecs_function(world, {
+        .name = "alive", .parent = scope, .return_type = ecs_id(ecs_bool_t),
+        .params = {{ .name = "entity", .type = entity_t }},
+        .callback = box_std_reflect_alive
+    });
+    ecs_function(world, {
+        .name = "ids", .parent = scope,
+        .return_type = flecs_script_vector_type(world, id_t),
+        .params = {{ .name = "entity", .type = entity_t }},
+        .callback = box_std_reflect_ids
     });
     ecs_function(world, {
         .name = "id", .parent = scope, .return_type = string_t,

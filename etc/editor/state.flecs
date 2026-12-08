@@ -1,14 +1,47 @@
 // The state of the editor that its panels, tools and commands share. Everything here is an
-// exported mut variable of box.editor.state: commands assign it, the UI reads it reactively.
+// exported mut variable of box.editor.state: the edit.* commands assign it and the UI reads it
+// reactively. Nothing outside the commands assigns it, so every change of the editor can be
+// made from the console and from a keybinding as well as from the UI.
 
 module box.editor
 
 using box.types
 
+// One step of the undo history: the code of every script the step changed, before and after
+// it, and the command lines that redo and undo what it changed outside scripts
+struct Step(
+  label: string, key: string,
+  scripts: entity[], before: string[], after: string[],
+  redo: string[], undo: string[])
+
 state {
-  // The view and camera of the game the viewport takes its settings from, 0 for none
-  export mut game_view: entity = 0
-  export mut game_camera: entity = 0
+  // The script of the scene that new entities are added to, 0 for none
+  export mut scene: entity = 0
+
+  // Selected entities, the last one is the active entity the inspector shows
+  export mut selection: entity[] = []
+  export mut active: entity = 0
+
+  // Counts the changes of the scene and of the selection, panels refresh when it changes
+  export mut revision: i32 = 0
+
+  // Transform tool (select, move, rotate, scale), gizmo space (world, local) and snapping
+  export mut tool: string = "move"
+  export mut space: string = "world"
+  export mut snap: bool = false
+  export mut snap_move: f32 = 0.5
+  export mut snap_rotate: f32 = 15
+  export mut snap_scale: f32 = 0.1
+  export mut grid: bool = true
+
+  // The undo history and the transaction that is open
+  export mut undo: Step[] = []
+  export mut redo: Step[] = []
+  export mut txn: Step = {}
+  export mut txn_depth: i32 = 0
+
+  // The line the status bar shows
+  export mut status: string = "Ready"
 
   // The editor camera orbits a pivot: yaw and pitch in radians, distance in world units
   export mut pivot: vec3 = {0, 0, 0}
@@ -16,12 +49,34 @@ state {
   export mut pitch: f32 = -0.45
   export mut distance: f32 = 12
 
+  // The view and camera of the game the viewport takes its settings from, 0 for none
+  export mut game_view: entity = 0
+  export mut game_camera: entity = 0
+
   // Size of the viewport in points, written by the viewport panel
   export mut view_w: f32 = 640
   export mut view_h: f32 = 360
 
-  // Widths of the side docks and height of the bottom dock in points
+  // Panels: which are open, the widths of the side docks and the height of the bottom dock
+  export mut show_hierarchy: bool = true
+  export mut show_inspector: bool = true
+  export mut show_assets: bool = true
+  export mut show_script: bool = false
   export mut left_w: f32 = 280
   export mut right_w: f32 = 320
   export mut bottom_h: f32 = 240
+
+  // Hierarchy: expanded entities and the name filter
+  export mut expanded: entity[] = []
+  export mut filter: string = ""
+
+  // Asset browser: the folder it shows and the name filter
+  export mut asset_dir: string = "etc"
+  export mut asset_filter: string = ""
+
+  // Script editor: the script it shows
+  export mut source: entity = 0
+
+  // The menu of the menu bar that is open, empty for none
+  export mut menu: string = ""
 }
