@@ -660,7 +660,7 @@ template ComponentAdder {
       BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 160}}
       InputBlocker
 
-      Field search(placeholder: "Search components", icon: "search", live: true)
+      Field search(placeholder: "Search components", icon: "search", live: true, clear: true)
 
       ScrollArea items() {
         for i in 0..shown {

@@ -288,7 +288,8 @@ template Segment {
   Border: {width: 1, radius: skin.radius + 1, color: solid(skin.line)}
 }
 
-// A cross that runs a command line, the close button of a panel or a tab
+// A cross that runs a command line, the close button of a panel or a tab. Without a command line
+// its parent handles the click
 template CloseButton : Hot {
   prop command: string = ""
   prop size: f32 = 18
@@ -308,7 +309,10 @@ template CloseButton : Hot {
   async {
     while true {
       await on.click(this)
-      box.command.commands.run(command)
+
+      if command != "" {
+        box.command.commands.run(command)
+      }
     }
   }
 }
@@ -358,7 +362,10 @@ template Checkbox : Hot {
 
 // A text field. Enter or leaving the field reports a submit when the text changed, the
 // parent reads current. locked shows the text without the field, icon draws an icon before
-// the text, mono uses the monospaced font
+// the text, mono uses the monospaced font.
+//
+// live reports a change for every edit, clear shows a cross that empties the field while it has
+// text
 template Field {
   prop value: string = ""
   prop placeholder: string = ""
@@ -366,6 +373,7 @@ template Field {
   prop icon: string = ""
   prop mono: bool = false
   prop live: bool = false
+  prop clear: bool = false
   prop height: f32 = skin.control
 
   mut current: string = value
@@ -399,6 +407,28 @@ template Field {
       TextEdit: {value: current, placeholder: placeholder, size: skin.font, font: font}
       Item: {width: {mode: Grow}}
       Rgb: skin.text
+    }
+
+    if clear && typed != "" {
+      CloseButton clear_text()
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.click(this)
+
+      if clear && !locked && within(e.target, this.lookup("clear_text")) {
+        typed = ""
+        current = ""
+        await focus(this.lookup("input"))
+
+        if live {
+          await ui.changed(this)
+        } else {
+          await ui.submit(this)
+        }
+      }
     }
   }
 

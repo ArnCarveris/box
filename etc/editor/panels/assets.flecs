@@ -405,7 +405,7 @@ template AssetBrowser {
         Layout: {direction: Row}
         Item: {width: {mode: Fixed, value: 200}}
         Field field(placeholder: "Search all assets", icon: "search", value: state.asset_filter,
-          live: true)
+          live: true, clear: true)
       }
 
       Gap pad_c(size: 4)

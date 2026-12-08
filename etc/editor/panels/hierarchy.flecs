@@ -438,7 +438,8 @@ template HierarchyPanel {
     Layout: {direction: Row, v: Middle, padding: {6, 6, 6, 6}, spacing: 4}
     Item: {width: {mode: Grow}}
 
-    Field search(placeholder: "Search", icon: "search", value: state.filter, live: true)
+    Field search(placeholder: "Search", icon: "search", value: state.filter, live: true,
+      clear: true)
     IconButton add(icon: "plus", tip: "Create", command: "edit.popup_named create")
     IconButton more(icon: "more", tip: "Options", command: "edit.popup_named tree")
   }

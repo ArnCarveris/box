@@ -231,7 +231,7 @@ template ConsolePanel {
       LevelChip warnings(level: "warning", icon: "warning", count: warnings, tone: skin.warn)
       LevelChip infos(level: "info", icon: "info", count: lines.count() - errors - warnings)
       Field search(placeholder: "Filter", icon: "search", value: state.console_filter,
-        live: true)
+        live: true, clear: true)
     } else {
       Spring gap()
     }
