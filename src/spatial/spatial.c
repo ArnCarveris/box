@@ -911,6 +911,7 @@ void BoxSpatialImport(
     ecs_set_name_prefix(world, "Spatial");
 
     box_spatial_layout_init(world);
+    box_spatial_bounds_init(world);
 
     box_spatial_t *index = box_spatial_new(world);
     ECS_COMPONENT_DEFINE(world, SpatialProxy);

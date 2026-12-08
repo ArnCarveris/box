@@ -1,15 +1,397 @@
-// The inspector panel: the components of the active entity.
+// The inspector panel: the components of the active entity, each as a card with a row for
+// every member. A row writes through edit.assign, so a change goes to the script that declares
+// the entity and into the undo history. A component whose value a script computes shows the
+// expression and cannot be edited.
 
 module box.editor
 
 using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.std
+using box.transform
 using box.layout
 using box.geometry
 using box.material
 using box.text
 using box.picking
+using box.ui
+
+// One row of a card: a member, or a struct of up to four numbers on one row (parts)
+struct PropRow(path: string, label: string, depth: i32, kind: string, type: entity, parts: string[])
+
+// Whether a struct is a few numbers that fit on one row, like a position or a color
+fn prop_compact(type: entity) -> bool {
+  const members = reflect.members(type)
+  members.count() > 0 && members.count() <= 4 &&
+    members.all((m) -> { m.count <= 1 && m.name.len() == 1 && (m.kind == "float" || m.kind == "int") })
+}
+
+// Append the rows of the members of a struct
+fn prop_walk(out: PropRow[], type: entity, path: string, depth: i32) -> PropRow[] {
+  const none: string[] = []
+  mut rows = out
+  for m in reflect.members(type) {
+    const p = path == "" ? m.name : "{path}.{m.name}"
+    if m.count > 1 {
+      rows.push({path: p, label: m.name, depth: depth, kind: "expr", type: m.type, parts: none})
+    } else if m.kind == "struct" && prop_compact(m.type) {
+      rows.push({path: p, label: m.name, depth: depth, kind: "parts", type: m.type,
+        parts: reflect.members(m.type).map((k) -> { k.name })})
+    } else if m.kind == "struct" && depth < 4 {
+      rows.push({path: p, label: m.name, depth: depth, kind: "group", type: m.type, parts: none})
+      rows = prop_walk(rows, m.type, p, depth + 1)
+    } else {
+      rows.push({path: p, label: m.name, depth: depth, kind: m.kind, type: m.type, parts: none})
+    }
+  }
+  rows
+}
+
+// The rows of a component type
+fn prop_rows(type: entity) -> PropRow[] {
+  const none: PropRow[] = []
+  const no_parts: string[] = []
+  const kind = reflect.kind(type)
+  mut rows = none
+  if kind == "struct" && prop_compact(type) {
+    rows.push({path: "", label: "value", depth: 0, kind: "parts", type: type,
+      parts: reflect.members(type).map((k) -> { k.name })})
+  } else if kind == "struct" {
+    rows = prop_walk(rows, type, "", 0)
+  } else {
+    rows.push({path: "", label: "value", depth: 0, kind: kind, type: type, parts: no_parts})
+  }
+  rows
+}
+
+// The value of a member as text. The tick only makes the text follow the world
+fn prop_value(e: entity, component: id, path: string, tick: i32) -> string {
+  reflect.alive(e) ? reflect.get(e, component, path) : ""
+}
+
+// The value of a member as the text a field shows: a number without the noise of a float
+fn prop_text(e: entity, component: id, path: string, kind: string, tick: i32) -> string {
+  const text = prop_value(e, component, path, tick)
+  kind == "float" && text.is_number() ? str.number(text.to_number(), 4) : text
+}
+
+// Whether the inspector shows an id of an entity: a component with a value that is not
+// bookkeeping of the engine
+fn prop_shows(component: id) -> bool {
+  const name = reflect.id(component)
+  const type = reflect.value_type(component)
+  const kind = type != 0 ? reflect.kind(type) : ""
+  kind != "" && kind != "opaque" && (kind != "struct" || reflect.members(type).count() > 0) &&
+    !name.starts_with("flecs.") && !name.starts_with("(") &&
+    !name.ends_with("WorldTransform") && !name.ends_with("WorldTransformVersion") &&
+    !name.ends_with(".mut") && name != "box.material.Id"
+}
+
+// The editor of one member: a field, a check box or a list by the kind of the member
+template PropEditor {
+  prop e: entity = 0
+  prop component: id = 0
+  prop path: string = ""
+  prop kind: string = ""
+  prop type: entity = 0
+  prop locked: bool = false
+  prop tick: i32 = 0
+
+  const text = prop_text(e, component, path, kind, tick + state.revision)
+
+  Layout: {direction: Row, v: Middle}
+  Item: {width: {mode: Grow}}
+
+  if kind == "bool" {
+    Checkbox box(value: text == "true", locked: locked)
+  } else if kind == "enum" {
+    Choice list(options: reflect.constants(type), value: text, locked: locked)
+  } else {
+    Field field(value: text, locked: locked)
+  }
+
+  async {
+    while true {
+      const event = await on.change(this)
+      if event.widget.has(Checkbox) {
+        box.command.commands.edit.set(e, component, path, event.widget[Checkbox.mut].current ? "true" : "false")
+      } else if event.widget.has(Choice) {
+        box.command.commands.edit.set(e, component, path, event.widget[Choice.mut].current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.submit(this)
+      if event.widget.has(Field) {
+        box.command.commands.edit.set(e, component, path, event.widget[Field.mut].current)
+      }
+    }
+  }
+}
+
+// The label of a row. Dragging the label of a number changes the number
+template PropLabel : Hot {
+  prop e: entity = 0
+  prop component: id = 0
+  prop path: string = ""
+  prop text: string = ""
+  prop numeric: bool = false
+  prop width: f32 = 0
+  prop color: Rgb = skin.muted
+
+  mut start: f32 = 0
+  mut moved: f32 = 0
+
+  Layout: {direction: Row, v: Middle}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: skin.control}}
+
+  if numeric {
+    Cursor: {CursorResizeH}
+  }
+
+  caption {
+    Text: {value: text, size: skin.font}
+    Rgb: hover && numeric ? skin.text : color
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      start = reflect.get(e, component, path).to_number()
+      moved = 0
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.drag(this)
+      if numeric && event.delta_x != 0 {
+        moved += event.delta_x
+        const scale = max(abs(start), 1) * 0.01
+        box.command.commands.edit.preview(e, component, path, str.number(start + moved * scale, 3))
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      if numeric && moved != 0 {
+        const scale = max(abs(start), 1) * 0.01
+        const value = str.number(start + moved * scale, 3)
+        reflect.set(e, component, path, str.number(start, 6))
+        box.command.commands.edit.set(e, component, path, value)
+        moved = 0
+      }
+    }
+  }
+}
+
+// One row of a card
+template PropLine {
+  prop e: entity = 0
+  prop component: id = 0
+  prop row: PropRow = {}
+  prop locked: bool = false
+  prop tick: i32 = 0
+
+  const numeric = row.kind == "float" || row.kind == "int"
+  const color = row.parts.count() == 3 && row.parts[0] == "r"
+
+  Layout: {direction: Row, v: Middle, padding: {1, 1, 10 + row.depth * 12, 8}, spacing: 4}
+  Item: {width: {mode: Grow}}
+
+  if row.kind == "group" {
+    Label caption(text: row.label, color: skin.faint, size: skin.small)
+  } else if row.kind == "parts" {
+    if row.path != "" {
+      PropLabel caption(text: row.label, width: 76 - row.depth * 12)
+    }
+    for i in 0..row.parts.count() {
+      const part = row.parts[i]
+      const sub = row.path == "" ? part : "{row.path}.{part}"
+      PropLabel "label_{i}"(
+        e: e, component: component, path: sub, text: part, numeric: !locked, width: 10,
+        color: i == 0 ? skin.axis_x : i == 1 ? skin.axis_y : i == 2 ? skin.axis_z : skin.muted)
+      PropEditor "part_{i}"(
+        e: e, component: component, path: sub, kind: "float", locked: locked, tick: tick)
+    }
+    if color {
+      const base = row.path == "" ? "" : "{row.path}."
+      swatch {
+        Item: {width: {mode: Fixed, value: 18}, height: {mode: Fixed, value: 18}}
+        Rect: {1, 1}
+        Rgb: {
+          prop_value(e, component, "{base}r", tick).to_number(),
+          prop_value(e, component, "{base}g", tick).to_number(),
+          prop_value(e, component, "{base}b", tick).to_number()}
+        Border: {width: 1, radius: 3, color: {skin.edge.r, skin.edge.g, skin.edge.b, 255}}
+      }
+    }
+  } else {
+    PropLabel caption(
+      e: e, component: component, path: row.path, text: row.label,
+      numeric: numeric && !locked, width: 104 - row.depth * 12)
+    PropEditor editor(
+      e: e, component: component, path: row.path, kind: row.kind, type: row.type,
+      locked: locked, tick: tick)
+  }
+}
+
+// The header of a card: the arrow that folds it, the name of the component, where its value
+// comes from and the button that removes it
+template CardHeader : Hot {
+  prop title: string = ""
+  prop note: string = ""
+  prop note_color: Rgb = skin.faint
+  prop open: bool = true
+  prop command: string = ""
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}, spacing: 4}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 26}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.hover : skin.header
+  Cursor: {CursorPointer}
+
+  Arrow arrow(open: open)
+  Label caption(text: title)
+  Spring gap()
+  Label origin(text: note, color: note_color, size: skin.small)
+  CloseButton remove(command: command)
+}
+
+// One component of the active entity
+template ComponentCard {
+  prop e: entity = 0
+  prop component: id = 0
+
+  mut open = true
+  mut tick: i32 = 0
+
+  const name = reflect.id(component)
+  const type = reflect.value_type(component)
+  const source = state.revision >= 0 ? script_get(e, component) : {}
+  const computed = source.declared && !source.constant
+  const note = computed ? "computed" : source.template != 0 ? "{source.template.name()} template" :
+    source.declared ? "" : source.script != 0 ? "not in script" : "runtime"
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  CardHeader header(
+    title: name.split(".").last(), note: note, open: open,
+    note_color: computed ? skin.warn : skin.faint,
+    command: "edit.remove {path_of(e)} {name}")
+
+  if open {
+    body {
+      Layout: {direction: Column, padding: {4, 6, 0, 0}}
+      Item: {width: {mode: Grow}}
+
+      if computed {
+        formula {
+          Layout: {direction: Row, padding: {2, 4, 10, 8}}
+          Item: {width: {mode: Grow}}
+          Label text(text: "= {source.value}", color: skin.warn, size: skin.small)
+        }
+      }
+
+      const rows = prop_rows(type)
+      for i in 0..rows.count() {
+        PropLine "row_{i}"(e: e, component: component, row: rows[i], locked: computed, tick: tick)
+      }
+    }
+  }
+
+  Divider line()
+
+  async {
+    while true {
+      await on.click(header)
+      open = !open
+    }
+  }
+
+  async {
+    while true {
+      await ui.delay(0.25)
+      tick += 1
+    }
+  }
+}
+
+// The name of the active entity and the field that adds a component to it
+template EntityHeader {
+  prop e: entity = 0
+
+  Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 6}
+  Item: {width: {mode: Grow}}
+
+  name_row {
+    Layout: {direction: Row, v: Middle, spacing: 6}
+    Item: {width: {mode: Grow}}
+    Label caption(text: "Name", color: skin.muted)
+    Field name(value: name_of(e))
+  }
+
+  Label path(text: path_of(e), color: skin.faint, size: skin.small)
+
+  async {
+    while true {
+      const event = await on.submit(name_row)
+      if event.widget.has(Field) {
+        box.command.commands.edit.rename(e, event.widget[Field.mut].current)
+      }
+    }
+  }
+}
+
+template ComponentAdder {
+  prop e: entity = 0
+
+  Layout: {direction: Row, v: Middle, padding: {8, 8, 8, 8}, spacing: 6}
+  Item: {width: {mode: Grow}}
+
+  Field name(placeholder: "Add component, for example Box")
+
+  async {
+    while true {
+      const event = await on.submit(this)
+      if event.widget.has(Field) {
+        box.command.commands.edit.add_named(e, event.widget[Field.mut].current)
+      }
+    }
+  }
+}
 
 template InspectorPanel : Panel {
   prop title: string = "INSPECTOR"
   prop name: string = "inspector"
+
+  const e = state.active
+  const alive = state.revision >= 0 && reflect.alive(e)
+
+  if alive {
+    const ids = reflect.ids(e).filter((c) -> { prop_shows(c) })
+
+    EntityHeader entity(e: e)
+    Divider line_top()
+
+    ScrollArea list() {
+      for i in 0..ids.count() {
+        ComponentCard "card_{i}"(e: e, component: ids[i])
+      }
+      ComponentAdder add(e: e)
+    }
+  } else {
+    empty {
+      Layout: {direction: Row, h: Center, padding: {24, 0, 12, 12}}
+      Item: {width: {mode: Grow}}
+      Label hint(text: "Select an entity to inspect it", color: skin.faint)
+    }
+  }
 }

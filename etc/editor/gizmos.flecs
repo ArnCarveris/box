@@ -1,0 +1,201 @@
+// The gizmos the viewport draws over the scene: the transform gizmo of the active entity and
+// a box around every selected entity. They live in a scene of their own, so nothing of them
+// is in the scene that is edited.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.geometry
+using box.material
+using box.picking
+using box.ui
+
+// One handle of the transform gizmo along an axis: 0 for x, 1 for y, 2 for z and 3 for the
+// handle in the middle that scales all axes
+template AxisHandle : Hot {
+  prop axis: i32 = 0
+  prop block: bool = false
+
+  const base = axis == 0 ? skin.axis_x : axis == 1 ? skin.axis_y : axis == 2 ? skin.axis_z : skin.text
+  const color: Rgb = hover || down ? {255, 220, 90} : base
+  const tip: f32 = block ? 0.13 : 0.1
+
+  Cursor: {CursorMove}
+
+  if axis == 3 {
+    knob { Box: {0.2, 0.2, 0.2}; Rgb: color }
+  } else {
+    shaft {
+      Position: {axis == 0 ? 0.5 : 0, axis == 1 ? 0.5 : 0, axis == 2 ? 0.5 : 0}
+      Box: {axis == 0 ? 1 : 0.035, axis == 1 ? 1 : 0.035, axis == 2 ? 1 : 0.035}
+      Rgb: color
+    }
+    head {
+      Position: {axis == 0 ? 1.06 : 0, axis == 1 ? 1.06 : 0, axis == 2 ? 1.06 : 0}
+      Box: {
+        axis == 0 ? tip * 2 : tip * 1.3, axis == 1 ? tip * 2 : tip * 1.3,
+        axis == 2 ? tip * 2 : tip * 1.3}
+      Rgb: color
+    }
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      box.command.commands.edit.grab()
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      box.command.commands.edit.drag_axis(axis, e.delta_x, e.delta_y)
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      box.command.commands.edit.drop(axis)
+    }
+  }
+}
+
+// One ring of the rotate gizmo around an axis
+template RingHandle : Hot {
+  prop axis: i32 = 0
+
+  const base = axis == 0 ? skin.axis_x : axis == 1 ? skin.axis_y : skin.axis_z
+  const color: Rgb = hover || down ? {255, 220, 90} : base
+
+  Cursor: {CursorMove}
+  Rotation: {axis == 1 ? PI / 2 : 0, axis == 0 ? PI / 2 : 0, 0}
+  Circle: {1}
+  Rgb: color
+  Opacity: {hover || down ? 0.3 : 0.12}
+  Border: {width: 0.04, color: {color.r, color.g, color.b, 255}}
+
+  async {
+    while true {
+      await on.press(this)
+      box.command.commands.edit.grab()
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      box.command.commands.edit.drag_axis(axis, e.delta_x, e.delta_y)
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      box.command.commands.edit.drop(axis)
+    }
+  }
+}
+
+// The transform gizmo: follows the active entity and keeps its size on the screen
+template Gizmo {
+  mut at: vec3 = {0, 0, 0}
+  mut turn: vec3 = {0, 0, 0}
+  mut live = false
+
+  const cp = cos(state.pitch)
+  const cx: f32 = state.pivot.x + sin(state.yaw) * cp * state.distance - at.x
+  const cy: f32 = state.pivot.y - sin(state.pitch) * state.distance - at.y
+  const cz: f32 = state.pivot.z + cos(state.yaw) * cp * state.distance - at.z
+  const size: f32 = max(sqrt(cx * cx + cy * cy + cz * cz) * 0.13, 0.01)
+
+  Position: {at.x, at.y, at.z}
+  Scale: {size, size, size}
+
+  if state.space == "local" {
+    Rotation: {turn.x, turn.y, turn.z}
+  }
+
+  if live && state.tool == "move" {
+    AxisHandle x(axis: 0)
+    AxisHandle y(axis: 1)
+    AxisHandle z(axis: 2)
+  } else if live && state.tool == "scale" {
+    AxisHandle x(axis: 0, block: true)
+    AxisHandle y(axis: 1, block: true)
+    AxisHandle z(axis: 2, block: true)
+    AxisHandle all(axis: 3)
+  } else if live && state.tool == "rotate" {
+    RingHandle x(axis: 0)
+    RingHandle y(axis: 1)
+    RingHandle z(axis: 2)
+  }
+
+  async {
+    while true {
+      const e = state.active
+      const shown = box.std.reflect.alive(e) && e.has(WorldTransform)
+      if shown {
+        const p = e[WorldTransform].position
+        if p.x != at.x || p.y != at.y || p.z != at.z {
+          at = {p.x, p.y, p.z}
+        }
+        if state.space == "local" && e.has(Rotation) {
+          const r = e[Rotation]
+          if r.x != turn.x || r.y != turn.y || r.z != turn.z {
+            turn = {r.x, r.y, r.z}
+          }
+        }
+      }
+      if shown != live {
+        live = shown
+      }
+      await next_frame()
+    }
+  }
+}
+
+// The box around a selected entity
+template SelectionBox {
+  prop e: entity = 0
+
+  mut lo: vec3 = {0, 0, 0}
+  mut hi: vec3 = {0, 0, 0}
+  mut live = false
+
+  const w: f32 = hi.x - lo.x
+  const h: f32 = hi.y - lo.y
+  const d: f32 = hi.z - lo.z
+  const t: f32 = max(state.distance * 0.0025, 0.002)
+
+  Position: {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
+
+  if live && (w > 0 || h > 0 || d > 0) {
+    for i in 0..4 {
+      const a: f32 = i % 2 == 0 ? -0.5 : 0.5
+      const b: f32 = i < 2 ? -0.5 : 0.5
+      "x_{i}" { Position: {0, a * h, b * d}; Box: {w + t, t, t}; Rgb: skin.accent }
+      "y_{i}" { Position: {a * w, 0, b * d}; Box: {t, h + t, t}; Rgb: skin.accent }
+      "z_{i}" { Position: {a * w, b * h, 0}; Box: {t, t, d + t}; Rgb: skin.accent }
+    }
+  }
+
+  async {
+    while true {
+      const bounds = box.spatial.bounds(e)
+      if bounds.valid != live {
+        live = bounds.valid
+      }
+      if bounds.valid && (bounds.min.x != lo.x || bounds.min.y != lo.y || bounds.min.z != lo.z ||
+        bounds.max.x != hi.x || bounds.max.y != hi.y || bounds.max.z != hi.z)
+      {
+        lo = bounds.min
+        hi = bounds.max
+      }
+      await next_frame()
+    }
+  }
+}

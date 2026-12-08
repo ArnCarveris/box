@@ -388,4 +388,11 @@ void box_spatial_layout_stats(
 }
 #endif
 
+/** Register the script function box.spatial.bounds.
+ *
+ * @param world The world
+ */
+void box_spatial_bounds_init(
+    ecs_world_t *world);
+
 #endif

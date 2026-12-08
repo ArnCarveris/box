@@ -15,6 +15,16 @@ using box.picking
 using box.input
 using box.ui
 
+// The path of an entity, empty for an entity that does not exist
+fn path_of(e: entity) -> string {
+  box.std.reflect.alive(e) ? e.path() : ""
+}
+
+// The name of an entity, empty for an entity that does not exist
+fn name_of(e: entity) -> string {
+  box.std.reflect.alive(e) ? e.name() : ""
+}
+
 // Follows the pointer: hover is set while it is over the element, down while it is pressed
 template Hot {
   mut hover = false

@@ -1,0 +1,105 @@
+// The commands of the viewport: moving the editor camera and picking entities in the scene.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.script
+using box.std
+using box.types
+using box.editor
+
+// Turn the editor camera around its pivot by a movement of the pointer in points
+fn orbit(dx: f32, dy: f32) -> bool {
+  state.yaw = state.yaw - dx * 0.006
+  state.pitch = clamp(state.pitch - dy * 0.006, -1.55, 1.55)
+  true
+}
+
+// Move the pivot of the editor camera across the screen by a movement of the pointer
+fn pan(dx: f32, dy: f32) -> bool {
+  const scale: f32 = state.distance * 0.0016
+  const cy = cos(state.yaw)
+  const sy = sin(state.yaw)
+  const cp = cos(state.pitch)
+  const sp = sin(state.pitch)
+  const p = state.pivot
+  state.pivot = {
+    p.x - cy * dx * scale + sy * sp * dy * scale,
+    p.y + cp * dy * scale,
+    p.z + sy * dx * scale + cy * sp * dy * scale
+  }
+  true
+}
+
+// Move the editor camera to or from its pivot by steps of the wheel
+fn zoom(steps: f32) -> f32 {
+  state.distance = clamp(state.distance * pow(0.88, steps), 0.05, 20000)
+  state.distance
+}
+
+// Put the selection in the middle of the viewport, at a distance that shows all of it
+fn frame() -> bool {
+  mut any = false
+  mut lo: vec3 = {0, 0, 0}
+  mut hi: vec3 = {0, 0, 0}
+  for e in state.selection {
+    const b = box.spatial.bounds(e)
+    if b.valid {
+      lo = any ? {min(lo.x, b.min.x), min(lo.y, b.min.y), min(lo.z, b.min.z)} : b.min
+      hi = any ? {max(hi.x, b.max.x), max(hi.y, b.max.y), max(hi.z, b.max.z)} : b.max
+      any = true
+    }
+  }
+  if any {
+    const dx = hi.x - lo.x
+    const dy = hi.y - lo.y
+    const dz = hi.z - lo.z
+    state.pivot = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
+    state.distance = max(sqrt(dx * dx + dy * dy + dz * dz) * 1.4, 1.5)
+  }
+  any
+}
+
+// Select what is at a point of the viewport, in points from its top left corner. A click on a
+// part of a template instance selects the instance, a click on a part of the active instance
+// selects the part. toggle adds to the selection or takes out of it
+fn pick(x: f32, y: f32, toggle: bool) -> entity {
+  const root: entity = 0
+  const view = root.lookup("box.editor.viewport_views.scene_view")
+  const hit = box.picking.pick(view, x, y).entity
+  mut target = hit
+  while target != 0 && script_get(target, flecs.core.Identifier).template != 0 && target.parent() != 0 {
+    target = target.parent()
+  }
+  if target != hit && (target == state.active || state.selection.contains(hit)) {
+    target = hit
+  }
+  if toggle {
+    if target != 0 {
+      select_toggle(target)
+    }
+  } else {
+    select(target)
+    if target != 0 {
+      reveal(target)
+    }
+  }
+  target
+}
+
+// Create an entity of a kind in front of the editor camera: empty, box, sphere, cylinder,
+// point_light or spot_light
+fn create_kind(kind: string) -> entity {
+  const p = state.pivot
+  const at = "box.transform.Position: \{{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}}"
+  const body = match kind {
+    "box": "{at}\nbox.geometry.Box: \{1, 1, 1}\nbox.material.Rgb: \{200, 200, 200}"
+    "sphere": "{at}\nbox.geometry.Sphere: \{0.5}\nbox.material.Rgb: \{200, 200, 200}"
+    "cylinder": "{at}\nbox.geometry.Cylinder: \{0.5, 1}\nbox.material.Rgb: \{200, 200, 200}"
+    "point_light": "{at}\nbox.light.PointLight: \{intensity: 10, range: 10}"
+    "spot_light": "{at}\nbox.light.SpotLight: \{intensity: 10, range: 10}"
+    _: at
+  }
+  create(state.active != 0 && kind == "empty" ? 0 : 0, kind, body)
+}

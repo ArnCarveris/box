@@ -1,0 +1,33 @@
+// The keys of the editor. A key runs a command line, the same one the menu item with that key
+// runs.
+
+module box.editor
+
+struct KeyBind(key: string, ctrl: bool, shift: bool, command: string)
+
+export const keymap: KeyBind[] = [
+  {"q", false, false, "edit.tool select"},
+  {"w", false, false, "edit.tool move"},
+  {"e", false, false, "edit.tool rotate"},
+  {"r", false, false, "edit.tool scale"},
+  {"f", false, false, "edit.frame"},
+  {"x", false, false, "edit.toggle_space"},
+  {"n", false, false, "edit.toggle_snap"},
+  {"g", false, false, "edit.toggle_grid"},
+  {"Delete", false, false, "edit.delete"},
+  {"Backspace", false, false, "edit.delete"},
+  {"Escape", false, false, "edit.deselect"},
+  {"z", true, false, "edit.undo"},
+  {"z", true, true, "edit.redo"},
+  {"y", true, false, "edit.redo"},
+  {"d", true, false, "edit.duplicate"},
+  {"s", true, false, "edit.save"},
+  {"p", true, false, "edit.play"}
+]
+
+// The command line of a key, empty when the key has none
+fn key_command(key: string, ctrl: bool, shift: bool) -> string {
+  const k = key.len() == 1 ? key.lower() : key
+  const found = keymap.filter((b) -> { b.key == k && b.ctrl == ctrl && b.shift == shift })
+  found.count() > 0 ? found[0].command : ""
+}

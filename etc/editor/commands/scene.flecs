@@ -95,6 +95,26 @@ fn add(e: entity, component: id) -> bool {
   ok
 }
 
+// Add a component by name: its path, or its name in one of the modules of the engine
+fn add_named(e: entity, name: string) -> bool {
+  const root: entity = 0
+  mut found = root.lookup(name)
+  if found == 0 {
+    for m in ls(root.lookup("box")) {
+      if found == 0 && m.lookup(name) != 0 {
+        found = m.lookup(name)
+      }
+    }
+  }
+  mut ok = false
+  if found != 0 && reflect.kind(found) != "" {
+    ok = add(e, found)
+  } else {
+    say("No component named {name}")
+  }
+  ok
+}
+
 // Remove a component
 fn remove(e: entity, component: id) -> bool {
   mut ok = false

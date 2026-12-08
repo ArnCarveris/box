@@ -10,8 +10,12 @@ include commands/select
 include commands/scene
 include commands/session
 include commands/layout
+include commands/view
+include commands/gizmo
+include keymap
 include ui/widgets
 include ui/menu
+include gizmos
 include viewport
 include panels/hierarchy
 include panels/inspector

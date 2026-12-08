@@ -1,15 +1,200 @@
-// The hierarchy panel: the entities of the scene as a tree.
+// The hierarchy panel: the entities of the scene as a tree. The tree is a flat list of the
+// rows that are visible, entities under expanded entities, and only the rows inside the panel
+// exist as UI, so the panel costs the same for a small scene and a large one.
 
 module box.editor
 
 using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using box.std
+using box.transform
 using box.layout
 using box.geometry
 using box.material
 using box.text
 using box.picking
+using box.ui
+
+struct TreeNode(e: entity, depth: i32, kids: i32, open: bool)
+
+// Whether the hierarchy shows an entity: not the modules of the engine and what is in them,
+// and not the variables of scripts
+fn tree_shows(e: entity) -> bool {
+  const name = e.name()
+  !e.has(flecs.core.Module) && !e.has(flecs.script.ConstVar) && !e.has(flecs.script.MutVar) &&
+    name != "flecs" && name != "box" && name != "etc" && !name.starts_with("debug_only_")
+}
+
+// Append the rows of the children of an entity. With a filter every descendant whose name
+// contains it is a row, without one the children and what is under the expanded ones
+fn tree_walk(out: TreeNode[], parent: entity, depth: i32, filter: string) -> TreeNode[] {
+  mut rows = out
+  for c in ls(parent) {
+    if tree_shows(c) {
+      const kids = ls(c).count()
+      if filter != "" {
+        if c.name().lower().contains(filter) {
+          rows.push({e: c, depth: 0, kids: 0, open: false})
+        }
+        if kids > 0 {
+          rows = tree_walk(rows, c, depth + 1, filter)
+        }
+      } else {
+        const open = kids > 0 && state.expanded.contains(c)
+        rows.push({e: c, depth: depth, kids: kids, open: open})
+        if open {
+          rows = tree_walk(rows, c, depth + 1, filter)
+        }
+      }
+    }
+  }
+  rows
+}
+
+// The rows of the hierarchy. The revision only makes the rows follow the scene
+fn tree_rows(revision: i32, filter: string) -> TreeNode[] {
+  const none: TreeNode[] = []
+  tree_walk(none, 0, 0, filter.lower())
+}
+
+// The arrow that expands a row
+template TreeArrow : Hot {
+  prop e: entity = 0
+  prop open: bool = false
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Fixed, value: 16}, height: {mode: Fixed, value: skin.row}}
+  Cursor: {CursorPointer}
+
+  Arrow arrow(open: open, color: hover ? skin.text : skin.muted)
+
+  async {
+    while true {
+      await on.click(this)
+      box.command.commands.edit.expand(e)
+    }
+  }
+}
+
+// One row of the tree. A click selects its entity, with Ctrl it adds the entity to the
+// selection; dragging it onto another row moves its entity under the entity of that row
+template TreeRow : Hot {
+  prop node: TreeNode = {}
+
+  mut dragged: f32 = 0
+
+  const e = node.e
+  const selected = state.selection.contains(e)
+  const label = name_of(e)
+  const named = label != ""
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6 + node.depth * skin.indent, 6}}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
+
+  if selected || hover {
+    Rect: {1, 1}
+    Rgb: selected ? skin.select : skin.hover
+  }
+
+  if node.kids > 0 {
+    TreeArrow arrow(e: e, open: node.open)
+  } else {
+    pad { Item: {width: {mode: Fixed, value: 16}} }
+  }
+
+  caption {
+    Text: {value: named ? label : "entity {path_of(e)}", size: skin.font}
+    Rgb: selected ? skin.text : named ? skin.text : skin.muted
+  }
+
+  async {
+    while true {
+      const event = await on.click(this)
+      if dragged < 6 {
+        if event.ctrl || event.meta {
+          box.command.commands.edit.select_toggle(e)
+        } else {
+          box.command.commands.edit.select(e)
+        }
+      }
+      dragged = 0
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.drag(this)
+      dragged += abs(event.delta_x) + abs(event.delta_y)
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      if dragged >= 6 {
+        mut over = PickStatus[PickStatus].hit
+        while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
+          over = over.parent()
+        }
+        if over != 0 && over.has(TreeRow) && over != this {
+          box.command.commands.edit.reparent(e, over[TreeRow].node.e)
+        } else if over != 0 && over.has(ScrollArea) {
+          box.command.commands.edit.reparent(e, 0)
+        }
+      }
+    }
+  }
+}
+
+// The rows of the tree that are inside the scroll area it is a child of
+template TreeList {
+  mut tick: i32 = 0
+
+  const rows = tree_rows(state.revision + tick, state.filter)
+  const count = rows.count()
+  const area = this.parent()
+  const top: f32 = area[Content].y
+  const first = clamp(floor(top / skin.row), 0, max(count - 1, 0))
+  const shown = min(ceil(area[layout.Bounds].height / skin.row) + 1, count - first)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: max(count * skin.row + 8, 1)}}
+
+  before { Item: {height: {mode: Fixed, value: first * skin.row + 4}} }
+
+  for i in 0..shown {
+    TreeRow "row_{i}"(node: rows[first + i])
+  }
+
+  async {
+    while true {
+      await ui.delay(0.5)
+      tick += 1
+    }
+  }
+}
 
 template HierarchyPanel : Panel {
   prop title: string = "HIERARCHY"
   prop name: string = "hierarchy"
+
+  search {
+    Layout: {direction: Row, padding: {6, 6, 6, 6}}
+    Item: {width: {mode: Grow}}
+    Field field(placeholder: "Search")
+  }
+
+  ScrollArea list() {
+    TreeList rows()
+  }
+
+  async {
+    while true {
+      const e = await on.change(search)
+      if e.widget.has(TextEdit) {
+        box.command.commands.edit.filter(e.widget[TextEdit].value)
+      }
+    }
+  }
 }

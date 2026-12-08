@@ -14,8 +14,9 @@ fn select(e: entity) -> entity {
   if reflect.alive(e) {
     sel.push(e)
   }
+  const nil: entity = 0
+  state.active = sel.count() > 0 ? e : nil
   state.selection = sel
-  state.active = sel.count() > 0 ? e : 0
   state.revision += 1
   state.active
 }
@@ -29,8 +30,8 @@ fn select_toggle(e: entity) -> entity {
     } else {
       mut sel = state.selection
       sel.push(e)
-      state.selection = sel
       state.active = e
+      state.selection = sel
     }
     state.revision += 1
   }

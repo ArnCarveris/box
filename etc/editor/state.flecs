@@ -47,6 +47,12 @@ state {
   export mut snap_scale: f32 = 0.1
   export mut grid: bool = true
 
+  // The drag of a gizmo handle: the entities it changes, three numbers for each with the
+  // value the drag started from, and how far the pointer went along the handle
+  export mut grab_entities: entity[] = []
+  export mut grab_values: f32[] = []
+  export mut grab_total: f32 = 0
+
   // The undo history and the transaction that is open
   export mut undo: Step[] = []
   export mut redo: Step[] = []

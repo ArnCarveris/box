@@ -27,6 +27,19 @@ template Workspace {
   Fill: {surface: window}
   Layout: {direction: Column}
   FocusScope
+  KeyCapture
+
+  // A key runs the command line the keymap has for it, unless it is typed into a text field
+  async {
+    while true {
+      const e = await on.key_down(this)
+      const typing = ui.focused() != 0 && ui.focused().has(TextEdit)
+      const command = key_command(e.key, e.ctrl || e.meta, e.shift)
+      if command != "" && (!typing || e.ctrl || e.meta) {
+        box.command.commands.run(command)
+      }
+    }
+  }
 
   if state.menu != "" {
     MenuBackdrop backdrop(width: size.width, height: size.height)
@@ -127,7 +140,7 @@ template Workspace {
     Label message(text: state.status, color: skin.muted, size: skin.small)
     Spring gap()
     Label selected(
-      text: state.selection.count() == 1 ? state.active.path() :
+      text: state.selection.count() == 1 ? path_of(state.active) :
         state.selection.count() > 1 ? "{state.selection.count()} selected" : "",
       color: skin.faint, size: skin.small)
   }

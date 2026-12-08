@@ -1,7 +1,7 @@
 // The viewport: the scene as the editor camera sees it, rendered into a texture by a surface
-// of its own and shown by an image in the workspace. The views of the surface are the scene
+// of its own and shown by an image in the workspace. The surface has two views: the scene
 // view, which draws the scene with the settings of the view of the game, and the gizmo view,
-// which draws the gizmo scene over it with a camera that mirrors the editor camera.
+// which draws the gizmo scene over it through a camera that mirrors the editor camera.
 
 module box.editor
 
@@ -16,6 +16,7 @@ using box.layout
 using box.geometry
 using box.material
 using box.picking
+using box.ui
 
 // The pose of the editor camera from the orbit state
 template EditorCamera {
@@ -45,13 +46,38 @@ scene_camera {
   }
 }
 
+// The scene of the gizmos, with a camera that mirrors the editor camera
+gizmos {
+  Scene: {}
+
+  camera {
+    EditorCamera
+    Camera: scene_camera[Camera]
+  }
+
+  Gizmo gizmo()
+
+  for i in 0..state.selection.count() {
+    SelectionBox "box_{i}"(e: state.selection[i])
+  }
+}
+
 viewport_views {
   scene_view {
     if state.game_view != 0 {
       View: state.game_view[View]
-      View = {camera: scene_camera, order: 0}
+      View = {camera: scene_camera, order: 0, debug: {grid: {enabled: state.grid}}}
     } else {
-      View: {camera: scene_camera, clear: {enabled: true, color: {38, 42, 50, 255}}}
+      View: {
+        camera: scene_camera, clear: {enabled: true, color: {38, 42, 50, 255}},
+        debug: {grid: {enabled: state.grid}}
+      }
+    }
+  }
+
+  gizmo_view {
+    View: {
+      camera: gizmos.camera, lighting: {enabled: false}, culling: {enabled: false}, order: 10
     }
   }
 }
@@ -63,13 +89,18 @@ viewport_surface {
   }
 }
 
-// The viewport in the workspace: shows the texture and keeps the size of the surface at the
-// size the layout gives it
+// The viewport in the workspace: shows the texture, keeps the size of the surface at the size
+// the layout gives it, and turns the pointer into camera and pick commands. The left button
+// picks, the right button or Alt with the left button orbits, the middle button pans and the
+// wheel zooms
 template ViewportPanel {
+  mut moved: f32 = 0
+
   Item: {width: {mode: Grow}, height: {mode: Grow}}
   Rect: {1, 1}
   Image: {texture: viewport_texture}
   InputBlocker
+  Focusable
 
   async {
     while true {
@@ -79,6 +110,43 @@ template ViewportPanel {
         state.view_h = b.height
       }
       await next_frame()
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      moved += abs(e.delta_x) + abs(e.delta_y)
+      if e.buttons == 4 || (e.buttons == 1 && e.alt) {
+        box.command.commands.edit.orbit(e.delta_x, e.delta_y)
+      } else if e.buttons == 2 || (e.buttons == 1 && e.shift) {
+        box.command.commands.edit.pan(e.delta_x, e.delta_y)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.scroll(this)
+      box.command.commands.edit.zoom(e.delta_y)
+    }
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      moved = 0
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.click(this)
+      if moved < 4 && e.button == 0 && !e.alt {
+        const b = this[box.layout.Bounds]
+        box.command.commands.edit.pick(
+          e.local_x + b.width / 2, b.height / 2 - e.local_y, e.ctrl || e.meta || e.shift)
+      }
     }
   }
 }
