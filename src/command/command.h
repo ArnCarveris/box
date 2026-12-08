@@ -227,6 +227,13 @@ ecs_entity_t box_command_register(
 ecs_entity_t box_command_scope(
     const ecs_world_t *world);
 
+/** Register the script_load, script_unload and run commands and the system that unloads.
+ *
+ * @param world The world
+ */
+void box_command_scripts_init(
+    ecs_world_t *world);
+
 /** Register the logs command, which lists the messages the log tap of box.app keeps.
  *
  * @param world The world

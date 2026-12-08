@@ -386,6 +386,7 @@ void BoxCommandImport(
     });
 
     box_logs_init(world);
+    box_command_scripts_init(world);
 #ifdef __EMSCRIPTEN__
     if (!box_command_web_world) {
         box_command_web_world = world;

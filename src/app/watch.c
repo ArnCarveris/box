@@ -8,9 +8,14 @@
 #include "watch.h"
 #include "../jobs/jobs.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include "../posix.h"
+
+#ifndef _WIN32
+#include <dirent.h>
+#endif
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -241,6 +246,104 @@ char* box_file_locate(
     }
 
     return result;
+}
+
+/** Order two folder entries by name.
+ *
+ * @param a The first entry
+ * @param b The second entry
+ * @return Below, at or above 0 as a sorts before, with or after b
+ */
+static int box_file_entry_compare(
+    const void *a,
+    const void *b)
+{
+    return strcmp(((const box_file_entry_t*)a)->name, ((const box_file_entry_t*)b)->name);
+}
+
+/** Add an entry of a folder to a list, unless it is hidden.
+ *
+ * @param dir The folder
+ * @param name Name of the entry
+ * @param entries The list
+ */
+static void box_file_list_add(
+    const char *dir,
+    const char *name,
+    ecs_vec_t *entries)
+{
+    char *path = NULL;
+    struct stat st;
+    box_file_entry_t *entry;
+    if (name[0] == '.') {
+        goto done;
+    }
+
+    path = flecs_asprintf("%s/%s", dir, name);
+    if (stat(path, &st)) {
+        goto done;
+    }
+
+    entry = ecs_vec_append_t(NULL, entries, box_file_entry_t);
+    entry->name = ecs_os_strdup(name);
+    entry->dir = S_ISDIR(st.st_mode) != 0;
+    entry->size = entry->dir ? 0 : (int64_t)st.st_size;
+done:
+    ecs_os_free(path);
+}
+
+bool box_file_list(
+    const char *path,
+    ecs_vec_t *entries)
+{
+    bool result = false;
+#ifdef _WIN32
+    struct _finddata_t data;
+    char *pattern = flecs_asprintf("%s/*", path);
+    intptr_t handle = _findfirst(pattern, &data);
+    ecs_os_free(pattern);
+    if (handle == -1) {
+        goto done;
+    }
+
+    do {
+        box_file_list_add(path, data.name, entries);
+    } while (!_findnext(handle, &data));
+
+    _findclose(handle);
+#else
+    DIR *dir = opendir(path);
+    struct dirent *entry;
+    if (!dir) {
+        goto done;
+    }
+
+    while ((entry = readdir(dir))) {
+        box_file_list_add(path, entry->d_name, entries);
+    }
+
+    closedir(dir);
+#endif
+    result = true;
+    if (ecs_vec_count(entries)) {
+        qsort(ecs_vec_first(entries), (size_t)ecs_vec_count(entries),
+            sizeof(box_file_entry_t), box_file_entry_compare);
+    }
+
+done:
+    return result;
+}
+
+void box_file_list_free(
+    ecs_vec_t *entries)
+{
+    box_file_entry_t *list = ecs_vec_first(entries);
+    int32_t i, count = ecs_vec_count(entries);
+    for (i = 0; i < count; i ++) {
+        ecs_os_free(list[i].name);
+    }
+
+    ecs_vec_fini_t(NULL, entries, box_file_entry_t);
 }
 
 void* box_file_read(
