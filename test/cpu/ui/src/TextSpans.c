@@ -1693,3 +1693,11 @@ void TextSpans_syntax_remove_removes_spans(void) {
     test_assert(!ecs_is_alive(world, e));
     ecs_fini(world);
 }
+
+void TextSpans_syntax_component_is_not_a_system(void) {
+    ecs_world_t *world = spans_world();
+    test_assert(ecs_lookup(world, "box.text.Syntax") == ecs_id(TextSyntax));
+    test_assert(ecs_system_get(world, ecs_id(TextSyntax)) == NULL);
+    test_assert(!ecs_has_pair(world, ecs_id(TextSyntax), EcsDependsOn, EcsPreStore));
+    ecs_fini(world);
+}

@@ -165,7 +165,7 @@ void box_text_syntax_init(
         .ctx = queue
     });
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "Syntax" }),
+        .entity = ecs_entity(world, { .name = "SyntaxWrite" }),
         .phase = EcsPreStore,
         .run = BoxTextSyntaxWrite,
         .immediate = true,

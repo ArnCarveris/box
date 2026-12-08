@@ -254,6 +254,7 @@
                     "syntax_follows_text",
                     "syntax_default_colors",
                     "syntax_remove_removes_spans",
+                    "syntax_component_is_not_a_system",
                     "bold_grows_bounds",
                     "bold_wraps_earlier",
                     "bold_moves_carets",
