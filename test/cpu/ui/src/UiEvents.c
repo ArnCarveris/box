@@ -756,6 +756,40 @@ void UiEvents_change_once_per_report(void) {
     ecs_fini(world);
 }
 
+void UiEvents_change_relayed_by_ancestor(void) {
+    // ui/events
+    ecs_world_t *world = events_world(
+        "template Relay {\n"
+        "  prop target: entity = 0\n"
+        "  mut relays: i32 = 0\n"
+        "  async {\n"
+        "    while true {\n"
+        "      const e = await on.change(target)\n"
+        "      if e.widget != target {\n"
+        "        relays = relays + 1\n"
+        "        await ui.changed(target)\n"
+        "      }\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+        "relay { Relay: {target: hud.form.group} }\n"
+        "on_form { ChangeProbe: {target: hud.form} }\n");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    ecs_entity_t group = events_e(world, "hud.form.group");
+    test_bool(box_ui_focus(world, events_e(world, "hud.form.group.slider")), true);
+    events_run(world, s, "key_press Right");
+    test_int(*(const int32_t*)events_probe(world, "relay", "Relay"), 1);
+    test_int(events_change(world, "on_form")->changes, 2);
+    test_uint(events_change(world, "on_form")->widget, group);
+
+    events_run(world, s, "key_press Right");
+    test_int(*(const int32_t*)events_probe(world, "relay", "Relay"), 2);
+    test_int(events_change(world, "on_form")->changes, 4);
+    test_uint(events_change(world, "on_form")->widget, group);
+
+    ecs_fini(world);
+}
+
 void UiEvents_focus_blur_target_related(void) {
     // ui/events
     ecs_world_t *world = events_world(

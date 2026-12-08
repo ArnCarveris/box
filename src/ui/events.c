@@ -11,6 +11,50 @@ static const char *box_ui_wait_names[BoxUiWaitCount] = {
     "change", "submit"
 };
 
+/** Find a target and kind an event resolved a waiter of.
+ *
+ * @param st The module state
+ * @param target The target
+ * @param kind The kind
+ * @return The entry, NULL when no event resolved one recently
+ */
+static box_ui_held_t* box_ui_resolved(
+    box_ui_state_t *st,
+    ecs_entity_t target,
+    box_ui_wait_kind_t kind)
+{
+    box_ui_held_t *result = NULL;
+    int32_t i, count = ecs_vec_count(&st->resolved);
+    box_ui_held_t *resolved = ecs_vec_first_t(&st->resolved, box_ui_held_t);
+    for (i = 0; i < count && !result; i ++) {
+        if (resolved[i].target == target && resolved[i].kind == kind) {
+            result = &resolved[i];
+        }
+    }
+
+    return result;
+}
+
+/** Remember that an event resolved a waiter of a target, for BOX_UI_HELD_FLUSHES flushes.
+ *
+ * @param st The module state
+ * @param target The target
+ * @param kind The kind
+ */
+static void box_ui_resolved_add(
+    box_ui_state_t *st,
+    ecs_entity_t target,
+    box_ui_wait_kind_t kind)
+{
+    box_ui_held_t *entry = box_ui_resolved(st, target, kind);
+    if (!entry) {
+        entry = ecs_vec_append_t(NULL, &st->resolved, box_ui_held_t);
+        *entry = (box_ui_held_t){ .target = target, .kind = kind };
+    }
+
+    entry->flushes = 0;
+}
+
 int32_t box_ui_deliver(
     ecs_world_t *world,
     box_ui_state_t *st,
@@ -19,9 +63,20 @@ int32_t box_ui_deliver(
     ecs_entity_t type,
     const void *value)
 {
-    int32_t depth = 0, result = 0;
+    int32_t depth = 0, result = 0, count;
+    ecs_entity_t widget = target;
     while (target && depth < BOX_UI_DEPTH_MAX && ecs_is_alive(world, target)) {
-        result += box_waiters_deliver(&st->waiters, target, (int32_t)kind, type, value);
+        count = box_waiters_deliver(&st->waiters, target, (int32_t)kind, type, value);
+        if (count) {
+            box_ui_resolved_add(st, target, kind);
+        } else if (target != widget && type == ecs_id(UiChangeEvent) &&
+            box_ui_resolved(st, target, kind))
+        {
+            ecs_vec_append_t(NULL, &st->held, box_ui_held_t)[0] = (box_ui_held_t){
+                .target = target, .kind = kind, .event = *(const UiChangeEvent*)value };
+        }
+
+        result += count;
         target = ecs_get_parent(world, target);
         depth ++;
     }
@@ -31,13 +86,44 @@ int32_t box_ui_deliver(
     return result;
 }
 
+void box_ui_events_flush(
+    box_ui_state_t *st)
+{
+    int32_t i, kept = 0, count = ecs_vec_count(&st->resolved);
+    box_ui_held_t *list = ecs_vec_first_t(&st->resolved, box_ui_held_t);
+    for (i = 0; i < count; i ++) {
+        if (++ list[i].flushes < BOX_UI_HELD_FLUSHES) {
+            list[kept ++] = list[i];
+        }
+    }
+
+    ecs_vec_set_count_t(NULL, &st->resolved, box_ui_held_t, kept);
+    kept = 0;
+    count = ecs_vec_count(&st->held);
+    for (i = 0; i < count; i ++) {
+        box_ui_held_t held = *ecs_vec_get_t(&st->held, box_ui_held_t, i);
+        if (box_waiters_deliver(&st->waiters, held.target, (int32_t)held.kind,
+            ecs_id(UiChangeEvent), &held.event))
+        {
+            box_ui_resolved_add(st, held.target, held.kind);
+            st->progress = true;
+        } else if (++ held.flushes < BOX_UI_HELD_FLUSHES) {
+            ecs_vec_get_t(&st->held, box_ui_held_t, kept ++)[0] = held;
+        }
+    }
+
+    ecs_vec_set_count_t(NULL, &st->held, box_ui_held_t, kept);
+}
+
 void box_ui_progress(
     ecs_world_t *world,
     box_ui_state_t *st)
 {
     int32_t rounds = 0;
+    box_ui_events_flush(st);
     while (st->progress && rounds < BOX_UI_PROGRESS_MAX) {
         st->progress = ecs_script_tasks_progress(world) > 0;
+        box_ui_events_flush(st);
         rounds ++;
     }
 }
@@ -173,6 +259,17 @@ static void box_ui_delay_cancel(
     }
 }
 
+/** Deliver the events held for tasks that wait again, before flecs resumes the tasks in
+ * PreUpdate.
+ *
+ * @param it The iterator, whose ctx is the module state
+ */
+static void BoxUiEventsFlush(
+    ecs_iter_t *it)
+{
+    box_ui_events_flush(it->ctx);
+}
+
 /** Count down the timers of ui.delay by the frame time and resolve the ones that ran out, before
  * flecs resumes the tasks in PreUpdate.
  *
@@ -232,6 +329,13 @@ void box_ui_events_import(
         .callback = box_ui_delay,
         .cancel = box_ui_delay_cancel,
         .ctx = st
+    });
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "EventsFlush" }),
+        .phase = EcsOnLoad,
+        .run = BoxUiEventsFlush,
+        .ctx = st,
+        .immediate = true
     });
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "DelayUpdate" }),

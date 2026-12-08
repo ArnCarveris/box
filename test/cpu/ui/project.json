@@ -419,6 +419,7 @@
                     "change_on_widget_and_ancestor",
                     "submit_on_widget_and_ancestor",
                     "change_once_per_report",
+                    "change_relayed_by_ancestor",
                     "focus_blur_target_related",
                     "key_down_once_on_widget_and_parents"
                 ]

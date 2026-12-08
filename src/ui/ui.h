@@ -17,6 +17,10 @@
 /** Most rounds of resuming tasks after the events of one call */
 #define BOX_UI_PROGRESS_MAX (16)
 
+/** Flushes a held event waits for its target to wait again, and a resolved target is held for:
+ * a task resolved in a pass resumes in that pass or the next one */
+#define BOX_UI_HELD_FLUSHES (2)
+
 /** What a script task waits for */
 typedef enum box_ui_wait_kind_t {
     BoxUiWaitChange,   /**< on.change */
@@ -31,6 +35,14 @@ typedef struct box_ui_wait_ctx_t {
     box_ui_state_t *st;      /**< The module state */
     box_ui_wait_kind_t kind; /**< What the function waits for */
 } box_ui_wait_ctx_t;
+
+/** An on.change or on.submit event of a target, or a target and kind an event resolved */
+typedef struct box_ui_held_t {
+    ecs_entity_t target;     /**< Entity the event is for */
+    box_ui_wait_kind_t kind; /**< What the event is */
+    UiChangeEvent event;     /**< The event, unused for a resolved target */
+    int32_t flushes;         /**< Flushes it was kept through */
+} box_ui_held_t;
 
 /** A script task waiting in ui.delay */
 typedef struct box_ui_timer_t {
@@ -86,6 +98,10 @@ struct box_ui_state_t {
     ecs_query_t *focusables;     /**< Entities with Focusable */
     ecs_query_t *scopes;         /**< Entities with FocusScope */
     box_waiters_t waiters;       /**< Tasks of the on.* functions, by box_ui_wait_kind_t */
+    ecs_vec_t resolved;          /**< box_ui_held_t, the targets and kinds an event resolved a
+                                  *   waiter of in the last BOX_UI_HELD_FLUSHES flushes */
+    ecs_vec_t held;              /**< box_ui_held_t, events that reached an ancestor of their
+                                  *   widget in resolved before its task waited again */
     ecs_vec_t timers;            /**< box_ui_timer_t of ui.delay */
     ecs_vec_t text;              /**< char of the text KeyCapture took this frame, terminated */
     ecs_vec_t paste;             /**< char of the paste KeyCapture took this frame, terminated */
@@ -286,6 +302,14 @@ int32_t box_ui_deliver(
     ecs_entity_t target,
     ecs_entity_t type,
     const void *value);
+
+/** Deliver the held events to the targets that wait again, keep those whose task may still
+ * resume, and forget the resolved targets after BOX_UI_HELD_FLUSHES flushes.
+ *
+ * @param st The module state
+ */
+void box_ui_events_flush(
+    box_ui_state_t *st);
 
 /** Resume the tasks whose futures were resolved, unless called from inside a task, and again
  * while that resumes tasks: a resumed task that calls focus() resolves on.blur and on.focus, and

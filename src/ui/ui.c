@@ -28,6 +28,8 @@ static void box_ui_state_free(
     }
 
     box_waiters_fini(&st->waiters);
+    ecs_vec_fini_t(NULL, &st->resolved, box_ui_held_t);
+    ecs_vec_fini_t(NULL, &st->held, box_ui_held_t);
     ecs_vec_fini_t(NULL, &st->timers, box_ui_timer_t);
     ecs_vec_fini_t(NULL, &st->text, char);
     ecs_vec_fini_t(NULL, &st->paste, char);
@@ -114,6 +116,8 @@ void BoxUiImport(
     box_ui_state_t *st = ecs_os_calloc_t(box_ui_state_t);
     int32_t i;
     box_waiters_init(&st->waiters);
+    ecs_vec_init_t(NULL, &st->resolved, box_ui_held_t, 0);
+    ecs_vec_init_t(NULL, &st->held, box_ui_held_t, 0);
     ecs_vec_init_t(NULL, &st->timers, box_ui_timer_t, 0);
     ecs_vec_init_t(NULL, &st->text, char, 0);
     ecs_vec_init_t(NULL, &st->paste, char, 0);
