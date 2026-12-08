@@ -216,6 +216,14 @@ template CargoShipEngineRoom {
     Rgb: {255, 179, 102}
     PointLight: {intensity: 5, range: 7}
   }
+
+  // Over the console, which the lamps up under the deck leave dark
+  light_4 : BunkerModel_wallLamp {
+    Position: {-6.34, 2.8, -19.2}
+    Rotation: {0, 1.5708, 0}
+    Rgb: {255, 179, 102}
+    PointLight: {intensity: 5, range: 7}
+  }
 }
 
 // The store under the poop, port of the engine room's upper part: 3.4 by 12.5 m at the well
