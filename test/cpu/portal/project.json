@@ -37,6 +37,13 @@
                 ]
             },
             {
+                "id": "PortalPass",
+                "testcases": [
+                    "standing_shares_region",
+                    "far_marks_region"
+                ]
+            },
+            {
                 "id": "PortalCctv",
                 "testcases": [
                     "lists_cameras",

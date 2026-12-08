@@ -135,9 +135,8 @@ static bool box_render_portal_marks_at_eye(
 
     while (result && m->entries[at].parent >= 0) {
         const box_portal_entry_t *e = &m->entries[at];
-        const box_portal_portal_t *portal = &m->portals[e->via];
 
-        result = !portal->pass_through && e->whole;
+        result = e->standing;
         at = e->parent;
     }
 
@@ -191,13 +190,11 @@ static void box_render_portal_marks_regions(
                 m->ids[e->area] = 0;
             }
         } else {
-            const box_portal_portal_t *portal = &m->portals[e->via];
-            bool standing = !portal->pass_through && e->whole && e->depth > 0;
             int32_t corners = box_render_portal_marks_clip(m, i, clipped);
             int32_t parent = m->region[e->parent];
             int32_t region = parent;
 
-            if (!standing && corners >= 3) {
+            if (!e->standing && corners >= 3) {
                 if (known && m->ids[e->area] >= 0) {
                     region = m->ids[e->area];
                 } else if (regions < BOX_RENDER_PORTAL_REGIONS) {
@@ -210,7 +207,7 @@ static void box_render_portal_marks_regions(
             }
 
             own = region != parent;
-            seen = standing || corners >= 3;
+            seen = e->standing || corners >= 3;
             m->region[i] = region;
             m->level[i] = m->level[e->parent] + (own ? 1 : 0);
 
@@ -362,10 +359,9 @@ static void box_render_portal_marks_water_clip(
 
         const box_portal_entry_t *parent = &m->entries[e->parent];
         const box_portal_portal_t *portal = &m->portals[e->via];
-        bool standing = !portal->pass_through && e->whole && e->depth > 0;
         bool outdoors = e->area == 0;
 
-        if (!standing || outdoors == (parent->area == 0)) {
+        if (!e->standing || outdoors == (parent->area == 0)) {
             continue;
         }
 

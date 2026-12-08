@@ -343,6 +343,7 @@ static void box_portal_look(
     child.depth = e->depth + 1;
     child.from_front = from_front;
     child.sky_only = p->sky_only && child.area == 0;
+    child.standing = false;
 
     if (p->open < BOX_PORTAL_SHUT) {
         vis->closed ++;
@@ -357,6 +358,8 @@ static void box_portal_look(
         }
 
         seen = seen && box_portal_narrow(camera, p, from_front, e, &child);
+    } else {
+        child.standing = true;
     }
 
     if (seen) {

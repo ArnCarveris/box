@@ -183,6 +183,8 @@ typedef struct box_portal_entry_t {
     bool sky_only;          /**< Only the sky is seen in it: nothing is looked on through */
     bool whole;             /**< It has the frustum of the camera: the area of the eye and what
                              *   an opening the eye stands in leads to */
+    bool standing;          /**< The eye stands in the opening of the portal it was reached
+                             *   through; a pass_through entry is whole without it */
     int32_t plane_count;    /**< Planes */
     int32_t hull_count;     /**< The first of them go through the eye and the edges of the
                              *   clipped portal; the plane of the portal follows them */
