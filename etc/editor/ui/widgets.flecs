@@ -1144,21 +1144,40 @@ template Foldout : Hot {
   Spring gap()
 }
 
-// A column that scrolls with the wheel and with its bar. It takes the size its parent gives it,
-// whatever the size of its content, which it clips. The content goes in its scope
+// Length of the thumb of the bar of a scroll area of height view over content of height content:
+// the visible fraction of the content, at least 24 points
+fn scroll_area_thumb(view: f32, content: f32) -> f32 {
+  min(max(view * view / max(content, 1), 24), view)
+}
+
+// Distance of the thumb of the bar of a scroll area from the top of its track, for the scroll
+// offset at of at most most
+fn scroll_area_at(view: f32, thumb: f32, at: f32, most: f32) -> f32 {
+  most > 0 ? (view - thumb) * clamp(at / most, 0, 1) : 0
+}
+
+// A column that scrolls with the wheel and with a bar along its right edge, while the content
+// does not fit. It takes the size its parent gives it, whatever the size of its content, which it
+// clips. The bar shows only while the pointer is over the strip along that edge (hot) or
+// drags its thumb (grab, the distance of the pointer from the top of the thumb, -1 when no drag),
+// and draws and picks over the content. A press on the thumb grabs it, a press on the track
+// above or below it scrolls a page. The content goes in its scope
 template ScrollArea {
   prop step: f32 = 44
   prop follow: bool = false
+  prop strip: f32 = 12
 
   mut y: f32 = 0
   mut grab: f32 = -1
-  mut hover = false
+  mut hot = false
+  mut over = false
 
   const b = this[layout.Bounds]
   const c = this[Content]
-  const bar = c.max_y > 0
-  const thumb = bar ? max(b.height * b.height / max(c.height, 1), 24) : 0
-  const at = bar ? (b.height - thumb) * clamp(c.y / c.max_y, 0, 1) : 0
+  const bar = c.max_y > 0 && (hot || grab >= 0)
+  const thumb = scroll_area_thumb(b.height, c.height)
+  const at = scroll_area_at(b.height, thumb, c.y, c.max_y)
+  const held = grab >= 0
 
   Layout: {direction: Column}
   Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
@@ -1171,11 +1190,18 @@ template ScrollArea {
       Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Middle, clip: true}
       Item: {width: {mode: Fixed, value: 0}, height: {mode: Fixed, value: 0}}
 
+      track {
+        Position: {b.width / 2 - strip / 2, 0, 0}
+        Rect: {strip, b.height}
+        Rgb: skin.line
+        Opacity: {0.5}
+      }
+
       knob {
-        Position: {b.width / 2 - 5, b.height / 2 - at - thumb / 2, 0}
-        Rect: {hover || grab >= 0 ? 6 : 4, thumb - 4}
-        Border: {radius: 3}
-        Rgb: grab >= 0 ? skin.muted : hover ? skin.faint : skin.edge
+        Position: {b.width / 2 - strip / 2, b.height / 2 - at - thumb / 2, 0}
+        Rect: {over || held ? 8 : 6, thumb - 4}
+        Border: {radius: over || held ? 4 : 3}
+        Rgb: held ? skin.muted : over ? skin.faint : skin.edge
       }
     }
   }
@@ -1208,10 +1234,20 @@ template ScrollArea {
   async {
     while true {
       const e = await on.move(this)
-      const over = e.local_x >= this[layout.Bounds].width / 2 - 10
+      const size = this[layout.Bounds]
+      const content = this[Content]
+      const in_strip = content.max_y > 0 && e.local_x >= size.width / 2 - strip
+      const knob = scroll_area_thumb(size.height, content.height)
+      const top = scroll_area_at(size.height, knob, content.y, content.max_y)
+      const down = size.height / 2 - e.local_y
+      const on_knob = in_strip && down >= top && down <= top + knob
 
-      if over != hover {
-        hover = over
+      if in_strip != hot {
+        hot = in_strip
+      }
+
+      if on_knob != over {
+        over = on_knob
       }
     }
   }
@@ -1219,7 +1255,14 @@ template ScrollArea {
   async {
     while true {
       await on.leave(this)
-      hover = false
+
+      if hot {
+        hot = false
+      }
+
+      if over {
+        over = false
+      }
     }
   }
 
@@ -1229,11 +1272,18 @@ template ScrollArea {
       const size = this[layout.Bounds]
       const content = this[Content]
 
-      if e.target == this && content.max_y > 0 && e.local_x >= size.width / 2 - 10 {
-        const knob = max(size.height * size.height / max(content.height, 1), 24)
-        const top = (size.height - knob) * clamp(content.y / content.max_y, 0, 1)
+      if e.button == 0 && content.max_y > 0 && e.local_x >= size.width / 2 - strip {
+        const knob = scroll_area_thumb(size.height, content.height)
+        const top = scroll_area_at(size.height, knob, content.y, content.max_y)
         const down = size.height / 2 - e.local_y
-        grab = down >= top && down <= top + knob ? down - top : knob / 2
+
+        if down >= top && down <= top + knob {
+          grab = down - top
+        } else if down < top {
+          y = clamp(content.y - size.height, 0, content.max_y)
+        } else {
+          y = clamp(content.y + size.height, 0, content.max_y)
+        }
       }
     }
   }
@@ -1245,7 +1295,7 @@ template ScrollArea {
       if grab >= 0 {
         const size = this[layout.Bounds]
         const content = this[Content]
-        const knob = max(size.height * size.height / max(content.height, 1), 24)
+        const knob = scroll_area_thumb(size.height, content.height)
         const top = size.height / 2 - e.local_y - grab
         y = clamp(top / max(size.height - knob, 1) * content.max_y, 0, content.max_y)
       }
@@ -1255,7 +1305,10 @@ template ScrollArea {
   async {
     while true {
       await on.release(this)
-      grab = -1
+
+      if grab >= 0 {
+        grab = -1
+      }
     }
   }
 }

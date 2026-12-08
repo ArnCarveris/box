@@ -1,6 +1,7 @@
 """The asset browser of the editor over the shell endpoints: only the rows in view of its grid or
 list are made, a scroll shows the rows at the new offset and drops those scrolled past, and a row
-that stays in view keeps its tiles and their pictures, which load once.
+that stays in view keeps its tiles and their pictures, which load once. Its scroll bar shows only
+while the pointer is over the strip along the right edge or drags the thumb.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/editor/scenes/scripted.flecs (named from the repository root) and browses
@@ -298,3 +299,147 @@ def test_list_scroll_places_rows_in_order(app):
     scroll(app, 3)
     wait_tiles(app, "the rows after the scroll up")
     check_rows_in_order(app, ROW_PITCH)
+
+
+STRIP = 12
+
+
+def bounds(app):
+    return value(app.exec("get %s box.layout.Bounds" % area(app)))
+
+
+def strip_point(app, down, inset=4):
+    """The point in the strip of the scroll bar of the browser, down points below its top."""
+    x, y = center(app, area(app))
+    b = bounds(app)
+    return int(x + b["width"] / 2 - inset), int(y - b["height"] / 2 + down)
+
+
+def middle_point(app):
+    return center(app, area(app))
+
+
+def bar_shown(app):
+    return app.exec('eval "%s.lookup(\\"scrollbar.knob\\") != 0"' % area(app)) == "true"
+
+
+def wait_bar(app, shown, what):
+    app.wait_for('eval "%s.lookup(\\"scrollbar.knob\\") != 0"' % area(app),
+                 "true" if shown else "false", what=what)
+
+
+def thumb(app):
+    """The distance of the thumb of the scroll bar from the top of the browser and its length."""
+    h = bounds(app)["height"]
+    c = content(app)
+    length = min(max(h * h / max(c["height"], 1), 24), h)
+    top = (h - length) * min(max(c["y"] / c["max_y"], 0), 1) if c["max_y"] > 0 else 0
+    return top, length
+
+
+def move(app, point):
+    app.exec("mouse_move [%d, %d]" % point)
+    app.wait_input()
+
+
+def test_bar_shows_over_strip(app):
+    open_images(app)
+    app.check(not bar_shown(app), "the scroll bar shows before the pointer is over the browser")
+    move(app, middle_point(app))
+    app.wait_frames(5)
+    app.check(not bar_shown(app), "the scroll bar shows with the pointer over the content")
+    move(app, strip_point(app, 40))
+    wait_bar(app, True, "the scroll bar with the pointer over the strip")
+    move(app, strip_point(app, 40, inset=STRIP + 6))
+    wait_bar(app, False, "no scroll bar with the pointer left of the strip")
+    move(app, strip_point(app, 40))
+    wait_bar(app, True, "the scroll bar with the pointer back over the strip")
+    move(app, (5, 5))
+    wait_bar(app, False, "no scroll bar with the pointer out of the browser")
+
+
+def test_bar_thumb_drag_scrolls(app):
+    open_images(app)
+    top, length = thumb(app)
+    start = strip_point(app, top + length / 2)
+    move(app, start)
+    wait_bar(app, True, "the scroll bar over the strip")
+    h = bounds(app)["height"]
+    most = content(app)["max_y"]
+    app.exec("mouse_button left true")
+    app.wait_input()
+    end = (start[0] - 40, int(start[1] + (h - length) / 2))
+    app.exec("mouse_sweep [%d, %d] [%d, %d]" % (start[0], start[1], end[0], end[1]))
+    app.wait_input()
+    app.check(bar_shown(app), "the scroll bar hid during a drag that left the strip")
+    app.wait_for("get %s box.layout.Content.y" % area(app),
+                 lambda out: abs(float(value(out)) - most / 2) < most * 0.05,
+                 what="the offset halfway after dragging the thumb halfway")
+    app.exec("mouse_button left false")
+    app.wait_input()
+    wait_bar(app, False, "no scroll bar after the drag ended outside the strip")
+    y = content(app)["y"]
+    move(app, middle_point(app))
+    app.wait_frames(3)
+    app.check(content(app)["y"] == y, "the offset moved after the drag ended")
+    wait_tiles(app, "the tiles of the rows at the dragged offset")
+
+
+def test_bar_track_press_pages(app):
+    open_images(app)
+    h = bounds(app)["height"]
+    most = content(app)["max_y"]
+    move(app, strip_point(app, h - 6))
+    wait_bar(app, True, "the scroll bar over the strip")
+    app.exec("mouse_click left")
+    app.wait_input()
+    app.wait_for("get %s box.layout.Content.y" % area(app),
+                 lambda out: abs(float(value(out)) - min(h, most)) < 0.5,
+                 what="the offset a page down after a press below the thumb")
+    top, length = thumb(app)
+    app.check(top > 6, "the thumb did not move down: %g" % top)
+    move(app, strip_point(app, 3))
+    app.exec("mouse_click left")
+    app.wait_input()
+    app.wait_for("get %s box.layout.Content.y" % area(app), lambda out: float(value(out)) == 0,
+                 what="the offset back at the top after a press above the thumb")
+
+
+def test_bar_press_does_not_reach_content(app):
+    open_images(app, as_list=True)
+    rows = tiles(app)
+    first = rows[min(rows)]
+    x, y = center(app, first)
+    move(app, (x, y))
+    app.wait_frames(3)
+    click_at = strip_point(app, 0)
+    point = (click_at[0], y)
+    move(app, point)
+    wait_bar(app, True, "the scroll bar over the strip")
+    app.exec("mouse_click left")
+    app.wait_input()
+    app.wait_frames(3)
+    app.check(value(app.exec('eval "box.editor.state.asset"')) == "",
+              "a press on the scroll bar selected the asset under it")
+    move(app, (x - 40, y))
+    app.exec("mouse_click left")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.asset"',
+                 lambda out: value(out) == IMAGES + "/icon_%02d.svg" % min(rows),
+                 what="the asset of the row clicked left of the scroll bar")
+
+
+def test_no_bar_when_content_fits(app):
+    app.exec("edit.asset_root %s" % ROOT)
+    app.exec("edit.browse %s/scenes/scripted" % ROOT)
+    app.exec("edit.asset_view false")
+    app.wait_input()
+    app.wait_for("query box.editor.AssetTile", lambda out: len(parse_value(out)) > 0,
+                 what="the tiles of the scripted folder")
+    app.check(content(app)["max_y"] == 0, "the scripted folder does not fit the browser")
+    move(app, strip_point(app, 20))
+    app.wait_frames(5)
+    app.check(not bar_shown(app), "a scroll bar shows over content that fits")
+    app.exec("mouse_click left")
+    app.wait_input()
+    app.check(content(app)["y"] == 0, "a press on the strip scrolled content that fits")
