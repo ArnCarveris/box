@@ -113,7 +113,7 @@ def split_members(path):
 
 MEMBER = re.compile(r"(\w+)|\[(\d+)\]")
 UNRESOLVED = re.compile(r"unresolved identifier|parameter 'component'|is not a component|"
-                        r"unknown member|cannot resolve member")
+                        r"unknown member|unresolved member|cannot resolve member")
 GET_MEMBER = re.compile(r"^get\s+(\S+)\s+([A-Za-z_][\w.\[\]]*)\s*$")
 SET_MEMBER = re.compile(r"^set\s+(\S+)\s+([A-Za-z_][\w.]*)\s+(.+)$", re.S)
 
