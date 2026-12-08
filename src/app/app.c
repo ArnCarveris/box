@@ -1071,7 +1071,8 @@ done:
 /** Check how a run ended: with App.scene set the scene must be loaded, and with
  * App.fail_on_error no error may have been logged since the world was created.
  *
- * A scene that failed to load and loaded later, once what it waited for appeared, passes.
+ * A scene that failed to load and loaded later, once what it waited for appeared, passes, and so
+ * does a scene that was unloaded, as an editor does to open another scene.
  *
  * @param world The world
  * @param clock The clock of the frame loop
@@ -1086,9 +1087,9 @@ static int box_app_end(
     int result = 0;
     if (app->scene && app->scene[0]) {
         ecs_entity_t script = clock->scene;
-        const EcsScript *loaded = script && ecs_is_alive(world, script)
-            ? ecs_get(world, script, EcsScript) : NULL;
-        if (!loaded || !loaded->script || loaded->error) {
+        bool unloaded = script && !ecs_is_alive(world, script);
+        const EcsScript *loaded = script && !unloaded ? ecs_get(world, script, EcsScript) : NULL;
+        if (!unloaded && (!loaded || !loaded->script || loaded->error)) {
             ecs_err("run ended with scene '%s' not loaded", app->scene);
             result = -1;
         }

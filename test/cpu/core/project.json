@@ -75,7 +75,8 @@
                     "run_async_error",
                     "run_async_error_fail_on_error",
                     "run_errors_counted_from_start",
-                    "run_scene_loaded_later"
+                    "run_scene_loaded_later",
+                    "run_scene_unloaded"
                 ]
             },
             {

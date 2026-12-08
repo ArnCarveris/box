@@ -270,6 +270,22 @@ static void DefineWaited(ecs_iter_t *it) {
     }
 }
 
+/** Unload the scene valid.flecs after the first frame, as script_unload does.
+ *
+ * @param it Iterator of the system, which has no terms
+ */
+static void UnloadScene(
+    ecs_iter_t *it)
+{
+    const AppStatus *status = ecs_singleton_get(it->world, AppStatus);
+    ecs_entity_t scene = ecs_lookup_path_w_sep(
+        it->world, 0, "test/assets/app/valid.flecs", "/", "/", false);
+    if (status->frame == 1 && scene) {
+        ecs_script_update(it->world, scene, 0, "");
+        ecs_delete(it->world, scene);
+    }
+}
+
 void Stop_run_scene_syntax_error(void) {
     // engine_core/app
     ecs_world_t *world = ecs_init();
@@ -371,6 +387,27 @@ void Stop_run_scene_loaded_later(void) {
     ecs_entity_t waited = ecs_lookup(world, "CoreWaited");
     test_assert(waited != 0);
     test_assert(ecs_has_id(world, root, waited));
+
+    ecs_fini(world);
+}
+
+void Stop_run_scene_unloaded(void) {
+    // engine_core/app
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_system(world, {
+        .phase = EcsOnUpdate,
+        .run = UnloadScene,
+        .immediate = true
+    });
+
+    stop_capture_begin();
+    int result = stop_run_scene(world, "test/assets/app/valid.flecs", 3, true);
+    test_bool(stop_capture_end("not loaded"), false);
+    test_int(result, 0);
+    test_assert(ecs_lookup(world, "valid_root") == 0);
+    test_int(ecs_singleton_get(world, AppStatus)->errors, 0);
 
     ecs_fini(world);
 }
