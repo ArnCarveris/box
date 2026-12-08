@@ -1,6 +1,6 @@
-// The commands behind the handles of the transform gizmo: edit.grab on press, edit.drag on
-// every move, which changes the world only, and edit.drop on release, which makes the change
-// as one step of the undo history. The handle moves to where the pointer ray meets its axis.
+// The commands behind the gizmo handles: edit.grab on press, edit.drag on every move, which
+// changes the world only, and edit.drop on release, which makes the change one undo step. A
+// handle follows where the pointer ray meets it, a ring how far the pointer goes along it.
 //
 // A handle is an axis 0, 1 or 2 (x, y, z), 3 for the center (the plane of the screen, or every
 // axis for the scale tool) and 4, 5 or 6 for the plane across the axis 0, 1 or 2.
@@ -19,23 +19,51 @@ fn tool_component() -> entity {
     state.tool == "scale" ? box.transform.Scale : box.transform.Position
 }
 
-// The direction of a gizmo axis in the world: a world axis, or in local space an axis of the
-// active entity
-fn axis_dir(axis: i32) -> vec3 {
-  mut dir: vec3 = {axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0}
+// The unit vector of the axis 0, 1 or 2: x, y or z
+fn unit_axis(axis: i32) -> vec3 {
+  {axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0}
+}
 
-  if state.space == "local" && axis < 3 && reflect.alive(state.active) &&
+// The direction of an axis of an entity in the world: a column of its world basis
+fn entity_axis(e: entity, axis: i32) -> vec3 {
+  const m = e[box.transform.WorldTransform].basis.v
+  const x: f32 = m[axis * 3]
+  const y: f32 = m[axis * 3 + 1]
+  const z: f32 = m[axis * 3 + 2]
+  const len: f32 = max(sqrt(x * x + y * y + z * z), 0.0001)
+  {x / len, y / len, z / len}
+}
+
+// The direction of a gizmo axis in the world: a world axis, or an axis of the active entity
+// when the gizmo has its axes
+fn axis_dir(axis: i32) -> vec3 {
+  mut dir = unit_axis(axis)
+
+  if gizmo_local() && axis < 3 && reflect.alive(state.active) &&
     state.active.has(box.transform.WorldTransform)
   {
-    const m = state.active[box.transform.WorldTransform].basis.v
-    const x: f32 = m[axis * 3]
-    const y: f32 = m[axis * 3 + 1]
-    const z: f32 = m[axis * 3 + 2]
-    const len: f32 = max(sqrt(x * x + y * y + z * z), 0.0001)
-    dir = {x / len, y / len, z / len}
+    dir = entity_axis(state.active, axis)
   }
 
   dir
+}
+
+// A direction of the world in the space the rotation of an entity turns in: the space of its
+// nearest ancestor with a world transform
+fn parent_axis(e: entity, dir: vec3) -> vec3 {
+  mut p = e.parent()
+  mut result = dir
+
+  while p != 0 && !p.has(box.transform.WorldTransform) {
+    p = p.parent()
+  }
+
+  if p != 0 {
+    result = {dot(entity_axis(p, 0), dir), dot(entity_axis(p, 1), dir),
+      dot(entity_axis(p, 2), dir)}
+  }
+
+  result
 }
 
 // The normal of the plane a handle moves in
@@ -66,14 +94,80 @@ fn handle_point(view: i32, axis: i32) -> vec3 {
   p
 }
 
+// Grab a ring of the rotate tool at its point nearest to the pointer on the screen, on the near
+// side of a ring seen edge on: keep the direction on the screen that point goes when the ring
+// turns forward, or around the center of the gizmo where it goes along the view
+fn ring_grab(view: i32, axis: i32) -> vec2 {
+  const o = state.grab_origin
+  const n = axis_dir(axis)
+  const points = gizmo_points(view)
+  const r: f32 = point_unit(view, o) * points
+  const scene = scene_view_of(view)
+  const c = view_cursor(view)
+  const side: vec3 = abs(n.y) < 0.9 ? {0, 1, 0} : {1, 0, 0}
+  const across: vec3 = {side.y * n.z - side.z * n.y, side.z * n.x - side.x * n.z,
+    side.x * n.y - side.y * n.x}
+  const u = normalize(across)
+  const v: vec3 = {n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x}
+  const center = box.picking.project(scene, o)
+  mut best: f32 = 0
+  mut best_score: f32 = -1
+
+  for k in 0..64 {
+    const a: f32 = k * PI / 32
+    const ca: f32 = cos(a)
+    const sa: f32 = sin(a)
+    const s = box.picking.project(scene, {o.x + (u.x * ca + v.x * sa) * r,
+      o.y + (u.y * ca + v.y * sa) * r, o.z + (u.z * ca + v.z * sa) * r})
+    const score: f32 = sqrt((s.x - c.x) * (s.x - c.x) + (s.y - c.y) * (s.y - c.y)) +
+      (s.depth - center.depth) / r * 0.5
+
+    if s.valid && (best_score < 0 || score < best_score) {
+      best = a
+      best_score = score
+    }
+  }
+
+  const ca: f32 = cos(best)
+  const sa: f32 = sin(best)
+  const p: vec3 = {o.x + (u.x * ca + v.x * sa) * r, o.y + (u.y * ca + v.y * sa) * r,
+    o.z + (u.z * ca + v.z * sa) * r}
+  const step: f32 = r * 0.05
+  const from = box.picking.project(scene, p)
+  const to = box.picking.project(scene, {p.x + (v.x * ca - u.x * sa) * step,
+    p.y + (v.y * ca - u.y * sa) * step, p.z + (v.z * ca - u.z * sa) * step})
+  const dx: f32 = to.x - from.x
+  const dy: f32 = to.y - from.y
+  const len: f32 = sqrt(dx * dx + dy * dy)
+  mut tangent: vec2 = {0, 0}
+
+  if len > points * 0.0125 {
+    tangent = {dx / len, dy / len}
+  } else {
+    const facing: f32 = dot(n, cam_forward(view_cam(view))) <= 0 ? 1 : -1
+    const rx: f32 = c.x - center.x
+    const ry: f32 = c.y - center.y
+    const rl: f32 = max(sqrt(rx * rx + ry * ry), 0.0001)
+    tangent = {ry / rl * facing, -rx / rl * facing}
+  }
+
+  state.grab_cursor = c
+  state.grab_tangent = tangent
+  state.grab_radius = points
+  tangent
+}
+
 // Start a drag of a handle in a viewport: remember the value of every selected entity the
-// tool can change and where the pointer meets the handle
+// tool can change and where the pointer meets the handle. A ring of the rotate tool turns
+// each entity about the axis in the space of its parent, or in local space about its own axis
 fn grab(view: i32, axis: i32) -> i32 {
   const none: entity[] = []
   const no_values: f32[] = []
   const component = tool_component()
+  const turn = state.tool == "rotate" && axis < 3
   mut entities = none
   mut values = no_values
+  mut axes = no_values
 
   for e in state.selection {
     if reflect.alive(e) && editable(e, component) {
@@ -85,6 +179,13 @@ fn grab(view: i32, axis: i32) -> i32 {
       values.push(reflect.get(e, component, "x").to_number())
       values.push(reflect.get(e, component, "y").to_number())
       values.push(reflect.get(e, component, "z").to_number())
+
+      if turn {
+        const a = state.space == "local" ? unit_axis(axis) : parent_axis(e, unit_axis(axis))
+        axes.push(a.x)
+        axes.push(a.y)
+        axes.push(a.z)
+      }
     } else if reflect.alive(e) {
       say("{short(component)} of {e.path()} is computed by its script")
     }
@@ -92,6 +193,7 @@ fn grab(view: i32, axis: i32) -> i32 {
 
   state.grab_entities = entities
   state.grab_values = values
+  state.grab_axes = axes
   state.grab_total = 0
   state.grab_delta = {0, 0, 0}
   state.grab_view = view
@@ -104,6 +206,11 @@ fn grab(view: i32, axis: i32) -> i32 {
   }
 
   state.grab_start = handle_point(view, axis)
+
+  if turn {
+    ring_grab(view, axis)
+  }
+
   entities.count()
 }
 
@@ -118,7 +225,7 @@ fn vec_text(x: f32, y: f32, z: f32) -> string {
 }
 
 // The value of one grabbed entity as text, for the movement of the drag (move), its angle
-// (rotate) or its factor (scale)
+// (rotate) or its factor (scale). A plane handle scales along the two axes of its plane
 fn grab_value(i: i32, axis: i32, delta: vec3, amount: f32) -> string {
   const v = state.grab_values
   const x: f32 = v[i * 3]
@@ -131,24 +238,26 @@ fn grab_value(i: i32, axis: i32, delta: vec3, amount: f32) -> string {
     text = vec_text(x + snapped(delta.x, s), y + snapped(delta.y, s), z + snapped(delta.z, s))
   } else if state.tool == "rotate" {
     const d = snapped(amount, state.snap_rotate * PI / 180)
-    text = vec_text(x + (axis == 0 ? d : 0), y + (axis == 1 ? d : 0), z + (axis == 2 ? d : 0))
+    const a = state.grab_axes
+    const about: vec3 = {a[i * 3], a[i * 3 + 1], a[i * 3 + 2]}
+    mut r: box.transform.Rotation = {x, y, z}
+
+    if d != 0 && state.space == "local" {
+      r = box.transform.rotate_local({x, y, z}, about, d)
+    } else if d != 0 {
+      r = box.transform.rotate({x, y, z}, about, d)
+    }
+
+    text = vec_text(r.x, r.y, r.z)
   } else {
     const f: f32 = max(1 + snapped(amount - 1, state.snap_scale), 0.001)
     const all = axis == 3
-    text = vec_text(axis == 0 || all ? x * f : x, axis == 1 || all ? y * f : y,
-      axis == 2 || all ? z * f : z)
+    text = vec_text(axis == 0 || axis == 5 || axis == 6 || all ? x * f : x,
+      axis == 1 || axis == 4 || axis == 6 || all ? y * f : y,
+      axis == 2 || axis == 4 || axis == 5 || all ? z * f : z)
   }
 
   text
-}
-
-// The angle from one point to another around an axis through the gizmo
-fn turn_angle(from: vec3, to: vec3, n: vec3) -> f32 {
-  const o = state.grab_origin
-  const a: vec3 = {from.x - o.x, from.y - o.y, from.z - o.z}
-  const b: vec3 = {to.x - o.x, to.y - o.y, to.z - o.z}
-  const c: vec3 = {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}
-  atan2(dot(c, n), dot(a, b))
 }
 
 // Continue the drag where the pointer is now. Shows the change in the world
@@ -163,15 +272,21 @@ fn drag() -> f32 {
   if state.tool == "move" {
     state.grab_delta = {p.x - s.x, p.y - s.y, p.z - s.z}
   } else if state.tool == "rotate" {
-    const n = handle_normal(view, axis)
-    state.grab_total = state.grab_total + turn_angle(s, p, n)
-    state.grab_start = p
+    const c = view_cursor(view)
+    const g = state.grab_cursor
+    const t = state.grab_tangent
+    state.grab_total = ((c.x - g.x) * t.x + (c.y - g.y) * t.y) / max(state.grab_radius, 1)
   } else if axis == 3 {
     const a: vec3 = {s.x - o.x, s.y - o.y, s.z - o.z}
     const b: vec3 = {p.x - o.x, p.y - o.y, p.z - o.z}
     const from = length(a)
     const to = length(b)
     state.grab_total = from > 0.0001 ? to / from : 1
+  } else if axis >= 4 {
+    const a: vec3 = {s.x - o.x, s.y - o.y, s.z - o.z}
+    const b: vec3 = {p.x - o.x, p.y - o.y, p.z - o.z}
+    const from = dot(a, a)
+    state.grab_total = from > 0.00000001 ? dot(a, b) / from : 1
   } else {
     const d = axis_dir(axis)
     const a: vec3 = {s.x - o.x, s.y - o.y, s.z - o.z}
@@ -199,22 +314,22 @@ fn drop() -> bool {
   const axis = state.grab_axis
   const delta = state.grab_delta
   const amount = state.grab_total
-  const moved = state.grab_entities.count() > 0 && (state.tool == "move" ?
-    length(delta) > 0 : state.tool == "rotate" ? amount != 0 : amount != 1 && amount != 0)
+  const none: entity[] = []
+  const paths = state.grab_entities.map((e) -> { e.path() })
+  mut values: string[] = []
+  mut moved = false
+
+  for i in 0..paths.count() {
+    const value = grab_value(i, axis, delta, amount)
+    const before = grab_value(i, axis, {0, 0, 0}, state.tool == "scale" ? 1 : 0)
+    values.push(value)
+    moved = moved || value != before
+    reflect.set(state.grab_entities[i], component, "", before)
+  }
 
   if moved {
-    const none: entity[] = []
-    const paths = state.grab_entities.map((e) -> { e.path() })
     const root: entity = 0
     const label = state.tool == "rotate" ? "Rotate" : state.tool == "scale" ? "Scale" : "Move"
-    mut values: string[] = []
-
-    for i in 0..paths.count() {
-      values.push(grab_value(i, axis, delta, amount))
-      reflect.set(state.grab_entities[i], component, "",
-        grab_value(i, axis, {0, 0, 0}, state.tool == "scale" ? 1 : 0))
-    }
-
     begin(label, "")
 
     for i in 0..paths.count() {
@@ -222,9 +337,9 @@ fn drop() -> bool {
     }
 
     commit()
-    state.grab_entities = none
   }
 
+  state.grab_entities = none
   state.grab_total = 0
   state.grab_axis = -1
   moved

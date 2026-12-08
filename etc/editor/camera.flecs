@@ -74,13 +74,27 @@ fn scene_camera_of(i: i32) -> entity {
   root.lookup("box.editor.vp_{i}.camera")
 }
 
-// The world units one point of a viewport covers at the distance of its pivot
-fn view_unit(i: i32) -> f32 {
+// The world units one point of a viewport covers at the depth of a point of the scene, with
+// the lens of the camera of the viewport
+fn point_unit(i: i32, at: vec3) -> f32 {
   const c = view_cam(i)
   const h = max(state.rects[clamp(i, 0, 3)].h, 1)
+  const eye = cam_position(c)
+  const f = cam_forward(c)
+  const depth = max((at.x - eye.x) * f.x + (at.y - eye.y) * f.y + (at.z - eye.z) * f.z, 0.01)
   const cam = scene_camera_of(i)
   const fov: f32 = cam != 0 && cam.has(box.camera.Camera) ? cam[box.camera.Camera].fov : 50
-  cam_ortho(c) ? c.distance / h : 2 * c.distance * tan(fov * PI / 360) / h
+  cam_ortho(c) ? c.distance / h : 2 * depth * tan(fov * PI / 360) / h
+}
+
+// The world units one point of a viewport covers at the distance of its pivot
+fn view_unit(i: i32) -> f32 {
+  point_unit(i, view_cam(i).pivot)
+}
+
+// The radius of the transform gizmo of a viewport in points
+fn gizmo_points(i: i32) -> f32 {
+  min(96, max(state.rects[clamp(i, 0, 3)].h, 1) * 0.22)
 }
 
 // The pointer in a viewport, in points from its top left corner

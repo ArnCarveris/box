@@ -99,9 +99,16 @@ state {
   export mut grid: bool = true
 
   // The drag of a gizmo handle: the entities it changes, three numbers for each with the
-  // value the drag started from, and how far the pointer went along the handle
+  // value the drag started from, and how far the pointer went along the handle.
+  //
+  // A ring of the rotate tool keeps the axis each entity turns about, the pointer where the
+  // drag started, the direction on the screen that turns the ring forward and its radius
   export mut grab_entities: entity[] = []
   export mut grab_values: f32[] = []
+  export mut grab_axes: f32[] = []
+  export mut grab_cursor: vec2 = {0, 0}
+  export mut grab_tangent: vec2 = {0, 0}
+  export mut grab_radius: f32 = 1
   export mut grab_total: f32 = 0
   export mut grab_delta: vec3 = {0, 0, 0}
   export mut grab_start: vec3 = {0, 0, 0}
@@ -231,6 +238,12 @@ fn screen_size() -> box.layout.Bounds {
 // the nearest place that keeps the corner and part of its header in the window
 fn float_spot(x: f32, y: f32, screen: box.layout.Bounds) -> vec2 {
   {clamp(x, 0, max(screen.width - 80, 0)), clamp(y, 0, max(screen.height - 40, 0))}
+}
+
+// Whether the transform gizmo has the axes of the active entity: in local space, and for the
+// scale tool in either space, as an entity scales along its own axes
+fn gizmo_local() -> bool {
+  state.space == "local" || state.tool == "scale"
 }
 
 // Whether a menu, a context menu or the list of components to add is open. A press outside
