@@ -32,6 +32,7 @@ typedef struct box_pick_ray_t {
     vec3 origin;         /**< Point of the cursor on the near plane */
     vec3 dir;            /**< Unit direction into the scene */
     float max_distance;  /**< Distance to the far plane, 0 for none */
+    bool ortho;          /**< The camera is orthographic: floating elements draw over the rest */
 } box_pick_ray_t;
 
 /** Walk of a ray through the triangle hierarchy of a unit mesh */
@@ -612,6 +613,25 @@ void box_pick_meshes_fini(
     ecs_map_fini(&st->meshes);
 }
 
+/** Check whether an element or one of its ancestors floats (LayoutFloat without clip).
+ *
+ * @param world The world
+ * @param e The element
+ * @return Whether it floats
+ */
+static bool box_pick_floats(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    bool result = false;
+    for (; e && !result; e = ecs_get_parent(world, e)) {
+        const LayoutFloat *fl = ecs_get(world, e, LayoutFloat);
+        result = fl && !fl->clip;
+    }
+
+    return result;
+}
+
 /** Keep a hit of the ray being cast as a candidate.
  *
  * @param cast The cast
@@ -633,6 +653,7 @@ static void box_pick_candidate(
     c->distance = t;
     c->ui = ui;
     c->bare = bare;
+    c->floating = ui && cast->ray->ortho && box_pick_floats(cast->world, e);
 }
 
 /** Get whether a UI element is bare: it draws nothing and handles nothing, such as a layout
@@ -661,6 +682,9 @@ static bool box_pick_ui_bare(
  * Nothing outside the area of a ClipChildren ancestor, with PickThrough, disabled or no longer
  * alive is hit. A bare element (box_pick_ui_bare) is kept as a bare candidate but is no hit, so
  * it ends no walk; a hit is moved out by the tie margin, so the walk still reaches its ties.
+ *
+ * In an orthographic view a UI element that does not float does not shorten the ray either, as
+ * a floating element behind it draws over it.
  *
  * @param ctx The cast
  * @param e The entity whose bounds the ray hit
@@ -712,6 +736,11 @@ static bool box_pick_filter(
     if (result) {
         box_pick_candidate(cast, e, t, ui, bare);
         *distance = t + BOX_PICK_TIE * (t > 1.0f ? t : 1.0f);
+        if (ui && ray->ortho && !ecs_vec_last_t(&cast->st->candidates,
+            box_pick_candidate_t)->floating)
+        {
+            *distance = ray->max_distance > 0 ? ray->max_distance : FLT_MAX;
+        }
     }
 
     return result && !bare;
@@ -867,6 +896,9 @@ bool box_pick_drawn_after(
  * The nearest wins. Of the hits as near as it, UI elements win over shapes and the element
  * drawn last wins over the others. A bare candidate is never chosen.
  *
+ * In an orthographic view floating elements draw over the rest whatever their depth, so the
+ * floating element drawn last wins over every candidate that does not float.
+ *
  * @param world The world
  * @param st The module state with the candidates
  * @param out Receives the chosen candidate
@@ -880,22 +912,25 @@ static bool box_pick_select(
     const box_pick_candidate_t *c = ecs_vec_first_t(&st->candidates, box_pick_candidate_t);
     int32_t i, count = ecs_vec_count(&st->candidates);
     float best = INFINITY;
-    bool result = false;
+    bool result = false, floats = false;
     for (i = 0; i < count; i ++) {
         if (!c[i].bare) {
             best = c[i].distance < best ? c[i].distance : best;
+            floats |= c[i].floating;
         }
     }
 
     float tie = best + BOX_PICK_TIE * (best > 1.0f ? best : 1.0f);
     for (i = 0; i < count; i ++) {
         bool take = false;
-        if (c[i].bare || c[i].distance > tie) {
+        if (c[i].bare || (floats ? !c[i].floating : c[i].distance > tie)) {
             continue;
         }
 
         if (!result) {
             take = true;
+        } else if (floats) {
+            take = box_pick_drawn_after(world, c[i].entity, out->entity);
         } else if (c[i].ui != out->ui) {
             take = c[i].ui;
         } else if (c[i].ui) {
@@ -1069,6 +1104,7 @@ static bool box_pick_view_ray(
     }
 
     ray->scene = box_view_scene_of(world, camera);
+    ray->ortho = c->ortho;
     result = glm_vec3_norm(ray->dir) > 0;
 done:
     return result;

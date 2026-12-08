@@ -223,7 +223,8 @@
                     "clip_overlay_over_siblings",
                     "clip_overlay_not_picked_outside_clips",
                     "float_picked_outside_clips",
-                    "float_hidden_while_anchor_clipped"
+                    "float_hidden_while_anchor_clipped",
+                    "float_over_lifted_element"
                 ]
             },
             {

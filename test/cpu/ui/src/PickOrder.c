@@ -411,3 +411,46 @@ void PickOrder_float_hidden_while_anchor_clipped(void) {
 
     ecs_fini(world);
 }
+
+void PickOrder_float_over_lifted_element(void) {
+    // ui/picking
+    ecs_world_t *world = order_world(
+        "using box.layout\n"
+        "hud {\n"
+        "  Scene: {}\n"
+        "  camera {\n"
+        "    Position: {0, 0, 100}\n"
+        "    Camera: {ortho: true, ortho_scale: 1}\n"
+        "  }\n"
+        "  root {\n"
+        "    Position: {0, 0, 0}\n"
+        "    Layout: {direction: Column}\n"
+        "    Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 40}}\n"
+        "    field {\n"
+        "      Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 40}}\n"
+        "      Rect: {1, 1}\n"
+        "      Interactive\n"
+        "      text {\n"
+        "        Position: {0, 0, 2}\n"
+        "        Rect: {180, 30}\n"
+        "        Interactive\n"
+        "      }\n"
+        "    }\n"
+        "    popup {\n"
+        "      Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Middle}\n"
+        "      Item: {width: {mode: Fixed, value: 100}, height: {mode: Fixed, value: 100}}\n"
+        "      Rect: {1, 1}\n"
+        "      Interactive\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+        "hud_view { View: {camera: hud.camera} }\n");
+    ecs_entity_t text = order_e(world, "hud.root.field.text");
+    ecs_entity_t popup = order_e(world, "hud.root.popup");
+
+    /* A float draws over the elements before it whatever their depth, so it is hit there */
+    test_uint(order_hit_at(world, 80, 0), text);
+    test_uint(order_hit_at(world, 0, 0), popup);
+
+    ecs_fini(world);
+}
