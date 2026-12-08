@@ -1,0 +1,443 @@
+/**
+ * @file std/reflect.c
+ * @brief The functions of box.std.reflect: the kind, members and constants of a type, and
+ * reading and writing a member of a component by its path.
+ *
+ * A member path names a member as an expression does without the component: "x",
+ * "shadows.enabled", "keys[2].value". An empty path is the whole component.
+ */
+
+#include "std.h"
+#include <stdlib.h>
+#include <string.h>
+
+/** Longest name of a member in a member path */
+#define BOX_STD_MEMBER_MAX (128)
+
+/** Get the kind of a type as text.
+ *
+ * @param world The world
+ * @param type The type
+ * @return bool, int, float, string, entity, id, enum, bitmask, struct, array, vector, map,
+ * value or opaque, an empty string for an entity that is not a type
+ */
+static const char* box_std_kind(
+    const ecs_world_t *world,
+    ecs_entity_t type)
+{
+    static const char *kinds[] = {
+        "", "bitmask", "enum", "struct", "array", "vector", "opaque", "map", "value"
+    };
+    const EcsType *t = type && ecs_is_alive(world, type) ? ecs_get(world, type, EcsType) : NULL;
+    const char *result = "";
+    if (t && t->kind == EcsPrimitiveType) {
+        const EcsPrimitive *p = ecs_get(world, type, EcsPrimitive);
+        ecs_primitive_kind_t kind = p ? p->kind : 0;
+        result = kind == EcsBool ? "bool" : kind == EcsString ? "string" :
+            kind == EcsEntity ? "entity" : kind == EcsId ? "id" :
+            kind == EcsF32 || kind == EcsF64 ? "float" : "int";
+    } else if (t && t->kind <= EcsTypeKindLast) {
+        result = kinds[t->kind];
+    }
+
+    return result;
+}
+
+/** Count the elements of the collection a cursor is on.
+ *
+ * @param cur The cursor
+ * @return Elements of a vector or array, 0 for another value
+ */
+static int32_t box_std_count(
+    ecs_meta_cursor_t *cur)
+{
+    const ecs_world_t *world = cur->world;
+    ecs_entity_t type = ecs_meta_get_type(cur);
+    const EcsArray *array = type ? ecs_get(world, type, EcsArray) : NULL;
+    int32_t result = 0;
+    if (type && ecs_has(world, type, EcsVector)) {
+        result = ecs_vec_count(ecs_meta_get_ptr(cur));
+    } else if (array) {
+        result = array->count;
+    } else if (ecs_meta_is_collection(cur)) {
+        result = INT32_MAX;
+    }
+
+    return result;
+}
+
+/** Move a cursor to a member by its path.
+ *
+ * @param cur The cursor, on the value of a component
+ * @param path The member path
+ * @return 0 when the member was found
+ */
+static int box_std_walk(
+    ecs_meta_cursor_t *cur,
+    const char *path)
+{
+    int result = 0;
+    char name[BOX_STD_MEMBER_MAX];
+    while (!result && path[0]) {
+        size_t len = strcspn(path, ".[");
+        if (len >= sizeof(name)) {
+            result = -1;
+        } else if (len) {
+            memcpy(name, path, len);
+            name[len] = '\0';
+            result = ecs_meta_push(cur) || ecs_meta_try_member(cur, name);
+        }
+
+        path += len;
+        while (!result && path[0] == '[') {
+            char *end = NULL;
+            long index = strtol(path + 1, &end, 10);
+            result = end[0] != ']' || index < 0 || index >= box_std_count(cur) ||
+                ecs_meta_push(cur) || ecs_meta_elem(cur, (int32_t)index);
+            path = result ? path : end + 1;
+        }
+
+        if (!result && path[0] == '.') {
+            path ++;
+        } else if (!result && path[0]) {
+            result = -1;
+        }
+    }
+
+    return result;
+}
+
+/** Find a member of a component of an entity.
+ *
+ * @param world The world
+ * @param argv The entity, the component and the member path
+ * @param mut Whether the member is written, which gives the entity its own copy of a component
+ * it inherits
+ * @param type Receives the type of the member
+ * @return The member, NULL when the entity does not have the component or it has no such member
+ */
+static void* box_std_member(
+    ecs_world_t *world,
+    const ecs_value_t *argv,
+    bool mut,
+    ecs_entity_t *type)
+{
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    ecs_id_t id = *(ecs_id_t*)argv[1].ptr;
+    ecs_entity_t component = id && e && ecs_is_alive(world, e) && ecs_id_is_valid(world, id) ?
+        ecs_get_typeid(world, id) : 0;
+    const ecs_type_info_t *ti = component ? ecs_get_type_info(world, id) : NULL;
+    void *ptr = NULL, *result = NULL;
+    ecs_meta_cursor_t cur;
+    int level;
+    if (ti && ecs_has_id(world, e, id)) {
+        ptr = mut ? ecs_ensure_id(world, e, id, (size_t)ti->size) :
+            ECS_CONST_CAST(void*, ecs_get_id(world, e, id));
+    }
+
+    if (!ptr || !ecs_has(world, component, EcsType)) {
+        goto done;
+    }
+
+    cur = ecs_meta_cursor(world, component, ptr);
+    level = ecs_log_set_level(-4);
+    if (!box_std_walk(&cur, box_std_arg_str(argv, 2))) {
+        result = ecs_meta_get_ptr(&cur);
+        type[0] = ecs_meta_get_type(&cur);
+    }
+
+    ecs_log_set_level(level);
+done:
+    return result;
+}
+
+/** The reflect.kind function: the kind of a type.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The type
+ * @param result Receives the kind
+ */
+static void box_std_reflect_kind(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    *(char**)result->ptr = ecs_os_strdup(box_std_kind(ctx->world, *(ecs_entity_t*)argv[0].ptr));
+}
+
+/** The reflect.members function: the members of a struct type in the order of the type.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The type
+ * @param result Receives the members
+ */
+static void box_std_reflect_members(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t type = *(ecs_entity_t*)argv[0].ptr;
+    const EcsStruct *st = type && ecs_is_alive(world, type) ?
+        ecs_get(world, type, EcsStruct) : NULL;
+    const ecs_member_t *members = st ? ecs_vec_first(&st->members) : NULL;
+    int32_t i, count = st ? ecs_vec_count(&st->members) : 0;
+    (void)argc;
+    for (i = 0; i < count; i ++) {
+        StdField *field = ecs_vec_append_t(NULL, result->ptr, StdField);
+        field->name = ecs_os_strdup(members[i].name);
+        field->type = members[i].type;
+        field->kind = ecs_os_strdup(box_std_kind(world, members[i].type));
+        field->count = members[i].count;
+        field->min = members[i].range.min;
+        field->max = members[i].range.max;
+        field->ranged = field->min != field->max;
+    }
+}
+
+/** The reflect.constants function: the names of the constants of an enum or bitmask type in
+ * the order they were registered.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The type
+ * @param result Receives the names
+ */
+static void box_std_reflect_constants(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t type = *(ecs_entity_t*)argv[0].ptr;
+    const EcsConstants *cs = type && ecs_is_alive(world, type) ?
+        ecs_get(world, type, EcsConstants) : NULL;
+    const ecs_enum_constant_t *constants = cs ? ecs_vec_first(&cs->ordered_constants) : NULL;
+    int32_t i, count = cs ? ecs_vec_count(&cs->ordered_constants) : 0;
+    (void)argc;
+    for (i = 0; i < count; i ++) {
+        *ecs_vec_append_t(NULL, result->ptr, char*) = ecs_os_strdup(constants[i].name);
+    }
+}
+
+/** The reflect.type function: the type of a member of a component of an entity.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity, the component and the member path
+ * @param result Receives the type, 0 without the member
+ */
+static void box_std_reflect_type(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t type = 0;
+    (void)argc;
+    box_std_member(ctx->world, argv, false, &type);
+    *(ecs_entity_t*)result->ptr = type;
+}
+
+/** The reflect.get function: the value of a member of a component of an entity as text. A
+ * string reads as its text, an entity as its path, any other value as a script expression.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity, the component and the member path
+ * @param result Receives the text, empty without the member
+ */
+static void box_std_reflect_get(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t type = 0;
+    const void *ptr = box_std_member(world, argv, false, &type);
+    char *text = NULL;
+    (void)argc;
+    if (ptr && type == ecs_id(ecs_string_t)) {
+        const char *str = *(char*const*)ptr;
+        text = ecs_os_strdup(str ? str : "");
+    } else if (ptr && type == ecs_id(ecs_entity_t)) {
+        ecs_entity_t value = *(const ecs_entity_t*)ptr;
+        text = value && ecs_is_alive(world, value) ? ecs_get_path(world, value) : NULL;
+    } else if (ptr) {
+        text = ecs_ptr_to_expr(world, type, ptr);
+    }
+
+    *(char**)result->ptr = text ? text : ecs_os_strdup("");
+}
+
+/** The reflect.set function: assign a member of a component of an entity from text and tell
+ * the observers of the component. A string takes the text as it is, any other member parses it
+ * as a script expression.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity, the component, the member path and the text
+ * @param result Receives whether the member was assigned
+ */
+static void box_std_reflect_set(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t type = 0;
+    void *ptr = box_std_member(world, argv, true, &type);
+    const char *text = box_std_arg_str(argv, 3);
+    bool ok = false;
+    (void)argc;
+    if (ptr && type == ecs_id(ecs_string_t)) {
+        ecs_os_free(*(char**)ptr);
+        *(char**)ptr = ecs_os_strdup(text);
+        ok = true;
+    } else if (ptr) {
+        ecs_expr_eval_desc_t desc = { .name = "reflect.set", .expr = text };
+        ok = ecs_expr_run(world, text, &(ecs_value_t){ .type = type, .ptr = ptr }, &desc) != NULL;
+    }
+
+    if (ptr) {
+        ecs_modified_id(world, *(ecs_entity_t*)argv[0].ptr, *(ecs_id_t*)argv[1].ptr);
+    }
+
+    *(bool*)result->ptr = ok;
+}
+
+/** The reflect.count function: the elements of a vector or array member of a component.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity, the component and the member path
+ * @param result Receives the count, 0 without the member or for another value
+ */
+static void box_std_reflect_count(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t type = 0;
+    const void *ptr = box_std_member(world, argv, false, &type);
+    const EcsArray *array = ptr && type ? ecs_get(world, type, EcsArray) : NULL;
+    (void)argc;
+    if (ptr && ecs_has(world, type, EcsVector)) {
+        *(int32_t*)result->ptr = ecs_vec_count(ptr);
+    } else if (array) {
+        *(int32_t*)result->ptr = array->count;
+    }
+}
+
+/** The reflect.id function: an id as text, the path of a component or a pair of two paths.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The id
+ * @param result Receives the text
+ */
+static void box_std_reflect_id(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    *(char**)result->ptr = ecs_id_str(ctx->world, *(ecs_id_t*)argv[0].ptr);
+}
+
+/** The reflect.value_type function: the type of the value of an id, 0 for a tag.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The id
+ * @param result Receives the type
+ */
+static void box_std_reflect_value_type(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_id_t id = *(ecs_id_t*)argv[0].ptr;
+    (void)argc;
+    *(ecs_entity_t*)result->ptr = id && ecs_id_is_valid(ctx->world, id) ?
+        ecs_get_typeid(ctx->world, id) : 0;
+}
+
+void box_std_reflect_init(
+    ecs_world_t *world)
+{
+    ecs_entity_t string_t = ecs_id(ecs_string_t), entity_t = ecs_id(ecs_entity_t);
+    ecs_entity_t id_t = ecs_id(ecs_id_t);
+    ecs_entity_t scope = ecs_entity(world, { .name = "reflect" });
+    ecs_function(world, {
+        .name = "kind", .parent = scope, .return_type = string_t,
+        .params = {{ .name = "type", .type = entity_t }},
+        .callback = box_std_reflect_kind
+    });
+    ecs_function(world, {
+        .name = "members", .parent = scope,
+        .return_type = flecs_script_vector_type(world, ecs_id(StdField)),
+        .params = {{ .name = "type", .type = entity_t }},
+        .callback = box_std_reflect_members
+    });
+    ecs_function(world, {
+        .name = "constants", .parent = scope,
+        .return_type = flecs_script_vector_type(world, string_t),
+        .params = {{ .name = "type", .type = entity_t }},
+        .callback = box_std_reflect_constants
+    });
+    ecs_function(world, {
+        .name = "type", .parent = scope, .return_type = entity_t,
+        .params = {
+            { .name = "entity", .type = entity_t }, { .name = "component", .type = id_t },
+            { .name = "member", .type = string_t }
+        },
+        .callback = box_std_reflect_type
+    });
+    ecs_function(world, {
+        .name = "count", .parent = scope, .return_type = ecs_id(ecs_i32_t),
+        .params = {
+            { .name = "entity", .type = entity_t }, { .name = "component", .type = id_t },
+            { .name = "member", .type = string_t }
+        },
+        .callback = box_std_reflect_count
+    });
+    ecs_function(world, {
+        .name = "get", .parent = scope, .return_type = string_t,
+        .params = {
+            { .name = "entity", .type = entity_t }, { .name = "component", .type = id_t },
+            { .name = "member", .type = string_t }
+        },
+        .callback = box_std_reflect_get
+    });
+    ecs_function(world, {
+        .name = "set", .parent = scope, .return_type = ecs_id(ecs_bool_t),
+        .params = {
+            { .name = "entity", .type = entity_t }, { .name = "component", .type = id_t },
+            { .name = "member", .type = string_t }, { .name = "value", .type = string_t }
+        },
+        .callback = box_std_reflect_set
+    });
+    ecs_function(world, {
+        .name = "id", .parent = scope, .return_type = string_t,
+        .params = {{ .name = "id", .type = id_t }},
+        .callback = box_std_reflect_id
+    });
+    ecs_function(world, {
+        .name = "value_type", .parent = scope, .return_type = entity_t,
+        .params = {{ .name = "id", .type = id_t }},
+        .callback = box_std_reflect_value_type
+    });
+}

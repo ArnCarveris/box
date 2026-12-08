@@ -45,6 +45,7 @@
 #include "box/grass.h"
 #include "box/transition.h"
 #include "box/world.h"
+#include "box/std.h"
 
 #ifdef __cplusplus
 extern "C" {
