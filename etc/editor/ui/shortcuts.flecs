@@ -20,8 +20,10 @@ struct ShortcutRow(title: string, keys: string[])
 // The actions of a group in the order of the keymap, each with all of its keys
 fn shortcut_rows(binds: KeyBind[], group: string) -> ShortcutRow[] {
   mut rows: ShortcutRow[] = []
+
   for b in binds.filter((k) -> { k.group == group }) {
     const at = rows.map((r) -> { r.title }).index_of(b.title)
+
     if at < 0 {
       rows.push({title: b.title, keys: [key_label(b)]})
     } else {
@@ -30,6 +32,7 @@ fn shortcut_rows(binds: KeyBind[], group: string) -> ShortcutRow[] {
       rows[at] = row
     }
   }
+
   rows
 }
 
@@ -154,6 +157,7 @@ template ShortcutsDialog {
           Text: {value: "Keyboard Shortcuts", size: skin.font + 2}
           Rgb: skin.text
         }
+
         Spring gap()
         CloseButton close(command: "edit.shortcuts", size: 22)
       }

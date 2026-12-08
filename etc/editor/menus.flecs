@@ -119,9 +119,11 @@ fn view_menu(tool: string, space: string, snap: bool, grid: bool, engine: bool, 
 
 fn window_menu(panels: PanelSlot[]) -> MenuItem[] {
   mut items: MenuItem[] = []
+
   for p in panels {
     items.push(check(p.title, "edit.panel {p.name}", "", p.open))
   }
+
   items.push(sep())
   items.push(item("Reset Layout", "edit.layout_reset", "", "reset"))
   items
@@ -215,9 +217,11 @@ fn asset_menu(path: string, kind: string) -> MenuItem[] {
 fn view_items(view: i32) -> MenuItem[] {
   const c = view_cam(view)
   mut items: MenuItem[] = []
+
   for m in view_modes {
     items.push(check(mode_title(m), "edit.view_mode {view} {m}", "", c.mode == m))
   }
+
   items.push(sep())
   items.push(item("Frame Selection", "edit.frame", "F", "focus"))
   items.push(item(state.viewports > 1 ? "Maximize" : "Restore", "edit.maximize {view}", "",
@@ -244,8 +248,10 @@ fn panel_menu(name: string) -> MenuItem[] {
 fn script_menu(list: entity[], current: entity) -> MenuItem[] {
   mut items: MenuItem[] = []
   items.push(heading("Scripts of the scene"))
+
   for s in list {
     items.push(check(s.name(), "edit.edit_script {s.path()}", "", s == current))
   }
+
   items
 }

@@ -27,20 +27,27 @@ fn script_of(file: string) -> entity {
 fn attach() -> entity {
   if !reflect.alive(state.game_view) || !reflect.alive(state.game_camera) {
     mut found: entity = 0
+
     for row in shell.commands.core.query("box.view.View") {
       const v = row.entity
       const camera = v[box.view.View].camera
-      if found == 0 && camera != 0 && !v.path().starts_with("box.") && !camera[box.camera.Camera].ortho {
+
+      const game = camera != 0 && !v.path().starts_with("box.")
+
+      if found == 0 && game && !camera[box.camera.Camera].ortho {
         found = v
       }
     }
+
     state.game_view = found
     const nil: entity = 0
     state.game_camera = found != 0 ? found[box.view.View].camera : nil
+
     if found != 0 {
       reflect.set(found, box.view.View, "camera", "0")
     }
   }
+
   state.game_view
 }
 
@@ -49,6 +56,7 @@ fn detach() -> bool {
   if reflect.alive(state.game_view) && reflect.alive(state.game_camera) {
     reflect.set(state.game_view, box.view.View, "camera", state.game_camera.path())
   }
+
   reflect.set(box.types.GameClock, box.types.GameClock, "paused", "false")
   const nil: entity = 0
   state.game_view = nil
@@ -74,26 +82,34 @@ fn start() -> bool {
   reflect.set(box.types.GameClock, box.types.GameClock, "paused", "true")
   state.playing = false
   const cam = state.game_camera
+
   if cam != 0 && cam.has(box.transform.WorldTransform) {
     const at = cam[box.transform.WorldTransform].position
     mut yaw: f32 = 0.6
     mut pitch: f32 = -0.45
+
     if cam.has(box.transform.Rotation) {
       yaw = cam[box.transform.Rotation].y
       pitch = cam[box.transform.Rotation].x
     }
-    const c: ViewCam = {mode: "perspective", pivot: {at.x, at.y, at.z}, yaw: yaw, pitch: pitch, distance: 0}
+
+    const c: ViewCam = {
+      mode: "perspective", pivot: {at.x, at.y, at.z}, yaw: yaw, pitch: pitch, distance: 0
+    }
     const f = cam_forward(c)
     const d: f32 = f.y < -0.05 ? clamp(at.y / -f.y, 2, 200) : 12
     const pivot: vec3 = {at.x + f.x * d, at.y + f.y * d, at.z + f.z * d}
     mut next = state.cams
+
     for k in 0..next.count() {
       const n = next[k]
       next[k] = {mode: n.mode, pivot: pivot, yaw: k == 0 ? yaw : n.yaw,
         pitch: k == 0 ? pitch : n.pitch, distance: k == 0 ? d : d * 1.5}
     }
+
     state.cams = next
   }
+
   say(state.scene != 0 ? "Editing {state.scene_file}" : "No scene script")
   true
 }
@@ -101,13 +117,16 @@ fn start() -> bool {
 // Save every changed script of the scene, returns how many
 fn save() -> i32 {
   mut count = 0
+
   for s in scripts(0) {
     const path = s.script.path()
+
     if s.unsaved && !path.starts_with("etc.editor.") && !path.starts_with("etc.commands.") {
       script_save(s.script)
       count += 1
     }
   }
+
   say(count == 0 ? "Nothing to save" : count == 1 ? "Saved 1 script" : "Saved {count} scripts")
   state.revision += 1
   count
@@ -123,12 +142,15 @@ fn unsaved() -> bool {
 // after the scene that is open is gone
 fn open_scene(file: string) -> bool {
   const ok = fs.exists(file)
+
   if ok {
     const none: Step[] = []
     detach()
+
     if reflect.alive(state.scene) {
       script_unload(state.scene)
     }
+
     const nil: entity = 0
     state.scene = nil
     state.undo = none
@@ -139,6 +161,7 @@ fn open_scene(file: string) -> bool {
   } else {
     say("No such file: {file}")
   }
+
   ok
 }
 
@@ -146,6 +169,7 @@ fn open_scene(file: string) -> bool {
 fn open_pending() -> bool {
   const file = state.pending_scene
   mut ok = false
+
   if file != "" {
     state.pending_scene = ""
     const loaded = script_load(file)
@@ -156,6 +180,7 @@ fn open_pending() -> bool {
     say(ok ? "Editing {file}" : "Failed to open {file}")
     state.revision += 1
   }
+
   ok
 }
 
@@ -173,17 +198,20 @@ fn new_scene(file: string) -> bool {
     "    clear: \{enabled: true, color: \{120, 150, 190, 255}},",
     "    shadows: \{enabled: true}", "  }", "}", ""]
   const ok = !fs.exists(file) && fs.write(file, str.join(lines, "\n"))
+
   if ok {
     open_scene(file)
   } else {
     say("Cannot create {file}")
   }
+
   ok
 }
 
 // Load the scene script from its file again, dropping the changes that are not saved
 fn revert() -> bool {
   const ok = reflect.alive(state.scene)
+
   if ok {
     begin("Revert", "")
     touch(state.scene)
@@ -191,5 +219,6 @@ fn revert() -> bool {
     commit()
     attach()
   }
+
   ok
 }

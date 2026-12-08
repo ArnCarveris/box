@@ -45,25 +45,30 @@ fn tree_walk(out: TreeNode[], parent: entity, depth: i32, filter: string, engine
   expanded: entity[]) -> TreeNode[]
 {
   mut rows = out
+
   for c in children(parent) {
     if tree_shows(c, engine) {
       const kids = ls(c).count()
+
       if filter != "" {
         if c.name().lower().contains(filter) {
           rows.push({e: c, depth: 0, kids: 0, open: false})
         }
+
         if kids > 0 {
           rows = tree_walk(rows, c, depth + 1, filter, engine, expanded)
         }
       } else {
         const open = kids > 0 && expanded.contains(c)
         rows.push({e: c, depth: depth, kids: kids, open: open})
+
         if open {
           rows = tree_walk(rows, c, depth + 1, filter, engine, expanded)
         }
       }
     }
   }
+
   rows
 }
 
@@ -85,7 +90,8 @@ fn instance_of(e: entity) -> entity {
 
 // The kind of an entity, which picks its icon
 fn entity_kind(e: entity) -> string {
-  const instance = instance_of(e) != 0
+  const instance = reflect.alive(e) && instance_of(e) != 0
+  !reflect.alive(e) ? "entity" :
   instance ? "instance" :
   e.has(flecs.core.Module) ? "module" :
   e.has(box.camera.Camera) ? "camera" :

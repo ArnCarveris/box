@@ -58,6 +58,7 @@ fn escape() -> bool {
   } else {
     box.command.commands.edit.deselect()
   }
+
   true
 }
 
@@ -115,6 +116,7 @@ fn entity_popup(e: entity, x: f32, y: f32) -> bool {
   if !state.selection.contains(e) {
     select(e)
   }
+
   popup(entity_menu(e), x, y)
 }
 
@@ -141,6 +143,7 @@ fn maximize(view: i32) -> i32 {
     state.viewports = max(state.restore_views, 2)
     state.focus_view = 0
   }
+
   state.viewports
 }
 
@@ -148,11 +151,13 @@ fn maximize(view: i32) -> i32 {
 fn view_rect(view: i32, x: f32, y: f32, w: f32, h: f32) -> bool {
   const r = state.rects[clamp(view, 0, 3)]
   const changed = r.x != x || r.y != y || r.w != w || r.h != h
+
   if changed {
     mut next = state.rects
     next[clamp(view, 0, 3)] = {x, y, w, h}
     state.rects = next
   }
+
   changed
 }
 
@@ -172,11 +177,13 @@ fn panel_slot(name: string) -> PanelSlot {
 // Replace the slot of a panel
 fn panel_put(slot: PanelSlot) -> bool {
   mut next = state.panels
+
   for i in 0..next.count() {
     if next[i].name == slot.name {
       next[i] = slot
     }
   }
+
   state.panels = next
   true
 }
@@ -186,17 +193,20 @@ fn panel_front(name: string) -> bool {
   const slot = panel_slot(name)
   const count = state.panels.count()
   const front = slot.dock == "float" && count > 0 && state.panels[count - 1].name != name
+
   if front {
     mut next = state.panels.filter((p) -> { p.name != name })
     next.push(slot)
     state.panels = next
   }
+
   front
 }
 
 // Show a tab of a dock by the name of its panel: hierarchy, inspector, assets or script
 fn tab(name: string) -> string {
   const dock = panel_slot(name).dock
+
   if dock == "left" {
     state.tab_left = name
   } else if dock == "right" {
@@ -204,43 +214,50 @@ fn tab(name: string) -> string {
   } else if dock == "bottom" {
     state.tab_bottom = name
   }
+
   name
 }
 
 // Open a panel and show its tab
 fn panel_show(name: string) -> bool {
   const slot = panel_slot(name)
+
   if slot.name != "" {
     panel_put(
       {name: slot.name, title: slot.title, dock: slot.dock, open: true, x: slot.x, y: slot.y,
-       w: slot.w, h: slot.h})
+        w: slot.w, h: slot.h})
     tab(name)
   }
+
   slot.name != ""
 }
 
 // Open or close a panel: hierarchy, inspector, assets or script
 fn panel(name: string) -> bool {
   const slot = panel_slot(name)
+
   if slot.name != "" && slot.open {
     panel_put(
       {name: slot.name, title: slot.title, dock: slot.dock, open: false, x: slot.x, y: slot.y,
-       w: slot.w, h: slot.h})
+        w: slot.w, h: slot.h})
   } else {
     panel_show(name)
   }
+
   slot.name != "" && !slot.open
 }
 
 // Put a panel in a dock: left, right or bottom
 fn dock(name: string, side: string) -> bool {
   const slot = panel_slot(name)
+
   if slot.name != "" {
     panel_put(
       {name: slot.name, title: slot.title, dock: side, open: true, x: slot.x, y: slot.y,
-       w: slot.w, h: slot.h})
+        w: slot.w, h: slot.h})
     tab(name)
   }
+
   slot.name != ""
 }
 
@@ -248,26 +265,31 @@ fn dock(name: string, side: string) -> bool {
 // window
 fn float_panel(name: string, x: f32, y: f32) -> bool {
   const slot = panel_slot(name)
+
   if slot.name != "" {
     panel_put(
       {name: slot.name, title: slot.title, dock: "float", open: true,
-       x: clamp(x, 0, max(state.window_w - 80, 0)), y: clamp(y, 0, max(state.window_h - 40, 0)),
-       w: slot.w, h: slot.h})
+        x: clamp(x, 0, max(state.window_w - 80, 0)), y: clamp(y, 0, max(state.window_h - 40, 0)),
+        w: slot.w, h: slot.h})
+
     if slot.dock != "float" {
       panel_front(name)
     }
   }
+
   slot.name != ""
 }
 
 // Change the size of a floating panel by a number of points
 fn panel_size(name: string, dw: f32, dh: f32) -> bool {
   const slot = panel_slot(name)
+
   if slot.name != "" {
     panel_put(
       {name: slot.name, title: slot.title, dock: slot.dock, open: slot.open, x: slot.x,
-       y: slot.y, w: clamp(slot.w + dw, 220, 1600), h: clamp(slot.h + dh, 140, 1200)})
+        y: slot.y, w: clamp(slot.w + dw, 220, 1600), h: clamp(slot.h + dh, 140, 1200)})
   }
+
   slot.name != ""
 }
 
@@ -280,15 +302,19 @@ fn panel_drag(name: string, x: f32, y: f32, dx: f32, dy: f32) -> string {
   const bottom: f32 = state.window_h - 22
   const zone = x < state.window_w * 0.14 ? "left" : x > state.window_w * 0.86 ? "right" :
     y > bottom - (bottom - top) * 0.22 ? "bottom" : "float"
+
   if slot.dock == "float" {
     float_panel(name, slot.x + dx, slot.y + dy)
   }
+
   state.drag_panel = name
   state.drag_x = x
   state.drag_y = y
+
   if state.drag_zone != zone {
     state.drag_zone = zone
   }
+
   zone
 }
 
@@ -297,11 +323,13 @@ fn panel_drop() -> string {
   const name = state.drag_panel
   const zone = state.drag_zone
   const slot = panel_slot(name)
+
   if name != "" && zone == "float" && slot.dock != "float" {
     float_panel(name, state.drag_x - 60, state.drag_y - 14)
   } else if name != "" && zone != "float" && zone != "" {
     dock(name, zone)
   }
+
   state.drag_panel = ""
   state.drag_zone = ""
   zone
@@ -322,6 +350,7 @@ fn layout_reset() -> bool {
 // Move the edge of a dock by a number of points: left, right or bottom
 fn resize(dock: string, delta: f32) -> f32 {
   mut size: f32 = 0
+
   if dock == "left" {
     state.left_w = clamp(state.left_w + delta, 160, 640)
     size = state.left_w
@@ -332,6 +361,7 @@ fn resize(dock: string, delta: f32) -> f32 {
     state.bottom_h = clamp(state.bottom_h + delta, 120, 640)
     size = state.bottom_h
   }
+
   size
 }
 
@@ -349,6 +379,7 @@ fn rename_begin(e: entity) -> entity {
     panel_show("hierarchy")
     state.renaming = e
   }
+
   state.renaming
 }
 
@@ -374,6 +405,7 @@ fn console_search(text: string) -> string {
   if state.console_filter != text {
     state.console_filter = text
   }
+
   text
 }
 
@@ -387,24 +419,29 @@ fn console_clear() -> bool {
     const lines = text != "" ? text.split("\n") : []
     state.console_cleared = lines.count() > 0 ? lines[lines.count() - 1] : ""
   }
+
   true
 }
 
 // Run a command line from the console and keep it and what it returned
 fn console_run(line: string) -> string {
   mut history = state.console_history
+
   if history.count() == 0 || history[history.count() - 1] != line {
     history.push(line)
   }
+
   state.console_history = tail(history, max(history.count() - 100, 0))
   const result = box.command.commands.run(line)
   mut out = state.console_output
   out.push("> {line}")
+
   if result != "" {
     for l in result.split("\n") {
       out.push(l)
     }
   }
+
   state.console_output = tail(out, max(out.count() - 500, 0))
   state.console_view = "output"
   result

@@ -22,6 +22,7 @@ fn view_use(i: i32) -> i32 {
   if state.view != i {
     state.view = clamp(i, 0, 3)
   }
+
   state.view
 }
 
@@ -42,9 +43,9 @@ fn pan(i: i32, dx: f32, dy: f32) -> bool {
   const u = cam_up(c)
   const p = c.pivot
   cam_put(i, {mode: c.mode, pivot: {
-      p.x - (r.x * dx - u.x * dy) * unit,
-      p.y - (r.y * dx - u.y * dy) * unit,
-      p.z - (r.z * dx - u.z * dy) * unit},
+    p.x - (r.x * dx - u.x * dy) * unit,
+    p.y - (r.y * dx - u.y * dy) * unit,
+    p.z - (r.z * dx - u.z * dy) * unit},
     yaw: c.yaw, pitch: c.pitch, distance: c.distance})
 }
 
@@ -80,8 +81,10 @@ fn frame() -> bool {
   mut any = false
   mut lo: vec3 = {0, 0, 0}
   mut hi: vec3 = {0, 0, 0}
+
   for e in state.selection {
     const b = box.spatial.bounds(e)
+
     if b.valid {
       lo = any ? {min(lo.x, b.min.x), min(lo.y, b.min.y), min(lo.z, b.min.z)} : b.min
       hi = any ? {max(hi.x, b.max.x), max(hi.y, b.max.y), max(hi.z, b.max.z)} : b.max
@@ -95,6 +98,7 @@ fn frame() -> bool {
       any = true
     }
   }
+
   if any {
     const dx = hi.x - lo.x
     const dy = hi.y - lo.y
@@ -102,13 +106,16 @@ fn frame() -> bool {
     const center: vec3 = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
     const size = max(sqrt(dx * dx + dy * dy + dz * dz), 1)
     mut next = state.cams
+
     for k in 0..next.count() {
       const c = next[k]
       next[k] = {mode: c.mode, pivot: center, yaw: c.yaw, pitch: c.pitch,
         distance: cam_ortho(c) ? size * 1.6 : size * 1.4}
     }
+
     state.cams = next
   }
+
   any
 }
 
@@ -118,22 +125,28 @@ fn frame() -> bool {
 fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
   const hit = box.picking.pick(scene_view_of(i), x, y).entity
   mut target = hit
-  while target != 0 && script_get(target, flecs.core.Identifier).template != 0 && target.parent() != 0 {
+
+  while target != 0 && target.parent() != 0 &&
+    script_get(target, flecs.core.Identifier).template != 0 {
     target = target.parent()
   }
+
   if target != hit && (target == state.active || state.selection.contains(hit)) {
     target = hit
   }
+
   if toggle {
     if target != 0 {
       select_toggle(target)
     }
   } else {
     select(target)
+
     if target != 0 {
       reveal(target)
     }
   }
+
   target
 }
 
@@ -163,7 +176,8 @@ fn kind_name(kind: string) -> string {
 // Create an entity of a kind in front of the editor camera, see kind_body
 fn create_kind(kind: string) -> entity {
   const p = view_cam(state.view).pivot
-  const at = "box.transform.Position: \{{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}}"
+  const xyz = "{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}"
+  const at = "box.transform.Position: \{{xyz}}"
   create(0, kind_name(kind), kind_body(kind, at))
 }
 

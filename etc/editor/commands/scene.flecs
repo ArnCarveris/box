@@ -32,9 +32,11 @@ fn editable(e: entity, component: id) -> bool {
 // made. Returns false and changes nothing when the value is computed
 fn preview(e: entity, component: id, member: string, value: string) -> bool {
   const ok = reflect.alive(e) && editable_member(e, component, member)
+
   if ok {
     reflect.set(e, component, member, value)
   }
+
   ok
 }
 
@@ -48,27 +50,32 @@ fn member_text(e: entity, component: id, member: string) -> string {
 // text of that member changes. key merges the step with the last step that has the same key
 fn assign(e: entity, component: id, member: string, value: string, key: string) -> bool {
   mut ok = false
+
   if reflect.alive(e) {
     const name = reflect.id(component)
     const title = short(component)
     const v = script_get(e, component, member)
     const what = member == "" ? name : member
+
     if v.declared && !v.constant {
       say("{what} of {e.path()} is computed by its script: {v.value}")
     } else {
       const before = reflect.get(e, component, "")
       ok = reflect.set(e, component, member, value)
+
       if !ok {
         say("Cannot set {what} to {value}")
       } else if v.script != 0 {
         const text = member_text(e, component, member)
         begin("Set {title}", key)
         touch(v.script)
+
         if member == "" {
           script_set(e, component, text)
         } else {
           script_set_member(e, component, member, text)
         }
+
         commit()
       } else {
         const after = reflect.get(e, component, "")
@@ -78,6 +85,7 @@ fn assign(e: entity, component: id, member: string, value: string, key: string) 
       }
     }
   }
+
   ok
 }
 
@@ -93,9 +101,11 @@ fn set_from(e: entity, component: id, member: string, from: string, value: strin
   if reflect.alive(e) && !e.has(component) {
     add(e, component)
   }
+
   if from != "" {
     reflect.set(e, component, member, from)
   }
+
   assign(e, component, member, value, "")
 }
 
@@ -112,10 +122,12 @@ fn set_rgb(e: entity, component: id, member: string, r: f32, g: f32, b: f32) -> 
 // Add a component with its default value
 fn add(e: entity, component: id) -> bool {
   mut ok = false
+
   if reflect.alive(e) && !e.has(component) {
     const name = reflect.id(component)
     const owner = script_get(e, component).script
     begin("Add {short(component)}", "")
+
     if owner != 0 {
       touch(owner)
       shell.commands.core.add(e, component)
@@ -124,9 +136,11 @@ fn add(e: entity, component: id) -> bool {
       shell.commands.core.add(e, component)
       record("add {e.path()} {name}", "rm {e.path()} {name}")
     }
+
     commit()
     ok = true
   }
+
   ok
 }
 
@@ -134,6 +148,7 @@ fn add(e: entity, component: id) -> bool {
 fn add_named(e: entity, name: string) -> bool {
   const root: entity = 0
   mut found = root.lookup(name)
+
   if found == 0 {
     for m in ls(root.lookup("box")) {
       if found == 0 && m.lookup(name) != 0 {
@@ -141,23 +156,28 @@ fn add_named(e: entity, name: string) -> bool {
       }
     }
   }
+
   mut ok = false
+
   if found != 0 && reflect.kind(found) != "" {
     ok = add(e, found)
   } else {
     say("No component named {name}")
   }
+
   ok
 }
 
 // Remove a component
 fn remove(e: entity, component: id) -> bool {
   mut ok = false
+
   if reflect.alive(e) && e.has(component) {
     const name = reflect.id(component)
     const title = short(component)
     const v = script_get(e, component)
     begin("Remove {short(component)}", "")
+
     if v.declared {
       touch(v.script)
       script_remove(e, component)
@@ -170,8 +190,10 @@ fn remove(e: entity, component: id) -> bool {
     } else {
       say("{name} of {e.path()} is not set by its script")
     }
+
     commit()
   }
+
   ok
 }
 
@@ -181,10 +203,12 @@ fn unique(parent: entity, base: string) -> string {
   const scope = parent != 0 ? "{parent.path()}." : ""
   mut name = base
   mut n = 1
+
   while root.lookup("{scope}{name}") != 0 {
     n += 1
     name = "{base}_{n}"
   }
+
   name
 }
 
@@ -193,6 +217,7 @@ fn unique(parent: entity, base: string) -> string {
 fn insert(parent: entity, code: string) -> entity {
   const owner = parent != 0 ? script_get(parent, flecs.core.Identifier).script : state.scene
   mut target: entity = 0
+
   if owner == 0 {
     say(parent != 0 ? "{parent.path()} is not declared by a script" : "No scene script")
   } else {
@@ -200,6 +225,7 @@ fn insert(parent: entity, code: string) -> entity {
     script_insert(parent != 0 ? parent : owner, code)
     target = owner
   }
+
   target
 }
 
@@ -213,14 +239,18 @@ fn create(parent: entity, base: string, body: string) -> entity {
   const path = parent != 0 ? "{parent.path()}.{name}" : name
   mut e: entity = 0
   begin("Create {name}", "")
+
   if insert(parent, "{name} \{\n{scope}\n}") != 0 {
     e = root.lookup(path)
   }
+
   commit()
+
   if e != 0 {
     reveal(e)
     select(e)
   }
+
   e
 }
 
@@ -232,14 +262,18 @@ fn instantiate(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
   const path = parent != 0 ? "{parent.path()}.{name}" : name
   mut e: entity = 0
   begin("Create {name}", "")
+
   if insert(parent, "{kind.path()} {name} \{\n  box.transform.Position: \{{at}}\n}") != 0 {
     e = root.lookup(path)
   }
+
   commit()
+
   if e != 0 {
     reveal(e)
     select(e)
   }
+
   e
 }
 
@@ -247,14 +281,18 @@ fn instantiate(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
 fn delete() -> i32 {
   const list = state.selection
   mut count = 0
+
   if list.count() > 0 {
     begin(list.count() == 1 ? "Delete {list[0].name()}" : "Delete {list.count()} entities", "")
     const root: entity = 0
     const paths = list.filter((e) -> { reflect.alive(e) }).map((e) -> { e.path() })
+
     for path in paths {
       const e = root.lookup(path)
+
       if e != 0 {
         const owner = script_get(e, flecs.core.Identifier).script
+
         if owner != 0 {
           touch(owner)
           script_delete(e)
@@ -264,8 +302,10 @@ fn delete() -> i32 {
         }
       }
     }
+
     commit()
   }
+
   count
 }
 
@@ -275,12 +315,15 @@ fn duplicate() -> i32 {
   const none: string[] = []
   const list = state.selection.filter((e) -> { reflect.alive(e) }).map((e) -> { e.path() })
   mut copies = none
+
   if list.count() > 0 {
     begin("Duplicate", "")
+
     for source_path in list {
       const e = root.lookup(source_path)
       const owner = reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : 0
       const where = owner != 0 ? script_where(e) : {}
+
       if owner != 0 && where.template == 0 {
         const parent = e.parent()
         const name = unique(parent, e.name())
@@ -296,14 +339,17 @@ fn duplicate() -> i32 {
         copies.push(path)
       }
     }
+
     commit()
     const made = copies.map((p) -> { root.lookup(p) }).filter((c) -> { c != 0 })
+
     if made.count() > 0 {
       state.selection = made
       state.active = made.last()
       state.revision += 1
     }
   }
+
   copies.count()
 }
 
@@ -312,6 +358,7 @@ fn rename(e: entity, name: string) -> bool {
   const owner = reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : 0
   const taken = name == "" || name.contains(" ") || name.contains(".")
   mut ok = false
+
   if owner != 0 && !taken && name != e.name() && script_where(e).template == 0 {
     const root: entity = 0
     const parent = e.parent()
@@ -330,11 +377,14 @@ fn rename(e: entity, name: string) -> bool {
       "{renamed}{source.sub(head.len(), source.len())}")
     commit()
     const moved = root.lookup(path)
+
     if selected && moved != 0 {
       select(moved)
     }
+
     ok = moved != 0
   }
+
   ok
 }
 
@@ -350,10 +400,12 @@ fn movable(e: entity, parent: entity) -> bool {
   const owner = declared_by(e)
   mut inside = e == parent
   mut p = parent
+
   while p != 0 {
     inside = inside || p == e
     p = p.parent()
   }
+
   owner != 0 && !inside && e.parent() != parent && script_where(e).template == 0 &&
     (parent == 0 || declared_by(parent) == owner)
 }
@@ -362,6 +414,7 @@ fn movable(e: entity, parent: entity) -> bool {
 fn reparent(e: entity, parent: entity) -> bool {
   const owner = declared_by(e)
   mut ok = false
+
   if !movable(e, parent) {
     if owner != 0 && parent != 0 && e.parent() != parent && declared_by(parent) != owner {
       say("{e.name()} is declared in {owner.name()}, {parent.name()} is not")
@@ -376,6 +429,7 @@ fn reparent(e: entity, parent: entity) -> bool {
     touch(owner)
     script_delete(e)
     ok = insert(parent != 0 ? root.lookup(parent_path) : 0, source) != 0
+
     if ok {
       commit()
       const moved = root.lookup(path)
@@ -385,6 +439,7 @@ fn reparent(e: entity, parent: entity) -> bool {
       cancel()
     }
   }
+
   ok
 }
 
@@ -400,50 +455,73 @@ fn selection_code() -> string {
 // Put the code of the selected entities on the clipboard
 fn copy() -> i32 {
   const code = selection_code()
+
   if code != "" {
     box.command.commands.clipboard_set(code)
     state.clipboard = code
     say(state.selection.count() == 1 ? "Copied {state.active.name()}" :
       "Copied {state.selection.count()} entities")
   }
+
   code.len()
 }
 
 // Put the code of the selected entities on the clipboard and delete them
 fn cut() -> i32 {
   const copied = copy()
+
   if copied > 0 {
     delete()
   }
+
   copied
+}
+
+// The name of the entity the first statement of code declares
+fn block_name(code: string) -> string {
+  const head = code.split("\n")[0]
+  const words = head.replace("\{", " ").trim().split(" ").filter((w) -> { w != "" })
+  words.count() > 0 ? words.last().split("(")[0] : ""
 }
 
 // Rename the first statement of code to a name no child of a parent has
 fn paste_rename(code: string, parent: entity) -> string {
   const head = code.split("\n")[0]
-  const words = head.replace("\{", " ").trim().split(" ").filter((w) -> { w != "" })
-  const old = words.count() > 0 ? words.last().split("(")[0] : ""
+  const old = block_name(code)
   const name = old != "" ? unique(parent, old) : ""
   const at = old != "" ? head.rfind(old) : -1
+  const rest = code.sub(head.len(), code.len())
   at >= 0 && name != old ?
-    "{head.sub(0, at)}{name}{head.sub(at + old.len(), head.len())}{code.sub(head.len(), code.len())}" :
+    "{head.sub(0, at)}{name}{head.sub(at + old.len(), head.len())}{rest}" :
     code
 }
 
-// Insert the code on the clipboard under a parent, 0 for the root of the scene
+// Insert the code on the clipboard under a parent, 0 for the root of the scene, and select
+// the entities it declares
 fn paste_in(parent: entity) -> bool {
   const text = box.command.commands.clipboard_get()
   const blocks = text.split("\n\n").filter((b) -> { b.trim() != "" })
-  mut ok = false
+  const root: entity = 0
+  const scope = parent != 0 ? "{parent.path()}." : ""
+  mut names: string[] = []
+
   if blocks.count() > 0 {
     begin("Paste", "")
+
     for b in blocks {
-      ok = insert(parent, paste_rename(b, parent)) != 0 || ok
+      const code = paste_rename(b, parent)
+
+      if insert(parent, code) != 0 {
+        names.push(block_name(code))
+      }
     }
+
     commit()
-    say(ok ? "Pasted" : "Nothing to paste")
+    select_list(names.map((n) -> { root.lookup("{scope}{n}") }))
+    say(names.count() > 0 ? "Pasted" : "Nothing to paste")
   }
-  ok
+
+  names.count() > 0
 }
 
 // Insert the code on the clipboard next to the active entity
@@ -454,8 +532,10 @@ fn paste() -> bool {
 // Set a component back to its default value
 fn reset(e: entity, component: id) -> bool {
   mut ok = false
+
   if reflect.alive(e) && e.has(component) {
     const v = script_get(e, component)
+
     if v.declared && !v.constant {
       say("{short(component)} of {e.path()} is computed by its script")
     } else {
@@ -467,17 +547,20 @@ fn reset(e: entity, component: id) -> bool {
       ok = assign(e, component, "", value, "")
     }
   }
+
   ok
 }
 
 // Put the value of a component on the clipboard
 fn copy_value(e: entity, component: id) -> bool {
   const value = reflect.alive(e) ? reflect.get(e, component, "") : ""
+
   if value != "" {
     box.command.commands.clipboard_set(value)
     state.clipboard = value
     say("Copied {short(component)}")
   }
+
   value != ""
 }
 

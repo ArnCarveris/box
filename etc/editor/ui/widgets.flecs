@@ -1,7 +1,8 @@
 // The widgets of the editor. They read their look from the skin, and a widget that does
-// something runs a command line: a button, a menu item and a key all go through the same
-// edit.* commands. A widget with a value reports a change while the value is being changed and
-// a submit when the change is done; the parent reads current.
+// something runs a command line: a button, a menu item and a key all go through edit.*.
+//
+// A widget with a value reports a change while the value is being changed and a submit when
+// the change is done; the parent reads current.
 
 module box.editor
 
@@ -32,10 +33,12 @@ fn name_of(e: entity) -> string {
 fn within(e: entity, root: entity) -> bool {
   mut cur = e
   mut found = false
+
   while cur != 0 && !found {
     found = cur == root
     cur = cur.parent()
   }
+
   found
 }
 
@@ -175,6 +178,7 @@ template Tip {
     BoxShadow: {offset_y: -4, blur: 12, color: {0, 0, 0, 140}}
 
     caption { Text: {value: text, size: skin.small}; Rgb: skin.text }
+
     if keys != "" {
       shortcut { Text: {value: keys, size: skin.small}; Rgb: skin.faint }
     }
@@ -185,6 +189,7 @@ template Tip {
       await on.enter(owner)
       over = true
       await ui.delay(0.6)
+
       if over {
         shown = true
       }
@@ -260,6 +265,7 @@ template Button : Hot {
   async {
     while true {
       await on.click(this)
+
       if enabled && command != "" {
         box.command.commands.run(command)
       }
@@ -341,6 +347,7 @@ template Checkbox : Hot {
   async {
     while true {
       await on.click(this)
+
       if !locked {
         current = !current
         await ui.changed(this)
@@ -417,8 +424,10 @@ template Field {
       await on.focus(this)
       focused = true
       const e = await on.blur(this)
+
       if !within(e.related, this) {
         focused = false
+
         if !locked && typed != current {
           current = typed
           await ui.submit(this)
@@ -430,8 +439,10 @@ template Field {
   async {
     while true {
       const e = await on.change(this)
+
       if e.widget != this && e.widget.has(TextEdit) {
         typed = e.widget[TextEdit].value
+
         if live {
           current = typed
           await ui.changed(this)
@@ -443,6 +454,7 @@ template Field {
   async {
     while true {
       const e = await on.submit(this)
+
       if e.widget != this && e.widget.has(TextEdit) && !locked &&
         e.widget[TextEdit].value != current
       {
@@ -538,9 +550,11 @@ template NumberField : Hot {
   async {
     while true {
       const e = await on.drag(this)
+
       if !locked && !editing {
         moved += e.delta_x
         travel += abs(e.delta_x) + abs(e.delta_y)
+
         if travel > 2 {
           const start = origin.is_number() ? origin.to_number() : 0
           const rate = step > 0 ? step : max(abs(start), 1) * 0.005
@@ -556,6 +570,7 @@ template NumberField : Hot {
   async {
     while true {
       await on.release(this)
+
       if !locked && !editing {
         if travel > 2 {
           await ui.submit(this)
@@ -571,9 +586,11 @@ template NumberField : Hot {
   async {
     while true {
       const e = await on.submit(this)
+
       if e.widget != this && e.widget.has(TextEdit) {
         const typed = e.widget[TextEdit].value
         editing = false
+
         if typed != current && typed.is_number() {
           origin = current
           current = typed
@@ -586,10 +603,12 @@ template NumberField : Hot {
   async {
     while true {
       const e = await on.blur(this)
+
       if editing && !within(e.related, this) {
         const input = this.lookup("input")
         const typed = input != 0 ? input[TextEdit].value : current
         editing = false
+
         if typed != current && typed.is_number() {
           origin = current
           current = typed
@@ -699,6 +718,7 @@ template Choice : Hot {
   async {
     while true {
       const e = await on.blur(this)
+
       if e.target == this {
         open = false
       }
@@ -708,6 +728,7 @@ template Choice : Hot {
   async {
     while true {
       await on.click(this)
+
       if !locked {
         if open && over >= 0 && options[over] != current {
           current = options[over]
@@ -851,6 +872,7 @@ template SvPlane : Hot {
   async {
     while true {
       const e = await on.drag(this)
+
       if e.delta_x != 0 || e.delta_y != 0 {
         cs = clamp(e.local_x / width + 0.5, 0, 1)
         cv = clamp(e.local_y / height + 0.5, 0, 1)
@@ -905,6 +927,7 @@ template HueBar : Hot {
   async {
     while true {
       const e = await on.drag(this)
+
       if e.delta_y != 0 {
         current = clamp(0.5 - e.local_y / height, 0, 0.9999)
         await ui.changed(this)
@@ -997,6 +1020,7 @@ template ColorField : Hot {
   async {
     while true {
       const e = await on.activate(this)
+
       if !locked && ui.activation(e) == this {
         open = !open
         origin = current
@@ -1008,6 +1032,7 @@ template ColorField : Hot {
   async {
     while true {
       const e = await on.blur(this)
+
       if !within(e.related, this) {
         open = false
       }
@@ -1017,10 +1042,12 @@ template ColorField : Hot {
   async {
     while true {
       const e = await on.change(this)
+
       if e.widget != this && !changing && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
         origin = current
         changing = true
       }
+
       if e.widget != this && e.widget.has(SvPlane) {
         const w = e.widget[SvPlane.mut]
         hsv = {h: hsv.h, s: w.cs, v: w.cv}
@@ -1037,13 +1064,16 @@ template ColorField : Hot {
   async {
     while true {
       const e = await on.submit(this)
+
       if e.widget != this && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
         changing = false
+
         if !same_rgb(current, origin) {
           await ui.submit(this)
         }
       } else if e.widget != this && e.widget.has(Field) {
         const next = hex_rgb(e.widget[Field.mut].current, current)
+
         if !same_rgb(next, current) {
           origin = current
           current = next
@@ -1071,13 +1101,16 @@ template Foldout : Hot {
   Cursor: {CursorPointer}
 
   Icon arrow(name: open ? "chevron_down" : "chevron_right", size: 12, color: skin.faint)
+
   if icon != "" {
     Icon glyph(name: icon, size: 15, color: tint)
   }
+
   caption {
     Text: {value: title, size: skin.font}
     Rgb: skin.text
   }
+
   Spring gap()
 }
 
@@ -1125,14 +1158,18 @@ template ScrollArea {
 
   async {
     mut end: f32 = 0
+
     while follow {
       const c = this[Content]
+
       if c.max_y != end {
         if c.y >= end - 2 {
           y = c.max_y
         }
+
         end = c.max_y
       }
+
       await next_frame()
     }
   }
@@ -1141,6 +1178,7 @@ template ScrollArea {
     while true {
       const e = await on.move(this)
       const over = e.local_x >= this[layout.Bounds].width / 2 - 10
+
       if over != hover {
         hover = over
       }
@@ -1159,6 +1197,7 @@ template ScrollArea {
       const e = await on.press(this)
       const size = this[layout.Bounds]
       const content = this[Content]
+
       if e.target == this && content.max_y > 0 && e.local_x >= size.width / 2 - 10 {
         const knob = max(size.height * size.height / max(content.height, 1), 24)
         const top = (size.height - knob) * clamp(content.y / content.max_y, 0, 1)
@@ -1171,6 +1210,7 @@ template ScrollArea {
   async {
     while true {
       const e = await on.drag(this)
+
       if grab >= 0 {
         const size = this[layout.Bounds]
         const content = this[Content]
@@ -1220,6 +1260,7 @@ template Splitter : Hot {
     while true {
       const e = await on.drag(this)
       const d = vertical ? e.delta_x : -e.delta_y
+
       if d != 0 {
         box.command.commands.run("{command} {d}")
       }

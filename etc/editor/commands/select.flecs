@@ -12,9 +12,11 @@ using box.editor
 fn select(e: entity) -> entity {
   const none: entity[] = []
   mut sel = none
+
   if reflect.alive(e) {
     sel.push(e)
   }
+
   const nil: entity = 0
   state.active = sel.count() > 0 ? e : nil
   state.selection = sel
@@ -34,8 +36,10 @@ fn select_toggle(e: entity) -> entity {
       state.active = e
       state.selection = sel
     }
+
     state.revision += 1
   }
+
   state.active
 }
 
@@ -48,6 +52,7 @@ fn deselect() -> bool {
 // Expand or collapse an entity in the hierarchy
 fn expand(e: entity) -> bool {
   const open = !state.expanded.contains(e)
+
   if open {
     mut list = state.expanded
     list.push(e)
@@ -55,6 +60,7 @@ fn expand(e: entity) -> bool {
   } else {
     state.expanded = state.expanded.filter((s) -> { s != e })
   }
+
   state.revision += 1
   open
 }
@@ -63,12 +69,15 @@ fn expand(e: entity) -> bool {
 fn reveal(e: entity) -> bool {
   mut list = state.expanded
   mut p = reflect.alive(e) ? e.parent() : 0
+
   while p != 0 {
     if !list.contains(p) {
       list.push(p)
     }
+
     p = p.parent()
   }
+
   state.expanded = list
   state.revision += 1
   true
@@ -102,17 +111,21 @@ fn select_all() -> i32 {
 fn expand_all(e: entity) -> i32 {
   mut list = state.expanded
   mut todo: entity[] = [e]
+
   while todo.count() > 0 {
     const cur = todo.last()
     todo = todo.filter((t) -> { t != cur })
     const kids = flecs.script.shell.commands.core.ls(cur)
+
     if kids.count() > 0 && !list.contains(cur) {
       list.push(cur)
     }
+
     for k in kids {
       todo.push(k)
     }
   }
+
   state.expanded = list
   state.revision += 1
   list.count()
@@ -149,16 +162,20 @@ fn copy_path(e: entity) -> bool {
 fn select_step(step: i32) -> entity {
   const order = tree_order()
   mut at = -1
+
   for i in 0..order.count() {
     if order[i] == state.active {
       at = i
     }
   }
+
   const next = at < 0 ? (step > 0 ? 0 : order.count() - 1) :
     clamp(at + step, 0, order.count() - 1)
+
   if order.count() > 0 {
     select(order[next])
   }
+
   state.active
 }
 
@@ -177,27 +194,34 @@ fn select_range(e: entity) -> i32 {
   const order = tree_order()
   mut from = -1
   mut to = -1
+
   for i in 0..order.count() {
     if order[i] == state.active {
       from = i
     }
+
     if order[i] == e {
       to = i
     }
   }
+
   mut list: entity[] = []
+
   if from < 0 || to < 0 {
     list.push(e)
   } else {
     const lo = min(from, to)
     const hi = max(from, to)
+
     for i in lo..hi + 1 {
       if order[i] != e {
         list.push(order[i])
       }
     }
+
     list.push(e)
   }
+
   select_list(list)
 }
 
@@ -205,22 +229,26 @@ fn select_range(e: entity) -> i32 {
 fn expand_active() -> bool {
   const e = state.active
   const kids = reflect.alive(e) ? flecs.script.shell.commands.core.ls(e) : []
+
   if kids.count() > 0 && !state.expanded.contains(e) {
     expand(e)
   } else if kids.count() > 0 {
     select_next()
   }
+
   kids.count() > 0
 }
 
 // Collapse the active entity, or select its parent when it is collapsed
 fn collapse_active() -> bool {
   const e = state.active
+
   if reflect.alive(e) && state.expanded.contains(e) {
     expand(e)
   } else if reflect.alive(e) && e.parent() != 0 {
     select(e.parent())
   }
+
   true
 }
 
@@ -229,6 +257,7 @@ fn tree_drop(e: entity) -> entity {
   if state.drop_target != e {
     state.drop_target = e
   }
+
   e
 }
 
@@ -236,9 +265,11 @@ fn tree_drop(e: entity) -> entity {
 fn select_path(path: string) -> entity {
   const root: entity = 0
   const e = root.lookup(path)
+
   if e != 0 {
     select(e)
     reveal(e)
   }
+
   e
 }

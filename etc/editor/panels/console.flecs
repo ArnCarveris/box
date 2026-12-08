@@ -31,6 +31,7 @@ fn line_message(line: string) -> string {
 fn log_lines(text: string, cleared: string) -> string[] {
   const all = text != "" ? text.split("\n") : []
   mut first = 0
+
   if cleared != "" {
     for i in 0..all.count() {
       if all[i] == cleared {
@@ -38,6 +39,7 @@ fn log_lines(text: string, cleared: string) -> string[] {
       }
     }
   }
+
   tail(all, first)
 }
 
@@ -69,6 +71,7 @@ template LogRow : Hot {
   async {
     while true {
       const e = await on.click(this)
+
       if e.button == 2 || e.clicks == 2 {
         box.command.commands.edit.copy_text(line_message(line))
       }
@@ -165,11 +168,14 @@ template CommandLine {
   async {
     while true {
       const e = await on.submit(this)
+
       if e.widget.has(TextEdit) {
         const text = e.widget[TextEdit].value.trim()
+
         if text != "" {
           box.command.commands.edit.console_run(text)
         }
+
         back = 0
         line = text
         await next_frame()
@@ -182,6 +188,7 @@ template CommandLine {
     while true {
       const e = await on.key_down(this)
       const list = state.console_history
+
       if (e.key == "ArrowUp" || e.key == "ArrowDown") && list.count() > 0 {
         back = clamp(back + (e.key == "ArrowUp" ? 1 : -1), 0, list.count())
         const next = back > 0 ? list[list.count() - back] : ""
@@ -237,6 +244,7 @@ template ConsolePanel {
   if output {
     ScrollArea list(follow: true) {
       Gap top(size: 4)
+
       for i in 0..state.console_output.count() {
         OutputRow "row_{i}"(line: state.console_output[i])
       }
@@ -253,13 +261,17 @@ template ConsolePanel {
   async {
     while true {
       const next = box.command.commands.logs("", 400)
+
       if next != text {
         text = next
       }
+
       const view = state.console_view == "output"
+
       if view != output {
         output = view
       }
+
       await ui.delay(0.25)
     }
   }
@@ -267,6 +279,7 @@ template ConsolePanel {
   async {
     while true {
       const e = await on.change(bar)
+
       if e.widget.has(Field) {
         box.command.commands.edit.console_search(e.widget[Field.mut].current)
       }

@@ -1,7 +1,6 @@
 // The viewports: the scene as the cameras of the editor see it. Every viewport renders into a
-// texture through a surface of its own and is shown by an image in the workspace. A surface
-// has two views: the scene view, which draws the scene with the settings of the view of the
-// game, and the gizmo view, which draws the gizmo scene of the viewport over it.
+// texture through a surface of its own, with a scene view that has the settings of the view of
+// the game and a gizmo view over it, and is shown by an image in the workspace.
 //
 // Only the viewports that are shown exist: one, two or four, each with a camera of its own
 // (camera.flecs). Closing the editor or showing fewer viewports deletes their surfaces.
@@ -214,10 +213,9 @@ template ViewOverlay {
   ViewModeButton mode(view: view)
 }
 
-// One viewport in the workspace: shows the texture of the viewport, tells the editor where it
-// is, and turns the pointer into camera and pick commands. The left button picks, the right
-// button or Alt with the left button orbits, the middle button or Shift with the left button
-// pans and the wheel zooms
+// One viewport in the workspace: shows its texture, tells the editor where it is, and turns
+// the pointer into commands. The left button picks, the right button or Alt+left orbits, the
+// middle button or Shift+left pans and the wheel zooms
 template ViewportPanel {
   prop view: i32 = 0
 
@@ -254,6 +252,7 @@ template ViewportPanel {
         box.command.commands.edit.view_rect(view, p.x + state.window_w / 2 - b.width / 2,
           state.window_h / 2 - p.y - b.height / 2, b.width, b.height)
       }
+
       await next_frame()
     }
   }
@@ -262,6 +261,7 @@ template ViewportPanel {
     while true {
       const e = await on.drag(this)
       moved += abs(e.delta_x) + abs(e.delta_y)
+
       if e.buttons == 4 || (e.buttons == 1 && e.alt) {
         box.command.commands.edit.orbit(view, e.delta_x, e.delta_y)
       } else if e.buttons == 2 || (e.buttons == 1 && e.shift) {
@@ -289,12 +289,14 @@ template ViewportPanel {
     while true {
       const e = await on.click(this)
       const b = this[box.layout.Bounds]
+
       if moved < 4 && e.button == 0 && !e.alt && e.target == this {
         box.command.commands.edit.pick(view,
           e.local_x + b.width / 2, b.height / 2 - e.local_y, e.ctrl || e.meta || e.shift)
       } else if moved < 4 && e.button == 2 && e.target == this {
         const hit = box.command.commands.edit.pick(view,
           e.local_x + b.width / 2, b.height / 2 - e.local_y, false)
+
         if hit != 0 {
           box.command.commands.edit.entity_popup(hit, e.screen_x, e.screen_y)
         }
@@ -319,6 +321,7 @@ template Viewports {
       ViewportPanel v0(view: 0)
       ViewportPanel v1(view: 1)
     }
+
     bottom {
       Layout: {direction: Row, spacing: 2}
       Item: {width: {mode: Grow}, height: {mode: Grow}}

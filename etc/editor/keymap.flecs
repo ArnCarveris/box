@@ -1,7 +1,8 @@
 // The keys of the editor. A key runs a command line, the same one the menu item with that key
-// runs. The key is the key value the UI reports while a widget of the editor has the focus, code
-// the key of the input binding that runs the command while none has. The group and title of a
-// key are what the list of keyboard shortcuts shows.
+// runs. The group and title of a key are what the list of keyboard shortcuts shows.
+//
+// key is the key value the UI reports while a widget of the editor has the focus, code the key
+// of the input binding that runs the command while none has.
 
 module box.editor
 

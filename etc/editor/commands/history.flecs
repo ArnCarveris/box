@@ -1,10 +1,9 @@
-// The undo history. A change of the scene is made inside a transaction: edit.begin opens one,
-// the commands that change the scene record what they change in it, and edit.commit closes it
-// as one step of the history. A script is recorded by its code before and after the step, so
-// a step undoes exactly whatever a command did to the script, and a change outside scripts by
-// the command lines that redo and undo it. Transactions nest: a command that calls other
-// commands yields one step. Steps with the same key merge, so that a value typed digit by
-// digit or nudged key by key undoes at once.
+// The undo history. A change of the scene is a transaction: edit.begin opens one, edit.commit
+// closes it as one step. A step keeps the code of every script it changed before and after,
+// and the command lines that redo and undo what it changed outside scripts.
+//
+// Transactions nest, so a command that calls other commands yields one step. Steps with the
+// same key merge, so a value typed digit by digit or nudged key by key undoes at once.
 
 module box.command.commands.edit
 
@@ -29,7 +28,8 @@ fn say(text: string) -> bool {
 
 // Remember the selected and the expanded entities by path before a script is edited
 fn remember() -> bool {
-  state.selection_paths = state.selection.filter((e) -> { reflect.alive(e) }).map((e) -> { e.path() })
+  state.selection_paths = state.selection.filter((e) -> { reflect.alive(e) })
+    .map((e) -> { e.path() })
   state.expanded_paths = state.expanded.filter((e) -> { reflect.alive(e) }).map((e) -> { e.path() })
   state.active_path = reflect.alive(state.active) ? state.active.path() : ""
   true
@@ -42,9 +42,11 @@ fn changed() -> i32 {
   state.selection = state.selection_paths.map((p) -> { root.lookup(p) }).filter((e) -> { e != 0 })
   state.expanded = state.expanded_paths.map((p) -> { root.lookup(p) }).filter((e) -> { e != 0 })
   state.active = state.active_path != "" ? root.lookup(state.active_path) : 0
+
   if state.active == 0 && state.selection.count() > 0 {
     state.active = state.selection.last()
   }
+
   state.revision += 1
   run("edit.attach")
   state.revision
@@ -61,6 +63,7 @@ fn begin(label: string, key: string) -> i32 {
     state.txn = {label: label, key: key}
     remember()
   }
+
   state.txn_depth += 1
   state.txn_depth
 }
@@ -68,64 +71,79 @@ fn begin(label: string, key: string) -> i32 {
 // Record the code of a script before the transaction changes it
 fn touch(s: entity) -> bool {
   mut t = state.txn
+
   if state.txn_depth > 0 && !t.scripts.contains(s) {
     t.scripts.push(s)
     t.before.push(code(s))
     state.txn = t
   }
+
   true
 }
 
 // Record the command lines that redo and undo a change outside scripts
 fn record(redo: string, undo: string) -> bool {
   mut t = state.txn
+
   if state.txn_depth > 0 {
     t.redo.push(redo)
     t.undo.push(undo)
     state.txn = t
   }
+
   true
 }
 
 // Close a transaction, returns whether it added a step to the history
 fn commit() -> bool {
   mut added = false
+
   if state.txn_depth > 0 {
     state.txn_depth -= 1
+
     if state.txn_depth == 0 {
       mut t = state.txn
       t.after = t.scripts.map((s) -> { code(s) })
       mut differs = t.redo.count() > 0
+
       for i in 0..t.scripts.count() {
         if t.before[i] != t.after[i] {
           differs = true
         }
       }
+
       if differs {
         mut steps = state.undo
         const merge = t.key != "" && steps.count() > 0 && steps.last().key == t.key &&
           steps.last().redo.count() == 0 && t.redo.count() == 0 &&
           steps.last().scripts.count() == t.scripts.count()
+
         if merge {
           t.before = steps.last().before
           steps.pop()
         }
+
         steps.push(t)
+
         if steps.count() > 200 {
           steps.remove(0)
         }
+
         const none: Step[] = []
         state.undo = steps
         state.redo = none
         added = true
+
         if state.status != t.label {
           say(t.label)
         }
       }
+
       state.txn = {}
       changed()
     }
   }
+
   added
 }
 
@@ -133,18 +151,22 @@ fn commit() -> bool {
 fn cancel() -> bool {
   if state.txn_depth > 0 {
     const t = state.txn
+
     for i in 0..t.scripts.count() {
       if code(t.scripts[i]) != t.before[i] {
         script_write(t.scripts[i].path(), t.before[i])
       }
     }
+
     for line in t.undo.reverse() {
       run(line)
     }
+
     state.txn_depth = 0
     state.txn = {}
     changed()
   }
+
   true
 }
 
@@ -152,23 +174,28 @@ fn cancel() -> bool {
 fn undo() -> bool {
   mut steps = state.undo
   const any = steps.count() > 0 && state.txn_depth == 0
+
   if any {
     const t = steps.last()
     steps.pop()
     state.undo = steps
     remember()
+
     for i in 0..t.scripts.count() {
       script_write(t.scripts[i].path(), t.before[i])
     }
+
     for line in t.undo.reverse() {
       run(line)
     }
+
     mut redone = state.redo
     redone.push(t)
     state.redo = redone
     say("Undo {t.label}")
     changed()
   }
+
   any
 }
 
@@ -176,22 +203,27 @@ fn undo() -> bool {
 fn redo() -> bool {
   mut steps = state.redo
   const any = steps.count() > 0 && state.txn_depth == 0
+
   if any {
     const t = steps.last()
     steps.pop()
     state.redo = steps
     remember()
+
     for i in 0..t.scripts.count() {
       script_write(t.scripts[i].path(), t.after[i])
     }
+
     for line in t.redo {
       run(line)
     }
+
     mut done = state.undo
     done.push(t)
     state.undo = done
     say("Redo {t.label}")
     changed()
   }
+
   any
 }

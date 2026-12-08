@@ -1,12 +1,9 @@
-// The commands behind the handles of the transform gizmo. A drag of a handle is three
-// commands: edit.grab when the handle is pressed, edit.drag for every movement of the pointer,
-// which shows the change in the world only, and edit.drop when it is released, which makes
-// the change for real as one step of the undo history.
+// The commands behind the handles of the transform gizmo: edit.grab on press, edit.drag on
+// every move, which changes the world only, and edit.drop on release, which makes the change
+// as one step of the undo history. The handle moves to where the pointer ray meets its axis.
 //
-// A drag follows the pointer exactly: the ray through the pointer in the viewport meets the
-// axis or the plane of the handle, and the handle moves to where it meets it. A handle is an
-// axis 0, 1 or 2 (x, y, z), 3 for the center (the plane of the screen, or every axis for the
-// scale tool) and 4, 5 or 6 for the plane across the axis 0, 1 or 2.
+// A handle is an axis 0, 1 or 2 (x, y, z), 3 for the center (the plane of the screen, or every
+// axis for the scale tool) and 4, 5 or 6 for the plane across the axis 0, 1 or 2.
 
 module box.command.commands.edit
 
@@ -26,6 +23,7 @@ fn tool_component() -> entity {
 // active entity
 fn axis_dir(axis: i32) -> vec3 {
   mut dir: vec3 = {axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0}
+
   if state.space == "local" && axis < 3 && reflect.alive(state.active) &&
     state.active.has(box.transform.WorldTransform)
   {
@@ -36,6 +34,7 @@ fn axis_dir(axis: i32) -> vec3 {
     const len: f32 = max(sqrt(x * x + y * y + z * z), 0.0001)
     dir = {x / len, y / len, z / len}
   }
+
   dir
 }
 
@@ -51,16 +50,19 @@ fn handle_point(view: i32, axis: i32) -> vec3 {
   const ray = view_ray(view)
   const o = state.grab_origin
   mut p: vec3 = o
+
   if ray.valid && axis < 3 && state.tool != "rotate" {
     const d = axis_dir(axis)
     const t = box.picking.ray_axis(ray.origin, ray.dir, o, d)
     p = {o.x + d.x * t, o.y + d.y * t, o.z + d.z * t}
   } else if ray.valid {
     const hit = box.picking.ray_plane(ray.origin, ray.dir, o, handle_normal(view, axis))
+
     if hit.valid {
       p = hit.point
     }
   }
+
   p
 }
 
@@ -72,11 +74,13 @@ fn grab(view: i32, axis: i32) -> i32 {
   const component = tool_component()
   mut entities = none
   mut values = no_values
+
   for e in state.selection {
     if reflect.alive(e) && editable(e, component) {
       if !e.has(component) {
         shell.commands.core.add(e, component)
       }
+
       entities.push(e)
       values.push(reflect.get(e, component, "x").to_number())
       values.push(reflect.get(e, component, "y").to_number())
@@ -85,6 +89,7 @@ fn grab(view: i32, axis: i32) -> i32 {
       say("{short(component)} of {e.path()} is computed by its script")
     }
   }
+
   state.grab_entities = entities
   state.grab_values = values
   state.grab_total = 0
@@ -92,10 +97,12 @@ fn grab(view: i32, axis: i32) -> i32 {
   state.grab_view = view
   state.grab_axis = axis
   view_use(view)
+
   if reflect.alive(state.active) && state.active.has(box.transform.WorldTransform) {
     const p = state.active[box.transform.WorldTransform].position
     state.grab_origin = {p.x, p.y, p.z}
   }
+
   state.grab_start = handle_point(view, axis)
   entities.count()
 }
@@ -103,6 +110,11 @@ fn grab(view: i32, axis: i32) -> i32 {
 // Round a distance to the snap step when snapping is on
 fn snapped(value: f32, step: f32) -> f32 {
   state.snap && step > 0 ? round(value / step) * step : value
+}
+
+// A vector as the text of a script value
+fn vec_text(x: f32, y: f32, z: f32) -> string {
+  "\{x: {str.number(x, 4)}, y: {str.number(y, 4)}, z: {str.number(z, 4)}}"
 }
 
 // The value of one grabbed entity as text, for the movement of the drag (move), its angle
@@ -113,16 +125,20 @@ fn grab_value(i: i32, axis: i32, delta: vec3, amount: f32) -> string {
   const y: f32 = v[i * 3 + 1]
   const z: f32 = v[i * 3 + 2]
   mut text = ""
+
   if state.tool == "move" {
     const s = state.snap_move
-    text = "\{x: {str.number(x + snapped(delta.x, s), 4)}, y: {str.number(y + snapped(delta.y, s), 4)}, z: {str.number(z + snapped(delta.z, s), 4)}}"
+    text = vec_text(x + snapped(delta.x, s), y + snapped(delta.y, s), z + snapped(delta.z, s))
   } else if state.tool == "rotate" {
     const d = snapped(amount, state.snap_rotate * PI / 180)
-    text = "\{x: {str.number(x + (axis == 0 ? d : 0), 4)}, y: {str.number(y + (axis == 1 ? d : 0), 4)}, z: {str.number(z + (axis == 2 ? d : 0), 4)}}"
+    text = vec_text(x + (axis == 0 ? d : 0), y + (axis == 1 ? d : 0), z + (axis == 2 ? d : 0))
   } else {
     const f: f32 = max(1 + snapped(amount - 1, state.snap_scale), 0.001)
-    text = "\{x: {str.number(axis == 0 || axis == 3 ? x * f : x, 4)}, y: {str.number(axis == 1 || axis == 3 ? y * f : y, 4)}, z: {str.number(axis == 2 || axis == 3 ? z * f : z, 4)}}"
+    const all = axis == 3
+    text = vec_text(axis == 0 || all ? x * f : x, axis == 1 || all ? y * f : y,
+      axis == 2 || all ? z * f : z)
   }
+
   text
 }
 
@@ -143,6 +159,7 @@ fn drag() -> f32 {
   const p = handle_point(view, axis)
   const s = state.grab_start
   const o = state.grab_origin
+
   if state.tool == "move" {
     state.grab_delta = {p.x - s.x, p.y - s.y, p.z - s.z}
   } else if state.tool == "rotate" {
@@ -163,10 +180,12 @@ fn drag() -> f32 {
     const to = dot(b, d)
     state.grab_total = abs(from) > 0.0001 ? to / from : 1
   }
+
   for i in 0..state.grab_entities.count() {
     reflect.set(state.grab_entities[i], component, "",
       grab_value(i, axis, state.grab_delta, state.grab_total))
   }
+
   state.grab_total
 }
 
@@ -175,30 +194,37 @@ fn drop() -> bool {
   if state.grab_axis >= 0 && state.grab_entities.count() > 0 {
     drag()
   }
+
   const component = tool_component()
   const axis = state.grab_axis
   const delta = state.grab_delta
   const amount = state.grab_total
   const moved = state.grab_entities.count() > 0 && (state.tool == "move" ?
     length(delta) > 0 : state.tool == "rotate" ? amount != 0 : amount != 1 && amount != 0)
+
   if moved {
     const none: entity[] = []
     const paths = state.grab_entities.map((e) -> { e.path() })
     const root: entity = 0
     const label = state.tool == "rotate" ? "Rotate" : state.tool == "scale" ? "Scale" : "Move"
     mut values: string[] = []
+
     for i in 0..paths.count() {
       values.push(grab_value(i, axis, delta, amount))
       reflect.set(state.grab_entities[i], component, "",
         grab_value(i, axis, {0, 0, 0}, state.tool == "scale" ? 1 : 0))
     }
+
     begin(label, "")
+
     for i in 0..paths.count() {
       assign(root.lookup(paths[i]), component, "", values[i], "")
     }
+
     commit()
     state.grab_entities = none
   }
+
   state.grab_total = 0
   state.grab_axis = -1
   moved

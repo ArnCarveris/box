@@ -1,7 +1,6 @@
 // The docks of the workspace. A panel is a tab of the left, right or bottom dock, or floats
-// over the window. Dragging a tab or the header of a floating panel moves the panel: dropped
-// near the left, right or bottom edge of the window it goes into that dock, dropped anywhere
-// else it floats.
+// over the window. A panel dragged by its tab or header goes into the dock at the edge of the
+// window it is dropped near, and floats where it is dropped anywhere else.
 
 module box.editor
 
@@ -75,9 +74,11 @@ template PanelHandle : Hot {
   async {
     while true {
       const e = await on.drag(this)
+
       if e.delta_x != 0 || e.delta_y != 0 {
         dragged += abs(e.delta_x) + abs(e.delta_y)
       }
+
       if dragged > 8 {
         box.command.commands.edit.panel_drag(name, e.screen_x, e.screen_y, e.delta_x, e.delta_y)
       }
@@ -87,11 +88,13 @@ template PanelHandle : Hot {
   async {
     while true {
       await on.release(this)
+
       if dragged > 8 {
         box.command.commands.edit.panel_drop()
       } else {
         box.command.commands.edit.tab(name)
       }
+
       dragged = 0
     }
   }
@@ -129,7 +132,8 @@ template Dock {
   prop side: string = ""
 
   const list = dock_panels(state.panels, side)
-  const wanted = side == "left" ? state.tab_left : side == "right" ? state.tab_right : state.tab_bottom
+  const wanted = side == "left" ? state.tab_left :
+    side == "right" ? state.tab_right : state.tab_bottom
   const active = dock_active(list, wanted)
 
   Layout: {direction: Column}
@@ -147,6 +151,7 @@ template Dock {
     for i in 0..list.count() {
       DockTab "tab_{i}"(name: list[i].name, title: list[i].title, active: list[i].name == active)
     }
+
     Spring gap()
     IconButton more(icon: "more_h", size: 22, flat: true, tip: "Panel options",
       command: "edit.panel_popup {active}")
@@ -194,6 +199,7 @@ template FloatPanel {
       Icon glyph(name: panel_icon(slot.name), size: 14, color: skin.accent)
       Label caption(text: slot.title, color: skin.text)
     }
+
     CloseButton close(command: "edit.panel {slot.name}")
   }
 

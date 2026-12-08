@@ -45,6 +45,7 @@ template MenuBar {
     Layout: {direction: Row, v: Middle, spacing: 6}
     Icon glyph(name: "scene", size: 14, color: skin.faint)
     Label name(text: state.scene_file != "" ? state.scene_file : "No scene", color: skin.muted)
+
     if unsaved {
       dot {
         Layout: {}
@@ -130,9 +131,15 @@ template StatusBar {
   Icon glyph(name: "info", size: 13, color: skin.faint)
   Label message(text: state.status, color: skin.muted, size: skin.small)
   Spring gap()
+
   if state.selection.count() > 0 {
-    Icon kind(name: entity_kind(state.active), size: 13, color: kind_tint(entity_kind(state.active)))
+    Icon kind(
+      name: entity_kind(state.active),
+      size: 13,
+      color: kind_tint(entity_kind(state.active))
+    )
   }
+
   Label selected(
     text: state.selection.count() == 1 ? path_of(state.active) :
       state.selection.count() > 1 ? "{state.selection.count()} entities selected" : "",
@@ -155,6 +162,7 @@ template Workspace {
       const e = await on.key_down(this)
       const typing = ui.focused() != 0 && ui.focused().has(TextEdit)
       const command = key_command(e.key, e.ctrl || e.meta, e.shift)
+
       if e.key == "Escape" && (state.menu != "" || state.popup.count() > 0 || state.shortcuts) {
         box.command.commands.edit.escape()
       } else if command != "" && (!typing || e.ctrl || e.meta) {
@@ -185,6 +193,7 @@ template Workspace {
     left {
       Layout: {direction: Row}
       Item: {width: {mode: Fixed, value: left ? state.left_w + 5 : 0}, height: {mode: Grow}}
+
       if left {
         Dock dock(side: "left")
         Splitter edge(command: "edit.resize left")
@@ -201,6 +210,7 @@ template Workspace {
         Layout: {direction: Column}
         Item: {width: {mode: Grow, content_min: false},
           height: {mode: Fixed, value: bottom ? state.bottom_h + 5 : 0}}
+
         if bottom {
           Splitter edge(vertical: false, command: "edit.resize bottom")
           Dock dock(side: "bottom")
@@ -211,6 +221,7 @@ template Workspace {
     right {
       Layout: {direction: Row}
       Item: {width: {mode: Fixed, value: right ? state.right_w + 5 : 0}, height: {mode: Grow}}
+
       if right {
         Splitter edge(command: "edit.resize right")
         Dock dock(side: "right")
@@ -227,6 +238,7 @@ template Workspace {
     Position: {0, 0, 0}
     Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
     Layout: {}
+
     for i in 0..list.count() {
       FloatPanel "panel_{list[i].name}"(slot: list[i], layer: i)
     }
@@ -244,6 +256,7 @@ template Workspace {
         state.window_w = size.width
         state.window_h = size.height
       }
+
       await next_frame()
     }
   }

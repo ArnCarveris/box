@@ -56,6 +56,7 @@ template MenuRow : Hot {
       Text: {value: item.label, size: skin.font}
       Rgb: item.enabled ? skin.text : skin.faint
     }
+
     Spring gap()
     keys { Text: {value: item.keys, size: skin.small}; Rgb: skin.faint }
   }
@@ -63,6 +64,7 @@ template MenuRow : Hot {
   async {
     while true {
       await on.click(this)
+
       if live {
         box.command.commands.edit.menu_pick(item.command)
       }
@@ -119,6 +121,7 @@ template Menu : Hot {
   async {
     while true {
       const e = await on.press(this)
+
       if !within(e.target, this.lookup("popup")) {
         box.command.commands.run("edit.menu {title}")
       }
@@ -128,6 +131,7 @@ template Menu : Hot {
   async {
     while true {
       await on.enter(this)
+
       if state.menu != "" && state.menu != title {
         box.command.commands.run("edit.menu {title}")
       }

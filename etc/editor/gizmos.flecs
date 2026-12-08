@@ -43,6 +43,7 @@ template Handle : Hot {
   async {
     while true {
       const e = await on.drag(this)
+
       if e.delta_x != 0 || e.delta_y != 0 {
         box.command.commands.edit.drag()
       }
@@ -147,6 +148,7 @@ template CenterHandle : Handle {
   } else {
     Sphere: {segments: 16, radius: 0.075, smooth: true}
   }
+
   Rgb: color
 }
 
@@ -198,21 +200,27 @@ template Gizmo {
     while true {
       const e = state.active
       const shown = box.std.reflect.alive(e) && e.has(WorldTransform)
+
       if shown {
         const p = e[WorldTransform].position
+
         if p.x != at.x || p.y != at.y || p.z != at.z {
           at = {p.x, p.y, p.z}
         }
+
         if state.space == "local" && e.has(Rotation) {
           const r = e[Rotation]
+
           if r.x != turn.x || r.y != turn.y || r.z != turn.z {
             turn = {r.x, r.y, r.z}
           }
         }
       }
+
       if shown != live {
         live = shown
       }
+
       await next_frame()
     }
   }
@@ -250,15 +258,18 @@ template SelectionBox {
   async {
     while true {
       const bounds = box.spatial.bounds(e)
+
       if bounds.valid != live {
         live = bounds.valid
       }
+
       if bounds.valid && (bounds.min.x != lo.x || bounds.min.y != lo.y || bounds.min.z != lo.z ||
         bounds.max.x != hi.x || bounds.max.y != hi.y || bounds.max.z != hi.z)
       {
         lo = bounds.min
         hi = bounds.max
       }
+
       await next_frame()
     }
   }

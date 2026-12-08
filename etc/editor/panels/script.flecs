@@ -1,7 +1,8 @@
-// The script editor: the code of a script in a multiline text field with the monospaced font,
-// colored as flecs script, with line numbers and the indentation of a code editor. Ctrl+Enter
-// or the apply button replaces the code of the script as one step of the undo history; a
-// script with errors keeps its code and shows the error and its line.
+// The script editor: the code of a script in a monospaced multiline field, colored as flecs
+// script, with line numbers and the indentation of a code editor.
+//
+// Ctrl+Enter or the apply button replaces the code as one step of the undo history. A script
+// with errors keeps its code and shows the error and its line.
 
 module box.editor
 
@@ -44,6 +45,7 @@ template Gutter {
     "line_{i}" {
       Layout: {direction: Row, h: Right, v: Middle, spacing: 4}
       Item: {width: {mode: Grow}, height: {mode: Fixed, value: lh}}
+
       if n + 1 == error {
         mark {
           Item: {width: {mode: Fixed, value: 6}, height: {mode: Fixed, value: 6}}
@@ -52,6 +54,7 @@ template Gutter {
           Border: {radius: 3}
         }
       }
+
       Code number(text: "{n + 1}", color: n == caret ? skin.text : n + 1 == error ?
         skin.danger : skin.faint)
     }
@@ -101,28 +104,37 @@ template CodeArea {
   async {
     while true {
       const input = this.lookup("body.input")
+
       if input != 0 && input.has(TextEditStatus) {
         const s = input[TextEditStatus]
+
         if s.scroll_y != scroll {
           scroll = s.scroll_y
         }
+
         if s.lines != lines {
           lines = s.lines
         }
+
         if s.line_height > 0 && s.line_height != line_height {
           line_height = s.line_height
         }
+
         if s.line != caret {
           caret = s.line
         }
+
         if s.column != column {
           column = s.column
         }
+
         const h = this[layout.Bounds].height
+
         if h != height {
           height = h
         }
       }
+
       await next_frame()
     }
   }
@@ -174,11 +186,13 @@ template ScriptEditor {
     ScriptPicker picker(s: s)
     problem {
       Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 0}, spacing: 4}
+
       if line > 0 {
         Icon fail(name: "error", size: 13, color: skin.danger)
         Label at(text: "Error on line {line}", size: skin.small, color: skin.danger)
       }
     }
+
     Spring gap()
     Button revert(label: "Revert", icon: "undo", enabled: alive && dirty, height: 24,
       tip: "Show the code of the script again", command: "edit.script_revert")
@@ -212,6 +226,7 @@ template ScriptEditor {
       Layout: {direction: Row, v: Middle, spacing: 6}
       Item: {width: {mode: Grow, content_min: false}}
       ClipChildren
+
       if error != "" {
         Icon fail(name: "error", size: 13, color: skin.danger)
         Label message(text: error, size: skin.small, color: {255, 190, 190})
@@ -222,6 +237,7 @@ template ScriptEditor {
           "", size: skin.small, color: skin.faint)
       }
     }
+
     Label position(text: alive ? "{s.name()}" : "", size: skin.small, color: skin.faint)
   }
 
@@ -234,14 +250,17 @@ template ScriptEditor {
         shown = state.source
         seen = state.revision
         epoch = state.script_epoch
+
         if typed != code && next == code {
           code = typed
           await next_frame()
         }
+
         code = next
         typed = next
         state.script_text = next
       }
+
       await next_frame()
     }
   }
@@ -249,6 +268,7 @@ template ScriptEditor {
   async {
     while true {
       const e = await on.change(this)
+
       if e.widget.has(TextEdit) && e.widget[TextEdit].multiline {
         typed = e.widget[TextEdit].value
         state.script_text = typed
@@ -259,6 +279,7 @@ template ScriptEditor {
   async {
     while true {
       const e = await on.submit(this)
+
       if e.widget.has(TextEdit) && e.widget[TextEdit].multiline {
         typed = e.widget[TextEdit].value
         state.script_text = typed

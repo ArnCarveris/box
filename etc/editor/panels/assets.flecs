@@ -1,7 +1,8 @@
 // The asset browser: a sidebar with the kinds of assets and the folder tree, and the assets of
-// a folder or of a kind as tiles with a preview, or as a list. A double click opens an asset,
-// dragging a template into a viewport makes an instance of it where it is dropped, and a right
-// click opens the commands of an asset.
+// a folder or of a kind as tiles with a preview, or as a list.
+//
+// A double click opens an asset, a template dragged into a viewport is instanced where it is
+// dropped, and a right click opens the commands of an asset.
 
 module box.editor
 
@@ -21,6 +22,7 @@ using box.ui
 fn asset_list(dir: string, kind: string, filter: string, index: Asset[], revision: i32) -> Asset[] {
   const f = filter.lower()
   mut list: Asset[] = []
+
   if kind != "all" || f != "" {
     for a in index {
       if (kind == "all" || a.kind == kind) && (f == "" || a.name.lower().contains(f)) {
@@ -29,17 +31,20 @@ fn asset_list(dir: string, kind: string, filter: string, index: Asset[], revisio
     }
   } else {
     const files = fs.list(dir)
+
     for file in files {
       if file.dir && !file.name.starts_with(".") {
         list.push({name: file.name, path: file.path, kind: "dir", dir: dir})
       }
     }
+
     for file in files {
       if !file.dir && !file.name.starts_with(".") {
         list.push({name: file.name, path: file.path, kind: file_kind(file.path), dir: dir})
       }
     }
   }
+
   list
 }
 
@@ -56,11 +61,13 @@ fn folder_rows(out: FolderRow[], dir: string, depth: i32, open: string[]) -> Fol
   mut rows = out
   const is_open = open.contains(dir)
   rows.push({path: dir, depth: depth, open: is_open})
+
   if is_open && depth < 8 {
     for d in sub_dirs(dir) {
       rows = folder_rows(rows, d, depth + 1, open)
     }
   }
+
   rows
 }
 
@@ -139,9 +146,11 @@ template AssetTile : Hot {
   async {
     while true {
       const e = await on.drag(this)
+
       if e.buttons == 1 && (e.delta_x != 0 || e.delta_y != 0) {
         dragged += abs(e.delta_x) + abs(e.delta_y)
       }
+
       if e.buttons == 1 && dragged >= 6 && state.drag_asset != asset.path {
         box.command.commands.edit.asset_drag(asset.path, asset.kind)
       }
@@ -151,6 +160,7 @@ template AssetTile : Hot {
   async {
     while true {
       const e = await on.click(this)
+
       if dragged < 6 && e.button == 0 {
         if e.clicks == 2 {
           box.command.commands.edit.asset_open(asset.path, asset.kind)
@@ -166,17 +176,21 @@ template AssetTile : Hot {
   async {
     while true {
       const event = await on.release(this)
+
       if dragged >= 6 {
         mut over = ui_hit(event.screen_x, event.screen_y)
+
         while over != 0 && !over.has(ViewportPanel) {
           over = over.parent()
         }
+
         if over != 0 {
           const view = over[ViewportPanel].view
           const p = view_cursor(view)
           box.command.commands.edit.view_use(view)
           box.command.commands.edit.asset_drop(asset.path, asset.kind, p.x, p.y)
         }
+
         box.command.commands.edit.asset_drag_end()
       }
     }
@@ -207,8 +221,10 @@ template AssetGrid {
     "line_{r}" {
       Layout: {direction: Row, spacing: 4}
       Item: {width: {mode: Grow}}
+
       for c in 0..columns {
         const i = (first + r) * columns + c
+
         if i < assets.count() {
           AssetTile "tile_{c}"(asset: assets[i], row: row)
         }
@@ -235,6 +251,7 @@ template KindRow : Hot {
   Label caption(text: kind == "all" ? "Folders" : kind_title(kind),
     color: chosen ? skin.text : skin.muted)
   Spring gap()
+
   if count >= 0 {
     Label number(text: "{count}", size: skin.small, color: skin.faint)
   }
@@ -264,12 +281,14 @@ template FolderRowView : Hot {
     Item: {width: {mode: Fixed, value: 14}, height: {mode: Fixed, value: 14}}
     Icon glyph(name: folder.open ? "caret_down" : "caret_right", size: 10, color: skin.faint)
   }
+
   Icon glyph(name: folder.open ? "folder" : "folder_fill", size: 14, color: tint_folder)
   Label caption(text: fs.base(folder.path), color: chosen ? skin.text : skin.muted)
 
   async {
     while true {
       const e = await on.click(this)
+
       if e.target == arrow || e.target.parent() == arrow {
         box.command.commands.edit.asset_fold(folder.path)
       } else {
@@ -293,12 +312,15 @@ template AssetSidebar {
     Gap top(size: 6)
     Label kinds(text: "  KINDS", size: skin.small, color: skin.faint)
     Gap space(size: 4)
+
     for k in asset_kinds {
       KindRow "kind_{k}"(kind: k, count: index.count() > 0 ? kind_count(index, k) : -1)
     }
+
     Gap space_b(size: 10)
     Label folders_title(text: "  FOLDERS", size: skin.small, color: skin.faint)
     Gap space_c(size: 4)
+
     for i in 0..folders.count() {
       FolderRowView "folder_{i}"(folder: folders[i])
     }
@@ -362,6 +384,7 @@ template AssetBrowser {
         Layout: {direction: Row, v: Middle, spacing: 0}
         Item: {width: {mode: Grow, content_min: false}}
         ClipChildren
+
         if by_kind {
           Icon glyph(name: asset_icon(state.asset_kind), size: 14,
             color: asset_tint(state.asset_kind))
@@ -372,6 +395,7 @@ template AssetBrowser {
             if i > 0 {
               Icon "sep_{i}"(name: "chevron_right", size: 11, color: skin.faint)
             }
+
             Crumb "crumb_{i}"(dir: chain[i], last: i == chain.count() - 1)
           }
         }
@@ -383,6 +407,7 @@ template AssetBrowser {
         Field field(placeholder: "Search all assets", icon: "search", value: state.asset_filter,
           live: true)
       }
+
       Gap pad_c(size: 4)
       Segment views() {
         IconButton grid(icon: "tiles", size: 22, active: !as_rows, tip: "Tiles",
@@ -390,6 +415,7 @@ template AssetBrowser {
         IconButton rows(icon: "list", size: 22, active: as_rows, tip: "List",
           command: "edit.asset_view true")
       }
+
       IconButton refresh(icon: "refresh", size: 24, tip: "Refresh", command: "edit.asset_scan")
     }
 
@@ -397,6 +423,7 @@ template AssetBrowser {
 
     ScrollArea list(step: 60) {
       AssetGrid grid(width: this.parent()[layout.Bounds].width, assets: assets, row: as_rows)
+
       if assets.count() == 0 {
         empty {
           Layout: {direction: Column, h: Center, padding: {30, 0, 12, 12}, spacing: 8}
@@ -415,6 +442,7 @@ template AssetBrowser {
       Rgb: skin.header
       ClipChildren
       Label count(text: "{assets.count()} items", size: skin.small, color: skin.faint)
+
       if state.asset != "" {
         Label chosen(text: "·  {state.asset}", size: skin.small, color: skin.muted)
       }
@@ -424,6 +452,7 @@ template AssetBrowser {
   async {
     while true {
       const e = await on.change(main)
+
       if e.widget.has(Field) {
         box.command.commands.edit.asset_filter(e.widget[Field.mut].current)
       }
@@ -460,6 +489,7 @@ template AssetGhost {
 
     Icon glyph(name: asset_icon(kind), size: 14, color: asset_tint(kind))
     Label caption(text: fs.base(path), color: skin.text)
+
     if !ok {
       Label note(text: "cannot be dropped", size: skin.small, color: skin.faint)
     }
@@ -469,11 +499,13 @@ template AssetGhost {
     while true {
       if state.drag_asset != "" {
         const cursor = pointer()
+
         if cursor.x != x || cursor.y != y {
           x = cursor.x
           y = cursor.y
         }
       }
+
       await next_frame()
     }
   }

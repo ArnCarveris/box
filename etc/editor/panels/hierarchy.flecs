@@ -37,6 +37,7 @@ template TreeArrow : Hot {
   async {
     while true {
       const event = await on.click(this)
+
       if kids {
         if event.alt {
           box.command.commands.edit.expand_all(e)
@@ -73,9 +74,11 @@ template RenameField {
   async {
     while true {
       const event = await on.submit(this)
+
       if event.widget.has(TextEdit) {
         const name = event.widget[TextEdit].value.trim()
         box.command.commands.edit.rename_end()
+
         if name != "" && name != name_of(e) {
           box.command.commands.edit.rename(e, name)
         }
@@ -86,6 +89,7 @@ template RenameField {
   async {
     while true {
       const event = await on.blur(this)
+
       if !within(event.related, this) {
         box.command.commands.edit.rename_end()
       }
@@ -118,6 +122,7 @@ template TreeRow : Hot {
     Rect: {1, 1}
     Rgb: dropping ? skin.select : selected ? (active ? skin.select : skin.select_dim) :
       skin.hover
+
     if dropping {
       Border: {width: 1, radius: 3, color: solid(skin.accent)}
     }
@@ -147,7 +152,9 @@ template TreeRow : Hot {
       Text: {value: shown_name, size: skin.font}
       Rgb: selected ? skin.text : !named || generated ? skin.muted : skin.text
     }
+
     Spring gap_b()
+
     if source_template != 0 {
       badge {
         Text: {value: source_template.name(), size: skin.small}
@@ -160,6 +167,7 @@ template TreeRow : Hot {
     while true {
       const event = await on.press(this)
       dragged = 0
+
       if event.button == 2 {
         box.command.commands.edit.entity_popup(e, event.screen_x, event.screen_y)
       }
@@ -169,6 +177,7 @@ template TreeRow : Hot {
   async {
     while true {
       const event = await on.click(this)
+
       if event.button == 0 && dragged < 6 && state.renaming != e {
         if event.clicks == 2 {
           box.command.commands.edit.rename_begin(e)
@@ -186,13 +195,17 @@ template TreeRow : Hot {
   async {
     while true {
       const event = await on.drag(this)
+
       if event.button == 0 && state.renaming != e {
         dragged += abs(event.delta_x) + abs(event.delta_y)
+
         if dragged >= 6 {
           mut over = ui_hit(event.screen_x, event.screen_y)
+
           while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
             over = over.parent()
           }
+
           const target = over != 0 && over.has(TreeRow) && over != this &&
             box.command.commands.edit.movable(e, over[TreeRow].node.e) ? over[TreeRow].node.e : 0
           box.command.commands.edit.tree_drop(target)
@@ -204,18 +217,23 @@ template TreeRow : Hot {
   async {
     while true {
       const event = await on.release(this)
+
       if dragged >= 6 {
         mut over = ui_hit(event.screen_x, event.screen_y)
+
         while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
           over = over.parent()
         }
+
         box.command.commands.edit.tree_drop(0)
+
         if over != 0 && over.has(TreeRow) && over != this {
           box.command.commands.edit.reparent(e, over[TreeRow].node.e)
         } else if over != 0 && over.has(ScrollArea) {
           box.command.commands.edit.reparent(e, 0)
         }
       }
+
       dragged = 0
     }
   }
@@ -278,6 +296,7 @@ template HierarchyPanel {
   async {
     while true {
       const e = await on.change(bar)
+
       if e.widget.has(Field) {
         box.command.commands.edit.filter(e.widget[Field.mut].current)
       }
@@ -287,6 +306,7 @@ template HierarchyPanel {
   async {
     while true {
       const e = await on.press(list)
+
       if e.button == 2 && (e.target == list || e.target.has(TreeList)) {
         box.command.commands.edit.popup(tree_menu(), e.screen_x, e.screen_y)
       } else if e.button == 0 && (e.target == list || e.target.has(TreeList)) {

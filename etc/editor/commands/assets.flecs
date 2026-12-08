@@ -15,9 +15,11 @@ using box.editor
 fn asset_scan() -> i32 {
   mut list: Asset[] = []
   list = scan_dir(list, asset_root, 0)
+
   for t in scan_templates() {
     list.push(t)
   }
+
   state.asset_index = list
   state.revision += 1
   list.count()
@@ -28,15 +30,18 @@ fn browse(dir: string) -> string {
   if state.asset_kind != "all" {
     state.asset_list_view = false
   }
+
   state.asset_dir = dir
   state.asset = ""
   state.asset_kind = "all"
   mut open = state.asset_open
+
   for d in dir_chain(dir) {
     if !open.contains(d) {
       open.push(d)
     }
   }
+
   state.asset_open = open
   state.asset_dir
 }
@@ -53,6 +58,7 @@ fn browse_kind(kind: string) -> string {
   if state.asset_index.count() == 0 {
     asset_scan()
   }
+
   state.asset_kind = kind
   state.asset_list_view = kind != "all" && kind != "image"
   state.asset = ""
@@ -63,11 +69,13 @@ fn browse_kind(kind: string) -> string {
 fn asset_fold(dir: string) -> bool {
   const open = state.asset_open.contains(dir)
   state.asset_open = open ? state.asset_open.filter((d) -> { d != dir }) : state.asset_open
+
   if !open {
     mut next = state.asset_open
     next.push(dir)
     state.asset_open = next
   }
+
   !open
 }
 
@@ -81,10 +89,12 @@ fn asset_view(list: bool) -> bool {
 fn asset_filter(text: string) -> string {
   if state.asset_filter != text {
     state.asset_filter = text
+
     if text != "" && state.asset_index.count() == 0 {
       asset_scan()
     }
   }
+
   state.asset_filter
 }
 
@@ -119,7 +129,8 @@ fn asset_popup(path: string, kind: string) -> bool {
 // Show a script in the script editor: a script entity, or the script that declares an entity
 fn edit_script(e: entity) -> entity {
   const nil: entity = 0
-  const owner = reflect.alive(e) ? (e.has(flecs.script.Script) ? e : script_get(e, flecs.core.Identifier).script) : nil
+  const owner = reflect.alive(e) && e.has(flecs.script.Script) ? e : declared_by(e)
+
   if owner != 0 {
     state.source = owner
     panel_show("script")
@@ -127,6 +138,7 @@ fn edit_script(e: entity) -> entity {
   } else {
     say("No script to show")
   }
+
   owner
 }
 
@@ -135,6 +147,7 @@ fn edit_script(e: entity) -> entity {
 fn script_apply(code: string) -> bool {
   const s = state.source
   mut ok = false
+
   if reflect.alive(s) {
     begin("Edit script", "")
     touch(s)
@@ -144,6 +157,7 @@ fn script_apply(code: string) -> bool {
     commit()
     say(ok ? "Applied {s.name()}" : errors[0].error.split("\n")[0])
   }
+
   ok
 }
 
@@ -157,9 +171,11 @@ fn script_popup() -> bool {
 // Apply the code in the script editor to the script it shows
 fn script_apply_editor() -> bool {
   const ok = script_apply(state.script_text)
+
   if ok {
     state.script_epoch += 1
   }
+
   ok
 }
 
@@ -174,12 +190,14 @@ fn script_revert() -> bool {
 // the script editor and a template shows the script that declares it
 fn asset_open(path: string, kind: string) -> bool {
   const root: entity = 0
+
   if kind == "dir" {
     browse(path)
   } else if kind == "scene" {
     open_scene(path)
   } else if kind == "script" || kind == "shader" {
     const loaded = script_of(path)
+
     if loaded != 0 {
       edit_script(loaded)
     } else if kind == "script" {
@@ -192,6 +210,7 @@ fn asset_open(path: string, kind: string) -> bool {
   } else {
     say("{fs.base(path)} has no editor")
   }
+
   true
 }
 
@@ -200,19 +219,23 @@ fn asset_open(path: string, kind: string) -> bool {
 fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
   const root: entity = 0
   mut made: entity = 0
+
   if kind == "template" {
     const hit = box.picking.pick(scene_view_of(state.view), x, y)
     mut at: vec3 = view_cam(state.view).pivot
+
     if hit.entity != 0 {
       at = hit.point
     } else if hit.valid && hit.dir.y < -0.001 {
       const t: f32 = -hit.origin.y / hit.dir.y
       at = {hit.origin.x + hit.dir.x * t, 0, hit.origin.z + hit.dir.z * t}
     }
+
     made = instantiate(root.lookup(path), 0, at.x, at.y, at.z)
   } else {
     say("Only templates can be dropped in the scene")
   }
+
   state.drag_asset = ""
   made
 }
@@ -232,9 +255,11 @@ fn browse_scenes() -> string {
 // Create a scene with a name that is not taken and open it
 fn new_untitled() -> string {
   mut n = 1
+
   while fs.exists(n == 1 ? "etc/scenes/untitled.flecs" : "etc/scenes/untitled_{n}.flecs") {
     n += 1
   }
+
   const file = n == 1 ? "etc/scenes/untitled.flecs" : "etc/scenes/untitled_{n}.flecs"
   new_scene(file)
   file

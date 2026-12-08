@@ -1,8 +1,8 @@
 // The inspector panel: the active entity as a header with its name and where it comes from, a
 // transform section, and a section for every other component with an editor for every member.
-// An edit writes through edit.set_from, so a change goes to the script that declares the
-// entity and into the undo history; a drag shows its change in the world while it lasts. A
-// member whose value a script computes shows the expression and cannot be edited.
+//
+// An edit goes to the script that declares the entity and into the undo history; a drag shows
+// its change in the world while it lasts. A value a script computes cannot be edited.
 
 module box.editor
 
@@ -53,9 +53,11 @@ fn row_kind(kind: string, type: entity) -> string {
 fn prop_walk(out: PropRow[], type: entity, path: string, depth: i32) -> PropRow[] {
   const none: string[] = []
   mut rows = out
+
   for m in reflect.members(type) {
     const p = path == "" ? m.name : "{path}.{m.name}"
     const kind = row_kind(m.kind, m.type)
+
     if m.count > 1 {
       rows.push({path: p, label: m.name, depth: depth, kind: "expr", type: m.type, parts: none})
     } else if kind == "parts" {
@@ -68,6 +70,7 @@ fn prop_walk(out: PropRow[], type: entity, path: string, depth: i32) -> PropRow[
       rows.push({path: p, label: m.name, depth: depth, kind: kind, type: m.type, parts: none})
     }
   }
+
   rows
 }
 
@@ -76,6 +79,7 @@ fn prop_rows(type: entity) -> PropRow[] {
   const no_parts: string[] = []
   const kind = type != 0 ? row_kind(reflect.kind(type), type) : ""
   mut rows: PropRow[] = []
+
   if kind == "parts" {
     rows.push({path: "", label: "value", depth: 0, kind: kind, type: type,
       parts: reflect.members(type).map((k) -> { k.name })})
@@ -84,6 +88,7 @@ fn prop_rows(type: entity) -> PropRow[] {
   } else if kind != "" {
     rows.push({path: "", label: "value", depth: 0, kind: kind, type: type, parts: no_parts})
   }
+
   rows
 }
 
@@ -96,11 +101,13 @@ fn prop_value(e: entity, component: id, path: string, tick: i32) -> string {
 fn prop_title(name: string) -> string {
   mut out = ""
   const spaced = name.replace("_", " ")
+
   for i in 0..spaced.len() {
     const c = spaced.sub(i, i + 1)
     const upper = c != c.lower() && i > 0
     out = i == 0 ? c.upper() : upper ? "{out} {c.lower()}" : "{out}{c}"
   }
+
   out
 }
 
@@ -199,8 +206,14 @@ template PropEditor {
     while true {
       const ev = await on.change(this)
       const w = ev.widget
+
       if w.has(Checkbox) {
-        box.command.commands.edit.set(e, component, path, w[Checkbox.mut].current ? "true" : "false")
+        box.command.commands.edit.set(
+          e,
+          component,
+          path,
+          w[Checkbox.mut].current ? "true" : "false"
+        )
       } else if w.has(Choice) {
         box.command.commands.edit.set(e, component, path, w[Choice.mut].current)
       } else if w.has(NumberField) {
@@ -220,6 +233,7 @@ template PropEditor {
     while true {
       const ev = await on.submit(this)
       const w = ev.widget
+
       if w.has(NumberField) {
         const from = w[NumberField.mut].origin
         const to = w[NumberField.mut].current
@@ -279,6 +293,7 @@ template PropLine : Hot {
   } else {
     PropLabel caption(text: prop_title(row.label), width: 118 - indent,
       color: computed ? skin.faint : skin.muted)
+
     if row.kind == "parts" {
       for i in 0..row.parts.count() {
         const part = row.parts[i]
@@ -315,6 +330,7 @@ template TransformRow : Hot {
 
   for i in 0..3 {
     const part = i == 0 ? "x" : i == 1 ? "y" : "z"
+
     if has {
       PropEditor "part_{i}"(e: e, component: component, path: part, kind: "float",
         locked: computed, axis: i, label: part.upper(), degrees: degrees, tick: tick)
@@ -329,6 +345,7 @@ template TransformRow : Hot {
   async {
     while true {
       const ev = await on.submit(this)
+
       if !has && ev.widget.has(NumberField) {
         const i = ev.widget.name() == "part_0" ? 0 : ev.widget.name() == "part_1" ? 1 : 2
         const n = ev.widget[NumberField.mut].current
@@ -393,6 +410,7 @@ template TransformSection {
   async {
     while true {
       const ev = await on.click(header)
+
       if ev.target == header || ev.target.parent() == header {
         open = !open
       }
@@ -454,6 +472,7 @@ template ComponentSection {
   async {
     while true {
       const ev = await on.click(header)
+
       if ev.target == header || ev.target.parent() == header {
         open = !open
       }
@@ -505,10 +524,12 @@ template EntityHeader {
       Button source_button(label: source.name(), icon: "template", color: tint_template,
         height: 22, tip: "Edit the template", command: "edit.edit_script {source.path()}")
     }
+
     if owner.template != 0 {
       Button part(label: "Part of {owner.template.name()}", icon: "lock", color: skin.faint,
         height: 22, tip: "Edit the template", command: "edit.edit_script {owner.template.path()}")
     }
+
     where {
       Layout: {direction: Row, v: Middle}
       Item: {width: {mode: Grow, content_min: false}}
@@ -520,6 +541,7 @@ template EntityHeader {
   async {
     while true {
       const ev = await on.submit(name_row)
+
       if ev.widget.has(Field) {
         box.command.commands.edit.rename(e, ev.widget[Field.mut].current)
       }
@@ -540,13 +562,16 @@ fn component_catalog(filter: string) -> string[] {
   mut first: string[] = []
   mut named: string[] = []
   mut rest: string[] = []
+
   for row in shell.commands.core.query("flecs.core.Component, flecs.meta.type") {
     const p = row.entity.path()
+
     if !p.starts_with("flecs.") && !p.ends_with(".mut") && !p.starts_with("box.editor") &&
       !p.starts_with("box.render.") && !p.starts_with("box.spatial.") &&
       !row.entity.has(flecs.script.Script) && (f == "" || p.lower().contains(f))
     {
       const name = row.entity.name().lower()
+
       if f == "" || name.starts_with(f) {
         first.push(p)
       } else if name.contains(f) {
@@ -556,13 +581,17 @@ fn component_catalog(filter: string) -> string[] {
       }
     }
   }
+
   mut list = first.sort()
+
   for p in named.sort() {
     list.push(p)
   }
+
   for p in rest.sort() {
     list.push(p)
   }
+
   list
 }
 
@@ -596,6 +625,7 @@ template CatalogRow : Hot {
   async {
     while true {
       await on.click(this)
+
       if !owned {
         box.command.commands.edit.add_named(e, path)
         box.command.commands.edit.adding(false)
@@ -637,6 +667,7 @@ template ComponentAdder {
         for i in 0..shown {
           CatalogRow "row_{i}"(e: e, path: list[i], owned: e.has(root_lookup(list[i])))
         }
+
         if list.count() == 0 {
           Label none(text: "No component matches, Enter adds it by name", color: skin.faint)
         }
@@ -647,6 +678,7 @@ template ComponentAdder {
   async {
     while true {
       const ev = await on.change(this)
+
       if ev.widget.has(Field) {
         filter = ev.widget[Field.mut].current
       }
@@ -656,13 +688,16 @@ template ComponentAdder {
   async {
     while true {
       const ev = await on.submit(this)
+
       if ev.widget.has(Field) {
         const typed = ev.widget[Field.mut].current.trim()
+
         if list.count() > 0 {
           box.command.commands.edit.add_named(e, list[0])
         } else if typed != "" {
           box.command.commands.edit.add_named(e, typed)
         }
+
         box.command.commands.edit.adding(false)
       }
     }
@@ -671,10 +706,13 @@ template ComponentAdder {
   async {
     while true {
       await next_frame()
+
       if state.adding {
         const field = this.lookup("picker.search.input")
+
         if field != 0 {
           await focus(field)
+
           while state.adding {
             await next_frame()
           }
@@ -716,9 +754,11 @@ template InspectorPanel {
       if e.has(WorldTransform) || e.has(Position) {
         TransformSection transform(e: e)
       }
+
       for i in 0..ids.count() {
         ComponentSection "section_{i}"(e: e, component: ids[i])
       }
+
       ComponentAdder add(e: e)
     }
   } else {
@@ -733,9 +773,11 @@ template InspectorPanel {
   async {
     while true {
       const n = reflect.alive(state.active) ? reflect.ids(state.active).count() : 0
+
       if n != kinds {
         kinds = n
       }
+
       await next_frame()
     }
   }

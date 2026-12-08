@@ -1,7 +1,6 @@
-// The state of the editor that its panels, tools and commands share. Everything here is an
-// exported mut variable of box.editor.state: the edit.* commands assign it and the UI reads it
-// reactively. Nothing outside the commands assigns it, so every change of the editor can be
-// made from the console and from a keybinding as well as from the UI.
+// The state of the editor that its panels, tools and commands share: exported mut variables
+// of box.editor.state that only the edit.* commands assign and the UI reads reactively, so
+// every change of the editor can be made from the console and a key as well as from the UI.
 
 module box.editor
 
@@ -39,9 +38,11 @@ struct ViewRect(x: f32, y: f32, w: f32, h: f32)
 // The last n elements of a list of strings, from an element on
 fn tail(list: string[], from: i32) -> string[] {
   mut out: string[] = []
+
   for i in from..list.count() {
     out.push(list[i])
   }
+
   out
 }
 

@@ -50,6 +50,7 @@ fn asset_tint(kind: string) -> Rgb {
 // Append the files under a folder and its folders, depth first
 fn scan_dir(out: Asset[], dir: string, depth: i32) -> Asset[] {
   mut list = out
+
   for f in fs.list(dir) {
     if f.dir && depth < 8 && !f.name.starts_with(".") {
       list = scan_dir(list, f.path, depth + 1)
@@ -57,31 +58,37 @@ fn scan_dir(out: Asset[], dir: string, depth: i32) -> Asset[] {
       list.push({name: f.name, path: f.path, kind: file_kind(f.path), dir: dir})
     }
   }
+
   list
 }
 
 // The templates the scripts of the scene and of the project declare
 fn scan_templates() -> Asset[] {
   mut list: Asset[] = []
+
   for row in shell.commands.core.query("flecs.script.Script, flecs.core.Component") {
     const p = row.entity.path()
+
     if !p.starts_with("box.") && !p.starts_with("flecs.") {
       const scope = row.entity.parent()
       list.push({name: row.entity.name(), path: p, kind: "template",
         dir: scope != 0 ? scope.path() : ""})
     }
   }
+
   list
 }
 
 // The folders in a folder
 fn sub_dirs(dir: string) -> string[] {
   mut list: string[] = []
+
   for f in fs.list(dir) {
     if f.dir && !f.name.starts_with(".") {
       list.push(f.path)
     }
   }
+
   list
 }
 
@@ -89,10 +96,12 @@ fn sub_dirs(dir: string) -> string[] {
 fn dir_chain(dir: string) -> string[] {
   mut list: string[] = []
   mut at = dir
+
   while at != "" && at != "." && at.starts_with(asset_root) {
     list.insert(0, at)
     at = at == asset_root ? "" : fs.dir(at)
   }
+
   list
 }
 
@@ -106,14 +115,17 @@ fn script_code(s: entity, revision: i32) -> string {
 fn editable_scripts(revision: i32) -> entity[] {
   mut list: entity[] = []
   const root: entity = 0
+
   for info in scripts(root) {
     const p = info.script.path()
+
     if !p.starts_with("box.") && !p.starts_with("flecs.") && info.filename != "" &&
       !info.filename.starts_with("etc/editor") && !info.filename.starts_with("etc/commands")
     {
       list.push(info.script)
     }
   }
+
   list
 }
 
@@ -126,10 +138,12 @@ fn script_error(s: entity, revision: i32) -> string {
 // The line an error message names, 0 for none
 fn error_line(message: string) -> i32 {
   mut line = 0
+
   for part in message.split(": ") {
     if line == 0 && part.is_number() {
       line = part.to_number()
     }
   }
+
   line
 }
