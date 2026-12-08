@@ -92,6 +92,10 @@ for k in shown_views(state.viewports, state.focus_view) {
             debug: {grid: {enabled: state.grid}}
           }
         }
+
+        if !state.playing {
+          PointerIgnore
+        }
       }
 
       gizmo_view {

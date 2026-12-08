@@ -1,6 +1,7 @@
-// Scene of the viewport e2e tests of the editor: a flat ground, a cube on it and a tall pole,
-// seen by a camera with a narrow lens.
+// Scene of the viewport e2e tests of the editor: a flat ground, a cube on it, a tall pole and a
+// button that counts its clicks, seen by a camera with a narrow lens.
 
+using flecs.script
 using box.transform
 using box.geometry
 using box.material
@@ -8,6 +9,18 @@ using box.camera
 using box.view
 using box.surface
 using box.light
+using box.picking
+
+template Clicks {
+  mut count: i32 = 0
+
+  async {
+    while true {
+      await on.click(this)
+      count += 1
+    }
+  }
+}
 
 window {
   Surface: {width: 1280, height: 720, vsync: true}
@@ -47,4 +60,12 @@ pole {
   Position: {4, 3, 0}
   Box: {0.2, 6, 0.2}
   Rgb: {200, 160, 120}
+}
+
+button {
+  Position: {-3, 0.5, 0}
+  Box: {1, 1, 1}
+  Rgb: {200, 80, 80}
+  Interactive
+  Clicks: {}
 }

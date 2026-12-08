@@ -1,10 +1,12 @@
 """The viewports of the editor over the shell endpoints: framing the selection puts it in the
 middle of the viewport and fills most of it, for a flat ground as for a tall pole, with the lens
-of the scene camera and in an orthographic view.
+of the scene camera and in an orthographic view; a click on an element of the scene that handles
+clicks selects it while the game is paused, and reaches the element while the game plays.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_view.flecs (named from the repository root): a camera with a fov of
-40 over a 20 by 20 ground, a unit cube on it at the origin and a pole 6 high at (4, 3, 0).
+40 over a 20 by 20 ground, a unit cube on it at the origin, a pole 6 high at (4, 3, 0) and a
+unit button at (-3, 0.5, 0) that counts its clicks.
 """
 from box_client import parse_value
 
@@ -21,6 +23,23 @@ def value(out):
 
 def ev(app, expr):
     return value(app.exec('eval "%s"' % expr))
+
+
+def to_window(app, p):
+    """Where a point of the scene is in the window, in points."""
+    s = ev(app, "box.picking.project(%s, {%.6f, %.6f, %.6f})" % ((SCENE_VIEW,) + tuple(p)))
+    r = ev(app, "box.editor.state.rects[0]")
+    app.check(s["valid"], "%s is not in front of the camera" % (p,))
+    return int(round(s["x"] + r["x"])), int(round(s["y"] + r["y"]))
+
+
+def click_button(app):
+    app.exec("mouse_click left [%d, %d]" % to_window(app, (-3, 0.5, 0)))
+    app.wait_input()
+
+
+def button_clicks(app):
+    return value(app.exec("get button Clicks.mut.count"))
 
 
 def corners(app, entities):
@@ -85,3 +104,29 @@ def test_frame_in_top_view(app):
     app.wait_for('eval "box.editor.state.cams[0].mode"', '"top"', what="the top view")
     check_reach(app, ["ground"])
     check_reach(app, ["cube"])
+
+
+def test_click_on_element_of_scene_selects_it(app):
+    click_button(app)
+    app.wait_for('eval "box.editor.state.active == button"', lambda out: value(out) is True,
+                 what="the button selected")
+    app.wait_frames(3)
+    app.check(button_clicks(app) == 0, "the button handled the click of the editor")
+
+
+def test_click_on_element_of_scene_reaches_it_while_playing(app):
+    app.exec("edit.play")
+    app.wait_for('eval "box.editor.state.playing"', lambda out: value(out) is True,
+                 what="the game playing")
+    click_button(app)
+    app.wait_for("get button Clicks.mut.count", lambda out: value(out) == 1,
+                 what="the click on the button")
+    app.check(value(app.exec('eval "box.editor.state.active == 0"')) is True,
+              "the click on the button selected it")
+    app.exec("edit.play")
+    app.wait_for('eval "box.editor.state.playing"', lambda out: value(out) is False,
+                 what="the game paused")
+    click_button(app)
+    app.wait_for('eval "box.editor.state.active == button"', lambda out: value(out) is True,
+                 what="the button selected after pausing")
+    app.check(button_clicks(app) == 1, "the button handled a click while paused")
