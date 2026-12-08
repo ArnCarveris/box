@@ -32,13 +32,20 @@ fn tree_shows(e: entity, engine: bool) -> bool {
     !name.starts_with("debug_only_") && (engine || !engine_entity(e))
 }
 
+// The children of an entity in the order they were made, or in the order the entity gives
+// them. Storage order changes whenever an entity gets or loses a component
+fn children(parent: entity) -> entity[] {
+  const kids = ls(parent)
+  parent != 0 && parent.has(flecs.core.OrderedChildren) ? kids : kids.sort()
+}
+
 // Append the rows of the children of an entity. With a filter every descendant whose name
 // contains it is a row, without one the children and what is under the expanded ones
 fn tree_walk(out: TreeNode[], parent: entity, depth: i32, filter: string, engine: bool,
   expanded: entity[]) -> TreeNode[]
 {
   mut rows = out
-  for c in ls(parent) {
+  for c in children(parent) {
     if tree_shows(c, engine) {
       const kids = ls(c).count()
       if filter != "" {

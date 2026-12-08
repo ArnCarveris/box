@@ -193,8 +193,8 @@ template TreeRow : Hot {
           while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
             over = over.parent()
           }
-          const target = over != 0 && over.has(TreeRow) && over != this ?
-            over[TreeRow].node.e : 0
+          const target = over != 0 && over.has(TreeRow) && over != this &&
+            box.command.commands.edit.movable(e, over[TreeRow].node.e) ? over[TreeRow].node.e : 0
           box.command.commands.edit.tree_drop(target)
         }
       }

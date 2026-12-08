@@ -338,17 +338,35 @@ fn rename(e: entity, name: string) -> bool {
   ok
 }
 
-// Move an entity to the scope of another parent, 0 for the root of the scene
-fn reparent(e: entity, parent: entity) -> bool {
-  const owner = reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : 0
+// The script that declares an entity, 0 when no script does
+fn declared_by(e: entity) -> entity {
+  const none: entity = 0
+  reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : none
+}
+
+// Whether an entity can be moved to the scope of another parent, 0 for the root: the script
+// that declares the entity declares the parent too, and the parent is not inside the entity
+fn movable(e: entity, parent: entity) -> bool {
+  const owner = declared_by(e)
   mut inside = e == parent
   mut p = parent
   while p != 0 {
     inside = inside || p == e
     p = p.parent()
   }
+  owner != 0 && !inside && e.parent() != parent && script_where(e).template == 0 &&
+    (parent == 0 || declared_by(parent) == owner)
+}
+
+// Move an entity to the scope of another parent, 0 for the root of the scene
+fn reparent(e: entity, parent: entity) -> bool {
+  const owner = declared_by(e)
   mut ok = false
-  if owner != 0 && !inside && e.parent() != parent && script_where(e).template == 0 {
+  if !movable(e, parent) {
+    if owner != 0 && parent != 0 && e.parent() != parent && declared_by(parent) != owner {
+      say("{e.name()} is declared in {owner.name()}, {parent.name()} is not")
+    }
+  } else {
     const root: entity = 0
     const name = e.name()
     const source = script_source(e)

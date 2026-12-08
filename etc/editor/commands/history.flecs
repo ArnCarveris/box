@@ -118,6 +118,9 @@ fn commit() -> bool {
         state.undo = steps
         state.redo = none
         added = true
+        if state.status != t.label {
+          say(t.label)
+        }
       }
       state.txn = {}
       changed()
