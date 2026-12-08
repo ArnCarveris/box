@@ -194,3 +194,60 @@ def test_list_scroll_keeps_rows_in_view(app):
         app.check(after[n] == before[n], "image %d moved from %s to %s" % (n, before[n], after[n]))
         mut = value(app.exec("get %s box.editor.AssetTile.mut" % after[n]))
         app.check(mut["dragged"] == 3, "the row of image %d was made again" % n)
+
+
+def line_positions(app):
+    """The height of each row of the grid by its row, y up."""
+    g = grid(app)["entity"]
+    result = {}
+    for r in parse_value(app.exec("query box.editor.AssetTile")):
+        line = r["entity"].rsplit(".", 1)[0]
+        n = int(line.rsplit("_", 1)[1])
+        if n not in result:
+            p = parse_value(app.exec("get %s box.transform.WorldTransform.position" % line))
+            result[n] = p["y"]
+    app.check(all(e.startswith(g + ".line_") for e in
+                  [r["entity"] for r in parse_value(app.exec("query box.editor.AssetTile"))]),
+              "a tile is not in a row of the grid")
+    return result
+
+
+def check_rows_in_order(app, pitch):
+    ys = line_positions(app)
+    rows = sorted(ys)
+    for a, b in zip(rows, rows[1:]):
+        app.check(b == a + 1, "the rows in view are not consecutive: %s" % rows)
+        app.check(abs(ys[a] - ys[b] - pitch) < 0.5,
+                  "row %d is %g below row %d, not %g" % (b, ys[a] - ys[b], a, pitch))
+
+
+def test_scroll_places_rows_in_order(app):
+    open_images(app)
+    check_rows_in_order(app, TILE_PITCH)
+    scroll(app, -100)
+    app.wait_for("get %s box.layout.Content" % area(app),
+                 lambda out: value(out)["max_y"] > 0 and value(out)["y"] == value(out)["max_y"],
+                 what="the offset at the end")
+    wait_tiles(app, "the tiles of the last rows")
+    check_rows_in_order(app, TILE_PITCH)
+    end = content(app)["y"]
+    scroll(app, 1)
+    app.wait_for("get %s box.layout.Content.y" % area(app), lambda out: float(value(out)) < end,
+                 what="an offset after the scroll up")
+    wait_tiles(app, "the tiles after the scroll up")
+    check_rows_in_order(app, TILE_PITCH)
+    scroll(app, 2)
+    wait_tiles(app, "the tiles after the second scroll up")
+    check_rows_in_order(app, TILE_PITCH)
+
+
+def test_list_scroll_places_rows_in_order(app):
+    open_images(app, as_list=True)
+    scroll(app, -10)
+    app.wait_for("get %s box.layout.Content.y" % area(app), lambda out: float(value(out)) > 0,
+                 what="an offset after the scroll")
+    wait_tiles(app, "the rows at the offset")
+    check_rows_in_order(app, ROW_PITCH)
+    scroll(app, 3)
+    wait_tiles(app, "the rows after the scroll up")
+    check_rows_in_order(app, ROW_PITCH)
