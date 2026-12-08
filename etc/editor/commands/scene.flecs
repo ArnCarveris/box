@@ -15,57 +15,66 @@ using box.command.commands
 using box.std
 using box.editor
 
-// Whether a component of an entity can be edited: no script computes its value
-fn editable(e: entity, component: id) -> bool {
-  const v = script_get(e, component)
+// Whether a member of a component of an entity can be edited, an empty member for the whole
+// value: no script computes it. A member is judged on its own, so a computed member does not
+// lock the members next to it
+fn editable_member(e: entity, component: id, member: string) -> bool {
+  const v = script_get(e, component, member)
   !v.declared || v.constant
+}
+
+// Whether a component of an entity can be edited as a whole
+fn editable(e: entity, component: id) -> bool {
+  editable_member(e, component, "")
 }
 
 // Change a member of a component in the world only, to show a change that is still being
 // made. Returns false and changes nothing when the value is computed
 fn preview(e: entity, component: id, member: string, value: string) -> bool {
-  const ok = reflect.alive(e) && editable(e, component)
+  const ok = reflect.alive(e) && editable_member(e, component, member)
   if ok {
     reflect.set(e, component, member, value)
   }
   ok
 }
 
-// Set a member of a component, an empty member for the whole value. key merges the step with
-// the last step that has the same key
+// The text a script writes for the value a member has in the world
+fn member_text(e: entity, component: id, member: string) -> string {
+  const text = reflect.get(e, component, member)
+  reflect.kind(reflect.type(e, component, member)) == "string" ? str.quote(text) : text
+}
+
+// Set a member of a component, an empty member for the whole value. In a script only the
+// text of that member changes. key merges the step with the last step that has the same key
 fn assign(e: entity, component: id, member: string, value: string, key: string) -> bool {
   mut ok = false
   if reflect.alive(e) {
     const name = reflect.id(component)
     const title = short(component)
-    const v = script_get(e, component)
+    const v = script_get(e, component, member)
+    const what = member == "" ? name : member
     if v.declared && !v.constant {
-      say("{name} of {e.path()} is computed by its script: {v.value}")
+      say("{what} of {e.path()} is computed by its script: {v.value}")
     } else {
-      begin("Set {title}", key)
-      if e == state.game_view && reflect.alive(state.game_camera) {
-        reflect.set(e, box.view.View, "camera", state.game_camera.path())
-      }
-      if v.script != 0 {
-        const before = reflect.get(e, component, "")
-        touch(v.script)
-        ok = reflect.set(e, component, member, value)
-        if ok {
-          script_set(e, component, reflect.get(e, component, ""))
-        } else {
-          reflect.set(e, component, "", before)
-        }
-      } else {
-        const before = reflect.get(e, component, "")
-        ok = reflect.set(e, component, member, value)
-        if ok {
-          const after = reflect.get(e, component, "")
-          record("set {e.path()} {name} {after}", "set {e.path()} {name} {before}")
-        }
-      }
-      commit()
+      const before = reflect.get(e, component, "")
+      ok = reflect.set(e, component, member, value)
       if !ok {
-        say("Cannot set {name} to {value}")
+        say("Cannot set {what} to {value}")
+      } else if v.script != 0 {
+        const text = member_text(e, component, member)
+        begin("Set {title}", key)
+        touch(v.script)
+        if member == "" {
+          script_set(e, component, text)
+        } else {
+          script_set_member(e, component, member, text)
+        }
+        commit()
+      } else {
+        const after = reflect.get(e, component, "")
+        begin("Set {title}", key)
+        record("set {e.path()} {name} {after}", "set {e.path()} {name} {before}")
+        commit()
       }
     }
   }

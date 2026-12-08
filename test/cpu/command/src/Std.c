@@ -25,7 +25,9 @@ void Std_string_methods(void) {
         { "\"box.editor\".sub(4, 10)", "editor" },
         { "\"a/b/c\".replace(\"/\", \".\")", "a.b.c" },
         { "box.std.str.join(\"a,b,c\".split(\",\"), \"-\")", "a-b-c" },
-        { "box.std.str.number(0.4000000060, 4)", "0.4" }
+        { "box.std.str.number(0.4000000060, 4)", "0.4" },
+        { "box.std.str.quote(\"a b\")", "\"a b\"" },
+        { "box.std.str.quote(\"a\\\"b\")", "\"a\\\"b\"" }
     };
 
     for (int32_t i = 0; i < (int32_t)(sizeof(exprs) / sizeof(exprs[0])); i ++) {

@@ -276,6 +276,41 @@ static void box_std_str_join(
     *(char**)result->ptr = joined ? joined : ecs_os_strdup("");
 }
 
+/** The str.quote function: a string as a script writes it, in double quotes with the quotes,
+ * backslashes, braces, dollar signs and line ends in it escaped.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The string
+ * @param result Receives the literal
+ */
+static void box_std_str_quote(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    const char *text = box_std_arg_str(argv, 0);
+    ecs_strbuf_t buf = ECS_STRBUF_INIT;
+    (void)ctx;
+    (void)argc;
+    ecs_strbuf_appendch(&buf, '"');
+    for (; text[0]; text ++) {
+        if (text[0] == '\n') {
+            ecs_strbuf_appendlit(&buf, "\\n");
+        } else {
+            if (text[0] == '"' || text[0] == '\\' || text[0] == '{' || text[0] == '$') {
+                ecs_strbuf_appendch(&buf, '\\');
+            }
+
+            ecs_strbuf_appendch(&buf, text[0]);
+        }
+    }
+
+    ecs_strbuf_appendch(&buf, '"');
+    *(char**)result->ptr = ecs_strbuf_get(&buf);
+}
+
 /** The str.number function: write a number with at most a number of decimals and without the
  * zeros at its end, so 1.5 reads 1.5 and 2 reads 2.
  *
@@ -373,5 +408,12 @@ void box_std_string_init(
             { .name = "decimals", .type = i32_t }
         },
         .callback = box_std_str_number
+    });
+    ecs_function(world, {
+        .name = "quote",
+        .parent = scope,
+        .return_type = string_t,
+        .params = {{ .name = "text", .type = string_t }},
+        .callback = box_std_str_quote
     });
 }
