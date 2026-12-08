@@ -198,16 +198,15 @@ template AssetTile : Hot {
   }
 }
 
-// The assets as tiles in rows that fill the width of the panel, or as a list. Only the rows
-// that can be seen are made, each named by its row, so a row that stays in view while the list
-// scrolls keeps its tiles and their pictures
+// The assets as tiles in rows that fill the width of the scroll area it is in, or as a list.
+// Only the rows that can be seen are made, each named by its row, so a row that stays in view
+// while the list scrolls keeps its tiles and their pictures
 template AssetGrid {
-  prop width: f32 = 400
   prop assets: Asset[] = []
   prop row: bool = false
 
   const area = this.parent()
-  const columns = row ? 1 : max(floor((width - 16) / 96), 1)
+  const columns = row ? 1 : max(floor((area[layout.Bounds].width - 16) / 96), 1)
   const pitch: f32 = row ? skin.row + 1 : 100
   const rows = ceil(assets.count() / columns)
   const top: f32 = area[Content].y
@@ -424,7 +423,7 @@ template AssetBrowser {
     Divider line()
 
     ScrollArea list(step: 60) {
-      AssetGrid grid(width: this.parent()[layout.Bounds].width, assets: assets, row: as_rows)
+      AssetGrid grid(assets: assets, row: as_rows)
 
       if assets.count() == 0 {
         empty {

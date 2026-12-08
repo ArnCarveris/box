@@ -71,7 +71,8 @@ def content(app):
 def in_view(app):
     """The numbers of the images in the rows that the offset of the browser shows."""
     g = inner(grid(app))
-    columns = 1 if g["row"] else max(int((g["width"] - 16) // 96), 1)
+    width = value(app.exec("get %s box.layout.Bounds.width" % area(app)))
+    columns = 1 if g["row"] else max(int((width - 16) // 96), 1)
     pitch = ROW_PITCH if g["row"] else TILE_PITCH
     rows = math.ceil(COUNT / columns)
     height = value(app.exec("get %s box.layout.Bounds.height" % area(app)))
@@ -109,6 +110,52 @@ def test_grid_makes_rows_in_view(app):
     app.check(shown[0] == 0, "the first tile is image %d" % shown[0])
     app.check(len(shown) < COUNT, "every row of the grid is made, not only those in view")
     app.check(content(app)["y"] == 0, "the grid does not start at the top")
+
+
+def right_edge(app, entity):
+    x = parse_value(app.exec("get %s box.transform.WorldTransform.position" % entity))["x"]
+    return x + value(app.exec("get %s box.layout.Bounds.width" % entity)) / 2
+
+
+def check_fits(app):
+    """Check that the browser and its tiles end within the part of the panel left of the dock on
+    the right of the workspace."""
+    main = area(app).rsplit(".", 1)[0]
+    end = right_edge(app, main)
+    app.check(right_edge(app, area(app)) <= end + 0.5,
+              "the browser ends at %g, past its panel at %g" % (right_edge(app, area(app)), end))
+    for n, entity in tiles(app).items():
+        app.check(right_edge(app, entity) <= end + 0.5,
+                  "the tile of image %d ends at %g, past its panel at %g" %
+                  (n, right_edge(app, entity), end))
+
+
+def test_grid_fits_panel(app):
+    open_images(app)
+    check_fits(app)
+    width = value(app.exec("get %s box.layout.Bounds.width" % area(app)))
+    columns = lambda: len([n for n in tiles(app) if n < COUNT and
+                           tiles(app)[n].rsplit(".", 2)[1] == "line_0"])
+    before = columns()
+    app.check(before == max(int((width - 16) // 96), 1),
+              "the first row has %d tiles in a browser %g wide" % (before, width))
+    app.exec("edit.resize right -200")
+    app.wait_for("get %s box.layout.Bounds.width" % area(app),
+                 lambda out: float(value(out)) < width - 150, what="a narrower browser")
+    wait_tiles(app, "the tiles of the narrower browser")
+    check_fits(app)
+    app.check(columns() < before, "the narrower browser shows as many columns: %d" % columns())
+    app.exec("edit.resize right 300")
+    app.wait_for("get %s box.layout.Bounds.width" % area(app),
+                 lambda out: float(value(out)) > width + 50, what="a wider browser")
+    wait_tiles(app, "the tiles of the wider browser")
+    check_fits(app)
+    app.check(columns() > before, "the wider browser shows as many columns: %d" % columns())
+
+
+def test_list_fits_panel(app):
+    open_images(app, as_list=True)
+    check_fits(app)
 
 
 def test_scroll_shows_rows_at_offset(app):

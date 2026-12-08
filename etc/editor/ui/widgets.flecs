@@ -1144,7 +1144,8 @@ template Foldout : Hot {
   Spring gap()
 }
 
-// A column that scrolls with the wheel and with its bar. The content goes in its scope
+// A column that scrolls with the wheel and with its bar. It takes the size its parent gives it,
+// whatever the size of its content, which it clips. The content goes in its scope
 template ScrollArea {
   prop step: f32 = 44
   prop follow: bool = false
@@ -1160,7 +1161,7 @@ template ScrollArea {
   const at = bar ? (b.height - thumb) * clamp(c.y / c.max_y, 0, 1) : 0
 
   Layout: {direction: Column}
-  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
   ClipChildren
   Scroll: {y: y, vertical: true}
   Interactive
