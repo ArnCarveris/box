@@ -50,6 +50,15 @@ extern ECS_TAG_DECLARE(Interactive);
  */
 extern ECS_TAG_DECLARE(InputBlocker);
 
+/** Added to a View entity, the pointer events at the cursor pass by its scene to the views
+ * rendered before it, as if it was not there; nothing in its scene is hovered, pressed or clicked.
+ *
+ * The view still renders, and box.picking.pick and box_pick_cursor_ray still cast rays in it, as
+ * an editor does that shows a scene in a viewport and selects what a click hits instead of letting
+ * the scene handle the click.
+ */
+extern ECS_TAG_DECLARE(PointerIgnore);
+
 /** Added to the entity the pointer events go to while the cursor is over it.
  *
  * While a button holds a capture it stays on the captured entity, whatever is under the cursor. */

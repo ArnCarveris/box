@@ -2486,3 +2486,130 @@ void Picking_action_through_texture(void) {
 
     ecs_fini(world);
 }
+
+/** A viewport as an editor has it: a panel of 400 x 200 at the center of the window shows a
+ * surface of 200 x 100 with a scene view under PointerIgnore and a gizmo view over it.
+ *
+ * A click on the cube of the scene goes to the panel, one on the handle at surface x 40..60 to
+ * the handle, and box.picking.pick still finds the cube in the scene view. */
+void Picking_pointer_ignore_view(void) {
+    // ui/picking
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+
+    test_assert(ecs_script(world, { .code =
+        "using flecs.script\n"
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.camera\n"
+        "using box.view\n"
+        "using box.surface\n"
+        "using box.picking\n"
+        "template Probe {\n"
+        "  mut clicks: i32 = 0\n"
+        "  async {\n"
+        "    while true {\n"
+        "      await on.click(this)\n"
+        "      clicks = clicks + 1\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+        "viewport_texture {}\n"
+        "scene_camera {\n"
+        "  Position: {0, 0, 10}\n"
+        "  Camera: {}\n"
+        "}\n"
+        "cube {\n"
+        "  Position: {0, 0, 0}\n"
+        "  box.geometry.Box: {2, 2, 2}\n"
+        "  Interactive\n"
+        "  Probe: {}\n"
+        "}\n"
+        "gizmos {\n"
+        "  Scene: {}\n"
+        "  camera {\n"
+        "    Position: {0, 0, 100}\n"
+        "    Camera: {ortho: true, ortho_scale: 1}\n"
+        "  }\n"
+        "  handle {\n"
+        "    Position: {-50, 0, 0}\n"
+        "    Rect: {20, 20}\n"
+        "    Interactive\n"
+        "    Probe: {}\n"
+        "  }\n"
+        "}\n"
+        "viewport_views {\n"
+        "  scene_view {\n"
+        "    View: {camera: scene_camera}\n"
+        "    PointerIgnore\n"
+        "  }\n"
+        "  gizmo_view {\n"
+        "    View: {camera: gizmos.camera, order: 10}\n"
+        "  }\n"
+        "}\n"
+        "viewport_surface {\n"
+        "  Surface: {width: 200, height: 100, texture: viewport_texture,\n"
+        "    view_root: viewport_views}\n"
+        "}\n"
+        "hud {\n"
+        "  Scene: {}\n"
+        "  camera {\n"
+        "    Position: {0, 0, 100}\n"
+        "    Camera: {ortho: true, ortho_scale: 1}\n"
+        "  }\n"
+        "  panel {\n"
+        "    Position: {0, 0, 0}\n"
+        "    Rect: {400, 200}\n"
+        "    Image: {texture: viewport_texture}\n"
+        "    Interactive\n"
+        "    Probe: {}\n"
+        "  }\n"
+        "}\n"
+        "hud_view {\n"
+        "  View: {camera: hud.camera}\n"
+        "}\n" }) != 0);
+
+    typedef struct { int32_t clicks; } Mut;
+    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
+    ecs_entity_t cube = ecs_lookup(world, "cube");
+    ecs_entity_t handle = ecs_lookup(world, "gizmos.handle");
+    ecs_entity_t panel = ecs_lookup(world, "hud.panel");
+    test_assert(mut != 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    ecs_os_free(box_command_run(world, s, "mouse_click left [640, 360]", NULL));
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(((const Mut*)ecs_get_id(world, cube, mut))->clicks, 0);
+    test_int(((const Mut*)ecs_get_id(world, panel, mut))->clicks, 1);
+    test_int(((const Mut*)ecs_get_id(world, handle, mut))->clicks, 0);
+    test_uint(ecs_singleton_get(world, PickStatus)->target, panel);
+
+    ecs_os_free(box_command_run(world, s, "mouse_click left [540, 360]", NULL));
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(((const Mut*)ecs_get_id(world, handle, mut))->clicks, 1);
+    test_int(((const Mut*)ecs_get_id(world, panel, mut))->clicks, 1);
+    test_int(((const Mut*)ecs_get_id(world, cube, mut))->clicks, 0);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.pick(viewport_views.scene_view, 100, 50)", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(PickHit));
+    test_uint(((const PickHit*)v.ptr)->entity, cube);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_remove(world, ecs_lookup(world, "viewport_views.scene_view"), PointerIgnore);
+    ecs_os_free(box_command_run(world, s, "mouse_click left [640, 360]", NULL));
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(((const Mut*)ecs_get_id(world, cube, mut))->clicks, 1);
+    test_int(((const Mut*)ecs_get_id(world, panel, mut))->clicks, 1);
+
+    ecs_fini(world);
+}

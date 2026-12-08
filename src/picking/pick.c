@@ -1567,7 +1567,8 @@ static bool box_pick_inside(
     return cursor[0] >= 0 && cursor[1] >= 0 && cursor[0] <= s->width && cursor[1] <= s->height;
 }
 
-/** Pick through the views of a surface, the last rendered first.
+/** Pick through the views of a surface, the last rendered first, passing the views with
+ * PointerIgnore.
  *
  * @param world The world
  * @param st The module state
@@ -1650,7 +1651,8 @@ done:
     return result;
 }
 
-/** Pick through the views of a surface, the last rendered first.
+/** Pick through the views of a surface, the last rendered first, passing the views with
+ * PointerIgnore.
  *
  * @param world The world
  * @param st The module state
@@ -1677,7 +1679,9 @@ static bool box_pick_surface(
 
     count = box_pick_views(world, st, s, views);
     for (i = 0; i < count && !result; i ++) {
-        result = box_pick_view(world, st, views[i], s, cursor, depth, out);
+        if (!ecs_has_id(world, views[i], PointerIgnore)) {
+            result = box_pick_view(world, st, views[i], s, cursor, depth, out);
+        }
     }
 
 done:
