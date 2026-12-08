@@ -1,8 +1,8 @@
 // The edit command, which opens and closes the editor.
 //
 // The editor is the script etc/editor/editor.flecs and the scripts it includes. Opening loads
-// them, closing unloads every script below etc.editor, so a closed editor leaves nothing in
-// the world but this command.
+// them and closes the console, closing unloads every script below etc.editor, so a closed editor
+// leaves nothing in the world but this command.
 
 module box.command.commands
 
@@ -21,27 +21,34 @@ edit {
     const lines = fs.read("etc/editor/editor.flecs").split("\n")
     const includes = lines.filter((l) -> { l.starts_with("include ") })
     const editor = root.lookup("etc.editor.editor\\.flecs")
+
     if editor != 0 {
       script_unload(editor)
     }
+
     for l in includes.reverse() {
       const name = l.sub(8, l.len()).trim().replace("/", ".")
       const included = root.lookup("etc.editor.{name}\\.flecs")
+
       if included != 0 {
         script_unload(included)
       }
     }
   }
 
-  // Open the editor, returns whether it is open
+  // Open the editor and close the console, returns whether it is open
   fn open() -> bool {
     if !active {
       const loaded = script_load("etc/editor/editor.flecs")
       active = loaded != 0
+
       if !active {
         unload()
+      } else if box.console.Console[box.console.Console].open {
+        box.console.Console[box.console.Console].open = false
       }
     }
+
     active
   }
 
@@ -52,6 +59,7 @@ edit {
       unload()
       active = false
     }
+
     active
   }
 }
@@ -63,5 +71,6 @@ fn edit() -> bool {
   } else {
     edit.open()
   }
+
   edit.active
 }
