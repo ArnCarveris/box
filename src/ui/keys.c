@@ -274,7 +274,9 @@ static void box_ui_key(
     e = st->focused;
     ecs_script_keyboard_event(world, kb);
 
-    if (evt.key == KeyTab && evt.down && !evt.ctrl && !evt.alt && !evt.meta) {
+    if (evt.key == KeyTab && evt.down && !evt.ctrl && !evt.alt && !evt.meta &&
+        !box_ui_text_edit_tabs(world, e))
+    {
         st->keyboard = box_ui_focus_step(world, st, pst, evt.shift) || st->keyboard;
     } else if (e && st->focused == e && ecs_has(world, e, TextEdit)) {
         box_ui_text_edit_key(world, st, e, &evt);
@@ -415,6 +417,29 @@ static void box_ui_pointer(
 
     box_ui_text_edit_pointer(world, st, src, pick, pressed, released);
     box_ui_progress(world, st);
+}
+
+/** Take a wheel movement over a multiline TextEdit that can scroll, before the scripts.
+ *
+ * @param world The world
+ * @param pst The picking state
+ * @param src The wheel event
+ * @param pick The pick at the cursor of the event
+ * @param ctx The module state
+ * @return Whether a TextEdit took it
+ */
+static bool box_ui_scroll(
+    ecs_world_t *world,
+    box_pick_state_t *pst,
+    const EcsScriptMouseEvent *src,
+    const box_pick_t *pick,
+    void *ctx)
+{
+    bool result = box_ui_text_edit_scroll(world, ctx, src, pick);
+    (void)pst;
+    box_ui_progress(world, ctx);
+
+    return result;
 }
 
 /** Check the focus and the Space hold before the events of a frame, and insert the text and the
@@ -571,6 +596,7 @@ void box_ui_keys_import(
         .begin = box_ui_begin,
         .key = box_ui_key,
         .pointer = box_ui_pointer,
+        .scroll = box_ui_scroll,
         .focus = box_ui_to_focus,
         .ctx = st
     });

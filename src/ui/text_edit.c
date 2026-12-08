@@ -1,65 +1,16 @@
 /**
  * @file ui/text_edit.c
- * @brief TextEdit: a single line text field edited per key and pointer event, its private parts
- * (content, text, selection, caret) and the sync that draws them and keeps the caret in view.
+ * @brief TextEdit: a text field of one line or of many edited per key and pointer event, its
+ * private parts (content, text, selection, caret), its undo history and the sync that draws them
+ * and keeps the caret in view.
  */
 
-#include "ui.h"
-#include "../text/text.h"
+#include "text_edit.h"
 #include <math.h>
 #include <string.h>
 
 ECS_COMPONENT_DECLARE(TextEditState);
 ECS_TAG_DECLARE(TextEditPart);
-
-/** Seconds between two presses that count as one double or triple click */
-#define BOX_UI_EDIT_CLICK_TIME (0.5)
-
-/** Points two presses of one double or triple click may lie apart */
-#define BOX_UI_EDIT_CLICK_DIST (4.0f)
-
-/** Width of the caret in logical pixels */
-#define BOX_UI_EDIT_CARET_WIDTH (1.0f)
-
-/** Em size of a new TextEdit */
-#define BOX_UI_EDIT_SIZE_DEFAULT (16.0f)
-
-/** Line height of a TextEdit whose font is not loaded yet, in ems */
-#define BOX_UI_EDIT_LINE_GUESS (1.25f)
-
-/** The character a password shows for each character, U+2022 */
-#define BOX_UI_EDIT_BULLET "\xE2\x80\xA2"
-
-/** Bytes of BOX_UI_EDIT_BULLET */
-#define BOX_UI_EDIT_BULLET_SIZE (3)
-
-/** Position z of the parts inside the content element, the draw order of siblings */
-#define BOX_UI_EDIT_Z_SELECTION (1.0f)
-#define BOX_UI_EDIT_Z_TEXT (2.0f)
-#define BOX_UI_EDIT_Z_CARET (3.0f)
-
-/** Word classes of the characters of a TextEdit value */
-#define BOX_UI_EDIT_SPACE (0)
-#define BOX_UI_EDIT_WORD (1)
-#define BOX_UI_EDIT_OTHER (2)
-
-#ifdef __APPLE__
-/** macOS moves by word with Alt and takes shortcuts with Cmd */
-#define BOX_UI_EDIT_MAC (true)
-#else
-/** Other platforms move by word and take shortcuts with Ctrl */
-#define BOX_UI_EDIT_MAC (false)
-#endif
-
-/** A TextEdit being edited by one event */
-typedef struct box_ui_edit_t {
-    ecs_entity_t e;        /**< The entity */
-    const TextEdit *te;    /**< Its TextEdit */
-    TextEditState *s;      /**< Its parts */
-    TextEditStatus status; /**< Caret and anchor, written back when the edit ends */
-    const char *value;     /**< TextEdit.value, never NULL */
-    int32_t length;        /**< Bytes of value */
-} box_ui_edit_t;
 
 /** Construct TextEdit values with the default size and font.
  *
@@ -90,24 +41,79 @@ static void box_ui_text_edit_ctor_free(
     ecs_os_free(ctx);
 }
 
-/** Get the frame clock, which advances by the delta time of every frame.
+/** Destruct TextEditState values, freeing their undo histories.
  *
- * @param world The world
- * @return Seconds since the world started
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
  */
-static double box_ui_edit_now(
+static void box_ui_text_edit_state_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextEditState *values = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_ui_edit_history_free(values[i].history);
+    }
+}
+
+/** Move TextEditState values, their undo histories with them.
+ *
+ * @param dst_ptr The components moved to
+ * @param src_ptr The components moved from, left without a history
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_ui_text_edit_state_move(
+    void *dst_ptr,
+    void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextEditState *dst = dst_ptr, *src = src_ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_ui_edit_history_free(dst[i].history);
+        dst[i] = src[i];
+        src[i].history = NULL;
+    }
+}
+
+/** Copy TextEditState values without their undo histories, which belong to one entity.
+ *
+ * @param dst_ptr The components copied to
+ * @param src_ptr The components copied from
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_ui_text_edit_state_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextEditState *dst = dst_ptr;
+    const TextEditState *src = src_ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_ui_edit_history_free(dst[i].history);
+        dst[i] = src[i];
+        dst[i].history = NULL;
+    }
+}
+
+double box_ui_edit_now(
     const ecs_world_t *world)
 {
     return (double)ecs_get_world_info(world)->world_time_total;
 }
 
-/** Get the word class of a code point: spaces, letters and digits (ASCII and every code point
- * above U+007F), or other characters.
- *
- * @param code The code point
- * @return BOX_UI_EDIT_SPACE, BOX_UI_EDIT_WORD or BOX_UI_EDIT_OTHER
- */
-static int32_t box_ui_edit_kind(
+int32_t box_ui_edit_kind(
     int32_t code)
 {
     int32_t result = BOX_UI_EDIT_OTHER;
@@ -172,14 +178,7 @@ int32_t box_ui_word_move(
     return box_ui_edit_word(text ? text : "", offset, forward);
 }
 
-/** Find where a word move of an edit goes; a password moves to its start or end.
- *
- * @param ed The edit
- * @param at The byte offset
- * @param forward Whether the move goes right
- * @return The byte offset the move ends at
- */
-static int32_t box_ui_edit_word_move(
+int32_t box_ui_edit_word_move(
     const box_ui_edit_t *ed,
     int32_t at,
     bool forward)
@@ -192,15 +191,7 @@ static int32_t box_ui_edit_word_move(
     return result;
 }
 
-/** Find the run of one word class around the character at a byte offset, spaces included, the
- * selection of a double click. Decodes forward from the start, as box_ui_edit_word does. A
- * password selects everything.
- *
- * @param ed The edit
- * @param at Byte offset of the character, the length for the last one
- * @param range Receives the byte range of the run
- */
-static void box_ui_edit_word_at(
+void box_ui_edit_word_at(
     const box_ui_edit_t *ed,
     int32_t at,
     int32_t *range)
@@ -229,13 +220,66 @@ static void box_ui_edit_word_at(
     range[1] = (int32_t)(p - str);
 }
 
-/** Get the offset in the shown text of a byte offset of the value.
- *
- * @param ed The edit
- * @param at Byte offset in the value
- * @return Byte offset in what the Text part shows
- */
-static int32_t box_ui_edit_shown(
+int32_t box_ui_edit_line_start(
+    const char *value,
+    int32_t at)
+{
+    while (at > 0 && value[at - 1] != '\n') {
+        at --;
+    }
+
+    return at;
+}
+
+int32_t box_ui_edit_line_end(
+    const char *value,
+    int32_t length,
+    int32_t at)
+{
+    while (at < length && value[at] != '\n') {
+        at ++;
+    }
+
+    return at;
+}
+
+int32_t box_ui_edit_indent_end(
+    const char *value,
+    int32_t length,
+    int32_t start)
+{
+    while (start < length && (value[start] == ' ' || value[start] == '\t')) {
+        start ++;
+    }
+
+    return start;
+}
+
+int32_t box_ui_edit_lines(
+    const char *value,
+    int32_t length,
+    int32_t at,
+    int32_t *line,
+    int32_t *column)
+{
+    int32_t i, result = 1, start = 0;
+    *line = 0;
+    for (i = 0; i < length; i ++) {
+        if (value[i] == '\n') {
+            result ++;
+            if (i < at) {
+                *line += 1;
+                start = i + 1;
+            }
+        }
+    }
+
+    *column = box_utf8_count(value, length, start, at);
+
+    return result;
+}
+
+int32_t box_ui_edit_shown(
     const box_ui_edit_t *ed,
     int32_t at)
 {
@@ -249,13 +293,7 @@ static int32_t box_ui_edit_shown(
     return result;
 }
 
-/** Get the byte offset of the value at an offset of the shown text.
- *
- * @param ed The edit
- * @param at Byte offset in what the Text part shows
- * @return Byte offset in the value, at the start of a character
- */
-static int32_t box_ui_edit_unshown(
+int32_t box_ui_edit_unshown(
     const box_ui_edit_t *ed,
     int32_t at)
 {
@@ -305,7 +343,7 @@ static TextEditState* box_ui_edit_setup(
 {
     TextEditState *result = ecs_get_mut(world, e, TextEditState);
     const TextEdit *te = ecs_get(world, e, TextEdit);
-    TextEditState s = { .dirty = true };
+    TextEditState s = { .dirty = true, .reveal = true };
     float size;
     ecs_entity_t font;
     if (result || !te) {
@@ -331,7 +369,8 @@ static TextEditState* box_ui_edit_setup(
     ecs_set(world, s.content, Position, {0, 0, 0});
     ecs_set(world, s.content, LayoutItem, {
         .width = { .mode = SizeModeGrow, .value = 1 },
-        .height = { .mode = SizeModeFixed, .value = size * BOX_UI_EDIT_LINE_GUESS },
+        .height = te->multiline ? (Sizing){ .mode = SizeModeGrow, .value = 1 } :
+            (Sizing){ .mode = SizeModeFixed, .value = size * BOX_UI_EDIT_LINE_GUESS },
         .v = VAlignMiddle
     });
     s.selection = box_ui_edit_part(world, s.content, BOX_UI_EDIT_Z_SELECTION);
@@ -347,14 +386,7 @@ done:
     return result;
 }
 
-/** Start an edit of a TextEdit, building its parts when it has none.
- *
- * @param world The world, not deferred
- * @param e The entity
- * @param ed Receives the edit
- * @return False when the entity has no TextEdit
- */
-static bool box_ui_edit_begin(
+bool box_ui_edit_begin(
     ecs_world_t *world,
     ecs_entity_t e,
     box_ui_edit_t *ed)
@@ -428,7 +460,8 @@ static void box_ui_edit_place(
 }
 
 /** Write what the Text part shows: the placeholder for an empty value, a bullet per character
- * of a password, else the value; control bytes show as spaces so the text stays on one line.
+ * of a password, else the value. Control bytes show as spaces, except the newlines of a
+ * multiline edit, so a single line edit stays on one line.
  *
  * @param world The world
  * @param ed The edit
@@ -454,7 +487,8 @@ static void box_ui_edit_show(
     shown = ecs_strbuf_get(&buf);
     shown = shown ? shown : ecs_os_strdup("");
     for (i = 0; shown[i]; i ++) {
-        if ((unsigned char)shown[i] < 0x20 || shown[i] == 0x7F) {
+        bool newline = shown[i] == '\n' && ed->te->multiline;
+        if (!newline && ((unsigned char)shown[i] < 0x20 || shown[i] == 0x7F)) {
             shown[i] = ' ';
         }
     }
@@ -469,29 +503,56 @@ static void box_ui_edit_show(
     ecs_os_free(shown);
 }
 
+/** Give the Text part the TextSpans of the entity, which color and style byte ranges of the
+ * value, while it shows the value; remove them while it shows a placeholder or a password.
+ *
+ * @param world The world
+ * @param ed The edit
+ */
+static void box_ui_edit_spans(
+    ecs_world_t *world,
+    const box_ui_edit_t *ed)
+{
+    bool value = ed->length && !ed->te->password;
+    const TextSpans *src = value ? ecs_get(world, ed->e, TextSpans) : NULL;
+    const TextSpans *cur = ecs_get(world, ed->s->text, TextSpans);
+    int32_t count = src ? ecs_vec_count(&src->spans) : 0;
+    if (!count) {
+        if (cur) {
+            ecs_remove(world, ed->s->text, TextSpans);
+        }
+    } else if (!cur || ecs_vec_count(&cur->spans) != count ||
+        memcmp(ecs_vec_first(&cur->spans), ecs_vec_first(&src->spans),
+            (size_t)count * sizeof(TextSpan)))
+    {
+        ecs_set_ptr(world, ed->s->text, TextSpans, src);
+    }
+}
+
 /** Get the place of the pointer of an event in the content element of a TextEdit.
  *
  * @param world The world
  * @param s The parts
  * @param point The point of the event in the scene
- * @param x Receives x in the content element
+ * @param local Receives x and y in the content element
  * @return False while the content element has no transform
  */
 static bool box_ui_edit_local(
     const ecs_world_t *world,
     const TextEditState *s,
     const float *point,
-    float *x)
+    float *local)
 {
     WorldTransform t_buf;
     const WorldTransform *t = box_transform_world(world, s->content, &t_buf);
     if (t) {
         mat4 m, inv;
-        vec3 local;
+        vec3 p;
         box_transform_mat4(t, NULL, m);
         glm_mat4_inv(m, inv);
-        glm_mat4_mulv3(inv, ECS_CONST_CAST(float*, point), 1.0f, local);
-        *x = local[0];
+        glm_mat4_mulv3(inv, ECS_CONST_CAST(float*, point), 1.0f, p);
+        local[0] = p[0];
+        local[1] = p[1];
     }
 
     return t != NULL;
@@ -502,6 +563,7 @@ static bool box_ui_edit_local(
  * @param world The world
  * @param ed The edit
  * @param x X in the content element
+ * @param y Y in the content element
  * @param under Receives the character under the place, the one the caret follows when the place
  * is left of it; may be NULL
  * @return Byte offset of the caret in the value
@@ -510,40 +572,50 @@ static int32_t box_ui_edit_hit(
     ecs_world_t *world,
     const box_ui_edit_t *ed,
     float x,
+    float y,
     int32_t *under)
 {
     const Position *p = ecs_get(world, ed->s->text, Position);
-    float tx = x - (p ? p->x : 0);
-    int32_t shown = box_text_hit(world, ed->s->text, tx, 0);
+    float tx = x - (p ? p->x : 0), ty = y - (p ? p->y : 0);
+    int32_t shown = box_text_hit(world, ed->s->text, tx, ty);
     int32_t result = box_ui_edit_unshown(ed, shown);
     TextCaret c;
     if (under) {
         bool left = box_text_caret(world, ed->s->text, shown, &c) && tx < c.x;
-        *under = left && result > 0 ? box_utf8_prev_at(ed->value, ed->length, result) : result;
+        *under = left && result > 0 && ed->value[result - 1] != '\n' ?
+            box_utf8_prev_at(ed->value, ed->length, result) : result;
     }
 
     return result;
 }
 
-/** Move the caret of an edit, restarting the blink.
- *
- * @param world The world
- * @param ed The edit
- * @param caret The new caret
- * @param extend Whether the selection follows; else the anchor moves with the caret
- */
-static void box_ui_edit_move(
+void box_ui_edit_seal(
+    box_ui_edit_t *ed)
+{
+    box_ui_edit_history_t *h = ed->s->history;
+    if (h && ecs_vec_count(&h->undo)) {
+        ecs_vec_last_t(&h->undo, box_ui_edit_step_t)->sealed = true;
+    }
+}
+
+void box_ui_edit_move(
     const ecs_world_t *world,
     box_ui_edit_t *ed,
     int32_t caret,
     bool extend)
 {
+    if (caret != ed->status.caret) {
+        box_ui_edit_seal(ed);
+    }
+
     ed->status.caret = caret;
     if (!extend) {
         ed->status.anchor = caret;
     }
 
     ed->s->blink = box_ui_edit_now(world);
+    ed->s->reveal = true;
+    ed->s->goal = false;
 }
 
 /** Follow the pointer of a held left press: move the caret to it, by word after a double
@@ -553,14 +625,16 @@ static void box_ui_edit_move(
  * @param st The module state
  * @param ed The edit
  * @param x X of the pointer in the content element
+ * @param y Y of the pointer in the content element
  */
 static void box_ui_edit_drag(
     ecs_world_t *world,
     box_ui_state_t *st,
     box_ui_edit_t *ed,
-    float x)
+    float x,
+    float y)
 {
-    int32_t under, run[2], hit = box_ui_edit_hit(world, ed, x, &under);
+    int32_t under, run[2], hit = box_ui_edit_hit(world, ed, x, y, &under);
     int32_t caret = ed->status.caret, anchor = ed->status.anchor;
     if (st->edit_clicks == 1) {
         caret = hit;
@@ -583,9 +657,117 @@ static void box_ui_edit_drag(
     }
 }
 
-/** Draw an edit: the shown text, the scroll that keeps the caret in view with a margin, the
- * caret while focused and in the on phase of its blink, the selection while focused, the line
- * height of the content element and TextEditStatus.
+/** Scroll an edit so its caret is in view with a margin left and right, and clamp the scroll
+ * to the text. Only the parts of the scroll that follow the caret change while it is not to be
+ * revealed, so the wheel can scroll a multiline edit away from its caret.
+ *
+ * @param ed The edit, whose status receives the scroll
+ * @param carets Carets of the start of the value, the caret, the anchor and the end
+ * @param w Width of the content element
+ * @param h Height of the content element
+ * @param right Width of the text, its widest line
+ * @param reveal Whether to scroll the caret into view
+ */
+static void box_ui_edit_scroll(
+    box_ui_edit_t *ed,
+    const TextCaret *carets,
+    float w,
+    float h,
+    float right,
+    bool reveal)
+{
+    float scroll = ed->status.scroll, scroll_y = ed->status.scroll_y;
+    float margin = fminf(ed->te->size * 0.5f, w * 0.25f);
+    float xc = carets[1].x - carets[0].x, top = carets[0].y + carets[0].height;
+    float ct = top - (carets[1].y + carets[1].height), cb = ct + carets[1].height;
+    float total = top - carets[3].y;
+    if (w > 0 && reveal) {
+        scroll = xc - scroll > w - margin ? xc - w + margin : scroll;
+        scroll = xc - scroll < margin ? xc - margin : scroll;
+    }
+
+    if (ed->te->multiline && h > 0 && reveal) {
+        scroll_y = cb - scroll_y > h ? cb - h : scroll_y;
+        scroll_y = ct < scroll_y ? ct : scroll_y;
+    }
+
+    scroll = w > 0 ? fmaxf(fminf(scroll, fmaxf(0, right - w + margin)), 0) : 0;
+    scroll_y = ed->te->multiline ? fmaxf(fminf(scroll_y, fmaxf(0, total - h)), 0) : 0;
+    ed->s->scroll_max[0] = fmaxf(0, right - w + margin);
+    ed->s->scroll_max[1] = ed->te->multiline ? fmaxf(0, total - h) : 0;
+    ed->status.scroll = scroll;
+    ed->status.scroll_y = scroll_y;
+}
+
+/** Place the selection of an edit: one rect on one line, else one from the first end to the
+ * right of the text, one over the lines between and one from the left to the second end.
+ *
+ * @param world The world
+ * @param ed The edit
+ * @param carets Carets of the start of the value, the caret, the anchor and the end
+ * @param left X of the start of the lines in the content element
+ * @param ty Y of the Text part in the content element
+ * @param right Right of the selection of a line it goes past, from the start of the lines
+ */
+static void box_ui_edit_select(
+    ecs_world_t *world,
+    const box_ui_edit_t *ed,
+    const TextCaret *carets,
+    float left,
+    float ty,
+    float right)
+{
+    const TextEditState *s = ed->s;
+    bool shown = s->focused && ed->status.caret != ed->status.anchor;
+    bool forward = ed->status.caret > ed->status.anchor;
+    const TextCaret *a = forward ? &carets[2] : &carets[1], *b = forward ? &carets[1] : &carets[2];
+    float x0 = a->x - carets[0].x, x1 = b->x - carets[0].x, ya = ty + a->y + a->height * 0.5f;
+    float yb = ty + b->y + b->height * 0.5f, gap = a->y - (b->y + b->height);
+    Rect none = {0, 0};
+    if (!shown || a->line == b->line) {
+        box_ui_edit_place(world, s->selection, left + (x0 + x1) * 0.5f, ya,
+            BOX_UI_EDIT_Z_SELECTION, shown && x1 > x0 ? &(Rect){ x1 - x0, a->height } : &none);
+        if (s->selection_mid) {
+            box_ui_edit_place(world, s->selection_mid, 0, 0, BOX_UI_EDIT_Z_SELECTION, &none);
+            box_ui_edit_place(world, s->selection_end, 0, 0, BOX_UI_EDIT_Z_SELECTION, &none);
+        }
+    } else {
+        float r0 = fmaxf(right, x0);
+        box_ui_edit_place(world, s->selection, left + (x0 + r0) * 0.5f, ya,
+            BOX_UI_EDIT_Z_SELECTION, &(Rect){ r0 - x0, a->height });
+        box_ui_edit_place(world, s->selection_mid, left + right * 0.5f,
+            ty + b->y + b->height + gap * 0.5f, BOX_UI_EDIT_Z_SELECTION,
+            gap > 0 ? &(Rect){ right, gap } : &none);
+        box_ui_edit_place(world, s->selection_end, left + x1 * 0.5f, yb,
+            BOX_UI_EDIT_Z_SELECTION, &(Rect){ x1, b->height });
+    }
+}
+
+/** Fit the content element of an edit: one line high for a single line, else as high as the
+ * entity lets it grow.
+ *
+ * @param world The world
+ * @param ed The edit
+ * @param line_height Height of a line of the text
+ */
+static void box_ui_edit_fit(
+    ecs_world_t *world,
+    const box_ui_edit_t *ed,
+    float line_height)
+{
+    const LayoutItem *li = ecs_get(world, ed->s->content, LayoutItem);
+    Sizing height = ed->te->multiline ? (Sizing){ .mode = SizeModeGrow, .value = 1 } :
+        (Sizing){ .mode = SizeModeFixed, .value = line_height };
+    if (li && (li->height.mode != height.mode || li->height.value != height.value)) {
+        LayoutItem item = *li;
+        item.height = height;
+        ecs_set_ptr(world, ed->s->content, LayoutItem, &item);
+    }
+}
+
+/** Draw an edit: the shown text, the scroll that keeps the caret in view, the caret while
+ * focused and in the on phase of its blink, the selection while focused, the height of the
+ * content element and TextEditStatus.
  *
  * Takes in a value set from outside first, keeping the caret and the anchor where they fit.
  *
@@ -601,104 +783,93 @@ static void box_ui_edit_sync(
     const UiTheme *t = st->theme ? ecs_get(world, st->theme, UiTheme) : NULL;
     UiTheme theme = t ? *t : (UiTheme){0};
     TextEditState *s = ed->s;
-    TextEditStatus status = ed->status;
     ecs_entity_t e = ed->e;
-    bool focused = st->focused == e, placeholder = !ed->length, on;
+    bool focused = st->focused == e, multi = ed->te->multiline, on;
     double now = box_ui_edit_now(world);
     TextCaret carets[4];
     int32_t offsets[4];
     const LayoutBounds *lb;
-    const LayoutItem *li;
+    const TextBounds *tb;
     const TextEditStatus *cur;
-    float w, margin, left, scroll, xc, xa, xe, x0, x1, y, size = ed->te->size;
-    status.caret = box_utf8_floor(ed->value, ed->length, status.caret);
-    status.anchor = box_utf8_floor(ed->value, ed->length, status.anchor);
-    ed->status = status;
+    float w, h, left, ty, right, xc;
+    ed->status.caret = box_utf8_floor(ed->value, ed->length, ed->status.caret);
+    ed->status.anchor = box_utf8_floor(ed->value, ed->length, ed->status.anchor);
     s->dirty = false;
     if (focused != s->focused) {
         s->focused = focused;
         s->blink = now;
+        s->reveal = true;
     }
 
     box_ui_edit_show(world, ed);
-    box_ui_edit_color(world, s->text, placeholder ? theme.text_muted : theme.text);
+    box_ui_edit_spans(world, ed);
+    box_ui_edit_color(world, s->text, !ed->length ? theme.text_muted : theme.text);
     box_ui_edit_color(world, s->selection, theme.selection);
+    if (multi && !s->selection_mid) {
+        s->selection_mid = box_ui_edit_part(world, s->content, BOX_UI_EDIT_Z_SELECTION);
+        ecs_set(world, s->selection_mid, Rect, {0, 0});
+        s->selection_end = box_ui_edit_part(world, s->content, BOX_UI_EDIT_Z_SELECTION);
+        ecs_set(world, s->selection_end, Rect, {0, 0});
+    }
+
+    if (s->selection_mid) {
+        box_ui_edit_color(world, s->selection_mid, theme.selection);
+        box_ui_edit_color(world, s->selection_end, theme.selection);
+    }
+
     box_ui_edit_color(world, s->caret, theme.caret);
     lb = ecs_get(world, s->content, LayoutBounds);
     w = lb ? lb->width : 0;
+    h = lb ? lb->height : 0;
     if (st->edit_press == e && focused && w > 0 &&
-        (st->edit_pointer < -w * 0.5f || st->edit_pointer > w * 0.5f))
+        (st->edit_pointer[0] < -w * 0.5f || st->edit_pointer[0] > w * 0.5f || (multi &&
+        (st->edit_pointer[1] < -h * 0.5f || st->edit_pointer[1] > h * 0.5f))))
     {
-        box_ui_edit_drag(world, st, ed, st->edit_pointer);
-        status = ed->status;
+        box_ui_edit_drag(world, st, ed, st->edit_pointer[0], st->edit_pointer[1]);
     }
 
+    ed->status.lines = box_ui_edit_lines(
+        ed->value, ed->length, ed->status.caret, &ed->status.line, &ed->status.column);
     offsets[0] = 0;
-    offsets[1] = box_ui_edit_shown(ed, status.caret);
-    offsets[2] = box_ui_edit_shown(ed, status.anchor);
+    offsets[1] = box_ui_edit_shown(ed, ed->status.caret);
+    offsets[2] = box_ui_edit_shown(ed, ed->status.anchor);
     offsets[3] = box_ui_edit_shown(ed, ed->length);
     if (!box_text_carets(world, s->text, offsets, 4, carets)) {
-        box_ui_edit_place(world, s->caret, 0, 0, BOX_UI_EDIT_Z_CARET, &(Rect){0, 0});
-        box_ui_edit_place(world, s->selection, 0, 0, BOX_UI_EDIT_Z_SELECTION, &(Rect){0, 0});
-        status.scroll = 0;
+        if (!multi) {
+            box_ui_edit_place(world, s->caret, 0, 0, BOX_UI_EDIT_Z_CARET, &(Rect){0, 0});
+            box_ui_edit_place(world, s->selection, 0, 0, BOX_UI_EDIT_Z_SELECTION,
+                &(Rect){0, 0});
+            ed->status.scroll = 0;
+        }
+
         goto publish;
     }
 
-    li = ecs_get(world, s->content, LayoutItem);
-    if (li && li->height.value != carets[0].height) {
-        LayoutItem item = *li;
-        item.height.value = carets[0].height;
-        ecs_set_ptr(world, s->content, LayoutItem, &item);
-    }
-
-    xc = carets[1].x - carets[0].x;
-    xa = carets[2].x - carets[0].x;
-    xe = carets[3].x - carets[0].x;
-    scroll = status.scroll;
-    margin = fminf(size * 0.5f, w * 0.25f);
-    if (w > 0) {
-        if (xc - scroll > w - margin) {
-            scroll = xc - w + margin;
-        }
-
-        if (xc - scroll < margin) {
-            scroll = xc - margin;
-        }
-
-        scroll = fminf(scroll, fmaxf(0, xe - w + margin));
-        scroll = fmaxf(scroll, 0);
-    } else {
-        scroll = 0;
-    }
-
-    left = -w * 0.5f - scroll;
-    y = carets[1].y + carets[1].height * 0.5f;
+    box_ui_edit_fit(world, ed, carets[0].height);
+    tb = ecs_get(world, s->text, TextBounds);
+    right = multi && tb ? tb->width : carets[3].x - carets[0].x;
+    box_ui_edit_scroll(ed, carets, w, h, right, s->reveal || !multi);
+    s->reveal = false;
+    left = -w * 0.5f - ed->status.scroll;
+    ty = multi ? h * 0.5f - (carets[0].y + carets[0].height) + ed->status.scroll_y : 0;
     on = focused && (theme.caret_blink <= 0 ||
         fmod(now - s->blink, 2.0 * (double)theme.caret_blink) < (double)theme.caret_blink);
-    x0 = fminf(xc, xa);
-    x1 = fmaxf(xc, xa);
-    box_ui_edit_place(world, s->text, left - carets[0].x, 0, BOX_UI_EDIT_Z_TEXT, NULL);
-    box_ui_edit_place(world, s->caret, left + xc, y, BOX_UI_EDIT_Z_CARET,
+    box_ui_edit_place(world, s->text, left - carets[0].x, ty, BOX_UI_EDIT_Z_TEXT, NULL);
+    xc = carets[1].x - carets[0].x;
+    box_ui_edit_place(world, s->caret, left + xc, ty + carets[1].y + carets[1].height * 0.5f,
+        BOX_UI_EDIT_Z_CARET,
         &(Rect){ on ? BOX_UI_EDIT_CARET_WIDTH : 0, on ? carets[1].height : 0 });
-    box_ui_edit_place(world, s->selection, left + (x0 + x1) * 0.5f, y, BOX_UI_EDIT_Z_SELECTION,
-        focused && x1 > x0 ? &(Rect){ x1 - x0, carets[1].height } : &(Rect){0, 0});
-    status.scroll = scroll;
+    box_ui_edit_select(world, ed, carets, left, ty, fmaxf(right, ed->status.scroll + w));
+    ed->status.line_height = carets[0].height;
 publish:
-    status.focused = focused;
-    ed->status = status;
+    ed->status.focused = focused;
     cur = ecs_get(world, e, TextEditStatus);
-    if (!cur || ecs_os_memcmp_t(cur, &status, TextEditStatus)) {
-        ecs_set_ptr(world, e, TextEditStatus, &status);
+    if (!cur || ecs_os_memcmp_t(cur, &ed->status, TextEditStatus)) {
+        ecs_set_ptr(world, e, TextEditStatus, &ed->status);
     }
 }
 
-/** End an edit: write the caret and the anchor and draw the TextEdit.
- *
- * @param world The world
- * @param st The module state
- * @param ed The edit
- */
-static void box_ui_edit_end(
+void box_ui_edit_end(
     ecs_world_t *world,
     box_ui_state_t *st,
     box_ui_edit_t *ed)
@@ -709,254 +880,6 @@ static void box_ui_edit_end(
         cur.status.anchor = ed->status.anchor;
         box_ui_edit_sync(world, st, &cur);
     }
-}
-
-/** Replace a byte range of the value with text, put the caret after it and report a change.
- *
- * @param world The world
- * @param st The module state
- * @param ed The edit, whose pointers are taken again after the write
- * @param from First byte of the range
- * @param to Byte after the range
- * @param text The text
- * @param size Bytes of the text
- */
-static void box_ui_edit_replace(
-    ecs_world_t *world,
-    box_ui_state_t *st,
-    box_ui_edit_t *ed,
-    int32_t from,
-    int32_t to,
-    const char *text,
-    int32_t size)
-{
-    int32_t length = ed->length - (to - from) + size;
-    char *value = ecs_os_malloc(length + 1);
-    UiChangeEvent evt = { .widget = ed->e };
-    TextEditStatus status = ed->status;
-    TextEdit *te;
-    memcpy(value, ed->value, (size_t)from);
-    memcpy(&value[from], text, (size_t)size);
-    memcpy(&value[from + size], &ed->value[to], (size_t)(ed->length - to));
-    value[length] = '\0';
-    te = ecs_ensure(world, ed->e, TextEdit);
-    ecs_os_free(te->value);
-    te->value = value;
-    status.caret = status.anchor = from + size;
-    ecs_modified(world, ed->e, TextEdit);
-    if (box_ui_edit_begin(world, ed->e, ed)) {
-        ed->status.caret = status.caret;
-        ed->status.anchor = status.anchor;
-        ed->s->blink = box_ui_edit_now(world);
-    }
-
-    box_ui_deliver(world, st, BoxUiWaitChange, evt.widget, ecs_id(UiChangeEvent), &evt);
-}
-
-/** Remove the selection of an edit, or the range from one offset to the caret without one.
- *
- * @param world The world
- * @param st The module state
- * @param ed The edit
- * @param to The other end of the range to remove when nothing is selected
- */
-static void box_ui_edit_erase(
-    ecs_world_t *world,
-    box_ui_state_t *st,
-    box_ui_edit_t *ed,
-    int32_t to)
-{
-    int32_t a = ed->status.caret, b = ed->status.anchor;
-    if (a == b) {
-        b = to;
-    }
-
-    if (a != b && !ed->te->read_only) {
-        box_ui_edit_replace(world, st, ed, a < b ? a : b, a < b ? b : a, "", 0);
-    }
-}
-
-/** Insert typed or pasted text at the caret, replacing the selection. Control characters are
- * dropped, newlines (CR LF as one) and tabs become spaces, and max_length cuts the text at a
- * character boundary. Nothing happens when no character is left.
- *
- * @param world The world
- * @param st The module state
- * @param e The entity
- * @param text UTF-8 text
- */
-static void box_ui_edit_insert(
-    ecs_world_t *world,
-    box_ui_state_t *st,
-    ecs_entity_t e,
-    const char *text)
-{
-    ecs_strbuf_t buf = ECS_STRBUF_INIT;
-    box_ui_edit_t ed;
-    int32_t from, to, room = -1, size = 0;
-    char utf8[4], *insert = NULL;
-    if (!text[0] || !box_ui_edit_begin(world, e, &ed) || ed.te->read_only) {
-        goto done;
-    }
-
-    from = ed.status.caret < ed.status.anchor ? ed.status.caret : ed.status.anchor;
-    to = ed.status.caret < ed.status.anchor ? ed.status.anchor : ed.status.caret;
-    if (ed.te->max_length > 0) {
-        room = ed.te->max_length - box_utf8_count(ed.value, ed.length, 0, ed.length) +
-            box_utf8_count(ed.value, ed.length, from, to);
-        room = room > 0 ? room : 0;
-    }
-
-    while (text[0] && room != 0) {
-        int32_t code = box_utf8_next(&text);
-        if (code == '\r' && text[0] == '\n') {
-            text ++;
-        }
-
-        if (code == '\n' || code == '\r' || code == '\t') {
-            code = ' ';
-        } else if (code < 0x20 || (code >= 0x7F && code <= 0x9F)) {
-            continue;
-        }
-
-        ecs_strbuf_appendstrn(&buf, utf8, box_utf8_encode(code, utf8));
-        room = room > 0 ? room - 1 : room;
-    }
-
-    size = ecs_strbuf_written(&buf);
-    insert = ecs_strbuf_get(&buf);
-    if (size) {
-        box_ui_edit_replace(world, st, &ed, from, to, insert, size);
-    }
-
-    box_ui_edit_end(world, st, &ed);
-done:
-    ecs_os_free(insert);
-}
-
-void box_ui_text_edit_input(
-    ecs_world_t *world,
-    box_ui_state_t *st)
-{
-    ecs_entity_t e = st->focused;
-    if (e && ecs_vec_count(&st->text) && ecs_has(world, e, TextEdit)) {
-        box_ui_edit_insert(world, st, e, ecs_vec_first_t(&st->text, char));
-    }
-
-    if (e && ecs_vec_count(&st->paste) && st->focused == e && ecs_is_alive(world, e) &&
-        ecs_has(world, e, TextEdit))
-    {
-        box_ui_edit_insert(world, st, e, ecs_vec_first_t(&st->paste, char));
-    }
-}
-
-/** Put the selection of an edit on the clipboard, unless it is a password.
- *
- * @param world The world
- * @param ed The edit
- * @return Whether text was copied
- */
-static bool box_ui_edit_copy(
-    ecs_world_t *world,
-    const box_ui_edit_t *ed)
-{
-    int32_t a = ed->status.caret, b = ed->status.anchor;
-    int32_t from = a < b ? a : b, to = a < b ? b : a;
-    bool result = from != to && !ed->te->password;
-    if (result) {
-        char *text = flecs_asprintf("%.*s", to - from, &ed->value[from]);
-        box_input_clipboard_set(world, text);
-        ecs_os_free(text);
-    }
-
-    return result;
-}
-
-void box_ui_text_edit_key(
-    ecs_world_t *world,
-    box_ui_state_t *st,
-    ecs_entity_t e,
-    const box_ui_key_t *evt)
-{
-    box_ui_edit_t ed;
-    UiChangeEvent submit = { .widget = e };
-    bool word = BOX_UI_EDIT_MAC ? evt->alt : evt->ctrl;
-    bool cmd = BOX_UI_EDIT_MAC ? evt->meta : evt->ctrl;
-    bool line = BOX_UI_EDIT_MAC && evt->meta;
-    bool extend = evt->shift, selected;
-    int32_t caret, from, to;
-    if (!evt->down || !box_ui_edit_begin(world, e, &ed)) {
-        goto done;
-    }
-
-    caret = ed.status.caret;
-    selected = ed.status.caret != ed.status.anchor;
-    from = caret < ed.status.anchor ? caret : ed.status.anchor;
-    to = caret < ed.status.anchor ? ed.status.anchor : caret;
-    switch (evt->key) {
-    case KeyLeft:
-        caret = line ? 0 : word ? box_ui_edit_word_move(&ed, caret, false) :
-            selected && !extend ? from : box_utf8_prev_at(ed.value, ed.length, caret);
-        box_ui_edit_move(world, &ed, caret, extend);
-        break;
-    case KeyRight:
-        caret = line ? ed.length : word ? box_ui_edit_word_move(&ed, caret, true) :
-            selected && !extend ? to : box_utf8_next_at(ed.value, ed.length, caret);
-        box_ui_edit_move(world, &ed, caret, extend);
-        break;
-    case KeyHome:
-    case KeyUp:
-        box_ui_edit_move(world, &ed, 0, extend);
-        break;
-    case KeyEnd:
-    case KeyDown:
-        box_ui_edit_move(world, &ed, ed.length, extend);
-        break;
-    case KeyBackspace:
-        box_ui_edit_erase(world, st, &ed, word ? box_ui_edit_word_move(&ed, caret, false) :
-            box_utf8_prev_at(ed.value, ed.length, caret));
-        break;
-    case KeyDelete:
-        box_ui_edit_erase(world, st, &ed, word ? box_ui_edit_word_move(&ed, caret, true) :
-            box_utf8_next_at(ed.value, ed.length, caret));
-        break;
-    case KeyA:
-        if (cmd) {
-            box_ui_edit_move(world, &ed, ed.length, false);
-            ed.status.anchor = 0;
-        }
-
-        break;
-    case KeyC:
-        if (cmd) {
-            box_ui_edit_copy(world, &ed);
-        }
-
-        break;
-    case KeyX:
-        if (cmd && !ed.te->read_only && box_ui_edit_copy(world, &ed)) {
-            box_ui_edit_erase(world, st, &ed, caret);
-        }
-
-        break;
-    case KeyEscape:
-        st->edit_press = 0;
-        box_ui_focus_set(world, st, 0, false);
-        break;
-    case KeyEnter:
-    case KeyKpEnter:
-        if (!evt->repeat) {
-            box_ui_deliver(world, st, BoxUiWaitSubmit, e, ecs_id(UiChangeEvent), &submit);
-        }
-
-        break;
-    default:
-        break;
-    }
-
-    box_ui_edit_end(world, st, &ed);
-done:
-    return;
 }
 
 /** Start the selection of a left press on a focused TextEdit: the caret at the hit, a word for
@@ -977,11 +900,11 @@ static void box_ui_edit_press(
     double now = box_ui_edit_now(world);
     float dx = src->screen_x - st->edit_click_at[0], dy = src->screen_y - st->edit_click_at[1];
     int32_t hit, under;
-    float x;
+    float local[2];
     st->edit_press = 0;
     if (!pick->handler || pick->handler != st->focused ||
         !box_ui_edit_begin(world, pick->handler, &ed) ||
-        !box_ui_edit_local(world, ed.s, pick->point, &x))
+        !box_ui_edit_local(world, ed.s, pick->point, local))
     {
         goto done;
     }
@@ -1000,8 +923,9 @@ static void box_ui_edit_press(
     st->edit_click_at[0] = src->screen_x;
     st->edit_click_at[1] = src->screen_y;
     st->edit_press = ed.e;
-    st->edit_pointer = x;
-    hit = box_ui_edit_hit(world, &ed, x, &under);
+    st->edit_pointer[0] = local[0];
+    st->edit_pointer[1] = local[1];
+    hit = box_ui_edit_hit(world, &ed, local[0], local[1], &under);
     if (st->edit_clicks == 1) {
         box_ui_edit_move(world, &ed, hit, src->shift);
     } else if (st->edit_clicks == 2) {
@@ -1027,21 +951,76 @@ void box_ui_text_edit_pointer(
     uint32_t released)
 {
     box_ui_edit_t ed;
-    float x;
+    float local[2];
     if (pressed & 1u) {
         box_ui_edit_press(world, st, src, pick);
     } else if (st->edit_press && (src->buttons & 1u) && st->edit_press == st->focused &&
         box_ui_edit_begin(world, st->edit_press, &ed) &&
-        box_ui_edit_local(world, ed.s, pick->point, &x))
+        box_ui_edit_local(world, ed.s, pick->point, local))
     {
-        st->edit_pointer = x;
-        box_ui_edit_drag(world, st, &ed, x);
+        st->edit_pointer[0] = local[0];
+        st->edit_pointer[1] = local[1];
+        box_ui_edit_drag(world, st, &ed, local[0], local[1]);
         box_ui_edit_end(world, st, &ed);
     }
 
     if (released & 1u) {
         st->edit_press = 0;
     }
+}
+
+/** Queue a TextEdit for the next update, once.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param e The entity
+ */
+static void box_ui_edit_mark(
+    ecs_world_t *world,
+    box_ui_state_t *st,
+    ecs_entity_t e)
+{
+    TextEditState *s = ecs_get_mut(world, e, TextEditState);
+    if (!s || !s->dirty) {
+        if (s) {
+            s->dirty = true;
+        }
+
+        ecs_vec_append_t(NULL, &st->edit_dirty, ecs_entity_t)[0] = e;
+    }
+}
+
+bool box_ui_text_edit_scroll(
+    ecs_world_t *world,
+    box_ui_state_t *st,
+    const EcsScriptMouseEvent *src,
+    const box_pick_t *pick)
+{
+    ecs_entity_t e = pick->handler;
+    const TextEdit *te = e && ecs_is_alive(world, e) ? ecs_get(world, e, TextEdit) : NULL;
+    const TextEditState *s = te ? ecs_get(world, e, TextEditState) : NULL;
+    const TextEditStatus *cur = s ? ecs_get(world, e, TextEditStatus) : NULL;
+    float dx = src->shift ? src->delta_x + src->delta_y : src->delta_x;
+    float dy = src->shift ? 0 : src->delta_y;
+    TextEditStatus status;
+    bool result = false;
+    if (!te || !te->multiline || !cur || cur->line_height <= 0) {
+        goto done;
+    }
+
+    status = *cur;
+    status.scroll = fmaxf(0, fminf(s->scroll_max[0],
+        status.scroll - dx * BOX_UI_EDIT_WHEEL_LINES * status.line_height));
+    status.scroll_y = fmaxf(0, fminf(s->scroll_max[1],
+        status.scroll_y - dy * BOX_UI_EDIT_WHEEL_LINES * status.line_height));
+    result = status.scroll != cur->scroll || status.scroll_y != cur->scroll_y;
+    if (result) {
+        ecs_set_ptr(world, e, TextEditStatus, &status);
+        box_ui_edit_mark(world, st, e);
+    }
+
+done:
+    return result;
 }
 
 /** Remove what TextEdit added to an entity and its parts when the TextEdit is removed, unless
@@ -1083,32 +1062,38 @@ done:
     return;
 }
 
-/** Queue a TextEdit for the next update, once.
- *
- * @param world The world
- * @param st The module state
- * @param e The entity
- */
-static void box_ui_edit_mark(
-    ecs_world_t *world,
-    box_ui_state_t *st,
-    ecs_entity_t e)
-{
-    TextEditState *s = ecs_get_mut(world, e, TextEditState);
-    if (!s || !s->dirty) {
-        if (s) {
-            s->dirty = true;
-        }
-
-        ecs_vec_append_t(NULL, &st->edit_dirty, ecs_entity_t)[0] = e;
-    }
-}
-
-/** Queue the TextEdits whose value or parameters were set.
+/** Queue the TextEdits whose value or parameters were set. A value the edit did not write
+ * itself drops its undo history, whose steps no longer apply to it, and reveals the caret.
  *
  * @param it Iterator of the observer
  */
 static void box_ui_text_edit_on_set(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        ecs_entity_t e = it->entities[i];
+        const TextEdit *te = ecs_get(world, e, TextEdit);
+        TextEditState *s = ecs_get_mut(world, e, TextEditState);
+        const char *value = te && te->value ? te->value : "";
+        if (s && s->history &&
+            s->history->hash != box_ui_edit_hash(value, (int32_t)strlen(value)))
+        {
+            box_ui_edit_steps_clear(&s->history->undo);
+            box_ui_edit_steps_clear(&s->history->redo);
+            s->reveal = true;
+        }
+
+        box_ui_edit_mark(world, it->ctx, e);
+    }
+}
+
+/** Queue the TextEdits whose TextSpans were set or removed.
+ *
+ * @param it Iterator of the observer
+ */
+static void box_ui_text_edit_on_spans(
     ecs_iter_t *it)
 {
     ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
@@ -1215,6 +1200,12 @@ void box_ui_text_edit_import(
     });
     ecs_set_hooks(world, TextEditStatus, { .ctor = flecs_default_ctor });
     ECS_COMPONENT_DEFINE(world, TextEditState);
+    ecs_set_hooks(world, TextEditState, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_ui_text_edit_state_dtor,
+        .move = box_ui_text_edit_state_move,
+        .copy = box_ui_text_edit_state_copy
+    });
     ECS_TAG_DEFINE(world, TextEditPart);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, Focusable);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, KeyCapture);
@@ -1232,6 +1223,16 @@ void box_ui_text_edit_import(
         .query.terms = {{ .id = ecs_id(TextEdit) }},
         .events = { EcsOnAdd, EcsOnSet },
         .callback = box_ui_text_edit_on_set,
+        .ctx = st
+    });
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "TextEditSpans" }),
+        .query.terms = {
+            { .id = ecs_id(TextSpans) },
+            { .id = ecs_id(TextEditState), .inout = EcsInOutFilter }
+        },
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = box_ui_text_edit_on_spans,
         .ctx = st
     });
     ecs_observer(world, {

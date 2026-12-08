@@ -483,7 +483,18 @@
                     "placeholder",
                     "caret_blink",
                     "unfocused_sync",
-                    "word_move_function"
+                    "word_move_function",
+                    "multiline_enter_keeps_indent",
+                    "multiline_up_down",
+                    "multiline_home_end",
+                    "multiline_tab_stops",
+                    "multiline_indent_lines",
+                    "multiline_brackets",
+                    "undo_redo",
+                    "undo_dropped_by_set",
+                    "multiline_scroll",
+                    "multiline_selection_rects",
+                    "spans_color_value"
                 ]
             },
             {

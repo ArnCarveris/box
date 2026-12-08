@@ -1540,3 +1540,368 @@ void TextEdit_word_move_function(void) {
     test_int(box_ui_word_move("", 0, true), 0);
     test_int(box_ui_word_move(NULL, 0, false), 0);
 }
+
+void TextEdit_multiline_enter_keeps_indent(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"  a\", multiline: true}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Right", 1);
+    edit_keys(world, s, "Enter", 1);
+    test_str(edit_value(world), "  a\n  ");
+    edit_expect(world, 6, 6);
+    edit_run(world, s, "key_type b");
+    test_str(edit_value(world), "  a\n  b");
+    TextEditStatus st = edit_status(world);
+    test_int(st.line, 1);
+    test_int(st.column, 3);
+    test_int(st.lines, 2);
+    test_assert(st.line_height > 0);
+    test_int(edit_probe(world)->submits, 0);
+    edit_chord(world, s, EDIT_CMD, "Enter");
+    test_int(edit_probe(world)->submits, 1);
+    test_str(edit_value(world), "  a\n  b");
+    ecs_fini(world);
+}
+
+void TextEdit_multiline_up_down(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"abc\\nde\\nfghij\", multiline: true}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Right", 1);
+    edit_expect(world, 12, 12);
+    edit_keys(world, s, "Up", 1);
+    edit_expect(world, 6, 6);
+    edit_keys(world, s, "Up", 1);
+    edit_expect(world, 3, 3);
+    edit_keys(world, s, "Down", 1);
+    edit_expect(world, 6, 6);
+    edit_keys(world, s, "Down", 1);
+    edit_expect(world, 12, 12);
+    edit_keys(world, s, "Down", 1);
+    edit_expect(world, 12, 12);
+    edit_keys(world, s, "Left", 3);
+    edit_expect(world, 9, 9);
+    edit_keys(world, s, "Up", 1);
+    edit_expect(world, 6, 6);
+    edit_keys(world, s, "Up", 1);
+    edit_expect(world, 2, 2);
+    edit_keys(world, s, "Up", 1);
+    edit_expect(world, 0, 0);
+    edit_run(world, s, "key_down ShiftLeft");
+    edit_keys(world, s, "Down", 2);
+    edit_run(world, s, "key_up ShiftLeft");
+    edit_expect(world, 0, 9);
+    ecs_fini(world);
+}
+
+void TextEdit_multiline_home_end(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"x\\n  ab\\ncd\", multiline: true}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Left", 1);
+    edit_keys(world, s, "Down", 1);
+    edit_keys(world, s, "End", 1);
+    edit_expect(world, 6, 6);
+    edit_keys(world, s, "Home", 1);
+    edit_expect(world, 4, 4);
+    edit_keys(world, s, "Home", 1);
+    edit_expect(world, 2, 2);
+    edit_keys(world, s, "Home", 1);
+    edit_expect(world, 4, 4);
+    edit_keys(world, s, "End", 1);
+    edit_expect(world, 6, 6);
+    ecs_fini(world);
+}
+
+void TextEdit_multiline_tab_stops(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"\", multiline: true, tab_size: 4}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    edit_keys(world, s, "Tab", 1);
+    test_str(edit_value(world), "    ");
+    test_uint(ecs_singleton_get(world, FocusStatus)->focused, edit_field(world));
+    edit_run(world, s, "key_type x");
+    edit_keys(world, s, "Tab", 1);
+    test_str(edit_value(world), "    x   ");
+    edit_expect(world, 8, 8);
+    edit_keys(world, s, "Backspace", 1);
+    test_str(edit_value(world), "    x  ");
+    edit_set(world, "        y");
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Left", 1);
+    edit_keys(world, s, "Right", 8);
+    edit_keys(world, s, "Backspace", 1);
+    test_str(edit_value(world), "    y");
+    edit_expect(world, 4, 4);
+    edit_keys(world, s, "Backspace", 1);
+    test_str(edit_value(world), "y");
+    ecs_fini(world);
+}
+
+void TextEdit_multiline_indent_lines(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"a\\n\\n  b\\nc\", multiline: true, tab_size: 2}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Left", 1);
+    edit_run(world, s, "key_down ShiftLeft");
+    edit_keys(world, s, "Down", 2);
+    edit_keys(world, s, "Right", 2);
+    edit_run(world, s, "key_up ShiftLeft");
+    edit_expect(world, 0, 5);
+    edit_keys(world, s, "Tab", 1);
+    test_str(edit_value(world), "  a\n\n    b\nc");
+    edit_expect(world, 0, 9);
+    edit_chord(world, s, "ShiftLeft", "Tab");
+    test_str(edit_value(world), "a\n\n  b\nc");
+    edit_expect(world, 0, 5);
+    edit_chord(world, s, "ShiftLeft", "Tab");
+    test_str(edit_value(world), "a\n\nb\nc");
+    edit_expect(world, 0, 3);
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "a\n\n  b\nc");
+    edit_expect(world, 0, 5);
+    ecs_fini(world);
+}
+
+void TextEdit_multiline_brackets(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"\", multiline: true, tab_size: 2}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    ecs_entity_t e = edit_field(world);
+    edit_focus(world, s);
+    TextEdit *te = ecs_get_mut(world, e, TextEdit);
+    ecs_os_free(te->value);
+    te->value = ecs_os_strdup("  a {}");
+    ecs_modified(world, e, TextEdit);
+    ecs_progress(world, EDIT_DT);
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Right", 1);
+    edit_keys(world, s, "Left", 1);
+    edit_keys(world, s, "Enter", 1);
+    test_str(edit_value(world), "  a {\n    \n  }");
+    edit_expect(world, 10, 10);
+    edit_run(world, s, "key_type b");
+    edit_keys(world, s, "Enter", 1);
+    test_str(edit_value(world), "  a {\n    b\n    \n  }");
+    edit_run(world, s, "key_type \"}\"");
+    test_str(edit_value(world), "  a {\n    b\n  }\n  }");
+    edit_expect(world, 15, 15);
+    edit_run(world, s, "key_type \"}\"");
+    test_str(edit_value(world), "  a {\n    b\n  }}\n  }");
+    ecs_fini(world);
+}
+
+void TextEdit_undo_redo(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world("TextEdit: {}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    edit_run(world, s, "key_type h");
+    edit_run(world, s, "key_type e");
+    edit_run(world, s, "key_type y");
+    edit_run(world, s, "key_type \" \"");
+    edit_run(world, s, "key_type y");
+    edit_run(world, s, "key_type o");
+    test_str(edit_value(world), "hey yo");
+    edit_keys(world, s, "Backspace", 2);
+    test_str(edit_value(world), "hey ");
+    int32_t changes = edit_probe(world)->changes;
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "hey yo");
+    edit_expect(world, 6, 6);
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "hey");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "");
+    test_int(edit_probe(world)->changes, changes + 3);
+    edit_run(world, s, "key_down ShiftLeft");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "hey");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "hey yo");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "hey ");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "hey ");
+    edit_run(world, s, "key_up ShiftLeft");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "hey yo");
+    edit_run(world, s, "key_type x");
+    test_str(edit_value(world), "hey yox");
+    edit_run(world, s, "key_down ShiftLeft");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    edit_run(world, s, "key_up ShiftLeft");
+    test_str(edit_value(world), "hey yox");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "hey yo");
+    ecs_fini(world);
+}
+
+void TextEdit_undo_dropped_by_set(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world("TextEdit: {}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    edit_run(world, s, "key_type abc");
+    edit_set(world, "xyz");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "xyz");
+    edit_run(world, s, "key_type q");
+    edit_chord(world, s, EDIT_CMD, "Z");
+    test_str(edit_value(world), "xyz");
+    ecs_fini(world);
+}
+
+void TextEdit_multiline_scroll(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {multiline: true}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    ecs_entity_t e = edit_field(world);
+    ecs_strbuf_t buf = ECS_STRBUF_INIT;
+    int32_t i;
+    for (i = 0; i < 30; i ++) {
+        ecs_strbuf_append(&buf, "%sline %d", i ? "\n" : "", i);
+    }
+
+    char *value = ecs_strbuf_get(&buf);
+    edit_set(world, value);
+    ecs_os_free(value);
+    edit_focus(world, s);
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Left", 1);
+    TextEditStatus st = edit_status(world);
+    test_int(st.lines, 30);
+    test_flt(st.scroll_y, 0);
+    edit_parts_t parts = edit_parts(world, e);
+    test_flt(ecs_get(world, parts.content, LayoutBounds)->height, 100);
+
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Right", 1);
+    st = edit_status(world);
+    test_int(st.line, 29);
+    test_assert(st.scroll_y > 0);
+    test_flt(st.scroll_y, 30 * st.line_height - 100);
+    float caret_y = ecs_get(world, parts.caret, Position)->y;
+    test_assert(caret_y >= -50 && caret_y <= 50);
+
+    const WorldTransform *t = ecs_get(world, e, WorldTransform);
+    edit_run(world, s, "mouse_move [%.2f, %.2f]",
+        (double)(640 + t->position[0]), (double)(360 - t->position[1]));
+    edit_run(world, s, "mouse_scroll 0 1");
+    float scrolled = edit_status(world).scroll_y;
+    test_flt(scrolled, st.scroll_y - 3 * st.line_height);
+    edit_expect(world, (int32_t)strlen(edit_value(world)), (int32_t)strlen(edit_value(world)));
+    edit_run(world, s, "mouse_scroll 0 100");
+    test_flt(edit_status(world).scroll_y, 0);
+    edit_run(world, s, "key_type x");
+    test_flt(edit_status(world).scroll_y, st.scroll_y);
+    ecs_fini(world);
+}
+
+void TextEdit_multiline_selection_rects(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"abc\\ndefg\\nhi\\njk\", multiline: true}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    edit_chord(world, s, EDIT_CMD, "A");
+    edit_keys(world, s, "Left", 1);
+    edit_keys(world, s, "Right", 1);
+    edit_run(world, s, "key_down ShiftLeft");
+    edit_keys(world, s, "Down", 2);
+    edit_run(world, s, "key_up ShiftLeft");
+    edit_expect(world, 1, 10);
+
+    edit_parts_t parts = edit_parts(world, edit_field(world));
+    float line = edit_status(world).line_height;
+    int32_t shown = 0, i;
+    float area = 0;
+    ecs_iter_t it = ecs_children(world, parts.content);
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            const Position *p = ecs_get(world, it.entities[i], Position);
+            const Rect *r = ecs_get(world, it.entities[i], Rect);
+            if (p && p->z < 2 && r && r->width > 0 && r->height > 0) {
+                shown ++;
+                area += r->height;
+            }
+        }
+    }
+
+    test_int(shown, 3);
+    test_flt(area, 3 * line);
+
+    edit_keys(world, s, "Left", 1);
+    shown = 0;
+    it = ecs_children(world, parts.content);
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            const Position *p = ecs_get(world, it.entities[i], Position);
+            const Rect *r = ecs_get(world, it.entities[i], Rect);
+            if (p && p->z < 2 && r && r->width > 0 && r->height > 0) {
+                shown ++;
+            }
+        }
+    }
+
+    test_int(shown, 0);
+    ecs_fini(world);
+}
+
+void TextEdit_spans_color_value(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"red green\", multiline: true}\n"
+        "box.text.Spans: {spans: [{start: 0, end: 3, color: {255, 0, 0, 255}}]}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t e = edit_field(world);
+    edit_parts_t parts = edit_parts(world, e);
+    const TextSpans *spans = ecs_get(world, parts.text, TextSpans);
+    test_assert(spans != NULL);
+    test_int(ecs_vec_count(&spans->spans), 1);
+    test_int(ecs_vec_first_t(&spans->spans, TextSpan)->end, 3);
+
+    ecs_remove(world, e, TextSpans);
+    ecs_progress(world, EDIT_DT);
+    test_assert(!ecs_has(world, parts.text, TextSpans));
+
+    ecs_set(world, e, TextSpans, {0});
+    TextSpans *own = ecs_get_mut(world, e, TextSpans);
+    TextSpan *span = ecs_vec_append_t(NULL, &own->spans, TextSpan);
+    *span = (TextSpan){ .start = 4, .end = 9, .color = {0, 255, 0, 255} };
+    ecs_modified(world, e, TextSpans);
+    ecs_progress(world, EDIT_DT);
+    spans = ecs_get(world, parts.text, TextSpans);
+    test_assert(spans != NULL);
+    test_int(ecs_vec_first_t(&spans->spans, TextSpan)->start, 4);
+
+    edit_set(world, "");
+    test_assert(!ecs_has(world, parts.text, TextSpans));
+    ecs_fini(world);
+}

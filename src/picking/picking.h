@@ -135,6 +135,22 @@ typedef void (*box_pick_pointer_t)(
     uint32_t released,
     void *ctx);
 
+/** Take a wheel movement before the scripts waiting for one on the path of its pick.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param src The wheel event, its delta is the wheel offset
+ * @param pick The pick at the cursor of the event
+ * @param ctx Context of the hook
+ * @return Whether the hook took it, so no script sees it
+ */
+typedef bool (*box_pick_scroll_t)(
+    ecs_world_t *world,
+    box_pick_state_t *st,
+    const EcsScriptMouseEvent *src,
+    const box_pick_t *pick,
+    void *ctx);
+
 /** Decide which entity gets the flecs focus, the to_focus hook of flecs.script.input that
  * box.picking sets together with its to_local.
  *
@@ -162,6 +178,7 @@ typedef struct box_pick_hook_t {
     box_pick_begin_t begin;     /**< Called before the events of a frame, NULL for none */
     box_pick_key_t key;         /**< Takes each keyboard event, NULL sends it to flecs */
     box_pick_pointer_t pointer; /**< Called after each pointer event, NULL for none */
+    box_pick_scroll_t scroll;   /**< Takes each wheel movement first, NULL for none */
     box_pick_focus_t focus;     /**< Decides each focus change, NULL accepts what flecs asks */
     void *ctx;                  /**< Passed to the callbacks */
 } box_pick_hook_t;

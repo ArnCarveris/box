@@ -431,6 +431,8 @@ static void box_pick_send(
  * movement that waits for one. The path goes past an Interactive handler, so a button inside a
  * scroll view does not keep the wheel from the view, and ends at the first InputBlocker.
  *
+ * The scroll hook takes the movement first, and no script sees one it took.
+ *
  * @param world The world
  * @param st The module state
  * @param src The wheel event, its delta is the wheel offset
@@ -444,6 +446,10 @@ static void box_pick_scroll(
 {
     ecs_entity_t e = pick->target ? pick->target : st->screen;
     int32_t resolved = 0;
+    if (st->hook.scroll && st->hook.scroll(world, st, src, pick, st->hook.ctx)) {
+        e = 0;
+    }
+
     for (; e && !resolved && ecs_is_alive(world, e);
         e = pick->target && !ecs_has_id(world, e, InputBlocker) ? ecs_get_parent(world, e) : 0)
     {
