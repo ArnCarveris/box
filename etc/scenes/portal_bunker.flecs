@@ -1,7 +1,8 @@
 // Portal bunker compound, ported from the WebGPU Entities scenario of the same name, grouped by
-// place: the bunker, the brick shed and the barracks (portal_bunker/bunker) and the freighter at
-// the quay (portal_bunker/freighter), each room with its walls, props and lights, on the island
-// under the sky (sky.flecs).
+// place: the bunker, the brick shed and the barracks (portal_bunker/bunker), the freighter at
+// the quay (portal_bunker/freighter) and the cargo ship at anchor east of it
+// (portal_bunker/cargo_ship), each room with its walls, props and lights, on the island under the
+// sky (sky.flecs).
 //
 // The barracks and the freighter's deckhouse are blocks (kit/block); the viewpoints are in
 // portal_bunker/views. This file holds the settings, the walker's camera and its view.
@@ -44,6 +45,7 @@ include portal_bunker/kit/block/block
 include portal_bunker/island
 include portal_bunker/freighter/freighter
 include portal_bunker/bunker/bunker
+include portal_bunker/cargo_ship/cargo_ship
 include portal_bunker/sky
 include portal_bunker/views
 
@@ -67,6 +69,11 @@ Freighter freighter {
 // (ship_route, portal_bunker/freighter/voyage) that its harbour screen shows
 Bunker bunker(ship: freighter, route: ship_route, viewer: camera) {
   Position: {0, 0, 0}
+}
+
+// The cargo ship at anchor east of the quay (portal_bunker/cargo_ship), heading north
+CargoShip cargo_ship {
+  Position: {115, 0, 40}
 }
 
 $ {

@@ -1,0 +1,122 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.widgets
+using cargo_ship_hatches
+
+// The hatch control screen of the cargo ship (cargo_ship.flecs), a world-space screen
+// (portal/screen.flecs): a row per cargo hatch with how far its covers are folded up and a button
+// that opens it, or shuts it when open, like the button on its coaming (hatch.flecs).
+
+// The row of one hatch (fore or aft): its state, and a bar full while its covers are up or going up
+template CargoShipHatchRow {
+  prop fore: bool = true
+  prop name: string = ""
+
+  const open: bool = fore ? cargo_ship_fore_open : cargo_ship_aft_open
+  const moving: bool = fore ? cargo_ship_fore_moving : cargo_ship_aft_moving
+  const up: f32 = open ? 1 : 0
+  const still = open ? "OPEN" : "CLOSED"
+  const state = moving ? (open ? "OPENING" : "CLOSING") : still
+
+  // Green open, amber moving, cyan closed
+  const red: u8 = state == "OPEN" ? 90 : state == "CLOSED" ? 110 : 255
+  const green: u8 = state == "OPEN" ? 255 : state == "CLOSED" ? 220 : 200
+  const blue: u8 = state == "OPEN" ? 140 : state == "CLOSED" ? 255 : 80
+
+  Layout: {direction: Row, spacing: 10, padding: {0, 0, 0, 8}, v: Middle}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 44}}
+  Rect: {1, 1}
+  Rgb: {3 + red * 0.06, 12 + green * 0.06, 18 + blue * 0.06}
+
+  stripe {
+    Item: {width: {mode: Fixed, value: 3}, height: {mode: Grow}}
+    Rect: {1, 1}
+    Rgb: {red, green, blue}
+  }
+
+  about {
+    Layout: {direction: Column, spacing: 4}
+    Item: {width: {mode: Grow}}
+
+    title {
+      Text: {value: name, size: 12}
+      Rgb: {235, 245, 255}
+    }
+
+    status {
+      Layout: {direction: Row, spacing: 8, v: Middle}
+
+      word {
+        Text: {value: state, size: 10}
+        Rgb: {red, green, blue}
+      }
+
+      travel {
+        Layout: {}
+        Item: {width: {mode: Fixed, value: 80}, height: {mode: Fixed, value: 6}}
+        Rect: {1, 1}
+        Rgb: {16, 30, 38}
+
+        fill {
+          Item: {width: {mode: Fixed, value: up * 80 + 0.01}, height: {mode: Fixed, value: 6}}
+          Rect: {1, 1}
+          Rgb: {red, green, blue}
+        }
+      }
+    }
+  }
+
+  Button toggle(label: open ? "CLOSE" : "OPEN", variant: open ? "danger" : "primary", width: 90)
+
+  // The button asks the hatch to open or to shut
+  async {
+    while true {
+      await on.change(this)
+      emit CargoShipHatchToggle(fore: fore)
+    }
+  }
+}
+
+// The screen: its header and the rows of the fore and the aft hatch
+template CargoShipHatchScreen : PortalScreen {
+  prop title: string = "CARGO HATCHES"
+
+  const opened: i32 = (cargo_ship_fore_open ? 1 : 0) + (cargo_ship_aft_open ? 1 : 0)
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  PortalScreenHeader header(title: title, status: "{opened}/2 OPEN")
+
+  list {
+    Layout: {direction: Column, spacing: 6, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    CargoShipHatchRow fore(fore: true, name: "FORE HATCH  NO. 1")
+    CargoShipHatchRow aft(fore: false, name: "AFT HATCH  NO. 2")
+
+    note {
+      Text: {value: "Folding covers · 8 s to fold · keep clear of the coaming", size: 10}
+      Rgb: {90, 130, 145}
+    }
+  }
+}
+
+// The screen on a wall, in a bezel 2 cm proud of it; +z of the panel looks out of the wall
+template CargoShipHatchPanel {
+  prop width: f32 = 0.8
+  prop height: f32 = 0.42
+
+  bezel : BunkerMat_bezel {
+    Position: {0, 0, 0.01}
+    Box: {width + 0.06, height + 0.06, 0.02}
+  }
+
+  CargoShipHatchScreen screen(width: width, height: height, pixels: 240) {
+    Position: {0, 0, 0.021}
+  }
+}

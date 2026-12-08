@@ -1,0 +1,97 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+
+// The cargo ship's gear on deck (cargo_ship.flecs): struts and wires from point to point and the
+// derrick posts with their booms; the cargo hatches are hatch.flecs. Positions are in the ship's
+// space for a strut, else in the gear's own space: x across, z toward the bow, y up from the deck.
+
+// A strut or a wire: a square bar of size from from to to, of material
+//
+//   CargoShipStrut stay(from: {0, 39.5, -22.5}, to: {0, 7.5, -54}, size: 0.03)
+template CargoShipStrut {
+  prop from: box.types.vec3 = {0, 0, 0}
+  prop to: box.types.vec3 = {0, 1, 0}
+  prop size: f32 = 0.1
+  prop material: entity = CargoShipMat_buff
+
+  const dx: f32 = to.x - from.x
+  const dy: f32 = to.y - from.y
+  const dz: f32 = to.z - from.z
+  const flat: f32 = sqrt(dx * dx + dz * dz)
+  const length: f32 = sqrt(dx * dx + dy * dy + dz * dz)
+
+  // Turned toward to about y, then tilted up about x
+  Position: {(from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2}
+  Rotation: {0, atan2(dx, dz), 0}
+
+  bar {
+    (IsA, material)
+    Rotation: {-atan2(dy, flat), 0, 0}
+    Box: {size, size, length}
+  }
+}
+
+// A derrick post standing on the deck: the post with its crosstree, the winch house at its foot
+// and two booms topped up and splayed either side of aim (the heading they point to, 0 toward
+// the bow), each held by its topping lift from the crosstree, a cargo fall and hook at its head
+template CargoShipKingPost {
+  prop height: f32 = 17          // Of the post above the deck
+  prop aim: f32 = 0
+  prop boom: f32 = 15            // Length of a boom
+  prop spread: f32 = 0.45        // Splay of a boom off aim
+  prop lift: f32 = 0.95          // Rise of a boom above the deck
+
+  const top: f32 = height - 0.6
+
+  post : CargoShipMat_buff {
+    Position: {0, height / 2, 0}
+    Cylinder: {segments: 16, length: height, radius: 0.42}
+  }
+
+  cap : CargoShipMat_black {
+    Position: {0, height + 0.1, 0}
+    Cylinder: {segments: 16, length: 0.2, radius: 0.5}
+  }
+
+  crosstree : CargoShipMat_buff { Position: {0, top, 0}; Box: {4.4, 0.35, 0.5} }
+  winch_house : CargoShipMat_buff { Position: {0, 0.75, 0}; Box: {2.2, 1.5, 2.2} }
+  winch_0 : CargoShipMat_hatch { Position: {-1.75, 0.45, 0}; Box: {1, 0.9, 1.4} }
+  winch_1 : CargoShipMat_hatch { Position: {1.75, 0.45, 0}; Box: {1, 0.9, 1.4} }
+
+  for i in 0..2 {
+    const yaw: f32 = aim + (i == 0 ? -spread : spread)
+    const foot_x: f32 = sin(yaw) * 0.6
+    const foot_z: f32 = cos(yaw) * 0.6
+    const reach: f32 = cos(lift) * boom
+    const tip_x: f32 = foot_x + sin(yaw) * reach
+    const tip_y: f32 = 2 + sin(lift) * boom
+    const tip_z: f32 = foot_z + cos(yaw) * reach
+    const end_x: f32 = tip_x < 0 ? -2.1 : 2.1
+
+    "boom_{i}" {
+      CargoShipStrut: {from: {foot_x, 2, foot_z}, to: {tip_x, tip_y, tip_z}, size: 0.32}
+    }
+
+    "topping_{i}" {
+      CargoShipStrut: {
+        from: {tip_x, tip_y, tip_z}, to: {end_x, top, 0}, size: 0.035, material: CargoShipMat_wire
+      }
+    }
+
+    "fall_{i}" {
+      CargoShipStrut: {
+        from: {tip_x, tip_y, tip_z}, to: {tip_x, tip_y - 7, tip_z}, size: 0.03,
+        material: CargoShipMat_wire
+      }
+    }
+
+    "hook_{i}" {
+      (IsA, CargoShipMat_black)
+      Position: {tip_x, tip_y - 7.2, tip_z}
+      Box: {0.3, 0.4, 0.3}
+    }
+  }
+}

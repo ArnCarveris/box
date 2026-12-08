@@ -67,6 +67,7 @@ template BlockRoom {
   prop lamp: bool = true
   prop materials: VisAreaMaterials = {}
   prop no_terrain: bool = false
+  prop own_ceiling: bool = false         // The room builds its own ceiling, round openings in it
 
   const w: f32 = max.x - min.x
   const d: f32 = max.y - min.y
@@ -88,11 +89,13 @@ template BlockRoom {
     Quad: {w, d}
   }
 
-  ceiling {
-    (IsA, ceiling_material)
-    Position: {cx, height - 0.05, cz}
-    Rotation: {1.5708, 0, 0}
-    Quad: {w, d}
+  if !own_ceiling {
+    ceiling {
+      (IsA, ceiling_material)
+      Position: {cx, height - 0.05, cz}
+      Rotation: {1.5708, 0, 0}
+      Quad: {w, d}
+    }
   }
 
   // The lamp reaches the corners of the room and a metre beyond

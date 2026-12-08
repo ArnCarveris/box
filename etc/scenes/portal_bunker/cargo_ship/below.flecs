@@ -1,0 +1,266 @@
+using flecs.script
+using box.transform
+using box.geometry
+using box.material
+using box.light
+
+// The cargo ship's rooms below its decks (cargo_ship.flecs): the cargo hold under the well deck,
+// open to the sky through the cargo hatches (hatch.flecs) when their covers are up, and the engine
+// room under the poop. Each is a room (kit/block/room), a VisArea placed by the ship at its floor.
+//
+// Positions are in the room's space: x across and z toward the bow as in the ship, y up from
+// the floor. The ship holds the doors between them, which own themselves.
+
+// The cargo hold, 41 m long and 9 m deep from the tank top (the engine room's floor, the door
+// between them) to the well deck, open under its hatches (x within 5, z -6.5 to 7 and 10 to 24.5).
+// The tank top is 11 m wide; hopper sides slope out from it to the full 20 m 4.7 m up, in the hull.
+template CargoShipHold {
+  BlockRoom: {
+    min: {-10, -13.5}, max: {10, 27.5}, height: 9, lamp: false, no_terrain: true,
+    own_ceiling: true,
+    holes: [
+      {at: {4, 1.1, -13.5}, size: {1.1, 2.2}, normal: {0, 0, 1}}
+    ],
+    materials: {
+      floor: BunkerMat_steel, wall: CargoShipMat_hull, ceiling: BunkerMat_steel,
+      exterior: CargoShipMat_hull, roof: BunkerMat_shipdeck
+    }
+  }
+
+  // The hopper sides, from the edges of the tank top (x 5.5) up to the walls (x 10, y 4.7)
+  hopper_port : BunkerMat_steel {
+    Position: {-7.75, 2.35, 7}
+    Rotation: {0, 0, -0.8068}
+    Box: {6.51, 0.1, 41}
+  }
+
+  hopper_starboard : BunkerMat_steel {
+    Position: {7.75, 2.35, 7}
+    Rotation: {0, 0, 0.8068}
+    Box: {6.51, 0.1, 41}
+  }
+
+  // The ceiling round the hatches: either side of them, and across the ship aft of, between and
+  // forward of them
+  ceiling_port : BunkerMat_steel {
+    Position: {-7.5, 8.95, 7}
+    Rotation: {1.5708, 0, 0}
+    Quad: {5, 41}
+  }
+
+  ceiling_starboard : BunkerMat_steel {
+    Position: {7.5, 8.95, 7}
+    Rotation: {1.5708, 0, 0}
+    Quad: {5, 41}
+  }
+
+  ceiling_aft : BunkerMat_steel {
+    Position: {0, 8.95, -10}
+    Rotation: {1.5708, 0, 0}
+    Quad: {10, 7}
+  }
+
+  ceiling_mid : BunkerMat_steel {
+    Position: {0, 8.95, 8.5}
+    Rotation: {1.5708, 0, 0}
+    Quad: {10, 3}
+  }
+
+  ceiling_fore : BunkerMat_steel {
+    Position: {0, 8.95, 26}
+    Rotation: {1.5708, 0, 0}
+    Quad: {10, 3}
+  }
+
+  // The hatch control screen on the after wall, beside the door to the engine room
+  CargoShipHatchPanel hatches {
+    Position: {1.6, 1.55, -13.4}
+  }
+
+  // The cargo on the tank top: containers to starboard, two high in places, crates and drums to
+  // port, clear of the door
+  container_0 : BunkerModel_containerRed { Position: {3.6, 0, 22} }
+  container_1 : BunkerModel_containerBlue { Position: {3.6, 0, 14} }
+  container_2 : BunkerModel_containerYellow { Position: {3.6, 0, 6} }
+  container_3 : BunkerModel_containerGreen { Position: {3.6, 0, -2} }
+  container_4 : BunkerModel_containerRed { Position: {1, 0, 22} }
+  container_5 : BunkerModel_containerGreen { Position: {1, 0, 6} }
+  container_6 : BunkerModel_containerBlue { Position: {3.6, 2.6, 22} }
+  container_7 : BunkerModel_containerYellow { Position: {1, 2.6, 6} }
+  crate_0 : BunkerModel_crate { Position: {-3.2, 0, -4}; Rotation: {0, 0.3, 0} }
+  crate_1 : BunkerModel_crate { Position: {-4.5, 0, -2.6}; Rotation: {0, -0.2, 0} }
+  crate_2 : BunkerModel_crate { Position: {-3.6, 0, 24} }
+  crate_3 : BunkerModel_crateSmall { Position: {-2.4, 0, 22.6}; Rotation: {0, 0.5, 0} }
+  barrel_0 : BunkerModel_barrel { Position: {-4.6, 0, -8} }
+  barrel_1 : BunkerModel_barrel { Position: {-4.6, 0, -9} }
+  barrel_2 : BunkerModel_barrel { Position: {-3.7, 0, -8.5} }
+
+  // Lights under the deck, clear of the hatches
+  light_0 : BunkerModel_coldLamp {
+    Position: {0, 8.85, -10}
+    Rgb: {179, 204, 255}
+    PointLight: {intensity: 14, range: 16}
+  }
+
+  light_1 : BunkerModel_coldLamp {
+    Position: {0, 8.85, 8.5}
+    Rgb: {179, 204, 255}
+    PointLight: {intensity: 14, range: 16}
+  }
+
+  light_2 : BunkerModel_coldLamp {
+    Position: {0, 8.85, 26}
+    Rgb: {179, 204, 255}
+    PointLight: {intensity: 14, range: 16}
+  }
+
+  light_3 : BunkerModel_coldLamp {
+    Position: {-7.5, 8.85, 0}
+    Rgb: {179, 204, 255}
+    PointLight: {intensity: 14, range: 16}
+  }
+
+  light_4 : BunkerModel_coldLamp {
+    Position: {7.5, 8.85, 17}
+    Rgb: {179, 204, 255}
+    PointLight: {intensity: 14, range: 16}
+  }
+}
+
+// The engine room under the poop, 13 by 26.5 m and 12 m high: the main engine and two
+// generators on its floor with the door into the hold, and the upper landing at the well deck's
+// height with the door out onto it, stairs down from it by way of a middle gallery.
+template CargoShipEngineRoom {
+  prop ship: entity = 0                  // The ship whose engine its console shows
+
+  BlockRoom: {
+    min: {-6.5, -40}, max: {6.5, -13.5}, height: 11.9, lamp: false, no_terrain: true,
+    holes: [
+      {at: {4, 1.1, -13.5}, size: {1.1, 2.2}, normal: {0, 0, 1}},
+      {at: {-3.5, 10.075, -13.5}, size: {1.1, 2.15}, normal: {0, 0, 1}}
+    ],
+    materials: {
+      floor: BunkerMat_steel, wall: BunkerMat_shipwall, ceiling: BunkerMat_steel,
+      exterior: BunkerMat_shipwall, roof: BunkerMat_shipdeck
+    }
+  }
+
+  // The engine control console on the floor beside the engine, facing the stairs, its screen the
+  // main engine's (portal/engine_screen.flecs)
+  console : BunkerModel_bridgeConsole {
+    Position: {-3.6, 0, -21}
+    Rotation: {0, 3.14159265, 0}
+
+    PortalEngineScreen screen(width: 1.12, height: 0.47, ship: ship) {
+      Position: {0, 1.0483, 0.0938}
+      Rotation: {-0.6109, 3.14159265, 0}
+    }
+  }
+
+  // The machinery
+  engine : BunkerModel_engineBlock { Position: {0, 0, -29}; Scale: {1.6, 1.6, 1.6} }
+  generator_0 : BunkerModel_generator { Position: {-3.8, 0, -37.5} }
+  generator_1 : BunkerModel_generator { Position: {3.8, 0, -37.5} }
+
+  // The middle gallery (y 4.7 here) and the upper landing (the well deck's height,
+  // y 9), with their railings
+  gallery : BunkerMat_steel { Position: {0, 4.6, -14.5}; Box: {13, 0.2, 2} }
+  landing : BunkerMat_steel { Position: {-4.5, 8.9, -14.5}; Box: {4, 0.2, 2} }
+
+  Railing rail_gallery(length: 11.5, posts: 9, material: BunkerMat_steel) {
+    Position: {-0.75, 4.7, -15.55}
+  }
+
+  Railing rail_landing(length: 4, posts: 4, material: BunkerMat_steel) {
+    Position: {-4.5, 9, -15.55}
+  }
+
+  Railing rail_landing_end(length: 1, posts: 2, material: BunkerMat_steel) {
+    Position: {-2.45, 9, -15}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  // Stairs: from the landing down across the room to the gallery, and from the gallery down aft
+  // to the floor
+  BlockFlight stair_upper(base: 4.7, up: -1, rise: 4.3, steps: 16, material: BunkerMat_steel) {
+    Position: {-0.26, 0, -14}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  BlockFlight stair_lower(base: 0, up: 1, rise: 4.7, steps: 17, material: BunkerMat_steel) {
+    Position: {5.5, 0, -17.88}
+  }
+
+  // Lights
+  light_0 : BunkerModel_coldLamp {
+    Position: {0, 11.75, -21}
+    Rgb: {255, 220, 170}
+    PointLight: {intensity: 10, range: 14}
+  }
+
+  light_1 : BunkerModel_coldLamp {
+    Position: {0, 11.75, -29}
+    Rgb: {255, 220, 170}
+    PointLight: {intensity: 10, range: 14}
+  }
+
+  light_2 : BunkerModel_coldLamp {
+    Position: {0, 11.75, -37}
+    Rgb: {255, 220, 170}
+    PointLight: {intensity: 10, range: 14}
+  }
+
+  light_3 : BunkerModel_wallLamp {
+    Position: {-6.34, 7, -17}
+    Rotation: {0, 1.5708, 0}
+    Rgb: {255, 179, 102}
+    PointLight: {intensity: 5, range: 7}
+  }
+}
+
+// The store under the poop, port of the engine room's upper part: 3.4 by 12.5 m at the well
+// deck's height, entered by its door in the poop's face. Shelves along its walls, crates, drums
+// and paint
+template CargoShipStore {
+  BlockRoom: {
+    min: {-10, -26}, max: {-6.6, -13.5}, height: 2.9, no_terrain: true,
+    holes: [
+      {at: {-9, 1.075, -13.5}, size: {1.1, 2.15}, normal: {0, 0, 1}}
+    ],
+    materials: {
+      floor: BunkerMat_steel, wall: BunkerMat_shipwall, ceiling: BunkerMat_steel,
+      exterior: BunkerMat_shipwall, roof: BunkerMat_shipdeck
+    }
+  }
+
+  shelf_0 : BunkerModel_shelf { Position: {-9.6, 0, -17}; Rotation: {0, 1.5708, 0} }
+  shelf_1 : BunkerModel_shelf { Position: {-9.6, 0, -20}; Rotation: {0, 1.5708, 0} }
+  shelf_2 : BunkerModel_shelf { Position: {-7, 0, -23}; Rotation: {0, -1.5708, 0} }
+  crate_0 : BunkerModel_crate { Position: {-8.2, 0, -25} }
+  crate_1 : BunkerModel_crateSmall { Position: {-7.4, 0, -24.6}; Rotation: {0, 0.4, 0} }
+  barrel_0 : BunkerModel_barrel { Position: {-7.2, 0, -15.2} }
+  barrel_1 : BunkerModel_barrel { Position: {-7.2, 0, -16.1} }
+}
+
+// The workshop under the poop, starboard of the engine room's upper part: 3.4 by 12.5 m at the
+// well deck's height, entered by its door in the poop's face. A bench, a desk, lockers and parts
+template CargoShipWorkshop {
+  BlockRoom: {
+    min: {6.6, -26}, max: {10, -13.5}, height: 2.9, no_terrain: true,
+    holes: [
+      {at: {9, 1.075, -13.5}, size: {1.1, 2.15}, normal: {0, 0, 1}}
+    ],
+    materials: {
+      floor: BunkerMat_steel, wall: BunkerMat_shipwall, ceiling: BunkerMat_steel,
+      exterior: BunkerMat_shipwall, roof: BunkerMat_shipdeck
+    }
+  }
+
+  bench : BunkerModel_desk { Position: {9.3, 0, -18}; Rotation: {0, -1.5708, 0} }
+  desk : BunkerModel_desk { Position: {9.3, 0, -21.5}; Rotation: {0, -1.5708, 0} }
+  shelf_0 : BunkerModel_shelf { Position: {7, 0, -19}; Rotation: {0, 1.5708, 0} }
+  locker_0 : BunkerModel_footlocker { Position: {7.4, 0, -25.2} }
+  locker_1 : BunkerModel_footlocker { Position: {8.4, 0, -25.2} }
+  crate_0 : BunkerModel_crateSmall { Position: {9.2, 0, -24.8}; Rotation: {0, 0.3, 0} }
+  barrel_0 : BunkerModel_barrel { Position: {7.2, 0, -15.2} }
+}

@@ -242,4 +242,16 @@ views {
     Rotation: {-0.3, 3.1416, 0}
     Camera: {fov: 70}
   }
+
+  cargo_ship { // Cargo ship at anchor
+    Position: {60, 30, -40}
+    Rotation: {-0.252, -2.539, 0}
+    Camera: {fov: 70}
+  }
+
+  cargo_ship_bridge { // Cargo ship's bridge
+    Position: {115, 12.15, 19.5}
+    Rotation: {-0.05, 3.1416, 0}
+    Camera: {fov: 70}
+  }
 }

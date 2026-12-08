@@ -1,0 +1,140 @@
+include materials
+include outline
+include voyage
+include hull
+include rigging
+include hatch
+include hatch_screen
+include deck
+include deckhouse
+include below
+
+using flecs.script
+using box.transform
+using box.geometry
+using box.material
+using box.controllers
+using box.texture
+using box.light
+using box.portal
+
+// A second cargo ship, after the freighter of Far Cry (Zol Teretnjak): 111 m by 22 m, a forecastle
+// and poop round a well deck whose two hatches are worked by derricks, the deckhouse and bridge
+// aft (deckhouse.flecs) with the funnel and a tripod mast; the hull (hull.flecs) is generated.
+//
+// Positions are in the ship's space (x across, z toward the bow, the waterline at y -1.2). Its
+// Vessel lies at anchor east of the island, then sails round it (voyage.flecs); a swimmer boards
+// it by the pilot ladder on the side toward the island. The bridge has the helm.
+template CargoShip {
+  Rotation: {0, 0, 0}
+  DynamicTransform
+  texture.Frame
+
+  // The hull, one mesh each, colliding by its triangles (its bounds would be a slab over the
+  // whole ship), and the rudder
+  CargoShipBottom bottom
+  CargoShipTopsides topsides
+  CargoShipBulwark bulwark
+  CargoShipDeck deck
+
+  bottom { TriangleCollider }
+  topsides { TriangleCollider }
+  bulwark { TriangleCollider }
+  deck { TriangleCollider }
+
+  rudder : CargoShipMat_bottom { Position: {0, -5.2, -50.8}; Box: {0.5, 6.2, 3.6} }
+
+  // The things on deck, which the outdoors owns (deck.flecs)
+  CargoShipDeckGear outside
+
+  // The rooms below the decks (below.flecs): the cargo hold, seen into through the hatches
+  // (hatch.flecs), the engine room under the poop and the store and workshop either side of it,
+  // with the doors from the engine room to the hold and the well deck, and into the side rooms
+  CargoShipHold hold {
+    Position: {0, -5, 0}
+  }
+
+  CargoShipEngineRoom engine_room(ship: this) {
+    Position: {0, -5, 0}
+  }
+
+  CargoShipStore store {
+    Position: {0, 4, 0}
+  }
+
+  CargoShipWorkshop workshop {
+    Position: {0, 4, 0}
+  }
+
+  BunkerDoor door_store(size: {1.1, 2.15}, normal: {0, 0, 1}, material: BunkerMat_shipdoor) {
+    Position: {-9, 5.075, -13.5}
+  }
+
+  BunkerDoor door_workshop(size: {1.1, 2.15}, normal: {0, 0, 1}, material: BunkerMat_shipdoor) {
+    Position: {9, 5.075, -13.5}
+  }
+
+  BunkerDoor door_engine(size: {1.1, 2.2}, normal: {0, 0, 1}, material: BunkerMat_shipdoor) {
+    Position: {4, -3.9, -13.5}
+  }
+
+  BunkerDoor door_poop(size: {1.1, 2.15}, normal: {0, 0, 1}, material: BunkerMat_shipdoor) {
+    Position: {-3.5, 5.075, -13.5}
+  }
+
+  // The deckhouse on the poop and the bridge on its roof (the bridge deck, y 10.5)
+  CargoShipDeckhouse deckhouse {
+    Position: {0, 6.95, -28.75}
+  }
+
+  CargoShipBridge bridge(ship: this, route: cargo_ship_route) {
+    Position: {0, 10.5, -23.2}
+  }
+
+  // The helm on the bridge: the wheel turns with the rudder, the lever tilts with the throttle;
+  // a click on the wheel within reach takes the helm like F at the stand. The wheelhouse is made
+  // by the bridge's storey, so it is declared here for InArea to name it
+  bridge { wheelhouse {} }
+
+  helm_wheel {
+    (box.portal.InArea, bridge.wheelhouse)
+    Position: {0, 11.7, -18.03}
+    Rotation: {0, 0, 0}
+    DynamicTransform
+    texture.Frame
+    box.picking.PickRange: {distance: 2.5}
+    box.picking.ActionTrigger: {action: box.controllers.helm.Use}
+    rim : BunkerMat_metal { Rotation: {1.5708, 0, 0}; Torus: {radius: 0.34, tube: 0.025} }
+    spoke_across : BunkerMat_metal { Box: {0.66, 0.03, 0.03} }
+    spoke_along : BunkerMat_metal { Box: {0.03, 0.66, 0.03} }
+    hub : BunkerMat_steel { Position: {0, 0, -0.03}; Box: {0.08, 0.08, 0.08} }
+  }
+
+  helm_lever {
+    (box.portal.InArea, bridge.wheelhouse)
+    Position: {0.55, 11.6, -17.8}
+    Rotation: {0, 0, 0}
+    DynamicTransform
+    texture.Frame
+    stick : BunkerMat_steel { Position: {0, 0.2, 0}; Box: {0.04, 0.4, 0.04} }
+    knob : BunkerMat_metal { Position: {0, 0.42, 0}; Box: {0.08, 0.08, 0.08} }
+  }
+
+  // At anchor at the first waypoint of its route, then round the island; a big ship, it turns
+  // and rolls slower than the freighter
+  Vessel: {
+    route: cargo_ship_voyage.route, pivot: {0, -1.2, 0}, dock: 0, speed: 6, accel: 0.25,
+    wait: 180, max_speed: 8, max_yaw_rate: 0.08, yaw_response: 2, steer_heel: 0.4,
+    max_heel: 0.07, waves: {0.012, 0.02, 0.2}, outline: cargo_ship_voyage.outline,
+    keel: -8.34, deck: 4, inset: 6, water: -1.2, stand: {0, 10.5, -19.2}, reach: 1.6,
+    wheel: helm_wheel, lever: helm_lever
+  }
+
+  // What the bridge's screens show (portal/ship_chart.flecs), written by its feed from the Vessel
+  PortalShipStatus: {
+    x: 115, z: 40, heading: 0, speed: 0, rudder: 0, telegraph: 0, rpm: 30, load: 0.04,
+    exhaust: 140, heel: 0.2, trim: 0.3, eta: -1, sails: 180, moored: true, manual: true
+  }
+
+  PortalShipFeed ship_feed(ship: this)
+}

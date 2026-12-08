@@ -1,0 +1,64 @@
+using flecs.script
+using box.app
+
+// The state of the cargo ship's hatches (hatch.flecs): whether the covers of each are asked open,
+// and whether the hold is seen through it, from the moment its covers start to fold up until they
+// have folded shut again. Its buttons open and shut it.
+cargo_ship_hatches {
+  export mut cargo_ship_fore_open = false
+  export mut cargo_ship_fore_seen = false
+  export mut cargo_ship_fore_moving = false
+  export mut cargo_ship_aft_open = false
+  export mut cargo_ship_aft_seen = false
+  export mut cargo_ship_aft_moving = false
+
+  // Seconds the covers take to fold up or down
+  export const cargo_ship_fold_time: f64 = 8
+
+  // A button or a screen asks a hatch (fore or aft) to open, or to shut when it is open
+  event CargoShipHatchToggle(fore: bool)
+
+  // A hatch's covers start to fold, up or down, for seconds
+  event CargoShipForeMoving(seconds: f64)
+  event CargoShipAftMoving(seconds: f64)
+}
+
+// A hatch asked to open or shut is seen into and moving at once
+async {
+  while true {
+    const e = await cargo_ship_hatches.CargoShipHatchToggle
+    const time: f64 = cargo_ship_hatches.cargo_ship_fold_time
+
+    if e.fore {
+      cargo_ship_hatches.cargo_ship_fore_open = !cargo_ship_hatches.cargo_ship_fore_open
+      cargo_ship_hatches.cargo_ship_fore_seen = true
+      cargo_ship_hatches.cargo_ship_fore_moving = true
+      emit cargo_ship_hatches.CargoShipForeMoving(seconds: time)
+    } else {
+      cargo_ship_hatches.cargo_ship_aft_open = !cargo_ship_hatches.cargo_ship_aft_open
+      cargo_ship_hatches.cargo_ship_aft_seen = true
+      cargo_ship_hatches.cargo_ship_aft_moving = true
+      emit cargo_ship_hatches.CargoShipAftMoving(seconds: time)
+    }
+  }
+}
+
+// Once its covers have folded, a hatch stops moving, and the hold stops being seen through it
+// when they are down
+async {
+  while true {
+    const e = await cargo_ship_hatches.CargoShipForeMoving
+    await delay(e.seconds)
+    cargo_ship_hatches.cargo_ship_fore_moving = false
+    cargo_ship_hatches.cargo_ship_fore_seen = cargo_ship_hatches.cargo_ship_fore_open
+  }
+}
+
+async {
+  while true {
+    const e = await cargo_ship_hatches.CargoShipAftMoving
+    await delay(e.seconds)
+    cargo_ship_hatches.cargo_ship_aft_moving = false
+    cargo_ship_hatches.cargo_ship_aft_seen = cargo_ship_hatches.cargo_ship_aft_open
+  }
+}

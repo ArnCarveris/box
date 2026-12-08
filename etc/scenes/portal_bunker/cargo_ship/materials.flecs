@@ -1,0 +1,12 @@
+using box.material
+using box.texture
+
+// The cargo ship's paint (cargo_ship.flecs): a dark blue hull over a red bottom, buff masts,
+// derricks and funnel, the funnel's top black, and the hatch covers grey-green. Patterned like
+// the freighter's paint (assets/materials.flecs), in the frame of the ship.
+prefab CargoShipMat_hull { Rgb: {33, 45, 64}; PbrMaterial: {metallic: 0, roughness: 0.74}; PbrTextures: {albedo: BunkerTex_rust}; texture.Mapping: {mode: MappingFrame, size: 8} }
+prefab CargoShipMat_bottom { Rgb: {125, 36, 28}; PbrMaterial: {metallic: 0, roughness: 0.82}; PbrTextures: {albedo: BunkerTex_rust}; texture.Mapping: {mode: MappingFrame, size: 8} }
+prefab CargoShipMat_buff { Rgb: {201, 166, 104}; PbrMaterial: {metallic: 0, roughness: 0.7}; PbrTextures: {albedo: BunkerTex_rust}; texture.Mapping: {mode: MappingFrame, size: 5} }
+prefab CargoShipMat_black { Rgb: {24, 24, 26}; PbrMaterial: {metallic: 0, roughness: 0.6} }
+prefab CargoShipMat_hatch { Rgb: {74, 92, 82}; PbrMaterial: {metallic: 0.2, roughness: 0.7}; PbrTextures: {albedo: BunkerTex_panels, normal: BunkerTex_panels_normal}; texture.Mapping: {mode: MappingFrame, size: 4} }
+prefab CargoShipMat_wire { Rgb: {46, 46, 46}; PbrMaterial: {metallic: 0.6, roughness: 0.5} }

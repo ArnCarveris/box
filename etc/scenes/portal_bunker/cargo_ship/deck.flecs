@@ -1,0 +1,175 @@
+using flecs.script
+using box.transform
+using box.geometry
+using box.material
+using box.light
+
+// The things on the cargo ship's decks (cargo_ship.flecs), which the outdoors owns: the hatches
+// and derricks, the stairs and railings, the funnel, the mast, the lifeboats, the deck fittings,
+// the pilot ladder and the lights. Positions are in the ship's space.
+template CargoShipDeckGear {
+  // The cargo hatches on the well deck (y 4) and the derrick posts at either end of it
+  CargoShipHatch hatch_fore(length: 14.5, fore: true) { Position: {0, 4, 17.25} }
+  CargoShipHatch hatch_aft(length: 13.5, fore: false) { Position: {0, 4, 0.25} }
+  CargoShipKingPost post_fore(height: 16, aim: 3.1416) { Position: {0, 5.9, 32} }
+  CargoShipKingPost post_aft(height: 17, aim: 0) { Position: {0, 4, -10} }
+
+  // Stairs from the well deck up to the forecastle and the poop, and from the after deck up
+  // to the bridge deck; railings along the edges of the raised decks
+  BlockFlight stair_fore_0(base: 4, up: 1, rise: 1.9, steps: 7, material: BunkerMat_steel) {
+    Position: {-7.5, 0, 27.52}
+  }
+
+  BlockFlight stair_fore_1(base: 4, up: 1, rise: 1.9, steps: 7, material: BunkerMat_steel) {
+    Position: {7.5, 0, 27.52}
+  }
+
+  BlockFlight stair_poop_0(base: 4, up: -1, rise: 2.95, steps: 11, material: BunkerMat_steel) {
+    Position: {-7.5, 0, -11.96}
+  }
+
+  BlockFlight stair_poop_1(base: 4, up: -1, rise: 2.95, steps: 11, material: BunkerMat_steel) {
+    Position: {7.5, 0, -11.96}
+  }
+
+  BlockFlight stair_bridge_0(
+    base: 6.95, up: 1, rise: 3.55, steps: 13, material: BunkerMat_steel) {
+    Position: {-6.6, 0, -42.72}
+  }
+
+  BlockFlight stair_bridge_1(
+    base: 6.95, up: 1, rise: 3.55, steps: 13, material: BunkerMat_steel) {
+    Position: {6.6, 0, -42.72}
+  }
+
+  Railing rail_fore_0(length: 2.1, posts: 3, material: CargoShipMat_buff) {
+    Position: {-9.05, 5.9, 28.55}
+  }
+
+  Railing rail_fore_1(length: 14, posts: 11, material: CargoShipMat_buff) {
+    Position: {0, 5.9, 28.55}
+  }
+
+  Railing rail_fore_2(length: 2.1, posts: 3, material: CargoShipMat_buff) {
+    Position: {9.05, 5.9, 28.55}
+  }
+
+  Railing rail_poop_0(length: 2.1, posts: 3, material: CargoShipMat_buff) {
+    Position: {-9.05, 6.95, -13.45}
+  }
+
+  Railing rail_poop_1(length: 14, posts: 11, material: CargoShipMat_buff) {
+    Position: {0, 6.95, -13.45}
+  }
+
+  Railing rail_poop_2(length: 2.1, posts: 3, material: CargoShipMat_buff) {
+    Position: {9.05, 6.95, -13.45}
+  }
+
+  Railing rail_roof_front(length: 16, posts: 11, material: CargoShipMat_buff) {
+    Position: {0, 10.5, -16.65}
+  }
+
+  Railing rail_roof_west(length: 24.3, posts: 15, ends: false, material: CargoShipMat_buff) {
+    Position: {-7.95, 10.5, -28.75}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_roof_east(length: 24.3, posts: 15, ends: false, material: CargoShipMat_buff) {
+    Position: {7.95, 10.5, -28.75}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  Railing rail_roof_aft_0(length: 0.9, posts: 2, material: CargoShipMat_buff) {
+    Position: {-7.55, 10.5, -40.85}
+  }
+
+  Railing rail_roof_aft_1(length: 12.2, posts: 9, material: CargoShipMat_buff) {
+    Position: {0, 10.5, -40.85}
+  }
+
+  Railing rail_roof_aft_2(length: 0.9, posts: 2, material: CargoShipMat_buff) {
+    Position: {7.55, 10.5, -40.85}
+  }
+
+  // The funnel on the bridge deck, its top black
+  funnel : CargoShipMat_buff { Position: {0, 13.6, -36.5}; Box: {4.2, 6.2, 5.2} }
+  funnel_top : CargoShipMat_black { Position: {0, 17.2, -36.5}; Box: {4.3, 1, 5.3} }
+
+  // The tripod mast on the bridge's roof (y 13.9): the pole, two legs, the radar platform,
+  // the yard and the stays to the fore derrick post and the stern
+  mast_pole : CargoShipMat_buff {
+    Position: {0, 26.9, -22.5}
+    Cylinder: {segments: 12, length: 26, radius: 0.28}
+  }
+
+  CargoShipStrut mast_leg_0(from: {-3.6, 13.9, -28.5}, to: {0, 27, -22.5}, size: 0.3)
+  CargoShipStrut mast_leg_1(from: {3.6, 13.9, -28.5}, to: {0, 27, -22.5}, size: 0.3)
+  radar_platform : CargoShipMat_buff { Position: {0, 24, -21.2}; Box: {2.4, 0.12, 1.6} }
+  radar : BunkerModel_radar { Position: {0, 24.06, -20.9} }
+  yard : CargoShipMat_buff { Position: {0, 33, -22.5}; Box: {8, 0.18, 0.18} }
+  CargoShipStrut stay_fore(
+    from: {0, 39.5, -22.5}, to: {0, 21.9, 32}, size: 0.035, material: CargoShipMat_wire)
+  CargoShipStrut stay_aft(
+    from: {0, 39.5, -22.5}, to: {0, 7.5, -54}, size: 0.035, material: CargoShipMat_wire)
+  CargoShipStrut stay_posts(
+    from: {0, 21.9, 32}, to: {0, 21, -10}, size: 0.035, material: CargoShipMat_wire)
+  flagstaff : CargoShipMat_buff {
+    Position: {0, 9.45, -54.6}
+    Cylinder: {segments: 8, length: 5, radius: 0.06}
+  }
+
+  // The lifeboats either side of the funnel, their davits outboard
+  lifeboat_0 : BunkerModel_lifeboat { Position: {-6.2, 11.1, -32}; Rotation: {0, 3.1416, 0} }
+  lifeboat_1 : BunkerModel_lifeboat { Position: {6.2, 11.1, -32} }
+
+  // The windlass on the forecastle, the mooring winches aft and the bollards
+  windlass : CargoShipMat_hatch { Position: {0, 6.5, 45}; Box: {3.6, 1.2, 1.6} }
+  windlass_drum_0 : CargoShipMat_black {
+    Position: {-2.2, 6.6, 45}
+    Rotation: {0, 0, 1.5708}
+    Cylinder: {segments: 12, length: 0.8, radius: 0.5}
+  }
+
+  windlass_drum_1 : CargoShipMat_black {
+    Position: {2.2, 6.6, 45}
+    Rotation: {0, 0, 1.5708}
+    Cylinder: {segments: 12, length: 0.8, radius: 0.5}
+  }
+
+  winch_aft_0 : CargoShipMat_hatch { Position: {-4, 7.55, -49}; Box: {2.5, 1.2, 3} }
+  winch_aft_1 : CargoShipMat_hatch { Position: {4, 7.55, -49}; Box: {2.5, 1.2, 3} }
+  bollard_0 : BunkerModel_bollard { Position: {-4.5, 5.9, 47} }
+  bollard_1 : BunkerModel_bollard { Position: {4.5, 5.9, 47} }
+  bollard_2 : BunkerModel_bollard { Position: {-7.5, 5.9, 36} }
+  bollard_3 : BunkerModel_bollard { Position: {7.5, 5.9, 36} }
+  bollard_4 : BunkerModel_bollard { Position: {-9.6, 4, 2} }
+  bollard_5 : BunkerModel_bollard { Position: {9.6, 4, 2} }
+  bollard_6 : BunkerModel_bollard { Position: {-8.6, 6.95, -46} }
+  bollard_7 : BunkerModel_bollard { Position: {8.6, 6.95, -46} }
+
+  // The pilot ladder over the side toward the island, three lengths from below the water to
+  // above the bulwark of the well deck: the walker climbs it out of the sea and steps over
+  pilot_ladder_0 : BunkerModel_ladder { Position: {-11.35, -4.9, 4}; Rotation: {0, 1.5708, 0} }
+  pilot_ladder_1 : BunkerModel_ladder { Position: {-11.35, -1.4, 4}; Rotation: {0, 1.5708, 0} }
+  pilot_ladder_2 : BunkerModel_ladder { Position: {-11.35, 2.1, 4}; Rotation: {0, 1.5708, 0} }
+
+  // Lights: the deck floods on the deckhouse front, the masthead light
+  flood_0 : BunkerModel_wallLamp {
+    Position: {-4, 9.9, -16.5}
+    Rgb: {255, 230, 179}
+    PointLight: {intensity: 9, range: 18}
+  }
+
+  flood_1 : BunkerModel_wallLamp {
+    Position: {4, 9.9, -16.5}
+    Rgb: {255, 230, 179}
+    PointLight: {intensity: 9, range: 18}
+  }
+
+  masthead {
+    Position: {0, 40.1, -22.5}
+    Rgb: {255, 242, 217}
+    PointLight: {intensity: 3, range: 8}
+  }
+}
