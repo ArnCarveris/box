@@ -308,7 +308,7 @@ template Viewports {
   const list = shown_views(state.viewports, state.focus_view)
 
   Layout: {direction: Column, spacing: 2}
-  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
   Rect: {1, 1}
   Rgb: skin.line
 

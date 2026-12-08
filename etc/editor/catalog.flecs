@@ -1,0 +1,135 @@
+// The assets the asset browser shows: the files under the folder of the project, sorted into
+// kinds by their extension, and the templates the scripts of the scene declare.
+
+module box.editor
+
+using flecs.script
+using flecs.script.shell.commands.script
+using box.std
+using box.material
+
+export const asset_root = "etc"
+
+export const asset_kinds: string[] =
+  ["scene", "template", "script", "image", "model", "font", "audio", "shader"]
+
+// The kind of a file by its extension. A script in a folder named scenes is a scene
+fn file_kind(path: string) -> string {
+  const ext = fs.ext(path).lower()
+  ext == "flecs" ? (fs.base(fs.dir(path)) == "scenes" ? "scene" : "script") :
+  ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "svg" || ext == "hdr" ||
+    ext == "dds" ? "image" :
+  ext == "ttf" || ext == "otf" ? "font" :
+  ext == "wgsl" ? "shader" :
+  ext == "ogg" || ext == "wav" || ext == "mp3" ? "audio" :
+  ext == "glb" || ext == "gltf" || ext == "obj" || ext == "vox" ? "model" : "file"
+}
+
+// The title of a kind of asset, as the browser lists it
+fn kind_title(kind: string) -> string {
+  kind == "scene" ? "Scenes" : kind == "template" ? "Templates" : kind == "script" ? "Scripts" :
+  kind == "image" ? "Images" : kind == "model" ? "Models" : kind == "font" ? "Fonts" :
+  kind == "audio" ? "Audio" : kind == "shader" ? "Shaders" : kind == "dir" ? "Folders" : "Files"
+}
+
+// The icon of a kind of asset
+fn asset_icon(kind: string) -> string {
+  kind == "dir" ? "folder_fill" : kind == "scene" ? "scene" : kind == "template" ? "template" :
+  kind == "script" ? "script" : kind == "image" ? "image" : kind == "model" ? "model" :
+  kind == "font" ? "font" : kind == "audio" ? "sound" : kind == "shader" ? "shader" : "file"
+}
+
+// The tint of the icon of a kind of asset
+fn asset_tint(kind: string) -> Rgb {
+  kind == "dir" ? tint_folder : kind == "scene" ? tint_mesh : kind == "template" ? tint_template :
+  kind == "script" ? tint_script : kind == "image" ? tint_material : kind == "model" ? tint_ui :
+  kind == "font" ? tint_light : kind == "audio" ? tint_sound : kind == "shader" ? tint_effect :
+  tint_module
+}
+
+// Append the files under a folder and its folders, depth first
+fn scan_dir(out: Asset[], dir: string, depth: i32) -> Asset[] {
+  mut list = out
+  for f in fs.list(dir) {
+    if f.dir && depth < 8 && !f.name.starts_with(".") {
+      list = scan_dir(list, f.path, depth + 1)
+    } else if !f.dir && !f.name.starts_with(".") {
+      list.push({name: f.name, path: f.path, kind: file_kind(f.path), dir: dir})
+    }
+  }
+  list
+}
+
+// The templates the scripts of the scene and of the project declare
+fn scan_templates() -> Asset[] {
+  mut list: Asset[] = []
+  for row in shell.commands.core.query("flecs.script.Script, flecs.core.Component") {
+    const p = row.entity.path()
+    if !p.starts_with("box.") && !p.starts_with("flecs.") {
+      const scope = row.entity.parent()
+      list.push({name: row.entity.name(), path: p, kind: "template",
+        dir: scope != 0 ? scope.path() : ""})
+    }
+  }
+  list
+}
+
+// The folders in a folder
+fn sub_dirs(dir: string) -> string[] {
+  mut list: string[] = []
+  for f in fs.list(dir) {
+    if f.dir && !f.name.starts_with(".") {
+      list.push(f.path)
+    }
+  }
+  list
+}
+
+// The folders from the root of the project to a folder, the root first
+fn dir_chain(dir: string) -> string[] {
+  mut list: string[] = []
+  mut at = dir
+  while at != "" && at != "." && at.starts_with(asset_root) {
+    list.insert(0, at)
+    at = at == asset_root ? "" : fs.dir(at)
+  }
+  list
+}
+
+// The code of a script
+fn script_code(s: entity, revision: i32) -> string {
+  reflect.alive(s) ? str.join(script_read(s).map((l) -> { l.text }), "\n") : ""
+}
+
+// The scripts that can be edited: the scripts of the scene and the scripts it loads, not the
+// scripts of the engine and of the editor
+fn editable_scripts(revision: i32) -> entity[] {
+  mut list: entity[] = []
+  const root: entity = 0
+  for info in scripts(root) {
+    const p = info.script.path()
+    if !p.starts_with("box.") && !p.starts_with("flecs.") && info.filename != "" &&
+      !info.filename.starts_with("etc/editor") && !info.filename.starts_with("etc/commands")
+    {
+      list.push(info.script)
+    }
+  }
+  list
+}
+
+// The first error of a script, empty for none
+fn script_error(s: entity, revision: i32) -> string {
+  const errors = reflect.alive(s) ? script_errors().filter((e) -> { e.script == s }) : []
+  errors.count() > 0 ? errors[0].error.split("\n")[0] : ""
+}
+
+// The line an error message names, 0 for none
+fn error_line(message: string) -> i32 {
+  mut line = 0
+  for part in message.split(": ") {
+    if line == 0 && part.is_number() {
+      line = part.to_number()
+    }
+  }
+  line
+}

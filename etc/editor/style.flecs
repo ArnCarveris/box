@@ -12,7 +12,7 @@ struct Skin(
   line: Rgb, edge: Rgb, text: Rgb, muted: Rgb, faint: Rgb,
   accent: Rgb, accent_hover: Rgb, accent_soft: Rgb, accent_text: Rgb, select: Rgb,
   select_dim: Rgb, warn: Rgb, danger: Rgb, ok: Rgb,
-  axis_x: Rgb, axis_y: Rgb, axis_z: Rgb, popup: Rgb, guide: Rgb,
+  axis_x: Rgb, axis_y: Rgb, axis_z: Rgb, popup: Rgb, guide: Rgb, code_bg: Rgb,
   font: f32, small: f32, code: f32, row: f32, control: f32, header_h: f32, menu_h: f32,
   tool_h: f32, status_h: f32, radius: f32, pad: f32, gap: f32, indent: f32, icon: f32)
 
@@ -21,6 +21,7 @@ export const skin: Skin = {
   panel: {28, 31, 36},
   header: {35, 39, 46},
   field: {20, 22, 26},
+  code_bg: {23, 25, 30},
   hover: {44, 49, 58},
   active: {54, 61, 73},
   line: {12, 13, 15},

@@ -11,22 +11,80 @@ using box.std
 using box.types
 using box.editor
 
-// Show a folder in the asset browser. The folder "templates" shows the templates of the scene
+// Find the assets of the project again
+fn asset_scan() -> i32 {
+  mut list: Asset[] = []
+  list = scan_dir(list, asset_root, 0)
+  for t in scan_templates() {
+    list.push(t)
+  }
+  state.asset_index = list
+  state.revision += 1
+  list.count()
+}
+
+// Show a folder in the asset browser, and open the folders it is in in the folder tree
 fn browse(dir: string) -> string {
+  if state.asset_kind != "all" {
+    state.asset_list_view = false
+  }
   state.asset_dir = dir
   state.asset = ""
+  state.asset_kind = "all"
+  mut open = state.asset_open
+  for d in dir_chain(dir) {
+    if !open.contains(d) {
+      open.push(d)
+    }
+  }
+  state.asset_open = open
   state.asset_dir
 }
 
 // Show the folder a folder is in
 fn browse_up() -> string {
   const dir = state.asset_dir
-  browse(dir.contains("/") ? fs.dir(dir) : dir == "templates" ? "etc" : ".")
+  browse(dir != asset_root && dir.contains("/") ? fs.dir(dir) : asset_root)
+}
+
+// Show the assets of one kind in every folder: scene, template, script, image, model, font,
+// audio or shader, all for the folders
+fn browse_kind(kind: string) -> string {
+  if state.asset_index.count() == 0 {
+    asset_scan()
+  }
+  state.asset_kind = kind
+  state.asset_list_view = kind != "all" && kind != "image"
+  state.asset = ""
+  kind
+}
+
+// Open or close a folder in the folder tree of the asset browser
+fn asset_fold(dir: string) -> bool {
+  const open = state.asset_open.contains(dir)
+  state.asset_open = open ? state.asset_open.filter((d) -> { d != dir }) : state.asset_open
+  if !open {
+    mut next = state.asset_open
+    next.push(dir)
+    state.asset_open = next
+  }
+  !open
+}
+
+// Show the assets as tiles or as a list
+fn asset_view(list: bool) -> bool {
+  state.asset_list_view = list
+  list
 }
 
 // Set the name filter of the asset browser
 fn asset_filter(text: string) -> string {
-  state.asset_filter = text
+  if state.asset_filter != text {
+    state.asset_filter = text
+    if text != "" && state.asset_index.count() == 0 {
+      asset_scan()
+    }
+  }
   state.asset_filter
 }
 
@@ -34,6 +92,28 @@ fn asset_filter(text: string) -> string {
 fn asset(path: string) -> string {
   state.asset = path
   state.asset
+}
+
+// Start dragging an asset
+fn asset_drag(path: string, kind: string) -> string {
+  state.drag_asset = path
+  state.drag_asset_kind = kind
+  path
+}
+
+// Stop dragging an asset
+fn asset_drag_end() -> string {
+  const path = state.drag_asset
+  state.drag_asset = ""
+  state.drag_asset_kind = ""
+  path
+}
+
+// Open the context menu of an asset under the pointer
+fn asset_popup(path: string, kind: string) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  state.asset = path
+  popup(asset_menu(path, kind), cursor.x, cursor.y)
 }
 
 // Show a script in the script editor: a script entity, or the script that declares an entity
@@ -67,21 +147,50 @@ fn script_apply(code: string) -> bool {
   ok
 }
 
-// Open an asset: a folder is browsed, a script that is loaded is shown in the script editor,
-// any other script file is opened as the scene
+// Open the list of scripts of the script editor under the pointer
+fn script_popup() -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(script_menu(editable_scripts(state.revision), state.source), cursor.x - 20,
+    cursor.y + 12)
+}
+
+// Apply the code in the script editor to the script it shows
+fn script_apply_editor() -> bool {
+  const ok = script_apply(state.script_text)
+  if ok {
+    state.script_epoch += 1
+  }
+  ok
+}
+
+// Show the code of the script in the script editor again, without the changes made to it
+fn script_revert() -> bool {
+  state.script_epoch += 1
+  say("Reverted {state.source.name()}")
+  true
+}
+
+// Open an asset: a folder is browsed, a scene is opened, a script that is loaded is shown in
+// the script editor and a template shows the script that declares it
 fn asset_open(path: string, kind: string) -> bool {
+  const root: entity = 0
   if kind == "dir" {
     browse(path)
-  } else if kind == "script" {
+  } else if kind == "scene" {
+    open_scene(path)
+  } else if kind == "script" || kind == "shader" {
     const loaded = script_of(path)
     if loaded != 0 {
       edit_script(loaded)
-    } else {
+    } else if kind == "script" {
       open_scene(path)
+    } else {
+      say("{path} is not a script of the scene")
     }
   } else if kind == "template" {
-    const root: entity = 0
     edit_script(root.lookup(path))
+  } else {
+    say("{fs.base(path)} has no editor")
   }
   true
 }
@@ -104,6 +213,7 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
   } else {
     say("Only templates can be dropped in the scene")
   }
+  state.drag_asset = ""
   made
 }
 

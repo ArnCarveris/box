@@ -8,6 +8,7 @@ include state
 include camera
 include menus
 include tree
+include catalog
 include commands/history
 include commands/select
 include commands/scene

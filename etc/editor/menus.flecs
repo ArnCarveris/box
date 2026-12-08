@@ -195,13 +195,18 @@ fn component_menu(e: entity, component: id) -> MenuItem[] {
 
 // The context menu of an asset
 fn asset_menu(path: string, kind: string) -> MenuItem[] {
+  const dir = kind == "template" ? "" : fs.dir(path)
   const items: MenuItem[] = [
-    item_if("Open", "edit.asset_open {path} {kind}", "", "open",
-      kind == "scene" || kind == "script" || kind == "folder"),
-    item_if("Add to Scene", "edit.asset_drop {path} {kind} 0 0", "", "plus",
-      kind == "template" || kind == "model" || kind == "image" || kind == "scene"),
+    item_if(kind == "scene" ? "Open Scene" : kind == "dir" ? "Open Folder" : "Open",
+      "edit.asset_open {path} {kind}", "", "open",
+      kind == "scene" || kind == "script" || kind == "dir" || kind == "template" ||
+      kind == "shader"),
+    item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus",
+      kind == "template"),
+    item_if("Show in Folder", "edit.browse {dir}", "", "folder", dir != ""),
     sep(),
-    item("Copy Path", "edit.copy_text {path}", "", "link")
+    item("Copy Path", "edit.copy_text {path}", "", "link"),
+    item("Refresh", "edit.asset_scan", "", "refresh")
   ]
   items
 }
@@ -232,5 +237,15 @@ fn panel_menu(name: string) -> MenuItem[] {
     item("Close Panel", "edit.panel {name}", "", "close"),
     item("Reset Layout", "edit.layout_reset", "", "reset")
   ]
+  items
+}
+
+// The scripts the script editor can show
+fn script_menu(list: entity[], current: entity) -> MenuItem[] {
+  mut items: MenuItem[] = []
+  items.push(heading("Scripts of the scene"))
+  for s in list {
+    items.push(check(s.name(), "edit.edit_script {s.path()}", "", s == current))
+  }
   items
 }

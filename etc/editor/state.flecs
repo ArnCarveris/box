@@ -30,6 +30,9 @@ struct PanelSlot(
 // which is also the height of an orthographic view
 struct ViewCam(mode: string, pivot: vec3, yaw: f32, pitch: f32, distance: f32)
 
+// An asset of the asset browser: its name, its path, its kind and the folder it is in
+struct Asset(name: string, path: string, kind: string, dir: string)
+
 // Where a viewport is in the window, in points
 struct ViewRect(x: f32, y: f32, w: f32, h: f32)
 
@@ -148,6 +151,12 @@ state {
   export mut asset_dir: string = "etc"
   export mut asset_filter: string = ""
   export mut asset: string = ""
+  export mut asset_kind: string = "all"
+  export mut asset_list_view: bool = false
+  export mut asset_index: Asset[] = []
+  export mut asset_open: string[] = ["etc"]
+  export mut drag_asset: string = ""
+  export mut drag_asset_kind: string = ""
 
   // Script editor: the script it shows
   export mut source: entity = 0
@@ -181,6 +190,11 @@ state {
   export mut console_cleared: string = ""
   export mut console_history: string[] = []
   export mut console_output: string[] = []
+
+  // The code in the script editor, and a counter that makes it show the code of the script
+  // again
+  export mut script_text: string = ""
+  export mut script_epoch: i32 = 0
 
   // Whether the list of components that can be added is open
   export mut adding: bool = false

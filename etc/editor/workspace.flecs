@@ -46,6 +46,7 @@ template MenuBar {
     Label name(text: state.scene_file != "" ? state.scene_file : "No scene", color: skin.muted)
     if unsaved {
       dot {
+        Layout: {}
         Item: {width: {mode: Fixed, value: 7}, height: {mode: Fixed, value: 7}}
         Rect: {1, 1}
         Rgb: skin.warn
@@ -176,7 +177,7 @@ template Workspace {
     const bottom = dock_panels(state.panels, "bottom").count() > 0
 
     Layout: {direction: Row}
-    Item: {width: {mode: Grow}, height: {mode: Grow}}
+    Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
 
     left {
       Layout: {direction: Row}
@@ -189,13 +190,14 @@ template Workspace {
 
     center {
       Layout: {direction: Column}
-      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
 
       Viewports views()
 
       bottom {
         Layout: {direction: Column}
-        Item: {width: {mode: Grow}, height: {mode: Fixed, value: bottom ? state.bottom_h + 5 : 0}}
+        Item: {width: {mode: Grow, content_min: false},
+          height: {mode: Fixed, value: bottom ? state.bottom_h + 5 : 0}}
         if bottom {
           Splitter edge(vertical: false, command: "edit.resize bottom")
           Dock dock(side: "bottom")
@@ -229,6 +231,7 @@ template Workspace {
 
   DropHint hint()
   DragGhost ghost()
+  AssetGhost asset_ghost()
   ContextMenu popup()
 
   async {
