@@ -52,6 +52,39 @@ template BlockWall {
       }
     }
   }
+
+  // A pass runs from the floor to the ceiling without a frame: at each side of it the wall lines
+  // its own half of the wall's depth, so the cavity between this room's walls and the next
+  // room's never shows. Within 0.1 m of the wall's end the room's side wall lines it already.
+  for j in 0..holes.count() {
+    const h = holes[j]
+    const in_x = abs(h.normal.x) > 0.5
+    const plane: f32 = in_x ? h.at.x : h.at.z
+    const u: f32 = in_x ? h.at.z : h.at.x
+    const low: f32 = u - h.size.x / 2
+    const high: f32 = u + h.size.x / 2
+    const full = h.at.y - h.size.y / 2 < 0.0001 && h.at.y + h.size.y / 2 > height - 0.0001
+    const here = in_x == along_z && abs(plane - at) < 0.05 && full
+    const n: f32 = at + inward * 0.05
+
+    if here && low > from + 0.1001 {
+      "jamb_{j}_low" {
+        (IsA, material)
+        Position: {along_z ? n : low, height / 2, along_z ? low : n}
+        Rotation: {0, along_z ? 0 : 1.5708, 0}
+        Quad: {0.1, height}
+      }
+    }
+
+    if here && high < to - 0.1001 {
+      "jamb_{j}_high" {
+        (IsA, material)
+        Position: {along_z ? n : high, height / 2, along_z ? high : n}
+        Rotation: {0, along_z ? 3.1416 : -1.5708, 0}
+        Quad: {0.1, height}
+      }
+    }
+  }
 }
 
 // A room of a block: its VisArea, floor, ceiling and walls of the materials, and a lamp in the

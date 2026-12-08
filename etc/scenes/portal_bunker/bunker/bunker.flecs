@@ -71,10 +71,10 @@ template Bunker {
         {name: "hall_east", min: {1.9, -2.26}, max: {3.3, 2.26}}
       ],
       openings: [
-        {kind: BunkerPass(size: {1.4, 3.2}, normal: {0, 0, 1}), at: {-2.6, 1.6, 2.26}},
-        {kind: BunkerPass(size: {1.4, 3.2}, normal: {0, 0, 1}), at: {2.6, 1.6, 2.26}},
-        {kind: BunkerPass(size: {1.4, 3.2}, normal: {0, 0, 1}), at: {-2.6, 1.6, -2.26}},
-        {kind: BunkerPass(size: {1.4, 3.2}, normal: {0, 0, 1}), at: {2.6, 1.6, -2.26}},
+        {kind: BunkerPass(size: {1.2, 3.2}, normal: {0, 0, 1}), at: {-2.6, 1.6, 2.26}},
+        {kind: BunkerPass(size: {1.2, 3.2}, normal: {0, 0, 1}), at: {2.6, 1.6, 2.26}},
+        {kind: BunkerPass(size: {1.2, 3.2}, normal: {0, 0, 1}), at: {-2.6, 1.6, -2.26}},
+        {kind: BunkerPass(size: {1.2, 3.2}, normal: {0, 0, 1}), at: {2.6, 1.6, -2.26}},
         {kind: BunkerPass(size: {1.48, 3.15}, normal: {0, 0, 1}), at: {1.1, 1.575, 2.26}},
         {kind: BunkerPass(size: {1.48, 3.15}, normal: {0, 0, 1}), at: {1.1, 1.575, -2.26}},
         {kind: BunkerDoor(size: {1.1, 2.15}, normal: {0, 0, 1}), at: {-0.8, 1.075, -2.26}}

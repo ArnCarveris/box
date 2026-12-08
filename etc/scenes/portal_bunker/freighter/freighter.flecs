@@ -112,10 +112,10 @@ template Freighter {
         block_grid("west", 0, 1, 3, {-5.45, -3.46}, {-3.1, 3.46}),
 
       openings: [
-        {kind: BunkerPass(size: {1.2, 2.9}, normal: {0, 0, 1}), at: {-2.5, 1.45, 2.26}},
-        {kind: BunkerPass(size: {1.2, 2.9}, normal: {0, 0, 1}), at: {2.5, 1.45, 2.26}},
-        {kind: BunkerPass(size: {1.2, 2.9}, normal: {0, 0, 1}), at: {-2.5, 1.45, -2.26}},
-        {kind: BunkerPass(size: {1.2, 2.9}, normal: {0, 0, 1}), at: {2.5, 1.45, -2.26}},
+        {kind: BunkerPass(size: {1, 2.9}, normal: {0, 0, 1}), at: {-2.5, 1.45, 2.26}},
+        {kind: BunkerPass(size: {1, 2.9}, normal: {0, 0, 1}), at: {2.5, 1.45, 2.26}},
+        {kind: BunkerPass(size: {1, 2.9}, normal: {0, 0, 1}), at: {-2.5, 1.45, -2.26}},
+        {kind: BunkerPass(size: {1, 2.9}, normal: {0, 0, 1}), at: {2.5, 1.45, -2.26}},
         {kind: BunkerPass(size: {1.48, 2.85}, normal: {0, 0, 1}), at: {1.1, 1.425, 2.26}},
         {kind: BunkerPass(size: {1.48, 2.85}, normal: {0, 0, 1}), at: {1.1, 1.425, -2.26}},
         {kind: BunkerDoor(size: {1.1, 2.15}, normal: {0, 0, 1}), at: {-0.8, 1.075, -2.26}},

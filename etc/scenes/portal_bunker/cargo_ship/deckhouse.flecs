@@ -27,7 +27,7 @@ template CargoShipDeckhouse {
     {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {-4, 1.075, 8.15}},
     {kind: BunkerDoor(size: {0.9, 2.15}, normal: {0, 0, 1}), at: {4, 1.075, 8.15}},
     {kind: BunkerDoor(size: {0.9, 2.15}, normal: {1, 0, 0}), at: {0, 1.075, 10.15}},
-    {kind: BunkerPass(size: {1.4, 3.35}, normal: {0, 0, 1}), at: {0, 1.675, 6.75}},
+    {kind: BunkerPass(size: {1.2, 3.35}, normal: {0, 0, 1}), at: {0, 1.675, 6.75}},
     {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {-8, 1.075, 7.45}},
     {kind: BunkerDoor(size: {1, 2.15}, normal: {1, 0, 0}), at: {8, 1.075, 7.45}},
     {kind: BunkerDoor(size: {1.1, 2.15}, normal: {0, 0, 1}), at: {0, 1.075, -12.15}},
