@@ -1,0 +1,84 @@
+// The viewport: the scene as the editor camera sees it, rendered into a texture by a surface
+// of its own and shown by an image in the workspace. The views of the surface are the scene
+// view, which draws the scene with the settings of the view of the game, and the gizmo view,
+// which draws the gizmo scene over it with a camera that mirrors the editor camera.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.layout
+using box.geometry
+using box.material
+using box.picking
+
+// The pose of the editor camera from the orbit state
+template EditorCamera {
+  const cp = cos(state.pitch)
+  const fx: f32 = -sin(state.yaw) * cp
+  const fy: f32 = sin(state.pitch)
+  const fz: f32 = -cos(state.yaw) * cp
+
+  Position: {
+    state.pivot.x - fx * state.distance,
+    state.pivot.y - fy * state.distance,
+    state.pivot.z - fz * state.distance
+  }
+  Rotation: {state.pitch, state.yaw, 0}
+}
+
+// The texture the viewport surface renders into
+viewport_texture {}
+
+// The camera in the scene of the game that the viewport looks through
+scene_camera {
+  EditorCamera
+  if state.game_camera != 0 {
+    Camera: state.game_camera[Camera]
+  } else {
+    Camera: {fov: 50, near_: 0.1, far_: 2000}
+  }
+}
+
+viewport_views {
+  scene_view {
+    if state.game_view != 0 {
+      View: state.game_view[View]
+      View = {camera: scene_camera, order: 0}
+    } else {
+      View: {camera: scene_camera, clear: {enabled: true, color: {38, 42, 50, 255}}}
+    }
+  }
+}
+
+viewport_surface {
+  Surface: {
+    width: max(state.view_w, 16), height: max(state.view_h, 16),
+    texture: viewport_texture, view_root: viewport_views
+  }
+}
+
+// The viewport in the workspace: shows the texture and keeps the size of the surface at the
+// size the layout gives it
+template ViewportPanel {
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Rect: {1, 1}
+  Image: {texture: viewport_texture}
+  InputBlocker
+
+  async {
+    while true {
+      const b = this[box.layout.Bounds]
+      if b.width != state.view_w || b.height != state.view_h {
+        state.view_w = b.width
+        state.view_h = b.height
+      }
+      await next_frame()
+    }
+  }
+}

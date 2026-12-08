@@ -1722,6 +1722,55 @@ int32_t box_pick_input_views(
     return box_pick_views(world, st, &s, out);
 }
 
+void box_pick_view_at(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    const vec2 point,
+    PickHit *out)
+{
+    ecs_entity_t parent = view && ecs_is_alive(world, view) ? ecs_get_parent(world, view) : 0;
+    box_pick_surface_t s = {0};
+    box_pick_ray_t ray;
+    box_pick_candidate_t hit;
+    bool found = false;
+    ecs_iter_t it = ecs_query_iter(world, st->surfaces);
+    ecs_os_zeromem(out);
+    while (ecs_query_next(&it)) {
+        const Surface *surface = ecs_field(&it, Surface, 0);
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            if (!found && parent && surface[i].view_root == parent) {
+                s.view_root = parent;
+                s.width = (float)surface[i].width;
+                s.height = (float)surface[i].height;
+                found = true;
+            }
+        }
+    }
+
+    if (!found) {
+        box_pick_input_surface(world, st, &s);
+    }
+
+    if (!view || !ecs_is_alive(world, view) || !box_pick_view_ray(world, view, &s, point, &ray)) {
+        goto done;
+    }
+
+    out->valid = true;
+    glm_vec3_copy(ray.origin, out->origin);
+    glm_vec3_copy(ray.dir, out->dir);
+    if (box_pick_cast(world, st, &ray, &hit)) {
+        out->entity = hit.entity;
+        out->distance = hit.distance;
+        glm_vec3_scale(ray.dir, hit.distance, out->point);
+        glm_vec3_add(out->point, ray.origin, out->point);
+    }
+
+done:
+    return;
+}
+
 bool box_pick_cursor_ray(
     const ecs_world_t *world,
     box_pick_state_t *st,

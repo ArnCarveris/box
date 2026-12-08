@@ -256,6 +256,21 @@ bool box_pick_cursor_ray(
     vec3 origin,
     vec3 dir);
 
+/** Cast the ray through a point of a view into its scene.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param view The view
+ * @param point The point in points of the surface of the view, origin at the top left
+ * @param out Receives the ray and what it hits
+ */
+void box_pick_view_at(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    const vec2 point,
+    PickHit *out);
+
 /** Check whether one element is drawn after another in the hierarchy order of 2D drawing.
  *
  * Floating elements and their descendants draw after the others. Parents draw before their

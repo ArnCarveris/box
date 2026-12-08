@@ -1,0 +1,27 @@
+// The state of the editor that its panels, tools and commands share. Everything here is an
+// exported mut variable of box.editor.state: commands assign it, the UI reads it reactively.
+
+module box.editor
+
+using box.types
+
+state {
+  // The view and camera of the game the viewport takes its settings from, 0 for none
+  export mut game_view: entity = 0
+  export mut game_camera: entity = 0
+
+  // The editor camera orbits a pivot: yaw and pitch in radians, distance in world units
+  export mut pivot: vec3 = {0, 0, 0}
+  export mut yaw: f32 = 0.6
+  export mut pitch: f32 = -0.45
+  export mut distance: f32 = 12
+
+  // Size of the viewport in points, written by the viewport panel
+  export mut view_w: f32 = 640
+  export mut view_h: f32 = 360
+
+  // Widths of the side docks and height of the bottom dock in points
+  export mut left_w: f32 = 280
+  export mut right_w: f32 = 320
+  export mut bottom_h: f32 = 240
+}

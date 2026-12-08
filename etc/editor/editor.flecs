@@ -1,42 +1,9 @@
+// The box editor, the script module box.editor. The edit command loads this script and the
+// scripts it includes, and unloads them again when the editor closes.
+
 module box.editor
 
-using flecs.script
-using box.transform
-using box.camera
-using box.view
-using box.surface
-using box.layout
-using box.geometry
-using box.material
-using box.text
-using box.picking
-
-query surfaces { Surface }
-
-root {
-  Scene: {}
-
-  camera {
-    Position: {0, 0, 100}
-    Camera: {ortho: true, ortho_scale: 1}
-  }
-
-  for (s, surface) in surfaces {
-    screen {
-      Fill: {surface: s}
-      Layout: {direction: Column}
-
-      bar {
-        Item: {width: {mode: Grow}, height: {mode: Fixed, value: 28}}
-        Rect: {1, 1}
-        Rgb: {30, 32, 38}
-        InputBlocker
-        label { Text: {value: "File  Edit  Window", size: 13}; Rgb: {220, 220, 220} }
-      }
-    }
-  }
-
-  view {
-    View: {camera: camera, lighting: {enabled: false}, culling: {enabled: false}, order: 1000000}
-  }
-}
+include style
+include state
+include viewport
+include workspace

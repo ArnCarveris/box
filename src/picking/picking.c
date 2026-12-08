@@ -642,6 +642,24 @@ static void box_pick_scroll_cancel(
     box_waiters_cancel(&st->waiters, future);
 }
 
+/** The pick script function: cast the ray through a point of a view into its scene.
+ *
+ * @param ctx Call context, whose ctx is the module state
+ * @param argc Number of arguments
+ * @param argv The view and the x and y of the point in points of its surface
+ * @param result Receives the PickHit
+ */
+static void box_pick_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    vec2 point = { *(float*)argv[1].ptr, *(float*)argv[2].ptr };
+    (void)argc;
+    box_pick_view_at(ctx->world, ctx->ctx, *(ecs_entity_t*)argv[0].ptr, point, result->ptr);
+}
+
 void BoxPickingImport(
     ecs_world_t *world)
 {
@@ -669,6 +687,7 @@ void BoxPickingImport(
     ECS_META_COMPONENT(world, ActionTrigger);
     ECS_META_COMPONENT(world, Cursor);
     ECS_META_COMPONENT(world, PickStatus);
+    ECS_META_COMPONENT(world, PickHit);
     ecs_set_name_prefix(world, "Picking");
     ECS_COMPONENT_DEFINE(world, PickingState);
     ecs_set_name_prefix(world, NULL);
@@ -705,6 +724,16 @@ void BoxPickingImport(
         .params = {{ "target", ecs_id(ecs_entity_t) }},
         .callback = box_pick_scroll_wait,
         .cancel = box_pick_scroll_cancel,
+        .ctx = st
+    });
+
+    ecs_function(world, {
+        .name = "pick",
+        .return_type = ecs_id(PickHit),
+        .params = {
+            { "view", ecs_id(ecs_entity_t) }, { "x", ecs_id(ecs_f32_t) }, { "y", ecs_id(ecs_f32_t) }
+        },
+        .callback = box_pick_function,
         .ctx = st
     });
 

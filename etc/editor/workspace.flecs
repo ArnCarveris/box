@@ -1,0 +1,99 @@
+// The workspace: the scene of the editor UI on the window, with the menu bar, the docks around
+// the viewport and the status bar.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+query windows { Surface, !(flecs.core.ChildOf, box.editor) }
+
+template Workspace {
+  prop window: entity = 0
+
+  Fill: {surface: window}
+  Layout: {direction: Column}
+
+  menu {
+    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad, skin.pad}, spacing: skin.gap}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.menu_h}}
+    Rect: {1, 1}
+    Rgb: skin.window
+    InputBlocker
+    label { Text: {value: "File   Edit   View   Window   Help", size: skin.font}; Rgb: skin.text }
+  }
+
+  body {
+    Layout: {direction: Row}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    left {
+      Layout: {direction: Column}
+      Item: {width: {mode: Fixed, value: state.left_w}, height: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: skin.panel
+      InputBlocker
+    }
+
+    center {
+      Layout: {direction: Column}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+      ViewportPanel view()
+
+      bottom {
+        Layout: {direction: Column}
+        Item: {width: {mode: Grow}, height: {mode: Fixed, value: state.bottom_h}}
+        Rect: {1, 1}
+        Rgb: skin.panel
+        InputBlocker
+      }
+    }
+
+    right {
+      Layout: {direction: Column}
+      Item: {width: {mode: Fixed, value: state.right_w}, height: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: skin.panel
+      InputBlocker
+    }
+  }
+
+  status {
+    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad, skin.pad}}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.status_h}}
+    Rect: {1, 1}
+    Rgb: skin.window
+    InputBlocker
+    label { Text: {value: "Ready", size: skin.small}; Rgb: skin.muted }
+  }
+}
+
+ui {
+  Scene: {}
+
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+
+  for (w, surface) in windows {
+    if !surface.texture {
+      Workspace screen(window: w)
+    }
+  }
+
+  view {
+    View: {camera: camera, lighting: {enabled: false}, culling: {enabled: false}, order: 1000000}
+  }
+}

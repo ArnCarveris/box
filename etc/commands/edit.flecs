@@ -12,11 +12,25 @@ edit {
   // Whether the editor is open
   export mut active: bool = false
 
+  // Unload the scripts of the editor
+  fn unload() {
+    const root: entity = 0
+    const scope = root.lookup("etc.editor")
+    if scope != 0 {
+      for s in shell.commands.script.scripts(scope).reverse() {
+        script_unload(s.script)
+      }
+    }
+  }
+
   // Open the editor, returns whether it is open
   fn open() -> bool {
     if !active {
       const loaded = script_load("etc/editor/editor.flecs")
       active = loaded != 0
+      if !active {
+        unload()
+      }
     }
     active
   }
@@ -24,11 +38,7 @@ edit {
   // Close the editor, returns whether it is open
   fn close() -> bool {
     if active {
-      const root: entity = 0
-      const scope = root.lookup("etc.editor")
-      for s in shell.commands.script.scripts(scope) {
-        script_unload(s.script)
-      }
+      unload()
       active = false
     }
     active

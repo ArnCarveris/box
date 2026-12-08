@@ -117,6 +117,22 @@ ECS_STRUCT(PickStatus, {
     PointerCursor shape;  /**< Shape of the pointer cursor, from the Cursor on the path of target */
 });
 
+/** What a ray through a point of a view hits, the result of the script function
+ * box.picking.pick(view, x, y).
+ *
+ * The point is in points of the surface the view renders to, origin at the top left, also for
+ * a surface that renders into a texture. The ray stops at nothing but the scene of the view: it
+ * ignores InputBlockers and the other views of the surface.
+ */
+ECS_STRUCT(PickHit, {
+    bool valid;          /**< Whether the view has a ray through the point */
+    ecs_entity_t entity; /**< Nearest entity the ray hits, 0 for none */
+    vec3 point;          /**< Where the ray hits entity, in the scene of the view */
+    float distance;      /**< Distance of point along the ray */
+    vec3 origin;         /**< Point on the near plane of the camera the ray starts at */
+    vec3 dir;            /**< Unit direction of the ray into the scene */
+});
+
 /** Get the world space ray through the cursor in a view, the ray picking casts in it.
  *
  * It follows only the camera of the view and the cursor of its surface (PickStatus.cursor), not

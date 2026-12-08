@@ -1,0 +1,48 @@
+// The look of the editor: one dark skin that every editor widget reads its colors and metrics
+// from, so the editor looks the same whatever theme the UI of the game uses.
+
+module box.editor
+
+using box.material
+
+struct Skin(
+  window: Rgb, panel: Rgb, header: Rgb, field: Rgb, hover: Rgb, active: Rgb,
+  line: Rgb, edge: Rgb, text: Rgb, muted: Rgb, faint: Rgb,
+  accent: Rgb, accent_text: Rgb, select: Rgb, warn: Rgb, danger: Rgb,
+  axis_x: Rgb, axis_y: Rgb, axis_z: Rgb,
+  font: f32, small: f32, row: f32, control: f32, header_h: f32, menu_h: f32, tool_h: f32,
+  status_h: f32, radius: f32, pad: f32, gap: f32, indent: f32)
+
+export const skin: Skin = {
+  window: {17, 19, 23},
+  panel: {27, 30, 36},
+  header: {33, 37, 44},
+  field: {20, 22, 27},
+  hover: {44, 49, 59},
+  active: {54, 60, 72},
+  line: {12, 13, 16},
+  edge: {52, 57, 68},
+  text: {214, 218, 226},
+  muted: {140, 148, 163},
+  faint: {92, 99, 112},
+  accent: {66, 185, 131},
+  accent_text: {12, 26, 20},
+  select: {36, 78, 60},
+  warn: {214, 160, 60},
+  danger: {229, 96, 88},
+  axis_x: {232, 88, 80},
+  axis_y: {106, 190, 84},
+  axis_z: {76, 142, 245},
+  font: 12,
+  small: 11,
+  row: 22,
+  control: 22,
+  header_h: 28,
+  menu_h: 28,
+  tool_h: 34,
+  status_h: 22,
+  radius: 4,
+  pad: 8,
+  gap: 6,
+  indent: 14
+}
