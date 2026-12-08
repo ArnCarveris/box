@@ -72,12 +72,9 @@ fn play() -> bool {
   state.playing
 }
 
-// Start editing: find the scene script, take over the view of the game, pause the game and
-// put the editor camera where the camera of the game is
-fn start() -> bool {
-  const app = box.app.App[box.app.App]
-  state.scene = app.scene != "" ? script_of(app.scene) : 0
-  state.scene_file = app.scene
+// Edit the scene that is loaded: take over the view of the game, pause the game, put the
+// editor cameras where the camera of the game is and find the templates of the scene again
+fn take_over() -> bool {
   attach()
   reflect.set(box.types.GameClock, box.types.GameClock, "paused", "true")
   state.playing = false
@@ -110,6 +107,20 @@ fn start() -> bool {
     state.cams = next
   }
 
+  if state.asset_index.count() > 0 {
+    state.asset_index = with_templates(state.asset_index)
+    state.revision += 1
+  }
+
+  true
+}
+
+// Start editing the scene the app loaded
+fn start() -> bool {
+  const app = box.app.App[box.app.App]
+  state.scene = app.scene != "" ? script_of(app.scene) : 0
+  state.scene_file = app.scene
+  take_over()
   say(state.scene != 0 ? "Editing {state.scene_file}" : "No scene script")
   true
 }
@@ -165,7 +176,8 @@ fn open_scene(file: string) -> bool {
   ok
 }
 
-// Load the scene edit.open_scene asked for, the editor calls it in the frame after
+// Load the scene edit.open_scene asked for, the editor calls it in the frame after, and
+// edit.take_over in the frame after the scene loaded
 fn open_pending() -> bool {
   const file = state.pending_scene
   mut ok = false
@@ -176,7 +188,6 @@ fn open_pending() -> bool {
     ok = loaded != 0
     state.scene = loaded
     state.scene_file = file
-    attach()
     say(ok ? "Editing {file}" : "Failed to open {file}")
     state.revision += 1
   }

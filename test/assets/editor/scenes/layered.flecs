@@ -1,5 +1,6 @@
-// Scene of an e2e test of the editor that opens another scene after it: a template of one include
-// derives from a template of an earlier include, so the includes must unload the last one first.
+// Scene of the e2e tests of the editor that open a scene: a template of one include derives from a
+// template of an earlier include, so the includes must unload the last one first, and the camera
+// is away from the origin and turned, unlike the camera of the other test scenes.
 
 include layered/switch
 include layered/lever
@@ -14,7 +15,8 @@ window {
 }
 
 camera {
-  Position: {0, 2, 6}
+  Position: {8, 5, 3}
+  Rotation: {-0.5, 1.2, 0}
   Camera: {fov: 60, aspect_ratio: 1.7777778}
 }
 

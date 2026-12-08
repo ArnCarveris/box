@@ -36,7 +36,7 @@ include workspace
 
 using flecs.script
 
-// Start editing when the editor has loaded, and load the scene edit.open_scene asks for
+// Start editing when the editor has loaded, and load and edit the scene edit.open_scene asks for
 async {
   box.command.commands.edit.start()
 
@@ -47,6 +47,8 @@ async {
       await next_frame()
       await next_frame()
       box.command.commands.edit.open_pending()
+      await next_frame()
+      box.command.commands.edit.take_over()
     }
   }
 }

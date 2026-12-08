@@ -7,6 +7,7 @@ test/assets/editor/scenes/scripted.flecs (named from the repository root), which
 scripted/lamp.flecs. Next to it is scripted/unused.flecs, which no scene loads. The asset browser
 shows the assets under test/assets/editor.
 """
+import math
 import os
 import shutil
 import tempfile
@@ -21,6 +22,7 @@ FOLDER = ROOT + "/scenes/scripted"
 LAMP = FOLDER + "/lamp.flecs"
 UNUSED = FOLDER + "/unused.flecs"
 SCENE = ROOT + "/scenes/scripted.flecs"
+LAYERED = ROOT + "/scenes/layered.flecs"
 
 
 def value(out):
@@ -329,3 +331,42 @@ def test_open_scene_after_scene_with_derived_templates(app):
     scripts = [s["script"] for s in parse_value(app.exec("scripts"))]
     app.check(not any("layered" in s for s in scripts),
               "the scripts of layered.flecs are left: %s" % scripts)
+
+
+def test_open_scene_keeps_game_paused(app):
+    app.exec("edit.open_scene " + LAYERED)
+    wait_state(app, "scene_file", LAYERED, "layered.flecs as the scene")
+    app.wait_frames(3)
+    paused = value(app.exec('eval "box.types.GameClock[box.types.GameClock].paused"'))
+    app.check(paused is True, "the game runs after opening a scene: paused is %s" % paused)
+    app.check(state(app, "playing") is False, "the editor plays after opening a scene")
+
+
+def test_open_scene_views_from_its_camera(app):
+    app.exec("edit.open_scene " + LAYERED)
+    wait_state(app, "scene_file", LAYERED, "layered.flecs as the scene")
+
+    def from_camera(out):
+        c = value(out)
+        cp = math.cos(c["pitch"])
+        f = [-math.sin(c["yaw"]) * cp, math.sin(c["pitch"]), -math.cos(c["yaw"]) * cp]
+        eye = [c["pivot"][k] - f[i] * c["distance"] for i, k in enumerate("xyz")]
+        return all(abs(eye[i] - [8, 5, 3][i]) < 0.01 for i in range(3)) and \
+            abs(c["yaw"] - 1.2) < 0.001 and abs(c["pitch"] + 0.5) < 0.001
+
+    app.wait_for('eval "box.editor.state.cams[0]"', from_camera,
+                 what="the view from the camera of layered.flecs")
+
+
+def test_open_scene_lists_its_templates(app):
+    names = 'eval "box.editor.state.asset_index.map((a) -> { a.kind + \\":\\" + a.name })"'
+    app.wait_for(names, lambda out: len(value(out)) > 0, what="the assets")
+    app.exec("edit.open_scene " + LAYERED)
+    wait_state(app, "scene_file", LAYERED, "layered.flecs as the scene")
+    app.wait_for(names, lambda out: "template:Lever" in value(out) and
+                 "template:Switch" in value(out), what="the templates of layered.flecs")
+    app.exec("edit.open_scene " + SCENE)
+    wait_state(app, "scene_file", SCENE, "scripted.flecs as the scene")
+    shown = value(app.wait_for(names, lambda out: "template:Lever" not in value(out),
+                               what="no templates of layered.flecs"))
+    app.check("template:Switch" not in shown, "Switch is still listed: %s" % shown)

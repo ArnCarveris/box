@@ -13,13 +13,8 @@ using box.editor
 
 // Find the assets of the project again
 fn asset_scan() -> i32 {
-  mut list: Asset[] = []
-  list = scan_dir(list, state.asset_root, 0)
-
-  for t in scan_templates() {
-    list.push(t)
-  }
-
+  const none: Asset[] = []
+  const list = with_templates(scan_dir(none, state.asset_root, 0))
   state.asset_index = list
   state.revision += 1
   list.count()

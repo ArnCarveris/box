@@ -77,6 +77,23 @@ fn scan_templates() -> Asset[] {
   list
 }
 
+// An asset index with the templates the scripts declare now in place of the ones it has
+fn with_templates(index: Asset[]) -> Asset[] {
+  mut list: Asset[] = []
+
+  for a in index {
+    if a.kind != "template" {
+      list.push(a)
+    }
+  }
+
+  for t in scan_templates() {
+    list.push(t)
+  }
+
+  list
+}
+
 // The folders in a folder
 fn sub_dirs(dir: string) -> string[] {
   mut list: string[] = []
