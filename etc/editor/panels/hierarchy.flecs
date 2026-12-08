@@ -189,7 +189,7 @@ template TreeRow : Hot {
       if event.button == 0 && state.renaming != e {
         dragged += abs(event.delta_x) + abs(event.delta_y)
         if dragged >= 6 {
-          mut over = PickStatus[PickStatus].hit
+          mut over = ui_hit(event.screen_x, event.screen_y)
           while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
             over = over.parent()
           }
@@ -203,9 +203,9 @@ template TreeRow : Hot {
 
   async {
     while true {
-      await on.release(this)
+      const event = await on.release(this)
       if dragged >= 6 {
-        mut over = PickStatus[PickStatus].hit
+        mut over = ui_hit(event.screen_x, event.screen_y)
         while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
           over = over.parent()
         }

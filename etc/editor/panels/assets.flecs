@@ -163,10 +163,9 @@ template AssetTile : Hot {
 
   async {
     while true {
-      await on.release(this)
+      const event = await on.release(this)
       if dragged >= 6 {
-        const status = PickStatus[PickStatus]
-        mut over = status.hit
+        mut over = ui_hit(event.screen_x, event.screen_y)
         while over != 0 && !over.has(ViewportPanel) {
           over = over.parent()
         }
@@ -467,7 +466,7 @@ template AssetGhost {
   async {
     while true {
       if state.drag_asset != "" {
-        const cursor = PickStatus[PickStatus].cursor
+        const cursor = pointer()
         if cursor.x != x || cursor.y != y {
           x = cursor.x
           y = cursor.y

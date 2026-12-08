@@ -77,8 +77,7 @@ template PanelHandle : Hot {
       const e = await on.drag(this)
       dragged += abs(e.delta_x) + abs(e.delta_y)
       if dragged > 8 {
-        const cursor = PickStatus[PickStatus].cursor
-        box.command.commands.edit.panel_drag(name, cursor.x, cursor.y, e.delta_x, -e.delta_y)
+        box.command.commands.edit.panel_drag(name, e.screen_x, e.screen_y, e.delta_x, e.delta_y)
       }
     }
   }
@@ -214,7 +213,7 @@ template FloatPanel {
     async {
       while true {
         const e = await on.drag(this)
-        box.command.commands.edit.panel_size(slot.name, e.delta_x, -e.delta_y)
+        box.command.commands.edit.panel_size(slot.name, e.delta_x, e.delta_y)
       }
     }
   }
@@ -228,29 +227,45 @@ template DropHint {
   const bottom: f32 = skin.status_h + 1
   const tall: f32 = state.window_h - top - bottom
   const side = zone == "left" || zone == "right"
-  const float = zone == "float" && panel_slot_of(state.drag_panel).dock != "float"
+  const dragged = panel_slot_of(state.drag_panel)
+  const float = zone == "float" && dragged.dock != "float"
   const w: f32 = zone == "bottom" ? state.window_w - state.left_w - state.right_w - 10 :
-    zone == "left" ? state.left_w : zone == "right" ? state.right_w : float ? 320 : 0
-  const h: f32 = zone == "bottom" ? state.bottom_h : side ? tall : float ? 360 : 0
+    zone == "left" ? state.left_w : zone == "right" ? state.right_w : float ? dragged.w : 0
+  const h: f32 = zone == "bottom" ? state.bottom_h : side ? tall : float ? dragged.h : 0
+  const float_x = clamp(state.drag_x - 60, 0, max(state.window_w - 80, 0))
+  const float_y = clamp(state.drag_y - 14, 0, max(state.window_h - 40, 0))
 
   Position: {0, 0, 90}
   Float: {
     h: zone == "right" ? Right : Left, v: zone == "bottom" ? Bottom : Top,
     anchor_h: zone == "right" ? Right : Left, anchor_v: zone == "bottom" ? Bottom : Top,
-    x: zone == "bottom" ? state.left_w + 5 : float ? state.drag_x - 60 : 0,
-    y: zone == "bottom" ? bottom : float ? -(state.drag_y - 14) : -top
+    x: zone == "bottom" ? state.left_w + 5 : float ? float_x : 0,
+    y: zone == "bottom" ? bottom : float ? -float_y : -top
   }
-  Layout: {direction: Column, h: Center, v: Middle, spacing: 6}
+  Layout: {}
   Item: {width: {mode: Fixed, value: w}, height: {mode: Fixed, value: h}}
 
   if w > 0 {
-    Rect: {1, 1}
-    Rgb: skin.accent
-    Opacity: {0.16}
-    Border: {width: 2, radius: 6, color: solid(skin.accent)}
+    tint {
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: skin.accent
+      Opacity: {0.22}
+      Border: {width: 2, radius: 6, color: solid(skin.accent_text)}
+    }
 
-    Icon glyph(name: float ? "layout_1" : "layout_2", size: 28, color: skin.accent)
-    Label caption(text: float ? "Float" : "Dock {zone}", color: skin.text)
+    badge {
+      Position: {0, 0, 0}
+      Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Middle, clip: true}
+      Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 12}, spacing: 8}
+      Item: {height: {mode: Fixed, value: 30}}
+      Rect: {1, 1}
+      Rgb: skin.popup
+      Border: {width: 1, radius: 15, color: solid(skin.accent)}
+
+      Icon glyph(name: float ? "layout_1" : "layout_2", size: 16, color: skin.accent)
+      Label caption(text: float ? "Float here" : "Dock {zone}", color: skin.text)
+    }
   }
 }
 

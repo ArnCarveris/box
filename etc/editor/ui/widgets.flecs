@@ -39,6 +39,18 @@ fn within(e: entity, root: entity) -> bool {
   found
 }
 
+// The element of the editor at a point of the window, for a handler of a pointer event, which
+// is aimed at the element that captured the pointer while a button is held
+fn ui_hit(x: f32, y: f32) -> entity {
+  box.picking.pick(box.editor.lookup("ui.view"), x, y).entity
+}
+
+// Where the pointer is in the window. A block that reads PickStatus itself restarts whenever the
+// pointer moves
+fn pointer() -> vec2 {
+  box.picking.PickStatus[box.picking.PickStatus].cursor
+}
+
 // Whether two colors are the same
 fn same_rgb(a: Rgb, b: Rgb) -> bool {
   a.r == b.r && a.g == b.g && a.b == b.b
