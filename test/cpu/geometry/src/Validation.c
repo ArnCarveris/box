@@ -460,3 +460,183 @@ void Validation_mesh3_colors_count(void)
     Validation_logs(world, "invalid Mesh3 on subject: colors has 1 values for 3 vertices");
     ecs_fini(world);
 }
+
+/** The shape of a template is a prefab of the script that declares the template, and another
+ * script makes instances of it. Evaluating the first script again makes the prefab again: the
+ * instances follow it without an error. */
+void Validation_profile_of_reloaded_script(void)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
+    const char *lib_code =
+        "using box.geometry\n"
+        "assets {\n"
+        "  prefab Shape {\n"
+        "    Path2D: {start: {0.2, 0}, segments: [{kind: Line, end: {0.2, 0.6}}]}\n"
+        "  }\n"
+        "  template Barrel {\n"
+        "    staves { Lathe: {profile: Shape} }\n"
+        "  }\n"
+        "}\n";
+    ecs_entity_t lib = ecs_script(world, {
+        .entity = ecs_entity(world, {.name = "lib"}),
+        .code = lib_code
+    });
+    test_assert(lib != 0);
+    ecs_entity_t scene = ecs_script(world, {
+        .entity = ecs_entity(world, {.name = "scene"}),
+        .code = "using assets\nfor i in 0..2 {\n  Barrel() {}\n}\n"
+    });
+    test_assert(scene != 0);
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
+
+    test_int(ecs_script_update(world, lib, 0, lib_code), 0);
+    out = box_app_log_list(-3, 20);
+    if (out) {
+        printf("%s\n", out);
+    }
+    test_assert(out == NULL);
+
+    ecs_entity_t shape = ecs_lookup(world, "assets.Shape");
+    test_assert(shape != 0);
+    ecs_iter_t it = ecs_each(world, Lathe);
+    int32_t count = 0;
+    while (ecs_each_next(&it)) {
+        const Lathe *lathe = ecs_field(&it, Lathe, 0);
+        for (int32_t i = 0; i < it.count; i ++) {
+            if (!ecs_has_id(world, it.entities[i], EcsPrefab)) {
+                test_uint(lathe[i].profile, shape);
+                count ++;
+            }
+        }
+    }
+    test_int(count, 2);
+    ecs_fini(world);
+}
+
+/** An entity of another script uses the shape of a script that is evaluated again: it follows the
+ * new shape without an error. */
+void Validation_profile_of_reloaded_script_entity(void)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
+    const char *lib_code =
+        "using box.geometry\n"
+        "assets {\n"
+        "  prefab Shape {\n"
+        "    Path2D: {start: {0.2, 0}, segments: [{kind: Line, end: {0.2, 0.6}}]}\n"
+        "  }\n"
+        "}\n";
+    ecs_entity_t lib = ecs_script(world, {
+        .entity = ecs_entity(world, {.name = "lib"}),
+        .code = lib_code
+    });
+    test_assert(lib != 0);
+    ecs_entity_t scene = ecs_script(world, {
+        .entity = ecs_entity(world, {.name = "scene"}),
+        .code = "using box.geometry\nbarrel { Lathe: {profile: assets.Shape} }\n"
+    });
+    test_assert(scene != 0);
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
+    ecs_entity_t barrel = ecs_lookup(world, "barrel");
+    test_assert(barrel != 0);
+    test_assert(ecs_get(world, barrel, ShapeMesh)->mesh != 0);
+
+    test_int(ecs_script_update(world, lib, 0, lib_code), 0);
+    out = box_app_log_list(-3, 20);
+    if (out) {
+        printf("%s\n", out);
+    }
+    test_assert(out == NULL);
+
+    ecs_entity_t shape = ecs_lookup(world, "assets.Shape");
+    barrel = ecs_lookup(world, "barrel");
+    test_assert(shape != 0);
+    test_assert(barrel != 0);
+    test_uint(ecs_get(world, barrel, Lathe)->profile, shape);
+    test_assert(ecs_get(world, barrel, ShapeMesh)->mesh != 0);
+    ecs_fini(world);
+}
+
+/** Deleting the profile of a Lathe leaves the Lathe without a mesh, which is not an error. Setting
+ * the Lathe to a profile without a path is. */
+void Validation_deleted_profile(void)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
+    test_int(ecs_script_run(world, "profiles",
+        "using box.geometry\n"
+        "shape { Path2D: {start: {0.2, 0}, segments: [{kind: Line, end: {0.2, 0.6}}]} }\n"
+        "subject { Lathe: {profile: shape} }\n",
+        NULL), 0);
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
+    ecs_entity_t shape = ecs_lookup(world, "shape");
+    ecs_entity_t subject = ecs_lookup(world, "subject");
+    test_assert(ecs_get(world, subject, ShapeMesh)->mesh != 0);
+
+    ecs_delete(world, shape);
+    out = box_app_log_list(-3, 20);
+    if (out) {
+        printf("%s\n", out);
+    }
+    test_assert(out == NULL);
+    test_uint(ecs_get(world, subject, ShapeMesh)->mesh, 0);
+
+    ecs_set(world, subject, Lathe, {.profile = ecs_new(world)});
+    Validation_logs(world, "invalid Lathe on subject: missing Path2D with at least one segment");
+    ecs_fini(world);
+}
+
+/** Deleting the outer path of the profile of a ProfileExtrusion leaves the extrusion without a
+ * mesh, which is not an error. */
+void Validation_deleted_outer_path(void)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
+    test_int(ecs_script_run(world, "profiles",
+        "using box.geometry\n"
+        "square { Path2D: {start: {-1, -1}, segments: ["
+        "{kind: Line, end: {1, -1}}, {kind: Line, end: {1, 1}}, {kind: Line, end: {-1, 1}}], "
+        "closed: true} }\n"
+        "profile { Profile2D: {outer: square} }\n"
+        "subject { ProfileExtrusion: {profile: profile, depth: 1} }\n",
+        NULL), 0);
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
+    ecs_entity_t square = ecs_lookup(world, "square");
+    ecs_entity_t profile = ecs_lookup(world, "profile");
+    ecs_entity_t subject = ecs_lookup(world, "subject");
+    test_assert(ecs_get(world, subject, ShapeMesh)->mesh != 0);
+
+    ecs_delete(world, square);
+    out = box_app_log_list(-3, 20);
+    if (out) {
+        printf("%s\n", out);
+    }
+    test_assert(out == NULL);
+    test_assert(ecs_is_alive(world, profile));
+    test_uint(ecs_get(world, subject, ShapeMesh)->mesh, 0);
+    ecs_fini(world);
+}
+
+/** A Lathe whose profile is an entity without a Path2D is invalid. */
+void Validation_profile_without_path(void)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
+    test_int(ecs_script_run(world, "profiles",
+        "using box.geometry\n"
+        "shape {}\n"
+        "subject { Lathe: {profile: shape} }\n",
+        NULL), 0);
+    Validation_logs(world, "invalid Lathe on subject: missing Path2D with at least one segment");
+    ecs_fini(world);
+}

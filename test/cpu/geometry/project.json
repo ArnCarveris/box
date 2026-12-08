@@ -38,7 +38,12 @@
                     "mesh3_data_valid",
                     "mesh3_data0_count",
                     "mesh3_data1_count",
-                    "mesh3_colors_count"
+                    "mesh3_colors_count",
+                    "profile_of_reloaded_script",
+                    "profile_of_reloaded_script_entity",
+                    "deleted_profile",
+                    "deleted_outer_path",
+                    "profile_without_path"
                 ]
             },
             {

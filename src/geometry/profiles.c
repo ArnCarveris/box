@@ -717,28 +717,6 @@ done:
     return reason;
 }
 
-const char* box_asset_shape_error(
-    const ecs_world_t *world,
-    ecs_entity_t component,
-    const void *value)
-{
-    int kind = 7;
-    if (component == ecs_id(Sweep)) {
-        kind = 1;
-    } else if (component == ecs_id(Loft)) {
-        kind = 2;
-    } else if (component == ecs_id(Lathe)) {
-        kind = 3;
-    }
-
-    box_surface_data_t d = {0};
-    vec3 min, max;
-    const char *reason = box_resolve(world, value, kind, false, &d, min, max);
-    ecs_os_free(d.assets);
-
-    return reason;
-}
-
 /** Rims of a beveled ProfileExtrusion, quantized */
 typedef struct box_profile_bevel_t {
     float bottom;  /**< Radius of the edges of cap_start, 0 for none */
@@ -1641,6 +1619,39 @@ void box_geometry_uses(
     }
 }
 
+/** List the paths and profiles a Sweep, Loft, Lathe or ProfileExtrusion refers to, those that
+ * are deleted included.
+ *
+ * @param id The component of the value
+ * @param value The value
+ * @param refs Receives the assets, 0 for a reference that is not set
+ */
+static void box_asset_consumer_refs(
+    ecs_id_t id,
+    const void *value,
+    ecs_vec_t *refs)
+{
+    if (id == ecs_id(Sweep)) {
+        const Sweep *s = value;
+        ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = s->path;
+        ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = s->contour;
+        ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = s->profile;
+    } else if (id == ecs_id(Loft)) {
+        const Loft *s = value;
+        const LoftSection *sections = ecs_vec_first(&s->sections);
+        for (int32_t j = 0; j < ecs_vec_count(&s->sections); j ++) {
+            ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = sections[j].profile;
+        }
+    } else if (id == ecs_id(Lathe)) {
+        const Lathe *s = value;
+        ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = s->profile;
+        ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = s->inner;
+    } else {
+        ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] =
+            ((const ProfileExtrusion*)value)->profile;
+    }
+}
+
 /** List the paths and profiles a Sweep, Loft, Lathe or ProfileExtrusion uses.
  *
  * @param world The world
@@ -1654,24 +1665,77 @@ static void box_asset_consumer_uses(
     const void *value,
     ecs_vec_t *uses)
 {
-    if (id == ecs_id(Sweep)) {
-        const Sweep *s = value;
-        box_geometry_uses_add(world, uses, s->path);
-        box_geometry_uses_add(world, uses, s->contour);
-        box_geometry_uses_add(world, uses, s->profile);
-    } else if (id == ecs_id(Loft)) {
-        const Loft *s = value;
-        const LoftSection *sections = ecs_vec_first(&s->sections);
-        for (int32_t j = 0; j < ecs_vec_count(&s->sections); j ++) {
-            box_geometry_uses_add(world, uses, sections[j].profile);
-        }
-    } else if (id == ecs_id(Lathe)) {
-        const Lathe *s = value;
-        box_geometry_uses_add(world, uses, s->profile);
-        box_geometry_uses_add(world, uses, s->inner);
-    } else {
-        box_geometry_uses_add(world, uses, ((const ProfileExtrusion*)value)->profile);
+    ecs_vec_t refs;
+    ecs_vec_init_t(NULL, &refs, ecs_entity_t, 0);
+    box_asset_consumer_refs(id, value, &refs);
+    const ecs_entity_t *assets = ecs_vec_first(&refs);
+    for (int32_t i = 0; i < ecs_vec_count(&refs); i ++) {
+        box_geometry_uses_add(world, uses, assets[i]);
     }
+
+    ecs_vec_fini_t(NULL, &refs, ecs_entity_t);
+}
+
+/** Check whether an asset a shape refers to is deleted, or the outer path or a hole of it when it
+ * is a Profile2D.
+ *
+ * @param world The world
+ * @param asset The asset, 0 for none
+ * @return Whether the asset or a path of its profile is deleted
+ */
+static bool box_asset_deleted(
+    const ecs_world_t *world,
+    ecs_entity_t asset)
+{
+    bool alive = !asset || ecs_is_alive(world, asset);
+    const Profile2D *profile = asset && alive ? ecs_get(world, asset, Profile2D) : NULL;
+    if (profile && profile->outer) {
+        alive = ecs_is_alive(world, profile->outer);
+    }
+
+    const ecs_entity_t *holes = profile ? ecs_vec_first(&profile->holes) : NULL;
+    int32_t count = profile ? ecs_vec_count(&profile->holes) : 0;
+    for (int32_t i = 0; alive && i < count; i ++) {
+        alive = !holes[i] || ecs_is_alive(world, holes[i]);
+    }
+
+    return !alive;
+}
+
+const char* box_asset_shape_error(
+    const ecs_world_t *world,
+    ecs_entity_t component,
+    const void *value)
+{
+    ecs_vec_t refs;
+    ecs_vec_init_t(NULL, &refs, ecs_entity_t, 0);
+    box_asset_consumer_refs(component, value, &refs);
+    const ecs_entity_t *assets = ecs_vec_first(&refs);
+    bool deleted = false;
+    for (int32_t i = 0; !deleted && i < ecs_vec_count(&refs); i ++) {
+        deleted = box_asset_deleted(world, assets[i]);
+    }
+
+    ecs_vec_fini_t(NULL, &refs, ecs_entity_t);
+
+    int kind = 7;
+    if (component == ecs_id(Sweep)) {
+        kind = 1;
+    } else if (component == ecs_id(Loft)) {
+        kind = 2;
+    } else if (component == ecs_id(Lathe)) {
+        kind = 3;
+    }
+
+    const char *reason = NULL;
+    if (!deleted) {
+        box_surface_data_t d = {0};
+        vec3 min, max;
+        reason = box_resolve(world, value, kind, false, &d, min, max);
+        ecs_os_free(d.assets);
+    }
+
+    return reason;
 }
 
 /** Observer that records the paths and profiles a Sweep, Loft, Lathe or ProfileExtrusion uses

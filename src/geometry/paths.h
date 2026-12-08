@@ -138,12 +138,15 @@ bool box_triangulate(
     int outer,
     ecs_vec_t *triangles);
 
-/** Check that a Sweep, Loft, Lathe or ProfileExtrusion resolves to a surface.
+/** Check that a Sweep, Loft, Lathe or ProfileExtrusion resolves to a surface. A value that
+ * refers to a path or profile that is deleted, or to a profile whose outer path or hole is
+ * deleted, has no surface without being invalid: deleting an asset leaves its users empty.
  *
  * @param world The world
  * @param component The component of the value
  * @param value The value
- * @return NULL when the value resolves, otherwise the reason it does not
+ * @return NULL when the value resolves or uses a deleted asset, otherwise the reason it does
+ * not resolve
  */
 const char* box_asset_shape_error(
     const ecs_world_t *world,
