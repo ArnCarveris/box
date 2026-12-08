@@ -1,0 +1,50 @@
+// Scene of the viewport e2e tests of the editor: a flat ground, a cube on it and a tall pole,
+// seen by a camera with a narrow lens.
+
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.surface
+using box.light
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 4, 10}
+  Rotation: {-0.35, 0, 0}
+  Camera: {fov: 40, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+sun {
+  Rotation: {-0.9, 0.6, 0}
+  DirectionalLight: {intensity: 2}
+}
+
+ground {
+  Position: {0, -0.05, 0}
+  Box: {20, 0.1, 20}
+  Rgb: {60, 66, 72}
+}
+
+cube {
+  Position: {0, 0.5, 0}
+  Box: {1, 1, 1}
+  Rgb: {66, 185, 131}
+}
+
+pole {
+  Position: {4, 3, 0}
+  Box: {0.2, 6, 0.2}
+  Rgb: {200, 160, 120}
+}

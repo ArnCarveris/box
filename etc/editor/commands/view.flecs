@@ -76,6 +76,38 @@ fn view_axis(i: i32, axis: i32, back: bool) -> string {
   view_mode(i, mode)
 }
 
+// The distance from the center of a box at which the camera of a viewport looking along its
+// view sees all corners of the box, with a margin around them
+fn frame_distance(i: i32, c: ViewCam, center: vec3, lo: vec3, hi: vec3) -> f32 {
+  const r = cam_right(c)
+  const u = cam_up(c)
+  const f = cam_forward(c)
+  const rect = state.rects[clamp(i, 0, 3)]
+  const aspect: f32 = max(rect.w, 1) / max(rect.h, 1)
+  const cam = scene_camera_of(i)
+  const fov: f32 = cam != 0 && cam.has(box.camera.Camera) ? cam[box.camera.Camera].fov : 50
+  const fill: f32 = 0.85
+  const ty: f32 = tan(fov * PI / 360) * fill
+  const tx: f32 = ty * aspect
+  mut d: f32 = 0.5
+
+  for k in 0..8 {
+    const p: vec3 = {k % 2 == 0 ? lo.x : hi.x, k % 4 >= 2 ? hi.y : lo.y, k >= 4 ? hi.z : lo.z}
+    const o: vec3 = {p.x - center.x, p.y - center.y, p.z - center.z}
+    const x: f32 = abs(dot(o, r))
+    const y: f32 = abs(dot(o, u))
+    const z: f32 = dot(o, f)
+
+    if cam_ortho(c) {
+      d = max(d, max(2 * y / fill, 2 * x / (fill * aspect)))
+    } else {
+      d = max(d, max(max(x / tx - z, y / ty - z), 0.2 - z))
+    }
+  }
+
+  d
+}
+
 // Put the selection in the middle of every viewport, at a distance that shows all of it
 fn frame() -> bool {
   mut any = false
@@ -100,17 +132,13 @@ fn frame() -> bool {
   }
 
   if any {
-    const dx = hi.x - lo.x
-    const dy = hi.y - lo.y
-    const dz = hi.z - lo.z
     const center: vec3 = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
-    const size = max(sqrt(dx * dx + dy * dy + dz * dz), 1)
     mut next = state.cams
 
     for k in 0..next.count() {
       const c = next[k]
       next[k] = {mode: c.mode, pivot: center, yaw: c.yaw, pitch: c.pitch,
-        distance: cam_ortho(c) ? size * 1.6 : size * 1.4}
+        distance: frame_distance(k, c, center, lo, hi)}
     }
 
     state.cams = next
