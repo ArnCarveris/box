@@ -1,0 +1,15 @@
+// The inspector panel: the components of the active entity.
+
+module box.editor
+
+using flecs.script
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+
+template InspectorPanel : Panel {
+  prop title: string = "INSPECTOR"
+  prop name: string = "inspector"
+}

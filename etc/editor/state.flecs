@@ -78,6 +78,7 @@ state {
   export mut left_w: f32 = 280
   export mut right_w: f32 = 320
   export mut bottom_h: f32 = 240
+  export mut bottom_tab: string = "assets"
 
   // Hierarchy: expanded entities and the name filter
   export mut expanded: entity[] = []

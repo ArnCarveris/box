@@ -1,0 +1,94 @@
+// The commands of the workspace: tools, toggles, menus, panels and the sizes of the docks.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using box.std
+using box.editor
+
+// Choose the transform tool: select, move, rotate or scale
+fn tool(name: string) -> string {
+  state.tool = name
+  state.tool
+}
+
+// Switch the gizmo between world and local space
+fn toggle_space() -> string {
+  state.space = state.space == "world" ? "local" : "world"
+  say("Gizmo in {state.space} space")
+  state.space
+}
+
+// Turn snapping on or off
+fn toggle_snap() -> bool {
+  state.snap = !state.snap
+  say(state.snap ? "Snapping on" : "Snapping off")
+  state.snap
+}
+
+// Show or hide the grid of the viewport
+fn toggle_grid() -> bool {
+  state.grid = !state.grid
+  state.grid
+}
+
+// Open a menu of the menu bar, or close it when it is open
+fn menu(name: string) -> string {
+  state.menu = state.menu == name ? "" : name
+  state.menu
+}
+
+// Close the open menu
+fn menu_close() -> bool {
+  state.menu = ""
+  true
+}
+
+// Open or close a panel: hierarchy, inspector, assets or script
+fn panel(name: string) -> bool {
+  mut open = false
+  if name == "hierarchy" {
+    state.show_hierarchy = !state.show_hierarchy
+    open = state.show_hierarchy
+  } else if name == "inspector" {
+    state.show_inspector = !state.show_inspector
+    open = state.show_inspector
+  } else if name == "assets" {
+    state.show_assets = !state.show_assets
+    open = state.show_assets
+  } else if name == "script" {
+    state.show_script = !state.show_script
+    open = state.show_script
+  }
+  open
+}
+
+// Show a tab of the bottom dock: assets or script
+fn tab(name: string) -> string {
+  state.bottom_tab = name
+  state.bottom_tab
+}
+
+// Move the edge of a dock by a number of points: left, right or bottom
+fn resize(dock: string, delta: f32) -> f32 {
+  mut size: f32 = 0
+  if dock == "left" {
+    state.left_w = clamp(state.left_w + delta, 160, 640)
+    size = state.left_w
+  } else if dock == "right" {
+    state.right_w = clamp(state.right_w - delta, 200, 720)
+    size = state.right_w
+  } else if dock == "bottom" {
+    state.bottom_h = clamp(state.bottom_h + delta, 120, 640)
+    size = state.bottom_h
+  }
+  size
+}
+
+// Set the name filter of the hierarchy
+fn filter(text: string) -> string {
+  state.filter = text
+  state.revision += 1
+  state.filter
+}

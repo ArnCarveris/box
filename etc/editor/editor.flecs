@@ -9,7 +9,12 @@ include commands/history
 include commands/select
 include commands/scene
 include commands/session
+include commands/layout
+include ui/widgets
+include ui/menu
 include viewport
+include panels/hierarchy
+include panels/inspector
 include workspace
 
 using flecs.script

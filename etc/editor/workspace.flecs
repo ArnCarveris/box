@@ -1,5 +1,5 @@
-// The workspace: the scene of the editor UI on the window, with the menu bar, the docks around
-// the viewport and the status bar.
+// The workspace: the scene of the editor UI on the window, with the menu bar, the toolbar,
+// the docks around the viewport and the status bar.
 
 module box.editor
 
@@ -21,28 +21,70 @@ query windows { Surface, !(flecs.core.ChildOf, box.editor) }
 template Workspace {
   prop window: entity = 0
 
+  const size = window[Surface]
+  const unsaved = state.revision >= 0 && box.command.commands.edit.unsaved()
+
   Fill: {surface: window}
   Layout: {direction: Column}
+  FocusScope
 
-  menu {
-    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad, skin.pad}, spacing: skin.gap}
+  if state.menu != "" {
+    MenuBackdrop backdrop(width: size.width, height: size.height)
+  }
+
+  menubar {
+    Layout: {direction: Row, v: Middle, padding: {0, 0, 6, skin.pad}, spacing: 2}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.menu_h}}
     Rect: {1, 1}
     Rgb: skin.window
     InputBlocker
-    label { Text: {value: "File   Edit   View   Window   Help", size: skin.font}; Rgb: skin.text }
+
+    Menu file(title: "File", items: file_menu)
+    Menu edit(title: "Edit", items: edit_menu)
+    Menu create(title: "Create", items: create_menu)
+    Menu view(title: "View", items: view_menu)
+    Menu panels(title: "Window", items: window_menu)
+    Spring gap()
+    Label scene(text: unsaved ? "{state.scene_file} *" : state.scene_file, color: skin.muted)
   }
+
+  toolbar {
+    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad, skin.pad}, spacing: 2}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.tool_h}}
+    Rect: {1, 1}
+    Rgb: skin.header
+    InputBlocker
+
+    Button select(label: "Select", command: "edit.tool select", active: state.tool == "select")
+    Button move(label: "Move", command: "edit.tool move", active: state.tool == "move")
+    Button rotate(label: "Rotate", command: "edit.tool rotate", active: state.tool == "rotate")
+    Button scale(label: "Scale", command: "edit.tool scale", active: state.tool == "scale")
+    gap_a { Item: {width: {mode: Fixed, value: 12}} }
+    Button space(label: state.space == "world" ? "World" : "Local", command: "edit.toggle_space")
+    Button snap(label: "Snap", command: "edit.toggle_snap", active: state.snap)
+    Button grid(label: "Grid", command: "edit.toggle_grid", active: state.grid)
+    Spring gap_b()
+    Button play(label: state.playing ? "Pause" : "Play", command: "edit.play", active: state.playing)
+    Spring gap_c()
+    Button undo(label: "Undo", command: "edit.undo",
+      color: state.undo.count() > 0 ? skin.text : skin.faint)
+    Button redo(label: "Redo", command: "edit.redo",
+      color: state.redo.count() > 0 ? skin.text : skin.faint)
+  }
+
+  Divider line()
 
   body {
     Layout: {direction: Row}
     Item: {width: {mode: Grow}, height: {mode: Grow}}
 
-    left {
-      Layout: {direction: Column}
-      Item: {width: {mode: Fixed, value: state.left_w}, height: {mode: Grow}}
-      Rect: {1, 1}
-      Rgb: skin.panel
-      InputBlocker
+    if state.show_hierarchy {
+      left {
+        Layout: {direction: Column}
+        Item: {width: {mode: Fixed, value: state.left_w}, height: {mode: Grow}}
+        HierarchyPanel hierarchy()
+      }
+      Splitter left_edge(command: "edit.resize left")
     }
 
     center {
@@ -51,31 +93,43 @@ template Workspace {
 
       ViewportPanel view()
 
-      bottom {
-        Layout: {direction: Column}
-        Item: {width: {mode: Grow}, height: {mode: Fixed, value: state.bottom_h}}
-        Rect: {1, 1}
-        Rgb: skin.panel
-        InputBlocker
+      if state.show_assets || state.show_script {
+        Splitter bottom_edge(vertical: false, command: "edit.resize bottom")
+        bottom {
+          Layout: {direction: Column}
+          Item: {width: {mode: Grow}, height: {mode: Fixed, value: state.bottom_h}}
+          Rect: {1, 1}
+          Rgb: skin.panel
+          InputBlocker
+        }
       }
     }
 
-    right {
-      Layout: {direction: Column}
-      Item: {width: {mode: Fixed, value: state.right_w}, height: {mode: Grow}}
-      Rect: {1, 1}
-      Rgb: skin.panel
-      InputBlocker
+    if state.show_inspector {
+      Splitter right_edge(command: "edit.resize right")
+      right {
+        Layout: {direction: Column}
+        Item: {width: {mode: Fixed, value: state.right_w}, height: {mode: Grow}}
+        InspectorPanel inspector()
+      }
     }
   }
 
+  Divider line_b()
+
   status {
-    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad, skin.pad}}
+    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad + 2, skin.pad + 2}, spacing: 16}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.status_h}}
     Rect: {1, 1}
     Rgb: skin.window
     InputBlocker
-    label { Text: {value: "Ready", size: skin.small}; Rgb: skin.muted }
+
+    Label message(text: state.status, color: skin.muted, size: skin.small)
+    Spring gap()
+    Label selected(
+      text: state.selection.count() == 1 ? state.active.path() :
+        state.selection.count() > 1 ? "{state.selection.count()} selected" : "",
+      color: skin.faint, size: skin.small)
   }
 }
 

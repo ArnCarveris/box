@@ -1,0 +1,541 @@
+// The widgets of the editor. They read their look from the skin, and a widget that does
+// something runs a command line: a button, a menu item and a key all go through the same
+// edit.* commands.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+
+// Follows the pointer: hover is set while it is over the element, down while it is pressed
+template Hot {
+  mut hover = false
+  mut down = false
+
+  Interactive
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      down = true
+      await on.release(this)
+      down = false
+    }
+  }
+}
+
+// A line of text
+template Label {
+  prop text: string = ""
+  prop color: Rgb = skin.text
+  prop size: f32 = skin.font
+
+  Text: {value: text, size: size}
+  Rgb: color
+}
+
+// Takes the free space of a row or a column
+template Spring {
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+}
+
+// A line between the parts of a panel, across a column
+template Divider {
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}
+  Rect: {1, 1}
+  Rgb: skin.line
+}
+
+// A button that runs a command line. active draws it as the chosen one of a set
+template Button : Hot {
+  prop label: string = ""
+  prop command: string = ""
+  prop active: bool = false
+  prop flat: bool = true
+  prop width: f32 = 0
+  prop height: f32 = skin.control
+  prop color: Rgb = skin.text
+
+  Layout: {direction: Row, h: Center, v: Middle, padding: {0, 0, skin.pad, skin.pad}}
+  Item: {width: {min: width}, height: {mode: Fixed, value: height}}
+  Cursor: {CursorPointer}
+
+  if active || down || hover || !flat {
+    Rect: {1, 1}
+    Rgb: active ? skin.select : down ? skin.active : hover ? skin.hover : skin.field
+    Border: {radius: skin.radius}
+  }
+
+  caption {
+    Text: {value: label, size: skin.font}
+    Rgb: active ? skin.accent : color
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      if command != "" {
+        box.command.commands.run(command)
+      }
+    }
+  }
+}
+
+// A cross that runs a command line, the close button of a panel
+template CloseButton : Hot {
+  prop command: string = ""
+  prop size: f32 = 16
+
+  const tone = hover ? skin.text : skin.faint
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+  Cursor: {CursorPointer}
+
+  if hover {
+    Rect: {1, 1}
+    Rgb: skin.active
+    Border: {radius: 3}
+  }
+
+  first {
+    Position: {0, 0, 0}
+    Line: {-3, -3, 3, 3, 1.5}
+    Rgb: tone
+  }
+
+  second {
+    Position: {0, 0, 0}
+    Line: {-3, 3, 3, -3, 1.5}
+    Rgb: tone
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      box.command.commands.run(command)
+    }
+  }
+}
+
+// An arrow that points right, or down when open
+template Arrow {
+  prop open: bool = false
+  prop size: f32 = 12
+  prop color: Rgb = skin.muted
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+
+  if open {
+    first { Position: {0, 0, 0}; Line: {-3.5, 1.5, 0, -2, 1.5}; Rgb: color }
+    second { Position: {0, 0, 0}; Line: {0, -2, 3.5, 1.5, 1.5}; Rgb: color }
+  } else {
+    first { Position: {0, 0, 0}; Line: {-1.5, 3.5, 2, 0, 1.5}; Rgb: color }
+    second { Position: {0, 0, 0}; Line: {2, 0, -1.5, -3.5, 1.5}; Rgb: color }
+  }
+}
+
+// A box with a check mark. A click reports a change, the parent reads current
+template Checkbox : Hot {
+  prop value: bool = false
+  prop locked: bool = false
+
+  mut current: bool = value
+  mut seen: bool = value
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: 14}, height: {mode: Fixed, value: 14}}
+  Rect: {1, 1}
+  Rgb: current ? skin.accent : skin.field
+  Border: {width: current ? 0 : 1, radius: 3, color: {skin.edge.r, skin.edge.g, skin.edge.b, 255}}
+
+  if !locked {
+    Cursor: {CursorPointer}
+  }
+
+  if current {
+    first { Position: {0, 0, 0}; Line: {-3.5, 0, -1, -2.5, 1.6}; Rgb: skin.accent_text }
+    second { Position: {0, 0, 0}; Line: {-1, -2.5, 3.5, 3, 1.6}; Rgb: skin.accent_text }
+  }
+
+  async {
+    if value != seen {
+      seen = value
+      current = value
+    }
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      if !locked {
+        current = !current
+        await ui.changed(this)
+      }
+    }
+  }
+}
+
+// A text field. Enter or leaving the field reports a submit when the text changed, the
+// parent reads current. locked shows the text without the field
+template Field {
+  prop value: string = ""
+  prop placeholder: string = ""
+  prop locked: bool = false
+  prop tint: Rgb = skin.line
+
+  mut current: string = value
+  mut seen: string = value
+  mut typed: string = value
+  mut focused = false
+  mut hover = false
+
+  const edge = focused ? skin.accent : hover && !locked ? skin.edge : tint
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
+  Item: {width: {mode: Grow, min: 24}, height: {mode: Fixed, value: skin.control}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : skin.field
+  Border: {width: 1, radius: skin.radius, color: {edge.r, edge.g, edge.b, 255}}
+  ClipChildren
+
+  if locked {
+    shown {
+      Text: {value: current, size: skin.font}
+      Rgb: skin.faint
+    }
+  } else {
+    input {
+      TextEdit: {value: current, placeholder: placeholder, size: skin.font}
+      Item: {width: {mode: Grow}}
+      Rgb: skin.text
+    }
+  }
+
+  async {
+    if value != seen {
+      seen = value
+      current = value
+      typed = value
+    }
+  }
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  async {
+    while true {
+      await on.focus(this)
+      focused = true
+      const e = await on.blur(this)
+      focused = false
+      if !locked && typed != current {
+        current = typed
+        await ui.submit(this)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+      if e.widget != this {
+        typed = e.widget[TextEdit].value
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+      if e.widget != this && !locked && e.widget[TextEdit].value != current {
+        current = e.widget[TextEdit].value
+        typed = current
+        await ui.submit(this)
+      }
+    }
+  }
+}
+
+// A list to choose one option from. Choosing reports a change, the parent reads current
+template Choice : Hot {
+  prop options: string[] = []
+  prop value: string = ""
+  prop locked: bool = false
+
+  mut current: string = value
+  mut seen: string = value
+  mut open = false
+  mut over: i32 = -1
+
+  const count = options.count()
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 4}}
+  Item: {width: {mode: Grow, min: 24}, height: {mode: Fixed, value: skin.control}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : hover || open ? skin.hover : skin.field
+  Border: {width: 1, radius: skin.radius, color: {skin.line.r, skin.line.g, skin.line.b, 255}}
+
+  if !locked {
+    Cursor: {CursorPointer}
+  }
+
+  caption {
+    Text: {value: current, size: skin.font}
+    Rgb: locked ? skin.faint : skin.text
+  }
+
+  Spring gap()
+
+  if !locked {
+    Arrow arrow(open: true)
+  }
+
+  list {
+    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -2, flip: true}
+
+    if open {
+      Layout: {direction: Column, padding: {4, 4, 4, 4}}
+      Item: {width: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: skin.header
+      Border: {width: 1, radius: skin.radius, color: {skin.edge.r, skin.edge.g, skin.edge.b, 255}}
+      BoxShadow: {offset_y: -6, blur: 18, color: {0, 0, 0, 150}}
+      InputBlocker
+
+      for i in 0..count {
+        "option_{i}" {
+          Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
+          Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
+
+          if i == over {
+            Rect: {1, 1}
+            Rgb: skin.select
+            Border: {radius: 3}
+          }
+
+          caption {
+            Text: {value: options[i], size: skin.font}
+            Rgb: options[i] == current ? skin.accent : skin.text
+          }
+        }
+      }
+    }
+  }
+
+  async {
+    if value != seen {
+      seen = value
+      current = value
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.move(list)
+      const h = count * skin.row + 8
+      const i = floor((h / 2 - e.local_y - 4) / skin.row)
+      over = i >= 0 && i < count ? i : -1
+    }
+  }
+
+  async {
+    while true {
+      await on.leave(list)
+      over = -1
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.blur(this)
+      if e.target == this {
+        open = false
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      if !locked {
+        if open && over >= 0 && options[over] != current {
+          current = options[over]
+          open = false
+          await ui.changed(this)
+        } else {
+          open = !open
+          over = -1
+        }
+      }
+    }
+  }
+
+  if !locked {
+    Focusable
+  }
+}
+
+// A column that scrolls with the wheel and with its bar. The content goes in its scope
+template ScrollArea {
+  prop step: f32 = 44
+
+  mut y: f32 = 0
+  mut grab: f32 = -1
+  mut hover = false
+
+  const b = this[layout.Bounds]
+  const c = this[Content]
+  const bar = c.max_y > 0
+  const thumb = bar ? max(b.height * b.height / max(c.height, 1), 24) : 0
+  const at = bar ? (b.height - thumb) * clamp(c.y / c.max_y, 0, 1) : 0
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  ClipChildren
+  Scroll: {y: y, vertical: true}
+  Interactive
+
+  if bar {
+    scrollbar {
+      Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Middle, clip: true}
+      Item: {width: {mode: Fixed, value: 0}, height: {mode: Fixed, value: 0}}
+
+      knob {
+        Position: {b.width / 2 - 4, b.height / 2 - at - thumb / 2, 0}
+        Rect: {4, thumb - 4}
+        Border: {radius: 2}
+        Rgb: grab >= 0 ? skin.muted : hover ? skin.faint : skin.edge
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.scroll(this)
+      y = clamp(this[Content].y - e.delta_y * step, 0, this[Content].max_y)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.move(this)
+      const over = e.local_x >= this[layout.Bounds].width / 2 - 10
+      if over != hover {
+        hover = over
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.press(this)
+      const size = this[layout.Bounds]
+      const content = this[Content]
+      if content.max_y > 0 && e.local_x >= size.width / 2 - 10 {
+        const knob = max(size.height * size.height / max(content.height, 1), 24)
+        const top = (size.height - knob) * clamp(content.y / content.max_y, 0, 1)
+        const down = size.height / 2 - e.local_y
+        grab = down >= top && down <= top + knob ? down - top : knob / 2
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      if grab >= 0 {
+        const size = this[layout.Bounds]
+        const content = this[Content]
+        const knob = max(size.height * size.height / max(content.height, 1), 24)
+        const top = size.height / 2 - e.local_y - grab
+        y = clamp(top / max(size.height - knob, 1) * content.max_y, 0, content.max_y)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      grab = -1
+    }
+  }
+}
+
+// The edge between two parts of the workspace. Dragging it runs the command line with the
+// movement of the pointer in points: right is positive for a vertical edge, up for a
+// horizontal one
+template Splitter : Hot {
+  prop vertical: bool = true
+  prop command: string = ""
+
+  if vertical {
+    Item: {width: {mode: Fixed, value: 4}, height: {mode: Grow}}
+    Cursor: {CursorResizeH}
+  } else {
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 4}}
+    Cursor: {CursorResizeV}
+  }
+
+  Rect: {1, 1}
+  Rgb: down ? skin.accent : hover ? skin.edge : skin.line
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      const d = vertical ? e.delta_x : -e.delta_y
+      if d != 0 {
+        box.command.commands.run("{command} {d}")
+      }
+    }
+  }
+}
+
+// A dock panel: a header with a title and a close button over its content
+template Panel {
+  prop title: string = ""
+  prop name: string = ""
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: skin.panel
+  InputBlocker
+
+  header {
+    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad + 2, 6}, spacing: skin.gap}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.header_h}}
+    Rect: {1, 1}
+    Rgb: skin.header
+
+    Label caption(text: title, color: skin.muted, size: skin.small)
+    Spring gap()
+    CloseButton close(command: "edit.panel {name}")
+  }
+
+  Divider line()
+}
