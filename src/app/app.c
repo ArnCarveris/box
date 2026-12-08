@@ -936,6 +936,26 @@ static void box_app_load_scene(
     }
 }
 
+/** Open the editor with the edit command, for App.edit. The errors of the command are logged.
+ *
+ * @param world The world
+ */
+static void box_app_edit(
+    ecs_world_t *world)
+{
+    ecs_entity_t session = ecs_shell_session_init(world, NULL);
+    bool failed = false;
+    char *out = box_command_run(world, session, "edit", &failed);
+    if (failed) {
+        ecs_err("%s", out);
+    } else if (!strcmp(out, "false")) {
+        ecs_err("the edit command did not open the editor");
+    }
+
+    ecs_os_free(out);
+    ecs_delete(world, session);
+}
+
 /** Check the settings of a run and load its scene.
  *
  * ecs_script returns the entity of a managed script also when it fails to parse or evaluate. A
@@ -984,6 +1004,12 @@ static int box_app_start(
     box_app_addons(world, ecs_singleton_get(world, App));
     app = ecs_singleton_get(world, App);
     box_app_target_fps(world, box_app_fps(world));
+
+    if (app->edit) {
+        ecs_trace("opening the editor");
+        box_app_edit(world);
+        app = ecs_singleton_get(world, App);
+    }
 
     if (app->no_audio) {
         ecs_trace("audio disabled");
