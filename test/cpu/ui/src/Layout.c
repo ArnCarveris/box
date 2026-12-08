@@ -8,6 +8,13 @@
 #include <math.h>
 #include <string.h>
 
+static void Layout_delete_ctx(ecs_iter_t *it) {
+    ecs_entity_t *other = it->ctx;
+    if (*other && ecs_is_alive(it->world, *other)) {
+        ecs_delete(it->world, *other);
+    }
+}
+
 void Layout_row_places_children(void) {
     // ui/layout
     ecs_world_t *world = ecs_init();
@@ -2251,6 +2258,35 @@ void Layout_fixed_size_boundary(void) {
         .width = { SizeModeFixed, 120 }, .height = { SizeModeFixed, 50 } });
     ecs_progress(world, 0);
     test_flt(ecs_get(world, p, LayoutBounds)->width, 120);
+
+    ecs_fini(world);
+}
+
+void Layout_root_deleted_during_layout(void) {
+    // ui/layout
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t a = ecs_new(world);
+    ecs_entity_t b = ecs_new_w_id(world, ecs_new(world));
+    ecs_entity_t target = b;
+    ecs_observer(world, {
+        .query.terms = {{ ecs_id(LayoutBounds) }},
+        .events = { EcsOnSet },
+        .callback = Layout_delete_ctx,
+        .ctx = &target
+    });
+
+    ecs_set(world, a, Layout, { .direction = DirectionRow });
+    ecs_set(world, a, LayoutItem, {
+        .width = { SizeModeFixed, 100 }, .height = { SizeModeFixed, 50 } });
+    ecs_set(world, b, Layout, { .direction = DirectionRow });
+    ecs_set(world, b, LayoutItem, {
+        .width = { SizeModeFixed, 100 }, .height = { SizeModeFixed, 50 } });
+    ecs_progress(world, 0);
+
+    test_assert(!ecs_is_alive(world, b));
+    test_flt(ecs_get(world, a, LayoutBounds)->width, 100);
 
     ecs_fini(world);
 }

@@ -723,7 +723,7 @@ static void box_layout_marked(
     count = ecs_vec_count(&state->roots);
     qsort(roots, (size_t)count, sizeof(ecs_entity_t), box_entity_compare);
     for (i = 0; i < count; i ++) {
-        if (!i || roots[i] != roots[i - 1]) {
+        if ((!i || roots[i] != roots[i - 1]) && ecs_is_alive(world, roots[i])) {
             box_layout_tree(world, state, roots[i]);
         }
     }
