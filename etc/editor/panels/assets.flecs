@@ -199,7 +199,8 @@ template AssetTile : Hot {
 }
 
 // The assets as tiles in rows that fill the width of the panel, or as a list. Only the rows
-// that can be seen are made
+// that can be seen are made, each named by its row, so a row that stays in view while the list
+// scrolls keeps its tiles and their pictures
 template AssetGrid {
   prop width: f32 = 400
   prop assets: Asset[] = []
@@ -218,13 +219,13 @@ template AssetGrid {
 
   before { Item: {height: {mode: Fixed, value: first * pitch}} }
 
-  for r in 0..shown {
+  for r in first..first + shown {
     "line_{r}" {
       Layout: {direction: Row, spacing: 4}
       Item: {width: {mode: Grow}}
 
       for c in 0..columns {
-        const i = (first + r) * columns + c
+        const i = r * columns + c
 
         if i < assets.count() {
           AssetTile "tile_{c}"(asset: assets[i], row: row)
