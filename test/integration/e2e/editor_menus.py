@@ -164,3 +164,35 @@ def test_unknown_kind_creates_nothing(app):
               "the root entities")
     status = parse_value(app.exec('eval "box.editor.state.status"'))
     app.check("no_such_kind" in str(status), "the status bar shows %r" % status)
+
+
+def items(app):
+    """The items of the open menus by label."""
+    return {r["fields"][0]["value"]["box.editor.MenuRow"]["item"]["label"]:
+            r["fields"][0]["value"]["box.editor.MenuRow"]["item"]
+            for r in parse_value(app.exec("query box.editor.MenuRow"))}
+
+
+def test_edit_menu_names_undo_and_redo(app):
+    app.exec("edit.menu Edit")
+    wait_row(app, "Undo")
+    shown = items(app)
+    app.check(not shown["Undo"]["enabled"] and not shown["Redo"]["enabled"],
+              "undo and redo are enabled with an empty history: %s" % list(shown))
+    app.exec("edit.menu_close")
+    app.exec("edit.rename world.b c")
+    app.exec("edit.menu Edit")
+    wait_row(app, "Undo Rename b")
+    shown = items(app)
+    app.check(shown["Undo Rename b"]["enabled"], "Undo Rename b is not enabled")
+    app.check("Redo" in shown and not shown["Redo"]["enabled"],
+              "the Edit menu offers a redo: %s" % list(shown))
+    app.exec("edit.undo")
+    wait_row(app, "Redo Rename b")
+    shown = items(app)
+    app.check(shown["Redo Rename b"]["enabled"], "Redo Rename b is not enabled")
+    app.check("Undo" in shown and not shown["Undo"]["enabled"],
+              "the Edit menu offers an undo: %s" % list(shown))
+    click(app, "Redo Rename b")
+    app.wait_for('eval "box.editor.state.undo.count()"', "1", what="the redone rename")
+    app.check(app.exec('eval "world.c != 0"') == "true", "the redo did not rename b to c")

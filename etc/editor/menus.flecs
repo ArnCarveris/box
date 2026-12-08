@@ -58,10 +58,12 @@ fn file_menu(scene: string) -> MenuItem[] {
   items
 }
 
-fn edit_menu(undo: i32, redo: i32, selected: i32, clipboard: bool) -> MenuItem[] {
+// The Edit menu: undo and redo name the step they undo and redo, an empty label when there is
+// none
+fn edit_menu(undo: string, redo: string, selected: i32, clipboard: bool) -> MenuItem[] {
   const items: MenuItem[] = [
-    item_if("Undo", "edit.undo", "Ctrl+Z", "undo", undo > 0),
-    item_if("Redo", "edit.redo", "Ctrl+Shift+Z", "redo", redo > 0),
+    item_if(undo != "" ? "Undo {undo}" : "Undo", "edit.undo", "Ctrl+Z", "undo", undo != ""),
+    item_if(redo != "" ? "Redo {redo}" : "Redo", "edit.redo", "Ctrl+Shift+Z", "redo", redo != ""),
     sep(),
     item_if("Cut", "edit.cut", "Ctrl+X", "cut", selected > 0),
     item_if("Copy", "edit.copy", "Ctrl+C", "copy", selected > 0),
@@ -165,7 +167,8 @@ fn help_menu() -> MenuItem[] {
 // The items of a menu of the menu bar by its title
 fn menu_items(title: string) -> MenuItem[] {
   title == "File" ? file_menu(state.scene_file) :
-  title == "Edit" ? edit_menu(state.undo.count(), state.redo.count(), state.selection.count(),
+  title == "Edit" ? edit_menu(state.undo.count() > 0 ? state.undo.last().label : "",
+    state.redo.count() > 0 ? state.redo.last().label : "", state.selection.count(),
     state.clipboard != "") :
   title == "Create" ? create_menu("") :
   title == "View" ? view_menu(state.tool, state.space, state.snap, state.grid, state.show_engine,
