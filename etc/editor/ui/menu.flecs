@@ -1,77 +1,28 @@
-// The menu bar. A menu is a list of items, an item runs a command line; the keys an item
-// shows are the keys the keymap binds to the same command line.
+// The menu bar and the context menus. A menu is a list of items (menus.flecs), an item runs a
+// command line. One list is open at a time: a menu of the menu bar or a context menu, and a
+// press outside of it closes it.
 
 module box.editor
 
 using flecs.script
+using flecs.script.math
+using box.transform
 using box.layout
 using box.geometry
 using box.material
 using box.text
 using box.picking
-
-struct MenuItem(label: string, command: string, keys: string)
-
-export const file_menu: MenuItem[] = [
-  {"New Scene", "edit.new_untitled", ""},
-  {"Open Scene...", "edit.browse_scenes", ""},
-  {"-", "", ""},
-  {"Save", "edit.save", "Ctrl+S"},
-  {"Revert to Saved", "edit.revert", ""},
-  {"-", "", ""},
-  {"Edit Scene Script", "edit.scene_script", ""},
-  {"-", "", ""},
-  {"Close Editor", "edit.close", ""}
-]
-
-export const edit_menu: MenuItem[] = [
-  {"Undo", "edit.undo", "Ctrl+Z"},
-  {"Redo", "edit.redo", "Ctrl+Shift+Z"},
-  {"-", "", ""},
-  {"Duplicate", "edit.duplicate", "Ctrl+D"},
-  {"Delete", "edit.delete", "Del"},
-  {"-", "", ""},
-  {"Deselect", "edit.deselect", "Esc"},
-  {"Frame Selection", "edit.frame", "F"}
-]
-
-export const create_menu: MenuItem[] = [
-  {"Empty", "edit.create_kind empty", ""},
-  {"Box", "edit.create_kind box", ""},
-  {"Sphere", "edit.create_kind sphere", ""},
-  {"Cylinder", "edit.create_kind cylinder", ""},
-  {"-", "", ""},
-  {"Point Light", "edit.create_kind point_light", ""},
-  {"Spot Light", "edit.create_kind spot_light", ""}
-]
-
-export const view_menu: MenuItem[] = [
-  {"Select Tool", "edit.tool select", "Q"},
-  {"Move Tool", "edit.tool move", "W"},
-  {"Rotate Tool", "edit.tool rotate", "E"},
-  {"Scale Tool", "edit.tool scale", "R"},
-  {"-", "", ""},
-  {"World / Local Space", "edit.toggle_space", "X"},
-  {"Snapping", "edit.toggle_snap", "N"},
-  {"Grid", "edit.toggle_grid", "G"},
-  {"-", "", ""},
-  {"Play / Pause", "edit.play", "Ctrl+P"}
-]
-
-export const window_menu: MenuItem[] = [
-  {"Hierarchy", "edit.panel hierarchy", ""},
-  {"Inspector", "edit.panel inspector", ""},
-  {"Assets", "edit.panel assets", ""},
-  {"Script", "edit.panel script", ""},
-  {"-", "", ""},
-  {"Reset Layout", "edit.layout_reset", ""}
-]
+using box.types
 
 // One item of an open menu
 template MenuRow : Hot {
   prop item: MenuItem = {}
 
-  if item.label == "-" {
+  const line = item.label == "-"
+  const title = !line && item.command == "" && !item.enabled
+  const live = item.enabled && item.command != ""
+
+  if line {
     Layout: {v: Middle}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: 9}}
     rule {
@@ -79,18 +30,32 @@ template MenuRow : Hot {
       Rect: {1, 1}
       Rgb: skin.edge
     }
+  } else if title {
+    Layout: {direction: Row, v: Bottom, padding: {6, 2, 10, 10}}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 22}}
+    caption { Text: {value: item.label.upper(), size: 10}; Rgb: skin.faint }
   } else {
-    Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 10}, spacing: 24}
+    Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 10}, spacing: 8}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
-    Cursor: {CursorPointer}
 
-    if hover {
+    if live {
+      Cursor: {CursorPointer}
+    }
+
+    if hover && live {
       Rect: {1, 1}
       Rgb: skin.select
       Border: {radius: 3}
     }
 
-    caption { Text: {value: item.label, size: skin.font}; Rgb: skin.text }
+    Icon glyph(
+      name: item.checked ? "check" : item.icon, size: 14,
+      color: !item.enabled ? skin.faint : item.checked ? skin.accent : hover ? skin.text :
+        skin.muted)
+    caption {
+      Text: {value: item.label, size: skin.font}
+      Rgb: item.enabled ? skin.text : skin.faint
+    }
     Spring gap()
     keys { Text: {value: item.keys, size: skin.small}; Rgb: skin.faint }
   }
@@ -98,17 +63,34 @@ template MenuRow : Hot {
   async {
     while true {
       await on.click(this)
-      if item.command != "" {
+      if live {
         box.command.commands.edit.menu_pick(item.command)
       }
     }
   }
 }
 
+// The box of an open menu with its items
+template MenuList {
+  prop items: MenuItem[] = []
+  prop width: f32 = 240
+
+  Layout: {direction: Column, padding: {5, 5, 5, 5}}
+  Item: {width: {min: width}}
+  Rect: {1, 1}
+  Rgb: skin.popup
+  Border: {width: 1, radius: 6, color: solid(skin.edge)}
+  BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 170}}
+  InputBlocker
+
+  for i in 0..items.count() {
+    MenuRow "item_{i}"(item: items[i])
+  }
+}
+
 // A title in the menu bar with the list that opens under it
 template Menu : Hot {
   prop title: string = ""
-  prop items: MenuItem[] = []
 
   const open = state.menu == title
 
@@ -122,30 +104,21 @@ template Menu : Hot {
     Border: {radius: skin.radius}
   }
 
-  caption { Text: {value: title, size: skin.font}; Rgb: skin.text }
+  caption { Text: {value: title, size: skin.font}; Rgb: open ? skin.text : skin.muted }
 
   popup {
-    box.transform.Position: {0, 0, 70}
+    Position: {0, 0, 0}
     Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -4}
 
     if open {
-      Layout: {direction: Column, padding: {5, 5, 5, 5}}
-      Item: {width: {min: 220}}
-      Rect: {1, 1}
-      Rgb: skin.header
-      Border: {width: 1, radius: 6, color: {skin.edge.r, skin.edge.g, skin.edge.b, 255}}
-      BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 160}}
-      InputBlocker
-
-      for i in 0..items.count() {
-        MenuRow "item_{i}"(item: items[i])
-      }
+      Layout: {}
+      MenuList list(items: menu_items(title))
     }
   }
 
   async {
     while true {
-      await on.click(this)
+      await on.press(this)
       box.command.commands.run("edit.menu {title}")
     }
   }
@@ -160,15 +133,30 @@ template Menu : Hot {
   }
 }
 
+// The context menu that is open, at the point of the window it was opened at
+template ContextMenu {
+  const items = state.popup
+
+  Position: {0, 0, 0}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, x: state.popup_x, y: -state.popup_y,
+    flip: true}
+
+  if items.count() > 0 {
+    Layout: {}
+    MenuList list(items: items, width: 220)
+  }
+}
+
 // Covers the window under an open menu, a press on it closes the menu. It exists while no
 // menu is open too, without a size, so that the list of a menu is always drawn after it
 template MenuBackdrop {
+  prop top: f32 = 0
   prop width: f32 = 0
   prop height: f32 = 0
 
-  box.transform.Position: {0, 0, 60}
-  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
-  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Position: {0, 0, 0}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, y: -top}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: max(height - top, 0)}}
   Interactive
 
   async {

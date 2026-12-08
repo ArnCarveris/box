@@ -1,7 +1,10 @@
-// The viewport: the scene as the editor camera sees it, rendered into a texture by a surface
-// of its own and shown by an image in the workspace. The surface has two views: the scene
-// view, which draws the scene with the settings of the view of the game, and the gizmo view,
-// which draws the gizmo scene over it through a camera that mirrors the editor camera.
+// The viewports: the scene as the cameras of the editor see it. Every viewport renders into a
+// texture through a surface of its own and is shown by an image in the workspace. A surface
+// has two views: the scene view, which draws the scene with the settings of the view of the
+// game, and the gizmo view, which draws the gizmo scene of the viewport over it.
+//
+// Only the viewports that are shown exist: one, two or four, each with a camera of its own
+// (camera.flecs). Closing the editor or showing fewer viewports deletes their surfaces.
 
 module box.editor
 
@@ -15,99 +18,241 @@ using box.surface
 using box.layout
 using box.geometry
 using box.material
+using box.text
 using box.picking
 using box.ui
 
-// The pose of the editor camera from the orbit state
-template EditorCamera {
-  const cp = cos(state.pitch)
-  const fx: f32 = -sin(state.yaw) * cp
-  const fy: f32 = sin(state.pitch)
-  const fz: f32 = -cos(state.yaw) * cp
-
-  Position: {
-    state.pivot.x - fx * state.distance,
-    state.pivot.y - fy * state.distance,
-    state.pivot.z - fz * state.distance
-  }
-  Rotation: {state.pitch, state.yaw, 0}
+// The viewports that are shown
+fn shown_views(count: i32, focus: i32) -> i32[] {
+  count == 4 ? [0, 1, 2, 3] : count == 2 ? [0, 1] : [focus]
 }
 
-// The texture the viewport surface renders into
-viewport_texture {}
+// The camera of a viewport, with the lens of the camera of the game. An orthographic camera
+// stays behind its pivot so that it sees what is in front of the pivot
+template ViewCamera {
+  prop view: i32 = 0
 
-// The camera in the scene of the game that the viewport looks through
-scene_camera {
-  EditorCamera
-  if state.game_camera != 0 {
-    Camera: state.game_camera[Camera]
+  const c = view_cam(view)
+  const f = cam_forward(c)
+  const back: f32 = cam_ortho(c) ? max(c.distance * 2, 80) : c.distance
+  const g = state.game_camera
+  const lens = g != 0 && g.has(Camera)
+
+  Position: {c.pivot.x - f.x * back, c.pivot.y - f.y * back, c.pivot.z - f.z * back}
+  Rotation: {c.pitch, c.yaw, 0}
+
+  if cam_ortho(c) {
+    Camera: {ortho: true, ortho_height: c.distance, near_: 0.1, far_: back * 2 + 400}
+  } else if lens {
+    Camera: {fov: g[Camera].fov, near_: g[Camera].near_, far_: g[Camera].far_}
   } else {
     Camera: {fov: 50, near_: 0.1, far_: 2000}
   }
 }
 
-// The scene of the gizmos, with a camera that mirrors the editor camera
-gizmos {
-  Scene: {}
-
-  camera {
-    EditorCamera
-    Camera: scene_camera[Camera]
-  }
-
-  Gizmo gizmo()
-
-  for i in 0..state.selection.count() {
-    SelectionBox "box_{i}"(e: state.selection[i])
-  }
+// The textures the viewports render into. They exist for every viewport, shown or not, so
+// that the image of a viewport finds its texture when the viewport is created
+for k in 0..4 {
+  "vp_texture_{k}" {}
 }
 
-viewport_views {
-  scene_view {
-    if state.game_view != 0 {
-      View: state.game_view[View]
-      View = {camera: scene_camera, order: 0, debug: {grid: {enabled: state.grid}}}
-    } else {
-      View: {
-        camera: scene_camera, clear: {enabled: true, color: {38, 42, 50, 255}},
-        debug: {grid: {enabled: state.grid}}
+for k in shown_views(state.viewports, state.focus_view) {
+  "vp_{k}" {
+    const root: entity = 0
+    const r = state.rects[k]
+
+    ViewCamera camera(view: k)
+
+    gizmos {
+      Scene: {}
+
+      plain { MeshShader: {} }
+      blended { MeshShader: {blend: AlphaBlend} }
+
+      ViewCamera camera(view: k)
+
+      Gizmo gizmo(view: k)
+
+      for i in 0..state.selection.count() {
+        SelectionBox "box_{i}"(e: state.selection[i], view: k,
+          active: state.selection[i] == state.active)
+      }
+    }
+
+    views {
+      const scene_camera = root.lookup("box.editor.vp_{k}.camera")
+      const gizmo_camera = root.lookup("box.editor.vp_{k}.gizmos.camera")
+
+      scene_view {
+        if state.game_view != 0 {
+          View: state.game_view[View]
+          View = {camera: scene_camera, order: 0, debug: {grid: {enabled: state.grid}}}
+        } else {
+          View: {
+            camera: scene_camera, clear: {enabled: true, color: {38, 42, 50, 255}},
+            debug: {grid: {enabled: state.grid}}
+          }
+        }
+      }
+
+      gizmo_view {
+        View: {
+          camera: gizmo_camera, lighting: {enabled: false}, culling: {enabled: false}, order: 10
+        }
+      }
+    }
+
+    surface {
+      Surface: {
+        width: max(r.w, 16), height: max(r.h, 16),
+        texture: root.lookup("box.editor.vp_texture_{k}"),
+        view_root: root.lookup("box.editor.vp_{k}.views")
       }
     }
   }
+}
 
-  gizmo_view {
-    View: {
-      camera: gizmos.camera, lighting: {enabled: false}, culling: {enabled: false}, order: 10
+// The end of an axis of the axes of a viewport. A click looks along the axis
+template AxisTip : Hot {
+  prop view: i32 = 0
+  prop axis: i32 = 0
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop z: f32 = 0
+  prop back: bool = false
+
+  Position: {x, y, 2 + z}
+  Rect: {back ? 11 : 15, back ? 11 : 15}
+  Rgb: axis_color(axis)
+  Opacity: {back ? 0.45 : 1}
+  Border: {radius: back ? 5.5 : 7.5, width: hover ? 2 : 0, color: {255, 255, 255, 255}}
+  Cursor: {CursorPointer}
+
+  if !back {
+    label {
+      Position: {0, 0, 0.1}
+      Text: {value: axis == 0 ? "X" : axis == 1 ? "Y" : "Z", size: 9}
+      Rgb: {20, 22, 26}
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.click(this)
+      box.command.commands.edit.view_axis(view, axis, back != e.shift)
     }
   }
 }
 
-viewport_surface {
-  Surface: {
-    width: max(state.view_w, 16), height: max(state.view_h, 16),
-    texture: viewport_texture, view_root: viewport_views
+// The axes of the world as the camera of a viewport sees them. A click on the end of an axis
+// looks along it, with Shift from the other side
+template AxisWidget {
+  prop view: i32 = 0
+
+  const c = view_cam(view)
+  const r = cam_right(c)
+  const u = cam_up(c)
+  const f = cam_forward(c)
+  const len: f32 = 22
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: 64}, height: {mode: Fixed, value: 64}}
+
+  for a in 0..3 {
+    const ax: f32 = a == 0 ? r.x : a == 1 ? r.y : r.z
+    const ay: f32 = a == 0 ? u.x : a == 1 ? u.y : u.z
+    const az: f32 = a == 0 ? -f.x : a == 1 ? -f.y : -f.z
+    const tone = axis_color(a)
+
+    "line_{a}" {
+      Position: {0, 0, 1 + az}
+      Line: {0, 0, ax * len, ay * len, 2}
+      Rgb: tone
+    }
+
+    AxisTip "tip_{a}"(view: view, axis: a, x: ax * len, y: ay * len, z: az)
+    AxisTip "back_{a}"(view: view, axis: a, x: -ax * len, y: -ay * len, z: -az, back: true)
   }
 }
 
-// The viewport in the workspace: shows the texture, keeps the size of the surface at the size
-// the layout gives it, and turns the pointer into camera and pick commands. The left button
-// picks, the right button or Alt with the left button orbits, the middle button pans and the
-// wheel zooms
-template ViewportPanel {
-  mut moved: f32 = 0
+// The button over a viewport that opens the menu of its view
+template ViewModeButton : Hot {
+  prop view: i32 = 0
 
-  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  const c = view_cam(view)
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 6}, spacing: 5}
+  Item: {height: {mode: Fixed, value: 24}}
   Rect: {1, 1}
-  Image: {texture: viewport_texture}
-  InputBlocker
-  Focusable
+  Rgb: hover ? skin.active : skin.header
+  Opacity: {0.92}
+  Border: {radius: skin.radius}
+  Cursor: {CursorPointer}
+
+  Icon glyph(name: cam_ortho(c) ? "layout_1" : "camera", size: 13, color: skin.muted)
+  Label caption(text: mode_title(c.mode), color: skin.text)
+  Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
 
   async {
     while true {
-      const b = this[box.layout.Bounds]
-      if b.width != state.view_w || b.height != state.view_h {
-        state.view_w = b.width
-        state.view_h = b.height
+      const e = await on.click(this)
+      box.command.commands.edit.popup(view_items(view), e.screen_x - e.local_x - 50,
+        e.screen_y + 14)
+    }
+  }
+}
+
+// The controls over a viewport: the menu of its view
+template ViewOverlay {
+  prop view: i32 = 0
+
+  const c = view_cam(view)
+
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, x: 6, y: -6, clip: true}
+  Layout: {direction: Row, v: Middle, spacing: 4}
+
+  ViewModeButton mode(view: view)
+}
+
+// One viewport in the workspace: shows the texture of the viewport, tells the editor where it
+// is, and turns the pointer into camera and pick commands. The left button picks, the right
+// button or Alt with the left button orbits, the middle button or Shift with the left button
+// pans and the wheel zooms
+template ViewportPanel {
+  prop view: i32 = 0
+
+  mut moved: f32 = 0
+
+  const root: entity = 0
+  const active = state.view == view && state.viewports > 1
+
+  Layout: {}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Rect: {1, 1}
+  Image: {texture: root.lookup("box.editor.vp_texture_{view}")}
+  InputBlocker
+  Focusable
+  ClipChildren
+
+  if active {
+    Border: {width: 1, color: solid(skin.accent)}
+  }
+
+  ViewOverlay overlay(view: view)
+
+  axes {
+    Float: {h: Right, v: Top, anchor_h: Right, anchor_v: Top, x: -6, y: -6, clip: true}
+    Layout: {}
+    AxisWidget gizmo(view: view)
+  }
+
+  async {
+    while true {
+      if this.has(WorldTransform) && this.has(box.layout.Bounds) {
+        const b = this[box.layout.Bounds]
+        const p = this[WorldTransform].position
+        box.command.commands.edit.view_rect(view, p.x + state.window_w / 2 - b.width / 2,
+          state.window_h / 2 - p.y - b.height / 2, b.width, b.height)
       }
       await next_frame()
     }
@@ -118,9 +263,9 @@ template ViewportPanel {
       const e = await on.drag(this)
       moved += abs(e.delta_x) + abs(e.delta_y)
       if e.buttons == 4 || (e.buttons == 1 && e.alt) {
-        box.command.commands.edit.orbit(e.delta_x, e.delta_y)
+        box.command.commands.edit.orbit(view, e.delta_x, e.delta_y)
       } else if e.buttons == 2 || (e.buttons == 1 && e.shift) {
-        box.command.commands.edit.pan(e.delta_x, e.delta_y)
+        box.command.commands.edit.pan(view, e.delta_x, e.delta_y)
       }
     }
   }
@@ -128,7 +273,7 @@ template ViewportPanel {
   async {
     while true {
       const e = await on.scroll(this)
-      box.command.commands.edit.zoom(e.delta_y)
+      box.command.commands.edit.zoom(view, e.delta_y)
     }
   }
 
@@ -136,17 +281,58 @@ template ViewportPanel {
     while true {
       await on.press(this)
       moved = 0
+      box.command.commands.edit.view_use(view)
     }
   }
 
   async {
     while true {
       const e = await on.click(this)
-      if moved < 4 && e.button == 0 && !e.alt {
-        const b = this[box.layout.Bounds]
-        box.command.commands.edit.pick(
+      const b = this[box.layout.Bounds]
+      if moved < 4 && e.button == 0 && !e.alt && e.target == this {
+        box.command.commands.edit.pick(view,
           e.local_x + b.width / 2, b.height / 2 - e.local_y, e.ctrl || e.meta || e.shift)
+      } else if moved < 4 && e.button == 2 && e.target == this {
+        const hit = box.command.commands.edit.pick(view,
+          e.local_x + b.width / 2, b.height / 2 - e.local_y, false)
+        if hit != 0 {
+          box.command.commands.edit.entity_popup(hit, e.screen_x, e.screen_y)
+        }
       }
     }
+  }
+}
+
+// The viewports in the workspace: one, two side by side or four in a grid
+template Viewports {
+  const list = shown_views(state.viewports, state.focus_view)
+
+  Layout: {direction: Column, spacing: 2}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: skin.line
+
+  if list.count() == 4 {
+    top {
+      Layout: {direction: Row, spacing: 2}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      ViewportPanel v0(view: 0)
+      ViewportPanel v1(view: 1)
+    }
+    bottom {
+      Layout: {direction: Row, spacing: 2}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      ViewportPanel v2(view: 2)
+      ViewportPanel v3(view: 3)
+    }
+  } else if list.count() == 2 {
+    row {
+      Layout: {direction: Row, spacing: 2}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      ViewportPanel v0(view: 0)
+      ViewportPanel v1(view: 1)
+    }
+  } else {
+    ViewportPanel "v{list[0]}"(view: list[0])
   }
 }

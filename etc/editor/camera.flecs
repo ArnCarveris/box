@@ -1,0 +1,95 @@
+// The cameras of the viewports: their axes and position from the orbit state, the orientation
+// of the orthographic views, and the ray through the pointer in a viewport.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.std
+
+// The direction a camera looks in
+fn cam_forward(c: ViewCam) -> vec3 {
+  const cp = cos(c.pitch)
+  {-sin(c.yaw) * cp, sin(c.pitch), -cos(c.yaw) * cp}
+}
+
+// The direction to the right of the screen of a camera
+fn cam_right(c: ViewCam) -> vec3 {
+  {cos(c.yaw), 0, -sin(c.yaw)}
+}
+
+// The direction to the top of the screen of a camera
+fn cam_up(c: ViewCam) -> vec3 {
+  const sp = sin(c.pitch)
+  const cp = cos(c.pitch)
+  {sin(c.yaw) * sp, cp, cos(c.yaw) * sp}
+}
+
+// Where a camera is
+fn cam_position(c: ViewCam) -> vec3 {
+  const f = cam_forward(c)
+  {c.pivot.x - f.x * c.distance, c.pivot.y - f.y * c.distance, c.pivot.z - f.z * c.distance}
+}
+
+// Whether a camera is orthographic
+fn cam_ortho(c: ViewCam) -> bool {
+  c.mode != "perspective"
+}
+
+// The yaw of an orthographic view
+fn mode_yaw(mode: string) -> f32 {
+  mode == "back" ? PI : mode == "right" ? PI / 2 : mode == "left" ? -PI / 2 : 0
+}
+
+// The pitch of an orthographic view
+fn mode_pitch(mode: string) -> f32 {
+  mode == "top" ? -1.5707 : mode == "bottom" ? 1.5707 : 0
+}
+
+// The title of a view mode
+fn mode_title(mode: string) -> string {
+  mode == "perspective" ? "Perspective" : mode == "top" ? "Top" : mode == "bottom" ? "Bottom" :
+  mode == "front" ? "Front" : mode == "back" ? "Back" : mode == "right" ? "Right" : "Left"
+}
+
+export const view_modes: string[] = ["perspective", "top", "bottom", "front", "back", "right", "left"]
+
+// The camera of a viewport
+fn view_cam(i: i32) -> ViewCam {
+  state.cams[clamp(i, 0, 3)]
+}
+
+// The view of a viewport that draws the scene
+fn scene_view_of(i: i32) -> entity {
+  const root: entity = 0
+  root.lookup("box.editor.vp_{i}.views.scene_view")
+}
+
+// The camera of a viewport in the scene of the game
+fn scene_camera_of(i: i32) -> entity {
+  const root: entity = 0
+  root.lookup("box.editor.vp_{i}.camera")
+}
+
+// The world units one point of a viewport covers at the distance of its pivot
+fn view_unit(i: i32) -> f32 {
+  const c = view_cam(i)
+  const h = max(state.rects[clamp(i, 0, 3)].h, 1)
+  const cam = scene_camera_of(i)
+  const fov: f32 = cam != 0 && cam.has(box.camera.Camera) ? cam[box.camera.Camera].fov : 50
+  cam_ortho(c) ? c.distance / h : 2 * c.distance * tan(fov * PI / 360) / h
+}
+
+// The pointer in a viewport, in points from its top left corner
+fn view_cursor(i: i32) -> vec2 {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  const r = state.rects[clamp(i, 0, 3)]
+  {cursor.x - r.x, cursor.y - r.y}
+}
+
+// The ray through the pointer in a viewport
+fn view_ray(i: i32) -> box.picking.PickHit {
+  const p = view_cursor(i)
+  box.picking.pick(scene_view_of(i), p.x, p.y)
+}

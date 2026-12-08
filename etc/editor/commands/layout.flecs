@@ -35,21 +35,113 @@ fn toggle_grid() -> bool {
 
 // Open a menu of the menu bar, or close it when it is open
 fn menu(name: string) -> string {
+  const none: MenuItem[] = []
+  state.popup = none
   state.menu = state.menu == name ? "" : name
   state.menu
 }
 
-// Close the open menu
+// Close the open menu or context menu
 fn menu_close() -> bool {
+  const none: MenuItem[] = []
   state.menu = ""
+  state.popup = none
   true
 }
 
 // Run the command line of a menu item and close the menu
 fn menu_pick(command: string) -> bool {
-  state.menu = ""
+  menu_close()
   box.command.commands.run(command)
   true
+}
+
+// Open a context menu with its top left corner at a point of the window
+fn popup(items: MenuItem[], x: f32, y: f32) -> bool {
+  state.menu = ""
+  state.popup_x = x
+  state.popup_y = y
+  state.popup = items
+  true
+}
+
+// Open a menu by name at the pointer: create, tree or the title of a menu of the menu bar
+fn popup_named(name: string) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  const items = name == "create" ? create_menu("") : name == "tree" ? tree_menu() :
+    menu_items(name)
+  popup(items, cursor.x - 8, cursor.y + 10)
+}
+
+// Open the options of a panel under the pointer
+fn panel_popup(name: string) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(panel_menu(name), cursor.x - 150, cursor.y + 10)
+}
+
+// Open the menu of the commands of a component under the pointer
+fn component_popup(e: entity, component: id) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(component_menu(e, component), cursor.x - 160, cursor.y + 10)
+}
+
+// Open or close the list of components that can be added
+fn adding(open: bool) -> bool {
+  state.adding = open
+  open
+}
+
+// Open the context menu of an entity, which selects it unless it is selected
+fn entity_popup(e: entity, x: f32, y: f32) -> bool {
+  if !state.selection.contains(e) {
+    select(e)
+  }
+  popup(entity_menu(e), x, y)
+}
+
+// Open the context menu of an entity under the pointer
+fn entity_popup_here(e: entity) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  entity_popup(e, cursor.x - 160, cursor.y + 10)
+}
+
+// Show one, two or four viewports
+fn viewports(count: i32) -> i32 {
+  state.viewports = count == 2 || count == 4 ? count : 1
+  state.focus_view = 0
+  state.viewports
+}
+
+// Show only one viewport, or the viewports that were shown before it was maximized
+fn maximize(view: i32) -> i32 {
+  if state.viewports > 1 {
+    state.restore_views = state.viewports
+    state.viewports = 1
+    state.focus_view = view
+  } else {
+    state.viewports = max(state.restore_views, 2)
+    state.focus_view = 0
+  }
+  state.viewports
+}
+
+// Where a viewport is in the window, in points
+fn view_rect(view: i32, x: f32, y: f32, w: f32, h: f32) -> bool {
+  const r = state.rects[clamp(view, 0, 3)]
+  const changed = r.x != x || r.y != y || r.w != w || r.h != h
+  if changed {
+    mut next = state.rects
+    next[clamp(view, 0, 3)] = {x, y, w, h}
+    state.rects = next
+  }
+  changed
+}
+
+// Show or hide the entities of the engine in the hierarchy
+fn toggle_engine() -> bool {
+  state.show_engine = !state.show_engine
+  state.revision += 1
+  state.show_engine
 }
 
 // The slot of a panel by its name, a slot without a name when there is no such panel
@@ -229,4 +321,72 @@ fn filter(text: string) -> string {
   state.filter = text
   state.revision += 1
   state.filter
+}
+
+// Start editing the name of an entity in the hierarchy
+fn rename_begin(e: entity) -> entity {
+  if reflect.alive(e) {
+    reveal(e)
+    panel_show("hierarchy")
+    state.renaming = e
+  }
+  state.renaming
+}
+
+// Start editing the name of the active entity in the hierarchy
+fn rename_selected() -> entity {
+  rename_begin(state.active)
+}
+
+// Show the log or the output of the command lines in the console
+fn console_view(view: string) -> string {
+  state.console_view = view
+  view
+}
+
+// Show the messages of the log at a level in the console: all, error, warning or info
+fn console_level(level: string) -> string {
+  state.console_level = level
+  level
+}
+
+// Show only the messages of the log that contain a text in the console
+fn console_search(text: string) -> string {
+  if state.console_filter != text {
+    state.console_filter = text
+  }
+  text
+}
+
+// Hide what the console shows now
+fn console_clear() -> bool {
+  if state.console_view == "output" {
+    const none: string[] = []
+    state.console_output = none
+  } else {
+    const text = box.command.commands.logs("", 400)
+    const lines = text != "" ? text.split("\n") : []
+    state.console_cleared = lines.count() > 0 ? lines[lines.count() - 1] : ""
+  }
+  true
+}
+
+// Run a command line from the console and keep it and what it returned
+fn console_run(line: string) -> string {
+  mut history = state.console_history
+  if history.count() == 0 || history[history.count() - 1] != line {
+    history.push(line)
+  }
+  state.console_history = tail(history, max(history.count() - 100, 0))
+  const result = box.command.commands.run(line)
+  mut out = state.console_output
+  out.push("> {line}")
+  if result != "" {
+    for l in result.split("\n") {
+      out.push(l)
+    }
+  }
+  state.console_output = tail(out, max(out.count() - 500, 0))
+  state.console_view = "output"
+  result
 }

@@ -1,6 +1,7 @@
 // The widgets of the editor. They read their look from the skin, and a widget that does
 // something runs a command line: a button, a menu item and a key all go through the same
-// edit.* commands.
+// edit.* commands. A widget with a value reports a change while the value is being changed and
+// a submit when the change is done; the parent reads current.
 
 module box.editor
 
@@ -14,6 +15,8 @@ using box.text
 using box.picking
 using box.input
 using box.ui
+using box.types
+using box.std
 
 // The path of an entity, empty for an entity that does not exist
 fn path_of(e: entity) -> string {
@@ -23,6 +26,27 @@ fn path_of(e: entity) -> string {
 // The name of an entity, empty for an entity that does not exist
 fn name_of(e: entity) -> string {
   box.std.reflect.alive(e) ? e.name() : ""
+}
+
+// Whether an entity is a root or one of its descendants
+fn within(e: entity, root: entity) -> bool {
+  mut cur = e
+  mut found = false
+  while cur != 0 && !found {
+    found = cur == root
+    cur = cur.parent()
+  }
+  found
+}
+
+// Whether two colors are the same
+fn same_rgb(a: Rgb, b: Rgb) -> bool {
+  a.r == b.r && a.g == b.g && a.b == b.b
+}
+
+// A color with an alpha for a Border or a BoxShadow
+fn solid(c: Rgb) -> rgba {
+  {c.r, c.g, c.b, 255}
 }
 
 // Follows the pointer: hover is set while it is over the element, down while it is pressed
@@ -61,105 +85,213 @@ template Label {
   Rgb: color
 }
 
+// A line of text in the monospaced font
+template Code {
+  prop text: string = ""
+  prop color: Rgb = skin.text
+  prop size: f32 = skin.code
+
+  Text: {value: text, size: size, font: box.text.MonoFont}
+  Rgb: color
+}
+
+// An icon by name, a white image tinted with a color
+template Icon {
+  prop name: string = ""
+  prop color: Rgb = skin.muted
+  prop size: f32 = skin.icon
+
+  const texture = name != "" ? icons.lookup(name) : 0
+
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+
+  if texture != 0 {
+    Rect: {1, 1}
+    Image: {texture: texture}
+    Rgb: color
+  }
+}
+
 // Takes the free space of a row or a column
 template Spring {
   Item: {width: {mode: Grow}, height: {mode: Grow}}
 }
 
-// A line between the parts of a panel, across a column
-template Divider {
-  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}
-  Rect: {1, 1}
-  Rgb: skin.line
+// A gap of a fixed size in a row or a column
+template Gap {
+  prop size: f32 = skin.gap
+
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
 }
 
-// A button that runs a command line. active draws it as the chosen one of a set
+// A line between the parts of a panel, across a column
+template Divider {
+  prop color: Rgb = skin.line
+
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}
+  Rect: {1, 1}
+  Rgb: color
+}
+
+// A short upright line between the groups of a toolbar
+template Separator {
+  prop height: f32 = 18
+
+  Item: {width: {mode: Fixed, value: 1}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: skin.edge
+}
+
+// A hint that shows under its parent while the pointer rests on the parent
+template Tip {
+  prop text: string = ""
+  prop keys: string = ""
+
+  mut over = false
+  mut shown = false
+
+  const owner = this.parent()
+
+  Position: {0, 0, 0}
+  Float: {h: Center, v: Top, anchor_h: Center, anchor_v: Bottom, y: -6, flip: true}
+
+  if shown {
+    Layout: {direction: Row, v: Middle, padding: {5, 5, 8, 8}, spacing: 8}
+    Rect: {1, 1}
+    Rgb: skin.popup
+    Border: {width: 1, radius: skin.radius, color: solid(skin.edge)}
+    BoxShadow: {offset_y: -4, blur: 12, color: {0, 0, 0, 140}}
+
+    caption { Text: {value: text, size: skin.small}; Rgb: skin.text }
+    if keys != "" {
+      shortcut { Text: {value: keys, size: skin.small}; Rgb: skin.faint }
+    }
+  }
+
+  async {
+    while true {
+      await on.enter(owner)
+      over = true
+      await ui.delay(0.6)
+      if over {
+        shown = true
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.leave(owner)
+      over = false
+      shown = false
+    }
+  }
+
+  async {
+    while true {
+      await on.press(owner)
+      over = false
+      shown = false
+    }
+  }
+}
+
+// A button that runs a command line, with a label, an icon or both. active draws it as the
+// chosen one of a set, primary as the main action of a form
 template Button : Hot {
   prop label: string = ""
+  prop icon: string = ""
   prop command: string = ""
+  prop tip: string = ""
+  prop keys: string = ""
   prop active: bool = false
   prop flat: bool = true
+  prop primary: bool = false
+  prop enabled: bool = true
   prop width: f32 = 0
   prop height: f32 = skin.control
   prop color: Rgb = skin.text
 
-  Layout: {direction: Row, h: Center, v: Middle, padding: {0, 0, skin.pad, skin.pad}}
-  Item: {width: {min: width}, height: {mode: Fixed, value: height}}
-  Cursor: {CursorPointer}
+  const tone = !enabled ? skin.faint : primary ? skin.accent_text : active ? skin.text : color
+  const fill = primary ? (down ? skin.select : hover ? skin.accent_hover : skin.accent) :
+    active ? skin.select : down ? skin.active : hover ? skin.hover : skin.field
 
-  if active || down || hover || !flat {
+  Layout: {direction: Row, h: Center, v: Middle, padding: {0, 0, label != "" ? skin.pad : 4,
+    label != "" ? skin.pad : 4}, spacing: 6}
+  Item: {width: {min: width > 0 ? width : height}, height: {mode: Fixed, value: height}}
+
+  if enabled {
+    Cursor: {CursorPointer}
+  }
+
+  if primary || active || (enabled && (down || hover)) || !flat {
     Rect: {1, 1}
-    Rgb: active ? skin.select : down ? skin.active : hover ? skin.hover : skin.field
+    Rgb: fill
     Border: {radius: skin.radius}
   }
 
-  caption {
-    Text: {value: label, size: skin.font}
-    Rgb: active ? skin.accent : color
+  if icon != "" {
+    Icon glyph(name: icon, color: active ? skin.accent_soft : tone)
+  }
+
+  if label != "" {
+    caption {
+      Text: {value: label, size: skin.font}
+      Rgb: tone
+    }
+  }
+
+  if tip != "" {
+    Tip hint(text: tip, keys: keys)
   }
 
   async {
     while true {
       await on.click(this)
-      if command != "" {
+      if enabled && command != "" {
         box.command.commands.run(command)
       }
     }
   }
 }
 
-// A cross that runs a command line, the close button of a panel
+// A square button with only an icon
+template IconButton : Button {
+  prop size: f32 = 26
+
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+}
+
+// A row of buttons drawn as one control, for a choice between a few tools
+template Segment {
+  Layout: {direction: Row, v: Middle, padding: {2, 2, 2, 2}, spacing: 2}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: skin.radius + 1, color: solid(skin.line)}
+}
+
+// A cross that runs a command line, the close button of a panel or a tab
 template CloseButton : Hot {
   prop command: string = ""
-  prop size: f32 = 16
+  prop size: f32 = 18
 
-  const tone = hover ? skin.text : skin.faint
-
-  Layout: {}
+  Layout: {direction: Row, h: Center, v: Middle}
   Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
   Cursor: {CursorPointer}
 
   if hover {
     Rect: {1, 1}
-    Rgb: skin.active
+    Rgb: down ? skin.active : skin.hover
     Border: {radius: 3}
   }
 
-  first {
-    Position: {0, 0, 0}
-    Line: {-3, -3, 3, 3, 1.5}
-    Rgb: tone
-  }
-
-  second {
-    Position: {0, 0, 0}
-    Line: {-3, 3, 3, -3, 1.5}
-    Rgb: tone
-  }
+  Icon glyph(name: "close", size: 12, color: hover ? skin.text : skin.faint)
 
   async {
     while true {
       await on.click(this)
       box.command.commands.run(command)
     }
-  }
-}
-
-// An arrow that points right, or down when open
-template Arrow {
-  prop open: bool = false
-  prop size: f32 = 12
-  prop color: Rgb = skin.muted
-
-  Layout: {}
-  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
-
-  if open {
-    first { Position: {0, 0, 0}; Line: {-3.5, 1.5, 0, -2, 1.5}; Rgb: color }
-    second { Position: {0, 0, 0}; Line: {0, -2, 3.5, 1.5, 1.5}; Rgb: color }
-  } else {
-    first { Position: {0, 0, 0}; Line: {-1.5, 3.5, 2, 0, 1.5}; Rgb: color }
-    second { Position: {0, 0, 0}; Line: {2, 0, -1.5, -3.5, 1.5}; Rgb: color }
   }
 }
 
@@ -171,19 +303,20 @@ template Checkbox : Hot {
   mut current: bool = value
   mut seen: bool = value
 
-  Layout: {}
-  Item: {width: {mode: Fixed, value: 14}, height: {mode: Fixed, value: 14}}
+  const edge = hover && !locked ? skin.muted : skin.edge
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Fixed, value: 16}, height: {mode: Fixed, value: 16}}
   Rect: {1, 1}
-  Rgb: current ? skin.accent : skin.field
-  Border: {width: current ? 0 : 1, radius: 3, color: {skin.edge.r, skin.edge.g, skin.edge.b, 255}}
+  Rgb: current ? (locked ? skin.faint : skin.accent) : skin.field
+  Border: {width: current ? 0 : 1, radius: 3, color: solid(edge)}
 
   if !locked {
     Cursor: {CursorPointer}
   }
 
   if current {
-    first { Position: {0, 0, 0}; Line: {-3.5, 0, -1, -2.5, 1.6}; Rgb: skin.accent_text }
-    second { Position: {0, 0, 0}; Line: {-1, -2.5, 3.5, 3, 1.6}; Rgb: skin.accent_text }
+    Icon mark(name: "check", size: 13, color: skin.accent_text)
   }
 
   async {
@@ -205,12 +338,16 @@ template Checkbox : Hot {
 }
 
 // A text field. Enter or leaving the field reports a submit when the text changed, the
-// parent reads current. locked shows the text without the field
+// parent reads current. locked shows the text without the field, icon draws an icon before
+// the text, mono uses the monospaced font
 template Field {
   prop value: string = ""
   prop placeholder: string = ""
   prop locked: bool = false
-  prop tint: Rgb = skin.line
+  prop icon: string = ""
+  prop mono: bool = false
+  prop live: bool = false
+  prop height: f32 = skin.control
 
   mut current: string = value
   mut seen: string = value
@@ -218,23 +355,29 @@ template Field {
   mut focused = false
   mut hover = false
 
-  const edge = focused ? skin.accent : hover && !locked ? skin.edge : tint
+  const edge = focused ? skin.accent : hover && !locked ? skin.edge : skin.line
+  const font: entity = mono ? box.text.MonoFont : box.text.DefaultFont
 
-  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
-  Item: {width: {mode: Grow, min: 24}, height: {mode: Fixed, value: skin.control}}
+  Layout: {direction: Row, v: Middle, padding: {0, 0, icon != "" ? 5 : 7, 7}, spacing: 5}
+  Item: {width: {mode: Grow, min: 24}, height: {mode: Fixed, value: height}}
   Rect: {1, 1}
   Rgb: locked ? skin.panel : skin.field
-  Border: {width: 1, radius: skin.radius, color: {edge.r, edge.g, edge.b, 255}}
+  Border: {width: 1, radius: skin.radius, color: solid(edge)}
   ClipChildren
+  Interactive
+
+  if icon != "" {
+    Icon glyph(name: icon, size: 14, color: focused ? skin.muted : skin.faint)
+  }
 
   if locked {
     shown {
-      Text: {value: current, size: skin.font}
+      Text: {value: current, size: skin.font, font: font}
       Rgb: skin.faint
     }
   } else {
     input {
-      TextEdit: {value: current, placeholder: placeholder, size: skin.font}
+      TextEdit: {value: current, placeholder: placeholder, size: skin.font, font: font}
       Item: {width: {mode: Grow}}
       Rgb: skin.text
     }
@@ -262,10 +405,12 @@ template Field {
       await on.focus(this)
       focused = true
       const e = await on.blur(this)
-      focused = false
-      if !locked && typed != current {
-        current = typed
-        await ui.submit(this)
+      if !within(e.related, this) {
+        focused = false
+        if !locked && typed != current {
+          current = typed
+          await ui.submit(this)
+        }
       }
     }
   }
@@ -273,8 +418,12 @@ template Field {
   async {
     while true {
       const e = await on.change(this)
-      if e.widget != this {
+      if e.widget != this && e.widget.has(TextEdit) {
         typed = e.widget[TextEdit].value
+        if live {
+          current = typed
+          await ui.changed(this)
+        }
       }
     }
   }
@@ -282,10 +431,158 @@ template Field {
   async {
     while true {
       const e = await on.submit(this)
-      if e.widget != this && !locked && e.widget[TextEdit].value != current {
+      if e.widget != this && e.widget.has(TextEdit) && !locked &&
+        e.widget[TextEdit].value != current
+      {
         current = e.widget[TextEdit].value
         typed = current
         await ui.submit(this)
+      }
+    }
+  }
+}
+
+// The text of a number for a field: at most three decimals, no trailing zeros
+fn number_text(text: string, integer: bool) -> string {
+  text.is_number() ? str.number(text.to_number(), integer ? 0 : 3) : text
+}
+
+// A number that changes when it is dragged sideways, and that is typed into after a click.
+// A drag reports a change for every step and a submit when it ends, origin holds the number
+// the drag started from. axis colors the edge of the field: 0 for x, 1 for y, 2 for z
+template NumberField : Hot {
+  prop value: string = ""
+  prop locked: bool = false
+  prop axis: i32 = -1
+  prop label: string = ""
+  prop step: f32 = 0
+  prop integer: bool = false
+  prop lo: f32 = -1e30
+  prop hi: f32 = 1e30
+
+  mut current: string = value
+  mut seen: string = value
+  mut origin: string = value
+  mut editing = false
+  mut moved: f32 = 0
+  mut travel: f32 = 0
+
+  const tone = axis == 0 ? skin.axis_x : axis == 1 ? skin.axis_y : axis == 2 ? skin.axis_z :
+    skin.faint
+  const edge = editing ? skin.accent : hover && !locked ? skin.edge : skin.line
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, axis >= 0 ? 0 : 7, 6}, spacing: 5}
+  Item: {width: {mode: Grow, min: 36}, height: {mode: Fixed, value: skin.control}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : down && !editing ? skin.hover : skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(edge)}
+  ClipChildren
+
+  if !locked && !editing {
+    Cursor: {CursorResizeH}
+  }
+
+  if axis >= 0 {
+    strip {
+      Item: {width: {mode: Fixed, value: 3}, height: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: tone
+    }
+  }
+
+  if label != "" {
+    caption { Text: {value: label, size: skin.small}; Rgb: axis >= 0 ? tone : skin.faint }
+  }
+
+  if editing {
+    input {
+      TextEdit: {value: current, size: skin.font}
+      Item: {width: {mode: Grow}}
+      Rgb: skin.text
+    }
+  } else {
+    shown {
+      Text: {value: number_text(current, integer), size: skin.font}
+      Rgb: locked ? skin.faint : skin.text
+    }
+  }
+
+  async {
+    if value != seen {
+      seen = value
+      current = value
+    }
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      origin = current
+      moved = 0
+      travel = 0
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      if !locked && !editing {
+        moved += e.delta_x
+        travel += abs(e.delta_x) + abs(e.delta_y)
+        if travel > 2 {
+          const start = origin.is_number() ? origin.to_number() : 0
+          const rate = step > 0 ? step : max(abs(start), 1) * 0.005
+          const fine = e.shift ? 0.1 : e.ctrl || e.meta ? 10 : 1
+          const next = clamp(start + moved * rate * fine, lo, hi)
+          current = str.number(integer ? round(next) : next, integer ? 0 : 4)
+          await ui.changed(this)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      if !locked && !editing {
+        if travel > 2 {
+          await ui.submit(this)
+        } else {
+          editing = true
+          await next_frame()
+          focus(this.lookup("input"))
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+      if e.widget != this && e.widget.has(TextEdit) {
+        const typed = e.widget[TextEdit].value
+        editing = false
+        if typed != current && typed.is_number() {
+          origin = current
+          current = typed
+          await ui.submit(this)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.blur(this)
+      if editing && !within(e.related, this) {
+        const input = this.lookup("input")
+        const typed = input != 0 ? input[TextEdit].value : current
+        editing = false
+        if typed != current && typed.is_number() {
+          origin = current
+          current = typed
+          await ui.submit(this)
+        }
       }
     }
   }
@@ -296,6 +593,7 @@ template Choice : Hot {
   prop options: string[] = []
   prop value: string = ""
   prop locked: bool = false
+  prop icon: string = ""
 
   mut current: string = value
   mut seen: string = value
@@ -304,14 +602,18 @@ template Choice : Hot {
 
   const count = options.count()
 
-  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 4}}
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 7, 4}, spacing: 5}
   Item: {width: {mode: Grow, min: 24}, height: {mode: Fixed, value: skin.control}}
   Rect: {1, 1}
   Rgb: locked ? skin.panel : hover || open ? skin.hover : skin.field
-  Border: {width: 1, radius: skin.radius, color: {skin.line.r, skin.line.g, skin.line.b, 255}}
+  Border: {width: 1, radius: skin.radius, color: solid(open ? skin.accent : skin.line)}
 
   if !locked {
     Cursor: {CursorPointer}
+  }
+
+  if icon != "" {
+    Icon glyph(name: icon, size: 14)
   }
 
   caption {
@@ -322,25 +624,25 @@ template Choice : Hot {
   Spring gap()
 
   if !locked {
-    Arrow arrow(open: true)
+    Icon arrow(name: "chevron_down", size: 12, color: skin.faint)
   }
 
   list {
     Position: {0, 0, 6}
-    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -2, flip: true}
+    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -3, flip: true}
 
     if open {
       Layout: {direction: Column, padding: {4, 4, 4, 4}}
       Item: {width: {mode: Grow}}
       Rect: {1, 1}
-      Rgb: skin.header
-      Border: {width: 1, radius: skin.radius, color: {skin.edge.r, skin.edge.g, skin.edge.b, 255}}
+      Rgb: skin.popup
+      Border: {width: 1, radius: skin.radius + 1, color: solid(skin.edge)}
       BoxShadow: {offset_y: -6, blur: 18, color: {0, 0, 0, 150}}
       InputBlocker
 
       for i in 0..count {
         "option_{i}" {
-          Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
+          Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 8}, spacing: 4}
           Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
 
           if i == over {
@@ -349,9 +651,10 @@ template Choice : Hot {
             Border: {radius: 3}
           }
 
+          Icon mark(name: options[i] == current ? "check" : "", size: 13, color: skin.accent)
           caption {
             Text: {value: options[i], size: skin.font}
-            Rgb: options[i] == current ? skin.accent : skin.text
+            Rgb: skin.text
           }
         }
       }
@@ -411,9 +714,358 @@ template Choice : Hot {
   }
 }
 
+// A color as hue, saturation and value, each from 0 to 1
+struct Hsv(h: f32, s: f32, v: f32)
+
+// A color from hue, saturation and value
+fn hsv_rgb(c: Hsv) -> Rgb {
+  const h6 = (c.h - floor(c.h)) * 6
+  const k = floor(h6)
+  const f = h6 - k
+  const p = c.v * (1 - c.s)
+  const q = c.v * (1 - f * c.s)
+  const t = c.v * (1 - (1 - f) * c.s)
+  const r = k == 0 ? c.v : k == 1 ? q : k == 2 ? p : k == 3 ? p : k == 4 ? t : c.v
+  const g = k == 0 ? t : k == 1 ? c.v : k == 2 ? c.v : k == 3 ? q : k == 4 ? p : p
+  const b = k == 0 ? p : k == 1 ? p : k == 2 ? t : k == 3 ? c.v : k == 4 ? c.v : q
+  {round(r * 255), round(g * 255), round(b * 255)}
+}
+
+// The hue, saturation and value of a color
+fn rgb_hsv(c: Rgb) -> Hsv {
+  const cr: f32 = c.r
+  const cg: f32 = c.g
+  const cb: f32 = c.b
+  const r = cr / 255
+  const g = cg / 255
+  const b = cb / 255
+  const hi = max(max(r, g), b)
+  const lo = min(min(r, g), b)
+  const d = hi - lo
+  const h = d == 0 ? 0 : hi == r ? (g - b) / d : hi == g ? (b - r) / d + 2 : (r - g) / d + 4
+  {h: h < 0 ? h / 6 + 1 : h / 6, s: hi == 0 ? 0 : d / hi, v: hi}
+}
+
+// Two hexadecimal digits of a number from 0 to 255
+fn hex2(n: f32) -> string {
+  const digits = "0123456789ABCDEF"
+  const v = clamp(round(n), 0, 255)
+  const hi = floor(v / 16)
+  const lo = v - hi * 16
+  "{digits.sub(hi, hi + 1)}{digits.sub(lo, lo + 1)}"
+}
+
+// The value of a hexadecimal digit, -1 for a character that is not one
+fn hex_digit(c: string) -> f32 {
+  const i = "0123456789ABCDEF".find(c.upper())
+  c.len() == 1 ? i : -1
+}
+
+// The byte at a pair of hexadecimal digits of a text, -1 when they are not digits
+fn hex_byte(t: string, at: i32) -> f32 {
+  const a = hex_digit(t.sub(at, at + 1))
+  const b = hex_digit(t.sub(at + 1, at + 2))
+  a >= 0 && b >= 0 ? a * 16 + b : -1
+}
+
+// The color of a hexadecimal color like #FFAA00, the fallback for text that is not one
+fn hex_rgb(text: string, fallback: Rgb) -> Rgb {
+  const t = text.trim().starts_with("#") ? text.trim().sub(1, text.trim().len()) : text.trim()
+  const r = t.len() == 6 ? hex_byte(t, 0) : -1
+  const g = t.len() == 6 ? hex_byte(t, 2) : -1
+  const b = t.len() == 6 ? hex_byte(t, 4) : -1
+  r >= 0 && g >= 0 && b >= 0 ? {r, g, b} : fallback
+}
+
+// The text of a color for a component member
+fn color_text(c: Rgb) -> string {
+  "\{r: {c.r}, g: {c.g}, b: {c.b}}"
+}
+
+// The square of a color picker, saturation from left to right and value from bottom to top
+// for a hue. Pressing or dragging in it reports a change, letting go a submit
+template SvPlane : Hot {
+  prop hue: f32 = 0
+  prop s: f32 = 1
+  prop v: f32 = 1
+  prop color: Rgb = {255, 255, 255}
+  prop width: f32 = 168
+  prop height: f32 = 126
+
+  mut cs: f32 = s
+  mut cv: f32 = v
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: hsv_rgb({h: hue, s: 1, v: 1})
+  Border: {radius: 3}
+  ClipChildren
+  Cursor: {CursorCrosshair}
+
+  white {
+    Layout: {}
+    Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+    Rect: {1, 1}
+    Image: {texture: images.sv_white}
+
+    black {
+      Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+      Rect: {1, 1}
+      Image: {texture: images.sv_black}
+    }
+  }
+
+  knob {
+    Position: {0, 0, 0}
+    Float: {h: Center, v: Middle, anchor_h: Left, anchor_v: Bottom, clip: true,
+      x: s * width, y: v * height}
+    Item: {width: {mode: Fixed, value: 12}, height: {mode: Fixed, value: 12}}
+    Rect: {1, 1}
+    Rgb: color
+    Border: {width: 2, radius: 6, color: {255, 255, 255, 255}}
+  }
+
+  async {
+    while true {
+      const e = await on.press(this)
+      cs = clamp(e.local_x / width + 0.5, 0, 1)
+      cv = clamp(e.local_y / height + 0.5, 0, 1)
+      await ui.changed(this)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      if e.delta_x != 0 || e.delta_y != 0 {
+        cs = clamp(e.local_x / width + 0.5, 0, 1)
+        cv = clamp(e.local_y / height + 0.5, 0, 1)
+        await ui.changed(this)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      await ui.submit(this)
+    }
+  }
+}
+
+// The bar of hues of a color picker, red at the top. Pressing or dragging in it reports a
+// change, letting go a submit
+template HueBar : Hot {
+  prop hue: f32 = 0
+  prop width: f32 = 14
+  prop height: f32 = 126
+
+  mut current: f32 = hue
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Image: {texture: images.hue}
+  Border: {radius: 3}
+  Cursor: {CursorResizeV}
+
+  knob {
+    Position: {0, 0, 0}
+    Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Top, y: -hue * height}
+    Item: {width: {mode: Fixed, value: width + 4}, height: {mode: Fixed, value: 5}}
+    Rect: {1, 1}
+    Rgb: {255, 255, 255}
+    Border: {radius: 2, width: 1, color: {0, 0, 0, 170}}
+  }
+
+  async {
+    while true {
+      const e = await on.press(this)
+      current = clamp(0.5 - e.local_y / height, 0, 0.9999)
+      await ui.changed(this)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      if e.delta_y != 0 {
+        current = clamp(0.5 - e.local_y / height, 0, 0.9999)
+        await ui.changed(this)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      await ui.submit(this)
+    }
+  }
+}
+
+// A color swatch that opens a color picker: a square of saturation and value, a bar of hue
+// and the color as hexadecimal text. Changing the color reports a change, letting go of it a
+// submit; origin holds the color the change started from
+template ColorField : Hot {
+  prop value: Rgb = {255, 255, 255}
+  prop locked: bool = false
+
+  mut current: Rgb = value
+  mut seen: Rgb = value
+  mut origin: Rgb = value
+  mut hsv: Hsv = rgb_hsv(value)
+  mut open = false
+
+  const hex = "#{hex2(current.r)}{hex2(current.g)}{hex2(current.b)}"
+
+  Layout: {direction: Row, v: Middle, padding: {3, 3, 3, 7}, spacing: 7}
+  Item: {width: {mode: Grow, min: 36}, height: {mode: Fixed, value: skin.control}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(open ? skin.accent : hover && !locked ?
+    skin.edge : skin.line)}
+
+  if !locked {
+    Cursor: {CursorPointer}
+    Focusable
+  }
+
+  swatch {
+    Item: {width: {mode: Fixed, value: 30}, height: {mode: Grow}}
+    Rect: {1, 1}
+    Rgb: current
+    Border: {radius: 2}
+  }
+
+  caption {
+    Text: {value: hex, size: skin.font, font: box.text.MonoFont}
+    Rgb: locked ? skin.faint : skin.text
+  }
+
+  picker {
+    Position: {0, 0, 6}
+    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -3, flip: true}
+
+    if open {
+      Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 8}
+      Rect: {1, 1}
+      Rgb: skin.popup
+      Border: {width: 1, radius: 6, color: solid(skin.edge)}
+      BoxShadow: {offset_y: -8, blur: 22, color: {0, 0, 0, 160}}
+      InputBlocker
+
+      planes {
+        Layout: {direction: Row, spacing: 8}
+        SvPlane square(hue: hsv.h, s: hsv.s, v: hsv.v, color: current)
+        HueBar strip(hue: hsv.h)
+      }
+
+      values {
+        Layout: {direction: Row, v: Middle, spacing: 6}
+        Item: {width: {mode: Grow}}
+        Field hex_field(value: hex, mono: true)
+      }
+    }
+  }
+
+  async {
+    if !same_rgb(value, seen) {
+      seen = value
+      current = value
+      hsv = rgb_hsv(value)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.activate(this)
+      if !locked && ui.activation(e) == this {
+        open = !open
+        origin = current
+        hsv = rgb_hsv(current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.blur(this)
+      if !within(e.related, this) {
+        open = false
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+      if e.widget != this && e.widget.has(SvPlane) {
+        const w = e.widget[SvPlane.mut]
+        hsv = {h: hsv.h, s: w.cs, v: w.cv}
+        current = hsv_rgb(hsv)
+        await ui.changed(this)
+      } else if e.widget != this && e.widget.has(HueBar) {
+        hsv = {h: e.widget[HueBar.mut].current, s: hsv.s, v: hsv.v}
+        current = hsv_rgb(hsv)
+        await ui.changed(this)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+      if e.widget != this && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
+        if !same_rgb(current, origin) {
+          await ui.submit(this)
+          origin = current
+        }
+      } else if e.widget != this && e.widget.has(Field) {
+        const next = hex_rgb(e.widget[Field.mut].current, current)
+        if !same_rgb(next, current) {
+          origin = current
+          current = next
+          hsv = rgb_hsv(next)
+          await ui.submit(this)
+          origin = current
+        }
+      }
+    }
+  }
+}
+
+// The header of a section that folds: an arrow, an icon, a title and the controls in its
+// scope on the right
+template Foldout : Hot {
+  prop title: string = ""
+  prop icon: string = ""
+  prop tint: Rgb = skin.muted
+  prop open: bool = true
+  prop height: f32 = 28
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 6}, spacing: 6}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.hover : skin.header
+  Cursor: {CursorPointer}
+
+  Icon arrow(name: open ? "chevron_down" : "chevron_right", size: 12, color: skin.faint)
+  if icon != "" {
+    Icon glyph(name: icon, size: 15, color: tint)
+  }
+  caption {
+    Text: {value: title, size: skin.font}
+    Rgb: skin.text
+  }
+  Spring gap()
+}
+
 // A column that scrolls with the wheel and with its bar. The content goes in its scope
 template ScrollArea {
   prop step: f32 = 44
+  prop follow: bool = false
 
   mut y: f32 = 0
   mut grab: f32 = -1
@@ -437,9 +1089,9 @@ template ScrollArea {
       Item: {width: {mode: Fixed, value: 0}, height: {mode: Fixed, value: 0}}
 
       knob {
-        Position: {b.width / 2 - 4, b.height / 2 - at - thumb / 2, 0}
-        Rect: {4, thumb - 4}
-        Border: {radius: 2}
+        Position: {b.width / 2 - 5, b.height / 2 - at - thumb / 2, 0}
+        Rect: {hover || grab >= 0 ? 6 : 4, thumb - 4}
+        Border: {radius: 3}
         Rgb: grab >= 0 ? skin.muted : hover ? skin.faint : skin.edge
       }
     }
@@ -449,6 +1101,20 @@ template ScrollArea {
     while true {
       const e = await on.scroll(this)
       y = clamp(this[Content].y - e.delta_y * step, 0, this[Content].max_y)
+    }
+  }
+
+  async {
+    mut end: f32 = 0
+    while follow {
+      const c = this[Content]
+      if c.max_y != end {
+        if c.y >= end - 2 {
+          y = c.max_y
+        }
+        end = c.max_y
+      }
+      await next_frame()
     }
   }
 
@@ -464,10 +1130,17 @@ template ScrollArea {
 
   async {
     while true {
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  async {
+    while true {
       const e = await on.press(this)
       const size = this[layout.Bounds]
       const content = this[Content]
-      if content.max_y > 0 && e.local_x >= size.width / 2 - 10 {
+      if e.target == this && content.max_y > 0 && e.local_x >= size.width / 2 - 10 {
         const knob = max(size.height * size.height / max(content.height, 1), 24)
         const top = (size.height - knob) * clamp(content.y / content.max_y, 0, 1)
         const down = size.height / 2 - e.local_y
@@ -504,16 +1177,25 @@ template Splitter : Hot {
   prop vertical: bool = true
   prop command: string = ""
 
+  Layout: {direction: vertical ? Row : Column, h: Center, v: Middle}
+
   if vertical {
-    Item: {width: {mode: Fixed, value: 4}, height: {mode: Grow}}
+    Item: {width: {mode: Fixed, value: 5}, height: {mode: Grow}}
     Cursor: {CursorResizeH}
   } else {
-    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 4}}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 5}}
     Cursor: {CursorResizeV}
   }
 
   Rect: {1, 1}
-  Rgb: down ? skin.accent : hover ? skin.edge : skin.line
+  Rgb: skin.line
+
+  edge {
+    Item: {width: vertical ? {mode: Fixed, value: down || hover ? 3 : 1} : {mode: Grow},
+      height: vertical ? {mode: Grow} : {mode: Fixed, value: down || hover ? 3 : 1}}
+    Rect: {1, 1}
+    Rgb: down ? skin.accent : hover ? skin.edge : skin.line
+  }
 
   async {
     while true {

@@ -1,48 +1,107 @@
 // The look of the editor: one dark skin that every editor widget reads its colors and metrics
-// from, so the editor looks the same whatever theme the UI of the game uses.
+// from, so the editor looks the same whatever theme the UI of the game uses, and the icons the
+// widgets draw, white images that a widget tints.
 
 module box.editor
 
 using box.material
+using box.texture
 
 struct Skin(
   window: Rgb, panel: Rgb, header: Rgb, field: Rgb, hover: Rgb, active: Rgb,
   line: Rgb, edge: Rgb, text: Rgb, muted: Rgb, faint: Rgb,
-  accent: Rgb, accent_text: Rgb, select: Rgb, warn: Rgb, danger: Rgb,
-  axis_x: Rgb, axis_y: Rgb, axis_z: Rgb,
-  font: f32, small: f32, row: f32, control: f32, header_h: f32, menu_h: f32, tool_h: f32,
-  status_h: f32, radius: f32, pad: f32, gap: f32, indent: f32)
+  accent: Rgb, accent_hover: Rgb, accent_soft: Rgb, accent_text: Rgb, select: Rgb,
+  select_dim: Rgb, warn: Rgb, danger: Rgb, ok: Rgb,
+  axis_x: Rgb, axis_y: Rgb, axis_z: Rgb, popup: Rgb, guide: Rgb,
+  font: f32, small: f32, code: f32, row: f32, control: f32, header_h: f32, menu_h: f32,
+  tool_h: f32, status_h: f32, radius: f32, pad: f32, gap: f32, indent: f32, icon: f32)
 
 export const skin: Skin = {
-  window: {17, 19, 23},
-  panel: {27, 30, 36},
-  header: {33, 37, 44},
-  field: {20, 22, 27},
-  hover: {44, 49, 59},
-  active: {54, 60, 72},
-  line: {12, 13, 16},
-  edge: {52, 57, 68},
-  text: {214, 218, 226},
-  muted: {140, 148, 163},
-  faint: {92, 99, 112},
-  accent: {66, 185, 131},
-  accent_text: {12, 26, 20},
-  select: {36, 78, 60},
-  warn: {214, 160, 60},
-  danger: {229, 96, 88},
-  axis_x: {232, 88, 80},
-  axis_y: {106, 190, 84},
+  window: {19, 21, 24},
+  panel: {28, 31, 36},
+  header: {35, 39, 46},
+  field: {20, 22, 26},
+  hover: {44, 49, 58},
+  active: {54, 61, 73},
+  line: {12, 13, 15},
+  edge: {56, 62, 74},
+  text: {222, 226, 233},
+  muted: {154, 162, 177},
+  faint: {99, 107, 121},
+  accent: {77, 141, 255},
+  accent_hover: {102, 158, 255},
+  accent_soft: {176, 204, 255},
+  accent_text: {255, 255, 255},
+  select: {38, 70, 124},
+  select_dim: {40, 48, 62},
+  warn: {226, 170, 76},
+  danger: {232, 98, 92},
+  ok: {84, 194, 132},
+  axis_x: {236, 84, 76},
+  axis_y: {128, 200, 76},
   axis_z: {76, 142, 245},
+  popup: {37, 41, 49},
+  guide: {50, 55, 65},
   font: 12,
   small: 11,
+  code: 12.5,
   row: 22,
   control: 22,
-  header_h: 28,
+  header_h: 30,
   menu_h: 28,
-  tool_h: 34,
-  status_h: 22,
+  tool_h: 38,
+  status_h: 24,
   radius: 4,
   pad: 8,
   gap: 6,
-  indent: 14
+  indent: 16,
+  icon: 16
+}
+
+// The tint of the icon of a kind of entity or asset
+export const tint_mesh: Rgb = {120, 172, 255}
+export const tint_material: Rgb = {236, 120, 200}
+export const tint_light: Rgb = {244, 201, 84}
+export const tint_camera: Rgb = {190, 150, 255}
+export const tint_ui: Rgb = {88, 208, 196}
+export const tint_template: Rgb = {255, 158, 94}
+export const tint_script: Rgb = {176, 184, 200}
+export const tint_sound: Rgb = {255, 122, 182}
+export const tint_effect: Rgb = {255, 210, 122}
+export const tint_terrain: Rgb = {132, 196, 108}
+export const tint_folder: Rgb = {226, 180, 92}
+export const tint_module: Rgb = {150, 160, 178}
+
+const icon_names: string[] = [
+  "select", "move", "rotate", "scale", "world", "local", "snap", "grid", "focus",
+  "play", "pause", "stop", "step", "undo", "redo",
+  "entity", "group", "mesh", "light", "sun", "camera", "ui", "text", "template", "instance",
+  "script", "sound", "particles", "terrain", "module", "component", "tag", "relation",
+  "material", "environment", "effect", "view",
+  "eye", "eye_off", "lock", "chevron_right", "chevron_down", "chevron_up", "chevron_left",
+  "caret_right", "caret_down",
+  "plus", "minus", "close", "check", "trash", "duplicate", "copy", "paste", "cut", "rename",
+  "more", "more_h", "search", "filter", "refresh", "settings", "reset", "link", "pipette",
+  "save", "open", "new", "up", "home",
+  "folder", "folder_fill", "file", "scene", "image", "font", "audio", "shader", "model",
+  "texture", "list", "tiles",
+  "hierarchy", "inspector", "console", "layout_1", "layout_2", "layout_2v", "layout_4",
+  "maximize", "info", "warning", "error", "keyboard", "help"
+]
+
+// The icons, one texture each, looked up by name with icons.lookup(name)
+icons {
+  for i in 0..icon_names.count() {
+    "{icon_names[i]}" {
+      Path: {path: "etc/editor/icons/{icon_names[i]}.svg", width: 40}
+    }
+  }
+}
+
+// The images of the color picker
+images {
+  sv_white { Path: {path: "etc/editor/images/sv_white.svg", width: 128} }
+  sv_black { Path: {path: "etc/editor/images/sv_black.svg", width: 128} }
+  hue { Path: {path: "etc/editor/images/hue.svg", width: 16, height: 256} }
+  checker { Path: {path: "etc/editor/images/checker.svg", width: 16} }
 }

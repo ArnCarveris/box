@@ -1,5 +1,5 @@
 // The workspace: the scene of the editor UI on the window, with the menu bar, the toolbar,
-// the docks around the viewport and the status bar.
+// the docks around the viewports and the status bar.
 
 module box.editor
 
@@ -18,11 +18,129 @@ using box.ui
 
 query windows { Surface, !(flecs.core.ChildOf, box.editor) }
 
+// The menu bar: the menus, and the scene that is edited
+template MenuBar {
+  const unsaved = state.revision >= 0 && box.command.commands.edit.unsaved()
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 10}, spacing: 1}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.menu_h}}
+  Rect: {1, 1}
+  Rgb: skin.window
+  InputBlocker
+
+  logo {
+    Layout: {direction: Row, h: Center, v: Middle}
+    Item: {width: {mode: Fixed, value: 26}, height: {mode: Fixed, value: skin.menu_h}}
+    Icon mark(name: "local", size: 16, color: skin.accent)
+  }
+
+  for i in 0..menu_titles.count() {
+    Menu "menu_{i}"(title: menu_titles[i])
+  }
+
+  Spring gap()
+
+  scene {
+    Layout: {direction: Row, v: Middle, spacing: 6}
+    Icon glyph(name: "scene", size: 14, color: skin.faint)
+    Label name(text: state.scene_file != "" ? state.scene_file : "No scene", color: skin.muted)
+    if unsaved {
+      dot {
+        Item: {width: {mode: Fixed, value: 7}, height: {mode: Fixed, value: 7}}
+        Rect: {1, 1}
+        Rgb: skin.warn
+        Border: {radius: 3.5}
+        Tip hint(text: "Unsaved changes", keys: "Ctrl+S")
+      }
+    }
+  }
+}
+
+// The toolbar: the transform tools, the space and snapping of the gizmo, play, the viewport
+// layout and the undo history
+template ToolBar {
+  Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad, skin.pad}, spacing: 8}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.tool_h}}
+  Rect: {1, 1}
+  Rgb: skin.header
+  InputBlocker
+
+  Segment tools() {
+    IconButton select(icon: "select", tip: "Select", keys: "Q", command: "edit.tool select",
+      active: state.tool == "select")
+    IconButton move(icon: "move", tip: "Move", keys: "W", command: "edit.tool move",
+      active: state.tool == "move")
+    IconButton rotate(icon: "rotate", tip: "Rotate", keys: "E", command: "edit.tool rotate",
+      active: state.tool == "rotate")
+    IconButton scale(icon: "scale", tip: "Scale", keys: "R", command: "edit.tool scale",
+      active: state.tool == "scale")
+  }
+
+  Segment space() {
+    Button toggle(
+      icon: state.space == "world" ? "world" : "local",
+      label: state.space == "world" ? "World" : "Local", height: 26,
+      tip: "Gizmo space", keys: "X", command: "edit.toggle_space", color: skin.muted)
+  }
+
+  Segment snapping() {
+    IconButton snap(icon: "snap", tip: "Snapping", keys: "N", command: "edit.toggle_snap",
+      active: state.snap)
+    IconButton grid(icon: "grid", tip: "Grid", keys: "G", command: "edit.toggle_grid",
+      active: state.grid)
+  }
+
+  Spring gap_a()
+
+  Segment run() {
+    IconButton play(icon: state.playing ? "pause" : "play",
+      tip: state.playing ? "Pause" : "Play", keys: "Ctrl+P", command: "edit.play",
+      active: state.playing, color: state.playing ? skin.text : skin.ok)
+  }
+
+  Spring gap_b()
+
+  Segment views() {
+    IconButton one(icon: "layout_1", tip: "One viewport", command: "edit.viewports 1",
+      active: state.viewports == 1)
+    IconButton two(icon: "layout_2", tip: "Two viewports", command: "edit.viewports 2",
+      active: state.viewports == 2)
+    IconButton four(icon: "layout_4", tip: "Four viewports", command: "edit.viewports 4",
+      active: state.viewports == 4)
+  }
+
+  Segment history() {
+    IconButton undo(icon: "undo", tip: state.undo.count() > 0 ? "Undo {state.undo.last().label}" :
+      "Undo", keys: "Ctrl+Z", command: "edit.undo", enabled: state.undo.count() > 0)
+    IconButton redo(icon: "redo", tip: state.redo.count() > 0 ? "Redo {state.redo.last().label}" :
+      "Redo", keys: "Ctrl+Shift+Z", command: "edit.redo", enabled: state.redo.count() > 0)
+  }
+}
+
+// The status bar: the last message of the editor and what is selected
+template StatusBar {
+  Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad + 2, skin.pad + 2}, spacing: 8}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.status_h}}
+  Rect: {1, 1}
+  Rgb: skin.window
+  InputBlocker
+
+  Icon glyph(name: "info", size: 13, color: skin.faint)
+  Label message(text: state.status, color: skin.muted, size: skin.small)
+  Spring gap()
+  if state.selection.count() > 0 {
+    Icon kind(name: entity_kind(state.active), size: 13, color: kind_tint(entity_kind(state.active)))
+  }
+  Label selected(
+    text: state.selection.count() == 1 ? path_of(state.active) :
+      state.selection.count() > 1 ? "{state.selection.count()} entities selected" : "",
+    color: skin.faint, size: skin.small)
+}
+
 template Workspace {
   prop window: entity = 0
 
   const size = window[Surface]
-  const unsaved = state.revision >= 0 && box.command.commands.edit.unsaved()
 
   Fill: {surface: window}
   Layout: {direction: Column}
@@ -35,55 +153,21 @@ template Workspace {
       const e = await on.key_down(this)
       const typing = ui.focused() != 0 && ui.focused().has(TextEdit)
       const command = key_command(e.key, e.ctrl || e.meta, e.shift)
-      if command != "" && (!typing || e.ctrl || e.meta) {
+      if e.key == "Escape" && (state.menu != "" || state.popup.count() > 0) {
+        box.command.commands.edit.menu_close()
+      } else if command != "" && (!typing || e.ctrl || e.meta) {
         box.command.commands.run(command)
       }
     }
   }
 
   MenuBackdrop backdrop(
-    width: state.menu != "" ? size.width : 0, height: state.menu != "" ? size.height : 0)
+    top: state.popup.count() > 0 ? 0 : skin.menu_h,
+    width: state.menu != "" || state.popup.count() > 0 ? size.width : 0,
+    height: state.menu != "" || state.popup.count() > 0 ? size.height : 0)
 
-  menubar {
-    Layout: {direction: Row, v: Middle, padding: {0, 0, 6, skin.pad}, spacing: 2}
-    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.menu_h}}
-    Rect: {1, 1}
-    Rgb: skin.window
-    InputBlocker
-
-    Menu file(title: "File", items: file_menu)
-    Menu edit(title: "Edit", items: edit_menu)
-    Menu create(title: "Create", items: create_menu)
-    Menu view(title: "View", items: view_menu)
-    Menu panels(title: "Window", items: window_menu)
-    Spring gap()
-    Label scene(text: unsaved ? "{state.scene_file} *" : state.scene_file, color: skin.muted)
-  }
-
-  toolbar {
-    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad, skin.pad}, spacing: 2}
-    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.tool_h}}
-    Rect: {1, 1}
-    Rgb: skin.header
-    InputBlocker
-
-    Button select(label: "Select", command: "edit.tool select", active: state.tool == "select")
-    Button move(label: "Move", command: "edit.tool move", active: state.tool == "move")
-    Button rotate(label: "Rotate", command: "edit.tool rotate", active: state.tool == "rotate")
-    Button scale(label: "Scale", command: "edit.tool scale", active: state.tool == "scale")
-    gap_a { Item: {width: {mode: Fixed, value: 12}} }
-    Button space(label: state.space == "world" ? "World" : "Local", command: "edit.toggle_space")
-    Button snap(label: "Snap", command: "edit.toggle_snap", active: state.snap)
-    Button grid(label: "Grid", command: "edit.toggle_grid", active: state.grid)
-    Spring gap_b()
-    Button play(label: state.playing ? "Pause" : "Play", command: "edit.play", active: state.playing)
-    Spring gap_c()
-    Button undo(label: "Undo", command: "edit.undo",
-      color: state.undo.count() > 0 ? skin.text : skin.faint)
-    Button redo(label: "Redo", command: "edit.redo",
-      color: state.redo.count() > 0 ? skin.text : skin.faint)
-  }
-
+  MenuBar menubar()
+  ToolBar toolbar()
   Divider line()
 
   body {
@@ -96,7 +180,7 @@ template Workspace {
 
     left {
       Layout: {direction: Row}
-      Item: {width: {mode: Fixed, value: left ? state.left_w + 4 : 0}, height: {mode: Grow}}
+      Item: {width: {mode: Fixed, value: left ? state.left_w + 5 : 0}, height: {mode: Grow}}
       if left {
         Dock dock(side: "left")
         Splitter edge(command: "edit.resize left")
@@ -107,11 +191,11 @@ template Workspace {
       Layout: {direction: Column}
       Item: {width: {mode: Grow}, height: {mode: Grow}}
 
-      ViewportPanel view()
+      Viewports views()
 
       bottom {
         Layout: {direction: Column}
-        Item: {width: {mode: Grow}, height: {mode: Fixed, value: bottom ? state.bottom_h + 4 : 0}}
+        Item: {width: {mode: Grow}, height: {mode: Fixed, value: bottom ? state.bottom_h + 5 : 0}}
         if bottom {
           Splitter edge(vertical: false, command: "edit.resize bottom")
           Dock dock(side: "bottom")
@@ -121,7 +205,7 @@ template Workspace {
 
     right {
       Layout: {direction: Row}
-      Item: {width: {mode: Fixed, value: right ? state.right_w + 4 : 0}, height: {mode: Grow}}
+      Item: {width: {mode: Fixed, value: right ? state.right_w + 5 : 0}, height: {mode: Grow}}
       if right {
         Splitter edge(command: "edit.resize right")
         Dock dock(side: "right")
@@ -130,27 +214,12 @@ template Workspace {
   }
 
   Divider line_b()
-
-  status {
-    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad + 2, skin.pad + 2}, spacing: 16}
-    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.status_h}}
-    Rect: {1, 1}
-    Rgb: skin.window
-    InputBlocker
-
-    Label message(text: state.status, color: skin.muted, size: skin.small)
-    Spring gap()
-    Label selected(
-      text: state.selection.count() == 1 ? path_of(state.active) :
-        state.selection.count() > 1 ? "{state.selection.count()} selected" : "",
-      color: skin.faint, size: skin.small)
-  }
+  StatusBar status()
 
   floats {
     const list = dock_panels(state.panels, "float")
 
-    // In front of the docks, whose text fields are in front of the docks themselves
-    Position: {0, 0, 16}
+    Position: {0, 0, 0}
     Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
     Layout: {}
     for i in 0..list.count() {
@@ -159,6 +228,8 @@ template Workspace {
   }
 
   DropHint hint()
+  DragGhost ghost()
+  ContextMenu popup()
 
   async {
     while true {

@@ -92,9 +92,8 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
   const root: entity = 0
   mut made: entity = 0
   if kind == "template" {
-    const view = root.lookup("box.editor.viewport_views.scene_view")
-    const hit = box.picking.pick(view, x, y)
-    mut at: vec3 = state.pivot
+    const hit = box.picking.pick(scene_view_of(state.view), x, y)
+    mut at: vec3 = view_cam(state.view).pivot
     if hit.entity != 0 {
       at = hit.point
     } else if hit.valid && hit.dir.y < -0.001 {

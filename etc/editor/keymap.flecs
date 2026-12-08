@@ -22,7 +22,19 @@ export const keymap: KeyBind[] = [
   {"y", true, false, "edit.redo"},
   {"d", true, false, "edit.duplicate"},
   {"s", true, false, "edit.save"},
-  {"p", true, false, "edit.play"}
+  {"p", true, false, "edit.play"},
+  {"c", true, false, "edit.copy"},
+  {"x", true, false, "edit.cut"},
+  {"v", true, false, "edit.paste"},
+  {"a", true, false, "edit.select_all"},
+  {"n", true, false, "edit.new_untitled"},
+  {"n", true, true, "edit.create_kind empty"},
+  {"o", true, false, "edit.browse_scenes"},
+  {"F2", false, false, "edit.rename_selected"},
+  {"ArrowDown", false, false, "edit.select_next"},
+  {"ArrowUp", false, false, "edit.select_prev"},
+  {"ArrowRight", false, false, "edit.expand_active"},
+  {"ArrowLeft", false, false, "edit.collapse_active"}
 ]
 
 // The command line of a key, empty when the key has none

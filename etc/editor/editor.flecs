@@ -5,6 +5,9 @@ module box.editor
 
 include style
 include state
+include camera
+include menus
+include tree
 include commands/history
 include commands/select
 include commands/scene
@@ -22,6 +25,7 @@ include panels/hierarchy
 include panels/inspector
 include panels/assets
 include panels/script
+include panels/console
 include ui/dock
 include workspace
 

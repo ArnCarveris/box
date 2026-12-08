@@ -14,16 +14,47 @@ struct Step(
   scripts: entity[], before: string[], after: string[],
   redo: string[], undo: string[])
 
+// An item of a menu or a context menu: a label "-" is a separator. The keys are the keys the
+// keymap binds to the same command line, the icon is drawn before the label, a checked item
+// shows a check mark and an item that is not enabled cannot be chosen
+struct MenuItem(
+  label: string, command: string, keys: string, icon: string, checked: bool, enabled: bool)
+
 // A panel of the workspace: its name, the title of its tab, the dock it is in (left, right,
 // bottom or float), whether it is open, and its place and size in the window while it floats
 struct PanelSlot(
   name: string, title: string, dock: string, open: bool, x: f32, y: f32, w: f32, h: f32)
 
+// The camera of a viewport: perspective, or one of the orthographic views top, bottom, front,
+// back, right and left. It orbits a pivot: yaw and pitch in radians, distance in world units,
+// which is also the height of an orthographic view
+struct ViewCam(mode: string, pivot: vec3, yaw: f32, pitch: f32, distance: f32)
+
+// Where a viewport is in the window, in points
+struct ViewRect(x: f32, y: f32, w: f32, h: f32)
+
+// The last n elements of a list of strings, from an element on
+fn tail(list: string[], from: i32) -> string[] {
+  mut out: string[] = []
+  for i in from..list.count() {
+    out.push(list[i])
+  }
+  out
+}
+
+export const default_cams: ViewCam[] = [
+  {"perspective", {0, 0, 0}, 0.6, -0.45, 12},
+  {"top", {0, 0, 0}, 0, -1.5707, 24},
+  {"front", {0, 0, 0}, 0, 0, 24},
+  {"right", {0, 0, 0}, 1.5708, 0, 24}
+]
+
 export const default_panels: PanelSlot[] = [
   {"hierarchy", "Hierarchy", "left", true, 80, 110, 300, 440},
   {"inspector", "Inspector", "right", true, 820, 110, 340, 480},
   {"assets", "Assets", "bottom", true, 300, 300, 620, 320},
-  {"script", "Script", "bottom", true, 340, 220, 640, 380}
+  {"script", "Script", "bottom", true, 340, 220, 640, 380},
+  {"console", "Console", "bottom", true, 360, 240, 640, 300}
 ]
 
 state {
@@ -64,6 +95,11 @@ state {
   export mut grab_entities: entity[] = []
   export mut grab_values: f32[] = []
   export mut grab_total: f32 = 0
+  export mut grab_delta: vec3 = {0, 0, 0}
+  export mut grab_start: vec3 = {0, 0, 0}
+  export mut grab_origin: vec3 = {0, 0, 0}
+  export mut grab_axis: i32 = -1
+  export mut grab_view: i32 = 0
 
   // The undo history and the transaction that is open
   export mut undo: Step[] = []
@@ -74,19 +110,16 @@ state {
   // The line the status bar shows
   export mut status: string = "Ready"
 
-  // The editor camera orbits a pivot: yaw and pitch in radians, distance in world units
-  export mut pivot: vec3 = {0, 0, 0}
-  export mut yaw: f32 = 0.6
-  export mut pitch: f32 = -0.45
-  export mut distance: f32 = 12
+  // The cameras of the viewports, where the viewports are, and the viewport that was used
+  // last, which frame and the commands that create entities follow
+  export mut cams: ViewCam[] = default_cams
+  export mut rects: ViewRect[] = [{0, 0, 640, 360}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}]
+  export mut view: i32 = 0
 
   // The view and camera of the game the viewport takes its settings from, 0 for none
   export mut game_view: entity = 0
   export mut game_camera: entity = 0
 
-  // Size of the viewport in points, written by the viewport panel
-  export mut view_w: f32 = 640
-  export mut view_h: f32 = 360
 
   // Panels: where each one is, the tab every dock shows, the widths of the side docks and
   // the height of the bottom dock
@@ -121,4 +154,38 @@ state {
 
   // The menu of the menu bar that is open, empty for none
   export mut menu: string = ""
+
+  // The context menu that is open: its items, and where it is in the window
+  export mut popup: MenuItem[] = []
+  export mut popup_x: f32 = 0
+  export mut popup_y: f32 = 0
+
+  // Whether the hierarchy shows the entities of the engine, flecs and box
+  export mut show_engine: bool = false
+
+  // The entity whose name is edited in the hierarchy, 0 for none
+  export mut renaming: entity = 0
+
+  // The entity a dragged row of the hierarchy is over, 0 for none
+  export mut drop_target: entity = 0
+
+  // The code of the entities that were copied, empty for none
+  export mut clipboard: string = ""
+
+  // How many viewports the center shows: 1, 2 or 4, and the one that is maximized, -1 for none
+  // The console: the levels it shows, its search, what was cleared, the command lines that
+  // were run and their output
+  export mut console_view: string = "log"
+  export mut console_level: string = "all"
+  export mut console_filter: string = ""
+  export mut console_cleared: string = ""
+  export mut console_history: string[] = []
+  export mut console_output: string[] = []
+
+  // Whether the list of components that can be added is open
+  export mut adding: bool = false
+
+  export mut viewports: i32 = 1
+  export mut focus_view: i32 = 0
+  export mut restore_views: i32 = 4
 }

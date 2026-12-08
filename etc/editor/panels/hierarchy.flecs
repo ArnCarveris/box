@@ -1,6 +1,9 @@
-// The hierarchy panel: the entities of the scene as a tree. The tree is a flat list of the
-// rows that are visible, entities under expanded entities, and only the rows inside the panel
-// exist as UI, so the panel costs the same for a small scene and a large one.
+// The hierarchy panel: the entities of the scene as a tree (tree.flecs). Only the rows inside
+// the panel exist as UI, so the panel costs the same for a small scene and a large one.
+//
+// A click selects, Ctrl adds to the selection and Shift selects a range; a double click or F2
+// renames, a right click opens the context menu of the entity, and dragging a row onto another
+// row moves its entity under the entity of that row.
 
 module box.editor
 
@@ -16,49 +19,7 @@ using box.text
 using box.picking
 using box.ui
 
-struct TreeNode(e: entity, depth: i32, kids: i32, open: bool)
-
-// Whether the hierarchy shows an entity: not the modules of the engine and what is in them,
-// and not the variables of scripts
-fn tree_shows(e: entity) -> bool {
-  const name = e.name()
-  !e.has(flecs.core.Module) && !e.has(flecs.script.ConstVar) && !e.has(flecs.script.MutVar) &&
-    name != "flecs" && name != "box" && name != "etc" && !name.starts_with("debug_only_")
-}
-
-// Append the rows of the children of an entity. With a filter every descendant whose name
-// contains it is a row, without one the children and what is under the expanded ones
-fn tree_walk(out: TreeNode[], parent: entity, depth: i32, filter: string) -> TreeNode[] {
-  mut rows = out
-  for c in ls(parent) {
-    if tree_shows(c) {
-      const kids = ls(c).count()
-      if filter != "" {
-        if c.name().lower().contains(filter) {
-          rows.push({e: c, depth: 0, kids: 0, open: false})
-        }
-        if kids > 0 {
-          rows = tree_walk(rows, c, depth + 1, filter)
-        }
-      } else {
-        const open = kids > 0 && state.expanded.contains(c)
-        rows.push({e: c, depth: depth, kids: kids, open: open})
-        if open {
-          rows = tree_walk(rows, c, depth + 1, filter)
-        }
-      }
-    }
-  }
-  rows
-}
-
-// The rows of the hierarchy. The revision only makes the rows follow the scene
-fn tree_rows(revision: i32, filter: string) -> TreeNode[] {
-  const none: TreeNode[] = []
-  tree_walk(none, 0, 0, filter.lower())
-}
-
-// The place of the arrow that expands a row, empty for a row without children
+// The arrow that expands a row, an empty place for a row without children
 template TreeArrow : Hot {
   prop e: entity = 0
   prop open: bool = false
@@ -69,21 +30,70 @@ template TreeArrow : Hot {
 
   if kids {
     Cursor: {CursorPointer}
-    Arrow arrow(open: open, color: hover ? skin.text : skin.muted)
+    Icon glyph(name: open ? "caret_down" : "caret_right", size: 12,
+      color: hover ? skin.text : skin.faint)
   }
 
   async {
     while true {
-      await on.click(this)
+      const event = await on.click(this)
       if kids {
-        box.command.commands.edit.expand(e)
+        if event.alt {
+          box.command.commands.edit.expand_all(e)
+        } else {
+          box.command.commands.edit.expand(e)
+        }
       }
     }
   }
 }
 
-// One row of the tree. A click selects its entity, with Ctrl it adds the entity to the
-// selection; dragging it onto another row moves its entity under the entity of that row
+// The field a name is typed in while an entity is renamed. Enter renames the entity, Escape
+// and leaving the field stop without renaming
+template RenameField {
+  prop e: entity = 0
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 4}}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row - 2}}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: 3, color: solid(skin.accent)}
+
+  input {
+    TextEdit: {value: name_of(e), size: skin.font}
+    Item: {width: {mode: Grow}}
+    Rgb: skin.text
+  }
+
+  async {
+    await next_frame()
+    focus(input)
+  }
+
+  async {
+    while true {
+      const event = await on.submit(this)
+      if event.widget.has(TextEdit) {
+        const name = event.widget[TextEdit].value.trim()
+        box.command.commands.edit.rename_end()
+        if name != "" && name != name_of(e) {
+          box.command.commands.edit.rename(e, name)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.blur(this)
+      if !within(event.related, this) {
+        box.command.commands.edit.rename_end()
+      }
+    }
+  }
+}
+
+// One row of the tree
 template TreeRow : Hot {
   prop node: TreeNode = {}
 
@@ -91,42 +101,103 @@ template TreeRow : Hot {
 
   const e = node.e
   const selected = state.selection.contains(e)
+  const active = state.active == e
+  const dropping = state.drop_target == e && state.drop_target != 0
   const label = name_of(e)
   const named = label != ""
+  const kind = entity_kind(e)
+  const source_template = instance_of(e)
+  const generated = e.target(flecs.script.ScriptTemplate) != 0
+  const number = path_of(e).split("#").last()
+  const shown_name = named ? label : "#{number}"
 
-  Layout: {direction: Row, v: Middle, padding: {0, 0, 6 + node.depth * skin.indent, 6}}
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 8}, spacing: 0}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
 
-  if selected || hover {
+  if selected || hover || dropping {
     Rect: {1, 1}
-    Rgb: selected ? skin.select : skin.hover
+    Rgb: dropping ? skin.select : selected ? (active ? skin.select : skin.select_dim) :
+      skin.hover
+    if dropping {
+      Border: {width: 1, radius: 3, color: solid(skin.accent)}
+    }
+  }
+
+  for d in 0..node.depth {
+    "guide_{d}" {
+      Layout: {direction: Row, h: Center}
+      Item: {width: {mode: Fixed, value: skin.indent}, height: {mode: Grow}}
+      line {
+        Item: {width: {mode: Fixed, value: 1}, height: {mode: Grow}}
+        Rect: {1, 1}
+        Rgb: skin.guide
+      }
+    }
   }
 
   TreeArrow arrow(e: e, open: node.open, kids: node.kids > 0)
 
-  caption {
-    Text: {value: named ? label : "entity {path_of(e)}", size: skin.font}
-    Rgb: selected ? skin.text : named ? skin.text : skin.muted
+  Icon glyph(name: kind, size: 15, color: kind_tint(kind))
+  Gap gap_a(size: 6)
+
+  if state.renaming == e {
+    RenameField rename(e: e)
+  } else {
+    caption {
+      Text: {value: shown_name, size: skin.font}
+      Rgb: selected ? skin.text : !named || generated ? skin.muted : skin.text
+    }
+    Spring gap_b()
+    if source_template != 0 {
+      badge {
+        Text: {value: source_template.name(), size: skin.small}
+        Rgb: skin.faint
+      }
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.press(this)
+      dragged = 0
+      if event.button == 2 {
+        box.command.commands.edit.entity_popup(e, event.screen_x, event.screen_y)
+      }
+    }
   }
 
   async {
     while true {
       const event = await on.click(this)
-      if dragged < 6 {
-        if event.ctrl || event.meta {
+      if event.button == 0 && dragged < 6 && state.renaming != e {
+        if event.clicks == 2 {
+          box.command.commands.edit.rename_begin(e)
+        } else if event.shift {
+          box.command.commands.edit.select_range(e)
+        } else if event.ctrl || event.meta {
           box.command.commands.edit.select_toggle(e)
         } else {
           box.command.commands.edit.select(e)
         }
       }
-      dragged = 0
     }
   }
 
   async {
     while true {
       const event = await on.drag(this)
-      dragged += abs(event.delta_x) + abs(event.delta_y)
+      if event.button == 0 && state.renaming != e {
+        dragged += abs(event.delta_x) + abs(event.delta_y)
+        if dragged >= 6 {
+          mut over = PickStatus[PickStatus].hit
+          while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
+            over = over.parent()
+          }
+          const target = over != 0 && over.has(TreeRow) && over != this ?
+            over[TreeRow].node.e : 0
+          box.command.commands.edit.tree_drop(target)
+        }
+      }
     }
   }
 
@@ -138,12 +209,14 @@ template TreeRow : Hot {
         while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
           over = over.parent()
         }
+        box.command.commands.edit.tree_drop(0)
         if over != 0 && over.has(TreeRow) && over != this {
           box.command.commands.edit.reparent(e, over[TreeRow].node.e)
         } else if over != 0 && over.has(ScrollArea) {
           box.command.commands.edit.reparent(e, 0)
         }
       }
+      dragged = 0
     }
   }
 }
@@ -168,6 +241,15 @@ template TreeList {
     TreeRow "row_{i}"(node: rows[first + i])
   }
 
+  if count == 0 {
+    empty {
+      Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
+      Item: {width: {mode: Grow}}
+      Label hint(text: state.filter != "" ? "No entity matches" : "The scene is empty",
+        color: skin.faint)
+    }
+  }
+
   async {
     while true {
       await ui.delay(0.5)
@@ -180,10 +262,13 @@ template HierarchyPanel {
   Layout: {direction: Column}
   Item: {width: {mode: Grow}, height: {mode: Grow}}
 
-  search {
-    Layout: {direction: Row, padding: {6, 6, 6, 6}}
+  bar {
+    Layout: {direction: Row, v: Middle, padding: {6, 6, 6, 6}, spacing: 4}
     Item: {width: {mode: Grow}}
-    Field field(placeholder: "Search")
+
+    Field search(placeholder: "Search", icon: "search", value: state.filter, live: true)
+    IconButton add(icon: "plus", tip: "Create", command: "edit.popup_named create")
+    IconButton more(icon: "more", tip: "Options", command: "edit.popup_named tree")
   }
 
   ScrollArea list() {
@@ -192,9 +277,20 @@ template HierarchyPanel {
 
   async {
     while true {
-      const e = await on.change(search)
-      if e.widget.has(TextEdit) {
-        box.command.commands.edit.filter(e.widget[TextEdit].value)
+      const e = await on.change(bar)
+      if e.widget.has(Field) {
+        box.command.commands.edit.filter(e.widget[Field.mut].current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.press(list)
+      if e.button == 2 && (e.target == list || e.target.has(TreeList)) {
+        box.command.commands.edit.popup(tree_menu(), e.screen_x, e.screen_y)
+      } else if e.button == 0 && (e.target == list || e.target.has(TreeList)) {
+        box.command.commands.edit.deselect()
       }
     }
   }

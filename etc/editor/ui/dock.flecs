@@ -25,12 +25,25 @@ fn dock_active(panels: PanelSlot[], wanted: string) -> string {
   panels.any((p) -> { p.name == wanted }) ? wanted : panels.count() > 0 ? panels[0].name : ""
 }
 
+// The slot of a panel by its name
+fn panel_slot_of(name: string) -> PanelSlot {
+  const found = state.panels.filter((p) -> { p.name == name })
+  found.count() > 0 ? found[0] : {}
+}
+
+// The icon of a panel by its name
+fn panel_icon(name: string) -> string {
+  name == "hierarchy" ? "hierarchy" : name == "inspector" ? "inspector" : name == "assets" ?
+    "folder" : name == "script" ? "script" : name == "console" ? "console" : "layout_1"
+}
+
 // The content of a panel by its name
 template PanelBody {
   prop name: string = ""
 
   Layout: {direction: Column}
-  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
+  ClipChildren
 
   if name == "hierarchy" {
     HierarchyPanel hierarchy()
@@ -40,6 +53,8 @@ template PanelBody {
     AssetBrowser assets()
   } else if name == "script" {
     ScriptEditor code()
+  } else if name == "console" {
+    ConsolePanel console()
   }
 }
 
@@ -85,17 +100,26 @@ template DockTab : PanelHandle {
   prop title: string = ""
   prop active: bool = false
 
-  Layout: {direction: Row, h: Center, v: Middle, padding: {0, 0, 10, 10}}
-  Item: {height: {mode: Fixed, value: skin.header_h - 6}}
-  Cursor: {CursorPointer}
+  const dragged_away = state.drag_panel == name
 
-  if active || hover {
-    Rect: {1, 1}
-    Rgb: active ? skin.panel : skin.hover
-    Border: {radius: skin.radius}
+  Layout: {direction: Row, h: Center, v: Middle, padding: {0, 0, 10, 12}, spacing: 6}
+  Item: {height: {mode: Fixed, value: skin.header_h}}
+  Cursor: {CursorPointer}
+  Rect: {1, 1}
+  Rgb: active ? skin.panel : hover ? skin.hover : skin.header
+  Opacity: {dragged_away ? 0.4 : 1}
+
+  if active {
+    mark {
+      Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
+      Item: {width: {mode: Grow}, height: {mode: Fixed, value: 2}}
+      Rect: {1, 1}
+      Rgb: skin.accent
+    }
   }
 
-  Label caption(text: title.upper(), size: skin.small, color: active ? skin.text : skin.muted)
+  Icon glyph(name: panel_icon(name), size: 14, color: active ? skin.accent : skin.faint)
+  Label caption(text: title, color: active || hover ? skin.text : skin.muted)
 }
 
 // A dock: the tabs of its panels over the content of the panel it shows
@@ -107,13 +131,13 @@ template Dock {
   const active = dock_active(list, wanted)
 
   Layout: {direction: Column}
-  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
   Rect: {1, 1}
   Rgb: skin.panel
   InputBlocker
 
   tabs {
-    Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 6}, spacing: 2}
+    Layout: {direction: Row, v: Middle, padding: {0, 0, 0, 4}, spacing: 0}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.header_h}}
     Rect: {1, 1}
     Rgb: skin.header
@@ -122,12 +146,19 @@ template Dock {
       DockTab "tab_{i}"(name: list[i].name, title: list[i].title, active: list[i].name == active)
     }
     Spring gap()
+    IconButton more(icon: "more_h", size: 22, flat: true, tip: "Panel options",
+      command: "edit.panel_popup {active}")
     CloseButton close(command: "edit.panel {active}")
+    Gap pad(size: 2)
   }
 
   Divider line()
 
-  PanelBody body(name: active)
+  if active != "" {
+    PanelBody body(name: active)
+  } else {
+    Label empty(text: "No panels", color: skin.faint)
+  }
 }
 
 // A panel that floats over the window: its header moves it, the corner at its bottom right
@@ -155,10 +186,11 @@ template FloatPanel {
     Rgb: skin.header
 
     PanelHandle grip(name: slot.name) {
-      Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}}
       Item: {width: {mode: Grow}, height: {mode: Grow}}
+      Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}, spacing: 6}
       Cursor: {CursorMove}
-      Label caption(text: slot.title.upper(), size: skin.small, color: skin.text)
+      Icon glyph(name: panel_icon(slot.name), size: 14, color: skin.accent)
+      Label caption(text: slot.title, color: skin.text)
     }
     CloseButton close(command: "edit.panel {slot.name}")
   }
@@ -188,28 +220,58 @@ template FloatPanel {
   }
 }
 
-// Shows where the panel that is dragged goes when it is dropped
+// Shows where the panel that is dragged goes when it is dropped: the place of the dock it goes
+// into, or the place it floats at
 template DropHint {
   const zone = state.drag_zone
   const top: f32 = skin.menu_h + skin.tool_h + 1
   const bottom: f32 = skin.status_h + 1
   const tall: f32 = state.window_h - top - bottom
   const side = zone == "left" || zone == "right"
-  const w: f32 = zone == "bottom" ? state.window_w : side ? state.window_w * 0.22 : 0
-  const h: f32 = zone == "bottom" ? tall * 0.3 : side ? tall : 0
+  const float = zone == "float" && panel_slot_of(state.drag_panel).dock != "float"
+  const w: f32 = zone == "bottom" ? state.window_w - state.left_w - state.right_w - 10 :
+    zone == "left" ? state.left_w : zone == "right" ? state.right_w : float ? 320 : 0
+  const h: f32 = zone == "bottom" ? state.bottom_h : side ? tall : float ? 360 : 0
 
   Position: {0, 0, 90}
   Float: {
     h: zone == "right" ? Right : Left, v: zone == "bottom" ? Bottom : Top,
     anchor_h: zone == "right" ? Right : Left, anchor_v: zone == "bottom" ? Bottom : Top,
-    y: zone == "bottom" ? bottom : -top
+    x: zone == "bottom" ? state.left_w + 5 : float ? state.drag_x - 60 : 0,
+    y: zone == "bottom" ? bottom : float ? -(state.drag_y - 14) : -top
   }
+  Layout: {direction: Column, h: Center, v: Middle, spacing: 6}
   Item: {width: {mode: Fixed, value: w}, height: {mode: Fixed, value: h}}
 
   if w > 0 {
     Rect: {1, 1}
     Rgb: skin.accent
-    Opacity: {0.22}
-    Border: {width: 2, radius: 4, color: {skin.accent.r, skin.accent.g, skin.accent.b, 255}}
+    Opacity: {0.16}
+    Border: {width: 2, radius: 6, color: solid(skin.accent)}
+
+    Icon glyph(name: float ? "layout_1" : "layout_2", size: 28, color: skin.accent)
+    Label caption(text: float ? "Float" : "Dock {zone}", color: skin.text)
+  }
+}
+
+// The panel that is dragged, under the pointer
+template DragGhost {
+  const name = state.drag_panel
+  const slot = panel_slot_of(name)
+
+  Position: {0, 0, 95}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top,
+    x: state.drag_x + 14, y: -(state.drag_y + 10)}
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 12}, spacing: 6}
+  Item: {height: {mode: Fixed, value: name != "" && slot.dock != "float" ? 26 : 0}}
+
+  if name != "" && slot.dock != "float" {
+    Rect: {1, 1}
+    Rgb: skin.popup
+    Border: {width: 1, radius: 5, color: solid(skin.accent)}
+    BoxShadow: {offset_y: -6, blur: 18, color: {0, 0, 0, 150}}
+
+    Icon glyph(name: panel_icon(name), size: 14, color: skin.accent)
+    Label caption(text: slot.title, color: skin.text)
   }
 }

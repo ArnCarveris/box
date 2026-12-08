@@ -1,0 +1,275 @@
+// The console: the messages of the log of the engine, filtered by level and by text, and a
+// command line that runs shell commands and keeps what they returned.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+using box.std
+
+// The level of a message of the log, from the name in front of it
+fn line_level(line: string) -> string {
+  line.starts_with("error") || line.starts_with("fatal") ? "error" :
+    line.starts_with("warning") ? "warning" : "info"
+}
+
+// A message of the log without the name of its level
+fn line_message(line: string) -> string {
+  const at = line.find(": ")
+  at >= 0 ? line.sub(at + 2, line.len()) : line
+}
+
+// The messages of the log after the last clear
+fn log_lines(text: string, cleared: string) -> string[] {
+  const all = text != "" ? text.split("\n") : []
+  mut first = 0
+  if cleared != "" {
+    for i in 0..all.count() {
+      if all[i] == cleared {
+        first = i + 1
+      }
+    }
+  }
+  tail(all, first)
+}
+
+// The messages the console shows
+fn shown_lines(lines: string[], level: string, filter: string) -> string[] {
+  const needle = filter.lower()
+  lines.filter((l) -> {
+    (level == "all" || line_level(l) == level) && (needle == "" || l.lower().contains(needle))
+  })
+}
+
+// One message of the log
+template LogRow : Hot {
+  prop line: string = ""
+  prop odd: bool = false
+
+  const level = line_level(line)
+  const tone = level == "error" ? skin.danger : level == "warning" ? skin.warn : skin.faint
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}, spacing: 8}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.hover : odd ? skin.header : skin.panel
+
+  Icon glyph(name: level == "error" ? "error" : level == "warning" ? "warning" : "info",
+    size: 13, color: tone)
+  Label message(text: line_message(line), color: level == "info" ? skin.muted : skin.text)
+
+  async {
+    while true {
+      const e = await on.click(this)
+      if e.button == 2 || e.clicks == 2 {
+        box.command.commands.edit.copy_text(line_message(line))
+      }
+    }
+  }
+}
+
+// A command line that was run, or a line of what it returned
+template OutputRow {
+  prop line: string = ""
+
+  const echo = line.starts_with("> ")
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 8}}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row - 4}}
+
+  Code text(text: line, color: echo ? skin.accent_soft : skin.text)
+}
+
+// The messages of the log as a list that only makes the rows it shows
+template LogList {
+  prop lines: string[] = []
+
+  const count = lines.count()
+  const area = this.parent()
+  const top: f32 = area[Content].y
+  const first = clamp(floor(top / skin.row), 0, max(count - 1, 0))
+  const shown = min(ceil(area[layout.Bounds].height / skin.row) + 1, count - first)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: max(count * skin.row, 1)}}
+
+  before { Item: {height: {mode: Fixed, value: first * skin.row}} }
+
+  for i in 0..shown {
+    LogRow "row_{i}"(line: lines[first + i], odd: (first + i) % 2 == 1)
+  }
+
+  if count == 0 {
+    empty {
+      Layout: {direction: Row, h: Center, padding: {24, 0, 8, 8}}
+      Item: {width: {mode: Grow}}
+      Label hint(text: "No messages", color: skin.faint)
+    }
+  }
+}
+
+// A button of the console bar that shows one level of messages, with how many there are
+template LevelChip : Hot {
+  prop level: string = ""
+  prop icon: string = ""
+  prop count: i32 = 0
+  prop tone: Rgb = skin.muted
+
+  const on = state.console_level == level
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 7, 8}, spacing: 5}
+  Item: {height: {mode: Fixed, value: skin.control - 4}}
+  Rect: {1, 1}
+  Rgb: on ? skin.select : hover ? skin.hover : skin.field
+  Border: {radius: skin.radius}
+  Cursor: {CursorPointer}
+
+  Icon glyph(name: icon, size: 13, color: on ? skin.text : tone)
+  Label caption(text: level == "all" ? "All" : "{count}", color: on ? skin.text : skin.muted)
+
+  async {
+    while true {
+      await on.click(this)
+      box.command.commands.edit.console_level(on ? "all" : level)
+    }
+  }
+}
+
+// The line commands are typed into. Up and Down go through the command lines that were run
+template CommandLine {
+  mut line: string = ""
+  mut back: i32 = 0
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}, spacing: 6}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.control + 4}}
+  Rect: {1, 1}
+  Rgb: skin.field
+
+  Icon prompt(name: "chevron_right", size: 14, color: skin.accent)
+
+  input {
+    TextEdit: {value: line, placeholder: "Type a command, help lists them", size: skin.code,
+      font: box.text.MonoFont}
+    Item: {width: {mode: Grow}}
+    Rgb: skin.text
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+      if e.widget.has(TextEdit) {
+        const text = e.widget[TextEdit].value.trim()
+        if text != "" {
+          box.command.commands.edit.console_run(text)
+        }
+        back = 0
+        line = text
+        await next_frame()
+        line = ""
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.key_down(this)
+      const list = state.console_history
+      if (e.key == "ArrowUp" || e.key == "ArrowDown") && list.count() > 0 {
+        back = clamp(back + (e.key == "ArrowUp" ? 1 : -1), 0, list.count())
+        const next = back > 0 ? list[list.count() - back] : ""
+        line = next == line ? "{next} " : next
+        await next_frame()
+        line = next
+      }
+    }
+  }
+}
+
+template ConsolePanel {
+  mut text: string = ""
+  mut output = false
+
+  const lines = log_lines(text, state.console_cleared)
+  const shown = shown_lines(lines, state.console_level, state.console_filter)
+  const errors = lines.filter((l) -> { line_level(l) == "error" }).count()
+  const warnings = lines.filter((l) -> { line_level(l) == "warning" }).count()
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+  bar {
+    Layout: {direction: Row, v: Middle, padding: {5, 5, 6, 6}, spacing: 4}
+    Item: {width: {mode: Grow}}
+
+    Segment views() {
+      Button log(label: "Log", active: !output, height: skin.control - 6,
+        command: "edit.console_view log")
+      Button out(label: "Output", active: output, height: skin.control - 6,
+        command: "edit.console_view output")
+    }
+
+    Gap space(size: 6)
+
+    if !output {
+      LevelChip all(level: "all", icon: "list")
+      LevelChip errors(level: "error", icon: "error", count: errors, tone: skin.danger)
+      LevelChip warnings(level: "warning", icon: "warning", count: warnings, tone: skin.warn)
+      LevelChip infos(level: "info", icon: "info", count: lines.count() - errors - warnings)
+      Field search(placeholder: "Filter", icon: "search", value: state.console_filter,
+        live: true)
+    } else {
+      Spring gap()
+    }
+
+    IconButton clear(icon: "trash", tip: "Clear", command: "edit.console_clear")
+  }
+
+  Divider line()
+
+  if output {
+    ScrollArea list(follow: true) {
+      Gap top(size: 4)
+      for i in 0..state.console_output.count() {
+        OutputRow "row_{i}"(line: state.console_output[i])
+      }
+    }
+  } else {
+    ScrollArea list(step: skin.row * 3, follow: true) {
+      LogList rows(lines: shown)
+    }
+  }
+
+  Divider line_input()
+  CommandLine command()
+
+  async {
+    while true {
+      const next = box.command.commands.logs("", 400)
+      if next != text {
+        text = next
+      }
+      const view = state.console_view == "output"
+      if view != output {
+        output = view
+      }
+      await ui.delay(0.25)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(bar)
+      if e.widget.has(Field) {
+        box.command.commands.edit.console_search(e.widget[Field.mut].current)
+      }
+    }
+  }
+}

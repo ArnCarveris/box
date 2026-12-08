@@ -86,6 +86,29 @@ fn set(e: entity, component: id, member: string, value: string) -> bool {
   assign(e, component, member, value, "")
 }
 
+// Set a member of a component after a change that was shown with preview: the world goes
+// back to the value the change started from, so that undo returns to it. A missing component
+// is added first
+fn set_from(e: entity, component: id, member: string, from: string, value: string) -> bool {
+  if reflect.alive(e) && !e.has(component) {
+    add(e, component)
+  }
+  if from != "" {
+    reflect.set(e, component, member, from)
+  }
+  assign(e, component, member, value, "")
+}
+
+// Set the red, green and blue of a color member, as one step of the undo history
+fn set_rgb(e: entity, component: id, member: string, r: f32, g: f32, b: f32) -> bool {
+  const base = member == "" ? "" : "{member}."
+  const am = "{base}a"
+  const a = reflect.members(reflect.type(e, component, member)).any((m) -> { m.name == "a" })
+  const av = a ? reflect.get(e, component, am) : ""
+  const alpha = a ? ", a: {av}" : ""
+  assign(e, component, member, "\{r: {r}, g: {g}, b: {b}{alpha}}", "")
+}
+
 // Add a component with its default value
 fn add(e: entity, component: id) -> bool {
   mut ok = false
@@ -345,4 +368,102 @@ fn reparent(e: entity, parent: entity) -> bool {
     }
   }
   ok
+}
+
+// The code of the selected entities that a script declares, one statement after the other
+fn selection_code() -> string {
+  const list = state.selection.filter((e) -> {
+    reflect.alive(e) && script_get(e, flecs.core.Identifier).script != 0 &&
+      script_where(e).template == 0
+  })
+  str.join(list.map((e) -> { script_source(e) }), "\n\n")
+}
+
+// Put the code of the selected entities on the clipboard
+fn copy() -> i32 {
+  const code = selection_code()
+  if code != "" {
+    box.command.commands.clipboard_set(code)
+    state.clipboard = code
+    say(state.selection.count() == 1 ? "Copied {state.active.name()}" :
+      "Copied {state.selection.count()} entities")
+  }
+  code.len()
+}
+
+// Put the code of the selected entities on the clipboard and delete them
+fn cut() -> i32 {
+  const copied = copy()
+  if copied > 0 {
+    delete()
+  }
+  copied
+}
+
+// Rename the first statement of code to a name no child of a parent has
+fn paste_rename(code: string, parent: entity) -> string {
+  const head = code.split("\n")[0]
+  const words = head.replace("\{", " ").trim().split(" ").filter((w) -> { w != "" })
+  const old = words.count() > 0 ? words.last().split("(")[0] : ""
+  const name = old != "" ? unique(parent, old) : ""
+  const at = old != "" ? head.rfind(old) : -1
+  at >= 0 && name != old ?
+    "{head.sub(0, at)}{name}{head.sub(at + old.len(), head.len())}{code.sub(head.len(), code.len())}" :
+    code
+}
+
+// Insert the code on the clipboard under a parent, 0 for the root of the scene
+fn paste_in(parent: entity) -> bool {
+  const text = box.command.commands.clipboard_get()
+  const blocks = text.split("\n\n").filter((b) -> { b.trim() != "" })
+  mut ok = false
+  if blocks.count() > 0 {
+    begin("Paste", "")
+    for b in blocks {
+      ok = insert(parent, paste_rename(b, parent)) != 0 || ok
+    }
+    commit()
+    say(ok ? "Pasted" : "Nothing to paste")
+  }
+  ok
+}
+
+// Insert the code on the clipboard next to the active entity
+fn paste() -> bool {
+  paste_in(reflect.alive(state.active) ? state.active.parent() : 0)
+}
+
+// Set a component back to its default value
+fn reset(e: entity, component: id) -> bool {
+  mut ok = false
+  if reflect.alive(e) && e.has(component) {
+    const v = script_get(e, component)
+    if v.declared && !v.constant {
+      say("{short(component)} of {e.path()} is computed by its script")
+    } else {
+      const before = reflect.get(e, component, "")
+      rm(e, component)
+      shell.commands.core.add(e, component)
+      const value = reflect.get(e, component, "")
+      reflect.set(e, component, "", before)
+      ok = assign(e, component, "", value, "")
+    }
+  }
+  ok
+}
+
+// Put the value of a component on the clipboard
+fn copy_value(e: entity, component: id) -> bool {
+  const value = reflect.alive(e) ? reflect.get(e, component, "") : ""
+  if value != "" {
+    box.command.commands.clipboard_set(value)
+    state.clipboard = value
+    say("Copied {short(component)}")
+  }
+  value != ""
+}
+
+// Set a component to the value on the clipboard
+fn paste_value(e: entity, component: id) -> bool {
+  set(e, component, "", box.command.commands.clipboard_get().trim())
 }

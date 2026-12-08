@@ -9,36 +9,73 @@ using box.std
 using box.types
 using box.editor
 
-// Turn the editor camera around its pivot by a movement of the pointer in points
-fn orbit(dx: f32, dy: f32) -> bool {
-  state.yaw = state.yaw - dx * 0.006
-  state.pitch = clamp(state.pitch - dy * 0.006, -1.55, 1.55)
+// Replace the camera of a viewport
+fn cam_put(i: i32, c: ViewCam) -> bool {
+  mut next = state.cams
+  next[clamp(i, 0, 3)] = c
+  state.cams = next
   true
 }
 
-// Move the pivot of the editor camera across the screen by a movement of the pointer
-fn pan(dx: f32, dy: f32) -> bool {
-  const scale: f32 = state.distance * 0.0016
-  const cy = cos(state.yaw)
-  const sy = sin(state.yaw)
-  const cp = cos(state.pitch)
-  const sp = sin(state.pitch)
-  const p = state.pivot
-  state.pivot = {
-    p.x - cy * dx * scale + sy * sp * dy * scale,
-    p.y + cp * dy * scale,
-    p.z + sy * dx * scale + cy * sp * dy * scale
+// Make a viewport the one the editor follows, the one that was used last
+fn view_use(i: i32) -> i32 {
+  if state.view != i {
+    state.view = clamp(i, 0, 3)
   }
-  true
+  state.view
 }
 
-// Move the editor camera to or from its pivot by steps of the wheel
-fn zoom(steps: f32) -> f32 {
-  state.distance = clamp(state.distance * pow(0.88, steps), 0.05, 20000)
-  state.distance
+// Turn the camera of a viewport around its pivot by a movement of the pointer in points. An
+// orthographic view turns into a perspective view
+fn orbit(i: i32, dx: f32, dy: f32) -> bool {
+  const c = view_cam(i)
+  cam_put(i, {mode: "perspective", pivot: c.pivot, yaw: c.yaw - dx * 0.006,
+    pitch: clamp(c.pitch - dy * 0.006, -1.55, 1.55), distance: c.distance})
 }
 
-// Put the selection in the middle of the viewport, at a distance that shows all of it
+// Move the pivot of the camera of a viewport across the screen by a movement of the pointer,
+// so that what is under the pointer stays under it
+fn pan(i: i32, dx: f32, dy: f32) -> bool {
+  const c = view_cam(i)
+  const unit = view_unit(i)
+  const r = cam_right(c)
+  const u = cam_up(c)
+  const p = c.pivot
+  cam_put(i, {mode: c.mode, pivot: {
+      p.x - (r.x * dx - u.x * dy) * unit,
+      p.y - (r.y * dx - u.y * dy) * unit,
+      p.z - (r.z * dx - u.z * dy) * unit},
+    yaw: c.yaw, pitch: c.pitch, distance: c.distance})
+}
+
+// Move the camera of a viewport to or from its pivot by steps of the wheel
+fn zoom(i: i32, steps: f32) -> f32 {
+  const c = view_cam(i)
+  const d = clamp(c.distance * pow(0.88, steps), 0.05, 20000)
+  cam_put(i, {mode: c.mode, pivot: c.pivot, yaw: c.yaw, pitch: c.pitch, distance: d})
+  d
+}
+
+// Look at the pivot of a viewport from a view: perspective, top, bottom, front, back, right
+// or left
+fn view_mode(i: i32, mode: string) -> string {
+  const c = view_cam(i)
+  const persp = mode == "perspective"
+  cam_put(i, {mode: mode, pivot: c.pivot,
+    yaw: persp ? (cam_ortho(c) ? 0.6 : c.yaw) : mode_yaw(mode),
+    pitch: persp ? (cam_ortho(c) ? -0.45 : c.pitch) : mode_pitch(mode), distance: c.distance})
+  mode
+}
+
+// Look at the pivot of the active viewport along a world axis: 0 for x, 1 for y, 2 for z,
+// from the negative side when back is set
+fn view_axis(i: i32, axis: i32, back: bool) -> string {
+  const mode = axis == 0 ? (back ? "left" : "right") : axis == 1 ? (back ? "bottom" : "top") :
+    (back ? "back" : "front")
+  view_mode(i, mode)
+}
+
+// Put the selection in the middle of every viewport, at a distance that shows all of it
 fn frame() -> bool {
   mut any = false
   mut lo: vec3 = {0, 0, 0}
@@ -49,25 +86,37 @@ fn frame() -> bool {
       lo = any ? {min(lo.x, b.min.x), min(lo.y, b.min.y), min(lo.z, b.min.z)} : b.min
       hi = any ? {max(hi.x, b.max.x), max(hi.y, b.max.y), max(hi.z, b.max.z)} : b.max
       any = true
+    } else if reflect.alive(e) && e.has(box.transform.WorldTransform) {
+      const p = e[box.transform.WorldTransform].position
+      lo = any ? {min(lo.x, p.x - 0.5), min(lo.y, p.y - 0.5), min(lo.z, p.z - 0.5)} :
+        {p.x - 0.5, p.y - 0.5, p.z - 0.5}
+      hi = any ? {max(hi.x, p.x + 0.5), max(hi.y, p.y + 0.5), max(hi.z, p.z + 0.5)} :
+        {p.x + 0.5, p.y + 0.5, p.z + 0.5}
+      any = true
     }
   }
   if any {
     const dx = hi.x - lo.x
     const dy = hi.y - lo.y
     const dz = hi.z - lo.z
-    state.pivot = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
-    state.distance = max(sqrt(dx * dx + dy * dy + dz * dz) * 1.4, 1.5)
+    const center: vec3 = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
+    const size = max(sqrt(dx * dx + dy * dy + dz * dz), 1)
+    mut next = state.cams
+    for k in 0..next.count() {
+      const c = next[k]
+      next[k] = {mode: c.mode, pivot: center, yaw: c.yaw, pitch: c.pitch,
+        distance: cam_ortho(c) ? size * 1.6 : size * 1.4}
+    }
+    state.cams = next
   }
   any
 }
 
-// Select what is at a point of the viewport, in points from its top left corner. A click on a
+// Select what is at a point of a viewport, in points from its top left corner. A click on a
 // part of a template instance selects the instance, a click on a part of the active instance
 // selects the part. toggle adds to the selection or takes out of it
-fn pick(x: f32, y: f32, toggle: bool) -> entity {
-  const root: entity = 0
-  const view = root.lookup("box.editor.viewport_views.scene_view")
-  const hit = box.picking.pick(view, x, y).entity
+fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
+  const hit = box.picking.pick(scene_view_of(i), x, y).entity
   mut target = hit
   while target != 0 && script_get(target, flecs.core.Identifier).template != 0 && target.parent() != 0 {
     target = target.parent()
@@ -88,18 +137,37 @@ fn pick(x: f32, y: f32, toggle: bool) -> entity {
   target
 }
 
-// Create an entity of a kind in front of the editor camera: empty, box, sphere, cylinder,
-// point_light or spot_light
-fn create_kind(kind: string) -> entity {
-  const p = state.pivot
-  const at = "box.transform.Position: \{{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}}"
-  const body = match kind {
-    "box": "{at}\nbox.geometry.Box: \{1, 1, 1}\nbox.material.Rgb: \{200, 200, 200}"
-    "sphere": "{at}\nbox.geometry.Sphere: \{radius: 0.5, smooth: true}\nbox.material.Rgb: \{200, 200, 200}"
-    "cylinder": "{at}\nbox.geometry.Cylinder: \{length: 1, radius: 0.5, smooth: true}\nbox.material.Rgb: \{200, 200, 200}"
+// The statements of a new entity of a kind at a position: empty, box, sphere, cylinder, cone,
+// plane, point_light, spot_light, camera or text
+fn kind_body(kind: string, at: string) -> string {
+  const gray = "box.material.Rgb: \{200, 200, 200}"
+  match kind {
+    "box": "{at}\nbox.geometry.Box: \{1, 1, 1}\n{gray}"
+    "sphere": "{at}\nbox.geometry.Sphere: \{radius: 0.5, smooth: true}\n{gray}"
+    "cylinder": "{at}\nbox.geometry.Cylinder: \{length: 1, radius: 0.5, smooth: true}\n{gray}"
+    "cone": "{at}\nbox.geometry.Cone: \{length: 1, radius: 0.5, smooth: true}\n{gray}"
+    "plane": "{at}\nbox.transform.Rotation: \{-1.5708, 0, 0}\nbox.geometry.Quad: \{4, 4}\n{gray}"
     "point_light": "{at}\nbox.light.PointLight: \{intensity: 10, range: 10}"
     "spot_light": "{at}\nbox.light.SpotLight: \{intensity: 10, range: 10}"
+    "camera": "{at}\nbox.camera.Camera: \{fov: 60}"
+    "text": "{at}\nbox.text.Text: \{value: \"Text\", size: 1}"
     _: at
   }
-  create(0, kind == "box" ? "cube" : kind, body)
+}
+
+// The base name of a new entity of a kind
+fn kind_name(kind: string) -> string {
+  kind == "box" ? "cube" : kind == "empty" ? "entity" : kind
+}
+
+// Create an entity of a kind in front of the editor camera, see kind_body
+fn create_kind(kind: string) -> entity {
+  const p = view_cam(state.view).pivot
+  const at = "box.transform.Position: \{{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}}"
+  create(0, kind_name(kind), kind_body(kind, at))
+}
+
+// Create an entity of a kind as a child of a parent, at the origin of the parent
+fn create_in(kind: string, parent: entity) -> entity {
+  create(parent, kind_name(kind), kind_body(kind, "box.transform.Position: \{0, 0, 0}"))
 }

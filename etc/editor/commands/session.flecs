@@ -7,6 +7,7 @@
 module box.command.commands.edit
 
 using flecs.script
+using box.types
 using flecs.script.math
 using flecs.script.shell.commands.core
 using flecs.script.shell.commands.script
@@ -75,16 +76,23 @@ fn start() -> bool {
   const cam = state.game_camera
   if cam != 0 && cam.has(box.transform.WorldTransform) {
     const at = cam[box.transform.WorldTransform].position
+    mut yaw: f32 = 0.6
+    mut pitch: f32 = -0.45
     if cam.has(box.transform.Rotation) {
-      state.pitch = cam[box.transform.Rotation].x
-      state.yaw = cam[box.transform.Rotation].y
+      yaw = cam[box.transform.Rotation].y
+      pitch = cam[box.transform.Rotation].x
     }
-    const fx: f32 = -sin(state.yaw) * cos(state.pitch)
-    const fy: f32 = sin(state.pitch)
-    const fz: f32 = -cos(state.yaw) * cos(state.pitch)
-    const d: f32 = fy < -0.05 ? clamp(at.y / -fy, 2, 200) : 12
-    state.distance = d
-    state.pivot = {at.x + fx * d, at.y + fy * d, at.z + fz * d}
+    const c: ViewCam = {mode: "perspective", pivot: {at.x, at.y, at.z}, yaw: yaw, pitch: pitch, distance: 0}
+    const f = cam_forward(c)
+    const d: f32 = f.y < -0.05 ? clamp(at.y / -f.y, 2, 200) : 12
+    const pivot: vec3 = {at.x + f.x * d, at.y + f.y * d, at.z + f.z * d}
+    mut next = state.cams
+    for k in 0..next.count() {
+      const n = next[k]
+      next[k] = {mode: n.mode, pivot: pivot, yaw: k == 0 ? yaw : n.yaw,
+        pitch: k == 0 ? pitch : n.pitch, distance: k == 0 ? d : d * 1.5}
+    }
+    state.cams = next
   }
   say(state.scene != 0 ? "Editing {state.scene_file}" : "No scene script")
   true
