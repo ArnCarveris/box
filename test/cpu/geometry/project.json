@@ -51,7 +51,8 @@
                     "uvs",
                     "cache_shared",
                     "scale",
-                    "lod_levels"
+                    "lod_levels",
+                    "smooth_cone_normals_continuous"
                 ]
             },
             {

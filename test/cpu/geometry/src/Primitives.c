@@ -557,3 +557,66 @@ void Primitives_lod_levels(void) {
 
     ecs_fini(world);
 }
+
+void Primitives_smooth_cone_normals_continuous(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Cone, { .segments = 24, .smooth = true, .length = 1, .radius = 1 });
+    const ShapeMesh *sm = ecs_get(world, e, ShapeMesh);
+    test_assert(sm != NULL);
+    const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
+    test_assert(mesh != NULL);
+
+    float slant = sqrtf(2.0f);
+    float longest = 0.0f;
+    int32_t shared = 0;
+    for (int32_t t = 0; t < mesh->index_count; t += 3) {
+        for (int32_t u = t + 3; u < mesh->index_count; u += 3) {
+            const uint32_t *ti = &mesh->indices[t];
+            const uint32_t *ui = &mesh->indices[u];
+            bool side = true;
+            for (int32_t k = 0; k < 3; k ++) {
+                side &= fabsf(mesh->vertices[ti[k]].normal[1]) < 0.99f;
+                side &= fabsf(mesh->vertices[ui[k]].normal[1]) < 0.99f;
+            }
+
+            if (!side) {
+                continue;
+            }
+
+            for (int32_t a = 0; a < 3; a ++) {
+                const box_vertex_t *t0 = &mesh->vertices[ti[a]];
+                const box_vertex_t *t1 = &mesh->vertices[ti[(a + 1) % 3]];
+                for (int32_t b = 0; b < 3; b ++) {
+                    const box_vertex_t *u0 = &mesh->vertices[ui[b]];
+                    const box_vertex_t *u1 = &mesh->vertices[ui[(b + 1) % 3]];
+                    if (glm_vec3_distance((float*)t0->position, (float*)u1->position) > 1e-5f ||
+                        glm_vec3_distance((float*)t1->position, (float*)u0->position) > 1e-5f ||
+                        glm_vec3_distance((float*)t0->position, (float*)t1->position) < 1e-5f)
+                    {
+                        continue;
+                    }
+
+                    vec3 nt, nu;
+                    glm_vec3_add((float*)t0->normal, (float*)t1->normal, nt);
+                    glm_vec3_add((float*)u0->normal, (float*)u1->normal, nu);
+                    glm_vec3_normalize(nt);
+                    glm_vec3_normalize(nu);
+                    shared ++;
+                    if (glm_vec3_dot(nt, nu) < 0.99995f) {
+                        float length = glm_vec3_distance(
+                            (float*)t0->position, (float*)t1->position);
+                        longest = length > longest ? length : longest;
+                    }
+                }
+            }
+        }
+    }
+
+    test_assert(shared > 0);
+    test_assert(longest <= slant / 24.0f);
+
+    ecs_fini(world);
+}

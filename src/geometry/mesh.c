@@ -257,14 +257,97 @@ void box_mesh_facet(
     *mesh = flat;
 }
 
+/** Whether a profile point is a tip: on the axis with a normal that leans away from it.
+ *
+ * @param p The profile point
+ * @return Whether the point is a tip
+ */
+static bool box_lathe_tip(
+    const box_lathe_point_t *p)
+{
+    return p->r == 0.0f && p->nr != 0.0f;
+}
+
+/** Point of a profile segment, interpolated between its ends.
+ *
+ * @param a Start of the segment
+ * @param b End of the segment
+ * @param t Fraction from a to b
+ * @return The point
+ */
+static box_lathe_point_t box_lathe_lerp(
+    const box_lathe_point_t *a,
+    const box_lathe_point_t *b,
+    float t)
+{
+    return (box_lathe_point_t){
+        a->r + (b->r - a->r) * t,
+        a->y + (b->y - a->y) * t,
+        a->nr + (b->nr - a->nr) * t,
+        a->ny + (b->ny - a->ny) * t,
+        a->v + (b->v - a->v) * t
+    };
+}
+
+/** Add the rings toward the tips of a profile, see box_mesh_lathe.
+ *
+ * @param points The profile
+ * @param count Number of profile points, set to the number of points of the result
+ * @param slices Steps around the axis
+ * @return The profile with rings, which the caller frees, or NULL when it has no tips
+ */
+static box_lathe_point_t* box_lathe_tip_rings(
+    const box_lathe_point_t *points,
+    int32_t *count,
+    int32_t slices)
+{
+    int32_t rings = 0, tips = 0, n = *count;
+    while ((1 << rings) < slices) {
+        rings ++;
+    }
+
+    for (int32_t i = 0; i < n - 1; i ++) {
+        tips += (box_lathe_tip(&points[i]) && points[i + 1].r != 0.0f) ||
+            (box_lathe_tip(&points[i + 1]) && points[i].r != 0.0f);
+    }
+
+    box_lathe_point_t *result = NULL;
+    int32_t out = 0;
+    if (!tips || !rings) {
+        goto done;
+    }
+
+    result = ecs_os_malloc_n(box_lathe_point_t, n + tips * rings);
+    for (int32_t i = 0; i < n - 1; i ++) {
+        const box_lathe_point_t *a = &points[i], *b = &points[i + 1];
+        result[out ++] = *a;
+        if (box_lathe_tip(b) && a->r != 0.0f) {
+            for (int32_t k = 1; k <= rings; k ++) {
+                result[out ++] = box_lathe_lerp(a, b, 1.0f - ldexpf(1.0f, -k));
+            }
+        } else if (box_lathe_tip(a) && b->r != 0.0f) {
+            for (int32_t k = rings; k >= 1; k --) {
+                result[out ++] = box_lathe_lerp(a, b, ldexpf(1.0f, -k));
+            }
+        }
+    }
+
+    result[out ++] = points[n - 1];
+    *count = out;
+done:
+    return result;
+}
+
 void box_mesh_lathe(
     box_mesh_t *mesh,
-    const box_lathe_point_t *points,
+    const box_lathe_point_t *profile,
     int32_t count,
     int32_t slices,
     float arc,
     bool planar)
 {
+    box_lathe_point_t *rings = box_lathe_tip_rings(profile, &count, slices);
+    const box_lathe_point_t *points = rings ? rings : profile;
     int32_t base = mesh->vertex_count;
     int32_t stride = slices + 1;
     for (int32_t i = 0; i < count; i ++) {
@@ -302,6 +385,8 @@ void box_mesh_lathe(
             }
         }
     }
+
+    ecs_os_free(rings);
 }
 
 void box_mesh_lathe_facets(

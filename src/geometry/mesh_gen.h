@@ -41,6 +41,10 @@ void box_mesh_face_normal(
 
 /** Revolve a profile around the Y axis; rows on the axis become triangle fans.
  *
+ * A row on the axis with a normal that leans away from it is a tip, like the apex of a cone,
+ * whose fan bends normals that neighboring slices do not share: the profile gets rings toward a
+ * tip at half the remaining distance, until its fan is shorter than a slice is wide.
+ *
  * @param mesh The mesh
  * @param points The profile
  * @param count Number of profile points
