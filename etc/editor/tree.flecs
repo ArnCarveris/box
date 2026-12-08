@@ -18,7 +18,7 @@ fn kind_tint(kind: string) -> Rgb {
   kind == "light" || kind == "sun" ? tint_light :
   kind == "camera" || kind == "view" ? tint_camera :
   kind == "ui" || kind == "text" ? tint_ui :
-  kind == "instance" ? tint_template :
+  kind == "instance" || kind == "template" ? tint_template :
   kind == "script" ? tint_script :
   kind == "sound" ? tint_sound :
   kind == "particles" || kind == "environment" ? tint_effect :

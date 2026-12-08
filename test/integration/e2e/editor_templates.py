@@ -1,6 +1,6 @@
-"""Templates in the editor over the shell endpoints: the hierarchy shows the parts of instances, and
-the inspector, the asset browser and the edit_script command open the script that declares a
-template.
+"""Templates in the editor over the shell endpoints: the hierarchy shows the parts of instances and
+leaves out the members and observers of a template, and the inspector, the asset browser and the
+edit_script command open the script that declares a template.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/editor/scenes/templated.flecs (named from the repository root), which includes
@@ -91,10 +91,40 @@ def wait_script(app, what):
               "the script tab is not shown")
 
 
+def test_templates_have_no_children_in_the_scene(app):
+    post = wait_row(app, "Post")
+    fence = wait_row(app, "Fence")
+    app.check(not post[1], "the row of Post has children")
+    app.check(not fence[1], "the row of Fence has children")
+    icon = value(app.exec("get %s.glyph.glyph box.editor.Icon.name" % post[0]))
+    app.check(icon == "template", "the icon of Post is %s" % icon)
+
+    app.exec("edit.expand Post")
+    app.wait_input()
+    shown = order(app)
+    app.check(shown.index("Post") + 1 == shown.index("Fence"), "expanding Post shows %s" % shown)
 
 
+def test_engine_shows_members_of_template(app):
+    wait_row(app, "Post")
+    app.exec("edit.toggle_engine")
+    app.wait_for("query box.editor.TreeRow", lambda out: any(
+        inner(r)["e"] == "Post" and inner(r)["kids"] for r in parse_value(out)),
+        what="the children of Post with the engine shown")
+    app.exec("edit.expand Post")
+    shown = wait_order(app, lambda o: "Post.height" in o, "the member height of Post")
+    app.check(shown.index("Post.height") == shown.index("Post") + 1,
+              "the member is not under Post: %s" % shown)
 
 
+def test_search_leaves_out_members(app):
+    wait_row(app, "Post")
+    app.exec("edit.filter height")
+    app.wait_for("query box.editor.TreeRow", lambda out: not any(
+        inner(r)["e"] == "Post" for r in parse_value(out)), what="the rows of the search")
+    app.check("Post.height" not in rows(app), "the search shows the member height")
+    app.exec("edit.toggle_engine")
+    wait_row(app, "Post.height")
 
 
 def test_instance_expands_to_parts(app):
