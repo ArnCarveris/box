@@ -1,113 +1,15 @@
-// The model of the hierarchy: which entities it shows, in which order, and the kind of each
-// entity, which picks its icon. The tree is a flat list of the rows that are visible: the
-// entities under expanded entities, or every entity whose name matches the filter.
+// The kinds of entities the hierarchy tells apart by their icons. Which entities it shows
+// follows from the queries of its items (panels/hierarchy.flecs).
 
 module box.editor
 
 using flecs.script
-using flecs.script.shell.commands.core
 using box.std
 using box.material
-
-struct TreeNode(e: entity, depth: i32, kids: i32, open: bool)
-
-// Whether an entity has a component by its path, false when there is no such component
-fn has_named(e: entity, path: string) -> bool {
-  const root: entity = 0
-  const c = root.lookup(path)
-  c != 0 && e.has(c)
-}
-
-// Whether an entity is part of the engine: a module or something in one
-fn engine_entity(e: entity) -> bool {
-  const name = e.name()
-  e.has(flecs.core.Module) || name == "flecs" || name == "box" || name == "etc"
-}
-
-// Whether the hierarchy shows an entity: never the variables of scripts and entities only
-// the editor uses, and the entities of the engine only when they are asked for
-fn tree_shows(e: entity, engine: bool) -> bool {
-  const name = e.name()
-  !e.has(flecs.script.ConstVar) && !e.has(flecs.script.MutVar) &&
-    !name.starts_with("debug_only_") && (engine || !engine_entity(e))
-}
-
-// The children of an entity in the order they were made, or in the order the entity gives
-// them. Storage order changes whenever an entity gets or loses a component
-fn children(parent: entity) -> entity[] {
-  const kids = ls(parent)
-  parent != 0 && parent.has(flecs.core.OrderedChildren) ? kids : kids.sort()
-}
-
-// Append the rows of the children of an entity. With a filter every descendant whose name
-// contains it is a row, without one the children and what is under the expanded ones
-fn tree_walk(out: TreeNode[], parent: entity, depth: i32, filter: string, engine: bool,
-  expanded: entity[]) -> TreeNode[]
-{
-  mut rows = out
-
-  for c in children(parent) {
-    if tree_shows(c, engine) {
-      const kids = ls(c).count()
-
-      if filter != "" {
-        if c.name().lower().contains(filter) {
-          rows.push({e: c, depth: 0, kids: 0, open: false})
-        }
-
-        if kids > 0 {
-          rows = tree_walk(rows, c, depth + 1, filter, engine, expanded)
-        }
-      } else {
-        const open = kids > 0 && expanded.contains(c)
-        rows.push({e: c, depth: depth, kids: kids, open: open})
-
-        if open {
-          rows = tree_walk(rows, c, depth + 1, filter, engine, expanded)
-        }
-      }
-    }
-  }
-
-  rows
-}
-
-// The rows of the hierarchy. The revision only makes the rows follow the scene
-fn tree_rows(revision: i32, filter: string) -> TreeNode[] {
-  const none: TreeNode[] = []
-  tree_walk(none, 0, 0, filter.lower(), state.show_engine, state.expanded)
-}
-
-// The entities of the rows of the hierarchy, in order
-fn tree_order() -> entity[] {
-  tree_rows(state.revision, state.filter).map((n) -> { n.e })
-}
 
 // The template an entity is an instance of, 0 when it is not an instance
 fn instance_of(e: entity) -> entity {
   e.target(flecs.script.ScriptTemplateRoot)
-}
-
-// The kind of an entity, which picks its icon
-fn entity_kind(e: entity) -> string {
-  const instance = reflect.alive(e) && instance_of(e) != 0
-  !reflect.alive(e) ? "entity" :
-  instance ? "instance" :
-  e.has(flecs.core.Module) ? "module" :
-  e.has(box.camera.Camera) ? "camera" :
-  e.has(box.light.DirectionalLight) ? "sun" :
-  e.has(box.light.PointLight) || e.has(box.light.SpotLight) ? "light" :
-  e.has(box.atmosphere.Atmosphere) ? "environment" :
-  e.has(box.text.Text) ? "text" :
-  e.has(box.layout.Layout) || e.has(box.layout.Item) || e.has(box.layout.Fill) ? "ui" :
-  e.has(box.view.View) || e.has(box.surface.Surface) ? "view" :
-  has_named(e, "box.particle.Emitter") ? "particles" :
-  has_named(e, "box.terrain.Terrain") ? "terrain" :
-  has_named(e, "box.audio.Source") ? "sound" :
-  e.has(flecs.script.Script) ? "script" :
-  e.has(box.geometry.ShapeMesh) || e.has(box.render.DrawSlot) ? "mesh" :
-  ls(e).count() > 0 ? "group" :
-  "entity"
 }
 
 // The tint of the icon of a kind of entity

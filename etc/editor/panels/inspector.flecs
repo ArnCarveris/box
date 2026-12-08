@@ -491,7 +491,6 @@ template ComponentSection {
 template EntityHeader {
   prop e: entity = 0
 
-  const kind = entity_kind(e)
   const source = instance_of(e)
   const owner = state.revision >= 0 ? script_get(e, flecs.core.Identifier) : {}
 
@@ -508,7 +507,7 @@ template EntityHeader {
       Rect: {1, 1}
       Rgb: skin.field
       Border: {radius: skin.radius}
-      Icon glyph(name: kind, size: 17, color: kind_tint(kind))
+      KindIcon glyph(e: e, size: 17)
     }
 
     Field name(value: name_of(e), placeholder: "Unnamed")

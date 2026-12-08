@@ -23,6 +23,7 @@ include ui/menu
 include gizmos
 include viewport
 include panels/hierarchy
+include commands/tree
 include panels/inspector
 include panels/assets
 include panels/script

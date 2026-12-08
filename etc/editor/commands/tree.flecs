@@ -1,0 +1,59 @@
+// The selection commands that follow the rows of the hierarchy as it shows them: the keys
+// that step through the rows and the selection of a range of rows.
+
+module box.command.commands.edit
+
+using flecs.script
+using box.std
+using flecs.script.math
+using box.editor
+
+// Select the entity a number of rows away from the active entity in the hierarchy
+fn select_step(step: i32) -> entity {
+  const order = tree_order()
+  mut at = -1
+
+  for i in 0..order.count() {
+    if order[i] == state.active {
+      at = i
+    }
+  }
+
+  const next = at < 0 ? (step > 0 ? 0 : order.count() - 1) :
+    clamp(at + step, 0, order.count() - 1)
+
+  if order.count() > 0 {
+    select(order[next])
+  }
+
+  state.active
+}
+
+// Select the next entity of the hierarchy
+fn select_next() -> entity {
+  select_step(1)
+}
+
+// Select the previous entity of the hierarchy
+fn select_prev() -> entity {
+  select_step(-1)
+}
+
+// Select the entities of the hierarchy from the active entity to an entity
+fn select_range(e: entity) -> i32 {
+  select_list(tree_range(state.active, e))
+}
+
+// Expand the active entity, or select its first child when it is expanded
+fn expand_active() -> bool {
+  const e = state.active
+  const kids = reflect.alive(e) ? flecs.script.shell.commands.core.ls(e) : []
+
+  if kids.count() > 0 && !state.expanded.contains(e) {
+    expand(e)
+  } else if kids.count() > 0 {
+    select_next()
+  }
+
+  kids.count() > 0
+}

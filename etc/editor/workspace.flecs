@@ -133,11 +133,7 @@ template StatusBar {
   Spring gap()
 
   if state.selection.count() > 0 {
-    Icon kind(
-      name: entity_kind(state.active),
-      size: 13,
-      color: kind_tint(entity_kind(state.active))
-    )
+    KindIcon kind(e: state.active, size: 13)
   }
 
   Label selected(

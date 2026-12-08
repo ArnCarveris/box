@@ -1,5 +1,5 @@
-// The hierarchy panel: the entities of the scene as a tree (tree.flecs). Only the rows inside
-// the panel exist as UI, so the panel costs the same for a small scene and a large one.
+// The hierarchy panel: the entities of the scene as a tree. Each item queries the children of
+// its entity, so the tree follows the scene as entities are made, deleted, moved and renamed.
 //
 // A click selects, Ctrl adds to the selection and Shift selects a range; a double click or F2
 // renames, a right click opens the context menu of the entity, and dragging a row onto another
@@ -18,6 +18,37 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+
+// The icon of the kind of an entity, which follows the components the entity has
+template KindIcon {
+  prop e: entity = 0
+  prop size: f32 = skin.icon
+
+  query kids { (flecs.core.ChildOf, $e), ?flecs.core.Prefab, ?flecs.core.Disabled }
+
+  const kind = !reflect.alive(e) ? "entity" :
+    instance_of(e) != 0 ? "instance" :
+    e?[flecs.core.Module] ? "module" :
+    e?[box.camera.Camera] ? "camera" :
+    e?[box.light.DirectionalLight] ? "sun" :
+    e?[box.light.PointLight] || e?[box.light.SpotLight] ? "light" :
+    e?[box.atmosphere.Atmosphere] ? "environment" :
+    e?[box.text.Text] ? "text" :
+    e?[box.layout.Layout] || e?[box.layout.Item] || e?[box.layout.Fill] ? "ui" :
+    e?[box.view.View] || e?[box.surface.Surface] ? "view" :
+    e?[box.particle.Emitter] ? "particles" :
+    e?[box.terrain.Terrain] ? "terrain" :
+    e?[box.audio.Source] ? "sound" :
+    e?[flecs.script.Script] ? "script" :
+    e?[box.geometry.ShapeMesh] || e?[box.render.DrawSlot] ? "mesh" :
+    kids ? "group" :
+    "entity"
+
+  Layout: {direction: Row}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+
+  Icon glyph(name: kind, size: size, color: kind_tint(kind))
+}
 
 // The arrow that expands a row, an empty place for a row without children
 template TreeArrow : Hot {
@@ -99,17 +130,17 @@ template RenameField {
 
 // One row of the tree
 template TreeRow : Hot {
-  prop node: TreeNode = {}
+  prop e: entity = 0
+  prop depth: i32 = 0
+  prop kids: bool = false
 
   mut dragged: f32 = 0
 
-  const e = node.e
   const selected = state.selection.contains(e)
   const active = state.active == e
   const dropping = state.drop_target == e && state.drop_target != 0
-  const label = name_of(e)
-  const named = label != ""
-  const kind = entity_kind(e)
+  const named = e?[(flecs.core.Identifier, flecs.core.Name)]
+  const label = named ? e[(flecs.core.Identifier, flecs.core.Name)].value : ""
   const source_template = instance_of(e)
   const generated = e.target(flecs.script.ScriptTemplate) != 0
   const number = path_of(e).split("#").last()
@@ -128,7 +159,7 @@ template TreeRow : Hot {
     }
   }
 
-  for d in 0..node.depth {
+  for d in 0..depth {
     "guide_{d}" {
       Layout: {direction: Row, h: Center}
       Item: {width: {mode: Fixed, value: skin.indent}, height: {mode: Grow}}
@@ -140,9 +171,9 @@ template TreeRow : Hot {
     }
   }
 
-  TreeArrow arrow(e: e, open: node.open, kids: node.kids > 0)
+  TreeArrow arrow(e: e, open: kids && state.expanded.contains(e), kids: kids)
 
-  Icon glyph(name: kind, size: 15, color: kind_tint(kind))
+  KindIcon glyph(e: e, size: 15)
   Gap gap_a(size: 6)
 
   if state.renaming == e {
@@ -178,11 +209,9 @@ template TreeRow : Hot {
     while true {
       const event = await on.click(this)
 
-      if event.button == 0 && dragged < 6 && state.renaming != e {
+      if event.button == 0 && dragged < 6 && state.renaming != e && !event.shift {
         if event.clicks == 2 {
           box.command.commands.edit.rename_begin(e)
-        } else if event.shift {
-          box.command.commands.edit.select_range(e)
         } else if event.ctrl || event.meta {
           box.command.commands.edit.select_toggle(e)
         } else {
@@ -207,7 +236,7 @@ template TreeRow : Hot {
           }
 
           const target = over != 0 && over.has(TreeRow) && over != this &&
-            box.command.commands.edit.movable(e, over[TreeRow].node.e) ? over[TreeRow].node.e : 0
+            box.command.commands.edit.movable(e, over[TreeRow].e) ? over[TreeRow].e : 0
           box.command.commands.edit.tree_drop(target)
         }
       }
@@ -228,7 +257,7 @@ template TreeRow : Hot {
         box.command.commands.edit.tree_drop(0)
 
         if over != 0 && over.has(TreeRow) && over != this {
-          box.command.commands.edit.reparent(e, over[TreeRow].node.e)
+          box.command.commands.edit.reparent(e, over[TreeRow].e)
         } else if over != 0 && over.has(ScrollArea) {
           box.command.commands.edit.reparent(e, 0)
         }
@@ -239,41 +268,166 @@ template TreeRow : Hot {
   }
 }
 
-// The rows of the tree that are inside the scroll area it is a child of
-template TreeList {
-  mut tick: i32 = 0
-
-  const rows = tree_rows(state.revision + tick, state.filter)
-  const count = rows.count()
-  const area = this.parent()
-  const top: f32 = area[Content].y
-  const first = clamp(floor(top / skin.row), 0, max(count - 1, 0))
-  const shown = min(ceil(area[layout.Bounds].height / skin.row) + 1, count - first)
+// An entity of the tree: its row and, while it is expanded, the items of its children. The
+// children are entities that are not script variables, and not modules unless the engine is
+// shown. A flat item is a match of a search: its row only
+template TreeItem {
+  prop e: entity = 0
+  prop depth: i32 = 0
+  prop flat: bool = false
 
   Layout: {direction: Column}
-  Item: {width: {mode: Grow}, height: {mode: Fixed, value: max(count * skin.row + 8, 1)}}
+  Item: {width: {mode: Grow}}
 
-  before { Item: {height: {mode: Fixed, value: first * skin.row + 4}} }
+  if flat {
+    TreeRow row(e: e)
+  } else if state.show_engine {
+    query kids {
+      (flecs.core.ChildOf, $e), !flecs.script.ConstVar, !flecs.script.MutVar,
+      ?flecs.core.Prefab, ?flecs.core.Disabled
+    }
 
-  for i in 0..shown {
-    TreeRow "row_{i}"(node: rows[first + i])
+    TreeRow row(e: e, depth: depth, kids: kids)
+
+    if kids && state.expanded.contains(e) {
+      for k in kids {
+        TreeItem(e: k, depth: depth + 1)
+      }
+    }
+  } else {
+    query scene_kids {
+      (flecs.core.ChildOf, $e), !flecs.core.Module, !flecs.script.ConstVar,
+      !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
+    }
+
+    TreeRow row(e: e, depth: depth, kids: scene_kids)
+
+    if scene_kids && state.expanded.contains(e) {
+      for k in scene_kids {
+        TreeItem(e: k, depth: depth + 1)
+      }
+    }
+  }
+}
+
+// The items of the tree: the entities at the root, or in a search every entity whose name
+// contains the filter. A search leaves out what the list is made of, as each row it makes
+// would otherwise be a match of its own
+template TreeList {
+  const list = this
+  const filter = state.filter.lower()
+
+  Layout: {direction: Column, padding: {4, 4, 0, 0}}
+  Item: {width: {mode: Grow}}
+
+  if filter != "" && state.show_engine {
+    query found {
+      (flecs.core.Identifier, flecs.core.Name), !TreeList(self|up), !flecs.script.ConstVar,
+      !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
+    }
+
+    for (k, name) in found {
+      if name.value.lower().contains(filter) {
+        TreeItem(e: k, flat: true)
+      }
+    }
+  } else if filter != "" {
+    query scene_found {
+      (flecs.core.Identifier, flecs.core.Name), !flecs.core.Module(self|up),
+      !flecs.script.ConstVar, !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
+    }
+
+    for (k, name) in scene_found {
+      if name.value.lower().contains(filter) {
+        TreeItem(e: k, flat: true)
+      }
+    }
+  } else if state.show_engine {
+    query roots {
+      !(flecs.core.ChildOf, *), !flecs.script.ConstVar, !flecs.script.MutVar,
+      ?flecs.core.Prefab, ?flecs.core.Disabled
+    }
+
+    for k in roots {
+      TreeItem(e: k)
+    }
+  } else {
+    query scene_roots {
+      !(flecs.core.ChildOf, *), !flecs.core.Module, !flecs.script.ConstVar,
+      !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
+    }
+
+    for k in scene_roots {
+      TreeItem(e: k)
+    }
   }
 
-  if count == 0 {
+  query items { (flecs.core.ChildOf, $list), TreeItem }
+
+  if !items {
     empty {
       Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
       Item: {width: {mode: Grow}}
-      Label hint(text: state.filter != "" ? "No entity matches" : "The scene is empty",
+      Label hint(text: filter != "" ? "No entity matches" : "The scene is empty",
         color: skin.faint)
     }
   }
+}
 
-  async {
-    while true {
-      await ui.delay(0.5)
-      tick += 1
+// Append the entities of the items under a parent of the tree, in the order they show
+fn tree_order_under(out: entity[], parent: entity) -> entity[] {
+  mut order = out
+
+  for c in ls(parent) {
+    if c.has(TreeItem) {
+      order.push(c[TreeItem].e)
+      order = tree_order_under(order, c)
     }
   }
+
+  order
+}
+
+// The entities of the rows of the tree, in the order they show
+fn tree_order() -> entity[] {
+  mut order: entity[] = []
+
+  for row in shell.commands.core.query("box.editor.TreeList") {
+    order = tree_order_under(order, row.entity)
+  }
+
+  order
+}
+
+// The entities of the rows of the tree from one entity to another, the last one last. Only
+// the last one when the first one has no row
+fn tree_range(from: entity, to: entity) -> entity[] {
+  const order = tree_order()
+  mut at_from = -1
+  mut at_to = -1
+
+  for i in 0..order.count() {
+    if order[i] == from {
+      at_from = i
+    }
+
+    if order[i] == to {
+      at_to = i
+    }
+  }
+
+  mut list: entity[] = []
+
+  if at_from >= 0 && at_to >= 0 {
+    for i in min(at_from, at_to)..max(at_from, at_to) + 1 {
+      if order[i] != to {
+        list.push(order[i])
+      }
+    }
+  }
+
+  list.push(to)
+  list
 }
 
 template HierarchyPanel {
@@ -299,6 +453,21 @@ template HierarchyPanel {
 
       if e.widget.has(Field) {
         box.command.commands.edit.filter(e.widget[Field.mut].current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.click(list)
+      mut over = e.target
+
+      while over != 0 && !over.has(TreeRow) && over != list {
+        over = over.parent()
+      }
+
+      if e.button == 0 && e.shift && over != 0 && over.has(TreeRow) {
+        box.command.commands.edit.select_list(tree_range(state.active, over[TreeRow].e))
       }
     }
   }
