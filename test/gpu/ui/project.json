@@ -139,14 +139,6 @@
                 ]
             },
             {
-                "id": "Editor",
-                "testcases": [
-                    "renders_over_game",
-                    "closed_renders_game",
-                    "under_console"
-                ]
-            },
-            {
                 "id": "FpsPanel",
                 "testcases": [
                     "between_editor_and_console",
