@@ -110,6 +110,9 @@ static box_gpu_layouts_t* box_gpu_layouts_get(
         ecs_map_init(&l->pipeline_layouts, NULL);
         ecs_map_init(&l->pipelines, NULL);
         ecs_map_init(&l->families, NULL);
+        ecs_vec_init_t(NULL, &l->layouts, box_gpu_layout_t*, 0);
+        ecs_vec_init_t(NULL, &l->cuts, box_gpu_layout_cut_t, 0);
+        ecs_vec_init_t(NULL, &l->reduced, box_gpu_layout_reduced_t*, 0);
         gpu->layouts = l;
     }
 
