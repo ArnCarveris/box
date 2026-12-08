@@ -27,6 +27,16 @@
                 ]
             },
             {
+                "id": "PortalWater",
+                "testcases": [
+                    "opening_wet_and_clipped",
+                    "window_region_wet",
+                    "room_dry",
+                    "camera_view_clipped",
+                    "capture_copies_clip"
+                ]
+            },
+            {
                 "id": "PortalCctv",
                 "testcases": [
                     "lists_cameras",

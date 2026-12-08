@@ -19,6 +19,8 @@ typedef struct box_render_portal_marks_t {
     int32_t *region;        /**< Per entry, its region */
     int32_t *level;         /**< Per entry, the marks between the eye and its pixels */
     bool *own;              /**< Per entry, whether it marks a region of its own */
+    bool *seen;             /**< Per entry, whether its pixels show it: the area of the eye,
+                             *   an opening the eye stands in or one left on screen */
     float *distance;        /**< Per entry, how far the eye is from its clipped portal */
     bool *visited;          /**< Per entry, whether its marks were written */
     int32_t *ids;           /**< Per area of the index, the region its first own entry
@@ -148,6 +150,9 @@ static bool box_render_portal_marks_at_eye(
  * an entry the eye stands in, one without a visible opening or one past the last region keeps
  * the region of its parent. Only an entry that marks a region is one level behind its parent.
  *
+ * An outdoor entry makes its region wet only when it is seen: one without a visible opening
+ * shows no pixels, so it leaves the region of its parent dry.
+ *
  * @param m The marks
  */
 static void box_render_portal_marks_regions(
@@ -174,6 +179,7 @@ static void box_render_portal_marks_regions(
         const box_portal_entry_t *e = &m->entries[i];
         bool known = e->area >= 0 && e->area < m->area_count;
         bool own = false;
+        bool seen = true;
 
         m->region[i] = 0;
         m->level[i] = 0;
@@ -204,6 +210,7 @@ static void box_render_portal_marks_regions(
             }
 
             own = region != parent;
+            seen = standing || corners >= 3;
             m->region[i] = region;
             m->level[i] = m->level[e->parent] + (own ? 1 : 0);
 
@@ -213,7 +220,8 @@ static void box_render_portal_marks_regions(
         }
 
         m->own[i] = own;
-        if (e->area == 0 && !e->sky_only) {
+        m->seen[i] = seen;
+        if (e->area == 0 && !e->sky_only && seen) {
             wet[m->region[i]] = true;
         }
     }
@@ -332,6 +340,49 @@ static void box_render_portal_marks_visit(
     }
 }
 
+/** Find the plane the water of a view is clipped by: when the eye stands in an opening
+ * between an indoor area and the outdoors, both share region 0, so the stencil cannot keep the
+ * water out of the indoor area. The plane of that opening, facing the outdoors, does.
+ *
+ * @param m The marks, whose regions are given
+ * @param v The view, whose water_clip is set, all zero when the water is not clipped
+ */
+static void box_render_portal_marks_water_clip(
+    const box_render_portal_marks_t *m,
+    box_render_view_t *v)
+{
+    int32_t i;
+
+    for (i = 0; i < m->count; i ++) {
+        const box_portal_entry_t *e = &m->entries[i];
+
+        if (e->parent < 0 || m->region[i] != 0) {
+            continue;
+        }
+
+        const box_portal_entry_t *parent = &m->entries[e->parent];
+        const box_portal_portal_t *portal = &m->portals[e->via];
+        bool standing = !portal->pass_through && e->whole && e->depth > 0;
+        bool outdoors = e->area == 0;
+
+        if (!standing || outdoors == (parent->area == 0)) {
+            continue;
+        }
+
+        float side = portal->back == 0 ? 1.0f : -1.0f;
+
+        if (portal->front != 0 && portal->back != 0) {
+            continue;
+        }
+
+        v->water_clip[0] = portal->normal[0] * side;
+        v->water_clip[1] = portal->normal[1] * side;
+        v->water_clip[2] = portal->normal[2] * side;
+        v->water_clip[3] = portal->d * side;
+        break;
+    }
+}
+
 void box_render_portal_marks(
     const box_portal_index_t *index,
     const box_portal_vis_t *vis,
@@ -355,6 +406,7 @@ void box_render_portal_marks(
     v->region_count = 0;
     v->outdoor_regions = 0;
     v->stencil_clear = 0;
+    glm_vec4_zero(v->water_clip);
     if (!count) {
         goto done;
     }
@@ -362,11 +414,13 @@ void box_render_portal_marks(
     m.region = ecs_os_malloc_n(int32_t, count);
     m.level = ecs_os_malloc_n(int32_t, count);
     m.own = ecs_os_malloc_n(bool, count);
+    m.seen = ecs_os_malloc_n(bool, count);
     m.distance = ecs_os_malloc_n(float, count);
     m.visited = ecs_os_malloc_n(bool, count);
     m.ids = ecs_os_malloc_n(int32_t, m.area_count + 1);
 
     box_render_portal_marks_regions(&m);
+    box_render_portal_marks_water_clip(&m, v);
     v->stencil_clear = m.values[0];
 
     for (i = 0; i < count; i ++) {
@@ -385,7 +439,7 @@ void box_render_portal_marks(
         v->region_count = m.area_count;
 
         for (i = 0; i < count; i ++) {
-            if (m.entries[i].area == 0) {
+            if (m.entries[i].area == 0 && m.seen[i]) {
                 v->outdoor_regions |= 1ull << m.region[i];
             }
         }
@@ -394,6 +448,7 @@ void box_render_portal_marks(
     ecs_os_free(m.region);
     ecs_os_free(m.level);
     ecs_os_free(m.own);
+    ecs_os_free(m.seen);
     ecs_os_free(m.distance);
     ecs_os_free(m.visited);
     ecs_os_free(m.ids);

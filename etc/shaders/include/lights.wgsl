@@ -123,6 +123,9 @@ struct View {
     // its tone map operator (tonemap_curve.wgsl), z 1 when the view scales or tone maps its
     // image, so a 2D color is a display value taken back to HDR, and 0 when it is HDR as it is
     display: vec4f,
+    // World plane the water of the view draws on the non negative side of, all zero for none:
+    // the opening between an indoor area and the outdoors the eye stands in, facing the outdoors
+    water_clip: vec4f,
 };
 
 // shadow is the index of the tile record of a spot or point light in the shadow atlas of the

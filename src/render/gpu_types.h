@@ -300,7 +300,7 @@ static inline void box_gpu_api_copy_buffer(
 #define BOX_GPU_DEPTH_FORMAT (WGPUTextureFormat_Depth32FloatStencil8)
 
 /** Bytes between the uniforms of two views, a multiple of the dynamic offset alignment */
-#define BOX_GPU_VIEW_STRIDE (1536)
+#define BOX_GPU_VIEW_STRIDE (1792)
 
 /** Sampled textures per shader stage of the WebGPU default limits, which the device raises to
  * what the adapter offers */
@@ -1309,6 +1309,8 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   tone map operator (0 none, 1 PBR Neutral, 2 Tony
                                      *   McMapface), 1 when the view scales or tone maps its
                                      *   image and 0 when not, unused */
+    vec4 water_clip;                /**< World plane its water draws on the non negative
+                                     *   side of, all zero for none (box_render_view_t) */
 } box_gpu_view_uniforms_t;
 
 /** The render origin of an instance page as the shaders take it (InstancePage of

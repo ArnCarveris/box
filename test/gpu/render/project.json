@@ -1144,6 +1144,7 @@
                     "exposure_deterministic_with_fixed_delta",
                     "exposure_first_frame_at_target",
                     "exposure_ignores_pixels_below_min_log_luma",
+                    "exposure_lifts_image_below_min_log_luma",
                     "fog_darkens_with_distance",
                     "fog_lit_by_scene_sun",
                     "gtao_darkens_crease",

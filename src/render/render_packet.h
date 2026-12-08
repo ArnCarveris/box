@@ -1230,6 +1230,9 @@ typedef struct box_render_view_t {
     uint64_t outdoor_regions;   /**< Per region of a view with portal regions, whether its
                                  *   pixels see the outdoors: the sky and the other outdoor
                                  *   only draws test each of them */
+    vec4 water_clip;            /**< World plane its water draws on the non negative side
+                                 *   of, all zero for none: the opening between an indoor area
+                                 *   and the outdoors the eye stands in, facing the outdoors */
     bool sealed;                /**< Its portals are frozen and cull, and the camera they froze
                                  *   from saw no outdoors: it draws nothing only seen there */
     uint32_t stencil_clear;     /**< Stencil value its passes clear to: the region of the area

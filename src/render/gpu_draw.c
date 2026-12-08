@@ -1042,6 +1042,7 @@ static int32_t box_gpu_view_write(
         box_gpu_water_fields_uniforms(gpu, v, u);
         box_gpu_fog_volumes_uniforms(gpu, t, v, u);
         box_gpu_display_uniforms(gpu, packet, v, u);
+        glm_vec4_copy(ECS_CONST_CAST(float*, v->water_clip), u->water_clip);
         box_gpu_origin_split(packet->origin, u->origin);
         box_gpu_cull_add(gpu, t, packet, i, result, proj, u);
         *ecs_vec_append_t(NULL, &gpu->area_views, const box_render_view_t*) = v;

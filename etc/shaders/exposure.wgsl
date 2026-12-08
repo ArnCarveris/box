@@ -1,9 +1,9 @@
 // Auto exposure: `histogram` counts the log luminance of every pixel with alpha into 256 bins,
 // bin 0 the pixels darker than the min log luminance, black included. `adapt` leaves bin 0 out,
-// averages the other bins between the low and high percentile of their total and moves the
-// exposure toward the one that brings that average into the accepted brightness range, by
-// 1 - exp(-dt * speed) of the way. The first adapt of an exposure, with ready still 0, sets
-// the target exposure at once.
+// averages the other bins between the low and high percentile of their total (the min log
+// luminance when they are all empty but bin 0 is not) and moves the exposure toward the one
+// that brings that average into the accepted brightness range, by 1 - exp(-dt * speed) of the
+// way. The first adapt of an exposure, with ready still 0, sets the target exposure at once.
 struct Settings {
     // min log2 luminance, log2 luminance range, low and high percentile
     range: vec4f,
@@ -97,9 +97,19 @@ fn adapt_main(@builtin(local_invocation_index) idx: u32) {
         }
     }
 
+    // An image whose pixels are all darker than the range is at most as bright as its low end:
+    // it adapts as an image at the low end would, rather than falling back to an exposure of 0.
+    var measured = weight > 0.0;
+    var average = 0.0;
+    if (measured) {
+        average = sum / weight;
+    } else if (shared_bins[0] > 0u) {
+        average = settings.range.x;
+        measured = true;
+    }
+
     var target_ev = 0.0;
-    if (weight > 0.0) {
-        let average = sum / weight;
+    if (measured) {
         exposure.average = average;
         if (settings.frame.y > 0.5) {
             target_ev = settings.target_ev.x - average;

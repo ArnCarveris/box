@@ -697,6 +697,43 @@ void Effects_exposure_ignores_pixels_below_min_log_luma(void) {
     test_assert(abs((int)result[0] - (int)result[1]) <= 1);
 }
 
+/* A wall of 0.002, below the min log luminance of -8, puts every pixel in bin 0. The exposure
+ * adapts as for an image at the min log luminance, 2^-8, to the brightness of 0.1: 2^-8 times
+ * 25.6, so the wall shows at 0.0512 from the first frame on, not black at an exposure of 0. */
+void Effects_exposure_lifts_image_below_min_log_luma(void) {
+    // lighting/effects
+    ecs_entity_t camera;
+    ecs_world_t *world = effects_world(&camera);
+    ecs_entity_t exposure = ecs_new(world);
+    ecs_set(world, exposure, AutoExposure, {.min_brightness = 0.1f, .max_brightness = 0.1f,
+        .min_log_luma = -8, .max_log_luma = 4, .speed_up = 3, .speed_down = 1,
+        .low_percentile = 0, .high_percentile = 1});
+    effects_view(world, camera, exposure);
+    ecs_entity_t wall = effects_cube(world, 0, 1, 0.002f, (Rgb){255, 255, 255});
+    ecs_set(world, wall, Box, {20, 20, 1});
+    ecs_entity_t s = ecs_new(world);
+    ecs_set(world, s, Surface, {.width = 64, .height = 64, .write_to_file = "dark.png",
+        .resolution_scale = 1});
+    unsigned char seen[2] = {0};
+    int32_t frame;
+    for (frame = 1; frame <= 10; frame ++) {
+        ecs_progress(world, 1.0f / 60);
+        box_render_sync(world);
+        if (frame == 1 || frame == 10) {
+            unsigned char *px = effects_load(world, "dark.png");
+            seen[frame == 1 ? 0 : 1] = px[(32 * 64 + 32) * 4];
+            stbi_image_free(px);
+        }
+    }
+
+    int expected = effects_srgb8(0.002f * 25.6f);
+    test_assert(expected > 40);
+    test_assert(abs((int)seen[0] - expected) <= 3);
+    test_assert(abs((int)seen[1] - expected) <= 3);
+
+    ecs_fini(world);
+}
+
 void Effects_fog_darkens_with_distance(void) {
     // lighting/effects
     ecs_world_t *world = ecs_init();

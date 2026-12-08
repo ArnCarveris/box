@@ -1705,8 +1705,21 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     return output(color, s.alpha);
 }
 
+// Whether a water fragment lies behind the clip plane of the view (water_clip), on the indoor
+// side of an opening the eye stands in, where the stencil cannot keep the water out
+fn water_clipped(f: VertexOut) -> bool {
+    let plane = view.water_clip;
+    let clipping = any(plane.xyz != vec3f(0.0));
+
+    return clipping && dot(plane.xyz, vo_world(f)) + plane.w < 0.0;
+}
+
 @fragment fn fs(f: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     if (water) {
+        if (water_clipped(f)) {
+            discard;
+        }
+
         let geometric = normalize(f.normal);
         let dx = dpdx(vo_world(f).xz);
         let dy = dpdy(vo_world(f).xz);
@@ -1814,6 +1827,10 @@ fn layered(f: VertexOut, front: bool, s: Surface, maps: texture_2d_array<f32>, f
 @fragment fn fs_water_layers(f: VertexOut, @builtin(front_facing) front: bool)
     -> @location(0) vec4f
 {
+    if (water_clipped(f)) {
+        discard;
+    }
+
     let geometric = normalize(f.normal);
     let dx = dpdx(vo_world(f).xz);
     let dy = dpdy(vo_world(f).xz);
