@@ -936,13 +936,24 @@ static void box_app_load_scene(
     }
 }
 
-/** Open the editor with the edit command, for App.edit. The errors of the command are logged.
+/** Open the editor with the edit command for App.edit once the first frame ran, as the edit
+ * command reads the world transforms the frame computes. The errors of the command are logged
+ * and the system disables itself.
  *
- * @param world The world
+ * @param it The iterator of the system
  */
-static void box_app_edit(
-    ecs_world_t *world)
+static void BoxAppEdit(
+    ecs_iter_t *it)
 {
+    ecs_world_t *world = it->world;
+    const App *app = ecs_singleton_get(world, App);
+    const AppStatus *status = ecs_singleton_get(world, AppStatus);
+    if (!app || !app->edit || !status || status->frame < 1) {
+        goto done;
+    }
+
+    ecs_trace("opening the editor");
+    ecs_enable(world, it->system, false);
     ecs_entity_t session = ecs_shell_session_init(world, NULL);
     bool failed = false;
     char *out = box_command_run(world, session, "edit", &failed);
@@ -954,6 +965,8 @@ static void box_app_edit(
 
     ecs_os_free(out);
     ecs_delete(world, session);
+done:
+    return;
 }
 
 /** Check the settings of a run and load its scene.
@@ -1004,12 +1017,6 @@ static int box_app_start(
     box_app_addons(world, ecs_singleton_get(world, App));
     app = ecs_singleton_get(world, App);
     box_app_target_fps(world, box_app_fps(world));
-
-    if (app->edit) {
-        ecs_trace("opening the editor");
-        box_app_edit(world);
-        app = ecs_singleton_get(world, App);
-    }
 
     if (app->no_audio) {
         ecs_trace("audio disabled");
@@ -1325,6 +1332,13 @@ void BoxAppImport(
         },
         .phase = EcsPreFrame,
         .run = BoxAppSetAt,
+        .immediate = true
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "Edit" }),
+        .phase = EcsPreFrame,
+        .run = BoxAppEdit,
         .immediate = true
     });
 

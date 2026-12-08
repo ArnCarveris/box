@@ -90,8 +90,9 @@ ECS_STRUCT(App, {
     bool enable_rest;   /**< Serve the REST API, which includes the command endpoints, by
                          *   --enable-rest */
     bool enable_stats;  /**< Collect flecs statistics, by --enable-stats */
-    bool edit;          /**< The run starts with the editor open: the edit command runs once
-                         *   the views exist, by --edit */
+    bool edit;          /**< The run starts with the editor open: the edit command runs after
+                         *   the first frame, which computes the transforms of the scene, by
+                         *   --edit */
     bool help;          /**< The usage was printed by --help or -h, the app exits with 0 */
 });
 
