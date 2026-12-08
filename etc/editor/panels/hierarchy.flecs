@@ -58,21 +58,26 @@ fn tree_rows(revision: i32, filter: string) -> TreeNode[] {
   tree_walk(none, 0, 0, filter.lower())
 }
 
-// The arrow that expands a row
+// The place of the arrow that expands a row, empty for a row without children
 template TreeArrow : Hot {
   prop e: entity = 0
   prop open: bool = false
+  prop kids: bool = false
 
   Layout: {direction: Row, h: Center, v: Middle}
   Item: {width: {mode: Fixed, value: 16}, height: {mode: Fixed, value: skin.row}}
-  Cursor: {CursorPointer}
 
-  Arrow arrow(open: open, color: hover ? skin.text : skin.muted)
+  if kids {
+    Cursor: {CursorPointer}
+    Arrow arrow(open: open, color: hover ? skin.text : skin.muted)
+  }
 
   async {
     while true {
       await on.click(this)
-      box.command.commands.edit.expand(e)
+      if kids {
+        box.command.commands.edit.expand(e)
+      }
     }
   }
 }
@@ -97,11 +102,7 @@ template TreeRow : Hot {
     Rgb: selected ? skin.select : skin.hover
   }
 
-  if node.kids > 0 {
-    TreeArrow arrow(e: e, open: node.open)
-  } else {
-    pad { Item: {width: {mode: Fixed, value: 16}} }
-  }
+  TreeArrow arrow(e: e, open: node.open, kids: node.kids > 0)
 
   caption {
     Text: {value: named ? label : "entity {path_of(e)}", size: skin.font}

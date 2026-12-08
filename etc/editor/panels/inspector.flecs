@@ -86,7 +86,7 @@ fn prop_shows(component: id) -> bool {
   kind != "" && kind != "opaque" && (kind != "struct" || reflect.members(type).count() > 0) &&
     !name.starts_with("flecs.") && !name.starts_with("(") &&
     !name.ends_with("WorldTransform") && !name.ends_with("WorldTransformVersion") &&
-    !name.ends_with(".mut") && name != "box.material.Id"
+    !name.ends_with(".mut") && name != "box.material.Id" && name != "Parent"
 }
 
 // The editor of one member: a field, a check box or a list by the kind of the member
@@ -294,10 +294,10 @@ template ComponentCard {
       Layout: {direction: Column, padding: {4, 6, 0, 0}}
       Item: {width: {mode: Grow}}
 
-      if computed {
-        formula {
-          Layout: {direction: Row, padding: {2, 4, 10, 8}}
-          Item: {width: {mode: Grow}}
+      formula {
+        Layout: {direction: Row, padding: {computed ? 2 : 0, computed ? 4 : 0, 10, 8}}
+        Item: {width: {mode: Grow}}
+        if computed {
           Label text(text: "= {source.value}", color: skin.warn, size: skin.small)
         }
       }

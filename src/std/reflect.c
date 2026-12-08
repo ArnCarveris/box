@@ -107,48 +107,73 @@ static int box_std_walk(
     return result;
 }
 
-/** Find a member of a component of an entity.
+/** Find a member of a value of a component.
  *
  * @param world The world
- * @param argv The entity, the component and the member path
- * @param mut Whether the member is written, which gives the entity its own copy of a component
- * it inherits
+ * @param component The type of the component
+ * @param ptr The value of the component
+ * @param path The member path
  * @param type Receives the type of the member
- * @return The member, NULL when the entity does not have the component or it has no such member
+ * @return The member, NULL when the component has no such member
  */
-static void* box_std_member(
+static void* box_std_member_of(
     ecs_world_t *world,
-    const ecs_value_t *argv,
-    bool mut,
+    ecs_entity_t component,
+    void *ptr,
+    const char *path,
     ecs_entity_t *type)
+{
+    void *result = NULL;
+    if (ptr && ecs_has(world, component, EcsType)) {
+        ecs_meta_cursor_t cur = ecs_meta_cursor(world, component, ptr);
+        int level = ecs_log_set_level(-4);
+        if (!box_std_walk(&cur, path)) {
+            result = ecs_meta_get_ptr(&cur);
+            type[0] = ecs_meta_get_type(&cur);
+        }
+
+        ecs_log_set_level(level);
+    }
+
+    return result;
+}
+
+/** Get the type of a component an entity has.
+ *
+ * @param world The world
+ * @param argv The entity and the component
+ * @return The type, 0 when the entity does not have the component or it has no value
+ */
+static ecs_entity_t box_std_component(
+    ecs_world_t *world,
+    const ecs_value_t *argv)
 {
     ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
     ecs_id_t id = *(ecs_id_t*)argv[1].ptr;
     ecs_entity_t component = id && e && ecs_is_alive(world, e) && ecs_id_is_valid(world, id) ?
         ecs_get_typeid(world, id) : 0;
-    const ecs_type_info_t *ti = component ? ecs_get_type_info(world, id) : NULL;
-    void *ptr = NULL, *result = NULL;
-    ecs_meta_cursor_t cur;
-    int level;
-    if (ti && ecs_has_id(world, e, id)) {
-        ptr = mut ? ecs_ensure_id(world, e, id, (size_t)ti->size) :
-            ECS_CONST_CAST(void*, ecs_get_id(world, e, id));
-    }
 
-    if (!ptr || !ecs_has(world, component, EcsType)) {
-        goto done;
-    }
+    return component && ecs_has_id(world, e, id) ? component : 0;
+}
 
-    cur = ecs_meta_cursor(world, component, ptr);
-    level = ecs_log_set_level(-4);
-    if (!box_std_walk(&cur, box_std_arg_str(argv, 2))) {
-        result = ecs_meta_get_ptr(&cur);
-        type[0] = ecs_meta_get_type(&cur);
-    }
+/** Find a member of a component of an entity to read it.
+ *
+ * @param world The world
+ * @param argv The entity, the component and the member path
+ * @param type Receives the type of the member
+ * @return The member, NULL when the entity does not have the component or it has no such member
+ */
+static const void* box_std_member(
+    ecs_world_t *world,
+    const ecs_value_t *argv,
+    ecs_entity_t *type)
+{
+    ecs_entity_t component = box_std_component(world, argv);
+    const void *ptr = component ?
+        ecs_get_id(world, *(ecs_entity_t*)argv[0].ptr, *(ecs_id_t*)argv[1].ptr) : NULL;
 
-    ecs_log_set_level(level);
-done:
-    return result;
+    return box_std_member_of(
+        world, component, ECS_CONST_CAST(void*, ptr), box_std_arg_str(argv, 2), type);
 }
 
 /** The reflect.kind function: the kind of a type.
@@ -241,7 +266,7 @@ static void box_std_reflect_type(
 {
     ecs_entity_t type = 0;
     (void)argc;
-    box_std_member(ctx->world, argv, false, &type);
+    box_std_member(ctx->world, argv, &type);
     *(ecs_entity_t*)result->ptr = type;
 }
 
@@ -261,7 +286,7 @@ static void box_std_reflect_get(
 {
     ecs_world_t *world = ctx->world;
     ecs_entity_t type = 0;
-    const void *ptr = box_std_member(world, argv, false, &type);
+    const void *ptr = box_std_member(world, argv, &type);
     char *text = NULL;
     (void)argc;
     if (ptr && type == ecs_id(ecs_string_t)) {
@@ -277,9 +302,9 @@ static void box_std_reflect_get(
     *(char**)result->ptr = text ? text : ecs_os_strdup("");
 }
 
-/** The reflect.set function: assign a member of a component of an entity from text and tell
- * the observers of the component. A string takes the text as it is, any other member parses it
- * as a script expression.
+/** The reflect.set function: assign a member of a component of an entity from text. The
+ * component is set as a whole, so that its hooks and observers see the change. A string takes
+ * the text as it is, any other member parses it as a script expression.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -293,11 +318,22 @@ static void box_std_reflect_set(
     ecs_value_t *result)
 {
     ecs_world_t *world = ctx->world;
-    ecs_entity_t type = 0;
-    void *ptr = box_std_member(world, argv, true, &type);
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    ecs_id_t id = *(ecs_id_t*)argv[1].ptr;
+    ecs_entity_t component = box_std_component(world, argv);
+    const ecs_type_info_t *ti = component ? ecs_get_type_info(world, component) : NULL;
+    const void *current = ti ? ecs_get_id(world, e, id) : NULL;
+    void *value = current ? ecs_ptr_new(world, component) : NULL;
     const char *text = box_std_arg_str(argv, 3);
+    ecs_entity_t type = 0;
+    void *ptr = NULL;
     bool ok = false;
     (void)argc;
+    if (value) {
+        ecs_ptr_copy(world, component, value, current);
+        ptr = box_std_member_of(world, component, value, box_std_arg_str(argv, 2), &type);
+    }
+
     if (ptr && type == ecs_id(ecs_string_t)) {
         ecs_os_free(*(char**)ptr);
         *(char**)ptr = ecs_os_strdup(text);
@@ -307,8 +343,12 @@ static void box_std_reflect_set(
         ok = ecs_expr_run(world, text, &(ecs_value_t){ .type = type, .ptr = ptr }, &desc) != NULL;
     }
 
-    if (ptr) {
-        ecs_modified_id(world, *(ecs_entity_t*)argv[0].ptr, *(ecs_id_t*)argv[1].ptr);
+    if (ok) {
+        ecs_set_id(world, e, id, (size_t)ti->size, value);
+    }
+
+    if (value) {
+        ecs_ptr_free(world, component, value);
     }
 
     *(bool*)result->ptr = ok;
@@ -329,7 +369,7 @@ static void box_std_reflect_count(
 {
     ecs_world_t *world = ctx->world;
     ecs_entity_t type = 0;
-    const void *ptr = box_std_member(world, argv, false, &type);
+    const void *ptr = box_std_member(world, argv, &type);
     const EcsArray *array = ptr && type ? ecs_get(world, type, EcsArray) : NULL;
     (void)argc;
     if (ptr && ecs_has(world, type, EcsVector)) {
