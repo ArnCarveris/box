@@ -211,6 +211,17 @@
                     "moved_without_position",
                     "quarantine"
                 ]
+            },
+            {
+                "id": "Turn",
+                "testcases": [
+                    "rotation_from_matrix",
+                    "rotation_from_matrix_pole",
+                    "turn_about_parent_axis",
+                    "turn_about_own_axis",
+                    "turn_zero_axis",
+                    "turn_from_script"
+                ]
             }
         ]
     }

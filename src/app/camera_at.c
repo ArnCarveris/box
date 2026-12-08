@@ -134,6 +134,7 @@ static void box_camera_at_place(
 {
     ecs_entity_t parent = ecs_get_parent(world, camera);
     WorldTransform pt;
+    Rotation rotation;
     mat3 local;
     dvec3 at;
     int32_t i;
@@ -161,11 +162,8 @@ static void box_camera_at_place(
     }
 
     ecs_set(world, camera, Position, { at[0], at[1], at[2] });
-    ecs_set(world, camera, Rotation, {
-        asinf(glm_clamp(-local[2][1], -1.0f, 1.0f)),
-        atan2f(local[2][0], local[2][2]),
-        atan2f(local[0][1], local[1][1])
-    });
+    box_transform_rotation(local, &rotation);
+    ecs_set_ptr(world, camera, Rotation, &rotation);
 done:
     return;
 }

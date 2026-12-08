@@ -278,6 +278,35 @@ void box_transform_local(
     const Scale *s,
     WorldTransform *out);
 
+/** Get the Euler angles of a rotation matrix, the inverse of the rotation of box_transform_local.
+ *
+ * The matrix is a rotation, its columns of unit length. The pitch comes out in -PI/2..PI/2;
+ * at a pitch of PI/2 or -PI/2 the roll is 0 and the yaw holds the turn about Y.
+ *
+ * @param m The rotation matrix, column major
+ * @param out Receives the angles
+ */
+void box_transform_rotation(
+    const mat3 m,
+    Rotation *out);
+
+/** Turn a rotation about an axis: the angles of the rotation followed by a turn about an axis
+ * of the space the rotation is in, the space of the parent of its entity. A turn about an axis
+ * of the rotation itself, a column of its matrix, turns it in its own space.
+ *
+ * Also the script function box.transform.rotate(rotation, axis, angle).
+ *
+ * @param r The rotation
+ * @param axis The axis, of any length; a zero axis leaves the rotation as it is
+ * @param angle The angle in radians, counterclockwise when the axis points at the viewer
+ * @param out Receives the turned rotation, may be r
+ */
+void box_transform_turn(
+    const Rotation *r,
+    const vec3 axis,
+    float angle,
+    Rotation *out);
+
 /** Get the matrix of a world transform relative to an origin: its rotation and scale, and its
  * position minus the origin in f32. Precise near the origin; the origin is subtracted in f64.
  *

@@ -41,6 +41,64 @@ ECS_MOVE(TransformWorldCache, dst, src, {
     src->cache = NULL;
 })
 
+void box_transform_rotation(
+    const mat3 m,
+    Rotation *out)
+{
+    float s = glm_clamp(-m[2][1], -1.0f, 1.0f);
+    out->x = asinf(s);
+    if (fabsf(s) < 0.99999f) {
+        out->y = atan2f(m[2][0], m[2][2]);
+        out->z = atan2f(m[0][1], m[1][1]);
+    } else {
+        out->y = atan2f(-m[0][2], m[0][0]);
+        out->z = 0;
+    }
+}
+
+void box_transform_turn(
+    const Rotation *r,
+    const vec3 axis,
+    float angle,
+    Rotation *out)
+{
+    mat4 m, turn;
+    mat3 basis;
+    vec3 a;
+    Rotation result = *r;
+    glm_vec3_copy(ECS_CONST_CAST(float*, axis), a);
+    if (glm_vec3_norm(a) <= 0.0f) {
+        goto done;
+    }
+
+    glm_vec3_normalize(a);
+    glm_euler_yxz((vec3){ r->x, r->y, r->z }, m);
+    glm_rotate_make(turn, angle, a);
+    glm_mat4_mul(turn, m, m);
+    glm_mat4_pick3(m, basis);
+    box_transform_rotation(basis, &result);
+done:
+    *out = result;
+}
+
+/** The script function box.transform.rotate(rotation, axis, angle), box_transform_turn.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The rotation, the axis and the angle
+ * @param result Receives the turned rotation
+ */
+static void box_transform_rotate_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)ctx;
+    (void)argc;
+    box_transform_turn(argv[0].ptr, argv[1].ptr, *(const float*)argv[2].ptr, result->ptr);
+}
+
 void box_transform_local(
     const Position *p,
     const Rotation *r,
@@ -567,6 +625,16 @@ void BoxTransformImport(
     DynamicTransformSpread = ecs_entity(world, { .name = "DynamicTransformSpread" });
     ecs_add_id(world, DynamicTransformSpread, EcsPrefab);
     ecs_add(world, DynamicTransformSpread, DynamicTransform);
+
+    ecs_function(world, {
+        .name = "rotate",
+        .return_type = ecs_id(Rotation),
+        .params = {
+            { "rotation", ecs_id(Rotation) }, { "axis", ecs_id(vec3) },
+            { "angle", ecs_id(ecs_f32_t) }
+        },
+        .callback = box_transform_rotate_function
+    });
 
     ecs_add_pair(world, ecs_id(WorldTransform), EcsWith, ecs_id(WorldTransformVersion));
     ecs_add_pair(world, ecs_id(Position), EcsWith, ecs_id(WorldTransform));
