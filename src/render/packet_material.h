@@ -389,11 +389,7 @@ typedef struct box_render_material_clock_t {
     float wind_gust;        /**< box_render_wind_t.gust of the frame */
     float wind_frequency;   /**< box_render_wind_t.frequency of the frame */
     float wind_sway;        /**< box_render_wind_t.sway of the frame */
-    float skin_clock[2];    /**< Game time (box_game_time) the clips of the Skin instances
-                             *   play by, as box_render_skin_clock splits it */
-    float skin_world_clock[2]; /**< Time of the world the clips of the Skin instances with
-                                *   UnscaledTime play by, split the same way */
-    float pad[2];           /**< 0 */
+    float pad[6];           /**< 0 */
 } box_render_material_clock_t;
 
 /** Seconds after which the material table starts a new epoch and packs its moving records for

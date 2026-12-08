@@ -18,6 +18,7 @@
 #include "draw_clip.h"
 #include "draw_material.h"
 #include "draw_mover.h"
+#include "../animation/skin.h"
 #include "draw_order.h"
 #include "draw_store.h"
 #include "draw_text.h"
@@ -184,15 +185,15 @@ done:
     return;
 }
 
-/** Mark the entities of an observer event as changed in the surface stream: the Animator of a
- * Skin was set, seeked or removed, so the animation state of its record is written again.
+/** Mark the entities of an observer event as changed in the surface stream: the pose of an
+ * instance of a Skin got or lost its palette, so the palette of its record is written again.
  *
  * @param it The iterator of the observer
  */
 static void BoxDrawsOnSkin(
     ecs_iter_t *it)
 {
-    box_draws_on_change(it, BOX_DRAW_SURFACE | BOX_DRAW_KEY);
+    box_draws_on_change(it, BOX_DRAW_SURFACE);
 }
 
 /** Mark the entities of an observer event as changed in every stream: a change of the shape or
@@ -1582,8 +1583,8 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnShape", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .events = { EcsOnSet } }, BoxDrawsOnChange);
-    box_draws_observer(world, "DrawsOnAnimator", (ecs_observer_desc_t){
-        .query.terms = {{ .id = ecs_id(Animator) }, { .id = ecs_id(Skin) }},
+    box_draws_observer(world, "DrawsOnSkinPose", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(SkinPose) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSkin);
     box_draws_observer(world, "DrawsOnShapeRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},

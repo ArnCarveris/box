@@ -75,7 +75,7 @@ fn wire_place_wind(index: u32, slot: u32, m: Material) -> Placed {
 fn wire_place_data(index: u32, slot: u32, m: Material) -> Placed {
     let d = index * WIRE_DATA_VECS;
     wind_vertex_data(wire_data[d], wire_data[d + 2u], wire_data[d + 3u]);
-    skin_vertex_data(wire_data[d], wire_data[d + 1u], vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
+    skin_vertex_data(wire_data[d], wire_data[d + 1u]);
     return wire_place_wind(index, slot, m);
 }
 

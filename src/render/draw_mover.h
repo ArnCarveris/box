@@ -1,7 +1,7 @@
 /**
  * @file render/draw_mover.h
  * @brief Mover trees of the draws and the shadow slots of their casters (movers.c), and the
- * animation state of skinned instances (skin.c).
+ * palettes of skinned instances (skin.c).
  */
 
 #ifndef BOX_RENDER_DRAW_MOVER_H
@@ -211,23 +211,8 @@ uint32_t* box_draws_slot_mover(
     box_draw_batch_t *b,
     int32_t slot);
 
-/** Seconds the high part of the clock of the Skin instances counts in */
-#define BOX_RENDER_SKIN_CLOCK (1024.0)
-
-/** Split a time into the two floats the clips of the Skin instances play by: the whole
- * multiples of BOX_RENDER_SKIN_CLOCK and the seconds past them, so the difference of two times
- * stays exact enough after hours.
- *
- * @param time The game time or the time of the world in seconds
- * @param out Receives the multiples and the seconds past them
- */
-void box_render_skin_clock(
-    double time,
-    float out[2]);
-
-/** Write the animation state of an instance of a Skin into its surface record: the clip of
- * its Animator, and how it plays from the game time of the frame on, or the time of the world
- * with UnscaledTime (skin.wgsl).
+/** Write the palette of an instance of a Skin into its surface record: the first vector of
+ * its palette and its bones, or -1 bones for the bind pose without one (skin.wgsl).
  *
  * @param world The world
  * @param e The entity

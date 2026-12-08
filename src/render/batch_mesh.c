@@ -52,6 +52,7 @@ bool box_draws_mesh_send(
     desc->vertex_count = (uint32_t)mesh->vertex_count;
     desc->index_count = (uint32_t)mesh->index_count;
     desc->data = mesh->data ? 1u : 0u;
+    desc->skinned = mesh->skinned ? 1u : 0u;
     ecs_os_memcpy(data, mesh->vertices, (ecs_size_t)vertex_size);
     ecs_os_memcpy(data + vertex_size, mesh->indices, (ecs_size_t)index_size);
     if (mesh->surface_asset_count) {

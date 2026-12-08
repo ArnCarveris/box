@@ -310,6 +310,14 @@ bool box_render_view_sees(
     const float *center,
     float radius);
 
+/** Register the system that copies the bone palettes of the Skin instances to the packet in a
+ * frame that wrote one, which the backend uploads for the draws of the skinned meshes.
+ *
+ * @param world The world
+ */
+void box_render_skin_init(
+    ecs_world_t *world);
+
 /** Register the system that appends the heights of the terrain tiles that draw to the packet,
  * which the backend copies into the surface assets of their grid mesh (gpu_draw.c).
  *

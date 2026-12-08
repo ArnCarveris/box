@@ -611,7 +611,10 @@ void BoxAnimationImport(
     ECS_META_COMPONENT(world, Animator);
     box_animator_import(world);
     ECS_META_COMPONENT(world, Skin);
+    ECS_META_COMPONENT(world, SkinFuse);
+    ecs_add_pair(world, ecs_id(SkinFuse), EcsOnInstantiate, EcsInherit);
     box_skin_import(world);
+    box_skin_pose_import(world);
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "TrackResolve" }),

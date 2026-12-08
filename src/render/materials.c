@@ -1381,8 +1381,6 @@ static void box_materials_clock(
     clock->wind_gust = wind->gust;
     clock->wind_frequency = wind->frequency;
     clock->wind_sway = wind->sway;
-    box_render_skin_clock(box_game_time(world), clock->skin_clock);
-    box_render_skin_clock(time, clock->skin_world_clock);
 }
 
 /** Get the roughness a record gives the blur of the transmission it shows: its roughness when

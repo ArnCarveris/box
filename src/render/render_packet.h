@@ -820,6 +820,8 @@ typedef struct box_render_mesh_desc_t {
     uint32_t data;          /**< 1 when BOX_RENDER_DATA_VECS vec4 of per vertex data per vertex
                              *   (box_mesh_t.data and data_upper) follow the surface assets,
                              *   uploaded as their own vertex stream; else 0 and none is bound */
+    uint32_t skinned;       /**< 1 for a mesh of a Skin, whose draws bind the bone palettes
+                             *   (skin_palettes) as their surface assets */
 } box_render_mesh_desc_t;
 
 /** Neighbor of an edge on the border of a mesh, in its edge adjacency */
@@ -1228,7 +1230,7 @@ typedef struct box_render_wind_t {
 } box_render_wind_t;
 
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (37)
+#define BOX_RENDER_PACKET_VECS (38)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -1309,6 +1311,8 @@ typedef struct box_render_packet_t {
             ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */
             ecs_vec_t terrain_samples; /**< box_render_terrain_sample_t, the terrains with
                                      *   TerrainSampled, bound after their heights were copied */
+            ecs_vec_t skin_palettes; /**< vec4, the bone palettes of the Skin instances when one
+                                     *   was written, empty when none was (skin.wgsl) */
             ecs_vec_t grasses;      /**< box_render_grass_t, the Grass entities, whose blades the
                                      *   lit views of their scene place and draw */
             ecs_vec_t debug_boxes;  /**< box_render_debug_box_t, the boxes of the spatial index

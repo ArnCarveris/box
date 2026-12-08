@@ -247,7 +247,9 @@ static WGPUBindGroup box_gpu_instance_group_binds(
         g = NULL;
     }
 
-    if (g && g->assets == m->surface_assets) {
+    WGPUBuffer assets = m->skinned ? gpu->skin_palettes : m->surface_assets;
+    uint64_t asset_size = m->skinned ? gpu->skin_palette_size : m->surface_asset_size;
+    if (g && g->assets == assets) {
         result = g->group;
         goto done;
     }
@@ -265,10 +267,9 @@ static WGPUBindGroup box_gpu_instance_group_binds(
         g->binds = binds;
     }
 
-    g->assets = m->surface_assets;
+    g->assets = assets;
     wgpuBufferAddRef(g->assets);
-    g->group = box_gpu_instance_group_new(gpu, streams, m->surface_assets,
-        m->surface_asset_size, binds);
+    g->group = box_gpu_instance_group_new(gpu, streams, assets, asset_size, binds);
     result = g->group;
 done:
     return result;
@@ -513,7 +514,8 @@ void box_gpu_mesh_apply(
         data_size <= limits->maxStorageBufferBindingSize;
     m->surface_asset_size = desc->surface_asset_count ?
         (uint64_t)desc->surface_asset_count * sizeof(vec4) : sizeof(vec4);
-    m->assets = desc->surface_asset_count != 0;
+    m->skinned = desc->skinned != 0;
+    m->assets = desc->surface_asset_count != 0 || m->skinned;
     m->surface_assets = box_gpu_buffer_new(gpu, m->surface_asset_size, WGPUBufferUsage_Storage);
     if (desc->surface_asset_count) {
         box_gpu_queue_write_buffer(gpu->queue, m->surface_assets, 0,
@@ -626,6 +628,40 @@ done:
         box_gpu_buffer_free(gpu, b);
     }
 
+    return;
+}
+
+void box_gpu_skin_palettes(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet)
+{
+    uint64_t size = (uint64_t)ecs_vec_count(&packet->skin_palettes) * sizeof(vec4);
+    uint64_t limit = gpu->limits.maxStorageBufferBindingSize < gpu->limits.maxBufferSize
+        ? gpu->limits.maxStorageBufferBindingSize : gpu->limits.maxBufferSize;
+    if (!size) {
+        goto done;
+    }
+
+    if (size > limit) {
+        ecs_err("skin palettes exceed device buffer capacity");
+        gpu->pending.errors ++;
+        goto done;
+    }
+
+    if (size > gpu->skin_palette_size) {
+        uint64_t grown = gpu->skin_palette_size + gpu->skin_palette_size / 2;
+        grown = grown > size ? grown : size;
+        grown = grown < limit ? grown : limit;
+        grown = (grown + 15u) & ~(uint64_t)15u;
+        wgpuBufferRelease(gpu->skin_palettes);
+        gpu->skin_palette_size = grown;
+        gpu->skin_palettes = box_gpu_buffer_new(gpu, grown,
+            WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
+    }
+
+    box_gpu_queue_write_buffer(gpu->queue, gpu->skin_palettes, 0,
+        ecs_vec_first(&packet->skin_palettes), (size_t)size);
+done:
     return;
 }
 

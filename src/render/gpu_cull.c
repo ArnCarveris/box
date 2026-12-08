@@ -67,6 +67,11 @@ void box_gpu_cull_init(
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(vec4)
     });
+    gpu->skin_palette_size = sizeof(vec4);
+    gpu->skin_palettes = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
+        .size = gpu->skin_palette_size
+    });
     gpu->no_surfaces = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_surface_t)
@@ -184,6 +189,7 @@ void box_gpu_cull_fini(
     box_gpu_instance_layouts_fini(gpu);
 
     BOX_GPU_RELEASE(gpu->no_assets, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->skin_palettes, wgpuBufferRelease);
     BOX_GPU_RELEASE(gpu->no_surfaces, wgpuBufferRelease);
     BOX_GPU_RELEASE(gpu->no_frames, wgpuBufferRelease);
     ecs_os_mutex_lock(gpu->lock);

@@ -703,8 +703,12 @@
                     "bakes_one_mesh",
                     "vertices_bound_to_bones",
                     "material_per_vertex",
-                    "poses_sampled",
-                    "animator_writes_no_components"
+                    "bounds_cover_clips",
+                    "pose_sampled_on_cpu",
+                    "animator_writes_no_components",
+                    "fade_blends_clips",
+                    "fused_surface_bends_at_joint",
+                    "fused_reach_follows_bones_inside"
                 ]
             },
             {
