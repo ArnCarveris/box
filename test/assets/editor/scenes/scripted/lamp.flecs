@@ -1,0 +1,9 @@
+// A script that the scene includes
+
+using box.transform
+using box.geometry
+
+lamp {
+  Position: {0, 1, 0}
+  Box: {0.2, 0.2, 0.2}
+}

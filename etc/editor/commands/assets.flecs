@@ -14,7 +14,7 @@ using box.editor
 // Find the assets of the project again
 fn asset_scan() -> i32 {
   mut list: Asset[] = []
-  list = scan_dir(list, asset_root, 0)
+  list = scan_dir(list, state.asset_root, 0)
 
   for t in scan_templates() {
     list.push(t)
@@ -49,7 +49,16 @@ fn browse(dir: string) -> string {
 // Show the folder a folder is in
 fn browse_up() -> string {
   const dir = state.asset_dir
-  browse(dir != asset_root && dir.contains("/") ? fs.dir(dir) : asset_root)
+  browse(dir != state.asset_root && dir.contains("/") ? fs.dir(dir) : state.asset_root)
+}
+
+// Show the assets under another folder of the project
+fn asset_root(dir: string) -> string {
+  const none: string[] = []
+  state.asset_root = dir
+  state.asset_open = none
+  asset_scan()
+  browse(dir)
 }
 
 // Show the assets of one kind in every folder: scene, template, script, image, model, font,
@@ -133,6 +142,7 @@ fn edit_script(e: entity) -> entity {
 
   if owner != 0 {
     state.source = owner
+    state.source_file = ""
     panel_show("script")
     state.revision += 1
   } else {
@@ -168,9 +178,31 @@ fn script_popup() -> bool {
     cursor.y + 12)
 }
 
-// Apply the code in the script editor to the script it shows
+// Show a file that no script of the world was loaded from in the script editor, where apply
+// writes the file. A file the editor shows already keeps the changes made to it
+fn edit_file(path: string) -> string {
+  const nil: entity = 0
+
+  if state.source_file != path {
+    state.source = nil
+    state.source_file = path
+    state.script_epoch += 1
+  }
+
+  panel_show("script")
+  path
+}
+
+// Apply the code in the script editor to the script it shows, or write it to the file it shows
 fn script_apply_editor() -> bool {
-  const ok = script_apply(state.script_text)
+  mut ok = false
+
+  if reflect.alive(state.source) {
+    ok = script_apply(state.script_text)
+  } else if state.source_file != "" {
+    ok = fs.write(state.source_file, state.script_text)
+    say(ok ? "Saved {state.source_file}" : "Cannot write {state.source_file}")
+  }
 
   if ok {
     state.script_epoch += 1
@@ -182,12 +214,12 @@ fn script_apply_editor() -> bool {
 // Show the code of the script in the script editor again, without the changes made to it
 fn script_revert() -> bool {
   state.script_epoch += 1
-  say("Reverted {state.source.name()}")
+  say("Reverted {reflect.alive(state.source) ? state.source.name() : fs.base(state.source_file)}")
   true
 }
 
-// Open an asset: a folder is browsed, a scene is opened, a script that is loaded is shown in
-// the script editor and a template shows the script that declares it
+// Open an asset: a folder is browsed, a scene is opened, a script or a shader is shown in the
+// script editor and a template shows the script that declares it
 fn asset_open(path: string, kind: string) -> bool {
   const root: entity = 0
 
@@ -200,10 +232,8 @@ fn asset_open(path: string, kind: string) -> bool {
 
     if loaded != 0 {
       edit_script(loaded)
-    } else if kind == "script" {
-      open_scene(path)
     } else {
-      say("{path} is not a script of the scene")
+      edit_file(path)
     }
   } else if kind == "template" {
     edit_script(root.lookup(path))

@@ -8,8 +8,6 @@ using flecs.script.shell.commands.script
 using box.std
 using box.material
 
-export const asset_root = "etc"
-
 export const asset_kinds: string[] =
   ["scene", "template", "script", "image", "model", "font", "audio", "shader"]
 
@@ -97,9 +95,9 @@ fn dir_chain(dir: string) -> string[] {
   mut list: string[] = []
   mut at = dir
 
-  while at != "" && at != "." && at.starts_with(asset_root) {
+  while at != "" && at != "." && at.starts_with(state.asset_root) {
     list.insert(0, at)
-    at = at == asset_root ? "" : fs.dir(at)
+    at = at == state.asset_root ? "" : fs.dir(at)
   }
 
   list

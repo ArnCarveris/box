@@ -61,7 +61,7 @@ export const default_panels: PanelSlot[] = [
   {"hierarchy", "Hierarchy", "left", true, 80, 110, 300, 440},
   {"inspector", "Inspector", "right", true, 820, 110, 340, 480},
   {"assets", "Assets", "bottom", true, 300, 300, 620, 320},
-  {"script", "Script", "bottom", true, 340, 220, 640, 380},
+  {"script", "Script", "right", true, 340, 220, 640, 380},
   {"console", "Console", "bottom", true, 360, 240, 640, 300}
 ]
 
@@ -157,7 +157,9 @@ state {
   export mut expanded: entity[] = []
   export mut filter: string = ""
 
-  // Asset browser: the folder it shows and the name filter
+  // Asset browser: the folder of the project it shows the assets under, the folder it shows
+  // and the name filter
+  export mut asset_root: string = "etc"
   export mut asset_dir: string = "etc"
   export mut asset_filter: string = ""
   export mut asset: string = ""
@@ -168,8 +170,10 @@ state {
   export mut drag_asset: string = ""
   export mut drag_asset_kind: string = ""
 
-  // Script editor: the script it shows
+  // Script editor: the script it shows, or the file it shows when no script of the world was
+  // loaded from it
   export mut source: entity = 0
+  export mut source_file: string = ""
 
   // The menu of the menu bar that is open, empty for none
   export mut menu: string = ""

@@ -1,8 +1,9 @@
 // The script editor: the code of a script in a monospaced multiline field, colored as flecs
 // script, with line numbers and the indentation of a code editor.
 //
-// Ctrl+Enter or the apply button replaces the code as one step of the undo history. A script
-// with errors keeps its code and shows the error and its line.
+// Ctrl+Enter or the apply button replaces the code as one step of the undo history, or writes
+// the file of a script that the world did not load. A script with errors keeps its code and
+// shows the error and its line.
 
 module box.editor
 
@@ -143,6 +144,7 @@ template CodeArea {
 // The button that shows the script the editor shows, and opens the list of scripts
 template ScriptPicker : Hot {
   prop s: entity = 0
+  prop file: string = ""
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}, spacing: 6}
   Item: {height: {mode: Fixed, value: skin.control - 2}}
@@ -152,7 +154,8 @@ template ScriptPicker : Hot {
   Cursor: {CursorPointer}
 
   Icon glyph(name: "script", size: 13, color: skin.accent_soft)
-  Label caption(text: reflect.alive(s) ? s.name() : "No script", color: skin.text)
+  Label caption(text: reflect.alive(s) ? s.name() : file != "" ? fs.base(file) : "No script",
+    color: skin.text)
   Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
 
   async {
@@ -167,11 +170,14 @@ template ScriptEditor {
   mut code: string = ""
   mut typed: string = ""
   mut shown: entity = 0
+  mut shown_file: string = ""
   mut seen: i32 = -1
   mut epoch: i32 = -1
 
   const s = state.source
+  const file = state.source_file
   const alive = reflect.alive(s)
+  const open = alive || file != ""
   const error = script_error(s, state.revision)
   const line = error_line(error)
   const dirty = typed != code
@@ -183,7 +189,7 @@ template ScriptEditor {
     Layout: {direction: Row, v: Middle, padding: {4, 4, 6, 6}, spacing: 2}
     Item: {width: {mode: Grow, content_min: false}}
 
-    ScriptPicker picker(s: s)
+    ScriptPicker picker(s: s, file: file)
     problem {
       Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 0}, spacing: 4}
 
@@ -194,16 +200,17 @@ template ScriptEditor {
     }
 
     Spring gap()
-    Button revert(label: "Revert", icon: "undo", enabled: alive && dirty, height: 24,
+    Button revert(label: "Revert", icon: "undo", enabled: open && dirty, height: 24,
       tip: "Show the code of the script again", command: "edit.script_revert")
-    Button apply(label: "Apply", icon: "check", primary: alive && dirty, enabled: alive && dirty,
-      height: 24, tip: "Apply the code to the script", keys: "Ctrl+Enter",
-      command: "edit.script_apply_editor")
+    Button apply(label: alive || !open ? "Apply" : "Save", icon: "check", primary: open && dirty,
+      enabled: open && dirty, height: 24,
+      tip: alive || !open ? "Apply the code to the script" : "Write the code to the file",
+      keys: "Ctrl+Enter", command: "edit.script_apply_editor")
   }
 
   Divider line_top()
 
-  if alive {
+  if open {
     CodeArea area(code: code, error: line)
   } else {
     empty {
@@ -231,23 +238,25 @@ template ScriptEditor {
         Icon fail(name: "error", size: 13, color: skin.danger)
         Label message(text: error, size: skin.small, color: {255, 190, 190})
       } else {
-        Icon ok_mark(name: alive ? "check" : "info", size: 13,
-          color: alive ? skin.ok : skin.faint)
-        Label message_ok(text: alive ? (dirty ? "Modified, Ctrl+Enter applies" : "No errors") :
-          "", size: skin.small, color: skin.faint)
+        Icon ok_mark(name: open ? "check" : "info", size: 13,
+          color: open ? skin.ok : skin.faint)
+        Label message_ok(text: !open ? "" : dirty ? "Modified, Ctrl+Enter applies" :
+          alive ? "No errors" : "Not loaded in the scene", size: skin.small, color: skin.faint)
       }
     }
 
-    Label position(text: alive ? "{s.name()}" : "", size: skin.small, color: skin.faint)
+    Label position(text: alive ? s.name() : fs.base(file), size: skin.small, color: skin.faint)
   }
 
   async {
     while true {
-      if shown != state.source || epoch != state.script_epoch ||
-        seen != state.revision && typed == code
+      if shown != state.source || shown_file != state.source_file ||
+        epoch != state.script_epoch || seen != state.revision && typed == code
       {
-        const next = script_code(state.source, state.revision)
+        const next = reflect.alive(state.source) ? script_code(state.source, state.revision) :
+          state.source_file != "" ? fs.read(state.source_file) : ""
         shown = state.source
+        shown_file = state.source_file
         seen = state.revision
         epoch = state.script_epoch
 

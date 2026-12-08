@@ -107,7 +107,8 @@ template AssetIcon {
   }
 }
 
-// One asset. A click chooses it, a double click opens it, a drag into a viewport drops it
+// One asset. A click chooses it, a double click opens it, a drag into a viewport drops it. A
+// click opens a script
 template AssetTile : Hot {
   prop asset: Asset = {}
   prop row: bool = false
@@ -162,10 +163,10 @@ template AssetTile : Hot {
       const e = await on.click(this)
 
       if dragged < 6 && e.button == 0 {
-        if e.clicks == 2 {
+        box.command.commands.edit.asset(asset.path)
+
+        if e.clicks == 2 || asset.kind == "script" {
           box.command.commands.edit.asset_open(asset.path, asset.kind)
-        } else {
-          box.command.commands.edit.asset(asset.path)
         }
       } else if dragged < 6 && e.button == 2 {
         box.command.commands.edit.asset_popup(asset.path, asset.kind)
@@ -301,7 +302,7 @@ template FolderRowView : Hot {
 // The kinds of assets and the folder tree
 template AssetSidebar {
   const index = state.asset_index
-  const folders = folder_rows([], asset_root, 0, state.asset_open)
+  const folders = folder_rows([], state.asset_root, 0, state.asset_open)
 
   Layout: {direction: Column}
   Item: {width: {mode: Fixed, value: 180}, height: {mode: Grow}}
@@ -377,7 +378,7 @@ template AssetBrowser {
       Item: {width: {mode: Grow, content_min: false}}
 
       IconButton up(icon: "up", size: 24, tip: "Up", command: "edit.browse_up",
-        enabled: !by_kind && state.asset_dir != asset_root)
+        enabled: !by_kind && state.asset_dir != state.asset_root)
       Gap pad_a(size: 4)
 
       heading {

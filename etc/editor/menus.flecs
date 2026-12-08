@@ -231,6 +231,7 @@ fn asset_menu(path: string, kind: string) -> MenuItem[] {
       "edit.asset_open {path} {kind}", "", "open",
       kind == "scene" || kind == "script" || kind == "dir" || kind == "template" ||
       kind == "shader"),
+    item_if("Open as Scene", "edit.open_scene {path}", "", "scene", kind == "script"),
     item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus",
       kind == "template"),
     item_if("Show in Folder", "edit.browse {dir}", "", "folder", dir != ""),
