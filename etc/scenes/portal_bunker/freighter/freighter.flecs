@@ -60,6 +60,12 @@ template Freighter {
     prop_83 : BunkerModel_bollard { Position: {50, 5, 30} }
     prop_84 : BunkerModel_bollard { Position: {60, 5, 30} }
 
+    // The pilot ladder over the side toward the island, in the gangway gap of the bulwark, from
+    // below the water to above the deck: the walker climbs it out of the sea at the anchorage
+    pilot_ladder_0 : BunkerModel_ladder { Position: {48.85, -4.9, 12}; Rotation: {0, 1.5708, 0} }
+    pilot_ladder_1 : BunkerModel_ladder { Position: {48.85, -1.4, 12}; Rotation: {0, 1.5708, 0} }
+    pilot_ladder_2 : BunkerModel_ladder { Position: {48.85, 2.1, 12}; Rotation: {0, 1.5708, 0} }
+
     // Lights
     light_43 : BunkerModel_wallLamp { Position: {55, 7.6, 5.3}; Rgb: {255, 230, 179}; PointLight: {intensity: 7.2, range: 12} }
     // Signal: pulse
@@ -177,7 +183,7 @@ template Freighter {
   }
 
   // The voyage of the original (scenario vehicles.freighter): round the island on the route of
-  // freighter_voyage.route, docking at its first waypoint, the quay
+  // freighter_voyage.route, at rest at its first waypoint, the anchorage
   Vessel: {
     route: freighter_voyage.route, pivot: {55, -1.2, 29}, dock: 0, speed: 7, accel: 0.35,
     wait: 30, max_speed: 9, max_yaw_rate: 0.12, yaw_response: 2.5, steer_heel: 0.6,
@@ -189,7 +195,7 @@ template Freighter {
   // What the ship's screens show (portal/ship_chart.flecs): its Vessel runs it, and ship_feed
   // writes this PortalShipStatus from it; the screens follow
   PortalShipStatus: {
-    x: 55, z: 30, heading: 90, speed: 0, rudder: 0, telegraph: 0, rpm: 38, load: 0.04,
+    x: 115, z: 40, heading: 90, speed: 0, rudder: 0, telegraph: 0, rpm: 38, load: 0.04,
     exhaust: 140, heel: 0.3, trim: 0.5, eta: -1, sails: 272, moored: true, manual: true
   }
 

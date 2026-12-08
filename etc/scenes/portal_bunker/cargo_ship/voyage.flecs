@@ -1,36 +1,38 @@
 using flecs.script
 using box.geometry
 
-// The voyage of the cargo ship (cargo_ship.flecs): its route in world space (x, z), a wide loop
-// round the island outside the freighter's, so that the two never meet. It lies at anchor at the
-// first waypoint, east of the quay, heading north; its hull's outline is in outline.flecs.
+// The voyage of the cargo ship (cargo_ship.flecs): its route in world space (x, z), round the
+// island inside the freighter's. It lies at the quay at the first waypoint, heading north, its
+// legs past the quay wide of the shore by its beam; its hull's outline is in outline.flecs.
 cargo_ship_voyage {
   route {
     Path3D: {
-      start: {115, 0, 40},
+      start: {60, 0, 29},
       segments: [
-        {kind: CatmullRom, end: {115, 0, 140}},
-        {kind: CatmullRom, end: {95, 0, 230}},
-        {kind: CatmullRom, end: {20, 0, 268}},
-        {kind: CatmullRom, end: {-90, 0, 262}},
-        {kind: CatmullRom, end: {-190, 0, 215}},
-        {kind: CatmullRom, end: {-235, 0, 110}},
-        {kind: CatmullRom, end: {-238, 0, -20}},
-        {kind: CatmullRom, end: {-205, 0, -150}},
-        {kind: CatmullRom, end: {-120, 0, -215}},
-        {kind: CatmullRom, end: {0, 0, -222}},
-        {kind: CatmullRom, end: {85, 0, -188}},
-        {kind: CatmullRom, end: {118, 0, -110}},
-        {kind: CatmullRom, end: {116, 0, -35}}
+        {kind: CatmullRom, end: {60, 0, 80}},
+        {kind: CatmullRom, end: {62, 0, 130}},
+        {kind: CatmullRom, end: {62, 0, 170}},
+        {kind: CatmullRom, end: {25, 0, 205}},
+        {kind: CatmullRom, end: {-60, 0, 198}},
+        {kind: CatmullRom, end: {-135, 0, 158}},
+        {kind: CatmullRom, end: {-168, 0, 60}},
+        {kind: CatmullRom, end: {-165, 0, -40}},
+        {kind: CatmullRom, end: {-132, 0, -122}},
+        {kind: CatmullRom, end: {-50, 0, -158}},
+        {kind: CatmullRom, end: {25, 0, -158}},
+        {kind: CatmullRom, end: {62, 0, -125}},
+        {kind: CatmullRom, end: {61, 0, -80}},
+        {kind: CatmullRom, end: {60, 0, -30}}
       ],
       closed: true
     }
   }
 }
 
-// The marks of its route (every other waypoint), the chart of its bridge's navigation screen
+// The marks of its route (every other waypoint), the chart of its bridge's navigation screen and
+// of the bunker's harbour screen
 export const cargo_ship_route: PortalWaypoint[] = [
-  {"ANCHORAGE", 115, 40}, {"EAST ROADS", 95, 230}, {"NORTH SOUND", -90, 262},
-  {"WEST REACH", -235, 110}, {"SOUTH WEST", -205, -150}, {"SOUTH ROADS", 0, -222},
-  {"EAST REACH", 118, -110}
+  {"QUAY", 60, 29}, {"NORTH CHANNEL", 62, 130}, {"NORTH CAPE", 25, 205}, {"NORTH BAY", -135, 158},
+  {"WEST POINT", -168, 60}, {"SOUTH WEST", -132, -122}, {"SOUTH BAR", 25, -158},
+  {"FAIRWAY", 61, -80}
 ]

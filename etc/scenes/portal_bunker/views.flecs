@@ -219,38 +219,38 @@ views {
     Camera: {fov: 70}
   }
 
-  quay_freighter { // On the quay beside the freighter
+  quay_freighter { // On the quay beside the cargo ship
     Position: {44, 2.2, -22}
     Rotation: {-0.05, -2.75, 0}
     Camera: {fov: 70}
   }
 
-  island_from_the_sea { // The island and the docked freighter from the sea
+  island_from_the_sea { // The island and the docked cargo ship from the sea
     Position: {120, 28, -40}
     Rotation: {-0.22, 2.1, 0}
     Camera: {fov: 70}
   }
 
   freighter_bow { // On the freighter's bow deck, looking aft
-    Position: {56.6, 7, 62}
+    Position: {116.6, 7, 73}
     Rotation: {-0.12, 0.25, 0}
     Camera: {fov: 70}
   }
 
   freighter_hold { // In the freighter's cargo hold
-    Position: {55, 0.5, 9}
+    Position: {115, 0.5, 20}
     Rotation: {-0.3, 3.1416, 0}
     Camera: {fov: 70}
   }
 
-  cargo_ship { // Cargo ship at anchor
-    Position: {60, 30, -40}
+  cargo_ship { // Cargo ship at the quay
+    Position: {5, 30, -51}
     Rotation: {-0.252, -2.539, 0}
     Camera: {fov: 70}
   }
 
   cargo_ship_bridge { // Cargo ship's bridge
-    Position: {115, 12.15, 19.5}
+    Position: {60, 12.15, 8.5}
     Rotation: {-0.05, 3.1416, 0}
     Camera: {fov: 70}
   }

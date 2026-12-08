@@ -31,25 +31,25 @@ template BunkerYard {
   prop_74 : BunkerModel_crate { Position: {45.5, 0.5, 8}; Rotation: {0, 0.2094, 0} }
   prop_75 : BunkerModel_barrel { Position: {46.4, 0.5, 9.2} }
 
-  // The steps of the gangway from the quay up to the freighter's deck
-  step_1_0 : BunkerMat_steel { Position: {48.7611, 2.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4.25, 0.2778} }
-  step_1_1 : BunkerMat_steel { Position: {48.4833, 2.5, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4, 0.2778} }
-  step_1_2 : BunkerMat_steel { Position: {48.2056, 2.375, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.75, 0.2778} }
-  step_1_3 : BunkerMat_steel { Position: {47.9278, 2.25, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.5, 0.2778} }
-  step_1_4 : BunkerMat_steel { Position: {47.65, 2.125, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.25, 0.2778} }
-  step_1_5 : BunkerMat_steel { Position: {47.3722, 2, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3, 0.2778} }
-  step_1_6 : BunkerMat_steel { Position: {47.0944, 1.875, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.75, 0.2778} }
-  step_1_7 : BunkerMat_steel { Position: {46.8167, 1.75, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.5, 0.2778} }
-  step_1_8 : BunkerMat_steel { Position: {46.5389, 1.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.25, 0.2778} }
-  step_1_9 : BunkerMat_steel { Position: {46.2611, 1.5, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2, 0.2778} }
-  step_1_10 : BunkerMat_steel { Position: {45.9833, 1.375, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.75, 0.2778} }
-  step_1_11 : BunkerMat_steel { Position: {45.7056, 1.25, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.5, 0.2778} }
-  step_1_12 : BunkerMat_steel { Position: {45.4278, 1.125, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.25, 0.2778} }
-  step_1_13 : BunkerMat_steel { Position: {45.15, 1, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1, 0.2778} }
-  step_1_14 : BunkerMat_steel { Position: {44.8722, 0.875, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.75, 0.2778} }
-  step_1_15 : BunkerMat_steel { Position: {44.5944, 0.75, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.5, 0.2778} }
-  step_1_16 : BunkerMat_steel { Position: {44.3167, 0.625, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.25, 0.2778} }
-  step_1_17 : BunkerMat_steel { Position: {44.0389, 0.525, 12}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.05, 0.2778} }
+  // The steps of the gangway from the quay up to the bulwark of the cargo ship's well deck
+  step_1_0 : BunkerMat_steel { Position: {48.7611, 2.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4.25, 0.2778} }
+  step_1_1 : BunkerMat_steel { Position: {48.4833, 2.5, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 4, 0.2778} }
+  step_1_2 : BunkerMat_steel { Position: {48.2056, 2.375, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.75, 0.2778} }
+  step_1_3 : BunkerMat_steel { Position: {47.9278, 2.25, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.5, 0.2778} }
+  step_1_4 : BunkerMat_steel { Position: {47.65, 2.125, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3.25, 0.2778} }
+  step_1_5 : BunkerMat_steel { Position: {47.3722, 2, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 3, 0.2778} }
+  step_1_6 : BunkerMat_steel { Position: {47.0944, 1.875, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.75, 0.2778} }
+  step_1_7 : BunkerMat_steel { Position: {46.8167, 1.75, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.5, 0.2778} }
+  step_1_8 : BunkerMat_steel { Position: {46.5389, 1.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2.25, 0.2778} }
+  step_1_9 : BunkerMat_steel { Position: {46.2611, 1.5, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 2, 0.2778} }
+  step_1_10 : BunkerMat_steel { Position: {45.9833, 1.375, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.75, 0.2778} }
+  step_1_11 : BunkerMat_steel { Position: {45.7056, 1.25, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.5, 0.2778} }
+  step_1_12 : BunkerMat_steel { Position: {45.4278, 1.125, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1.25, 0.2778} }
+  step_1_13 : BunkerMat_steel { Position: {45.15, 1, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 1, 0.2778} }
+  step_1_14 : BunkerMat_steel { Position: {44.8722, 0.875, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.75, 0.2778} }
+  step_1_15 : BunkerMat_steel { Position: {44.5944, 0.75, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.5, 0.2778} }
+  step_1_16 : BunkerMat_steel { Position: {44.3167, 0.625, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.25, 0.2778} }
+  step_1_17 : BunkerMat_steel { Position: {44.0389, 0.525, 26}; Rotation: {0, -1.5708, 0}; Box: {1.3, 0.05, 0.2778} }
 
   // Lamp posts
   light_40 { Position: {3.7, 4, -3}; Rgb: {255, 217, 153}; PointLight: {intensity: 6, range: 9} }

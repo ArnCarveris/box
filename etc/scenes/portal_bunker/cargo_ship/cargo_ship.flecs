@@ -23,7 +23,7 @@ using box.portal
 // aft (deckhouse.flecs) with the funnel and a tripod mast; the hull (hull.flecs) is generated.
 //
 // Positions are in the ship's space (x across, z toward the bow, the waterline at y -1.2). Its
-// Vessel lies at anchor east of the island, then sails round it (voyage.flecs); a swimmer boards
+// Vessel lies at the quay, then sails round the island (voyage.flecs); a swimmer boards
 // it by the pilot ladder on the side toward the island. The bridge has the helm.
 template CargoShip {
   Rotation: {0, 0, 0}
@@ -120,7 +120,7 @@ template CargoShip {
     knob : BunkerMat_metal { Position: {0, 0.42, 0}; Box: {0.08, 0.08, 0.08} }
   }
 
-  // At anchor at the first waypoint of its route, then round the island; a big ship, it turns
+  // At the quay at the first waypoint of its route, then round the island; a big ship, it turns
   // and rolls slower than the freighter
   Vessel: {
     route: cargo_ship_voyage.route, pivot: {0, -1.2, 0}, dock: 0, speed: 6, accel: 0.25,
@@ -132,7 +132,7 @@ template CargoShip {
 
   // What the bridge's screens show (portal/ship_chart.flecs), written by its feed from the Vessel
   PortalShipStatus: {
-    x: 115, z: 40, heading: 0, speed: 0, rudder: 0, telegraph: 0, rpm: 30, load: 0.04,
+    x: 60, z: 29, heading: 0, speed: 0, rudder: 0, telegraph: 0, rpm: 30, load: 0.04,
     exhaust: 140, heel: 0.2, trim: 0.3, eta: -1, sails: 180, moored: true, manual: true
   }
 

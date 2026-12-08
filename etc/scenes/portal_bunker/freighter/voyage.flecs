@@ -1,28 +1,27 @@
 using flecs.script
 using box.geometry
 
-// The voyage of the freighter (freighter.flecs), data that is not part of the ship: the route
-// seen from above in world space (x, z; the height is not used) and the outline of its hull at
-// the deck in its local frame (x, z), which the seabed and the quay must stay clear of
+// The voyage of the freighter (freighter.flecs): its route in world space (x, z), a wide loop
+// round the island from its anchorage east of the quay, and the outline of its hull at the deck
+// in its local frame (x, z), which the seabed and the quay must stay clear of
 freighter_voyage {
   route {
     Path3D: {
-      start: {55, 0, 29},
+      start: {115, 0, 40},
       segments: [
-        {kind: CatmullRom, end: {55, 0, 75}},
-        {kind: CatmullRom, end: {55, 0, 125}},
-        {kind: CatmullRom, end: {55, 0, 160}},
-        {kind: CatmullRom, end: {20, 0, 190}},
-        {kind: CatmullRom, end: {-60, 0, 188}},
-        {kind: CatmullRom, end: {-130, 0, 150}},
-        {kind: CatmullRom, end: {-158, 0, 60}},
-        {kind: CatmullRom, end: {-155, 0, -40}},
-        {kind: CatmullRom, end: {-125, 0, -110}},
-        {kind: CatmullRom, end: {-50, 0, -140}},
-        {kind: CatmullRom, end: {20, 0, -140}},
-        {kind: CatmullRom, end: {55, 0, -110}},
-        {kind: CatmullRom, end: {55, 0, -70}},
-        {kind: CatmullRom, end: {55, 0, -40}}
+        {kind: CatmullRom, end: {115, 0, 140}},
+        {kind: CatmullRom, end: {95, 0, 230}},
+        {kind: CatmullRom, end: {20, 0, 268}},
+        {kind: CatmullRom, end: {-90, 0, 262}},
+        {kind: CatmullRom, end: {-190, 0, 215}},
+        {kind: CatmullRom, end: {-235, 0, 110}},
+        {kind: CatmullRom, end: {-238, 0, -20}},
+        {kind: CatmullRom, end: {-205, 0, -150}},
+        {kind: CatmullRom, end: {-120, 0, -215}},
+        {kind: CatmullRom, end: {0, 0, -222}},
+        {kind: CatmullRom, end: {85, 0, -188}},
+        {kind: CatmullRom, end: {118, 0, -110}},
+        {kind: CatmullRom, end: {116, 0, -35}}
       ],
       closed: true
     }
@@ -46,11 +45,10 @@ freighter_voyage {
   }
 }
 
-// The marks of its route round the island (every other waypoint of the route), the chart of the
-// screens that show the ship: the bridge's navigation screen and the bunker's harbour screen,
-// which the scene hands it
+// The marks of its route round the island (every other waypoint of the route), the chart of its
+// bridge's navigation screen
 export const ship_route: PortalWaypoint[] = [
-  {"QUAY", 55, 29}, {"NORTH CHANNEL", 55, 125}, {"NORTH CAPE", 20, 190}, {"NORTH BAY", -130, 150},
-  {"WEST POINT", -158, 60}, {"SOUTH WEST", -125, -110}, {"SOUTH BAR", 20, -140},
-  {"FAIRWAY", 55, -70}
+  {"ANCHORAGE", 115, 40}, {"EAST ROADS", 95, 230}, {"NORTH SOUND", -90, 262},
+  {"WEST REACH", -235, 110}, {"SOUTH WEST", -205, -150}, {"SOUTH ROADS", 0, -222},
+  {"EAST REACH", 118, -110}
 ]

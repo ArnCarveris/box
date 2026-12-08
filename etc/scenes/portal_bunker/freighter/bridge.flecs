@@ -59,7 +59,7 @@ template ShipBridgeInterior : ConstructionPart {
   prop_104 {
     PortalNavigationScreen screen(
       width: 1.12, height: 0.47,
-      ship: ship, route: route, x0: -200, z0: -170, x1: 100, z1: 220
+      ship: ship, route: route, x0: -270, z0: -250, x1: 150, z1: 290
     ) {
       Position: {0, 1.0483, 0.0938}
       Rotation: {-0.6109, 3.14159265, 0}
