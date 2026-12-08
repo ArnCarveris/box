@@ -1,0 +1,30 @@
+// Scene of an e2e test of the editor that opens another scene after it: a template of one include
+// derives from a template of an earlier include, so the includes must unload the last one first.
+
+include layered/switch
+include layered/lever
+
+using box.transform
+using box.camera
+using box.view
+using box.surface
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 2, 6}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+lever {
+  Lever: {}
+}

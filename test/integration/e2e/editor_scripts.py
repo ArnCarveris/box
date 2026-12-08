@@ -315,3 +315,17 @@ def test_open_scene_unloads_scripts_of_scene(app):
               "the scripts of scripted.flecs are left: %s" % scripts)
     app.check(any("templated.post" in s for s in scripts),
               "the included script of templated.flecs is not loaded: %s" % scripts)
+
+
+def test_open_scene_after_scene_with_derived_templates(app):
+    order = 'eval "box.editor.tree_order().map((e) -> { e.path() })"'
+    app.exec("edit.open_scene test/assets/editor/scenes/layered.flecs")
+    app.wait_for(order, lambda out: "lever" in value(out), what="the lever of layered.flecs")
+    app.exec("edit.open_scene " + SCENE)
+    wait_state(app, "scene_file", SCENE, "scripted.flecs as the scene")
+    shown = value(app.wait_for(order, lambda out: "lamp" in value(out),
+                               what="the entities of scripted.flecs"))
+    app.check("lever" not in shown, "the lever of layered.flecs is left: %s" % shown)
+    scripts = [s["script"] for s in parse_value(app.exec("scripts"))]
+    app.check(not any("layered" in s for s in scripts),
+              "the scripts of layered.flecs are left: %s" % scripts)
