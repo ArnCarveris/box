@@ -705,6 +705,7 @@ static void box_gpu_cull_batch_part(
         d->lod_base = 0;
         d->lod_stride = 0;
         d->levels = levels;
+        d->first_level = levels > 1 && (cv->flags & BOX_GPU_CULL_CASTERS) ? 1 : 0;
         d->merged = false;
         if (levels) {
             d->lod = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_DRAW_ARGS);

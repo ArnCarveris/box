@@ -111,7 +111,7 @@ ECS_STRUCT(CullSettings, {
     float min_dimension_px; /**< Projected size in pixels below which an instance is culled */
     bool bounds;            /**< Skip whole batches in a frustum (the view, a cascade) whose
                              *   instance box is outside it or too small there, before GPU
-                             *   tests; needs enabled, same image, default false */
+                             *   tests; needs enabled, same image, default true */
 });
 
 /** Settings of the infinite grid a view draws in its debug pass: the plane y = height, with

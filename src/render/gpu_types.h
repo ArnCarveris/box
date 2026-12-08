@@ -405,9 +405,25 @@ typedef struct box_gpu_mip_chain_t {
     WGPUBindGroup *groups;          /**< Blit group that samples each level, but the last */
 } box_gpu_mip_chain_t;
 
+/** A page of small textures of one size, format, mip count and usage: a 2D array texture whose
+ * layers hold them, so they do not each add a texture to the device */
+typedef struct box_gpu_texture_page_t {
+    WGPUTexture texture;            /**< The array texture */
+    WGPUTextureUsage usage;         /**< Usage of the array texture */
+    WGPUTextureFormat format;       /**< Format of its layers */
+    uint32_t width;                 /**< Width of the first level */
+    uint32_t height;                /**< Height of the first level */
+    uint32_t mips;                  /**< Mip levels */
+    uint32_t layers;                /**< Layers it holds */
+    uint32_t used;                  /**< Layers in use */
+    bool *taken;                    /**< Whether each layer is in use */
+} box_gpu_texture_page_t;
+
 /** A sampled texture with its mip chain and the two views the layers bind */
 typedef struct box_gpu_texture_t {
-    WGPUTexture texture;            /**< The texture */
+    WGPUTexture texture;            /**< The texture, the array texture of its page for a layer */
+    box_gpu_texture_page_t *page;   /**< Page whose layer it is, NULL for a texture of its own */
+    uint32_t layer;                 /**< Its layer in the page, 0 for a texture of its own */
     WGPUTextureView linear;         /**< View of every mip level as stored */
     WGPUTextureView srgb;           /**< View of every mip level decoded from sRGB, as stored
                                      *   for a format without an sRGB variant */
@@ -831,6 +847,7 @@ typedef struct box_gpu_t {
     box_gpu_texture_t *no_cookie;   /**< 1x1 white R8 texture bound as the light cookie of the
                                      *   views without one */
     ecs_map_t textures;             /**< Handle to box_gpu_texture_t */
+    ecs_vec_t texture_pages;        /**< box_gpu_texture_page_t*, the pages of small textures */
     ecs_map_t bindings;             /**< BOX_RENDER_BINDING handle to box_gpu_binding_t */
     box_gpu_binding_t binding_none; /**< Binding of the batches that bind no textures */
     ecs_vec_t mips;                 /**< uint32_t, textures whose mip levels are not generated */

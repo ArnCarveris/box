@@ -96,6 +96,41 @@ box_gpu_texture_t* box_gpu_texture_get(
     const box_gpu_t *gpu,
     uint32_t handle);
 
+/** Width and height a texture has at most to be a layer of a page */
+#define BOX_GPU_TEXTURE_PAGE_SIZE (128)
+
+/** Take a free layer of a page of a size, format, mip count and usage, creating a page with
+ * twice the layers of the largest of the kind when every page of the kind is full.
+ *
+ * @param gpu The backend
+ * @param width Width of the first level
+ * @param height Height of the first level
+ * @param format Format of the layers
+ * @param mips Mip levels
+ * @param usage Usage of the array texture
+ * @param layer Receives the layer
+ * @return The page
+ */
+box_gpu_texture_page_t* box_gpu_texture_page_take(
+    box_gpu_t *gpu,
+    uint32_t width,
+    uint32_t height,
+    WGPUTextureFormat format,
+    uint32_t mips,
+    WGPUTextureUsage usage,
+    uint32_t *layer);
+
+/** Return a layer to its page, releasing the page once no layer of it is in use.
+ *
+ * @param gpu The backend
+ * @param page The page
+ * @param layer The layer
+ */
+void box_gpu_texture_page_give(
+    box_gpu_t *gpu,
+    box_gpu_texture_page_t *page,
+    uint32_t layer);
+
 /** Get the texture of a handle that a texture graph writes, creating it with storage binding
  * (unless R8Unorm) and a full mip chain (one level for the unfilterable R32Float and RGBA32Float)
  * when the handle has none of the size and format; a replaced image is released.
@@ -103,12 +138,18 @@ box_gpu_texture_t* box_gpu_texture_get(
  * An RGBA8Unorm texture has an sRGB view, which the color layers sample. Its levels below the
  * first are generated once box_gpu_texture_output_written queued them.
  *
+ * A layered output no larger than BOX_GPU_TEXTURE_PAGE_SIZE is a layer of a page of its size,
+ * format, mip count and usage (box_gpu_texture_page_t): its views and copies address its layer
+ * of the array texture of the page.
+ *
  * @param gpu The backend
  * @param handle Handle of the texture
  * @param width Width of the first level
  * @param height Height of the first level
  * @param format RGBA8Unorm, RGBA16Float, R8Unorm, R32Float or RGBA32Float
  * @param color The texture holds display encoded color, whose levels average linear light
+ * @param layered The output may be a layer of a page, false for one whose consumers read the
+ * whole texture
  * @return The texture
  */
 box_gpu_texture_t* box_gpu_texture_output(
@@ -117,7 +158,8 @@ box_gpu_texture_t* box_gpu_texture_output(
     uint32_t width,
     uint32_t height,
     WGPUTextureFormat format,
-    bool color);
+    bool color,
+    bool layered);
 
 /** Record a render pass that writes the first level of the texture of a handle from a view of
  * the same size through the blit pipeline, for a format that cannot be a storage texture.

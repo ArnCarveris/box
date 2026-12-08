@@ -11,6 +11,7 @@
 
 #include "gpu_texture_graph.h"
 #include "gpu_texture_blend.h"
+#include "gpu_texture.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -131,7 +132,7 @@ void box_gpu_tg_entry_free(
     box_gpu_tg_entry_t *e)
 {
     ecs_map_remove(&tg->cache, e->hash);
-    box_gpu_tg_pooled_fini(&e->value);
+    box_gpu_tg_pooled_fini(gpu, &e->value);
     gpu->texture_graph_cached_bytes -= e->bytes;
     gpu->gauge.texture_graph_cached --;
     ecs_os_free(e);
@@ -180,24 +181,34 @@ uint64_t box_gpu_tg_pooled_init(
     uint32_t height,
     WGPUTextureFormat format)
 {
+    WGPUTextureUsage usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding |
+        WGPUTextureUsage_CopySrc;
     p->width = width;
     p->height = height;
     p->format = format;
-    p->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding |
-            WGPUTextureUsage_CopySrc,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { width, height, 1 },
-        .format = format,
-        .mipLevelCount = 1,
-        .sampleCount = 1
-    });
-    p->view = wgpuTextureCreateView(p->texture, NULL);
+    p->page = NULL;
+    p->layer = 0;
+    if (width <= BOX_GPU_TEXTURE_PAGE_SIZE && height <= BOX_GPU_TEXTURE_PAGE_SIZE) {
+        p->page = box_gpu_texture_page_take(gpu, width, height, format, 1, usage, &p->layer);
+        p->texture = p->page->texture;
+    } else {
+        p->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+            .usage = usage,
+            .dimension = WGPUTextureDimension_2D,
+            .size = { width, height, 1 },
+            .format = format,
+            .mipLevelCount = 1,
+            .sampleCount = 1
+        });
+    }
+
+    p->view = box_gpu_texture_level_view(p->texture, format, 0, 1, p->layer);
 
     return (uint64_t)width * height * box_gpu_tg_texel_size(format);
 }
 
 uint64_t box_gpu_tg_pooled_fini(
+    box_gpu_t *gpu,
     box_gpu_tg_pooled_t *p)
 {
     uint64_t result = 0;
@@ -205,7 +216,13 @@ uint64_t box_gpu_tg_pooled_fini(
         result = (uint64_t)p->width * p->height * box_gpu_tg_texel_size(p->format);
         BOX_GPU_RELEASE(p->blit_group, wgpuBindGroupRelease);
         BOX_GPU_RELEASE(p->view, wgpuTextureViewRelease);
-        BOX_GPU_RELEASE(p->texture, wgpuTextureRelease);
+        if (p->page) {
+            box_gpu_texture_page_give(gpu, p->page, p->layer);
+            p->page = NULL;
+            p->texture = NULL;
+        } else {
+            BOX_GPU_RELEASE(p->texture, wgpuTextureRelease);
+        }
     }
 
     return result;
@@ -268,7 +285,7 @@ void box_gpu_tg_pool_sweep(
     for (i = 0; i < count; i ++) {
         box_gpu_tg_pooled_t *p = *ecs_vec_get_t(&tg->pool, box_gpu_tg_pooled_t*, i);
         if (!p->used && (all || tg->frame - p->last > BOX_GPU_TG_POOL_KEEP)) {
-            gpu->gauge.texture_graph_pool_bytes -= (int64_t)box_gpu_tg_pooled_fini(p);
+            gpu->gauge.texture_graph_pool_bytes -= (int64_t)box_gpu_tg_pooled_fini(gpu, p);
             ecs_os_free(p);
             continue;
         }

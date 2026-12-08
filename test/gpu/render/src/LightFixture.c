@@ -603,6 +603,15 @@ void LightFixture_tile_counts(void) {
     box_render_gpu_options_t options;
     ecs_world_t *world = fixture_world();
     test_bool(box_render_shadow_cache(world, false), true);
+    ecs_iter_t vit = ecs_each(world, View);
+    while (ecs_each_next(&vit)) {
+        View *views = ecs_field(&vit, View, 0);
+        int32_t i;
+        for (i = 0; i < vit.count; i ++) {
+            views[i].culling.bounds = false;
+        }
+    }
+
     fixture_point(world, (vec3){0, FIXTURE_HEIGHT, 0}, 10, 4 * GLM_PIf);
     fixture_sphere(world, (vec3){0, FIXTURE_HEIGHT, 0}, FIXTURE_RADIUS, true);
     fixture_sphere(world, (vec3){1.5f, 1, 0}, FIXTURE_RADIUS, false);

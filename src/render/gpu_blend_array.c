@@ -129,7 +129,7 @@ static void box_gpu_blend_array_build(
         }
 
         WGPUTextureView sv = box_gpu_texture_level_view(tex->texture, from, 0,
-            tex->mipped ? tex->mips : 1, 0);
+            tex->mipped ? tex->mips : 1, tex->layer);
         WGPUTextureView dv = box_gpu_texture_level_view(a->texture, format, 0, 1, s);
         box_gpu_texture_blit(gpu, encoder, pipeline, sv, dv);
         wgpuTextureViewRelease(sv);

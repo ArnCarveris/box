@@ -1340,7 +1340,7 @@ bool box_gpu_cull_draw(
         goto done;
     }
 
-    for (l = 0; l < draw->levels; l ++) {
+    for (l = draw->first_level; l < draw->levels; l ++) {
         uint32_t count, level = box_gpu_cull_lod_args(draw, l, late, &base, &count);
         result |= box_gpu_cull_draw_mesh(gpu, pass, b, r, l, draw->page, base,
             count, level, group, shading, bound);

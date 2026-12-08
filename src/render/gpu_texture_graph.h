@@ -130,7 +130,9 @@ typedef struct box_gpu_tg_program_t {
 
 /** A pooled intermediate */
 typedef struct box_gpu_tg_pooled_t {
-    WGPUTexture texture;        /**< The texture */
+    WGPUTexture texture;        /**< The texture, the array texture of its page for a layer */
+    box_gpu_texture_page_t *page; /**< Page whose layer it is, NULL for a texture of its own */
+    uint32_t layer;             /**< Its layer in the page, 0 for a texture of its own */
     WGPUTextureView view;       /**< View of its one level */
     WGPUBindGroup blit_group;   /**< Blit group that samples view, made when first blitted */
     uint32_t width;             /**< Width */
@@ -779,13 +781,15 @@ uint64_t box_gpu_tg_pooled_init(
     uint32_t height,
     WGPUTextureFormat format);
 
-/** Release the texture, the view and the blit group of an intermediate, a cached value or a
- * key image.
+/** Release the texture, or its layer of a page, the view and the blit group of an
+ * intermediate, a cached value or a key image.
  *
+ * @param gpu The backend
  * @param p The image, its texture NULL when it has none
  * @return Bytes of the released texture, 0 when it had none
  */
 uint64_t box_gpu_tg_pooled_fini(
+    box_gpu_t *gpu,
     box_gpu_tg_pooled_t *p);
 
 /** Get the blit group that samples the view of an intermediate, made on first use.

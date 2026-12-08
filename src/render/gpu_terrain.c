@@ -226,6 +226,7 @@ static void box_gpu_terrain_masks(
         box_gpu_encoder_copy_texture(*encoder,
             &(WGPUTexelCopyTextureInfo){
                 .texture = src->texture,
+                .origin = { 0, 0, src->layer },
                 .aspect = WGPUTextureAspect_All
             },
             &(WGPUTexelCopyTextureInfo){
@@ -343,6 +344,7 @@ static void box_gpu_terrain_copy(
     box_gpu_encoder_copy_texture_to_buffer(*encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = tex->texture,
+            .origin = { 0, 0, tex->layer },
             .aspect = WGPUTextureAspect_All
         },
         &(WGPUTexelCopyBufferInfo){

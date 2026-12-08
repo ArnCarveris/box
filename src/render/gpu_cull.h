@@ -167,6 +167,8 @@ typedef struct box_gpu_cull_draw_t {
     uint32_t lod_stride;            /**< Entries of a run of the early or only phase, count, or
                                      *   twice count with a late phase, which appends to it */
     int32_t levels;                 /**< Levels it draws, 0 for none */
+    int32_t first_level;            /**< First level a pass draws: 1 for a shadow caster
+                                     *   frustum, whose level job never picks the first */
     bool merged;                    /**< The late phase ran, so the merged arguments draw what
                                      *   both phases kept */
 } box_gpu_cull_draw_t;
