@@ -519,7 +519,8 @@ static ecs_entity_t box_text_default_font(
     return result;
 }
 
-/** Create the registry of a world and box.text.DefaultFont with its variants.
+/** Create the registry of a world, box.text.DefaultFont and box.text.MonoFont with their
+ * variants.
  *
  * @param world The world
  * @param quads The glyph quad counts the hooks of TextGlyphs own
@@ -563,6 +564,12 @@ static void box_text_state_init(
             BOX_TEXT_DEFAULT_FONT_ITALIC),
         .bold_italic = box_text_default_font(world, "DefaultFontBoldItalic",
             BOX_TEXT_DEFAULT_FONT_BOLD_ITALIC)
+    });
+    ecs_set(world, box_text_default_font(world, "MonoFont", BOX_TEXT_MONO_FONT), FontVariants, {
+        .bold = box_text_default_font(world, "MonoFontBold", BOX_TEXT_MONO_FONT_BOLD),
+        .italic = box_text_default_font(world, "MonoFontItalic", BOX_TEXT_MONO_FONT_ITALIC),
+        .bold_italic = box_text_default_font(world, "MonoFontBoldItalic",
+            BOX_TEXT_MONO_FONT_BOLD_ITALIC)
     });
 }
 

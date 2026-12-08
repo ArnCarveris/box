@@ -70,6 +70,18 @@
 /** Font file of box.text.DefaultFontBoldItalic */
 #define BOX_TEXT_DEFAULT_FONT_BOLD_ITALIC "etc/fonts/B612-BoldItalic.ttf"
 
+/** Font file of box.text.MonoFont, monospaced */
+#define BOX_TEXT_MONO_FONT "etc/fonts/B612Mono-Regular.ttf"
+
+/** Font file of box.text.MonoFontBold */
+#define BOX_TEXT_MONO_FONT_BOLD "etc/fonts/B612Mono-Bold.ttf"
+
+/** Font file of box.text.MonoFontItalic */
+#define BOX_TEXT_MONO_FONT_ITALIC "etc/fonts/B612Mono-Italic.ttf"
+
+/** Font file of box.text.MonoFontBoldItalic */
+#define BOX_TEXT_MONO_FONT_BOLD_ITALIC "etc/fonts/B612Mono-BoldItalic.ttf"
+
 /** Seconds a headless frame waits at most for the font loads and glyph fields in flight */
 #define BOX_TEXT_HEADLESS_WAIT (10.0)
 
