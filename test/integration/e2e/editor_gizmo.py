@@ -318,3 +318,32 @@ def test_scale_takes_axes_of_entity(app):
     s = vec(get(app, "tilted", "box.transform.Scale"))
     app.check(s[0] > 1.2 and s[1] == 1 and s[2] == 1,
               "the X arrow scaled tilted to %s" % (s,))
+
+
+def test_rings_follow_pointer(app):
+    select(app, "cube", "rotate")
+    o, r = gizmo(app)
+    s = 1 / math.sqrt(2)
+    rings = [(0, (1, 0, 0), (0, s, s)), (1, (0, 1, 0), (s, 0, s)), (2, (0, 0, 1), (s, s, 0))]
+    for axis, normal, at in rings:
+        point = tuple(o[i] + at[i] * r for i in range(3))
+        start = press(app, to_window(app, point), axis)
+        end = along(app, start, 40)
+        sweep(app, start, end)
+        angle = expected_angle(app, start, end)
+        release(app)
+        app.check(angle > 0.3, "a drag along ring %d turned it by %.3f" % (axis, angle))
+        moved = turn(tuple(at[i] * r for i in range(3)), normal, angle)
+        before = to_window(app, point)
+        after = to_window(app, tuple(o[i] + moved[i] for i in range(3)))
+        drag = (end[0] - start[0], end[1] - start[1])
+        app.check((after[0] - before[0]) * drag[0] + (after[1] - before[1]) * drag[1] > 0,
+                  "the point of ring %d went from %s to %s for a drag of %s" %
+                  (axis, before, after, drag))
+        b = basis(app, "cube")
+        for k in range(3):
+            expect = turn(tuple(1 if i == k else 0 for i in range(3)), normal, angle)
+            app.check(near(b[k], expect), "axis %d of the cube is %s after ring %d turned by %.3f" %
+                      (k, b[k], axis, angle))
+        app.exec("edit.undo")
+        app.wait_input()
