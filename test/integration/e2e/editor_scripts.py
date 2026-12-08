@@ -288,8 +288,7 @@ def test_open_as_scene_from_script_menu(app):
         for r in parse_value(out)), what="the row Open as Scene")
     click(app, [r["entity"] for r in parse_value(row)
                 if inner(r)["item"]["label"] == "Open as Scene"][0])
-    app.wait_for('eval "box.editor.state.scene.path()"',
-                 lambda out: "unused" in str(value(out)), what="unused.flecs as the scene")
+    wait_state(app, "scene_file", UNUSED, "unused.flecs as the scene")
 
 
 def test_script_opens_in_dock_it_was_moved_to(app):
@@ -306,8 +305,8 @@ def test_open_scene_unloads_scripts_of_scene(app):
     order = 'eval "box.editor.tree_order().map((e) -> { e.path() })"'
     app.wait_for(order, lambda out: "lamp" in value(out), what="the lamp of the included script")
     app.exec("edit.open_scene test/assets/editor/scenes/templated.flecs")
-    app.wait_for('eval "box.editor.state.scene.path()"',
-                 lambda out: "templated" in str(value(out)), what="templated.flecs as the scene")
+    wait_state(app, "scene_file", "test/assets/editor/scenes/templated.flecs",
+               "templated.flecs as the scene")
     shown = value(app.wait_for(order, lambda out: "gate" in value(out),
                                what="the entities of templated.flecs"))
     app.check("lamp" not in shown, "the lamp of the included script is left: %s" % shown)
