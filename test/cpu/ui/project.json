@@ -250,6 +250,10 @@
                     "span_change_no_relayout",
                     "script_sets_spans",
                     "copy_owns_spans",
+                    "syntax_writes_spans",
+                    "syntax_follows_text",
+                    "syntax_default_colors",
+                    "syntax_remove_removes_spans",
                     "bold_grows_bounds",
                     "bold_wraps_earlier",
                     "bold_moves_carets",
@@ -494,7 +498,8 @@
                     "undo_dropped_by_set",
                     "multiline_scroll",
                     "multiline_selection_rects",
-                    "spans_color_value"
+                    "spans_color_value",
+                    "syntax_colors_value"
                 ]
             },
             {

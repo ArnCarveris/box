@@ -697,10 +697,12 @@ void BoxTextImport(
     ECS_META_COMPONENT(world, TextCaret);
     ECS_META_COMPONENT(world, TextSpan);
     ECS_META_COMPONENT(world, TextSpans);
+    ECS_META_COMPONENT(world, TextSyntax);
     box_owned_hooks(world, Font, BOX_OWNED_STR(Font, path));
     box_types_default(world, Font, { .atlas_pages = BOX_TEXT_ATLAS_PAGES_DEFAULT });
     box_owned_hooks(world, Text, BOX_OWNED_STR(Text, value));
     box_owned_hooks(world, TextSpans, BOX_OWNED_VEC(TextSpans, spans, TextSpan));
+    box_text_syntax_init(world);
 
     box_text_quads_t *quads = ecs_os_calloc_t(box_text_quads_t);
     ecs_map_init(&quads->pages, NULL);

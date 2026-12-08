@@ -474,6 +474,14 @@ float box_text_wrap_to(
     ecs_entity_t e,
     float width);
 
+/** Set the default colors of TextSyntax and register the observers that write the TextSpans of
+ * the entities with it.
+ *
+ * @param world The world
+ */
+void box_text_syntax_init(
+    ecs_world_t *world);
+
 /** Lay out every Text again whose font is one of the fonts that ask for it.
  *
  * @param world The world

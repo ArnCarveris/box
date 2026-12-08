@@ -503,8 +503,9 @@ static void box_ui_edit_show(
     ecs_os_free(shown);
 }
 
-/** Give the Text part the TextSpans of the entity, which color and style byte ranges of the
- * value, while it shows the value; remove them while it shows a placeholder or a password.
+/** Give the Text part the TextSyntax of the entity, or else its TextSpans, which color and style
+ * byte ranges of the value, while it shows the value; remove them while it shows a placeholder or
+ * a password.
  *
  * @param world The world
  * @param ed The edit
@@ -514,18 +515,31 @@ static void box_ui_edit_spans(
     const box_ui_edit_t *ed)
 {
     bool value = ed->length && !ed->te->password;
-    const TextSpans *src = value ? ecs_get(world, ed->e, TextSpans) : NULL;
-    const TextSpans *cur = ecs_get(world, ed->s->text, TextSpans);
+    const TextSyntax *syntax = value ? ecs_get(world, ed->e, TextSyntax) : NULL;
+    const TextSyntax *cur_syntax = ecs_get(world, ed->s->text, TextSyntax);
+    const TextSpans *src = value && !syntax ? ecs_get(world, ed->e, TextSpans) : NULL;
+    const TextSpans *cur = NULL;
     int32_t count = src ? ecs_vec_count(&src->spans) : 0;
-    if (!count) {
-        if (cur) {
-            ecs_remove(world, ed->s->text, TextSpans);
+    if (syntax) {
+        if (!cur_syntax || memcmp(cur_syntax, syntax, sizeof(TextSyntax))) {
+            ecs_set_ptr(world, ed->s->text, TextSyntax, syntax);
         }
-    } else if (!cur || ecs_vec_count(&cur->spans) != count ||
-        memcmp(ecs_vec_first(&cur->spans), ecs_vec_first(&src->spans),
-            (size_t)count * sizeof(TextSpan)))
-    {
-        ecs_set_ptr(world, ed->s->text, TextSpans, src);
+    } else {
+        if (cur_syntax) {
+            ecs_remove(world, ed->s->text, TextSyntax);
+        }
+
+        cur = ecs_get(world, ed->s->text, TextSpans);
+        if (!count) {
+            if (cur) {
+                ecs_remove(world, ed->s->text, TextSpans);
+            }
+        } else if (!cur || ecs_vec_count(&cur->spans) != count ||
+            memcmp(ecs_vec_first(&cur->spans), ecs_vec_first(&src->spans),
+                (size_t)count * sizeof(TextSpan)))
+        {
+            ecs_set_ptr(world, ed->s->text, TextSpans, src);
+        }
     }
 }
 
@@ -1089,7 +1103,7 @@ static void box_ui_text_edit_on_set(
     }
 }
 
-/** Queue the TextEdits whose TextSpans were set or removed.
+/** Queue the TextEdits whose TextSpans or TextSyntax were set or removed.
  *
  * @param it Iterator of the observer
  */
@@ -1229,6 +1243,16 @@ void box_ui_text_edit_import(
         .entity = ecs_entity(world, { .name = "TextEditSpans" }),
         .query.terms = {
             { .id = ecs_id(TextSpans) },
+            { .id = ecs_id(TextEditState), .inout = EcsInOutFilter }
+        },
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = box_ui_text_edit_on_spans,
+        .ctx = st
+    });
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "TextEditSyntax" }),
+        .query.terms = {
+            { .id = ecs_id(TextSyntax) },
             { .id = ecs_id(TextEditState), .inout = EcsInOutFilter }
         },
         .events = { EcsOnSet, EcsOnRemove },

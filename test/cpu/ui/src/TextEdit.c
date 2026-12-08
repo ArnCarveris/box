@@ -1905,3 +1905,34 @@ void TextEdit_spans_color_value(void) {
     test_assert(!ecs_has(world, parts.text, TextSpans));
     ecs_fini(world);
 }
+
+void TextEdit_syntax_colors_value(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world(
+        "TextEdit: {value: \"if x\", multiline: true}\n"
+        "box.text.Syntax: {keyword: {255, 0, 0, 255}}\n"
+        "Item: {width: {mode: Fixed, value: 200}, height: {mode: Fixed, value: 100}}");
+    ecs_entity_t e = edit_field(world);
+    edit_parts_t parts = edit_parts(world, e);
+    test_assert(ecs_has(world, parts.text, TextSyntax));
+    const TextSpans *spans = ecs_get(world, parts.text, TextSpans);
+    test_assert(spans != NULL);
+    test_int(ecs_vec_count(&spans->spans), 1);
+    test_int(ecs_vec_first_t(&spans->spans, TextSpan)->end, 2);
+
+    edit_set(world, "x else");
+    spans = ecs_get(world, parts.text, TextSpans);
+    test_assert(spans != NULL);
+    test_int(ecs_vec_first_t(&spans->spans, TextSpan)->start, 2);
+
+    edit_set(world, "");
+    test_assert(!ecs_has(world, parts.text, TextSyntax));
+    test_assert(!ecs_has(world, parts.text, TextSpans));
+
+    edit_set(world, "if");
+    ecs_remove(world, e, TextSyntax);
+    ecs_progress(world, EDIT_DT);
+    test_assert(!ecs_has(world, parts.text, TextSyntax));
+    test_assert(!ecs_has(world, parts.text, TextSpans));
+    ecs_fini(world);
+}

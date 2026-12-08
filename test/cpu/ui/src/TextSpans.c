@@ -1598,3 +1598,98 @@ void TextSpans_variant_file_change(void) {
     ecs_os_free(path);
     ecs_fini(world);
 }
+
+void TextSpans_syntax_writes_spans(void) {
+    ecs_world_t *world = spans_world();
+    test_int(ecs_script_run(world, "syntax",
+        "using box.text\n"
+        "code {\n"
+        "  Text: {value: \"const x = 10 // n\", size: 16}\n"
+        "  Syntax: {keyword: {1, 2, 3, 255}, number: {4, 5, 6, 255}, "
+        "comment: {7, 8, 9, 255}}\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0);
+
+    ecs_entity_t e = ecs_lookup(world, "code");
+    const TextSpans *ts = ecs_get(world, e, TextSpans);
+    test_assert(ts != NULL);
+    test_int(ecs_vec_count(&ts->spans), 3);
+    TextSpan *s = ecs_vec_first_t(&ts->spans, TextSpan);
+    test_int(s[0].start, 0);
+    test_int(s[0].end, 5);
+    test_int(s[0].color.r, 1);
+    test_int(s[1].start, 10);
+    test_int(s[1].end, 12);
+    test_int(s[1].color.r, 4);
+    test_int(s[2].start, 13);
+    test_int(s[2].end, 17);
+    test_int(s[2].color.r, 7);
+    spans_expect(world, e, 4, 1, 2, 3, 255);
+    test_assert(spans_color(world, e, 5) == NULL);
+
+    ecs_fini(world);
+}
+
+void TextSpans_syntax_follows_text(void) {
+    ecs_world_t *world = spans_world();
+    ecs_entity_t e = spans_text(world, "a", 0);
+    ecs_set(world, e, TextSyntax, { .keyword = {1, 2, 3, 255} });
+    ecs_progress(world, 0);
+    const TextSpans *ts = ecs_get(world, e, TextSpans);
+    test_assert(ts != NULL);
+    test_int(ecs_vec_count(&ts->spans), 0);
+
+    ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
+    ecs_set(world, e, Text, { .value = "x if y", .size = 16, .font = font });
+    ecs_progress(world, 0);
+    ts = ecs_get(world, e, TextSpans);
+    test_int(ecs_vec_count(&ts->spans), 1);
+    test_int(ecs_vec_first_t(&ts->spans, TextSpan)->start, 2);
+    test_assert(spans_color(world, e, 0) == NULL);
+    spans_expect(world, e, 1, 1, 2, 3, 255);
+
+    ecs_set(world, e, TextSyntax, { .identifier = {9, 9, 9, 255} });
+    ecs_progress(world, 0);
+    ts = ecs_get(world, e, TextSpans);
+    test_int(ecs_vec_count(&ts->spans), 2);
+    spans_expect(world, e, 0, 9, 9, 9, 255);
+
+    ecs_fini(world);
+}
+
+void TextSpans_syntax_default_colors(void) {
+    ecs_world_t *world = spans_world();
+    ecs_entity_t e = spans_text(world, "x = \"s\"", 0);
+    ecs_add(world, e, TextSyntax);
+    ecs_modified(world, e, TextSyntax);
+    ecs_progress(world, 0);
+    const TextSyntax *syntax = ecs_get(world, e, TextSyntax);
+    test_assert(syntax->string.a == 255);
+    test_assert(syntax->identifier.a == 0);
+    const TextSpans *ts = ecs_get(world, e, TextSpans);
+    test_assert(ts != NULL);
+    test_int(ecs_vec_count(&ts->spans), 1);
+    test_int(ecs_vec_first_t(&ts->spans, TextSpan)->start, 4);
+    test_int(ecs_vec_first_t(&ts->spans, TextSpan)->end, 7);
+    ecs_fini(world);
+}
+
+void TextSpans_syntax_remove_removes_spans(void) {
+    ecs_world_t *world = spans_world();
+    ecs_entity_t e = spans_text(world, "if", 0);
+    ecs_set(world, e, TextSyntax, { .keyword = {1, 2, 3, 255} });
+    ecs_progress(world, 0);
+    test_assert(ecs_has(world, e, TextSpans));
+    spans_expect(world, e, 0, 1, 2, 3, 255);
+
+    ecs_remove(world, e, TextSyntax);
+    ecs_progress(world, 0);
+    test_assert(!ecs_has(world, e, TextSpans));
+    test_assert(spans_color(world, e, 0) == NULL);
+
+    ecs_set(world, e, TextSyntax, { .keyword = {1, 2, 3, 255} });
+    ecs_delete(world, e);
+    ecs_progress(world, 0);
+    test_assert(!ecs_is_alive(world, e));
+    ecs_fini(world);
+}
