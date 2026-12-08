@@ -169,6 +169,9 @@ state {
   export mut popup_x: f32 = 0
   export mut popup_y: f32 = 0
 
+  // Whether the list of keyboard shortcuts is open
+  export mut shortcuts: bool = false
+
   // Whether the hierarchy shows the entities of the engine, flecs and box
   export mut show_engine: bool = false
 

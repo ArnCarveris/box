@@ -49,6 +49,25 @@ fn menu_close() -> bool {
   true
 }
 
+// What Escape does: close the open menu, else the list of keyboard shortcuts, else deselect
+fn escape() -> bool {
+  if state.menu != "" || state.popup.count() > 0 {
+    menu_close()
+  } else if state.shortcuts {
+    state.shortcuts = false
+  } else {
+    box.command.commands.edit.deselect()
+  }
+  true
+}
+
+// Open or close the list of keyboard shortcuts
+fn shortcuts() -> bool {
+  menu_close()
+  state.shortcuts = !state.shortcuts
+  state.shortcuts
+}
+
 // Run the command line of a menu item and close the menu
 fn menu_pick(command: string) -> bool {
   menu_close()

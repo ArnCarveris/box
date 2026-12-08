@@ -1,40 +1,60 @@
 // The keys of the editor. A key runs a command line, the same one the menu item with that key
-// runs.
+// runs. The key is the key value the UI reports while a widget of the editor has the focus, code
+// the key of the input binding that runs the command while none has. The group and title of a
+// key are what the list of keyboard shortcuts shows.
 
 module box.editor
 
-struct KeyBind(key: string, ctrl: bool, shift: bool, command: string)
+using flecs.script
+using box.input
+
+struct KeyBind(key: string, code: Key, ctrl: bool, shift: bool, command: string,
+  group: string, title: string)
 
 export const keymap: KeyBind[] = [
-  {"q", false, false, "edit.tool select"},
-  {"w", false, false, "edit.tool move"},
-  {"e", false, false, "edit.tool rotate"},
-  {"r", false, false, "edit.tool scale"},
-  {"f", false, false, "edit.frame"},
-  {"x", false, false, "edit.toggle_space"},
-  {"n", false, false, "edit.toggle_snap"},
-  {"g", false, false, "edit.toggle_grid"},
-  {"Delete", false, false, "edit.delete"},
-  {"Backspace", false, false, "edit.delete"},
-  {"Escape", false, false, "edit.deselect"},
-  {"z", true, false, "edit.undo"},
-  {"z", true, true, "edit.redo"},
-  {"y", true, false, "edit.redo"},
-  {"d", true, false, "edit.duplicate"},
-  {"s", true, false, "edit.save"},
-  {"p", true, false, "edit.play"},
-  {"c", true, false, "edit.copy"},
-  {"x", true, false, "edit.cut"},
-  {"v", true, false, "edit.paste"},
-  {"a", true, false, "edit.select_all"},
-  {"n", true, false, "edit.new_untitled"},
-  {"n", true, true, "edit.create_kind empty"},
-  {"o", true, false, "edit.browse_scenes"},
-  {"F2", false, false, "edit.rename_selected"},
-  {"ArrowDown", false, false, "edit.select_next"},
-  {"ArrowUp", false, false, "edit.select_prev"},
-  {"ArrowRight", false, false, "edit.expand_active"},
-  {"ArrowLeft", false, false, "edit.collapse_active"}
+  {"q", Q, false, false, "edit.tool select", "Tools", "Select tool"},
+  {"w", W, false, false, "edit.tool move", "Tools", "Move tool"},
+  {"e", E, false, false, "edit.tool rotate", "Tools", "Rotate tool"},
+  {"r", R, false, false, "edit.tool scale", "Tools", "Scale tool"},
+  {"x", X, false, false, "edit.toggle_space", "Tools", "Toggle world and local space"},
+  {"n", N, false, false, "edit.toggle_snap", "Tools", "Toggle snapping"},
+  {"g", G, false, false, "edit.toggle_grid", "Tools", "Toggle grid"},
+  {"f", F, false, false, "edit.frame", "View", "Frame selection"},
+  {"Escape", Escape, false, false, "edit.escape", "Selection", "Deselect"},
+  {"a", A, true, false, "edit.select_all", "Selection", "Select all"},
+  {"ArrowDown", Down, false, false, "edit.select_next", "Selection", "Select next in hierarchy"},
+  {"ArrowUp", Up, false, false, "edit.select_prev", "Selection", "Select previous in hierarchy"},
+  {"ArrowRight", Right, false, false, "edit.expand_active", "Selection", "Expand"},
+  {"ArrowLeft", Left, false, false, "edit.collapse_active", "Selection", "Collapse"},
+  {"F2", F2, false, false, "edit.rename_selected", "Selection", "Rename"},
+  {"z", Z, true, false, "edit.undo", "Edit", "Undo"},
+  {"z", Z, true, true, "edit.redo", "Edit", "Redo"},
+  {"y", Y, true, false, "edit.redo", "Edit", "Redo"},
+  {"c", C, true, false, "edit.copy", "Edit", "Copy"},
+  {"x", X, true, false, "edit.cut", "Edit", "Cut"},
+  {"v", V, true, false, "edit.paste", "Edit", "Paste"},
+  {"d", D, true, false, "edit.duplicate", "Edit", "Duplicate"},
+  {"Delete", Delete, false, false, "edit.delete", "Edit", "Delete"},
+  {"Backspace", Backspace, false, false, "edit.delete", "Edit", "Delete"},
+  {"n", N, true, true, "edit.create_kind empty", "Edit", "New empty entity"},
+  {"n", N, true, false, "edit.new_untitled", "Scene", "New scene"},
+  {"o", O, true, false, "edit.browse_scenes", "Scene", "Open scene"},
+  {"s", S, true, false, "edit.save", "Scene", "Save"},
+  {"p", P, true, false, "edit.play", "Scene", "Play or pause"}
+]
+
+// What the mouse does in a viewport, for the list of shortcuts
+export const mouse_binds: KeyBind[] = [
+  {"Click", None, false, false, "", "Viewport", "Select"},
+  {"Ctrl+Click", None, false, false, "", "Viewport", "Toggle in selection"},
+  {"Right drag", None, false, false, "", "Viewport", "Orbit"},
+  {"Alt+Drag", None, false, false, "", "Viewport", "Orbit"},
+  {"Middle drag", None, false, false, "", "Viewport", "Pan"},
+  {"Shift+Drag", None, false, false, "", "Viewport", "Pan"},
+  {"Wheel", None, false, false, "", "Viewport", "Zoom"},
+  {"Right click", None, false, false, "", "Viewport", "Context menu"},
+  {"Click axis", None, false, false, "", "Viewport", "Look along axis"},
+  {"Shift+Click axis", None, false, false, "", "Viewport", "Look along opposite axis"}
 ]
 
 // The command line of a key, empty when the key has none
@@ -42,4 +62,41 @@ fn key_command(key: string, ctrl: bool, shift: bool) -> string {
   const k = key.len() == 1 ? key.lower() : key
   const found = keymap.filter((b) -> { b.key == k && b.ctrl == ctrl && b.shift == shift })
   found.count() > 0 ? found[0].command : ""
+}
+
+// How a key is written, such as Ctrl+Shift+Z
+fn key_label(b: KeyBind) -> string {
+  const ctrl = b.ctrl ? "Ctrl+" : ""
+  const shift = b.shift ? "Shift+" : ""
+  const name = b.key.len() == 1 ? b.key.upper() : b.key.replace("Arrow", "")
+  "{ctrl}{shift}{name}"
+}
+
+// The input action of a key, which runs its command line while no widget has the focus. Ctrl
+// binds Cmd too.
+template KeyAction {
+  prop bind: KeyBind = {}
+
+  Action: {description: bind.title}
+  Binding: {key: bind.code, ctrl: bind.ctrl, shift: bind.shift}
+
+  if bind.ctrl {
+    meta {
+      Binding: {key: bind.code, meta: true, shift: bind.shift}
+    }
+  }
+
+  async {
+    while true {
+      await on.pressed(this)
+      box.command.commands.run(bind.command)
+    }
+  }
+}
+
+// The input actions of every key of the keymap
+template KeyActions {
+  for i in 0..keymap.count() {
+    KeyAction "key_{i}"(bind: keymap[i])
+  }
 }

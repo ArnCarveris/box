@@ -118,8 +118,10 @@ template Menu : Hot {
 
   async {
     while true {
-      await on.press(this)
-      box.command.commands.run("edit.menu {title}")
+      const e = await on.press(this)
+      if !within(e.target, this.lookup("popup")) {
+        box.command.commands.run("edit.menu {title}")
+      }
     }
   }
 

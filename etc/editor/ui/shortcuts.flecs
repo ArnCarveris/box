@@ -1,0 +1,171 @@
+// The list of keyboard shortcuts: the keys of the keymap by group, and what the mouse does in a
+// viewport, in a dialog over the editor. Escape, the close button or a press next to the dialog
+// closes it.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+// One action and the keys that run it
+struct ShortcutRow(title: string, keys: string[])
+
+// The actions of a group in the order of the keymap, each with all of its keys
+fn shortcut_rows(binds: KeyBind[], group: string) -> ShortcutRow[] {
+  mut rows: ShortcutRow[] = []
+  for b in binds.filter((k) -> { k.group == group }) {
+    const at = rows.map((r) -> { r.title }).index_of(b.title)
+    if at < 0 {
+      rows.push({title: b.title, keys: [key_label(b)]})
+    } else {
+      mut row = rows[at]
+      row.keys.push(key_label(b))
+      rows[at] = row
+    }
+  }
+  rows
+}
+
+// A key or a mouse action, drawn as a key cap
+template KeyCap {
+  prop text: string = ""
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
+  Item: {height: {mode: Fixed, value: 20}}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: 4, color: solid(skin.edge)}
+
+  caption {
+    Text: {value: text, size: skin.small, font: box.text.MonoFont, wrap: Newlines}
+    Rgb: skin.text
+  }
+}
+
+// An action and its keys
+template ShortcutLine {
+  prop row: ShortcutRow = {}
+
+  Layout: {direction: Row, v: Middle, spacing: 4}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 26}}
+
+  name {
+    Layout: {direction: Row, v: Middle}
+    Item: {width: {mode: Grow, content_min: false}}
+    ClipChildren
+
+    caption {
+      Text: {value: row.title, size: skin.font, wrap: Newlines}
+      Rgb: skin.muted
+    }
+  }
+
+  for i in 0..row.keys.count() {
+    KeyCap "key_{i}"(text: row.keys[i])
+  }
+}
+
+// A group of actions under its title
+template ShortcutGroup {
+  prop title: string = ""
+  prop rows: ShortcutRow[] = []
+
+  Layout: {direction: Column, padding: {0, 10, 0, 0}}
+  Item: {width: {mode: Grow}}
+
+  heading {
+    Layout: {direction: Row, v: Middle}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
+    Label caption(text: title.upper(), size: skin.small, color: skin.accent_soft)
+  }
+
+  for i in 0..rows.count() {
+    ShortcutLine "row_{i}"(row: rows[i])
+  }
+}
+
+// A column of groups of the dialog
+template ShortcutColumn {
+  prop groups: string[] = []
+  prop binds: KeyBind[] = []
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Fixed, value: 262}}
+
+  for i in 0..groups.count() {
+    ShortcutGroup "group_{i}"(title: groups[i], rows: shortcut_rows(binds, groups[i]))
+  }
+}
+
+// The dark cover of the editor under the dialog, a press on it closes the dialog
+template DialogShade {
+  prop width: f32 = 0
+  prop height: f32 = 0
+
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: {0, 0, 0}
+  Opacity: {0.55}
+  Interactive
+
+  async {
+    while true {
+      await on.press(this)
+      box.command.commands.edit.shortcuts()
+    }
+  }
+}
+
+template ShortcutsDialog {
+  prop width: f32 = 0
+  prop height: f32 = 0
+
+  const open = state.shortcuts
+
+  Position: {0, 0, 0}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
+  Layout: {}
+
+  if open {
+    DialogShade shade(width: width, height: height)
+
+    dialog {
+      Position: {0, 0, 0}
+      Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Middle}
+      Layout: {direction: Column}
+      Rect: {1, 1}
+      Rgb: skin.panel
+      Border: {width: 1, radius: 8, color: solid(skin.edge)}
+      BoxShadow: {offset_y: -10, blur: 32, color: {0, 0, 0, 180}}
+      InputBlocker
+
+      header {
+        Layout: {direction: Row, v: Middle, padding: {0, 0, 16, 10}, spacing: 8}
+        Item: {width: {mode: Grow}, height: {mode: Fixed, value: 44}}
+        Icon glyph(name: "keyboard", size: 16, color: skin.accent)
+        title {
+          Text: {value: "Keyboard Shortcuts", size: skin.font + 2}
+          Rgb: skin.text
+        }
+        Spring gap()
+        CloseButton close(command: "edit.shortcuts", size: 22)
+      }
+
+      Divider line()
+
+      columns {
+        Layout: {direction: Row, padding: {12, 16, 18, 18}, spacing: 28}
+        ShortcutColumn tools(groups: ["Tools", "View", "Scene"], binds: keymap)
+        ShortcutColumn editing(groups: ["Selection", "Edit"], binds: keymap)
+        ShortcutColumn mouse(groups: ["Viewport"], binds: mouse_binds)
+      }
+    }
+  }
+}

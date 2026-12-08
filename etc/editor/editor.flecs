@@ -28,6 +28,7 @@ include panels/assets
 include panels/script
 include panels/console
 include ui/dock
+include ui/shortcuts
 include workspace
 
 using flecs.script
