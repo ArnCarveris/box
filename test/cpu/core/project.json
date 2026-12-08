@@ -251,6 +251,7 @@
                     "camera_with_parent",
                     "raises_far",
                     "named_camera",
+                    "view_without_camera",
                     "first_person_flies",
                     "large_world",
                     "unknown_entity",

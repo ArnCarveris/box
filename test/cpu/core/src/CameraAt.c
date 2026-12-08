@@ -480,3 +480,38 @@ void CameraAt_no_camera(void) {
     ecs_fini(world);
     box_render_null_free(backend);
 }
+
+void CameraAt_view_without_camera(void) {
+    // engine_core/app
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    box_render_null_t *backend = box_render_null_new();
+    box_render_backend_t api = box_render_null_backend(backend);
+    box_render_set_backend(world, &api);
+    ecs_singleton_set(world, App, {
+        .headless = true, .frames = 1, .unguarded = true, .unpaced = true,
+        .surface_width = 800, .surface_height = 600
+    });
+    char *argv[] = {"boxrun", "--camera-at", "target,20"};
+    test_int(box_app_parse(world, 3, argv), 0);
+    ecs_entity_t empty = ecs_new(world);
+    ecs_set(world, empty, View, { .camera = 0 });
+    ecs_entity_t camera = ecs_entity(world, { .name = "camera" });
+    ecs_set(world, camera, Position, {0, 0, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 100});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, { .camera = camera });
+    ecs_entity_t target = ecs_entity(world, { .name = "target" });
+    ecs_set(world, target, Position, {10, 5, -30});
+    ecs_set(world, target, Box, {2, 2, 2});
+    test_int(box_app_run(world), 0);
+    const WorldTransform *t = ecs_get(world, camera, WorldTransform);
+    vec3 at = {10, 5, -30}, offset;
+    glm_vec3_sub(at, (vec3){(float)t->position[0], (float)t->position[1],
+        (float)t->position[2]}, offset);
+    test_assert(fabsf(glm_vec3_norm(offset) - 20) < 0.01f);
+
+    ecs_fini(world);
+    box_render_null_free(backend);
+}
