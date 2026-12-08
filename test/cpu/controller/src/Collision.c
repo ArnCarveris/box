@@ -1760,3 +1760,38 @@ void Collision_idle_keeps_position(void) {
 
     ecs_fini(world);
 }
+
+void Collision_walk_past_beveled_prism(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t s = ecs_script(world, {
+        .code =
+            "using box.transform\n"
+            "using box.geometry\n"
+            "using box.controllers\n"
+            "slope {\n"
+            "  Position: {0, 0.6, 0}\n"
+            "  BeveledPrism: {footprint: [{-5, -5}, {5, -5}, {5, 5}, {-5, 5}], depth: 1.2, inset: 0.9}\n"
+            "}\n"
+            "player {\n"
+            "  Position: {-10, 1.7, 5.5}\n"
+            "  FirstPersonController: {}\n"
+            "}\n"
+    });
+    test_assert(s != 0);
+    ecs_entity_t fp = ecs_lookup(world, "player");
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyD, true);
+    for (int32_t i = 0; i < 120; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->x > -2.1f);
+    test_assert(fabsf(p->z - 5.5f) < 0.001f);
+    test_assert(fabsf(p->y - 1.7f) < 0.001f);
+
+    ecs_fini(world);
+}

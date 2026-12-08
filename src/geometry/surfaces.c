@@ -206,6 +206,53 @@ static void box_prism_key(
     }
 }
 
+/** Compute the local bounds of a beveled prism from its surface parameters.
+ *
+ * A corner of the side wall moves along the bisector of its edges as the wall insets, and the
+ * inset and the shift are linear in the height between the bottom bevel, the straight part and
+ * the top bevel, so the corners at those four heights bound the prism.
+ *
+ * @param d The surface parameters, with the footprint in the winding the surface uses
+ * @param count Number of footprint corners
+ * @param min Output minimum bound
+ * @param max Output maximum bound
+ */
+static void box_prism_bounds(
+    const box_surface_data_t *d,
+    int count,
+    vec3 min,
+    vec3 max)
+{
+    float bevel = d->p[1][0], depth = d->p[1][1], inset = d->p[1][2];
+    float fraction = bevel / fmaxf(depth, 0.000001f);
+    float heights[4] = { 0.0f, fraction, 1.0f - fraction, 1.0f };
+    glm_vec3_broadcast(INFINITY, min);
+    glm_vec3_broadcast(-INFINITY, max);
+    for (int i = 0; i < count; i ++) {
+        const float *point = d->p[4 + i];
+        const float *previous = d->p[4 + (i + count - 1) % count];
+        const float *next = d->p[4 + (i + 1) % count];
+        vec2 incoming = { point[0] - previous[0], point[2] - previous[2] };
+        vec2 outgoing = { next[0] - point[0], next[2] - point[2] };
+        glm_vec2_normalize(incoming);
+        glm_vec2_normalize(outgoing);
+        vec2 a = { -incoming[1], incoming[0] }, b = { -outgoing[1], outgoing[0] };
+        float scale = 1.0f / fmaxf(1.0f + glm_vec2_dot(a, b), 0.000001f);
+        for (int h = 0; h < 4; h ++) {
+            float height = heights[h];
+            float edge = fminf(height, 1.0f - height) * depth;
+            float amount = (inset * height + fmaxf(bevel - edge, 0.0f)) * scale;
+            vec3 corner = {
+                point[0] + (a[0] + b[0]) * amount + d->p[2][0] * height,
+                (height - 0.5f) * depth,
+                point[2] + (a[1] + b[1]) * amount + d->p[2][1] * height
+            };
+            glm_vec3_minv(min, corner, min);
+            glm_vec3_maxv(max, corner, max);
+        }
+    }
+}
+
 /** Fill the surface parameters and local bounds for a beveled prism.
  *
  * @param in The BeveledPrism component.
@@ -248,8 +295,7 @@ static void box_prism_data(
         d->p[8][2] += points[i][1] / count;
     }
 
-    box_surface_bound_points(d, 4, count, fabsf(s->depth) + fabsf(s->offset[0]) +
-        fabsf(s->offset[1]) + fabsf(s->inset) + fabsf(s->bevel), min, max);
+    box_prism_bounds(d, count, min, max);
 
 done:
     return;

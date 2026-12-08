@@ -170,7 +170,8 @@
                     "sheared_box_gap",
                     "crowded_stretch_walls",
                     "acute_corner_still",
-                    "idle_keeps_position"
+                    "idle_keeps_position",
+                    "walk_past_beveled_prism"
                 ]
             },
             {
