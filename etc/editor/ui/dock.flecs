@@ -111,7 +111,7 @@ template DockTab : PanelHandle {
 
   if active {
     mark {
-      Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
+      Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, clip: true}
       Item: {width: {mode: Grow}, height: {mode: Fixed, value: 2}}
       Rect: {1, 1}
       Rgb: skin.accent
@@ -200,7 +200,7 @@ template FloatPanel {
   PanelBody body(name: slot.name)
 
   Hot corner() {
-    Float: {h: Right, v: Bottom, anchor_h: Right, anchor_v: Bottom}
+    Float: {h: Right, v: Bottom, anchor_h: Right, anchor_v: Bottom, clip: true}
     Item: {width: {mode: Fixed, value: 14}, height: {mode: Fixed, value: 14}}
     Cursor: {CursorResizeH}
 

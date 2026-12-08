@@ -550,7 +550,7 @@ template NumberField : Hot {
         } else {
           editing = true
           await next_frame()
-          focus(this.lookup("input"))
+          await focus(this.lookup("input"))
         }
       }
     }

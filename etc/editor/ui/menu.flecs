@@ -133,17 +133,23 @@ template Menu : Hot {
   }
 }
 
-// The context menu that is open, at the point of the window it was opened at
+// The context menu that is open: a point at where it was opened, with the menu next to it. The
+// menu flips to the other side of the point and shifts to stay inside the window
 template ContextMenu {
   const items = state.popup
 
   Position: {0, 0, 0}
-  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, x: state.popup_x, y: -state.popup_y,
-    flip: true}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, x: state.popup_x, y: -state.popup_y}
+  Layout: {}
+  Item: {width: {mode: Fixed, value: 0}, height: {mode: Fixed, value: 0}}
 
   if items.count() > 0 {
-    Layout: {}
-    MenuList list(items: items, width: 220)
+    menu {
+      Position: {0, 0, 0}
+      Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, flip: true}
+      Layout: {}
+      MenuList list(items: items, width: 220)
+    }
   }
 }
 

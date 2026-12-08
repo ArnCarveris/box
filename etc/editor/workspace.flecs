@@ -22,6 +22,7 @@ query windows { Surface, !(flecs.core.ChildOf, box.editor) }
 template MenuBar {
   const unsaved = state.revision >= 0 && box.command.commands.edit.unsaved()
 
+  Position: {0, 0, 1}
   Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 10}, spacing: 1}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.menu_h}}
   Rect: {1, 1}

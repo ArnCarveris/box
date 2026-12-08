@@ -120,6 +120,12 @@ fn prop_shows(component: id) -> bool {
     name != "box.layout.Child" && name != "box.layout.Bounds" && kind != "opaque"
 }
 
+// The components of an entity the inspector shows a section for, again when the revision of the
+// scene or the count of the ids of the entity changes
+fn component_ids(e: entity, revision: i32, count: i32) -> id[] {
+  reflect.ids(e).filter((c) -> { prop_shows(c) })
+}
+
 // The icon of a component by its module
 fn component_icon(name: string) -> string {
   name.starts_with("box.transform") ? "move" : name.starts_with("box.geometry") ? "mesh" :
@@ -246,7 +252,7 @@ template PropLabel {
   ClipChildren
 
   caption {
-    Text: {value: text, size: skin.font}
+    Text: {value: text, size: skin.font, wrap: Newlines}
     Rgb: color
   }
 }
@@ -271,7 +277,7 @@ template PropLine : Hot {
   if row.kind == "group" {
     PropLabel caption(text: prop_title(row.label), color: skin.faint, width: 200)
   } else {
-    PropLabel caption(text: prop_title(row.label), width: 104 - indent,
+    PropLabel caption(text: prop_title(row.label), width: 118 - indent,
       color: computed ? skin.faint : skin.muted)
     if row.kind == "parts" {
       for i in 0..row.parts.count() {
@@ -527,20 +533,37 @@ fn root_lookup(path: string) -> entity {
   root.lookup(path)
 }
 
-// The components that can be added to an entity, whose name contains a text
+// The components that can be added to an entity whose path contains a text: those whose name
+// starts with it first, then those whose name contains it, then those of a module that does
 fn component_catalog(filter: string) -> string[] {
   const f = filter.lower()
-  mut list: string[] = []
-  for row in shell.commands.core.query("flecs.core.Component, flecs.meta.Type") {
+  mut first: string[] = []
+  mut named: string[] = []
+  mut rest: string[] = []
+  for row in shell.commands.core.query("flecs.core.Component, flecs.meta.type") {
     const p = row.entity.path()
     if !p.starts_with("flecs.") && !p.ends_with(".mut") && !p.starts_with("box.editor") &&
       !p.starts_with("box.render.") && !p.starts_with("box.spatial.") &&
       !row.entity.has(flecs.script.Script) && (f == "" || p.lower().contains(f))
     {
-      list.push(p)
+      const name = row.entity.name().lower()
+      if f == "" || name.starts_with(f) {
+        first.push(p)
+      } else if name.contains(f) {
+        named.push(p)
+      } else {
+        rest.push(p)
+      }
     }
   }
-  list.sort()
+  mut list = first.sort()
+  for p in named.sort() {
+    list.push(p)
+  }
+  for p in rest.sort() {
+    list.push(p)
+  }
+  list
 }
 
 // The module of a component as a word, the group it is in in the list of components
@@ -651,7 +674,7 @@ template ComponentAdder {
       if state.adding {
         const field = this.lookup("picker.search.input")
         if field != 0 {
-          focus(field)
+          await focus(field)
           while state.adding {
             await next_frame()
           }
@@ -661,7 +684,11 @@ template ComponentAdder {
   }
 }
 
+// The inspector. Besides the changes the editor makes, it follows the components that are
+// added to or removed from the entity in other ways, such as by the console
 template InspectorPanel {
+  mut kinds: i32 = 0
+
   Layout: {direction: Column}
   Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow}}
 
@@ -669,7 +696,7 @@ template InspectorPanel {
   const alive = state.revision >= 0 && reflect.alive(e)
 
   if alive {
-    const ids = reflect.ids(e).filter((c) -> { prop_shows(c) })
+    const ids = component_ids(e, state.revision, kinds)
 
     EntityHeader entity(e: e)
 
@@ -700,6 +727,16 @@ template InspectorPanel {
       Item: {width: {mode: Grow}}
       Icon glyph(name: "inspector", size: 32, color: skin.edge)
       Label hint(text: "Select an entity to inspect it", color: skin.faint)
+    }
+  }
+
+  async {
+    while true {
+      const n = reflect.alive(state.active) ? reflect.ids(state.active).count() : 0
+      if n != kinds {
+        kinds = n
+      }
+      await next_frame()
     }
   }
 }

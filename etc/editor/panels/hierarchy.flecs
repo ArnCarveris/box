@@ -67,7 +67,7 @@ template RenameField {
 
   async {
     await next_frame()
-    focus(input)
+    await focus(input)
   }
 
   async {
