@@ -802,6 +802,7 @@ template SvPlane : Hot {
   Border: {radius: 3}
   ClipChildren
   Cursor: {CursorCrosshair}
+  Focusable
 
   white {
     Layout: {}
@@ -869,10 +870,12 @@ template HueBar : Hot {
   Image: {texture: images.hue}
   Border: {radius: 3}
   Cursor: {CursorResizeV}
+  Focusable
 
   knob {
     Position: {0, 0, 0}
-    Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Top, y: -hue * height}
+    Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Top, y: -hue * height,
+      clip: true}
     Item: {width: {mode: Fixed, value: width + 4}, height: {mode: Fixed, value: 5}}
     Rect: {1, 1}
     Rgb: {255, 255, 255}
@@ -907,7 +910,7 @@ template HueBar : Hot {
 
 // A color swatch that opens a color picker: a square of saturation and value, a bar of hue
 // and the color as hexadecimal text. Changing the color reports a change, letting go of it a
-// submit; origin holds the color the change started from
+// submit; origin holds the color the change started from until the next change starts
 template ColorField : Hot {
   prop value: Rgb = {255, 255, 255}
   prop locked: bool = false
@@ -917,6 +920,7 @@ template ColorField : Hot {
   mut origin: Rgb = value
   mut hsv: Hsv = rgb_hsv(value)
   mut open = false
+  mut changing = false
 
   const hex = "#{hex2(current.r)}{hex2(current.g)}{hex2(current.b)}"
 
@@ -1001,6 +1005,10 @@ template ColorField : Hot {
   async {
     while true {
       const e = await on.change(this)
+      if e.widget != this && !changing && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
+        origin = current
+        changing = true
+      }
       if e.widget != this && e.widget.has(SvPlane) {
         const w = e.widget[SvPlane.mut]
         hsv = {h: hsv.h, s: w.cs, v: w.cv}
@@ -1018,9 +1026,9 @@ template ColorField : Hot {
     while true {
       const e = await on.submit(this)
       if e.widget != this && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
+        changing = false
         if !same_rgb(current, origin) {
           await ui.submit(this)
-          origin = current
         }
       } else if e.widget != this && e.widget.has(Field) {
         const next = hex_rgb(e.widget[Field.mut].current, current)
@@ -1029,7 +1037,6 @@ template ColorField : Hot {
           current = next
           hsv = rgb_hsv(next)
           await ui.submit(this)
-          origin = current
         }
       }
     }
