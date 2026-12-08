@@ -75,7 +75,9 @@ template PanelHandle : Hot {
   async {
     while true {
       const e = await on.drag(this)
-      dragged += abs(e.delta_x) + abs(e.delta_y)
+      if e.delta_x != 0 || e.delta_y != 0 {
+        dragged += abs(e.delta_x) + abs(e.delta_y)
+      }
       if dragged > 8 {
         box.command.commands.edit.panel_drag(name, e.screen_x, e.screen_y, e.delta_x, e.delta_y)
       }
@@ -90,6 +92,7 @@ template PanelHandle : Hot {
       } else {
         box.command.commands.edit.tab(name)
       }
+      dragged = 0
     }
   }
 }

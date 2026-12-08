@@ -139,8 +139,10 @@ template AssetTile : Hot {
   async {
     while true {
       const e = await on.drag(this)
-      dragged += abs(e.delta_x) + abs(e.delta_y)
-      if dragged >= 6 && state.drag_asset != asset.path {
+      if e.buttons == 1 && (e.delta_x != 0 || e.delta_y != 0) {
+        dragged += abs(e.delta_x) + abs(e.delta_y)
+      }
+      if e.buttons == 1 && dragged >= 6 && state.drag_asset != asset.path {
         box.command.commands.edit.asset_drag(asset.path, asset.kind)
       }
     }
