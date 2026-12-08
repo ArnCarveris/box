@@ -387,8 +387,8 @@ class App:
 
     def edit(self, state=None):
         """Run the edit command: toggle the editor, or open it with "on" and close it with "off".
-        Returns whether the editor is open now; the view follows in the next frame."""
-        cmd = "edit" if state is None else "edit %s" % state
+        Returns whether the editor is open now; its UI follows in the next frames."""
+        cmd = "edit" if state is None else {"on": "edit.open", "off": "edit.close"}[state]
         out = self.exec(cmd)
         if out not in ("true", "false"):
             self.fail("unexpected output %r" % out, cmd, out)

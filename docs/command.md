@@ -3,8 +3,8 @@
 Box commands for the flecs script shell: captures, renders, camera fit, frame timing, the editor,
 logs, geometry and audio inspection, and synthetic input. Module `box.command`
 (`BoxCommandImport`) holds `logs` and the shell plumbing; `box.input`, `box.picking`,
-`box.surface`, `box.fps`, `box.editor` and `box.audio` register their own commands when they are
-imported. Commands are script functions in `box.command.commands`, which is put at
+`box.surface`, `box.fps` and `box.audio` register their own commands when they are
+imported, and the scripts in `etc/commands` add commands written in flecs script, such as `edit`. Commands are script functions in `box.command.commands`, which is put at
 the front of `EcsScriptShell.command_paths`, so a box command overrides a flecs builtin of the
 same name. Everything else (`ls`, `get`, `set`, `query`, `tree`, `help`, `quit`, ...) is the
 flecs shell's own. `help` lists every command, `help <cmd>` its parameters.
@@ -35,7 +35,7 @@ curl localhost:27760/shell/session/<id>/resource/<name> -o out.png   # empty unt
 | `fit [camera]` | Moves the camera (default: active) along its view to the tightest fit of the meshes of its scene (90% fill, centered). Raises a too-near far plane, never lowers it; `far_: 0` stays 0. Ortho: sets `ortho_height`. Prints `fit <cam> to N entities, center (...), distance D` |
 | `fps [rate]` | No arg: toggle `box.fps.Panel.open` (returns `true`/`false`). With rate: sets `App.fps` (overrides `FpsTarget`), 0 = no cap |
 | `frames` | Rate, cap, vsync; last/min/mean/max of delta, interval, error, present; late (`\|delta - interval\| > 1 ms`) and dropped (> 1.5 intervals) counts; render packets in flight |
-| `edit [on\|off]` | Toggle or set `Editor.open`, returns whether open |
+| `edit`, `edit.*` | Toggle the editor, returns whether it is open; `edit.open`, `edit.close` and the editor actions, see [editor.md](editor.md). Defined by `etc/commands/edit.flecs` |
 | `logs [level] [count]` | Last `count` (20) captured log messages at `level` (`fatal`, `error`, `warning`, `info`, `debug` or a number) or worse; keeps 1024 |
 | `geometry` | Shape, triangle and cached mesh counts |
 | `geometry.check [root] [tolerance=u] [area=u^2] [max=n] [hidden]` | Lists pairs of 3D shapes whose faces z-fight (coplanar, same facing, overlapping); defaults 0.0001 / 0.0001 / 100 |
@@ -115,6 +115,5 @@ scope.
   reply, not the value.
 - `get` and `set` of the shell take whole components; `box_client.py` `exec` adds member paths
   (`get e Position.y`, `set e View.shadows.enabled false`).
-- `fps`/`edit` look up `box.fps.Panel`/`box.editor.Editor`; they fail when those modules are
-  not imported.
+- `fps` looks up `box.fps.Panel`; it fails when that module is not imported.
 - Run headless with a fixed `--delta-time 1/60` for reproducible captures and audio renders.
