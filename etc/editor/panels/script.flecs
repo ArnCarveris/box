@@ -150,7 +150,7 @@ template ScriptLines {
         focus_line = -1
         if line != 0 {
           await next_frame()
-          focus(line)
+          await focus(line)
         }
       }
       await next_frame()
