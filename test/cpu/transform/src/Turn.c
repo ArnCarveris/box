@@ -128,3 +128,28 @@ void Turn_turn_from_script(void) {
 
     ecs_fini(world);
 }
+
+void Turn_basis_rotation_from_script(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxTransform);
+
+    WorldTransform t;
+    char code[512];
+    box_transform_local(&(Position){1, 2, 3}, &(Rotation){0.3f, 0.5f, 0.2f},
+        &(Scale){2, 3, 0.5f}, &t);
+    snprintf(code, sizeof(code),
+        "e { box.transform.Rotation: box.transform.basis_rotation("
+        "{v: [%f, %f, %f, %f, %f, %f, %f, %f, %f]}) }\n",
+        (double)t.basis[0][0], (double)t.basis[0][1], (double)t.basis[0][2],
+        (double)t.basis[1][0], (double)t.basis[1][1], (double)t.basis[1][2],
+        (double)t.basis[2][0], (double)t.basis[2][1], (double)t.basis[2][2]);
+    test_assert(ecs_script_run(world, "basis", code, NULL) == 0);
+
+    const Rotation *r = ecs_get(world, ecs_lookup(world, "e"), Rotation);
+    test_assert(r != NULL);
+    test_assert(fabsf(r->x - 0.3f) < 1e-4f);
+    test_assert(fabsf(r->y - 0.5f) < 1e-4f);
+    test_assert(fabsf(r->z - 0.2f) < 1e-4f);
+
+    ecs_fini(world);
+}

@@ -99,6 +99,32 @@ static void box_transform_rotate_function(
     box_transform_turn(argv[0].ptr, argv[1].ptr, *(const float*)argv[2].ptr, result->ptr);
 }
 
+/** The script function box.transform.basis_rotation(basis): the Euler angles of a basis of
+ * rotation and scale, such as the basis of a WorldTransform, its columns normalized.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The basis
+ * @param result Receives the rotation
+ */
+static void box_transform_basis_rotation_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)ctx;
+    (void)argc;
+    mat3 m;
+    int32_t i;
+    glm_mat3_copy(*(mat3*)argv[0].ptr, m);
+    for (i = 0; i < 3; i ++) {
+        glm_vec3_normalize(m[i]);
+    }
+
+    box_transform_rotation(m, result->ptr);
+}
+
 void box_transform_local(
     const Position *p,
     const Rotation *r,
@@ -634,6 +660,13 @@ void BoxTransformImport(
             { "angle", ecs_id(ecs_f32_t) }
         },
         .callback = box_transform_rotate_function
+    });
+
+    ecs_function(world, {
+        .name = "basis_rotation",
+        .return_type = ecs_id(Rotation),
+        .params = {{ "basis", ecs_id(mat3) }},
+        .callback = box_transform_basis_rotation_function
     });
 
     ecs_add_pair(world, ecs_id(WorldTransform), EcsWith, ecs_id(WorldTransformVersion));

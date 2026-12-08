@@ -220,7 +220,8 @@
                     "turn_about_parent_axis",
                     "turn_about_own_axis",
                     "turn_zero_axis",
-                    "turn_from_script"
+                    "turn_from_script",
+                    "basis_rotation_from_script"
                 ]
             }
         ]
