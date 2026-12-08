@@ -81,6 +81,31 @@ done:
     *out = result;
 }
 
+void box_transform_turn_local(
+    const Rotation *r,
+    const vec3 axis,
+    float angle,
+    Rotation *out)
+{
+    mat4 m, turn;
+    mat3 basis;
+    vec3 a;
+    Rotation result = *r;
+    glm_vec3_copy(ECS_CONST_CAST(float*, axis), a);
+    if (glm_vec3_norm(a) <= 0.0f) {
+        goto done;
+    }
+
+    glm_vec3_normalize(a);
+    glm_euler_yxz((vec3){ r->x, r->y, r->z }, m);
+    glm_rotate_make(turn, angle, a);
+    glm_mat4_mul(m, turn, m);
+    glm_mat4_pick3(m, basis);
+    box_transform_rotation(basis, &result);
+done:
+    *out = result;
+}
+
 /** The script function box.transform.rotate(rotation, axis, angle), box_transform_turn.
  *
  * @param ctx The function context
@@ -97,6 +122,26 @@ static void box_transform_rotate_function(
     (void)ctx;
     (void)argc;
     box_transform_turn(argv[0].ptr, argv[1].ptr, *(const float*)argv[2].ptr, result->ptr);
+}
+
+/** The script function box.transform.rotate_local(rotation, axis, angle),
+ * box_transform_turn_local.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The rotation, the axis of its own space and the angle
+ * @param result Receives the turned rotation
+ */
+static void box_transform_rotate_local_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)ctx;
+    (void)argc;
+    box_transform_turn_local(argv[0].ptr, argv[1].ptr, *(const float*)argv[2].ptr,
+        result->ptr);
 }
 
 /** The script function box.transform.basis_rotation(basis): the Euler angles of a basis of
@@ -660,6 +705,16 @@ void BoxTransformImport(
             { "angle", ecs_id(ecs_f32_t) }
         },
         .callback = box_transform_rotate_function
+    });
+
+    ecs_function(world, {
+        .name = "rotate_local",
+        .return_type = ecs_id(Rotation),
+        .params = {
+            { "rotation", ecs_id(Rotation) }, { "axis", ecs_id(vec3) },
+            { "angle", ecs_id(ecs_f32_t) }
+        },
+        .callback = box_transform_rotate_local_function
     });
 
     ecs_function(world, {

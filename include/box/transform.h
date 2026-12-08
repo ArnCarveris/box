@@ -307,6 +307,22 @@ void box_transform_turn(
     float angle,
     Rotation *out);
 
+/** Turn a rotation about an axis of its own space: the angles of a turn about the axis followed
+ * by the rotation, so that a turn about Z rolls an entity about its own forward axis.
+ *
+ * Also the script function box.transform.rotate_local(rotation, axis, angle).
+ *
+ * @param r The rotation
+ * @param axis The axis, of any length; a zero axis leaves the rotation as it is
+ * @param angle The angle in radians, counterclockwise when the axis points at the viewer
+ * @param out Receives the turned rotation, may be r
+ */
+void box_transform_turn_local(
+    const Rotation *r,
+    const vec3 axis,
+    float angle,
+    Rotation *out);
+
 /** Get the matrix of a world transform relative to an origin: its rotation and scale, and its
  * position minus the origin in f32. Precise near the origin; the origin is subtracted in f64.
  *

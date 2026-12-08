@@ -221,7 +221,9 @@
                     "turn_about_own_axis",
                     "turn_zero_axis",
                     "turn_from_script",
-                    "basis_rotation_from_script"
+                    "basis_rotation_from_script",
+                    "turn_local_about_own_axis",
+                    "turn_local_from_script"
                 ]
             }
         ]

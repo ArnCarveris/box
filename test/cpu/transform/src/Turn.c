@@ -153,3 +153,45 @@ void Turn_basis_rotation_from_script(void) {
 
     ecs_fini(world);
 }
+
+void Turn_turn_local_about_own_axis(void) {
+    int32_t i, k, c;
+    for (i = 0; i < 6; i ++) {
+        Rotation r = {turn_angles[i][0], turn_angles[i][1], turn_angles[i][2]}, local, parent;
+        WorldTransform t;
+        box_transform_local(&(Position){0, 0, 0}, &r, NULL, &t);
+        for (k = 0; k < 3; k ++) {
+            vec3 own = {k == 0, k == 1, k == 2};
+            WorldTransform a, b;
+            box_transform_turn_local(&r, own, 0.7f, &local);
+            box_transform_turn(&r, t.basis[k], 0.7f, &parent);
+            box_transform_local(&(Position){0, 0, 0}, &local, NULL, &a);
+            box_transform_local(&(Position){0, 0, 0}, &parent, NULL, &b);
+            for (c = 0; c < 9; c ++) {
+                test_assert(fabsf(a.basis[c / 3][c % 3] - b.basis[c / 3][c % 3]) < 1e-4f);
+            }
+        }
+    }
+}
+
+void Turn_turn_local_from_script(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxTransform);
+
+    test_assert(ecs_script_run(world, "turn",
+        "e { box.transform.Rotation: box.transform.rotate_local({0, 0.5, 0}, {0, 0, 1}, 0.25) }\n"
+        "f { box.transform.Rotation: box.transform.rotate_local({0, 0.5, 0}, {0, 0, 0}, 1) }\n",
+        NULL) == 0);
+
+    const Rotation *e = ecs_get(world, ecs_lookup(world, "e"), Rotation);
+    test_assert(e != NULL);
+    test_assert(fabsf(e->x) < 1e-5f);
+    test_assert(fabsf(e->y - 0.5f) < 1e-5f);
+    test_assert(fabsf(e->z - 0.25f) < 1e-5f);
+
+    const Rotation *f = ecs_get(world, ecs_lookup(world, "f"), Rotation);
+    test_assert(f != NULL);
+    test_assert(fabsf(f->y - 0.5f) < 1e-5f);
+
+    ecs_fini(world);
+}
