@@ -9,27 +9,36 @@ using box.std
 
 // An item that runs a command line
 fn item(label: string, command: string, keys: string, icon: string) -> MenuItem {
-  {label: label, command: command, keys: keys, icon: icon, checked: false, enabled: true}
+  {label: label, command: command, keys: keys, icon: icon, checked: false, enabled: true,
+    submenu: ""}
 }
 
 // An item that runs a command line when it is enabled
 fn item_if(label: string, command: string, keys: string, icon: string, on: bool) -> MenuItem {
-  {label: label, command: command, keys: keys, icon: icon, checked: false, enabled: on}
+  {label: label, command: command, keys: keys, icon: icon, checked: false, enabled: on,
+    submenu: ""}
 }
 
 // An item with a check mark that shows whether a setting is on
 fn check(label: string, command: string, keys: string, on: bool) -> MenuItem {
-  {label: label, command: command, keys: keys, icon: "", checked: on, enabled: true}
+  {label: label, command: command, keys: keys, icon: "", checked: on, enabled: true,
+    submenu: ""}
+}
+
+// An item that opens a submenu next to it, see submenu_items
+fn sub(label: string, submenu: string, icon: string) -> MenuItem {
+  {label: label, command: "", keys: "", icon: icon, checked: false, enabled: true,
+    submenu: submenu}
 }
 
 // The line between two groups of items
 fn sep() -> MenuItem {
-  {label: "-", command: "", keys: "", icon: "", checked: false, enabled: false}
+  {label: "-", command: "", keys: "", icon: "", checked: false, enabled: false, submenu: ""}
 }
 
 // A title over a group of items
 fn heading(label: string) -> MenuItem {
-  {label: label, command: "", keys: "", icon: "", checked: false, enabled: false}
+  {label: label, command: "", keys: "", icon: "", checked: false, enabled: false, submenu: ""}
 }
 
 export const menu_titles: string[] = ["File", "Edit", "Create", "View", "Window", "Help"]
@@ -69,28 +78,44 @@ fn edit_menu(undo: i32, redo: i32, selected: i32, clipboard: bool) -> MenuItem[]
   items
 }
 
+// The item of a kind of entity, which creates it in front of the camera or under a parent
+fn create_item(k: CreateKind, parent: string) -> MenuItem {
+  const keys = k.kind == "empty" && parent == "" ? "Ctrl+Shift+N" : ""
+  const command = parent != "" ? "edit.create_in {k.kind} {parent}" : "edit.create_kind {k.kind}"
+  item(k.title, command, keys, k.icon)
+}
+
+// The items of the kinds of entities of a group of create_kinds, see create_menu
+fn create_group_menu(group: string, parent: string) -> MenuItem[] {
+  create_kinds.filter((k) -> { k.group == group }).map((k) -> { create_item(k, parent) })
+}
+
+// The Create menu, which creates entities in front of the camera or, with the path of a parent,
+// under the parent: the kinds without a group and the submenus of the groups of create_kinds
 fn create_menu(parent: string) -> MenuItem[] {
   const under = parent != "" ? " {parent}" : ""
-  const cmd = parent != "" ? "edit.create_in" : "edit.create_kind"
-  const items: MenuItem[] = [
-    item("Empty Entity", "{cmd} empty{under}", "Ctrl+Shift+N", "entity"),
-    sep(),
-    heading("Shapes"),
-    item("Box", "{cmd} box{under}", "", "mesh"),
-    item("Sphere", "{cmd} sphere{under}", "", "mesh"),
-    item("Cylinder", "{cmd} cylinder{under}", "", "mesh"),
-    item("Cone", "{cmd} cone{under}", "", "mesh"),
-    item("Plane", "{cmd} plane{under}", "", "mesh"),
-    sep(),
-    heading("Lights"),
-    item("Point Light", "{cmd} point_light{under}", "", "light"),
-    item("Spot Light", "{cmd} spot_light{under}", "", "light"),
-    sep(),
-    heading("Other"),
-    item("Camera", "{cmd} camera{under}", "", "camera"),
-    item("Text", "{cmd} text{under}", "", "text")
-  ]
+  mut items: MenuItem[] = [create_item(create_kind_of("empty"), parent), sep()]
+
+  for g in create_groups {
+    items.push(sub(g.title, "create.{g.name}{under}", g.icon))
+  }
+
+  items.push(sep())
+
+  for k in create_kinds.filter((k) -> { k.group == "" && k.kind != "empty" }) {
+    items.push(create_item(k, parent))
+  }
+
   items
+}
+
+// The items of a submenu by its key: create, or create.<group> for a group of create_kinds,
+// followed by the path of the parent of the entities they create after a space
+fn submenu_items(key: string) -> MenuItem[] {
+  const parts = key.split(" ")
+  const parent = parts.count() > 1 ? parts[1] : ""
+  parts[0] == "create" ? create_menu(parent) :
+    create_group_menu(parts[0].replace("create.", ""), parent)
 }
 
 fn view_menu(tool: string, space: string, snap: bool, grid: bool, engine: bool, views: i32,
@@ -159,7 +184,7 @@ fn entity_menu(e: entity) -> MenuItem[] {
     item_if("Paste as Child", "edit.paste_in {p}", "", "paste", state.clipboard != ""),
     item("Delete", "edit.delete", "Delete", "trash"),
     sep(),
-    item("New Child Entity", "edit.create_in empty {p}", "", "plus"),
+    sub("Create Child", "create {p}", "plus"),
     item("Frame", "edit.frame", "F", "focus"),
     item("Copy Path", "edit.copy_path {p}", "", "link"),
     sep(),

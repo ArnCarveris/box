@@ -36,7 +36,9 @@ fn toggle_grid() -> bool {
 // Open a menu of the menu bar, or close it when it is open
 fn menu(name: string) -> string {
   const none: MenuItem[] = []
+  const closed: string[] = []
   state.popup = none
+  state.submenus = closed
   state.menu = state.menu == name ? "" : name
   state.menu
 }
@@ -44,9 +46,31 @@ fn menu(name: string) -> string {
 // Close the open menu or context menu
 fn menu_close() -> bool {
   const none: MenuItem[] = []
+  const closed: string[] = []
   state.menu = ""
   state.popup = none
+  state.submenus = closed
   true
+}
+
+// Open the submenu with a key at a level of the open menu, closing the submenus at that level
+// and deeper; an empty key only closes them. Returns the number of open submenus
+fn submenu_open(level: i32, key: string) -> i32 {
+  mut open: string[] = []
+
+  for i in 0..min(level, state.submenus.count()) {
+    open.push(state.submenus[i])
+  }
+
+  if key != "" {
+    open.push(key)
+  }
+
+  if str.join(open, "\n") != str.join(state.submenus, "\n") {
+    state.submenus = open
+  }
+
+  state.submenus.count()
 }
 
 // What Escape does: close the open menu, else the list of keyboard shortcuts, else deselect
@@ -78,7 +102,9 @@ fn menu_pick(command: string) -> bool {
 
 // Open a context menu with its top left corner at a point of the window
 fn popup(items: MenuItem[], x: f32, y: f32) -> bool {
+  const closed: string[] = []
   state.menu = ""
+  state.submenus = closed
   state.popup_x = x
   state.popup_y = y
   state.popup = items

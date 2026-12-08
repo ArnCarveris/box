@@ -5,6 +5,7 @@ module box.editor
 
 include style
 include state
+include kinds
 include camera
 include menus
 include tree

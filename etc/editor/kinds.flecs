@@ -1,0 +1,84 @@
+// The kinds of entities the Create menu makes. A kind has the name the create commands take, the
+// title and icon of its item, the group of the submenu it is in (none for the Create menu itself)
+// and the statements of a new entity of the kind after its position.
+
+module box.editor
+
+using flecs.script
+
+// A group of kinds, the submenu create.<name> of the Create menu
+struct CreateGroup(name: string, title: string, icon: string)
+
+// A kind of entity the Create menu makes
+struct CreateKind(kind: string, title: string, icon: string, group: string, body: string)
+
+export const create_groups: CreateGroup[] = [
+  {"shapes3d", "3D Shape", "mesh"},
+  {"shapes2d", "2D Shape", "mesh"},
+  {"lights", "Light", "light"}
+]
+
+const gray = "box.material.Rgb: \{200, 200, 200}"
+
+export const create_kinds: CreateKind[] = [
+  {"empty", "Empty Entity", "entity", "", ""},
+  {"box", "Box", "mesh", "shapes3d", "box.geometry.Box: \{1, 1, 1}\n{gray}"},
+  {"sphere", "Sphere", "mesh", "shapes3d",
+    "box.geometry.Sphere: \{radius: 0.5, smooth: true}\n{gray}"},
+  {"cylinder", "Cylinder", "mesh", "shapes3d",
+    "box.geometry.Cylinder: \{length: 1, radius: 0.5, smooth: true}\n{gray}"},
+  {"cone", "Cone", "mesh", "shapes3d",
+    "box.geometry.Cone: \{length: 1, radius: 0.5, smooth: true}\n{gray}"},
+  {"capsule", "Capsule", "mesh", "shapes3d",
+    "box.geometry.Capsule: \{length: 1, radius: 0.5, smooth: true}\n{gray}"},
+  {"torus", "Torus", "mesh", "shapes3d",
+    "box.geometry.Torus: \{radius: 0.5, tube: 0.2, smooth: true}\n{gray}"},
+  {"hemisphere", "Hemisphere", "mesh", "shapes3d",
+    "box.geometry.HemiSphere: \{radius: 0.5, smooth: true}\n{gray}"},
+  {"icosphere", "Icosphere", "mesh", "shapes3d",
+    "box.geometry.IcoSphere: \{segments: 2, radius: 0.5, smooth: true}\n{gray}"},
+  {"tube", "Tube", "mesh", "shapes3d",
+    "box.geometry.Tube: \{length: 1, radius: 0.5, thickness: 0.1, smooth: true}\n{gray}"},
+  {"frustum", "Frustum", "mesh", "shapes3d",
+    "box.geometry.Frustum: \{length: 1, radius_bottom: 0.5, radius_top: 0.25, smooth: true}\n" +
+    gray},
+  {"rounded_box", "Rounded Box", "mesh", "shapes3d",
+    "box.geometry.RoundedBox: \{1, 1, 1, 0.1}\n{gray}"},
+  {"triangle_prism", "Triangle Prism", "mesh", "shapes3d",
+    "box.geometry.TrianglePrism: \{1, 1, 1}\n{gray}"},
+  {"right_triangle_prism", "Right Triangle Prism", "mesh", "shapes3d",
+    "box.geometry.RightTrianglePrism: \{1, 1, 1}\n{gray}"},
+  {"beveled_prism", "Beveled Prism", "mesh", "shapes3d",
+    "box.geometry.BeveledPrism: \{footprint: [\{-0.5, -0.5}, \{0.5, -0.5}, \{0.5, 0.5}, " +
+    "\{-0.5, 0.5}], depth: 1, inset: 0.1, bevel: 0.05}\n{gray}"},
+  {"ellipsoid_shell", "Ellipsoid Shell", "mesh", "shapes3d",
+    "box.geometry.EllipsoidShell: \{radius: \{0.5, 0.5, 0.5}, longitude_end: 6.2832, " +
+    "latitude_start: -1.5708, thickness: 0.05, rims: true}\n{gray}"},
+  {"torus_shell", "Torus Shell", "mesh", "shapes3d",
+    "box.geometry.TorusShell: \{radius: 0.5, tube: 0.2, ring_end: 3.1416, " +
+    "tube_end: 6.2832}\n{gray}"},
+  {"plane", "Plane", "mesh", "shapes2d",
+    "box.transform.Rotation: \{-1.5708, 0, 0}\nbox.geometry.Quad: \{4, 4}\n{gray}"},
+  {"triangle", "Triangle", "mesh", "shapes2d", "box.geometry.Triangle: \{1, 1}\n{gray}"},
+  {"right_triangle", "Right Triangle", "mesh", "shapes2d",
+    "box.geometry.RightTriangle: \{1, 1}\n{gray}"},
+  {"polygon", "Polygon", "mesh", "shapes2d",
+    "box.geometry.NGon: \{sides: 6, radius: 0.5}\n{gray}"},
+  {"star", "Star", "mesh", "shapes2d",
+    "box.geometry.Star: \{points: 5, inner: 0.45, radius: 0.5}\n{gray}"},
+  {"directional_light", "Directional Light", "light", "lights",
+    "box.transform.Rotation: \{-0.8, 0.5, 0}\nbox.light.DirectionalLight: \{intensity: 1}"},
+  {"point_light", "Point Light", "light", "lights",
+    "box.light.PointLight: \{intensity: 10, range: 10}"},
+  {"spot_light", "Spot Light", "light", "lights",
+    "box.light.SpotLight: \{intensity: 10, range: 10}"},
+  {"camera", "Camera", "camera", "", "box.camera.Camera: \{fov: 60}"},
+  {"text", "Text", "text", "", "box.text.Text: \{value: \"Text\", size: 1}"}
+]
+
+// The kind of entity with a name, an empty kind when there is none
+fn create_kind_of(kind: string) -> CreateKind {
+  const found = create_kinds.filter((k) -> { k.kind == kind })
+  const none: CreateKind = {}
+  found.count() > 0 ? found[0] : none
+}

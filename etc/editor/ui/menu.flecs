@@ -1,6 +1,6 @@
 // The menu bar and the context menus. A menu is a list of items (menus.flecs), an item runs a
-// command line. One list is open at a time: a menu of the menu bar or a context menu, and a
-// press outside of it closes it.
+// command line or opens a submenu next to it. One list is open at a time: a menu of the menu bar
+// or a context menu, with the submenus open in it, and a press outside of it closes it.
 
 module box.editor
 
@@ -14,13 +14,17 @@ using box.text
 using box.picking
 using box.types
 
-// One item of an open menu
+// One item of an open menu at a level of submenus, 0 for the menu itself. Its submenu opens
+// while the pointer is on it or in the submenu, which MenuList puts in it
 template MenuRow : Hot {
   prop item: MenuItem = {}
+  prop level: i32 = 0
 
   const line = item.label == "-"
-  const title = !line && item.command == "" && !item.enabled
+  const opens = item.submenu != ""
+  const title = !line && !opens && item.command == "" && !item.enabled
   const live = item.enabled && item.command != ""
+  const open = opens && state.submenus.count() > level && state.submenus[level] == item.submenu
 
   if line {
     Layout: {v: Middle}
@@ -38,11 +42,11 @@ template MenuRow : Hot {
     Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 10}, spacing: 8}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
 
-    if live {
+    if live || opens {
       Cursor: {CursorPointer}
     }
 
-    if hover && live {
+    if (hover && live) || open {
       Rect: {1, 1}
       Rgb: skin.select
       Border: {radius: 3}
@@ -58,24 +62,43 @@ template MenuRow : Hot {
     }
 
     Spring gap()
-    keys { Text: {value: item.keys, size: skin.small}; Rgb: skin.faint }
+
+    if opens {
+      Icon chevron(name: "chevron_right", size: 12, color: open ? skin.text : skin.faint)
+    } else {
+      keys { Text: {value: item.keys, size: skin.small}; Rgb: skin.faint }
+    }
   }
 
   async {
     while true {
-      await on.click(this)
+      const e = await on.click(this)
 
       if live {
         box.command.commands.edit.menu_pick(item.command)
+      } else if opens && e.target == this {
+        box.command.commands.edit.submenu_open(level, item.submenu)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.enter(this)
+
+      if !line && !title {
+        box.command.commands.edit.submenu_open(level, item.submenu)
       }
     }
   }
 }
 
-// The box of an open menu with its items
+// The box of an open menu with its items, at a level of submenus, and the open submenu of an
+// item in the item
 template MenuList {
   prop items: MenuItem[] = []
   prop width: f32 = 240
+  prop level: i32 = 0
 
   Layout: {direction: Column, padding: {5, 5, 5, 5}}
   Item: {width: {min: width}}
@@ -86,7 +109,20 @@ template MenuList {
   InputBlocker
 
   for i in 0..items.count() {
-    MenuRow "item_{i}"(item: items[i])
+    const it = items[i]
+    const open = it.submenu != "" && state.submenus.count() > level &&
+      state.submenus[level] == it.submenu
+
+    MenuRow "item_{i}"(item: it, level: level) {
+      if open {
+        submenu {
+          Position: {0, 0, 0}
+          Float: {h: Left, v: Top, anchor_h: Right, anchor_v: Top, x: 15, y: 5, flip: true}
+          Layout: {}
+          MenuList list(items: submenu_items(it.submenu), level: level + 1, width: 200)
+        }
+      }
+    }
   }
 }
 

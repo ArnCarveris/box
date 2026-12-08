@@ -15,9 +15,12 @@ struct Step(
 
 // An item of a menu or a context menu: a label "-" is a separator. The keys are the keys the
 // keymap binds to the same command line, the icon is drawn before the label, a checked item
-// shows a check mark and an item that is not enabled cannot be chosen
+// shows a check mark and an item that is not enabled cannot be chosen.
+//
+// An item with a submenu opens submenu_items(submenu) next to it instead of running a command
 struct MenuItem(
-  label: string, command: string, keys: string, icon: string, checked: bool, enabled: bool)
+  label: string, command: string, keys: string, icon: string, checked: bool, enabled: bool,
+  submenu: string)
 
 // A panel of the workspace: its name, the title of its tab, the dock it is in (left, right,
 // bottom or float), whether it is open, and its place and size in the window while it floats
@@ -164,6 +167,9 @@ state {
 
   // The menu of the menu bar that is open, empty for none
   export mut menu: string = ""
+
+  // The submenus that are open in the open menu, the one of its first level first
+  export mut submenus: string[] = []
 
   // The context menu that is open: its items, and where it is in the window
   export mut popup: MenuItem[] = []

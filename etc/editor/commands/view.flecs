@@ -150,22 +150,10 @@ fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
   target
 }
 
-// The statements of a new entity of a kind at a position: empty, box, sphere, cylinder, cone,
-// plane, point_light, spot_light, camera or text
+// The statements of a new entity of a kind of create_kinds at a position
 fn kind_body(kind: string, at: string) -> string {
-  const gray = "box.material.Rgb: \{200, 200, 200}"
-  match kind {
-    "box": "{at}\nbox.geometry.Box: \{1, 1, 1}\n{gray}"
-    "sphere": "{at}\nbox.geometry.Sphere: \{radius: 0.5, smooth: true}\n{gray}"
-    "cylinder": "{at}\nbox.geometry.Cylinder: \{length: 1, radius: 0.5, smooth: true}\n{gray}"
-    "cone": "{at}\nbox.geometry.Cone: \{length: 1, radius: 0.5, smooth: true}\n{gray}"
-    "plane": "{at}\nbox.transform.Rotation: \{-1.5708, 0, 0}\nbox.geometry.Quad: \{4, 4}\n{gray}"
-    "point_light": "{at}\nbox.light.PointLight: \{intensity: 10, range: 10}"
-    "spot_light": "{at}\nbox.light.SpotLight: \{intensity: 10, range: 10}"
-    "camera": "{at}\nbox.camera.Camera: \{fov: 60}"
-    "text": "{at}\nbox.text.Text: \{value: \"Text\", size: 1}"
-    _: at
-  }
+  const body = create_kind_of(kind).body
+  body != "" ? "{at}\n{body}" : at
 }
 
 // The base name of a new entity of a kind
@@ -173,15 +161,38 @@ fn kind_name(kind: string) -> string {
   kind == "box" ? "cube" : kind == "empty" ? "entity" : kind
 }
 
-// Create an entity of a kind in front of the editor camera, see kind_body
+// Whether there is a kind of entity with a name, says so in the status bar when there is not
+fn kind_known(kind: string) -> bool {
+  const known = create_kind_of(kind).kind != ""
+
+  if !known {
+    say("There is no kind of entity {kind}")
+  }
+
+  known
+}
+
+// Create an entity of a kind in front of the editor camera, see create_kinds
 fn create_kind(kind: string) -> entity {
-  const p = view_cam(state.view).pivot
-  const xyz = "{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}"
-  const at = "box.transform.Position: \{{xyz}}"
-  create(0, kind_name(kind), kind_body(kind, at))
+  mut e: entity = 0
+
+  if kind_known(kind) {
+    const p = view_cam(state.view).pivot
+    const xyz = "{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}"
+    const at = "box.transform.Position: \{{xyz}}"
+    e = create(0, kind_name(kind), kind_body(kind, at))
+  }
+
+  e
 }
 
 // Create an entity of a kind as a child of a parent, at the origin of the parent
 fn create_in(kind: string, parent: entity) -> entity {
-  create(parent, kind_name(kind), kind_body(kind, "box.transform.Position: \{0, 0, 0}"))
+  mut e: entity = 0
+
+  if kind_known(kind) {
+    e = create(parent, kind_name(kind), kind_body(kind, "box.transform.Position: \{0, 0, 0}"))
+  }
+
+  e
 }
