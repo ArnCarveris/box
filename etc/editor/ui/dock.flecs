@@ -1,0 +1,215 @@
+// The docks of the workspace. A panel is a tab of the left, right or bottom dock, or floats
+// over the window. Dragging a tab or the header of a floating panel moves the panel: dropped
+// near the left, right or bottom edge of the window it goes into that dock, dropped anywhere
+// else it floats.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+// The open panels of a dock
+fn dock_panels(panels: PanelSlot[], side: string) -> PanelSlot[] {
+  panels.filter((p) -> { p.open && p.dock == side })
+}
+
+// The panel a dock shows: the one that was asked for when it is in the dock, else the first
+fn dock_active(panels: PanelSlot[], wanted: string) -> string {
+  panels.any((p) -> { p.name == wanted }) ? wanted : panels.count() > 0 ? panels[0].name : ""
+}
+
+// The content of a panel by its name
+template PanelBody {
+  prop name: string = ""
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+  if name == "hierarchy" {
+    HierarchyPanel hierarchy()
+  } else if name == "inspector" {
+    InspectorPanel inspector()
+  } else if name == "assets" {
+    AssetBrowser assets()
+  } else if name == "script" {
+    ScriptEditor code()
+  }
+}
+
+// The part of a panel it is dragged by: a tab of a dock or the header of a floating panel
+template PanelHandle : Hot {
+  prop name: string = ""
+
+  mut dragged: f32 = 0
+
+  async {
+    while true {
+      await on.press(this)
+      dragged = 0
+      box.command.commands.edit.panel_front(name)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      dragged += abs(e.delta_x) + abs(e.delta_y)
+      if dragged > 8 {
+        const cursor = PickStatus[PickStatus].cursor
+        box.command.commands.edit.panel_drag(name, cursor.x, cursor.y, e.delta_x, -e.delta_y)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      if dragged > 8 {
+        box.command.commands.edit.panel_drop()
+      } else {
+        box.command.commands.edit.tab(name)
+      }
+    }
+  }
+}
+
+// A tab of a dock
+template DockTab : PanelHandle {
+  prop title: string = ""
+  prop active: bool = false
+
+  Layout: {direction: Row, h: Center, v: Middle, padding: {0, 0, 10, 10}}
+  Item: {height: {mode: Fixed, value: skin.header_h - 6}}
+  Cursor: {CursorPointer}
+
+  if active || hover {
+    Rect: {1, 1}
+    Rgb: active ? skin.panel : skin.hover
+    Border: {radius: skin.radius}
+  }
+
+  Label caption(text: title.upper(), size: skin.small, color: active ? skin.text : skin.muted)
+}
+
+// A dock: the tabs of its panels over the content of the panel it shows
+template Dock {
+  prop side: string = ""
+
+  const list = dock_panels(state.panels, side)
+  const wanted = side == "left" ? state.tab_left : side == "right" ? state.tab_right : state.tab_bottom
+  const active = dock_active(list, wanted)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: skin.panel
+  InputBlocker
+
+  tabs {
+    Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 6}, spacing: 2}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.header_h}}
+    Rect: {1, 1}
+    Rgb: skin.header
+
+    for i in 0..list.count() {
+      DockTab "tab_{i}"(name: list[i].name, title: list[i].title, active: list[i].name == active)
+    }
+    Spring gap()
+    CloseButton close(command: "edit.panel {active}")
+  }
+
+  Divider line()
+
+  PanelBody body(name: active)
+}
+
+// A panel that floats over the window: its header moves it, the corner at its bottom right
+// changes its size
+template FloatPanel {
+  prop slot: PanelSlot = {}
+  prop layer: i32 = 0
+
+  // Every floating panel is in front of the text fields of the one before it
+  Position: {0, 0, layer * 8}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, x: slot.x, y: -slot.y}
+  Layout: {direction: Column}
+  Item: {width: {mode: Fixed, value: slot.w}, height: {mode: Fixed, value: slot.h}}
+  Rect: {1, 1}
+  Rgb: skin.panel
+  Border: {width: 1, radius: 6, color: {skin.edge.r, skin.edge.g, skin.edge.b, 255}}
+  BoxShadow: {offset_y: -10, blur: 32, color: {0, 0, 0, 170}}
+  ClipChildren
+  InputBlocker
+
+  header {
+    Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 6}, spacing: 2}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.header_h}}
+    Rect: {1, 1}
+    Rgb: skin.header
+
+    PanelHandle grip(name: slot.name) {
+      Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      Cursor: {CursorMove}
+      Label caption(text: slot.title.upper(), size: skin.small, color: skin.text)
+    }
+    CloseButton close(command: "edit.panel {slot.name}")
+  }
+
+  Divider line()
+
+  PanelBody body(name: slot.name)
+
+  Hot corner() {
+    Float: {h: Right, v: Bottom, anchor_h: Right, anchor_v: Bottom}
+    Item: {width: {mode: Fixed, value: 14}, height: {mode: Fixed, value: 14}}
+    Cursor: {CursorResizeH}
+
+    mark {
+      Position: {2, -2, 0}
+      Rect: {6, 6}
+      Rgb: skin.edge
+      Border: {radius: 1}
+    }
+
+    async {
+      while true {
+        const e = await on.drag(this)
+        box.command.commands.edit.panel_size(slot.name, e.delta_x, -e.delta_y)
+      }
+    }
+  }
+}
+
+// Shows where the panel that is dragged goes when it is dropped
+template DropHint {
+  const zone = state.drag_zone
+  const top: f32 = skin.menu_h + skin.tool_h + 1
+  const bottom: f32 = skin.status_h + 1
+  const tall: f32 = state.window_h - top - bottom
+  const side = zone == "left" || zone == "right"
+  const w: f32 = zone == "bottom" ? state.window_w : side ? state.window_w * 0.22 : 0
+  const h: f32 = zone == "bottom" ? tall * 0.3 : side ? tall : 0
+
+  Position: {0, 0, 90}
+  Float: {
+    h: zone == "right" ? Right : Left, v: zone == "bottom" ? Bottom : Top,
+    anchor_h: zone == "right" ? Right : Left, anchor_v: zone == "bottom" ? Bottom : Top,
+    y: zone == "bottom" ? bottom : -top
+  }
+  Item: {width: {mode: Fixed, value: w}, height: {mode: Fixed, value: h}}
+
+  if w > 0 {
+    Rect: {1, 1}
+    Rgb: skin.accent
+    Opacity: {0.22}
+    Border: {width: 2, radius: 4, color: {skin.accent.r, skin.accent.g, skin.accent.b, 255}}
+  }
+}

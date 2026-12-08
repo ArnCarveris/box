@@ -176,9 +176,9 @@ template TreeList {
   }
 }
 
-template HierarchyPanel : Panel {
-  prop title: string = "HIERARCHY"
-  prop name: string = "hierarchy"
+template HierarchyPanel {
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
 
   search {
     Layout: {direction: Row, padding: {6, 6, 6, 6}}

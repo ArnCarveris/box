@@ -41,9 +41,8 @@ template Workspace {
     }
   }
 
-  if state.menu != "" {
-    MenuBackdrop backdrop(width: size.width, height: size.height)
-  }
+  MenuBackdrop backdrop(
+    width: state.menu != "" ? size.width : 0, height: state.menu != "" ? size.height : 0)
 
   menubar {
     Layout: {direction: Row, v: Middle, padding: {0, 0, 6, skin.pad}, spacing: 2}
@@ -88,16 +87,20 @@ template Workspace {
   Divider line()
 
   body {
+    const left = dock_panels(state.panels, "left").count() > 0
+    const right = dock_panels(state.panels, "right").count() > 0
+    const bottom = dock_panels(state.panels, "bottom").count() > 0
+
     Layout: {direction: Row}
     Item: {width: {mode: Grow}, height: {mode: Grow}}
 
-    if state.show_hierarchy {
-      left {
-        Layout: {direction: Column}
-        Item: {width: {mode: Fixed, value: state.left_w}, height: {mode: Grow}}
-        HierarchyPanel hierarchy()
+    left {
+      Layout: {direction: Row}
+      Item: {width: {mode: Fixed, value: left ? state.left_w + 4 : 0}, height: {mode: Grow}}
+      if left {
+        Dock dock(side: "left")
+        Splitter edge(command: "edit.resize left")
       }
-      Splitter left_edge(command: "edit.resize left")
     }
 
     center {
@@ -106,50 +109,22 @@ template Workspace {
 
       ViewportPanel view()
 
-      if state.show_assets || state.show_script {
-        Splitter bottom_edge(vertical: false, command: "edit.resize bottom")
-        bottom {
-          const assets = state.show_assets && (state.bottom_tab == "assets" || !state.show_script)
-
-          Layout: {direction: Column}
-          Item: {width: {mode: Grow}, height: {mode: Fixed, value: state.bottom_h}}
-          Rect: {1, 1}
-          Rgb: skin.panel
-          InputBlocker
-
-          tabs {
-            Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 6}, spacing: 2}
-            Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.header_h}}
-            Rect: {1, 1}
-            Rgb: skin.header
-
-            if state.show_assets {
-              Button assets_tab(label: "ASSETS", command: "edit.tab assets", active: assets)
-            }
-            if state.show_script {
-              Button script_tab(label: "SCRIPT", command: "edit.tab script", active: !assets)
-            }
-            Spring gap()
-            CloseButton close(command: assets ? "edit.panel assets" : "edit.panel script")
-          }
-
-          Divider line()
-
-          if assets {
-            AssetBrowser assets()
-          } else {
-            ScriptEditor editor()
-          }
+      bottom {
+        Layout: {direction: Column}
+        Item: {width: {mode: Grow}, height: {mode: Fixed, value: bottom ? state.bottom_h + 4 : 0}}
+        if bottom {
+          Splitter edge(vertical: false, command: "edit.resize bottom")
+          Dock dock(side: "bottom")
         }
       }
     }
 
-    if state.show_inspector {
-      Splitter right_edge(command: "edit.resize right")
-      right {
-        Layout: {direction: Column}
-        Item: {width: {mode: Fixed, value: state.right_w}, height: {mode: Grow}}
-        InspectorPanel inspector()
+    right {
+      Layout: {direction: Row}
+      Item: {width: {mode: Fixed, value: right ? state.right_w + 4 : 0}, height: {mode: Grow}}
+      if right {
+        Splitter edge(command: "edit.resize right")
+        Dock dock(side: "right")
       }
     }
   }
@@ -169,6 +144,30 @@ template Workspace {
       text: state.selection.count() == 1 ? path_of(state.active) :
         state.selection.count() > 1 ? "{state.selection.count()} selected" : "",
       color: skin.faint, size: skin.small)
+  }
+
+  floats {
+    const list = dock_panels(state.panels, "float")
+
+    // In front of the docks, whose text fields are in front of the docks themselves
+    Position: {0, 0, 16}
+    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
+    Layout: {}
+    for i in 0..list.count() {
+      FloatPanel "panel_{list[i].name}"(slot: list[i], layer: i)
+    }
+  }
+
+  DropHint hint()
+
+  async {
+    while true {
+      if size.width != state.window_w || size.height != state.window_h {
+        state.window_w = size.width
+        state.window_h = size.height
+      }
+      await next_frame()
+    }
   }
 }
 

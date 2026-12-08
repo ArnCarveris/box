@@ -326,6 +326,7 @@ template Choice : Hot {
   }
 
   list {
+    Position: {0, 0, 6}
     Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -2, flip: true}
 
     if open {
@@ -523,29 +524,4 @@ template Splitter : Hot {
       }
     }
   }
-}
-
-// A dock panel: a header with a title and a close button over its content
-template Panel {
-  prop title: string = ""
-  prop name: string = ""
-
-  Layout: {direction: Column}
-  Item: {width: {mode: Grow}, height: {mode: Grow}}
-  Rect: {1, 1}
-  Rgb: skin.panel
-  InputBlocker
-
-  header {
-    Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad + 2, 6}, spacing: skin.gap}
-    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.header_h}}
-    Rect: {1, 1}
-    Rgb: skin.header
-
-    Label caption(text: title, color: skin.muted, size: skin.small)
-    Spring gap()
-    CloseButton close(command: "edit.panel {name}")
-  }
-
-  Divider line()
 }

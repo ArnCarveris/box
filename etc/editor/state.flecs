@@ -14,6 +14,18 @@ struct Step(
   scripts: entity[], before: string[], after: string[],
   redo: string[], undo: string[])
 
+// A panel of the workspace: its name, the title of its tab, the dock it is in (left, right,
+// bottom or float), whether it is open, and its place and size in the window while it floats
+struct PanelSlot(
+  name: string, title: string, dock: string, open: bool, x: f32, y: f32, w: f32, h: f32)
+
+export const default_panels: PanelSlot[] = [
+  {"hierarchy", "Hierarchy", "left", true, 80, 110, 300, 440},
+  {"inspector", "Inspector", "right", true, 820, 110, 340, 480},
+  {"assets", "Assets", "bottom", true, 300, 300, 620, 320},
+  {"script", "Script", "bottom", true, 340, 220, 640, 380}
+]
+
 state {
   // The script of the scene that new entities are added to, 0 for none
   export mut scene: entity = 0
@@ -76,15 +88,24 @@ state {
   export mut view_w: f32 = 640
   export mut view_h: f32 = 360
 
-  // Panels: which are open, the widths of the side docks and the height of the bottom dock
-  export mut show_hierarchy: bool = true
-  export mut show_inspector: bool = true
-  export mut show_assets: bool = true
-  export mut show_script: bool = true
+  // Panels: where each one is, the tab every dock shows, the widths of the side docks and
+  // the height of the bottom dock
+  export mut panels: PanelSlot[] = default_panels
+  export mut tab_left: string = "hierarchy"
+  export mut tab_right: string = "inspector"
+  export mut tab_bottom: string = "assets"
   export mut left_w: f32 = 280
   export mut right_w: f32 = 320
   export mut bottom_h: f32 = 240
-  export mut bottom_tab: string = "assets"
+
+  // The panel that is dragged by its tab or header, where the pointer is in the window and
+  // the place the panel goes to when it is dropped there: left, right, bottom or float
+  export mut drag_panel: string = ""
+  export mut drag_zone: string = ""
+  export mut drag_x: f32 = 0
+  export mut drag_y: f32 = 0
+  export mut window_w: f32 = 1280
+  export mut window_h: f32 = 720
 
   // Hierarchy: expanded entities and the name filter
   export mut expanded: entity[] = []

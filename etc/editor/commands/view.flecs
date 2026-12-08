@@ -95,11 +95,11 @@ fn create_kind(kind: string) -> entity {
   const at = "box.transform.Position: \{{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}}"
   const body = match kind {
     "box": "{at}\nbox.geometry.Box: \{1, 1, 1}\nbox.material.Rgb: \{200, 200, 200}"
-    "sphere": "{at}\nbox.geometry.Sphere: \{0.5}\nbox.material.Rgb: \{200, 200, 200}"
-    "cylinder": "{at}\nbox.geometry.Cylinder: \{0.5, 1}\nbox.material.Rgb: \{200, 200, 200}"
+    "sphere": "{at}\nbox.geometry.Sphere: \{radius: 0.5, smooth: true}\nbox.material.Rgb: \{200, 200, 200}"
+    "cylinder": "{at}\nbox.geometry.Cylinder: \{length: 1, radius: 0.5, smooth: true}\nbox.material.Rgb: \{200, 200, 200}"
     "point_light": "{at}\nbox.light.PointLight: \{intensity: 10, range: 10}"
     "spot_light": "{at}\nbox.light.SpotLight: \{intensity: 10, range: 10}"
     _: at
   }
-  create(state.active != 0 && kind == "empty" ? 0 : 0, kind, body)
+  create(0, kind == "box" ? "cube" : kind, body)
 }

@@ -45,29 +45,167 @@ fn menu_close() -> bool {
   true
 }
 
-// Open or close a panel: hierarchy, inspector, assets or script
-fn panel(name: string) -> bool {
-  mut open = false
-  if name == "hierarchy" {
-    state.show_hierarchy = !state.show_hierarchy
-    open = state.show_hierarchy
-  } else if name == "inspector" {
-    state.show_inspector = !state.show_inspector
-    open = state.show_inspector
-  } else if name == "assets" {
-    state.show_assets = !state.show_assets
-    open = state.show_assets
-  } else if name == "script" {
-    state.show_script = !state.show_script
-    open = state.show_script
-  }
-  open
+// Run the command line of a menu item and close the menu
+fn menu_pick(command: string) -> bool {
+  state.menu = ""
+  box.command.commands.run(command)
+  true
 }
 
-// Show a tab of the bottom dock: assets or script
+// The slot of a panel by its name, a slot without a name when there is no such panel
+fn panel_slot(name: string) -> PanelSlot {
+  const found = state.panels.filter((p) -> { p.name == name })
+  found.count() > 0 ? found[0] : {}
+}
+
+// Replace the slot of a panel
+fn panel_put(slot: PanelSlot) -> bool {
+  mut next = state.panels
+  for i in 0..next.count() {
+    if next[i].name == slot.name {
+      next[i] = slot
+    }
+  }
+  state.panels = next
+  true
+}
+
+// Put a floating panel in front of the other floating panels
+fn panel_front(name: string) -> bool {
+  const slot = panel_slot(name)
+  const count = state.panels.count()
+  const front = slot.dock == "float" && count > 0 && state.panels[count - 1].name != name
+  if front {
+    mut next = state.panels.filter((p) -> { p.name != name })
+    next.push(slot)
+    state.panels = next
+  }
+  front
+}
+
+// Show a tab of a dock by the name of its panel: hierarchy, inspector, assets or script
 fn tab(name: string) -> string {
-  state.bottom_tab = name
-  state.bottom_tab
+  const dock = panel_slot(name).dock
+  if dock == "left" {
+    state.tab_left = name
+  } else if dock == "right" {
+    state.tab_right = name
+  } else if dock == "bottom" {
+    state.tab_bottom = name
+  }
+  name
+}
+
+// Open a panel and show its tab
+fn panel_show(name: string) -> bool {
+  const slot = panel_slot(name)
+  if slot.name != "" {
+    panel_put(
+      {name: slot.name, title: slot.title, dock: slot.dock, open: true, x: slot.x, y: slot.y,
+       w: slot.w, h: slot.h})
+    tab(name)
+  }
+  slot.name != ""
+}
+
+// Open or close a panel: hierarchy, inspector, assets or script
+fn panel(name: string) -> bool {
+  const slot = panel_slot(name)
+  if slot.name != "" && slot.open {
+    panel_put(
+      {name: slot.name, title: slot.title, dock: slot.dock, open: false, x: slot.x, y: slot.y,
+       w: slot.w, h: slot.h})
+  } else {
+    panel_show(name)
+  }
+  slot.name != "" && !slot.open
+}
+
+// Put a panel in a dock: left, right or bottom
+fn dock(name: string, side: string) -> bool {
+  const slot = panel_slot(name)
+  if slot.name != "" {
+    panel_put(
+      {name: slot.name, title: slot.title, dock: side, open: true, x: slot.x, y: slot.y,
+       w: slot.w, h: slot.h})
+    tab(name)
+  }
+  slot.name != ""
+}
+
+// Take a panel out of its dock and let it float with its top left corner at a point of the
+// window
+fn float_panel(name: string, x: f32, y: f32) -> bool {
+  const slot = panel_slot(name)
+  if slot.name != "" {
+    panel_put(
+      {name: slot.name, title: slot.title, dock: "float", open: true,
+       x: clamp(x, 0, max(state.window_w - 80, 0)), y: clamp(y, 0, max(state.window_h - 40, 0)),
+       w: slot.w, h: slot.h})
+    if slot.dock != "float" {
+      panel_front(name)
+    }
+  }
+  slot.name != ""
+}
+
+// Change the size of a floating panel by a number of points
+fn panel_size(name: string, dw: f32, dh: f32) -> bool {
+  const slot = panel_slot(name)
+  if slot.name != "" {
+    panel_put(
+      {name: slot.name, title: slot.title, dock: slot.dock, open: slot.open, x: slot.x,
+       y: slot.y, w: clamp(slot.w + dw, 220, 1600), h: clamp(slot.h + dh, 140, 1200)})
+  }
+  slot.name != ""
+}
+
+// Drag a panel by its tab or header: the pointer is at a point of the window and moved by a
+// number of points. A floating panel moves along. Returns the place the panel goes to when
+// it is dropped there: left, right or bottom near those edges of the window, else float
+fn panel_drag(name: string, x: f32, y: f32, dx: f32, dy: f32) -> string {
+  const slot = panel_slot(name)
+  const top: f32 = 62
+  const bottom: f32 = state.window_h - 22
+  const zone = x < state.window_w * 0.14 ? "left" : x > state.window_w * 0.86 ? "right" :
+    y > bottom - (bottom - top) * 0.22 ? "bottom" : "float"
+  if slot.dock == "float" {
+    float_panel(name, slot.x + dx, slot.y + dy)
+  }
+  state.drag_panel = name
+  state.drag_x = x
+  state.drag_y = y
+  if state.drag_zone != zone {
+    state.drag_zone = zone
+  }
+  zone
+}
+
+// Drop the panel that is dragged where the pointer is
+fn panel_drop() -> string {
+  const name = state.drag_panel
+  const zone = state.drag_zone
+  const slot = panel_slot(name)
+  if name != "" && zone == "float" && slot.dock != "float" {
+    float_panel(name, state.drag_x - 60, state.drag_y - 14)
+  } else if name != "" && zone != "float" && zone != "" {
+    dock(name, zone)
+  }
+  state.drag_panel = ""
+  state.drag_zone = ""
+  zone
+}
+
+// Put every panel back where it is when the editor opens
+fn layout_reset() -> bool {
+  state.panels = default_panels
+  state.tab_left = "hierarchy"
+  state.tab_right = "inspector"
+  state.tab_bottom = "assets"
+  state.left_w = 280
+  state.right_w = 320
+  state.bottom_h = 240
+  true
 }
 
 // Move the edge of a dock by a number of points: left, right or bottom

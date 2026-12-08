@@ -13,9 +13,13 @@ using box.picking
 struct MenuItem(label: string, command: string, keys: string)
 
 export const file_menu: MenuItem[] = [
+  {"New Scene", "edit.new_untitled", ""},
+  {"Open Scene...", "edit.browse_scenes", ""},
+  {"-", "", ""},
   {"Save", "edit.save", "Ctrl+S"},
-  {"Edit Scene Script", "edit.edit_script etc", ""},
   {"Revert to Saved", "edit.revert", ""},
+  {"-", "", ""},
+  {"Edit Scene Script", "edit.scene_script", ""},
   {"-", "", ""},
   {"Close Editor", "edit.close", "F1"}
 ]
@@ -58,7 +62,9 @@ export const window_menu: MenuItem[] = [
   {"Hierarchy", "edit.panel hierarchy", ""},
   {"Inspector", "edit.panel inspector", ""},
   {"Assets", "edit.panel assets", ""},
-  {"Script", "edit.panel script", ""}
+  {"Script", "edit.panel script", ""},
+  {"-", "", ""},
+  {"Reset Layout", "edit.layout_reset", ""}
 ]
 
 // One item of an open menu
@@ -93,8 +99,7 @@ template MenuRow : Hot {
     while true {
       await on.click(this)
       if item.command != "" {
-        box.command.commands.run("edit.menu_close")
-        box.command.commands.run(item.command)
+        box.command.commands.edit.menu_pick(item.command)
       }
     }
   }
@@ -120,6 +125,7 @@ template Menu : Hot {
   caption { Text: {value: title, size: skin.font}; Rgb: skin.text }
 
   popup {
+    box.transform.Position: {0, 0, 70}
     Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -4}
 
     if open {
@@ -154,11 +160,13 @@ template Menu : Hot {
   }
 }
 
-// Covers the window under an open menu, a press on it closes the menu
+// Covers the window under an open menu, a press on it closes the menu. It exists while no
+// menu is open too, without a size, so that the list of a menu is always drawn after it
 template MenuBackdrop {
   prop width: f32 = 0
   prop height: f32 = 0
 
+  box.transform.Position: {0, 0, 60}
   Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
   Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
   Interactive

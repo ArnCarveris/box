@@ -372,9 +372,9 @@ template ComponentAdder {
   }
 }
 
-template InspectorPanel : Panel {
-  prop title: string = "INSPECTOR"
-  prop name: string = "inspector"
+template InspectorPanel {
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
 
   const e = state.active
   const alive = state.revision >= 0 && reflect.alive(e)

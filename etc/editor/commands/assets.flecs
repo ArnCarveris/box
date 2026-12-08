@@ -42,8 +42,7 @@ fn edit_script(e: entity) -> entity {
   const owner = reflect.alive(e) ? (e.has(flecs.script.Script) ? e : script_get(e, flecs.core.Identifier).script) : nil
   if owner != 0 {
     state.source = owner
-    state.show_script = true
-    state.bottom_tab = "script"
+    panel_show("script")
     state.revision += 1
   } else {
     say("No script to show")
@@ -107,4 +106,27 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
     say("Only templates can be dropped in the scene")
   }
   made
+}
+
+// Show the script of the scene in the script editor
+fn scene_script() -> entity {
+  edit_script(state.scene)
+}
+
+// Show the scenes in the asset browser, where a second click on a scene opens it
+fn browse_scenes() -> string {
+  panel_show("assets")
+  say("Click a scene twice to open it")
+  browse("etc/scenes")
+}
+
+// Create a scene with a name that is not taken and open it
+fn new_untitled() -> string {
+  mut n = 1
+  while fs.exists(n == 1 ? "etc/scenes/untitled.flecs" : "etc/scenes/untitled_{n}.flecs") {
+    n += 1
+  }
+  const file = n == 1 ? "etc/scenes/untitled.flecs" : "etc/scenes/untitled_{n}.flecs"
+  new_scene(file)
+  file
 }

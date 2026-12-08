@@ -22,6 +22,7 @@ include panels/hierarchy
 include panels/inspector
 include panels/assets
 include panels/script
+include ui/dock
 include workspace
 
 using flecs.script
