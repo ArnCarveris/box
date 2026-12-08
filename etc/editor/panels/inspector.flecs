@@ -126,7 +126,9 @@ template PropEditor {
   async {
     while true {
       const event = await on.submit(this)
-      if event.widget.has(Field) {
+      if event.widget.has(TextEdit) {
+        box.command.commands.edit.set(e, component, path, event.widget[TextEdit].value)
+      } else if event.widget.has(Field) {
         box.command.commands.edit.set(e, component, path, event.widget[Field.mut].current)
       }
     }
@@ -318,7 +320,7 @@ template ComponentCard {
 
   async {
     while true {
-      await ui.delay(0.25)
+      await ui.delay(0.5)
       tick += 1
     }
   }
@@ -343,7 +345,9 @@ template EntityHeader {
   async {
     while true {
       const event = await on.submit(name_row)
-      if event.widget.has(Field) {
+      if event.widget.has(TextEdit) {
+        box.command.commands.edit.rename(e, event.widget[TextEdit].value)
+      } else if event.widget.has(Field) {
         box.command.commands.edit.rename(e, event.widget[Field.mut].current)
       }
     }
@@ -361,8 +365,8 @@ template ComponentAdder {
   async {
     while true {
       const event = await on.submit(this)
-      if event.widget.has(Field) {
-        box.command.commands.edit.add_named(e, event.widget[Field.mut].current)
+      if event.widget.has(TextEdit) {
+        box.command.commands.edit.add_named(e, event.widget[TextEdit].value)
       }
     }
   }

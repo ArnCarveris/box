@@ -43,6 +43,9 @@ fn assign(e: entity, component: id, member: string, value: string, key: string) 
       say("{name} of {e.path()} is computed by its script: {v.value}")
     } else {
       begin("Set {title}", key)
+      if e == state.game_view && reflect.alive(state.game_camera) {
+        reflect.set(e, box.view.View, "camera", state.game_camera.path())
+      }
       if v.script != 0 {
         const before = reflect.get(e, component, "")
         touch(v.script)

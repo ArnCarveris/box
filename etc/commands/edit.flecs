@@ -13,22 +13,23 @@ edit {
   // Whether the editor is open
   export mut active: bool = false
 
-  // Unload the scripts of the editor: the scripts the editor script includes, the last one
-  // first so that no script outlives what it refers to, then the editor script
+  // Unload the scripts of the editor: the editor script, so that it does not include a script
+  // again that is gone, then the scripts it includes, the last one first so that no script
+  // outlives what it refers to
   fn unload() {
     const root: entity = 0
     const lines = fs.read("etc/editor/editor.flecs").split("\n")
     const includes = lines.filter((l) -> { l.starts_with("include ") })
+    const editor = root.lookup("etc.editor.editor\\.flecs")
+    if editor != 0 {
+      script_unload(editor)
+    }
     for l in includes.reverse() {
       const name = l.sub(8, l.len()).trim().replace("/", ".")
       const included = root.lookup("etc.editor.{name}\\.flecs")
       if included != 0 {
         script_unload(included)
       }
-    }
-    const editor = root.lookup("etc.editor.editor\\.flecs")
-    if editor != 0 {
-      script_unload(editor)
     }
   }
 
