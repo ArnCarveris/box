@@ -1,0 +1,485 @@
+using flecs.script
+using flecs.script.math
+using box.app
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.widgets
+using box.portal
+using box.light
+
+// Lift: a shaft with a car that serves floors, each a stop with a door on the shaft's forward
+// side (+z) and a call screen beside it on the landing's wall. A screen in the car calls it to a
+// floor and opens or shuts its doors.
+//
+// Each lift keeps its own state (LiftState on the lift), which its doors and screens read; the
+// screens send it LiftCall and LiftDoors. The car's height is moved frame by frame by the lift's
+// script, so it carries who stands in it.
+//
+// A floor names the room its landing is in (the owner of its call screen), and its height is
+// the floor's above the lift's origin, the bottom of the shaft. The rooms round the shaft cut the
+// holes for its doors (BlockGap) and build its outer faces; the lift builds the doors, sills and
+// call screens:
+//
+//   Lift lift(floors: [{name: "HOLD", height: 0, room: hold}, {name: "DECK", height: 4, room: hall}],
+//     height: 7) { Position: {2, 0, 5} }
+struct LiftFloor(name: string, height: f32, room: entity)
+
+// What a lift's doors and screens read: the floor its car stands at (or left), the floor it goes
+// to, the height of its car, whether its doors are wanted open, and whether it travels
+struct LiftState(stop: i32, target: i32, y: f32, open: bool, moving: bool)
+
+lift_events {
+  // A screen calls a lift's car to a floor, or opens the doors when the car stands there
+  event LiftCall(lift: entity, stop: i32)
+
+  // The car's screen opens or shuts its doors
+  event LiftDoors(lift: entity, open: bool)
+}
+
+// The floor whose height is nearest to y
+fn lift_floor_near(floors: vector(LiftFloor), y: f32) -> i32 {
+  mut best: i32 = 0
+
+  for i in 0..floors.count() {
+    if abs(floors[i].height - y) < abs(floors[best].height - y) {
+      best = i
+    }
+  }
+
+  best
+}
+
+// The holes of a lift's doors in its shaft's forward wall (z), one at each floor
+fn lift_holes(floors: vector(LiftFloor), door: box.types.vec2, z: f32) -> vector(BlockHole) {
+  mut holes: vector(BlockHole) = []
+
+  for f in floors {
+    holes = holes + [{at: {0, f.height + door.y / 2, z}, size: door, normal: {0, 0, 1}}]
+  }
+
+  holes
+}
+
+// A door of the shaft at a floor (stop): shut and locked unless the car stands there with its
+// doors open, when it opens for who is near. Its sill, at the height of the floor, reaches reach
+// metres into the shaft (-z), across the gap to the car's deck; a lift's doors face +z.
+template LiftDoor : BunkerWallOpening {
+  prop size: box.types.vec2 = {1, 2.1}
+  prop normal: box.types.vec3 = {0, 0, 1}
+  prop lift: entity = 0
+  prop stop: i32 = 0
+  prop reach: f32 = 0.16
+  prop material: entity = BunkerMat_shipdoor
+
+  const state = lift[LiftState]
+  const here = !state.moving && state.stop == stop && state.open
+
+  VisPortal: {kind: Door, size: size, normal: normal}
+  VisPortal = {locked: !here}
+  PortalDoor: {auto_open: true, radius: 2.2, material: material}
+
+  sill : BunkerMat_steel {
+    Position: {0, -size.y / 2 + 0.03, (0.1 - reach) / 2}
+    Box: {size.x + 0.24, 0.05, reach + 0.1}
+  }
+}
+
+// Where the car is: the name of the floor nearest to it, which way it goes, and a bar (bar pixels
+// wide) of its height between the lowest and the highest floor
+template LiftIndicator {
+  prop lift: entity = 0
+  prop floors: LiftFloor[] = []
+  prop bar: f32 = 200
+
+  const state = lift[LiftState]
+  const near: i32 = lift_floor_near(floors, state.y)
+  const low: f32 = floors[0].height
+  const high: f32 = floors[floors.count() - 1].height
+  const up = floors[state.target].height > state.y
+  const way = state.moving ? (up ? "UP" : "DOWN") : (state.open ? "OPEN" : "SHUT")
+  const travel: f32 = clamp((state.y - low) / (high - low), 0, 1)
+
+  // Amber while it travels, cyan while it stands
+  const red: u8 = state.moving ? 255 : 110
+  const green: u8 = state.moving ? 200 : 220
+  const blue: u8 = state.moving ? 80 : 255
+
+  Layout: {direction: Column, spacing: 4, padding: {6, 4, 12, 12}}
+  Item: {width: {mode: Grow}}
+
+  line {
+    Layout: {direction: Row, spacing: 8, v: Middle}
+    Item: {width: {mode: Grow}}
+
+    floor_name {
+      Item: {width: {mode: Grow}}
+      Text: {value: floors[near].name, size: 16}
+      Rgb: {235, 245, 255}
+    }
+
+    way_word {
+      Text: {value: way, size: 11}
+      Rgb: {red, green, blue}
+    }
+  }
+
+  track {
+    Layout: {}
+    Item: {width: {mode: Fixed, value: bar}, height: {mode: Fixed, value: 4}}
+    Rect: {1, 1}
+    Rgb: {16, 30, 38}
+
+    fill {
+      Item: {width: {mode: Fixed, value: travel * bar + 0.01}, height: {mode: Fixed, value: 4}}
+      Rect: {1, 1}
+      Rgb: {red, green, blue}
+    }
+  }
+}
+
+// A button that calls the car to a floor, lit while the car stands there or goes there
+template LiftFloorButton {
+  prop lift: entity = 0
+  prop stop: i32 = 0
+  prop label: string = ""
+  prop width: f32 = 196
+
+  const lit = lift[LiftState].target == stop
+
+  Layout: {direction: Row}
+
+  Button press(label: label, variant: lit ? "primary" : "secondary", width: width)
+
+  async {
+    while true {
+      await on.change(this)
+      emit lift_events.LiftCall(lift: lift, stop: stop)
+    }
+  }
+}
+
+// A button of the car that opens or shuts its doors
+template LiftDoorButton {
+  prop lift: entity = 0
+  prop open: bool = true
+  prop label: string = ""
+  prop width: f32 = 94
+
+  Layout: {direction: Row}
+
+  Button press(label: label, variant: "ghost", width: width)
+
+  async {
+    while true {
+      await on.change(this)
+      emit lift_events.LiftDoors(lift: lift, open: open)
+    }
+  }
+}
+
+// The car's screen: where the car is, a button for each floor, the highest first, and the
+// buttons that open and shut its doors
+template LiftCarScreen : PortalScreen {
+  prop lift: entity = 0
+  prop floors: LiftFloor[] = []
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  PortalScreenHeader header(title: "LIFT")
+
+  LiftIndicator where(lift: lift, floors: floors, bar: 196)
+
+  list {
+    Layout: {direction: Column, spacing: 6, padding: {4, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    for i in 0..floors.count() {
+      const k: i32 = floors.count() - 1 - i
+
+      "floor_{k}" {
+        LiftFloorButton: {lift: lift, stop: k, label: floors[k].name, width: 196}
+      }
+    }
+
+    doors {
+      Layout: {direction: Row, spacing: 8}
+
+      LiftDoorButton open_doors(lift: lift, open: true, label: "OPEN", width: 94)
+      LiftDoorButton shut_doors(lift: lift, open: false, label: "CLOSE", width: 94)
+    }
+  }
+}
+
+// A landing's screen: where the car is, and the button that calls it to this floor (stop)
+template LiftCallScreen : PortalScreen {
+  prop lift: entity = 0
+  prop floors: LiftFloor[] = []
+  prop stop: i32 = 0
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  PortalScreenHeader header(title: "LIFT")
+
+  LiftIndicator where(lift: lift, floors: floors, bar: 136)
+
+  list {
+    Layout: {direction: Column, padding: {4, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    LiftFloorButton call(lift: lift, stop: stop, label: "CALL", width: 136)
+  }
+}
+
+// A screen of the lift on a wall, in a bezel 2 cm proud of it; +z looks out of the wall. stop is
+// the floor of a landing's call screen, -1 for the car's screen.
+template LiftPanel {
+  prop lift: entity = 0
+  prop floors: LiftFloor[] = []
+  prop stop: i32 = -1
+
+  const car = stop < 0
+  const width: f32 = car ? 0.42 : 0.3
+  const height: f32 = car ? 0.45 : 0.26
+  const pixels: f32 = car ? 240 : 140
+
+  bezel : BunkerMat_bezel {
+    Position: {0, 0, 0.01}
+    Box: {width + 0.05, height + 0.05, 0.02}
+  }
+
+  if car {
+    LiftCarScreen screen(lift: lift, floors: floors, width: width, height: height, pixels: pixels) {
+      Position: {0, 0, 0.021}
+    }
+  } else {
+    LiftCallScreen screen(
+      lift: lift, floors: floors, stop: stop, width: width, height: height, pixels: pixels
+    ) {
+      Position: {0, 0, 0.021}
+    }
+  }
+}
+
+// The lift. Its shaft is size inside its walls (x across, z along) and height high from the
+// lowest floor; the car is 0.4 m narrower and shallower than the shaft and car_height high, with a
+// doorway as wide as the doors, which two leaves shut by sliding apart behind its front wall.
+//
+// A call shuts the doors (shut seconds), the car travels at speed, easing in and out, and the
+// doors open at the floor. Calls are not taken while the car travels.
+template Lift {
+  prop floors: LiftFloor[] = []
+  prop size: box.types.vec2 = {2.4, 2.4}
+  prop height: f32 = 3.2
+  prop door: box.types.vec2 = {1, 2.1}
+  prop car_height: f32 = 2.3
+  prop speed: f32 = 1.5
+  prop shut: f32 = 1.2
+  prop start: i32 = 0                         // The floor the car stands at first
+  prop wall: entity = BunkerMat_shipwall
+  prop door_material: entity = BunkerMat_shipdoor
+  prop roof: entity = 0                       // Material of a roof over the shaft, 0 for none
+
+  // The state: the car stands at stop, or travels from it to target; y is its height and gate
+  // how far its leaves are open
+  mut stop: i32 = 0
+  mut target: i32 = 0
+  mut y: f32 = 0
+  mut gate: f32 = 1
+  mut open = true
+  mut moving = false
+
+  LiftState: {stop: stop, target: target, y: y, open: open, moving: moving}
+
+  const half: box.types.vec2 = {size.x / 2, size.y / 2}
+  const car_w: f32 = size.x - 0.4
+  const car_d: f32 = size.y - 0.4
+  const front: f32 = car_d / 2
+  const side: f32 = (car_w - door.x) / 2
+  const leaf: f32 = door.x / 2
+  const slide: f32 = leaf / 2 + (leaf - 0.02) * gate
+  const wall_y: f32 = car_height / 2 + 0.06
+  const reach: f32 = half.y - front - 0.04
+
+  shaft {
+    Position: {0, 0, 0}
+
+    BlockRoom: {
+      min: {-half.x, -half.y}, max: {half.x, half.y}, height: height, lamp: false,
+      no_terrain: true, holes: lift_holes(floors, door, half.y),
+      materials: {
+        floor: BunkerMat_steel, wall: wall, ceiling: BunkerMat_steel,
+        exterior: wall, roof: BunkerMat_shipdeck
+      }
+    }
+
+    car {
+      Rotation: {0, 0, 0}
+      DynamicTransform
+      texture.Frame
+      Position: {0, y, 0}
+
+      deck : BunkerMat_steel { Position: {0, 0.01, 0.015}; Box: {car_w, 0.1, car_d + 0.03} }
+
+      back {
+        (IsA, wall)
+        Position: {0, wall_y, -front + 0.02}
+        Box: {car_w, car_height, 0.04}
+      }
+
+      port {
+        (IsA, wall)
+        Position: {-car_w / 2 + 0.02, wall_y, 0}
+        Box: {0.04, car_height, car_d}
+      }
+
+      starboard {
+        (IsA, wall)
+        Position: {car_w / 2 - 0.02, wall_y, 0}
+        Box: {0.04, car_height, car_d}
+      }
+
+      front_port {
+        (IsA, wall)
+        Position: {-(door.x + side) / 2, wall_y, front - 0.02}
+        Box: {side, car_height, 0.04}
+      }
+
+      front_starboard {
+        (IsA, wall)
+        Position: {(door.x + side) / 2, wall_y, front - 0.02}
+        Box: {side, car_height, 0.04}
+      }
+
+      lintel {
+        (IsA, wall)
+        Position: {0, (door.y + car_height) / 2 + 0.06, front - 0.02}
+        Box: {door.x, car_height - door.y, 0.04}
+      }
+
+      leaf_port {
+        (IsA, door_material)
+        Position: {-slide, door.y / 2 + 0.06, front - 0.07}
+        Box: {leaf, door.y, 0.03}
+      }
+
+      leaf_starboard {
+        (IsA, door_material)
+        Position: {slide, door.y / 2 + 0.06, front - 0.07}
+        Box: {leaf, door.y, 0.03}
+      }
+
+      top : BunkerMat_shipwhite { Position: {0, car_height + 0.08, 0}; Box: {car_w, 0.04, car_d} }
+      handrail : BunkerMat_steel { Position: {0, 0.95, -front + 0.07}; Box: {car_w - 0.2, 0.05, 0.05} }
+
+      light {
+        Position: {0, car_height - 0.05, 0}
+        Rgb: {255, 236, 214}
+        PointLight: {intensity: 3, range: 4}
+      }
+
+      LiftPanel panel(lift: this, floors: floors) {
+        Position: {car_w / 2 - 0.04, 1.4, front - 0.55}
+        Rotation: {0, -1.5708, 0}
+      }
+    }
+  }
+
+  // At each floor its door and, on the landing's wall beside it, its call screen, which the
+  // landing's room owns
+  for i in 0..floors.count() {
+    const f = floors[i]
+
+    "door_{i}" {
+      LiftDoor: {size: door, lift: this, stop: i, reach: reach, material: door_material}
+      Position: {0, f.height + door.y / 2, half.y}
+    }
+
+    const room: entity = f.room
+
+    "call_{i}" {
+      (InArea, room)
+      LiftPanel: {lift: this, floors: floors, stop: i}
+      Position: {door.x / 2 + 0.45, f.height + 1.45, half.y + 0.1}
+    }
+  }
+
+  if roof != 0 {
+    top {
+      BlockRoof: {min: {-half.x, -half.y}, max: {half.x, half.y}, height: height, material: roof}
+    }
+  }
+
+  // Calls: to another floor while the car stands, which it then travels to, or to its own,
+  // which opens its doors
+  async {
+    while true {
+      const e = await lift_events.LiftCall
+
+      if e.lift == this && !moving {
+        if e.stop == stop {
+          open = true
+        } else {
+          target = e.stop
+          moving = true
+          open = true
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await lift_events.LiftDoors
+
+      if e.lift == this && !moving && open != e.open {
+        open = e.open
+      }
+    }
+  }
+
+  // Every frame: a car that is to travel shuts its leaves, then travels to its target; a car
+  // that stands moves its leaves toward open or shut. State is written only when it changes.
+  async {
+    stop = start
+    target = start
+    y = floors[start].height
+
+    mut from: f32 = y
+    mut t: f64 = 0
+    mut last: f64 = box.app.Status[box.app.Status].elapsed
+
+    while true {
+      await next_frame()
+
+      const now: f64 = box.app.Status[box.app.Status].elapsed
+      const fixed: f64 = App[App].delta_time
+      const dt: f64 = fixed > 0 ? fixed : clamp(now - last, 0.001, 0.1)
+      last = now
+
+      const want: f32 = moving ? 0 : (open ? 1 : 0)
+      const step: f32 = dt / shut
+
+      if gate != want {
+        gate = want > gate ? min(gate + step, 1) : max(gate - step, 0)
+      } else if moving {
+        const goal: f32 = floors[target].height
+        const time: f64 = abs(goal - from) / speed
+        t += dt
+
+        const s: f64 = clamp(t / time, 0, 1)
+        y = from + (goal - from) * s * s * (3 - 2 * s)
+
+        if s >= 1 {
+          y = goal
+          from = goal
+          t = 0
+          stop = target
+          moving = false
+        }
+      }
+    }
+  }
+}

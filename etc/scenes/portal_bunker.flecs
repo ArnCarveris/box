@@ -40,6 +40,7 @@ include portal_bunker/kit/block/facade
 include portal_bunker/kit/block/storey
 include portal_bunker/kit/block/flight
 include portal_bunker/kit/block/block
+include portal_bunker/kit/lift
 include portal_bunker/island
 include portal_bunker/freighter/freighter
 include portal_bunker/bunker/bunker

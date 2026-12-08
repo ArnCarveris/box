@@ -94,6 +94,13 @@ template BunkerPass : Opening {
   VisPortal: {kind: Door, size: size, normal: normal, pass_through: true}
 }
 
+// A gap: a hole cut in a wall for an opening that something else fills, such as the door of a
+// lift (kit/lift), which builds its own frame and portal
+template BlockGap : Opening {
+  prop size: box.types.vec2 = {1, 2}
+  prop normal: box.types.vec3 = {0, 0, 1}
+}
+
 // A window: an opening in a wall with a sill, glazed unless glass is false; a tint (rgb and
 // opacity) colours the pane and the light through it
 template BunkerWindow : BunkerWallOpening {

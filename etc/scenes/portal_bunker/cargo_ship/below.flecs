@@ -129,12 +129,18 @@ template CargoShipHold {
 
 // The engine room under the poop, 13 by 26.5 m and 12 m high: the main engine and two
 // generators on its floor with the door into the hold, and the upper landing at the well deck's
-// height with the door out onto it, stairs down from it by way of a middle gallery.
+// height with the door out onto it, stairs down from it by way of a middle gallery. The lift's
+// shaft (kit/lift) stands in it, x 0.7 to 3.1 and z -24.4 to -22, which its outline leaves out
+// by a cut of no width from the starboard wall; its casing is 0.1 m outside, the room's.
 template CargoShipEngineRoom {
   prop ship: entity = 0                  // The ship whose engine its console shows
 
   BlockRoom: {
     min: {-6.5, -40}, max: {6.5, -13.5}, height: 11.9, lamp: false, no_terrain: true,
+    shape: [
+      {-6.5, -40}, {6.5, -40}, {6.5, -23.2}, {3.1, -23.2}, {3.1, -24.4}, {0.7, -24.4},
+      {0.7, -22}, {3.1, -22}, {3.1, -23.2}, {6.5, -23.2}, {6.5, -13.5}, {-6.5, -13.5}
+    ],
     holes: [
       {at: {4, 1.1, -13.5}, size: {1.1, 2.2}, normal: {0, 0, 1}},
       {at: {-3.5, 10.075, -13.5}, size: {1.1, 2.15}, normal: {0, 0, 1}}
@@ -157,8 +163,32 @@ template CargoShipEngineRoom {
     }
   }
 
-  // The machinery
-  engine : BunkerModel_engineBlock { Position: {0, 0, -29}; Scale: {1.6, 1.6, 1.6} }
+  // The casing of the lift's shaft, with the hole of its door forward: the size of the lift's
+  // doors at its lowest floor, which builds the door and its screen
+  BlockWall lift_fore(
+    along_z: false, at: -22, inward: 1, from: 0.6, to: 3.2, height: 11.9,
+    holes: [{at: {1.9, 1.05, -22}, size: {1, 2.1}, normal: {0, 0, 1}}], material: BunkerMat_shipwall)
+
+  BlockWall lift_aft(
+    along_z: false, at: -24.4, inward: -1, from: 0.6, to: 3.2, height: 11.9,
+    material: BunkerMat_shipwall)
+
+  BlockWall lift_port(
+    along_z: true, at: 0.7, inward: -1, from: -24.5, to: -21.9, height: 11.9,
+    material: BunkerMat_shipwall)
+
+  BlockWall lift_starboard(
+    along_z: true, at: 3.1, inward: 1, from: -24.5, to: -21.9, height: 11.9,
+    material: BunkerMat_shipwall)
+
+  lift_light : BunkerModel_wallLamp {
+    Position: {1.9, 2.6, -21.84}
+    Rgb: {255, 179, 102}
+    PointLight: {intensity: 3, range: 5}
+  }
+
+  // The machinery, the engine aft of the lift
+  engine : BunkerModel_engineBlock { Position: {0, 0, -30.5}; Scale: {1.6, 1.6, 1.6} }
   generator_0 : BunkerModel_generator { Position: {-3.8, 0, -37.5} }
   generator_1 : BunkerModel_generator { Position: {3.8, 0, -37.5} }
 

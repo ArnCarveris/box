@@ -101,6 +101,7 @@ template BlockRoom {
   prop materials: VisAreaMaterials = {}
   prop no_terrain: bool = false
   prop own_ceiling: bool = false         // The room builds its own ceiling, round openings in it
+  prop shape: box.types.vec2[] = []      // Outline of its area when not the floor's (VisArea)
 
   const w: f32 = max.x - min.x
   const d: f32 = max.y - min.y
@@ -112,7 +113,7 @@ template BlockRoom {
   const wall: entity = materials.wall
 
   VisArea: {
-    ambient: {0.008, 0.008, 0.01}, no_terrain: no_terrain
+    shape: shape, ambient: {0.008, 0.008, 0.01}, no_terrain: no_terrain
   }
 
   floor {

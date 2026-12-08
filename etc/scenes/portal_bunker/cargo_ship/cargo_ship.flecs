@@ -96,6 +96,22 @@ template CargoShip {
   // by the bridge's storey, so it is declared here for InArea to name it
   bridge { wheelhouse {} }
 
+  // The lift (kit/lift) from the engine room's floor through the deckhouse's cross passage to the
+  // wheelhouse, starboard of the middle, its doors forward; the rooms its landings are in are
+  // made by the storeys, so the deckhouse's is declared here for the lift to name
+  deckhouse { hall {} }
+
+  Lift lift(
+    floors: [
+      {name: "ENGINE ROOM", height: 0, room: engine_room},
+      {name: "DECKHOUSE", height: 11.95, room: deckhouse.hall},
+      {name: "BRIDGE", height: 15.5, room: bridge.wheelhouse}
+    ],
+    height: 18.7, start: 2, roof: BunkerMat_shipdeck
+  ) {
+    Position: {1.9, -5, -23.2}
+  }
+
   helm_wheel {
     (box.portal.InArea, bridge.wheelhouse)
     Position: {0, 11.7, -18.03}
