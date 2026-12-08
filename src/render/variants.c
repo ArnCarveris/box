@@ -662,6 +662,7 @@ void box_render_variants_init(
     ecs_map_init(&state->quiet, NULL);
     state->dirty = true;
     state->query = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "VariantsQuery" }),
         .terms = {{ .id = ecs_id(MeshShader) }},
         .cache_kind = EcsQueryCacheAuto
     });
