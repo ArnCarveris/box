@@ -1001,11 +1001,12 @@
                 "id": "Skin",
                 "testcases": [
                     "batch_key",
-                    "record_holds_palette",
-                    "playing_uploads_palettes_only",
-                    "still_pose_uploads_once",
-                    "animator_change_uploads_record",
-                    "pose_follows_game_clock"
+                    "record_holds_playback",
+                    "playing_uploads_nothing",
+                    "seek_uploads_record",
+                    "record_follows_game_clock",
+                    "fade_record_holds_from_clip",
+                    "clock_splits_time"
                 ]
             },
             {

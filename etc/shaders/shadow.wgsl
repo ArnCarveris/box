@@ -300,10 +300,10 @@ fn caster_reveal(v: VertexIn, d: VertexData) -> f32 {
         d.data1);
 }
 
-// Make the bones and weights of a vertex of a caster with per vertex data available to
-// skin_vertex, for the casters of a Skin.
+// Make the bones and weights of a vertex of a caster with per vertex data and the clock of the
+// frame available to skin_vertex, for the casters of a Skin.
 fn caster_skin_data(d: VertexData) {
-    skin_vertex_data(d.data0, d.data1);
+    skin_vertex_data(d.data0, d.data1, vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
 }
 
 // The plain swaying casters with per vertex data (box_gpu_vertex_data), which a WindSway with

@@ -965,14 +965,16 @@ fn vertex_skin_shade(o: ptr<function, VertexOut>, d: VertexData) {
 
 #ifdef BOX_VERTEX_DATA
 // Make the per vertex data of a vertex available to the wind and, of a module with surfaces
-// and wind, the bones and weights to skin_vertex, for the instances of a Skin.
+// and wind, the bones and weights and the clock of the frame to skin_vertex, for the instances
+// of a Skin.
 fn vertex_data(d: VertexData) {
 #ifdef BOX_WIND
     wind_vertex_data(d.data0, d.data2, d.data3);
 #endif
 #ifdef BOX_SURFACES
 #ifdef BOX_WIND
-    skin_vertex_data(d.data0, d.data1);
+    skin_vertex_data(d.data0, d.data1,
+        vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
 #endif
 #endif
 }

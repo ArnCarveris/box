@@ -62,7 +62,6 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(terrain_bakes, box_render_terrain_bake_t),
     BOX_RENDER_PACKET_VEC(terrain_indices, box_render_terrain_index_t),
     BOX_RENDER_PACKET_VEC(terrain_samples, box_render_terrain_sample_t),
-    BOX_RENDER_PACKET_VEC(skin_palettes, vec4),
     BOX_RENDER_PACKET_VEC(grasses, box_render_grass_t),
     BOX_RENDER_PACKET_VEC(debug_boxes, box_render_debug_box_t),
     BOX_RENDER_PACKET_VEC(debug_poses, mat4),

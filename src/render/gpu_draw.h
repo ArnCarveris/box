@@ -230,16 +230,6 @@ void box_gpu_copy(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
-/** Write the bone palettes of a packet into the palette buffer, which grows to hold them; the
- * draws of the skinned meshes bind the buffer after it grew.
- *
- * @param gpu The backend
- * @param packet The packet
- */
-void box_gpu_skin_palettes(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet);
-
 /** Write the uploads of a packet into their buffers.
  *
  * @param gpu The backend

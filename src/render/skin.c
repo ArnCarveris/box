@@ -1,48 +1,49 @@
 /**
  * @file render/skin.c
- * @brief Palette of the instances of a Skin: where the bone palette its pose is written to
- * every frame starts, in the surface record of an instance (skin.wgsl).
+ * @brief Animation state of the instances of a Skin: the clip and the playback of its Animator
+ * in the surface record of an instance, and the clock the vertex stages play it by.
+ *
+ * A record holds how the clip plays as a function of the game time, or of the time of the world
+ * with UnscaledTime, and the clip it fades from after its Animator switched clips, so it is
+ * written only when the Animator is set or seeked, not while it plays or fades.
  */
 
 #include "draw.h"
 #include "draw_mover.h"
-#include "../animation/skin.h"
+#include <math.h>
+
+void box_render_skin_clock(
+    double time,
+    float out[2])
+{
+    double t = isfinite(time) && time > 0.0 ? time : 0.0;
+    double whole = floor(t / BOX_RENDER_SKIN_CLOCK);
+    out[0] = (float)whole;
+    out[1] = (float)(t - whole * BOX_RENDER_SKIN_CLOCK);
+}
 
 void box_draws_skin(
     const ecs_world_t *world,
     ecs_entity_t e,
     box_render_surface_t *out)
 {
-    const SkinPose *p = ecs_get(world, e, SkinPose);
-    bool posed = p && p->offset >= 0;
-    out->p[1][0] = posed ? (float)p->offset : 0.0f;
-    out->p[2][0] = posed ? (float)p->bones : -1.0f;
-}
-
-/** Copy the bone palettes of the Skin instances to the packet when one was written since the
- * last frame.
- *
- * @param it The iterator of the system
- */
-static void BoxRenderExtractSkin(
-    ecs_iter_t *it)
-{
-    bool changed = false;
-    int32_t count = 0;
-    const vec4 *palettes = box_skin_palettes(it->world, &count, &changed);
-    if (changed && count) {
-        box_render_packet_t *p = box_render_packet(it->world);
-        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &p->skin_palettes, vec4, count), palettes, vec4,
-            count);
+    const Skin *skin = ecs_get(world, e, Skin);
+    box_animator_playback_t playback = {0};
+    int32_t clip = -1, from = -1;
+    if (skin && box_animator_playback(world, e, &playback)) {
+        clip = box_skin_clip(skin, playback.clip);
+        from = skin->fade > 0.0f && playback.from ? box_skin_clip(skin, playback.from) : -1;
     }
-}
 
-void box_render_skin_init(
-    ecs_world_t *world)
-{
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "extract.SkinPalettes" }),
-        .phase = RenderExtract,
-        .run = BoxRenderExtractSkin
-    });
+    out->p[1][0] = playback.phase;
+    out->p[1][1] = playback.rate;
+    box_render_skin_clock(playback.unscaled ? ecs_get_world_info(world)->world_time_total :
+        box_game_time(world), &out->p[1][2]);
+    out->p[2][0] = (float)clip;
+    out->p[2][1] = (float)playback.mode;
+    out->p[2][2] = playback.unscaled ? 1.0f : 0.0f;
+    out->p[2][3] = from >= 0 ? skin->fade : 0.0f;
+    out->p[3][0] = (float)from;
+    out->p[3][1] = playback.from_time;
+    box_render_skin_clock(playback.switched, &out->p[3][2]);
 }

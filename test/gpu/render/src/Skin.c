@@ -1,8 +1,8 @@
 /**
  * @file Skin.c
  * @brief Tests for skinned meshes on the GPU: the vertex stages of the forward pass and of the
- * shadow casters move the vertices of a Skin instance to the pose of its clip, and a playing
- * clip moves them without uploads.
+ * shadow casters move the vertices of a Skin instance to the pose of its clip, a playing clip
+ * moves them without uploads, and a switch of clips fades from the pose of the clip before.
  */
 
 #include <box.h>
@@ -50,7 +50,13 @@ static const char *skin_gpu_scene =
     "    hand { Position: {0, 0, 0}; Box: {1, 0.2, 1}; Rgb: {0, 0, 255} }\n"
     "  }\n"
     "}\n"
-    "prefab Hero { Skin: {rig: Rig, clips: [slide]}; Rgb: {255, 255, 255} }\n";
+    "hold {\n"
+    "  Clip: {duration: 2}\n"
+    "  move { Track: {component: Position, member: \"x\", target: \"arm\","
+    "    curve: {keys: [{0, 4}, {2, 4}]}} }\n"
+    "}\n"
+    "prefab Hero { Skin: {rig: Rig, clips: [slide]}; Rgb: {255, 255, 255} }\n"
+    "prefab FadeHero { Skin: {rig: Rig, clips: [slide, hold], fade: 1}; Rgb: {255, 255, 255} }\n";
 
 void Skin_clip_moves_vertices_and_shadow(void) {
     float blue_x[2] = {0, 0}, shadow_x[2] = {0, 0};
@@ -179,4 +185,70 @@ void Skin_game_clock_pause_holds_pose(void) {
 
     float moved = fabsf(blue_x[1] - blue_x[0]);
     test_assert(moved > 15.0f && moved < 24.0f);
+}
+
+void Skin_fade_mixes_clips(void) {
+    float blue_x[3] = {0, 0, 0};
+    int32_t pass, blue_count[3] = {0, 0, 0};
+    for (pass = 0; pass < 3; pass ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        App *app = ecs_singleton_get_mut(world, App);
+        app->headless = true;
+        app->unpaced = true;
+        ecs_singleton_modified(world, App);
+        ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+        test_int(ecs_script_run(world, "skin", skin_gpu_scene, NULL), 0);
+        ecs_entity_t hero = ecs_new_w_pair(world, EcsIsA, ecs_lookup(world, "FadeHero"));
+        ecs_set(world, hero, Position, {0, 0, 0});
+        ecs_set(world, hero, Animator, {.clip = ecs_lookup(world, pass == 2 ? "hold" : "slide"),
+            .speed = 1, .mode = AnimationLoop, .paused = true});
+
+        ecs_entity_t surface = ecs_new(world);
+        ecs_set(world, surface, Surface, {.width = SKIN_SIZE, .height = SKIN_SIZE,
+            .write_to_file = "skin_fade.png", .resolution_scale = 1});
+        int32_t i;
+        for (i = 0; i < 3; i ++) {
+            ecs_progress(world, 1.0f / 16.0f);
+            box_render_sync(world);
+        }
+
+        if (pass == 1) {
+            ecs_set(world, hero, Animator, {.clip = ecs_lookup(world, "hold"), .speed = 1,
+                .mode = AnimationLoop, .paused = true});
+            for (i = 0; i < 9; i ++) {
+                ecs_progress(world, 1.0f / 16.0f);
+                box_render_sync(world);
+            }
+        }
+
+        ecs_delete(world, surface);
+        char *path = flecs_asprintf("%s/skin_fade.png",
+            ecs_singleton_get(world, AppStatus)->tmp_dir);
+        int w = 0, h = 0, n = 0;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        ecs_os_free(path);
+        test_assert(px != NULL);
+
+        int32_t x, y;
+        for (y = 0; y < h; y ++) {
+            for (x = 0; x < w; x ++) {
+                const unsigned char *p = &px[(y * w + x) * 4];
+                if (p[2] > 60 && p[2] > 2 * p[0] && p[2] > 2 * p[1]) {
+                    blue_x[pass] += (float)x;
+                    blue_count[pass] ++;
+                }
+            }
+        }
+
+        test_assert(blue_count[pass] > 40);
+        blue_x[pass] /= (float)blue_count[pass];
+        stbi_image_free(px);
+        ecs_fini(world);
+    }
+
+    float full = blue_x[2] - blue_x[0];
+    float mixed = (blue_x[1] - blue_x[0]) / full;
+    test_assert(fabsf(full) > 15.0f);
+    test_assert(mixed > 0.3f && mixed < 0.7f);
 }

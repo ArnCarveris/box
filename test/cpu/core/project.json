@@ -704,9 +704,9 @@
                     "vertices_bound_to_bones",
                     "material_per_vertex",
                     "bounds_cover_clips",
-                    "pose_sampled_on_cpu",
+                    "poses_sampled",
                     "animator_writes_no_components",
-                    "fade_blends_clips",
+                    "fade_from_clip",
                     "fused_surface_bends_at_joint",
                     "fused_reach_follows_bones_inside"
                 ]

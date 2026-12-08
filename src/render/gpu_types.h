@@ -282,8 +282,6 @@ typedef struct box_gpu_mesh_t {
     WGPUBuffer surface_assets;      /**< Surface assets the shaders read, one vec4 without any */
     uint64_t surface_asset_size;    /**< Bytes of the surface assets */
     bool assets;                    /**< The mesh has surface assets, so its draws bind them */
-    bool skinned;                   /**< A mesh of a Skin: its draws bind the bone palettes
-                                     *   (box_gpu_t.skin_palettes) as their surface assets */
     WGPUBuffer buffer;              /**< Mesh pool page buffer with the vertices and indices */
     int32_t page;                   /**< Page of the mesh pool */
     uint64_t offset;                /**< Offset of the vertices in the page buffer */
@@ -874,9 +872,6 @@ typedef struct box_gpu_t {
                                      *   whose wire mesh group leaves no room for more */
     WGPUBuffer no_assets;           /**< One zero vec4, the surface assets of the draws of
                                      *   meshes without any */
-    WGPUBuffer skin_palettes;       /**< The bone palettes of the Skin instances, the surface
-                                     *   assets of the draws of the skinned meshes */
-    uint64_t skin_palette_size;     /**< Bytes of skin_palettes */
     WGPUBuffer no_surfaces;         /**< One zero box_render_surface_t, the surface stream of
                                      *   the pages without one, the plain mesh and 2D pages */
     WGPUBuffer no_frames;           /**< One zero box_render_transform_t, the frame stream of

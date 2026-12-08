@@ -73,7 +73,8 @@ ECS_STRUCT(Animator, {
  *
  * A shape, inherited by prefab instances. The bones are the root of the rig and the entities
  * the tracks of the clips write Position, Rotation or Scale of. The Animator of an instance
- * selects a clip; its pose is sampled on the CPU every frame and written to no component.
+ * selects one of the clips and holds its time: the clips are baked into poses that the vertex
+ * stages play, and no component is written while it plays.
  *
  * The Rgb, PbrMaterial and PbrTextures of each shape of the rig become per vertex values: the
  * color and roughness multiply those of the instance, whose PbrTextures show on the shapes
@@ -82,6 +83,7 @@ ECS_STRUCT(Animator, {
 ECS_STRUCT(Skin, {
     ecs_entity_t rig;               /**< Prefab whose hierarchy of shapes is the mesh */
     ecs_vec(ecs_entity_t) clips;    /**< Clips an Animator of an instance can play */
+    float rate;                     /**< Poses baked per second of a clip, 0 for 30 */
     float blend;                    /**< Distance from a joint within which the vertices blend
                                      *   between its two bones, default 0 for rigid parts */
     float fade;                     /**< Seconds an instance blends from its pose into a clip
@@ -124,6 +126,35 @@ int32_t box_skin_clip(
 float box_animation_clip_duration(
     const ecs_world_t *world,
     ecs_entity_t clip);
+
+/** How an Animator plays from the end of the frame on, as a function of the seconds of its
+ * clock since */
+typedef struct box_animator_playback_t {
+    ecs_entity_t clip;  /**< Its clip */
+    AnimationMode mode; /**< Its mode */
+    float duration;     /**< Duration of the clip */
+    float phase;        /**< Its time now; in AnimationPingPong on its way back, twice the
+                         *   duration minus its time */
+    float rate;         /**< Seconds of the clip per second of its clock, 0 while paused */
+    bool unscaled;      /**< It plays by the time of the world, the entity has UnscaledTime;
+                         *   otherwise by the game time (GameTime) */
+    ecs_entity_t from;  /**< Clip it played before it switched to its clip, 0 for none */
+    float from_time;    /**< Time of that clip when it switched, which it fades from */
+    double switched;    /**< Time of its clock when it switched */
+} box_animator_playback_t;
+
+/** Get how the Animator of an entity plays from now on, for a renderer that plays a clip
+ * without the components being written, as for a Skin.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out Receives the playback, untouched without a valid clip
+ * @return False when the entity has no Animator with a clip
+ */
+bool box_animator_playback(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    box_animator_playback_t *out);
 
 /** Register the box.animation module.
  *

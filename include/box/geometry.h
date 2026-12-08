@@ -702,8 +702,6 @@ typedef struct box_mesh_t {
     vec4 *surface_assets;    /**< Surface vectors of a Sweep, Loft, Lathe or extrusion, NULL
                               *   for none */
     int32_t surface_asset_count; /**< Number of vectors in surface_assets */
-    bool skinned;            /**< A mesh of a Skin: its draws read the bone palettes of the
-                              *   instances as their surface assets */
     int32_t vertex_count;    /**< Number of vertices */
     int32_t index_count;     /**< Number of indices */
     int32_t vertex_capacity; /**< Allocated vertices */
