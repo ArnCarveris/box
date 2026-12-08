@@ -471,12 +471,11 @@ void box_draws_wind(
     const box_render_packet_t *p,
     box_mesh_cache_t *cache)
 {
-    int32_t i, k, count = ecs_vec_count(&d->batches);
+    int32_t i, count = ecs_vec_count(&d->batches);
     const box_render_wind_t *wind = &p->wind;
     bool blowing = wind->speed > 0.0f;
     bool moved = blowing || d->wind_blew;
     d->wind_blew = blowing;
-    ecs_vec_clear(&d->swaying);
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (!b->alive || !(b->key.wind || b->key.skin)) {
@@ -505,15 +504,6 @@ void box_draws_wind(
         float reach = b->wind_reach;
         if (!b->ready || !(moved || b->key.skin) || !box_draws_caster(b)) {
             continue;
-        }
-
-        bool listed = false;
-        for (k = 0; k < ecs_vec_count(&d->swaying) && !listed; k ++) {
-            listed = *ecs_vec_get_t(&d->swaying, ecs_entity_t, k) == b->key.scene;
-        }
-
-        if (!listed) {
-            *ecs_vec_append_t(NULL, &d->swaying, ecs_entity_t) = b->key.scene;
         }
 
         if (d->shadow_record) {

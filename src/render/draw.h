@@ -947,9 +947,6 @@ typedef struct box_render_draws_t {
                                  *   render their shadows once more where they came to rest */
     uint32_t sways;             /**< Changes of a WindSway since the start, which date the
                                  *   wind_reach of the wind batches */
-    ecs_vec_t swaying;          /**< ecs_entity_t, the scenes (0 for the default one) with a
-                                 *   ready caster batch with a WindSway while the wind blows in
-                                 *   this extract, whose shadow cascades render every frame */
     int32_t box_shadows;        /**< BoxShadowSlot values with a batch, so the paths every 2D
                                  *   shape takes (the runs, the transitions) skip the lookup of
                                  *   the slot while no shadow is drawn */

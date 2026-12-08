@@ -1027,7 +1027,7 @@
                     "calm_and_removed",
                     "spot_tile_kept_without_sway",
                     "spot_tile_renders_with_sway",
-                    "cascades_render_with_sway",
+                    "cascades_keep_interval_with_sway",
                     "reach_follows_changes",
                     "caster_box_follows_moves"
                 ]

@@ -57,8 +57,6 @@ void box_render_shadow_settings(
     out->min_caster_texels = glm_max(settings->min_caster_texels, 0.0f);
     for (int32_t i = 0; i < BOX_RENDER_SHADOW_CASCADES; i ++) {
         out->interval[i] = settings->interval[i] > 1 ? settings->interval[i] : 1;
-        out->sway_interval[i] =
-            settings->sway_interval[i] > 1 ? settings->sway_interval[i] : 1;
     }
 }
 
@@ -276,22 +274,19 @@ static bool box_shadows_key_equal(
  * are a multiple of its interval; every cascade renders when the view is new to the extract,
  * was not resolved in the last one or what its cascades are fitted to changed.
  *
- * While casters with a WindSway sway in its scene the interval of a cascade is at most its
- * ShadowSettings.sway_interval, 1 by default: every frame. A view gets its history with its
- * View; one made before box.render was imported gets it at the end of its first extract.
+ * A view gets its history with its View; one made before box.render was imported gets it at the
+ * end of its first extract.
  *
  * @param world The stage of the extract
  * @param state The state of the extract
  * @param v The view, with its shadows resolved
  * @param s The resolved settings of the view
- * @param swaying Whether the scene of the view has casters that sway in the wind
  */
 static void box_shadows_schedule(
     ecs_world_t *world,
     box_shadows_t *state,
     box_render_view_t *v,
-    const ShadowSettings *s,
-    bool swaying)
+    const ShadowSettings *s)
 {
     box_render_view_shadows_t *out = &v->shadows;
     RenderShadowHistory *h = ecs_get_mut(world, v->view, RenderShadowHistory);
@@ -327,12 +322,7 @@ static void box_shadows_schedule(
     } else {
         h->count ++;
         for (i = 0; i < out->cascades; i ++) {
-            int32_t interval = s->interval[i];
-            if (swaying && interval > s->sway_interval[i]) {
-                interval = s->sway_interval[i];
-            }
-
-            if ((h->count + i) % interval == 0) {
+            if ((h->count + i) % s->interval[i] == 0) {
                 out->render |= 1u << i;
             }
         }
@@ -397,7 +387,7 @@ static void box_shadows_view(
     out->near_ = near_;
     box_render_shadow_splits(near_, distance, s.split_lambda, s.cascades, out->splits);
     glm_vec3_normalize_to(v->lights.sun, out->direction);
-    box_shadows_schedule(world, state, v, &s, box_render_draws_swaying(world, v->scene));
+    box_shadows_schedule(world, state, v, &s);
 done:
     return;
 }

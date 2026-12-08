@@ -892,9 +892,9 @@ void Wind_spot_tile_renders_with_sway(void) {
     box_render_null_free(null);
 }
 
-/** Cascades with an interval are kept between their renders as before when no caster sways, and
- * all render every frame while swaying casters move in the scene */
-void Wind_cascades_render_with_sway(void) {
+/** Cascades with an interval are kept between their renders whether or not casters sway in the
+ * scene */
+void Wind_cascades_keep_interval_with_sway(void) {
     // atmosphere/wind
     box_render_null_t *null;
     ecs_entity_t view;
@@ -924,7 +924,7 @@ void Wind_cascades_render_with_sway(void) {
     wind_frame(world, null);
     for (f = 0; f < 4; f ++) {
         wind_frame(world, null);
-        test_uint(box_render_shadow_rendered(world, view), 0xFu);
+        test_assert(box_render_shadow_rendered(world, view) != 0xFu);
     }
 
     ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 0});

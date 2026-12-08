@@ -98,9 +98,6 @@ ECS_STRUCT(ShadowSettings, {
                           *   Every cascade renders at once on the first frame and when the
                           *   light direction, camera projection, resolution, cascades,
                           *   max_distance, split_lambda or min_caster_texels change */
-    int32_t sway_interval[4]; /**< Most frames each cascade uses one render for while casters
-                          *   with a WindSway sway in the scene, whatever its interval: 1 (or 0)
-                          *   renders every frame so shadows never lag, 2 every other. Default 1 */
 });
 
 /** Culling settings of a view, applied as specified: all zero draws every instance.

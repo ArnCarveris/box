@@ -153,7 +153,7 @@ void box_draws_shadow_movers(
 
 /** Follow the Wind of this extract in the batches with a WindSway (box_draw_key_t.wind): compute
  * the reach of each ready wind batch (with pivots over the world box diameter of a slot), record
- * caster regions while it blows so their shadow tiles render again, and list swaying scenes.
+ * caster regions while it blows so their shadow tiles render again.
  *
  * @param world The world
  * @param d The state

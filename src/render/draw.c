@@ -111,7 +111,6 @@ static void box_draws_free(
     ecs_vec_fini_t(NULL, &d->blended, int32_t);
     ecs_vec_fini_t(NULL, &d->sorted, box_draw_sorted_t);
     ecs_vec_fini_t(NULL, &d->shadow_regions, box_render_shadow_region_t);
-    ecs_vec_fini_t(NULL, &d->swaying, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->fit_unsupported, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->shadow_materials, uint32_t);
     ecs_vec_fini_t(NULL, &d->dirty, ecs_entity_t);
@@ -1845,7 +1844,6 @@ void box_render_draws_init(
     ecs_vec_init_t(NULL, &d->blended, int32_t, 0);
     ecs_vec_init_t(NULL, &d->sorted, box_draw_sorted_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_regions, box_render_shadow_region_t, 0);
-    ecs_vec_init_t(NULL, &d->swaying, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->fit_unsupported, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_materials, uint32_t, 0);
     ecs_vec_init_t(NULL, &d->planets, ecs_entity_t, 0);
@@ -1938,20 +1936,6 @@ ecs_vec_t* box_render_draws_shadow_regions(
     box_render_draws_t *d = box_draws_state(world);
 
     return d ? &d->shadow_regions : NULL;
-}
-
-bool box_render_draws_swaying(
-    const ecs_world_t *world,
-    ecs_entity_t scene)
-{
-    box_render_draws_t *d = box_draws_state(world);
-    int32_t i, count = d ? ecs_vec_count(&d->swaying) : 0;
-    bool result = false;
-    for (i = 0; i < count && !result; i ++) {
-        result = *ecs_vec_get_t(&d->swaying, ecs_entity_t, i) == scene;
-    }
-
-    return result;
 }
 
 void box_render_draws_shadow_record(

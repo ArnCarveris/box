@@ -127,8 +127,9 @@ axis {
   (`lut_version` increments). Moving the sun only re-renders the environment past
   `ibl_update_angle`.
 - PlanetAtmosphere marches a ray per pixel of the shell, single + multi scattering.
-- Wind: the records of the `WindSway` materials pack every frame; shadow tiles and cascades with
-  swaying casters render every frame while the wind blows (and once more when it calms).
+- Wind: the records of the `WindSway` materials pack every frame; shadow tiles with swaying
+  casters render every frame while the wind blows (and once more when it calms). Cascades keep
+  their `interval`.
 
 ## Tests
 
