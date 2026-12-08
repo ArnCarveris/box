@@ -254,6 +254,17 @@
                     "names_unique",
                     "resources_in_tmp_dir"
                 ]
+            },
+            {
+                "id": "Std",
+                "testcases": [
+                    "string_methods",
+                    "reflect_get",
+                    "reflect_set",
+                    "reflect_set_template",
+                    "fs",
+                    "spatial_bounds"
+                ]
             }
         ]
     }

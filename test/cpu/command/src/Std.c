@@ -1,0 +1,242 @@
+/**
+ * @file Std.c
+ * @brief Tests for the box.std script library: string methods, reflection and files.
+ */
+
+#include <box.h>
+#include <bake_test.h>
+#include <string.h>
+
+static int std_sets = 0;
+
+static void Std_on_set(ecs_iter_t *it) {
+    std_sets += it->count;
+}
+
+void Std_string_methods(void) {
+    // std/string
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    const char *exprs[][2] = {
+        { "\"Hello\".upper()", "HELLO" },
+        { "\"Hello\".lower()", "hello" },
+        { "\"  a b \".trim()", "a b" },
+        { "\"box.editor\".sub(4, 10)", "editor" },
+        { "\"a/b/c\".replace(\"/\", \".\")", "a.b.c" },
+        { "box.std.str.join(\"a,b,c\".split(\",\"), \"-\")", "a-b-c" },
+        { "box.std.str.number(0.4000000060, 4)", "0.4" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(exprs) / sizeof(exprs[0])); i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, exprs[i][0], &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_string_t));
+        test_str(*(char**)v.ptr, exprs[i][1]);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    const char *checks[] = {
+        "\"Hello\".len() == 5",
+        "\"Hello\".contains(\"ell\")",
+        "!\"Hello\".contains(\"xyz\")",
+        "\"Hello\".find(\"l\") == 2",
+        "\"Hello\".rfind(\"l\") == 3",
+        "\"Hello\".starts_with(\"He\")",
+        "\"Hello\".ends_with(\"lo\")",
+        "\"1.5\".is_number()",
+        "!\"abc\".is_number()",
+        "\"1.5\".to_number() == 1.5",
+        "\"a,b,c\".split(\",\").count() == 3"
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, checks[i], &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        test_bool(*(bool*)v.ptr, true);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    ecs_fini(world);
+}
+
+void Std_reflect_get(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t e = ecs_entity(world, { .name = "e" });
+    ecs_set(world, e, Position, {1, 2, 3});
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.get(e, box.transform.Position, \"y\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "2");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.get(e, box.transform.Position, \"nope\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.members(box.transform.Position).count() == 3 && "
+        "box.std.reflect.kind(box.transform.Position) == \"struct\" && "
+        "box.std.reflect.alive(e) && box.std.reflect.ids(e).count() > 0", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
+void Std_reflect_set(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t e = ecs_entity(world, { .name = "e" });
+    ecs_set(world, e, Position, {1, 2, 3});
+    ecs_observer(world, {
+        .query.terms = {{ ecs_id(Position) }},
+        .events = { EcsOnSet },
+        .callback = Std_on_set
+    });
+
+    std_sets = 0;
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.set(e, box.transform.Position, \"y\", \"5\")", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+    test_int(std_sets, 1);
+    test_flt(ecs_get(world, e, Position)->x, 1);
+    test_flt(ecs_get(world, e, Position)->y, 5);
+    test_flt(ecs_get(world, e, Position)->z, 3);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.set(e, box.transform.Position, \"\", \"\\{7, 8, 9}\")", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+    test_flt(ecs_get(world, e, Position)->x, 7);
+    test_flt(ecs_get(world, e, Position)->z, 9);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.set(e, box.transform.Position, \"nope\", \"5\")", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, false);
+    ecs_ptr_free(world, v.type, v.ptr);
+    test_int(std_sets, 2);
+
+    ecs_fini(world);
+}
+
+void Std_reflect_set_template(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    test_int(ecs_script_run(world, "std_template",
+        "using box.transform\n"
+        "template Tower {\n"
+        "  prop height: f32 = 3\n"
+        "  shaft { Position: {0, height, 0} }\n"
+        "}\n"
+        "Tower t(height: 4)\n", NULL), 0);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.set(t, Tower, \"height\", \"6\")", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_entity_t shaft = ecs_lookup(world, "t.shaft");
+    test_assert(shaft != 0);
+    test_flt(ecs_get(world, shaft, Position)->y, 6);
+
+    ecs_fini(world);
+}
+
+void Std_fs(void) {
+    // std/fs
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, App, { .headless = true, .frames = 1, .cpu_budget = 100 });
+    const char *dir = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    test_assert(dir != NULL);
+    const char *checks[] = {
+        "box.std.fs.write(\"%s/std_fs.txt\", \"one two\")",
+        "box.std.fs.exists(\"%s/std_fs.txt\")",
+        "!box.std.fs.exists(\"%s/std_none.txt\")",
+        "box.std.fs.read(\"%s/std_fs.txt\") == \"one two\"",
+        "box.std.fs.list(\"%s\").any((f) -> { f.name == \"std_fs.txt\" && !f.dir })"
+    };
+
+    ecs_value_t v = {0};
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        char *expr = flecs_asprintf(checks[i], dir);
+        v = (ecs_value_t){0};
+        test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        test_bool(*(bool*)v.ptr, true);
+        ecs_ptr_free(world, v.type, v.ptr);
+        ecs_os_free(expr);
+    }
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.fs.base(\"a/b/c.flecs\") == \"c.flecs\" && "
+        "box.std.fs.stem(\"a/b/c.flecs\") == \"c\" && "
+        "box.std.fs.ext(\"a/b/c.flecs\") == \"flecs\" && "
+        "box.std.fs.dir(\"a/b/c.flecs\") == \"a/b\"", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
+void Std_spatial_bounds(void) {
+    // spatial/bounds
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t scene = ecs_entity(world, { .name = "scene" });
+    ecs_add(world, scene, Scene);
+    ecs_entity_t parent = ecs_entity(world, { .name = "scene.parent" });
+    ecs_set(world, parent, Position, {10, 0, 0});
+    ecs_entity_t a = ecs_entity(world, { .name = "scene.parent.a" });
+    ecs_set(world, a, Position, {0, 1, 0});
+    ecs_set(world, a, Box, {2, 2, 2});
+    ecs_entity_t b = ecs_entity(world, { .name = "scene.parent.b" });
+    ecs_set(world, b, Position, {4, 0, 0});
+    ecs_set(world, b, Box, {2, 2, 2});
+    ecs_entity_t empty = ecs_entity(world, { .name = "scene.empty" });
+    ecs_set(world, empty, Position, {1, 2, 3});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world, "box.spatial.bounds(scene.parent)", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(WorldBounds));
+    const WorldBounds *wb = v.ptr;
+    test_bool(wb->valid, true);
+    test_flt(wb->min[0], 9);
+    test_flt(wb->min[1], -1);
+    test_flt(wb->max[0], 15);
+    test_flt(wb->max[1], 2);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.spatial.bounds(scene.empty)", &v, NULL) != NULL);
+    wb = v.ptr;
+    test_bool(wb->valid, true);
+    test_flt(wb->min[0], 1);
+    test_flt(wb->max[2], 3);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}

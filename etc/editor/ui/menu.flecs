@@ -21,7 +21,7 @@ export const file_menu: MenuItem[] = [
   {"-", "", ""},
   {"Edit Scene Script", "edit.scene_script", ""},
   {"-", "", ""},
-  {"Close Editor", "edit.close", "F1"}
+  {"Close Editor", "edit.close", ""}
 ]
 
 export const edit_menu: MenuItem[] = [
