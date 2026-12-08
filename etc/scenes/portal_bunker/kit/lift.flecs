@@ -140,18 +140,46 @@ template LiftIndicator {
   }
 }
 
+// A compact key of a lift's screen, as wide as its row: green while lit, cyan-edged otherwise
+template LiftKey : HeadlessButton {
+  prop lit: bool = false
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 22}}
+  Rect: {1, 1}
+
+  if lit {
+    Rgb: {60, 160, 100}
+    Border: {width: 1, radius: 3, color: {120, 230, 160, 255}}
+  } else if down {
+    Rgb: {40, 72, 88}
+    Border: {width: 1, radius: 3, color: {110, 220, 255, 200}}
+  } else if hover {
+    Rgb: {28, 52, 64}
+    Border: {width: 1, radius: 3, color: {110, 220, 255, 160}}
+  } else {
+    Rgb: {16, 30, 38}
+    Border: {width: 1, radius: 3, color: {110, 220, 255, 70}}
+  }
+
+  caption {
+    Text: {value: label, size: 12}
+    Rgb: {225, 240, 248}
+  }
+}
+
 // A button that calls the car to a floor, lit while the car stands there or goes there
 template LiftFloorButton {
   prop lift: entity = 0
   prop stop: i32 = 0
   prop label: string = ""
-  prop width: f32 = 196
 
   const lit = lift[LiftState].target == stop
 
   Layout: {direction: Row}
+  Item: {width: {mode: Grow}}
 
-  Button press(label: label, variant: lit ? "primary" : "secondary", width: width)
+  LiftKey press(label: label, lit: lit)
 
   async {
     while true {
@@ -166,11 +194,11 @@ template LiftDoorButton {
   prop lift: entity = 0
   prop open: bool = true
   prop label: string = ""
-  prop width: f32 = 94
 
   Layout: {direction: Row}
+  Item: {width: {mode: Grow}}
 
-  Button press(label: label, variant: "ghost", width: width)
+  LiftKey press(label: label)
 
   async {
     while true {
@@ -180,8 +208,8 @@ template LiftDoorButton {
   }
 }
 
-// The car's screen: where the car is, a button for each floor, the highest first, and the
-// buttons that open and shut its doors
+// The car's screen: where the car is, a button for each floor, the highest first, in a list
+// that scrolls when they do not fit, and under it the buttons that open and shut its doors
 template LiftCarScreen : PortalScreen {
   prop lift: entity = 0
   prop floors: LiftFloor[] = []
@@ -193,22 +221,25 @@ template LiftCarScreen : PortalScreen {
   LiftIndicator where(lift: lift, floors: floors, bar: 196)
 
   list {
-    Layout: {direction: Column, spacing: 6, padding: {4, 10, 12, 12}}
+    Layout: {direction: Column, spacing: 6, padding: {4, 8, 12, 12}}
     Item: {width: {mode: Grow}, height: {mode: Grow}}
 
-    for i in 0..floors.count() {
-      const k: i32 = floors.count() - 1 - i
+    ScrollView stops(frame: false, transparent: true, focusable: false, bar: 6, step: 28) {
+      for i in 0..floors.count() {
+        const k: i32 = floors.count() - 1 - i
 
-      "floor_{k}" {
-        LiftFloorButton: {lift: lift, stop: k, label: floors[k].name, width: 196}
+        "floor_{k}" {
+          LiftFloorButton: {lift: lift, stop: k, label: floors[k].name}
+        }
       }
     }
 
     doors {
-      Layout: {direction: Row, spacing: 8}
+      Layout: {direction: Row, spacing: 6}
+      Item: {width: {mode: Grow}}
 
-      LiftDoorButton open_doors(lift: lift, open: true, label: "OPEN", width: 94)
-      LiftDoorButton shut_doors(lift: lift, open: false, label: "CLOSE", width: 94)
+      LiftDoorButton open_doors(lift: lift, open: true, label: "OPEN")
+      LiftDoorButton shut_doors(lift: lift, open: false, label: "CLOSE")
     }
   }
 }
@@ -229,7 +260,7 @@ template LiftCallScreen : PortalScreen {
     Layout: {direction: Column, padding: {4, 10, 12, 12}}
     Item: {width: {mode: Grow}, height: {mode: Grow}}
 
-    LiftFloorButton call(lift: lift, stop: stop, label: "CALL", width: 136)
+    LiftFloorButton call(lift: lift, stop: stop, label: "CALL")
   }
 }
 
