@@ -1,0 +1,316 @@
+// The commands that change the scene. An entity a script declares is changed in the code of
+// that script, so that saving the script saves the change; any other entity is changed in the
+// world. Every command runs in a transaction of the undo history.
+//
+// A value is only written to a script when the script writes it with literals. A value a
+// script computes, from a variable, a prop of a template or another component, is left alone
+// and the command says so: writing a literal over it would lose the computation.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+
+// Whether a component of an entity can be edited: no script computes its value
+fn editable(e: entity, component: id) -> bool {
+  const v = script_get(e, component)
+  !v.declared || v.constant
+}
+
+// Change a member of a component in the world only, to show a change that is still being
+// made. Returns false and changes nothing when the value is computed
+fn preview(e: entity, component: id, member: string, value: string) -> bool {
+  const ok = reflect.alive(e) && editable(e, component)
+  if ok {
+    reflect.set(e, component, member, value)
+  }
+  ok
+}
+
+// Set a member of a component, an empty member for the whole value. key merges the step with
+// the last step that has the same key
+fn assign(e: entity, component: id, member: string, value: string, key: string) -> bool {
+  mut ok = false
+  if reflect.alive(e) {
+    const name = reflect.id(component)
+    const title = short(component)
+    const v = script_get(e, component)
+    if v.declared && !v.constant {
+      say("{name} of {e.path()} is computed by its script: {v.value}")
+    } else {
+      begin("Set {title}", key)
+      if v.script != 0 {
+        const before = reflect.get(e, component, "")
+        touch(v.script)
+        ok = reflect.set(e, component, member, value)
+        if ok {
+          script_set(e, component, reflect.get(e, component, ""))
+        } else {
+          reflect.set(e, component, "", before)
+        }
+      } else {
+        const before = reflect.get(e, component, "")
+        ok = reflect.set(e, component, member, value)
+        if ok {
+          const after = reflect.get(e, component, "")
+          record("set {e.path()} {name} {after}", "set {e.path()} {name} {before}")
+        }
+      }
+      commit()
+      if !ok {
+        say("Cannot set {name} to {value}")
+      }
+    }
+  }
+  ok
+}
+
+// Set a member of a component
+fn set(e: entity, component: id, member: string, value: string) -> bool {
+  assign(e, component, member, value, "")
+}
+
+// Add a component with its default value
+fn add(e: entity, component: id) -> bool {
+  mut ok = false
+  if reflect.alive(e) && !e.has(component) {
+    const name = reflect.id(component)
+    const owner = script_get(e, component).script
+    begin("Add {short(component)}", "")
+    if owner != 0 {
+      touch(owner)
+      shell.commands.core.add(e, component)
+      script_set(e, component, reflect.get(e, component, ""))
+    } else {
+      shell.commands.core.add(e, component)
+      record("add {e.path()} {name}", "rm {e.path()} {name}")
+    }
+    commit()
+    ok = true
+  }
+  ok
+}
+
+// Remove a component
+fn remove(e: entity, component: id) -> bool {
+  mut ok = false
+  if reflect.alive(e) && e.has(component) {
+    const name = reflect.id(component)
+    const title = short(component)
+    const v = script_get(e, component)
+    begin("Remove {short(component)}", "")
+    if v.declared {
+      touch(v.script)
+      script_remove(e, component)
+      ok = true
+    } else if v.script == 0 {
+      const before = reflect.get(e, component, "")
+      rm(e, component)
+      record("rm {e.path()} {name}", "set {e.path()} {name} {before}")
+      ok = true
+    } else {
+      say("{name} of {e.path()} is not set by its script")
+    }
+    commit()
+  }
+  ok
+}
+
+// A name no child of a parent has: the base name, or the base name with a number
+fn unique(parent: entity, base: string) -> string {
+  const root: entity = 0
+  const scope = parent != 0 ? "{parent.path()}." : ""
+  mut name = base
+  mut n = 1
+  while root.lookup("{scope}{name}") != 0 {
+    n += 1
+    name = "{base}_{n}"
+  }
+  name
+}
+
+// Insert statements in the scope of a parent the scene declares, or in the scene script for
+// parent 0. Returns the script the code went to, 0 when it went nowhere
+fn insert(parent: entity, code: string) -> entity {
+  const owner = parent != 0 ? script_get(parent, flecs.core.Identifier).script : state.scene
+  mut target: entity = 0
+  if owner == 0 {
+    say(parent != 0 ? "{parent.path()} is not declared by a script" : "No scene script")
+  } else {
+    touch(owner)
+    script_insert(parent != 0 ? parent : owner, code)
+    target = owner
+  }
+  target
+}
+
+// Create an entity from statements for its scope under a parent, 0 for the root of the scene,
+// and select it
+fn create(parent: entity, base: string, body: string) -> entity {
+  const root: entity = 0
+  const name = unique(parent, base)
+  const lines = body.split("\n").filter((l) -> { l != "" }).map((l) -> { "  {l}" })
+  const scope = str.join(lines, "\n")
+  const path = parent != 0 ? "{parent.path()}.{name}" : name
+  mut e: entity = 0
+  begin("Create {name}", "")
+  if insert(parent, "{name} \{\n{scope}\n}") != 0 {
+    e = root.lookup(path)
+  }
+  commit()
+  if e != 0 {
+    reveal(e)
+    select(e)
+  }
+  e
+}
+
+// Create an instance of a template under a parent at a position, and select it
+fn instantiate(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
+  const root: entity = 0
+  const name = unique(parent, kind.name().lower())
+  const at = "{str.number(x, 3)}, {str.number(y, 3)}, {str.number(z, 3)}"
+  const path = parent != 0 ? "{parent.path()}.{name}" : name
+  mut e: entity = 0
+  begin("Create {name}", "")
+  if insert(parent, "{kind.path()} {name} \{\n  box.transform.Position: \{{at}}\n}") != 0 {
+    e = root.lookup(path)
+  }
+  commit()
+  if e != 0 {
+    reveal(e)
+    select(e)
+  }
+  e
+}
+
+// Delete the selected entities
+fn delete() -> i32 {
+  const list = state.selection
+  mut count = 0
+  if list.count() > 0 {
+    begin(list.count() == 1 ? "Delete {list[0].name()}" : "Delete {list.count()} entities", "")
+    const root: entity = 0
+    const paths = list.filter((e) -> { reflect.alive(e) }).map((e) -> { e.path() })
+    for path in paths {
+      const e = root.lookup(path)
+      if e != 0 {
+        const owner = script_get(e, flecs.core.Identifier).script
+        if owner != 0 {
+          touch(owner)
+          script_delete(e)
+          count += 1
+        } else {
+          say("{e.path()} is not declared by a script")
+        }
+      }
+    }
+    commit()
+  }
+  count
+}
+
+// Duplicate the selected entities next to themselves and select the copies
+fn duplicate() -> i32 {
+  const root: entity = 0
+  const none: string[] = []
+  const list = state.selection.filter((e) -> { reflect.alive(e) }).map((e) -> { e.path() })
+  mut copies = none
+  if list.count() > 0 {
+    begin("Duplicate", "")
+    for source_path in list {
+      const e = root.lookup(source_path)
+      const owner = reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : 0
+      const where = owner != 0 ? script_where(e) : {}
+      if owner != 0 && where.template == 0 {
+        const parent = e.parent()
+        const name = unique(parent, e.name())
+        const source = script_source(e)
+        const head = source.split("\n")[0]
+        const at = head.rfind(e.name())
+        const renamed = "{head.sub(0, at)}{name}{head.sub(at + e.name().len(), head.len())}"
+        const code = "{renamed}{source.sub(head.len(), source.len())}"
+        const declared = parent != 0 && script_get(parent, flecs.core.Identifier).script != 0
+        const path = parent != 0 ? "{parent.path()}.{name}" : name
+        touch(owner)
+        script_insert(declared ? parent : owner, code)
+        copies.push(path)
+      }
+    }
+    commit()
+    const made = copies.map((p) -> { root.lookup(p) }).filter((c) -> { c != 0 })
+    if made.count() > 0 {
+      state.selection = made
+      state.active = made.last()
+      state.revision += 1
+    }
+  }
+  copies.count()
+}
+
+// Rename an entity
+fn rename(e: entity, name: string) -> bool {
+  const owner = reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : 0
+  const taken = name == "" || name.contains(" ") || name.contains(".")
+  mut ok = false
+  if owner != 0 && !taken && name != e.name() && script_where(e).template == 0 {
+    const root: entity = 0
+    const parent = e.parent()
+    const source = script_source(e)
+    const head = source.split("\n")[0]
+    const at = head.rfind(e.name())
+    const renamed = "{head.sub(0, at)}{name}{head.sub(at + e.name().len(), head.len())}"
+    const selected = state.selection.contains(e)
+    const path = parent != 0 ? "{parent.path()}.{name}" : name
+    const parent_path = parent != 0 ? parent.path() : ""
+    const declared = parent != 0 && script_get(parent, flecs.core.Identifier).script != 0
+    begin("Rename {e.name()}", "")
+    touch(owner)
+    script_delete(e)
+    script_insert(declared ? root.lookup(parent_path) : owner,
+      "{renamed}{source.sub(head.len(), source.len())}")
+    commit()
+    const moved = root.lookup(path)
+    if selected && moved != 0 {
+      select(moved)
+    }
+    ok = moved != 0
+  }
+  ok
+}
+
+// Move an entity to the scope of another parent, 0 for the root of the scene
+fn reparent(e: entity, parent: entity) -> bool {
+  const owner = reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : 0
+  mut inside = e == parent
+  mut p = parent
+  while p != 0 {
+    inside = inside || p == e
+    p = p.parent()
+  }
+  mut ok = false
+  if owner != 0 && !inside && e.parent() != parent && script_where(e).template == 0 {
+    const root: entity = 0
+    const name = e.name()
+    const source = script_source(e)
+    const parent_path = parent != 0 ? parent.path() : ""
+    const path = parent != 0 ? "{parent_path}.{name}" : name
+    begin("Move {name}", "")
+    touch(owner)
+    script_delete(e)
+    ok = insert(parent != 0 ? root.lookup(parent_path) : 0, source) != 0
+    if ok {
+      commit()
+      const moved = root.lookup(path)
+      reveal(moved)
+      select(moved)
+    } else {
+      cancel()
+    }
+  }
+  ok
+}

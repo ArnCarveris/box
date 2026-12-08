@@ -17,10 +17,23 @@ struct Step(
 state {
   // The script of the scene that new entities are added to, 0 for none
   export mut scene: entity = 0
+  export mut scene_file: string = ""
+
+  // The scene file edit.open_scene loads in the next frame, empty for none
+  export mut pending_scene: string = ""
+
+  // Whether the clock of the game runs
+  export mut playing: bool = false
 
   // Selected entities, the last one is the active entity the inspector shows
   export mut selection: entity[] = []
   export mut active: entity = 0
+
+  // The paths of the selected and of the expanded entities while a script is edited: an edit
+  // evaluates the script again, which makes new entities for the statements of the script
+  export mut selection_paths: string[] = []
+  export mut expanded_paths: string[] = []
+  export mut active_path: string = ""
 
   // Counts the changes of the scene and of the selection, panels refresh when it changes
   export mut revision: i32 = 0

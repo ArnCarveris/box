@@ -47,6 +47,7 @@ edit {
   // Close the editor, returns whether it is open
   fn close() -> bool {
     if active {
+      run("edit.detach")
       unload()
       active = false
     }

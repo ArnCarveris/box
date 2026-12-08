@@ -1,0 +1,73 @@
+// The selection commands. The selection is a list of entities whose last one is the active
+// entity, the one the inspector shows and the gizmo follows.
+
+module box.command.commands.edit
+
+using flecs.script
+using box.std
+using box.editor
+
+// Select one entity, 0 for none
+fn select(e: entity) -> entity {
+  const none: entity[] = []
+  mut sel = none
+  if reflect.alive(e) {
+    sel.push(e)
+  }
+  state.selection = sel
+  state.active = sel.count() > 0 ? e : 0
+  state.revision += 1
+  state.active
+}
+
+// Add an entity to the selection, or take it out when it is selected
+fn select_toggle(e: entity) -> entity {
+  if reflect.alive(e) {
+    if state.selection.contains(e) {
+      state.selection = state.selection.filter((s) -> { s != e })
+      state.active = state.selection.count() > 0 ? state.selection.last() : 0
+    } else {
+      mut sel = state.selection
+      sel.push(e)
+      state.selection = sel
+      state.active = e
+    }
+    state.revision += 1
+  }
+  state.active
+}
+
+// Select nothing
+fn deselect() -> bool {
+  select(0)
+  true
+}
+
+// Expand or collapse an entity in the hierarchy
+fn expand(e: entity) -> bool {
+  const open = !state.expanded.contains(e)
+  if open {
+    mut list = state.expanded
+    list.push(e)
+    state.expanded = list
+  } else {
+    state.expanded = state.expanded.filter((s) -> { s != e })
+  }
+  state.revision += 1
+  open
+}
+
+// Expand the ancestors of an entity, so that the hierarchy shows it
+fn reveal(e: entity) -> bool {
+  mut list = state.expanded
+  mut p = reflect.alive(e) ? e.parent() : 0
+  while p != 0 {
+    if !list.contains(p) {
+      list.push(p)
+    }
+    p = p.parent()
+  }
+  state.expanded = list
+  state.revision += 1
+  true
+}

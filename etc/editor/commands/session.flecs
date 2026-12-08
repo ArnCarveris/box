@@ -1,0 +1,187 @@
+// The commands that tie the editor to the game: which scene script it edits, which view of
+// the game its viewport takes over, the clock of the game, and loading and saving scenes.
+//
+// While the editor is open the view of the game draws nothing: the viewport draws the scene
+// with the settings of that view through the editor camera. edit.detach gives the view back.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+
+// The script entity of a script file, 0 when the file is not loaded
+fn script_of(file: string) -> entity {
+  const root: entity = 0
+  const dir = fs.dir(file).replace("/", ".")
+  const name = fs.base(file).replace(".", "\\.")
+  root.lookup(dir != "" ? "{dir}.{name}" : name)
+}
+
+// Take over the view of the game: the first view outside the engine that has a camera
+fn attach() -> entity {
+  if !reflect.alive(state.game_view) || !reflect.alive(state.game_camera) {
+    mut found: entity = 0
+    for row in shell.commands.core.query("box.view.View") {
+      const v = row.entity
+      const camera = v[box.view.View].camera
+      if found == 0 && camera != 0 && !v.path().starts_with("box.") && !camera[box.camera.Camera].ortho {
+        found = v
+      }
+    }
+    state.game_view = found
+    const nil: entity = 0
+    state.game_camera = found != 0 ? found[box.view.View].camera : nil
+    if found != 0 {
+      reflect.set(found, box.view.View, "camera", "0")
+    }
+  }
+  state.game_view
+}
+
+// Give the view of the game its camera back and let the game run
+fn detach() -> bool {
+  if reflect.alive(state.game_view) && reflect.alive(state.game_camera) {
+    reflect.set(state.game_view, box.view.View, "camera", state.game_camera.path())
+  }
+  reflect.set(box.types.GameClock, box.types.GameClock, "paused", "false")
+  const nil: entity = 0
+  state.game_view = nil
+  state.game_camera = nil
+  true
+}
+
+// Pause the game or let it run, returns whether it runs
+fn play() -> bool {
+  state.playing = !state.playing
+  reflect.set(box.types.GameClock, box.types.GameClock, "paused", state.playing ? "false" : "true")
+  say(state.playing ? "Playing" : "Paused")
+  state.playing
+}
+
+// Start editing: find the scene script, take over the view of the game, pause the game and
+// put the editor camera where the camera of the game is
+fn start() -> bool {
+  const app = box.app.App[box.app.App]
+  state.scene = app.scene != "" ? script_of(app.scene) : 0
+  state.scene_file = app.scene
+  attach()
+  reflect.set(box.types.GameClock, box.types.GameClock, "paused", "true")
+  state.playing = false
+  const cam = state.game_camera
+  if cam != 0 && cam.has(box.transform.WorldTransform) {
+    const at = cam[box.transform.WorldTransform].position
+    if cam.has(box.transform.Rotation) {
+      state.pitch = cam[box.transform.Rotation].x
+      state.yaw = cam[box.transform.Rotation].y
+    }
+    const fx: f32 = -sin(state.yaw) * cos(state.pitch)
+    const fy: f32 = sin(state.pitch)
+    const fz: f32 = -cos(state.yaw) * cos(state.pitch)
+    const d: f32 = fy < -0.05 ? clamp(at.y / -fy, 2, 200) : 12
+    state.distance = d
+    state.pivot = {at.x + fx * d, at.y + fy * d, at.z + fz * d}
+  }
+  say(state.scene != 0 ? "Editing {state.scene_file}" : "No scene script")
+  true
+}
+
+// Save every changed script of the scene, returns how many
+fn save() -> i32 {
+  mut count = 0
+  for s in scripts(0) {
+    const path = s.script.path()
+    if s.unsaved && !path.starts_with("etc.editor.") && !path.starts_with("etc.commands.") {
+      script_save(s.script)
+      count += 1
+    }
+  }
+  say(count == 0 ? "Nothing to save" : count == 1 ? "Saved 1 script" : "Saved {count} scripts")
+  state.revision += 1
+  count
+}
+
+// Whether a script of the scene has changes that are not saved
+fn unsaved() -> bool {
+  scripts(0).any((s) -> { s.unsaved && !s.script.path().starts_with("etc.editor.") &&
+    !s.script.path().starts_with("etc.commands.") })
+}
+
+// Close the scene and open a scene file in its place. The scene loads in the next frame,
+// after the scene that is open is gone
+fn open_scene(file: string) -> bool {
+  const ok = fs.exists(file)
+  if ok {
+    const none: Step[] = []
+    detach()
+    if reflect.alive(state.scene) {
+      script_unload(state.scene)
+    }
+    const nil: entity = 0
+    state.scene = nil
+    state.undo = none
+    state.redo = none
+    deselect()
+    state.pending_scene = file
+    say("Opening {file}")
+  } else {
+    say("No such file: {file}")
+  }
+  ok
+}
+
+// Load the scene edit.open_scene asked for, the editor calls it in the frame after
+fn open_pending() -> bool {
+  const file = state.pending_scene
+  mut ok = false
+  if file != "" {
+    state.pending_scene = ""
+    const loaded = script_load(file)
+    ok = loaded != 0
+    state.scene = loaded
+    state.scene_file = file
+    attach()
+    say(ok ? "Editing {file}" : "Failed to open {file}")
+    state.revision += 1
+  }
+  ok
+}
+
+// Create a scene file with a camera, a light and a ground, and open it
+fn new_scene(file: string) -> bool {
+  const lines = [
+    "using box.transform", "using box.geometry", "using box.material", "using box.camera",
+    "using box.view", "using box.light", "",
+    "camera \{", "  Position: \{0, 4, 10}", "  Rotation: \{-0.35, 0, 0}",
+    "  Camera: \{fov: 50, near_: 0.1, far_: 1000}", "}", "",
+    "sun \{", "  Rotation: \{-0.9, 0.6, 0}", "  DirectionalLight: \{intensity: 3}", "}", "",
+    "ground \{", "  Position: \{0, -0.05, 0}", "  Box: \{40, 0.1, 40}",
+    "  Rgb: \{60, 64, 70}", "}", "",
+    "view \{", "  View: \{", "    camera: camera,",
+    "    clear: \{enabled: true, color: \{120, 150, 190, 255}},",
+    "    shadows: \{enabled: true}", "  }", "}", ""]
+  const ok = !fs.exists(file) && fs.write(file, str.join(lines, "\n"))
+  if ok {
+    open_scene(file)
+  } else {
+    say("Cannot create {file}")
+  }
+  ok
+}
+
+// Load the scene script from its file again, dropping the changes that are not saved
+fn revert() -> bool {
+  const ok = reflect.alive(state.scene)
+  if ok {
+    begin("Revert", "")
+    touch(state.scene)
+    script_reload(state.scene)
+    commit()
+    attach()
+  }
+  ok
+}

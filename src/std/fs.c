@@ -137,7 +137,7 @@ static void box_std_fs_write(
     ecs_os_free(path);
 }
 
-/** The path functions name, stem, ext and dir: the part of a path the context selects.
+/** The path functions base, stem, ext and dir: the part of a path the context selects.
  *
  * @param ctx The call context, with the index of the function as its context
  * @param argc Number of arguments
@@ -176,7 +176,7 @@ static void box_std_fs_part(
 void box_std_fs_init(
     ecs_world_t *world)
 {
-    static const char *parts[] = { "name", "stem", "ext", "dir" };
+    static const char *parts[] = { "base", "stem", "ext", "dir" };
     ecs_entity_t string_t = ecs_id(ecs_string_t), bool_t = ecs_id(ecs_bool_t);
     ecs_entity_t scope = ecs_entity(world, { .name = "fs" });
     intptr_t i;
