@@ -11,6 +11,7 @@ include menus
 include tree
 include catalog
 include commands/history
+include commands/menu
 include commands/select
 include commands/scene
 include commands/session

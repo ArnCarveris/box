@@ -205,8 +205,9 @@ state {
   export mut script_text: string = ""
   export mut script_epoch: i32 = 0
 
-  // Whether the list of components that can be added is open
+  // Whether the list of components that can be added is open, and the text it is filtered with
   export mut adding: bool = false
+  export mut component_filter: string = ""
 
   export mut viewports: i32 = 1
   export mut focus_view: i32 = 0

@@ -364,8 +364,8 @@ template Checkbox : Hot {
 // parent reads current. locked shows the text without the field, icon draws an icon before
 // the text, mono uses the monospaced font.
 //
-// live reports a change for every edit, clear shows a cross that empties the field while it has
-// text
+// live reports a change for every edit and a submit for every Enter, clear shows a cross that
+// empties the field while it has text
 template Field {
   prop value: string = ""
   prop placeholder: string = ""
@@ -486,7 +486,7 @@ template Field {
       const e = await on.submit(this)
 
       if e.widget != this && e.widget.has(TextEdit) && !locked &&
-        e.widget[TextEdit].value != current
+        (live || e.widget[TextEdit].value != current)
       {
         current = e.widget[TextEdit].value
         typed = current

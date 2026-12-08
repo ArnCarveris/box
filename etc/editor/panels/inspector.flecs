@@ -554,50 +554,64 @@ fn root_lookup(path: string) -> entity {
   root.lookup(path)
 }
 
-// The components that can be added to an entity whose path contains a text: those whose name
-// starts with it first, then those whose name contains it, then those of a module that does
-fn component_catalog(filter: string) -> string[] {
+// A row of the list of components that can be added: a component, or with an empty path the
+// title of the module of the components below it
+struct CatalogEntry(group: string, path: string)
+
+// The components that can be added whose name contains a text, under the modules they are in:
+// the modules of box first, the components of a module by name
+fn component_catalog(filter: string) -> CatalogEntry[] {
   const f = filter.lower()
-  mut first: string[] = []
-  mut named: string[] = []
-  mut rest: string[] = []
+  mut keys: string[] = []
 
   for row in shell.commands.core.query("flecs.core.Component, flecs.meta.type") {
     const p = row.entity.path()
+    const name = row.entity.name()
+    const scope = row.entity.parent()
+    const group = scope != 0 ? scope.path() : ""
+    const own = "{group}.".starts_with("box.editor.") || "{group}.".starts_with("box.render.") ||
+      "{group}.".starts_with("box.spatial.")
 
-    if !p.starts_with("flecs.") && !p.ends_with(".mut") && !p.starts_with("box.editor") &&
-      !p.starts_with("box.render.") && !p.starts_with("box.spatial.") &&
-      !row.entity.has(flecs.script.Script) && (f == "" || p.lower().contains(f))
+    if !group.starts_with("flecs.") && group != "flecs" && !own && name != "mut" &&
+      !row.entity.has(flecs.script.Script) && (f == "" || name.lower().contains(f))
     {
-      const name = row.entity.name().lower()
-
-      if f == "" || name.starts_with(f) {
-        first.push(p)
-      } else if name.contains(f) {
-        named.push(p)
-      } else {
-        rest.push(p)
-      }
+      const rank = group.starts_with("box.") ? "0" : "1"
+      keys.push(rank + group + " " + name.lower() + " " + p)
     }
   }
 
-  mut list = first.sort()
+  mut list: CatalogEntry[] = []
+  mut last = " "
 
-  for p in named.sort() {
-    list.push(p)
-  }
+  for key in keys.sort() {
+    const parts = key.split(" ")
+    const group = parts[0].sub(1, parts[0].len())
 
-  for p in rest.sort() {
-    list.push(p)
+    if group != last {
+      list.push({group: group, path: ""})
+      last = group
+    }
+
+    list.push({group: group, path: parts[2]})
   }
 
   list
 }
 
-// The module of a component as a word, the group it is in in the list of components
-fn component_group(path: string) -> string {
-  const parts = path.split(".")
-  parts.count() > 1 ? prop_title(parts[parts.count() - 2]) : "Other"
+// The title of a module in the list of components: the last part of its path as words
+fn group_title(group: string) -> string {
+  group != "" ? prop_title(group.split(".").last()) : "Global"
+}
+
+// The title of a module in the list of components that can be added, with its path
+template CatalogHeader {
+  prop group: string = ""
+
+  Layout: {direction: Row, v: Bottom, padding: {8, 3, 8, 8}, spacing: 6}
+  Item: {width: {mode: Grow}}
+
+  Label title(text: group_title(group), color: skin.muted)
+  Label path(text: group, size: skin.small, color: skin.faint)
 }
 
 // One component in the list of components that can be added
@@ -618,16 +632,18 @@ template CatalogRow : Hot {
 
   Icon glyph(name: component_icon(path), size: 14, color: component_tint(path))
   Label caption(text: path.split(".").last(), color: owned ? skin.faint : skin.text)
-  Spring gap()
-  Label group(text: owned ? "added" : component_group(path), size: skin.small, color: skin.faint)
+
+  if owned {
+    Spring gap()
+    Label note(text: "added", size: skin.small, color: skin.faint)
+  }
 
   async {
     while true {
       await on.click(this)
 
       if !owned {
-        box.command.commands.edit.add_named(e, path)
-        box.command.commands.edit.adding(false)
+        box.command.commands.edit.add_picked(e, path)
       }
     }
   }
@@ -637,10 +653,8 @@ template CatalogRow : Hot {
 template ComponentAdder {
   prop e: entity = 0
 
-  mut filter: string = ""
-
-  const list = state.adding ? component_catalog(filter) : []
-  const shown = min(list.count(), 60)
+  const adder = this
+  const list = state.adding ? component_catalog(state.component_filter) : []
 
   Layout: {direction: Column, padding: {10, 10, 10, 10}}
   Item: {width: {mode: Grow}}
@@ -660,16 +674,27 @@ template ComponentAdder {
       BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 160}}
       InputBlocker
 
-      Field search(placeholder: "Search components", icon: "search", live: true, clear: true)
+      Field search(placeholder: "Search components", icon: "search",
+        value: state.component_filter, live: true, clear: true)
 
       ScrollArea items() {
-        for i in 0..shown {
-          CatalogRow "row_{i}"(e: e, path: list[i], owned: e.has(root_lookup(list[i])))
+        for i in 0..list.count() {
+          const it = list[i]
+
+          if it.path == "" {
+            CatalogHeader "head_{i}"(group: it.group)
+          } else {
+            CatalogRow "row_{i}"(e: e, path: it.path, owned: e.has(root_lookup(it.path)))
+          }
         }
 
         if list.count() == 0 {
           Label none(text: "No component matches, Enter adds it by name", color: skin.faint)
         }
+      }
+
+      async {
+        await focus(adder.lookup("picker.search.input"))
       }
     }
   }
@@ -679,7 +704,7 @@ template ComponentAdder {
       const ev = await on.change(this)
 
       if ev.widget.has(Field) {
-        filter = ev.widget[Field.mut].current
+        box.command.commands.edit.component_filter(ev.widget[Field.mut].current)
       }
     }
   }
@@ -690,31 +715,14 @@ template ComponentAdder {
 
       if ev.widget.has(Field) {
         const typed = ev.widget[Field.mut].current.trim()
+        const found = list.filter((it) -> { it.path != "" })
 
-        if list.count() > 0 {
-          box.command.commands.edit.add_named(e, list[0])
+        if found.count() > 0 {
+          box.command.commands.edit.add_picked(e, found[0].path)
         } else if typed != "" {
-          box.command.commands.edit.add_named(e, typed)
-        }
-
-        box.command.commands.edit.adding(false)
-      }
-    }
-  }
-
-  async {
-    while true {
-      await next_frame()
-
-      if state.adding {
-        const field = this.lookup("picker.search.input")
-
-        if field != 0 {
-          await focus(field)
-
-          while state.adding {
-            await next_frame()
-          }
+          box.command.commands.edit.add_picked(e, typed)
+        } else {
+          box.command.commands.edit.adding(false)
         }
       }
     }

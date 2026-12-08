@@ -1,0 +1,121 @@
+// The commands of the menus: the menus of the menu bar, context menus and their submenus, and
+// the list of components to add, which a press outside of them closes.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using box.std
+using box.editor
+
+// Open a menu of the menu bar, or close it when it is open
+fn menu(name: string) -> string {
+  const none: MenuItem[] = []
+  const closed: string[] = []
+  state.popup = none
+  state.submenus = closed
+  state.adding = false
+  state.menu = state.menu == name ? "" : name
+  state.menu
+}
+
+// Close the open menu, context menu or list of components to add
+fn menu_close() -> bool {
+  const none: MenuItem[] = []
+  const closed: string[] = []
+  state.menu = ""
+  state.popup = none
+  state.submenus = closed
+  state.adding = false
+  true
+}
+
+// Close the context menu and the list of components to add, the menus about the entities that
+// are selected
+fn popup_close() -> bool {
+  const open = state.popup.count() > 0 || state.adding
+
+  if open {
+    const none: MenuItem[] = []
+    const closed: string[] = []
+    state.popup = none
+    state.submenus = closed
+    state.adding = false
+  }
+
+  open
+}
+
+// Open the submenu with a key at a level of the open menu, closing the submenus at that level
+// and deeper; an empty key only closes them. Returns the number of open submenus
+fn submenu_open(level: i32, key: string) -> i32 {
+  mut open: string[] = []
+
+  for i in 0..min(level, state.submenus.count()) {
+    open.push(state.submenus[i])
+  }
+
+  if key != "" {
+    open.push(key)
+  }
+
+  if str.join(open, "\n") != str.join(state.submenus, "\n") {
+    state.submenus = open
+  }
+
+  state.submenus.count()
+}
+
+// Run the command line of a menu item and close the menu
+fn menu_pick(command: string) -> bool {
+  menu_close()
+  box.command.commands.run(command)
+  true
+}
+
+// Open a context menu with its top left corner at a point of the window
+fn popup(items: MenuItem[], x: f32, y: f32) -> bool {
+  const closed: string[] = []
+  state.menu = ""
+  state.submenus = closed
+  state.adding = false
+  state.popup_x = x
+  state.popup_y = y
+  state.popup = items
+  true
+}
+
+// Open a menu by name at the pointer: create, tree or the title of a menu of the menu bar
+fn popup_named(name: string) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  const items = name == "create" ? create_menu("") : name == "tree" ? tree_menu() :
+    menu_items(name)
+  popup(items, cursor.x - 8, cursor.y + 10)
+}
+
+// Open the options of a panel under the pointer
+fn panel_popup(name: string) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(panel_menu(name), cursor.x - 150, cursor.y + 10)
+}
+
+// Open the menu of the commands of a component under the pointer
+fn component_popup(e: entity, component: id) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(component_menu(e, component), cursor.x - 160, cursor.y + 10)
+}
+
+// Open or close the list of components that can be added, which closes the open menu and
+// clears the text the list was filtered with
+fn adding(open: bool) -> bool {
+  menu_close()
+  state.component_filter = ""
+  state.adding = open
+  open
+}
+
+// Show only the components whose name contains a text in the list of components to add
+fn component_filter(text: string) -> string {
+  state.component_filter = text
+  text
+}

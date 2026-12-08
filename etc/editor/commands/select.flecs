@@ -8,6 +8,25 @@ using box.std
 using flecs.script.math
 using box.editor
 
+// Select a list of entities, the last one is the active entity. The context menu and the list
+// of components to add are about the entities that were selected, a change closes them
+fn select_list(list: entity[]) -> i32 {
+  const alive = list.filter((e) -> { reflect.alive(e) })
+  const nil: entity = 0
+  const last = alive.count() > 0 ? alive.last() : nil
+  const same = alive.count() == state.selection.count() && last == state.active &&
+    alive.filter((e) -> { !state.selection.contains(e) }).count() == 0
+
+  if !same {
+    popup_close()
+  }
+
+  state.selection = alive
+  state.active = last
+  state.revision += 1
+  alive.count()
+}
+
 // Select one entity, 0 for none
 fn select(e: entity) -> entity {
   const none: entity[] = []
@@ -17,27 +36,18 @@ fn select(e: entity) -> entity {
     sel.push(e)
   }
 
-  const nil: entity = 0
-  state.active = sel.count() > 0 ? e : nil
-  state.selection = sel
-  state.revision += 1
+  select_list(sel)
   state.active
 }
 
 // Add an entity to the selection, or take it out when it is selected
 fn select_toggle(e: entity) -> entity {
-  if reflect.alive(e) {
-    if state.selection.contains(e) {
-      state.selection = state.selection.filter((s) -> { s != e })
-      state.active = state.selection.count() > 0 ? state.selection.last() : 0
-    } else {
-      mut sel = state.selection
-      sel.push(e)
-      state.active = e
-      state.selection = sel
-    }
-
-    state.revision += 1
+  if reflect.alive(e) && state.selection.contains(e) {
+    select_list(state.selection.filter((s) -> { s != e }))
+  } else if reflect.alive(e) {
+    mut sel = state.selection
+    sel.push(e)
+    select_list(sel)
   }
 
   state.active
@@ -81,16 +91,6 @@ fn reveal(e: entity) -> bool {
   state.expanded = list
   state.revision += 1
   true
-}
-
-// Select a list of entities, the last one is the active entity
-fn select_list(list: entity[]) -> i32 {
-  const alive = list.filter((e) -> { reflect.alive(e) })
-  const nil: entity = 0
-  state.selection = alive
-  state.active = alive.count() > 0 ? alive.last() : nil
-  state.revision += 1
-  alive.count()
 }
 
 // The entities at the root of the scene: the root entities its script declares

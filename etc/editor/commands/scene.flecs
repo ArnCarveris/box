@@ -168,6 +168,12 @@ fn add_named(e: entity, name: string) -> bool {
   ok
 }
 
+// Add a component from the list of components to add, by name, and close the list
+fn add_picked(e: entity, name: string) -> bool {
+  adding(false)
+  add_named(e, name)
+}
+
 // Remove a component
 fn remove(e: entity, component: id) -> bool {
   mut ok = false
