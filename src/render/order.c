@@ -390,8 +390,12 @@ static void box_draws_runs_group(
 
     copy = ecs_os_memdup_n(runs, box_draw_run_t, count);
     for (i = 0; i < count; i ++) {
+        if (!copy[i].count) {
+            continue;
+        }
+
         ecs_entity_t scene = copy[i].scene;
-        for (j = i; copy[i].count && j < count; j ++) {
+        for (j = i; j < count; j ++) {
             if (copy[j].count && copy[j].scene == scene) {
                 runs[out ++] = copy[j];
                 copy[j].count = 0;

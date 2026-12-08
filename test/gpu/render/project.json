@@ -911,6 +911,7 @@
                     "depth_with_3d_shapes",
                     "coplanar_draw_in_order",
                     "float_over_lifted_element",
+                    "float_with_shapes_of_other_scene",
                     "coplanar_siblings_in_perspective",
                     "coplanar_sibling_over_descendants",
                     "coplanar_glyphs_in_perspective",
