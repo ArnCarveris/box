@@ -109,11 +109,37 @@ template Workspace {
       if state.show_assets || state.show_script {
         Splitter bottom_edge(vertical: false, command: "edit.resize bottom")
         bottom {
+          const assets = state.show_assets && (state.bottom_tab == "assets" || !state.show_script)
+
           Layout: {direction: Column}
           Item: {width: {mode: Grow}, height: {mode: Fixed, value: state.bottom_h}}
           Rect: {1, 1}
           Rgb: skin.panel
           InputBlocker
+
+          tabs {
+            Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 6}, spacing: 2}
+            Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.header_h}}
+            Rect: {1, 1}
+            Rgb: skin.header
+
+            if state.show_assets {
+              Button assets_tab(label: "ASSETS", command: "edit.tab assets", active: assets)
+            }
+            if state.show_script {
+              Button script_tab(label: "SCRIPT", command: "edit.tab script", active: !assets)
+            }
+            Spring gap()
+            CloseButton close(command: assets ? "edit.panel assets" : "edit.panel script")
+          }
+
+          Divider line()
+
+          if assets {
+            AssetBrowser assets()
+          } else {
+            ScriptEditor editor()
+          }
         }
       }
     }

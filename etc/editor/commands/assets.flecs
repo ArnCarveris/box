@@ -1,0 +1,110 @@
+// The commands of the asset browser and of the script editor.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.types
+using box.editor
+
+// Show a folder in the asset browser. The folder "templates" shows the templates of the scene
+fn browse(dir: string) -> string {
+  state.asset_dir = dir
+  state.asset = ""
+  state.asset_dir
+}
+
+// Show the folder a folder is in
+fn browse_up() -> string {
+  const dir = state.asset_dir
+  browse(dir.contains("/") ? fs.dir(dir) : dir == "templates" ? "etc" : ".")
+}
+
+// Set the name filter of the asset browser
+fn asset_filter(text: string) -> string {
+  state.asset_filter = text
+  state.asset_filter
+}
+
+// Choose an asset in the asset browser by its path
+fn asset(path: string) -> string {
+  state.asset = path
+  state.asset
+}
+
+// Show a script in the script editor: a script entity, or the script that declares an entity
+fn edit_script(e: entity) -> entity {
+  const nil: entity = 0
+  const owner = reflect.alive(e) ? (e.has(flecs.script.Script) ? e : script_get(e, flecs.core.Identifier).script) : nil
+  if owner != 0 {
+    state.source = owner
+    state.show_script = true
+    state.bottom_tab = "script"
+    state.revision += 1
+  } else {
+    say("No script to show")
+  }
+  owner
+}
+
+// Replace the code of the script the script editor shows, as one step of the undo history.
+// A script with errors keeps its code and reports the first error
+fn script_apply(code: string) -> bool {
+  const s = state.source
+  mut ok = false
+  if reflect.alive(s) {
+    begin("Edit script", "")
+    touch(s)
+    script_write(s.path(), code)
+    const errors = script_errors().filter((e) -> { e.script == s })
+    ok = errors.count() == 0
+    commit()
+    say(ok ? "Applied {s.name()}" : errors[0].error.split("\n")[0])
+  }
+  ok
+}
+
+// Open an asset: a folder is browsed, a script that is loaded is shown in the script editor,
+// any other script file is opened as the scene
+fn asset_open(path: string, kind: string) -> bool {
+  if kind == "dir" {
+    browse(path)
+  } else if kind == "script" {
+    const loaded = script_of(path)
+    if loaded != 0 {
+      edit_script(loaded)
+    } else {
+      open_scene(path)
+    }
+  } else if kind == "template" {
+    const root: entity = 0
+    edit_script(root.lookup(path))
+  }
+  true
+}
+
+// Put an asset in the scene at a point of the viewport, in points from its top left corner:
+// a template becomes an instance where the point meets the scene, or the ground
+fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
+  const root: entity = 0
+  mut made: entity = 0
+  if kind == "template" {
+    const view = root.lookup("box.editor.viewport_views.scene_view")
+    const hit = box.picking.pick(view, x, y)
+    mut at: vec3 = state.pivot
+    if hit.entity != 0 {
+      at = hit.point
+    } else if hit.valid && hit.dir.y < -0.001 {
+      const t: f32 = -hit.origin.y / hit.dir.y
+      at = {hit.origin.x + hit.dir.x * t, 0, hit.origin.z + hit.dir.z * t}
+    }
+    made = instantiate(root.lookup(path), 0, at.x, at.y, at.z)
+  } else {
+    say("Only templates can be dropped in the scene")
+  }
+  made
+}

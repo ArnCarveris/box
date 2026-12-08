@@ -12,6 +12,7 @@ include commands/session
 include commands/layout
 include commands/view
 include commands/gizmo
+include commands/assets
 include keymap
 include ui/widgets
 include ui/menu
@@ -19,6 +20,8 @@ include gizmos
 include viewport
 include panels/hierarchy
 include panels/inspector
+include panels/assets
+include panels/script
 include workspace
 
 using flecs.script

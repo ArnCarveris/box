@@ -1,0 +1,193 @@
+// The script editor: the code of a script as lines that can be edited, and applied to the
+// script as one step of the undo history. Only the lines inside the panel exist as UI. Enter
+// splits a line at the caret, Backspace at the start of a line joins it with the line above,
+// and the up and down arrows move between lines.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.script
+using box.std
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+// The lines of the code of a script
+fn script_lines(s: entity, revision: i32) -> string[] {
+  const none: string[] = []
+  reflect.alive(s) ? script_read(s).map((l) -> { l.text }) : none
+}
+
+// One line: its number and its text
+template ScriptLine {
+  prop index: i32 = 0
+  prop text: string = ""
+  prop error: bool = false
+
+  Layout: {direction: Row, v: Middle}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 20}}
+
+  number {
+    Layout: {direction: Row, h: Right, v: Middle, padding: {0, 0, 0, 8}}
+    Item: {width: {mode: Fixed, value: 44}, height: {mode: Grow}}
+    Label value(text: "{index + 1}", color: error ? skin.danger : skin.faint, size: skin.small)
+  }
+
+  input {
+    TextEdit: {value: text, size: skin.font}
+    Item: {width: {mode: Grow}}
+    Rgb: skin.text
+  }
+}
+
+// The lines of the script that are inside the scroll area this is a child of
+template ScriptLines {
+  mut lines: string[] = script_lines(state.source, 0)
+  mut shown: entity = state.source
+  mut seen: i32 = state.revision
+  mut dirty = false
+  mut focus_line: i32 = -1
+
+  const count = lines.count()
+  const area = this.parent()
+  const top: f32 = area[Content].y
+  const first: i32 = clamp(floor(top / 20), 0, max(count - 1, 0))
+  const visible: i32 = min(ceil(area[layout.Bounds].height / 20) + 1, count - first)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: max(count * 20 + 8, 1)}}
+
+  before { Item: {height: {mode: Fixed, value: first * 20 + 4}} }
+
+  for i in 0..visible {
+    ScriptLine "line_{i}"(index: first + i, text: lines[first + i])
+  }
+
+  // Follow the script when it changes and the lines have no changes of their own
+  async {
+    while true {
+      if shown != state.source || (seen != state.revision && !dirty) {
+        shown = state.source
+        seen = state.revision
+        dirty = false
+        lines = script_lines(state.source, state.revision)
+      }
+      await next_frame()
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+      if e.widget.has(TextEdit) && e.widget.parent().has(ScriptLine) {
+        const i = e.widget.parent()[ScriptLine].index
+        if i < lines.count() && lines[i] != e.widget[TextEdit].value {
+          mut next = lines
+          next[i] = e.widget[TextEdit].value
+          lines = next
+          dirty = true
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+      if e.widget.has(TextEdit) && e.widget.parent().has(ScriptLine) {
+        const i = e.widget.parent()[ScriptLine].index
+        const caret = e.widget[TextEditStatus].caret
+        const text = e.widget[TextEdit].value
+        mut next = lines
+        next[i] = text.sub(0, caret)
+        next.insert(i + 1, text.sub(caret, text.len()))
+        lines = next
+        dirty = true
+        focus_line = i + 1
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.key_down(this)
+      const target = ui.focused()
+      if target != 0 && target.has(TextEdit) && target.parent().has(ScriptLine) {
+        const i = target.parent()[ScriptLine].index
+        if e.key == "ArrowUp" && i > 0 {
+          focus_line = i - 1
+        } else if e.key == "ArrowDown" && i < lines.count() - 1 {
+          focus_line = i + 1
+        } else if e.key == "Backspace" && i > 0 && target[TextEditStatus].caret == 0 &&
+          target[TextEditStatus].anchor == 0 && !e.repeat
+        {
+          mut next = lines
+          next[i - 1] = "{lines[i - 1]}{lines[i]}"
+          next.remove(i)
+          lines = next
+          dirty = true
+          focus_line = i - 1
+        } else if e.key == "Enter" && (e.ctrl || e.meta) {
+          const body = str.join(lines, "\n")
+          dirty = false
+          box.command.commands.edit.script_apply("{body}\n")
+        }
+      }
+    }
+  }
+
+  // Move the focus to the line an edit or an arrow key asked for
+  async {
+    while true {
+      if focus_line >= 0 {
+        const row: i32 = focus_line - first
+        const line = row >= 0 && row < visible ? this.lookup("line_{row}.input") : 0
+        focus_line = -1
+        if line != 0 {
+          await next_frame()
+          focus(line)
+        }
+      }
+      await next_frame()
+    }
+  }
+}
+
+// The script editor, the content of a tab of the bottom dock
+template ScriptEditor {
+  const s = state.source
+  const errors = state.revision >= 0 && box.std.reflect.alive(s) ?
+    script_errors().filter((e) -> { e.script == s }) : []
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+  bar {
+    Layout: {direction: Row, v: Middle, padding: {6, 6, 8, 8}, spacing: 8}
+    Item: {width: {mode: Grow}}
+
+    Label name(text: path_of(s) != "" ? name_of(s) : "No script: double click a script in the asset browser", color: skin.muted)
+    Spring gap()
+    Label problem(
+      text: errors.count() > 0 ? errors[0].error.split("\n")[0] : "Ctrl+Enter applies",
+      color: errors.count() > 0 ? skin.danger : skin.faint, size: skin.small)
+  }
+
+  Divider line()
+
+  code {
+    Layout: {direction: Column}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+    Rect: {1, 1}
+    Rgb: skin.field
+
+    ScrollArea list() {
+      ScriptLines lines()
+    }
+  }
+}

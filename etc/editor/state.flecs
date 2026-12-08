@@ -80,7 +80,7 @@ state {
   export mut show_hierarchy: bool = true
   export mut show_inspector: bool = true
   export mut show_assets: bool = true
-  export mut show_script: bool = false
+  export mut show_script: bool = true
   export mut left_w: f32 = 280
   export mut right_w: f32 = 320
   export mut bottom_h: f32 = 240
@@ -93,6 +93,7 @@ state {
   // Asset browser: the folder it shows and the name filter
   export mut asset_dir: string = "etc"
   export mut asset_filter: string = ""
+  export mut asset: string = ""
 
   // Script editor: the script it shows
   export mut source: entity = 0

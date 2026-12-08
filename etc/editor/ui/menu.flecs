@@ -14,6 +14,7 @@ struct MenuItem(label: string, command: string, keys: string)
 
 export const file_menu: MenuItem[] = [
   {"Save", "edit.save", "Ctrl+S"},
+  {"Edit Scene Script", "edit.edit_script etc", ""},
   {"Revert to Saved", "edit.revert", ""},
   {"-", "", ""},
   {"Close Editor", "edit.close", "F1"}

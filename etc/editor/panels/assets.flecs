@@ -1,0 +1,227 @@
+// The asset browser: the files of a folder and the templates of the scene as tiles, with a
+// preview for images. A double click opens an asset, dragging a template into the viewport
+// makes an instance of it where it is dropped.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using box.std
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+struct Asset(name: string, path: string, kind: string)
+
+// The kind of a file by its extension: script, image or file
+fn asset_kind(name: string) -> string {
+  const ext = fs.ext(name).lower()
+  ext == "flecs" ? "script" :
+    ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "svg" ? "image" : "file"
+}
+
+// The assets of a folder whose name contains the filter: folders first, then files. The
+// folder "templates" lists the templates scripts declare outside the engine
+fn asset_list(dir: string, filter: string, revision: i32) -> Asset[] {
+  const none: Asset[] = []
+  const f = filter.lower()
+  mut list = none
+  if dir == "templates" {
+    for row in flecs.script.shell.commands.core.query("flecs.script.Script, flecs.core.Component") {
+      const path = row.entity.path()
+      if !path.starts_with("box.") && !path.starts_with("flecs.") && row.entity.name().lower().contains(f) {
+        list.push({name: row.entity.name(), path: path, kind: "template"})
+      }
+    }
+  } else {
+    const files = fs.list(dir)
+    for file in files {
+      if file.dir && file.name.lower().contains(f) {
+        list.push({name: file.name, path: file.path, kind: "dir"})
+      }
+    }
+    for file in files {
+      if !file.dir && file.name.lower().contains(f) {
+        list.push({name: file.name, path: file.path, kind: asset_kind(file.name)})
+      }
+    }
+  }
+  list
+}
+
+// The picture of a tile: the image itself, or a glyph for the kind of the asset
+template AssetIcon {
+  prop asset: Asset = {}
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: 56}, height: {mode: Fixed, value: 56}}
+
+  if asset.kind == "image" {
+    texture { box.texture.Path: {path: asset.path, width: 112} }
+    Rect: {1, 1}
+    Image: {texture: texture}
+    Border: {radius: 4}
+  } else if asset.kind == "dir" {
+    tab { Position: {-12, 17, 0}; Rect: {24, 8}; Rgb: skin.warn; Border: {radius: 2} }
+    body { Position: {0, -2, 0}; Rect: {48, 34}; Rgb: skin.warn; Border: {radius: 4} }
+  } else if asset.kind == "template" {
+    back { Position: {5, 5, 0}; Rect: {34, 34}; Rgb: skin.select; Border: {radius: 4} }
+    front {
+      Position: {-4, -4, 0}
+      Rect: {34, 34}
+      Rgb: skin.accent
+      Border: {radius: 4}
+    }
+  } else {
+    page {
+      Position: {0, 0, 0}
+      Rect: {36, 46}
+      Rgb: asset.kind == "script" ? skin.axis_z : skin.edge
+      Border: {radius: 3}
+    }
+    line_a { Position: {0, 10, 0}; Rect: {22, 2}; Rgb: skin.panel }
+    line_b { Position: {0, 2, 0}; Rect: {22, 2}; Rgb: skin.panel }
+    line_c { Position: {-4, -6, 0}; Rect: {14, 2}; Rgb: skin.panel }
+  }
+}
+
+// One asset. A click chooses it, a second click opens it, a drag into the viewport drops it
+template AssetTile : Hot {
+  prop asset: Asset = {}
+
+  mut dragged: f32 = 0
+  mut clicked: f32 = -1
+
+  const chosen = state.asset == asset.path
+  const short = asset.name.len() > 13 ? "{asset.name.sub(0, 12)}..." : asset.name
+
+  Layout: {direction: Column, h: Center, padding: {8, 6, 4, 4}, spacing: 6}
+  Item: {width: {mode: Fixed, value: 92}, height: {mode: Fixed, value: 96}}
+  Cursor: {CursorPointer}
+
+  if chosen || hover {
+    Rect: {1, 1}
+    Rgb: chosen ? skin.select : skin.hover
+    Border: {radius: 6}
+  }
+
+  AssetIcon icon(asset: asset)
+  Label caption(text: short, size: skin.small, color: chosen ? skin.text : skin.muted)
+
+  async {
+    while true {
+      await on.press(this)
+      dragged = 0
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      dragged += abs(e.delta_x) + abs(e.delta_y)
+    }
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      if dragged < 6 {
+        if chosen {
+          box.command.commands.edit.asset_open(asset.path, asset.kind)
+        } else {
+          box.command.commands.edit.asset(asset.path)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      if dragged >= 6 {
+        const status = PickStatus[PickStatus]
+        mut over = status.hit
+        while over != 0 && !over.has(ViewportPanel) {
+          over = over.parent()
+        }
+        if over != 0 {
+          const b = over[layout.Bounds]
+          const at = over[WorldTransform].position
+          box.command.commands.edit.asset_drop(
+            asset.path, asset.kind,
+            status.point.x - (at.x - b.width / 2), (at.y + b.height / 2) - status.point.y)
+        }
+      }
+    }
+  }
+}
+
+// The tiles of the folder the browser shows, in rows that fill the width of the panel
+template AssetGrid {
+  prop width: f32 = 400
+
+  const assets = asset_list(state.asset_dir, state.asset_filter, state.revision)
+  const columns = max(floor((width - 16) / 96), 1)
+  const rows = ceil(assets.count() / columns)
+
+  Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 4}
+  Item: {width: {mode: Grow}}
+
+  for r in 0..rows {
+    "line_{r}" {
+      Layout: {direction: Row, spacing: 4}
+      Item: {width: {mode: Grow}}
+      for c in 0..columns {
+        if r * columns + c < assets.count() {
+          AssetTile "tile_{c}"(asset: assets[r * columns + c])
+        }
+      }
+    }
+  }
+
+  if assets.count() == 0 {
+    Label empty(text: "Nothing here", color: skin.faint)
+  }
+}
+
+// The asset browser, the content of a tab of the bottom dock
+template AssetBrowser {
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+  bar {
+    Layout: {direction: Row, v: Middle, padding: {6, 6, 8, 8}, spacing: 6}
+    Item: {width: {mode: Grow}}
+
+    Button up(label: "Up", command: "edit.browse_up", flat: false)
+    Button files(label: "Files", command: "edit.browse etc", flat: false, active: state.asset_dir != "templates")
+    Button templates(label: "Templates", command: "edit.browse templates", flat: false, active: state.asset_dir == "templates")
+    Label where(text: state.asset_dir, color: skin.muted)
+    Spring gap()
+    search {
+      Layout: {direction: Row}
+      Item: {width: {mode: Fixed, value: 200}}
+      Field field(placeholder: "Search assets")
+    }
+  }
+
+  Divider line()
+
+  ScrollArea list() {
+    AssetGrid grid(width: this.parent()[layout.Bounds].width)
+  }
+
+  async {
+    while true {
+      const e = await on.change(bar)
+      if e.widget.has(TextEdit) {
+        box.command.commands.edit.asset_filter(e.widget[TextEdit].value)
+      }
+    }
+  }
+}
