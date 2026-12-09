@@ -29,6 +29,10 @@ fn select_list(list: entity[]) -> i32 {
 
 // Select one entity, 0 for none
 fn select(e: entity) -> entity {
+  if e != 0 {
+    expect_alive(e)
+  }
+
   const none: entity[] = []
   mut sel = none
 
@@ -42,6 +46,8 @@ fn select(e: entity) -> entity {
 
 // Add an entity to the selection, or take it out when it is selected
 fn select_toggle(e: entity) -> entity {
+  expect_alive(e)
+
   if reflect.alive(e) && state.selection.contains(e) {
     select_list(state.selection.filter((s) -> { s != e }))
   } else if reflect.alive(e) {
@@ -61,6 +67,7 @@ fn deselect() -> bool {
 
 // Expand or collapse an entity in the hierarchy
 fn expand(e: entity) -> bool {
+  expect_alive(e)
   const open = !state.expanded.contains(e)
 
   if open {
@@ -109,6 +116,7 @@ fn select_all() -> i32 {
 
 // Expand an entity and every entity under it in the hierarchy
 fn expand_all(e: entity) -> i32 {
+  expect_alive(e)
   mut list = state.expanded
   mut todo: entity[] = [e]
 
@@ -185,10 +193,11 @@ fn select_path(path: string) -> entity {
   const root: entity = 0
   const e = root.lookup(path)
 
-  if e != 0 {
-    select(e)
-    reveal(e)
+  if e == 0 {
+    fail("No entity {path}")
   }
 
+  select(e)
+  reveal(e)
   e
 }

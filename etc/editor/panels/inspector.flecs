@@ -202,20 +202,17 @@ template PropEditor {
     Field field(value: raw, locked: locked || kind == "expr", mono: kind == "expr")
   }
 
+  const target = "{path_of(e)} {reflect.id(component)} {str.quote(path)}"
+
   async {
     while true {
       const ev = await on.change(this)
       const w = ev.widget
 
       if w.has(Checkbox) {
-        box.command.commands.edit.set(
-          e,
-          component,
-          path,
-          w[Checkbox.mut].current ? "true" : "false"
-        )
+        box.command.commands.run("edit.set {target} {w[Checkbox.mut].current}")
       } else if w.has(Choice) {
-        box.command.commands.edit.set(e, component, path, w[Choice.mut].current)
+        box.command.commands.run("edit.set {target} {str.quote(w[Choice.mut].current)}")
       } else if w.has(NumberField) {
         const v = w[NumberField.mut].current
         box.command.commands.edit.preview(e, component, path,
@@ -237,19 +234,20 @@ template PropEditor {
       if w.has(NumberField) {
         const from = w[NumberField.mut].origin
         const to = w[NumberField.mut].current
-        box.command.commands.edit.set_from(e, component, path,
-          degrees && from.is_number() ? str.number(from.to_number() * PI / 180, 6) : from,
-          degrees ? str.number(to.to_number() * PI / 180, 6) : to)
+        const a = degrees && from.is_number() ? str.number(from.to_number() * PI / 180, 6) : from
+        const b = degrees ? str.number(to.to_number() * PI / 180, 6) : to
+        box.command.commands.run("edit.set_from {target} {str.quote(a)} {str.quote(b)}")
       } else if w.has(ColorField) {
         const o = w[ColorField.mut].origin
         const c = w[ColorField.mut].current
         box.command.commands.edit.preview(e, component, "{base}r", "{o.r}")
         box.command.commands.edit.preview(e, component, "{base}g", "{o.g}")
         box.command.commands.edit.preview(e, component, "{base}b", "{o.b}")
-        box.command.commands.edit.set_rgb(e, component, path, c.r, c.g, c.b)
+        box.command.commands.run("edit.set_rgb {target} {c.r} {c.g} {c.b}")
       } else if w.has(Field) {
-        box.command.commands.edit.set(e, component, path,
-          kind == "string" ? str.quote(w[Field.mut].current) : w[Field.mut].current)
+        const text = w[Field.mut].current
+        const value = kind == "string" ? str.quote(text) : text
+        box.command.commands.run("edit.set {target} {str.quote(value)}")
       }
     }
   }
@@ -350,8 +348,9 @@ template TransformRow : Hot {
         const i = ev.widget.name() == "part_0" ? 0 : ev.widget.name() == "part_1" ? 1 : 2
         const n = ev.widget[NumberField.mut].current
         const x = degrees ? str.number(n.to_number() * PI / 180, 6) : n
-        box.command.commands.edit.set_from(e, component, i == 0 ? "x" : i == 1 ? "y" : "z",
-          "", x)
+        const axis = i == 0 ? "x" : i == 1 ? "y" : "z"
+        box.command.commands.run(
+          "edit.set_from {path_of(e)} {reflect.id(component)} {axis} \"\" {str.quote(x)}")
       }
     }
   }
@@ -542,7 +541,7 @@ template EntityHeader {
       const ev = await on.submit(name_row)
 
       if ev.widget.has(Field) {
-        box.command.commands.edit.rename(e, ev.widget[Field.mut].current)
+        box.command.commands.run("edit.rename {e.path()} {str.quote(ev.widget[Field.mut].current)}")
       }
     }
   }
@@ -572,7 +571,7 @@ fn component_catalog(filter: string) -> CatalogEntry[] {
     const own = "{group}.".starts_with("box.editor.") || "{group}.".starts_with("box.render.") ||
       "{group}.".starts_with("box.spatial.")
 
-    if !group.starts_with("flecs.") && group != "flecs" && !own && name != "mut" &&
+    if !group.starts_with("flecs.") && group != "flecs" && !own && name != "" && name != "mut" &&
       !row.entity.has(flecs.script.Script) && (f == "" || name.lower().contains(f))
     {
       const rank = group.starts_with("box.") ? "0" : "1"
@@ -720,7 +719,7 @@ template ComponentAdder {
         if found.count() > 0 {
           box.command.commands.edit.add_picked(e, found[0].path)
         } else if typed != "" {
-          box.command.commands.edit.add_picked(e, typed)
+          box.command.commands.run("edit.add_picked {path_of(e)} {str.quote(typed)}")
         } else {
           box.command.commands.edit.adding(false)
         }

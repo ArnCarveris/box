@@ -49,44 +49,42 @@ fn member_text(e: entity, component: id, member: string) -> string {
 // Set a member of a component, an empty member for the whole value. In a script only the
 // text of that member changes. key merges the step with the last step that has the same key
 fn assign(e: entity, component: id, member: string, value: string, key: string) -> bool {
-  mut ok = false
+  expect_alive(e)
+  const name = reflect.id(component)
+  const title = short(component)
+  const v = script_get(e, component, member)
+  const what = member == "" ? name : member
 
-  if reflect.alive(e) {
-    const name = reflect.id(component)
-    const title = short(component)
-    const v = script_get(e, component, member)
-    const what = member == "" ? name : member
-
-    if v.declared && !v.constant {
-      say("{what} of {e.path()} is computed by its script: {v.value}")
-    } else {
-      const before = reflect.get(e, component, "")
-      ok = reflect.set(e, component, member, value)
-
-      if !ok {
-        say("Cannot set {what} to {value}")
-      } else if v.script != 0 {
-        const text = member_text(e, component, member)
-        begin("Set {title}", key)
-        touch(v.script)
-
-        if member == "" {
-          script_set(e, component, text)
-        } else {
-          script_set_member(e, component, member, text)
-        }
-
-        commit()
-      } else {
-        const after = reflect.get(e, component, "")
-        begin("Set {title}", key)
-        record("set {e.path()} {name} {after}", "set {e.path()} {name} {before}")
-        commit()
-      }
-    }
+  if v.declared && !v.constant {
+    fail("{what} of {e.path()} is computed by its script: {v.value}")
   }
 
-  ok
+  const before = reflect.get(e, component, "")
+
+  if !reflect.set(e, component, member, value) {
+    fail("Cannot set {what} to {value}")
+  }
+
+  if v.script != 0 {
+    const text = member_text(e, component, member)
+    begin("Set {title}", key)
+    touch(v.script)
+
+    if member == "" {
+      script_set(e, component, text)
+    } else {
+      script_set_member(e, component, member, text)
+    }
+
+    commit()
+  } else {
+    const after = reflect.get(e, component, "")
+    begin("Set {title}", key)
+    record("set {e.path()} {name} {after}", "set {e.path()} {name} {before}")
+    commit()
+  }
+
+  true
 }
 
 // Set a member of a component
@@ -121,27 +119,27 @@ fn set_rgb(e: entity, component: id, member: string, r: f32, g: f32, b: f32) -> 
 
 // Add a component with its default value
 fn add(e: entity, component: id) -> bool {
-  mut ok = false
+  expect_alive(e)
 
-  if reflect.alive(e) && !e.has(component) {
-    const name = reflect.id(component)
-    const owner = script_get(e, component).script
-    begin("Add {short(component)}", "")
-
-    if owner != 0 {
-      touch(owner)
-      shell.commands.core.add(e, component)
-      script_set(e, component, reflect.get(e, component, ""))
-    } else {
-      shell.commands.core.add(e, component)
-      record("add {e.path()} {name}", "rm {e.path()} {name}")
-    }
-
-    commit()
-    ok = true
+  if e.has(component) {
+    fail("{e.path()} already has {short(component)}")
   }
 
-  ok
+  const name = reflect.id(component)
+  const owner = script_get(e, component).script
+  begin("Add {short(component)}", "")
+
+  if owner != 0 {
+    touch(owner)
+    shell.commands.core.add(e, component)
+    script_set(e, component, reflect.get(e, component, ""))
+  } else {
+    shell.commands.core.add(e, component)
+    record("add {e.path()} {name}", "rm {e.path()} {name}")
+  }
+
+  commit()
+  true
 }
 
 // Add a component by name: its path, or its name in one of the modules of the engine
@@ -157,15 +155,11 @@ fn add_named(e: entity, name: string) -> bool {
     }
   }
 
-  mut ok = false
-
-  if found != 0 && reflect.kind(found) != "" {
-    ok = add(e, found)
-  } else {
-    say("No component named {name}")
+  if found == 0 || reflect.kind(found) == "" {
+    fail("No component named {name}")
   }
 
-  ok
+  add(e, found)
 }
 
 // Add a component from the list of components to add, by name, and close the list
@@ -176,31 +170,32 @@ fn add_picked(e: entity, name: string) -> bool {
 
 // Remove a component
 fn remove(e: entity, component: id) -> bool {
-  mut ok = false
+  expect_alive(e)
 
-  if reflect.alive(e) && e.has(component) {
-    const name = reflect.id(component)
-    const title = short(component)
-    const v = script_get(e, component)
-    begin("Remove {short(component)}", "")
-
-    if v.declared {
-      touch(v.script)
-      script_remove(e, component)
-      ok = true
-    } else if v.script == 0 {
-      const before = reflect.get(e, component, "")
-      rm(e, component)
-      record("rm {e.path()} {name}", "set {e.path()} {name} {before}")
-      ok = true
-    } else {
-      say("{name} of {e.path()} is not set by its script")
-    }
-
-    commit()
+  if !e.has(component) {
+    fail("{e.path()} has no {short(component)}")
   }
 
-  ok
+  const name = reflect.id(component)
+  const v = script_get(e, component)
+
+  if !v.declared && v.script != 0 {
+    fail("{name} of {e.path()} is not set by its script")
+  }
+
+  begin("Remove {short(component)}", "")
+
+  if v.declared {
+    touch(v.script)
+    script_remove(e, component)
+  } else {
+    const before = reflect.get(e, component, "")
+    rm(e, component)
+    record("rm {e.path()} {name}", "set {e.path()} {name} {before}")
+  }
+
+  commit()
+  true
 }
 
 // A name no child of a parent has: the base name, or the base name with a number
@@ -218,26 +213,35 @@ fn unique(parent: entity, base: string) -> string {
   name
 }
 
-// Insert statements in the scope of a parent the scene declares, or in the scene script for
-// parent 0. Returns the script the code went to, 0 when it went nowhere
-fn insert(parent: entity, code: string) -> entity {
-  const owner = parent != 0 ? script_get(parent, flecs.core.Identifier).script : state.scene
-  mut target: entity = 0
-
-  if owner == 0 {
-    say(parent != 0 ? "{parent.path()} is not declared by a script" : "No scene script")
-  } else {
-    touch(owner)
-    script_insert(parent != 0 ? parent : owner, code)
-    target = owner
+// The script that declares the scope of a parent, the scene script for parent 0. Fails the
+// command when no script does
+fn scope_script(parent: entity) -> entity {
+  if parent != 0 {
+    expect_alive(parent)
   }
 
-  target
+  const owner = parent != 0 ? script_get(parent, flecs.core.Identifier).script : state.scene
+
+  if owner == 0 {
+    fail(parent != 0 ? "{parent.path()} is not declared by a script" : "No scene script")
+  }
+
+  owner
+}
+
+// Insert statements in the scope of a parent the scene declares, or in the scene script for
+// parent 0. Returns the script the code went to
+fn insert(parent: entity, code: string) -> entity {
+  const owner = scope_script(parent)
+  touch(owner)
+  script_insert(parent != 0 ? parent : owner, code)
+  owner
 }
 
 // Create an entity from statements for its scope under a parent, 0 for the root of the scene,
 // and select it
 fn create(parent: entity, base: string, body: string) -> entity {
+  scope_script(parent)
   const root: entity = 0
   const name = unique(parent, base)
   const lines = body.split("\n").filter((l) -> { l != "" }).map((l) -> { "  {l}" })
@@ -262,6 +266,8 @@ fn create(parent: entity, base: string, body: string) -> entity {
 
 // Create an instance of a template under a parent at a position, and select it
 fn instantiate(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
+  expect_alive(kind)
+  scope_script(parent)
   const root: entity = 0
   const name = unique(parent, kind.name().lower())
   const at = "{str.number(x, 3)}, {str.number(y, 3)}, {str.number(z, 3)}"
@@ -361,12 +367,24 @@ fn duplicate() -> i32 {
 
 // Rename an entity
 fn rename(e: entity, name: string) -> bool {
-  const owner = reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : 0
-  const taken = name == "" || name.contains(" ") || name.contains(".")
-  mut ok = false
+  expect_alive(e)
+  const root: entity = 0
+  const owner = script_get(e, flecs.core.Identifier).script
+  const scope = e.parent() != 0 ? "{e.parent().path()}." : ""
 
-  if owner != 0 && !taken && name != e.name() && script_where(e).template == 0 {
-    const root: entity = 0
+  if name == "" || name.contains(" ") || name.contains(".") {
+    fail("'{name}' is not a name, a name has no spaces or dots")
+  } else if name != e.name() && root.lookup("{scope}{name}") != 0 {
+    fail("There already is an entity {scope}{name}")
+  } else if owner == 0 {
+    fail("{e.path()} is not declared by a script")
+  } else if script_where(e).template != 0 {
+    fail("{e.path()} is declared by a template")
+  }
+
+  mut ok = name == e.name()
+
+  if !ok {
     const parent = e.parent()
     const source = script_source(e)
     const head = source.split("\n")[0]
@@ -418,14 +436,26 @@ fn movable(e: entity, parent: entity) -> bool {
 
 // Move an entity to the scope of another parent, 0 for the root of the scene
 fn reparent(e: entity, parent: entity) -> bool {
+  expect_alive(e)
+
+  if parent != 0 {
+    expect_alive(parent)
+  }
+
   const owner = declared_by(e)
   mut ok = false
 
-  if !movable(e, parent) {
-    if owner != 0 && parent != 0 && e.parent() != parent && declared_by(parent) != owner {
-      say("{e.name()} is declared in {owner.name()}, {parent.name()} is not")
-    }
-  } else {
+  if owner == 0 {
+    fail("{e.path()} is not declared by a script")
+  } else if script_where(e).template != 0 {
+    fail("{e.path()} is declared by a template")
+  } else if parent != 0 && declared_by(parent) != owner {
+    fail("{e.name()} is declared in {owner.name()}, {parent.name()} is not")
+  } else if !movable(e, parent) && e.parent() != parent {
+    fail("{e.name()} cannot be moved into itself")
+  }
+
+  if movable(e, parent) {
     const root: entity = 0
     const name = e.name()
     const source = script_source(e)
@@ -434,16 +464,12 @@ fn reparent(e: entity, parent: entity) -> bool {
     begin("Move {name}", "")
     touch(owner)
     script_delete(e)
-    ok = insert(parent != 0 ? root.lookup(parent_path) : 0, source) != 0
-
-    if ok {
-      commit()
-      const moved = root.lookup(path)
-      reveal(moved)
-      select(moved)
-    } else {
-      cancel()
-    }
+    insert(parent != 0 ? root.lookup(parent_path) : 0, source)
+    commit()
+    const moved = root.lookup(path)
+    reveal(moved)
+    select(moved)
+    ok = true
   }
 
   ok
@@ -512,6 +538,7 @@ fn paste_in(parent: entity) -> bool {
   mut names: string[] = []
 
   if blocks.count() > 0 {
+    scope_script(parent)
     begin("Paste", "")
 
     for b in blocks {
@@ -537,29 +564,35 @@ fn paste() -> bool {
 
 // Set a component back to its default value
 fn reset(e: entity, component: id) -> bool {
-  mut ok = false
+  expect_alive(e)
 
-  if reflect.alive(e) && e.has(component) {
-    const v = script_get(e, component)
-
-    if v.declared && !v.constant {
-      say("{short(component)} of {e.path()} is computed by its script")
-    } else {
-      const before = reflect.get(e, component, "")
-      rm(e, component)
-      shell.commands.core.add(e, component)
-      const value = reflect.get(e, component, "")
-      reflect.set(e, component, "", before)
-      ok = assign(e, component, "", value, "")
-    }
+  if !e.has(component) {
+    fail("{e.path()} has no {short(component)}")
   }
 
-  ok
+  const v = script_get(e, component)
+
+  if v.declared && !v.constant {
+    fail("{short(component)} of {e.path()} is computed by its script")
+  }
+
+  const before = reflect.get(e, component, "")
+  rm(e, component)
+  shell.commands.core.add(e, component)
+  const value = reflect.get(e, component, "")
+  reflect.set(e, component, "", before)
+  assign(e, component, "", value, "")
 }
 
 // Put the value of a component on the clipboard
 fn copy_value(e: entity, component: id) -> bool {
-  const value = reflect.alive(e) ? reflect.get(e, component, "") : ""
+  expect_alive(e)
+
+  if !e.has(component) {
+    fail("{e.path()} has no {short(component)}")
+  }
+
+  const value = reflect.get(e, component, "")
 
   if value != "" {
     box.command.commands.clipboard_set(value)

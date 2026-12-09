@@ -152,28 +152,25 @@ fn unsaved() -> bool {
 // Close the scene and open a scene file in its place. The scene loads in the next frame,
 // after the scene that is open is gone
 fn open_scene(file: string) -> bool {
-  const ok = fs.exists(file)
-
-  if ok {
-    const none: Step[] = []
-    detach()
-
-    if reflect.alive(state.scene) {
-      script_unload(state.scene)
-    }
-
-    const nil: entity = 0
-    state.scene = nil
-    state.undo = none
-    state.redo = none
-    deselect()
-    state.pending_scene = file
-    say("Opening {file}")
-  } else {
-    say("No such file: {file}")
+  if !fs.exists(file) {
+    fail("No such file: {file}")
   }
 
-  ok
+  const none: Step[] = []
+  detach()
+
+  if reflect.alive(state.scene) {
+    script_unload(state.scene)
+  }
+
+  const nil: entity = 0
+  state.scene = nil
+  state.undo = none
+  state.redo = none
+  deselect()
+  state.pending_scene = file
+  say("Opening {file}")
+  true
 }
 
 // Load the scene edit.open_scene asked for, the editor calls it in the frame after, and
@@ -208,28 +205,28 @@ fn new_scene(file: string) -> bool {
     "view \{", "  View: \{", "    camera: camera,",
     "    clear: \{enabled: true, color: \{120, 150, 190, 255}},",
     "    shadows: \{enabled: true}", "  }", "}", ""]
-  const ok = !fs.exists(file) && fs.write(file, str.join(lines, "\n"))
 
-  if ok {
-    open_scene(file)
-  } else {
-    say("Cannot create {file}")
+  if fs.exists(file) {
+    fail("{file} already exists")
   }
 
-  ok
+  if !fs.write(file, str.join(lines, "\n")) {
+    fail("Cannot create {file}")
+  }
+
+  open_scene(file)
 }
 
 // Load the scene script from its file again, dropping the changes that are not saved
 fn revert() -> bool {
-  const ok = reflect.alive(state.scene)
-
-  if ok {
-    begin("Revert", "")
-    touch(state.scene)
-    script_reload(state.scene)
-    commit()
-    attach()
+  if !reflect.alive(state.scene) {
+    fail("No scene to revert")
   }
 
-  ok
+  begin("Revert", "")
+  touch(state.scene)
+  script_reload(state.scene)
+  commit()
+  attach()
+  true
 }

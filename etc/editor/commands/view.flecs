@@ -19,8 +19,10 @@ fn cam_put(i: i32, c: ViewCam) -> bool {
 
 // Make a viewport the one the editor follows, the one that was used last
 fn view_use(i: i32) -> i32 {
+  expect_view(i)
+
   if state.view != i {
-    state.view = clamp(i, 0, 3)
+    state.view = i
   }
 
   state.view
@@ -29,6 +31,7 @@ fn view_use(i: i32) -> i32 {
 // Turn the camera of a viewport around its pivot by a movement of the pointer in points. An
 // orthographic view turns into a perspective view
 fn orbit(i: i32, dx: f32, dy: f32) -> bool {
+  expect_view(i)
   const c = view_cam(i)
   cam_put(i, {mode: "perspective", pivot: c.pivot, yaw: c.yaw - dx * 0.006,
     pitch: clamp(c.pitch - dy * 0.006, -1.55, 1.55), distance: c.distance})
@@ -37,6 +40,7 @@ fn orbit(i: i32, dx: f32, dy: f32) -> bool {
 // Move the pivot of the camera of a viewport across the screen by a movement of the pointer,
 // so that what is under the pointer stays under it
 fn pan(i: i32, dx: f32, dy: f32) -> bool {
+  expect_view(i)
   const c = view_cam(i)
   const unit = view_unit(i)
   const r = cam_right(c)
@@ -51,6 +55,7 @@ fn pan(i: i32, dx: f32, dy: f32) -> bool {
 
 // Move the camera of a viewport to or from its pivot by steps of the wheel
 fn zoom(i: i32, steps: f32) -> f32 {
+  expect_view(i)
   const c = view_cam(i)
   const d = clamp(c.distance * pow(0.88, steps), 0.05, 20000)
   cam_put(i, {mode: c.mode, pivot: c.pivot, yaw: c.yaw, pitch: c.pitch, distance: d})
@@ -60,6 +65,8 @@ fn zoom(i: i32, steps: f32) -> f32 {
 // Look at the pivot of a viewport from a view: perspective, top, bottom, front, back, right
 // or left
 fn view_mode(i: i32, mode: string) -> string {
+  expect_view(i)
+  expect("view", mode, ["perspective", "top", "bottom", "front", "back", "right", "left"])
   const c = view_cam(i)
   const persp = mode == "perspective"
   cam_put(i, {mode: mode, pivot: c.pivot,
@@ -71,6 +78,10 @@ fn view_mode(i: i32, mode: string) -> string {
 // Look at the pivot of the active viewport along a world axis: 0 for x, 1 for y, 2 for z,
 // from the negative side when back is set
 fn view_axis(i: i32, axis: i32, back: bool) -> string {
+  if axis < 0 || axis > 2 {
+    fail("No axis {axis}, expected 0 for x, 1 for y or 2 for z")
+  }
+
   const mode = axis == 0 ? (back ? "left" : "right") : axis == 1 ? (back ? "bottom" : "top") :
     (back ? "back" : "front")
   view_mode(i, mode)
@@ -151,6 +162,7 @@ fn frame() -> bool {
 // part of a template instance selects the instance, a click on a part of the active instance
 // selects the part. toggle adds to the selection or takes out of it
 fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
+  expect_view(i)
   const hit = box.picking.pick(scene_view_of(i), x, y).entity
   mut target = hit
 
@@ -189,15 +201,9 @@ fn kind_name(kind: string) -> string {
   kind == "box" ? "cube" : kind == "empty" ? "entity" : kind
 }
 
-// Whether there is a kind of entity with a name, says so in the status bar when there is not
+// Fail the command when there is no kind of entity with a name
 fn kind_known(kind: string) -> bool {
-  const known = create_kind_of(kind).kind != ""
-
-  if !known {
-    say("There is no kind of entity {kind}")
-  }
-
-  known
+  expect("kind of entity", kind, create_kinds.map((k) -> { k.kind }))
 }
 
 // Create an entity of a kind in front of the editor camera, see create_kinds

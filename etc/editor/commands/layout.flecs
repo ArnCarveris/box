@@ -9,6 +9,7 @@ using box.editor
 
 // Choose the transform tool: select, move, rotate or scale
 fn tool(name: string) -> string {
+  expect("tool", name, ["select", "move", "rotate", "scale"])
   state.tool = name
   state.tool
 }
@@ -70,13 +71,19 @@ fn entity_popup_here(e: entity) -> bool {
 
 // Show one, two or four viewports
 fn viewports(count: i32) -> i32 {
-  state.viewports = count == 2 || count == 4 ? count : 1
+  if count != 1 && count != 2 && count != 4 {
+    fail("A layout has 1, 2 or 4 viewports, not {count}")
+  }
+
+  state.viewports = count
   state.focus_view = 0
   state.viewports
 }
 
 // Show only one viewport, or the viewports that were shown before it was maximized
 fn maximize(view: i32) -> i32 {
+  expect_view(view)
+
   if state.viewports > 1 {
     state.restore_views = state.viewports
     state.viewports = 1
@@ -116,6 +123,18 @@ fn panel_slot(name: string) -> PanelSlot {
   found.count() > 0 ? found[0] : {}
 }
 
+// The slot of a panel by its name, fails the command when there is no such panel
+fn panel_named(name: string) -> PanelSlot {
+  const slot = panel_slot(name)
+
+  if slot.name == "" {
+    const names = str.join(state.panels.map((p) -> { p.name }), ", ")
+    fail("No panel '{name}', expected {names}")
+  }
+
+  slot
+}
+
 // Replace the slot of a panel
 fn panel_put(slot: PanelSlot) -> bool {
   mut next = state.panels
@@ -128,6 +147,13 @@ fn panel_put(slot: PanelSlot) -> bool {
 
   state.panels = next
   true
+}
+
+// Open the options of a panel under the pointer
+fn panel_popup(name: string) -> bool {
+  panel_named(name)
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(panel_menu(name), cursor.x - 150, cursor.y + 10)
 }
 
 // Put a floating panel in front of the other floating panels
@@ -147,7 +173,7 @@ fn panel_front(name: string) -> bool {
 
 // Show a tab of a dock by the name of its panel: hierarchy, inspector, assets or script
 fn tab(name: string) -> string {
-  const dock = panel_slot(name).dock
+  const dock = panel_named(name).dock
 
   if dock == "left" {
     state.tab_left = name
@@ -162,7 +188,7 @@ fn tab(name: string) -> string {
 
 // Open a panel and show its tab
 fn panel_show(name: string) -> bool {
-  const slot = panel_slot(name)
+  const slot = panel_named(name)
 
   if slot.name != "" {
     panel_put(
@@ -176,7 +202,7 @@ fn panel_show(name: string) -> bool {
 
 // Open or close a panel: hierarchy, inspector, assets or script
 fn panel(name: string) -> bool {
-  const slot = panel_slot(name)
+  const slot = panel_named(name)
 
   if slot.name != "" && slot.open {
     panel_put(
@@ -191,7 +217,8 @@ fn panel(name: string) -> bool {
 
 // Put a panel in a dock: left, right or bottom
 fn dock(name: string, side: string) -> bool {
-  const slot = panel_slot(name)
+  expect("dock", side, ["left", "right", "bottom"])
+  const slot = panel_named(name)
 
   if slot.name != "" {
     panel_put(
@@ -206,7 +233,7 @@ fn dock(name: string, side: string) -> bool {
 // Take a panel out of its dock and let it float with its top left corner at a point of the
 // window
 fn float_panel(name: string, x: f32, y: f32) -> bool {
-  const slot = panel_slot(name)
+  const slot = panel_named(name)
 
   if slot.name != "" {
     const spot = float_spot(x, y, screen_size())
@@ -224,7 +251,7 @@ fn float_panel(name: string, x: f32, y: f32) -> bool {
 
 // Change the size of a floating panel by a number of points
 fn panel_size(name: string, dw: f32, dh: f32) -> bool {
-  const slot = panel_slot(name)
+  const slot = panel_named(name)
 
   if slot.name != "" {
     panel_put(
@@ -292,6 +319,7 @@ fn layout_reset() -> bool {
 
 // Move the edge of a dock by a number of points: left, right or bottom
 fn resize(dock: string, delta: f32) -> f32 {
+  expect("dock", dock, ["left", "right", "bottom"])
   mut size: f32 = 0
 
   if dock == "left" {
@@ -333,12 +361,14 @@ fn rename_selected() -> entity {
 
 // Show the log or the output of the command lines in the console
 fn console_view(view: string) -> string {
+  expect("console view", view, ["log", "output"])
   state.console_view = view
   view
 }
 
 // Show the messages of the log at a level in the console: all, error, warning or info
 fn console_level(level: string) -> string {
+  expect("level", level, ["all", "error", "warning", "info"])
   state.console_level = level
   level
 }

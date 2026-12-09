@@ -115,7 +115,7 @@ template RenameField {
         box.command.commands.edit.rename_end()
 
         if name != "" && name != name_of(e) {
-          box.command.commands.edit.rename(e, name)
+          box.command.commands.run("edit.rename {e.path()} {str.quote(name)}")
         }
       }
     }
@@ -260,10 +260,11 @@ template TreeRow : Hot {
 
         box.command.commands.edit.tree_drop(0)
 
-        if over != 0 && over.has(TreeRow) && over != this {
-          box.command.commands.edit.reparent(e, over[TreeRow].e)
-        } else if over != 0 && over.has(ScrollArea) {
-          box.command.commands.edit.reparent(e, 0)
+        const target = over != 0 && over.has(TreeRow) && over != this ? over[TreeRow].e : 0
+        const onto = target != 0 || (over != 0 && over.has(ScrollArea))
+
+        if onto && box.command.commands.edit.movable(e, target) {
+          box.command.commands.edit.reparent(e, target)
         }
       }
 

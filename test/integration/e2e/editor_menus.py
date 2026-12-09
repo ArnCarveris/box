@@ -6,7 +6,7 @@ Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_tree.flecs (named from the repository root), which declares its own
 1280x720 window Surface and the entity world with the children a and b.
 """
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/scenes/editor_tree.flecs"]
@@ -157,9 +157,12 @@ def test_every_kind_creates_entity(app):
 
 def test_unknown_kind_creates_nothing(app):
     before = parse_value(app.exec("ls"))
-    out = app.exec("edit.create_kind no_such_kind")
-    app.check(parse_value(out) in (0, "#0", "0", None), "edit.create_kind no_such_kind "
-              "returned %s" % out)
+    try:
+        out = app.exec("edit.create_kind no_such_kind")
+        app.fail("edit.create_kind no_such_kind did not fail, it returned %s" % out)
+    except Failure as e:
+        app.check("Unknown kind of entity 'no_such_kind'" in (e.output or ""),
+                  "edit.create_kind no_such_kind failed with %s" % e.output)
     app.check(parse_value(app.exec("ls")) == before, "edit.create_kind no_such_kind changed "
               "the root entities")
     status = parse_value(app.exec('eval "box.editor.state.status"'))

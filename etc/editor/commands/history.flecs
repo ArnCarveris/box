@@ -26,6 +26,40 @@ fn say(text: string) -> bool {
   true
 }
 
+// Show a line in the status bar and fail the command with it
+fn fail(text: string) -> bool {
+  say(text)
+  core.error(text)
+}
+
+// Fail the command when a value is not one of the values it takes
+fn expect(what: string, value: string, values: string[]) -> bool {
+  if !values.contains(value) {
+    const list = str.join(values, ", ")
+    fail("Unknown {what} '{value}', expected {list}")
+  }
+
+  true
+}
+
+// Fail the command when an entity is not alive
+fn expect_alive(e: entity) -> bool {
+  if !reflect.alive(e) {
+    fail("No entity {e}")
+  }
+
+  true
+}
+
+// Fail the command when a number is not the index of a viewport
+fn expect_view(i: i32) -> bool {
+  if i < 0 || i > 3 {
+    fail("No viewport {i}, expected 0, 1, 2 or 3")
+  }
+
+  true
+}
+
 // Remember the selected and the expanded entities by path before a script is edited
 fn remember() -> bool {
   state.selection_paths = state.selection.filter((e) -> { reflect.alive(e) })

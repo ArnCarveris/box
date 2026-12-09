@@ -41,6 +41,7 @@ fn select_prev() -> entity {
 
 // Select the entities of the hierarchy from the active entity to an entity
 fn select_range(e: entity) -> i32 {
+  expect_alive(e)
   select_list(tree_range(state.active, e))
 }
 

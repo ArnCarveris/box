@@ -22,6 +22,10 @@ fn asset_scan() -> i32 {
 
 // Show a folder in the asset browser, and open the folders it is in in the folder tree
 fn browse(dir: string) -> string {
+  if !fs.exists(dir) {
+    fail("No folder {dir}")
+  }
+
   if state.asset_kind != "all" {
     state.asset_list_view = false
   }
@@ -49,6 +53,10 @@ fn browse_up() -> string {
 
 // Show the assets under another folder of the project
 fn asset_root(dir: string) -> string {
+  if !fs.exists(dir) {
+    fail("No folder {dir}")
+  }
+
   const none: string[] = []
   state.asset_root = dir
   state.asset_open = none
@@ -59,6 +67,10 @@ fn asset_root(dir: string) -> string {
 // Show the assets of one kind in every folder: scene, template, script, image, model, font,
 // audio or shader, all for the folders
 fn browse_kind(kind: string) -> string {
+  if kind != "all" {
+    expect("kind of asset", kind, asset_kinds)
+  }
+
   if state.asset_index.count() == 0 {
     asset_scan()
   }
@@ -102,8 +114,12 @@ fn asset_filter(text: string) -> string {
   state.asset_filter
 }
 
-// Choose an asset in the asset browser by its path
+// Choose an asset in the asset browser by its path, an empty path for none
 fn asset(path: string) -> string {
+  if path != "" && !fs.exists(path) {
+    fail("No asset {path}")
+  }
+
   state.asset = path
   state.asset
 }
