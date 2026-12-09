@@ -16,11 +16,11 @@ using box.std
 using box.editor
 
 // Whether a member of a component of an entity can be edited, an empty member for the whole
-// value: no script computes it. A member is judged on its own, so a computed member does not
-// lock the members next to it
+// value: the engine does not write it and no script computes it. A member is judged on its own,
+// so a computed member does not lock the members next to it
 fn editable_member(e: entity, component: id, member: string) -> bool {
   const v = script_get(e, component, member)
-  !v.declared || v.constant
+  !runtime_state(component) && (!v.declared || v.constant)
 }
 
 // Whether a component of an entity can be edited as a whole
@@ -56,6 +56,10 @@ fn assign(e: entity, component: id, member: string, value: string, key: string) 
   const title = short(component)
   const v = script_get(e, component, member)
   const what = member == "" ? name : member
+
+  if runtime_state(component) {
+    fail("{title} of {e.path()} is written by the engine")
+  }
 
   if v.declared && !v.constant {
     fail("{what} of {e.path()} is computed by its script: {v.value}")
@@ -131,6 +135,10 @@ fn add(e: entity, component: id) -> bool {
     fail("{e.path()} already has {short(component)}")
   }
 
+  if runtime_state(component) {
+    fail("{short(component)} is written by the engine")
+  }
+
   const name = reflect.id(component)
   const owner = script_get(e, component).script
   begin("Add {short(component)}", "")
@@ -184,6 +192,10 @@ fn remove(e: entity, component: id) -> bool {
 
   const name = reflect.id(component)
   const v = script_get(e, component)
+
+  if runtime_state(component) {
+    fail("{short(component)} of {e.path()} is written by the engine")
+  }
 
   if !v.declared && v.script != 0 {
     fail("{name} of {e.path()} is not set by its script")
@@ -582,6 +594,10 @@ fn reset(e: entity, component: id) -> bool {
   }
 
   const v = script_get(e, component)
+
+  if runtime_state(component) {
+    fail("{short(component)} of {e.path()} is written by the engine")
+  }
 
   if v.declared && !v.constant {
     fail("{short(component)} of {e.path()} is computed by its script")

@@ -261,3 +261,11 @@ fn gizmo_local() -> bool {
 fn menu_open() -> bool {
   state.menu != "" || state.popup.count() > 0 || state.adding
 }
+
+// Whether the engine writes a component and applications only read it, which the inspector
+// shows as read-only runtime state and never writes into a script
+fn runtime_state(component: id) -> bool {
+  const root: entity = 0
+  const c = root.lookup(box.std.reflect.id(component))
+  c != 0 && c.has(box.types.RuntimeState)
+}

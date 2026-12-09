@@ -158,10 +158,12 @@ fn component_tint(name: string) -> Rgb {
     skin.muted : tint_template
 }
 
-// Where the value of a component comes from, as a word for its section
-fn origin_note(declared: bool, fixed: bool, owner: entity, src: entity) -> string {
-  declared && !fixed ? "computed" : owner != 0 ? "template" :
-    declared ? "" : src != 0 ? "unsaved" : "runtime"
+// Where the value of a component comes from, as a word for its section: written by the engine,
+// computed by its script, from a template, a default the engine added to an entity of a script
+// that an edit stores in the script, or of an entity no script declares
+fn origin_note(declared: bool, fixed: bool, owner: entity, src: entity, output: bool) -> string {
+  output ? "read-only" : declared && !fixed ? "computed" : owner != 0 ? "template" :
+    declared ? "" : src != 0 ? "default" : "runtime"
 }
 
 // The editor of one member: a number, a check box, a list, a color, an entity or text
@@ -426,7 +428,8 @@ template ComponentSection {
   const name = reflect.id(component)
   const type = reflect.value_type(component)
   const source = script_get(e, component)
-  const computed = source.declared && !source.constant
+  const output = runtime_state(component)
+  const computed = !output && source.declared && !source.constant
   const rows = prop_rows(type)
 
   Layout: {direction: Column}
@@ -434,7 +437,7 @@ template ComponentSection {
 
   SectionHeader header(e: e, component: component, title: prop_title(name.split(".").last()),
     icon: component_icon(name), tint: component_tint(name), open: open && rows.count() > 0,
-    note: origin_note(source.declared, source.constant, source.template, source.script),
+    note: origin_note(source.declared, source.constant, source.template, source.script, output),
     warn: computed)
 
   if open && rows.count() > 0 {
@@ -452,7 +455,7 @@ template ComponentSection {
       }
 
       for i in 0..rows.count() {
-        PropLine "row_{i}"(e: e, component: component, row: rows[i], locked: computed)
+        PropLine "row_{i}"(e: e, component: component, row: rows[i], locked: computed || output)
       }
     }
   }
@@ -547,7 +550,9 @@ fn component_catalog(filter: string) -> CatalogEntry[] {
   const f = filter.lower()
   mut keys: string[] = []
 
-  for row in shell.commands.core.query("flecs.core.Component, flecs.meta.type") {
+  for row in shell.commands.core.query(
+    "flecs.core.Component, flecs.meta.type, !box.types.RuntimeState")
+  {
     const p = row.entity.path()
     const name = row.entity.name()
     const scope = row.entity.parent()

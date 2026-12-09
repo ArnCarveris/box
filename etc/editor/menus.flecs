@@ -210,16 +210,19 @@ fn tree_menu() -> MenuItem[] {
   items
 }
 
-// The context menu of a component of an entity
+// The context menu of a component of an entity. The engine writes runtime state, which is only
+// copied
 fn component_menu(e: entity, component: id) -> MenuItem[] {
   const p = e.path()
   const name = box.std.reflect.id(component)
+  const edit = !runtime_state(component)
   const items: MenuItem[] = [
-    item("Reset to Default", "edit.reset {p} {name}", "", "reset"),
+    item_if("Reset to Default", "edit.reset {p} {name}", "", "reset", edit),
     item("Copy Value", "edit.copy_value {p} {name}", "", "copy"),
-    item_if("Paste Value", "edit.paste_value {p} {name}", "", "paste", state.clipboard != ""),
+    item_if("Paste Value", "edit.paste_value {p} {name}", "", "paste",
+      edit && state.clipboard != ""),
     sep(),
-    item("Remove Component", "edit.remove {p} {name}", "", "trash")
+    item_if("Remove Component", "edit.remove {p} {name}", "", "trash", edit)
   ]
   items
 }

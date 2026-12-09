@@ -14,7 +14,7 @@ import os
 import shutil
 import tempfile
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 SCENE = "test/assets/scenes/editor_scene.flecs"
@@ -409,6 +409,51 @@ def test_environment_submenu(app):
                  what="the undone ReflectionBake")
     app.check(not has(app, "box.view.Scene", "box.view.Scene"), "the undo left the Scene")
     app.check("$" not in code(app), "the undo left a $ block: %s" % code(app))
+
+
+def test_engine_state_of_sky_is_read_only(app):
+    status = "box.light.EnvironmentStatus"
+
+    def notes(out):
+        result = {}
+        for r in parse_value(out):
+            v = r["fields"][0]["value"]["box.editor.SectionHeader"]
+            if v["e"] == "sky":
+                result[v["component"] if isinstance(v["component"], str) else
+                       v["component"][0]] = v["note"]
+        return result
+
+    create(app, ["Light", "Directional Light"], "directional_light")
+    create(app, ["Environment", "Sky"], "sky")
+    out = app.wait_for("query box.editor.SectionHeader", lambda out: status in notes(out) and
+                       "box.light.Environment" in notes(out),
+                       what="the sections of EnvironmentStatus and Environment")
+    shown = notes(out)
+    app.check(shown[status] == "read-only", "EnvironmentStatus says %r" % shown[status])
+    app.check(shown["box.light.Environment"] == "default",
+              "the Environment the sky added says %r" % shown["box.light.Environment"])
+    app.check(shown["box.atmosphere.Atmosphere"] == "",
+              "the Atmosphere of the script says %r" % shown["box.atmosphere.Atmosphere"])
+    for r in parse_value(app.exec("query box.editor.PropEditor")):
+        v = r["fields"][0]["value"]["box.editor.PropEditor"]
+        if v["e"] == "sky" and v["component"] in (status, [status]):
+            app.check(v["locked"], "the editor of EnvironmentStatus %s is not locked" % v["path"])
+
+    before = code(app)
+    try:
+        app.exec("edit.set sky %s version 7" % status)
+        app.fail("edit.set wrote EnvironmentStatus")
+    except Failure as e:
+        app.check("written by the engine" in (e.output or ""), "edit.set failed with %s" %
+                  e.output)
+    app.check(code(app) == before and "EnvironmentStatus" not in code(app),
+              "the script changed: %s" % code(app))
+    app.check(app.exec('eval "box.editor.component_catalog(\\"EnvironmentStatus\\")'
+                       '.count()"') == "0", "EnvironmentStatus can be added")
+    items = {i["label"]: i["enabled"] for i in parse_value(app.exec(
+        'eval "box.editor.component_menu(sky, %s)"' % status))}
+    app.check(not items["Remove Component"] and not items["Reset to Default"] and
+              items["Copy Value"], "the menu of EnvironmentStatus offers %s" % items)
 
 
 def test_sky_without_sun_makes_its_own(app):
