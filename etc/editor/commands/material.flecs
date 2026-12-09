@@ -359,8 +359,6 @@ fn material_save(e: entity, name: string) -> entity {
     script_set(root.lookup(title), parts[i], values[i])
   }
 
-  const written = script_source(root.lookup(title))
-  script_replace(s, written, written.replace("\n    ", "\n  "))
   touch(owner)
 
   if old != 0 {
