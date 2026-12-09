@@ -290,7 +290,6 @@ fn create(parent: entity, base: string, body: string) -> entity {
   commit()
 
   if e != 0 {
-    reveal(e)
     select(e)
   }
 
@@ -315,7 +314,6 @@ fn instantiate(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
   commit()
 
   if e != 0 {
-    reveal(e)
     select(e)
   }
 
@@ -389,8 +387,7 @@ fn duplicate() -> i32 {
     const made = copies.map((p) -> { root.lookup(p) }).filter((c) -> { c != 0 })
 
     if made.count() > 0 {
-      state.selection = made
-      state.active = made.last()
+      select_list(made)
     }
   }
 
@@ -499,7 +496,6 @@ fn reparent(e: entity, parent: entity) -> bool {
     insert(parent != 0 ? root.lookup(parent_path) : 0, source)
     commit()
     const moved = root.lookup(path)
-    reveal(moved)
     select(moved)
     ok = true
   }

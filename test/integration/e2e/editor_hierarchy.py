@@ -102,3 +102,56 @@ def test_keys_keep_active_row_visible(app):
         app.wait_input()
     app.check(active(app) == "box_00", "the active entity is %s after Up" % active(app))
     wait_shows(app, "box_00", "the row of box_00 after stepping up to it")
+
+
+def test_select_expands_and_scrolls_to_row(app):
+    wait_order(app, lambda o: "box_39" in o, "the row of box_39")
+    app.exec("edit.select box_37.lamp")
+    wait_order(app, lambda o: "box_37.lamp" in o, "the row of box_37.lamp")
+    wait_shows(app, "box_37.lamp", "the row of box_37.lamp after selecting it")
+
+    app.exec("edit.collapse_all")
+    app.exec("edit.select_path box_02.lamp")
+    wait_order(app, lambda o: "box_02.lamp" in o, "the row of box_02.lamp")
+    wait_shows(app, "box_02.lamp", "the row of box_02.lamp after selecting its definition")
+
+
+def test_create_expands_and_scrolls_to_row(app):
+    wait_order(app, lambda o: "box_39" in o, "the row of box_39")
+    app.exec("edit.create_in empty box_38")
+    wait_order(app, lambda o: "box_38.entity" in o, "the row of box_38.entity")
+    wait_shows(app, "box_38.entity", "the row of box_38.entity after creating it")
+
+    app.exec("edit.select box_00")
+    wait_shows(app, "box_00", "the row of box_00 after selecting it")
+    app.exec("edit.create_kind box")
+    wait_order(app, lambda o: "cube" in o, "the row of cube")
+    wait_shows(app, "cube", "the row of cube after creating it")
+
+
+def test_duplicate_expands_and_scrolls_to_row(app):
+    wait_order(app, lambda o: "box_39" in o, "the row of box_39")
+    app.exec("edit.expand box_36")
+    app.exec("edit.select box_36.lamp")
+    wait_order(app, lambda o: "box_36.lamp" in o, "the row of box_36.lamp")
+    app.exec("edit.collapse_all")
+    app.exec("edit.duplicate")
+    shown = wait_order(app, lambda o: "box_36.lamp_2" in o, "the row of box_36.lamp_2")
+    app.check(active(app) == "box_36.lamp_2", "the active entity is %s after duplicating" %
+              active(app))
+    app.check("box_36.lamp" in shown, "box_36.lamp has no row next to its copy")
+    wait_shows(app, "box_36.lamp_2", "the row of box_36.lamp_2 after duplicating")
+
+
+def test_paste_expands_and_scrolls_to_row(app):
+    wait_order(app, lambda o: "box_39" in o, "the row of box_39")
+    app.exec("edit.expand box_35")
+    app.exec("edit.select box_35.lamp")
+    wait_order(app, lambda o: "box_35.lamp" in o, "the row of box_35.lamp")
+    app.exec("edit.copy")
+    app.exec("edit.collapse_all")
+    app.exec("edit.paste")
+    wait_order(app, lambda o: "box_35.lamp_2" in o, "the row of box_35.lamp_2")
+    app.check(active(app) == "box_35.lamp_2", "the active entity is %s after pasting" %
+              active(app))
+    wait_shows(app, "box_35.lamp_2", "the row of box_35.lamp_2 after pasting")

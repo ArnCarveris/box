@@ -8,8 +8,29 @@ using box.std
 using flecs.script.math
 using box.editor
 
-// Select a list of entities, the last one is the active entity. The context menu and the list
-// of components to add are about the entities that were selected, a change closes them
+// Expand the ancestors of an entity, so that the hierarchy shows it
+fn reveal(e: entity) -> bool {
+  mut list = state.expanded
+  mut p = reflect.alive(e) ? e.parent() : 0
+
+  while p != 0 {
+    if !list.contains(p) {
+      list.push(p)
+    }
+
+    p = p.parent()
+  }
+
+  if list.count() != state.expanded.count() {
+    state.expanded = list
+  }
+
+  true
+}
+
+// Select a list of entities, the last one is the active entity, whose ancestors expand so that
+// the hierarchy shows it. The context menu and the list of components to add are about the
+// entities that were selected, a change closes them
 fn select_list(list: entity[]) -> i32 {
   const alive = list.filter((e) -> { reflect.alive(e) })
   const nil: entity = 0
@@ -27,6 +48,7 @@ fn select_list(list: entity[]) -> i32 {
 
   state.selection = alive
   state.active = last
+  reveal(last)
   alive.count()
 }
 
@@ -90,23 +112,6 @@ fn expand(e: entity) -> bool {
   }
 
   open
-}
-
-// Expand the ancestors of an entity, so that the hierarchy shows it
-fn reveal(e: entity) -> bool {
-  mut list = state.expanded
-  mut p = reflect.alive(e) ? e.parent() : 0
-
-  while p != 0 {
-    if !list.contains(p) {
-      list.push(p)
-    }
-
-    p = p.parent()
-  }
-
-  state.expanded = list
-  true
 }
 
 // The entities at the root of the scene: the root entities its script declares
@@ -205,6 +210,5 @@ fn select_path(path: string) -> entity {
   }
 
   select(e)
-  reveal(e)
   e
 }

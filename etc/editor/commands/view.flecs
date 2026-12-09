@@ -181,10 +181,6 @@ fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
     }
   } else {
     select(target)
-
-    if target != 0 {
-      reveal(target)
-    }
   }
 
   target
@@ -265,7 +261,6 @@ fn create_kind(kind: string) -> entity {
     commit()
 
     if e != 0 {
-      reveal(e)
       select(e)
     }
   }
@@ -285,7 +280,6 @@ fn create_in(kind: string, parent: entity) -> entity {
     commit()
 
     if e != 0 {
-      reveal(e)
       select(e)
     }
   }
