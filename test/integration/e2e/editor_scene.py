@@ -317,6 +317,38 @@ def test_player_plays_through_its_camera(app):
               "the editor lost the game view")
 
 
+def test_play_leaves_keys_to_the_game(app):
+    create(app, ["3D Shape", "Box"], "cube")
+    create(app, ["First-Person Player"], "player")
+    app.exec("edit.select cube")
+    app.exec("edit.tool select")
+    cams = app.exec('eval "box.editor.state.cams"')
+
+    app.exec("edit.play")
+    app.wait_for('eval "box.editor.state.playing"', "true", what="the game playing")
+    for key in ["W", "E", "R", "F", "G", "Delete", "Backspace", "Escape"]:
+        app.exec("key_press %s" % key)
+    app.wait_input()
+    app.wait_frames(5)
+    app.check(value(app.exec('eval "box.editor.state.tool"')) == "select",
+              "a key changed the tool while playing to %s" %
+              app.exec('eval "box.editor.state.tool"'))
+    app.check(alive(app, "cube"), "a key deleted the cube while playing")
+    app.check(app.exec('eval "box.editor.state.active.path()"') == '"cube"',
+              "a key changed the selection while playing")
+    app.check(app.exec('eval "box.editor.state.cams"') == cams, "a key moved the editor camera")
+    app.check(app.exec('eval "box.editor.state.grid"') == "true", "a key hid the grid")
+
+    app.exec("key_down Control")
+    app.exec("key_press P")
+    app.exec("key_up Control")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.playing"', "false", what="Ctrl+P stopping the game")
+    app.exec("key_press E")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.tool"', '"rotate"', what="E choosing the rotate tool")
+
+
 def test_environment_submenu(app):
     create(app, ["Light", "Directional Light"], "directional_light")
     create(app, ["Environment", "Sky"], "sky")

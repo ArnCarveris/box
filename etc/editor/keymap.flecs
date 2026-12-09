@@ -2,8 +2,8 @@
 // runs. The group and title of a key are what the list of keyboard shortcuts shows.
 //
 // key is the key value the UI reports while a widget of the editor has the focus, code the key
-// of the input binding that runs the command while none has. A key runs while a text field has
-// the focus only when typing is set, the field takes every other key.
+// of the input binding that runs the command while none has. Only a global key runs while a
+// text field has the focus or the game plays.
 
 module box.editor
 
@@ -11,7 +11,7 @@ using flecs.script
 using box.input
 
 struct KeyBind(key: string, code: Key, ctrl: bool, shift: bool, command: string,
-  group: string, title: string, typing: bool)
+  group: string, title: string, global: bool)
 
 export const keymap: KeyBind[] = [
   {"q", Q, false, false, "edit.tool select", "Tools", "Select tool"},
@@ -60,11 +60,17 @@ export const mouse_binds: KeyBind[] = [
   {"Shift+Click axis", None, false, false, "", "Viewport", "Look along opposite axis"}
 ]
 
-// The command line of a key, empty when the key has none or does not run while typing
+// Whether a key runs: a global key always, any other while no text field has the focus and the
+// game does not play
+fn key_runs(b: KeyBind, typing: bool) -> bool {
+  b.global || (!typing && !state.playing)
+}
+
+// The command line of a key, empty when the key has none or does not run now
 fn key_command(key: string, ctrl: bool, shift: bool, typing: bool) -> string {
   const k = key.len() == 1 ? key.lower() : key
   const found = keymap.filter((b) -> {
-    b.key == k && b.ctrl == ctrl && b.shift == shift && (!typing || b.typing)
+    b.key == k && b.ctrl == ctrl && b.shift == shift && key_runs(b, typing)
   })
   found.count() > 0 ? found[0].command : ""
 }
@@ -77,8 +83,8 @@ fn key_label(b: KeyBind) -> string {
   "{ctrl}{shift}{name}"
 }
 
-// The input action of a key, which runs its command line while no widget has the focus. Ctrl
-// binds Cmd too.
+// The input action of a key, which runs its command line while no widget has the focus and the
+// key runs. Ctrl binds Cmd too.
 template KeyAction {
   prop bind: KeyBind = {}
 
@@ -94,7 +100,10 @@ template KeyAction {
   async {
     while true {
       await on.pressed(this)
-      box.command.commands.run(bind.command)
+
+      if key_runs(bind, false) {
+        box.command.commands.run(bind.command)
+      }
     }
   }
 }
