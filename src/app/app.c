@@ -186,8 +186,9 @@ done:
     return;
 }
 
-/** Count the frame, start the clock on the first frame, stop the world when App says so and
- * sleep when a headless process used more than its CPU budget since the previous frame.
+/** Count the frame, set AppLog when log messages arrived, start the clock on the first frame,
+ * stop the world when App says so and sleep when a headless process used more than its CPU
+ * budget since the previous frame.
  *
  * The sleep waits to a deadline that advances from the previous one, as the virtual
  * scheduling form of a leaky bucket (GCRA) does: a wait that wakes late shortens the next one,
@@ -207,6 +208,12 @@ static void BoxAppFrame(
     double cpu = paced ? box_app_cpu_time() : 0;
     double wall = box_app_wall_time();
     double pace = wall;
+    const AppLog *log = ecs_singleton_get(it->world, AppLog);
+    int64_t messages = box_app_log_messages();
+    if (log && log->messages != messages) {
+        ecs_singleton_set(it->world, AppLog, { messages });
+    }
+
     if (!app || !status) {
         goto done;
     }
@@ -1246,6 +1253,7 @@ void BoxAppImport(
     ECS_META_COMPONENT(world, FpsTarget);
     ecs_set_name_prefix(world, "App");
     ECS_META_COMPONENT(world, AppStatus);
+    ECS_META_COMPONENT(world, AppLog);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, FrameRange);
     ECS_TAG_DEFINE(world, Restartable);
@@ -1269,6 +1277,7 @@ void BoxAppImport(
     box_app_log_init(world);
 
     ecs_singleton_set(world, AppStatus, {0});
+    ecs_singleton_set(world, AppLog, { box_app_log_messages() });
     ecs_singleton_set(world, FrameTiming, {0});
     ecs_singleton_add(world, FrameSamples);
     box_app_assign_init(world);

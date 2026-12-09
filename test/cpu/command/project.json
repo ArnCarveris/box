@@ -124,7 +124,8 @@
                     "default_all_levels",
                     "numeric_level",
                     "unknown_level",
-                    "no_color_codes"
+                    "no_color_codes",
+                    "reactive"
                 ]
             },
             {

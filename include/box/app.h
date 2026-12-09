@@ -126,6 +126,14 @@ ECS_STRUCT(AppStatus, {
     int32_t errors;     /**< Messages of error level logged since the world was created */
 });
 
+/** The log of the process as the log tap of box.app keeps it, written by the engine at the start
+ * of the frame after a message arrived. Scripts that show the log follow it, and read the
+ * messages with the logs command.
+ */
+ECS_STRUCT(AppLog, {
+    int64_t messages;   /**< Messages the tap kept since it was installed */
+});
+
 /** Range of a frame time over the recent frames, in milliseconds */
 ECS_STRUCT(FrameRange, {
     double min;   /**< Smallest value */
