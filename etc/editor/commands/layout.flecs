@@ -34,9 +34,12 @@ fn toggle_grid() -> bool {
   state.grid
 }
 
-// What Escape does: close the open menu, else the list of keyboard shortcuts, else deselect
+// What Escape does: close the command palette, else the open menu, else the list of keyboard
+// shortcuts, else deselect
 fn escape() -> bool {
-  if menu_open() {
+  if state.palette {
+    state.palette = false
+  } else if menu_open() {
     menu_close()
   } else if state.shortcuts {
     state.shortcuts = false

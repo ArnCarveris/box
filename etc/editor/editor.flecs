@@ -20,6 +20,8 @@ include commands/view
 include commands/gizmo
 include commands/assets
 include keymap
+include palette
+include commands/palette
 include ui/widgets
 include ui/menu
 include gizmos
@@ -32,6 +34,7 @@ include panels/script
 include panels/console
 include ui/dock
 include ui/shortcuts
+include ui/palette
 include workspace
 
 using flecs.script

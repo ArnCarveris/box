@@ -158,6 +158,7 @@ fn window_menu(panels: PanelSlot[]) -> MenuItem[] {
 
 fn help_menu() -> MenuItem[] {
   const items: MenuItem[] = [
+    item("Command Palette...", "edit.palette", "Ctrl+Shift+P", "search"),
     item("Keyboard Shortcuts", "edit.shortcuts", "", "keyboard"),
     item("Show Console", "edit.panel console", "", "console")
   ]

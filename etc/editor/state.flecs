@@ -186,6 +186,12 @@ state {
   // Whether the list of keyboard shortcuts is open
   export mut shortcuts: bool = false
 
+  export mut palette: bool = false
+  export mut palette_query: string = ""
+  export mut palette_at: i32 = 0
+  export mut palette_top: i32 = 0
+  export mut palette_recent: string[] = []
+
   // Whether the hierarchy shows the entities of the engine, flecs and box
   export mut show_engine: bool = false
 
