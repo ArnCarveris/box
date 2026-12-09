@@ -358,7 +358,6 @@ fn duplicate() -> i32 {
     if made.count() > 0 {
       state.selection = made
       state.active = made.last()
-      state.revision += 1
     }
   }
 

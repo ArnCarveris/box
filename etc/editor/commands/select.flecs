@@ -23,7 +23,6 @@ fn select_list(list: entity[]) -> i32 {
 
   state.selection = alive
   state.active = last
-  state.revision += 1
   alive.count()
 }
 
@@ -78,7 +77,6 @@ fn expand(e: entity) -> bool {
     state.expanded = state.expanded.filter((s) -> { s != e })
   }
 
-  state.revision += 1
   open
 }
 
@@ -96,7 +94,6 @@ fn reveal(e: entity) -> bool {
   }
 
   state.expanded = list
-  state.revision += 1
   true
 }
 
@@ -135,7 +132,6 @@ fn expand_all(e: entity) -> i32 {
   }
 
   state.expanded = list
-  state.revision += 1
   list.count()
 }
 
@@ -143,7 +139,6 @@ fn expand_all(e: entity) -> i32 {
 fn collapse_all() -> bool {
   const none: entity[] = []
   state.expanded = none
-  state.revision += 1
   true
 }
 

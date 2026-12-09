@@ -211,7 +211,7 @@ static void BoxAppFrame(
     const AppLog *log = ecs_singleton_get(it->world, AppLog);
     int64_t messages = box_app_log_messages();
     if (log && log->messages != messages) {
-        ecs_singleton_set(it->world, AppLog, { messages });
+        ecs_singleton_set(it->stage, AppLog, { messages });
     }
 
     if (!app || !status) {

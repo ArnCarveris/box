@@ -158,9 +158,10 @@ template CenterHandle : Handle {
 template Gizmo {
   prop view: i32 = 0
 
-  mut at: vec3 = {0, 0, 0}
-  mut turn: vec3 = {0, 0, 0}
-  mut live = false
+  const e = state.active
+  const live = box.std.reflect.alive(e) && (e.has(Position) || e.has(WorldTransform))
+  const pose = box.transform.world(live ? e : 0)
+  const at: vec3 = {pose.position.x, pose.position.y, pose.position.z}
 
   const size: f32 = max(point_unit(view, at) * gizmo_points(view), 0.0001)
   const ring = state.tool == "rotate"
@@ -169,6 +170,7 @@ template Gizmo {
   Scale: {size, size, size}
 
   if gizmo_local() {
+    const turn = basis_rotation(pose.basis)
     Rotation: {turn.x, turn.y, turn.z}
   }
 
@@ -193,35 +195,6 @@ template Gizmo {
     RingHandle y(view: view, axis: 1)
     RingHandle z(view: view, axis: 2)
   }
-
-  async {
-    while true {
-      const e = state.active
-      const shown = box.std.reflect.alive(e) && e.has(WorldTransform)
-
-      if shown {
-        const p = e[WorldTransform].position
-
-        if p.x != at.x || p.y != at.y || p.z != at.z {
-          at = {p.x, p.y, p.z}
-        }
-
-        if gizmo_local() {
-          const r = basis_rotation(e[WorldTransform].basis)
-
-          if r.x != turn.x || r.y != turn.y || r.z != turn.z {
-            turn = {r.x, r.y, r.z}
-          }
-        }
-      }
-
-      if shown != live {
-        live = shown
-      }
-
-      await next_frame()
-    }
-  }
 }
 
 // The box around a selected entity in a viewport
@@ -230,9 +203,9 @@ template SelectionBox {
   prop view: i32 = 0
   prop active: bool = false
 
-  mut lo: vec3 = {0, 0, 0}
-  mut hi: vec3 = {0, 0, 0}
-  mut live = false
+  const bounds = box.spatial.bounds(e)
+  const lo = bounds.min
+  const hi = bounds.max
 
   const w: f32 = hi.x - lo.x
   const h: f32 = hi.y - lo.y
@@ -243,32 +216,13 @@ template SelectionBox {
 
   Position: {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
 
-  if live && (w > 0 || h > 0 || d > 0) {
+  if bounds.valid && (w > 0 || h > 0 || d > 0) {
     for i in 0..4 {
       const a: f32 = i % 2 == 0 ? -0.5 : 0.5
       const b: f32 = i < 2 ? -0.5 : 0.5
       "x_{i}" { Position: {0, a * h, b * d}; Box: {w + t, t, t}; Rgb: color }
       "y_{i}" { Position: {a * w, 0, b * d}; Box: {t, h + t, t}; Rgb: color }
       "z_{i}" { Position: {a * w, b * h, 0}; Box: {t, t, d + t}; Rgb: color }
-    }
-  }
-
-  async {
-    while true {
-      const bounds = box.spatial.bounds(e)
-
-      if bounds.valid != live {
-        live = bounds.valid
-      }
-
-      if bounds.valid && (bounds.min.x != lo.x || bounds.min.y != lo.y || bounds.min.z != lo.z ||
-        bounds.max.x != hi.x || bounds.max.y != hi.y || bounds.max.z != hi.z)
-      {
-        lo = bounds.min
-        hi = bounds.max
-      }
-
-      await next_frame()
     }
   }
 }

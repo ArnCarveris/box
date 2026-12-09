@@ -113,7 +113,6 @@ fn view_rect(view: i32, x: f32, y: f32, w: f32, h: f32) -> bool {
 // Show or hide the entities of the engine in the hierarchy
 fn toggle_engine() -> bool {
   state.show_engine = !state.show_engine
-  state.revision += 1
   state.show_engine
 }
 
@@ -339,7 +338,6 @@ fn resize(dock: string, delta: f32) -> f32 {
 // Set the name filter of the hierarchy
 fn filter(text: string) -> string {
   state.filter = text
-  state.revision += 1
   state.filter
 }
 

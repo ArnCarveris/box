@@ -248,17 +248,15 @@ template ViewportPanel {
     AxisWidget gizmo(view: view)
   }
 
-  async {
-    while true {
-      if this.has(WorldTransform) && this.has(box.layout.Bounds) {
-        const b = this[box.layout.Bounds]
-        const p = this[WorldTransform].position
-        const screen = screen_size()
-        box.command.commands.edit.view_rect(view, p.x + screen.width / 2 - b.width / 2,
-          screen.height / 2 - p.y - b.height / 2, b.width, b.height)
-      }
+  const measured = this.has(box.layout.Bounds)
+  const b = measured ? this[box.layout.Bounds] : {}
+  const p = box.transform.world(this).position
+  const screen = screen_size()
 
-      await next_frame()
+  async {
+    if measured {
+      box.command.commands.edit.view_rect(view, p.x + screen.width / 2 - b.width / 2,
+        screen.height / 2 - p.y - b.height / 2, b.width, b.height)
     }
   }
 

@@ -501,6 +501,12 @@ fn number_text(text: string, integer: bool) -> string {
   text.is_number() ? str.number(text.to_number(), integer ? 0 : 3) : text
 }
 
+template FocusOnCreate {
+  async {
+    await focus(this)
+  }
+}
+
 // A number that changes when it is dragged sideways, and that is typed into after a click.
 // A drag reports a change for every step and a submit when it ends, origin holds the number
 // the drag started from. axis colors the edge of the field: 0 for x, 1 for y, 2 for z
@@ -549,7 +555,7 @@ template NumberField : Hot {
   }
 
   if editing {
-    input {
+    FocusOnCreate input() {
       TextEdit: {value: current, size: skin.font}
       Item: {width: {mode: Grow}}
       Rgb: skin.text
@@ -606,8 +612,6 @@ template NumberField : Hot {
           await ui.submit(this)
         } else {
           editing = true
-          await next_frame()
-          await focus(this.lookup("input"))
         }
       }
     }
@@ -1168,6 +1172,7 @@ template ScrollArea {
   prop strip: f32 = 12
 
   mut y: f32 = 0
+  mut end: f32 = 0
   mut grab: f32 = -1
   mut hot = false
   mut over = false
@@ -1214,20 +1219,12 @@ template ScrollArea {
   }
 
   async {
-    mut end: f32 = 0
-
-    while follow {
-      const c = this[Content]
-
-      if c.max_y != end {
-        if c.y >= end - 2 {
-          y = c.max_y
-        }
-
-        end = c.max_y
+    if follow && c.max_y != end {
+      if c.y >= end - 2 {
+        y = c.max_y
       }
 
-      await next_frame()
+      end = c.max_y
     }
   }
 

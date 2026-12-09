@@ -86,9 +86,6 @@ state {
   export mut expanded_paths: string[] = []
   export mut active_path: string = ""
 
-  // Counts the changes of the scene and of the selection, panels refresh when it changes
-  export mut revision: i32 = 0
-
   // Transform tool (select, move, rotate, scale), gizmo space (world, local) and snapping
   export mut tool: string = "move"
   export mut space: string = "world"

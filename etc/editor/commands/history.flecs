@@ -69,9 +69,7 @@ fn remember() -> bool {
   true
 }
 
-// Find the remembered entities again after a script was edited and tell the panels that the
-// scene changed
-fn changed() -> i32 {
+fn changed() -> bool {
   const root: entity = 0
   state.selection = state.selection_paths.map((p) -> { root.lookup(p) }).filter((e) -> { e != 0 })
   state.expanded = state.expanded_paths.map((p) -> { root.lookup(p) }).filter((e) -> { e != 0 })
@@ -81,9 +79,8 @@ fn changed() -> i32 {
     state.active = state.selection.last()
   }
 
-  state.revision += 1
   run("edit.attach")
-  state.revision
+  true
 }
 
 // The name of a component without its module

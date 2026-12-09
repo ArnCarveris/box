@@ -50,8 +50,12 @@ fn scan_dir(out: Asset[], dir: string, depth: i32) -> Asset[] {
   mut list = out
 
   for f in fs.list(dir) {
-    if f.dir && depth < 8 && !f.name.starts_with(".") {
-      list = scan_dir(list, f.path, depth + 1)
+    if f.dir && !f.name.starts_with(".") {
+      list.push({name: f.name, path: f.path, kind: "dir", dir: dir})
+
+      if depth < 8 {
+        list = scan_dir(list, f.path, depth + 1)
+      }
     } else if !f.dir && !f.name.starts_with(".") {
       list.push({name: f.name, path: f.path, kind: file_kind(f.path), dir: dir})
     }
@@ -89,19 +93,6 @@ fn with_templates(index: Asset[]) -> Asset[] {
 
   for t in scan_templates() {
     list.push(t)
-  }
-
-  list
-}
-
-// The folders in a folder
-fn sub_dirs(dir: string) -> string[] {
-  mut list: string[] = []
-
-  for f in fs.list(dir) {
-    if f.dir && !f.name.starts_with(".") {
-      list.push(f.path)
-    }
   }
 
   list

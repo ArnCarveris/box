@@ -19,28 +19,20 @@ using box.ui
 
 // The assets the browser shows: the folders and files of a folder, the assets of a kind in
 // every folder, or every asset whose name contains the filter
-fn asset_list(dir: string, kind: string, filter: string, index: Asset[], revision: i32) -> Asset[] {
+fn asset_list(dir: string, kind: string, filter: string, index: Asset[]) -> Asset[] {
   const f = filter.lower()
+
   mut list: Asset[] = []
 
   if kind != "all" || f != "" {
-    for a in index {
-      if (kind == "all" || a.kind == kind) && (f == "" || a.name.lower().contains(f)) {
-        list.push(a)
-      }
-    }
+    list = index.filter((a) -> { a.kind != "dir" && (kind == "all" || a.kind == kind) &&
+      (f == "" || a.name.lower().contains(f)) })
   } else {
-    const files = fs.list(dir)
+    list = index.filter((a) -> { a.dir == dir && a.kind == "dir" })
 
-    for file in files {
-      if file.dir && !file.name.starts_with(".") {
-        list.push({name: file.name, path: file.path, kind: "dir", dir: dir})
-      }
-    }
-
-    for file in files {
-      if !file.dir && !file.name.starts_with(".") {
-        list.push({name: file.name, path: file.path, kind: file_kind(file.path), dir: dir})
+    for a in index {
+      if a.dir == dir && a.kind != "dir" && a.kind != "template" {
+        list.push(a)
       }
     }
   }
@@ -57,14 +49,16 @@ fn kind_count(index: Asset[], kind: string) -> i32 {
 // folder it is in is open
 struct FolderRow(path: string, depth: i32, open: bool)
 
-fn folder_rows(out: FolderRow[], dir: string, depth: i32, open: string[]) -> FolderRow[] {
+fn folder_rows(out: FolderRow[], dir: string, depth: i32, open: string[], index: Asset[])
+  -> FolderRow[]
+{
   mut rows = out
   const is_open = open.contains(dir)
   rows.push({path: dir, depth: depth, open: is_open})
 
   if is_open && depth < 8 {
-    for d in sub_dirs(dir) {
-      rows = folder_rows(rows, d, depth + 1, open)
+    for d in index.filter((a) -> { a.kind == "dir" && a.dir == dir }) {
+      rows = folder_rows(rows, d.path, depth + 1, open, index)
     }
   }
 
@@ -302,7 +296,7 @@ template FolderRowView : Hot {
 // The kinds of assets and the folder tree
 template AssetSidebar {
   const index = state.asset_index
-  const folders = folder_rows([], state.asset_root, 0, state.asset_open)
+  const folders = folder_rows([], state.asset_root, 0, state.asset_open, index)
 
   Layout: {direction: Column}
   Item: {width: {mode: Fixed, value: 180}, height: {mode: Grow}}
@@ -352,8 +346,7 @@ template Crumb : Hot {
 
 // The asset browser, the content of a tab of a dock
 template AssetBrowser {
-  const assets = asset_list(state.asset_dir, state.asset_kind, state.asset_filter,
-    state.asset_index, state.revision)
+  const assets = asset_list(state.asset_dir, state.asset_kind, state.asset_filter, state.asset_index)
   const chain = dir_chain(state.asset_dir)
   const by_kind = state.asset_kind != "all"
   const as_rows = state.asset_list_view
@@ -459,30 +452,22 @@ template AssetBrowser {
       }
     }
   }
-
-  async {
-    if state.asset_index.count() == 0 {
-      await next_frame()
-      box.command.commands.edit.asset_scan()
-    }
-  }
 }
 
 // The asset that is dragged, under the pointer
 template AssetGhost {
-  mut x: f32 = 0
-  mut y: f32 = 0
-
   const path = state.drag_asset
   const kind = state.drag_asset_kind
   const ok = kind == "template"
 
   Position: {0, 0, 96}
-  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, x: x + 14, y: -(y + 12)}
   Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 10}, spacing: 6}
   Item: {height: {mode: Fixed, value: path != "" ? 26 : 0}}
 
   if path != "" {
+    const cursor = pointer()
+    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top,
+      x: cursor.x + 14, y: -(cursor.y + 12)}
     Rect: {1, 1}
     Rgb: skin.popup
     Border: {width: 1, radius: 5, color: solid(ok ? skin.accent : skin.edge)}
@@ -493,21 +478,6 @@ template AssetGhost {
 
     if !ok {
       Label note(text: "cannot be dropped", size: skin.small, color: skin.faint)
-    }
-  }
-
-  async {
-    while true {
-      if state.drag_asset != "" {
-        const cursor = pointer()
-
-        if cursor.x != x || cursor.y != y {
-          x = cursor.x
-          y = cursor.y
-        }
-      }
-
-      await next_frame()
     }
   }
 }

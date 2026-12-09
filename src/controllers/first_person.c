@@ -317,14 +317,14 @@ void BoxFirstPersonControllerUpdate(
         }
 
         if (box_first_person_turn(&fp[i], &in, &r[i], dt)) {
-            ecs_modified(it->world, e, Rotation);
+            ecs_modified(it->stage, e, Rotation);
         }
 
         box_first_person_state(&fp[i], &in, dt);
         box_first_person_crouch(it->world, e, &fp[i], &in, &p[i]);
         box_first_person_accelerate(&fp[i], &in, r[i].y, dt);
         if (box_first_person_step(it->world, e, &fp[i], &rest[i], &p[i], dt)) {
-            ecs_modified(it->world, e, Position);
+            ecs_modified(it->stage, e, Position);
         }
     }
 }

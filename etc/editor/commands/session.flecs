@@ -80,8 +80,8 @@ fn take_over() -> bool {
   state.playing = false
   const cam = state.game_camera
 
-  if cam != 0 && cam.has(box.transform.WorldTransform) {
-    const at = cam[box.transform.WorldTransform].position
+  if cam != 0 {
+    const at = box.transform.world(cam).position
     mut yaw: f32 = 0.6
     mut pitch: f32 = -0.45
 
@@ -109,7 +109,6 @@ fn take_over() -> bool {
 
   if state.asset_index.count() > 0 {
     state.asset_index = with_templates(state.asset_index)
-    state.revision += 1
   }
 
   true
@@ -139,7 +138,6 @@ fn save() -> i32 {
   }
 
   say(count == 0 ? "Nothing to save" : count == 1 ? "Saved 1 script" : "Saved {count} scripts")
-  state.revision += 1
   count
 }
 
@@ -173,8 +171,6 @@ fn open_scene(file: string) -> bool {
   true
 }
 
-// Load the scene edit.open_scene asked for, the editor calls it in the frame after, and
-// edit.take_over in the frame after the scene loaded
 fn open_pending() -> bool {
   const file = state.pending_scene
   mut ok = false
@@ -186,7 +182,6 @@ fn open_pending() -> bool {
     state.scene = loaded
     state.scene_file = file
     say(ok ? "Editing {file}" : "Failed to open {file}")
-    state.revision += 1
   }
 
   ok

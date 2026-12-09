@@ -16,7 +16,6 @@ fn asset_scan() -> i32 {
   const none: Asset[] = []
   const list = with_templates(scan_dir(none, state.asset_root, 0))
   state.asset_index = list
-  state.revision += 1
   list.count()
 }
 

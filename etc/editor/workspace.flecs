@@ -20,7 +20,7 @@ query windows { Surface, !(flecs.core.ChildOf, box.editor) }
 
 // The menu bar: the menus, and the scene that is edited
 template MenuBar {
-  const unsaved = state.revision >= 0 && box.command.commands.edit.unsaved()
+  const unsaved = box.command.commands.edit.unsaved()
 
   Position: {0, 0, 1}
   Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 10}, spacing: 1}

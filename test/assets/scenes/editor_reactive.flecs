@@ -1,0 +1,7 @@
+include editor_reactive/mover
+
+using box.surface
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
