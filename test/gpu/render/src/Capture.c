@@ -6,6 +6,8 @@
 #include <box.h>
 #include <bake_test.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include "render.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -417,4 +419,53 @@ void Capture_completes_while_frames_run(void) {
     stbi_image_free(px);
     ecs_os_free(path);
     ecs_fini(world);
+}
+
+void Capture_written_whole_at_exit(void) {
+    // render_fixes/capture_writer
+    char dir[] = "/tmp/box_capture_XXXXXX", path[256], part[256];
+    test_assert(mkdtemp(dir) != NULL);
+    snprintf(path, sizeof(path), "%s/exit.png", dir);
+    snprintf(part, sizeof(part), "%s/exit.png.part", dir);
+
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {
+        .camera = camera, .clear = {.enabled = true, .color = {30, 140, 220, 255}}});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Surface, {.width = 2048, .height = 1024, .write_to_file = path,
+        .resolution_scale = 1});
+    ecs_progress(world, 0);
+
+    ecs_os_api_log_t log = ecs_os_api.log_;
+    capture_errors = 0;
+    ecs_os_api.log_ = capture_count_errors;
+    ecs_fini(world);
+    ecs_os_api.log_ = log;
+    test_int(capture_errors, 0);
+
+    int w = 0, h = 0, n = 0, i, wrong = 0;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_int(w, 2048);
+    test_int(h, 1024);
+    for (i = 0; i < w * h; i ++) {
+        wrong += px[i * 4] != 30 || px[i * 4 + 1] != 140 || px[i * 4 + 2] != 220 ||
+            px[i * 4 + 3] != 255;
+    }
+
+    test_int(wrong, 0);
+    test_assert(access(part, F_OK) != 0);
+
+    stbi_image_free(px);
+    test_int(remove(path), 0);
+    test_int(rmdir(dir), 0);
 }

@@ -59,8 +59,9 @@ uint32_t box_render_impostor_atlas(
 
 /** Ask for a capture in the next extracted frame.
  *
- * The image is written on the thread that renders the packet of that frame, through a
- * temporary offscreen target; the world switches to the GPU backend unless it was given one.
+ * The image is rendered on the thread that renders the packet of that frame, through a
+ * temporary offscreen target, and written by the capture writer thread of the backend; the
+ * world switches to the GPU backend unless it was given one.
  *
  * @param world The world
  * @param desc The capture

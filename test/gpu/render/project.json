@@ -133,7 +133,8 @@
                     "every_frame",
                     "relative_path_written_before_exit",
                     "frame_completes_while_pending",
-                    "completes_while_frames_run"
+                    "completes_while_frames_run",
+                    "written_whole_at_exit"
                 ]
             },
             {

@@ -1021,6 +1021,7 @@ static void box_gpu_fini(
 
     box_gpu_pipeline_set_fini(&gpu->blits);
     box_gpu_pipelines_fini(gpu);
+    box_gpu_capture_writer_fini(gpu);
     box_gpu_layout_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);

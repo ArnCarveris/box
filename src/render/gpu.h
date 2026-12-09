@@ -1034,8 +1034,9 @@ void box_gpu_capture_encode(
     WGPUCommandEncoder encoder,
     WGPUTexture texture);
 
-/** Map the copy the frame recorded without waiting for it; the map callback writes the PNG
- * file once the GPU finished the copy, as wgpu's map_async does for Bevy's screenshots.
+/** Map the copy the frame recorded without waiting for it; once the GPU finished the copy the
+ * map callback reads the image and a writer thread encodes it as a PNG file, as wgpu's
+ * map_async and Bevy's screenshot thread do.
  *
  * @param gpu The backend
  * @param t The target
@@ -1086,6 +1087,13 @@ void box_gpu_capture_fini(
  * @param gpu The backend
  */
 void box_gpu_capture_wait(
+    box_gpu_t *gpu);
+
+/** Stop the writer of the captures once it wrote the captures it holds.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_capture_writer_fini(
     box_gpu_t *gpu);
 
 #endif

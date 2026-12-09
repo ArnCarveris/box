@@ -117,6 +117,9 @@ typedef struct box_gpu_planar_t box_gpu_planar_t;
 /** A capture on its way from the GPU to its PNG file */
 typedef struct box_gpu_capture_t box_gpu_capture_t;
 
+/** Thread that writes the PNG files of the captures (capture.c) */
+typedef struct box_gpu_capture_writer_t box_gpu_capture_writer_t;
+
 /** A render or compute pipeline of the pipeline cache, which owns it (gpu_pipeline.c) */
 typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
 
@@ -1003,6 +1006,8 @@ typedef struct box_gpu_t {
                                      *   without an environment */
     WGPUBuffer no_environment_sh;   /**< Zero SH uniform of views without an environment */
     ecs_vec_t captures;             /**< box_gpu_capture_t* whose readback is mapping */
+    box_gpu_capture_writer_t *capture_writer; /**< Writer of the PNG files of the captures,
+                                     *   started by the first capture */
     box_gpu_layouts_t *layouts;     /**< Bind group and pipeline layouts, created on first use */
     struct box_gpu_pipelines_t *pipelines; /**< Render and compute pipelines created in the
                                      *   background, created by the first request */
