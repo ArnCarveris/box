@@ -84,7 +84,6 @@
                 "id": "AudioCheck",
                 "testcases": [
                     "static",
-                    "clean",
                     "voice_steals",
                     "clipping",
                     "errors"

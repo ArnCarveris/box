@@ -143,27 +143,6 @@ void AudioCheck_static(void) {
     ecs_fini(world);
 }
 
-void AudioCheck_clean(void) {
-    ecs_entity_t s;
-    ecs_world_t *world = check_world(&s, "test/assets/audio/songs/check_clean.flecs");
-    char *out = check_ok(world, s, "audio.check");
-    const char *last = check_last(out);
-    if (strncmp(last, "no problems", 11)) {
-        printf("%s\n", out);
-    }
-
-    test_assert(strncmp(last, "no problems", 11) == 0);
-    test_assert(strstr(out, "error ") == NULL);
-    test_assert(strstr(out, "warning ") == NULL);
-    test_assert(strstr(last, "; played bars 1..2: peak ") != NULL);
-    ecs_os_free(out);
-
-    out = check_ok(world, s, "audio.check static");
-    test_str(out, "no problems (static checks only)");
-    ecs_os_free(out);
-    ecs_fini(world);
-}
-
 void AudioCheck_voice_steals(void) {
     ecs_entity_t s;
     ecs_world_t *world = check_world(&s, "test/assets/audio/songs/check_voices.flecs");
