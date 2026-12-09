@@ -2613,3 +2613,64 @@ void Picking_pointer_ignore_view(void) {
 
     ecs_fini(world);
 }
+
+void Picking_view_root_window_resized(void) {
+    // ui/picking
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+
+    test_assert(ecs_script(world, { .code =
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.camera\n"
+        "using box.view\n"
+        "using box.surface\n"
+        "using box.picking\n"
+        "scene_camera {\n"
+        "  Position: {0, 0, 10}\n"
+        "  Camera: {}\n"
+        "}\n"
+        "cube {\n"
+        "  Position: {0, 0, 0}\n"
+        "  box.geometry.Box: {2, 2, 2}\n"
+        "  Interactive\n"
+        "}\n"
+        "game_views {\n"
+        "  scene_view {\n"
+        "    View: {camera: scene_camera}\n"
+        "  }\n"
+        "}\n"
+        "window {\n"
+        "  Surface: {width: 1280, height: 720, view_root: game_views}\n"
+        "}\n" }) != 0);
+
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    ecs_entity_t window = ecs_lookup(world, "window");
+    ecs_entity_t cube = ecs_lookup(world, "cube");
+    test_assert(window != 0);
+    test_assert(cube != 0);
+    ecs_set(world, window, SurfaceStatus, {
+        .width = 640, .height = 360, .point_width = 640, .point_height = 360,
+        .render_width = 640, .render_height = 360, .window = true });
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.pick(game_views.scene_view, 320, 180)", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(PickHit));
+    test_uint(((const PickHit*)v.ptr)->entity, cube);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.pick(game_views.scene_view, 630, 350)", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(PickHit));
+    test_uint(((const PickHit*)v.ptr)->entity, 0);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}

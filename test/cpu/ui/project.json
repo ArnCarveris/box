@@ -813,7 +813,8 @@
                     "refocus_press_drag_zero_delta",
                     "press_new_target_drag_zero_delta",
                     "action_through_texture",
-                    "pointer_ignore_view"
+                    "pointer_ignore_view",
+                "view_root_window_resized"
                 ]
             },
             {

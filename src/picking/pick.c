@@ -1128,12 +1128,13 @@ static bool box_pick_texture_surface(
     ecs_iter_t it = ecs_query_iter(world, st->surfaces);
     while (!result && ecs_query_next(&it)) {
         const Surface *s = ecs_field(&it, Surface, 0);
+        const SurfaceStatus *status = ecs_field(&it, SurfaceStatus, 1);
         int32_t i;
         for (i = 0; i < it.count && !result; i ++) {
             if (texture && s[i].texture == texture) {
                 out->view_root = s[i].view_root;
-                out->width = (float)s[i].width;
-                out->height = (float)s[i].height;
+                box_surface_point_size(&s[i], status ? &status[i] : NULL,
+                    &out->width, &out->height);
                 result = true;
             }
         }
@@ -1714,20 +1715,21 @@ static void box_pick_input_surface(
     out->height = BOX_SURFACE_HEIGHT;
     if (focused && !focused->texture) {
         out->view_root = focused->view_root;
-        out->width = (float)focused->width;
-        out->height = (float)focused->height;
+        box_surface_point_size(focused, ecs_get(world, in->surface, SurfaceStatus),
+            &out->width, &out->height);
         goto size;
     }
 
     it = ecs_query_iter(world, st->surfaces);
     while (ecs_query_next(&it)) {
         const Surface *s = ecs_field(&it, Surface, 0);
+        const SurfaceStatus *status = ecs_field(&it, SurfaceStatus, 1);
         for (i = 0; i < it.count; i ++) {
             if (!s[i].texture && (!first || it.entities[i] < first)) {
                 first = it.entities[i];
                 out->view_root = s[i].view_root;
-                out->width = (float)s[i].width;
-                out->height = (float)s[i].height;
+                box_surface_point_size(&s[i], status ? &status[i] : NULL,
+                    &out->width, &out->height);
             }
         }
     }
@@ -1782,12 +1784,13 @@ static void box_pick_view_surface(
     ecs_os_zeromem(s);
     while (ecs_query_next(&it)) {
         const Surface *surface = ecs_field(&it, Surface, 0);
+        const SurfaceStatus *status = ecs_field(&it, SurfaceStatus, 1);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             if (!found && parent && surface[i].view_root == parent) {
                 s->view_root = parent;
-                s->width = (float)surface[i].width;
-                s->height = (float)surface[i].height;
+                box_surface_point_size(&surface[i], status ? &status[i] : NULL,
+                    &s->width, &s->height);
                 found = true;
             }
         }
@@ -1977,7 +1980,10 @@ void box_pick_queries_init(
 
     st->surfaces = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "PickSurfaces" }),
-        .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
+        .terms = {
+            { .id = ecs_id(Surface), .inout = EcsIn },
+            { .id = ecs_id(SurfaceStatus), .inout = EcsIn, .oper = EcsOptional }
+        },
         .cache_kind = EcsQueryCacheAuto
     });
 }
