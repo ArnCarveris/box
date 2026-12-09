@@ -97,9 +97,11 @@ fn prop_rows(type: entity) -> PropRow[] {
   rows
 }
 
-// The value of a member as text
+// The value of a member as text, the value it has when the component is added when the entity
+// does not have the component
 fn prop_value(e: entity, component: id, path: string) -> string {
-  reflect.alive(e) && e.has(component) ? reflect.get(e, component, path) : ""
+  !reflect.alive(e) ? "" : e.has(component) ? reflect.get(e, component, path) :
+    reflect.default(component, path)
 }
 
 // A member name as words: floorHeight and floor_height become Floor height

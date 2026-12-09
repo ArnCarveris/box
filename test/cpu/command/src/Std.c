@@ -162,6 +162,38 @@ void Std_reflect_inline_array(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_default(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.default(box.material.PbrMaterial, \"roughness\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "1");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.default(box.material.texture.Mapping, \"mode\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "MappingUv");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.default(box.material.PbrTextures, \"albedo\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.default(box.material.PbrMaterial, \"nope\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
 void Std_reflect_set(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

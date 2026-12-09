@@ -49,7 +49,10 @@ fn member_text(e: entity, component: id, member: string) -> string {
 }
 
 // Set a member of a component, an empty member for the whole value. In a script only the
-// text of that member changes. key merges the step with the last step that has the same key
+// text of that member changes, unless the script does not write the component, which then gets
+// its whole value: a missing component is added in the same step, and an inherited one is
+// overridden with the values it inherits. key merges the step with the last step that has the
+// same key
 fn assign(e: entity, component: id, member: string, value: string, key: string) -> bool {
   expect_alive(e)
   const name = reflect.id(component)
@@ -65,11 +68,21 @@ fn assign(e: entity, component: id, member: string, value: string, key: string) 
     fail("{what} of {e.path()} is computed by its script: {v.value}")
   }
 
+  const had = e.has(component)
   const before = reflect.get(e, component, "")
-  const inherited = e.has(component) && !reflect.owns(e, component)
+  const inherited = had && !reflect.owns(e, component)
+
+  if !had {
+    shell.commands.core.add(e, component)
+  }
+
   const none = reflect.kind(reflect.type(e, component, member)) == "entity" && value.trim() == ""
 
   if !reflect.set(e, component, member, none ? "0" : value) {
+    if !had {
+      shell.commands.core.rm(e, component)
+    }
+
     fail("Cannot set {what} to {value}")
   }
 
@@ -90,7 +103,7 @@ fn assign(e: entity, component: id, member: string, value: string, key: string) 
     const after = reflect.get(e, component, "")
     begin("Set {title}", key)
     record("set {e.path()} {name} {after}",
-      inherited ? "rm {e.path()} {name}" : "set {e.path()} {name} {before}")
+      inherited || !had ? "rm {e.path()} {name}" : "set {e.path()} {name} {before}")
     commit()
   }
 
@@ -106,11 +119,7 @@ fn set(e: entity, component: id, member: string, value: string) -> bool {
 // back to the value the change started from, so that undo returns to it. A missing component
 // is added first
 fn set_from(e: entity, component: id, member: string, from: string, value: string) -> bool {
-  if reflect.alive(e) && !e.has(component) {
-    add(e, component)
-  }
-
-  if from != "" {
+  if from != "" && reflect.alive(e) && e.has(component) {
     reflect.set(e, component, member, from)
   }
 

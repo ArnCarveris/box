@@ -290,6 +290,33 @@ static void box_std_reflect_type(
     *(ecs_entity_t*)result->ptr = type;
 }
 
+/** A value as reflect.get reads it: a string as its text, an entity as its path, any other
+ * value as a script expression.
+ *
+ * @param world The world
+ * @param type The type of the value
+ * @param ptr The value, NULL for none
+ * @return The text, empty for no value
+ */
+static char* box_std_value_text(
+    ecs_world_t *world,
+    ecs_entity_t type,
+    const void *ptr)
+{
+    char *text = NULL;
+    if (ptr && type == ecs_id(ecs_string_t)) {
+        const char *str = *(char*const*)ptr;
+        text = ecs_os_strdup(str ? str : "");
+    } else if (ptr && type == ecs_id(ecs_entity_t)) {
+        ecs_entity_t value = *(const ecs_entity_t*)ptr;
+        text = value && ecs_is_alive(world, value) ? ecs_get_path(world, value) : NULL;
+    } else if (ptr) {
+        text = ecs_ptr_to_expr(world, type, ptr);
+    }
+
+    return text ? text : ecs_os_strdup("");
+}
+
 /** The reflect.get function: the value of a member of a component of an entity as text. A
  * string reads as its text, an entity as its path, any other value as a script expression.
  *
@@ -307,20 +334,37 @@ static void box_std_reflect_get(
     ecs_world_t *world = ctx->world;
     ecs_entity_t type = 0;
     const void *ptr = box_std_member(world, argv, &type);
-    char *text = NULL;
     (void)argc;
     box_std_read_component(ctx, argv);
-    if (ptr && type == ecs_id(ecs_string_t)) {
-        const char *str = *(char*const*)ptr;
-        text = ecs_os_strdup(str ? str : "");
-    } else if (ptr && type == ecs_id(ecs_entity_t)) {
-        ecs_entity_t value = *(const ecs_entity_t*)ptr;
-        text = value && ecs_is_alive(world, value) ? ecs_get_path(world, value) : NULL;
-    } else if (ptr) {
-        text = ecs_ptr_to_expr(world, type, ptr);
-    }
+    *(char**)result->ptr = box_std_value_text(world, type, ptr);
+}
 
-    *(char**)result->ptr = text ? text : ecs_os_strdup("");
+/** The reflect.default function: the value of a member of a component that the component
+ * has when it is added, as reflect.get reads it.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The component and the member path
+ * @param result Receives the text, empty without the member
+ */
+static void box_std_reflect_default(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_id_t id = *(ecs_id_t*)argv[0].ptr;
+    ecs_entity_t component = id && ecs_id_is_valid(world, id) ? ecs_get_typeid(world, id) : 0;
+    void *value = component && ecs_has(world, component, EcsType) ?
+        ecs_ptr_new(world, component) : NULL;
+    ecs_entity_t type = 0;
+    const void *ptr = box_std_member_of(world, component, value, box_std_arg_str(argv, 1), &type);
+    (void)argc;
+    *(char**)result->ptr = box_std_value_text(world, type, ptr);
+    if (value) {
+        ecs_ptr_free(world, component, value);
+    }
 }
 
 /** The reflect.set function: assign a member of a component of an entity from text. The
@@ -559,6 +603,11 @@ void box_std_reflect_init(
         },
         .callback = box_std_reflect_get,
         .reactive = true
+    });
+    ecs_function(world, {
+        .name = "default", .parent = scope, .return_type = string_t,
+        .params = {{ .name = "component", .type = id_t }, { .name = "member", .type = string_t }},
+        .callback = box_std_reflect_default
     });
     ecs_function(world, {
         .name = "set", .parent = scope, .return_type = ecs_id(ecs_bool_t),
