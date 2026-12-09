@@ -15,10 +15,25 @@ struct CreateKind(kind: string, title: string, icon: string, group: string, body
 export const create_groups: CreateGroup[] = [
   {"shapes3d", "3D Shape", "mesh"},
   {"shapes2d", "2D Shape", "mesh"},
-  {"lights", "Light", "light"}
+  {"lights", "Light", "light"},
+  {"environment", "Environment", "environment"}
 ]
 
 const gray = "box.material.Rgb: \{200, 200, 200}"
+
+const game_view =
+  "view \{\n" +
+  "  gtao \{\n    box.effects.Gtao: \{radius: 0.5, final_value_power: 2.2}\n  }\n" +
+  "  bloom \{\n    box.effects.Bloom: \{intensity: 0.2, threshold: 1}\n  }\n" +
+  "  tonemap \{\n    box.effects.Tonemap: \{}\n  }\n" +
+  "  smaa \{\n    box.effects.Smaa: \{}\n  }\n" +
+  "  box.view.View: \{\n" +
+  "    camera: @self,\n" +
+  "    clear: \{enabled: true, color: \{120, 150, 190, 255}},\n" +
+  "    shadows: \{enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]},\n" +
+  "    effects: [\{effect: gtao}, \{effect: bloom}, \{effect: tonemap}, \{effect: smaa}]\n" +
+  "  }\n" +
+  "}"
 
 export const create_kinds: CreateKind[] = [
   {"empty", "Empty Entity", "entity", "", ""},
@@ -71,12 +86,24 @@ export const create_kinds: CreateKind[] = [
   {"star", "Star", "mesh", "shapes2d",
     "box.geometry.Star: \{points: 5, inner: 0.45, radius: 0.5}\n{gray}"},
   {"directional_light", "Directional Light", "light", "lights",
-    "box.transform.Rotation: \{-0.8, 0.5, 0}\nbox.light.DirectionalLight: \{intensity: 1}"},
+    "box.transform.Rotation: \{0.8, 0.5, 0}\nbox.light.DirectionalLight: \{intensity: 3}\n" +
+    "box.material.Rgb: \{255, 244, 225}"},
   {"point_light", "Point Light", "light", "lights",
-    "box.light.PointLight: \{intensity: 10, range: 10}"},
+    "box.light.PointLight: \{intensity: 15, range: 10}\nbox.material.Rgb: \{255, 255, 255}"},
   {"spot_light", "Spot Light", "light", "lights",
-    "box.light.SpotLight: \{intensity: 10, range: 10}"},
+    "box.transform.Rotation: \{1.5708, 0, 0}\nbox.light.SpotLight: \{intensity: 20, range: 10}\n" +
+    "box.material.Rgb: \{255, 255, 255}"},
+  {"sky", "Sky", "environment", "environment", ""},
+  {"fog_volume", "Fog Volume", "environment", "environment",
+    "box.light.FogVolume: \{extent: \{8, 1, 8}, density: 0.05}"},
+  {"reflection_probe", "Reflection Probe", "environment", "environment",
+    "box.light.ReflectionProbe: \{extent: \{5, 5, 5}}"},
   {"camera", "Camera", "camera", "", "box.camera.Camera: \{fov: 60}"},
+  {"game_camera", "Game Camera", "camera", "",
+    "box.camera.Camera: \{fov: 60, near_: 0.1, far_: 1000}\n{game_view}"},
+  {"player", "First-Person Player", "camera", "",
+    "box.camera.Camera: \{fov: 70, near_: 0.05, far_: 1000}\n" +
+    "box.controllers.FirstPersonController: \{}\n{game_view}"},
   {"text", "Text", "text", "", "box.text.Text: \{value: \"Text\", size: 1}"}
 ]
 

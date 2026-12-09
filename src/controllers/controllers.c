@@ -330,7 +330,8 @@ void BoxControllersImport(
             { .id = ecs_id(FirstPersonController), .inout = EcsInOut },
             { .id = ecs_id(Position), .inout = EcsInOut },
             { .id = ecs_id(Rotation), .inout = EcsInOut },
-            { .id = ecs_id(ControllerRest), .inout = EcsInOut }
+            { .id = ecs_id(ControllerRest), .inout = EcsInOut },
+            { .id = UnscaledTime, .oper = EcsOptional, .inout = EcsInOutNone }
         },
         .callback = BoxFirstPersonControllerUpdate
     });

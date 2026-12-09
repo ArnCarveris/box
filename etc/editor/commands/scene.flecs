@@ -188,6 +188,11 @@ fn remove(e: entity, component: id) -> bool {
   if v.declared {
     touch(v.script)
     script_remove(e, component)
+
+    if e.path() == name && e.has(component) {
+      rm(e, component)
+      record("rm {name} {name}", "add {name} {name}")
+    }
   } else {
     const before = reflect.get(e, component, "")
     rm(e, component)
@@ -244,7 +249,8 @@ fn create(parent: entity, base: string, body: string) -> entity {
   scope_script(parent)
   const root: entity = 0
   const name = unique(parent, base)
-  const lines = body.split("\n").filter((l) -> { l != "" }).map((l) -> { "  {l}" })
+  const lines = body.replace("@self", name).split("\n").filter((l) -> { l != "" })
+    .map((l) -> { "  {l}" })
   const scope = str.join(lines, "\n")
   const path = parent != 0 ? "{parent.path()}.{name}" : name
   mut e: entity = 0
@@ -605,4 +611,99 @@ fn copy_value(e: entity, component: id) -> bool {
 // Set a component to the value on the clipboard
 fn paste_value(e: entity, component: id) -> bool {
   set(e, component, "", box.command.commands.clipboard_get().trim())
+}
+
+fn settings_script(s: entity) -> bool {
+  mut ok = false
+
+  if s != 0 {
+    const p = s.path()
+    ok = !p.starts_with("etc.editor.") && !p.starts_with("etc.commands.") &&
+      !p.starts_with("box.") && !p.starts_with("flecs.")
+  }
+
+  ok
+}
+
+fn scene_has(c: entity) -> bool {
+  reflect.alive(c) && c.has(c) && settings_script(script_get(c, c).script)
+}
+
+fn scene_settings(scene: entity) -> entity[] {
+  const lines = reflect.alive(scene) ? script_read(scene).count() : 0
+  mut list: entity[] = []
+
+  for row in shell.commands.core.query("flecs.core.Component") {
+    if lines >= 0 && row.entity.has(row.entity) && scene_has(row.entity) {
+      list.push(row.entity)
+    }
+  }
+
+  list
+}
+
+fn scene_add(component: id) -> bool {
+  const root: entity = 0
+  const name = reflect.id(component)
+  const c = root.lookup(name)
+
+  if !reflect.alive(state.scene) {
+    fail("No scene script")
+  } else if scene_has(c) {
+    fail("The scene already has {short(component)}")
+  }
+
+  const had = c.has(component)
+  const value = had ? reflect.get(c, component, "") : "\{}"
+  const statement = reflect.kind(c) != "" ? "{name}: {value}" : name
+  begin("Add {short(component)}", "")
+  touch(state.scene)
+  script_insert(state.scene, "$ \{\n  {statement}\n}")
+
+  if !had {
+    record("add {name} {name}", "rm {name} {name}")
+  }
+
+  commit()
+  true
+}
+
+fn scene_add_named(name: string) -> bool {
+  const root: entity = 0
+  mut found = root.lookup(name)
+
+  if found == 0 {
+    for m in ls(root.lookup("box")) {
+      if found == 0 && m.lookup(name) != 0 {
+        found = m.lookup(name)
+      }
+    }
+  }
+
+  if found == 0 || reflect.kind(found) == "" {
+    fail("No component named {name}")
+  }
+
+  scene_add(found)
+}
+
+fn scene_add_picked(name: string) -> bool {
+  adding(false)
+  scene_add_named(name)
+}
+
+fn scene_require(component: id) -> bool {
+  const root: entity = 0
+
+  if !scene_has(root.lookup(reflect.id(component))) {
+    scene_add(component)
+  }
+
+  true
+}
+
+fn scene_set(component: id, member: string, value: string) -> bool {
+  const root: entity = 0
+  scene_require(component)
+  assign(root.lookup(reflect.id(component)), component, member, value, "")
 }

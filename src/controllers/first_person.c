@@ -306,7 +306,8 @@ void BoxFirstPersonControllerUpdate(
     const ControllerActionMap *maps = ecs_singleton_get(it->world, ControllerActionMap);
     const box_controller_map_t *map = &maps->maps[BoxControllerFirstPerson];
     box_controller_input_t in = { 0 };
-    float dt = fminf(it->delta_time, BOX_CONTROLLER_DT_MAX);
+    float dt = fminf(ecs_field_is_set(it, 4) ? it->delta_time : box_game_delta(it->world),
+        BOX_CONTROLLER_DT_MAX);
     bool read = false;
     int32_t i;
     for (i = 0; dt > 0 && i < it->count; i ++) {

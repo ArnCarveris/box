@@ -114,7 +114,10 @@
                     "command_action",
                     "arrows_turn",
                     "stall_clamped",
-                    "look_release_stops"
+                    "look_release_stops",
+                    "game_clock_paused",
+                    "game_clock_scale",
+                    "unscaled_time"
                 ]
             },
             {

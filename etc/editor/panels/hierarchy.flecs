@@ -318,12 +318,57 @@ template TreeItem {
 // The items of the tree: the entities at the root, or in a search every entity whose name
 // contains the filter. A search leaves out what the list is made of, as each row it makes
 // would otherwise be a match of its own
+template SceneRow : Hot {
+  const selected = state.scene_selected
+  const file = state.scene_file
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 8}, spacing: 0}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
+
+  if selected || hover {
+    Rect: {1, 1}
+    Rgb: selected ? skin.select : skin.hover
+  }
+
+  Gap gap_arrow(size: 16)
+  Icon glyph(name: "scene", size: 15, color: tint_effect)
+  Gap gap_a(size: 6)
+
+  caption {
+    Text: {value: "Scene", size: skin.font}
+    Rgb: skin.text
+  }
+
+  Spring gap_b()
+
+  if file != "" {
+    badge {
+      Text: {value: fs.base(file), size: skin.small}
+      Rgb: skin.faint
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.click(this)
+
+      if event.button == 0 {
+        box.command.commands.edit.select_scene()
+      }
+    }
+  }
+}
+
 template TreeList {
   const list = this
   const filter = state.filter.lower()
 
   Layout: {direction: Column, padding: {4, 4, 0, 0}}
   Item: {width: {mode: Grow}}
+
+  if filter == "" {
+    SceneRow scene_row()
+  }
 
   if filter != "" && state.show_engine {
     query found {

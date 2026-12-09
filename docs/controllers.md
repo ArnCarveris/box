@@ -90,7 +90,9 @@ Missing actions in a custom scope are simply never held.
 - Collision uses the spatial index of the entity's render scene (`box_spatial_overlap_box`),
   with conservative advancement in steps of half the radius; the controlled entity's own shapes
   are ignored. A camera only collides with `collide: true`.
-- The frame `dt` the controllers use is clamped to 0.5 s.
+- The frame `dt` the controllers use is clamped to 0.5 s. A first person controller moves with
+  the `GameClock` (it stands still while the clock is paused), or with the time of the world when
+  the entity has `UnscaledTime`.
 
 ## Tests
 

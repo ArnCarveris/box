@@ -190,10 +190,35 @@ fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
   target
 }
 
+fn kind_lift(kind: string) -> f32 {
+  kind == "point_light" || kind == "spot_light" || kind == "reflection_probe" ? 2.5 :
+  kind == "player" ? 1.7 : kind == "fog_volume" ? 1 : 0
+}
+
+fn scene_sun() -> string {
+  mut sun = ""
+
+  for row in shell.commands.core.query("box.light.DirectionalLight") {
+    if sun == "" && settings_script(script_get(row.entity, flecs.core.Identifier).script) {
+      sun = row.entity.path()
+    }
+  }
+
+  sun
+}
+
+fn sky_body() -> string {
+  const sun = scene_sun()
+  sun != "" ? "box.atmosphere.Atmosphere: \{sun: {sun}}" :
+    "box.transform.Rotation: \{0.8, 0.5, 0}\nbox.light.DirectionalLight: \{intensity: 8}\n" +
+    "box.material.Rgb: \{255, 246, 228}\nbox.atmosphere.Atmosphere: \{sun: @self}"
+}
+
 // The statements of a new entity of a kind of create_kinds at a position
 fn kind_body(kind: string, at: string) -> string {
-  const body = create_kind_of(kind).body
-  body != "" ? "{at}\n{body}" : at
+  const body = kind == "sky" ? sky_body() : create_kind_of(kind).body
+  const pos = kind == "sky" ? "" : at
+  pos != "" && body != "" ? "{pos}\n{body}" : pos != "" ? pos : body
 }
 
 // The base name of a new entity of a kind
@@ -206,15 +231,40 @@ fn kind_known(kind: string) -> bool {
   expect("kind of entity", kind, create_kinds.map((k) -> { k.kind }))
 }
 
+fn create_made(kind: string, e: entity) -> entity {
+  if e != 0 && kind == "reflection_probe" {
+    scene_set(box.view.Scene, "reflections", "true")
+    scene_require(box.light.ReflectionBake)
+  }
+
+  e
+}
+
 // Create an entity of a kind in front of the editor camera, see create_kinds
 fn create_kind(kind: string) -> entity {
   mut e: entity = 0
 
   if kind_known(kind) {
-    const p = view_cam(state.view).pivot
-    const xyz = "{str.number(p.x, 2)}, {str.number(max(p.y, 0), 2)}, {str.number(p.z, 2)}"
-    const at = "box.transform.Position: \{{xyz}}"
-    e = create(0, kind_name(kind), kind_body(kind, at))
+    const c = view_cam(state.view)
+    const p = c.pivot
+    const eye = cam_position(c)
+    const y = max(p.y, 0) + kind_lift(kind)
+    const xyz = "{str.number(p.x, 2)}, {str.number(y, 2)}, {str.number(p.z, 2)}"
+    const from = "{str.number(eye.x, 2)}, {str.number(eye.y, 2)}, {str.number(eye.z, 2)}"
+    const turn = "{str.number(c.pitch, 4)}, {str.number(c.yaw, 4)}, 0"
+    const at = kind == "game_camera" ?
+      "box.transform.Position: \{{from}}\nbox.transform.Rotation: \{{turn}}" :
+      kind == "player" ?
+      "box.transform.Position: \{{xyz}}\nbox.transform.Rotation: \{0, {str.number(c.yaw, 4)}, 0}" :
+      "box.transform.Position: \{{xyz}}"
+    begin("Create {unique(0, kind_name(kind))}", "")
+    e = create_made(kind, create(0, kind_name(kind), kind_body(kind, at)))
+    commit()
+
+    if e != 0 {
+      reveal(e)
+      select(e)
+    }
   }
 
   e
@@ -225,7 +275,16 @@ fn create_in(kind: string, parent: entity) -> entity {
   mut e: entity = 0
 
   if kind_known(kind) {
-    e = create(parent, kind_name(kind), kind_body(kind, "box.transform.Position: \{0, 0, 0}"))
+    const at = "box.transform.Position: \{0, {str.number(kind_lift(kind), 2)}, 0}"
+    scope_script(parent)
+    begin("Create {unique(parent, kind_name(kind))}", "")
+    e = create_made(kind, create(parent, kind_name(kind), kind_body(kind, at)))
+    commit()
+
+    if e != 0 {
+      reveal(e)
+      select(e)
+    }
   }
 
   e

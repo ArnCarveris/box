@@ -1,0 +1,8 @@
+// Scene of the scene settings e2e tests of the editor: only a window, the way a scene made from
+// scratch in the editor starts.
+
+using box.surface
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}

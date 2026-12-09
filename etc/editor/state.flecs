@@ -79,6 +79,7 @@ state {
   // Selected entities, the last one is the active entity the inspector shows
   export mut selection: entity[] = []
   export mut active: entity = 0
+  export mut scene_selected: bool = false
 
   // The paths of the selected and of the expanded entities while a script is edited: an edit
   // evaluates the script again, which makes new entities for the statements of the script

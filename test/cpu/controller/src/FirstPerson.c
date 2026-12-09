@@ -1169,3 +1169,74 @@ void FirstPerson_look_release_stops(void) {
 
     ecs_fini(world);
 }
+
+void FirstPerson_game_clock_paused(void) {
+    // controllers/first_person
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 0, 10, 0 });
+    ecs_add(world, fp, FirstPersonController);
+
+    box_input_key_press(world, KeyW, 2);
+    ecs_progress(world, 0.5f);
+    ecs_progress(world, 0.5f);
+    const Position *p = ecs_get(world, fp, Position);
+    test_flt(p->x, 0);
+    test_flt(p->y, 10);
+    test_flt(p->z, 0);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, false);
+
+    ecs_singleton_set(world, GameClock, { .paused = false, .scale = 1 });
+    box_input_key_press(world, KeyW, 2);
+    ecs_progress(world, 0.5f);
+    ecs_progress(world, 0.5f);
+    p = ecs_get(world, fp, Position);
+    test_assert(p->y < 10);
+    test_assert(p->z < 0);
+
+    ecs_fini(world);
+}
+
+void FirstPerson_game_clock_scale(void) {
+    // controllers/first_person
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, GameClock, { .paused = false, .scale = 0.5f });
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+
+    box_input_key_press(world, KeyW, 2);
+    ecs_progress(world, 0.5f);
+    ecs_progress(world, 0.5f);
+    const Position *p = ecs_get(world, fp, Position);
+    test_flt(p->y, 1.7f);
+    test_flt(p->z, -2);
+
+    ecs_fini(world);
+}
+
+void FirstPerson_unscaled_time(void) {
+    // controllers/first_person
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, UnscaledTime);
+    ecs_add(world, fp, FirstPersonController);
+
+    box_input_key_press(world, KeyW, 2);
+    ecs_progress(world, 0.5f);
+    const Position *p = ecs_get(world, fp, Position);
+    test_flt(p->y, 1.7f);
+    test_flt(p->z, -2);
+
+    ecs_fini(world);
+}

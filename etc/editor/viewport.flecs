@@ -79,17 +79,18 @@ for k in shown_views(state.viewports, state.focus_view) {
     }
 
     views {
-      const scene_camera = root.lookup("box.editor.vp_{k}.camera")
+      const game = state.playing && k == state.view && box.std.reflect.alive(state.game_camera)
+      const scene_camera = game ? state.game_camera : root.lookup("box.editor.vp_{k}.camera")
       const gizmo_camera = root.lookup("box.editor.vp_{k}.gizmos.camera")
 
       scene_view {
         if state.game_view != 0 {
           View: state.game_view[View]
-          View = {camera: scene_camera, order: 0, debug: {grid: {enabled: state.grid}}}
+          View = {camera: scene_camera, order: 0, debug: {grid: {enabled: state.grid && !game}}}
         } else {
           View: {
             camera: scene_camera, clear: {enabled: true, color: {38, 42, 50, 255}},
-            debug: {grid: {enabled: state.grid}}
+            debug: {grid: {enabled: state.grid && !game}}
           }
         }
 
@@ -98,9 +99,11 @@ for k in shown_views(state.viewports, state.focus_view) {
         }
       }
 
-      gizmo_view {
-        View: {
-          camera: gizmo_camera, lighting: {enabled: false}, culling: {enabled: false}, order: 10
+      if !game {
+        gizmo_view {
+          View: {
+            camera: gizmo_camera, lighting: {enabled: false}, culling: {enabled: false}, order: 10
+          }
         }
       }
     }
@@ -232,8 +235,11 @@ template ViewportPanel {
   Item: {width: {mode: Grow}, height: {mode: Grow}}
   Rect: {1, 1}
   Image: {texture: root.lookup("box.editor.vp_texture_{view}")}
-  InputBlocker
   Focusable
+
+  if !state.playing {
+    InputBlocker
+  }
   ClipChildren
 
   if active {

@@ -620,8 +620,10 @@ template CatalogRow : Hot {
     while true {
       await on.click(this)
 
-      if !owned {
+      if !owned && e != 0 {
         box.command.commands.edit.add_picked(e, path)
+      } else if !owned {
+        box.command.commands.edit.scene_add_picked(path)
       }
     }
   }
@@ -662,7 +664,9 @@ template ComponentAdder {
           if it.path == "" {
             CatalogHeader "head_{i}"(group: it.group)
           } else {
-            CatalogRow "row_{i}"(e: e, path: it.path, owned: e.has(root_lookup(it.path)))
+            CatalogRow "row_{i}"(e: e, path: it.path, owned: e != 0 ?
+              e.has(root_lookup(it.path)) :
+              box.command.commands.edit.scene_has(root_lookup(it.path)))
           }
         }
 
@@ -695,8 +699,12 @@ template ComponentAdder {
         const typed = ev.widget[Field.mut].current.trim()
         const found = list.filter((it) -> { it.path != "" })
 
-        if found.count() > 0 {
+        if found.count() > 0 && e == 0 {
+          box.command.commands.edit.scene_add_picked(found[0].path)
+        } else if found.count() > 0 {
           box.command.commands.edit.add_picked(e, found[0].path)
+        } else if typed != "" && e == 0 {
+          box.command.commands.run("edit.scene_add_picked {str.quote(typed)}")
         } else if typed != "" {
           box.command.commands.run("edit.add_picked {path_of(e)} {str.quote(typed)}")
         } else {
@@ -704,6 +712,53 @@ template ComponentAdder {
         }
       }
     }
+  }
+}
+
+template SceneHeader {
+  Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 6}
+  Item: {width: {mode: Grow, content_min: false}}
+
+  name_row {
+    Layout: {direction: Row, v: Middle, spacing: 6}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 28}}
+
+    tile {
+      Layout: {direction: Row, h: Center, v: Middle}
+      Item: {width: {mode: Fixed, value: 28}, height: {mode: Fixed, value: 28}}
+      Rect: {1, 1}
+      Rgb: skin.field
+      Border: {radius: skin.radius}
+      Icon glyph(name: "scene", size: 17, color: tint_effect)
+    }
+
+    Label title(text: "Scene", color: skin.text)
+  }
+
+  info {
+    Layout: {direction: Row, v: Middle}
+    Item: {width: {mode: Grow, content_min: false}}
+    ClipChildren
+    Code path(text: state.scene_file != "" ? state.scene_file : "No scene script",
+      color: skin.faint, size: skin.small)
+  }
+}
+
+template SceneInspector {
+  const ids = box.command.commands.edit.scene_settings(state.scene)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow}}
+
+  SceneHeader header()
+  Divider line_top()
+
+  ScrollArea list() {
+    for i in 0..ids.count() {
+      ComponentSection "section_{i}"(e: ids[i], component: ids[i])
+    }
+
+    ComponentAdder add(e: 0)
   }
 }
 
@@ -716,7 +771,9 @@ template InspectorPanel {
   const e = state.active
   const alive = reflect.alive(e)
 
-  if alive {
+  if state.scene_selected {
+    SceneInspector scene()
+  } else if alive {
     const ids = component_ids(e)
 
     EntityHeader entity(e: e)

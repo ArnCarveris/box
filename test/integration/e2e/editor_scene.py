@@ -1,0 +1,376 @@
+"""Building a scene from an empty window in the editor over the shell endpoints: the Scene row on
+top of the Hierarchy shows the settings of the scene in the inspector, which adds and edits
+singletons in $ blocks of the scene script, and the Create menu makes a game camera, a first
+person player, a sky, a fog volume, a reflection probe and lights that work in one undo step.
+Saved scenes load again with the same settings and entities, and Play shows the game camera.
+
+Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
+test/assets/scenes/editor_scene.flecs (named from the repository root), which declares only its
+own 1280x720 window Surface. Cases that save open a copy of it in a folder of their own that they
+make under test/integration/out and remove again.
+"""
+import json
+import os
+import shutil
+import tempfile
+
+from box_client import parse_value
+
+APP = "apps/boxrun"
+SCENE = "test/assets/scenes/editor_scene.flecs"
+ARGS = ["--edit", SCENE]
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
+    __file__)))))
+
+INSPECTOR = "box.editor.ui.screen.body.right.dock.body.inspector"
+ADDER = INSPECTOR + ".scene.list.add"
+PICKER = ADDER + ".picker"
+UNDO = 'eval "box.editor.state.undo.count()"'
+CODE = 'eval "box.editor.script_code(box.editor.state.scene)"'
+
+
+def value(out):
+    v = parse_value(out)
+    return next(iter(v.values())) if isinstance(v, dict) and len(v) == 1 else v
+
+
+def center(app, entity):
+    p = value(app.exec("get %s box.transform.WorldTransform.position" % entity))
+    s = value(app.exec('eval "box.picking.project(box.editor.ui.view, {%g, %g, 0})"' %
+                       (p["x"], p["y"])))
+    return int(s["x"]), int(s["y"])
+
+
+def click(app, entity):
+    app.exec("mouse_click left [%d, %d]" % center(app, entity))
+    app.wait_input()
+
+
+def code(app):
+    return value(app.exec(CODE))
+
+
+def has(app, entity, component):
+    return app.exec('eval "%s.has(%s)"' % (entity, component)) == "true"
+
+
+def alive(app, path):
+    parent, _, _ = path.rpartition(".")
+    return path in (parse_value(app.exec("ls %s" % parent)) or [])
+
+
+def menu_rows(app):
+    result = {}
+    for r in parse_value(app.exec("query box.editor.MenuRow")):
+        row = r["fields"][0]["value"]["box.editor.MenuRow"]
+        result[row["item"]["label"]] = r["entity"]
+    return result
+
+
+def menu_row(app, label):
+    app.wait_for("query box.editor.MenuRow", lambda out: label in menu_rows(app),
+                 what="the menu row %s" % label)
+    return menu_rows(app)[label]
+
+
+def hover(app, label):
+    app.exec("mouse_move [%d, %d]" % center(app, menu_row(app, label)))
+    app.wait_input()
+
+
+def create(app, path, name):
+    app.exec("edit.menu Create")
+    for label in path[:-1]:
+        hover(app, label)
+    click(app, menu_row(app, path[-1]))
+    app.wait_for('eval "box.editor.state.active != 0 ? box.editor.state.active.path() : \\"\\""',
+                 json.dumps(name), what="the new %s" % name)
+
+
+def scene_row(app):
+    out = app.wait_for("query box.editor.SceneRow", lambda out: len(parse_value(out)) == 1,
+                       what="the Scene row of the Hierarchy")
+    return parse_value(out)[0]["entity"]
+
+
+def select_scene(app):
+    click(app, scene_row(app))
+    app.wait_for('eval "box.editor.state.scene_selected"', "true", what="the selected Scene")
+
+
+def add_to_scene(app, typed, component):
+    select_scene(app)
+    app.wait_for('eval "box.editor.lookup(\\"%s.add\\") != 0"' %
+                 ADDER.replace("box.editor.", "", 1), "true", what="the Add Component button")
+    click(app, ADDER + ".add")
+    app.wait_for('eval "box.editor.state.adding"', "true", what="the open picker")
+    app.wait_for('eval "box.ui.FocusStatus[box.ui.FocusStatus].focused.path()"',
+                 '"%s.search.input"' % PICKER, what="the focused search of the picker")
+    app.exec("key_type %s" % typed)
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.component_filter"', json.dumps(typed),
+                 what="the typed search")
+    app.exec("key_press Enter")
+    app.wait_input()
+    app.wait_for('eval "%s.has(%s)"' % (component, component), "true",
+                 what="the added %s" % component)
+
+
+def editor(app, e, component, path):
+    def find(out):
+        for r in parse_value(out):
+            v = r["fields"][0]["value"]["box.editor.PropEditor"]
+            if v["e"] == e and v["component"] == [component] and v["path"] == path:
+                return r["entity"]
+        return None
+
+    return find(app.wait_for("query box.editor.PropEditor", find,
+                             what="the editor of %s %s" % (component, path)))
+
+
+def retype(app, field, text):
+    click(app, field)
+    focus = "box.ui.FocusStatus[box.ui.FocusStatus].focused"
+    app.wait_for("eval " + json.dumps('%s != 0 ? %s.path() : ""' % (focus, focus)),
+                 lambda out: value(out).startswith(field), what="the focused field")
+    app.exec("key_press End")
+    for _ in range(12):
+        app.exec("key_press Backspace")
+    app.exec("key_type %s" % json.dumps(text))
+    app.exec("key_press Enter")
+    app.wait_input()
+
+
+def project(app):
+    out = os.path.join(REPO, "test", "integration", "out")
+    os.makedirs(out, exist_ok=True)
+    folder = os.path.relpath(tempfile.mkdtemp(prefix="editor_scene_", dir=out), REPO)
+    shutil.copy(os.path.join(REPO, SCENE), os.path.join(REPO, folder, "scene.flecs"))
+    open_scene(app, folder + "/scene.flecs")
+    return folder
+
+
+def open_scene(app, path):
+    app.exec("edit.open_scene %s" % path)
+    app.wait_for('eval "box.editor.state.scene_file"', json.dumps(path), what="the open %s" % path)
+    app.wait_for('eval "box.editor.state.scene != 0"', "true", what="the loaded scene")
+
+
+def text_of(path):
+    with open(os.path.join(REPO, path)) as f:
+        return f.read()
+
+
+def test_scene_row_shows_scene_settings(app):
+    row = scene_row(app)
+    rows = [r["entity"] for r in parse_value(app.exec("query box.editor.TreeRow"))]
+    app.check(rows != [], "the Hierarchy has no rows")
+    app.check(all(center(app, row)[1] < center(app, r)[1] for r in rows),
+              "the Scene row is not on top of the Hierarchy")
+
+    select_scene(app)
+    app.wait_for('eval "box.editor.lookup(\\"%s.scene\\") != 0"' %
+                 INSPECTOR.replace("box.editor.", "", 1), "true", what="the scene inspector")
+    app.check(app.exec('eval "box.editor.state.selection.count()"') == "0",
+              "an entity is still selected")
+
+    app.exec("edit.select window")
+    app.wait_for('eval "box.editor.state.scene_selected"', "false",
+                 what="the Scene row deselected by an entity")
+
+
+def test_add_and_edit_scene_setting(app):
+    steps = value(app.exec(UNDO))
+    add_to_scene(app, "ambientl", "box.light.AmbientLight")
+    app.check("$ {\n  box.light.AmbientLight: {}\n}" in code(app),
+              "the scene script has no $ block for AmbientLight: %s" % code(app))
+    app.wait_for(UNDO, str(steps + 1), what="one undo step for Add AmbientLight")
+
+    e = editor(app, "box.light.AmbientLight", "box.light.AmbientLight", "intensity")
+    retype(app, e + ".number", "0.25")
+    app.wait_for("get box.light.AmbientLight box.light.AmbientLight.intensity", "0.25",
+                 what="the typed intensity")
+    app.check("box.light.AmbientLight: {intensity: 0.25}" in code(app),
+              "the scene script does not keep the intensity: %s" % code(app))
+
+    app.exec("edit.undo")
+    app.wait_for("get box.light.AmbientLight box.light.AmbientLight.intensity",
+                 lambda out: value(out) != 0.25, what="the undone intensity")
+    app.exec("edit.undo")
+    app.wait_for('eval "box.light.AmbientLight.has(box.light.AmbientLight)"', "false",
+                 what="the undone AmbientLight")
+    app.check("$" not in code(app), "the undo left a $ block: %s" % code(app))
+
+    app.exec("edit.redo")
+    app.wait_for('eval "box.light.AmbientLight.has(box.light.AmbientLight)"', "true",
+                 what="the redone AmbientLight")
+
+
+def test_remove_scene_setting(app):
+    add_to_scene(app, "ambientl", "box.light.AmbientLight")
+    app.exec("edit.remove box.light.AmbientLight box.light.AmbientLight")
+    app.wait_for('eval "box.light.AmbientLight.has(box.light.AmbientLight)"', "false",
+                 what="the removed AmbientLight")
+    app.check("$" not in code(app), "the remove left a $ block: %s" % code(app))
+    app.exec("edit.undo")
+    app.wait_for('eval "box.light.AmbientLight.has(box.light.AmbientLight)"', "true",
+                 what="the restored AmbientLight")
+
+
+def test_scene_settings_save_and_load(app):
+    folder = project(app)
+    try:
+        add_to_scene(app, "ambientl", "box.light.AmbientLight")
+        e = editor(app, "box.light.AmbientLight", "box.light.AmbientLight", "intensity")
+        retype(app, e + ".number", "0.5")
+        app.wait_for("get box.light.AmbientLight box.light.AmbientLight.intensity", "0.5",
+                     what="the typed intensity")
+        app.exec("edit.scene_set box.view.Scene environment true")
+        app.exec("edit.save")
+        saved = text_of(folder + "/scene.flecs")
+        app.check("box.light.AmbientLight: {intensity: 0.5}" in saved,
+                  "the saved scene has no AmbientLight: %s" % saved)
+        app.check("Surface: {width: 1280, height: 720, vsync: true}" in saved,
+                  "the saved scene lost the window: %s" % saved)
+
+        app.exec("edit.select window")
+        open_scene(app, folder + "/scene.flecs")
+        app.wait_for("get box.light.AmbientLight box.light.AmbientLight.intensity", "0.5",
+                     what="the intensity of the loaded scene")
+        select_scene(app)
+        out = app.wait_for('eval "box.command.commands.edit.scene_settings(box.editor.state.scene)'
+                           '.map((c) -> { c.path() })"',
+                           lambda out: "box.light.AmbientLight" in value(out),
+                           what="AmbientLight in the settings of the loaded scene")
+        app.check(code(app).strip() == saved.strip(),
+                  "the loaded scene is not the saved one: %s" % code(app))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_lights_have_defaults_and_color(app):
+    create(app, ["Light", "Directional Light"], "directional_light")
+    intensity = value(app.exec("get directional_light box.light.DirectionalLight.intensity"))
+    app.check(intensity == 3, "the directional light has intensity %s" % intensity)
+    app.check(has(app, "directional_light", "box.material.Rgb"), "the light has no Rgb")
+    editor(app, "directional_light", "box.material.Rgb", "")
+
+    create(app, ["Light", "Point Light"], "point_light")
+    p = value(app.exec("get point_light box.transform.Position"))
+    app.check(p["y"] > 1, "the point light is at the ground: %s" % p)
+    app.check(has(app, "point_light", "box.material.Rgb"), "the point light has no Rgb")
+
+
+def test_game_camera_in_one_step(app):
+    steps = value(app.exec(UNDO))
+    create(app, ["Game Camera"], "game_camera")
+    app.wait_for(UNDO, str(steps + 1), what="one undo step for the game camera")
+    view = value(app.exec("get game_camera.view box.view.View"))
+    app.check("camera: game_camera," in code(app), "the view does not show the camera: %s" %
+              code(app))
+    app.wait_for('eval "box.editor.state.game_camera.path()"', '"game_camera"',
+                 what="the game camera of the editor")
+    app.check([x["effect"] for x in view["effects"]] ==
+              ["game_camera.view.gtao", "game_camera.view.bloom", "game_camera.view.tonemap",
+               "game_camera.view.smaa"], "the view has the effects %s" % view["effects"])
+    app.check(view["shadows"]["enabled"], "the view has no shadows")
+    app.wait_for('eval "box.editor.state.game_view.path()"', '"game_camera.view"',
+                 what="the editor taking over the view")
+
+    app.exec("edit.undo")
+    app.wait_for(UNDO, str(steps), what="the undone game camera")
+    app.check(not alive(app, "game_camera"), "the undo left the game camera")
+    app.check("game_camera" not in code(app), "the undo left code: %s" % code(app))
+
+
+def test_player_plays_through_its_camera(app):
+    create(app, ["3D Shape", "Box"], "cube")
+    app.exec("edit.set cube box.geometry.Box \"\" \"{40, 0.1, 40}\"")
+    create(app, ["First-Person Player"], "player")
+    app.check(has(app, "player", "box.controllers.FirstPersonController"), "no controller")
+    app.wait_for('eval "box.editor.state.game_camera.path()"', '"player"',
+                 what="the player as the game camera")
+    scene_view = "box.editor.vp_0.views.scene_view"
+    start = value(app.exec("get player box.transform.Position"))
+
+    app.exec("key_down W")
+    app.wait_frames(20)
+    app.exec("key_up W")
+    moved = value(app.exec("get player box.transform.Position"))
+    app.check(moved == start, "the player moved before Play: %s" % moved)
+
+    app.exec("edit.play")
+    app.wait_for("get %s box.view.View.camera" % scene_view, '"player"',
+                 what="the viewport showing the player camera")
+    app.exec("key_down W")
+    app.wait_frames(20)
+    app.exec("key_up W")
+    moved = value(app.exec("get player box.transform.Position"))
+    app.check(abs(moved["x"] - start["x"]) + abs(moved["z"] - start["z"]) > 0.5,
+              "the player did not walk while playing: %s" % moved)
+
+    app.exec("edit.play")
+    app.wait_for("get %s box.view.View.camera" % scene_view, '"box.editor.vp_0.camera"',
+                 what="the editor camera after Play")
+    app.check(app.exec('eval "box.editor.state.game_view.path()"') == '"player.view"',
+              "the editor lost the game view")
+
+
+def test_environment_submenu(app):
+    create(app, ["Light", "Directional Light"], "directional_light")
+    create(app, ["Environment", "Sky"], "sky")
+    sun = value(app.exec("get sky box.atmosphere.Atmosphere.sun"))
+    app.check(sun == "directional_light", "the sky is lit by %s" % sun)
+
+    create(app, ["Environment", "Fog Volume"], "fog_volume")
+    density = value(app.exec("get fog_volume box.light.FogVolume.density"))
+    app.check(density > 0, "the fog has density %s" % density)
+
+    steps = value(app.exec(UNDO))
+    create(app, ["Environment", "Reflection Probe"], "reflection_probe")
+    app.wait_for(UNDO, str(steps + 1), what="one undo step for the reflection probe")
+    app.check(app.exec("get box.view.Scene box.view.Scene.reflections") == "true",
+              "the scene does not render reflections")
+    app.check(has(app, "box.light.ReflectionBake", "box.light.ReflectionBake"),
+              "there is no ReflectionBake")
+    app.wait_for("get box.light.ReflectionBake box.light.ReflectionBakeStatus.converged", "true",
+                 what="the baked probe")
+    app.check(value(app.exec("logs error")) == "", "errors: %s" % app.exec("logs error"))
+
+    app.exec("edit.undo")
+    app.wait_for('eval "box.light.ReflectionBake.has(box.light.ReflectionBake)"', "false",
+                 what="the undone ReflectionBake")
+    app.check(not has(app, "box.view.Scene", "box.view.Scene"), "the undo left the Scene")
+    app.check("$" not in code(app), "the undo left a $ block: %s" % code(app))
+
+
+def test_sky_without_sun_makes_its_own(app):
+    create(app, ["Environment", "Sky"], "sky")
+    app.check(app.exec("get sky box.atmosphere.Atmosphere.sun") == '"sky"',
+              "the sky is not lit by its own sun")
+    app.check(has(app, "sky", "box.light.DirectionalLight"), "the sky has no sun")
+
+
+def test_created_entities_save_and_load(app):
+    folder = project(app)
+    try:
+        for kind in ["directional_light", "game_camera", "player", "sky", "fog_volume",
+                     "reflection_probe"]:
+            app.exec("edit.create_kind %s" % kind)
+        app.exec("edit.save")
+        saved = text_of(folder + "/scene.flecs")
+        open_scene(app, folder + "/scene.flecs")
+        app.wait_for('eval "box.editor.state.game_view != 0"', "true", what="the game view")
+        app.check(code(app).strip() == saved.strip(), "the loaded scene is not the saved one: %r" %
+                  saved)
+        for path in ["game_camera.view.smaa", "player.view", "sky", "fog_volume",
+                     "reflection_probe"]:
+            app.check(alive(app, path), "the loaded scene has no %s" % path)
+        app.check(app.exec("get sky box.atmosphere.Atmosphere.sun") == '"directional_light"',
+                  "the loaded sky lost its sun")
+        app.check(app.exec("get box.view.Scene box.view.Scene.reflections") == "true",
+                  "the loaded scene lost its reflections")
+        app.check(value(app.exec("logs error")) == "", "errors: %s" % app.exec("logs error"))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)

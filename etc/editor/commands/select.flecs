@@ -17,13 +17,25 @@ fn select_list(list: entity[]) -> i32 {
   const same = alive.count() == state.selection.count() && last == state.active &&
     alive.filter((e) -> { !state.selection.contains(e) }).count() == 0
 
-  if !same {
+  if !same || state.scene_selected {
     popup_close()
+  }
+
+  if state.scene_selected {
+    state.scene_selected = false
   }
 
   state.selection = alive
   state.active = last
   alive.count()
+}
+
+fn select_scene() -> bool {
+  const none: entity[] = []
+  select_list(none)
+  popup_close()
+  state.scene_selected = true
+  true
 }
 
 // Select one entity, 0 for none

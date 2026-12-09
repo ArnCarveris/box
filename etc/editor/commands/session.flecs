@@ -194,7 +194,7 @@ fn new_scene(file: string) -> bool {
     "using box.view", "using box.light", "",
     "camera \{", "  Position: \{0, 4, 10}", "  Rotation: \{-0.35, 0, 0}",
     "  Camera: \{fov: 50, near_: 0.1, far_: 1000}", "}", "",
-    "sun \{", "  Rotation: \{-0.9, 0.6, 0}", "  DirectionalLight: \{intensity: 3}", "}", "",
+    "sun \{", "  Rotation: \{0.9, 0.6, 0}", "  DirectionalLight: \{intensity: 3}", "}", "",
     "ground \{", "  Position: \{0, -0.05, 0}", "  Box: \{40, 0.1, 40}",
     "  Rgb: \{60, 64, 70}", "}", "",
     "view \{", "  View: \{", "    camera: camera,",
