@@ -523,6 +523,36 @@ def test_new_script_is_edited_saved_and_included(app):
         remove(folder)
 
 
+def test_script_next_to_scene_in_scenes_folder_can_be_included(app):
+    folder = project()
+    try:
+        scenes = folder + "/scenes"
+        path = scenes + "/main_textures.flecs"
+        write(scenes + "/main.flecs", SCENE)
+        write(path, BRICK.replace("brick_tex", "main_tex"))
+        app.exec("edit.open_scene %s/main.flecs" % scenes)
+        app.wait_for('eval "box.editor.state.scene != 0"', "true", what="the scene loaded")
+        browse(app, scenes)
+        shown = tile_menu(app, scenes + "/main.flecs", "Include in Scene")
+        app.check(not shown["Include in Scene"][1]["enabled"],
+                  "Include in Scene is enabled for the scene itself")
+        app.exec("edit.menu_close")
+
+        shown = tile_menu(app, path, "Include in Scene")
+        app.check(shown["Include in Scene"][1]["enabled"],
+                  "Include in Scene is not enabled for a script in the folder of the scene")
+        pick(app, "Include in Scene")
+        wait_status(app, "Include main_textures.flecs")
+        app.check("include main_textures" in scene_code(app),
+                  "the scene script does not include main_textures: %s" % scene_code(app))
+        app.wait_for("ls", lambda out: "main_tex" in (parse_value(out) or []),
+                     what="the graph main_tex")
+        app.check(app.exec('eval "box.editor.includable(\\"%s\\")"' % path) == "false",
+                  "main_textures.flecs can be included again")
+    finally:
+        remove(folder)
+
+
 def test_template_of_script_not_in_scene_writes_include(app):
     folder = project()
     try:
