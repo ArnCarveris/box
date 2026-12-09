@@ -57,14 +57,38 @@ def center(app, entity):
     return int(point["x"]), int(point["y"])
 
 
-def tile(app, path):
-    """The tile of an asset in the asset browser."""
+def find_tile(app, path):
     out = app.wait_for("query box.editor.AssetTile", lambda out: any(
         inner(r)["asset"]["path"] == path
         for r in parse_value(out)), what="the tile of %s" % path)
     for r in parse_value(out):
         if inner(r)["asset"]["path"] == path:
             return r["entity"]
+    return None
+
+
+def extent(app, entity):
+    """The top and bottom of an element in world units, y up."""
+    y = parse_value(app.exec("get %s box.transform.WorldTransform.position" % entity))["y"]
+    h = value(app.exec("get %s box.layout.Bounds.height" % entity))
+    return y + h / 2, y - h / 2
+
+
+def tile(app, path):
+    """The tile of an asset in the asset browser, scrolled into view with the wheel."""
+    entity = find_tile(app, path)
+    area = entity.split(".grid.")[0]
+    for i in range(50):
+        top, bottom = extent(app, entity)
+        view_top, view_bottom = extent(app, area)
+        if top <= view_top + 0.5 and bottom >= view_bottom - 0.5:
+            return entity
+        app.exec("mouse_move [%d, %d]" % center(app, area))
+        app.exec("mouse_scroll 0 %d" % (-1 if bottom < view_bottom else 1))
+        app.wait_input()
+        app.wait_frames(2)
+        entity = find_tile(app, path)
+    app.fail("the tile of %s does not scroll into view" % path)
     return None
 
 
