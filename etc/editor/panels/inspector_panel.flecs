@@ -25,15 +25,29 @@ template InspectorPanel {
   Layout: {direction: Column}
   Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow}}
 
-  const e = state.active
-  const alive = reflect.alive(e)
+  const alive = reflect.alive(state.active)
+  const e = alive ? edit_target(state.active) : state.active
+
+  if state.prefab_edit != "" {
+    PrefabBanner editing()
+  }
 
   if state.scene_selected {
     SceneInspector scene()
   } else if alive {
     const ids = component_ids(e)
+    const statuses = ids.map((c) -> { prefab_status(e, c) })
+    const states: string[] = [prefab_status(e, Position), prefab_status(e, Rotation),
+      prefab_status(e, Scale)]
+    const inst = instance_root(e)
+    const def = object_prefab(e)
 
     EntityHeader entity(e: e)
+
+    if state.prefab_edit == "" && (inst != 0 || def) {
+      PrefabInfo prefab(e: e, prefab: prefab_of(inst), part: inst != e,
+        overrides: inst == e ? prefab_overrides(e).count() : 0, users: def ? prefab_users(e) : -1)
+    }
 
     if state.selection.count() > 1 {
       many {
@@ -49,14 +63,14 @@ template InspectorPanel {
 
     ScrollArea list() {
       if e.has(WorldTransform) || e.has(Position) {
-        TransformSection transform(e: e)
+        TransformSection transform(e: e, states: states)
       }
 
       for i in 0..ids.count() {
         if reflect.id(ids[i]) == "box.interaction.Interaction" {
           InteractionSection "section_{i}"(e: e)
         } else {
-          ComponentSection "section_{i}"(e: e, component: ids[i])
+          ComponentSection "section_{i}"(e: e, component: ids[i], status: statuses[i])
         }
       }
 

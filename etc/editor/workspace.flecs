@@ -158,7 +158,9 @@ template Workspace {
       const typing = ui.focused() != 0 && ui.focused().has(TextEdit)
       const command = key_command(e.key, e.ctrl || e.meta, e.shift, typing)
 
-      if e.key == "Escape" && (menu_open() || state.shortcuts || state.palette) {
+      if e.key == "Escape" && (menu_open() || state.shortcuts || state.palette ||
+        state.reuse_target != "")
+      {
         box.command.commands.edit.escape()
       } else if command != "" {
         box.command.commands.run(command)
@@ -242,6 +244,7 @@ template Workspace {
   ShortcutsDialog shortcuts()
   ContextMenu popup()
   CommandPalette palette()
+  ReuseDialog reuse()
 }
 
 ui {

@@ -332,6 +332,7 @@ template TransformRow : Hot {
   prop component: id = 0
   prop title: string = ""
   prop degrees: bool = false
+  prop status: string = ""
 
   const v = script_get(e, component)
   const computed = v.declared && !v.constant
@@ -342,7 +343,8 @@ template TransformRow : Hot {
   Rect: {1, 1}
   Rgb: hover ? skin.header : skin.panel
 
-  PropLabel caption(text: title, width: 70, color: computed ? skin.faint : skin.muted)
+  PropLabel caption(text: title, width: 70, color: computed ? skin.faint :
+    status == "inherited" ? tint_template : skin.muted)
 
   for i in 0..3 {
     const part = i == 0 ? "x" : i == 1 ? "y" : "z"
@@ -356,8 +358,14 @@ template TransformRow : Hot {
     }
   }
 
-  IconButton reset(icon: "reset", size: 22, tip: "Reset {title}", enabled: has && !computed,
-    command: "edit.reset {path_of(e)} {reflect.id(component)}")
+  if status != "" {
+    IconButton reset(icon: "reset", size: 22, tip: "Revert {title} to the prefab",
+      enabled: status == "overridden" && !computed,
+      command: "edit.prefab_revert {path_of(e)} {reflect.id(component)}")
+  } else {
+    IconButton reset(icon: "reset", size: 22, tip: "Reset {title}", enabled: has && !computed,
+      command: "edit.reset {path_of(e)} {reflect.id(component)}")
+  }
 
   async {
     while true {
@@ -383,6 +391,7 @@ template SectionHeader : Foldout {
   prop component: id = 0
   prop note: string = ""
   prop warn: bool = false
+  prop revert: bool = false
 
   if note != "" {
     chip {
@@ -396,6 +405,11 @@ template SectionHeader : Foldout {
     }
   }
 
+  if revert {
+    IconButton revert(icon: "reset", size: 22, tip: "Revert to the prefab",
+      command: "edit.prefab_revert {path_of(e)} {reflect.id(component)}")
+  }
+
   IconButton more(icon: "more_h", size: 22, tip: "Component options",
     command: "edit.component_popup {path_of(e)} {reflect.id(component)}")
 }
@@ -403,6 +417,7 @@ template SectionHeader : Foldout {
 // The transform of the active entity: its position, its rotation in degrees and its scale
 template TransformSection {
   prop e: entity = 0
+  prop states: string[] = []
 
   mut open = true
 
@@ -410,15 +425,17 @@ template TransformSection {
   Item: {width: {mode: Grow}}
 
   SectionHeader header(e: e, component: Position, title: "Transform", icon: "move",
-    tint: skin.accent_soft, open: open)
+    tint: skin.accent_soft, open: open, note: states.contains("overridden") ? "overridden" :
+    states.contains("inherited") ? "inherited" : "")
 
   if open {
     body {
       Layout: {direction: Column, padding: {4, 6, 0, 0}, spacing: 2}
       Item: {width: {mode: Grow}}
-      TransformRow position(e: e, component: Position, title: "Position")
-      TransformRow rotation(e: e, component: Rotation, title: "Rotation", degrees: true)
-      TransformRow scale(e: e, component: Scale, title: "Scale")
+      TransformRow position(e: e, component: Position, title: "Position", status: states[0])
+      TransformRow rotation(e: e, component: Rotation, title: "Rotation", degrees: true,
+        status: states[1])
+      TransformRow scale(e: e, component: Scale, title: "Scale", status: states[2])
     }
   }
 
@@ -439,6 +456,7 @@ template TransformSection {
 template ComponentSection {
   prop e: entity = 0
   prop component: id = 0
+  prop status: string = ""
 
   mut open = true
 
@@ -455,9 +473,9 @@ template ComponentSection {
 
   SectionHeader header(e: e, component: component, title: prop_title(name.split(".").last()),
     icon: component_icon(name), tint: component_tint(name), open: open && rows.count() > 0,
-    note: inherited ? "inherited" :
+    note: !computed && status != "" ? status : inherited ? "inherited" :
       origin_note(source.declared, source.constant, source.template, source.script, output),
-    warn: computed)
+    warn: computed, revert: status == "overridden" && !computed)
 
   if open && rows.count() > 0 {
     body {
@@ -489,6 +507,47 @@ template ComponentSection {
         open = !open
       }
     }
+  }
+}
+
+// What an entity has to do with prefabs: for an instance its prefab, with the commands to edit
+// and select it, the number of values the instance overrides with the command that takes them
+// back and the command that unlinks the instance; for a part the instance it is a part of; for
+// a prefab the number of its instances
+template PrefabInfo {
+  prop e: entity = 0
+  prop prefab: entity = 0
+  prop part: bool = false
+  prop overrides: i32 = 0
+  prop users: i32 = -1
+
+  const p_path = path_of(e)
+
+  Layout: {direction: Row, v: Middle, padding: {0, 6, 8, 8}, spacing: 4}
+  Item: {width: {mode: Grow, content_min: false}}
+
+  if prefab != 0 && !part {
+    Button base(label: name_of(prefab), icon: "instance", color: tint_template, height: 22,
+      tip: "Select the prefab", command: "edit.prefab_select {p_path}")
+    Button edit(label: "Edit", icon: "rename", height: 22, tip: "Edit the prefab in this instance",
+      command: "edit.prefab_edit {p_path}")
+    Spring gap()
+
+    if overrides > 0 {
+      Button revert(label: overrides == 1 ? "1 override" : "{overrides} overrides",
+        icon: "reset", height: 22, color: skin.muted, tip: "Revert to the prefab",
+        command: "edit.prefab_revert_all {p_path}")
+    }
+
+    IconButton unlink(icon: "link", size: 22, tip: "Unlink from the prefab",
+      command: "edit.prefab_unlink {p_path}")
+  } else if prefab != 0 {
+    Button owner(label: "Part of {name_of(prefab)}", icon: "instance", color: tint_template,
+      height: 22, tip: "Edit the prefab", command: "edit.prefab_edit {p_path}")
+  } else if users >= 0 {
+    Icon glyph(name: "template", size: 14, color: tint_template)
+    Label kind(text: users == 1 ? "Prefab, 1 instance" : "Prefab, {users} instances",
+      size: skin.small, color: skin.muted)
   }
 }
 

@@ -8,9 +8,10 @@ include state
 include kinds
 include camera
 include materials
+include catalog
+include prefabs
 include menus
 include tree
-include catalog
 include commands/history
 include commands/menu
 include commands/select
@@ -21,6 +22,7 @@ include commands/view
 include commands/gizmo
 include commands/assets
 include commands/material
+include commands/prefab
 include keymap
 include palette
 include commands/palette
@@ -40,6 +42,7 @@ include panels/console
 include ui/dock
 include ui/shortcuts
 include ui/palette
+include ui/prefab
 include workspace
 
 using flecs.script

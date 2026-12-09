@@ -30,7 +30,8 @@ template KindIcon {
   }
 
   const kind = !reflect.alive(e) ? "entity" :
-    instance_of(e) != 0 ? "instance" :
+    instance_of(e) != 0 || prefab_of(e) != 0 ? "instance" :
+    object_prefab(e) ? "template" :
     e?[flecs.core.Module] ? "module" :
     e?[box.camera.Camera] ? "camera" :
     e?[box.light.DirectionalLight] ? "sun" :
@@ -52,6 +53,32 @@ template KindIcon {
   Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
 
   Icon glyph(name: kind, size: size, color: kind_tint(kind))
+}
+
+// The banner over the inspector and the hierarchy while a prefab is edited, with the button
+// that stops editing it
+template PrefabBanner {
+  const p = prefab_editing()
+  const users = prefab_users(p)
+
+  Layout: {direction: Row, v: Middle, padding: {4, 4, 10, 6}, spacing: 6}
+  Item: {width: {mode: Grow, content_min: false}}
+  Rect: {1, 1}
+  Rgb: skin.select_dim
+
+  Icon glyph(name: "instance", size: 14, color: tint_template)
+
+  text {
+    Layout: {direction: Column, spacing: 1}
+    Item: {width: {mode: Grow, content_min: false}}
+    ClipChildren
+    Label title(text: "Editing prefab {name_of(p)}", color: skin.text)
+    Label note(text: users == 1 ? "Changes apply to its instance" :
+      "Changes apply to all {users} instances", size: skin.small, color: skin.muted)
+  }
+
+  Button done(label: "Done", icon: "check", height: 24, primary: true,
+    tip: "Stop editing the prefab", command: "edit.prefab_done")
 }
 
 // The arrow that expands a row, an empty place for a row without children. A fixed arrow shows
@@ -152,8 +179,10 @@ template TreeRow : Hot {
   const dropping = state.drop_target == e && state.drop_target != 0
   const named = e?[(flecs.core.Identifier, flecs.core.Name)]
   const label = named ? e[(flecs.core.Identifier, flecs.core.Name)].value : ""
-  const source_template = instance_of(e)
-  const generated = e.target(flecs.script.ScriptTemplate) != 0
+  const alive = reflect.alive(e)
+  const none: entity = 0
+  const source_template = !alive ? none : instance_of(e) != 0 ? instance_of(e) : prefab_of(e)
+  const generated = alive ? e.target(flecs.script.ScriptTemplate) != 0 : false
   const number = path_of(e).split("#").last()
   const shown_name = named ? label : "#{number}"
 
@@ -437,7 +466,8 @@ fn tree_row(list: entity, e: entity) -> entity {
 
 // The items of the tree: the entities at the root, and in a search a SearchHit for every entity
 // whose name contains the filter. A search leaves out what the list is made of, as each row it
-// makes would otherwise be a match of its own.
+// makes would otherwise be a match of its own, and outside the engine view the scripts. While a
+// prefab is edited the tree has only the instance it is edited in.
 //
 // The list scrolls the row of the entity reveal into view when it changes, once the layout
 // has placed the row
@@ -452,11 +482,17 @@ template TreeList {
   Layout: {direction: Column, padding: {4, 4, 0, 0}}
   Item: {width: {mode: Grow}}
 
-  if filter == "" {
+  if filter == "" && state.prefab_edit == "" {
     SceneRow scene_row()
   }
 
-  if filter != "" && state.show_engine {
+  if state.prefab_edit != "" {
+    const host = prefab_host()
+
+    if host != 0 {
+      TreeItem(e: host)
+    }
+  } else if filter != "" && state.show_engine {
     query found {
       (flecs.core.Identifier, flecs.core.Name), !TreeList(self|up), !flecs.script.ConstVar,
       !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
@@ -471,7 +507,8 @@ template TreeList {
     query scene_found {
       (flecs.core.Identifier, flecs.core.Name), !flecs.core.Module(self|up),
       !flecs.core.Observer, !flecs.system.System, !flecs.meta.member, !(flecs.core.constant, *),
-      !flecs.script.ConstVar, !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
+      !flecs.script.ConstVar, !flecs.script.MutVar, !flecs.script.Script, ?flecs.core.Prefab,
+      ?flecs.core.Disabled
     }
 
     for (k, name) in scene_found {
@@ -481,7 +518,7 @@ template TreeList {
     }
   }
 
-  if state.show_engine {
+  if state.prefab_edit == "" && state.show_engine {
     query roots {
       !(flecs.core.ChildOf, *), !flecs.script.ConstVar, !flecs.script.MutVar,
       ?flecs.core.Prefab, ?flecs.core.Disabled
@@ -490,7 +527,7 @@ template TreeList {
     for k in roots {
       TreeItem(e: k, search: filter != "")
     }
-  } else {
+  } else if state.prefab_edit == "" {
     query scene_roots {
       !(flecs.core.ChildOf, *), !flecs.core.Module, !flecs.core.Observer, !flecs.system.System,
       !flecs.script.ConstVar, !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
@@ -626,6 +663,10 @@ template HierarchyPanel {
       clear: true)
     IconButton add(icon: "plus", tip: "Create", command: "edit.popup_named create")
     IconButton more(icon: "more", tip: "Options", command: "edit.popup_named tree")
+  }
+
+  if state.prefab_edit != "" {
+    PrefabBanner editing()
   }
 
   ScrollArea list() {

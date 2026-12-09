@@ -1,0 +1,808 @@
+// The commands of reusable objects: making a prefab of an entity and replacing entities with
+// instances of a prefab, editing a prefab in one of its instances, taking back the values an
+// instance overrides and turning an instance into entities of its own. Each command is one step
+// of the undo history.
+//
+// A prefab is declared "@tree ChildOf" above the statements that use it: at the top of the
+// script of the entity it is made of, or in a script in the folder of the scene that the scene
+// includes. A command that changes the statement of an instance writes the script without the
+// statement and then with its new code, so that the instance is made again from its prefab.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+
+// Close the transaction, take back what it changed and fail the command
+fn prefab_abort(text: string) -> bool {
+  cancel()
+  fail(text)
+}
+
+// The lines a script starts with: comments, empty lines, module, include and using
+fn prefab_header_lines(code: string) -> i32 {
+  const lines = code.split("\n")
+  mut head = 0
+  mut leading = true
+
+  for i in 0..lines.count() {
+    const t = lines[i].trim()
+    const top = t == "" || t.starts_with("//") || t.starts_with("using ") ||
+      t.starts_with("include ") || t.starts_with("module ")
+
+    if leading && top {
+      head = i + 1
+    } else {
+      leading = false
+    }
+  }
+
+  head
+}
+
+// Code with text inserted above its statements, below the lines it starts with
+fn prefab_code_top(code: string, text: string) -> string {
+  const lines = code.split("\n")
+  const head = prefab_header_lines(code)
+  mut out: string[] = []
+
+  for i in 0..head {
+    out.push(lines[i])
+  }
+
+  if head > 0 && lines[head - 1].trim() != "" {
+    out.push("")
+  }
+
+  for l in text.split("\n") {
+    out.push(l)
+  }
+
+  if head >= lines.count() || lines[head].trim() != "" {
+    out.push("")
+  }
+
+  for i in head..lines.count() {
+    out.push(lines[i])
+  }
+
+  str.join(out, "\n")
+}
+
+// Code with text after its statements
+fn prefab_code_end(code: string, text: string) -> string {
+  const body = code.trim()
+  body != "" ? "{body}\n\n{text}\n" : "{text}\n"
+}
+
+// Code with the using lines of the scene script that it does not have yet
+fn prefab_code_using(code: string) -> string {
+  const lines = code.split("\n")
+  const scene = script_code(state.scene).split("\n").map((l) -> { l.trim() })
+    .filter((l) -> { l.starts_with("using ") })
+  const missing = scene.filter((u) -> { !lines.any((l) -> { l.trim() == u }) })
+  mut last = -1
+
+  for i in 0..lines.count() {
+    const t = lines[i].trim()
+
+    if t.starts_with("using ") || t.starts_with("include ") || t.starts_with("module ") {
+      last = i
+    }
+  }
+
+  mut out: string[] = []
+
+  if last < 0 {
+    for u in missing {
+      out.push(u)
+    }
+
+    if missing.count() > 0 && lines.count() > 0 && lines[0].trim() != "" {
+      out.push("")
+    }
+  }
+
+  for i in 0..lines.count() {
+    out.push(lines[i])
+
+    if i == last {
+      for u in missing {
+        out.push(u)
+      }
+    }
+  }
+
+  str.join(out, "\n")
+}
+
+// The lines of code with the lines of a statement replaced: from its first line as many lines
+// as it has, by text indented like its first line. An empty text takes the lines out
+fn prefab_code_with(code: string, line: i32, count: i32, text: string) -> string {
+  const lines = code.split("\n")
+  const first = line - 1
+  const head = lines[first]
+  mut n = 0
+
+  while n < head.len() && (head.sub(n, n + 1) == " " || head.sub(n, n + 1) == "\t") {
+    n += 1
+  }
+
+  const indent = head.sub(0, n)
+  mut out: string[] = []
+
+  for i in 0..first {
+    out.push(lines[i])
+  }
+
+  if text != "" {
+    for l in text.split("\n") {
+      out.push(l != "" ? "{indent}{l}" : "")
+    }
+  }
+
+  for i in first + count..lines.count() {
+    out.push(lines[i])
+  }
+
+  str.join(out, "\n")
+}
+
+// Replace the statement of an entity with new code in the open transaction. The script is
+// written without the statement first, so that the entity and its parts are made again
+fn prefab_rewrite(e: entity, text: string) -> bool {
+  const owner = declared_by(e)
+  const line = script_where(e).line
+  const count = script_source(e).split("\n").count()
+  const before = code(owner)
+  touch(owner)
+  script_write(owner.path(), prefab_code_with(before, line, count, ""))
+  script_write(owner.path(), prefab_code_with(before, line, count, text))
+  true
+}
+
+// Make an instance and its parts again from its prefab and the statement of the instance
+fn prefab_refresh(inst: entity) -> bool {
+  prefab_rewrite(inst, script_source(inst))
+}
+
+// The statement that sets a component of an entity to the value it has: the line of the
+// script that sets it when it is one line, else the value in the world
+fn prefab_statement(e: entity, component: id) -> string {
+  const v = script_get(e, component)
+  const owner = declared_by(e)
+  const empty: string[] = []
+  const lines = v.declared && v.line > 0 ? script_code(v.script).split("\n") : empty
+  const line = lines.count() >= v.line && v.line > 0 ? lines[v.line - 1].trim() : ""
+  const name = prefab_short_name(owner, reflect.id(component))
+  const value = reflect.get(e, component, "")
+  const own = line != "" && v.constant && prefab_balanced(line) && !line.ends_with("\{")
+
+  own ? line : reflect.value_type(component) != 0 ? "{name}: {value}" : name
+}
+
+// The statements of the transform an entity sets in its script
+fn prefab_transform_lines(e: entity) -> string[] {
+  const root: entity = 0
+  mut out: string[] = []
+
+  for name in prefab_transforms {
+    if script_get(e, root.lookup(name)).declared {
+      out.push(prefab_statement(e, root.lookup(name)))
+    }
+  }
+
+  out
+}
+
+// The code of an instance of a prefab with statements in its scope
+fn prefab_instance_text(name: string, p: entity, body: string[]) -> string {
+  const lines = body.map((l) -> { l != "" ? "  {l}" : "" })
+  const joined = str.join(lines, "\n")
+  const scope = lines.count() > 0 ? "\n{joined}\n" : "\n"
+  "{name} : {p.path()} \{{scope}}"
+}
+
+// The statements that make a part of an instance like an entity, for the entity and the part
+// of the prefab with the same path: the components the entity sets with a value the part does
+// not have, the children the prefab does not have and the children that differ. The transform
+// of the instance itself is left out (top)
+fn prefab_diff(e: entity, d: entity, top: bool) -> string[] {
+  mut out: string[] = []
+
+  for c in reflect.ids(e) {
+    const name = reflect.id(c)
+    const settable = top ? prefab_statement_id(c) && !prefab_transforms.contains(name) :
+      prefab_part_id(c)
+
+    if settable && script_get(e, c).declared &&
+      (!d.has(c) || reflect.get(e, c, "") != reflect.get(d, c, ""))
+    {
+      out.push(prefab_statement(e, c))
+    }
+  }
+
+  for k in ls(e) {
+    if declared_by(k) != 0 && k.name() != "" {
+      const dk = d.lookup(k.name())
+
+      if dk == 0 {
+        for l in script_source(k).split("\n") {
+          out.push(l)
+        }
+      } else {
+        const sub = prefab_diff(k, dk, false)
+
+        if sub.count() > 0 {
+          out.push("{k.name()} \{")
+
+          for l in sub {
+            out.push(l != "" ? "  {l}" : "")
+          }
+
+          out.push("}")
+        }
+      }
+    }
+  }
+
+  out
+}
+
+// Fail the command when an entity cannot become an instance or a prefab: it is not declared
+// by a script, a template declares it, or it is a prefab, an instance or a part of one
+fn prefab_expect_plain(e: entity) -> bool {
+  expect_alive(e)
+
+  if declared_by(e) == 0 {
+    fail("{e.path()} is not declared by a script")
+  } else if script_where(e).template != 0 {
+    fail("{e.path()} is declared by a template")
+  } else if e.has(flecs.core.Prefab) {
+    fail("{e.name()} is a prefab")
+  } else if prefab_of(e) != 0 {
+    fail("{e.name()} already is an instance of {prefab_of(e).name()}")
+  } else if instance_root(e) != 0 {
+    fail("{e.name()} is a part of {instance_root(e).name()}")
+  }
+
+  true
+}
+
+// Fail the command when the statement of an entity cannot name a prefab: the script of the
+// entity declares the prefab after it, or loads before the script that declares the prefab
+fn prefab_expect_before(e: entity, p: entity) -> bool {
+  const owner = declared_by(e)
+  const from = declared_by(p)
+
+  if from == owner && script_where(p).line > script_where(e).line {
+    fail("{p.name()} is declared after {e.name()} in {owner.name()}")
+  } else if from != owner && owner != state.scene {
+    fail("{e.name()} is declared in {owner.name()}, which cannot use {p.name()}")
+  }
+
+  true
+}
+
+// Make the script that declares a prefab one the scene uses, in the open transaction: a script
+// of the scene, or another script in the folder of the scene that the scene then includes
+fn prefab_use(p: entity) -> bool {
+  const from = declared_by(p)
+  const file = from != 0 ? script_file(from) : ""
+  const used = from == state.scene || scene_files().map((f) -> { loaded_script(f) }).contains(from)
+
+  if !used && include_name(file) == "" {
+    prefab_abort("{p.name()} is declared outside the folder of the scene")
+  } else if !used {
+    asset_include(file)
+  }
+
+  true
+}
+
+// Replace an entity with an instance of a prefab in the open transaction. The instance keeps
+// the transform of the entity, and overrides the values of the prefab that the entity and its
+// children set differently. Children the prefab does not have stay
+fn prefab_replace_with(e: entity, p: entity) -> bool {
+  const name = e.name()
+  mut body = prefab_transform_lines(e)
+
+  for l in prefab_diff(e, p, true) {
+    body.push(l)
+  }
+
+  prefab_rewrite(e, prefab_instance_text(name, p, body))
+}
+
+// Declare a prefab in a file in the open transaction, returns the script of the file. In the
+// script that declares the entity the prefab is made of it goes above the statements, in
+// another script of the scene below them. A file the scene does not load yet gets the prefab
+// on disk, made with the using lines of the scene when it is new, and the scene includes it
+fn prefab_declare_in(file: string, title: string, def: string, owner: entity) -> entity {
+  const s = loaded_script(file)
+
+  if s != 0 {
+    touch(s)
+    script_write(s.path(), s == owner ? prefab_code_top(code(s), def) :
+      prefab_code_end(prefab_code_using(code(s)), def))
+  } else {
+    if include_name(file) == "" || !reflect.alive(state.scene) {
+      prefab_abort("{file} is not in the folder of the scene")
+    }
+
+    const text = fs.exists(file) ? fs.read(file) : ""
+
+    if text.split("\n").any((l) -> {
+      l.trim().starts_with("prefab {title} ") || l.trim() == "prefab {title}"
+    }) {
+      prefab_abort("{file} already declares {title}")
+    }
+
+    fs.mkdir(fs.dir(file))
+
+    if !fs.write(file, prefab_code_end(prefab_code_using(text), def)) {
+      prefab_abort("Cannot write {file}")
+    }
+
+    touch(state.scene)
+    script_write(state.scene.path(), with_include(script_code(state.scene), include_name(file)))
+  }
+
+  const loaded = loaded_script(file)
+
+  if loaded == 0 || script_error(loaded) != "" || script_error(state.scene) != "" {
+    const error = loaded != 0 ? script_error(loaded) : script_error(state.scene)
+    prefab_abort("Cannot declare {title} in {fs.base(file)}: {error}")
+  }
+
+  loaded
+}
+
+// Make a prefab of an entity, declared in a file (empty for the script of the entity), and
+// make the entity an instance of it in place, with its transform. The other selected entities
+// become instances of the prefab too. Returns the prefab
+fn prefab_make(e: entity, name: string, file: string) -> entity {
+  prefab_expect_plain(e)
+  const root: entity = 0
+  const owner = declared_by(e)
+  const own_file = script_file(owner)
+  const place = file != "" ? file : own_file
+  const title = name != "" ? name : unique(0, prefab_name(e.name()))
+  const path = e.path()
+  const source = script_source(e)
+  const head = source.split("\n")[0]
+  const at = head.rfind(e.name())
+  const others = state.selection.filter((s) -> { reflect.alive(s) && s != e })
+    .map((s) -> { s.path() })
+
+  if state.prefab_edit != "" {
+    fail("Finish editing {state.prefab_edit} first")
+  } else if title.contains(" ") || title.contains(".") || "0123456789".contains(title.sub(0, 1)) {
+    fail("'{title}' is not a name, a name has no spaces or dots and does not start with a digit")
+  } else if root.lookup(title) != 0 {
+    fail("There already is an entity {title}")
+  } else if at < 0 || head.sub(0, at).trim() != "" {
+    fail("The statement of {e.name()} cannot become a prefab")
+  } else if shell.commands.core.ls(e).count() == 0 &&
+    !reflect.ids(e).any((c) -> { prefab_own_part(c) && !prefab_transforms.contains(reflect.id(c)) })
+  {
+    fail("{e.name()} has nothing to reuse")
+  } else if place != own_file && owner != state.scene {
+    fail("A prefab of {e.name()} goes in {own_file}, which declares it")
+  } else if !prefab_places(e).contains(place) && include_name(place) == "" {
+    fail("{place} is not in the folder of the scene")
+  }
+
+  const def = "@tree ChildOf\nprefab {title}{head.sub(at + e.name().len(), head.len())}" +
+    source.sub(head.len(), source.len())
+  begin("Make prefab {title}", "")
+  const s = prefab_declare_in(place, title, def, owner)
+  touch(s)
+
+  if root.lookup(title) == 0 {
+    prefab_abort("Cannot declare {title} in {fs.base(place)}")
+  }
+
+  for t in prefab_transforms {
+    if script_get(root.lookup(title), root.lookup(t)).declared {
+      script_remove(root.lookup(title), root.lookup(t))
+    }
+  }
+
+  const at_def = script_where(root.lookup(title)).line
+  const def_lines = code(s).split("\n")
+
+  if def_lines.count() > at_def && def_lines[at_def].trim() == "" {
+    script_write(s.path(), prefab_code_with(code(s), at_def + 1, 1, ""))
+  }
+
+  const made = root.lookup(path)
+  prefab_rewrite(made, prefab_instance_text(made.name(), root.lookup(title),
+    prefab_transform_lines(made)))
+
+  for o in others {
+    const other = root.lookup(o)
+
+    if other != 0 && declared_by(other) != 0 && prefab_of(other) == 0 &&
+      instance_root(other) == 0 && !other.has(flecs.core.Prefab)
+    {
+      prefab_replace_with(other, root.lookup(title))
+    }
+  }
+
+  if root.lookup(path) == 0 || script_error(owner) != "" {
+    prefab_abort("Cannot make {e.name()} an instance of {title}: {script_error(owner)}")
+  }
+
+  commit()
+  reveal(root.lookup(path))
+  select(root.lookup(path))
+  root.lookup(title)
+}
+
+// Replace the selected entities with instances of a prefab, see prefab_replace_with. Returns
+// how many were replaced
+fn prefab_replace(p: entity) -> i32 {
+  expect_alive(p)
+
+  if !object_prefab(p) {
+    fail("{p.path()} is not a prefab")
+  }
+
+  const root: entity = 0
+  const target = p.path()
+  const paths = state.selection.filter((e) -> { reflect.alive(e) && prefab_of(e) != p })
+    .map((e) -> { e.path() })
+
+  if paths.count() == 0 {
+    fail("Select entities to replace with {p.name()}")
+  }
+
+  for path in paths {
+    const e = root.lookup(path)
+    prefab_expect_plain(e)
+    prefab_expect_before(e, p)
+  }
+
+  begin(paths.count() == 1 ? "Replace {root.lookup(paths[0]).name()} with {p.name()}" :
+    "Replace {paths.count()} entities with {p.name()}", "")
+  prefab_use(p)
+
+  for path in paths {
+    prefab_replace_with(root.lookup(path), root.lookup(target))
+  }
+
+  commit()
+  select_list(paths.map((path) -> { root.lookup(path) }))
+  paths.count()
+}
+
+// Open the dialog that makes a prefab of an entity
+fn prefab_make_ask(e: entity) -> bool {
+  prefab_expect_plain(e)
+
+  if state.prefab_edit != "" {
+    fail("Finish editing {state.prefab_edit} first")
+  }
+
+  menu_close()
+  state.reuse_name = unique(0, prefab_name(e.name()))
+  state.reuse_file = prefab_places(e)[0]
+  state.reuse_target = e.path()
+  true
+}
+
+// Set the name of the prefab the dialog makes
+fn prefab_ask_name(name: string) -> string {
+  state.reuse_name = name
+  name
+}
+
+// Set the file the dialog declares the prefab in
+fn prefab_ask_file(file: string) -> string {
+  state.reuse_file = file
+  file
+}
+
+// Close the dialog that makes a prefab
+fn prefab_ask_close() -> bool {
+  state.reuse_target = ""
+  true
+}
+
+// Make the prefab of the dialog and close it
+fn prefab_ask_done() -> entity {
+  const root: entity = 0
+  const e = root.lookup(state.reuse_target)
+  const name = state.reuse_name.trim()
+  const file = state.reuse_file
+  prefab_ask_close()
+  prefab_make(e, name, file)
+}
+
+// Edit the prefab of an instance in that instance: the hierarchy shows the instance, and the
+// changes made to it and its parts change the prefab and so every instance. A prefab is
+// edited in its first instance
+fn prefab_edit(e: entity) -> entity {
+  expect_alive(e)
+  mut inst = instance_root(e)
+  mut top = e
+
+  while top.parent() != 0 && top.parent().has(flecs.core.Prefab) {
+    top = top.parent()
+  }
+
+  if inst == 0 && object_prefab(top) {
+    const users = shell.commands.core.query("(flecs.core.IsA, {top.path()})").filter((r) -> {
+      !r.entity.has(flecs.core.Prefab)
+    })
+
+    if users.count() == 0 {
+      fail("{top.name()} has no instance to edit it in, select it to change its values")
+    }
+
+    inst = users[0].entity
+  }
+
+  if inst == 0 {
+    fail("{e.name()} is not an instance of a prefab")
+  }
+
+  const p = prefab_of(inst)
+  const shown = inst == e || instance_root(e) == inst ? e : inst
+  state.prefab_edit = p.path()
+  state.prefab_host = inst.path()
+  reveal(inst)
+
+  if !state.expanded.contains(inst) {
+    expand(inst)
+  }
+
+  select(shown)
+  const n = prefab_users(p)
+  const what = n == 1 ? "its instance" : "its {n} instances"
+  say("Editing {p.name()}, changes apply to {what}")
+  p
+}
+
+// Stop editing a prefab and select the instance it was edited in
+fn prefab_done() -> bool {
+  const host = prefab_host()
+  const name = state.prefab_edit.split(".").last()
+  state.prefab_edit = ""
+  state.prefab_host = ""
+
+  if reflect.alive(host) {
+    select(host)
+  }
+
+  say("Done editing {name}")
+  true
+}
+
+// Stop editing a prefab when it or the instance it is edited in is gone
+fn prefab_check() -> bool {
+  const gone = state.prefab_edit != "" &&
+    (prefab_editing() == 0 || prefab_host() == 0 || prefab_of(prefab_host()) != prefab_editing())
+
+  if gone {
+    state.prefab_edit = ""
+    state.prefab_host = ""
+  }
+
+  gone
+}
+
+// Select the prefab of an instance or of a part of one
+fn prefab_select(e: entity) -> entity {
+  const p = prefab_of(instance_root(e))
+
+  if p == 0 {
+    fail("{e.name()} is not an instance of a prefab")
+  }
+
+  if state.prefab_edit != "" {
+    prefab_done()
+  }
+
+  select(p)
+  reveal(p)
+  p
+}
+
+// Take the blocks of the parts between an entity and its instance out of the script of the
+// instance when they set nothing, the entity first
+fn prefab_prune(path: string, inst: string) -> bool {
+  const root: entity = 0
+  mut at = path
+
+  while at != inst && at.starts_with("{inst}.") {
+    const e = root.lookup(at)
+
+    if e != 0 && declared_by(e) != 0 && def_of(e) != 0 {
+      const src = script_source(e)
+      const open = src.find("\{")
+      const body = open >= 0 ? src.sub(open + 1, src.rfind("}")).trim() : ""
+
+      if body == "" {
+        script_delete(e)
+      }
+    }
+
+    at = at.sub(0, at.rfind("."))
+  }
+
+  true
+}
+
+// Take back the value an instance or a part of one overrides, so that it has the value of its
+// prefab again
+fn prefab_revert(e: entity, component: id) -> bool {
+  expect_alive(e)
+  const title = short(component)
+
+  if prefab_status(e, component) != "overridden" {
+    fail("{title} of {e.name()} is not overridden")
+  }
+
+  const root: entity = 0
+  const path = e.path()
+  const inst = instance_root(e).path()
+  begin("Revert {title}", "")
+  touch(declared_by(root.lookup(inst)))
+  script_remove(e, component)
+  prefab_prune(path, inst)
+  prefab_refresh(root.lookup(inst))
+  commit()
+  true
+}
+
+// Take back every value an instance overrides. The instance keeps its transform, the
+// components its prefab does not have and the parts its prefab does not have
+fn prefab_revert_all(e: entity) -> bool {
+  expect_alive(e)
+  const p = prefab_of(e)
+
+  if p == 0 {
+    fail("{e.name()} is not an instance of a prefab")
+  } else if prefab_overrides(e).count() == 0 {
+    fail("{e.name()} overrides nothing of {p.name()}")
+  }
+
+  mut body: string[] = []
+
+  for c in reflect.ids(e) {
+    if prefab_statement_id(c) && script_get(e, c).declared && !p.has(c) {
+      body.push(prefab_statement(e, c))
+    }
+  }
+
+  for k in ls(e) {
+    if declared_by(k) != 0 && def_of(k) == 0 {
+      for l in script_source(k).split("\n") {
+        body.push(l)
+      }
+    }
+  }
+
+  begin("Revert {e.name()} to {p.name()}", "")
+  prefab_rewrite(e, prefab_instance_text(e.name(), p, body))
+  commit()
+  true
+}
+
+// Append the values an instance sets as overrides and the children it adds, for a part of the
+// instance and the parts under it: "set <path> <component>" with the path of the part from
+// the instance, and "add <path>" for a child the prefab does not have
+fn prefab_own_under(out: string[], inst: entity, e: entity) -> string[] {
+  mut list = out
+  const p = e.path()
+  const rel = p.sub(inst.path().len(), p.len())
+
+  if e != inst && def_of(e) == 0 {
+    list.push("add {rel}")
+  } else {
+    if declared_by(e) != 0 {
+      for c in reflect.ids(e) {
+        const settable = e == inst ? prefab_statement_id(c) : prefab_part_id(c)
+
+        if settable && script_get(e, c).declared {
+          list.push("set {rel} {reflect.id(c)}")
+        }
+      }
+    }
+
+    for k in ls(e) {
+      if k.name() != "" && (declared_by(k) != 0 || def_of(k) != 0) {
+        list = prefab_own_under(list, inst, k)
+      }
+    }
+  }
+
+  list
+}
+
+// Turn an instance into entities of its own: the statement of the instance becomes the code of
+// its prefab with the values the instance sets and the children it adds
+fn prefab_unlink(e: entity) -> bool {
+  expect_alive(e)
+  const p = prefab_of(e)
+
+  if p == 0 {
+    fail("{e.name()} is not an instance of a prefab")
+  } else if state.prefab_edit != "" {
+    fail("Finish editing {state.prefab_edit} first")
+  }
+
+  const root: entity = 0
+  const none: string[] = []
+  const path = e.path()
+  const owner = declared_by(e)
+  const own = prefab_own_under(none, e, e)
+  mut values: string[] = []
+  mut top: string[] = []
+
+  for o in own {
+    const parts = o.split(" ")
+    const x = root.lookup("{path}{parts[1]}")
+
+    if parts[0] == "set" {
+      for c in reflect.ids(x) {
+        if reflect.id(c) == parts[2] {
+          const statement = prefab_statement(x, c)
+          values.push(reflect.value_type(c) != 0 ? reflect.get(x, c, "") : statement)
+
+          if parts[1] == "" {
+            top.push("  {statement}")
+          }
+        }
+      }
+    } else {
+      values.push(script_source(x))
+    }
+  }
+
+  const source = script_source(p)
+  const head = source.split("\n")[0]
+  const at = head.find(p.name())
+  const body = source.sub(head.len(), source.len())
+  const own_top = top.count() > 0 ? "\n" + str.join(top, "\n") : ""
+  const gap = top.count() > 0 && body.trim() != "}" ? "\n" : ""
+  const text = "{e.name()}{head.sub(at + p.name().len(), head.len())}{own_top}{gap}{body}"
+
+  begin("Unlink {e.name()} from {p.name()}", "")
+  prefab_rewrite(e, text)
+
+  if root.lookup(path) == 0 || script_error(owner) != "" {
+    prefab_abort("Cannot unlink {e.name()}: {script_error(owner)}")
+  }
+
+  for i in 0..own.count() {
+    const parts = own[i].split(" ")
+    const rel = parts[1]
+    const statement = values[i]
+
+    if parts[0] == "set" && rel != "" {
+      const target = root.lookup("{path}{rel}")
+      const component = parts[2].starts_with("(") ? root : root.lookup(parts[2])
+
+      if component != 0 && reflect.value_type(component) != 0 {
+        script_set(target, component, statement)
+      } else if !reflect.ids(target).any((c) -> { reflect.id(c) == parts[2] }) {
+        script_insert(target, statement)
+      }
+    } else if parts[0] == "add" {
+      const parent = rel.sub(0, rel.rfind("."))
+      script_insert(root.lookup("{path}{parent}"), statement)
+    }
+  }
+
+  commit()
+  select(root.lookup(path))
+  true
+}
+

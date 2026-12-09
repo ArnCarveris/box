@@ -30,9 +30,10 @@ fn reveal(e: entity) -> bool {
 
 // Select a list of entities, the last one is the active entity, whose ancestors expand so that
 // the hierarchy shows it. The context menu and the list of components to add are about the
-// entities that were selected, a change closes them
+// entities that were selected, a change closes them. While a prefab is edited, a part of the
+// prefab selects the part of the instance it is edited in
 fn select_list(list: entity[]) -> i32 {
-  const alive = list.filter((e) -> { reflect.alive(e) })
+  const alive = list.filter((e) -> { reflect.alive(e) }).map((e) -> { edit_shown(e) })
   const nil: entity = 0
   const last = alive.count() > 0 ? alive.last() : nil
   const same = alive.count() == state.selection.count() && last == state.active &&

@@ -81,6 +81,7 @@ fn changed() -> bool {
 
   run("edit.attach")
   run("edit.asset_refresh")
+  run("edit.prefab_check")
   true
 }
 

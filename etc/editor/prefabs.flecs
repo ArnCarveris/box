@@ -1,0 +1,278 @@
+// Reusable objects as the editor sees them. A reusable object is a prefab a script declares at
+// the root of its hierarchy, with its parts as children ("@tree ChildOf", so that the parts of
+// an instance have the names of the parts of the prefab). An instance is an entity with
+// (IsA, Prefab): its parts are made from the parts of the prefab, and a value the statement of
+// the instance sets for a part, in a block with the name of the part, overrides the value of
+// the prefab. A change of a prefab makes its instances again from the prefab and their
+// overrides.
+//
+// A prefab is edited in an instance of it: while it is, the hierarchy shows that instance and
+// an edit of the instance or of one of its parts changes the prefab.
+
+module box.editor
+
+using flecs.script
+using flecs.script.shell.commands.script
+using box.std
+
+// The components of the transform of an instance, which its statement sets and its prefab does
+// not have
+export const prefab_transforms: string[] =
+  ["box.transform.Position", "box.transform.Rotation", "box.transform.Scale"]
+
+// Whether a component is not part of a material, which a prefab that is only a material has
+fn prefab_own_part(c: id) -> bool {
+  const name = reflect.id(c)
+  !name.starts_with("flecs.") && !name.starts_with("(") && !name.starts_with("box.material.") &&
+    name != "Prefab"
+}
+
+// Whether an entity is a reusable object: a prefab a script outside the engine declares at the
+// root of a hierarchy of prefabs, with parts or with components that are not only a material
+fn object_prefab(p: entity) -> bool {
+  mut ok = false
+
+  if p != 0 {
+    ok = p.has(flecs.core.Prefab)
+  }
+
+  if ok {
+    const parent = p.parent()
+    const path = p.path()
+    ok = !(parent != 0 && parent.has(flecs.core.Prefab)) && !path.starts_with("box.") &&
+      !path.starts_with("flecs.") && script_get(p, flecs.core.Identifier).script != 0 &&
+      (shell.commands.core.ls(p).count() > 0 || reflect.ids(p).any((c) -> { prefab_own_part(c) }))
+  }
+
+  ok
+}
+
+// The reusable object an entity is an instance of, 0 when it is not an instance of one
+fn prefab_of(e: entity) -> entity {
+  const none: entity = 0
+  const base = e != 0 ? e.target(flecs.core.IsA) : none
+  base != 0 && object_prefab(base) ? base : none
+}
+
+// The instance an entity is a part of, the entity itself when it is an instance, 0 when it is
+// neither: the nearest of the entity and its parents that is an instance
+fn instance_root(e: entity) -> entity {
+  mut cur: entity = 0
+  mut found: entity = 0
+
+  if e != 0 {
+    cur = e
+  }
+
+  while cur != 0 && found == 0 {
+    if prefab_of(cur) != 0 {
+      found = cur
+    }
+
+    cur = cur.parent()
+  }
+
+  found
+}
+
+// Whether an entity is a part of an instance, made from a part of its prefab
+fn prefab_part(e: entity) -> bool {
+  const inst = instance_root(e)
+  inst != 0 && inst != e
+}
+
+// The entity of a prefab an instance or a part of an instance is made from: the prefab for the
+// instance, the part of the prefab with the same path for a part. 0 for an entity that is
+// neither, and for a part the instance has that its prefab does not have
+fn def_of(e: entity) -> entity {
+  const none: entity = 0
+  const root: entity = 0
+  const inst = instance_root(e)
+  const p = e != 0 ? e.path() : ""
+  const rel = inst != 0 ? p.sub(inst.path().len(), p.len()) : ""
+  inst != 0 ? root.lookup("{prefab_of(inst).path()}{rel}") : none
+}
+
+// Where the value of a component of an instance or of a part of one comes from: "inherited"
+// from its prefab, "overridden" by a value the statement of the instance sets, or "" when the
+// prefab does not have the component
+fn prefab_status(e: entity, component: id) -> string {
+  const d = def_of(e)
+  d != 0 && d.has(component) ?
+    (script_get(e, component).declared ? "overridden" : "inherited") : ""
+}
+
+// Whether a component is one the statement of an entity can set: not the name, the parent, the
+// script or the prefab of the entity
+fn prefab_statement_id(c: id) -> bool {
+  const name = reflect.id(c)
+  !name.starts_with("(Identifier,") && !name.starts_with("(ChildOf,") &&
+    !name.starts_with("(flecs.script.Script,") && !name.starts_with("(IsA,") &&
+    name != "Prefab"
+}
+
+// Whether a component is one the statement of a part of an instance can set: a component of
+// prefab_statement_id, or the material it is an instance of
+fn prefab_part_id(c: id) -> bool {
+  prefab_statement_id(c) || reflect.id(c).starts_with("(IsA,")
+}
+
+// Append the overrides of a part of an instance and of the parts under it, each as the path of
+// the part from the instance and the name of the component
+fn prefab_overrides_under(out: string[], inst: entity, e: entity) -> string[] {
+  mut list = out
+  const d = def_of(e)
+
+  if d != 0 {
+    const p = e.path()
+    const rel = p.sub(inst.path().len(), p.len())
+
+    for c in reflect.ids(e) {
+      const settable = e == inst ? prefab_statement_id(c) : prefab_part_id(c)
+
+      if settable && d.has(c) && script_get(e, c).declared {
+        list.push("{rel} {reflect.id(c)}")
+      }
+    }
+  }
+
+  for k in shell.commands.core.ls(e) {
+    if instance_root(k) == inst {
+      list = prefab_overrides_under(list, inst, k)
+    }
+  }
+
+  list
+}
+
+// The values an instance overrides, see prefab_overrides_under
+fn prefab_overrides(inst: entity) -> string[] {
+  const none: string[] = []
+  inst != 0 ? prefab_overrides_under(none, inst, inst) : none
+}
+
+// The number of instances of a prefab
+fn prefab_users(p: entity) -> i32 {
+  p != 0 ?
+    shell.commands.core.query("(flecs.core.IsA, {p.path()})").filter((r) -> {
+      !r.entity.has(flecs.core.Prefab)
+    }).count() : 0
+}
+
+// The reusable objects the scripts of the project declare, by name
+fn prefab_list() -> entity[] {
+  mut keys: string[] = []
+
+  for row in shell.commands.core.query("flecs.core.Prefab") {
+    if object_prefab(row.entity) {
+      keys.push("{row.entity.name().lower()} {row.entity.path()}")
+    }
+  }
+
+  const root: entity = 0
+  keys.sort().map((k) -> { root.lookup(k.split(" ")[1]) })
+}
+
+// The name of a prefab made from an entity: the words of its name joined, each with a capital
+fn prefab_name(text: string) -> string {
+  mut out = ""
+
+  for w in text.replace("-", "_").replace(" ", "_").split("_") {
+    if w != "" && !w.is_number() {
+      out = "{out}{w.sub(0, 1).upper()}{w.sub(1, w.len())}"
+    }
+  }
+
+  out == "" ? "Prefab" : "0123456789".contains(out.sub(0, 1)) ? "P{out}" : out
+}
+
+// The prefab that is edited, 0 for none
+fn prefab_editing() -> entity {
+  const root: entity = 0
+  state.prefab_edit != "" ? root.lookup(state.prefab_edit) : root
+}
+
+// The instance a prefab is edited in, 0 for none
+fn prefab_host() -> entity {
+  const root: entity = 0
+  state.prefab_host != "" ? root.lookup(state.prefab_host) : root
+}
+
+// Whether a path is a path or the path of a descendant of another path
+fn path_within(p: string, scope: string) -> bool {
+  scope != "" && (p == scope || p.starts_with("{scope}."))
+}
+
+// The entity an edit changes: while a prefab is edited, the part of the prefab for the
+// instance it is edited in or a part of that instance. Any other entity, and a part the
+// prefab does not have, is changed itself
+fn edit_target(e: entity) -> entity {
+  const root: entity = 0
+  const p = e != 0 ? e.path() : ""
+  const host = state.prefab_host
+  const found = path_within(p, host) ?
+    root.lookup("{state.prefab_edit}{p.sub(host.len(), p.len())}") : root
+  found != 0 ? found : e
+}
+
+// The entity that shows a part of the prefab that is edited: the part of the instance it is
+// edited in. Any other entity shows itself
+fn edit_shown(e: entity) -> entity {
+  const root: entity = 0
+  const p = e != 0 ? e.path() : ""
+  const def = state.prefab_edit
+  const found = path_within(p, def) ?
+    root.lookup("{state.prefab_host}{p.sub(def.len(), p.len())}") : root
+  found != 0 ? found : e
+}
+
+// The script file next to the scene that keeps prefabs: <scene>/prefabs.flecs
+fn prefab_file() -> string {
+  const f = state.scene_file
+  const dir = fs.dir(f)
+  f == "" ? "" : dir != "" ? "{dir}/{fs.stem(f)}/prefabs.flecs" : "{fs.stem(f)}/prefabs.flecs"
+}
+
+// The files a prefab made from an entity can be declared in: the script that declares the
+// entity, and for an entity of the scene the prefab file of the scene and the scripts in the
+// folder of the scene it includes
+fn prefab_places(e: entity) -> string[] {
+  const none: entity = 0
+  const owner = e != 0 ? script_get(e, flecs.core.Identifier).script : none
+  mut list: string[] = []
+
+  if owner != 0 {
+    list.push(script_file(owner))
+  }
+
+  if owner != 0 && owner == state.scene {
+    const own = prefab_file()
+
+    if own != "" && !list.contains(own) {
+      list.push(own)
+    }
+
+    for f in scene_files() {
+      if !list.contains(f) && include_name(f) != "" {
+        list.push(f)
+      }
+    }
+  }
+
+  list.filter((f) -> { f != "" })
+}
+
+// The name of a component in a script: without its module when the script uses the module
+fn prefab_short_name(owner: entity, name: string) -> string {
+  const at = name.rfind(".")
+  const scope = at > 0 ? name.sub(0, at) : ""
+  const used = owner != 0 && scope != "" &&
+    script_code(owner).split("\n").any((l) -> { l.trim() == "using {scope}" })
+  used ? name.sub(at + 1, name.len()) : name
+}
+
+// Whether a line of code has as many opening as closing braces and brackets
+fn prefab_balanced(line: string) -> bool {
+  line.split("\{").count() == line.split("}").count() &&
+    line.split("[").count() == line.split("]").count()
+}

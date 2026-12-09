@@ -160,10 +160,13 @@ fn frame() -> bool {
 
 // Select what is at a point of a viewport, in points from its top left corner. A click on a
 // part of a template instance selects the instance, a click on a part of the active instance
-// selects the part. toggle adds to the selection or takes out of it
+// selects the part. A click on a part of an instance of a prefab selects the instance, unless
+// the instance or one of its parts is active. While a prefab is edited only the instance it is
+// edited in can be picked. toggle adds to the selection or takes out of it
 fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
   expect_view(i)
   const hit = box.picking.pick(scene_view_of(i), x, y).entity
+  const nil: entity = 0
   mut target = hit
 
   while target != 0 && target.parent() != 0 &&
@@ -173,6 +176,20 @@ fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
 
   if target != hit && (target == state.active || state.selection.contains(hit)) {
     target = hit
+  }
+
+  mut outer = instance_root(target)
+
+  while outer != 0 && instance_root(outer.parent()) != 0 {
+    outer = instance_root(outer.parent())
+  }
+
+  const current = reflect.alive(state.active) ? state.active.path() : ""
+
+  if state.prefab_host != "" {
+    target = target != 0 && path_within(target.path(), state.prefab_host) ? target : nil
+  } else if outer != 0 && !path_within(current, outer.path()) {
+    target = outer
   }
 
   if toggle {

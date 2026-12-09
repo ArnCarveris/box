@@ -111,13 +111,82 @@ fn create_menu(parent: string) -> MenuItem[] {
   items
 }
 
+// Items with a separator and more items after them
+fn with_items(items: MenuItem[], more: MenuItem[]) -> MenuItem[] {
+  mut out = items
+  out.push(sep())
+
+  for it in more {
+    out.push(it)
+  }
+
+  out
+}
+
+// The prefabs the selected entities can be replaced with an instance of
+fn prefab_replace_menu() -> MenuItem[] {
+  mut items: MenuItem[] = []
+
+  for p in prefab_list() {
+    items.push(item(p.name(), "edit.prefab_replace {p.path()}", "", "instance"))
+  }
+
+  if items.count() == 0 {
+    items.push(heading("No prefabs yet"))
+  }
+
+  items
+}
+
 // The items of a submenu by its key: create, or create.<group> for a group of create_kinds,
-// followed by the path of the parent of the entities they create after a space
+// followed by the path of the parent of the entities they create after a space, or prefabs
+// for the prefabs the selection can be replaced with
 fn submenu_items(key: string) -> MenuItem[] {
   const parts = key.split(" ")
   const parent = parts.count() > 1 ? parts[1] : ""
-  parts[0] == "create" ? create_menu(parent) :
+  parts[0] == "prefabs" ? prefab_replace_menu() : parts[0] == "create" ? create_menu(parent) :
     create_group_menu(parts[0].replace("create.", ""), parent)
+}
+
+// Whether a prefab can be made of an entity, or the entity replaced with an instance of one:
+// a script declares it, it is no prefab and it is not an instance or a part of one
+fn prefab_plain(e: entity) -> bool {
+  mut ok = false
+
+  if box.std.reflect.alive(e) {
+    ok = !e.has(flecs.core.Prefab) && instance_root(e) == 0 &&
+      flecs.script.shell.commands.script.script_get(e, flecs.core.Identifier).script != 0 &&
+      flecs.script.shell.commands.script.script_where(e).template == 0
+  }
+
+  ok
+}
+
+// The items of reusable objects for an entity: making a prefab of it and replacing it with an
+// instance, or for an instance editing, selecting, reverting and unlinking its prefab
+fn prefab_items(e: entity) -> MenuItem[] {
+  const none: entity = 0
+  const alive = box.std.reflect.alive(e)
+  const inst = alive ? instance_root(e) : none
+  const p = alive ? e.path() : ""
+  const ip = inst != 0 ? inst.path() : ""
+  mut items: MenuItem[] = []
+
+  if state.prefab_edit != "" {
+    items.push(item("Done Editing Prefab", "edit.prefab_done", "Esc", "check"))
+  } else if inst != 0 {
+    items.push(item("Edit Prefab", "edit.prefab_edit {p}", "", "instance"))
+    items.push(item("Select Prefab", "edit.prefab_select {p}", "", "select"))
+    items.push(item_if("Revert to Prefab", "edit.prefab_revert_all {ip}", "", "reset",
+      prefab_overrides(inst).count() > 0))
+    items.push(item("Unlink from Prefab", "edit.prefab_unlink {ip}", "", "link"))
+  } else {
+    items.push(item_if("Make Reusable...", "edit.prefab_make_ask {p}", "", "instance",
+      prefab_plain(e)))
+    items.push(sub("Replace with Instance of", "prefabs", "instance"))
+  }
+
+  items
 }
 
 fn view_menu(tool: string, space: string, snap: bool, grid: bool, engine: bool, views: i32,
@@ -168,9 +237,9 @@ fn help_menu() -> MenuItem[] {
 // The items of a menu of the menu bar by its title
 fn menu_items(title: string) -> MenuItem[] {
   title == "File" ? file_menu(state.scene_file) :
-  title == "Edit" ? edit_menu(state.undo.count() > 0 ? state.undo.last().label : "",
+  title == "Edit" ? with_items(edit_menu(state.undo.count() > 0 ? state.undo.last().label : "",
     state.redo.count() > 0 ? state.redo.last().label : "", state.selection.count(),
-    state.clipboard != "") :
+    state.clipboard != ""), prefab_items(state.active)) :
   title == "Create" ? create_menu("") :
   title == "View" ? view_menu(state.tool, state.space, state.snap, state.grid, state.show_engine,
     state.viewports, state.playing) :
@@ -195,7 +264,7 @@ fn entity_menu(e: entity) -> MenuItem[] {
     item("Expand All", "edit.expand_all {p}", "", "chevron_down"),
     item("Collapse All", "edit.collapse_all", "", "chevron_right")
   ]
-  items
+  with_items(items, prefab_items(e))
 }
 
 // The context menu of the empty part of the hierarchy
@@ -224,7 +293,12 @@ fn component_menu(e: entity, component: id) -> MenuItem[] {
     sep(),
     item_if("Remove Component", "edit.remove {p} {name}", "", "trash", edit)
   ]
-  items
+  const status = prefab_status(e, component)
+  const revert: MenuItem[] = [
+    item_if("Revert to Prefab", "edit.prefab_revert {p} {name}", "", "reset",
+      status == "overridden")
+  ]
+  status != "" ? with_items(items, revert) : items
 }
 
 fn material_menu(e: entity) -> MenuItem[] {

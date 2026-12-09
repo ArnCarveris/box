@@ -222,7 +222,8 @@ template ViewOverlay {
 
 // One viewport in the workspace: shows its texture, tells the editor where it is, and turns
 // the pointer into commands. The left button picks, the right button or Alt+left orbits, the
-// middle button or Shift+left pans and the wheel zooms
+// middle button or Shift+left pans and the wheel zooms. A double click on an instance of a
+// prefab edits the prefab
 template ViewportPanel {
   prop view: i32 = 0
 
@@ -300,8 +301,12 @@ template ViewportPanel {
       const b = this[box.layout.Bounds]
 
       if moved < 4 && e.button == 0 && !e.alt && e.target == this {
-        box.command.commands.edit.pick(view,
+        const picked = box.command.commands.edit.pick(view,
           e.local_x + b.width / 2, b.height / 2 - e.local_y, e.ctrl || e.meta || e.shift)
+
+        if e.clicks == 2 && picked != 0 && state.prefab_edit == "" && instance_root(picked) != 0 {
+          box.command.commands.run("edit.prefab_edit {picked.path()}")
+        }
       } else if moved < 4 && e.button == 2 && e.target == this {
         const hit = box.command.commands.edit.pick(view,
           e.local_x + b.width / 2, b.height / 2 - e.local_y, false)
