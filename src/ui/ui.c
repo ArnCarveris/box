@@ -144,7 +144,7 @@ void BoxUiImport(
     box_ui_keys_import(world, st);
     box_ui_events_import(world, st, on, ui);
     box_ui_activation_import(world, ui);
-    box_ui_text_edit_import(world, st);
+    box_ui_text_edit_import(world, st, ui);
     box_ui_overlay_import(world, st);
     box_ui_widgets_import(world, ui);
     st->theme = ecs_lookup(world, "box.ui.theme");

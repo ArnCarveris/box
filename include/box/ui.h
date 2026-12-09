@@ -219,6 +219,23 @@ bool box_ui_focus(
     ecs_world_t *world,
     ecs_entity_t entity);
 
+/** Select a range of the value of a TextEdit from C, as ui.select(entity, anchor, caret) does
+ * from a script, and scroll the caret into view.
+ *
+ * Offsets past the end of the value go to its end, offsets inside a character to its start.
+ *
+ * @param world The world
+ * @param entity The entity with the TextEdit
+ * @param anchor Byte offset of the end of the selection the caret is not at
+ * @param caret Byte offset of the caret
+ * @return Whether the entity has a TextEdit
+ */
+bool box_ui_select(
+    ecs_world_t *world,
+    ecs_entity_t entity,
+    int32_t anchor,
+    int32_t caret);
+
 /** Get the text that KeyCapture took from Input.text this frame.
  *
  * @param world The world

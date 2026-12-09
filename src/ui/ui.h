@@ -364,14 +364,16 @@ void box_ui_activation_import(
     ecs_world_t *world,
     ecs_entity_t ui);
 
-/** Register TextEdit, TextEditStatus, their hooks, observer and update system.
+/** Register TextEdit, TextEditStatus, their hooks, observer and update system, and ui.select.
  *
  * @param world The world
  * @param st The module state
+ * @param ui The flecs.script.ui scope
  */
 void box_ui_text_edit_import(
     ecs_world_t *world,
-    box_ui_state_t *st);
+    box_ui_state_t *st,
+    ecs_entity_t ui);
 
 /** Insert the text and the paste KeyCapture took this frame into the focused TextEdit.
  *

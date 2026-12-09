@@ -272,6 +272,72 @@ def test_create_button_makes_folder(app):
         remove(folder)
 
 
+def check_rename_in_view(app, path, stem):
+    """Check that the tile of path is in the view of the browser and that its rename field has
+    the focus with the name before the extension selected."""
+    entity = rename_input(app)
+    x, y = center(app, find_tile(app, path))
+    ax, ay = center(app, area(app))
+    h = value(app.exec("get %s box.layout.Bounds.height" % area(app)))
+    app.check(ay - h / 2 <= y <= ay + h / 2,
+              "the tile of %s at y %d is outside the browser from %d to %d" %
+              (path, y, ay - h / 2, ay + h / 2))
+    status = value(app.exec("get %s box.ui.TextEditStatus" % entity))
+    app.check(status["anchor"] == 0 and status["caret"] == len(stem),
+              "the rename field selects %d to %d, not %r" %
+              (status["anchor"], status["caret"], stem))
+
+
+def test_new_script_in_full_folder_is_shown_and_focused(app):
+    folder = project()
+    try:
+        for i in range(60):
+            write("%s/a%02d.flecs" % (folder, i), "")
+        browse(app, folder)
+        find_tile(app, folder + "/a00.flecs")
+        app.exec("edit.asset_new_script %s" % folder)
+        check_rename_in_view(app, folder + "/untitled.flecs", "untitled")
+        app.exec("key_type brick")
+        app.exec("key_press Enter")
+        app.wait_input()
+        app.wait_for('eval "box.editor.state.asset_renaming"', lambda out: value(out) == "",
+                     what="the rename ended by Enter")
+        app.check(exists(folder + "/brick.flecs") and not exists(folder + "/untitled.flecs"),
+                  "typing into the rename field did not rename untitled.flecs to brick.flecs")
+    finally:
+        remove(folder)
+
+
+def test_rename_and_duplicate_far_down_are_shown_and_focused(app):
+    folder = project()
+    try:
+        for i in range(60):
+            write("%s/a%02d.flecs" % (folder, i), "")
+        browse(app, folder)
+        find_tile(app, folder + "/a00.flecs")
+        app.exec("edit.asset_rename_begin %s/a57.flecs" % folder)
+        check_rename_in_view(app, folder + "/a57.flecs", "a57")
+        app.exec("key_press Escape")
+        app.wait_input()
+        app.wait_for('eval "box.editor.state.asset_renaming"', lambda out: value(out) == "",
+                     what="the rename ended by Escape")
+        app.exec("edit.asset_rename_begin %s/a00.flecs" % folder)
+        check_rename_in_view(app, folder + "/a00.flecs", "a00")
+        app.exec("key_press Escape")
+        app.wait_input()
+        app.exec("edit.asset_duplicate %s/a59.flecs" % folder)
+        check_rename_in_view(app, folder + "/a59_2.flecs", "a59_2")
+        app.exec("key_type copy")
+        app.exec("key_press Enter")
+        app.wait_input()
+        app.wait_for('eval "box.editor.state.asset_renaming"', lambda out: value(out) == "",
+                     what="the rename of the copy ended by Enter")
+        app.check(exists(folder + "/copy.flecs") and exists(folder + "/a59.flecs"),
+                  "the copy of a59.flecs was not renamed to copy.flecs")
+    finally:
+        remove(folder)
+
+
 def test_rename_keeps_extension_and_follows_script_editor(app):
     folder = project()
     try:

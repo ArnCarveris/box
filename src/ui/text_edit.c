@@ -1199,9 +1199,52 @@ static void BoxUiTextEditUpdate(
     }
 }
 
+bool box_ui_select(
+    ecs_world_t *world,
+    ecs_entity_t entity,
+    int32_t anchor,
+    int32_t caret)
+{
+    box_ui_state_t *st = box_ui_state(world);
+    box_ui_edit_t ed;
+    bool result = false;
+    if (!st || !box_ui_edit_begin(world, entity, &ed)) {
+        goto done;
+    }
+
+    ed.status.anchor = box_utf8_floor(ed.value, ed.length, anchor < 0 ? 0 : anchor);
+    ed.status.caret = box_utf8_floor(ed.value, ed.length, caret < 0 ? 0 : caret);
+    ed.s->reveal = true;
+    ecs_set_ptr(world, entity, TextEditStatus, &ed.status);
+    box_ui_edit_mark(world, st, entity);
+    result = true;
+done:
+    return result;
+}
+
+/** Select a range of the value of a TextEdit: ui.select(entity, anchor, caret).
+ *
+ * @param ctx Call context
+ * @param argc Number of arguments
+ * @param argv The entity, the byte offset of the anchor and of the caret
+ * @param result Receives whether the entity has a TextEdit
+ */
+static void box_ui_select_fn(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ctx->world);
+    (void)argc;
+    *(bool*)result->ptr = box_ui_select(world, *(ecs_entity_t*)argv[0].ptr,
+        *(int32_t*)argv[1].ptr, *(int32_t*)argv[2].ptr);
+}
+
 void box_ui_text_edit_import(
     ecs_world_t *world,
-    box_ui_state_t *st)
+    box_ui_state_t *st,
+    ecs_entity_t ui)
 {
     ecs_entity_t *font = ecs_os_malloc_t(ecs_entity_t);
     *font = ecs_lookup(world, "box.text.DefaultFont");
@@ -1224,6 +1267,17 @@ void box_ui_text_edit_import(
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, Focusable);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, KeyCapture);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, ecs_id(TextEditStatus));
+    ecs_function(world, {
+        .name = "select",
+        .parent = ui,
+        .return_type = ecs_id(ecs_bool_t),
+        .params = {
+            { "entity", ecs_id(ecs_entity_t) },
+            { "anchor", ecs_id(ecs_i32_t) },
+            { "caret", ecs_id(ecs_i32_t) }
+        },
+        .callback = box_ui_select_fn
+    });
 
     st->edits = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "TextEdits" }),

@@ -407,6 +407,7 @@ fn asset_duplicate(path: string) -> string {
 
   asset_scan()
   state.asset = target
+  state.asset_renaming = target
   say("Duplicated {fs.base(path)} as {fs.base(target)}")
   target
 }

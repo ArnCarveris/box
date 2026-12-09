@@ -468,6 +468,8 @@
                     "home_end",
                     "shift_selection",
                     "select_all",
+                    "select_range",
+                    "select_from_script",
                     "backspace_repeat",
                     "click_placement",
                     "drag_select",

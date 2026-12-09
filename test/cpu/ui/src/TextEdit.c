@@ -864,6 +864,52 @@ void TextEdit_select_all(void) {
     ecs_fini(world);
 }
 
+void TextEdit_select_range(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world("TextEdit: {value: \"name.flecs\"}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    edit_focus(world, s);
+    test_bool(box_ui_select(world, edit_field(world), 0, 4), true);
+    ecs_progress(world, EDIT_DT);
+    edit_expect(world, 0, 4);
+    edit_parts_t parts = edit_parts(world, edit_field(world));
+    const Rect *r = ecs_get(world, parts.selection, Rect);
+    test_assert(r != NULL);
+    test_assert(r->width > 0);
+    edit_run(world, s, "key_type file");
+    test_str(edit_value(world), "file.flecs");
+    edit_expect(world, 4, 4);
+    test_bool(box_ui_select(world, edit_field(world), 20, -3), true);
+    ecs_progress(world, EDIT_DT);
+    edit_expect(world, 10, 0);
+    test_bool(box_ui_select(world, edit_e(world, "hud.form"), 0, 1), false);
+    ecs_fini(world);
+}
+
+void TextEdit_select_from_script(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world("TextEdit: {value: \"name.flecs\"}");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    test_assert(ecs_script_run(world, "select",
+        "using flecs.script\n"
+        "template Picker {\n"
+        "  prop target: entity = 0\n"
+        "  async {\n"
+        "    await focus(target)\n"
+        "    ui.select(target, 0, 4)\n"
+        "  }\n"
+        "}\n"
+        "picker { Picker: {target: hud.form.field} }\n", NULL) == 0);
+    ecs_progress(world, EDIT_DT);
+    ecs_progress(world, EDIT_DT);
+    test_uint(ecs_singleton_get(world, FocusStatus)->focused, edit_field(world));
+    edit_expect(world, 0, 4);
+    test_bool(edit_status(world).focused, true);
+    edit_run(world, s, "key_type file");
+    test_str(edit_value(world), "file.flecs");
+    ecs_fini(world);
+}
+
 void TextEdit_backspace_repeat(void) {
     // ui/text_edit
     ecs_world_t *world = edit_world("TextEdit: {value: \"abcdef\"}");
