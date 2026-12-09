@@ -224,6 +224,43 @@ def test_search_with_engine_leaves_out_its_rows(app):
     app.check(all(rows(app)[p][1] == 0 for p in second), "a match is not flat")
 
 
+def test_search_match_expands_with_context(app):
+    wait_order(app, lambda o: "world" in o, "the row of world")
+    app.exec('edit.filter b')
+    wait_order(app, lambda o: o == ["world.b"], "the row of world.b")
+    context = parse_value(app.exec("get %s.context box.text.Text.value" % row_of(app, "world.b")))
+    app.check(context == "world", "the match world.b shows the context %r" % context)
+    app.check(not rows(app)["world.b"][2], "world.b has an arrow without children")
+
+    app.exec("new world.b.c")
+    app.wait_for("query box.editor.TreeRow", lambda out: rows(app)["world.b"][2],
+                 what="an arrow on the match world.b")
+    expand(app, "world.b")
+    wait_order(app, lambda o: o == ["world.b", "world.b.c"], "the child of the match world.b")
+    app.check(rows(app)["world.b.c"][1] == 1, "the depth of world.b.c is %d" %
+              rows(app)["world.b.c"][1])
+    app.check(caption(app, "world.b.c") == "c", "world.b.c is captioned %r" %
+              caption(app, "world.b.c"))
+
+    app.exec("new world.b.c.d")
+    expand(app, "world.b.c")
+    wait_order(app, lambda o: o == ["world.b", "world.b.c", "world.b.c.d"],
+               "the child of world.b.c under the match")
+
+    expand(app, "world.b")
+    wait_order(app, lambda o: o == ["world.b"], "the match world.b collapsed")
+
+    app.exec('edit.filter a1')
+    wait_order(app, lambda o: o == ["world.a.a1"], "the row of world.a.a1")
+    context = parse_value(app.exec("get %s.context box.text.Text.value" %
+                                   row_of(app, "world.a.a1")))
+    app.check(context == "world.a", "the match world.a.a1 shows the context %r" % context)
+
+    app.exec("rm world.a.a1")
+    wait_order(app, lambda o: o == [], "no rows after deleting the match")
+    app.check(app.exec("logs error") == '""', "deleting a match logged errors")
+
+
 def test_keys_step_through_rows(app):
     expand(app, "world")
     wait_order(app, lambda o: "world.a" in o, "the rows of the children of world")

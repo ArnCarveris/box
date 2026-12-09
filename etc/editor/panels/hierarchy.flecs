@@ -131,11 +131,13 @@ template RenameField {
   }
 }
 
-// One row of the tree
+// One row of the tree. A row with a context shows it faint after the name, such as the path of
+// the parent of a search match
 template TreeRow : Hot {
   prop e: entity = 0
   prop depth: i32 = 0
   prop kids: bool = false
+  prop context: string = ""
 
   mut dragged: f32 = 0
 
@@ -185,6 +187,15 @@ template TreeRow : Hot {
     caption {
       Text: {value: shown_name, size: skin.font}
       Rgb: selected ? skin.text : !named || generated ? skin.muted : skin.text
+    }
+
+    if context != "" {
+      Gap gap_context(size: 6)
+
+      context {
+        Text: {value: context, size: skin.small}
+        Rgb: skin.faint
+      }
     }
 
     Spring gap_b()
@@ -274,24 +285,26 @@ template TreeRow : Hot {
 
 // An entity of the tree: its row and, while it is expanded, the items of its children. The
 // children are entities that are not script variables, and unless the engine is shown not
-// modules, observers, systems or the members of types. A flat item is a search match only
+// modules, observers, systems or the members of types.
+//
+// A flat item is a search match: its row shows the path of its parent, and it expands as well
 template TreeItem {
   prop e: entity = 0
   prop depth: i32 = 0
   prop flat: bool = false
 
+  const context = !flat || !reflect.alive(e) ? "" : e.parent() != 0 ? e.parent().path() : ""
+
   Layout: {direction: Column}
   Item: {width: {mode: Grow}}
 
-  if flat {
-    TreeRow row(e: e)
-  } else if state.show_engine {
+  if state.show_engine {
     query kids {
       (flecs.core.ChildOf, $e), !flecs.script.ConstVar, !flecs.script.MutVar,
       ?flecs.core.Prefab, ?flecs.core.Disabled
     }
 
-    TreeRow row(e: e, depth: depth, kids: kids)
+    TreeRow row(e: e, depth: depth, kids: kids, context: context)
 
     if kids && state.expanded.contains(e) {
       for k in kids {
@@ -305,7 +318,7 @@ template TreeItem {
       !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
     }
 
-    TreeRow row(e: e, depth: depth, kids: scene_kids)
+    TreeRow row(e: e, depth: depth, kids: scene_kids, context: context)
 
     if scene_kids && state.expanded.contains(e) {
       for k in scene_kids {
