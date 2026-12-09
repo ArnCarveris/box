@@ -160,7 +160,7 @@ ECS_STRUCT(LayoutFloat, {
     float y;             /**< Offset from the anchor point on the y axis, up */
     bool flip;           /**< Keep the float inside its layout root (or LayoutFill surface): on y
                           *   it flips to the anchor's other side when that fits better, y offset
-                          *   mirrored; on x it is shifted to stay inside */
+                          *   mirrored; it shifts to stay inside, on y its top first */
     bool clip;           /**< A clipped overlay: the ClipChildren ancestors of its parent
                           *   still clip it, and it draws in the order of its parent, after its
                           *   siblings */

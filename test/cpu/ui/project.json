@@ -327,6 +327,7 @@
                     "flip_right_edge",
                     "flip_left_edge",
                     "flip_against_root",
+                    "flip_shifts_inside_when_no_side_fits",
                     "follows_moving_anchor",
                     "follows_scrolling_anchor",
                     "follows_resizing_anchor",

@@ -462,6 +462,29 @@ void LayoutFloat_flip_against_root(void) {
     ecs_fini(world);
 }
 
+void LayoutFloat_flip_shifts_inside_when_no_side_fits(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t r = float_root(world, AlignLeft, VAlignMiddle);
+    ecs_entity_t b = float_box(world, r, 100, 20);
+    LayoutFloat fl = FLOAT_DROPDOWN;
+    fl.flip = true;
+    ecs_entity_t l = float_list(world, b, fl);
+    ecs_set(world, l, Rect, {80, 250});
+    ecs_progress(world, 0);
+
+    test_flt(ecs_get(world, b, Position)->y, 0);
+    test_flt(ecs_get(world, l, Position)->y, -75);
+
+    ecs_set(world, l, Rect, {80, 450});
+    ecs_progress(world, 0);
+
+    test_flt(ecs_get(world, l, Position)->y, -25);
+
+    ecs_fini(world);
+}
+
 void LayoutFloat_follows_moving_anchor(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

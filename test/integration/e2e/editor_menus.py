@@ -145,6 +145,32 @@ def test_context_menu_creates_child_from_nested_submenu(app):
               "the context menu is still open")
 
 
+def test_tall_submenu_stays_in_window(app):
+    size = parse_value(app.exec("get window box.surface.Surface"))
+    height = size.get("box.surface.Surface", size)["height"]
+    for y in [height // 2 - 40, height // 2 + 40]:
+        app.exec("edit.menu_close")
+        app.exec("mouse_move [640, %d]" % y)
+        app.wait_input()
+        app.exec("edit.popup_named create")
+        hover(app, "3D Shape")
+        app.wait_for('eval "box.editor.state.submenus"', lambda out: values(out) ==
+                     ["create.shapes3d"], what="the submenu of 3D Shape open")
+        wait_row(app, "Torus")
+        app.wait_input()
+        for label, (entity, level, _) in rows(app).items():
+            p = parse_value(app.exec("get %s box.transform.WorldTransform.position" % entity))
+            top = parse_value(app.exec('eval "box.picking.project(box.editor.ui.view, '
+                                       '{%g, %g, 0})"' % (p["x"], p["y"] + 12)))
+            bottom = parse_value(app.exec('eval "box.picking.project(box.editor.ui.view, '
+                                          '{%g, %g, 0})"' % (p["x"], p["y"] - 12)))
+            top = top.get("ScreenPoint", top)
+            bottom = bottom.get("ScreenPoint", bottom)
+            app.check(top["y"] >= -0.5 and bottom["y"] <= height + 0.5,
+                      "the row %s of a menu opened at %d is outside the window: %g to %g" %
+                      (label, y, top["y"], bottom["y"]))
+
+
 def test_every_kind_creates_entity(app):
     for kind in values(app.exec(KINDS)):
         out = app.exec("edit.create_kind %s" % kind)
