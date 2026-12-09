@@ -359,7 +359,26 @@ template SceneRow : Hot {
   }
 }
 
+// The row of an entity in a list of the tree, 0 when the list shows no row for it
+fn tree_row(list: entity, e: entity) -> entity {
+  mut found: entity = 0
+
+  for row in shell.commands.core.query("box.editor.TreeRow") {
+    if found == 0 && row.entity[TreeRow].e == e && within(row.entity, list) {
+      found = row.entity
+    }
+  }
+
+  found
+}
+
+// The list scrolls the row of the entity reveal into view when it changes, once the layout
+// has placed the row
 template TreeList {
+  prop reveal: entity = 0
+
+  mut revealed: entity = 0
+
   const list = this
   const filter = state.filter.lower()
 
@@ -414,6 +433,49 @@ template TreeList {
   }
 
   query items { (flecs.core.ChildOf, $list), TreeItem }
+
+  async {
+    const area = list.parent()
+    mut seen: f32 = -1
+    mut frames = 0
+
+    while reveal != revealed && area.has(ScrollArea) {
+      const row = tree_row(list, reveal)
+      const placed = row != 0 && row.has(layout.Bounds) && row.has(WorldTransform) &&
+        list.has(layout.Bounds) && list.has(WorldTransform) && area.has(Content)
+
+
+      if placed {
+        const height = row[layout.Bounds].height
+        const top = list[WorldTransform].position.y + list[layout.Bounds].height / 2 -
+          row[WorldTransform].position.y - height / 2
+
+        if top == seen {
+          const view = area[layout.Bounds].height
+          const at = area[Content].y
+          const most = area[Content].max_y
+
+          if top < at {
+            area[ScrollArea.mut].y = clamp(top, 0, most)
+          } else if top + height > at + view {
+            area[ScrollArea.mut].y = clamp(top + height - view, 0, most)
+          }
+
+          revealed = reveal
+        }
+
+        seen = top
+      }
+
+      frames += 1
+
+      if frames > 60 {
+        revealed = reveal
+      }
+
+      await ui.delay(0)
+    }
+  }
 
   if !items {
     empty {
@@ -496,7 +558,7 @@ template HierarchyPanel {
   }
 
   ScrollArea list() {
-    TreeList rows()
+    TreeList rows(reveal: state.active)
   }
 
   async {

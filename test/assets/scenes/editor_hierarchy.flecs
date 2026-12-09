@@ -1,0 +1,384 @@
+// Scene of the hierarchy e2e tests of the editor in a tall window: forty boxes at the root, more
+// rows than the hierarchy panel shows at once, each with a lamp as its child.
+
+using box.transform
+using box.geometry
+using box.camera
+using box.view
+using box.surface
+
+window {
+  Surface: {width: 1600, height: 1000, vsync: true}
+}
+
+camera {
+  Position: {0, 2, 6}
+  Camera: {fov: 60, aspect_ratio: 1.6}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+box_00 {
+  Position: {0, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_01 {
+  Position: {2, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_02 {
+  Position: {4, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_03 {
+  Position: {6, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_04 {
+  Position: {8, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_05 {
+  Position: {10, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_06 {
+  Position: {12, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_07 {
+  Position: {14, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_08 {
+  Position: {16, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_09 {
+  Position: {18, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_10 {
+  Position: {20, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_11 {
+  Position: {22, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_12 {
+  Position: {24, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_13 {
+  Position: {26, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_14 {
+  Position: {28, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_15 {
+  Position: {30, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_16 {
+  Position: {32, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_17 {
+  Position: {34, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_18 {
+  Position: {36, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_19 {
+  Position: {38, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_20 {
+  Position: {40, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_21 {
+  Position: {42, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_22 {
+  Position: {44, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_23 {
+  Position: {46, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_24 {
+  Position: {48, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_25 {
+  Position: {50, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_26 {
+  Position: {52, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_27 {
+  Position: {54, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_28 {
+  Position: {56, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_29 {
+  Position: {58, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_30 {
+  Position: {60, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_31 {
+  Position: {62, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_32 {
+  Position: {64, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_33 {
+  Position: {66, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_34 {
+  Position: {68, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_35 {
+  Position: {70, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_36 {
+  Position: {72, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_37 {
+  Position: {74, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_38 {
+  Position: {76, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
+
+box_39 {
+  Position: {78, 0, 0}
+  Box: {1, 1, 1}
+
+  lamp {
+    Position: {0, 1, 0}
+  }
+}
