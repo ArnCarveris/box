@@ -92,8 +92,8 @@ fn prop_rows(type: entity) -> PropRow[] {
   rows
 }
 
-// The value of a member as text. The tick only makes the text follow the world
-fn prop_value(e: entity, component: id, path: string, tick: i32) -> string {
+// The value of a member as text
+fn prop_value(e: entity, component: id, path: string) -> string {
   reflect.alive(e) && e.has(component) ? reflect.get(e, component, path) : ""
 }
 
@@ -127,9 +127,8 @@ fn prop_shows(component: id) -> bool {
     name != "box.layout.Child" && name != "box.layout.Bounds" && kind != "opaque"
 }
 
-// The components of an entity the inspector shows a section for, again when the revision of the
-// scene or the count of the ids of the entity changes
-fn component_ids(e: entity, revision: i32, count: i32) -> id[] {
+// The components of an entity the inspector shows a section for
+fn component_ids(e: entity) -> id[] {
   reflect.ids(e).filter((c) -> { prop_shows(c) })
 }
 
@@ -171,9 +170,8 @@ template PropEditor {
   prop axis: i32 = -1
   prop label: string = ""
   prop degrees: bool = false
-  prop tick: i32 = 0
 
-  const raw = prop_value(e, component, path, tick + state.revision)
+  const raw = prop_value(e, component, path)
   const shown = degrees && raw.is_number() ? str.number(raw.to_number() * 180 / PI, 3) : raw
   const base = path == "" ? "" : "{path}."
 
@@ -190,9 +188,9 @@ template PropEditor {
     Choice list(options: reflect.constants(type), value: raw, locked: locked)
   } else if kind == "color" {
     ColorField color(locked: locked, value: {
-      prop_value(e, component, "{base}r", tick).to_number(),
-      prop_value(e, component, "{base}g", tick).to_number(),
-      prop_value(e, component, "{base}b", tick).to_number()})
+      prop_value(e, component, "{base}r").to_number(),
+      prop_value(e, component, "{base}g").to_number(),
+      prop_value(e, component, "{base}b").to_number()})
   } else if kind == "entity" {
     Field field(value: raw == "#0" || raw == "0" ? "" : raw, placeholder: "None", locked: locked,
       icon: "entity")
@@ -275,10 +273,9 @@ template PropLine : Hot {
   prop component: id = 0
   prop row: PropRow = {}
   prop locked: bool = false
-  prop tick: i32 = 0
 
   const indent: f32 = row.depth * 12
-  const v = state.revision >= 0 ? script_get(e, component, row.path) : {}
+  const v = script_get(e, component, row.path)
   const computed = locked || v.declared && !v.constant
 
   Layout: {direction: Row, v: Middle, padding: {1, 1, 10 + indent, 8}, spacing: 4}
@@ -297,11 +294,11 @@ template PropLine : Hot {
         const part = row.parts[i]
         PropEditor "part_{i}"(e: e, component: component,
           path: row.path == "" ? part : "{row.path}.{part}", kind: "float", locked: computed,
-          axis: row.parts.count() <= 3 ? i : -1, label: part.upper(), tick: tick)
+          axis: row.parts.count() <= 3 ? i : -1, label: part.upper())
       }
     } else {
       PropEditor editor(e: e, component: component, path: row.path, kind: row.kind,
-        type: row.type, locked: computed, tick: tick)
+        type: row.type, locked: computed)
     }
   }
 }
@@ -313,9 +310,8 @@ template TransformRow : Hot {
   prop component: id = 0
   prop title: string = ""
   prop degrees: bool = false
-  prop tick: i32 = 0
 
-  const v = state.revision >= 0 ? script_get(e, component) : {}
+  const v = script_get(e, component)
   const computed = v.declared && !v.constant
   const has = e.has(component)
 
@@ -331,7 +327,7 @@ template TransformRow : Hot {
 
     if has {
       PropEditor "part_{i}"(e: e, component: component, path: part, kind: "float",
-        locked: computed, axis: i, label: part.upper(), degrees: degrees, tick: tick)
+        locked: computed, axis: i, label: part.upper(), degrees: degrees)
     } else {
       NumberField "part_{i}"(value: title == "Scale" ? "1" : "0", axis: i, label: part.upper())
     }
@@ -385,7 +381,6 @@ template TransformSection {
   prop e: entity = 0
 
   mut open = true
-  mut tick: i32 = 0
 
   Layout: {direction: Column}
   Item: {width: {mode: Grow}}
@@ -397,10 +392,9 @@ template TransformSection {
     body {
       Layout: {direction: Column, padding: {4, 6, 0, 0}, spacing: 2}
       Item: {width: {mode: Grow}}
-      TransformRow position(e: e, component: Position, title: "Position", tick: tick)
-      TransformRow rotation(e: e, component: Rotation, title: "Rotation", degrees: true,
-        tick: tick)
-      TransformRow scale(e: e, component: Scale, title: "Scale", tick: tick)
+      TransformRow position(e: e, component: Position, title: "Position")
+      TransformRow rotation(e: e, component: Rotation, title: "Rotation", degrees: true)
+      TransformRow scale(e: e, component: Scale, title: "Scale")
     }
   }
 
@@ -415,13 +409,6 @@ template TransformSection {
       }
     }
   }
-
-  async {
-    while true {
-      await ui.delay(0.25)
-      tick += 1
-    }
-  }
 }
 
 // One component of the active entity
@@ -430,11 +417,10 @@ template ComponentSection {
   prop component: id = 0
 
   mut open = true
-  mut tick: i32 = 0
 
   const name = reflect.id(component)
   const type = reflect.value_type(component)
-  const source = state.revision >= 0 ? script_get(e, component) : {}
+  const source = script_get(e, component)
   const computed = source.declared && !source.constant
   const rows = prop_rows(type)
 
@@ -461,7 +447,7 @@ template ComponentSection {
       }
 
       for i in 0..rows.count() {
-        PropLine "row_{i}"(e: e, component: component, row: rows[i], locked: computed, tick: tick)
+        PropLine "row_{i}"(e: e, component: component, row: rows[i], locked: computed)
       }
     }
   }
@@ -477,13 +463,6 @@ template ComponentSection {
       }
     }
   }
-
-  async {
-    while true {
-      await ui.delay(0.5)
-      tick += 1
-    }
-  }
 }
 
 // The name of the active entity, what it is and where it comes from
@@ -491,7 +470,7 @@ template EntityHeader {
   prop e: entity = 0
 
   const source = instance_of(e)
-  const owner = state.revision >= 0 ? script_get(e, flecs.core.Identifier) : {}
+  const owner = script_get(e, flecs.core.Identifier)
 
   Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 6}
   Item: {width: {mode: Grow, content_min: false}}
@@ -731,16 +710,14 @@ template ComponentAdder {
 // The inspector. Besides the changes the editor makes, it follows the components that are
 // added to or removed from the entity in other ways, such as by the console
 template InspectorPanel {
-  mut kinds: i32 = 0
-
   Layout: {direction: Column}
   Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow}}
 
   const e = state.active
-  const alive = state.revision >= 0 && reflect.alive(e)
+  const alive = reflect.alive(e)
 
   if alive {
-    const ids = component_ids(e, state.revision, kinds)
+    const ids = component_ids(e)
 
     EntityHeader entity(e: e)
 
@@ -773,18 +750,6 @@ template InspectorPanel {
       Item: {width: {mode: Grow}}
       Icon glyph(name: "inspector", size: 32, color: skin.edge)
       Label hint(text: "Select an entity to inspect it", color: skin.faint)
-    }
-  }
-
-  async {
-    while true {
-      const n = reflect.alive(state.active) ? reflect.ids(state.active).count() : 0
-
-      if n != kinds {
-        kinds = n
-      }
-
-      await next_frame()
     }
   }
 }

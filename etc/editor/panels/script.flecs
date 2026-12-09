@@ -67,20 +67,12 @@ template CodeArea {
   prop code: string = ""
   prop error: i32 = 0
 
-  mut scroll: f32 = 0
-  mut lines: i32 = 1
-  mut line_height: f32 = 17
-  mut caret: i32 = 0
-  mut column: i32 = 0
-  mut height: f32 = 200
-
   Layout: {direction: Row}
   Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
   Rect: {1, 1}
   Rgb: skin.code_bg
 
-  Gutter gutter(lines: lines, scroll: scroll, line_height: line_height, caret: caret,
-    error: error, height: height)
+  gutter {}
 
   edge {
     Item: {width: {mode: Fixed, value: 1}, height: {mode: Grow}}
@@ -102,43 +94,11 @@ template CodeArea {
     }
   }
 
-  async {
-    while true {
-      const input = this.lookup("body.input")
+  const status = body.input[TextEditStatus]
 
-      if input != 0 && input.has(TextEditStatus) {
-        const s = input[TextEditStatus]
-
-        if s.scroll_y != scroll {
-          scroll = s.scroll_y
-        }
-
-        if s.lines != lines {
-          lines = s.lines
-        }
-
-        if s.line_height > 0 && s.line_height != line_height {
-          line_height = s.line_height
-        }
-
-        if s.line != caret {
-          caret = s.line
-        }
-
-        if s.column != column {
-          column = s.column
-        }
-
-        const h = this[layout.Bounds].height
-
-        if h != height {
-          height = h
-        }
-      }
-
-      await next_frame()
-    }
-  }
+  Gutter gutter(lines: status.lines, scroll: status.scroll_y,
+    line_height: status.line_height > 0 ? status.line_height : 17, caret: status.line,
+    error: error, height: this[layout.Bounds].height)
 }
 
 // The button that shows the script the editor shows, and opens the list of scripts
@@ -167,20 +127,14 @@ template ScriptPicker : Hot {
 }
 
 template ScriptEditor {
-  mut code: string = ""
-  mut typed: string = ""
-  mut shown: entity = 0
-  mut shown_file: string = ""
-  mut seen: i32 = -1
-  mut epoch: i32 = -1
-
   const s = state.source
   const file = state.source_file
   const alive = reflect.alive(s)
   const open = alive || file != ""
-  const error = script_error(s, state.revision)
+  const error = script_error(s)
   const line = error_line(error)
-  const dirty = typed != code
+  const code = script_shown()
+  const dirty = code != (alive ? script_code(s) : state.file_text)
 
   Layout: {direction: Column}
   Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
@@ -250,37 +204,11 @@ template ScriptEditor {
 
   async {
     while true {
-      if shown != state.source || shown_file != state.source_file ||
-        epoch != state.script_epoch || seen != state.revision && typed == code
-      {
-        const next = reflect.alive(state.source) ? script_code(state.source, state.revision) :
-          state.source_file != "" ? fs.read(state.source_file) : ""
-        shown = state.source
-        shown_file = state.source_file
-        seen = state.revision
-        epoch = state.script_epoch
-
-        if typed != code && next == code {
-          code = typed
-          await next_frame()
-        }
-
-        code = next
-        typed = next
-        state.script_text = next
-      }
-
-      await next_frame()
-    }
-  }
-
-  async {
-    while true {
       const e = await on.change(this)
 
       if e.widget.has(TextEdit) && e.widget[TextEdit].multiline {
-        typed = e.widget[TextEdit].value
-        state.script_text = typed
+        state.script_text = e.widget[TextEdit].value
+        state.script_edited = true
       }
     }
   }
@@ -290,8 +218,8 @@ template ScriptEditor {
       const e = await on.submit(this)
 
       if e.widget.has(TextEdit) && e.widget[TextEdit].multiline {
-        typed = e.widget[TextEdit].value
-        state.script_text = typed
+        state.script_text = e.widget[TextEdit].value
+        state.script_edited = true
         box.command.commands.edit.script_apply_editor()
       }
     }

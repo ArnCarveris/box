@@ -211,10 +211,11 @@ state {
   export mut console_history: string[] = []
   export mut console_output: string[] = []
 
-  // The code in the script editor, and a counter that makes it show the code of the script
-  // again
+  // The code in the script editor, whether it was typed into the editor and not yet applied, and
+  // the code of the file the editor shows as it was read or saved
   export mut script_text: string = ""
-  export mut script_epoch: i32 = 0
+  export mut script_edited: bool = false
+  export mut file_text: string = ""
 
   // Whether the list of components that can be added is open, and the text it is filtered with
   export mut adding: bool = false

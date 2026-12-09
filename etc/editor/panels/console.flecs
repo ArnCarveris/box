@@ -177,9 +177,17 @@ template CommandLine {
         }
 
         back = 0
-        line = text
-        await next_frame()
         line = ""
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+
+      if e.widget.has(TextEdit) {
+        line = e.widget[TextEdit].value
       }
     }
   }
@@ -191,19 +199,15 @@ template CommandLine {
 
       if (e.key == "ArrowUp" || e.key == "ArrowDown") && list.count() > 0 {
         back = clamp(back + (e.key == "ArrowUp" ? 1 : -1), 0, list.count())
-        const next = back > 0 ? list[list.count() - back] : ""
-        line = next == line ? "{next} " : next
-        await next_frame()
-        line = next
+        line = back > 0 ? list[list.count() - back] : ""
       }
     }
   }
 }
 
 template ConsolePanel {
-  mut text: string = ""
-  mut output = false
-
+  const text = box.command.commands.logs("", 400)
+  const output = state.console_view == "output"
   const lines = log_lines(text, state.console_cleared)
   const shown = shown_lines(lines, state.console_level, state.console_filter)
   const errors = lines.filter((l) -> { line_level(l) == "error" }).count()
@@ -257,24 +261,6 @@ template ConsolePanel {
 
   Divider line_input()
   CommandLine command()
-
-  async {
-    while true {
-      const next = box.command.commands.logs("", 400)
-
-      if next != text {
-        text = next
-      }
-
-      const view = state.console_view == "output"
-
-      if view != output {
-        output = view
-      }
-
-      await ui.delay(0.25)
-    }
-  }
 
   async {
     while true {

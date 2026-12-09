@@ -154,10 +154,15 @@ fn edit_script(e: entity) -> entity {
   const owner = declared != 0 ? declared : reflect.alive(e) && e.has(flecs.script.Script) ? e : nil
 
   if owner != 0 {
-    state.source = owner
-    state.source_file = ""
+    if owner != state.source || state.source_file != "" {
+      state.source = owner
+      state.source_file = ""
+      state.file_text = ""
+      state.script_text = script_code(owner)
+      state.script_edited = false
+    }
+
     panel_show("script")
-    state.revision += 1
   } else {
     say("No script to show")
   }
@@ -187,7 +192,7 @@ fn script_apply(code: string) -> bool {
 // Open the list of scripts of the script editor under the pointer
 fn script_popup() -> bool {
   const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
-  popup(script_menu(editable_scripts(state.revision), state.source), cursor.x - 20,
+  popup(script_menu(editable_scripts(), state.source), cursor.x - 20,
     cursor.y + 12)
 }
 
@@ -197,9 +202,12 @@ fn edit_file(path: string) -> string {
   const nil: entity = 0
 
   if state.source_file != path {
+    const text = fs.exists(path) ? fs.read(path) : ""
     state.source = nil
     state.source_file = path
-    state.script_epoch += 1
+    state.file_text = text
+    state.script_text = text
+    state.script_edited = false
   }
 
   panel_show("script")
@@ -209,16 +217,22 @@ fn edit_file(path: string) -> string {
 // Apply the code in the script editor to the script it shows, or write it to the file it shows
 fn script_apply_editor() -> bool {
   mut ok = false
+  const code = script_shown()
 
   if reflect.alive(state.source) {
-    ok = script_apply(state.script_text)
+    ok = script_apply(code)
   } else if state.source_file != "" {
-    ok = fs.write(state.source_file, state.script_text)
+    ok = fs.write(state.source_file, code)
     say(ok ? "Saved {state.source_file}" : "Cannot write {state.source_file}")
+
+    if ok {
+      state.file_text = code
+    }
   }
 
   if ok {
-    state.script_epoch += 1
+    state.script_text = code
+    state.script_edited = false
   }
 
   ok
@@ -226,7 +240,14 @@ fn script_apply_editor() -> bool {
 
 // Show the code of the script in the script editor again, without the changes made to it
 fn script_revert() -> bool {
-  state.script_epoch += 1
+  const file = state.source_file
+
+  if !reflect.alive(state.source) && file != "" {
+    state.file_text = fs.exists(file) ? fs.read(file) : ""
+  }
+
+  state.script_edited = false
+  state.script_text = script_shown()
   say("Reverted {reflect.alive(state.source) ? state.source.name() : fs.base(state.source_file)}")
   true
 }

@@ -35,7 +35,7 @@ template ViewCamera {
   const f = cam_forward(c)
   const back: f32 = cam_ortho(c) ? max(c.distance * 2, 80) : c.distance
   const g = state.game_camera
-  const lens = g != 0 && g.has(Camera)
+  const lens = box.std.reflect.alive(g) && g.has(Camera)
 
   Position: {c.pivot.x - f.x * back, c.pivot.y - f.y * back, c.pivot.z - f.z * back}
   Rotation: {c.pitch, c.yaw, 0}

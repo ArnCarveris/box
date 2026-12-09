@@ -121,13 +121,13 @@ fn dir_chain(dir: string) -> string[] {
 }
 
 // The code of a script
-fn script_code(s: entity, revision: i32) -> string {
+fn script_code(s: entity) -> string {
   reflect.alive(s) ? str.join(script_read(s).map((l) -> { l.text }), "\n") : ""
 }
 
 // The scripts that can be edited: the scripts of the scene and the scripts it loads, not the
 // scripts of the engine and of the editor
-fn editable_scripts(revision: i32) -> entity[] {
+fn editable_scripts() -> entity[] {
   mut list: entity[] = []
   const root: entity = 0
 
@@ -145,9 +145,15 @@ fn editable_scripts(revision: i32) -> entity[] {
 }
 
 // The first error of a script, empty for none
-fn script_error(s: entity, revision: i32) -> string {
+fn script_error(s: entity) -> string {
   const errors = reflect.alive(s) ? script_errors().filter((e) -> { e.script == s }) : []
   errors.count() > 0 ? errors[0].error.split("\n")[0] : ""
+}
+
+// The code the script editor shows: the code typed into it, else the code of its script or file
+fn script_shown() -> string {
+  state.script_edited ? state.script_text : reflect.alive(state.source) ?
+    script_code(state.source) : state.file_text
 }
 
 // The line an error message names, 0 for none
