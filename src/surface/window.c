@@ -13,14 +13,18 @@
 #ifdef BOX_PLATFORM_GLFW
 
 #define GLFW_INCLUDE_NONE
-#ifdef _WIN32
+#if defined(_WIN32)
 #define GLFW_EXPOSE_NATIVE_WIN32
-#else
+#elif !defined(__linux__)
 #define GLFW_EXPOSE_NATIVE_COCOA
 #endif
 #include <GLFW/glfw3.h>
+#ifdef __linux__
+uint64_t box_x11_window(void *window);
+#else
 #include <GLFW/glfw3native.h>
-#ifndef _WIN32
+#endif
+#if !defined(_WIN32) && !defined(__linux__)
 #include <objc/message.h>
 #include <objc/runtime.h>
 #endif
@@ -102,6 +106,17 @@ static void* box_window_metal_layer(
     GLFWwindow *window)
 {
     return (void*)glfwGetWin32Window(window);
+}
+#elif defined(__linux__)
+/** Get what webgpu presents a window with on Linux.
+ *
+ * @param window The glfw window
+ * @return The X11 window id
+ */
+static void* box_window_metal_layer(
+    GLFWwindow *window)
+{
+    return (void*)(uintptr_t)box_x11_window(window);
 }
 #else
 /** Give the content view of a window a CAMetalLayer.

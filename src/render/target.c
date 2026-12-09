@@ -21,6 +21,10 @@
 #include <windows.h>
 #endif
 
+#if defined(__linux__) && defined(BOX_PLATFORM_GLFW)
+void* box_x11_display(void);
+#endif
+
 WGPURenderPipeline box_gpu_blit_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format)
@@ -364,6 +368,12 @@ static void box_gpu_target_surface(
         .chain = { .sType = WGPUSType_SurfaceSourceWindowsHWND },
         .hinstance = GetModuleHandleW(NULL),
         .hwnd = t->desc.layer
+    };
+#elif defined(__linux__) && defined(BOX_PLATFORM_GLFW)
+    WGPUSurfaceSourceXlibWindow source = {
+        .chain = { .sType = WGPUSType_SurfaceSourceXlibWindow },
+        .display = box_x11_display(),
+        .window = (uint64_t)(uintptr_t)t->desc.layer
     };
 #else
     WGPUSurfaceSourceMetalLayer source = {
