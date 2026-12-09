@@ -1795,3 +1795,440 @@ void Collision_walk_past_beveled_prism(void) {
 
     ecs_fini(world);
 }
+
+void Collision_arch_walk_through(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t arch = ecs_new(world);
+    ecs_set(world, arch, Position, { 0, 2.75f, -5 });
+    ecs_set(world, arch, Arch, { 4.5f, 5.5f, 1.4f, .opening = 0.5f, .spring = 0.55f,
+        .style = ArchRound, .segments = 16 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 40; i ++) {
+        ecs_progress(world, 0.1f);
+        const Position *p = ecs_get(world, fp, Position);
+        test_assert(fabs(p->x) < 0.001f);
+        test_assert(fabs(p->y - 1.7f) < 0.001f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->z < -12);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    ecs_fini(world);
+}
+
+void Collision_arch_pier_blocks(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t arch = ecs_new(world);
+    ecs_set(world, arch, Position, { 0, 2.75f, -5 });
+    ecs_set(world, arch, Arch, { 4.5f, 5.5f, 1.4f, .opening = 0.5f, .spring = 0.55f,
+        .style = ArchRound, .segments = 16 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 1.7f, 1.7f, 0 });
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 30; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->z > -4.02f);
+    test_assert(p->z < -3.98f);
+    test_assert(fabs(p->x - 1.7f) < 0.001f);
+    test_assert(fabs(p->y - 1.7f) < 0.001f);
+
+    ecs_fini(world);
+}
+
+void Collision_arch_lintel_blocks(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t arch = ecs_new(world);
+    ecs_set(world, arch, Position, { 0, 2, -5 });
+    ecs_set(world, arch, Arch, { 4, 4, 1, .opening = 0.5f, .spring = 0.3f,
+        .style = ArchFlat, .segments = 16 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 30; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->z > -4.22f);
+    test_assert(p->z < -4.18f);
+    test_assert(fabs(p->y - 1.7f) < 0.001f);
+
+    box_input_key(world, KeyCtrlLeft, true);
+    for (int32_t i = 0; i < 30; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    p = ecs_get(world, fp, Position);
+    test_assert(p->z < -6.5f);
+    test_flt(p->y, 0.9f);
+
+    ecs_fini(world);
+}
+
+void Collision_arch_stand_inside(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t arch = ecs_new(world);
+    ecs_set(world, arch, Position, { 0, 2.75f, -5 });
+    ecs_set(world, arch, Arch, { 4.5f, 5.5f, 1.4f, .opening = 0.5f, .spring = 0.55f,
+        .style = ArchRound, .segments = 16 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 0, 1.7f, -5 });
+    ecs_add(world, fp, FirstPersonController);
+    for (int32_t i = 0; i < 10; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_flt(p->x, 0);
+    test_flt(p->y, 1.7f);
+    test_flt(p->z, -5);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    box_input_key(world, KeyD, true);
+    for (int32_t i = 0; i < 10; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    p = ecs_get(world, fp, Position);
+    test_assert(p->x > 0.8f);
+    test_assert(p->x < 0.826f);
+    test_flt(p->z, -5);
+
+    ecs_fini(world);
+}
+
+void Collision_stairs_walk_up(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t stairs = ecs_new(world);
+    ecs_set(world, stairs, Position, { 0, 0.75f, -4 });
+    ecs_set(world, stairs, Stairs, { 2, 1.5f, 3, .steps = 6 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 1.0f / 60.0f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 120; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        const Position *p = ecs_get(world, fp, Position);
+        float feet = (float)p->y - 1.7f, top = 0;
+        if (p->z < -5.1f) {
+            box_input_key(world, KeyW, false);
+        }
+
+        for (int32_t s = 0; s < 6; s ++) {
+            float front = -2.5f - 0.5f * (float)s;
+            if (p->z - 0.3f < front) {
+                top = 0.25f * (float)(s + 1);
+            }
+        }
+
+        test_assert(feet < top + 0.001f);
+        test_assert(fabs(p->x) < 0.001f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->z < -5.1f);
+    test_assert(p->z > -5.3f);
+    test_assert(fabs(p->y - 3.2f) < 0.001f);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    ecs_fini(world);
+}
+
+void Collision_stairs_too_steep(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t stairs = ecs_new(world);
+    ecs_set(world, stairs, Position, { 0, 0.6f, -4 });
+    ecs_set(world, stairs, Stairs, { 2, 1.2f, 1.2f, .steps = 2 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 30; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->z > -3.12f);
+    test_assert(p->z < -3.08f);
+    test_assert(fabs(p->y - 1.7f) < 0.001f);
+
+    ecs_fini(world);
+}
+
+void Collision_ramp_prism_walk_up(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t ramp = ecs_new(world);
+    ecs_set(world, ramp, Position, { 0, 0.75f, -5 });
+    ecs_set(world, ramp, Rotation, { 0, -(float)GLM_PI_2, 0 });
+    ecs_set(world, ramp, RightTrianglePrism, { 6, 1.5f, 3 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 1.0f / 60.0f);
+
+    box_input_key(world, KeyW, true);
+    int32_t on_ramp = 0;
+    for (int32_t i = 0; i < 150; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        const Position *p = ecs_get(world, fp, Position);
+        if (p->z < -2.5f && p->z > -7.5f) {
+            float ground = 1.5f * (-2.0f - (float)p->z) / 6.0f;
+            test_assert(fabs(p->y - 1.7f - ground) < 0.03f);
+            on_ramp ++;
+        }
+    }
+
+    test_assert(on_ramp > 20);
+    test_assert(ecs_get(world, fp, Position)->z < -7.5f);
+
+    ecs_fini(world);
+}
+
+void Collision_tube_stand_inside(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t well = ecs_new(world);
+    ecs_set(world, well, Position, { 0, 0.5f, 0 });
+    ecs_set(world, well, Tube, { .segments = 24, .length = 1, .radius = 2, .thickness = 0.2f });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    for (int32_t i = 0; i < 10; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_flt(p->x, 0);
+    test_flt(p->y, 1.7f);
+    test_flt(p->z, 0);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 20; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    p = ecs_get(world, fp, Position);
+    test_assert(p->z < -1.45f);
+    test_assert(p->z > -1.51f);
+    test_flt(p->y, 1.7f);
+
+    ecs_fini(world);
+}
+
+void Collision_tube_walk_through(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t pipe = ecs_new(world);
+    ecs_set(world, pipe, Position, { 0, 1.5f, -6 });
+    ecs_set(world, pipe, Rotation, { (float)GLM_PI_2, 0, 0 });
+    ecs_set(world, pipe, Tube, { .segments = 24, .length = 8, .radius = 1.5f,
+        .thickness = 0.15f });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 1.0f / 60.0f);
+
+    box_input_key(world, KeyW, true);
+    int32_t inside = 0;
+    for (int32_t i = 0; i < 240; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        const Position *p = ecs_get(world, fp, Position);
+        if (p->z < -2.5f && p->z > -9.5f) {
+            test_assert(p->y > 1.7f + 0.13f);
+            test_assert(p->y < 1.7f + 0.2f);
+            inside ++;
+        }
+    }
+
+    test_assert(inside > 60);
+    test_assert(ecs_get(world, fp, Position)->z < -12);
+
+    ecs_fini(world);
+}
+
+void Collision_torus_walk_through(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t hoop = ecs_new(world);
+    ecs_set(world, hoop, Position, { 0, 2, -5 });
+    ecs_set(world, hoop, Rotation, { (float)GLM_PI_2, 0, 0 });
+    ecs_set(world, hoop, Torus, { .segments = 32, .rings = 12, .radius = 2.5f, .tube = 0.25f });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_entity_t side = ecs_new(world);
+    ecs_set(world, side, Position, { 2.5f, 1.7f, 0 });
+    ecs_add(world, side, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 60; i ++) {
+        ecs_progress(world, 1.0f / 20.0f);
+        const Position *p = ecs_get(world, side, Position);
+        float dist = 1e9f;
+        for (int32_t k = 0; k <= 20; k ++) {
+            float y = (float)p->y - 1.4f + 1.25f * (float)k / 20.0f;
+            for (int32_t j = 0; j < 720; j ++) {
+                float t = (float)j / 720.0f * 2.0f * (float)GLM_PI;
+                float dx = (float)p->x - 2.5f * cosf(t), dy = y - 2.0f - 2.5f * sinf(t);
+                float dz = (float)p->z + 5.0f;
+                float d = sqrtf(dx * dx + dy * dy + dz * dz);
+                dist = d < dist ? d : dist;
+            }
+        }
+
+        test_assert(dist > 0.53f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->z < -10);
+    test_assert(fabs(p->x) < 0.001f);
+    test_assert(fabs(p->y - 1.7f) < 0.001f);
+    p = ecs_get(world, side, Position);
+    test_assert(p->z < -6);
+    test_assert(p->x > 2.75f);
+
+    ecs_fini(world);
+}
+
+void Collision_rotated_scaled_arch(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t arch = ecs_new(world);
+    ecs_set(world, arch, Position, { -5, 2, 0 });
+    ecs_set(world, arch, Rotation, { 0, (float)GLM_PI_2, 0 });
+    ecs_set(world, arch, Scale, { 2, 1, 1 });
+    ecs_set(world, arch, Arch, { 2, 4, 1, .opening = 0.5f, .spring = 0.6f,
+        .style = ArchFlat, .segments = 16 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_entity_t pier = ecs_new(world);
+    ecs_set(world, pier, Position, { 0, 1.7f, 1.5f });
+    ecs_add(world, pier, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyA, true);
+    for (int32_t i = 0; i < 30; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->x < -10);
+    test_assert(fabs(p->z) < 0.001f);
+    test_assert(fabs(p->y - 1.7f) < 0.001f);
+    p = ecs_get(world, pier, Position);
+    test_assert(p->x > -4.22f);
+    test_assert(p->x < -4.18f);
+    test_assert(fabs(p->z - 1.5f) < 0.001f);
+
+    ecs_fini(world);
+}
+
+void Collision_sheared_box_flush(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t parent = ecs_new(world);
+    ecs_set(world, parent, Position, { 0, 0, -3 });
+    ecs_set(world, parent, Scale, { 2, 1, 1 });
+    ecs_entity_t rhombus = ecs_new_w_pair(world, EcsChildOf, parent);
+    ecs_set(world, rhombus, Position, { 0, 1, 0 });
+    ecs_set(world, rhombus, Rotation, { 0, (float)GLM_PI_4, 0 });
+    ecs_set(world, rhombus, Box, { 1, 2, 1 });
+    float hx = sqrtf(2), hz = sqrtf(0.5f);
+    float corner[4][2] = { { hx, 0 }, { 0, hz }, { -hx, 0 }, { 0, -hz } };
+    float nx = -hz / sqrtf(2.5f), nz = hx / sqrtf(2.5f);
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { -hx * 0.5f + nx * 3, 1.7f, -3 + hz * 0.5f + nz * 3 });
+    ecs_set(world, fp, Rotation, { 0, atan2f(nx, nz), 0 });
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 1.0f / 60.0f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 120; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    float px = p->x, pz = p->z + 3, dist = 1e9f;
+    for (int32_t e = 0; e < 4; e ++) {
+        float ax = corner[e][0], az = corner[e][1];
+        float bx = corner[(e + 1) % 4][0], bz = corner[(e + 1) % 4][1];
+        float ex = bx - ax, ez = bz - az;
+        float t = ((px - ax) * ex + (pz - az) * ez) / (ex * ex + ez * ez);
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        float dx = px - ax - ex * t, dz = pz - az - ez * t;
+        float d = sqrtf(dx * dx + dz * dz);
+        dist = d < dist ? d : dist;
+    }
+
+    test_assert(dist > 0.299f);
+    test_assert(dist < 0.302f);
+
+    ecs_fini(world);
+}
+
+void Collision_scaled_sphere_ellipsoid(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t ball = ecs_new(world);
+    ecs_set(world, ball, Position, { 0, 1, -4 });
+    ecs_set(world, ball, Scale, { 3, 1, 1 });
+    ecs_set(world, ball, Sphere, { .segments = 48, .radius = 1 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 2.6f, 1.7f, 0 });
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyW, true);
+    float closest = 1e9f;
+    for (int32_t i = 0; i < 60; i ++) {
+        ecs_progress(world, 1.0f / 20.0f);
+        const Position *p = ecs_get(world, fp, Position);
+        for (int32_t j = 0; j < 3600; j ++) {
+            float t = (float)j / 3600.0f * 2.0f * (float)GLM_PI;
+            float dx = (float)p->x - 3.0f * cosf(t), dz = (float)p->z + 4.0f - sinf(t);
+            float d = sqrtf(dx * dx + dz * dz);
+            closest = d < closest ? d : closest;
+        }
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(closest > 0.29f);
+    test_assert(closest < 0.31f);
+    test_assert(p->z < -6);
+    test_assert(fabs(p->y - 1.7f) < 0.001f);
+
+    ecs_fini(world);
+}

@@ -261,6 +261,17 @@ const box_shape_key_t* box_mesh_cache_key(
     const box_mesh_cache_t *cache,
     uint32_t handle);
 
+/** Get the shape component a cached mesh was generated for.
+ *
+ * @param cache The cache
+ * @param handle The mesh handle
+ * @return The component, the pair (Bevel, host) for the Bevel variant of a host; 0 when the
+ * handle is not alive or the mesh was not generated from a shape value
+ */
+ecs_entity_t box_mesh_cache_component(
+    const box_mesh_cache_t *cache,
+    uint32_t handle);
+
 /** Halve a segment count once per level of detail, never below a floor; a count that is
  * already below the floor stays as it is.
  *

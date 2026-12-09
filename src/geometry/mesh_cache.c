@@ -422,6 +422,19 @@ const box_shape_key_t* box_mesh_cache_key(
     return result;
 }
 
+ecs_entity_t box_mesh_cache_component(
+    const box_mesh_cache_t *cache,
+    uint32_t handle)
+{
+    ecs_entity_t result = 0;
+    box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
+    if (entry && entry->shape) {
+        result = entry->shape->desc.component;
+    }
+
+    return result;
+}
+
 void box_mesh_cache_keep(
     box_mesh_cache_t *cache,
     uint32_t handle)

@@ -38,12 +38,14 @@ typedef struct box_spatial_hit_t {
     float distance;      /**< Distance from the ray origin at which the ray enters its bounds */
 } box_spatial_hit_t;
 
-/** Solid the shape component of an indexed shape makes it, classified when it is indexed */
+/** Solid the shape component of an indexed shape makes it, classified when it is indexed from
+ * the shape its mesh was generated for */
 typedef enum box_spatial_solid_t {
-    BoxSpatialSolidBox,      /**< Box, also every shape that is not round */
+    BoxSpatialSolidBox,      /**< Box or Quad, also a UI element */
     BoxSpatialSolidSphere,   /**< Sphere or IcoSphere */
     BoxSpatialSolidCylinder, /**< Cylinder */
-    BoxSpatialSolidCapsule   /**< Capsule */
+    BoxSpatialSolidCapsule,  /**< Capsule */
+    BoxSpatialSolidMesh      /**< Every other shape, which collides by the triangles of its mesh */
 } box_spatial_solid_t;
 
 /** An indexed shape with the local bounds and the solid the index holds for it */

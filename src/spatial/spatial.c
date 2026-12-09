@@ -409,22 +409,29 @@ bool box_spatial_local(
     return result;
 }
 
-/** Classify the solid of a shape from its shape component.
+/** Classify the solid of a shape from the shape component its mesh was generated for, so that
+ * a shape a Bevel rounds is not the plain solid of its host.
  *
  * @param world The world
+ * @param cache The mesh cache
  * @param e The shape
  * @return The solid
  */
 static box_spatial_solid_t box_spatial_solid(
     const ecs_world_t *world,
+    const box_mesh_cache_t *cache,
     ecs_entity_t e)
 {
-    box_spatial_solid_t result = BoxSpatialSolidBox;
-    if (ecs_has(world, e, Sphere) || ecs_has(world, e, IcoSphere)) {
+    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    ecs_entity_t component = shape && cache ? box_mesh_cache_component(cache, shape->mesh) : 0;
+    box_spatial_solid_t result = BoxSpatialSolidMesh;
+    if (component == ecs_id(Box) || component == ecs_id(Quad)) {
+        result = BoxSpatialSolidBox;
+    } else if (component == ecs_id(Sphere) || component == ecs_id(IcoSphere)) {
         result = BoxSpatialSolidSphere;
-    } else if (ecs_has(world, e, Cylinder)) {
+    } else if (component == ecs_id(Cylinder)) {
         result = BoxSpatialSolidCylinder;
-    } else if (ecs_has(world, e, Capsule)) {
+    } else if (component == ecs_id(Capsule)) {
         result = BoxSpatialSolidCapsule;
     }
 
@@ -531,7 +538,8 @@ static void box_spatial_refresh(
         dynamic = ecs_has_id(world, e, DynamicTransform);
     }
 
-    box_spatial_solid_t solid = indexed && !ui ? box_spatial_solid(world, e) : BoxSpatialSolidBox;
+    box_spatial_solid_t solid = indexed && !ui ? box_spatial_solid(world, cache, e) :
+        BoxSpatialSolidBox;
     ecs_entity_t mover = indexed && dynamic ? box_transform_mover_of(world, e) : 0;
     ecs_entity_t member_of = ui ? 0 : mover;
     ecs_entity_t follow = ui ? mover : 0;

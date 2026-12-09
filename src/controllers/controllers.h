@@ -8,6 +8,7 @@
 
 #include <box.h>
 #include "../spatial/spatial.h"
+#include "../spatial/bvh.h"
 
 /** The actions of the controllers, the index of their entry in box_controller_actions. A camera
  * controller reads the actions before BoxControllerJump, a first person controller all of them.
@@ -91,19 +92,47 @@ typedef struct box_controller_input_t {
 
 /** Shape a collider has in its own frame */
 typedef enum box_collider_kind_t {
-    BoxColliderBox,      /**< Box with the half extents, also the fallback of other meshes */
+    BoxColliderBox,      /**< Box with the half extents, also the fallback of a shape without a
+                          *   mesh */
     BoxColliderSphere,   /**< Ball with the radius half[0] */
     BoxColliderCylinder, /**< Cylinder along the second axis, radius half[0], half height half[1] */
-    BoxColliderCapsule   /**< Capsule along the second axis, radius half[0], half height half[1] */
+    BoxColliderCapsule,  /**< Capsule along the second axis, radius half[0], half height half[1] */
+    BoxColliderMesh      /**< The triangles of the unit mesh of the shape, placed by its pose */
 } box_collider_kind_t;
 
-/** A shape of the scene as the narrow phase sees it: an oriented box, ball, cylinder or capsule */
+/** The triangles of a unit mesh that bodies collide with, shared by the shapes that use the mesh
+ * and held in the mesh cache while it exists */
+typedef struct box_collide_mesh_t {
+    box_bvh_t tree;   /**< Hierarchy of the triangles, the item of a leaf is a triangle index */
+    vec3 *corners;    /**< Three corners per triangle in the frame of the unit mesh */
+    int32_t count;    /**< Triangles, without the ones that have no area */
+    uint32_t handle;  /**< Mesh handle, held while the triangles exist */
+    int32_t idle;     /**< Updates in a row the mesh had no users */
+} box_collide_mesh_t;
+
+/** Where a capsule reaches into a triangle of a mesh */
+typedef struct box_collide_tri_t {
+    vec3 normal; /**< Direction from the triangle towards the capsule, that moves it out */
+    vec3 face;   /**< Normal of the triangle on the side of the capsule */
+    vec3 point;  /**< Point of the triangle nearest to the segment of the capsule */
+    float gap;   /**< Gap between the capsule and the triangle, negative by the depth */
+} box_collide_tri_t;
+
+/** A shape of the scene as the narrow phase sees it: an oriented box, ball, cylinder or capsule
+ * where that is the exact shape, else the triangles of its mesh */
 typedef struct box_collider_t {
     ecs_entity_t entity;      /**< The entity of the shape */
     box_collider_kind_t kind; /**< Shape in its own frame */
     vec3 center;              /**< Center relative to the origin it was resolved for */
     vec3 axis[3];             /**< Unit axes of its frame in world space */
     vec3 half;                /**< Half extents along the axes in world units */
+    vec3 min;                 /**< Minimum corner of its world bounds, relative to the origin */
+    vec3 max;                 /**< Maximum corner of its world bounds, relative to the origin */
+    const box_collide_mesh_t *mesh; /**< Triangles of a BoxColliderMesh, else NULL */
+    WorldTransform pose;      /**< Places the unit mesh of a BoxColliderMesh relative to the
+                               *   origin: its world transform times the scale of the shape */
+    mat3 local;               /**< Inverse of the basis of the pose, zero when it has none */
+    ecs_vec_t *contacts;      /**< Scratch of the contacts of a mesh, box_collide_tri_t */
 } box_collider_t;
 
 /** The capsule a controller moves as, from its feet up */
@@ -145,31 +174,48 @@ extern ECS_COMPONENT_DECLARE(ControllerRest);
 
 /** Scratch of the controller moves of a world, a private singleton */
 typedef struct ControllerScratch {
-    ecs_vec_t found; /**< box_spatial_shape_t, the shapes a read of the shapes overlaps */
+    ecs_vec_t found;    /**< box_spatial_shape_t, the shapes a read of the shapes overlaps */
+    ecs_map_t meshes;   /**< Mesh handle to the box_collide_mesh_t of the mesh */
+    ecs_vec_t contacts; /**< Contacts of the triangles of a mesh a query reaches */
 } ControllerScratch;
 
 extern ECS_COMPONENT_DECLARE(ControllerScratch);
 
 /** Resolve the collider of an indexed shape from the local bounds and the solid the spatial
- * index holds for it, placed by its world transform.
+ * index holds for it, placed by its world transform relative to an origin near the query.
  *
- * The tiles a Terrain draws are not indexed: bodies collide with its height field instead.
- * Boxes are exact, Sphere and IcoSphere become balls, Cylinder a cylinder and Capsule a
- * capsule while their scale keeps them round; every other mesh is its oriented bounding box.
- *
- * The collider is placed relative to an origin near the query, so that it keeps its precision
- * anywhere in a large world.
+ * A Box, Quad, Sphere, IcoSphere, Cylinder or Capsule is that solid while its transform keeps it
+ * so, any other shape the triangles of its unit mesh placed by its transform and scale, exact
+ * under any rotation, scale or shear. Terrain tiles are not indexed: bodies use the height field.
  *
  * @param world The world
+ * @param scratch The scratch that keeps the triangles of the meshes
  * @param shape The shape, from box_spatial_overlap_shapes or box_spatial_shape_of
  * @param origin World position its center is relative to
  * @param out The collider, written
  */
 void box_collider_resolve(
     const ecs_world_t *world,
+    ControllerScratch *scratch,
     const box_spatial_shape_t *shape,
     const dvec3 origin,
     box_collider_t *out);
+
+/** Drop the triangles of the meshes no shape has used for a while.
+ *
+ * @param world The world
+ * @param scratch The scratch that keeps the triangles of the meshes
+ */
+void box_collider_meshes_prune(
+    const ecs_world_t *world,
+    ControllerScratch *scratch);
+
+/** Free the triangles of every mesh without releasing the meshes, when the world goes away.
+ *
+ * @param scratch The scratch that keeps the triangles of the meshes
+ */
+void box_collider_meshes_fini(
+    ControllerScratch *scratch);
 
 /** Where a capsule touches a collider */
 typedef struct box_collider_contact_t {
@@ -179,58 +225,84 @@ typedef struct box_collider_contact_t {
     bool round;   /**< The surface is up because the body overhangs a round shape */
 } box_collider_contact_t;
 
-/** Find the signed distance between a capsule and a collider.
+/** Receive a contact of a capsule with a collider.
  *
- * @param c The collider
- * @param a Center of the lower cap of the capsule
- * @param b Center of the upper cap of the capsule
- * @param radius Radius of the capsule
- * @param hint Way out when the segment runs through the core of a ball or capsule, may be NULL
- * @param normal Receives the direction from the collider towards the capsule
- * @return The gap between their surfaces, negative by the depth when they overlap
+ * @param contact The contact
+ * @param ctx Context of the query
  */
-float box_collider_separation(
-    const box_collider_t *c,
-    const vec3 a,
-    const vec3 b,
-    float radius,
-    const vec3 hint,
-    vec3 normal);
+typedef void (*box_collider_visit_t)(
+    const box_collider_contact_t *contact,
+    void *ctx);
 
-/** Find how far a capsule reaches into a collider.
+/** Find where a capsule reaches into a collider: one contact for a box, ball, cylinder or
+ * capsule, one per triangle of a mesh (contacts that coincide count once).
  *
- * With surface set, a contact that faces up by BOX_CONTROLLER_SUPPORT or more gets the normal
- * of the flat face it lies on, else where a ray down from the lower cap enters the shape.
- *
- * When that ray misses (the body overhangs an edge or a round shape) the surface is up, with
- * round set for a ball, a capsule or the side of a cylinder. Other contacts take the normal.
+ * With surface set, a contact facing up by BOX_CONTROLLER_SUPPORT or more gets the normal of the
+ * face it lies on: of a mesh the triangle through it facing up the most, else where a ray down
+ * from the lower cap enters, or up when it misses (round for a ball, capsule or cylinder side).
  *
  * @param c The collider
  * @param a Center of the lower cap of the capsule
  * @param b Center of the upper cap of the capsule
  * @param radius Radius of the capsule
- * @param hint Way out when the segment runs through the core of a ball or capsule, may be NULL
- * @param surface Find the surface of the contact
- * @param out The contact, written when the capsule overlaps the collider
- * @return true when the capsule overlaps the collider
+ * @param hint Way out when the segment runs through the core of a ball or capsule, or through a
+ * triangle, along whose normal it is pushed out; NULL for the side most of the segment is on
+ * @param surface Find the surface of the contacts
+ * @param visit Receives each contact
+ * @param ctx Context passed to visit
+ * @return The number of contacts
  */
-bool box_collider_push(
+int32_t box_collider_push(
     const box_collider_t *c,
     const vec3 a,
     const vec3 b,
     float radius,
     const vec3 hint,
     bool surface,
-    box_collider_contact_t *out);
+    box_collider_visit_t visit,
+    void *ctx);
 
-/** Intersect a ray with the outside of a collider: its box, ball, cylinder or capsule.
+/** Find how far a capsule can move along a direction before it can touch a collider.
+ *
+ * Conservative advancement: the capsule cannot reach a convex shape, a box, ball, cylinder,
+ * capsule or one triangle of a mesh, before it crosses the plane that separates them, which it
+ * approaches at the speed of the direction along the normal of that plane.
+ *
+ * A shape the capsule already reaches into limits the move only while it moves into it, by as
+ * much as a push can undo.
+ *
+ * @param c The collider
+ * @param a Center of the lower cap of the capsule
+ * @param b Center of the upper cap of the capsule
+ * @param radius Radius of the capsule
+ * @param hint Way out when the segment runs through a core or a triangle, may be NULL
+ * @param dir The unit direction of the motion
+ * @param limit Depth a push can always undo
+ * @param reach Distance along dir beyond which triangles of a mesh do not matter
+ * @return Distance along dir that reaches into the collider no further than a push undoes,
+ * FLT_MAX when the capsule moves away from it, at least reach when it is that far from a mesh
+ */
+float box_collider_clearance(
+    const box_collider_t *c,
+    const vec3 a,
+    const vec3 b,
+    float radius,
+    const vec3 hint,
+    const vec3 dir,
+    float limit,
+    float reach);
+
+/** Intersect a ray with the outside of a collider: its box, ball, cylinder or capsule, or either
+ * side of a triangle of its mesh.
  *
  * @param c The collider
  * @param origin Origin of the ray
  * @param dir Direction of the ray, need not be normalized
  * @param max Longest distance along dir that counts
- * @param t Receives the distance of the hit in lengths of dir, 0 when the origin is inside
- * @param normal Receives the normal of the surface at the hit, zero inside, may be NULL
+ * @param t Receives the distance of the hit in lengths of dir, 0 when the origin is inside a
+ * box, ball, cylinder or capsule
+ * @param normal Receives the normal of the surface at the hit facing the origin, zero inside,
+ * may be NULL
  * @return true when the ray hits
  */
 bool box_collider_ray(
