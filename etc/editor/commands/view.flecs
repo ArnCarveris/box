@@ -190,6 +190,7 @@ fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
   target
 }
 
+// How far above the point where it is created an entity of a kind hangs
 fn kind_lift(kind: string) -> f32 {
   kind == "point_light" || kind == "spot_light" || kind == "reflection_probe" ? 2.5 :
   kind == "player" ? 1.7 : kind == "fog_volume" ? 1 : 0
@@ -240,15 +241,17 @@ fn create_made(kind: string, e: entity) -> entity {
   e
 }
 
-// Create an entity of a kind in front of the editor camera, see create_kinds
+// Create an entity of a kind where the middle of the active viewport meets the scene, lifted by
+// the lift of its kind, see create_kinds. A game camera takes the place of the editor camera
 fn create_kind(kind: string) -> entity {
   mut e: entity = 0
 
   if kind_known(kind) {
     const c = view_cam(state.view)
-    const p = c.pivot
+    const r = state.rects[clamp(state.view, 0, 3)]
+    const p = scene_point(state.view, r.w / 2, r.h / 2)
     const eye = cam_position(c)
-    const y = max(p.y, 0) + kind_lift(kind)
+    const y = p.y + kind_lift(kind)
     const xyz = "{str.number(p.x, 2)}, {str.number(y, 2)}, {str.number(p.z, 2)}"
     const from = "{str.number(eye.x, 2)}, {str.number(eye.y, 2)}, {str.number(eye.z, 2)}"
     const turn = "{str.number(c.pitch, 4)}, {str.number(c.yaw, 4)}, 0"
@@ -275,7 +278,7 @@ fn create_in(kind: string, parent: entity) -> entity {
   mut e: entity = 0
 
   if kind_known(kind) {
-    const at = "box.transform.Position: \{0, {str.number(kind_lift(kind), 2)}, 0}"
+    const at = "box.transform.Position: \{0, 0, 0}"
     scope_script(parent)
     begin("Create {unique(parent, kind_name(kind))}", "")
     e = create_made(kind, create(parent, kind_name(kind), kind_body(kind, at)))

@@ -349,6 +349,40 @@ def test_play_leaves_keys_to_the_game(app):
     app.wait_for('eval "box.editor.state.tool"', '"rotate"', what="E choosing the rotate tool")
 
 
+def test_create_places_kinds_where_the_view_meets_the_ground(app):
+    app.exec("edit.create_kind empty")
+    app.exec('edit.set entity box.transform.Position "" "{3, 1.6, -2}"')
+    app.exec("edit.frame")
+    app.wait_for('eval "box.editor.state.cams[0].pivot.y"', lambda out: abs(float(out) - 1.6) < 0.01,
+                 what="the pivot on the entity")
+    made = {}
+    for kind, name in [("empty", "entity_2"), ("point_light", "point_light"),
+                       ("box", "cube"), ("arch", "arch")]:
+        app.exec("edit.create_kind %s" % kind)
+        app.wait_for('eval "box.editor.state.active.path()"', json.dumps(name),
+                     what="the new %s" % name)
+        made[name] = value(app.exec("get %s box.transform.Position" % name))
+        app.exec("edit.delete")
+
+    ground = made["entity_2"]
+    app.check(abs(ground["y"]) < 0.01, "the empty entity is not on the ground: %s" % ground)
+    app.check(abs(ground["x"] - 3) + abs(ground["z"] + 2) > 0.5,
+              "the empty entity is under the pivot, not where the view meets the ground: %s" %
+              ground)
+    for name, p in made.items():
+        lift = 2.5 if name == "point_light" else 0
+        app.check(abs(p["x"] - ground["x"]) < 0.01 and abs(p["z"] - ground["z"]) < 0.01 and
+                  abs(p["y"] - lift) < 0.01,
+                  "%s is at %s, not %g above %s" % (name, p, lift, ground))
+
+    for kind, name in [("box", "cube"), ("point_light", "point_light"), ("empty", "entity")]:
+        app.exec("edit.create_in %s entity" % kind)
+        app.wait_for('eval "box.editor.state.active.path()"', json.dumps("entity." + name),
+                     what="the new child %s" % name)
+        p = value(app.exec("get entity.%s box.transform.Position" % name))
+        app.check(p == {"x": 0, "y": 0, "z": 0}, "the child %s is at %s" % (name, p))
+
+
 def test_environment_submenu(app):
     create(app, ["Light", "Directional Light"], "directional_light")
     create(app, ["Environment", "Sky"], "sky")

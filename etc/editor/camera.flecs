@@ -104,6 +104,23 @@ fn view_cursor(i: i32) -> vec2 {
   {cursor.x - r.x, cursor.y - r.y}
 }
 
+// Where the ray through a point of a viewport, in points from its top left corner, meets the
+// scene: the surface it hits, else the ground, else the ground under the pivot
+fn scene_point(i: i32, x: f32, y: f32) -> vec3 {
+  const hit = box.picking.pick(scene_view_of(i), x, y)
+  const p = view_cam(i).pivot
+  mut at: vec3 = {p.x, 0, p.z}
+
+  if hit.entity != 0 {
+    at = hit.point
+  } else if hit.valid && hit.dir.y < -0.001 {
+    const t: f32 = -hit.origin.y / hit.dir.y
+    at = {hit.origin.x + hit.dir.x * t, 0, hit.origin.z + hit.dir.z * t}
+  }
+
+  at
+}
+
 // The ray through the pointer in a viewport
 fn view_ray(i: i32) -> box.picking.PickHit {
   const p = view_cursor(i)

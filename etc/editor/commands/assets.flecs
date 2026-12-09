@@ -507,16 +507,7 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
   mut made: entity = 0
 
   if kind == "template" {
-    const hit = box.picking.pick(scene_view_of(state.view), x, y)
-    mut at: vec3 = view_cam(state.view).pivot
-
-    if hit.entity != 0 {
-      at = hit.point
-    } else if hit.valid && hit.dir.y < -0.001 {
-      const t: f32 = -hit.origin.y / hit.dir.y
-      at = {hit.origin.x + hit.dir.x * t, 0, hit.origin.z + hit.dir.z * t}
-    }
-
+    const at = scene_point(state.view, x, y)
     const t = root.lookup(path)
     const owner = declared_by(t)
     const outside = owner != 0 && !scene_files().map((f) -> { loaded_script(f) }).contains(owner)
