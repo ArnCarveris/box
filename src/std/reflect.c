@@ -251,6 +251,24 @@ static void box_std_reflect_constants(
     }
 }
 
+/** Report the component a reflect function reads to a reactive script: its value and whether
+ * the entity has it.
+ *
+ * @param ctx The call context
+ * @param argv The entity and the component
+ */
+static void box_std_read_component(
+    const ecs_function_ctx_t *ctx,
+    const ecs_value_t *argv)
+{
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    ecs_id_t id = *(ecs_id_t*)argv[1].ptr;
+    if (e && id && ecs_is_alive(ctx->world, e) && ecs_id_is_valid(ctx->world, id)) {
+        ecs_function_read(ctx, e, id);
+        ecs_function_read_has(ctx, e, id);
+    }
+}
+
 /** The reflect.type function: the type of a member of a component of an entity.
  *
  * @param ctx The call context
@@ -289,6 +307,7 @@ static void box_std_reflect_get(
     const void *ptr = box_std_member(world, argv, &type);
     char *text = NULL;
     (void)argc;
+    box_std_read_component(ctx, argv);
     if (ptr && type == ecs_id(ecs_string_t)) {
         const char *str = *(char*const*)ptr;
         text = ecs_os_strdup(str ? str : "");
@@ -372,6 +391,7 @@ static void box_std_reflect_count(
     const void *ptr = box_std_member(world, argv, &type);
     const EcsArray *array = ptr && type ? ecs_get(world, type, EcsArray) : NULL;
     (void)argc;
+    box_std_read_component(ctx, argv);
     if (ptr && ecs_has(world, type, EcsVector)) {
         *(int32_t*)result->ptr = ecs_vec_count(ptr);
     } else if (array) {
@@ -395,6 +415,9 @@ static void box_std_reflect_alive(
     ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
     (void)argc;
     *(bool*)result->ptr = e && ecs_is_alive(ctx->world, e);
+    if (*(bool*)result->ptr) {
+        ecs_function_read_has(ctx, e, EcsWildcard);
+    }
 }
 
 /** The reflect.ids function: the ids of an entity in the order of its type, components, tags
@@ -416,6 +439,10 @@ static void box_std_reflect_ids(
     const ecs_type_t *type = e && ecs_is_alive(world, e) ? ecs_get_type(world, e) : NULL;
     int32_t i;
     (void)argc;
+    if (e && ecs_is_alive(world, e)) {
+        ecs_function_read_has(ctx, e, EcsWildcard);
+    }
+
     for (i = 0; type && i < type->count; i ++) {
         *ecs_vec_append_t(NULL, result->ptr, ecs_id_t) = type->array[i];
     }
@@ -494,7 +521,8 @@ void box_std_reflect_init(
             { .name = "entity", .type = entity_t }, { .name = "component", .type = id_t },
             { .name = "member", .type = string_t }
         },
-        .callback = box_std_reflect_count
+        .callback = box_std_reflect_count,
+        .reactive = true
     });
     ecs_function(world, {
         .name = "get", .parent = scope, .return_type = string_t,
@@ -502,7 +530,8 @@ void box_std_reflect_init(
             { .name = "entity", .type = entity_t }, { .name = "component", .type = id_t },
             { .name = "member", .type = string_t }
         },
-        .callback = box_std_reflect_get
+        .callback = box_std_reflect_get,
+        .reactive = true
     });
     ecs_function(world, {
         .name = "set", .parent = scope, .return_type = ecs_id(ecs_bool_t),
@@ -515,13 +544,15 @@ void box_std_reflect_init(
     ecs_function(world, {
         .name = "alive", .parent = scope, .return_type = ecs_id(ecs_bool_t),
         .params = {{ .name = "entity", .type = entity_t }},
-        .callback = box_std_reflect_alive
+        .callback = box_std_reflect_alive,
+        .reactive = true
     });
     ecs_function(world, {
         .name = "ids", .parent = scope,
         .return_type = flecs_script_vector_type(world, id_t),
         .params = {{ .name = "entity", .type = entity_t }},
-        .callback = box_std_reflect_ids
+        .callback = box_std_reflect_ids,
+        .reactive = true
     });
     ecs_function(world, {
         .name = "id", .parent = scope, .return_type = string_t,

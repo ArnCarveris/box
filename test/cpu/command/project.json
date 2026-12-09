@@ -262,6 +262,7 @@
                     "reflect_get",
                     "reflect_set",
                     "reflect_set_template",
+                    "reflect_reactive",
                     "fs",
                     "spatial_bounds"
                 ]

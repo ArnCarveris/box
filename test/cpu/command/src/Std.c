@@ -242,3 +242,58 @@ void Std_spatial_bounds(void) {
 
     ecs_fini(world);
 }
+
+void Std_reflect_reactive(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t text = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Text" }),
+        .members = {{ "value", ecs_id(ecs_string_t) }}
+    });
+
+    ecs_entity_t e = ecs_entity(world, { .name = "e" });
+    ecs_set(world, e, Position, {1, 2, 3});
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "view" }),
+        .code =
+            "using box.std\n"
+            "const target: entity = e\n"
+            "y { Text: {reflect.get(target, box.transform.Position, \"y\")} }\n"
+            "ids { Text: {\"{reflect.ids(target).count()}\"} }\n"
+            "alive { Text: {reflect.alive(target) ? \"yes\" : \"no\"} }\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t y = ecs_lookup(world, "y");
+    ecs_entity_t ids = ecs_lookup(world, "ids");
+    ecs_entity_t alive = ecs_lookup(world, "alive");
+    test_assert(y != 0);
+    test_assert(ids != 0);
+    test_assert(alive != 0);
+    test_str(*(char**)ecs_get_id(world, y, text), "2");
+    test_str(*(char**)ecs_get_id(world, alive, text), "yes");
+    int32_t count = ecs_get_type(world, e)->count;
+    char *str = flecs_asprintf("%d", count);
+    test_str(*(char**)ecs_get_id(world, ids, text), str);
+    ecs_os_free(str);
+
+    ecs_set(world, e, Position, {1, 5, 3});
+    test_str(*(char**)ecs_get_id(world, y, text), "5");
+
+    ecs_remove(world, e, Position);
+    test_str(*(char**)ecs_get_id(world, y, text), "");
+    str = flecs_asprintf("%d", ecs_get_type(world, e)->count);
+    test_str(*(char**)ecs_get_id(world, ids, text), str);
+    ecs_os_free(str);
+
+    ecs_set(world, e, Position, {1, 7, 3});
+    test_str(*(char**)ecs_get_id(world, y, text), "7");
+    str = flecs_asprintf("%d", ecs_get_type(world, e)->count);
+    test_str(*(char**)ecs_get_id(world, ids, text), str);
+    ecs_os_free(str);
+
+    ecs_fini(world);
+}
