@@ -142,7 +142,8 @@ fn asset_drag_end() -> string {
 fn asset_popup(path: string, kind: string) -> bool {
   const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
   state.asset = path
-  popup(asset_menu(path, kind), cursor.x, cursor.y)
+  popup(asset_menu(path, kind, kind != "template" && asset_in_use(path), includable(path)),
+    cursor.x, cursor.y)
 }
 
 // Show a script in the script editor: the script that declares an entity or a template, or a
@@ -277,6 +278,227 @@ fn asset_open(path: string, kind: string) -> bool {
   true
 }
 
+fn asset_folder_popup() -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(asset_folder_menu(state.asset_dir), cursor.x - 8, cursor.y + 10)
+}
+
+fn asset_created(dir: string, path: string) -> string {
+  if state.asset_kind != "all" || state.asset_filter != "" || state.asset_dir != dir {
+    state.asset_filter = ""
+    browse(dir)
+  }
+
+  asset_scan()
+  state.asset = path
+  path
+}
+
+fn asset_new_script(dir: string) -> string {
+  if !fs.exists(dir) {
+    fail("No folder {dir}")
+  }
+
+  const file = asset_unique(dir, "untitled", "flecs")
+
+  if !fs.write(file, "") {
+    fail("Cannot create {file}")
+  }
+
+  asset_created(dir, file)
+  edit_file(file)
+  state.asset_renaming = file
+  say("Created {fs.base(file)}")
+  file
+}
+
+fn asset_new_folder(dir: string) -> string {
+  if !fs.exists(dir) {
+    fail("No folder {dir}")
+  }
+
+  const folder = asset_unique(dir, "new_folder", "")
+
+  if !fs.mkdir(folder) {
+    fail("Cannot create {folder}")
+  }
+
+  asset_created(dir, folder)
+  state.asset_renaming = folder
+  say("Created {fs.base(folder)}")
+  folder
+}
+
+fn asset_rename_begin(path: string) -> string {
+  if !fs.exists(path) {
+    fail("No asset {path}")
+  }
+
+  const dir = fs.dir(path)
+  panel_show("assets")
+
+  if state.asset_kind == "all" && state.asset_filter == "" && state.asset_dir != dir {
+    browse(dir)
+  }
+
+  state.asset = path
+  state.asset_renaming = path
+  path
+}
+
+fn asset_rename_end() -> bool {
+  state.asset_renaming = ""
+  true
+}
+
+fn asset_moved(from: string, to: string) -> bool {
+  const asset = moved_path(state.asset, from, to)
+  const file = moved_path(state.source_file, from, to)
+  const dir = moved_path(state.asset_dir, from, to)
+
+  if asset != state.asset {
+    state.asset = asset
+  }
+
+  if file != state.source_file {
+    state.source_file = file
+  }
+
+  if dir != state.asset_dir {
+    state.asset_dir = dir
+  }
+
+  state.asset_open = state.asset_open.map((d) -> { moved_path(d, from, to) })
+  true
+}
+
+fn asset_rename(path: string, name: string) -> string {
+  const problem = asset_rename_problem(path, name)
+
+  if problem != "" {
+    fail(problem)
+  }
+
+  const target = rename_target(path, name)
+
+  if target != path && !fs.rename(path, target) {
+    fail("Cannot rename {fs.base(path)}")
+  }
+
+  asset_moved(path, target)
+  state.asset_renaming = ""
+  asset_scan()
+  say("Renamed {fs.base(path)} to {fs.base(target)}")
+  target
+}
+
+fn asset_duplicate(path: string) -> string {
+  if !fs.exists(path) {
+    fail("No asset {path}")
+  }
+
+  const dir = fs.dir(path)
+  const target = asset_is_dir(path) ? asset_unique(dir, fs.base(path), "") :
+    asset_unique(dir, fs.stem(path), fs.ext(path))
+
+  if !fs.copy(path, target) {
+    fail("Cannot duplicate {fs.base(path)}")
+  }
+
+  asset_scan()
+  state.asset = target
+  say("Duplicated {fs.base(path)} as {fs.base(target)}")
+  target
+}
+
+fn asset_delete_ask(path: string) -> bool {
+  if !fs.exists(path) {
+    fail("No asset {path}")
+  }
+
+  if asset_in_use(path) {
+    fail("{fs.base(path)} is used by the scene")
+  }
+
+  state.asset = path
+  popup(asset_delete_menu(path), state.popup_x, state.popup_y)
+}
+
+fn asset_delete(path: string) -> bool {
+  if !fs.exists(path) {
+    fail("No asset {path}")
+  }
+
+  if asset_in_use(path) {
+    fail("{fs.base(path)} is used by the scene")
+  }
+
+  if !fs.remove(path) {
+    fail("Cannot delete {fs.base(path)}")
+  }
+
+  if gone_path(state.source_file, path) {
+    const nil: entity = 0
+    state.source = nil
+    state.source_file = ""
+    state.file_text = ""
+    state.script_text = ""
+    state.script_edited = false
+  }
+
+  if gone_path(state.asset, path) {
+    state.asset = ""
+  }
+
+  if gone_path(state.asset_renaming, path) {
+    state.asset_renaming = ""
+  }
+
+  state.asset_open = state.asset_open.filter((d) -> { !gone_path(d, path) })
+
+  if gone_path(state.asset_dir, path) {
+    browse(fs.dir(path))
+  }
+
+  asset_scan()
+  say("Deleted {fs.base(path)}")
+  true
+}
+
+fn asset_include(path: string) -> bool {
+  const name = include_name(path)
+
+  if !reflect.alive(state.scene) {
+    fail("No scene to include {fs.base(path)} in")
+  }
+
+  if name == "" {
+    fail("{fs.base(path)} is not in the folder of the scene, {fs.dir(state.scene_file)}")
+  }
+
+  mut ok = false
+
+  if scene_files().contains(path) {
+    say("{fs.base(path)} is already in the scene")
+  } else {
+    begin("Include {fs.base(path)}", "")
+    touch(state.scene)
+    script_write(state.scene.path(), with_include(script_code(state.scene), name))
+    const problem = script_error(state.scene)
+    ok = problem == ""
+
+    if ok {
+      commit()
+      asset_scan()
+    } else {
+      cancel()
+      say("Cannot include {fs.base(path)}: {problem}")
+    }
+  }
+
+  ok
+}
+
 // Put an asset in the scene at a point of the viewport, in points from its top left corner:
 // a template becomes an instance where the point meets the scene, or the ground
 fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
@@ -294,7 +516,25 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
       at = {hit.origin.x + hit.dir.x * t, 0, hit.origin.z + hit.dir.z * t}
     }
 
-    made = instantiate(root.lookup(path), 0, at.x, at.y, at.z)
+    const t = root.lookup(path)
+    const owner = declared_by(t)
+    const outside = owner != 0 && !scene_files().map((f) -> { loaded_script(f) }).contains(owner)
+    const file = outside ? script_file(owner) : ""
+
+    if outside && include_name(file) == "" {
+      const where = file != "" ? file : owner.path()
+      say("{t.name()} is declared by {where}, outside the folder of the scene")
+    } else if outside {
+      begin("Create {t.name().lower()}", "")
+
+      if asset_include(file) {
+        made = instantiate(t, 0, at.x, at.y, at.z)
+      }
+
+      commit()
+    } else {
+      made = instantiate(t, 0, at.x, at.y, at.z)
+    }
   } else {
     say("Only templates can be dropped in the scene")
   }
@@ -327,3 +567,4 @@ fn new_untitled() -> string {
   new_scene(file)
   file
 }
+

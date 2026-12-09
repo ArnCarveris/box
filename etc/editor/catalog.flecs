@@ -159,3 +159,173 @@ fn error_line(message: string) -> i32 {
 
   line
 }
+
+fn loaded_script(file: string) -> entity {
+  const root: entity = 0
+  const dir = fs.dir(file).replace("/", ".")
+  const name = fs.base(file).replace(".", "\\.")
+  const s = root.lookup(dir != "" ? "{dir}.{name}" : name)
+  mut result: entity = 0
+
+  if s != 0 {
+    if s.has(flecs.script.Script) {
+      result = s
+    }
+  }
+
+  result
+}
+
+fn include_files(out: string[], file: string, depth: i32) -> string[] {
+  mut list = out
+
+  if file != "" && !list.contains(file) && depth < 16 {
+    list.push(file)
+    const s = loaded_script(file)
+    const dir = fs.dir(file)
+
+    if s != 0 {
+      for line in script_read(s) {
+        const t = line.text.trim()
+
+        if t.starts_with("include ") {
+          const name = t.sub(8, t.len()).trim()
+          const rel = name.ends_with(".flecs") ? name : "{name}.flecs"
+          list = include_files(list, dir != "" ? "{dir}/{rel}" : rel, depth + 1)
+        }
+      }
+    }
+  }
+
+  list
+}
+
+fn scene_files() -> string[] {
+  const none: string[] = []
+  include_files(none, state.scene_file, 0)
+}
+
+fn asset_in_use(path: string) -> bool {
+  scene_files().any((f) -> { f == path || f.starts_with("{path}/") })
+}
+
+fn include_name(file: string) -> string {
+  const dir = fs.dir(state.scene_file)
+  const prefix = dir != "" ? "{dir}/" : ""
+  const ok = state.scene_file != "" && file != state.scene_file && fs.ext(file) == "flecs" &&
+    file.starts_with(prefix) && file.len() > prefix.len() + 6
+  ok ? file.sub(prefix.len(), file.len() - 6) : ""
+}
+
+fn includable(file: string) -> bool {
+  include_name(file) != "" && !scene_files().contains(file)
+}
+
+fn with_include(code: string, name: string) -> string {
+  const lines = code.split("\n")
+  mut last = -1
+  mut head = 0
+  mut leading = true
+
+  for i in 0..lines.count() {
+    const t = lines[i].trim()
+
+    if t.starts_with("include ") {
+      last = i
+    }
+
+    if leading && (t == "" || t.starts_with("//")) {
+      head = i + 1
+    } else {
+      leading = false
+    }
+  }
+
+  mut out: string[] = []
+
+  for i in 0..lines.count() {
+    if last < 0 && i == head {
+      out.push("include {name}")
+      out.push("")
+    }
+
+    out.push(lines[i])
+
+    if i == last {
+      out.push("include {name}")
+    }
+  }
+
+  if last < 0 && head >= lines.count() {
+    out.push("include {name}")
+  }
+
+  str.join(out, "\n")
+}
+
+fn file_name_problem(name: string) -> string {
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-."
+  mut bad = name == "" || name.starts_with(".")
+
+  for i in 0..name.len() {
+    if !allowed.contains(name.sub(i, i + 1)) {
+      bad = true
+    }
+  }
+
+  bad ? "'{name}' is not a file name, use letters, digits, '_', '-' and '.'" : ""
+}
+
+fn asset_is_dir(path: string) -> bool {
+  fs.list(fs.dir(path)).any((f) -> { f.name == fs.base(path) && f.dir })
+}
+
+fn asset_unique(dir: string, stem: string, ext: string) -> string {
+  const suffix = ext != "" ? ".{ext}" : ""
+  mut file = "{dir}/{stem}{suffix}"
+  mut n = 1
+
+  while fs.exists(file) {
+    n += 1
+    file = "{dir}/{stem}_{n}{suffix}"
+  }
+
+  file
+}
+
+fn rename_target(path: string, name: string) -> string {
+  const ext = fs.ext(path)
+  const keep = !name.contains(".") && ext != "" && !asset_is_dir(path)
+  const dir = fs.dir(path)
+  const base = keep ? "{name}.{ext}" : name
+  dir != "" ? "{dir}/{base}" : base
+}
+
+fn asset_rename_problem(path: string, name: string) -> string {
+  const target = rename_target(path, name)
+  mut problem = file_name_problem(name)
+
+  if problem == "" && !fs.exists(path) {
+    problem = "No asset {path}"
+  } else if problem == "" && asset_in_use(path) {
+    problem = "{fs.base(path)} is used by the scene"
+  } else if problem == "" && target.lower() != path.lower() && fs.exists(target) {
+    problem = "There already is a {fs.base(target)} in {fs.dir(path)}"
+  }
+
+  problem
+}
+
+fn moved_path(p: string, from: string, to: string) -> string {
+  p == from ? to : p.starts_with("{from}/") ? "{to}{p.sub(from.len(), p.len())}" : p
+}
+
+fn gone_path(p: string, path: string) -> bool {
+  p == path || p.starts_with("{path}/")
+}
+
+fn script_file(s: entity) -> string {
+  const root: entity = 0
+  const found = scripts(root).filter((i) -> { i.script == s })
+  found.count() > 0 ? found[0].filename : ""
+}

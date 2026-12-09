@@ -166,6 +166,7 @@ state {
   export mut asset_open: string[] = ["etc"]
   export mut drag_asset: string = ""
   export mut drag_asset_kind: string = ""
+  export mut asset_renaming: string = ""
 
   // Script editor: the script it shows, or the file it shows when no script of the world was
   // loaded from it

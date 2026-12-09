@@ -225,8 +225,10 @@ fn component_menu(e: entity, component: id) -> MenuItem[] {
 }
 
 // The context menu of an asset
-fn asset_menu(path: string, kind: string) -> MenuItem[] {
+fn asset_menu(path: string, kind: string, used: bool, includable: bool) -> MenuItem[] {
   const dir = kind == "template" ? "" : fs.dir(path)
+  const file = kind != "template"
+  const p = str.quote(path)
   const items: MenuItem[] = [
     item_if(kind == "scene" ? "Open Scene" : kind == "dir" ? "Open Folder" : "Open",
       "edit.asset_open {path} {kind}", "", "open",
@@ -235,10 +237,36 @@ fn asset_menu(path: string, kind: string) -> MenuItem[] {
     item_if("Open as Scene", "edit.open_scene {path}", "", "scene", kind == "script"),
     item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus",
       kind == "template"),
+    item_if("Include in Scene", "edit.asset_include {p}", "", "link",
+      kind == "script" && includable),
     item_if("Show in Folder", "edit.browse {dir}", "", "folder", dir != ""),
+    sep(),
+    item_if("Rename", "edit.asset_rename_begin {p}", "", "rename", file && !used),
+    item_if("Duplicate", "edit.asset_duplicate {p}", "", "duplicate", file),
+    item_if("Delete", "edit.asset_delete_ask {p}", "", "trash", file && !used),
     sep(),
     item("Copy Path", "edit.copy_text {path}", "", "link"),
     item("Refresh", "edit.asset_scan", "", "refresh")
+  ]
+  items
+}
+
+fn asset_folder_menu(dir: string) -> MenuItem[] {
+  const d = str.quote(dir)
+  const items: MenuItem[] = [
+    item("New Script", "edit.asset_new_script {d}", "", "script"),
+    item("New Folder", "edit.asset_new_folder {d}", "", "folder"),
+    sep(),
+    item("Refresh", "edit.asset_scan", "", "refresh")
+  ]
+  items
+}
+
+fn asset_delete_menu(path: string) -> MenuItem[] {
+  const items: MenuItem[] = [
+    heading("Delete {fs.base(path)}? This cannot be undone"),
+    item("Delete", "edit.asset_delete {str.quote(path)}", "", "trash"),
+    item("Cancel", "edit.menu_close", "", "close")
   ]
   items
 }

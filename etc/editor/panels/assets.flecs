@@ -101,6 +101,61 @@ template AssetIcon {
   }
 }
 
+template AssetRenameField {
+  prop path: string = ""
+  prop row: bool = false
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 4}}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: 3, color: solid(skin.accent)}
+
+  if row {
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row - 2}}
+  } else {
+    Item: {width: {mode: Fixed, value: 84}, height: {mode: Fixed, value: skin.row - 2}}
+  }
+
+  input {
+    TextEdit: {value: fs.base(path), size: row ? skin.font : skin.small}
+    Item: {width: {mode: Grow}}
+    Rgb: skin.text
+  }
+
+  async {
+    await focus(input)
+  }
+
+  async {
+    while true {
+      const event = await on.submit(this)
+
+      if event.widget.has(TextEdit) {
+        const name = event.widget[TextEdit].value.trim()
+        const problem = asset_rename_problem(path, name)
+
+        if name == "" || name == fs.base(path) {
+          box.command.commands.edit.asset_rename_end()
+        } else if problem != "" {
+          box.command.commands.edit.say(problem)
+        } else {
+          box.command.commands.edit.asset_rename(path, name)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.blur(this)
+
+      if !within(event.related, this) {
+        box.command.commands.edit.asset_rename_end()
+      }
+    }
+  }
+}
+
 // One asset. A click chooses it, a double click opens it, a drag into a viewport drops it. A
 // click opens a script
 template AssetTile : Hot {
@@ -110,6 +165,7 @@ template AssetTile : Hot {
   mut dragged: f32 = 0
 
   const chosen = state.asset == asset.path
+  const renaming = state.asset_renaming == asset.path && asset.kind != "template"
   const title = !row && asset.name.len() > 14 ? "{asset.name.sub(0, 13)}…" : asset.name
 
   Cursor: {CursorPointer}
@@ -121,14 +177,24 @@ template AssetTile : Hot {
     Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}, spacing: 8}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
     Icon row_glyph(name: asset_icon(asset.kind), size: 14, color: asset_tint(asset.kind))
-    Label row_caption(text: asset.name, color: chosen ? skin.text : skin.muted)
-    Spring row_gap()
-    Label row_where(text: asset.dir, size: skin.small, color: skin.faint)
+
+    if renaming {
+      AssetRenameField rename(path: asset.path, row: true)
+    } else {
+      Label row_caption(text: asset.name, color: chosen ? skin.text : skin.muted)
+      Spring row_gap()
+      Label row_where(text: asset.dir, size: skin.small, color: skin.faint)
+    }
   } else {
     Layout: {direction: Column, h: Center, padding: {8, 6, 4, 4}, spacing: 6}
     Item: {width: {mode: Fixed, value: 92}, height: {mode: Fixed, value: 96}}
     AssetIcon tile_picture(asset: asset)
-    Label tile_caption(text: title, size: skin.small, color: chosen ? skin.text : skin.muted)
+
+    if renaming {
+      AssetRenameField rename(path: asset.path)
+    } else {
+      Label tile_caption(text: title, size: skin.small, color: chosen ? skin.text : skin.muted)
+    }
   }
 
   async {
@@ -146,7 +212,7 @@ template AssetTile : Hot {
         dragged += abs(e.delta_x) + abs(e.delta_y)
       }
 
-      if e.buttons == 1 && dragged >= 6 && state.drag_asset != asset.path {
+      if e.buttons == 1 && dragged >= 6 && state.drag_asset != asset.path && !renaming {
         box.command.commands.edit.asset_drag(asset.path, asset.kind)
       }
     }
@@ -156,7 +222,9 @@ template AssetTile : Hot {
     while true {
       const e = await on.click(this)
 
-      if dragged < 6 && e.button == 0 {
+      if renaming {
+        dragged = 0
+      } else if dragged < 6 && e.button == 0 {
         box.command.commands.edit.asset(asset.path)
 
         if e.clicks == 2 || asset.kind == "script" {
@@ -410,6 +478,7 @@ template AssetBrowser {
           command: "edit.asset_view true")
       }
 
+      IconButton add(icon: "plus", size: 24, tip: "Create", command: "edit.asset_folder_popup")
       IconButton refresh(icon: "refresh", size: 24, tip: "Refresh", command: "edit.asset_scan")
     }
 
@@ -449,6 +518,26 @@ template AssetBrowser {
 
       if e.widget.has(Field) {
         box.command.commands.edit.asset_filter(e.widget[Field.mut].current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.press(main)
+      mut at = e.target
+      mut tile = false
+      mut area = false
+
+      while at != 0 && at != main {
+        tile = tile || at.has(AssetTile)
+        area = area || at.has(ScrollArea)
+        at = at.parent()
+      }
+
+      if e.button == 2 && area && !tile {
+        box.command.commands.edit.popup(asset_folder_menu(state.asset_dir), e.screen_x,
+          e.screen_y)
       }
     }
   }

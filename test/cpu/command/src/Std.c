@@ -201,6 +201,137 @@ void Std_fs(void) {
     ecs_fini(world);
 }
 
+void Std_fs_mkdir(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, App, { .headless = true, .frames = 1, .cpu_budget = 100 });
+    const char *dir = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    test_assert(dir != NULL);
+    const char *checks[][2] = {
+        { "box.std.fs.mkdir(\"%s/made\")", "true" },
+        { "box.std.fs.list(\"%s\").any((f) -> { f.name == \"made\" && f.dir })", "true" },
+        { "box.std.fs.mkdir(\"%s/made\")", "false" },
+        { "box.std.fs.mkdir(\"%s/none/made\")", "false" },
+        { "box.std.fs.write(\"%s/made/a.txt\", \"a\")", "true" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        char *expr = flecs_asprintf(checks[i][0], dir);
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        test_bool(*(bool*)v.ptr, !strcmp(checks[i][1], "true"));
+        ecs_ptr_free(world, v.type, v.ptr);
+        ecs_os_free(expr);
+    }
+
+    ecs_fini(world);
+}
+
+void Std_fs_rename(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, App, { .headless = true, .frames = 1, .cpu_budget = 100 });
+    const char *dir = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    test_assert(dir != NULL);
+    const char *checks[][2] = {
+        { "box.std.fs.write(\"%s/a.txt\", \"one\")", "true" },
+        { "box.std.fs.write(\"%s/b.txt\", \"two\")", "true" },
+        { "box.std.fs.rename(\"%s/a.txt\", \"%s/c.txt\")", "true" },
+        { "!box.std.fs.exists(\"%s/a.txt\")", "true" },
+        { "box.std.fs.read(\"%s/c.txt\") == \"one\"", "true" },
+        { "box.std.fs.rename(\"%s/c.txt\", \"%s/b.txt\")", "false" },
+        { "box.std.fs.read(\"%s/b.txt\") == \"two\"", "true" },
+        { "box.std.fs.rename(\"%s/none.txt\", \"%s/d.txt\")", "false" },
+        { "box.std.fs.mkdir(\"%s/dir\")", "true" },
+        { "box.std.fs.write(\"%s/dir/e.txt\", \"three\")", "true" },
+        { "box.std.fs.rename(\"%s/dir\", \"%s/moved\")", "true" },
+        { "box.std.fs.read(\"%s/moved/e.txt\") == \"three\"", "true" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        char *expr = flecs_asprintf(checks[i][0], dir, dir);
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        test_bool(*(bool*)v.ptr, !strcmp(checks[i][1], "true"));
+        ecs_ptr_free(world, v.type, v.ptr);
+        ecs_os_free(expr);
+    }
+
+    ecs_fini(world);
+}
+
+void Std_fs_copy(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, App, { .headless = true, .frames = 1, .cpu_budget = 100 });
+    const char *dir = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    test_assert(dir != NULL);
+    const char *checks[][2] = {
+        { "box.std.fs.write(\"%s/a.txt\", \"one\")", "true" },
+        { "box.std.fs.copy(\"%s/a.txt\", \"%s/b.txt\")", "true" },
+        { "box.std.fs.read(\"%s/b.txt\") == \"one\"", "true" },
+        { "box.std.fs.read(\"%s/a.txt\") == \"one\"", "true" },
+        { "box.std.fs.copy(\"%s/a.txt\", \"%s/b.txt\")", "false" },
+        { "box.std.fs.mkdir(\"%s/dir\")", "true" },
+        { "box.std.fs.mkdir(\"%s/dir/sub\")", "true" },
+        { "box.std.fs.write(\"%s/dir/sub/c.txt\", \"two\")", "true" },
+        { "box.std.fs.copy(\"%s/dir\", \"%s/copy\")", "true" },
+        { "box.std.fs.read(\"%s/copy/sub/c.txt\") == \"two\"", "true" },
+        { "box.std.fs.exists(\"%s/dir/sub/c.txt\")", "true" },
+        { "box.std.fs.copy(\"%s/none\", \"%s/other\")", "false" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        char *expr = flecs_asprintf(checks[i][0], dir, dir);
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        test_bool(*(bool*)v.ptr, !strcmp(checks[i][1], "true"));
+        ecs_ptr_free(world, v.type, v.ptr);
+        ecs_os_free(expr);
+    }
+
+    ecs_fini(world);
+}
+
+void Std_fs_remove(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, App, { .headless = true, .frames = 1, .cpu_budget = 100 });
+    const char *dir = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    test_assert(dir != NULL);
+    const char *checks[][2] = {
+        { "box.std.fs.write(\"%s/a.txt\", \"one\")", "true" },
+        { "box.std.fs.remove(\"%s/a.txt\")", "true" },
+        { "box.std.fs.exists(\"%s/a.txt\")", "false" },
+        { "box.std.fs.remove(\"%s/a.txt\")", "false" },
+        { "box.std.fs.mkdir(\"%s/dir\")", "true" },
+        { "box.std.fs.mkdir(\"%s/dir/sub\")", "true" },
+        { "box.std.fs.write(\"%s/dir/sub/b.txt\", \"two\")", "true" },
+        { "box.std.fs.remove(\"%s/dir\")", "true" },
+        { "box.std.fs.exists(\"%s/dir\")", "false" },
+        { "box.std.fs.exists(\"%s\")", "true" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        char *expr = flecs_asprintf(checks[i][0], dir);
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        test_bool(*(bool*)v.ptr, !strcmp(checks[i][1], "true"));
+        ecs_ptr_free(world, v.type, v.ptr);
+        ecs_os_free(expr);
+    }
+
+    ecs_fini(world);
+}
+
 void Std_spatial_bounds(void) {
     // spatial/bounds
     ecs_world_t *world = ecs_init();
