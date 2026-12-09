@@ -1250,16 +1250,20 @@ void BoxAppImport(
     ecs_world_t *world)
 {
     ECS_MODULE(world, BoxApp);
+    ECS_IMPORT(world, BoxTypes);
 
     ECS_META_COMPONENT(world, App);
     ECS_META_COMPONENT(world, FpsTarget);
     ecs_set_name_prefix(world, "App");
     ECS_META_COMPONENT(world, AppStatus);
+    ecs_add_id(world, ecs_id(AppStatus), RuntimeState);
     ECS_META_COMPONENT(world, AppLog);
+    ecs_add_id(world, ecs_id(AppLog), RuntimeState);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, FrameRange);
     ECS_TAG_DEFINE(world, Restartable);
     ECS_META_COMPONENT(world, FrameTiming);
+    ecs_add_id(world, ecs_id(FrameTiming), RuntimeState);
     ECS_META_COMPONENT(world, FrameSamples);
     ecs_set_hooks(world, FrameSamples, { .ctor = flecs_default_ctor });
     box_owned_hooks(world, App, BOX_OWNED_STR(App, scene), BOX_OWNED_STR(App, camera),
@@ -1267,6 +1271,7 @@ void BoxAppImport(
     box_owned_hooks(world, AppStatus, BOX_OWNED_STR(AppStatus, tmp_dir));
     ECS_META_COMPONENT(world, FileWatch);
     ECS_META_COMPONENT(world, FileWatchStatus);
+    ecs_add_id(world, ecs_id(FileWatchStatus), RuntimeState);
     box_owned_hooks(world, FileWatchStatus, BOX_OWNED_STR(FileWatchStatus, last));
     ECS_META_COMPONENT(world, SetAt);
     ECS_COMPONENT_DEFINE(world, SetAtWritten);

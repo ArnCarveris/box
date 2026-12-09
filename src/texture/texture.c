@@ -1414,9 +1414,12 @@ static void box_texture_register(
     BOX_TEXTURE_COMPONENT(world, TextureNodePort, "Port");
     BOX_TEXTURE_COMPONENT(world, TextureNodeParam, "Param");
     BOX_TEXTURE_COMPONENT(world, TextureNodeKind, "NodeKind");
+    ecs_add_id(world, ecs_id(TextureNodeKind), RuntimeState);
     BOX_TEXTURE_COMPONENT(world, TextureNodePreview, "Preview");
     BOX_TEXTURE_COMPONENT(world, TextureNodePreviewStatus, "PreviewStatus");
+    ecs_add_id(world, ecs_id(TextureNodePreviewStatus), RuntimeState);
     BOX_TEXTURE_COMPONENT(world, TextureGraphStats, "Stats");
+    ecs_add_id(world, ecs_id(TextureGraphStats), RuntimeState);
 
     ecs_set_scope(world, nodes);
     ecs_set_name_prefix(world, "Tex");
@@ -1482,6 +1485,7 @@ static void box_texture_register(
     ecs_set_scope(world, module);
     ecs_set_name_prefix(world, "Texture");
     ECS_META_COMPONENT(world, Texture);
+    ecs_add_id(world, ecs_id(Texture), RuntimeState);
     ECS_META_COMPONENT(world, TexturePath);
     ECS_META_COMPONENT(world, TextureGen);
     ECS_META_COMPONENT(world, TextureGraph);
@@ -1490,6 +1494,7 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TextureReadbackFormat);
     ECS_META_COMPONENT(world, TextureReadback);
     ECS_META_COMPONENT(world, TextureReadbackStatus);
+    ecs_add_id(world, ecs_id(TextureReadbackStatus), RuntimeState);
     ECS_COMPONENT_DEFINE(world, TextureRegistry);
     ECS_COMPONENT_DEFINE(world, TexturePixels);
     ecs_set_name_prefix(world, NULL);

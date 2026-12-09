@@ -815,6 +815,7 @@ void BoxLayoutImport(
     ecs_world_t *world)
 {
     ECS_MODULE(world, BoxLayout);
+    ECS_IMPORT(world, BoxTypes);
 
     ecs_set_name_prefix(world, "Layout");
 
@@ -827,9 +828,11 @@ void BoxLayoutImport(
     ECS_META_COMPONENT(world, Sizing);
     ECS_META_COMPONENT(world, LayoutItem);
     ECS_META_COMPONENT(world, LayoutBounds);
+    ecs_add_id(world, ecs_id(LayoutBounds), RuntimeState);
     ECS_META_COMPONENT(world, LayoutFill);
     ECS_META_COMPONENT(world, LayoutScroll);
     ECS_META_COMPONENT(world, LayoutContent);
+    ecs_add_id(world, ecs_id(LayoutContent), RuntimeState);
     ECS_META_COMPONENT(world, LayoutFloat);
     ECS_TAG_DEFINE(world, ClipChildren);
     box_types_default(world, LayoutItem, {

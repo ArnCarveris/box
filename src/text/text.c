@@ -694,6 +694,7 @@ void BoxTextImport(
     ECS_META_COMPONENT(world, TextWrap);
     ECS_META_COMPONENT(world, Text);
     ECS_META_COMPONENT(world, TextBounds);
+    ecs_add_id(world, ecs_id(TextBounds), RuntimeState);
     ECS_META_COMPONENT(world, TextCaret);
     ECS_META_COMPONENT(world, TextSpan);
     ECS_META_COMPONENT(world, TextSpans);

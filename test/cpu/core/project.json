@@ -734,6 +734,14 @@
                 ]
             },
             {
+                "id": "RuntimeState",
+                "testcases": [
+                    "resolves_by_path",
+                    "engine_written_components",
+                    "user_authored_components"
+                ]
+            },
+            {
                 "id": "Restart",
                 "testcases": [
                     "reloads_scripts_of_roots",

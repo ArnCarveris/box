@@ -323,6 +323,7 @@ void BoxAtmosphereImport(
     ecs_set_hooks(world, Atmosphere, { .ctor = box_atmosphere_ctor });
     ecs_set_name_prefix(world, "Atmosphere");
     ECS_META_COMPONENT(world, AtmosphereStatus);
+    ecs_add_id(world, ecs_id(AtmosphereStatus), RuntimeState);
     ecs_set_name_prefix(world, NULL);
     box_owned_hooks(world, AtmosphereStatus, BOX_OWNED_STR(AtmosphereStatus, error));
     ECS_META_COMPONENT(world, PlanetAtmosphere);
@@ -333,6 +334,7 @@ void BoxAtmosphereImport(
         .sun_radius = 0.266f
     });
     ECS_META_COMPONENT(world, PlanetAtmosphereStatus);
+    ecs_add_id(world, ecs_id(PlanetAtmosphereStatus), RuntimeState);
     box_owned_hooks(world, PlanetAtmosphereStatus,
         BOX_OWNED_STR(PlanetAtmosphereStatus, error));
     ECS_META_COMPONENT(world, CloudLayer);
@@ -346,6 +348,7 @@ void BoxAtmosphereImport(
     });
     ECS_META_COMPONENT(world, TimeOfDay);
     ECS_META_COMPONENT(world, TimeOfDayStatus);
+    ecs_add_id(world, ecs_id(TimeOfDayStatus), RuntimeState);
     ECS_META_COMPONENT(world, Wind);
     box_types_default(world, Wind, {
         .direction = { 1.0f, 0.0f },
@@ -354,6 +357,7 @@ void BoxAtmosphereImport(
         .gust_scale = BOX_WIND_GUST_SCALE
     });
     ECS_META_COMPONENT(world, WindStatus);
+    ecs_add_id(world, ecs_id(WindStatus), RuntimeState);
 
     ecs_observer(world, {
         .query.terms = {{ .id = ecs_id(Atmosphere) }},

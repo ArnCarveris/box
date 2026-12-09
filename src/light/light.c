@@ -46,6 +46,7 @@ void BoxLightImport(
     ecs_set_name_prefix(world, "Light");
     ECS_META_COMPONENT(world, LightBake);
     ECS_META_COMPONENT(world, LightBakeStatus);
+    ecs_add_id(world, ecs_id(LightBakeStatus), RuntimeState);
     ecs_set_name_prefix(world, NULL);
     box_types_default(world, LightBake, {
         .probe_spacing = 2.0f,
@@ -72,6 +73,7 @@ void BoxLightImport(
         .color_threshold = 0.05f
     });
     ECS_META_COMPONENT(world, ReflectionBakeStatus);
+    ecs_add_id(world, ecs_id(ReflectionBakeStatus), RuntimeState);
     box_owned_hooks(world, ReflectionBakeStatus, BOX_OWNED_STR(ReflectionBakeStatus, error));
     ECS_META_COMPONENT(world, ReflectionProbe);
     box_types_default(world, ReflectionProbe, {
@@ -121,6 +123,7 @@ void BoxLightImport(
     ECS_META_COMPONENT(world, Environment);
     box_types_default(world, Environment, { .resolution = 256, .filter = EnvironmentFilterGgx });
     ECS_META_COMPONENT(world, EnvironmentStatus);
+    ecs_add_id(world, ecs_id(EnvironmentStatus), RuntimeState);
     box_owned_hooks(world, EnvironmentStatus, BOX_OWNED_STR(EnvironmentStatus, error));
     ECS_META_COMPONENT(world, EnvironmentImage);
     box_owned_hooks(world, EnvironmentImage, BOX_OWNED_STR(EnvironmentImage, path));

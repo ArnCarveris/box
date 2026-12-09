@@ -138,6 +138,7 @@ void BoxInputImport(
     ECS_META_COMPONENT(world, Action);
     box_owned_hooks(world, Action, BOX_OWNED_STR(Action, description));
     ECS_META_COMPONENT(world, ActionState);
+    ecs_add_id(world, ecs_id(ActionState), RuntimeState);
     ECS_META_COMPONENT(world, Binding);
     ECS_META_COMPONENT(world, ActionEvent);
     ecs_set_name_prefix(world, "Input");

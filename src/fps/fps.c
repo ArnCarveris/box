@@ -895,11 +895,13 @@ void BoxFpsImport(
     ecs_set_name_prefix(world, "Fps");
     ECS_META_COMPONENT(world, FpsPanel);
     ECS_META_COMPONENT(world, FpsSummary);
+    ecs_add_id(world, ecs_id(FpsSummary), RuntimeState);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, LoadPanel);
     ECS_META_COMPONENT(world, LoadSamples);
     ECS_META_COMPONENT(world, LoadStat);
     ECS_META_COMPONENT(world, LoadSummary);
+    ecs_add_id(world, ecs_id(LoadSummary), RuntimeState);
     ECS_META_COMPONENT(world, GpuPanel);
     ECS_META_COMPONENT(world, GpuSceneStats);
     ECS_META_COMPONENT(world, GpuCommandStats);
@@ -912,6 +914,7 @@ void BoxFpsImport(
     ECS_META_COMPONENT(world, GpuGrassStats);
     ECS_META_COMPONENT(world, GpuTimeStats);
     ECS_META_COMPONENT(world, GpuStats);
+    ecs_add_id(world, ecs_id(GpuStats), RuntimeState);
     box_types_default(world, FpsPanel, { .interval = BOX_FPS_INTERVAL });
     ecs_set_hooks(world, FpsSummary, { .ctor = flecs_default_ctor });
     box_types_default(world, LoadPanel, { .interval = BOX_FPS_INTERVAL });

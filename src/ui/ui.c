@@ -98,14 +98,17 @@ void BoxUiImport(
     ECS_TAG_DEFINE(world, FocusScope);
     ECS_TAG_DEFINE(world, KeyCapture);
     ECS_META_COMPONENT(world, FocusStatus);
+    ecs_add_id(world, ecs_id(FocusStatus), RuntimeState);
     ecs_set_name_prefix(world, "Ui");
     ECS_META_COMPONENT(world, UiChangeEvent);
     ECS_META_COMPONENT(world, UiTheme);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, TextEdit);
     ECS_META_COMPONENT(world, TextEditStatus);
+    ecs_add_id(world, ecs_id(TextEditStatus), RuntimeState);
     ECS_META_COMPONENT(world, Overlay);
     ECS_META_COMPONENT(world, OverlayStatus);
+    ecs_add_id(world, ecs_id(OverlayStatus), RuntimeState);
     ecs_set_hooks(world, FocusStatus, { .ctor = flecs_default_ctor });
     ecs_set_hooks(world, UiChangeEvent, { .ctor = flecs_default_ctor });
     ecs_set_name_prefix(world, "Ui");

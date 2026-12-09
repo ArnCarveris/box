@@ -295,6 +295,11 @@ ECS_ENUM(LoadState, {
     LoadFailed = 2   /**< The last load failed, error says why */
 });
 
+/** Tag of a component entity: marks a component whose value the engine writes and applications
+ * only read, such as a status, a load outcome or a measured size. Tools show it as read-only
+ * runtime state and do not write it into scripts. */
+extern ECS_TAG_DECLARE(RuntimeState);
+
 /** Outcome of the loads of a resource, written by the engine and read only for applications.
  * TextureStatus and FontStatus are a LoadStatus; MeshGraphStatus and SoundStatus hold one in
  * their load member. */
@@ -530,8 +535,8 @@ void box_types_status(
     ecs_entity_t component,
     ecs_entity_t status);
 
-/** Give a component the layout, reflection and hooks of LoadStatus, for the status component
- * of a kind of resource whose C type is LoadStatus.
+/** Give a component the layout, reflection, hooks and RuntimeState of LoadStatus, for the status
+ * component of a kind of resource whose C type is LoadStatus.
  *
  * Must be called before the component is used.
  *
