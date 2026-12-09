@@ -1,6 +1,6 @@
 """The hierarchy of the editor over the shell endpoints: its rows follow the entities of the scene
 as they are made, renamed, moved, deleted and as their components change, and a search shows the
-entities whose name contains the filter.
+entities whose name contains the filter under their ancestors.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_tree.flecs (named from the repository root). Its entity world has the
@@ -185,12 +185,14 @@ def test_icon_follows_components(app):
 def test_search_shows_matches(app):
     wait_order(app, lambda o: "world" in o, "the row of world")
     app.exec('edit.filter a2')
-    wait_order(app, lambda o: o == ["world.a.a2", "world.a.a2.a21"],
-               "the rows of world.a.a2 and world.a.a2.a21")
-    app.check(all(r[1] == 0 for r in rows(app).values()), "a match is not flat")
+    shown = wait_order(app, lambda o: o == ["world", "world.a", "world.a.a2", "world.a.a2.a21"],
+                       "the rows of world.a.a2 and world.a.a2.a21 under their ancestors")
+    app.check([rows(app)[p][1] for p in shown] == [0, 1, 2, 3],
+              "the matches are not under their ancestors")
 
     app.exec('edit.filter A21')
-    wait_order(app, lambda o: o == ["world.a.a2.a21"], "a search that ignores case")
+    wait_order(app, lambda o: o == ["world", "world.a", "world.a.a2", "world.a.a2.a21"],
+               "a search that ignores case")
 
     app.exec('edit.filter nothing_has_this_name')
     wait_order(app, lambda o: o == [], "no rows")
@@ -208,7 +210,7 @@ def test_search_follows_names(app):
     app.exec('edit.filter zeta')
     wait_order(app, lambda o: o == [], "no rows")
     app.exec("new world.zeta")
-    wait_order(app, lambda o: o == ["world.zeta"], "the row of world.zeta")
+    wait_order(app, lambda o: o == ["world", "world.zeta"], "the row of world.zeta")
     app.exec("mv world.zeta world.eta")
     wait_order(app, lambda o: o == [], "no rows after the rename")
 
@@ -221,41 +223,60 @@ def test_search_with_engine_leaves_out_its_rows(app):
     app.wait_frames(10)
     second = order(app)
     app.check(second == first, "the search shows %d rows, then %d" % (len(first), len(second)))
-    app.check(all(rows(app)[p][1] == 0 for p in second), "a match is not flat")
+    app.check(all(rows(app)[p][1] == 0 or p.rsplit(".", 1)[0] in second for p in second),
+              "a match is not under its ancestors")
+
+
+def context(app, path):
+    out = app.exec("get %s box.editor.TreeRow.context" % row_of(app, path))
+    return parse_value(out)
 
 
 def test_search_match_expands_with_context(app):
     wait_order(app, lambda o: "world" in o, "the row of world")
     app.exec('edit.filter b')
-    wait_order(app, lambda o: o == ["world.b"], "the row of world.b")
-    context = parse_value(app.exec("get %s.context box.text.Text.value" % row_of(app, "world.b")))
-    app.check(context == "world", "the match world.b shows the context %r" % context)
+    wait_order(app, lambda o: o == ["world", "world.b"], "world.b under world")
+    app.check(context(app, "world"), "world, which does not match, is not a context row")
+    app.check(not context(app, "world.b"), "the match world.b is a context row")
     app.check(not rows(app)["world.b"][2], "world.b has an arrow without children")
+
+    expand(app, "world")
+    app.wait_frames(5)
+    app.check(order(app) == ["world", "world.b"], "the context row world closed: %s" % order(app))
+    expand(app, "world")
 
     app.exec("new world.b.c")
     app.wait_for("query box.editor.TreeRow", lambda out: rows(app)["world.b"][2],
                  what="an arrow on the match world.b")
     expand(app, "world.b")
-    wait_order(app, lambda o: o == ["world.b", "world.b.c"], "the child of the match world.b")
-    app.check(rows(app)["world.b.c"][1] == 1, "the depth of world.b.c is %d" %
+    wait_order(app, lambda o: o == ["world", "world.b", "world.b.c"],
+               "the child of the match world.b")
+    app.check(rows(app)["world.b.c"][1] == 2, "the depth of world.b.c is %d" %
               rows(app)["world.b.c"][1])
     app.check(caption(app, "world.b.c") == "c", "world.b.c is captioned %r" %
               caption(app, "world.b.c"))
 
     app.exec("new world.b.c.d")
     expand(app, "world.b.c")
-    wait_order(app, lambda o: o == ["world.b", "world.b.c", "world.b.c.d"],
+    wait_order(app, lambda o: o == ["world", "world.b", "world.b.c", "world.b.c.d"],
                "the child of world.b.c under the match")
 
     expand(app, "world.b")
-    wait_order(app, lambda o: o == ["world.b"], "the match world.b collapsed")
+    wait_order(app, lambda o: o == ["world", "world.b"], "the match world.b collapsed")
+
+    app.exec('edit.filter a2')
+    wait_order(app, lambda o: o == ["world", "world.a", "world.a.a2", "world.a.a2.a21"],
+               "the match world.a.a2.a21 under the match world.a.a2")
+    expand(app, "world.a.a2")
+    app.wait_frames(5)
+    app.check(order(app) == ["world", "world.a", "world.a.a2", "world.a.a2.a21"],
+              "the rows of the expanded match world.a.a2 are %s" % order(app))
+    app.exec("rm world.a.a2.a21")
+    wait_order(app, lambda o: o == ["world", "world.a", "world.a.a2"],
+               "the match world.a.a2 after deleting the match below it")
 
     app.exec('edit.filter a1')
-    wait_order(app, lambda o: o == ["world.a.a1"], "the row of world.a.a1")
-    context = parse_value(app.exec("get %s.context box.text.Text.value" %
-                                   row_of(app, "world.a.a1")))
-    app.check(context == "world.a", "the match world.a.a1 shows the context %r" % context)
-
+    wait_order(app, lambda o: o == ["world", "world.a", "world.a.a1"], "the row of world.a.a1")
     app.exec("rm world.a.a1")
     wait_order(app, lambda o: o == [], "no rows after deleting the match")
     app.check(app.exec("logs error") == '""', "deleting a match logged errors")

@@ -54,17 +54,22 @@ template KindIcon {
   Icon glyph(name: kind, size: size, color: kind_tint(kind))
 }
 
-// The arrow that expands a row, an empty place for a row without children
+// The arrow that expands a row, an empty place for a row without children. A fixed arrow shows
+// whether the row is open but does not expand it
 template TreeArrow : Hot {
   prop e: entity = 0
   prop open: bool = false
   prop kids: bool = false
+  prop fixed: bool = false
 
   Layout: {direction: Row, h: Center, v: Middle}
   Item: {width: {mode: Fixed, value: 16}, height: {mode: Fixed, value: skin.row}}
 
-  if kids {
+  if kids && !fixed {
     Cursor: {CursorPointer}
+  }
+
+  if kids {
     Icon glyph(name: open ? "caret_down" : "caret_right", size: 12,
       color: hover ? skin.text : skin.faint)
   }
@@ -73,7 +78,7 @@ template TreeArrow : Hot {
     while true {
       const event = await on.click(this)
 
-      if kids {
+      if kids && !fixed {
         if event.alt {
           box.command.commands.edit.expand_all(e)
         } else {
@@ -131,13 +136,14 @@ template RenameField {
   }
 }
 
-// One row of the tree. A row with a context shows it faint after the name, such as the path of
-// the parent of a search match
+// One row of the tree. A context row is the ancestor of a search match that does not match
+// itself: it shows faint, and open while the search lasts
 template TreeRow : Hot {
   prop e: entity = 0
   prop depth: i32 = 0
   prop kids: bool = false
-  prop context: string = ""
+  prop open: bool = false
+  prop context: bool = false
 
   mut dragged: f32 = 0
 
@@ -176,7 +182,7 @@ template TreeRow : Hot {
     }
   }
 
-  TreeArrow arrow(e: e, open: kids && state.expanded.contains(e), kids: kids)
+  TreeArrow arrow(e: e, open: kids && open, kids: kids, fixed: context)
 
   KindIcon glyph(e: e, size: 15)
   Gap gap_a(size: 6)
@@ -186,16 +192,8 @@ template TreeRow : Hot {
   } else {
     caption {
       Text: {value: shown_name, size: skin.font}
-      Rgb: selected ? skin.text : !named || generated ? skin.muted : skin.text
-    }
-
-    if context != "" {
-      Gap gap_context(size: 6)
-
-      context {
-        Text: {value: context, size: skin.small}
-        Rgb: skin.faint
-      }
+      Rgb: selected ? skin.text : context ? skin.faint : !named || generated ? skin.muted :
+        skin.text
     }
 
     Spring gap_b()
@@ -283,54 +281,106 @@ template TreeRow : Hot {
   }
 }
 
+// An entity and its ancestors, the entity first, none for 0
+fn lineage(e: entity) -> entity[] {
+  mut list: entity[] = []
+  mut p = reflect.alive(e) ? e : 0
+
+  while p != 0 {
+    list.push(p)
+    p = p.parent()
+  }
+
+  list
+}
+
+// Tags of an item of the tree that a search match is, or is below
+SearchMatched {}
+SearchBelow {}
+
+// A search match, hit, or one of its ancestors
+template SearchStep {
+  prop e: entity = 0
+  prop hit: bool = false
+}
+
+// A match of the search of the hierarchy, with a SearchStep for it and each of its ancestors. An
+// item of the tree tags itself SearchMatched when it is the entity of a hit and SearchBelow when
+// it is the entity of an ancestor
+template SearchHit {
+  prop e: entity = 0
+
+  for a in lineage(e) {
+    SearchStep(e: a, hit: a == e)
+  }
+}
+
 // An entity of the tree: its row and, while it is expanded, the items of its children. The
 // children are entities that are not script variables, and unless the engine is shown not
 // modules, observers, systems or the members of types.
 //
-// A flat item is a search match: its row shows the path of its parent, and it expands as well
+// In a search an item shows only when it matches or a match is below it, see SearchHit. The
+// ancestors of a match are open context rows, a match shows its matches below it and all its
+// children when it is expanded
 template TreeItem {
   prop e: entity = 0
   prop depth: i32 = 0
-  prop flat: bool = false
+  prop search: bool = false
 
-  const context = !flat || !reflect.alive(e) ? "" : e.parent() != 0 ? e.parent().path() : ""
+  if search {
+    query steps { SearchStep }
+
+    for (s, step) in steps {
+      if step.e == e && step.hit {
+        SearchMatched
+      } else if step.e == e {
+        SearchBelow
+      }
+    }
+  }
+
+  const matched = this?[SearchMatched]
+  const below = this?[SearchBelow]
+  const shown = !search || matched || below
+  const full = state.expanded.contains(e) && (!search || matched)
+  const narrow = search && below && !full
 
   Layout: {direction: Column}
   Item: {width: {mode: Grow}}
 
-  if state.show_engine {
+  if shown && state.show_engine {
     query kids {
       (flecs.core.ChildOf, $e), !flecs.script.ConstVar, !flecs.script.MutVar,
       ?flecs.core.Prefab, ?flecs.core.Disabled
     }
 
-    TreeRow row(e: e, depth: depth, kids: kids, context: context)
+    TreeRow row(e: e, depth: depth, kids: kids, open: full || narrow,
+      context: search && !matched)
 
-    if kids && state.expanded.contains(e) {
+    if kids && (full || narrow) {
       for k in kids {
-        TreeItem(e: k, depth: depth + 1)
+        TreeItem(e: k, depth: depth + 1, search: narrow)
       }
     }
-  } else {
+  } else if shown {
     query scene_kids {
       (flecs.core.ChildOf, $e), !flecs.core.Module, !flecs.core.Observer, !flecs.system.System,
       !flecs.meta.member, !(flecs.core.constant, *), !flecs.script.ConstVar,
       !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
     }
 
-    TreeRow row(e: e, depth: depth, kids: scene_kids, context: context)
+    TreeRow row(e: e, depth: depth, kids: scene_kids, open: full || narrow,
+      context: search && !matched)
 
-    if scene_kids && state.expanded.contains(e) {
+    if scene_kids && (full || narrow) {
       for k in scene_kids {
-        TreeItem(e: k, depth: depth + 1)
+        TreeItem(e: k, depth: depth + 1, search: narrow)
       }
     }
   }
 }
 
-// The items of the tree: the entities at the root, or in a search every entity whose name
-// contains the filter. A search leaves out what the list is made of, as each row it makes
-// would otherwise be a match of its own
+// The row of the scene at the top of the tree
 template SceneRow : Hot {
   const selected = state.scene_selected
   const file = state.scene_file
@@ -385,6 +435,10 @@ fn tree_row(list: entity, e: entity) -> entity {
   found
 }
 
+// The items of the tree: the entities at the root, and in a search a SearchHit for every entity
+// whose name contains the filter. A search leaves out what the list is made of, as each row it
+// makes would otherwise be a match of its own.
+//
 // The list scrolls the row of the entity reveal into view when it changes, once the layout
 // has placed the row
 template TreeList {
@@ -410,7 +464,7 @@ template TreeList {
 
     for (k, name) in found {
       if name.value.lower().contains(filter) {
-        TreeItem(e: k, flat: true)
+        SearchHit(e: k)
       }
     }
   } else if filter != "" {
@@ -422,17 +476,19 @@ template TreeList {
 
     for (k, name) in scene_found {
       if name.value.lower().contains(filter) {
-        TreeItem(e: k, flat: true)
+        SearchHit(e: k)
       }
     }
-  } else if state.show_engine {
+  }
+
+  if state.show_engine {
     query roots {
       !(flecs.core.ChildOf, *), !flecs.script.ConstVar, !flecs.script.MutVar,
       ?flecs.core.Prefab, ?flecs.core.Disabled
     }
 
     for k in roots {
-      TreeItem(e: k)
+      TreeItem(e: k, search: filter != "")
     }
   } else {
     query scene_roots {
@@ -441,11 +497,12 @@ template TreeList {
     }
 
     for k in scene_roots {
-      TreeItem(e: k)
+      TreeItem(e: k, search: filter != "")
     }
   }
 
   query items { (flecs.core.ChildOf, $list), TreeItem }
+  query hits { (flecs.core.ChildOf, $list), SearchHit }
 
   async {
     const area = list.parent()
@@ -490,7 +547,7 @@ template TreeList {
     }
   }
 
-  if !items {
+  if filter != "" ? !hits : !items {
     empty {
       Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
       Item: {width: {mode: Grow}}
@@ -500,12 +557,13 @@ template TreeList {
   }
 }
 
-// Append the entities of the items under a parent of the tree, in the order they show
+// Append the entities of the rows of the items under a parent of the tree, in the order they
+// show. An item that a search hides has no row
 fn tree_order_under(out: entity[], parent: entity) -> entity[] {
   mut order = out
 
   for c in ls(parent) {
-    if c.has(TreeItem) {
+    if c.has(TreeItem) && c.lookup("row") != 0 {
       order.push(c[TreeItem].e)
       order = tree_order_under(order, c)
     }
