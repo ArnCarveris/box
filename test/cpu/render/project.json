@@ -1282,7 +1282,8 @@
                 "testcases": [
                     "default_size",
                     "status_written",
-                    "module_child_fini"
+                    "module_child_fini",
+                    "script_update_keeps_target"
                 ]
             }
         ]

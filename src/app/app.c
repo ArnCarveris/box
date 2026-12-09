@@ -1223,7 +1223,9 @@ int32_t box_app_restart(
     }
 
     for (i = 0; i < ecs_vec_count(&scripts); i ++) {
-        if (ecs_script_reload(world, *ecs_vec_get_t(&scripts, ecs_entity_t, i), NULL)) {
+        ecs_entity_t s = *ecs_vec_get_t(&scripts, ecs_entity_t, i);
+        ecs_script_clear(world, s, 0);
+        if (ecs_script_reload(world, s, NULL)) {
             result = -1;
         } else if (result >= 0) {
             result ++;

@@ -220,6 +220,7 @@ fn revert() -> bool {
 
   begin("Revert", "")
   touch(state.scene)
+  script_clear(state.scene)
   script_reload(state.scene)
   commit()
   attach()

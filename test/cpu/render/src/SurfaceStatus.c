@@ -93,3 +93,54 @@ void SurfaceStatus_module_child_fini(void) {
     test_int(ecs_fini(world), 0);
     box_render_null_free(null);
 }
+
+void SurfaceStatus_script_update_keeps_target(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    ecs_entity_t script = ecs_script(world, {
+        .code =
+            "window {\n"
+            "  box.surface.Surface: {width: 64, height: 32}\n"
+            "}\n"
+    });
+    test_assert(script != 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    box_render_sync(world);
+
+    test_int(0, ecs_script_update(world, script, 0,
+        "window {\n"
+        "  box.surface.Surface: {width: 64, height: 32}\n"
+        "}\n"
+        "light {}\n"));
+    test_assert(ecs_lookup(world, "light") != 0);
+    ecs_progress(world, 0);
+    box_render_sync(world);
+
+    int32_t i, targets = 0;
+    for (i = 0; i < ecs_vec_count(&null->last.resources); i ++) {
+        const box_render_resource_t *r = ecs_vec_get_t(
+            &null->last.resources, box_render_resource_t, i);
+        targets += r->kind == BOX_RENDER_TARGET && r->op != BOX_RENDER_UPDATE;
+    }
+
+    test_int(targets, 0);
+
+    ecs_entity_t window = ecs_lookup(world, "window");
+    test_assert(window != 0);
+    const SurfaceStatus *status = ecs_get(world, window, SurfaceStatus);
+    test_assert(status != NULL);
+    test_int(status->width, 64);
+    test_int(status->height, 32);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
