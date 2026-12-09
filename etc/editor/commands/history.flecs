@@ -88,6 +88,23 @@ fn short(component: id) -> string {
   reflect.id(component).split(".").last()
 }
 
+fn script_at(path: string) -> entity {
+  const root: entity = 0
+  const s = root.lookup(path)
+  s != 0 && s.has(flecs.script.Script) ? s : root
+}
+
+fn restore(path: string, text: string) -> bool {
+  const s = script_at(path)
+  const ok = s != 0 && code(s) != text
+
+  if ok {
+    script_write(path, text)
+  }
+
+  ok
+}
+
 // Open a transaction, returns its depth. key merges the step with the last when both have it
 fn begin(label: string, key: string) -> i32 {
   if state.txn_depth == 0 {
@@ -105,6 +122,7 @@ fn touch(s: entity) -> bool {
 
   if state.txn_depth > 0 && !t.scripts.contains(s) {
     t.scripts.push(s)
+    t.paths.push(s.path())
     t.before.push(code(s))
     state.txn = t
   }
@@ -134,7 +152,7 @@ fn commit() -> bool {
 
     if state.txn_depth == 0 {
       mut t = state.txn
-      t.after = t.scripts.map((s) -> { code(s) })
+      t.after = t.paths.map((p) -> { script_at(p) != 0 ? code(script_at(p)) : "" })
       mut differs = t.redo.count() > 0
 
       for i in 0..t.scripts.count() {
@@ -183,10 +201,9 @@ fn cancel() -> bool {
   if state.txn_depth > 0 {
     const t = state.txn
 
-    for i in 0..t.scripts.count() {
-      if code(t.scripts[i]) != t.before[i] {
-        script_write(t.scripts[i].path(), t.before[i])
-      }
+    for j in 0..t.paths.count() {
+      const i = t.paths.count() - 1 - j
+      restore(t.paths[i], t.before[i])
     }
 
     for line in t.undo.reverse() {
@@ -212,8 +229,9 @@ fn undo() -> bool {
     state.undo = steps
     remember()
 
-    for i in 0..t.scripts.count() {
-      script_write(t.scripts[i].path(), t.before[i])
+    for j in 0..t.paths.count() {
+      const i = t.paths.count() - 1 - j
+      restore(t.paths[i], t.before[i])
     }
 
     for line in t.undo.reverse() {
@@ -241,8 +259,8 @@ fn redo() -> bool {
     state.redo = steps
     remember()
 
-    for i in 0..t.scripts.count() {
-      script_write(t.scripts[i].path(), t.after[i])
+    for i in 0..t.paths.count() {
+      restore(t.paths[i], t.after[i])
     }
 
     for line in t.redo {

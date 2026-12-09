@@ -7,11 +7,11 @@ module box.editor
 using flecs.script.math
 using box.types
 
-// One step of the undo history: the code of every script the step changed, before and after
-// it, and the command lines that redo and undo what it changed outside scripts
+// One step of the undo history: the code of every script the step changed by its path, before
+// and after it, and the command lines that redo and undo what it changed outside scripts
 struct Step(
   label: string, key: string,
-  scripts: entity[], before: string[], after: string[],
+  scripts: entity[], paths: string[], before: string[], after: string[],
   redo: string[], undo: string[])
 
 // An item of a menu or a context menu: a label "-" is a separator. The keys are the keys the
