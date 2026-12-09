@@ -17,9 +17,9 @@
 /** Most rounds of resuming tasks after the events of one call */
 #define BOX_UI_PROGRESS_MAX (16)
 
-/** Flushes a held event waits for its target to wait again, and a resolved target is held for:
- * a task resolved in a pass resumes in that pass or the next one */
-#define BOX_UI_HELD_FLUSHES (2)
+/** Passes of the tasks a held event waits for its target to wait again, and a resolved target is
+ * held for: a task resolved in a pass resumes in that pass or the next one */
+#define BOX_UI_HELD_PASSES (2)
 
 /** What a script task waits for */
 typedef enum box_ui_wait_kind_t {
@@ -41,7 +41,7 @@ typedef struct box_ui_held_t {
     ecs_entity_t target;     /**< Entity the event is for */
     box_ui_wait_kind_t kind; /**< What the event is */
     UiChangeEvent event;     /**< The event, unused for a resolved target */
-    int32_t flushes;         /**< Flushes it was kept through */
+    int32_t passes;          /**< Passes of the tasks it was kept through */
 } box_ui_held_t;
 
 /** A script task waiting in ui.delay */
@@ -99,7 +99,7 @@ struct box_ui_state_t {
     ecs_query_t *scopes;         /**< Entities with FocusScope */
     box_waiters_t waiters;       /**< Tasks of the on.* functions, by box_ui_wait_kind_t */
     ecs_vec_t resolved;          /**< box_ui_held_t, the targets and kinds an event resolved a
-                                  *   waiter of in the last BOX_UI_HELD_FLUSHES flushes */
+                                  *   waiter of in the last BOX_UI_HELD_PASSES passes */
     ecs_vec_t held;              /**< box_ui_held_t, events that reached an ancestor of their
                                   *   widget in resolved before its task waited again */
     ecs_vec_t timers;            /**< box_ui_timer_t of ui.delay */
@@ -304,12 +304,15 @@ int32_t box_ui_deliver(
     const void *value);
 
 /** Deliver the held events to the targets that wait again, keep those whose task may still
- * resume, and forget the resolved targets after BOX_UI_HELD_FLUSHES flushes.
+ * resume, and forget the resolved targets after BOX_UI_HELD_PASSES passes of the tasks. Only a
+ * flush after a pass counts: a flush inside a task, where no task resumes, keeps them as they are.
  *
  * @param st The module state
+ * @param pass Whether tasks resumed since the last flush
  */
 void box_ui_events_flush(
-    box_ui_state_t *st);
+    box_ui_state_t *st,
+    bool pass);
 
 /** Resume the tasks whose futures were resolved, unless called from inside a task, and again
  * while that resumes tasks: a resumed task that calls focus() resolves on.blur and on.focus, and

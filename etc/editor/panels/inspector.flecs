@@ -207,15 +207,15 @@ template PropEditor {
       const ev = await on.change(this)
       const w = ev.widget
 
-      if w.has(Checkbox) {
+      if w == this.lookup("check") {
         box.command.commands.run("edit.set {target} {w[Checkbox.mut].current}")
-      } else if w.has(Choice) {
+      } else if w == this.lookup("list") {
         box.command.commands.run("edit.set {target} {str.quote(w[Choice.mut].current)}")
-      } else if w.has(NumberField) {
+      } else if w == this.lookup("number") {
         const v = w[NumberField.mut].current
         box.command.commands.edit.preview(e, component, path,
           degrees ? str.number(v.to_number() * PI / 180, 6) : v)
-      } else if w.has(ColorField) {
+      } else if w == this.lookup("color") {
         const c = w[ColorField.mut].current
         box.command.commands.edit.preview(e, component, "{base}r", "{c.r}")
         box.command.commands.edit.preview(e, component, "{base}g", "{c.g}")
@@ -229,23 +229,21 @@ template PropEditor {
       const ev = await on.submit(this)
       const w = ev.widget
 
-      if w.has(NumberField) {
+      if w == this.lookup("number") {
         const from = w[NumberField.mut].origin
         const to = w[NumberField.mut].current
         const a = degrees && from.is_number() ? str.number(from.to_number() * PI / 180, 6) : from
         const b = degrees ? str.number(to.to_number() * PI / 180, 6) : to
         box.command.commands.run("edit.set_from {target} {str.quote(a)} {str.quote(b)}")
-      } else if w.has(ColorField) {
+      } else if w == this.lookup("color") {
         const o = w[ColorField.mut].origin
         const c = w[ColorField.mut].current
         box.command.commands.edit.preview(e, component, "{base}r", "{o.r}")
         box.command.commands.edit.preview(e, component, "{base}g", "{o.g}")
         box.command.commands.edit.preview(e, component, "{base}b", "{o.b}")
         box.command.commands.run("edit.set_rgb {target} {c.r} {c.g} {c.b}")
-      } else if w.has(Field) {
-        const text = w[Field.mut].current
-        const value = kind == "string" ? str.quote(text) : text
-        box.command.commands.run("edit.set {target} {str.quote(value)}")
+      } else if w == this.lookup("field") {
+        box.command.commands.run("edit.set {target} {str.quote(w[Field.mut].current)}")
       }
     }
   }
@@ -339,9 +337,10 @@ template TransformRow : Hot {
   async {
     while true {
       const ev = await on.submit(this)
+      const i = ev.widget == this.lookup("part_0") ? 0 : ev.widget == this.lookup("part_1") ? 1 :
+        ev.widget == this.lookup("part_2") ? 2 : -1
 
-      if !has && ev.widget.has(NumberField) {
-        const i = ev.widget.name() == "part_0" ? 0 : ev.widget.name() == "part_1" ? 1 : 2
+      if !has && i >= 0 {
         const n = ev.widget[NumberField.mut].current
         const x = degrees ? str.number(n.to_number() * PI / 180, 6) : n
         const axis = i == 0 ? "x" : i == 1 ? "y" : "z"

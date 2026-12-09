@@ -790,6 +790,44 @@ void UiEvents_change_relayed_by_ancestor(void) {
     ecs_fini(world);
 }
 
+void UiEvents_submit_relayed_after_focused_widget_deleted(void) {
+    // ui/events
+    ecs_world_t *world = events_world(
+        "template Editor {\n"
+        "  mut relays: i32 = 0\n"
+        "  mut editing = true\n"
+        "  if editing {\n"
+        "    Slider input()\n"
+        "  }\n"
+        "  async {\n"
+        "    while true {\n"
+        "      const e = await on.submit(this)\n"
+        "      if e.widget != this {\n"
+        "        editing = false\n"
+        "        relays = relays + 1\n"
+        "        await ui.submit(this)\n"
+        "      }\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+        "hud {\n"
+        "  form {\n"
+        "    Editor editor()\n"
+        "  }\n"
+        "}\n"
+        "on_form { ChangeProbe: {target: hud.form} }\n");
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    ecs_entity_t editor = events_e(world, "hud.form.editor");
+    test_bool(box_ui_focus(world, events_e(world, "hud.form.editor.input")), true);
+    events_run(world, s, "key_press Enter");
+    test_assert(ecs_lookup(world, "hud.form.editor.input") == 0);
+    test_int(*(const int32_t*)events_probe(world, "hud.form.editor", "Editor"), 1);
+    test_int(events_change(world, "on_form")->submits, 2);
+    test_uint(events_change(world, "on_form")->widget, editor);
+
+    ecs_fini(world);
+}
+
 void UiEvents_focus_blur_target_related(void) {
     // ui/events
     ecs_world_t *world = events_world(

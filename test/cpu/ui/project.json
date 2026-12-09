@@ -421,6 +421,7 @@
                     "submit_on_widget_and_ancestor",
                     "change_once_per_report",
                     "change_relayed_by_ancestor",
+                    "submit_relayed_after_focused_widget_deleted",
                     "focus_blur_target_related",
                     "key_down_once_on_widget_and_parents"
                 ]

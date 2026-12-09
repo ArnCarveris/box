@@ -35,7 +35,7 @@ static box_ui_held_t* box_ui_resolved(
     return result;
 }
 
-/** Remember that an event resolved a waiter of a target, for BOX_UI_HELD_FLUSHES flushes.
+/** Remember that an event resolved a waiter of a target, for BOX_UI_HELD_PASSES passes.
  *
  * @param st The module state
  * @param target The target
@@ -52,7 +52,7 @@ static void box_ui_resolved_add(
         *entry = (box_ui_held_t){ .target = target, .kind = kind };
     }
 
-    entry->flushes = 0;
+    entry->passes = 0;
 }
 
 int32_t box_ui_deliver(
@@ -87,12 +87,14 @@ int32_t box_ui_deliver(
 }
 
 void box_ui_events_flush(
-    box_ui_state_t *st)
+    box_ui_state_t *st,
+    bool pass)
 {
     int32_t i, kept = 0, count = ecs_vec_count(&st->resolved);
+    int32_t age = pass ? 1 : 0;
     box_ui_held_t *list = ecs_vec_first_t(&st->resolved, box_ui_held_t);
     for (i = 0; i < count; i ++) {
-        if (++ list[i].flushes < BOX_UI_HELD_FLUSHES) {
+        if ((list[i].passes += age) < BOX_UI_HELD_PASSES) {
             list[kept ++] = list[i];
         }
     }
@@ -107,7 +109,7 @@ void box_ui_events_flush(
         {
             box_ui_resolved_add(st, held.target, held.kind);
             st->progress = true;
-        } else if (++ held.flushes < BOX_UI_HELD_FLUSHES) {
+        } else if ((held.passes += age) < BOX_UI_HELD_PASSES) {
             ecs_vec_get_t(&st->held, box_ui_held_t, kept ++)[0] = held;
         }
     }
@@ -120,10 +122,10 @@ void box_ui_progress(
     box_ui_state_t *st)
 {
     int32_t rounds = 0;
-    box_ui_events_flush(st);
+    box_ui_events_flush(st, false);
     while (st->progress && rounds < BOX_UI_PROGRESS_MAX) {
         st->progress = ecs_script_tasks_progress(world) > 0;
-        box_ui_events_flush(st);
+        box_ui_events_flush(st, st->progress);
         rounds ++;
     }
 }
@@ -267,7 +269,7 @@ static void box_ui_delay_cancel(
 static void BoxUiEventsFlush(
     ecs_iter_t *it)
 {
-    box_ui_events_flush(it->ctx);
+    box_ui_events_flush(it->ctx, true);
 }
 
 /** Count down the timers of ui.delay by the frame time and resolve the ones that ran out, before
