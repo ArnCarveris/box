@@ -617,19 +617,19 @@ void Shell_audio_command(void) {
     test_assert(strstr(out, "music: group volume 0.50 pan 0.00 width 1.00 -> master") != NULL);
     test_assert(strstr(out, "hall: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 hall: Reverb "
-        "{decay: 2.4000000954, damping: 0.400000006, predelay: 0.0199999996, size: 0.5, "
+        "{decay: 2.4, damping: 0.4, predelay: 0.02, size: 0.5, "
         "mix: 1, shimmer: 0, shimmer_pitch: 0} (does not run: no output)") != NULL);
     test_assert(strstr(out, "echo: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 echo: Delay "
-        "{time: 0, sync: 0.75, feedback: 0.400000006, mix: 1, ping_pong: true, damping: "
+        "{time: 0, sync: 0.75, feedback: 0.4, mix: 1, ping_pong: true, damping: "
         "4000} (does not run: no output)") != NULL);
     test_assert(strstr(out, "grit: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 grit: Saturator "
-        "{drive: 0.6000000238, asymmetry: 0.200000003, bits: 8, mix: 0.5, mode: "
+        "{drive: 0.6, asymmetry: 0.2, bits: 8, mix: 0.5, mode: "
         "SaturatorTanh, low_cut: 0, high_cut: 0, tone: 0, rate: 0}") != NULL);
     test_assert(strstr(out, "fuzz: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 fuzz: Saturator "
-        "{drive: 0.8000000119, asymmetry: 0, bits: 16, mix: 1, mode: SaturatorHard, "
+        "{drive: 0.8, asymmetry: 0, bits: 16, mix: 1, mode: SaturatorHard, "
         "low_cut: 150, high_cut: 5000, tone: 0.25, rate: 8000}") != NULL);
     test_assert(strstr(out, "punch: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 punch: "
@@ -637,31 +637,31 @@ void Shell_audio_command(void) {
     test_assert(strstr(out, "talk: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 talk: Vocoder "
         "{modulator: punch, bands: 24, low: 120, high: 7000, q: 1.5, attack: "
-        "0.0040000002, release: 0.0599999987, shift: -0.25, unvoiced: 0.3000000119, mix: "
-        "0.8000000119} (does not run: no output)") != NULL);
+        "0.004, release: 0.06, shift: -0.25, unvoiced: 0.3, mix: "
+        "0.8} (does not run: no output)") != NULL);
     test_assert(strstr(out, "lift: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 lift: PitchShifter {semitones: 12, cents: -8, stereo: 1, window: 30, feedback: "
-        "0.200000003, mix: 0.400000006} (does not run: no output)") != NULL);
+        "0.2, mix: 0.4} (does not run: no output)") != NULL);
     test_assert(strstr(out, "shine: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 shine: Reverb "
-        "{decay: 6, damping: 0.3000000119, predelay: 0.0199999996, size: 0.8000000119, "
+        "{decay: 6, damping: 0.3, predelay: 0.02, size: 0.8, "
         "mix: 1, shimmer: 0.5, shimmer_pitch: 12} (does not run: no output)") != NULL);
     test_assert(strstr(out, "bell: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 bell: FrequencyShifter {shift: 437, mode: FrequencyRing, stereo: 0.5, feedback: "
-        "-0.3000000119, mix: 0.8000000119} (does not run: no output)") != NULL);
+        "-0.3, mix: 0.8} (does not run: no output)") != NULL);
     test_assert(strstr(out, "chop: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 chop: "
         "PatternGate {steps: [1, 0, 0.5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], length: "
-        "4, rate: 0.25, swing: 0.1000000015, attack: 0.0020000001, release: "
-        "0.0299999993, gate: 0.5, floor: -80, mix: 1}") != NULL);
+        "4, rate: 0.25, swing: 0.1, attack: 0.002, release: "
+        "0.03, gate: 0.5, floor: -80, mix: 1}") != NULL);
     test_assert(strstr(out, "organ: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 organ: Rotary "
-        "{speed: 1, horn_slow: 0.8000000119, horn_fast: 6.6999998093, drum_slow: "
-        "0.6999999881, drum_fast: 5.9000000954, acceleration: 1, balance: 0.200000003, "
-        "spread: 1, drive: 0.3000000119, mix: 1}") != NULL);
+        "{speed: 1, horn_slow: 0.8, horn_fast: 6.7, drum_slow: "
+        "0.7, drum_fast: 5.9, acceleration: 1, balance: 0.2, "
+        "spread: 1, drive: 0.3, mix: 1}") != NULL);
     test_assert(strstr(out, "fill: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 fill: "
-        "BeatRepeat {active: 0, slice: 0.125, grid: -1, decay: 0.8000000119, pitch: -2, "
+        "BeatRepeat {active: 0, slice: 0.125, grid: -1, decay: 0.8, pitch: -2, "
         "reverse: 1, gate: 0.5, mix: 1} (does not run: no output)") != NULL);
     test_assert(strstr(out, "drop: group volume 1.00 pan 0.00 width 1.00 -> master, "
         "insert 0 drop: TapeStop "

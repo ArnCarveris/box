@@ -661,9 +661,9 @@ void Basics_disabled_ignore_clicks(void) {
     basics_expect_mut(world, s, "steppers.fixed", "Stepper", "current", "3");
 
     gallery_expect(world, s, "get " BASICS ".buttons.off box.material.Opacity",
-        "{\"value\":0.4499999881}");
+        "{\"value\":0.45}");
     gallery_expect(world, s, "get " BASICS ".radios.quality box.material.Opacity",
-        "{\"value\":0.4499999881}");
+        "{\"value\":0.45}");
     test_assert(!ecs_has(world, ecs_lookup(world, BASICS ".buttons.save"), Opacity));
 
     ecs_fini(world);
