@@ -874,7 +874,8 @@ done:
 }
 
 /** Enable the flecs addons the settings ask for: the REST API, which includes the shell
- * endpoints, and the statistics.
+ * endpoints, and the statistics. The HTTP server logs the port it listens on, the next free
+ * port when the one asked for is in use.
  *
  * The browser cannot listen on a port and has no threads for the server, so the web build
  * serves no REST API.
@@ -888,7 +889,6 @@ static void box_app_addons(
 {
 #ifndef __EMSCRIPTEN__
     if (app->enable_rest) {
-        ecs_trace("serving REST API on port %d", app->port);
         ecs_singleton_set(world, EcsRest, { .port = (uint16_t)app->port });
     }
 #endif
