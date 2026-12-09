@@ -923,3 +923,76 @@ void Watertight_bevel_profile_extrusion(void) {
     test_int(failures, 0);
     ecs_fini(world);
 }
+
+void Watertight_arch(void) {
+    // renderer/meshes
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ecs_entity_t entities[512];
+    int32_t count = 0;
+    char name[128];
+    ArchStyle styles[3] = { ArchRound, ArchPointed, ArchFlat };
+    int32_t segments[4] = { 2, 3, 7, 16 };
+    float sills[3] = { 0.0f, 0.25f, 0.9f };
+    float aspects[3] = { 0.3f, 1.0f, 4.0f };
+    float springs[2] = { 0.1f, 0.8f };
+    for (int32_t st = 0; st < 3; st ++) {
+        for (int32_t sg = 0; sg < 4; sg ++) {
+            for (int32_t si = 0; si < 3; si ++) {
+                for (int32_t a = 0; a < 3; a ++) {
+                    for (int32_t sp = 0; sp < 2; sp ++) {
+                        snprintf(name, sizeof(name),
+                            "arch style %d segments %d sill %d aspect %d spring %d",
+                            st, segments[sg], si, a, sp);
+                        ecs_entity_t e = ecs_entity(world, { .name = name });
+                        ecs_set(world, e, Arch, { .x = aspects[a], .y = 1, .z = 0.5f,
+                            .opening = 0.6f, .spring = springs[sp], .sill = sills[si],
+                            .style = styles[st], .segments = segments[sg] });
+                        entities[count ++] = e;
+                    }
+                }
+            }
+        }
+    }
+
+    ecs_entity_t wide = ecs_entity(world, { .name = "arch clamped" });
+    ecs_set(world, wide, Arch, { .x = 1, .y = 1, .z = 1, .opening = 1, .spring = 1,
+        .sill = 1, .segments = 16 });
+    entities[count ++] = wide;
+
+    int32_t failures = 0;
+    for (int32_t m = 0; m < count; m ++) {
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), false);
+    }
+
+    test_int(failures, 0);
+    ecs_fini(world);
+}
+
+void Watertight_stairs(void) {
+    // renderer/meshes
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ecs_entity_t entities[64];
+    int32_t count = 0;
+    char name[96];
+    for (int32_t n = 1; n <= 16; n ++) {
+        for (int32_t soffit = 0; soffit < 2; soffit ++) {
+            snprintf(name, sizeof(name), "stairs steps %d soffit %d", n, soffit);
+            ecs_entity_t e = ecs_entity(world, { .name = name });
+            ecs_set(world, e, Stairs, { .x = 1, .y = 1, .z = 1, .steps = n,
+                .soffit = soffit != 0 });
+            entities[count ++] = e;
+        }
+    }
+
+    int32_t failures = 0;
+    for (int32_t m = 0; m < count; m ++) {
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), false);
+    }
+
+    test_int(failures, 0);
+    ecs_fini(world);
+}

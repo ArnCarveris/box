@@ -190,7 +190,7 @@ static bool box_fit_round(
 }
 
 /** Check whether the shader fits the bounds of the shape of an entity: the shapes whose unit
- * mesh spans -0.5 to 0.5 with flat faces.
+ * mesh spans -0.5 to 0.5 with flat faces, and the Arch, whose curve projects like them.
  *
  * @param world The world
  * @param e The entity
@@ -202,7 +202,8 @@ static bool box_fit_bounds(
 {
     return ecs_has(world, e, Box) || ecs_has(world, e, RoundedBox) || ecs_has(world, e, Quad) ||
         ecs_has(world, e, Triangle) || ecs_has(world, e, RightTriangle) ||
-        ecs_has(world, e, TrianglePrism) || ecs_has(world, e, RightTrianglePrism);
+        ecs_has(world, e, TrianglePrism) || ecs_has(world, e, RightTrianglePrism) ||
+        ecs_has(world, e, Arch) || ecs_has(world, e, Stairs);
 }
 
 /** Get what the MappingFit of an entity does with its shape, and the TextureFit of a round one.

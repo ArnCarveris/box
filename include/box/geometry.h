@@ -81,6 +81,45 @@ ECS_STRUCT(RightTrianglePrism, {
     float z; /**< Depth */
 });
 
+/** Curve over the opening of an Arch */
+ECS_ENUM(ArchStyle, {
+    ArchRound,   /**< Semicircle, as high as half the opening is wide */
+    ArchPointed, /**< Equilateral pointed (gothic) arch of two arcs with the opening as radius */
+    ArchFlat     /**< Flat lintel, a rectangular opening */
+});
+
+/** Block with size x, y, z and an arched opening through it along Z, centered on X.
+ *
+ * The opening, springing line and sill are relative to the size, so a Scale or a new size keeps
+ * the proportions, and the curve stays round in the units of the shape. Values that do not fit
+ * are clamped: the springing line drops, then the opening narrows, so that the crown stays below
+ * the top. An opening of 0 is a plain block.
+ */
+ECS_STRUCT(Arch, {
+    float x;           /**< Width */
+    float y;           /**< Height */
+    float z;           /**< Depth */
+    float opening;     /**< Width of the opening relative to x, default 0.5 */
+    float spring;      /**< Height of the springing line, where the curve starts, from the bottom
+                        *   relative to y, default 0.5 */
+    float sill;        /**< Height of the bottom of the opening relative to y, default 0 for an
+                        *   opening down to the ground */
+    ArchStyle style;   /**< Curve over the opening, default ArchRound */
+    int32_t segments;  /**< Subdivisions of the curve, default 16 */
+});
+
+/** Straight flight of steps filling a box of size x, y, z, rising from the front (+Z) to the
+ * back (-Z), all steps of equal height and depth.
+ */
+ECS_STRUCT(Stairs, {
+    float x;          /**< Width */
+    float y;          /**< Height */
+    float z;          /**< Depth */
+    int32_t steps;    /**< Number of steps, default 6 */
+    bool soffit;      /**< Sloped underside one step thick parallel to the steps, instead of a
+                       *   solid block */
+});
+
 /** Flat regular polygon */
 ECS_STRUCT(NGon, {
     int32_t sides; /**< Number of sides, default 6, at least 3 */

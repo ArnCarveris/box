@@ -504,6 +504,14 @@
                 ]
             },
             {
+                "id": "Architecture",
+                "testcases": [
+                    "draws",
+                    "pick_arch",
+                    "pick_stairs"
+                ]
+            },
+            {
                 "id": "BatchBounds",
                 "testcases": [
                     "none_without_view_bounds",

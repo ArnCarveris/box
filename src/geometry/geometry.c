@@ -665,6 +665,9 @@ void BoxGeometryImport(
     ECS_META_COMPONENT(world, RightTriangle);
     ECS_META_COMPONENT(world, TrianglePrism);
     ECS_META_COMPONENT(world, RightTrianglePrism);
+    ECS_META_COMPONENT(world, ArchStyle);
+    ECS_META_COMPONENT(world, Arch);
+    ECS_META_COMPONENT(world, Stairs);
     ECS_META_COMPONENT(world, NGon);
     ECS_META_COMPONENT(world, Sphere);
     ECS_META_COMPONENT(world, HemiSphere);
@@ -747,6 +750,7 @@ void BoxGeometryImport(
     box_geometry_profiles_init(world);
     box_geometry_attachments_init(world);
     box_geometry_star_init(world);
+    box_geometry_architecture_init(world);
     box_geometry_shapes2d_init(world);
     box_geometry_validation_init(world);
 }

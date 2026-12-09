@@ -19,6 +19,8 @@ defaults to false (faceted).
 | `Triangle` | `x, y` | Isosceles, base x, height y, XY plane, faces +Z |
 | `RightTriangle` | `x, y` | Legs along X and Y, right angle at -x |
 | `TrianglePrism` / `RightTrianglePrism` | `x, y, z` | The triangles extruded along Z (depth z) |
+| `Arch` | `x, y, z`, `opening` 0.5, `spring` 0.5, `sill` 0, `style` ArchRound, `segments` 16 (2..256) | Block with an opening along Z. `opening` relative to x, `spring` (where the curve starts) and `sill` (bottom of the opening) relative to y. `style` ArchRound, ArchPointed (equilateral gothic) or ArchFlat. The curve stays round under any size; values that do not fit drop the springing line, then narrow the opening. `opening: 0` is a Box |
+| `Stairs` | `x, y, z`, `steps` 6 (1..256), `soffit` false | Equal steps rising from the front (+Z) to the back; `soffit` makes the underside slope one step thick instead of a solid block |
 | `NGon` | `sides` 6, `radius` | Flat regular polygon, XY plane, faces +Z |
 | `Star` | `points` (>= 3), `inner` 0.45 (relative), `radius` | Flat, XY plane; worked example of the shape registry (`src/geometry/star.c`) |
 | `Sphere` | `segments`, `smooth`, `radius` | UV sphere |
@@ -153,11 +155,13 @@ Rect/Circle/Line share one instanced batch, polygons another. `Border` is transi
 - Meshes are cached by key (topology + quantized proportions, 1/4096); size goes into the
   instance scale. All Boxes share one mesh; Spheres share per `segments`/`smooth`. Capsule
   length/radius, Tube thickness/arc, Frustum radii ratio, Torus tube/radius, RoundedBox and
-  Bevel proportions are in the key, so many distinct proportions create many meshes.
+  Bevel proportions, and the Arch opening and x/y ratio are in the key, so many distinct
+  proportions create many meshes. Stairs share per `steps`/`soffit`.
 - Parametric surfaces carry a per-instance surface record (384 extra bytes vs 64 for a plain
   mesh instance); prefer primitives for large counts.
 - LOD: `View.lod {levels, distances[4]}` (max `BOX_LOD_LEVELS_MAX` = 4) halves segment counts per
-  level for round shapes, RoundedBox, Bevel, Sweep, Loft, Lathe and the shells. Off by default.
+  level for round shapes, RoundedBox, Bevel, Arch, Sweep, Loft, Lathe and the shells. Off by
+  default.
 
 ## C API: registering a shape
 

@@ -119,6 +119,33 @@
                 ]
             },
             {
+                "id": "Arch",
+                "testcases": [
+                    "defaults",
+                    "size",
+                    "counts",
+                    "round_in_world",
+                    "pointed",
+                    "flat",
+                    "clamped",
+                    "spring_drops",
+                    "cache_key",
+                    "lod",
+                    "uv_continuous"
+                ]
+            },
+            {
+                "id": "Stairs",
+                "testcases": [
+                    "defaults",
+                    "size",
+                    "counts",
+                    "steps",
+                    "soffit",
+                    "cache_key"
+                ]
+            },
+            {
                 "id": "Bevel",
                 "testcases": [
                     "size",
@@ -277,7 +304,9 @@
                     "bevel_cone",
                     "bevel_tube",
                     "bevel_prism",
-                    "bevel_profile_extrusion"
+                    "bevel_profile_extrusion",
+                    "arch",
+                    "stairs"
                 ]
             },
             {

@@ -485,6 +485,13 @@ void box_geometry_shapes_init(
 void box_geometry_star_init(
     ecs_world_t *world);
 
+/** Register the Arch and Stairs shapes.
+ *
+ * @param world The world
+ */
+void box_geometry_architecture_init(
+    ecs_world_t *world);
+
 void box_shape_mesh_release(box_mesh_cache_t *cache, const ShapeMesh *shape);
 void box_geometry_surfaces_init(ecs_world_t *world);
 void box_surface_build_frames(const box_surface_data_t *data, vec4 *frames, int steps);
