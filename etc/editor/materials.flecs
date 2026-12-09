@@ -1,0 +1,120 @@
+module box.editor
+
+using flecs.script
+using flecs.script.shell.commands.script
+using box.std
+using box.material
+
+export const surface_parts: string[] = [
+  "box.material.Rgb", "box.material.Opacity", "box.material.PbrMaterial", "box.material.Emissive",
+  "box.material.PbrTextures", "box.material.texture.Mapping", "box.material.texture.Transform"
+]
+
+export const texture_slots: string[] = ["albedo", "normal", "orm", "emissive"]
+
+export const default_rgb: Rgb = {204, 204, 204}
+
+fn surface_part(c: id) -> bool {
+  surface_parts.contains(reflect.id(c))
+}
+
+fn material_part(c: id) -> bool {
+  const name = reflect.id(c)
+  const root: entity = 0
+  const component = name.starts_with("box.material.") && name != "box.material.Id" ?
+    root.lookup(name) : root
+  component != 0 && reflect.value_type(c) != 0 &&
+    component.has(core.pair(flecs.core.OnInstantiate, flecs.core.Inherit))
+}
+
+fn is_material(p: entity) -> bool {
+  reflect.alive(p) && p.has(flecs.core.Prefab) && reflect.ids(p).any((c) -> { material_part(c) })
+}
+
+fn material_of(e: entity) -> entity {
+  const none: entity = 0
+  const m = reflect.alive(e) ? e.target(flecs.core.IsA) : none
+  m != 0 && is_material(m) ? m : none
+}
+
+fn has_surface(e: entity) -> bool {
+  reflect.alive(e) && (e.has(box.geometry.ShapeMesh) || is_material(e))
+}
+
+fn engine_entity(e: entity) -> bool {
+  const p = e.path()
+  p.starts_with("box.") || p.starts_with("flecs.") || p.starts_with("editor.") ||
+    p.starts_with("etc.")
+}
+
+fn material_list() -> entity[] {
+  mut keys: string[] = []
+
+  for row in shell.commands.core.query("flecs.core.Prefab") {
+    const m = row.entity
+
+    if is_material(m) && !engine_entity(m) && script_get(m, flecs.core.Identifier).script != 0 {
+      keys.push("{m.name().lower()} {m.path()}")
+    }
+  }
+
+  const root: entity = 0
+  keys.sort().map((k) -> { root.lookup(k.split(" ")[1]) })
+}
+
+fn texture_list() -> entity[] {
+  mut keys: string[] = []
+
+  for row in shell.commands.core.query(
+    "box.texture.Path || box.texture.Gen || box.texture.Graph, ?flecs.core.Prefab")
+  {
+    const t = row.entity
+
+    if !engine_entity(t) && script_get(t, flecs.core.Identifier).script != 0 {
+      keys.push(t.path())
+    }
+  }
+
+  const root: entity = 0
+  keys.sort().map((k) -> { root.lookup(k) })
+}
+
+fn slot_texture(e: entity, slot: string) -> entity {
+  const root: entity = 0
+  const path = reflect.alive(e) && e.has(PbrTextures) ? reflect.get(e, PbrTextures, slot) : ""
+  path != "" ? root.lookup(path) : root
+}
+
+fn surface_status(e: entity, component: id, path: string) -> string {
+  const v = script_get(e, component, path)
+  !e.has(component) ? "default" : !reflect.owns(e, component) ? "inherited" :
+    v.declared && !v.constant ? "computed" : ""
+}
+
+fn surface_color(e: entity) -> Rgb {
+  e.has(Rgb) ? e[Rgb] : default_rgb
+}
+
+fn material_name(text: string) -> string {
+  mut out = ""
+
+  for w in text.replace("-", "_").replace(" ", "_").split("_") {
+    if w != "" {
+      out = "{out}{w.sub(0, 1).upper()}{w.sub(1, w.len())}"
+    }
+  }
+
+  out != "" && "0123456789".contains(out.sub(0, 1)) ? "M{out}" : out
+}
+
+fn entity_name(text: string) -> string {
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+  mut out = ""
+
+  for i in 0..text.len() {
+    const c = text.sub(i, i + 1)
+    out = allowed.contains(c) ? "{out}{c}" : "{out}_"
+  }
+
+  out == "" || "0123456789".contains(out.sub(0, 1)) ? "t_{out}" : out.lower()
+}

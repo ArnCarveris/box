@@ -227,19 +227,46 @@ fn component_menu(e: entity, component: id) -> MenuItem[] {
   items
 }
 
+fn material_menu(e: entity) -> MenuItem[] {
+  const p = e.path()
+  const m = material_of(e)
+  const prefab = is_material(e)
+  mut items: MenuItem[] = [
+    item_if("Edit Material", "edit.material_edit {p}", "", "material", m != 0),
+    item_if("Save as Material", "edit.material_save {p} \"\"", "", "save", !prefab),
+    item_if("Unlink Material", "edit.material_unlink {p}", "", "link", m != 0)
+  ]
+
+  if !prefab {
+    items.push(sep())
+    items.push(heading("Apply Material"))
+
+    for it in material_list() {
+      mut row = item(it.name(), "edit.material_apply {p} {it.path()}", "", "material")
+      row.checked = it == m
+      items.push(row)
+    }
+  }
+
+  items
+}
+
 // The context menu of an asset
 fn asset_menu(path: string, kind: string, used: bool, includable: bool) -> MenuItem[] {
-  const dir = kind == "template" ? "" : fs.dir(path)
-  const file = kind != "template"
+  const entity = kind == "template" || kind == "material"
+  const dir = entity ? "" : fs.dir(path)
+  const file = !entity
   const p = str.quote(path)
   const items: MenuItem[] = [
     item_if(kind == "scene" ? "Open Scene" : kind == "dir" ? "Open Folder" : "Open",
       "edit.asset_open {path} {kind}", "", "open",
-      kind == "scene" || kind == "script" || kind == "dir" || kind == "template" ||
-      kind == "shader"),
+      kind == "scene" || kind == "script" || kind == "dir" || entity || kind == "shader"),
     item_if("Open as Scene", "edit.open_scene {path}", "", "scene", kind == "script"),
     item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus",
       kind == "template"),
+    item_if("Apply to Selection", "edit.material_apply_selection {path}", "", "material",
+      kind == "material" && state.selection.any((e) -> { has_surface(e) && !is_material(e) })),
+    item_if("Edit Script", "edit.edit_script {path}", "", "script", kind == "material"),
     item_if("Include in Scene", "edit.asset_include {p}", "", "link",
       (kind == "script" || kind == "scene") && includable),
     item_if("Show in Folder", "edit.browse {dir}", "", "folder", dir != ""),

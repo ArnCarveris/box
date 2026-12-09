@@ -1,0 +1,496 @@
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.material
+using box.editor
+
+fn material_file() -> string {
+  const f = state.scene_file
+  const dir = fs.dir(f)
+  f == "" ? "" : dir != "" ? "{dir}/{fs.stem(f)}/materials.flecs" : "{fs.stem(f)}/materials.flecs"
+}
+
+fn surface_owner(e: entity) -> entity {
+  expect_alive(e)
+  const owner = declared_by(e)
+
+  if owner == 0 {
+    fail("{e.path()} is not declared by a script")
+  } else if script_where(e).template != 0 {
+    fail("{e.path()} is declared by a template")
+  }
+
+  owner
+}
+
+fn abort(text: string) -> bool {
+  cancel()
+  fail(text)
+}
+
+fn prepended(code: string, text: string) -> string {
+  const lines = code.split("\n")
+  mut head = 0
+  mut leading = true
+
+  for i in 0..lines.count() {
+    const t = lines[i].trim()
+    const top = t == "" || t.starts_with("//") || t.starts_with("using ") ||
+      t.starts_with("include ") || t.starts_with("module ")
+
+    if leading && top {
+      head = i + 1
+    } else {
+      leading = false
+    }
+  }
+
+  mut out: string[] = []
+
+  for i in 0..head {
+    out.push(lines[i])
+  }
+
+  if head > 0 && lines[head - 1].trim() != "" {
+    out.push("")
+  }
+
+  out.push(text)
+
+  if head < lines.count() && lines[head].trim() != "" {
+    out.push("")
+  }
+
+  for i in head..lines.count() {
+    out.push(lines[i])
+  }
+
+  str.join(out, "\n")
+}
+
+fn without_lines(code: string, line: i32, count: i32) -> string {
+  const lines = code.split("\n")
+  const first = line - 1
+  mut last = first + count
+
+  if last < lines.count() && lines[last].trim() == "" && (first == 0 ||
+    lines[first - 1].trim() == "")
+  {
+    last += 1
+  }
+
+  mut out: string[] = []
+
+  for i in 0..lines.count() {
+    if i < first || i >= last {
+      out.push(lines[i])
+    }
+  }
+
+  str.join(out, "\n")
+}
+
+fn script_prepend(s: entity, code: string) -> bool {
+  touch(s)
+  script_write(s.path(), prepended(script_code(s), code))
+  true
+}
+
+fn scene_texture(tex: entity) -> bool {
+  declared_by(tex) == state.scene && tex.parent() == 0 && script_where(tex).template == 0
+}
+
+fn texture_adopt(s: entity, tex: entity) -> bool {
+  const from = declared_by(tex)
+  const source = script_source(tex)
+  const rest = without_lines(script_code(from), script_where(tex).line,
+    source.split("\n").count())
+  touch(from)
+  shell.commands.core.add(tex, core.pair(flecs.script.Script, s))
+  shell.commands.core.rm(tex, core.pair(flecs.script.Script, from))
+  script_write(from.path(), rest)
+  true
+}
+
+fn texture_place(s: entity, e: entity, tex: entity) -> entity {
+  const from = declared_by(tex)
+
+  if from == s && tex.parent() == 0 && script_where(tex).template == 0 &&
+    script_where(tex).line > script_where(e).line
+  {
+    const source = script_source(tex)
+    touch(s)
+    script_write(s.path(), prepended(without_lines(script_code(s), script_where(tex).line,
+      source.split("\n").count()), source))
+  } else if from != s && scene_texture(tex) {
+    script_prepend(s, script_source(tex))
+    texture_adopt(s, tex)
+  }
+
+  tex
+}
+
+fn texture_assign(e: entity, slot: string, tex: entity) -> bool {
+  expect("texture slot", slot, texture_slots)
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const path = e.path()
+
+  if tex != 0 {
+    expect_alive(tex)
+  }
+
+  const name = tex != 0 ? tex.path() : "0"
+  begin(tex != 0 ? "Set {slot} texture" : "Clear {slot} texture", "")
+
+  if tex != 0 {
+    texture_place(owner, e, tex)
+  }
+
+  set(root.lookup(path), PbrTextures, slot, name)
+  commit()
+  true
+}
+
+fn texture_clear(e: entity, slot: string) -> bool {
+  texture_assign(e, slot, 0)
+}
+
+fn image_texture(path: string) -> entity {
+  const none: entity = 0
+  const found = texture_list().filter((t) -> {
+    t.has(box.texture.Path) && t[box.texture.Path].path == path && !t.has(flecs.core.Prefab)
+  })
+  found.count() > 0 ? found[0] : none
+}
+
+fn texture_assign_image(e: entity, slot: string, path: string) -> bool {
+  expect("texture slot", slot, texture_slots)
+  const owner = surface_owner(e)
+
+  if !fs.exists(path) {
+    fail("No image {path}")
+  } else if file_kind(path) != "image" {
+    fail("{fs.base(path)} is not an image")
+  }
+
+  const root: entity = 0
+  const target = e.path()
+  const found = image_texture(path)
+  const name = found != 0 ? found.path() : unique(0, entity_name(fs.stem(path)))
+  begin("Set {slot} texture", "")
+
+  if found != 0 {
+    texture_place(owner, e, found)
+  } else {
+    script_prepend(owner, "{name} \{\n  box.texture.Path: \{path: {str.quote(path)}}\n}")
+  }
+
+  if root.lookup(name) == 0 {
+    abort("Cannot declare a texture for {fs.base(path)}")
+  }
+
+  set(root.lookup(target), PbrTextures, slot, name)
+  commit()
+  true
+}
+
+fn texture_drop(e: entity, slot: string, path: string, kind: string) -> bool {
+  const root: entity = 0
+  kind == "image" ? texture_assign_image(e, slot, path) :
+    texture_assign(e, slot, root.lookup(path))
+}
+
+fn graph_code(name: string, slot: string) -> string {
+  mut lines: string[] = ["{name} \{",
+    "  noise \{ box.texture.nodes.Noise: \{frequency: 8, octaves: 4} }"]
+
+  if slot == "normal" {
+    lines.push("  bumps \{ box.texture.nodes.Normal: \{height: noise, strength: 1} }")
+    lines.push("  box.texture.Graph: \{output: bumps, width: 512, format: GraphLinear}")
+  } else if slot == "orm" {
+    lines.push("  rough \{ box.texture.nodes.Remap: \{input: noise, from_min: 0, from_max: 1, " +
+      "to_min: 0.55, to_max: 0.95} }")
+    lines.push("  orm \{ box.texture.nodes.Combine: \{r_value: 1, g: rough, b_value: 0, " +
+      "a_value: 1} }")
+    lines.push("  box.texture.Graph: \{output: orm, width: 512, format: GraphLinear}")
+  } else {
+    lines.push("  color \{ box.texture.nodes.Ramp: \{input: noise, keys: [\{0.3, \{96, 84, 72}}, " +
+      "\{0.7, \{196, 182, 160}}]} }")
+    lines.push("  box.texture.Graph: \{output: color, width: 512}")
+  }
+
+  lines.push("}")
+  str.join(lines, "\n")
+}
+
+fn texture_new_graph(e: entity, slot: string) -> entity {
+  expect("texture slot", slot, texture_slots)
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const target = e.path()
+  const name = unique(0, entity_name("{e.name()}_{slot}"))
+  begin("New {slot} texture graph", "")
+  script_prepend(owner, graph_code(name, slot))
+  const tex = root.lookup(name)
+  set(root.lookup(target), PbrTextures, slot, name)
+  commit()
+  edit_script(owner)
+  tex
+}
+
+fn material_parts(e: entity) -> id[] {
+  mut list = reflect.ids(e).filter((c) -> { material_part(c) })
+  const m = material_of(e)
+
+  if m != 0 {
+    for c in reflect.ids(m).filter((c) -> { material_part(c) }) {
+      if !list.contains(c) {
+        list.push(c)
+      }
+    }
+  }
+
+  list
+}
+
+fn surface_strip(e: entity) -> bool {
+  for c in reflect.ids(e).filter((c) -> { material_part(c) && reflect.owns(e, c) }) {
+    if script_get(e, c).declared {
+      script_remove(e, c)
+    } else {
+      rm(e, c)
+    }
+  }
+
+  true
+}
+
+fn scene_textures(e: entity) -> entity[] {
+  mut list: entity[] = []
+
+  for slot in texture_slots {
+    const tex = slot_texture(e, slot)
+
+    if tex != 0 && scene_texture(tex) && !list.contains(tex) {
+      list.push(tex)
+    }
+  }
+
+  list
+}
+
+fn materials_with(title: string, textures: entity[]) -> entity {
+  const file = material_file()
+  const prefab = "prefab {title} \{\n}"
+
+  if file == "" || !reflect.alive(state.scene) || include_name(file) == "" {
+    abort("No scene to keep materials in")
+  }
+
+  mut s = loaded_script(file)
+
+  if s != 0 && scene_files().contains(file) {
+    for tex in textures {
+      script_prepend(s, script_source(tex))
+      texture_adopt(s, tex)
+    }
+
+    touch(s)
+    script_insert(s, prefab)
+  } else {
+    mut code = s != 0 ? script_code(s) : fs.exists(file) ? fs.read(file) :
+      "using box.material\nusing box.texture\n"
+
+    for tex in textures {
+      code = prepended(code, script_source(tex))
+    }
+
+    fs.mkdir(fs.dir(file))
+
+    if !fs.write(file, "{code.trim()}\n\n{prefab}\n") {
+      abort("Cannot write {file}")
+    }
+
+    touch(state.scene)
+    script_write(state.scene.path(), with_include(script_code(state.scene), include_name(file)))
+    s = loaded_script(file)
+
+    if s == 0 {
+      abort("Cannot load {file}: {script_error(state.scene)}")
+    }
+
+    for tex in textures {
+      texture_adopt(s, tex)
+    }
+  }
+
+  s
+}
+
+fn material_save(e: entity, name: string) -> entity {
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const target = e.path()
+  const parts = material_parts(e)
+  const values = parts.map((c) -> { reflect.get(e, c, "") })
+  const base = material_name(name != "" ? name : e.name())
+  const title = unique(0, base != "" ? base : "Material")
+  const old = material_of(e)
+
+  if parts.count() == 0 {
+    fail("{e.name()} has no material to save")
+  }
+
+  begin("Save material {title}", "")
+  const s = materials_with(title, scene_textures(e))
+
+  if root.lookup(title) == 0 {
+    abort("Cannot declare {title}: {script_error(s)}")
+  }
+
+  touch(s)
+
+  for i in 0..parts.count() {
+    script_set(root.lookup(title), parts[i], values[i])
+  }
+
+  const written = script_source(root.lookup(title))
+  script_replace(s, written, written.replace("\n    ", "\n  "))
+  touch(owner)
+
+  if old != 0 {
+    script_remove(root.lookup(target), core.pair(flecs.core.IsA, old))
+  }
+
+  surface_strip(root.lookup(target))
+  script_insert(root.lookup(target), "(IsA, {title})")
+  commit()
+  select(root.lookup(target))
+  root.lookup(title)
+}
+
+fn material_apply(e: entity, m: entity) -> bool {
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const target = e.path()
+
+  if !is_material(m) {
+    fail("{m.path()} is not a material")
+  }
+
+  const from = declared_by(m)
+  const file = from != 0 ? script_file(from) : ""
+  const outside = from != 0 && !scene_files().map((f) -> { loaded_script(f) }).contains(from)
+
+  if from == owner && script_where(m).line > script_where(e).line {
+    fail("{m.name()} is declared after {e.name()} in {owner.name()}")
+  } else if outside && include_name(file) == "" {
+    fail("{m.name()} is declared outside the folder of the scene")
+  }
+
+  const old = material_of(e)
+  mut ok = old != m
+
+  if ok {
+    begin("Apply {m.name()}", "")
+
+    if outside {
+      asset_include(file)
+    }
+
+    touch(owner)
+
+    if old != 0 {
+      script_remove(root.lookup(target), core.pair(flecs.core.IsA, old))
+    }
+
+    surface_strip(root.lookup(target))
+    script_insert(root.lookup(target), "(IsA, {m.path()})")
+    commit()
+  } else {
+    say("{e.name()} already uses {m.name()}")
+  }
+
+  ok
+}
+
+fn material_apply_selection(m: entity) -> i32 {
+  const root: entity = 0
+  const paths = state.selection.filter((e) -> { reflect.alive(e) && has_surface(e) &&
+    !is_material(e) }).map((e) -> { e.path() })
+  mut count = 0
+
+  if paths.count() == 0 {
+    fail("Select a shape to apply {m.name()} to")
+  }
+
+  begin("Apply {m.name()}", "")
+
+  for p in paths {
+    if material_of(root.lookup(p)) != m && material_apply(root.lookup(p), m) {
+      count += 1
+    }
+  }
+
+  commit()
+  count
+}
+
+fn material_unlink(e: entity) -> bool {
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const target = e.path()
+  const m = material_of(e)
+
+  if m == 0 {
+    fail("{e.name()} has no material")
+  }
+
+  const parts = reflect.ids(m).filter((c) -> { material_part(c) && !reflect.owns(e, c) })
+  const values = parts.map((c) -> { reflect.get(e, c, "") })
+  begin("Unlink {m.name()}", "")
+  touch(owner)
+  script_remove(e, core.pair(flecs.core.IsA, m))
+
+  for i in 0..parts.count() {
+    script_set(root.lookup(target), parts[i], values[i])
+  }
+
+  commit()
+  true
+}
+
+fn material_edit(e: entity) -> entity {
+  const m = material_of(e)
+
+  if m == 0 {
+    fail("{e.name()} has no material")
+  }
+
+  select(m)
+}
+
+fn material_popup(e: entity) -> bool {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(material_menu(e), cursor.x - 200, cursor.y + 10)
+}
+
+fn asset_drop_on(e: entity, path: string, kind: string) -> bool {
+  const root: entity = 0
+  expect_alive(e)
+
+  if kind == "material" {
+    material_apply(e, root.lookup(path))
+  } else if kind == "image" {
+    texture_assign_image(e, "albedo", path)
+  } else {
+    fail("Only materials and images can be dropped on {e.name()}")
+  }
+
+  true
+}

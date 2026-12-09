@@ -19,6 +19,19 @@ fn asset_scan() -> i32 {
   list.count()
 }
 
+fn asset_refresh() -> bool {
+  const before = state.asset_index
+  const next = before.count() > 0 ? with_templates(before) : before
+  const changed = str.join(next.map((a) -> { "{a.kind} {a.path}" }), "\n") !=
+    str.join(before.map((a) -> { "{a.kind} {a.path}" }), "\n")
+
+  if changed {
+    state.asset_index = next
+  }
+
+  changed
+}
+
 // Show a folder in the asset browser, and open the folders it is in in the folder tree
 fn browse(dir: string) -> string {
   if !fs.exists(dir) {
@@ -75,7 +88,7 @@ fn browse_kind(kind: string) -> string {
   }
 
   state.asset_kind = kind
-  state.asset_list_view = kind != "all" && kind != "image"
+  state.asset_list_view = kind != "all" && kind != "image" && kind != "material"
   state.asset = ""
   kind
 }
@@ -115,7 +128,9 @@ fn asset_filter(text: string) -> string {
 
 // Choose an asset in the asset browser by its path, an empty path for none
 fn asset(path: string) -> string {
-  if path != "" && !fs.exists(path) {
+  const root: entity = 0
+
+  if path != "" && !fs.exists(path) && root.lookup(path) == 0 {
     fail("No asset {path}")
   }
 
@@ -142,7 +157,8 @@ fn asset_drag_end() -> string {
 fn asset_popup(path: string, kind: string) -> bool {
   const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
   state.asset = path
-  popup(asset_menu(path, kind, kind != "template" && asset_in_use(path), includable(path)),
+  popup(asset_menu(path, kind, kind != "template" && kind != "material" && asset_in_use(path),
+    includable(path)),
     cursor.x, cursor.y)
 }
 
@@ -271,6 +287,8 @@ fn asset_open(path: string, kind: string) -> bool {
     }
   } else if kind == "template" {
     edit_script(root.lookup(path))
+  } else if kind == "material" {
+    select(root.lookup(path))
   } else {
     say("{fs.base(path)} has no editor")
   }
@@ -527,8 +545,21 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
     } else {
       made = instantiate(t, 0, at.x, at.y, at.z)
     }
+  } else if kind == "material" || kind == "image" {
+    const hit = box.picking.pick(scene_view_of(state.view), x, y)
+    mut at = hit.entity
+
+    while at != 0 && !(has_surface(at) && !is_material(at)) {
+      at = at.parent()
+    }
+
+    if at != 0 {
+      run("edit.asset_drop_on {at.path()} {str.quote(path)} {kind}")
+    } else {
+      say("Drop {fs.base(path)} on a shape")
+    }
   } else {
-    say("Only templates can be dropped in the scene")
+    say("Only templates, materials and images can be dropped in the scene")
   }
 
   state.drag_asset = ""

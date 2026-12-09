@@ -185,6 +185,9 @@ state {
   export mut popup_x: f32 = 0
   export mut popup_y: f32 = 0
 
+  export mut texture_pick: string = ""
+  export mut texture_filter: string = ""
+
   // Whether the list of keyboard shortcuts is open
   export mut shortcuts: bool = false
 
@@ -256,10 +259,10 @@ fn gizmo_local() -> bool {
   state.space == "local" || state.tool == "scale"
 }
 
-// Whether a menu, a context menu or the list of components to add is open. A press outside
-// of it closes it
+// Whether a menu, a context menu, the list of components to add or the list of textures of a
+// slot is open. A press outside of it closes it
 fn menu_open() -> bool {
-  state.menu != "" || state.popup.count() > 0 || state.adding
+  state.menu != "" || state.popup.count() > 0 || state.adding || state.texture_pick != ""
 }
 
 // Whether the engine writes a component and applications only read it, which the inspector

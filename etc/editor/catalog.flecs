@@ -9,7 +9,7 @@ using box.std
 using box.material
 
 export const asset_kinds: string[] =
-  ["scene", "template", "script", "image", "model", "font", "audio", "shader"]
+  ["scene", "template", "material", "script", "image", "model", "font", "audio", "shader"]
 
 // The kind of a file by its extension. A script in a folder named scenes is a scene
 fn file_kind(path: string) -> string {
@@ -26,6 +26,7 @@ fn file_kind(path: string) -> string {
 // The title of a kind of asset, as the browser lists it
 fn kind_title(kind: string) -> string {
   kind == "scene" ? "Scenes" : kind == "template" ? "Templates" : kind == "script" ? "Scripts" :
+  kind == "material" ? "Materials" :
   kind == "image" ? "Images" : kind == "model" ? "Models" : kind == "font" ? "Fonts" :
   kind == "audio" ? "Audio" : kind == "shader" ? "Shaders" : kind == "dir" ? "Folders" : "Files"
 }
@@ -33,6 +34,7 @@ fn kind_title(kind: string) -> string {
 // The icon of a kind of asset
 fn asset_icon(kind: string) -> string {
   kind == "dir" ? "folder_fill" : kind == "scene" ? "scene" : kind == "template" ? "template" :
+  kind == "material" ? "material" :
   kind == "script" ? "script" : kind == "image" ? "image" : kind == "model" ? "model" :
   kind == "font" ? "font" : kind == "audio" ? "sound" : kind == "shader" ? "shader" : "file"
 }
@@ -40,6 +42,7 @@ fn asset_icon(kind: string) -> string {
 // The tint of the icon of a kind of asset
 fn asset_tint(kind: string) -> Rgb {
   kind == "dir" ? tint_folder : kind == "scene" ? tint_mesh : kind == "template" ? tint_template :
+  kind == "material" ? tint_material :
   kind == "script" ? tint_script : kind == "image" ? tint_material : kind == "model" ? tint_ui :
   kind == "font" ? tint_light : kind == "audio" ? tint_sound : kind == "shader" ? tint_effect :
   tint_module
@@ -81,18 +84,35 @@ fn scan_templates() -> Asset[] {
   list
 }
 
-// An asset index with the templates the scripts declare now in place of the ones it has
+fn scan_materials() -> Asset[] {
+  mut list: Asset[] = []
+
+  for m in material_list() {
+    const scope = m.parent()
+    list.push({name: m.name(), path: m.path(), kind: "material",
+      dir: scope != 0 ? scope.path() : ""})
+  }
+
+  list
+}
+
+// An asset index with the templates and materials the scripts declare now in place of the ones
+// it has
 fn with_templates(index: Asset[]) -> Asset[] {
   mut list: Asset[] = []
 
   for a in index {
-    if a.kind != "template" {
+    if a.kind != "template" && a.kind != "material" {
       list.push(a)
     }
   }
 
   for t in scan_templates() {
     list.push(t)
+  }
+
+  for m in scan_materials() {
+    list.push(m)
   }
 
   list

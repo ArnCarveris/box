@@ -80,6 +80,7 @@ fn changed() -> bool {
   }
 
   run("edit.attach")
+  run("edit.asset_refresh")
   true
 }
 

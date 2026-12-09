@@ -2,7 +2,8 @@
 // a folder or of a kind as tiles with a preview, or as a list.
 //
 // A double click opens an asset, a template dragged into a viewport is instanced where it is
-// dropped, and a right click opens the commands of an asset.
+// dropped, a material or an image dragged onto a shape goes on the shape, and a right click opens
+// the commands of an asset.
 
 module box.editor
 
@@ -31,7 +32,7 @@ fn asset_list(dir: string, kind: string, filter: string, index: Asset[]) -> Asse
     list = index.filter((a) -> { a.dir == dir && a.kind == "dir" })
 
     for a in index {
-      if a.dir == dir && a.kind != "dir" && a.kind != "template" {
+      if a.dir == dir && a.kind != "dir" && a.kind != "template" && a.kind != "material" {
         list.push(a)
       }
     }
@@ -91,6 +92,8 @@ template AssetIcon {
         Border: {radius: 4}
       }
     }
+  } else if asset.kind == "material" {
+    MaterialSwatch swatch(e: root_lookup(asset.path), size: size)
   } else if asset.kind == "dir" {
     Icon glyph(name: "folder_fill", size: size * 0.9, color: tint_folder)
   } else {
@@ -157,8 +160,20 @@ template AssetRenameField {
   }
 }
 
-// One asset. A click chooses it, a double click opens it, a drag into a viewport drops it. A
-// click opens a script
+fn drop_row(x: f32, y: f32) -> entity {
+  mut over = ui_hit(x, y)
+
+  while over != 0 && !over.has(TreeRow) {
+    over = over.parent()
+  }
+
+  over
+}
+
+// One asset. A click chooses it, a double click opens it, a drag into a viewport drops it: a
+// template where it is dropped, a material or an image on the shape it is dropped on. A material
+// or an image also drops on a row of the hierarchy, and a texture slot takes an image. A click
+// opens a script
 template AssetTile : Hot {
   prop asset: Asset = {}
   prop row: bool = false
@@ -166,7 +181,8 @@ template AssetTile : Hot {
   mut dragged: f32 = 0
 
   const chosen = state.asset == asset.path
-  const renaming = state.asset_renaming == asset.path && asset.kind != "template"
+  const renaming = state.asset_renaming == asset.path && asset.kind != "template" &&
+    asset.kind != "material"
   const title = !row && asset.name.len() > 14 ? "{asset.name.sub(0, 13)}…" : asset.name
 
   Cursor: {CursorPointer}
@@ -216,6 +232,11 @@ template AssetTile : Hot {
       if e.buttons == 1 && dragged >= 6 && state.drag_asset != asset.path && !renaming {
         box.command.commands.edit.asset_drag(asset.path, asset.kind)
       }
+
+      if e.buttons == 1 && dragged >= 6 && (asset.kind == "material" || asset.kind == "image") {
+        const row = drop_row(e.screen_x, e.screen_y)
+        box.command.commands.edit.tree_drop(row != 0 ? row[TreeRow].e : row)
+      }
     }
   }
 
@@ -244,17 +265,29 @@ template AssetTile : Hot {
       if dragged >= 6 {
         mut over = ui_hit(event.screen_x, event.screen_y)
 
-        while over != 0 && !over.has(ViewportPanel) {
+        while over != 0 && !over.has(ViewportPanel) && !over.has(TextureSlot) &&
+          !over.has(TreeRow)
+        {
           over = over.parent()
         }
 
-        if over != 0 {
+        const path = str.quote(asset.path)
+
+        if over != 0 && over.has(TextureSlot) {
+          const slot = over[TextureSlot]
+          box.command.commands.run(
+            "edit.texture_drop {slot.e.path()} {slot.slot} {path} {asset.kind}")
+        } else if over != 0 && over.has(TreeRow) && asset.kind != "template" {
+          box.command.commands.run(
+            "edit.asset_drop_on {over[TreeRow].e.path()} {path} {asset.kind}")
+        } else if over != 0 && over.has(ViewportPanel) {
           const view = over[ViewportPanel].view
           const p = view_cursor(view)
           box.command.commands.edit.view_use(view)
           box.command.commands.edit.asset_drop(asset.path, asset.kind, p.x, p.y)
         }
 
+        box.command.commands.edit.tree_drop(0)
         box.command.commands.edit.asset_drag_end()
       }
     }
@@ -575,7 +608,7 @@ template AssetBrowser {
 template AssetGhost {
   const path = state.drag_asset
   const kind = state.drag_asset_kind
-  const ok = kind == "template"
+  const ok = kind == "template" || kind == "material" || kind == "image"
 
   Position: {0, 0, 96}
   Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 10}, spacing: 6}

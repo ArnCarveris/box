@@ -1,5 +1,6 @@
 // The inspector panel: the active entity as a header with its name and where it comes from, a
-// transform section, and a section for every other component with an editor for every member.
+// transform section, a section for every other component with an editor for every member, and
+// the Material section of a shape or a material.
 //
 // An edit goes to the script that declares the entity and into the undo history; a drag shows
 // its change in the world while it lasts. A value a script computes cannot be edited.
@@ -134,9 +135,23 @@ fn prop_shows(component: id) -> bool {
     name != "box.layout.Child" && name != "box.layout.Bounds" && kind != "opaque"
 }
 
-// The components of an entity the inspector shows a section for
+// The components of an entity the inspector shows a section for: its own and the ones it
+// inherits from what it is an instance of, without the ones of the Material section when it
+// has one
 fn component_ids(e: entity) -> id[] {
-  reflect.ids(e).filter((c) -> { prop_shows(c) })
+  const surface = has_surface(e)
+  mut list = reflect.ids(e).filter((c) -> { prop_shows(c) })
+  const base = e.target(flecs.core.IsA)
+
+  if base != 0 {
+    for c in reflect.ids(base) {
+      if prop_shows(c) && !list.contains(c) && e.has(c) && !reflect.owns(e, c) {
+        list.push(c)
+      }
+    }
+  }
+
+  surface ? list.filter((c) -> { !surface_part(c) }) : list
 }
 
 // The icon of a component by its module
@@ -432,6 +447,7 @@ template ComponentSection {
   const source = script_get(e, component)
   const output = runtime_state(component)
   const computed = !output && source.declared && !source.constant
+  const inherited = !reflect.owns(e, component)
   const rows = prop_rows(type)
 
   Layout: {direction: Column}
@@ -439,7 +455,8 @@ template ComponentSection {
 
   SectionHeader header(e: e, component: component, title: prop_title(name.split(".").last()),
     icon: component_icon(name), tint: component_tint(name), open: open && rows.count() > 0,
-    note: origin_note(source.declared, source.constant, source.template, source.script, output),
+    note: inherited ? "inherited" :
+      origin_note(source.declared, source.constant, source.template, source.script, output),
     warn: computed)
 
   if open && rows.count() > 0 {
@@ -774,6 +791,418 @@ template SceneInspector {
   }
 }
 
+fn member_type(component: id, name: string) -> entity {
+  const none: entity = 0
+  const found = reflect.members(reflect.value_type(component)).filter((m) -> { m.name == name })
+  found.count() > 0 ? found[0].type : none
+}
+
+fn material_users(m: entity) -> i32 {
+  reflect.alive(m) ? shell.commands.core.query("(flecs.core.IsA, {m.path()})").count() : 0
+}
+
+fn image_choices(index: Asset[], filter: string, limit: i32) -> Asset[] {
+  const f = filter.lower()
+  mut list: Asset[] = []
+
+  for a in index {
+    if list.count() < limit && a.kind == "image" && !a.path.ends_with(".hdr") &&
+      !a.path.ends_with(".dds") && (f == "" || a.name.lower().contains(f))
+    {
+      list.push(a)
+    }
+  }
+
+  list
+}
+
+fn slot_title(slot: string) -> string {
+  slot == "orm" ? "ORM" : prop_title(slot)
+}
+
+template TextureThumb {
+  prop tex: entity = 0
+  prop image: string = ""
+  prop size: f32 = 26
+  prop tint: Rgb = {255, 255, 255}
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+
+  if tex != 0 || image != "" {
+    checker {
+      Rect: {size, size}
+      Image: {texture: images.lookup("checker")}
+      Rgb: {90, 94, 104}
+      Border: {radius: 3}
+
+      picture {
+        Position: {0, 0, 0.1}
+        Rect: {size, size}
+        Rgb: tint
+        Border: {radius: 3}
+
+        if tex != 0 {
+          Image: {texture: tex}
+        } else {
+          texture { box.texture.Path: {path: image, width: 64} }
+          Image: {texture: texture}
+        }
+      }
+    }
+  } else {
+    Rect: {1, 1}
+    Rgb: skin.field
+    Border: {width: 1, radius: 3, color: solid(skin.line)}
+    Icon glyph(name: "texture", size: size * 0.55, color: skin.faint)
+  }
+}
+
+template MaterialSwatch {
+  prop e: entity = 0
+  prop size: f32 = 56
+
+  const tex = slot_texture(e, "albedo")
+  const alpha = reflect.alive(e) && e.has(Opacity) ? e[Opacity].value : 1
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+
+  checker {
+    Rect: {size, size}
+    Image: {texture: images.lookup("checker")}
+    Rgb: {90, 94, 104}
+    Border: {radius: 6}
+
+    paint {
+      Position: {0, 0, 0.1}
+      Rect: {size, size}
+      Rgb: reflect.alive(e) ? surface_color(e) : default_rgb
+      Opacity: {alpha}
+      Border: {width: 1, radius: 6, color: solid(skin.line)}
+
+      if tex != 0 {
+        Image: {texture: tex}
+      }
+    }
+  }
+}
+
+fn short_name(name: string) -> string {
+  name.split(".").last()
+}
+
+template SurfaceRow : Hot {
+  prop e: entity = 0
+  prop component: id = 0
+  prop path: string = ""
+  prop second: string = ""
+  prop label: string = ""
+  prop kind: string = "float"
+  prop type: entity = 0
+
+  const status = surface_status(e, component, path)
+  const locked = status == "computed"
+  const m = material_of(e)
+  const name = reflect.id(component)
+  const fresh = kind == "color" && name == "box.material.Rgb" && !e.has(component)
+
+  Layout: {direction: Row, v: Middle, padding: {1, 1, 10, 4}, spacing: 4}
+  Item: {width: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.header : skin.panel
+
+  PropLabel caption(text: label, width: 108, color: status == "inherited" ? tint_material :
+    status == "default" || locked ? skin.faint : skin.muted)
+
+  if fresh {
+    ColorField color(value: default_rgb, target: "{path_of(e)} {name} \"\"")
+  } else if second != "" {
+    PropEditor editor(e: e, component: component, path: path, kind: kind, locked: locked,
+      label: "U")
+    PropEditor editor_v(e: e, component: component, path: second, kind: kind, locked: locked,
+      label: "V")
+  } else {
+    PropEditor editor(e: e, component: component, path: path, kind: kind, type: type,
+      locked: locked)
+  }
+
+  IconButton reset(icon: "reset", size: 20, enabled: status == "",
+    tip: m != 0 && m.has(component) ? "Use {m.name()}" : "Reset {short_name(name)}",
+    command: "edit.remove {path_of(e)} {name}")
+
+  async {
+    while true {
+      const ev = await on.submit(this)
+
+      if fresh && ev.widget == this.lookup("color") {
+        const c = ev.widget[ColorField.mut].current
+        box.command.commands.run("edit.set_rgb {path_of(e)} {name} \"\" {c.r} {c.g} {c.b}")
+      }
+    }
+  }
+}
+
+template TextureChoice : Hot {
+  prop label: string = ""
+  prop note: string = ""
+  prop icon: string = ""
+  prop tex: entity = 0
+  prop image: string = ""
+  prop command: string = ""
+  prop chosen: bool = false
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 8}, spacing: 8}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: icon != "" ? skin.row + 2 : 34}}
+  Rect: {1, 1}
+  Rgb: chosen ? skin.select : hover ? skin.hover : skin.popup
+  Border: {radius: skin.radius}
+  Cursor: {CursorPointer}
+
+  if icon != "" {
+    Icon glyph(name: icon, size: 14, color: skin.muted)
+  } else {
+    TextureThumb thumb(tex: tex, image: image, size: 28)
+  }
+
+  Label caption(text: label, color: skin.text)
+  Spring gap()
+  Label where(text: note, size: skin.small, color: skin.faint)
+
+  async {
+    while true {
+      await on.click(this)
+      box.command.commands.edit.menu_pick(command)
+    }
+  }
+}
+
+template TexturePicker {
+  prop e: entity = 0
+  prop slot: string = ""
+
+  const picker = this
+  const p = path_of(e)
+  const current = slot_texture(e, slot)
+  const f = state.texture_filter.lower()
+  const textures = texture_list().filter((t) -> { f == "" || t.name().lower().contains(f) })
+  const files = image_choices(state.asset_index, f, 48)
+
+  Position: {0, 0, 40}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -4, flip: true}
+  Layout: {direction: Column, padding: {6, 6, 6, 6}, spacing: 4}
+  Item: {width: {mode: Fixed, value: 300}, height: {mode: Fixed, value: 360}}
+  Rect: {1, 1}
+  Rgb: skin.popup
+  Border: {width: 1, radius: 6, color: solid(skin.edge)}
+  BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 160}}
+  InputBlocker
+
+  Field search(placeholder: "Search textures and images", icon: "search",
+    value: state.texture_filter, live: true, clear: true)
+
+  ScrollArea items() {
+    TextureChoice none(label: "None", icon: "close", chosen: current == 0,
+      command: "edit.texture_clear {p} {slot}")
+    TextureChoice graph(label: "New Texture Graph", icon: "plus",
+      command: "edit.texture_new_graph {p} {slot}")
+
+    if textures.count() > 0 {
+      Label textures_title(text: "  TEXTURES", size: skin.small, color: skin.faint)
+
+      for i in 0..textures.count() {
+        const t = textures[i]
+        TextureChoice "tex_{i}"(label: t.name(), tex: t, chosen: t == current,
+          note: t.has(box.texture.Graph) ? "graph" : t.has(box.texture.Gen) ? "generated" : "",
+          command: "edit.texture_assign {p} {slot} {t.path()}")
+      }
+    }
+
+    if files.count() > 0 {
+      Label images_title(text: "  IMAGES", size: skin.small, color: skin.faint)
+
+      for i in 0..files.count() {
+        const a = files[i]
+        TextureChoice "image_{i}"(label: a.name, image: a.path, note: a.dir,
+          command: "edit.texture_assign_image {p} {slot} {str.quote(a.path)}")
+      }
+    }
+  }
+
+  async {
+    await focus(picker.lookup("search.input"))
+  }
+
+  async {
+    while true {
+      const ev = await on.change(this)
+
+      if ev.widget.has(Field) {
+        box.command.commands.edit.texture_filter(ev.widget[Field.mut].current)
+      }
+    }
+  }
+}
+
+template TextureSlot : Hot {
+  prop e: entity = 0
+  prop slot: string = ""
+
+  const p = path_of(e)
+  const tex = slot_texture(e, slot)
+  const status = surface_status(e, PbrTextures, slot)
+  const locked = status == "computed"
+  const open = state.texture_pick == "{p} {slot}"
+  const target = state.drag_asset_kind == "image" && hover
+
+  Layout: {direction: Row, v: Middle, padding: {1, 1, 10, 4}, spacing: 4}
+  Item: {width: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: target ? skin.select : hover ? skin.header : skin.panel
+
+  PropLabel caption(text: slot_title(slot), width: 108, color: status == "inherited" ?
+    tint_material : status == "default" || locked ? skin.faint : skin.muted)
+
+  Hot pick() {
+    Layout: {direction: Row, v: Middle, padding: {2, 2, 2, 6}, spacing: 6}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.control}}
+    Rect: {1, 1}
+    Rgb: locked ? skin.panel : skin.field
+    Border: {width: 1, radius: skin.radius, color: solid(open || target ? skin.accent :
+      skin.line)}
+
+    if !locked {
+      Cursor: {CursorPointer}
+    }
+
+    TextureThumb thumb(tex: tex, size: skin.control - 6)
+    Label caption(text: tex != 0 ? tex.name() : "None", color: tex != 0 ? skin.text : skin.faint)
+    Spring gap()
+    Icon chevron(name: "chevron_down", size: 12, color: skin.faint)
+
+    if open {
+      TexturePicker list(e: e, slot: slot)
+    }
+  }
+
+  IconButton clear(icon: "close", size: 20, tip: "Clear {slot_title(slot)}",
+    enabled: tex != 0 && !locked, command: "edit.texture_clear {p} {slot}")
+
+  async {
+    while true {
+      const ev = await on.click(pick)
+
+      if !locked && !within(ev.target, pick.lookup("list")) {
+        box.command.commands.edit.texture_pick(e, slot, !open)
+      }
+    }
+  }
+}
+
+template SurfaceGroup {
+  prop text: string = ""
+
+  Layout: {direction: Row, v: Bottom, padding: {8, 2, 10, 10}}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
+  Label caption(text: text.upper(), size: skin.small, color: skin.faint)
+}
+
+template MaterialSection {
+  prop e: entity = 0
+
+  mut open = true
+
+  const p = path_of(e)
+  const m = material_of(e)
+  const prefab = is_material(e)
+  const mode_type = member_type(texture.Mapping, "mode")
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  Foldout header(title: "Material", icon: "material", tint: tint_material, open: open) {
+    IconButton more(icon: "more_h", size: 22, tip: "Material options",
+      command: "edit.material_popup {p}")
+  }
+
+  if open {
+    body {
+      Layout: {direction: Column, padding: {6, 6, 0, 0}, spacing: 2}
+      Item: {width: {mode: Grow}}
+
+      top {
+        Layout: {direction: Row, v: Middle, padding: {2, 6, 10, 8}, spacing: 10}
+        Item: {width: {mode: Grow}}
+
+        MaterialSwatch swatch(e: e)
+
+        info {
+          Layout: {direction: Column, spacing: 4}
+          Item: {width: {mode: Grow, content_min: false}}
+
+          if prefab {
+            Label title(text: e.name(), color: skin.text)
+            Label users(text: "Used by {material_users(e)} shapes", size: skin.small,
+              color: skin.faint)
+          } else if m != 0 {
+            uses {
+              Layout: {direction: Row, v: Middle, spacing: 4}
+              Item: {width: {mode: Grow, content_min: false}}
+              Button material(label: m.name(), icon: "material", color: tint_material,
+                height: 24, tip: "Edit the material", command: "edit.material_edit {p}")
+              IconButton unlink(icon: "link", size: 24, tip: "Unlink from {m.name()}",
+                command: "edit.material_unlink {p}")
+            }
+            Label note(text: "Values in color come from {m.name()}", size: skin.small,
+              color: skin.faint)
+          } else {
+            Label none(text: "No material", color: skin.faint)
+            Button save(label: "Save as Material", icon: "save", height: 24, flat: false,
+              command: "edit.material_save {p} \"\"")
+          }
+        }
+      }
+
+      SurfaceRow color(e: e, component: Rgb, label: "Color", kind: "color")
+      SurfaceRow opacity(e: e, component: Opacity, path: "value", label: "Opacity")
+      SurfaceRow metallic(e: e, component: PbrMaterial, path: "metallic", label: "Metallic")
+      SurfaceRow roughness(e: e, component: PbrMaterial, path: "roughness", label: "Roughness")
+      SurfaceRow emission(e: e, component: Emissive, path: "strength", label: "Emission")
+      SurfaceRow emission_color(e: e, component: Emissive, path: "color", label: "Emission color",
+        kind: "color")
+
+      SurfaceGroup textures_title(text: "Textures")
+
+      for slot in texture_slots {
+        TextureSlot "slot_{slot}"(e: e, slot: slot)
+      }
+
+      SurfaceGroup mapping_title(text: "Mapping")
+      SurfaceRow mapping(e: e, component: texture.Mapping, path: "mode", label: "Mode",
+        kind: "enum", type: mode_type)
+      SurfaceRow size(e: e, component: texture.Mapping, path: "size", label: "Size")
+      SurfaceRow blend(e: e, component: texture.Mapping, path: "blend", label: "Blend")
+      SurfaceRow scale(e: e, component: texture.Transform, path: "scale_x", second: "scale_y",
+        label: "Scale")
+      SurfaceRow offset(e: e, component: texture.Transform, path: "offset_x",
+        second: "offset_y", label: "Offset")
+      Gap end(size: 6)
+    }
+  }
+
+  Divider line()
+
+  async {
+    while true {
+      const ev = await on.click(header)
+
+      if ev.target == header || ev.target.parent() == header {
+        open = !open
+      }
+    }
+  }
+}
+
 // The inspector. Besides the changes the editor makes, it follows the components that are
 // added to or removed from the entity in other ways, such as by the console
 template InspectorPanel {
@@ -809,6 +1238,10 @@ template InspectorPanel {
 
       for i in 0..ids.count() {
         ComponentSection "section_{i}"(e: e, component: ids[i])
+      }
+
+      if has_surface(e) {
+        MaterialSection material(e: e)
       }
 
       ComponentAdder add(e: e)

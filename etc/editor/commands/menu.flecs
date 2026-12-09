@@ -16,11 +16,12 @@ fn menu(name: string) -> string {
   state.popup = none
   state.submenus = closed
   state.adding = false
+  state.texture_pick = ""
   state.menu = state.menu == name ? "" : name
   state.menu
 }
 
-// Close the open menu, context menu or list of components to add
+// Close the open menu, context menu, list of components to add or list of textures
 fn menu_close() -> bool {
   const none: MenuItem[] = []
   const closed: string[] = []
@@ -28,13 +29,14 @@ fn menu_close() -> bool {
   state.popup = none
   state.submenus = closed
   state.adding = false
+  state.texture_pick = ""
   true
 }
 
-// Close the context menu and the list of components to add, the menus about the entities that
-// are selected
+// Close the context menu, the list of components to add and the list of textures of a slot,
+// the menus about the entities that are selected
 fn popup_close() -> bool {
-  const open = state.popup.count() > 0 || state.adding
+  const open = state.popup.count() > 0 || state.adding || state.texture_pick != ""
 
   if open {
     const none: MenuItem[] = []
@@ -42,6 +44,7 @@ fn popup_close() -> bool {
     state.popup = none
     state.submenus = closed
     state.adding = false
+    state.texture_pick = ""
   }
 
   open
@@ -80,6 +83,7 @@ fn popup(items: MenuItem[], x: f32, y: f32) -> bool {
   state.menu = ""
   state.submenus = closed
   state.adding = false
+  state.texture_pick = ""
   state.popup_x = x
   state.popup_y = y
   state.popup = items
@@ -111,6 +115,25 @@ fn adding(open: bool) -> bool {
   state.component_filter = ""
   state.adding = open
   open
+}
+
+fn texture_pick(e: entity, slot: string, open: bool) -> bool {
+  expect_alive(e)
+  expect("texture slot", slot, texture_slots)
+  menu_close()
+  state.texture_filter = ""
+  state.texture_pick = open ? "{e.path()} {slot}" : ""
+
+  if open && state.asset_index.count() == 0 {
+    box.command.commands.run("edit.asset_scan")
+  }
+
+  open
+}
+
+fn texture_filter(text: string) -> string {
+  state.texture_filter = text
+  text
 }
 
 // Show only the components whose name contains a text in the list of components to add

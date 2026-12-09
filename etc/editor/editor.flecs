@@ -7,6 +7,7 @@ include style
 include state
 include kinds
 include camera
+include materials
 include menus
 include tree
 include catalog
@@ -19,6 +20,7 @@ include commands/layout
 include commands/view
 include commands/gizmo
 include commands/assets
+include commands/material
 include keymap
 include palette
 include commands/palette
