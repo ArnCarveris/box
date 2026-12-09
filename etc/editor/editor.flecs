@@ -46,9 +46,8 @@ async {
 
     if state.pending_scene != "" {
       await next_frame()
-      if box.command.commands.edit.open_pending() {
-        box.command.commands.edit.take_over()
-      }
+      box.command.commands.edit.open_pending()
+      box.command.commands.edit.take_over()
     }
   }
 }

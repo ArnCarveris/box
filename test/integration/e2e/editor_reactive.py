@@ -140,3 +140,18 @@ def test_console_scroll_follows_growing_output(app):
     app.exec("edit.console_run " + json.dumps(code))
     app.wait_for(content, lambda out: value(out)["y"] > before["y"] and
                  value(out)["y"] == value(out)["max_y"], what="the end of the new output")
+
+
+def test_failed_scene_open_pauses_game(app):
+    with TemporaryDirectory() as folder:
+        scene = Path(folder) / "broken.flecs"
+        scene.write_text("}")
+        app.exec("edit.play")
+        app.exec("edit.open_scene " + json.dumps(str(scene)))
+        app.wait_for('eval "box.editor.state.status"', json.dumps("Failed to open " + str(scene)))
+        app.expect('eval "box.types.GameClock[box.types.GameClock].paused"', "true")
+        app.expect('eval "box.editor.state.playing"', "false")
+        errors = value(app.exec("logs error"))
+        app.check("failed to load script" in errors and scene.name in errors,
+                  "the failed load did not report the scene")
+        app.quit()
