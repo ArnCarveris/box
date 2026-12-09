@@ -49,6 +49,16 @@ typedef struct box_pick_t {
     vec2 surface_cursor;   /**< Cursor of the pick in points of surface */
 } box_pick_t;
 
+/** The ray of a cursor in one view, or a ray a module casts into a scene */
+typedef struct box_pick_ray_t {
+    ecs_entity_t scene;  /**< Scene of the camera of the view */
+    vec3 origin;         /**< Point of the cursor on the near plane */
+    vec3 dir;            /**< Unit direction into the scene */
+    float max_distance;  /**< Distance to the far plane, 0 for none */
+    bool ortho;          /**< The camera is orthographic: floating elements draw over the rest */
+    ecs_entity_t ignore; /**< Entity whose subtree the ray passes through, 0 for none */
+} box_pick_ray_t;
+
 /** The entity a held button captured, whose events it keeps until the button is released */
 typedef struct box_pick_capture_t {
     ecs_entity_t target;        /**< Entity the press went to, 0 when nothing is captured */
@@ -201,6 +211,7 @@ struct box_pick_state_t {
     uint32_t buttons;       /**< Buttons held at the last pointer event */
     bool has_cursor;        /**< A pointer event arrived, so the cursor is known */
     ecs_entity_t clicks[BOX_PICK_BUTTONS]; /**< Click trigger a press of a button went to */
+    ecs_entity_t press;     /**< Handler the press of the left button went to, 0 for none */
     box_pick_hold_t holds[BOX_PICK_BUTTONS]; /**< Hold trigger of each button */
     box_pick_hook_t hook;   /**< Follows the delivered events */
     const box_pick_t *sending; /**< Pick of the event being delivered, NULL between events */
@@ -228,6 +239,31 @@ void box_pick_at(
     box_pick_state_t *st,
     const vec2 cursor,
     box_pick_t *out);
+
+/** Cast a ray into its scene and describe what it hits first.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param ray The ray
+ * @param out Receives the hit, valid set
+ */
+void box_pick_hit(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    const box_pick_ray_t *ray,
+    PickHit *out);
+
+/** Check whether an entity is an entity or one of its descendants.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param root The entity it may be under
+ * @return Whether e is root or under it
+ */
+bool box_pick_under(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t root);
 
 /** Pick the entities under a cursor like box_pick_at, except that while a button holds a
  * capture the target, handler and view are the captured ones wherever the cursor is.

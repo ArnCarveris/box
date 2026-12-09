@@ -26,15 +26,6 @@
  * and comes back, as in a reload or a toggle, finds it built */
 #define BOX_PICK_MESH_IDLE (600)
 
-/** The ray of a cursor in one view */
-typedef struct box_pick_ray_t {
-    ecs_entity_t scene;  /**< Scene of the camera of the view */
-    vec3 origin;         /**< Point of the cursor on the near plane */
-    vec3 dir;            /**< Unit direction into the scene */
-    float max_distance;  /**< Distance to the far plane, 0 for none */
-    bool ortho;          /**< The camera is orthographic: floating elements draw over the rest */
-} box_pick_ray_t;
-
 /** Walk of a ray through the triangle hierarchy of a unit mesh */
 typedef struct box_pick_tri_walk_t {
     const box_mesh_t *mesh; /**< The unit mesh */
@@ -708,7 +699,8 @@ static bool box_pick_filter(
     bool bare = ui && !polygon && box_pick_ui_bare(cast->world, e);
     bool result;
     if (!alive || ecs_has_id(cast->world, e, PickThrough) ||
-        ecs_has_id(cast->world, e, EcsDisabled))
+        ecs_has_id(cast->world, e, EcsDisabled) ||
+        (ray->ignore && box_pick_under(cast->world, e, ray->ignore)))
     {
         result = false;
     } else if (terrain) {
@@ -1105,6 +1097,7 @@ static bool box_pick_view_ray(
 
     ray->scene = box_view_scene_of(world, camera);
     ray->ortho = c->ortho;
+    ray->ignore = 0;
     result = glm_vec3_norm(ray->dir) > 0;
 done:
     return result;
@@ -1801,6 +1794,24 @@ static void box_pick_view_surface(
     }
 }
 
+void box_pick_hit(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    const box_pick_ray_t *ray,
+    PickHit *out)
+{
+    box_pick_candidate_t hit;
+    out->valid = true;
+    glm_vec3_copy(ECS_CONST_CAST(float*, ray->origin), out->origin);
+    glm_vec3_copy(ECS_CONST_CAST(float*, ray->dir), out->dir);
+    if (box_pick_cast(world, st, ray, &hit)) {
+        out->entity = hit.entity;
+        out->distance = hit.distance;
+        glm_vec3_scale(out->dir, hit.distance, out->point);
+        glm_vec3_add(out->point, out->origin, out->point);
+    }
+}
+
 void box_pick_view_at(
     const ecs_world_t *world,
     box_pick_state_t *st,
@@ -1809,26 +1820,12 @@ void box_pick_view_at(
     PickHit *out)
 {
     box_pick_surface_t s;
-    box_pick_ray_t ray;
-    box_pick_candidate_t hit;
+    box_pick_ray_t ray = {0};
     ecs_os_zeromem(out);
     box_pick_view_surface(world, st, view, &s);
-    if (!view || !ecs_is_alive(world, view) || !box_pick_view_ray(world, view, &s, point, &ray)) {
-        goto done;
+    if (view && ecs_is_alive(world, view) && box_pick_view_ray(world, view, &s, point, &ray)) {
+        box_pick_hit(world, st, &ray, out);
     }
-
-    out->valid = true;
-    glm_vec3_copy(ray.origin, out->origin);
-    glm_vec3_copy(ray.dir, out->dir);
-    if (box_pick_cast(world, st, &ray, &hit)) {
-        out->entity = hit.entity;
-        out->distance = hit.distance;
-        glm_vec3_scale(ray.dir, hit.distance, out->point);
-        glm_vec3_add(out->point, ray.origin, out->point);
-    }
-
-done:
-    return;
 }
 
 void box_pick_view_project(

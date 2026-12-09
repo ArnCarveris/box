@@ -136,6 +136,65 @@ static void box_pick_trigger_press(
     }
 }
 
+/** Emit Clicked on the handler of a click.
+ *
+ * @param world The world
+ * @param e The handler
+ */
+static void box_pick_click_emit(
+    ecs_world_t *world,
+    ecs_entity_t e)
+{
+    ecs_id_t id = ecs_has_id(world, e, Interactive) ? Interactive : InputBlocker;
+    ecs_event_desc_t desc = {
+        .event = Clicked,
+        .entity = e,
+        .ids = &(ecs_type_t){ .array = &id, .count = 1 }
+    };
+    if (ecs_stage_is_readonly(world)) {
+        ecs_enqueue(ecs_get_stage(world, 0), &desc);
+    } else {
+        ecs_emit(world, &desc);
+    }
+}
+
+/** Follow the presses and releases of the left button and emit Clicked on the handler that a
+ * press went to when the release is over it.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param pick The pick the event was delivered by
+ * @param cursor Cursor of the event
+ * @param pressed The buttons that went down with the event
+ * @param released The buttons that came up with the event
+ * @param direct A release counts over the target of the pick, without a pick at the cursor
+ */
+static void box_pick_click_run(
+    ecs_world_t *world,
+    box_pick_state_t *st,
+    const box_pick_t *pick,
+    const vec2 cursor,
+    uint32_t pressed,
+    uint32_t released,
+    bool direct)
+{
+    ecs_entity_t e = st->press;
+    if ((released & 1u) && e) {
+        st->press = 0;
+        if (ecs_is_alive(world, e) && !ecs_has_id(world, e, EcsDisabled) &&
+            !ecs_has_id(world, e, EcsPrefab) && (direct ?
+            box_pick_trigger_on_path(world, e, pick->target) :
+            box_pick_trigger_under(world, st, e, cursor)))
+        {
+            box_pick_click_emit(world, e);
+        }
+    }
+
+    if (pressed & 1u) {
+        st->press = pick->handler;
+    }
+}
+
 /** Drive the triggers from a pointer event.
  *
  * @param world The world
@@ -186,6 +245,8 @@ static void box_pick_triggers_run(
             box_pick_trigger_press(dev, st, pick->handler, trigger, b, cursor);
         }
     }
+
+    box_pick_click_run(world, st, pick, cursor, pressed, released, direct);
 }
 
 void box_pick_triggers(

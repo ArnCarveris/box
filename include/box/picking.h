@@ -50,6 +50,11 @@ extern ECS_TAG_DECLARE(Interactive);
  */
 extern ECS_TAG_DECLARE(InputBlocker);
 
+/** Event that box.picking emits on the entity that handles a click of the left mouse button:
+ * the button went down on it and came up over it, as an ActionTriggerClick taps. C observers of
+ * the event match it with the term Interactive, or InputBlocker for a handler without it. */
+extern ECS_DECLARE(Clicked);
+
 /** Added to a View entity, the pointer events at the cursor pass by its scene to the views
  * rendered before it, as if it was not there; nothing in its scene is hovered, pressed or clicked.
  *
@@ -186,6 +191,28 @@ bool box_view_cursor_ray(
     ecs_entity_t view,
     vec3 origin,
     vec3 dir);
+
+/** Find what a ray hits in a scene as picking finds it: shapes by their triangles, UI elements
+ * by their area, disabled entities and the subtree of ignore passed through.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param origin Origin of the ray in world space
+ * @param dir Direction of the ray, need not be normalized
+ * @param max_distance Longest distance that counts, 0 for no limit
+ * @param ignore Entity whose subtree the ray passes through, such as the body of a player, 0
+ * for none
+ * @param out Receives the hit; valid is false when the ray has no direction
+ * @return Whether the ray hit an entity
+ */
+bool box_pick_ray(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    const vec3 origin,
+    const vec3 dir,
+    float max_distance,
+    ecs_entity_t ignore,
+    PickHit *out);
 
 /** Register the box.picking module.
  *

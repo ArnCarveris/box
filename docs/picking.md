@@ -15,6 +15,7 @@ screen UI, world UI and 3D shapes are picked the same way. Events go out through
 | `Cursor` | `shape` | Pointer shape over the element (`CursorPointer`, `CursorNotAllowed`, ...); first `Cursor` on the path from target to handler wins |
 | `Hovered` | tag (output) | On the entity the events go to while the cursor is over it (stays on a captured entity) |
 | `Pressed` | tag (output) | On the entity a press went to while the button is held |
+| `Clicked` | event (output) | Emitted on the handler of a left click: the button went down on it and came up over it. C observers match it with the term `Interactive` (or `InputBlocker`) |
 | `PickStatus` | singleton (output) | `target, handler, view, pressed, hit, hit_view, point, distance, cursor, captured, drag, shape` |
 
 Script enum constants are written in full: `ActionTrigger: {action: a, mode: ActionTriggerHold}`.
@@ -111,5 +112,8 @@ Events seen in scripts: `on.enter`, `on.leave`, `on.move`, `on.press`, `on.relea
   ground plane. False when the view has no camera, the cursor is on another surface, the surface
   renders to a texture, no pointer event arrived yet, or the cursor is outside the view. Systems
   after PreUpdate get this frame's ray.
+- `box_pick_ray(world, scene, origin, dir, max_distance, ignore, &hit)`: what a ray from any
+  point hits in a scene, as picking finds it, passing through disabled entities and the subtree of
+  `ignore` (such as the body of a player). `max_distance` 0 for no limit.
 - Read `PickStatus` (`ecs_singleton_get(world, PickStatus)`) for `hit`, `point`, `distance`,
   `drag` (cursor movement since the press while captured).
