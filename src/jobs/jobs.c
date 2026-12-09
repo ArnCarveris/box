@@ -18,6 +18,9 @@ typedef struct box_job_t {
     struct box_job_t *next_pending; /**< Next job waiting for a worker */
     uint32_t request;               /**< Request of the entity of the job it belongs to */
     bool done;                      /**< The work finished */
+    bool cancelled;                 /**< A newer request or a cancel replaced the request of
+                                     *   the job before a worker took it, so its work is
+                                     *   skipped, guarded by lock */
 } box_job_t;
 
 /** A group of jobs: its jobs in flight and the requests of their entities */
@@ -105,10 +108,14 @@ static void* box_jobs_worker(
     while (!jobs->quit) {
         box_job_t *job = box_jobs_take(jobs);
         if (job) {
+            bool cancelled = job->cancelled;
             ecs_os_mutex_unlock(jobs->lock);
-            box_load_clock_enter(&worker->clock, BOX_LOAD_BUSY);
-            job->desc.work(job->desc.ctx);
-            box_load_clock_enter(&worker->clock, BOX_LOAD_IDLE);
+            if (!cancelled) {
+                box_load_clock_enter(&worker->clock, BOX_LOAD_BUSY);
+                job->desc.work(job->desc.ctx);
+                box_load_clock_enter(&worker->clock, BOX_LOAD_IDLE);
+            }
+
             ecs_os_mutex_lock(jobs->lock);
             job->done = true;
             jobs->running --;
@@ -277,8 +284,12 @@ static void BoxJobsInline(
 
     ecs_os_mutex_lock(jobs->lock);
     while ((job = box_jobs_take(jobs))) {
+        bool cancelled = job->cancelled;
         ecs_os_mutex_unlock(jobs->lock);
-        job->desc.work(job->desc.ctx);
+        if (!cancelled) {
+            job->desc.work(job->desc.ctx);
+        }
+
         ecs_os_mutex_lock(jobs->lock);
         job->done = true;
         jobs->running --;
@@ -539,6 +550,31 @@ int32_t box_jobs_worker_count(
     return result;
 }
 
+/** Mark the jobs of an entity that wait for a worker cancelled, in every group that takes its
+ * requests from a group, so that their work is skipped. Call with the lock held.
+ *
+ * @param jobs The pool
+ * @param owner The group the jobs take their requests from
+ * @param entity The entity
+ */
+static void box_jobs_cancel_entity(
+    box_jobs_t *jobs,
+    int32_t owner,
+    ecs_entity_t entity)
+{
+    int32_t i;
+    for (i = 0; i < jobs->group_count; i ++) {
+        box_job_t *job = jobs->groups[i].head;
+        while (job && jobs->groups[i].desc.requests == owner) {
+            if (job->desc.entity == entity) {
+                job->cancelled = true;
+            }
+
+            job = job->next;
+        }
+    }
+}
+
 int box_job_submit(
     ecs_world_t *world,
     const box_job_desc_t *desc)
@@ -574,6 +610,10 @@ int box_job_submit(
     ecs_os_mutex_lock(jobs->lock);
     if (!jobs->started) {
         box_jobs_start(ecs_get_world(world), jobs);
+    }
+
+    if (desc->entity) {
+        box_jobs_cancel_entity(jobs, group->desc.requests, desc->entity);
     }
 
     job = jobs->free_list;
@@ -686,6 +726,9 @@ void box_job_cancel(
     request = ecs_map_get(&jobs->groups[jobs->groups[group].desc.requests].requests, entity);
     if (request) {
         *request = (*request >> 32) << 32 | (uint32_t)(*request + 1);
+        ecs_os_mutex_lock(jobs->lock);
+        box_jobs_cancel_entity(jobs, jobs->groups[group].desc.requests, entity);
+        ecs_os_mutex_unlock(jobs->lock);
     }
 
 done:

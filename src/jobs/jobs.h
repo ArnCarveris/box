@@ -92,7 +92,9 @@ typedef struct box_job_desc_t {
     box_job_group_t group;       /**< Group of the job, 0 for the default group */
     ecs_entity_t entity;         /**< Entity the job is the newest request of, 0 for none: the
                                   *   completion is skipped after a later job of the group for
-                                  *   it, a cancel or its deletion */
+                                  *   it, a cancel or its deletion, and so is the work when the
+                                  *   later job or the cancel comes before a worker takes it;
+                                  *   ctx_free still runs */
     box_job_file_t *file;        /**< File the work reads, in ctx, NULL for none */
 } box_job_desc_t;
 
@@ -113,7 +115,8 @@ box_job_group_t box_job_group_init(
     ecs_world_t *world,
     const box_job_group_desc_t *desc);
 
-/** Cancel the request in flight for an entity: the completion of its jobs is skipped.
+/** Cancel the request in flight for an entity: the completion of its jobs is skipped, and the
+ * work of those no worker took yet.
  *
  * @param world The world
  * @param group The group of the jobs, or the group they take their requests from

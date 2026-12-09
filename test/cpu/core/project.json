@@ -136,7 +136,10 @@
                     "worker_count",
                     "group_completes_past_other_group",
                     "newer_request_skips_completion",
-                    "cancel_skips_completion"
+                    "cancel_skips_completion",
+                    "cancel_taken_job_keeps_work",
+                    "cancel_skips_work_in_requests_group",
+                    "resubmit_after_skip_runs_work"
                 ]
             },
             {

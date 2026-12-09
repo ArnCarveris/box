@@ -1131,7 +1131,8 @@ static void box_texture_pixels_move(
 }
 
 /** Forget the textures whose TexturePath or TextureGen is removed; one that keeps the other, a
- * TextureGraph or TexturePixels loads from it instead, keeping its entry.
+ * TextureGraph or TexturePixels loads from it instead, keeping its entry. A load of the removed
+ * source that no worker took yet is not run.
  *
  * A removed TextureGen, also on deletion of its entity, is marked, so the next update fails the
  * textures derived from it that were not deleted with it and got no source back.
@@ -1172,6 +1173,8 @@ static void BoxTextureOnRemove(
         } else if (alive) {
             box_texture_forget(it->stage, e);
         }
+
+        box_texture_cancel(it->world, t, e);
     }
 
     for (i = 0; !is_path && i < it->count; i ++) {
