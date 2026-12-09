@@ -2,6 +2,12 @@
 
 Never write new documentation or add to existing documentation unless the task explicitly asks for it.
 
+# Platforms
+
+The engine runs natively and in the browser (WebGPU through emdawnwebgpu). Never suggest an
+approach that only works natively, such as wgpu-native extensions (multi-draw indirect, push
+constants, ...) or other features WebGPU in the browser does not offer.
+
 # Tests
 
 Tests never rely on anything in `etc` (or an app's `etc`). A script, font, image or other file a
