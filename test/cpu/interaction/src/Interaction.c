@@ -774,3 +774,32 @@ void Interaction_append_erase(void) {
     ecs_os_free(text);
     ecs_fini(world);
 }
+
+void Interaction_append_state_names(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    test_assert(ecs_script(world, { .code =
+        "using box.interaction\n"
+        "e { Interaction: {} }\n" }) != 0);
+
+    ecs_entity_t e = ecs_lookup(world, "e");
+    char *text = NULL;
+    ecs_value_t v = { .type = ecs_id(ecs_string_t), .ptr = &text };
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        test_assert(ecs_expr_run(world, "box.interaction.append(e, \"states\", -1)", &v,
+            NULL) != NULL);
+        char *code = flecs_asprintf("using box.interaction\ne { Interaction: %s }\n", text);
+        test_assert(ecs_script(world, { .code = code }) != 0);
+        ecs_os_free(code);
+    }
+
+    const Interaction *in = ecs_get(world, e, Interaction);
+    test_int(ecs_vec_count(&in->states), 2);
+    test_str(ecs_vec_get_t(&in->states, InteractionState, 0)->name, "state1");
+    test_str(ecs_vec_get_t(&in->states, InteractionState, 1)->name, "state2");
+
+    ecs_os_free(text);
+    ecs_fini(world);
+}

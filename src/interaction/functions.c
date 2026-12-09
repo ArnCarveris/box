@@ -220,15 +220,15 @@ static ecs_vec_t* box_interaction_list(
     return result;
 }
 
-/** Name a new state so no other state has its name.
+/** Name a new state after its position, so no other state has its name.
  *
- * @param in The Interaction
+ * @param in The Interaction, with the new state as its last state
  * @return The name, freed by the caller
  */
 static char* box_interaction_new_name(
     const Interaction *in)
 {
-    int32_t n = ecs_vec_count(&in->states);
+    int32_t n = ecs_vec_count(&in->states) - 1;
     char *result = NULL;
     do {
         ecs_os_free(result);
