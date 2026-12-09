@@ -358,10 +358,14 @@ double box_game_time(
 /** Member of a component that owns heap memory. */
 typedef struct box_owned_t {
     ecs_size_t offset;      /**< Offset of the member in the component */
-    ecs_size_t elem_size;   /**< Element size of an ecs_vec_t member, 0 for a char* member */
+    ecs_size_t elem_size;   /**< Element size of an ecs_vec_t member, 0 for a char* member,
+                             *   BOX_OWNED_ONE for one value of elem_type */
     ecs_entity_t elem_type; /**< Component of the elements whose hooks copy and free them, 0
                              *   for trivially copyable elements */
 } box_owned_t;
+
+/** Element size of an owned member that holds one value of its elem_type */
+#define BOX_OWNED_ONE (-1)
 
 /** Owned char* member of component T */
 #define BOX_OWNED_STR(T, member) { (ecs_size_t)offsetof(T, member), 0, 0 }
@@ -373,6 +377,11 @@ typedef struct box_owned_t {
  * the hooks of E */
 #define BOX_OWNED_VEC_OF(T, member, E)\
     { (ecs_size_t)offsetof(T, member), ECS_SIZEOF(E), ecs_id(E) }
+
+/** Owned member of component T that holds one value of component E, constructed zeroed and
+ * copied and freed with the hooks of E, such as an ecs_value_t */
+#define BOX_OWNED_ONE_OF(T, member, E)\
+    { (ecs_size_t)offsetof(T, member), BOX_OWNED_ONE, ecs_id(E) }
 
 /** Elements in a literal array of type T */
 #define BOX_VEC_LITERAL_COUNT(T, ...) ((int32_t)(sizeof((T[]){ __VA_ARGS__ }) / sizeof(T)))
