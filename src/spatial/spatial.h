@@ -238,6 +238,17 @@ bool box_spatial_movers_overlap_box(
     const vec3 min,
     const vec3 max);
 
+struct box_mesh_cache_t;
+
+bool box_spatial_local(
+    const ecs_world_t *world,
+    const struct box_mesh_cache_t *cache,
+    ecs_entity_t e,
+    vec3 min,
+    vec3 max,
+    bool *ui,
+    const ecs_function_ctx_t *ctx);
+
 /** Get the bounds the index holds for an entity: for a shape under a mover its bounds from its
  * world transform, for a mover without a shape the bounds of the shapes under it.
  *

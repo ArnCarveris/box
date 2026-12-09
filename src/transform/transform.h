@@ -32,6 +32,18 @@ void transformDynamicParent(
     uint64_t depth,
     box_transform_movers_t *movers);
 
+/** Compute a world pose from current transform inputs and record the script's dependencies.
+ *
+ * @param ctx The call context
+ * @param e The entity
+ * @param out Receives the composition of the entity's pose and its ancestors
+ * @return Whether the entity itself has a pose
+ */
+bool box_transform_world_read(
+    const ecs_function_ctx_t *ctx,
+    ecs_entity_t e,
+    WorldTransform *out);
+
 /** Compute the world transform of one entity from its parent and local transform.
  *
  * @param t_parent World transform of the parent, NULL for a root

@@ -591,6 +591,66 @@ const WorldTransform* box_transform_world(
     return result;
 }
 
+bool box_transform_world_read(
+    const ecs_function_ctx_t *ctx,
+    ecs_entity_t e,
+    WorldTransform *out)
+{
+    const ecs_world_t *world = ctx->world;
+    bool found = false;
+    const ecs_entity_t root = e;
+    *out = (WorldTransform){ .basis = GLM_MAT3_IDENTITY_INIT };
+    while (e && ecs_is_alive(world, e)) {
+        ecs_function_read_has(ctx, e, ManualTransform);
+        ecs_function_read_has(ctx, e, ecs_id(Position));
+        const Position *p = ecs_get(world, e, Position);
+        if (ecs_has_id(world, e, ManualTransform) || !p) {
+            ecs_function_read_has(ctx, e, ecs_id(WorldTransform));
+            const WorldTransform *t = ecs_get(world, e, WorldTransform);
+            if (t) {
+                ecs_function_read(ctx, e, ecs_id(WorldTransform));
+                box_transform_mul(t, out, out);
+                found |= e == root;
+                break;
+            }
+        } else {
+            WorldTransform local;
+            ecs_function_read(ctx, e, ecs_id(Position));
+            ecs_function_read(ctx, e, ecs_id(Rotation));
+            ecs_function_read_has(ctx, e, ecs_id(Rotation));
+            ecs_function_read(ctx, e, ecs_id(Scale));
+            ecs_function_read_has(ctx, e, ecs_id(Scale));
+            box_transform_local(p, ecs_get(world, e, Rotation), ecs_get(world, e, Scale), &local);
+            box_transform_mul(&local, out, out);
+            found |= e == root;
+        }
+
+        ecs_function_read_has(ctx, e, ecs_childof(EcsWildcard));
+        ecs_function_read(ctx, e, ecs_id(EcsParent));
+        ecs_function_read_has(ctx, e, ecs_id(EcsParent));
+        e = ecs_get_parent(world, e);
+    }
+
+    return found;
+}
+
+/** Read an entity's world pose for a script.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives the world transform
+ */
+static void box_transform_world_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    box_transform_world_read(ctx, *(ecs_entity_t*)argv[0].ptr, result->ptr);
+}
+
 const WorldTransform* transformGetParentWorldTransform(
     const ecs_world_t *world,
     ecs_entity_t parent,
@@ -722,6 +782,14 @@ void BoxTransformImport(
         .return_type = ecs_id(Rotation),
         .params = {{ "basis", ecs_id(mat3) }},
         .callback = box_transform_basis_rotation_function
+    });
+
+    ecs_function(world, {
+        .name = "world",
+        .return_type = ecs_id(WorldTransform),
+        .params = {{ "entity", ecs_id(ecs_entity_t) }},
+        .callback = box_transform_world_function,
+        .reactive = true
     });
 
     ecs_add_pair(world, ecs_id(WorldTransform), EcsWith, ecs_id(WorldTransformVersion));

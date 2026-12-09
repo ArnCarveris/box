@@ -360,21 +360,40 @@ bool box_spatial_shape_local(
  * @param min Receives the minimum corner
  * @param max Receives the maximum corner
  * @param ui Receives whether the entity is a UI element
+ * @param ctx Script context, when recording dependencies
  * @return false when the entity has nothing to index
  */
-static bool box_spatial_local(
+bool box_spatial_local(
     const ecs_world_t *world,
     const box_mesh_cache_t *cache,
     ecs_entity_t e,
     vec3 min,
     vec3 max,
-    bool *ui)
+    bool *ui,
+    const ecs_function_ctx_t *ctx)
 {
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const LayoutBounds *lb = shape ? NULL : ecs_get(world, e, LayoutBounds);
     const TextBounds *tb = shape || lb ? NULL : ecs_get(world, e, TextBounds);
     bool result = false;
     *ui = false;
+    if (ctx) {
+        ecs_function_read(ctx, e, ecs_id(ShapeMesh));
+        ecs_function_read_has(ctx, e, ecs_id(ShapeMesh));
+        if (shape) {
+            ecs_function_read(ctx, e, ecs_id(ShapeSurface));
+            ecs_function_read_has(ctx, e, ecs_id(ShapeSurface));
+        } else {
+            ecs_function_read_has(ctx, e, ecs_id(WorldTransform));
+            ecs_function_read(ctx, e, ecs_id(LayoutBounds));
+            ecs_function_read_has(ctx, e, ecs_id(LayoutBounds));
+            if (!lb) {
+                ecs_function_read(ctx, e, ecs_id(TextBounds));
+                ecs_function_read_has(ctx, e, ecs_id(TextBounds));
+            }
+        }
+    }
+
     if (shape) {
         result = box_spatial_shape_local(box_spatial_mesh(cache, shape),
             ecs_get(world, e, ShapeSurface), shape->scale, min, max);
@@ -504,7 +523,7 @@ static void box_spatial_refresh(
     ecs_entity_t owner = 0;
     bool candidate = !ecs_has_id(world, e, EcsPrefab) && !box_spatial_ignored(world, e, &owner);
     const WorldTransform *t = candidate ? box_transform_world(world, e, &t_buf) : NULL;
-    bool indexed = t && box_spatial_local(world, cache, e, l_min, l_max, &ui);
+    bool indexed = t && box_spatial_local(world, cache, e, l_min, l_max, &ui, NULL);
     if (indexed) {
         box_transform_bounds(t, l_min, l_max, min, max);
         scene = rescope ? box_view_scene_of(world, e) : p->scene;

@@ -297,3 +297,88 @@ void Std_reflect_reactive(void) {
 
     ecs_fini(world);
 }
+
+void Std_world_transform_reactive(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_set(world, parent, Position, {10, 0, 0});
+    ecs_entity_t child = ecs_entity(world, { .name = "child" });
+    ecs_add_pair(world, child, EcsChildOf, parent);
+    ecs_set(world, child, Position, {2, 0, 0});
+    ecs_entity_t script = ecs_script(world, { .code =
+        "using box.transform\n"
+        "const e = parent.child\n"
+        "const p = box.transform.world(e).position\n"
+        "result { Position: {p.x, p.y, p.z} }\n"
+    });
+    test_assert(script != 0);
+    ecs_entity_t result = ecs_lookup(world, "result");
+    test_assert(result != 0);
+    test_flt(ecs_get(world, result, Position)->x, 12);
+
+    ecs_get_mut(world, parent, Position)->x = 20;
+    ecs_modified(world, parent, Position);
+    test_flt(ecs_get(world, result, Position)->x, 22);
+
+    ecs_set(world, parent, Scale, {2, 1, 1});
+    test_flt(ecs_get(world, result, Position)->x, 24);
+    ecs_set(world, parent, Rotation, {0, 0, GLM_PI_2f});
+    test_flt(ecs_get(world, result, Position)->y, 4);
+
+    ecs_entity_t manual = ecs_new(world);
+    ecs_add(world, manual, ManualTransform);
+    ecs_set(world, manual, WorldTransform, {
+        .position = {30, 0, 0}, .basis = GLM_MAT3_IDENTITY_INIT
+    });
+    ecs_add_pair(world, child, EcsChildOf, manual);
+    test_flt(ecs_get(world, result, Position)->x, 32);
+    ecs_set(world, manual, WorldTransform, {
+        .position = {40, 0, 0}, .basis = GLM_MAT3_IDENTITY_INIT
+    });
+    test_flt(ecs_get(world, result, Position)->x, 42);
+
+    ecs_fini(world);
+}
+
+void Std_spatial_bounds_reactive(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_set(world, parent, Position, {10, 0, 0});
+    ecs_entity_t script = ecs_script(world, { .code =
+        "using box.transform\n"
+        "const e = parent\n"
+        "const b = box.spatial.bounds(e)\n"
+        "result { Position: {b.min.x, b.max.x, b.max.y} }\n"
+    });
+    test_assert(script != 0);
+    ecs_entity_t result = ecs_lookup(world, "result");
+    test_assert(result != 0);
+    test_flt(ecs_get(world, result, Position)->x, 10);
+    test_flt(ecs_get(world, result, Position)->y, 10);
+
+    ecs_entity_t child = ecs_new(world);
+    ecs_set(world, child, Position, {2, 0, 0});
+    ecs_set(world, child, Box, {2, 2, 2});
+    ecs_set(world, child, EcsParent, {parent});
+    test_flt(ecs_get(world, result, Position)->x, 11);
+    test_flt(ecs_get(world, result, Position)->y, 13);
+
+    ecs_set(world, parent, Position, {20, 0, 0});
+    test_flt(ecs_get(world, result, Position)->x, 21);
+    ecs_set(world, child, Box, {4, 2, 2});
+    test_flt(ecs_get(world, result, Position)->x, 20);
+    test_flt(ecs_get(world, result, Position)->y, 24);
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, child, EcsParent, {other});
+    test_flt(ecs_get(world, result, Position)->y, 20);
+    ecs_set(world, child, EcsParent, {parent});
+    test_flt(ecs_get(world, result, Position)->y, 24);
+    ecs_delete(world, child);
+    test_flt(ecs_get(world, result, Position)->y, 20);
+
+    ecs_fini(world);
+}

@@ -5,23 +5,37 @@
  */
 
 #include "spatial.h"
+#include "../geometry/mesh_cache.h"
+#include "../transform/transform.h"
 
-/** Grow a box by the shapes of an entity and of its descendants.
+/** Include an entity and its descendants in a world space box.
  *
- * @param world The world
+ * @param ctx The call context
+ * @param cache The mesh cache
  * @param e The entity
- * @param out The box, grown by what the entity holds
- * @param depth Depth of the entity under the entity the box is of
+ * @param out Receives the combined bounds
  */
 static void box_spatial_bounds_add(
-    const ecs_world_t *world,
+    const ecs_function_ctx_t *ctx,
+    const box_mesh_cache_t *cache,
     ecs_entity_t e,
-    WorldBounds *out,
-    int32_t depth)
+    WorldBounds *out)
 {
-    vec3 min, max;
-    ecs_iter_t it;
-    if (box_spatial_bounds(world, e, NULL, min, max)) {
+    const ecs_world_t *world = ctx->world;
+    ecs_function_read_has(ctx, e, EcsPrefab);
+    ecs_function_read_has(ctx, e, SpatialIgnore);
+    if (ecs_has_id(world, e, SpatialIgnore)) {
+        goto done;
+    }
+
+    vec3 local_min, local_max, min, max;
+    bool ui;
+    WorldTransform t;
+    if (!ecs_has_id(world, e, EcsPrefab) &&
+        box_spatial_local(world, cache, e, local_min, local_max, &ui, ctx) &&
+        box_transform_world_read(ctx, e, &t))
+    {
+        box_transform_bounds(&t, local_min, local_max, min, max);
         if (!out->valid) {
             glm_vec3_copy(min, out->min);
             glm_vec3_copy(max, out->max);
@@ -32,13 +46,15 @@ static void box_spatial_bounds_add(
         }
     }
 
-    it = ecs_children(world, e);
-    while (depth < 64 && ecs_children_next(&it)) {
-        int32_t i;
-        for (i = 0; i < it.count; i ++) {
-            box_spatial_bounds_add(world, it.entities[i], out, depth + 1);
+    ecs_function_read_has(ctx, 0, ecs_childof(e));
+    ecs_iter_t it = ecs_children(world, e);
+    while (ecs_children_next(&it)) {
+        for (int32_t i = 0; i < it.count; i ++) {
+            box_spatial_bounds_add(ctx, cache, it.entities[i], out);
         }
     }
+done:
+    return;
 }
 
 /** The bounds script function.
@@ -60,13 +76,25 @@ static void box_spatial_bounds_function(
     (void)argc;
     ecs_os_zeromem(out);
     if (e && ecs_is_alive(world, e)) {
-        const WorldTransform *t = ecs_get(world, e, WorldTransform);
-        box_spatial_bounds_add(world, e, out, 0);
-        if (!out->valid && t) {
+        bool ignored = false;
+        for (ecs_entity_t p = e; p && !ignored; p = ecs_get_parent(world, p)) {
+            ecs_function_read_has(ctx, p, SpatialIgnore);
+            ecs_function_read_has(ctx, p, ecs_childof(EcsWildcard));
+            ecs_function_read(ctx, p, ecs_id(EcsParent));
+            ecs_function_read_has(ctx, p, ecs_id(EcsParent));
+            ignored = ecs_has_id(world, p, SpatialIgnore);
+        }
+
+        if (!ignored) {
+            box_spatial_bounds_add(ctx, box_mesh_cache_of(world), e, out);
+        }
+
+        WorldTransform t;
+        if (!out->valid && box_transform_world_read(ctx, e, &t)) {
             int32_t i;
             for (i = 0; i < 3; i ++) {
-                out->min[i] = (float)t->position[i];
-                out->max[i] = (float)t->position[i];
+                out->min[i] = (float)t.position[i];
+                out->max[i] = (float)t.position[i];
             }
 
             out->valid = true;
@@ -81,6 +109,7 @@ void box_spatial_bounds_init(
         .name = "bounds",
         .return_type = ecs_id(WorldBounds),
         .params = {{ "entity", ecs_id(ecs_entity_t) }},
-        .callback = box_spatial_bounds_function
+        .callback = box_spatial_bounds_function,
+        .reactive = true
     });
 }
