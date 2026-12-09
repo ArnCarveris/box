@@ -96,7 +96,7 @@ fn without_lines(code: string, line: i32, count: i32) -> string {
 
 fn script_prepend(s: entity, code: string) -> bool {
   touch(s)
-  script_write(s.path(), prepended(script_code(s), code))
+  script_write(s.path(), prepended(script_text(s), code))
   true
 }
 
@@ -107,7 +107,7 @@ fn scene_texture(tex: entity) -> bool {
 fn texture_adopt(s: entity, tex: entity) -> bool {
   const from = declared_by(tex)
   const source = script_source(tex)
-  const rest = without_lines(script_code(from), script_where(tex).line,
+  const rest = without_lines(script_text(from), script_where(tex).line,
     source.split("\n").count())
   touch(from)
   shell.commands.core.add(tex, core.pair(flecs.script.Script, s))
@@ -124,7 +124,7 @@ fn texture_place(s: entity, e: entity, tex: entity) -> entity {
   {
     const source = script_source(tex)
     touch(s)
-    script_write(s.path(), prepended(without_lines(script_code(s), script_where(tex).line,
+    script_write(s.path(), prepended(without_lines(script_text(s), script_where(tex).line,
       source.split("\n").count()), source))
   } else if from != s && scene_texture(tex) {
     script_prepend(s, script_source(tex))
@@ -303,7 +303,7 @@ fn materials_with(title: string, textures: entity[]) -> entity {
     touch(s)
     script_insert(s, prefab)
   } else {
-    mut code = s != 0 ? script_code(s) : fs.exists(file) ? fs.read(file) :
+    mut code = s != 0 ? script_text(s) : fs.exists(file) ? fs.read(file) :
       "using box.material\nusing box.texture\n"
 
     for tex in textures {
@@ -317,7 +317,7 @@ fn materials_with(title: string, textures: entity[]) -> entity {
     }
 
     touch(state.scene)
-    script_write(state.scene.path(), with_include(script_code(state.scene), include_name(file)))
+    script_write(state.scene.path(), with_include(script_text(state.scene), include_name(file)))
     s = loaded_script(file)
 
     if s == 0 {

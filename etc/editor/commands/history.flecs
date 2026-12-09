@@ -16,8 +16,7 @@ using box.editor
 
 // The code of a script
 fn code(s: entity) -> string {
-  const body = str.join(script_read(s).map((l) -> { l.text }), "\n")
-  "{body}\n"
+  script_text(s)
 }
 
 // Show a line in the status bar

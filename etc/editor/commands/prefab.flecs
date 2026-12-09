@@ -349,7 +349,7 @@ fn prefab_declare_in(file: string, title: string, def: string, owner: entity) ->
     }
 
     touch(state.scene)
-    script_write(state.scene.path(), with_include(script_code(state.scene), include_name(file)))
+    script_write(state.scene.path(), with_include(script_text(state.scene), include_name(file)))
   }
 
   const loaded = loaded_script(file)

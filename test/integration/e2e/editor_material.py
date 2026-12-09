@@ -507,3 +507,20 @@ def test_save_round_trip(app):
         app.expect('eval "box.editor.material_of(ball).path()"', '"Crate"')
     finally:
         remove(app, folder)
+
+
+def test_texture_keeps_final_newline_of_scene(app):
+    folder = project(app)
+    try:
+        app.exec("edit.texture_assign_image crate albedo %s/fan.svg" % folder)
+        for redo in [False, True]:
+            if redo:
+                app.exec("edit.undo")
+                app.exec("edit.redo")
+            app.exec("edit.save")
+            with open(os.path.join(REPO, folder, "scene.flecs")) as f:
+                scene = f.read()
+            app.check("albedo: fan" in scene and scene.endswith("}\n") and
+                      not scene.endswith("\n\n"), "the saved scene ends with %r" % scene[-40:])
+    finally:
+        remove(app, folder)

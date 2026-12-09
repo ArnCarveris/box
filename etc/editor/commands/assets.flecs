@@ -526,7 +526,7 @@ fn asset_include(path: string) -> bool {
   } else {
     begin("Include {fs.base(path)}", "")
     touch(state.scene)
-    script_write(state.scene.path(), with_include(script_code(state.scene), name))
+    script_write(state.scene.path(), with_include(script_text(state.scene), name))
     const problem = script_error(state.scene)
     ok = problem == ""
 
