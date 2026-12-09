@@ -58,7 +58,12 @@ fn prop_walk(out: PropRow[], type: entity, path: string, depth: i32) -> PropRow[
     const p = path == "" ? m.name : "{path}.{m.name}"
     const kind = row_kind(m.kind, m.type)
 
-    if m.count > 1 {
+    if m.count > 1 && m.kind == "entity" {
+      for i in 0..m.count {
+        rows.push({path: "{p}[{i}]", label: "{m.name} {i + 1}", depth: depth, kind: "entity",
+          type: m.type, parts: none})
+      }
+    } else if m.count > 1 {
       rows.push({path: p, label: m.name, depth: depth, kind: "expr", type: m.type, parts: none})
     } else if kind == "parts" {
       rows.push({path: p, label: m.name, depth: depth, kind: kind, type: m.type,

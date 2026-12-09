@@ -259,6 +259,8 @@
                 "testcases": [
                     "string_methods",
                     "reflect_get",
+                    "reflect_owns",
+                    "reflect_inline_array",
                     "reflect_set",
                     "reflect_set_template",
                     "reflect_reactive",

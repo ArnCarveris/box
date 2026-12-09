@@ -94,6 +94,74 @@ void Std_reflect_get(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_owns(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t base = ecs_entity(world, { .name = "base" });
+    ecs_add_id(world, base, EcsPrefab);
+    ecs_set(world, base, Rgb, {10, 20, 30});
+    ecs_entity_t e = ecs_entity(world, { .name = "e" });
+    ecs_add_pair(world, e, EcsIsA, base);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "e.has(box.material.Rgb) && !box.std.reflect.owns(e, box.material.Rgb) && "
+        "box.std.reflect.owns(base, box.material.Rgb) && "
+        "!box.std.reflect.owns(e, box.transform.Position)", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_set(world, e, Rgb, {1, 2, 3});
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.owns(e, box.material.Rgb)", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
+void Std_reflect_inline_array(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t tex = ecs_entity(world, { .name = "tex" });
+    ecs_entity_t e = ecs_entity(world, { .name = "e" });
+    ecs_set(world, e, TextureBlend, {0});
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.set(e, box.material.texture.Blend, \"layers[2]\", \"tex\")",
+        &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+    test_uint(ecs_get(world, e, TextureBlend)->layers[2], tex);
+    test_uint(ecs_get(world, e, TextureBlend)->layers[1], 0);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.get(e, box.material.texture.Blend, \"layers[2]\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "tex");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.get(e, box.material.texture.Blend, \"layers[4]\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.get(e, box.material.texture.Blend, \"contrast[0]\")", &v, NULL) != NULL);
+    test_str(*(char**)v.ptr, "");
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
 void Std_reflect_set(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

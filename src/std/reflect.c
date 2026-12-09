@@ -92,8 +92,10 @@ static int box_std_walk(
         while (!result && path[0] == '[') {
             char *end = NULL;
             long index = strtol(path + 1, &end, 10);
-            result = end[0] != ']' || index < 0 || index >= box_std_count(cur) ||
-                ecs_meta_push(cur) || ecs_meta_elem(cur, (int32_t)index);
+            int32_t count = box_std_count(cur);
+            result = end[0] != ']' || index < 0 || (count && index >= count) ||
+                ecs_meta_push(cur) || (!count && !ecs_meta_is_collection(cur)) ||
+                ecs_meta_elem(cur, (int32_t)index);
             path = result ? path : end + 1;
         }
 
@@ -420,6 +422,31 @@ static void box_std_reflect_alive(
     }
 }
 
+/** The reflect.owns function: whether an entity has an id itself, not through a base it
+ * inherits it from.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity and the id
+ * @param result Receives whether the entity owns the id
+ */
+static void box_std_reflect_owns(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    ecs_id_t id = *(ecs_id_t*)argv[1].ptr;
+    bool valid = e && id && ecs_is_alive(ctx->world, e) && ecs_id_is_valid(ctx->world, id);
+    (void)argc;
+    if (valid) {
+        ecs_function_read_has(ctx, e, EcsWildcard);
+    }
+
+    *(bool*)result->ptr = valid && ecs_owns_id(ctx->world, e, id);
+}
+
 /** The reflect.ids function: the ids of an entity in the order of its type, components, tags
  * and pairs.
  *
@@ -545,6 +572,12 @@ void box_std_reflect_init(
         .name = "alive", .parent = scope, .return_type = ecs_id(ecs_bool_t),
         .params = {{ .name = "entity", .type = entity_t }},
         .callback = box_std_reflect_alive,
+        .reactive = true
+    });
+    ecs_function(world, {
+        .name = "owns", .parent = scope, .return_type = ecs_id(ecs_bool_t),
+        .params = {{ .name = "entity", .type = entity_t }, { .name = "id", .type = id_t }},
+        .callback = box_std_reflect_owns,
         .reactive = true
     });
     ecs_function(world, {
