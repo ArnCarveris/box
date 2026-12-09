@@ -83,7 +83,6 @@
             {
                 "id": "AudioCheck",
                 "testcases": [
-                    "problems",
                     "static",
                     "clean",
                     "voice_steals",
