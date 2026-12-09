@@ -63,6 +63,7 @@ void BoxImport(
     ECS_IMPORT(world, BoxAtmosphere);
     ECS_IMPORT(world, BoxParticle);
     ECS_IMPORT(world, BoxTransition);
+    ECS_IMPORT(world, BoxInteraction);
     ECS_IMPORT(world, BoxWorld);
     ECS_IMPORT(world, BoxStd);
     box_command_scripts_load(world);

@@ -1,0 +1,67 @@
+{
+    "id": "interaction",
+    "type": "application",
+    "value": {
+        "public": false,
+        "use": [
+            "box",
+            "box.render_null"
+        ]
+    },
+    "lang.c": {
+        "include": [
+            "../../../src/render",
+                "../../../src/animation"
+        ]
+    },
+    "test": {
+        "testsuites": [
+            {
+                "id": "Interaction",
+                "testcases": [
+                    "script_literal",
+                    "serialize_round_trip",
+                    "text_round_trip",
+                    "implies_status",
+                    "go_sets_value",
+                    "go_next_wraps",
+                    "go_unknown_state",
+                    "initial_state",
+                    "set_member",
+                    "remove_effect",
+                    "enable_effect",
+                    "send_effect",
+                    "send_cycle_stops",
+                    "sound_file",
+                    "transition_target",
+                    "prefab_instances",
+                    "prefab_shared_definition",
+                    "status_restore",
+                    "state_function",
+                    "capture_function",
+                    "capture_descendant",
+                    "append_erase"
+                ]
+            },
+            {
+                "id": "Trigger",
+                "testcases": [
+                    "click",
+                    "click_child",
+                    "click_range",
+                    "click_from_state",
+                    "hover",
+                    "use_in_range",
+                    "use_nearest",
+                    "use_look",
+                    "use_custom_action",
+                    "enter_leave",
+                    "enter_extent",
+                    "timer",
+                    "timer_restore",
+                    "paused"
+                ]
+            }
+        ]
+    }
+}
