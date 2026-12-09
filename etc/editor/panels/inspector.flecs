@@ -174,33 +174,33 @@ template PropEditor {
   const raw = prop_value(e, component, path)
   const shown = degrees && raw.is_number() ? str.number(raw.to_number() * 180 / PI, 3) : raw
   const base = path == "" ? "" : "{path}."
+  const target = "{path_of(e)} {reflect.id(component)} {str.quote(path)}"
 
   Layout: {direction: Row, v: Middle, spacing: 4}
   Item: {width: {mode: Grow}}
 
   if numeric_kind(kind) {
     NumberField number(value: shown, locked: locked, axis: axis, label: label,
-      integer: kind != "float", step: degrees ? 0.5 : 0)
+      integer: kind != "float", step: degrees ? 0.5 : 0, target: target)
   } else if kind == "bool" {
     Checkbox check(value: raw == "true", locked: locked)
     Spring gap()
   } else if kind == "enum" {
-    Choice list(options: reflect.constants(type), value: raw, locked: locked)
+    Choice list(options: reflect.constants(type), value: raw, locked: locked, target: target)
   } else if kind == "color" {
-    ColorField color(locked: locked, value: {
+    ColorField color(locked: locked, target: target, value: {
       prop_value(e, component, "{base}r").to_number(),
       prop_value(e, component, "{base}g").to_number(),
       prop_value(e, component, "{base}b").to_number()})
   } else if kind == "entity" {
     Field field(value: raw == "#0" || raw == "0" ? "" : raw, placeholder: "None", locked: locked,
-      icon: "entity")
+      icon: "entity", target: target)
     IconButton target(icon: "select", size: 24, tip: "Select", enabled: raw != "" && raw != "#0",
       command: "edit.select_path {raw}")
   } else {
-    Field field(value: raw, locked: locked || kind == "expr", mono: kind == "expr")
+    Field field(value: raw, locked: locked || kind == "expr", mono: kind == "expr",
+      target: target)
   }
-
-  const target = "{path_of(e)} {reflect.id(component)} {str.quote(path)}"
 
   async {
     while true {
@@ -327,7 +327,8 @@ template TransformRow : Hot {
       PropEditor "part_{i}"(e: e, component: component, path: part, kind: "float",
         locked: computed, axis: i, label: part.upper(), degrees: degrees)
     } else {
-      NumberField "part_{i}"(value: title == "Scale" ? "1" : "0", axis: i, label: part.upper())
+      NumberField "part_{i}"(value: title == "Scale" ? "1" : "0", axis: i, label: part.upper(),
+        target: "{path_of(e)} {reflect.id(component)} {part}")
     }
   }
 
@@ -487,7 +488,7 @@ template EntityHeader {
       KindIcon glyph(e: e, size: 17)
     }
 
-    Field name(value: name_of(e), placeholder: "Unnamed")
+    Field name(value: name_of(e), placeholder: "Unnamed", target: path_of(e))
     IconButton more(icon: "more", size: 26, tip: "Entity options",
       command: "edit.entity_popup_here {path_of(e)}")
   }

@@ -2,7 +2,8 @@
 // runs. The group and title of a key are what the list of keyboard shortcuts shows.
 //
 // key is the key value the UI reports while a widget of the editor has the focus, code the key
-// of the input binding that runs the command while none has.
+// of the input binding that runs the command while none has. A key runs while a text field has
+// the focus only when typing is set, the field takes every other key.
 
 module box.editor
 
@@ -10,7 +11,7 @@ using flecs.script
 using box.input
 
 struct KeyBind(key: string, code: Key, ctrl: bool, shift: bool, command: string,
-  group: string, title: string)
+  group: string, title: string, typing: bool)
 
 export const keymap: KeyBind[] = [
   {"q", Q, false, false, "edit.tool select", "Tools", "Select tool"},
@@ -38,10 +39,10 @@ export const keymap: KeyBind[] = [
   {"Delete", Delete, false, false, "edit.delete", "Edit", "Delete"},
   {"Backspace", Backspace, false, false, "edit.delete", "Edit", "Delete"},
   {"n", N, true, true, "edit.create_kind empty", "Edit", "New empty entity"},
-  {"n", N, true, false, "edit.new_untitled", "Scene", "New scene"},
-  {"o", O, true, false, "edit.browse_scenes", "Scene", "Open scene"},
-  {"s", S, true, false, "edit.save", "Scene", "Save"},
-  {"p", P, true, false, "edit.play", "Scene", "Play or pause"}
+  {"n", N, true, false, "edit.new_untitled", "Scene", "New scene", true},
+  {"o", O, true, false, "edit.browse_scenes", "Scene", "Open scene", true},
+  {"s", S, true, false, "edit.save", "Scene", "Save", true},
+  {"p", P, true, false, "edit.play", "Scene", "Play or pause", true}
 ]
 
 // What the mouse does in a viewport, for the list of shortcuts
@@ -58,10 +59,12 @@ export const mouse_binds: KeyBind[] = [
   {"Shift+Click axis", None, false, false, "", "Viewport", "Look along opposite axis"}
 ]
 
-// The command line of a key, empty when the key has none
-fn key_command(key: string, ctrl: bool, shift: bool) -> string {
+// The command line of a key, empty when the key has none or does not run while typing
+fn key_command(key: string, ctrl: bool, shift: bool, typing: bool) -> string {
   const k = key.len() == 1 ? key.lower() : key
-  const found = keymap.filter((b) -> { b.key == k && b.ctrl == ctrl && b.shift == shift })
+  const found = keymap.filter((b) -> {
+    b.key == k && b.ctrl == ctrl && b.shift == shift && (!typing || b.typing)
+  })
   found.count() > 0 ? found[0].command : ""
 }
 

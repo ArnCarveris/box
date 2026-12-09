@@ -365,7 +365,8 @@ template Checkbox : Hot {
 // the text, mono uses the monospaced font.
 //
 // live reports a change for every edit and a submit for every Enter, clear shows a cross that
-// empties the field while it has text
+// empties the field while it has text. target names what the field edits: when it changes, the
+// field drops what was typed and its focus
 template Field {
   prop value: string = ""
   prop placeholder: string = ""
@@ -375,10 +376,12 @@ template Field {
   prop live: bool = false
   prop clear: bool = false
   prop height: f32 = skin.control
+  prop target: string = ""
 
   mut current: string = value
   mut seen: string = value
   mut typed: string = value
+  mut bound: string = target
   mut focused = false
   mut hover = false
 
@@ -437,6 +440,25 @@ template Field {
       seen = value
       current = value
       typed = value
+    }
+  }
+
+  async {
+    if target != bound {
+      const input = this.lookup("input")
+      bound = target
+      seen = value
+      current = value
+      typed = value
+
+      if input != 0 {
+        input[TextEdit].value = value
+      }
+
+      if within(ui.focused(), this) {
+        focused = false
+        await focus(0)
+      }
     }
   }
 
@@ -509,7 +531,8 @@ template FocusOnCreate {
 
 // A number that changes when it is dragged sideways, and that is typed into after a click.
 // A drag reports a change for every step and a submit when it ends, origin holds the number
-// the drag started from. axis colors the edge of the field: 0 for x, 1 for y, 2 for z
+// the drag started from. axis colors the edge of the field: 0 for x, 1 for y, 2 for z. target
+// names what the field edits: when it changes, the field drops a drag or what was typed
 template NumberField : Hot {
   prop value: string = ""
   prop locked: bool = false
@@ -519,11 +542,14 @@ template NumberField : Hot {
   prop integer: bool = false
   prop lo: f32 = -1e30
   prop hi: f32 = 1e30
+  prop target: string = ""
 
   mut current: string = value
   mut seen: string = value
   mut origin: string = value
+  mut bound: string = target
   mut editing = false
+  mut held = false
   mut moved: f32 = 0
   mut travel: f32 = 0
 
@@ -575,9 +601,21 @@ template NumberField : Hot {
   }
 
   async {
+    if target != bound {
+      bound = target
+      seen = value
+      current = value
+      origin = value
+      editing = false
+      held = false
+    }
+  }
+
+  async {
     while true {
       await on.press(this)
       origin = current
+      held = true
       moved = 0
       travel = 0
     }
@@ -587,7 +625,7 @@ template NumberField : Hot {
     while true {
       const e = await on.drag(this)
 
-      if !locked && !editing {
+      if held && !locked && !editing {
         moved += e.delta_x
         travel += abs(e.delta_x) + abs(e.delta_y)
 
@@ -606,8 +644,10 @@ template NumberField : Hot {
   async {
     while true {
       await on.release(this)
+      const pressed = held
+      held = false
 
-      if !locked && !editing {
+      if pressed && !locked && !editing {
         if travel > 2 {
           await ui.submit(this)
         } else {
@@ -653,15 +693,18 @@ template NumberField : Hot {
   }
 }
 
-// A list to choose one option from. Choosing reports a change, the parent reads current
+// A list to choose one option from. Choosing reports a change, the parent reads current.
+// target names what the list edits: when it changes, the list closes
 template Choice : Hot {
   prop options: string[] = []
   prop value: string = ""
   prop locked: bool = false
   prop icon: string = ""
+  prop target: string = ""
 
   mut current: string = value
   mut seen: string = value
+  mut bound: string = target
   mut open = false
   mut over: i32 = -1
 
@@ -730,6 +773,15 @@ template Choice : Hot {
     if value != seen {
       seen = value
       current = value
+    }
+  }
+
+  async {
+    if target != bound {
+      bound = target
+      seen = value
+      current = value
+      open = false
     }
   }
 
@@ -979,14 +1031,17 @@ template HueBar : Hot {
 
 // A color swatch that opens a color picker: a square of saturation and value, a bar of hue
 // and the color as hexadecimal text. Changing the color reports a change, letting go of it a
-// submit; origin holds the color the change started from until the next change starts
+// submit; origin holds the color the change started from until the next change starts. target
+// names what the field edits: when it changes, the picker closes
 template ColorField : Hot {
   prop value: Rgb = {255, 255, 255}
   prop locked: bool = false
+  prop target: string = ""
 
   mut current: Rgb = value
   mut seen: Rgb = value
   mut origin: Rgb = value
+  mut bound: string = target
   mut hsv: Hsv = rgb_hsv(value)
   mut open = false
   mut changing = false
@@ -1048,6 +1103,18 @@ template ColorField : Hot {
       seen = value
       current = value
       hsv = rgb_hsv(value)
+    }
+  }
+
+  async {
+    if target != bound {
+      bound = target
+      seen = value
+      current = value
+      origin = value
+      hsv = rgb_hsv(value)
+      open = false
+      changing = false
     }
   }
 
