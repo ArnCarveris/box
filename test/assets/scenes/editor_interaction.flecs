@@ -1,0 +1,27 @@
+// Scene of the interaction e2e tests of the editor: a window, the ground, a door and a lantern that
+// the tests make interactive.
+
+using box.surface
+using box.transform
+using box.geometry
+using box.light
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+ground {
+  Position: {0, -0.5, 0}
+  box.geometry.Box: {60, 1, 60}
+}
+
+door {
+  Position: {0, 1, 0}
+  Rotation: {0, 0, 0}
+  box.geometry.Box: {1, 2, 0.2}
+}
+
+lantern {
+  Position: {6, 1, 0}
+  PointLight: {intensity: 5, range: 6}
+}

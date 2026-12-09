@@ -31,6 +31,9 @@ include viewport
 include panels/hierarchy
 include commands/tree
 include panels/inspector
+include panels/interaction
+include panels/inspector_panel
+include commands/interaction
 include panels/assets
 include panels/script
 include panels/console

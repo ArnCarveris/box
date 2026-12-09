@@ -1,0 +1,325 @@
+// The Interaction section of the inspector: the triggers of the entity, and its states with
+// what each one sets, enables, removes, sends and plays.
+
+// A capture writes the value a component has now into a state, so a pose made in the viewport
+// is stored with one click. While the game plays, Go enters a state.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.std
+using box.types
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+using box.interaction
+
+// The effect lists of a state, in the order they apply
+export const interaction_lists: string[] = ["enable", "remove", "set", "send", "sounds"]
+
+// The title of an effect of a list
+fn interaction_list_title(list: string) -> string {
+  list == "enable" ? "Enable" : list == "remove" ? "Remove" : list == "set" ? "Set" :
+    list == "send" ? "Send" : "Sound"
+}
+
+// The type of the effects of a list
+fn interaction_list_type(list: string) -> entity {
+  list == "enable" ? InteractionEnable : list == "remove" ? InteractionRemove :
+    list == "set" ? InteractionSet : list == "send" ? InteractionSend : InteractionSound
+}
+
+// The rows of a trigger: the members that matter for its event
+fn interaction_trigger_rows(e: entity, index: i32) -> PropRow[] {
+  const base = "triggers[{index}]"
+  const event = prop_value(e, Interaction, "{base}.event")
+  const none: PropRow[] = []
+
+  prop_walk(none, InteractionTrigger, base, 1).filter((r) -> {
+    r.label == "delay" ? event == "InteractionTimer" :
+    r.label == "action" ? event == "InteractionUse" :
+    r.label == "radius" || r.label == "extent" || r.label == "look" ?
+      event != "InteractionTimer" : true
+  })
+}
+
+// The rows of an effect of a state
+fn interaction_effect_rows(at: i32, list: string, index: i32) -> PropRow[] {
+  const none: PropRow[] = []
+  prop_walk(none, interaction_list_type(list), "states[{at}].{list}[{index}]", 2)
+}
+
+// The name of a component without its module
+fn interaction_short(c: id) -> string {
+  reflect.id(c).split(".").last()
+}
+
+// What the add list of a state offers: an effect of every kind, and a capture of every
+// component of the entity a state can set
+fn interaction_add_options(e: entity) -> string[] {
+  mut out: string[] = ["Set", "Enable", "Remove", "Send", "Sound"]
+  const transform: id[] = [box.transform.Position, box.transform.Rotation, box.transform.Scale]
+
+  for c in transform {
+    if e.has(c) {
+      out.push("Capture {interaction_short(c)}")
+    }
+  }
+
+  for c in component_ids(e) {
+    const own = reflect.id(c) == "box.interaction.Interaction"
+
+    if !own && reflect.kind(reflect.value_type(c)) == "struct" {
+      out.push("Capture {interaction_short(c)}")
+    }
+  }
+
+  out
+}
+
+// The component a capture option of the add list names, 0 for none
+fn interaction_capture_of(e: entity, option: string) -> id {
+  const name = option.replace("Capture ", "")
+  const transform: id[] = [box.transform.Position, box.transform.Rotation, box.transform.Scale]
+  mut found: id = 0
+
+  for c in transform {
+    if found == 0 && e.has(c) && interaction_short(c) == name {
+      found = c
+    }
+  }
+
+  for c in component_ids(e) {
+    if found == 0 && interaction_short(c) == name {
+      found = c
+    }
+  }
+
+  found
+}
+
+// The title row of an element of a list: its name, a note and its buttons
+template InteractionItem {
+  prop title: string = ""
+  prop note: string = ""
+  prop depth: i32 = 0
+  prop strong: bool = false
+
+  Layout: {direction: Row, v: Middle, padding: {2, 0, 6 + depth * 12, 4}, spacing: 4}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.control}}
+
+  caption {
+    Text: {value: title, size: skin.font}
+    Rgb: strong ? skin.text : skin.muted
+  }
+
+  if note != "" {
+    chip {
+      Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
+      Item: {height: {mode: Fixed, value: 17}}
+      Rect: {1, 1}
+      Rgb: skin.accent
+      Opacity: {0.3}
+      Border: {radius: 8.5}
+      Label text(text: note, size: skin.small, color: skin.text)
+    }
+  }
+
+  Spring gap()
+}
+
+// A choice that runs a command line with the option that is picked
+template InteractionPick {
+  prop options: string[] = []
+  prop value: string = ""
+  prop command: string = ""
+  prop locked: bool = false
+  prop depth: i32 = 0
+
+  Layout: {direction: Row, v: Middle, padding: {1, 1, 10 + depth * 12, 8}}
+  Item: {width: {mode: Grow}}
+
+  Choice list(options: options, value: value, locked: locked)
+
+  async {
+    while true {
+      const ev = await on.change(this)
+
+      if ev.widget.has(Choice) {
+        box.command.commands.run("{command} {str.quote(ev.widget[Choice.mut].current)}")
+      }
+    }
+  }
+}
+
+// A trigger: its event and the members that matter for it
+template InteractionTriggerRows {
+  prop e: entity = 0
+  prop index: i32 = 0
+  prop locked: bool = false
+
+  const rows = interaction_trigger_rows(e, index)
+
+  Layout: {direction: Column, spacing: 2}
+  Item: {width: {mode: Grow}}
+
+  InteractionItem head(title: "Trigger {index + 1}") {
+    IconButton remove(icon: "trash", size: 22, tip: "Remove the trigger", enabled: !locked,
+      command: "edit.interaction_erase {path_of(e)} triggers -1 {index}")
+  }
+
+  for i in 0..rows.count() {
+    PropLine "row_{i}"(e: e, component: Interaction, row: rows[i], locked: locked)
+  }
+}
+
+// An effect of a state
+template InteractionEffectRows {
+  prop e: entity = 0
+  prop at: i32 = 0
+  prop list: string = ""
+  prop index: i32 = 0
+  prop locked: bool = false
+
+  const rows = interaction_effect_rows(at, list, index)
+  const base = "states[{at}].{list}[{index}]"
+  const file = str.quote("{base}.file")
+  const sounds = state.asset_index.filter((a) -> { a.kind == "audio" }).map((a) -> { a.path })
+
+  Layout: {direction: Column, spacing: 2}
+  Item: {width: {mode: Grow}}
+
+  InteractionItem head(title: "{interaction_list_title(list)} {index + 1}", depth: 1) {
+    if list == "set" {
+      IconButton capture(icon: "pipette", size: 22, enabled: !locked,
+        tip: "Capture the value the target has now",
+        command: "edit.interaction_capture_effect {path_of(e)} {at} {index}")
+    }
+
+    IconButton remove(icon: "trash", size: 22, tip: "Remove the effect", enabled: !locked,
+      command: "edit.interaction_erase {path_of(e)} {list} {at} {index}")
+  }
+
+  for i in 0..rows.count() {
+    PropLine "row_{i}"(e: e, component: Interaction, row: rows[i], locked: locked)
+  }
+
+  if list == "sounds" && sounds.count() > 0 {
+    InteractionPick sound(options: sounds, value: prop_value(e, Interaction, "{base}.file"),
+      depth: 2, locked: locked,
+      command: "edit.set {path_of(e)} box.interaction.Interaction {file}")
+  }
+}
+
+// A state: its name, its effects, and the buttons that capture, enter and remove it
+template InteractionStateRows {
+  prop e: entity = 0
+  prop index: i32 = 0
+  prop current: string = ""
+  prop locked: bool = false
+
+  const name = prop_value(e, Interaction, "states[{index}].name")
+  const none: string[] = []
+
+  Layout: {direction: Column, spacing: 2}
+  Item: {width: {mode: Grow}}
+
+  InteractionItem head(title: name != "" ? name : "State {index + 1}", strong: true,
+    note: name == current && name != "" ? "current" : "")
+  {
+    IconButton go(icon: "play", size: 22, tip: "Enter the state", enabled: state.playing,
+      command: "edit.interaction_go {path_of(e)} {str.quote(name)}")
+    IconButton capture(icon: "pipette", size: 22, enabled: !locked,
+      tip: "Capture the values the targets of the state have now",
+      command: "edit.interaction_recapture {path_of(e)} {index}")
+    IconButton remove(icon: "trash", size: 22, tip: "Remove the state", enabled: !locked,
+      command: "edit.interaction_erase {path_of(e)} states -1 {index}")
+  }
+
+  PropLine name_row(e: e, component: Interaction, locked: locked,
+    row: {path: "states[{index}].name", label: "name", depth: 1, kind: "string",
+      type: flecs.meta.string, parts: none})
+
+  for list in interaction_lists {
+    const count = reflect.count(e, Interaction, "states[{index}].{list}")
+
+    for i in 0..count {
+      InteractionEffectRows "{list}_{i}"(e: e, at: index, list: list, index: i,
+        locked: locked)
+    }
+  }
+
+  InteractionPick add(options: interaction_add_options(e), value: "Add effect", depth: 1,
+    locked: locked, command: "edit.interaction_add_effect {path_of(e)} {index}")
+}
+
+// The Interaction of the active entity
+template InteractionSection {
+  prop e: entity = 0
+
+  mut open = true
+
+  const source = script_get(e, Interaction)
+  const computed = source.declared && !source.constant
+  const triggers = reflect.count(e, Interaction, "triggers")
+  const states = reflect.count(e, Interaction, "states")
+  const current = box.interaction.state(e)
+  const target = path_of(e)
+  const none: string[] = []
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  SectionHeader header(e: e, component: Interaction, title: "Interaction", icon: "component",
+    tint: skin.muted, open: open,
+    note: origin_note(source.declared, source.constant, source.template, source.script, false),
+    warn: computed)
+
+  if open {
+    body {
+      Layout: {direction: Column, padding: {4, 6, 0, 0}, spacing: 2}
+      Item: {width: {mode: Grow}}
+
+      PropLine initial(e: e, component: Interaction, locked: computed,
+        row: {path: "initial", label: "initial", depth: 0, kind: "string",
+          type: flecs.meta.string, parts: none})
+
+      InteractionItem triggers_head(title: "Triggers", strong: true) {
+        IconButton add(icon: "plus", size: 22, tip: "Add a trigger", enabled: !computed,
+          command: "edit.interaction_append {target} triggers -1")
+      }
+
+      for i in 0..triggers {
+        InteractionTriggerRows "trigger_{i}"(e: e, index: i, locked: computed)
+      }
+
+      InteractionItem states_head(title: "States", strong: true) {
+        IconButton add(icon: "plus", size: 22, tip: "Add a state", enabled: !computed,
+          command: "edit.interaction_append {target} states -1")
+      }
+
+      for i in 0..states {
+        InteractionStateRows "state_{i}"(e: e, index: i, current: current, locked: computed)
+      }
+    }
+  }
+
+  Divider line()
+
+  async {
+    while true {
+      const ev = await on.click(header)
+
+      if ev.target == header || ev.target.parent() == header {
+        open = !open
+      }
+    }
+  }
+}

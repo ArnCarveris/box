@@ -1,0 +1,87 @@
+// The commands that edit the Interaction of an entity. Each one sets the Interaction as a whole
+// from the text a box.interaction function makes, so it is one step of the undo history and the
+// script that declares the entity gets the new value.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+using box.interaction
+
+// Set the Interaction of an entity to the text of an edit, empty when the edit failed
+fn interaction_set(e: entity, text: string) -> bool {
+  expect_alive(e)
+
+  if text == "" {
+    fail("Cannot make that change to the Interaction of {e.path()}")
+  }
+
+  assign(e, Interaction, "", text, "")
+}
+
+// Add an element to a list of the Interaction of an entity: triggers, states, or the enable,
+// remove, set, send or sounds of a state
+fn interaction_append(e: entity, list: string, state: i32) -> bool {
+  expect_alive(e)
+  interaction_set(e, box.interaction.append(e, list, state))
+}
+
+// Remove an element of a list of the Interaction of an entity
+fn interaction_erase(e: entity, list: string, state: i32, index: i32) -> bool {
+  expect_alive(e)
+  interaction_set(e, box.interaction.erase(e, list, state, index))
+}
+
+// Store the value a component of a target has now in a state of the Interaction of an entity
+fn interaction_capture(e: entity, state: i32, target: entity, component: id) -> bool {
+  expect_alive(e)
+  expect_alive(target)
+  interaction_set(e, box.interaction.capture(e, state, target, component))
+}
+
+// Store the values the targets of the set effects of a state have now
+fn interaction_recapture(e: entity, state: i32) -> bool {
+  expect_alive(e)
+  interaction_set(e, box.interaction.recapture(e, state, -1))
+}
+
+// Store the value the target of one set effect of a state has now
+fn interaction_capture_effect(e: entity, state: i32, index: i32) -> bool {
+  expect_alive(e)
+  interaction_set(e, box.interaction.recapture(e, state, index))
+}
+
+// Add an effect to a state from the add list of the inspector: an effect of a kind, or the
+// capture of a component of the entity
+fn interaction_add_effect(e: entity, state: i32, option: string) -> bool {
+  expect_alive(e)
+  const kind = option == "Set" ? "set" : option == "Enable" ? "enable" :
+    option == "Remove" ? "remove" : option == "Send" ? "send" : option == "Sound" ? "sounds" : ""
+  const none: id = 0
+  const component = kind == "" ? interaction_capture_of(e, option) : none
+
+  if kind == "" && component == 0 {
+    fail("{option} is not an effect the state can have")
+  }
+
+  kind != "" ? interaction_append(e, kind, state) : interaction_capture(e, state, e, component)
+}
+
+// Enter a state of the Interaction of an entity while the game plays
+fn interaction_go(e: entity, name: string) -> bool {
+  expect_alive(e)
+
+  if !state.playing {
+    fail("Enter a state while the game plays")
+  }
+
+  if !box.interaction.go(e, name) {
+    fail("{e.path()} has no state {name}")
+  }
+
+  true
+}

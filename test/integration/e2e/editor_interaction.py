@@ -1,0 +1,313 @@
+"""Making entities interactive in the editor over the shell endpoints: the Interaction section of
+the inspector adds triggers and states, captures the pose of the entity into a state and adds
+effects, each as one undo step that the scene script keeps. While the game plays, a click
+toggles a door, the player walking up opens a gate, E near the player toggles a lantern and a
+state plays a sound.
+
+Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
+test/assets/scenes/editor_interaction.flecs (named from the repository root), which declares its
+own 1280x720 window Surface, the ground, a door with a Rotation and a lantern with a PointLight.
+Cases that save open a copy of it in a folder of their own that they make under
+test/integration/out and remove again.
+"""
+import json
+import os
+import re
+import shutil
+import tempfile
+
+from box_client import parse_value
+
+APP = "apps/boxrun"
+SCENE = "test/assets/scenes/editor_interaction.flecs"
+ARGS = ["--edit", SCENE]
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
+    __file__)))))
+
+SCENE_VIEW = "box.editor.vp_0.views.scene_view"
+UNDO = 'eval "box.editor.state.undo.count()"'
+CODE = 'eval "box.editor.script_code(box.editor.state.scene)"'
+INTERACTION = "box.interaction.Interaction"
+SOUND = "test/assets/audio/long_stereo.wav"
+
+
+def value(out):
+    v = parse_value(out)
+    return next(iter(v.values())) if isinstance(v, dict) and len(v) == 1 else v
+
+
+def code(app):
+    return value(app.exec(CODE))
+
+
+def point(app, entity):
+    p = value(app.exec("get %s box.transform.WorldTransform.position" % entity))
+    s = value(app.exec('eval "box.picking.project(box.editor.ui.view, {%g, %g, 0})"' %
+                       (p["x"], p["y"])))
+    return round(s["x"]), round(s["y"])
+
+
+def click(app, entity):
+    app.exec("mouse_click left [%d, %d]" % point(app, entity))
+    app.wait_input()
+
+
+def click_in_scene(app, entity):
+    """Click an entity of the scene where the viewport shows it."""
+    p = value(app.exec("get %s box.transform.WorldTransform.position" % entity))
+    s = value(app.exec('eval "box.picking.project(%s, {%.6f, %.6f, %.6f})"' %
+                       (SCENE_VIEW, p["x"], p["y"], p["z"])))
+    r = value(app.exec('eval "box.editor.state.rects[0]"'))
+    app.check(s["valid"], "%s is not in front of the camera" % entity)
+    app.exec("mouse_click left [%d, %d]" % (round(s["x"] + r["x"]), round(s["y"] + r["y"])))
+    app.wait_input()
+
+
+def section(app):
+    out = app.wait_for("query box.editor.InteractionSection",
+                       lambda out: len(parse_value(out) or []) == 1,
+                       what="the Interaction section of the inspector")
+    return parse_value(out)[0]["entity"]
+
+
+def state_of(app, entity):
+    return value(app.exec('eval "box.interaction.state(%s)"' % entity))
+
+
+def wait_state(app, entity, name):
+    app.wait_for('eval "box.interaction.state(%s)"' % entity, json.dumps(name),
+                 what="%s in state %s" % (entity, name))
+
+
+def steps(app):
+    return value(app.exec(UNDO))
+
+
+def interaction(app, entity):
+    return app.exec("get %s %s" % (entity, INTERACTION))
+
+
+def run(app, cmd):
+    out = app.exec(cmd)
+    app.wait_input()
+    return out
+
+
+def toggle(app, entity):
+    """Make an entity a toggle: a Click trigger and the states off and on, with the commands of
+    the Interaction section."""
+    run(app, "edit.select %s" % entity)
+    run(app, "edit.add_named %s Interaction" % entity)
+    run(app, "edit.interaction_append %s triggers -1" % entity)
+    run(app, "edit.interaction_append %s states -1" % entity)
+    run(app, "edit.interaction_append %s states -1" % entity)
+    run(app, 'edit.set %s %s "states[0].name" "off"' % (entity, INTERACTION))
+    run(app, 'edit.set %s %s "states[1].name" "on"' % (entity, INTERACTION))
+
+
+def project(app):
+    out = os.path.join(REPO, "test", "integration", "out")
+    os.makedirs(out, exist_ok=True)
+    folder = os.path.relpath(tempfile.mkdtemp(prefix="editor_interaction_", dir=out), REPO)
+    shutil.copy(os.path.join(REPO, SCENE), os.path.join(REPO, folder, "scene.flecs"))
+    open_scene(app, folder + "/scene.flecs")
+    return folder
+
+
+def open_scene(app, path):
+    app.exec("edit.open_scene %s" % path)
+    app.wait_for('eval "box.editor.state.scene_file"', json.dumps(path), what="the open %s" % path)
+    app.wait_for('eval "box.editor.state.scene != 0"', "true", what="the loaded scene")
+
+
+def voices(app):
+    return int(re.search(r"(\d+) voices", value(app.exec("audio"))).group(1))
+
+
+def player(app, x, z):
+    """Create the first person player of the Create menu and put it at x, z on the ground."""
+    run(app, "edit.create_kind player")
+    app.wait_for('eval "box.editor.state.active != 0 ? box.editor.state.active.path() : \\"\\""',
+                 '"player"', what="the new player")
+    run(app, 'edit.set player box.transform.Position "" "{%g, 1, %g}"' % (x, z))
+
+
+def test_section_buttons_add_triggers_and_states(app):
+    run(app, "edit.select door")
+    before = steps(app)
+    run(app, "edit.add_named door Interaction")
+    app.wait_for(UNDO, str(before + 1), what="one undo step for Add Interaction")
+    s = section(app)
+
+    click(app, s + ".body.triggers_head.add")
+    app.wait_for('eval "box.std.reflect.count(door, %s, \\"triggers\\")"' % INTERACTION, "1",
+                 what="the added trigger")
+    click(app, s + ".body.states_head.add")
+    app.wait_for('eval "box.std.reflect.count(door, %s, \\"states\\")"' % INTERACTION, "1",
+                 what="the added state")
+    app.wait_for(UNDO, str(before + 3), what="one undo step for each button")
+    app.check('event: InteractionClick' in code(app),
+              "the script does not keep the trigger: %s" % code(app))
+    app.check("null" not in code(app), "the script holds a null: %s" % code(app))
+
+    app.wait_for("query box.editor.InteractionStateRows",
+                 lambda out: len(parse_value(out) or []) == 1, what="the row of the state")
+    app.wait_for("query box.editor.InteractionTriggerRows",
+                 lambda out: len(parse_value(out) or []) == 1, what="the row of the trigger")
+
+
+def test_click_toggles_door_with_captured_states(app):
+    toggle(app, "door")
+    run(app, 'edit.interaction_add_effect door 0 "Capture Rotation"')
+    run(app, 'edit.set door box.transform.Rotation "" "{0, 1.5, 0}"')
+    run(app, 'edit.interaction_add_effect door 1 "Capture Rotation"')
+    run(app, 'edit.set door box.transform.Rotation "" "{0, 0, 0}"')
+    text = code(app)
+    app.check(re.search(r'name: "off", .*set: \[\{.*Rotation: \{x: 0, y: 0, z: 0\}', text),
+              "the script does not keep the captured closed pose: %s" % text)
+    app.check(re.search(r'name: "on", .*Rotation: \{x: 0, y: 1.5, z: 0\}', text),
+              "the script does not keep the captured open pose: %s" % text)
+
+    run(app, "edit.deselect")
+    click_in_scene(app, "door")
+    app.check(state_of(app, "door") == "off", "a click while editing entered a state")
+    run(app, "edit.deselect")
+
+    run(app, "edit.play")
+    app.wait_for('eval "box.editor.vp_0.views.scene_view.has(box.picking.PointerIgnore)"', "false",
+                 what="the scene view taking the pointer")
+    click_in_scene(app, "door")
+    wait_state(app, "door", "on")
+    app.wait_for("get door box.transform.Rotation.y", "1.5", what="the open door")
+    click_in_scene(app, "door")
+    wait_state(app, "door", "off")
+    app.wait_for("get door box.transform.Rotation.y", "0", what="the closed door")
+    run(app, "edit.play")
+
+
+def test_player_walking_up_opens_gate(app):
+    toggle(app, "door")
+    run(app, 'edit.set door %s "triggers[0].event" "InteractionEnter"' % INTERACTION)
+    run(app, 'edit.set door %s "triggers[0].radius" "3"' % INTERACTION)
+    run(app, 'edit.set door %s "triggers[0].to" "on"' % INTERACTION)
+    run(app, "edit.interaction_append door triggers -1")
+    run(app, 'edit.set door %s "triggers[1].event" "InteractionLeave"' % INTERACTION)
+    run(app, 'edit.set door %s "triggers[1].radius" "3"' % INTERACTION)
+    run(app, 'edit.set door %s "triggers[1].to" "off"' % INTERACTION)
+    player(app, 0, 15)
+
+    run(app, "edit.play")
+    app.wait_frames(10)
+    app.check(state_of(app, "door") == "off", "the gate opened with the player far away")
+    app.exec("set player box.transform.Position {0, 1, 1.5}")
+    wait_state(app, "door", "on")
+    app.exec("set player box.transform.Position {0, 1, 15}")
+    wait_state(app, "door", "off")
+    run(app, "edit.play")
+
+
+def test_e_near_player_toggles_lantern(app):
+    toggle(app, "lantern")
+    run(app, 'edit.set lantern %s "triggers[0].event" "InteractionUse"' % INTERACTION)
+    run(app, 'edit.set lantern %s "triggers[0].radius" "3"' % INTERACTION)
+    run(app, 'edit.set lantern box.light.PointLight "intensity" "0"')
+    run(app, 'edit.interaction_add_effect lantern 0 "Capture PointLight"')
+    run(app, 'edit.set lantern box.light.PointLight "intensity" "5"')
+    run(app, 'edit.interaction_add_effect lantern 1 "Capture PointLight"')
+    run(app, 'edit.set lantern %s "initial" "on"' % INTERACTION)
+    player(app, 6, 15)
+
+    run(app, "edit.play")
+    app.exec("key_press E")
+    app.wait_frames(10)
+    app.check(state_of(app, "lantern") == "on", "E toggled the lantern with the player far away")
+    app.exec("set player box.transform.Position {6, 1, 2}")
+    app.wait_frames(5)
+    app.exec("key_press E")
+    wait_state(app, "lantern", "off")
+    app.wait_for("get lantern box.light.PointLight.intensity", "0", what="the dark lantern")
+    app.exec("key_press E")
+    wait_state(app, "lantern", "on")
+    app.wait_for("get lantern box.light.PointLight.intensity", "5", what="the lit lantern")
+    run(app, "edit.play")
+
+
+def test_state_plays_sound(app):
+    toggle(app, "door")
+    run(app, 'edit.interaction_add_effect door 1 "Sound"')
+    run(app, 'edit.set door %s "states[1].sounds[0].file" "%s"' % (INTERACTION, SOUND))
+    app.check('file: "%s"' % SOUND in code(app),
+              "the script does not keep the sound: %s" % code(app))
+    sounds = parse_value(app.exec("ls box.interaction.sounds")) or []
+    app.check(len(sounds) == 1, "no sound entity for the file: %s" % sounds)
+    app.wait_for("get %s box.audio.SoundFile.path" % sounds[0], json.dumps(SOUND),
+                 what="the sound file")
+    app.wait_for("get %s box.audio.SoundStatus.load.state" % sounds[0], '"LoadReady"',
+                 what="the loaded sound")
+
+    run(app, "edit.play")
+    before = voices(app)
+    app.exec('edit.interaction_go door "on"')
+    app.wait_for("audio", lambda out: voices(app) > before, what="the voice of the sound")
+    run(app, "edit.play")
+
+
+def test_undo_interaction_edits(app):
+    run(app, "edit.select door")
+    run(app, "edit.add_named door Interaction")
+    empty = interaction(app, "door")
+    before = steps(app)
+    run(app, "edit.interaction_append door states -1")
+    one = interaction(app, "door")
+    run(app, 'edit.interaction_add_effect door 0 "Capture Rotation"')
+    captured = interaction(app, "door")
+    run(app, "edit.interaction_erase door set 0 0")
+    app.wait_for(UNDO, str(before + 3), what="one undo step for each edit")
+
+    run(app, "edit.undo")
+    app.wait_for("get door %s" % INTERACTION, captured, what="the undone erase")
+    run(app, "edit.undo")
+    app.wait_for("get door %s" % INTERACTION, one, what="the undone capture")
+    run(app, "edit.undo")
+    app.wait_for("get door %s" % INTERACTION, empty, what="the undone state")
+    run(app, "edit.redo")
+    app.wait_for("get door %s" % INTERACTION, one, what="the redone state")
+
+
+def test_interaction_saves_and_loads(app):
+    folder = project(app)
+    try:
+        toggle(app, "door")
+        run(app, 'edit.interaction_add_effect door 1 "Capture Rotation"')
+        run(app, 'edit.interaction_add_effect door 1 "Sound"')
+        run(app, 'edit.set door %s "states[1].sounds[0].file" "%s"' % (INTERACTION, SOUND))
+        before = interaction(app, "door")
+        run(app, "edit.save")
+        with open(os.path.join(REPO, folder, "scene.flecs")) as f:
+            saved = f.read()
+        app.check("Interaction: {" in saved, "the saved scene has no Interaction: %s" % saved)
+        app.check("null" not in saved, "the saved scene holds a null: %s" % saved)
+
+        run(app, "edit.select window")
+        open_scene(app, folder + "/scene.flecs")
+        app.wait_for("get door %s" % INTERACTION, before, what="the Interaction of the loaded scene")
+        app.check(code(app).strip() == saved.strip(),
+                  "the loaded scene is not the saved one: %s" % code(app))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_stop_resets_interaction_state(app):
+    if value(app.exec('eval "box.command.commands.edit.lookup(\\"stop\\") != 0"')) is not True:
+        print("SKIP editor_interaction.test_stop_resets_interaction_state: needs Play/Stop with "
+              "scene state restoration")
+        return
+
+    toggle(app, "door")
+    run(app, 'edit.interaction_add_effect door 1 "Capture Rotation"')
+    run(app, "edit.play")
+    run(app, 'edit.interaction_go door "on"')
+    wait_state(app, "door", "on")
+    run(app, "edit.stop")
+    wait_state(app, "door", "off")
