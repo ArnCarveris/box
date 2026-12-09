@@ -19,6 +19,8 @@
                 "id": "Collision",
                 "benchcases": [
                     "move_1m",
+                    "move_mesh_1m",
+                    "move_mesh_contact",
                     "move_blocked_1m",
                     "frame_1m",
                     "fast_move_1m"
