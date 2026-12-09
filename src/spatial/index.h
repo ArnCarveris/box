@@ -32,6 +32,15 @@ typedef struct SpatialProxy {
 /** Component id of SpatialProxy */
 extern ECS_COMPONENT_DECLARE(SpatialProxy);
 
+/** Set on an entity whose subtree bounds a reactive script reads (box.spatial.bounds) when
+ * something under it changes in a way that can change them, a non-fragmenting component */
+typedef struct SpatialSubtree {
+    uint64_t version; /**< Changes of watched subtrees so far in the world */
+} SpatialSubtree;
+
+/** Component id of SpatialSubtree */
+extern ECS_COMPONENT_DECLARE(SpatialSubtree);
+
 /** An indexed entity with its exact world bounds */
 typedef struct box_spatial_item_t {
     ecs_entity_t entity; /**< The entity, 0 when the item is free */
@@ -131,6 +140,9 @@ typedef struct box_spatial_t {
     bool queried;              /**< The index was queried since the last update */
     uint64_t revision;         /**< Above the revision every dropped scene had, the revision
                                 *   of a scene without an index */
+    ecs_map_t watched;         /**< Entities whose subtree a reactive box.spatial.bounds call
+                                *   read since the last change under them */
+    uint64_t subtree_version;  /**< Last version set on a SpatialSubtree */
 } box_spatial_t;
 
 /** Singleton through which the queries find the index of a world */

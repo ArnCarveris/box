@@ -16,6 +16,7 @@
 #include "../geometry/mesh_cache.h"
 
 ECS_COMPONENT_DECLARE(SpatialProxy);
+ECS_COMPONENT_DECLARE(SpatialSubtree);
 ECS_COMPONENT_DECLARE(SpatialIndex);
 ECS_TAG_DECLARE(SpatialIgnore);
 
@@ -930,7 +931,6 @@ void BoxSpatialImport(
     ecs_set_name_prefix(world, "Spatial");
 
     box_spatial_layout_init(world);
-    box_spatial_bounds_init(world);
 
     box_spatial_t *index = box_spatial_new(world);
     ECS_COMPONENT_DEFINE(world, SpatialProxy);
@@ -942,12 +942,15 @@ void BoxSpatialImport(
     ecs_add_pair(world, ecs_id(ShapeMesh), EcsWith, ecs_id(SpatialProxy));
     ecs_add_pair(world, ecs_id(LayoutBounds), EcsWith, ecs_id(SpatialProxy));
     ecs_add_pair(world, ecs_id(TextBounds), EcsWith, ecs_id(SpatialProxy));
+    ECS_COMPONENT_DEFINE(world, SpatialSubtree);
+    ecs_add_id(world, ecs_id(SpatialSubtree), EcsDontFragment);
     ECS_TAG_DEFINE(world, SpatialIgnore);
     ECS_COMPONENT_DEFINE(world, SpatialIndex);
     box_state_hooks_whole(world, SpatialIndex, box_spatial_release);
     ecs_singleton_set(world, SpatialIndex, { .index = index });
 
     box_spatial_observers(world, index);
+    box_spatial_bounds_init(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Update" }),

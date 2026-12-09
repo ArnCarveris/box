@@ -399,7 +399,8 @@ void box_spatial_layout_stats(
 }
 #endif
 
-/** Register the script function box.spatial.bounds.
+/** Register the script function box.spatial.bounds and the observers that notify its reactive
+ * calls of changes under the entities they read.
  *
  * @param world The world
  */

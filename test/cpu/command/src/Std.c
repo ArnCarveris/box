@@ -382,3 +382,88 @@ void Std_spatial_bounds_reactive(void) {
 
     ecs_fini(world);
 }
+
+void Std_spatial_bounds_reactive_descendants(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_set(world, parent, Position, {10, 0, 0});
+    ecs_entity_t child = ecs_entity(world, { .name = "parent.child" });
+    ecs_set(world, child, Position, {0, 0, 0});
+    ecs_entity_t leaf = ecs_entity(world, { .name = "parent.child.leaf" });
+    ecs_set(world, leaf, Position, {2, 0, 0});
+    ecs_set(world, leaf, Box, {2, 2, 2});
+    ecs_entity_t script = ecs_script(world, { .code =
+        "using box.transform\n"
+        "const e = parent\n"
+        "const b = box.spatial.bounds(e)\n"
+        "result { Position: {b.min.x, b.max.x, b.max.y} }\n"
+    });
+    test_assert(script != 0);
+    ecs_entity_t result = ecs_lookup(world, "result");
+    test_assert(result != 0);
+    test_flt(ecs_get(world, result, Position)->x, 11);
+    test_flt(ecs_get(world, result, Position)->y, 13);
+    test_flt(ecs_get(world, result, Position)->z, 1);
+
+    ecs_set(world, leaf, Position, {4, 0, 0});
+    test_flt(ecs_get(world, result, Position)->x, 13);
+    test_flt(ecs_get(world, result, Position)->y, 15);
+    ecs_set(world, child, Position, {0, 3, 0});
+    test_flt(ecs_get(world, result, Position)->z, 4);
+    ecs_set(world, child, Scale, {2, 1, 1});
+    test_flt(ecs_get(world, result, Position)->x, 16);
+    test_flt(ecs_get(world, result, Position)->y, 20);
+
+    ecs_add(world, child, SpatialIgnore);
+    test_flt(ecs_get(world, result, Position)->x, 10);
+    test_flt(ecs_get(world, result, Position)->y, 10);
+    ecs_remove(world, child, SpatialIgnore);
+    test_flt(ecs_get(world, result, Position)->y, 20);
+
+    ecs_entity_t other = ecs_entity(world, { .name = "other" });
+    ecs_add_pair(world, child, EcsChildOf, other);
+    test_flt(ecs_get(world, result, Position)->y, 10);
+    ecs_add_pair(world, child, EcsChildOf, parent);
+    test_flt(ecs_get(world, result, Position)->y, 20);
+    ecs_add_id(world, leaf, EcsPrefab);
+    test_flt(ecs_get(world, result, Position)->y, 10);
+
+    ecs_fini(world);
+}
+
+void Std_spatial_bounds_reactive_reads(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_set(world, parent, Position, {10, 0, 0});
+    ecs_entity_t child = ecs_new(world);
+    ecs_add_pair(world, child, EcsChildOf, parent);
+    ecs_set(world, child, Position, {0, 0, 0});
+    ecs_set(world, child, Box, {2, 2, 2});
+    ecs_entity_t script = ecs_script(world, { .code =
+        "using box.transform\n"
+        "const e = parent\n"
+        "const b = box.spatial.bounds(e)\n"
+        "result { Position: {b.min.x, b.max.x, b.max.y} }\n"
+    });
+    test_assert(script != 0);
+    ecs_entity_t result = ecs_lookup(world, "result");
+    test_assert(result != 0);
+    test_flt(ecs_get(world, result, Position)->y, 11);
+    int32_t observers = ecs_count_id(world, EcsObserver);
+
+    for (int32_t i = 0; i < 16; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_add_pair(world, e, EcsChildOf, child);
+        ecs_set(world, e, Position, {(float)i, 0, 0});
+        ecs_set(world, e, Box, {2, 2, 2});
+    }
+
+    test_flt(ecs_get(world, result, Position)->y, 26);
+    test_int(ecs_count_id(world, EcsObserver), observers);
+
+    ecs_fini(world);
+}

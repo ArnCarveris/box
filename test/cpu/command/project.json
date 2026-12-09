@@ -267,7 +267,9 @@
                     "fs",
                     "spatial_bounds",
                     "world_transform_reactive",
-                    "spatial_bounds_reactive"
+                    "spatial_bounds_reactive",
+                    "spatial_bounds_reactive_descendants",
+                    "spatial_bounds_reactive_reads"
                 ]
             }
         ]

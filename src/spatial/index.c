@@ -114,6 +114,7 @@ box_spatial_t* box_spatial_new(
     ecs_vec_init_t(NULL, &index->walk, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &index->leaves, box_bvh_leaf_t, 0);
     ecs_vec_init_t(NULL, &index->empty, ecs_entity_t, 0);
+    ecs_map_init(&index->watched, NULL);
     box_spatial_movers_init(index, box_transform_movers(world));
 
     return index;
@@ -135,6 +136,7 @@ void box_spatial_free(
     ecs_vec_fini_t(NULL, &index->walk, ecs_entity_t);
     ecs_vec_fini_t(NULL, &index->leaves, box_bvh_leaf_t);
     ecs_vec_fini_t(NULL, &index->empty, ecs_entity_t);
+    ecs_map_fini(&index->watched);
     ecs_os_free(index);
 }
 
