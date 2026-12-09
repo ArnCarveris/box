@@ -1457,6 +1457,7 @@
                     "grid_lines",
                     "grid_hidden_by_geometry",
                     "grid_over_geometry_below",
+                    "grid_over_coplanar_geometry",
                     "grid_fades",
                     "grid_no_edge",
                     "grid_per_view",

@@ -573,6 +573,46 @@ void ViewDebug_grid_over_geometry_below(void) {
     stbi_image_free(px[1]);
 }
 
+void ViewDebug_grid_over_coplanar_geometry(void) {
+    // debug/depth
+    int32_t c, k;
+    for (c = 0; c < 2; c ++) {
+        unsigned char *px[3];
+        for (k = 0; k < 3; k ++) {
+            ecs_world_t *world = dg_world();
+            ecs_entity_t camera = c ? dg_camera(world, 10, -(float)GLM_PI_2)
+                : dg_camera(world, 3, -0.45f);
+            if (c) {
+                ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 16,
+                    .near_ = 0.1f, .far_ = 100});
+            } else {
+                ecs_set(world, camera, Position, {6.1f, 3, 8.9f});
+                ecs_set(world, camera, Rotation, {-0.45f, 0.6f, 0});
+            }
+
+            dg_view(world, camera, k ? &dg_grid : NULL);
+            dg_box(world, (float[]){0, k == 2 ? -0.15f : -0.1f, 0},
+                (float[]){60, 0.2f, 60}, (Rgb){60, 60, 200});
+            dg_box(world, (float[]){0, 0.5f, -6}, (float[]){1, 1, 1}, (Rgb){200, 60, 60});
+            px[k] = dg_render(world, k == 2 ? "debug_coplanar_below.png"
+                : k ? "debug_coplanar_on.png" : "debug_coplanar_off.png");
+            ecs_fini(world);
+        }
+
+        int32_t top = c ? 0 : 24;
+        test_assert(dg_px(px[0], 64, 100)[2] > 100);
+        test_assert(dg_differ(px[0], px[1], 0, top, DG_SIZE - 1, DG_SIZE - 1, 1) > 500);
+        test_assert(dg_differ(px[1], px[2], 0, top, DG_SIZE - 1, DG_SIZE - 1, 8) <= 2);
+        if (!c) {
+            test_int(dg_differ(px[0], px[1], 85, 28, 91, 32, 1), 0);
+        }
+
+        stbi_image_free(px[0]);
+        stbi_image_free(px[1]);
+        stbi_image_free(px[2]);
+    }
+}
+
 /** The grid is gone at its fade distance: with the fade distance at the height of the camera no
  * pixel changes, a bit further it shows at the center under the camera and not in the corners,
  * which are further away than the fade distance. */

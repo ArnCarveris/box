@@ -28,20 +28,22 @@ struct GridOut {
 struct GridRay {
     // Point of the plane, far along the ray when it points away from the plane
     hit: vec3f,
+    dir: vec3f,
     // Slope of the ray toward the plane, positive when it hits it in front of the camera
     toward: f32,
 };
 
 // Cast the ray of a point of the target (uv, 0 at the top left) from the near plane (depth 1,
-// reversed Z) through depth 0.5, finite for an infinite far plane too, onto the plane.
+// reversed Z) toward the far plane (depth 0), finite for an infinite far plane too, onto the plane.
 fn grid_ray(uv: vec2f, height: f32) -> GridRay {
     let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let near4 = view.inv_view_proj * vec4f(ndc, 1.0, 1.0);
-    let mid4 = view.inv_view_proj * vec4f(ndc, 0.5, 1.0);
+    let far4 = view.inv_view_proj * vec4f(ndc, 0.0, 1.0);
     let origin = near4.xyz / near4.w;
-    let dir = normalize(mid4.xyz / mid4.w - origin);
+    let dir = normalize(far4.xyz - origin * far4.w);
     let side = select(-1.0, 1.0, height >= origin.y);
     var r: GridRay;
+    r.dir = dir;
     r.toward = dir.y * side;
     let t = abs(height - origin.y) / max(r.toward, 1e-4);
     r.hit = vec3f(origin.x + dir.x * t, height, origin.z + dir.z * t);
@@ -91,6 +93,14 @@ fn grid_axes(dist: vec2f, deriv: vec2f, width: f32) -> vec2f {
         saturate(target_width / draw);
 }
 
+const GRID_DEPTH_SLOPE: f32 = 0.25;
+
+const GRID_LIFT_ULPS: f32 = 64.0;
+
+fn grid_lift(hit: vec3f) -> f32 {
+    return (length(hit) + length(view.camera.xyz)) * GRID_LIFT_ULPS * 1.1920929e-7;
+}
+
 @fragment fn fs(in: FullscreenOut) -> GridOut {
     let height = grid.params.x;
     let cell = max(grid.params.y, 1e-6);
@@ -132,6 +142,8 @@ fn grid_axes(dist: vec2f, deriv: vec2f, width: f32) -> vec2f {
 
     let clip = view.view_proj * vec4f(hit, 1.0);
     let depth = clip.z / clip.w;
+    let lifted = view.view_proj * vec4f(hit - ray.dir * grid_lift(hit), 1.0);
+    let slope = max(abs(dpdxFine(depth)), abs(dpdyFine(depth)));
     if (ray.toward <= 1e-6 || grid.params.y <= 0.0 || color.a * fade <= 0.0 || depth <= 0.0 ||
         depth > 1.0)
     {
@@ -140,6 +152,6 @@ fn grid_axes(dist: vec2f, deriv: vec2f, width: f32) -> vec2f {
 
     var out: GridOut;
     out.color = saturate(color * fade);
-    out.depth = depth;
+    out.depth = min(lifted.z / lifted.w + slope * GRID_DEPTH_SLOPE, 1.0);
     return out;
 }
