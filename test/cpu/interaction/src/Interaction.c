@@ -803,3 +803,49 @@ void Interaction_append_state_names(void) {
     ecs_os_free(text);
     ecs_fini(world);
 }
+
+void Interaction_recapture_path_member(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    test_assert(ecs_script(world, { .code =
+        "using box.material\n"
+        "using box.interaction\n"
+        "lantern {\n"
+        "  lamp { Emissive: {strength: 3, color: {255, 200, 100}} }\n"
+        "  Interaction: {\n"
+        "    states: [\n"
+        "      {name: \"off\",\n"
+        "        set: [{path: \"lamp\", component: Emissive, member: \"strength\"}]},\n"
+        "      {name: \"on\", set: [{path: \"lamp\", value: {Emissive: {strength: 1}}}]}\n"
+        "    ]\n"
+        "  }\n"
+        "}\n" }) != 0);
+
+    ecs_entity_t lantern = ecs_lookup(world, "lantern");
+    char *text = NULL;
+    ecs_value_t v = { .type = ecs_id(ecs_string_t), .ptr = &text };
+    test_assert(ecs_expr_run(world, "box.interaction.recapture(lantern, 0, 0)", &v, NULL) != NULL);
+    char *code = flecs_asprintf("using box.interaction\nlantern { Interaction: %s }\n", text);
+    test_assert(ecs_script(world, { .code = code }) != 0);
+    ecs_os_free(code);
+
+    const InteractionSet *off = ecs_vec_first_t(&ecs_vec_get_t(
+        &ecs_get(world, lantern, Interaction)->states, InteractionState, 0)->set, InteractionSet);
+    test_uint(off->value.type, ecs_id(ecs_f32_t));
+    test_flt(*(float*)off->value.ptr, 3);
+
+    test_assert(ecs_expr_run(world, "box.interaction.recapture(lantern, 1, 0)", &v, NULL) != NULL);
+    code = flecs_asprintf("using box.interaction\nlantern { Interaction: %s }\n", text);
+    test_assert(ecs_script(world, { .code = code }) != 0);
+    ecs_os_free(code);
+
+    const InteractionSet *on = ecs_vec_first_t(&ecs_vec_get_t(
+        &ecs_get(world, lantern, Interaction)->states, InteractionState, 1)->set, InteractionSet);
+    test_uint(on->value.type, ecs_id(Emissive));
+    test_flt(((Emissive*)on->value.ptr)->strength, 3);
+    test_int(((Emissive*)on->value.ptr)->color.g, 200);
+
+    ecs_os_free(text);
+    ecs_fini(world);
+}

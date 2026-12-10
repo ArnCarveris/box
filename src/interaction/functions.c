@@ -449,14 +449,46 @@ static void box_interaction_capture_fn(
     box_interaction_edit_done(world, copy, ok, result);
 }
 
-/** The recapture function: the Interaction of an entity with an effect of a state that sets a
- * whole component, or every such effect, holding the value its target has now.
+/** Write the value a target has now into a set effect: the whole component, or the member the
+ * effect sets, as a value of the type of that member.
+ *
+ * @param world The world
+ * @param e The entity of the interaction
+ * @param set The effect
+ * @return Whether the target, component and member exist
+ */
+static bool box_interaction_set_capture(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    InteractionSet *set)
+{
+    ecs_world_t *real = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(world));
+    ecs_entity_t t = box_interaction_target(world, e, set->target, set->path);
+    ecs_entity_t component = set->component ? set->component : set->value.type;
+    const void *current = t && component && ecs_id_is_valid(world, component) &&
+        ecs_get_typeid(world, component) == component ? ecs_get_id(world, t, component) : NULL;
+    bool result = current != NULL;
+    if (result && set->member && set->member[0]) {
+        ecs_meta_cursor_t cur = ecs_meta_cursor(real, component, ECS_CONST_CAST(void*, current));
+        result = !ecs_meta_push(&cur) && !ecs_meta_try_dotmember(&cur, set->member);
+        if (result) {
+            ecs_value_set(real, &set->value, ecs_meta_get_type(&cur), ecs_meta_get_ptr(&cur));
+        }
+    } else if (result) {
+        ecs_value_set(real, &set->value, component, current);
+    }
+
+    return result;
+}
+
+/** The recapture function: the Interaction of an entity with a set effect of a state, or every
+ * set effect of it, holding the value its target has now.
  *
  * @param ctx The call context
  * @param argc Number of arguments
  * @param argv The entity, the index of the state and of the effect, -1 for every effect
  * @param result Receives the text of the Interaction, empty when the state or effect does not
- * exist
+ * exist, or the effect names no target, component or member that exists
  */
 static void box_interaction_recapture_fn(
     const ecs_function_ctx_t *ctx,
@@ -473,18 +505,10 @@ static void box_interaction_recapture_fn(
     (void)argc;
     ok = ok && index < ecs_vec_count(list);
     for (i = 0; ok && i < ecs_vec_count(list); i ++) {
-        InteractionSet *set = ecs_vec_get_t(list, InteractionSet, i);
-        if (index >= 0 && i != index) {
-            continue;
-        }
-
-        ecs_entity_t t = box_interaction_target(world, e, set->target, set->path);
-        ecs_entity_t component = set->component ? set->component : set->value.type;
-        const void *current = t && component && (!set->member || !set->member[0]) &&
-            ecs_get_typeid(world, component) == component ?
-            ecs_get_id(world, t, component) : NULL;
-        if (current) {
-            ecs_value_set(world, &set->value, component, current);
+        if (index < 0 || i == index) {
+            bool captured = box_interaction_set_capture(
+                world, e, ecs_vec_get_t(list, InteractionSet, i));
+            ok = captured || index < 0;
         }
     }
 

@@ -41,7 +41,8 @@
                     "capture_function",
                     "capture_descendant",
                     "append_erase",
-                    "append_state_names"
+                    "append_state_names",
+                    "recapture_path_member"
                 ]
             },
             {

@@ -52,7 +52,13 @@ fn interaction_recapture(e: entity, state: i32) -> bool {
 // Store the value the target of one set effect of a state has now
 fn interaction_capture_effect(e: entity, state: i32, index: i32) -> bool {
   expect_alive(e)
-  interaction_set(e, box.interaction.recapture(e, state, index))
+  const text = box.interaction.recapture(e, state, index)
+
+  if text == "" {
+    fail("The effect names no target, component or member of {e.path()} to capture")
+  }
+
+  interaction_set(e, text)
 }
 
 // Add an effect to a state from the add list of the inspector: an effect of a kind, or the
