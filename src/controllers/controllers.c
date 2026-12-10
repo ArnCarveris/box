@@ -5,6 +5,7 @@
 
 #define BOX_CONTROLLERS_IMPL
 #include "controllers.h"
+#include "../transform/transform.h"
 
 ECS_COMPONENT_DECLARE(ControllerActionMap);
 ECS_COMPONENT_DECLARE(ControllerRest);
@@ -267,6 +268,49 @@ static void box_controllers_ctor(
     });
 }
 
+/** Script function box.controllers.viewpoint: the world transform an entity views from, where
+ * its controller puts it, with the eye of a first person controller above its feet.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives the WorldTransform
+ */
+static void box_controller_viewpoint_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    WorldTransform *out = result->ptr;
+    WorldTransform parent;
+    const Position *p = NULL;
+    Position eye;
+    vec3 offset, moved;
+    (void)argc;
+    box_transform_world_read(ctx, e, out);
+    if (!e || !ecs_is_alive(world, e) || ecs_has_id(world, e, ManualTransform)) {
+        goto done;
+    }
+
+    p = ecs_get(world, e, Position);
+    if (p && box_first_person_eye(world, e, &eye)) {
+        box_transform_world_read(ctx, ecs_get_parent(world, e), &parent);
+        offset[0] = (float)(eye.x - p->x);
+        offset[1] = (float)(eye.y - p->y);
+        offset[2] = (float)(eye.z - p->z);
+        glm_mat3_mulv(parent.basis, offset, moved);
+        out->position[0] += (double)moved[0];
+        out->position[1] += (double)moved[1];
+        out->position[2] += (double)moved[2];
+    }
+
+done:
+    return;
+}
+
 void BoxControllersImport(
     ecs_world_t *world)
 {
@@ -308,6 +352,13 @@ void BoxControllersImport(
         camera->scope);
     box_controllers_ctor(world, ecs_id(FirstPersonController), box_first_person_controller_ctor,
         first_person->scope);
+
+    ecs_function(world, {
+        .name = "viewpoint",
+        .return_type = ecs_id(WorldTransform),
+        .params = {{ "entity", ecs_id(ecs_entity_t) }},
+        .callback = box_controller_viewpoint_function
+    });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "CameraActionsActivate" }),

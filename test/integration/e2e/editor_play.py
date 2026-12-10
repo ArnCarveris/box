@@ -105,6 +105,28 @@ def test_the_game_does_not_run_before_play(app):
     app.check(state(app, "playing") is False, "the editor opens playing")
 
 
+def view_from(app, at, what):
+    def near(out):
+        p = value(out)
+        return all(abs(p[k] - at[i]) < 0.01 for i, k in enumerate("xyz"))
+
+    app.wait_for("get box.editor.vp_0.camera box.transform.Position", near, what=what)
+    p = position(app, "box.editor.vp_0.camera")
+    app.check(p["y"] > 0, "the view starts below the top of the ground: %s" % p)
+
+
+def test_the_view_starts_at_the_eye_of_the_player(app):
+    view_from(app, (0, 1.7, 0), "the view from the eye of the player")
+
+
+def test_open_scene_views_from_the_eye_of_the_player(app):
+    path = "test/assets/scenes/editor_first_person.flecs"
+    app.exec("edit.open_scene " + path)
+    app.wait_for('eval "box.editor.state.scene_file"', lambda out: value(out) == path,
+                 what="editor_first_person.flecs as the scene")
+    view_from(app, (0, 1.6, 29), "the view from the eye of the player")
+
+
 def test_stop_puts_back_what_the_game_moved(app):
     play(app)
     walk(app, 40)

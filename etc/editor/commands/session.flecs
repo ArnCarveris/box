@@ -150,7 +150,7 @@ fn take_over() -> bool {
   const cam = state.game_camera
 
   if cam != 0 && cam.has(box.transform.WorldTransform) {
-    const at = box.transform.world(cam).position
+    const at = box.controllers.viewpoint(cam).position
     mut yaw: f32 = 0.6
     mut pitch: f32 = -0.45
 

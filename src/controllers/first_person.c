@@ -296,6 +296,25 @@ static bool box_first_person_step(
     return result;
 }
 
+bool box_first_person_eye(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    Position *out)
+{
+    const FirstPersonController *fp = ecs_get(world, e, FirstPersonController);
+    const Position *p = ecs_get(world, e, Position);
+    FirstPersonController settled;
+    ControllerRest rest = { 0 };
+    bool result = fp && p;
+    if (result) {
+        settled = *fp;
+        *out = *p;
+        box_first_person_step(world, e, &settled, &rest, out, 0);
+    }
+
+    return result;
+}
+
 void BoxFirstPersonControllerUpdate(
     ecs_iter_t *it)
 {

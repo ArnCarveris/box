@@ -521,4 +521,17 @@ void box_first_person_controller_ctor(
 void BoxFirstPersonControllerUpdate(
     ecs_iter_t *it);
 
+/** Get the Position the first person controller of an entity puts its eye at: the feet below
+ * the Position settled as a frame of the controller settles them, the eye above them.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out Receives the position of the eye, in the space of the Position
+ * @return Whether the entity has a FirstPersonController and a Position
+ */
+bool box_first_person_eye(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    Position *out);
+
 #endif
