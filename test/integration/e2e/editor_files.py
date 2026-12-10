@@ -472,6 +472,28 @@ def test_copy_path(app):
         remove(folder)
 
 
+def test_menu_of_files_with_spaces(app):
+    folder = project()
+    try:
+        write(folder + "/my scene.flecs", SCENE)
+        write(folder + "/sub dir/my brick.flecs", BRICK)
+        browse(app, folder)
+        tile_menu(app, folder + "/sub dir", "Open Folder")
+        pick(app, "Open Folder")
+        app.wait_for('eval "box.editor.state.asset_dir"',
+                     lambda out: value(out) == folder + "/sub dir", what="the folder sub dir")
+        tile_menu(app, folder + "/sub dir/my brick.flecs", "Copy Path")
+        pick(app, "Copy Path")
+        wait_status(app, "Copied %s/sub dir/my brick.flecs" % folder)
+        browse(app, folder)
+        tile_menu(app, folder + "/my scene.flecs", "Open as Scene")
+        pick(app, "Open as Scene")
+        app.wait_for('eval "box.editor.state.scene_file"',
+                     lambda out: value(out) == folder + "/my scene.flecs", what="my scene.flecs")
+    finally:
+        remove(folder)
+
+
 def test_new_script_is_edited_saved_and_included(app):
     folder = project()
     try:

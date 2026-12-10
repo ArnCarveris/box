@@ -243,7 +243,7 @@ fn help_menu() -> MenuItem[] {
   const items: MenuItem[] = [
     item("Command Palette...", "edit.palette", "Ctrl+Shift+P", "search"),
     item("Keyboard Shortcuts", "edit.shortcuts", "", "keyboard"),
-    item("Show Console", "edit.panel console", "", "console")
+    item("Show Console", "edit.panel_show console", "", "console")
   ]
   items
 }
@@ -354,23 +354,23 @@ fn asset_menu(path: string, kind: string, file: string, used: bool, includable: 
   const p = str.quote(path)
   const items: MenuItem[] = [
     item_if(kind == "scene" ? "Open Scene" : kind == "dir" ? "Open Folder" :
-      declared ? "Open Script" : "Open", "edit.asset_open {path} {kind}", "", "open",
+      declared ? "Open Script" : "Open", "edit.asset_open {p} {kind}", "", "open",
       kind == "scene" || kind == "script" || kind == "dir" || entity || kind == "shader"),
-    item_if("Open as Scene", "edit.open_scene {path}", "", "scene", kind == "script"),
-    item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus", declared),
+    item_if("Open as Scene", "edit.open_scene {p}", "", "scene", kind == "script"),
+    item_if("Add to Scene", "edit.asset_drop {p} {kind} -1 -1", "", "plus", declared),
     item_if("Apply to Selection", "edit.material_apply_selection {path}", "", "material",
       kind == "material" && state.selection.any((e) -> { has_surface(e) && !is_material(e) })),
     item_if("Edit Script", "edit.edit_script {path}", "", "script", kind == "material"),
     item_if("Include in Scene", "edit.asset_include {p}", "", "link",
       (kind == "script" || kind == "scene") && includable),
-    item_if("Show in Folder", "edit.browse {dir}", "", "folder", dir != ""),
+    item_if("Show in Folder", "edit.browse {str.quote(dir)}", "", "folder", dir != ""),
     sep(),
     item_if("Rename", "edit.asset_rename_begin {p}", "", "rename", !entity && !used),
     item_if("Duplicate", "edit.asset_duplicate {p}", "", "duplicate", !entity),
     item_if("Delete", "edit.asset_delete_ask {p}", "", "trash", !entity && !used),
     sep(),
-    item("Copy Path", "edit.copy_text {path}", "", "link"),
-    item_if("Copy File Path", "edit.copy_text {file}", "", "file", entity && file != ""),
+    item("Copy Path", "edit.copy_text {p}", "", "link"),
+    item_if("Copy File Path", "edit.copy_text {str.quote(file)}", "", "file", entity && file != ""),
     item("Refresh", "edit.asset_scan", "", "refresh")
   ]
   items
