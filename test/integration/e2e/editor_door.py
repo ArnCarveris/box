@@ -139,7 +139,7 @@ def test_double_door_fills_opening(app):
         close(at["z"], -0.3 + p["z"] / 2, "the world z of %s" % leaf, app)
 
     text = code(app)
-    app.check("box.geometry.ArchPanel: {" in text, "the script has no ArchPanel: %s" % text)
+    app.check("\n        ArchPanel: {" in text, "the script has no ArchPanel: %s" % text)
     app.check("Interaction" not in text, "a plain door got an Interaction: %s" % text)
 
 
@@ -212,7 +212,7 @@ def test_door_opens_on_click(app):
     text = code(app)
     app.check("box.interaction.Interaction: {" in text,
               "the door has no Interaction: %s" % text)
-    app.check("box.transition.Transition: [box.transform.Rotation: {duration: 0.8}]" in text,
+    app.check("box.transition.Transition: [Rotation: {duration: 0.8}]" in text,
               "the hinges do not animate: %s" % text)
     app.wait_for('eval "box.interaction.state(gate.door)"', '"closed"',
                  what="the door in its closed state")

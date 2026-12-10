@@ -466,7 +466,7 @@ def test_interaction_saves_changed_members(app):
         app.check("triggers: [{}]" in flat, "the trigger is not written as its changes: %s" % saved)
         app.check(re.search(r'\{name: "off"\}', flat) is not None,
                   "the off state is not written as its name: %s" % saved)
-        app.check(re.search(r'set: \[\{ ?component: box\.transform\.Rotation, member: "y", '
+        app.check(re.search(r'set: \[\{ ?component: Rotation, member: "y", '
                             r'value: \{f32: 1\.5\} ?\}\]', flat) is not None,
                   "the set effect is not written as its changes: %s" % saved)
         for default in ["enable: []", "sounds: []", "look: false", "radius: 0",

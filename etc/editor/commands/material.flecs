@@ -425,7 +425,7 @@ fn material_save(e: entity, name: string) -> entity {
 
   for i in 0..parts.count() {
     script_insert(root.lookup(title),
-      "{prefab_short_name(s, reflect.id(parts[i]))}: {values[i]}")
+      "{reflect.ident(root.lookup(title), parts[i])}: {values[i]}")
   }
 
   touch(owner)
@@ -528,7 +528,7 @@ fn material_unlink(e: entity) -> bool {
 
   for i in 0..parts.count() {
     script_insert(root.lookup(target),
-      "{prefab_short_name(owner, reflect.id(parts[i]))}: {values[i]}")
+      "{reflect.ident(root.lookup(target), parts[i])}: {values[i]}")
   }
 
   commit()

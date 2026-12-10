@@ -1,0 +1,133 @@
+"""How the editor writes the scene script over the shell endpoints: identifiers in a value resolve
+as the script resolves them where the value is written and are written as the shortest name that
+resolves the same there, a rename changes the name where the entity is declared, a value set as a
+whole is written with only the members that differ from their default, components get the
+shortest name that resolves at their statement, and inserted code is indented by the step of the
+script.
+
+Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
+test/assets/scenes/editor_writes.flecs (named from the repository root), indented by four spaces.
+It uses box.material and declares player.view with the effects gtao and tonemap, the houses
+house, house_2, house_2_2 and house_3 in that order, sky with a HeightFog, tile with a texture
+Mapping and the prefab BasketFruit.
+"""
+import json
+import re
+
+from box_client import parse_value
+
+APP = "apps/boxrun"
+ARGS = ["--edit", "test/assets/scenes/editor_writes.flecs"]
+
+CODE = 'eval "box.editor.script_code(box.editor.state.scene)"'
+ORDER = 'eval "box.editor.tree_order().map((e) -> { e.path() })"'
+
+
+def value(out):
+    v = parse_value(out)
+    return next(iter(v.values())) if isinstance(v, dict) and len(v) == 1 else v
+
+
+def code(app):
+    return value(app.exec(CODE))
+
+
+def source(app, entity):
+    return value(app.exec('eval "flecs.script.shell.commands.script.script_source(%s)"' % entity))
+
+
+def test_set_resolves_names_in_the_scope_of_the_entity(app):
+    app.exec('edit.set player.view box.view.View effects "[{effect: gtao}, {effect: tonemap}]"')
+    text = source(app, "player.view")
+    app.check("effects: [{effect: gtao}, {effect: tonemap}]" in text,
+              "setting the effects wrote %s" % text)
+    app.check("camera: camera" in text, "the camera of the view changed: %s" % text)
+    app.expect('eval "player.view[box.view.View].effects[1].effect.path()"',
+               '"player.view.tonemap"')
+
+    app.exec('edit.set player.view box.view.View effects "[{effect: player.view.gtao}]"')
+    text = source(app, "player.view")
+    app.check("effects: [{effect: gtao}]" in text, "a path was written as %s" % text)
+    app.expect('eval "player.view[box.view.View].effects[0].effect.path()"',
+               '"player.view.gtao"')
+
+
+def test_rename_keeps_the_place_of_the_declaration(app):
+    app.exec("edit.rename house_2_2 house_5")
+    text = code(app)
+    app.check("house_2_2" not in text, "the old name is still in the script: %s" % text)
+    at = [text.find(s) for s in ["house_2 {", "// The house that is renamed\nhouse_5 {\n"
+                                 "    // Its comment stays\n    Position: {4, 0, 0}\n}",
+                                 "house_3 {"]]
+    app.check(-1 not in at and at == sorted(at),
+              "house_5 is not declared where house_2_2 was: %s" % text)
+    order = value(app.wait_for(ORDER, lambda out: "house_5" in value(out),
+                               what="the row of house_5"))
+    app.check(order.index("house_2") < order.index("house_5") < order.index("house_3"),
+              "the hierarchy lists %s" % order)
+
+
+def test_whole_value_writes_changed_members(app):
+    app.exec('edit.set sky box.effects.HeightFog "" "{density: 0.004, max_opacity: 0.25}"')
+    text = source(app, "sky")
+    app.check("HeightFog: {density: 0.004, max_opacity: 0.25}" in text,
+              "setting HeightFog wrote %s" % text)
+
+    app.exec('edit.set tile box.material.texture.Mapping "" "{mode: MappingFit, size: 1.3}"')
+    text = source(app, "tile")
+    app.check("texture.Mapping: {mode: MappingFit, size: 1.3}" in text,
+              "setting Mapping wrote %s" % text)
+
+    app.exec('edit.scene_set box.light.AmbientLight "" "{ground: {r: 120, g: 104, b: 84}, '
+             'intensity: 0.5}"')
+    text = code(app)
+    found = re.search(r"^\$ \{\n    AmbientLight: (\{.*\})\n\}$", text, re.M)
+    app.check(found is not None, "the scene does not set AmbientLight: %s" % text)
+    written = found.group(1)
+    app.check("ground: {r: 120, g: 104, b: 84}" in written and "intensity: 0.5" in written and
+              not written.startswith("{{"), "setting AmbientLight wrote %s" % written)
+
+
+def test_added_and_created_components_use_short_names(app):
+    app.exec("edit.add house box.material.Rgb")
+    text = source(app, "house")
+    app.check(re.search(r"^    Rgb: \{\}$", text, re.M) is not None,
+              "adding Rgb wrote %s" % text)
+    app.exec("edit.add house box.material.texture.Mapping")
+    text = source(app, "house")
+    app.check(re.search(r"^    texture\.Mapping: \{\}$", text, re.M) is not None,
+              "adding Mapping wrote %s" % text)
+
+    app.exec("edit.create_in tube player")
+    text = source(app, "player.tube")
+    app.check("Position: {}" in text, "the tube is written at the origin as %s" % text)
+    app.check("arc" not in text and "{0, 0, 0}" not in text,
+              "the tube is written with defaults: %s" % text)
+    app.check(re.search(r"^    Rgb: \{r: 200, g: 200, b: 200\}$", text, re.M) is not None,
+              "the color of the tube is written as %s" % text)
+    app.check("box.material.Rgb" not in text, "the tube writes a full name: %s" % text)
+
+
+def test_instance_is_named_after_its_prefab(app):
+    app.exec("edit.instantiate BasketFruit 0 1 2 3")
+    app.expect('eval "basket_fruit.target(flecs.core.IsA).name()"', '"BasketFruit"')
+    text = source(app, "basket_fruit")
+    app.check(text == "basket_fruit : BasketFruit {\n    Position: {x: 1, y: 2, z: 3}\n}",
+              "the instance is written as %r" % text)
+
+
+def test_created_code_is_indented_by_the_step_of_the_script(app):
+    app.exec('edit.create player shed "Position: {1, 2, 3}\\nroof {\\nPosition: {0, 1, 0}\\n'
+             'chimney {\\nPosition: {0, 2, 0}\\n}\\n}"')
+    app.expect('eval "player.shed.roof.chimney[box.transform.Position].y"', "2")
+    text = code(app)
+    expected = ("    shed {\n"
+                "        Position: {x: 1, y: 2, z: 3}\n"
+                "        roof {\n"
+                "            Position: {y: 1}\n"
+                "            chimney {\n"
+                "                Position: {y: 2}\n"
+                "            }\n"
+                "        }\n"
+                "    }\n")
+    app.check(expected in text, "the created code is written as %s" % json.dumps(text))

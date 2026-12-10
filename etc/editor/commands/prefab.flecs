@@ -131,12 +131,11 @@ fn prefab_code_using(code: string) -> string {
 // script that sets it when it is one line, else the value in the world
 fn prefab_statement(e: entity, component: id) -> string {
   const v = script_get(e, component)
-  const owner = declared_by(e)
   const empty: string[] = []
   const lines = v.declared && v.line > 0 ? script_code(v.script).split("\n") : empty
   const line = lines.count() >= v.line && v.line > 0 ? lines[v.line - 1].trim() : ""
-  const name = prefab_short_name(owner, reflect.id(component))
-  const value = reflect.get(e, component, "")
+  const name = reflect.ident(e, component)
+  const value = changed_text(e, component)
   const own = line != "" && v.constant && prefab_balanced(line) && !line.ends_with("\{")
 
   own ? line : reflect.value_type(component) != 0 ? "{name}: {value}" : name
@@ -821,7 +820,7 @@ fn prefab_unlink(e: entity) -> bool {
           const statement = prefab_statement(x, c)
           const typed = reflect.value_type(c) != 0
           const overrides = parts[1] == "" && typed && p.has(c)
-          values.push(typed ? reflect.get(x, c, "") : statement)
+          values.push(typed ? changed_text(x, c) : statement)
           over.push(overrides)
 
           if parts[1] == "" && !overrides {
@@ -860,7 +859,7 @@ fn prefab_unlink(e: entity) -> bool {
       const component = parts[2].starts_with("(") ? root : root.lookup(parts[2])
 
       if component != 0 && reflect.value_type(component) != 0 {
-        script_set(target, component, statement)
+        script_set_member(target, component, "", statement)
       } else if !reflect.ids(target).any((c) -> { reflect.id(c) == parts[2] }) {
         script_insert(target, statement)
       }

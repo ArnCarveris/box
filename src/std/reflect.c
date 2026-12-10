@@ -447,17 +447,139 @@ static void box_std_reflect_default(
     }
 }
 
+/** A place in a script where a value is written: the script and the entity in whose scope its
+ * identifiers resolve, 0 for the root of the script. */
+typedef struct box_std_at_t {
+    const ecs_script_t *script; /**< The script, NULL when no script writes the value */
+    ecs_entity_t scope;         /**< The entity in whose scope the identifiers resolve */
+    int32_t offset;             /**< Where in the code the value is written, -1 when unknown */
+} box_std_at_t;
+
+/** Find where a script writes the values of an entity: in the statement of the script that
+ * declares the entity or its nearest declared ancestor, in the scope of the entity. A singleton
+ * is written in a $ scope of a script that sets it, a script entity in the root of its script.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param id The component of a singleton when e is that component, else 0
+ * @return The place, with no script when no script declares the entity
+ */
+static box_std_at_t box_std_script_at(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_id_t id)
+{
+    box_std_at_t at = { .scope = e };
+    ecs_entity_t c = id && ECS_IS_PAIR(id) ? ecs_pair_first(world, id) : (ecs_entity_t)id;
+    const EcsScript *own = e && ecs_is_alive(world, e) ? ecs_get(world, e, EcsScript) : NULL;
+    if (own && own->script && !own->template_) {
+        at.script = own->script;
+        at.scope = 0;
+    } else if (e && e == c) {
+        at.scope = 0;
+        ecs_iter_t it = ecs_each(world, EcsScript);
+        while (!at.script && ecs_each_next(&it)) {
+            EcsScript *s = ecs_field(&it, EcsScript, 0);
+            int32_t i;
+            for (i = 0; i < it.count && !at.script; i ++) {
+                if (!s[i].template_ && s[i].script &&
+                    ecs_script_component_source(s[i].script, EcsVariable, id, NULL))
+                {
+                    at.script = s[i].script;
+                }
+            }
+        }
+
+        if (at.script) {
+            ecs_iter_fini(&it);
+        }
+    }
+
+    ecs_entity_t a;
+    for (a = at.scope; a && ecs_is_alive(world, a) && !at.script;
+        a = ecs_get_target(world, a, EcsChildOf, 0))
+    {
+        ecs_entity_t owner = ecs_script_entity_owner(world, a);
+        const EcsScript *s = owner ? ecs_get(world, owner, EcsScript) : NULL;
+        at.script = s ? s->script : NULL;
+    }
+
+    ecs_script_component_source_t value = {0};
+    ecs_script_source_t stmt = {0};
+    at.offset = -1;
+    if (at.script && id && ecs_script_component_source(
+        at.script, at.scope ? at.scope : EcsVariable, id, &value) && value.offset)
+    {
+        at.offset = value.offset;
+    }
+
+    for (a = at.scope; at.script && at.offset == -1 && a && ecs_is_alive(world, a);
+        a = ecs_get_target(world, a, EcsChildOf, 0))
+    {
+        if (ecs_script_entity_source(at.script, a, &stmt)) {
+            at.offset = stmt.offset + stmt.length;
+        }
+    }
+
+    return at;
+}
+
+/** The identifier of an id where a script writes it: the shortest identifier that resolves to
+ * the id there, or its path when the script declares the entity of the id after that place, as
+ * the script does not know a name it declares later.
+ *
+ * @param world The world
+ * @param at Where the id is written
+ * @param id The id
+ * @return The identifier, to free
+ */
+static char* box_std_ident_at(
+    ecs_world_t *world,
+    const box_std_at_t *at,
+    ecs_id_t id)
+{
+    ecs_script_source_t decl = {0};
+    bool late = at->offset != -1 && !ECS_IS_PAIR(id) &&
+        ecs_script_entity_source(at->script, (ecs_entity_t)id, &decl) &&
+        !decl.template_ && decl.offset > at->offset;
+
+    return late ? ecs_id_str(world, id) : ecs_script_id_str(at->script, at->scope, id);
+}
+
+/** Resolve an identifier as the script resolves it where a value is written, see
+ * box_std_script_at.
+ *
+ * @param world The world
+ * @param name The identifier
+ * @param ctx The place, a box_std_at_t
+ * @return The entity, 0 when the identifier does not resolve
+ */
+static ecs_entity_t box_std_lookup_at(
+    const ecs_world_t *world,
+    const char *name,
+    void *ctx)
+{
+    const box_std_at_t *at = ctx;
+    (void)world;
+
+    return ecs_script_lookup(at->script, at->scope, name);
+}
+
 /** Append a value as a script expression: a string quoted, "" for none, a string of more
  * lines without a backtick or backslash between backticks as it is, an entity by its path or 0,
  * any other value as ecs_ptr_to_expr writes it.
  *
+ * Where a script writes the value, an entity is the shortest identifier that resolves to it.
+ *
  * @param world The world
+ * @param at Where the value is written, NULL for paths
  * @param buf The buffer
  * @param type The type of the value
  * @param ptr The value
  */
 static void box_std_expr(
     ecs_world_t *world,
+    const box_std_at_t *at,
     ecs_strbuf_t *buf,
     ecs_entity_t type,
     const void *ptr)
@@ -465,7 +587,8 @@ static void box_std_expr(
     if (type == ecs_id(ecs_entity_t)) {
         ecs_entity_t value = *(const ecs_entity_t*)ptr;
         if (value && ecs_is_alive(world, value)) {
-            char *path = ecs_get_path(world, value);
+            char *path = at && at->script ? box_std_ident_at(world, at, value) :
+                ecs_get_path(world, value);
             ecs_strbuf_appendstr(buf, path);
             ecs_os_free(path);
         } else {
@@ -499,8 +622,8 @@ static bool box_std_same(
     const void *b)
 {
     ecs_strbuf_t abuf = ECS_STRBUF_INIT, bbuf = ECS_STRBUF_INIT;
-    box_std_expr(world, &abuf, type, a);
-    box_std_expr(world, &bbuf, type, b);
+    box_std_expr(world, NULL, &abuf, type, a);
+    box_std_expr(world, NULL, &bbuf, type, b);
     char *astr = ecs_strbuf_get(&abuf), *bstr = ecs_strbuf_get(&bbuf);
     bool result = !strcmp(astr ? astr : "", bstr ? bstr : "");
     ecs_os_free(astr);
@@ -511,14 +634,56 @@ static bool box_std_same(
 
 static void box_std_changed_append(
     ecs_world_t *world,
+    const box_std_at_t *at,
     ecs_strbuf_t *buf,
     ecs_entity_t type,
     const void *ptr,
     const void *def);
 
+/** Append the entries of a map, each value against the value of its type as it is constructed.
+ *
+ * @param world The world
+ * @param at Where the map is written
+ * @param buf The buffer
+ * @param m The type of the map
+ * @param ptr The map
+ */
+static void box_std_changed_map(
+    ecs_world_t *world,
+    const box_std_at_t *at,
+    ecs_strbuf_t *buf,
+    const EcsMap *m,
+    const ecs_map_t *ptr)
+{
+    const ecs_type_info_t *ti = ecs_get_type_info(world, m->type);
+    void *def = ti ? ecs_ptr_new(world, m->type) : NULL;
+    ecs_map_iter_t it = ecs_map_iter(ptr);
+    bool first = true;
+    ecs_strbuf_appendch(buf, '[');
+    while (def && ecs_map_next(&it)) {
+        ecs_map_key_t key = ecs_map_key(&it);
+        const void *value = ti->size > ECS_SIZEOF(ecs_map_val_t) ?
+            ecs_map_ptr(&it) : (const void*)&it.res[1];
+        if (!first) {
+            ecs_strbuf_appendlit(buf, ", ");
+        }
+
+        box_std_expr(world, at, buf, m->key_type, &key);
+        ecs_strbuf_appendlit(buf, ": ");
+        box_std_changed_append(world, at, buf, m->type, value, def);
+        first = false;
+    }
+
+    ecs_strbuf_appendch(buf, ']');
+    if (def) {
+        ecs_ptr_free(world, m->type, def);
+    }
+}
+
 /** Append the elements of a list, each against the value it has by default.
  *
  * @param world The world
+ * @param at Where the list is written
  * @param buf The buffer
  * @param type The type of the elements
  * @param ptr The first element
@@ -527,6 +692,7 @@ static void box_std_changed_append(
  */
 static void box_std_changed_list(
     ecs_world_t *world,
+    const box_std_at_t *at,
     ecs_strbuf_t *buf,
     ecs_entity_t type,
     const void *ptr,
@@ -542,7 +708,7 @@ static void box_std_changed_list(
             ecs_strbuf_appendlit(buf, ", ");
         }
 
-        box_std_changed_append(world, buf, type, ECS_ELEM(ptr, ti->size, i),
+        box_std_changed_append(world, at, buf, type, ECS_ELEM(ptr, ti->size, i),
             def ? ECS_ELEM(def, ti->size, i) : elem_def);
     }
 
@@ -557,6 +723,7 @@ static void box_std_changed_list(
  * other value as box_std_expr writes it.
  *
  * @param world The world
+ * @param at Where the value is written
  * @param buf The buffer
  * @param type The type of the value
  * @param ptr The value
@@ -564,6 +731,7 @@ static void box_std_changed_list(
  */
 static void box_std_changed_append(
     ecs_world_t *world,
+    const box_std_at_t *at,
     ecs_strbuf_t *buf,
     ecs_entity_t type,
     const void *ptr,
@@ -599,9 +767,9 @@ static void box_std_changed_append(
             ecs_strbuf_appendstr(buf, m->name);
             ecs_strbuf_appendlit(buf, ": ");
             if (m->count > 1) {
-                box_std_changed_list(world, buf, m->type, mptr, mdef, m->count);
+                box_std_changed_list(world, at, buf, m->type, mptr, mdef, m->count);
             } else {
-                box_std_changed_append(world, buf, m->type, mptr, mdef);
+                box_std_changed_append(world, at, buf, m->type, mptr, mdef);
             }
 
             first = false;
@@ -611,12 +779,14 @@ static void box_std_changed_append(
     } else if (t && t->kind == EcsVectorType) {
         const EcsVector *v = ecs_get(world, type, EcsVector);
         const ecs_vec_t *vec = ptr;
-        box_std_changed_list(world, buf, v->type, vec->array, NULL, vec->count);
+        box_std_changed_list(world, at, buf, v->type, vec->array, NULL, vec->count);
     } else if (t && t->kind == EcsArrayType) {
         const EcsArray *a = ecs_get(world, type, EcsArray);
-        box_std_changed_list(world, buf, a->type, ptr, def, a->count);
+        box_std_changed_list(world, at, buf, a->type, ptr, def, a->count);
+    } else if (t && t->kind == EcsMapType) {
+        box_std_changed_map(world, at, buf, ecs_get(world, type, EcsMap), ptr);
     } else {
-        box_std_expr(world, buf, type, ptr);
+        box_std_expr(world, at, buf, type, ptr);
     }
 }
 
@@ -663,7 +833,7 @@ static int32_t box_std_member_count(
  *
  * A struct holds only the members that differ from the value the component has when it is
  * added, and the elements of a vector each only what differs from a new element of its type.
- * A string is quoted and an entity is its path, 0 for none.
+ * A string is quoted and an entity is written as box_std_expr writes it, 0 for none.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -692,10 +862,12 @@ static void box_std_reflect_changed(
         ECS_CONST_CAST(void*, ecs_get_id(world, *(ecs_entity_t*)argv[0].ptr,
             *(ecs_id_t*)argv[1].ptr)),
         box_std_arg_str(argv, 2)) : 1;
+    box_std_at_t at = box_std_script_at(world, *(ecs_entity_t*)argv[0].ptr,
+        *(ecs_id_t*)argv[1].ptr);
     if (ptr && count > 1) {
-        box_std_changed_list(world, &buf, type, ptr, fresh ? NULL : def, count);
+        box_std_changed_list(world, &at, &buf, type, ptr, fresh ? NULL : def, count);
     } else if (ptr) {
-        box_std_changed_append(world, &buf, type, ptr, fresh ? fresh : def);
+        box_std_changed_append(world, &at, &buf, type, ptr, fresh ? fresh : def);
     }
 
     *(char**)result->ptr = ecs_strbuf_get(&buf);
@@ -715,6 +887,9 @@ static void box_std_reflect_changed(
 /** The reflect.set function: assign a member of a component of an entity from text. The
  * component is set as a whole, so that its hooks and observers see the change. A string takes
  * the text as it is, any other member parses it as a script expression.
+ *
+ * The identifiers of the expression resolve as they do where a script writes the value, see
+ * box_std_script_at.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -749,7 +924,11 @@ static void box_std_reflect_set(
         *(char**)ptr = ecs_os_strdup(text);
         ok = true;
     } else if (ptr) {
-        ecs_expr_eval_desc_t desc = { .name = "reflect.set", .expr = text };
+        box_std_at_t at = box_std_script_at(world, e, id);
+        ecs_expr_eval_desc_t desc = {
+            .name = "reflect.set", .expr = text,
+            .lookup_action = at.script ? box_std_lookup_at : NULL, .lookup_ctx = &at
+        };
         ok = ecs_expr_run(world, text, &(ecs_value_t){ .type = type, .ptr = ptr }, &desc) != NULL;
     }
 
@@ -1395,6 +1574,52 @@ static void box_std_reflect_refs(
     }
 }
 
+/** The reflect.ident function: the shortest identifier for an id in the scope of an entity in the
+ * script that declares the entity or its nearest declared ancestor, or in the root of the script
+ * of a script entity, the path of the id when no script does.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity and the id
+ * @param result Receives the identifier
+ */
+static void box_std_reflect_ident(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_id_t id = *(ecs_id_t*)argv[1].ptr;
+    box_std_at_t at = box_std_script_at(world, *(ecs_entity_t*)argv[0].ptr, 0);
+    char *text = at.script && id ? box_std_ident_at(world, &at, id) : NULL;
+    (void)argc;
+    *(char**)result->ptr = text ? text : ecs_id_str(world, id);
+}
+
+/** The reflect.resolve function: the entity an identifier resolves to in the scope of an entity
+ * in the script that declares the entity or its nearest declared ancestor, as a path from the
+ * root when no script does.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity and the identifier
+ * @param result Receives the entity, 0 when the identifier does not resolve
+ */
+static void box_std_reflect_resolve(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    const char *name = box_std_arg_str(argv, 1);
+    box_std_at_t at = box_std_script_at(world, *(ecs_entity_t*)argv[0].ptr, 0);
+    (void)argc;
+    *(ecs_entity_t*)result->ptr = !name[0] ? 0 : at.script ?
+        ecs_script_lookup(at.script, at.scope, name) : ecs_lookup(world, name);
+}
+
 /** The reflect.value_type function: the type of the value of an id, 0 for a tag.
  *
  * @param ctx The call context
@@ -1592,6 +1817,16 @@ void box_std_reflect_init(
         .return_type = flecs_script_vector_type(world, entity_t),
         .params = {{ .name = "entity", .type = entity_t }, { .name = "id", .type = id_t }},
         .callback = box_std_reflect_refs
+    });
+    ecs_function(world, {
+        .name = "ident", .parent = scope, .return_type = string_t,
+        .params = {{ .name = "entity", .type = entity_t }, { .name = "id", .type = id_t }},
+        .callback = box_std_reflect_ident
+    });
+    ecs_function(world, {
+        .name = "resolve", .parent = scope, .return_type = entity_t,
+        .params = {{ .name = "entity", .type = entity_t }, { .name = "name", .type = string_t }},
+        .callback = box_std_reflect_resolve
     });
     ecs_function(world, {
         .name = "value_type", .parent = scope, .return_type = entity_t,

@@ -232,39 +232,6 @@ fn ref_order(e: entity, component: id) -> bool {
   true
 }
 
-// The entity a name in a statement in the scope of an entity finds before the modules the
-// script uses: a member of flecs.meta, a child of the entity or of one of its parents, an entity
-// at the root or a member of flecs.core
-fn scope_lookup(at: entity, name: string) -> entity {
-  const root: entity = 0
-  mut found = flecs.meta.lookup(name)
-  mut p = at
-
-  while found == 0 && p != 0 {
-    found = p.lookup(name)
-    p = p.parent()
-  }
-
-  if found == 0 {
-    found = root.lookup(name)
-  }
-
-  if found == 0 {
-    found = flecs.core.lookup(name)
-  }
-
-  found
-}
-
-// The name a statement in the scope of an entity writes for a component or tag: its name alone
-// when that finds it there or the script uses its module, else its path
-fn scope_name(owner: entity, at: entity, path: string) -> string {
-  const none: entity = 0
-  const name = path.split(".").last()
-  const found = path.starts_with("(") ? none : scope_lookup(at, name)
-  found != 0 && found.path() == path ? name : found == 0 ? prefab_short_name(owner, path) : path
-}
-
 // The script that declares an entity, 0 when no script does
 fn declared_by(e: entity) -> entity {
   const none: entity = 0
@@ -478,20 +445,17 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
   }
 
   if part {
-    const after = reflect.get(e, component, "")
     begin("Set {title}", key)
-    const short_name = scope_name(script_get(instance_root(e), flecs.core.Identifier).script, e,
-      name)
-    prefab_declare(e, "{short_name}: {after}")
+    prefab_declare(e, "{reflect.ident(e, component)}: {changed_text(e, component)}")
     commit()
   } else if v.script != 0 {
     begin("Set {title}", key)
     touch(v.script)
 
     if !script_get(e, component).declared {
-      script_insert(e, "{scope_name(v.script, e, name)}: {changed_text(e, component)}")
+      script_insert(e, "{reflect.ident(e, component)}: {changed_text(e, component)}")
     } else if member == "" {
-      script_set(e, component, reflect.get(e, component, ""))
+      script_set_member(e, component, "", changed_text(e, component))
     } else if member.contains("[") && !v.declared {
       const top = member.split("[")[0].split(".")[0]
       script_set_member(e, component, top, member_text(e, component, top))
@@ -557,24 +521,10 @@ fn set_rgba(e: entity, component: id, member: string, r: f32, g: f32, b: f32, a:
   assign(e, component, member, "\{r: {r}, g: {g}, b: {b}, a: {a}}", "")
 }
 
-// A name no child of a parent has: the base name, or the base name with a number
-fn reflect.unique_name(parent: entity, base: string) -> string {
+fn add_default_text(e: entity, d: AddDefault) -> string {
   const root: entity = 0
-  const scope = parent != 0 ? "{parent.path()}." : ""
-  mut name = base
-  mut n = 1
-
-  while root.lookup("{scope}{name}") != 0 {
-    n += 1
-    name = "{base}_{n}"
-  }
-
-  name
-}
-
-fn add_default_text(owner: entity, e: entity, d: AddDefault) -> string {
-  const geometry = prefab_short_name(owner, "box.geometry.Path2D") == "Path2D" ? "" :
-    "box.geometry."
+  const path2d = reflect.ident(e, root.lookup("box.geometry.Path2D"))
+  const geometry = path2d == "Path2D" ? "" : "box.geometry."
   mut text = d.children != "" ? "{d.children}\n{d.component}: {d.value}" :
     "{d.component}: {d.value}"
 
@@ -583,6 +533,13 @@ fn add_default_text(owner: entity, e: entity, d: AddDefault) -> string {
   }
 
   text.replace("box.geometry.", geometry)
+}
+
+// The statement that adds a component to an entity in its scope, with the members of its value
+// that differ from their default
+fn add_statement(e: entity, component: id) -> string {
+  const ident = reflect.ident(e, component)
+  reflect.value_type(component) != 0 ? "{ident}: {changed_text(e, component)}" : ident
 }
 
 // Add a component to the entity an edit changes, see add
@@ -607,26 +564,20 @@ fn add_to(e: entity, component: id) -> bool {
   begin("Add {short(component)}", "")
 
   if part {
-    const inst = script_get(instance_root(e), flecs.core.Identifier).script
-
     if d.component != "" {
-      prefab_declare(e, add_default_text(inst, e, d))
+      prefab_declare(e, add_default_text(e, d))
     } else {
       shell.commands.core.add(e, component)
-      const short_name = scope_name(inst, e, name)
-      const value = changed_text(e, component)
-      prefab_declare(e, reflect.value_type(component) != 0 ? "{short_name}: {value}" :
-        short_name)
+      prefab_declare(e, add_statement(e, component))
     }
   } else if owner != 0 {
     touch(owner)
 
     if d.component != "" {
-      script_insert(e, add_default_text(owner, e, d))
+      script_insert(e, add_default_text(e, d))
     } else {
       shell.commands.core.add(e, component)
-      script_insert(e, reflect.value_type(component) != 0 ?
-        "{scope_name(owner, e, name)}: {changed_text(e, component)}" : scope_name(owner, e, name))
+      script_insert(e, add_statement(e, component))
     }
   } else {
     shell.commands.core.add(e, component)
@@ -764,22 +715,119 @@ fn insert(parent: entity, code: string) -> entity {
   owner
 }
 
-// Create an entity under the entity an edit changes, see create
-fn create_under(parent: entity, base: string, body: string) -> entity {
-  scope_script(parent)
+// Whether text is an identifier or a path of identifiers
+fn ident_path(text: string) -> bool {
+  const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_."
+  mut ok = text != "" ? !"0123456789.".contains(text.sub(0, 1)) : false
+
+  for i in 0..text.len() {
+    ok = ok && chars.contains(text.sub(i, i + 1))
+  }
+
+  ok
+}
+
+// The component a statement in the scope of an entity sets, 0 when it sets none
+fn statement_component(e: entity, statement: string) -> entity {
+  const head = statement.trim().split("\n")[0]
+  const colon = head.find(":")
+  const id = colon > 0 ? head.sub(0, colon).trim() : head.trim()
+  const none: entity = 0
+  const c = ident_path(id) && e != 0 ? reflect.resolve(e, id) : none
+  const set = c != 0 ? e.has(c) && (colon > 0) == (reflect.value_type(c) != 0) : false
+  set ? c : none
+}
+
+// A statement in the scope of an entity as the editor writes it: a component the entity sets
+// with literals as its identifier and the members that differ from their default
+fn written_statement(e: entity, statement: string) -> string {
+  const c = statement_component(e, statement)
+  const literal = c != 0 ? script_get(e, c).declared && script_get(e, c).constant : false
+  const value = c != 0 && reflect.value_type(c) != 0 ? ": {changed_text(e, c)}" : ""
+  literal ? "{reflect.ident(e, c)}{value}" : statement
+}
+
+// The code of the statement of an entity with the statements in its scope and in the scopes of
+// the children it declares written as the editor writes them, see written_statement
+fn written_block(e: entity, source: string) -> string {
+  const lines = source.split("\n")
+  const none: entity = 0
+  mut scopes: entity[] = [e]
+  mut out: string[] = [lines[0]]
+  mut cur = ""
+
+  for i in 1..lines.count() {
+    cur = cur == "" ? lines[i] : "{cur}\n{lines[i]}"
+    const t = cur.trim()
+    const at = scopes.count() > 0 ? scopes[scopes.count() - 1] : none
+    const opens = t.ends_with("\{") && !t.contains("\n") &&
+      t.split("\{").count() == t.split("}").count() + 1 && statement_component(at, t) == 0
+    const name = opens ? t.sub(0, t.len() - 1).trim() : ""
+
+    if t == "" || t == "}" {
+      if t == "}" && scopes.count() > 0 {
+        scopes.pop()
+      }
+
+      out.push(cur)
+      cur = ""
+    } else if opens {
+      scopes.push(at != 0 && ident_path(name) ? at.lookup(name) : none)
+      out.push(cur)
+      cur = ""
+    } else if prefab_balanced(cur) {
+      out.push(at != 0 ? written_statement(at, t) : cur)
+      cur = ""
+    }
+  }
+
+  if cur != "" {
+    out.push(cur)
+  }
+
+  str.join(out, "\n")
+}
+
+// Code with the indentation of its lines removed
+fn flat_code(code: string) -> string {
+  str.join(code.split("\n").map((l) -> { l.trim() }), "\n")
+}
+
+// Insert the code of a new entity under a parent, 0 for the root of the scene, and write the
+// statements in its scope as the editor writes them, see written_block, unless the parent is a
+// part of an instance. Returns the entity
+fn insert_made(parent: entity, name: string, code: string) -> entity {
   const root: entity = 0
-  const name = reflect.unique_name(parent, base)
-  const lines = body.replace("@self", name).split("\n").filter((l) -> { l != "" })
-    .map((l) -> { "  {l}" })
-  const scope = str.join(lines, "\n")
   const path = parent != 0 ? "{parent.path()}.{name}" : name
   mut e: entity = 0
-  begin("Create {name}", "")
 
-  if insert(parent, "{name} \{\n{scope}\n}") != 0 {
+  if insert(parent, code) != 0 {
     e = root.lookup(path)
   }
 
+  const declared = parent != 0 ? script_get(parent, flecs.core.Identifier).script != 0 : true
+
+  if e != 0 && declared {
+    const source = script_source(e)
+    const written = written_block(e, source)
+
+    if flat_code(written) != flat_code(source) {
+      script_delete(e)
+      insert(parent, written)
+      e = root.lookup(path)
+    }
+  }
+
+  e
+}
+
+// Create an entity under the entity an edit changes, see create
+fn create_under(parent: entity, base: string, body: string) -> entity {
+  scope_script(parent)
+  const name = reflect.unique_name(parent, base)
+  const scope = str.join(body.replace("@self", name).split("\n").filter((l) -> { l != "" }), "\n")
+  begin("Create {name}", "")
+  const e = insert_made(parent, name, "{name} \{\n{scope}\n}")
   commit()
   e
 }
@@ -794,16 +842,12 @@ fn instantiate_under(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> en
   expect_alive(kind)
   scope_script(parent)
   const root: entity = 0
-  const name = reflect.unique_name(parent, kind.name().lower())
+  const name = reflect.unique_name(parent, snake_name(kind.name()))
   const at = "{str.number(x, 3)}, {str.number(y, 3)}, {str.number(z, 3)}"
   const path = parent != 0 ? "{parent.path()}.{name}" : name
   const head = kind?[flecs.core.Prefab] ? "{name} : {kind.path()}" : "{kind.path()} {name}"
-  mut e: entity = 0
   begin("Create {name}", "")
-
-  if insert(parent, "{head} \{\n  box.transform.Position: \{{at}}\n}") != 0 {
-    e = root.lookup(path)
-  }
+  mut e = insert_made(parent, name, "{head} \{\nbox.transform.Position: \{{at}}\n}")
 
   if e != 0 && kind.has(flecs.core.Prefab) {
     const s = script_get(e, flecs.core.Identifier).script
@@ -949,22 +993,12 @@ fn rename_entity(e: entity, name: string) -> bool {
     const parent = e.parent()
     const selected = state.selection.any((s) -> { edit_target(s) == e })
     const path = parent != 0 ? "{parent.path()}.{name}" : name
-    mut lines = code(owner).split("\n")
-    const row = script_where(e).line - 1
-    const line = row >= 0 && row < lines.count() ? lines[row] : ""
-    const at = block_head(line).rfind(e.name())
-
-    if at < 0 {
-      fail("The statement of {e.path()} does not name it")
-    }
-
-    lines[row] = "{line.sub(0, at)}{name}{line.sub(at + e.name().len(), line.len())}"
     const users = prefab_overriding(e)
     const from = e.path().sub(prefab_top(e).path().len(), e.path().len())
     const scope_from = from.sub(0, from.rfind("."))
     begin("Rename {e.name()}", "")
     touch(owner)
-    script_write(owner.path(), str.join(lines, "\n"))
+    script_rename(e, name)
     prefab_move_part(users, from, "{scope_from}.{name}")
     commit()
     const moved = root.lookup(path)
@@ -1242,8 +1276,9 @@ fn scene_add(component: id) -> bool {
   }
 
   const had = c.has(component)
-  const value = had ? reflect.get(c, component, "") : "\{}"
-  const statement = reflect.kind(c) != "" ? "{name}: {value}" : name
+  const value = had ? changed_text(c, component) : "\{}"
+  const ident = reflect.ident(state.scene, component)
+  const statement = reflect.kind(c) != "" ? "{ident}: {value}" : ident
   begin("Add {short(component)}", "")
   touch(state.scene)
   script_insert(state.scene, "$ \{\n  {statement}\n}")

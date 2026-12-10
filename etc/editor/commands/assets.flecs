@@ -585,7 +585,7 @@ fn place(path: string, kind: string, parent: entity, x: f32, y: f32, z: f32) -> 
   } else if include_name(file) == "" {
     say("{name} is declared by {where}, outside the folder of the scene")
   } else {
-    begin("Create {name.lower()}", "")
+    begin("Create {snake_name(name)}", "")
 
     mut at = ""
 

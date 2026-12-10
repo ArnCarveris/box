@@ -1,0 +1,63 @@
+// Scene of the e2e tests of how the editor writes the scene script, indented by four spaces: a
+// player whose view has its own effects, a row of houses, a fog and a tile with a texture mapping.
+
+using box.surface
+using box.transform
+using box.camera
+using box.view
+using box.effects
+using box.material
+using box.light
+
+window {
+    Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+    Position: {0, 2, 6}
+    Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+player {
+    view {
+        gtao {
+            Gtao: {}
+        }
+
+        tonemap {
+            Tonemap: {}
+        }
+
+        View: {camera: camera, clear: {enabled: true, color: {20, 20, 30, 255}}}
+    }
+}
+
+house {
+    Position: {0, 0, 0}
+}
+
+house_2 {
+    Position: {2, 0, 0}
+}
+
+// The house that is renamed
+house_2_2 {
+    // Its comment stays
+    Position: {4, 0, 0}
+}
+
+house_3 {
+    Position: {6, 0, 0}
+}
+
+sky {
+    HeightFog: {0.01}
+}
+
+tile {
+    texture.Mapping: {mode: MappingUv}
+}
+
+prefab BasketFruit {
+    Position: {0, 0, 0}
+}

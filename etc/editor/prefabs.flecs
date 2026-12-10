@@ -221,6 +221,26 @@ fn prefab_name(text: string) -> string {
   out == "" ? "Prefab" : "0123456789".contains(out.sub(0, 1)) ? "P{out}" : out
 }
 
+// The name of an entity made from a type: the words of the name of the type in lower case with
+// an underscore between them, BasketFruit becomes basket_fruit
+fn snake_name(text: string) -> string {
+  const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  const lower = "abcdefghijklmnopqrstuvwxyz"
+  mut out = ""
+
+  for i in 0..text.len() {
+    const c = text.sub(i, i + 1)
+    const prev = i > 0 ? text.sub(i - 1, i) : ""
+    const next = i + 1 < text.len() ? text.sub(i + 1, i + 2) : ""
+    const after_word = prev != "" && "{lower}0123456789".contains(prev)
+    const before_word = prev != "" && upper.contains(prev) && next != "" && lower.contains(next)
+    const split = upper.contains(c) && (after_word || before_word)
+    out = split ? "{out}_{c.lower()}" : "{out}{c.lower()}"
+  }
+
+  out
+}
+
 // The prefab that is edited, 0 for none
 fn prefab_editing() -> entity {
   const root: entity = 0
@@ -299,15 +319,6 @@ fn prefab_places(e: entity) -> string[] {
   }
 
   list.filter((f) -> { f != "" })
-}
-
-// The name of a component in a script: without its module when the script uses the module
-fn prefab_short_name(owner: entity, name: string) -> string {
-  const at = name.rfind(".")
-  const scope = at > 0 ? name.sub(0, at) : ""
-  const used = owner != 0 && scope != "" &&
-    script_code(owner).split("\n").any((l) -> { l.trim() == "using {scope}" })
-  used ? name.sub(at + 1, name.len()) : name
 }
 
 // Whether a line of code has as many opening as closing braces and brackets

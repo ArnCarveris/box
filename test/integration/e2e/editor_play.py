@@ -271,7 +271,8 @@ def test_save_after_stop_writes_the_scene_as_authored(app):
 
         with open(os.path.join(REPO, path)) as f:
             text = f.read()
-        app.check("Position: {-2, 0.5, -4}" in text, "the save lost the crate: %s" % text)
+        app.check("Position: {x: -2, y: 0.5, z: -4}" in text,
+                  "the save lost the crate: %s" % text)
         app.check("Rotation: {0, 0, 0.785398}" in text and "Position: {0, 0, 0}" in text,
                   "the save wrote what the game changed: %s" % text)
     finally:

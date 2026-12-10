@@ -622,7 +622,7 @@ def test_save_keeps_script_changed_on_disk_and_saves_the_others(app):
             app.fail("saving over the changed wall.flecs did not fail: %s" % out)
         app.check("wall.flecs" in state(app, "status"), "the status is %s" % state(app, "status"))
         app.check(text_of(wall) == changed, "the save wrote over wall.flecs: %s" % text_of(wall))
-        app.check("Box: {3, 3, 3}" in text_of(roof), "roof.flecs was not saved: %s" %
+        app.check("Box: {x: 3, y: 3, z: 3}" in text_of(roof), "roof.flecs was not saved: %s" %
                   text_of(roof))
         saved = text_of(folder + "/scene.flecs")
         app.check("include scene/roof" in saved and "include scene/wall" in saved,
