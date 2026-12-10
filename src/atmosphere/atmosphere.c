@@ -14,9 +14,6 @@
 #include "../render/wind.h"
 #include <math.h>
 
-/** Environment.resolution an Atmosphere adds */
-#define BOX_ATMOS_ENVIRONMENT_RESOLUTION (128)
-
 /** Error of a planet radius that is not positive */
 #define BOX_ATMOS_RADIUS_ERROR "planet_radius must be positive"
 
@@ -93,25 +90,6 @@ static void box_atmosphere_ctor(
             .aerial_intensity = 1.0f,
             .ibl_update_angle = 0.5f
         };
-    }
-}
-
-/** Add Environment with the defaults of an atmosphere to an entity that got Atmosphere, unless
- * it has one.
- *
- * @param it The observer iterator
- */
-static void box_atmosphere_add(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        if (!ecs_has(it->world, it->entities[i], Environment)) {
-            ecs_set(it->stage, it->entities[i], Environment, {
-                .resolution = BOX_ATMOS_ENVIRONMENT_RESOLUTION,
-                .filter = EnvironmentFilterBox
-            });
-        }
     }
 }
 
@@ -359,11 +337,7 @@ void BoxAtmosphereImport(
     ECS_META_COMPONENT(world, WindStatus);
     ecs_add_id(world, ecs_id(WindStatus), RuntimeState);
 
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(Atmosphere) }},
-        .events = { EcsOnAdd },
-        .callback = box_atmosphere_add
-    });
+    ecs_add_pair(world, ecs_id(Atmosphere), EcsWith, ecs_id(Environment));
     box_types_status(world, ecs_id(Atmosphere), ecs_id(AtmosphereStatus));
     box_types_status(world, ecs_id(PlanetAtmosphere), ecs_id(PlanetAtmosphereStatus));
 

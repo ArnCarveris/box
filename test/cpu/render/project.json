@@ -373,6 +373,7 @@
                     "keeps_authored_environment",
                     "authored_after_atmosphere_wins",
                     "script_authored_environment_wins",
+                    "script_resolution_keeps_default_filter",
                     "light_bake_environment_default",
                     "reflection_bake_environment_default",
                     "renders_once_without_changes",

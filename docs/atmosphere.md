@@ -76,8 +76,9 @@ axis {
 ## Behavior rules
 
 - `Atmosphere` goes on an entity of its scene (Scene root, a child, or any entity for the
-  default scene). It adds `Environment {128, Box}` unless the entity has one, so the entity is an
-  environment source: point `LightSettings.environment.source` at it for IBL/ambient.
+  default scene). It adds `Environment` with its default `{256, Ggx}` unless the entity has
+  one, so the entity is an environment source: point `LightSettings.environment.source` at it
+  for IBL/ambient.
 - Sky and aerial perspective draw in views with `LightSettings.atmosphere` (View ctor: true).
   Aerial perspective on meshes also needs `Scene.aerial_perspective`; the environment cubemap
   needs `Scene.environment`.

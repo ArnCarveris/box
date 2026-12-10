@@ -201,8 +201,8 @@ void AtmosphereEnvironment_adds_environment(void) {
 
     const Environment *env = ecs_get(world, scene, Environment);
     test_assert(env != NULL);
-    test_int(env->resolution, 128);
-    test_int(env->filter, EnvironmentFilterBox);
+    test_int(env->resolution, 256);
+    test_int(env->filter, EnvironmentFilterGgx);
     const EnvironmentStatus *status = ecs_get(world, scene, EnvironmentStatus);
     test_assert(status != NULL);
     test_int(status->version, 0);
@@ -218,8 +218,8 @@ void AtmosphereEnvironment_singleton_adds_environment(void) {
 
     const Environment *env = ecs_get(world, ecs_id(Atmosphere), Environment);
     test_assert(env != NULL);
-    test_int(env->resolution, 128);
-    test_int(env->filter, EnvironmentFilterBox);
+    test_int(env->resolution, 256);
+    test_int(env->filter, EnvironmentFilterGgx);
     test_assert(ecs_has(world, ecs_id(Atmosphere), EnvironmentStatus));
 
     ecs_fini(world);
@@ -281,13 +281,45 @@ void AtmosphereEnvironment_script_authored_environment_wins(void) {
 
     const Environment *env = ecs_get(world, ecs_lookup(world, "plain"), Environment);
     test_assert(env != NULL);
-    test_int(env->resolution, 128);
-    test_int(env->filter, EnvironmentFilterBox);
+    test_int(env->resolution, 256);
+    test_int(env->filter, EnvironmentFilterGgx);
     env = ecs_get(world, ecs_lookup(world, "after"), Environment);
     test_int(env->resolution, 512);
     test_int(env->filter, EnvironmentFilterGgx);
     env = ecs_get(world, ecs_lookup(world, "before"), Environment);
     test_int(env->resolution, 32);
+    test_int(env->filter, EnvironmentFilterGgx);
+
+    ecs_fini(world);
+}
+
+void AtmosphereEnvironment_script_resolution_keeps_default_filter(void) {
+    // atmosphere/environment
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    test_assert(ecs_script_run(world, "sky",
+        "using box.view\n"
+        "using box.atmosphere\n"
+        "sky {\n"
+        "  Scene: {}\n"
+        "  Atmosphere: {}\n"
+        "}\n", NULL) == 0);
+
+    ecs_entity_t sky = ecs_lookup(world, "sky");
+    const Environment *env = ecs_get(world, sky, Environment);
+    test_assert(env != NULL);
+    EnvironmentFilter filter = env->filter;
+
+    test_assert(ecs_script_run(world, "resolution",
+        "using box.light\n"
+        "sky {\n"
+        "  Environment: {resolution: 512}\n"
+        "}\n", NULL) == 0);
+
+    env = ecs_get(world, sky, Environment);
+    test_int(env->resolution, 512);
+    test_int(env->filter, filter);
     test_int(env->filter, EnvironmentFilterGgx);
 
     ecs_fini(world);
