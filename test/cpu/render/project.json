@@ -1284,7 +1284,8 @@
                     "default_size",
                     "status_written",
                     "module_child_fini",
-                    "script_update_keeps_target"
+                    "script_update_keeps_target",
+                    "script_reset_keeps_target"
                 ]
             }
         ]

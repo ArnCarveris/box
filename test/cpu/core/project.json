@@ -745,7 +745,9 @@
                 "id": "Restart",
                 "testcases": [
                     "reloads_scripts_of_roots",
-                    "without_roots"
+                    "without_roots",
+                    "deletes_runtime_children",
+                    "parse_error_keeps_run"
                 ]
             }
         ]

@@ -1202,6 +1202,44 @@ int box_app_main(
     return result == BOX_APP_REFUSED ? BOX_APP_REFUSED : (result ? 1 : 0);
 }
 
+/** Delete the entities of a script and create them again from its file, when the file parses.
+ *
+ * @param world The world
+ * @param script The script
+ * @return 0 when the script ran again, -1 when it did not parse or failed
+ */
+static int box_app_rerun(
+    ecs_world_t *world,
+    ecs_entity_t script)
+{
+    const EcsScript *s = ecs_get(world, script, EcsScript);
+    char *code = s && s->filename ? box_file_read(s->filename, 0, NULL) : NULL;
+    int result = -1;
+
+    if (code) {
+        ecs_script_eval_result_t parse_result = {0};
+        ecs_script_t *parsed = ecs_script_parse(world, ecs_get_name(world, script), code,
+            &(ecs_script_eval_desc_t){ .skip_unknown = s->skip_unknown, .ir = s->ir },
+            &parse_result);
+
+        if (parsed) {
+            ecs_script_free(parsed);
+            ecs_script_clear(world, script, 0);
+            result = ecs_script_reload(world, script, code);
+        } else {
+            ecs_err("%s: %s", s->filename,
+                parse_result.error ? parse_result.error : "failed to parse");
+        }
+
+        ecs_os_free(parse_result.error);
+        ecs_os_free(code);
+    } else {
+        ecs_err("cannot read the file of script '%s'", ecs_get_name(world, script));
+    }
+
+    return result;
+}
+
 int32_t box_app_restart(
     ecs_world_t *world)
 {
@@ -1224,8 +1262,7 @@ int32_t box_app_restart(
 
     for (i = 0; i < ecs_vec_count(&scripts); i ++) {
         ecs_entity_t s = *ecs_vec_get_t(&scripts, ecs_entity_t, i);
-        ecs_script_clear(world, s, 0);
-        if (ecs_script_reload(world, s, NULL)) {
+        if (box_app_rerun(world, s)) {
             result = -1;
         } else if (result >= 0) {
             result ++;

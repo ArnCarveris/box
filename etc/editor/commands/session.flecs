@@ -218,10 +218,22 @@ fn revert() -> bool {
     fail("No scene to revert")
   }
 
+  const file = state.scene_file
+
+  if !fs.exists(file) {
+    fail("No such file: {file}")
+  }
+
+  const problem = script_check(state.scene, fs.read(file))
+
+  if problem != "" {
+    const first = problem.split("\n")[0]
+    fail("Cannot revert {fs.base(file)}: {first}")
+  }
+
   begin("Revert", "")
   touch(state.scene)
-  script_clear(state.scene)
-  script_reload(state.scene)
+  script_reset(state.scene)
   commit()
   attach()
   true

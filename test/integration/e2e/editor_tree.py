@@ -7,10 +7,15 @@ test/assets/scenes/editor_tree.flecs (named from the repository root). Its entit
 children a (with a1, and a2 with a21), b, the prefab shape, the disabled entity off and an
 anonymous entity, in that order.
 """
-from box_client import parse_value
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
-ARGS = ["--edit", "test/assets/scenes/editor_tree.flecs"]
+SCENE = "test/assets/scenes/editor_tree.flecs"
+ARGS = ["--edit", SCENE]
 
 ORDER = 'eval "box.editor.tree_order().map((e) -> { e.path() })"'
 
@@ -325,6 +330,57 @@ def test_revert_keeps_expanded_rows(app):
     at = shown.index("world.a")
     app.check(shown[at:at + 3] == ["world.a", "world.a.a1", "world.a.a2"],
               "the rows under world.a are %s after the revert" % shown[at:at + 3])
+
+
+def test_revert_keeps_window(app):
+    window = parse_value(app.exec("cat window"))["id"]
+    app.exec('script_insert world "d {}"')
+    wait_order(app, lambda o: "world" in o, "the row of world")
+    app.exec("edit.revert")
+    app.wait_frames(5)
+    app.check(parse_value(app.exec("cat window"))["id"] == window,
+              "the revert created the window again")
+    app.check("world.d" not in parse_value(app.exec("ls world")), "world.d is left after the revert")
+    app.check(app.exec("logs error") == '""', "the revert logged errors")
+
+
+def test_revert_drops_runtime_children(app):
+    app.exec("new world.a.x")
+    app.check("world.a.x" in parse_value(app.exec("ls world.a")), "world.a.x was not created")
+    app.exec("edit.revert")
+    app.wait_frames(5)
+    left = parse_value(app.exec("ls world.a"))
+    app.check("world.a.x" not in left, "world.a.x is left after the revert")
+    app.check("world.a.a1" in left and "world.a.a2" in left,
+              "the children of world.a after the revert are %s" % left)
+
+
+def test_revert_with_parse_error_keeps_scene(app):
+    with TemporaryDirectory() as folder:
+        scene = Path(folder) / "editor_tree.flecs"
+        scene.write_text(Path(SCENE).read_text())
+        app.exec("edit.open_scene " + json.dumps(str(scene)))
+        app.wait_for('eval "box.editor.state.status"', json.dumps("Editing " + str(scene)))
+        window = parse_value(app.exec("cat window"))["id"]
+        app.exec("new world.a.x")
+        scene.write_text("world {\n  a {\n")
+        try:
+            out = app.exec("edit.revert")
+            app.fail("the revert of a scene that does not parse returned %s" % out)
+        except Failure as e:
+            app.check("Cannot revert editor_tree.flecs" in (e.output or ""),
+                      "the revert failed without naming the scene: %s" % e.output)
+        status = parse_value(app.exec('eval "box.editor.state.status"'))
+        app.check(status.startswith("Cannot revert editor_tree.flecs"),
+                  "the status bar says '%s' after the failed revert" % status)
+        app.check(parse_value(app.exec("cat window"))["id"] == window,
+                  "the failed revert created the window again")
+        left = parse_value(app.exec("ls world.a"))
+        app.check("world.a.x" in left and "world.a.a1" in left,
+                  "the children of world.a after the failed revert are %s" % left)
+        app.check(not parse_value(app.exec('eval "box.editor.script_error(box.editor.state.scene)"')),
+                  "the failed revert left an error on the scene script")
+        app.quit()
 
 
 def test_reopen_editor(app):
