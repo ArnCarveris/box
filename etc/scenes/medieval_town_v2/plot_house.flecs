@@ -6,10 +6,6 @@ using box.material
 using box.texture
 
 
-townv2_rubble_h { Gen: {width: 512, seed: 61, layers: [{kind: GenCells, count: 70, squash: 1.6, distance: GenEdge, edge: 0.12, amount: 0.6, id_amount: 0.2, tones: 3}, {kind: GenCells, count: 70, squash: 1.6, distance: GenEdge, edge: 0.5, amount: 0.5}, {kind: GenNoise, frequency: 8, octaves: 3, amount: 0.1}]} }
-townv2_rubble { Gen: {source: townv2_rubble_h, output: GenAlbedo, palette: [{255, 250, 240}, {232, 232, 236}, {255, 236, 210}], colors: [{0, {96, 88, 76}}, {0.3, {150, 138, 120}}, {0.8, {206, 194, 172}}, {1, {232, 222, 200}}]} }
-townv2_rubble_n { Gen: {source: townv2_rubble_h, output: GenNormal, strength: 2.6} }
-
 townv2_win_shut_green {
   n1 { nodes.Coords: {} }
   n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
@@ -1658,9 +1654,8 @@ prefab townv2_Socle {
   PbrMaterial: {roughness: 0.9}
 }
 
-prefab townv2_Chimney {
-  Rgb: {190, 150, 128}
-  PbrTextures: {albedo: stone, normal: stone_n}
+prefab townv2_Chimney : RubbleStone {
+  Rgb: {200, 168, 150}
   texture.Mapping: {mode: MappingObject, size: 1.6}
 }
 
@@ -1893,9 +1888,10 @@ template PlotMass {
   const uh = (storeys - 1) * storey_h
   const top = gh + uh
   const lh = jettied ? gh : top
-  const gcolor: Rgb = stone_ground ? {222, 206, 178} : color
-  const gtex: entity = rubble ? townv2_rubble : (stone_ground ? stone : plaster)
-  const gtex_n: entity = rubble ? townv2_rubble_n : (stone_ground ? stone_n : plaster_n)
+  const gcolor: Rgb = stone_ground ? {244, 236, 224} : color
+  const gtex: entity = rubble ? rubble_stone.albedo : (stone_ground ? ashlar_stone.albedo : plaster)
+  const gtex_n: entity = rubble ? rubble_stone.normal : (stone_ground ? ashlar_stone.normal : plaster_n)
+  const gsize: f32 = stone_ground ? 2.4 : 2.5
 
   if n == 3 {
     lo { BeveledPrism: {footprint: [{corners[0].x, corners[0].z}, {corners[1].x, corners[1].z}, {corners[2].x, corners[2].z}], depth: lh, bevel: 0.05} }
@@ -1975,14 +1971,14 @@ template PlotMass {
       "f{e}" {
         Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
         Rotation: {0, yaw, 0}
-        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: 2.5, win: ground_win}
+        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win}
       }
     }
     if r == 1 && ew > 2.4 {
       "s{e}" {
         Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
         Rotation: {0, yaw, 0}
-        side: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: 2.5, win: ground_win}
+        side: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win}
       }
     }
     if r == 4 && ew > 2.4 {

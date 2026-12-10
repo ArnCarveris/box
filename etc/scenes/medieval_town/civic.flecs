@@ -1,3 +1,5 @@
+include stone
+
 using box.surface
 
 @tree ChildOf
@@ -424,22 +426,20 @@ prefab Stall {
 
 @tree ChildOf
 prefab Church {
-  nave {
+  nave : DressedStone {
     box.transform.Position: {0, 3, 0}
     box.geometry.Box: {7, 6, 14}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, emissive: 0, orm: 0, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingFit, size: 2.5, blend: 0}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
   portal {
     box.transform.Position: {0, 0, -7.25}
-    arch {
+    arch : DressedStone {
     box.transform.Position: {0, 2, 0}
     box.geometry.Arch: {3, 4, 0.5, opening: 0.56, spring: 0.55, style: ArchPointed}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       door {
         box.transform.Position: {0, -0.1724, -0.25}
         left {
@@ -574,21 +574,19 @@ prefab Church {
       }
       box.geometry.Bevel: {radius: 0.06}
     }
-    step {
+    step : DressedStone {
     box.transform.Position: {0, 0.1, -0.5}
     box.geometry.Box: {3.4, 0.2, 0.9}
     box.material.Rgb: {r: 168, g: 150, b: 130}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.06}
     }
   }
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {y: 0.3}
     box.geometry.Box: {x: 7.7, y: 0.6, z: 14.4}
     box.material.Rgb: {r: 168, g: 150, b: 130}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
   roof {
@@ -616,61 +614,54 @@ prefab Church {
       box.transform.Rotation: {z: 0.785}
       box.geometry.Bevel: {radius: 0.08}
     }
-    gable {
+    gable : DressedStone {
       box.transform.Position: {y: 8.5}
       box.geometry.TrianglePrism: {x: 7, y: 4.999, z: 14}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
   }
   facade {
     box.transform.Position: {z: -7.05}
-    front {
+    front : DressedStone {
       box.transform.Position: {y: 3, z: -0.15}
       box.geometry.Box: {x: 8.2, y: 6, z: 0.4}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.1}
     }
-    course {
+    course : DressedStone {
       box.transform.Position: {y: 6.05, z: -0.2}
       box.geometry.Box: {x: 8.5, y: 0.32, z: 0.62}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.08}
     }
-    gable {
+    gable : DressedStone {
       box.transform.Position: {y: 9.2}
       box.geometry.TrianglePrism: {x: 8.2, y: 6.4, z: 0.7}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
-    portal_ring {
+    portal_ring : DressedStone {
       box.transform.Position: {y: 2.8, z: -0.55}
       box.geometry.Arch: {x: 5, y: 5.6, z: 0.4, opening: 0.74, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.08}
     }
-    keystone {
+    keystone : DressedStone {
       box.transform.Position: {y: 5.45, z: -0.62}
       box.geometry.Box: {x: 0.6, y: 0.7, z: 0.5}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.08}
     }
-    rose_ring {
+    rose_ring : DressedStone {
       box.transform.Position: {y: 8.7, z: -0.38}
       box.geometry.Torus: {segments: 32, rings: 10, smooth: true, radius: 1.15, tube: 0.2}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       box.transform.Rotation: {x: 1.571}
     }
     rose_glass {
@@ -681,44 +672,39 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {x: 1.571}
     }
-    tracery_1 {
+    tracery_1 : DressedStone {
       box.transform.Position: {y: 8.7, z: -0.4}
       box.geometry.Box: {x: 2.2, y: 0.1, z: 0.08}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {}
     }
-    tracery_2 {
+    tracery_2 : DressedStone {
       box.transform.Position: {y: 8.7, z: -0.4}
       box.geometry.Box: {x: 2.2, y: 0.1, z: 0.08}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {z: 0.785}
     }
-    tracery_3 {
+    tracery_3 : DressedStone {
       box.transform.Position: {y: 8.7, z: -0.4}
       box.geometry.Box: {x: 2.2, y: 0.1, z: 0.08}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {z: 1.571}
     }
-    tracery_4 {
+    tracery_4 : DressedStone {
       box.transform.Position: {y: 8.7, z: -0.4}
       box.geometry.Box: {x: 2.2, y: 0.1, z: 0.08}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {z: 2.356}
     }
-    rose_hub {
+    rose_hub : DressedStone {
       box.transform.Position: {y: 8.7, z: -0.42}
       box.geometry.Cylinder: {segments: 16, smooth: true, length: 0.1, radius: 0.22}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       box.transform.Rotation: {x: 1.571}
     }
     cross_v {
@@ -737,20 +723,18 @@ prefab Church {
     }
     pier_l {
       box.transform.Position: {x: -4.2, z: 0.1}
-      shaft {
+      shaft : DressedStone {
         box.transform.Position: {y: 3.6}
         box.geometry.Box: {x: 1.15, y: 7.2, z: 1.15}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.14}
       }
-      collar {
+      collar : DressedStone {
         box.transform.Position: {y: 7.3}
         box.geometry.Box: {x: 1.35, y: 0.3, z: 1.35}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.08}
       }
       tip {
@@ -768,20 +752,18 @@ prefab Church {
     }
     pier_r {
       box.transform.Position: {x: 4.2, z: 0.1}
-      shaft {
+      shaft : DressedStone {
         box.transform.Position: {y: 3.6}
         box.geometry.Box: {x: 1.15, y: 7.2, z: 1.15}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.14}
       }
-      collar {
+      collar : DressedStone {
         box.transform.Position: {y: 7.3}
         box.geometry.Box: {x: 1.35, y: 0.3, z: 1.35}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.08}
       }
       tip {
@@ -800,120 +782,107 @@ prefab Church {
   }
   tower {
     box.transform.Position: {z: 9.2}
-    plinth {
+    plinth : RubbleStone {
       box.transform.Position: {y: 0.4}
       box.geometry.Box: {x: 6.3, y: 0.8, z: 6.3}
       box.material.Rgb: {r: 168, g: 150, b: 130}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.12}
     }
-    lower {
+    lower : DressedStone {
       box.transform.Position: {y: 6.2}
       box.geometry.Box: {x: 5.6, y: 12.4, z: 5.6}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.15}
     }
     clasp_1 {
       box.transform.Position: {x: 2.75, z: 2.75}
-      low {
+      low : DressedStone {
         box.transform.Position: {y: 4.2}
         box.geometry.Box: {x: 1.2, y: 8.4, z: 1.2}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.12}
       }
-      high {
+      high : DressedStone {
         box.transform.Position: {y: 10.2}
         box.geometry.Box: {x: 0.9, y: 3.6, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
     }
     clasp_2 {
       box.transform.Position: {x: -2.75, z: 2.75}
-      low {
+      low : DressedStone {
         box.transform.Position: {y: 4.2}
         box.geometry.Box: {x: 1.2, y: 8.4, z: 1.2}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.12}
       }
-      high {
+      high : DressedStone {
         box.transform.Position: {y: 10.2}
         box.geometry.Box: {x: 0.9, y: 3.6, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
     }
     clasp_3 {
       box.transform.Position: {x: 2.75, z: -2.75}
-      low {
+      low : DressedStone {
         box.transform.Position: {y: 4.2}
         box.geometry.Box: {x: 1.2, y: 8.4, z: 1.2}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.12}
       }
-      high {
+      high : DressedStone {
         box.transform.Position: {y: 10.2}
         box.geometry.Box: {x: 0.9, y: 3.6, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
     }
     clasp_4 {
       box.transform.Position: {x: -2.75, z: -2.75}
-      low {
+      low : DressedStone {
         box.transform.Position: {y: 4.2}
         box.geometry.Box: {x: 1.2, y: 8.4, z: 1.2}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.12}
       }
-      high {
+      high : DressedStone {
         box.transform.Position: {y: 10.2}
         box.geometry.Box: {x: 0.9, y: 3.6, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
     }
-    course {
+    course : DressedStone {
       box.transform.Position: {y: 12.5}
       box.geometry.Box: {x: 6.1, y: 0.4, z: 6.1}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.1}
     }
-    belfry {
+    belfry : DressedStone {
       box.transform.Position: {y: 16.85}
       box.geometry.Box: {x: 5.1, y: 8.3, z: 5.1}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.14}
     }
-    cornice {
+    cornice : DressedStone {
       box.transform.Position: {y: 21.15}
       box.geometry.Box: {x: 5.8, y: 0.5, z: 5.8}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.12}
     }
     lancet_sa {
@@ -922,12 +891,11 @@ prefab Church {
       box.material.Rgb: {r: 40, g: 34, b: 32}
       box.transform.Rotation: {y: 3.142}
     }
-    lsill_sa {
+    lsill_sa : DressedStone {
       box.transform.Position: {x: -0.75, y: 15.82, z: -2.67}
       box.geometry.Box: {x: 1.25, y: 0.16, z: 0.3}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.04}
     }
     lancet_sb {
@@ -936,20 +904,18 @@ prefab Church {
       box.material.Rgb: {r: 40, g: 34, b: 32}
       box.transform.Rotation: {y: 3.142}
     }
-    lsill_sb {
+    lsill_sb : DressedStone {
       box.transform.Position: {x: 0.75, y: 15.82, z: -2.67}
       box.geometry.Box: {x: 1.25, y: 0.16, z: 0.3}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.04}
     }
-    shaft_s {
+    shaft_s : DressedStone {
       box.transform.Position: {y: 17.4, z: -2.59}
       box.geometry.Box: {x: 0.26, y: 3, z: 0.12}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     lancet_na {
       box.transform.Position: {x: -0.75, y: 17.6, z: 2.57}
@@ -957,12 +923,11 @@ prefab Church {
       box.material.Rgb: {r: 40, g: 34, b: 32}
       box.transform.Rotation: {}
     }
-    lsill_na {
+    lsill_na : DressedStone {
       box.transform.Position: {x: -0.75, y: 15.82, z: 2.67}
       box.geometry.Box: {x: 1.25, y: 0.16, z: 0.3}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.04}
     }
     lancet_nb {
@@ -971,20 +936,18 @@ prefab Church {
       box.material.Rgb: {r: 40, g: 34, b: 32}
       box.transform.Rotation: {}
     }
-    lsill_nb {
+    lsill_nb : DressedStone {
       box.transform.Position: {x: 0.75, y: 15.82, z: 2.67}
       box.geometry.Box: {x: 1.25, y: 0.16, z: 0.3}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.04}
     }
-    shaft_n {
+    shaft_n : DressedStone {
       box.transform.Position: {y: 17.4, z: 2.59}
       box.geometry.Box: {x: 0.26, y: 3, z: 0.12}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     lancet_ea {
       box.transform.Position: {x: 2.57, y: 17.6, z: -0.75}
@@ -992,12 +955,11 @@ prefab Church {
       box.material.Rgb: {r: 40, g: 34, b: 32}
       box.transform.Rotation: {y: 1.571}
     }
-    lsill_ea {
+    lsill_ea : DressedStone {
       box.transform.Position: {x: 2.67, y: 15.82, z: -0.75}
       box.geometry.Box: {x: 0.3, y: 0.16, z: 1.25}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.04}
     }
     lancet_eb {
@@ -1006,20 +968,18 @@ prefab Church {
       box.material.Rgb: {r: 40, g: 34, b: 32}
       box.transform.Rotation: {y: 1.571}
     }
-    lsill_eb {
+    lsill_eb : DressedStone {
       box.transform.Position: {x: 2.67, y: 15.82, z: 0.75}
       box.geometry.Box: {x: 0.3, y: 0.16, z: 1.25}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.04}
     }
-    shaft_e {
+    shaft_e : DressedStone {
       box.transform.Position: {x: 2.59, y: 17.4}
       box.geometry.Box: {x: 0.12, y: 3, z: 0.26}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     lancet_wa {
       box.transform.Position: {x: -2.57, y: 17.6, z: -0.75}
@@ -1027,12 +987,11 @@ prefab Church {
       box.material.Rgb: {r: 40, g: 34, b: 32}
       box.transform.Rotation: {y: -1.571}
     }
-    lsill_wa {
+    lsill_wa : DressedStone {
       box.transform.Position: {x: -2.67, y: 15.82, z: -0.75}
       box.geometry.Box: {x: 0.3, y: 0.16, z: 1.25}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.04}
     }
     lancet_wb {
@@ -1041,20 +1000,18 @@ prefab Church {
       box.material.Rgb: {r: 40, g: 34, b: 32}
       box.transform.Rotation: {y: -1.571}
     }
-    lsill_wb {
+    lsill_wb : DressedStone {
       box.transform.Position: {x: -2.67, y: 15.82, z: 0.75}
       box.geometry.Box: {x: 0.3, y: 0.16, z: 1.25}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.04}
     }
-    shaft_w {
+    shaft_w : DressedStone {
       box.transform.Position: {x: -2.59, y: 17.4}
       box.geometry.Box: {x: 0.12, y: 3, z: 0.26}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     clock_w {
       box.transform.Position: {y: 14.15, z: -2.6}
@@ -1165,12 +1122,11 @@ prefab Church {
   }
   windows_north {
     box.transform.Position: {x: 3.5}
-    surround_1 {
+    surround_1 : DressedStone {
       box.transform.Position: {x: 0.03, y: 3.4, z: -4.5}
       box.geometry.ArchPanel: {x: 1.5, y: 3.4, z: 0.12, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {y: 1.571}
       box.geometry.Bevel: {radius: 0.04}
     }
@@ -1182,20 +1138,18 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: 1.571}
     }
-    sill_1 {
+    sill_1 : DressedStone {
       box.transform.Position: {x: 0.18, y: 1.66, z: -4.5}
       box.geometry.Box: {x: 0.4, y: 0.18, z: 1.7}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.05}
     }
-    surround_2 {
+    surround_2 : DressedStone {
       box.transform.Position: {x: 0.03, y: 3.4, z: -1.5}
       box.geometry.ArchPanel: {x: 1.5, y: 3.4, z: 0.12, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {y: 1.571}
       box.geometry.Bevel: {radius: 0.04}
     }
@@ -1207,20 +1161,18 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: 1.571}
     }
-    sill_2 {
+    sill_2 : DressedStone {
       box.transform.Position: {x: 0.18, y: 1.66, z: -1.5}
       box.geometry.Box: {x: 0.4, y: 0.18, z: 1.7}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.05}
     }
-    surround_3 {
+    surround_3 : DressedStone {
       box.transform.Position: {x: 0.03, y: 3.4, z: 1.5}
       box.geometry.ArchPanel: {x: 1.5, y: 3.4, z: 0.12, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {y: 1.571}
       box.geometry.Bevel: {radius: 0.04}
     }
@@ -1232,20 +1184,18 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: 1.571}
     }
-    sill_3 {
+    sill_3 : DressedStone {
       box.transform.Position: {x: 0.18, y: 1.66, z: 1.5}
       box.geometry.Box: {x: 0.4, y: 0.18, z: 1.7}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.05}
     }
-    surround_4 {
+    surround_4 : DressedStone {
       box.transform.Position: {x: 0.03, y: 3.4, z: 4.5}
       box.geometry.ArchPanel: {x: 1.5, y: 3.4, z: 0.12, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {y: 1.571}
       box.geometry.Bevel: {radius: 0.04}
     }
@@ -1257,158 +1207,141 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: 1.571}
     }
-    sill_4 {
+    sill_4 : DressedStone {
       box.transform.Position: {x: 0.18, y: 1.66, z: 4.5}
       box.geometry.Box: {x: 0.4, y: 0.18, z: 1.7}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.05}
     }
     buttress_1 {
       box.transform.Position: {x: 0.55, z: -3}
-      base {
+      base : RubbleStone {
         box.transform.Position: {y: 1.6}
         box.geometry.Box: {x: 1.1, y: 3.2, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      weathering {
+      weathering : DressedStone {
         box.transform.Position: {x: 0.06, y: 3.3}
         box.geometry.Box: {x: 1.2, y: 0.3, z: 0.98}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: -0.3}
         box.geometry.Bevel: {radius: 0.06}
       }
-      upper {
+      upper : DressedStone {
         box.transform.Position: {x: -0.175, y: 4}
         box.geometry.Box: {x: 0.75, y: 1.6, z: 0.75}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      cap {
+      cap : DressedStone {
         box.transform.Position: {x: -0.14, y: 4.86}
         box.geometry.Box: {x: 0.86, y: 0.3, z: 0.84}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: -0.35}
         box.geometry.Bevel: {radius: 0.06}
       }
     }
     buttress_2 {
       box.transform.Position: {x: 0.55}
-      base {
+      base : RubbleStone {
         box.transform.Position: {y: 1.6}
         box.geometry.Box: {x: 1.1, y: 3.2, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      weathering {
+      weathering : DressedStone {
         box.transform.Position: {x: 0.06, y: 3.3}
         box.geometry.Box: {x: 1.2, y: 0.3, z: 0.98}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: -0.3}
         box.geometry.Bevel: {radius: 0.06}
       }
-      upper {
+      upper : DressedStone {
         box.transform.Position: {x: -0.175, y: 4}
         box.geometry.Box: {x: 0.75, y: 1.6, z: 0.75}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      cap {
+      cap : DressedStone {
         box.transform.Position: {x: -0.14, y: 4.86}
         box.geometry.Box: {x: 0.86, y: 0.3, z: 0.84}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: -0.35}
         box.geometry.Bevel: {radius: 0.06}
       }
     }
     buttress_3 {
       box.transform.Position: {x: 0.55, z: 3}
-      base {
+      base : RubbleStone {
         box.transform.Position: {y: 1.6}
         box.geometry.Box: {x: 1.1, y: 3.2, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      weathering {
+      weathering : DressedStone {
         box.transform.Position: {x: 0.06, y: 3.3}
         box.geometry.Box: {x: 1.2, y: 0.3, z: 0.98}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: -0.3}
         box.geometry.Bevel: {radius: 0.06}
       }
-      upper {
+      upper : DressedStone {
         box.transform.Position: {x: -0.175, y: 4}
         box.geometry.Box: {x: 0.75, y: 1.6, z: 0.75}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      cap {
+      cap : DressedStone {
         box.transform.Position: {x: -0.14, y: 4.86}
         box.geometry.Box: {x: 0.86, y: 0.3, z: 0.84}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: -0.35}
         box.geometry.Bevel: {radius: 0.06}
       }
     }
     buttress_4 {
       box.transform.Position: {x: 0.55, z: 6}
-      base {
+      base : RubbleStone {
         box.transform.Position: {y: 1.6}
         box.geometry.Box: {x: 1.1, y: 3.2, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      weathering {
+      weathering : DressedStone {
         box.transform.Position: {x: 0.06, y: 3.3}
         box.geometry.Box: {x: 1.2, y: 0.3, z: 0.98}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: -0.3}
         box.geometry.Bevel: {radius: 0.06}
       }
-      upper {
+      upper : DressedStone {
         box.transform.Position: {x: -0.175, y: 4}
         box.geometry.Box: {x: 0.75, y: 1.6, z: 0.75}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      cap {
+      cap : DressedStone {
         box.transform.Position: {x: -0.14, y: 4.86}
         box.geometry.Box: {x: 0.86, y: 0.3, z: 0.84}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: -0.35}
         box.geometry.Bevel: {radius: 0.06}
       }
@@ -1416,12 +1349,11 @@ prefab Church {
   }
   windows_south {
     box.transform.Position: {x: -3.5}
-    surround_1 {
+    surround_1 : DressedStone {
       box.transform.Position: {x: -0.03, y: 3.4, z: -4.5}
       box.geometry.ArchPanel: {x: 1.5, y: 3.4, z: 0.12, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {y: -1.571}
       box.geometry.Bevel: {radius: 0.04}
     }
@@ -1433,20 +1365,18 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: -1.571}
     }
-    sill_1 {
+    sill_1 : DressedStone {
       box.transform.Position: {x: -0.18, y: 1.66, z: -4.5}
       box.geometry.Box: {x: 0.4, y: 0.18, z: 1.7}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.05}
     }
-    surround_2 {
+    surround_2 : DressedStone {
       box.transform.Position: {x: -0.03, y: 3.4, z: -1.5}
       box.geometry.ArchPanel: {x: 1.5, y: 3.4, z: 0.12, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {y: -1.571}
       box.geometry.Bevel: {radius: 0.04}
     }
@@ -1458,20 +1388,18 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: -1.571}
     }
-    sill_2 {
+    sill_2 : DressedStone {
       box.transform.Position: {x: -0.18, y: 1.66, z: -1.5}
       box.geometry.Box: {x: 0.4, y: 0.18, z: 1.7}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.05}
     }
-    surround_3 {
+    surround_3 : DressedStone {
       box.transform.Position: {x: -0.03, y: 3.4, z: 1.5}
       box.geometry.ArchPanel: {x: 1.5, y: 3.4, z: 0.12, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {y: -1.571}
       box.geometry.Bevel: {radius: 0.04}
     }
@@ -1483,20 +1411,18 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: -1.571}
     }
-    sill_3 {
+    sill_3 : DressedStone {
       box.transform.Position: {x: -0.18, y: 1.66, z: 1.5}
       box.geometry.Box: {x: 0.4, y: 0.18, z: 1.7}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.05}
     }
-    surround_4 {
+    surround_4 : DressedStone {
       box.transform.Position: {x: -0.03, y: 3.4, z: 4.5}
       box.geometry.ArchPanel: {x: 1.5, y: 3.4, z: 0.12, style: ArchPointed}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.transform.Rotation: {y: -1.571}
       box.geometry.Bevel: {radius: 0.04}
     }
@@ -1508,158 +1434,141 @@ prefab Church {
       box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: -1.571}
     }
-    sill_4 {
+    sill_4 : DressedStone {
       box.transform.Position: {x: -0.18, y: 1.66, z: 4.5}
       box.geometry.Box: {x: 0.4, y: 0.18, z: 1.7}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.05}
     }
     buttress_1 {
       box.transform.Position: {x: -0.55, z: -3}
-      base {
+      base : RubbleStone {
         box.transform.Position: {y: 1.6}
         box.geometry.Box: {x: 1.1, y: 3.2, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      weathering {
+      weathering : DressedStone {
         box.transform.Position: {x: -0.06, y: 3.3}
         box.geometry.Box: {x: 1.2, y: 0.3, z: 0.98}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: 0.3}
         box.geometry.Bevel: {radius: 0.06}
       }
-      upper {
+      upper : DressedStone {
         box.transform.Position: {x: 0.175, y: 4}
         box.geometry.Box: {x: 0.75, y: 1.6, z: 0.75}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      cap {
+      cap : DressedStone {
         box.transform.Position: {x: 0.14, y: 4.86}
         box.geometry.Box: {x: 0.86, y: 0.3, z: 0.84}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: 0.35}
         box.geometry.Bevel: {radius: 0.06}
       }
     }
     buttress_2 {
       box.transform.Position: {x: -0.55}
-      base {
+      base : RubbleStone {
         box.transform.Position: {y: 1.6}
         box.geometry.Box: {x: 1.1, y: 3.2, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      weathering {
+      weathering : DressedStone {
         box.transform.Position: {x: -0.06, y: 3.3}
         box.geometry.Box: {x: 1.2, y: 0.3, z: 0.98}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: 0.3}
         box.geometry.Bevel: {radius: 0.06}
       }
-      upper {
+      upper : DressedStone {
         box.transform.Position: {x: 0.175, y: 4}
         box.geometry.Box: {x: 0.75, y: 1.6, z: 0.75}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      cap {
+      cap : DressedStone {
         box.transform.Position: {x: 0.14, y: 4.86}
         box.geometry.Box: {x: 0.86, y: 0.3, z: 0.84}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: 0.35}
         box.geometry.Bevel: {radius: 0.06}
       }
     }
     buttress_3 {
       box.transform.Position: {x: -0.55, z: 3}
-      base {
+      base : RubbleStone {
         box.transform.Position: {y: 1.6}
         box.geometry.Box: {x: 1.1, y: 3.2, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      weathering {
+      weathering : DressedStone {
         box.transform.Position: {x: -0.06, y: 3.3}
         box.geometry.Box: {x: 1.2, y: 0.3, z: 0.98}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: 0.3}
         box.geometry.Bevel: {radius: 0.06}
       }
-      upper {
+      upper : DressedStone {
         box.transform.Position: {x: 0.175, y: 4}
         box.geometry.Box: {x: 0.75, y: 1.6, z: 0.75}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      cap {
+      cap : DressedStone {
         box.transform.Position: {x: 0.14, y: 4.86}
         box.geometry.Box: {x: 0.86, y: 0.3, z: 0.84}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: 0.35}
         box.geometry.Bevel: {radius: 0.06}
       }
     }
     buttress_4 {
       box.transform.Position: {x: -0.55, z: 6}
-      base {
+      base : RubbleStone {
         box.transform.Position: {y: 1.6}
         box.geometry.Box: {x: 1.1, y: 3.2, z: 0.9}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      weathering {
+      weathering : DressedStone {
         box.transform.Position: {x: -0.06, y: 3.3}
         box.geometry.Box: {x: 1.2, y: 0.3, z: 0.98}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: 0.3}
         box.geometry.Bevel: {radius: 0.06}
       }
-      upper {
+      upper : DressedStone {
         box.transform.Position: {x: 0.175, y: 4}
         box.geometry.Box: {x: 0.75, y: 1.6, z: 0.75}
         box.material.Rgb: {r: 244, g: 226, b: 196}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.geometry.Bevel: {radius: 0.1}
       }
-      cap {
+      cap : DressedStone {
         box.transform.Position: {x: 0.14, y: 4.86}
         box.geometry.Box: {x: 0.86, y: 0.3, z: 0.84}
         box.material.Rgb: {r: 214, g: 196, b: 166}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         box.transform.Rotation: {z: 0.35}
         box.geometry.Bevel: {radius: 0.06}
       }

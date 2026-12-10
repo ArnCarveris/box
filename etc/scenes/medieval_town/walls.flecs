@@ -1,60 +1,56 @@
+include stone
+
 using box.surface
 
 @tree ChildOf
 prefab outer_wall_Battlement {
-  merlon_1 {
+  merlon_1 : RubbleStone {
     box.transform.Position: {-3.8, 0.12, 0}
     box.geometry.Box: {1.18, 1.45, 0.72}
     box.material.Rgb: {255, 255, 255}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingFit, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
     box.transform.Rotation: {y: -0.018, z: -0.024}
   }
-  merlon_2 {
+  merlon_2 : RubbleStone {
     box.transform.Position: {-1.9, 0.12, 0}
     box.geometry.Box: {1.18, 1.45, 0.72}
     box.material.Rgb: {255, 255, 255}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingFit, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
     box.transform.Rotation: {y: 0.015, z: -0.03}
   }
-  merlon_3 {
+  merlon_3 : RubbleStone {
     box.transform.Position: {0, 0.12, 0}
     box.geometry.Box: {1.18, 1.45, 0.72}
     box.material.Rgb: {255, 255, 255}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingFit, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
     box.transform.Rotation: {y: 0.004, z: -0.009}
   }
-  merlon_4 {
+  merlon_4 : RubbleStone {
     box.transform.Position: {1.9, 0.12, 0}
     box.geometry.Box: {1.18, 1.45, 0.72}
     box.material.Rgb: {255, 255, 255}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingFit, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
     box.transform.Rotation: {y: -0.044, z: 0.001}
   }
-  merlon_5 {
+  merlon_5 : RubbleStone {
     box.transform.Position: {3.8, 0.12, 0}
     box.geometry.Box: {1.18, 1.45, 0.72}
     box.material.Rgb: {255, 255, 255}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingFit, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
     box.transform.Rotation: {y: -0.046, z: -0.005}
   }
 }
 
 @tree ChildOf
-prefab outer_wall_Gate {
+prefab outer_wall_Gate : RubbleStone {
   box.geometry.Arch: {10, 8, 3.4, opening: 0.6, spring: 0.45, style: ArchRound}
   box.material.Rgb: {255, 255, 255}
-  box.material.PbrTextures: {albedo: stone, normal: stone_n}
-  box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
   battlement_front : outer_wall_Battlement {
     box.transform.Position: {0, 4.6, 1.475}
   }
@@ -65,26 +61,23 @@ prefab outer_wall_Gate {
 
 @tree ChildOf
 prefab outer_wall_Tower {
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {0, 0.7, 0}
     box.geometry.Cylinder: {segments: 24, smooth: true, length: 1.4, radius: 3.6}
     box.material.Rgb: {200, 194, 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
-  body {
+  body : RubbleStone {
     box.transform.Position: {0, 6, 0}
     box.geometry.Cylinder: {segments: 24, smooth: true, length: 12, radius: 3}
     box.material.Rgb: {255, 255, 255}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
-  corbel {
+  corbel : DressedStone {
     box.transform.Position: {0, 12.3, 0}
     box.geometry.Cylinder: {segments: 24, smooth: true, length: 0.7, radius: 3.55}
     box.material.Rgb: {200, 194, 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
   roof {
     box.transform.Position: {0, 15.9, 0}
@@ -137,219 +130,193 @@ prefab outer_wall_Tower {
 
 @tree ChildOf
 prefab wall_kit_Wall12 {
-  body {
+  body : RubbleStone {
     box.transform.Position: {y: 2}
     box.geometry.Box: {x: 12, y: 4, z: 1.6}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {y: 0.4}
     box.geometry.Box: {x: 12, y: 0.8, z: 2.3}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.18}
   }
-  band {
+  band : DressedStone {
     box.transform.Position: {y: 3.83, z: 0.95}
     box.geometry.Box: {x: 12, y: 0.34, z: 0.5}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.08}
   }
-  merlon_1 {
+  merlon_1 : RubbleStone {
     box.transform.Position: {x: -5.4, y: 4.44, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.879, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_2 {
+  merlon_2 : RubbleStone {
     box.transform.Position: {x: -4.2, y: 4.443, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.886, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_3 {
+  merlon_3 : RubbleStone {
     box.transform.Position: {x: -3, y: 4.447, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.893, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_4 {
+  merlon_4 : RubbleStone {
     box.transform.Position: {x: -1.8, y: 4.45, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.9, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_5 {
+  merlon_5 : RubbleStone {
     box.transform.Position: {x: -0.6, y: 4.454, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.908, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_6 {
+  merlon_6 : RubbleStone {
     box.transform.Position: {x: 0.6, y: 4.479, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.958, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_7 {
+  merlon_7 : RubbleStone {
     box.transform.Position: {x: 1.8, y: 4.456, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.911, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_8 {
+  merlon_8 : RubbleStone {
     box.transform.Position: {x: 3, y: 4.432, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.865, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_9 {
+  merlon_9 : RubbleStone {
     box.transform.Position: {x: 4.2, y: 4.479, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.958, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_10 {
+  merlon_10 : RubbleStone {
     box.transform.Position: {x: 5.4, y: 4.456, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.911, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
 }
 
 @tree ChildOf
 prefab wall_kit_Wall6 {
-  body {
+  body : RubbleStone {
     box.transform.Position: {y: 2}
     box.geometry.Box: {x: 6, y: 4, z: 1.6}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {y: 0.4}
     box.geometry.Box: {x: 6, y: 0.8, z: 2.3}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.18}
   }
-  band {
+  band : DressedStone {
     box.transform.Position: {y: 3.83, z: 0.95}
     box.geometry.Box: {x: 6, y: 0.34, z: 0.5}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.08}
   }
-  merlon_1 {
+  merlon_1 : RubbleStone {
     box.transform.Position: {x: -2.4, y: 4.456, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.911, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_2 {
+  merlon_2 : RubbleStone {
     box.transform.Position: {x: -1.2, y: 4.459, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.918, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_3 {
+  merlon_3 : RubbleStone {
     box.transform.Position: {y: 4.463, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.926, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_4 {
+  merlon_4 : RubbleStone {
     box.transform.Position: {x: 1.2, y: 4.439, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.879, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_5 {
+  merlon_5 : RubbleStone {
     box.transform.Position: {x: 2.4, y: 4.486, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.972, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
 }
 
 @tree ChildOf
 prefab wall_kit_Postern {
-  body {
+  body : RubbleStone {
     box.transform.Position: {y: 2}
     box.geometry.Arch: {x: 6, y: 4, z: 1.6, opening: 0.2}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
   }
-  plinth_l {
+  plinth_l : RubbleStone {
     box.transform.Position: {x: -1.8, y: 0.4}
     box.geometry.Box: {x: 2.4, y: 0.8, z: 2.3}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.18}
   }
-  plinth_r {
+  plinth_r : RubbleStone {
     box.transform.Position: {x: 1.8, y: 0.4}
     box.geometry.Box: {x: 2.4, y: 0.8, z: 2.3}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.18}
   }
-  band {
+  band : DressedStone {
     box.transform.Position: {y: 3.83, z: 0.95}
     box.geometry.Box: {x: 6, y: 0.34, z: 0.5}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.08}
   }
-  surround {
+  surround : DressedStone {
     box.transform.Position: {y: 1.4, z: 0.82}
     box.geometry.Arch: {x: 1.9, y: 2.8, z: 0.16, opening: 0.64, spring: 0.72}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
   }
   door {
     box.transform.Position: {y: 1.3, z: 0.35}
@@ -370,144 +337,128 @@ prefab wall_kit_Postern {
     box.material.Rgb: {r: 58, g: 52, b: 48}
     box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
   }
-  step {
+  step : RubbleStone {
     box.transform.Position: {y: 0.08, z: 1.3}
     box.geometry.Box: {x: 1.6, y: 0.16, z: 0.6}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.05}
   }
-  merlon_1 {
+  merlon_1 : RubbleStone {
     box.transform.Position: {x: -2.4, y: 4.456, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.911, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_2 {
+  merlon_2 : RubbleStone {
     box.transform.Position: {x: -1.2, y: 4.459, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.918, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_3 {
+  merlon_3 : RubbleStone {
     box.transform.Position: {y: 4.463, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.926, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_4 {
+  merlon_4 : RubbleStone {
     box.transform.Position: {x: 1.2, y: 4.439, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.879, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_5 {
+  merlon_5 : RubbleStone {
     box.transform.Position: {x: 2.4, y: 4.486, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.972, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
 }
 
 @tree ChildOf
 prefab wall_kit_Stair {
-  flight {
+  flight : RubbleStone {
     box.transform.Position: {y: 2, z: -1.55}
     box.geometry.Stairs: {x: 1.5, y: 4, z: 5, steps: 14}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.transform.Rotation: {y: -1.5708}
   }
-  landing {
+  landing : RubbleStone {
     box.transform.Position: {x: 3.1, y: 3.9, z: -1.55}
     box.geometry.Box: {x: 1.2, y: 0.2, z: 1.5}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.05}
   }
 }
 
 @tree ChildOf
 prefab wall_kit_Wall3 {
-  body {
+  body : RubbleStone {
     box.transform.Position: {y: 2}
     box.geometry.Box: {x: 3, y: 4, z: 1.6}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {y: 0.4}
     box.geometry.Box: {x: 3, y: 0.8, z: 2.3}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.18}
   }
-  band {
+  band : DressedStone {
     box.transform.Position: {y: 3.83, z: 0.95}
     box.geometry.Box: {x: 3, y: 0.34, z: 0.5}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.08}
   }
-  merlon_1 {
+  merlon_1 : RubbleStone {
     box.transform.Position: {x: -0.6, y: 4.423, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.847, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
-  merlon_2 {
+  merlon_2 : RubbleStone {
     box.transform.Position: {x: 0.6, y: 4.448, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.897, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
 }
 
 @tree ChildOf
 prefab wall_kit_TowerSquare {
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {y: 0.4}
     box.geometry.Box: {x: 3.7, y: 0.8, z: 3.7}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.18}
   }
-  body {
+  body : RubbleStone {
     box.transform.Position: {y: 3.75}
     box.geometry.Box: {x: 3.2, y: 7.5, z: 3.2}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
-  cornice {
+  cornice : DressedStone {
     box.transform.Position: {y: 7.33}
     box.geometry.Box: {x: 3.6, y: 0.34, z: 3.6}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.08}
   }
   slit_1 {
@@ -534,143 +485,126 @@ prefab wall_kit_TowerSquare {
     box.material.Rgb: {r: 34, g: 30, b: 28}
     box.transform.Rotation: {y: -1.5708}
   }
-  merlon_1 {
+  merlon_1 : RubbleStone {
     box.transform.Position: {x: -1.25, y: 7.918, z: 1.43}
     box.geometry.Box: {x: 0.62, y: 0.835, z: 0.46}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_2 {
+  merlon_2 : RubbleStone {
     box.transform.Position: {x: -1.25, y: 7.943, z: -1.43}
     box.geometry.Box: {x: 0.62, y: 0.886, z: 0.46}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_3 {
+  merlon_3 : RubbleStone {
     box.transform.Position: {y: 7.968, z: 1.43}
     box.geometry.Box: {x: 0.62, y: 0.936, z: 0.46}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_4 {
+  merlon_4 : RubbleStone {
     box.transform.Position: {y: 7.923, z: -1.43}
     box.geometry.Box: {x: 0.62, y: 0.846, z: 0.46}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_5 {
+  merlon_5 : RubbleStone {
     box.transform.Position: {x: 1.25, y: 7.948, z: 1.43}
     box.geometry.Box: {x: 0.62, y: 0.896, z: 0.46}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_6 {
+  merlon_6 : RubbleStone {
     box.transform.Position: {x: 1.25, y: 7.903, z: -1.43}
     box.geometry.Box: {x: 0.62, y: 0.807, z: 0.46}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_7 {
+  merlon_7 : RubbleStone {
     box.transform.Position: {x: 1.43, y: 7.928, z: -0.62}
     box.geometry.Box: {x: 0.46, y: 0.857, z: 0.62}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_8 {
+  merlon_8 : RubbleStone {
     box.transform.Position: {x: -1.43, y: 7.954, z: -0.62}
     box.geometry.Box: {x: 0.46, y: 0.907, z: 0.62}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_9 {
+  merlon_9 : RubbleStone {
     box.transform.Position: {x: 1.43, y: 7.909, z: 0.62}
     box.geometry.Box: {x: 0.46, y: 0.817, z: 0.62}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  merlon_10 {
+  merlon_10 : RubbleStone {
     box.transform.Position: {x: -1.43, y: 7.934, z: 0.62}
     box.geometry.Box: {x: 0.46, y: 0.868, z: 0.62}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
 }
 
 @tree ChildOf
 prefab wall_kit_Joint {
-  pier {
+  pier : RubbleStone {
     box.transform.Position: {y: 2}
     box.geometry.Cylinder: {segments: 20, smooth: true, length: 4, radius: 1}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {y: 0.4}
     box.geometry.Cylinder: {segments: 20, smooth: true, length: 0.8, radius: 1.32}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
-  band {
+  band : DressedStone {
     box.transform.Position: {y: 3.83}
     box.geometry.Cylinder: {segments: 20, smooth: true, length: 0.34, radius: 1.24}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
-  merlon_1 {
+  merlon_1 : RubbleStone {
     box.transform.Position: {y: 4.483, z: 0.72}
     box.geometry.Box: {x: 0.78, y: 0.965, z: 0.5}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.07}
   }
 }
 
 @tree ChildOf
 prefab wall_kit_TowerRound {
-  base {
+  base : RubbleStone {
     box.transform.Position: {y: 0.6}
     box.geometry.Frustum: {smooth: true, length: 1.2, radius_bottom: 2.55, radius_top: 2.12}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
-  body {
+  body : RubbleStone {
     box.transform.Position: {y: 3.25}
     box.geometry.Cylinder: {smooth: true, length: 6.5, radius: 2.1}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
-  corbel {
+  corbel : DressedStone {
     box.transform.Position: {y: 6.55}
     box.geometry.Cylinder: {smooth: true, length: 0.5, radius: 2.45}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
   roof {
     box.transform.Position: {y: 9}
@@ -728,28 +662,25 @@ prefab wall_kit_TowerRound {
 
 @tree ChildOf
 prefab wall_kit_TowerSquareTall {
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {y: 0.4}
     box.geometry.Box: {x: 3.7, y: 0.8, z: 3.7}
     box.material.Rgb: {r: 196, g: 180, b: 160}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.18}
   }
-  body {
+  body : RubbleStone {
     box.transform.Position: {y: 5.25}
     box.geometry.Box: {x: 3.2, y: 10.5, z: 3.2}
     box.material.Rgb: {r: 246, g: 230, b: 206}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
-  cornice {
+  cornice : DressedStone {
     box.transform.Position: {y: 10.33}
     box.geometry.Box: {x: 3.6, y: 0.34, z: 3.6}
     box.material.Rgb: {r: 222, g: 206, b: 184}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.08}
   }
   slit_1 {
@@ -792,20 +723,18 @@ prefab wall_kit_TowerSquareTall {
 
 @tree ChildOf
 prefab gate_samples_Gatehouse {
-  plinth {
+  plinth : RubbleStone {
     box.transform.Position: {x: -3.6, y: 0.4}
     box.geometry.Box: {x: 2.55, y: 0.8, z: 8.6}
     box.material.Rgb: {r: 168, g: 150, b: 130}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
   }
-  arch {
+  arch : DressedStone {
     box.transform.Position: {y: 4.6}
     box.geometry.Arch: {x: 9.4, y: 9.2, z: 8, spring: 0.55}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
     door {
       box.transform.Position: {y: -0.8951, z: -4}
@@ -1054,107 +983,95 @@ prefab gate_samples_Gatehouse {
       }
     }
   }
-  ring_front {
+  ring_front : DressedStone {
     box.transform.Position: {y: 4.6, z: 4.12}
     box.geometry.Arch: {x: 6.2, y: 8, z: 0.36, opening: 0.74, spring: 0.62}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
-  ring_back {
+  ring_back : DressedStone {
     box.transform.Position: {y: 4.6, z: -4.12}
     box.geometry.Arch: {x: 6.2, y: 8, z: 0.36, opening: 0.74, spring: 0.62}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
-  keystone {
+  keystone : DressedStone {
     box.transform.Position: {y: 8, z: 4.28}
     box.geometry.Box: {x: 0.9, y: 1.1, z: 0.6}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
-  cornice {
+  cornice : DressedStone {
     box.transform.Position: {y: 9.35}
     box.geometry.Box: {x: 10, y: 0.5, z: 8.8}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
-  merlon_f1 {
+  merlon_f1 : RubbleStone {
     box.transform.Position: {x: -3.9, y: 10.2, z: 4.05}
     box.geometry.Box: {x: 1.3, y: 1.4, z: 0.7}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.16}
     box.transform.Rotation: {y: -0.004, z: 0.004}
   }
-  merlon_f2 {
+  merlon_f2 : RubbleStone {
     box.transform.Position: {x: -1.3, y: 10.2, z: 4.05}
     box.geometry.Box: {x: 1.3, y: 1.4, z: 0.7}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.16}
     box.transform.Rotation: {y: 0.034, z: -0.002}
   }
-  merlon_f3 {
+  merlon_f3 : RubbleStone {
     box.transform.Position: {x: 1.3, y: 10.2, z: 4.05}
     box.geometry.Box: {x: 1.3, y: 1.4, z: 0.7}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.16}
     box.transform.Rotation: {y: 0.001, z: 0.006}
   }
-  merlon_f4 {
+  merlon_f4 : RubbleStone {
     box.transform.Position: {x: 3.9, y: 10.2, z: 4.05}
     box.geometry.Box: {x: 1.3, y: 1.4, z: 0.7}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.16}
     box.transform.Rotation: {y: -0.025, z: 0.001}
   }
-  merlon_b1 {
+  merlon_b1 : RubbleStone {
     box.transform.Position: {x: -3.9, y: 10.2, z: -4.05}
     box.geometry.Box: {x: 1.3, y: 1.4, z: 0.7}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.16}
     box.transform.Rotation: {y: 0.01, z: 0.021}
   }
-  merlon_b2 {
+  merlon_b2 : RubbleStone {
     box.transform.Position: {x: -1.3, y: 10.2, z: -4.05}
     box.geometry.Box: {x: 1.3, y: 1.4, z: 0.7}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.16}
     box.transform.Rotation: {y: -0.032, z: -0.014}
   }
-  merlon_b3 {
+  merlon_b3 : RubbleStone {
     box.transform.Position: {x: 1.3, y: 10.2, z: -4.05}
     box.geometry.Box: {x: 1.3, y: 1.4, z: 0.7}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.16}
     box.transform.Rotation: {y: -0.033, z: 0.022}
   }
-  merlon_b4 {
+  merlon_b4 : RubbleStone {
     box.transform.Position: {x: 3.9, y: 10.2, z: -4.05}
     box.geometry.Box: {x: 1.3, y: 1.4, z: 0.7}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.16}
     box.transform.Rotation: {y: 0.015, z: -0.032}
   }
@@ -1529,12 +1446,11 @@ prefab gate_samples_Gatehouse {
       box.material.texture.Mapping: {mode: MappingFit, size: 2}
       box.transform.Rotation: {y: 1.571}
     }
-    chimney {
+    chimney : RubbleStone {
       box.transform.Position: {x: 2.6, y: 15.654, z: -1.2}
       box.geometry.Box: {x: 0.8, y: 2.6, z: 0.8}
       box.material.Rgb: {r: 196, g: 160, b: 132}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       box.geometry.Bevel: {radius: 0.1}
     }
     chimney_cap {
@@ -1548,33 +1464,29 @@ prefab gate_samples_Gatehouse {
   }
   tower_left {
     box.transform.Position: {x: -6.3, z: 0.9}
-    foot {
+    foot : RubbleStone {
       box.transform.Position: {y: 1.1}
       box.geometry.Frustum: {smooth: true, length: 2.2, radius_bottom: 3.3, radius_top: 2.75}
       box.material.Rgb: {r: 168, g: 150, b: 130}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     }
-    body {
+    body : RubbleStone {
       box.transform.Position: {y: 7.1}
       box.geometry.Cylinder: {smooth: true, length: 10, radius: 2.75}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     }
-    corbel {
+    corbel : DressedStone {
       box.transform.Position: {y: 12.35}
       box.geometry.Frustum: {smooth: true, length: 0.7, radius_bottom: 2.85, radius_top: 3.25}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     }
-    top {
+    top : RubbleStone {
       box.transform.Position: {y: 13.3}
       box.geometry.Cylinder: {smooth: true, length: 1.2, radius: 3.2}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     }
     roof {
       box.transform.Position: {y: 17.4}
@@ -1627,33 +1539,29 @@ prefab gate_samples_Gatehouse {
   }
   tower_right {
     box.transform.Position: {x: 6.3, z: 0.9}
-    foot {
+    foot : RubbleStone {
       box.transform.Position: {y: 1.1}
       box.geometry.Frustum: {smooth: true, length: 2.2, radius_bottom: 3.3, radius_top: 2.75}
       box.material.Rgb: {r: 168, g: 150, b: 130}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     }
-    body {
+    body : RubbleStone {
       box.transform.Position: {y: 7.1}
       box.geometry.Cylinder: {smooth: true, length: 10, radius: 2.75}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     }
-    corbel {
+    corbel : DressedStone {
       box.transform.Position: {y: 12.35}
       box.geometry.Frustum: {smooth: true, length: 0.7, radius_bottom: 2.85, radius_top: 3.25}
       box.material.Rgb: {r: 214, g: 196, b: 166}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     }
-    top {
+    top : RubbleStone {
       box.transform.Position: {y: 13.3}
       box.geometry.Cylinder: {smooth: true, length: 1.2, radius: 3.2}
       box.material.Rgb: {r: 244, g: 226, b: 196}
-      box.material.PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     }
     roof {
       box.transform.Position: {y: 17.4}
@@ -1909,12 +1817,11 @@ prefab gate_samples_Gatehouse {
       ]
     }
   }
-  plinth_r {
+  plinth_r : RubbleStone {
     box.transform.Position: {x: 3.6, y: 0.4}
     box.geometry.Box: {x: 2.55, y: 0.8, z: 8.6}
     box.material.Rgb: {r: 168, g: 150, b: 130}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
   }
   floor {
@@ -1928,106 +1835,94 @@ prefab gate_samples_Gatehouse {
 
 @tree ChildOf
 prefab gate_samples_MoatBridge {
-  span_1 {
+  span_1 : RubbleStone {
     box.transform.Position: {y: -1.6, z: 6.85}
     box.geometry.Arch: {x: 4.5, y: 3.6, z: 4.8, opening: 0.78, spring: 0.3}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.transform.Rotation: {y: 1.571}
     box.geometry.Bevel: {radius: 0.12}
   }
-  span_2 {
+  span_2 : RubbleStone {
     box.transform.Position: {y: -1.6, z: 11.35}
     box.geometry.Arch: {x: 4.5, y: 3.6, z: 4.8, opening: 0.78, spring: 0.3}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.transform.Rotation: {y: 1.571}
     box.geometry.Bevel: {radius: 0.12}
   }
-  pier {
+  pier : RubbleStone {
     box.transform.Position: {y: -1.6, z: 4.6}
     box.geometry.Box: {x: 5, y: 3.6, z: 0.9}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
-  abutment {
+  abutment : RubbleStone {
     box.transform.Position: {y: -1.6, z: 14.4}
     box.geometry.Box: {x: 5.6, y: 3.6, z: 1.6}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
   }
-  cutwater_1l {
+  cutwater_1l : RubbleStone {
     box.transform.Position: {x: -2.45, y: -1.75, z: 4.6}
     box.geometry.Box: {x: 1.3, y: 3.3, z: 1.3}
     box.material.Rgb: {r: 168, g: 150, b: 130}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.transform.Rotation: {y: 0.785}
     box.geometry.Bevel: {radius: 0.12}
   }
-  cutcap_1l {
+  cutcap_1l : DressedStone {
     box.transform.Position: {x: -2.45, y: 0.3, z: 4.6}
     box.geometry.Cone: {segments: 4, length: 0.8, radius: 0.92}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.transform.Rotation: {}
   }
-  cutwater_1r {
+  cutwater_1r : RubbleStone {
     box.transform.Position: {x: 2.45, y: -1.75, z: 4.6}
     box.geometry.Box: {x: 1.3, y: 3.3, z: 1.3}
     box.material.Rgb: {r: 168, g: 150, b: 130}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.transform.Rotation: {y: 0.785}
     box.geometry.Bevel: {radius: 0.12}
   }
-  cutcap_1r {
+  cutcap_1r : DressedStone {
     box.transform.Position: {x: 2.45, y: 0.3, z: 4.6}
     box.geometry.Cone: {segments: 4, length: 0.8, radius: 0.92}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.transform.Rotation: {}
   }
-  cutwater_2l {
+  cutwater_2l : RubbleStone {
     box.transform.Position: {x: -2.45, y: -1.75, z: 9.1}
     box.geometry.Box: {x: 1.3, y: 3.3, z: 1.3}
     box.material.Rgb: {r: 168, g: 150, b: 130}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.transform.Rotation: {y: 0.785}
     box.geometry.Bevel: {radius: 0.12}
   }
-  cutcap_2l {
+  cutcap_2l : DressedStone {
     box.transform.Position: {x: -2.45, y: 0.3, z: 9.1}
     box.geometry.Cone: {segments: 4, length: 0.8, radius: 0.92}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.transform.Rotation: {}
   }
-  cutwater_2r {
+  cutwater_2r : RubbleStone {
     box.transform.Position: {x: 2.45, y: -1.75, z: 9.1}
     box.geometry.Box: {x: 1.3, y: 3.3, z: 1.3}
     box.material.Rgb: {r: 168, g: 150, b: 130}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.transform.Rotation: {y: 0.785}
     box.geometry.Bevel: {radius: 0.12}
   }
-  cutcap_2r {
+  cutcap_2r : DressedStone {
     box.transform.Position: {x: 2.45, y: 0.3, z: 9.1}
     box.geometry.Cone: {segments: 4, length: 0.8, radius: 0.92}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
     box.transform.Rotation: {}
   }
   deck {
@@ -2037,52 +1932,46 @@ prefab gate_samples_MoatBridge {
     box.material.PbrTextures: {albedo: cobble, normal: cobble_n}
     box.material.texture.Mapping: {mode: MappingWorld, size: 3}
   }
-  parapet_l {
+  parapet_l : RubbleStone {
     box.transform.Position: {x: -2.3, y: 0.72, z: 9.9}
     box.geometry.Box: {x: 0.45, y: 0.85, z: 10.6}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
-  coping_l {
+  coping_l : DressedStone {
     box.transform.Position: {x: -2.3, y: 1.22, z: 9.9}
     box.geometry.Box: {x: 0.62, y: 0.18, z: 10.8}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  post_l {
+  post_l : DressedStone {
     box.transform.Position: {x: -2.3, y: 1, z: 4.45}
     box.geometry.Box: {x: 0.75, y: 1.5, z: 0.75}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
-  parapet_r {
+  parapet_r : RubbleStone {
     box.transform.Position: {x: 2.3, y: 0.72, z: 9.9}
     box.geometry.Box: {x: 0.45, y: 0.85, z: 10.6}
     box.material.Rgb: {r: 244, g: 226, b: 196}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
-  coping_r {
+  coping_r : DressedStone {
     box.transform.Position: {x: 2.3, y: 1.22, z: 9.9}
     box.geometry.Box: {x: 0.62, y: 0.18, z: 10.8}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.06}
   }
-  post_r {
+  post_r : DressedStone {
     box.transform.Position: {x: 2.3, y: 1, z: 4.45}
     box.geometry.Box: {x: 0.75, y: 1.5, z: 0.75}
     box.material.Rgb: {r: 214, g: 196, b: 166}
-    box.material.PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
   drawbridge {

@@ -4,86 +4,76 @@ using box.material
 using box.texture
 
 prefab townv2_Guildhall {
-  plinth {
+  plinth : RubbleStone {
     Position: {0, -0.4, 0}
     Box: {16.4, 1.6, 9.4}
     Rgb: {176, 162, 146}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  floor {
+  floor : RubbleStone {
     Position: {0, 0.42, 0.6}
     Box: {15.8, 0.12, 7.6}
     Rgb: {210, 196, 172}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.02}
   }
-  arcade_0 {
+  arcade_0 : DressedStone {
     Position: {-6.4, 2.6, 4.1}
     Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  arcade_1 {
+  arcade_1 : DressedStone {
     Position: {-3.2, 2.6, 4.1}
     Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  arcade_2 {
+  arcade_2 : DressedStone {
     Position: {0, 2.6, 4.1}
     Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  arcade_3 {
+  arcade_3 : DressedStone {
     Position: {3.2, 2.6, 4.1}
     Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  arcade_4 {
+  arcade_4 : DressedStone {
     Position: {6.4, 2.6, 4.1}
     Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  arcade_side_w {
+  arcade_side_w : DressedStone {
     Position: {-7.6, 2.6, 2.9}
     Rotation: {0, 1.571, 0}
     Arch: {3.2, 4.6, 0.8, opening: 0.55, spring: 0.58}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  arcade_side_e {
+  arcade_side_e : DressedStone {
     Position: {7.6, 2.6, 2.9}
     Rotation: {0, 1.571, 0}
     Arch: {3.2, 4.6, 0.8, opening: 0.55, spring: 0.58}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  hall_wall {
+  hall_wall : RubbleStone {
     Position: {0, 2.6, -1.4}
     Box: {15.8, 4.6, 5.8}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
   door_0 {
@@ -1017,39 +1007,35 @@ prefab townv2_Guildhall {
       box.material.texture.Transform: {0.5, 0.5}
     }
   }
-  chimney_0 {
+  chimney_0 : RubbleStone {
     Position: {5.2, 13.497, -1.6}
     Box: {0.9, 9.474, 0.9}
     Rgb: {176, 162, 146}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.04}
   }
-  chimney_1 {
+  chimney_1 : RubbleStone {
     Position: {-6.6, 13.497, -1.6}
     Box: {0.9, 9.474, 0.9}
     Rgb: {176, 162, 146}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.04}
   }
 }
 
 prefab townv2_ClockTower {
-  plinth {
+  plinth : RubbleStone {
     Position: {0, -0.3, 0}
     Box: {5.6, 1.4, 5.6}
     Rgb: {176, 162, 146}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
-  base {
+  base : RubbleStone {
     Position: {0, 3.5, 0}
     Box: {5, 7, 5}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.1}
   }
   door {
@@ -1059,40 +1045,36 @@ prefab townv2_ClockTower {
     PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
   }
-  door_arch {
+  door_arch : DressedStone {
     Position: {0, 1.6, 2.56}
     ArchPanel: {1.8, 2.9, 0.06}
     Rgb: {214, 196, 166}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
   }
-  course {
+  course : DressedStone {
     Position: {0, 7, 0}
     Box: {5.4, 0.35, 5.4}
     Rgb: {214, 196, 166}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.04}
   }
   lean_1 {
     Position: {0, 7, 0}
     Rotation: {0.008, 0, 0.018}
-    mid {
+    mid : RubbleStone {
       Position: {0, 2.75, 0}
       Box: {4.6, 5.5, 4.6}
       Rgb: {236, 220, 190}
-      PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.08}
     }
     slit_0 {
       Position: {0, 2.8, -2.33}
-      surround {
+      surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
         Rgb: {214, 196, 166}
-        PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
         Position: {0, -0.05, -0.05}
@@ -1104,12 +1086,11 @@ prefab townv2_ClockTower {
     slit_1 {
       Position: {-2.33, 2.8, 0}
       Rotation: {0, 1.571, 0}
-      surround {
+      surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
         Rgb: {214, 196, 166}
-        PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
         Position: {0, -0.05, -0.05}
@@ -1121,12 +1102,11 @@ prefab townv2_ClockTower {
     slit_2 {
       Position: {0, 2.8, 2.33}
       Rotation: {0, 3.142, 0}
-      surround {
+      surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
         Rgb: {214, 196, 166}
-        PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
         Position: {0, -0.05, -0.05}
@@ -1138,12 +1118,11 @@ prefab townv2_ClockTower {
     slit_3 {
       Position: {2.33, 2.8, 0}
       Rotation: {0, -1.571, 0}
-      surround {
+      surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
         Rgb: {214, 196, 166}
-        PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
         Position: {0, -0.05, -0.05}
@@ -1152,12 +1131,11 @@ prefab townv2_ClockTower {
         PbrMaterial: {roughness: 0.9}
       }
     }
-    course {
+    course : DressedStone {
       Position: {0, 5.5, 0}
       Box: {5.2, 0.3, 5.2}
       Rgb: {214, 196, 166}
-      PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.04}
     }
     lean_2 {
@@ -1701,44 +1679,39 @@ prefab townv2_ClockTower {
       lean_3 {
         Position: {0, 3.8, 0}
         Rotation: {0.004, 0, 0.014}
-        floor {
+        floor : RubbleStone {
           Position: {0, 0.1, 0}
           Box: {4.8, 0.2, 4.8}
           Rgb: {214, 196, 166}
-          PbrTextures: {albedo: stone, normal: stone_n}
-          box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+          box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.08}
         }
-        pier_0 {
+        pier_0 : RubbleStone {
           Position: {-2.05, 1.3, -2.05}
           Box: {0.7, 2.6, 0.7}
           Rgb: {236, 220, 190}
-          PbrTextures: {albedo: stone, normal: stone_n}
-          box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+          box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.05}
         }
-        pier_1 {
+        pier_1 : RubbleStone {
           Position: {2.05, 1.3, -2.05}
           Box: {0.7, 2.6, 0.7}
           Rgb: {236, 220, 190}
-          PbrTextures: {albedo: stone, normal: stone_n}
-          box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+          box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.05}
         }
-        pier_2 {
+        pier_2 : RubbleStone {
           Position: {2.05, 1.3, 2.05}
           Box: {0.7, 2.6, 0.7}
           Rgb: {236, 220, 190}
-          PbrTextures: {albedo: stone, normal: stone_n}
-          box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+          box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.05}
         }
-        pier_3 {
+        pier_3 : RubbleStone {
           Position: {-2.05, 1.3, 2.05}
           Box: {0.7, 2.6, 0.7}
           Rgb: {236, 220, 190}
-          PbrTextures: {albedo: stone, normal: stone_n}
-          box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+          box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.05}
         }
         bell {
@@ -1747,12 +1720,11 @@ prefab townv2_ClockTower {
           Rgb: {222, 176, 64}
           PbrMaterial: {metallic: 0.7, roughness: 0.35}
         }
-        lintel {
+        lintel : DressedStone {
           Position: {0, 2.75, 0}
           Box: {4.8, 0.3, 4.8}
           Rgb: {236, 220, 190}
-          PbrTextures: {albedo: stone, normal: stone_n}
-          box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+          box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.04}
         }
         roof {
@@ -1781,28 +1753,25 @@ prefab townv2_ClockTower {
 }
 
 prefab townv2_Watermill {
-  foundation {
+  foundation : RubbleStone {
     Position: {0, -2.4, 0.4}
     Box: {10.6, 5.6, 9.4}
     Rgb: {176, 162, 146}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.1}
   }
-  ground_storey {
+  ground_storey : RubbleStone {
     Position: {0, 2, 0}
     Box: {10, 4, 8}
     Rgb: {236, 220, 190}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.08}
   }
-  course {
+  course : DressedStone {
     Position: {0, 4.05, 0}
     Box: {10.3, 0.25, 8.3}
     Rgb: {214, 196, 166}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.03}
   }
   upper_w {
@@ -2372,12 +2341,11 @@ prefab townv2_Watermill {
   }
   win_w {
     Position: {2.4, 2.2, -4.03}
-    surround {
+    surround : DressedStone {
       Position: {0, 0, 0}
       ArchPanel: {1.3, 1.5, 0.12, style: ArchFlat}
       Rgb: {214, 196, 166}
-      PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     glass {
       Position: {0, -0.05, -0.05}
@@ -2389,12 +2357,11 @@ prefab townv2_Watermill {
   win_e {
     Position: {0, 2.2, 4.03}
     Rotation: {0, 3.142, 0}
-    surround {
+    surround : DressedStone {
       Position: {0, 0, 0}
       ArchPanel: {1.3, 1.5, 0.12, style: ArchFlat}
       Rgb: {214, 196, 166}
-      PbrTextures: {albedo: stone, normal: stone_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     glass {
       Position: {0, -0.05, -0.05}
@@ -2411,12 +2378,11 @@ prefab townv2_Watermill {
     box.material.texture.Mapping: {mode: MappingFit}
     Bevel: {radius: 0.02}
   }
-  chimney {
+  chimney : RubbleStone {
     Position: {3.2, 11.205, 1.4}
     Box: {0.8, 8.65, 0.8}
     Rgb: {176, 162, 146}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.04}
   }
   wheel {
@@ -2634,20 +2600,18 @@ prefab townv2_Watermill {
     Rgb: {46, 42, 40}
     PbrMaterial: {metallic: 0.6, roughness: 0.5}
   }
-  wheel_pier_0 {
+  wheel_pier_0 : RubbleStone {
     Position: {-3.6, -2.8, 4.9}
     Box: {0.6, 2.4, 1.8}
     Rgb: {176, 162, 146}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.05}
   }
-  wheel_pier_2 {
+  wheel_pier_2 : RubbleStone {
     Position: {3.6, -2.8, 4.9}
     Box: {0.6, 2.4, 1.8}
     Rgb: {176, 162, 146}
-    PbrTextures: {albedo: stone, normal: stone_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.05}
   }
 }

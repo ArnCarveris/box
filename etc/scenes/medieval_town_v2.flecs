@@ -1,5 +1,6 @@
 include town_textures
 include medieval_town/materials
+include medieval_town/stone
 include medieval_town/prop_textures
 include medieval_town/prop_shapes
 include medieval_town/props
