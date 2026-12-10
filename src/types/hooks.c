@@ -198,6 +198,124 @@ static void box_owned_move(
     }
 }
 
+/** Compare elements of an owned member.
+ *
+ * @param ti Type info of the elements, NULL when trivially copyable
+ * @param a The first elements
+ * @param b The second elements
+ * @param count Number of elements
+ * @param elem_size Size of an element
+ * @return Whether the elements are equal, false when they cannot be compared
+ */
+static bool box_owned_elems_equal(
+    const ecs_type_info_t *ti,
+    const void *a,
+    const void *b,
+    int32_t count,
+    ecs_size_t elem_size)
+{
+    bool result = true;
+    if (count && a != b) {
+        if (ti && ti->hooks.equals && !(ti->hooks.flags & ECS_TYPE_HOOK_EQUALS_ILLEGAL)) {
+            int32_t i;
+            for (i = 0; result && i < count; i ++) {
+                result = ti->hooks.equals(
+                    ECS_ELEM(a, elem_size, i), ECS_ELEM(b, elem_size, i), ti);
+            }
+        } else if (ti && (ti->hooks.copy || ti->hooks.dtor)) {
+            result = false;
+        } else {
+            result = !ecs_os_memcmp(a, b, elem_size * count);
+        }
+    }
+
+    return result;
+}
+
+/** Compare an owned member of two values by content.
+ *
+ * @param member The owned member
+ * @param a The member in the first value
+ * @param b The member in the second value
+ * @return Whether the members are equal
+ */
+static bool box_owned_member_equal(
+    const box_owned_member_t *member,
+    const void *a,
+    const void *b)
+{
+    const box_owned_t *m = &member->m;
+    bool result;
+    if (m->elem_size == BOX_OWNED_ONE) {
+        result = box_owned_elems_equal(member->ti, a, b, 1, member->ti->size);
+    } else if (m->elem_size) {
+        const ecs_vec_t *va = a, *vb = b;
+        result = va->count == vb->count &&
+            box_owned_elems_equal(member->ti, va->array, vb->array, va->count, m->elem_size);
+    } else {
+        const char *sa = *(char* const*)a, *sb = *(char* const*)b;
+        result = sa == sb || (sa && sb && !ecs_os_strcmp(sa, sb));
+    }
+
+    return result;
+}
+
+/** Get the bytes an owned member takes up in its component.
+ *
+ * @param member The owned member
+ * @return The size of the member
+ */
+static ecs_size_t box_owned_member_size(
+    const box_owned_member_t *member)
+{
+    ecs_size_t result = member->m.elem_size ? ECS_SIZEOF(ecs_vec_t) : ECS_SIZEOF(char*);
+    if (member->m.elem_size == BOX_OWNED_ONE) {
+        result = member->ti->size;
+    }
+
+    return result;
+}
+
+/** Compare two values, the owned members by content and the other bytes as they are.
+ *
+ * @param a_ptr The first value
+ * @param b_ptr The second value
+ * @param ti Type info
+ * @return Whether the values are equal
+ */
+static bool box_owned_equals(
+    const void *a_ptr,
+    const void *b_ptr,
+    const ecs_type_info_t *ti)
+{
+    const box_owned_hooks_t *owned = ti->hooks.lifecycle_ctx;
+    bool result = true;
+    int32_t i;
+    for (i = 0; result && i < owned->count; i ++) {
+        const box_owned_member_t *member = &owned->members[i];
+        result = box_owned_member_equal(member, ECS_OFFSET(a_ptr, member->m.offset),
+            ECS_OFFSET(b_ptr, member->m.offset));
+    }
+
+    ecs_size_t offset = 0;
+    while (result && offset < ti->size) {
+        ecs_size_t next = ti->size, skip = 0;
+        for (i = 0; i < owned->count; i ++) {
+            const box_owned_member_t *member = &owned->members[i];
+            if (member->m.offset >= offset && member->m.offset < next) {
+                next = member->m.offset;
+                skip = box_owned_member_size(member);
+            }
+        }
+
+        result = !ecs_os_memcmp(
+            ECS_OFFSET(a_ptr, offset), ECS_OFFSET(b_ptr, offset), next - offset);
+        offset = next + skip;
+    }
+
+    return result;
+}
+
 /** Free the context of hooks or of an observer when it goes away.
  *
  * @param ctx The context
@@ -234,6 +352,7 @@ void box_types_owned_hooks(
         .dtor = box_owned_dtor,
         .copy = box_owned_copy,
         .move = box_owned_move,
+        .equals = box_owned_equals,
         .lifecycle_ctx = owned,
         .lifecycle_ctx_free = box_hooks_ctx_free
     });

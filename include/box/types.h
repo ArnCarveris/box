@@ -436,7 +436,8 @@ typedef struct box_owned_t {
     box_types_owned_hooks(world, ecs_id(T), (const box_owned_t[]){ __VA_ARGS__ },\
         (int32_t)(sizeof((const box_owned_t[]){ __VA_ARGS__ }) / sizeof(box_owned_t)))
 
-/** Install ctor, dtor, copy and move hooks that free, deep copy and hand over owned members.
+/** Install ctor, dtor, copy, move and equals hooks that free, deep copy, hand over and compare
+ * owned members.
  *
  * Must be called before the component is used.
  *
