@@ -5,9 +5,1637 @@ using box.geometry
 using box.material
 using box.texture
 
-townv2_frame_h { Gen: {width: 256, seed: 13, layers: [{kind: GenBlocks, courses: 2, per_course: 3, gap: 0.075, softness: 0.025, jitter: 0.04, stagger: 0, tones: 3, amount: 1, id_amount: 0.06}, {kind: GenNoise, frequency: 9, octaves: 2, amount: 0.06}]} }
-townv2_frame { Gen: {source: townv2_frame_h, output: GenAlbedo, colors: [{0, {58, 38, 24}}, {0.3, {84, 56, 34}}, {0.42, {226, 214, 192}}, {1, {252, 244, 226}}]} }
-townv2_frame_n { Gen: {source: townv2_frame_h, output: GenNormal, strength: 1.4} }
+
+townv2_rubble_h { Gen: {width: 512, seed: 61, layers: [{kind: GenCells, count: 70, squash: 1.6, distance: GenEdge, edge: 0.12, amount: 0.6, id_amount: 0.2, tones: 3}, {kind: GenCells, count: 70, squash: 1.6, distance: GenEdge, edge: 0.5, amount: 0.5}, {kind: GenNoise, frequency: 8, octaves: 3, amount: 0.1}]} }
+townv2_rubble { Gen: {source: townv2_rubble_h, output: GenAlbedo, palette: [{255, 250, 240}, {232, 232, 236}, {255, 236, 210}], colors: [{0, {96, 88, 76}}, {0.3, {150, 138, 120}}, {0.8, {206, 194, 172}}, {1, {232, 222, 200}}]} }
+townv2_rubble_n { Gen: {source: townv2_rubble_h, output: GenNormal, strength: 2.6} }
+
+townv2_win_shut_green {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.29, 0.45, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.085, 0.215, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n42 { nodes.Ramp: {input: n41, keys: [{0.2, {222, 214, 200}}, {0.8, {255, 252, 244}}]} }
+  n43 { nodes.Noise: {frequency: 24, octaves: 2, seed: 9} }
+  n44 { nodes.Ramp: {input: n43, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n45 { nodes.Max: {a: n13, b: n18} }
+  n46 { nodes.Max: {a: n45, b: n23} }
+  n47 { nodes.Mix: {a: n42, b: n44, factor: n46} }
+  n48 { nodes.Coords: {} }
+  n49 { nodes.Subtract: {a: n48, b_value: {0.5, 0, 0, 0}} }
+  n50 { nodes.Abs: {input: n49} }
+  n51 { nodes.Split: {input: n50, channel: ChannelR} }
+  n52 { nodes.Multiply: {a: n51, b_value: {46, 46, 46, 46}} }
+  n53 { nodes.Fract: {input: n52} }
+  n54 { nodes.Step: {input_value: {0.12, 0.12, 0.12, 0.12}, edge: n53} }
+  n55 { nodes.Mix: {a: n47, b_value: {0.0887, 0.162, 0.0976, 1}, factor: n40} }
+  n56 { nodes.Multiply: {a: n40, b: n54} }
+  n57 { nodes.Mix: {a: n55, b_value: {0.0319, 0.0561, 0.0343, 1}, factor: n56} }
+  n58 { nodes.Coords: {} }
+  n59 { nodes.Subtract: {a: n58, b_value: {0.5, 0, 0, 0}} }
+  n60 { nodes.Abs: {input: n59} }
+  n61 { nodes.Split: {input: n58, channel: ChannelG} }
+  n62 { nodes.Ramp: {input: n61, keys: [{0.25, {70, 84, 104}}, {0.65, {34, 40, 54}}]} }
+  n63 { nodes.Mix: {a: n57, b: n62, factor: n8} }
+  n64 { nodes.Mix: {a: n63, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n35} }
+  Graph: {output: n64, width: 256}
+}
+
+townv2_win_shut_n {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.29, 0.45, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.085, 0.215, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n42 { nodes.Multiply: {a: n41, b_value: {0.05, 0.05, 0.05, 0.05}} }
+  n43 { nodes.Multiply: {a: n13, b_value: {0.12, 0.12, 0.12, 0.12}} }
+  n44 { nodes.Add: {a: n42, b: n43} }
+  n45 { nodes.Multiply: {a: n18, b_value: {0.1, 0.1, 0.1, 0.1}} }
+  n46 { nodes.Add: {a: n44, b: n45} }
+  n47 { nodes.Multiply: {a: n23, b_value: {0.14, 0.14, 0.14, 0.14}} }
+  n48 { nodes.Add: {a: n46, b: n47} }
+  n49 { nodes.Multiply: {a: n8, b_value: {-0.2, -0.2, -0.2, -0.2}} }
+  n50 { nodes.Add: {a: n48, b: n49} }
+  n51 { nodes.Multiply: {a: n35, b_value: {0.08, 0.08, 0.08, 0.08}} }
+  n52 { nodes.Add: {a: n50, b: n51} }
+  n53 { nodes.Multiply: {a: n40, b_value: {0.08, 0.08, 0.08, 0.08}} }
+  n54 { nodes.Add: {a: n52, b: n53} }
+  n55 { nodes.Blur: {input: n54, radius: 3} }
+  n56 { nodes.Normal: {height: n55, strength: 14} }
+  Graph: {output: n56, width: 256, format: GraphLinear}
+}
+
+townv2_win_shut_orm {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.29, 0.45, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.085, 0.215, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Mix: {a_value: {1, 0.92, 0, 1}, b_value: {1, 0.18, 0, 1}, factor: n8} }
+  Graph: {output: n41, width: 256, format: GraphLinear}
+}
+
+townv2_win_shut_red {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.29, 0.45, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.085, 0.215, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n42 { nodes.Ramp: {input: n41, keys: [{0.2, {222, 214, 200}}, {0.8, {255, 252, 244}}]} }
+  n43 { nodes.Noise: {frequency: 24, octaves: 2, seed: 9} }
+  n44 { nodes.Ramp: {input: n43, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n45 { nodes.Max: {a: n13, b: n18} }
+  n46 { nodes.Max: {a: n45, b: n23} }
+  n47 { nodes.Mix: {a: n42, b: n44, factor: n46} }
+  n48 { nodes.Coords: {} }
+  n49 { nodes.Subtract: {a: n48, b_value: {0.5, 0, 0, 0}} }
+  n50 { nodes.Abs: {input: n49} }
+  n51 { nodes.Split: {input: n50, channel: ChannelR} }
+  n52 { nodes.Multiply: {a: n51, b_value: {46, 46, 46, 46}} }
+  n53 { nodes.Fract: {input: n52} }
+  n54 { nodes.Step: {input_value: {0.12, 0.12, 0.12, 0.12}, edge: n53} }
+  n55 { nodes.Mix: {a: n47, b_value: {0.2307, 0.0482, 0.0273, 1}, factor: n40} }
+  n56 { nodes.Multiply: {a: n40, b: n54} }
+  n57 { nodes.Mix: {a: n55, b_value: {0.0782, 0.0185, 0.011, 1}, factor: n56} }
+  n58 { nodes.Coords: {} }
+  n59 { nodes.Subtract: {a: n58, b_value: {0.5, 0, 0, 0}} }
+  n60 { nodes.Abs: {input: n59} }
+  n61 { nodes.Split: {input: n58, channel: ChannelG} }
+  n62 { nodes.Ramp: {input: n61, keys: [{0.25, {70, 84, 104}}, {0.65, {34, 40, 54}}]} }
+  n63 { nodes.Mix: {a: n57, b: n62, factor: n8} }
+  n64 { nodes.Mix: {a: n63, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n35} }
+  Graph: {output: n64, width: 256}
+}
+
+townv2_win_shut_blue {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.29, 0.45, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.085, 0.215, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n42 { nodes.Ramp: {input: n41, keys: [{0.2, {222, 214, 200}}, {0.8, {255, 252, 244}}]} }
+  n43 { nodes.Noise: {frequency: 24, octaves: 2, seed: 9} }
+  n44 { nodes.Ramp: {input: n43, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n45 { nodes.Max: {a: n13, b: n18} }
+  n46 { nodes.Max: {a: n45, b: n23} }
+  n47 { nodes.Mix: {a: n42, b: n44, factor: n46} }
+  n48 { nodes.Coords: {} }
+  n49 { nodes.Subtract: {a: n48, b_value: {0.5, 0, 0, 0}} }
+  n50 { nodes.Abs: {input: n49} }
+  n51 { nodes.Split: {input: n50, channel: ChannelR} }
+  n52 { nodes.Multiply: {a: n51, b_value: {46, 46, 46, 46}} }
+  n53 { nodes.Fract: {input: n52} }
+  n54 { nodes.Step: {input_value: {0.12, 0.12, 0.12, 0.12}, edge: n53} }
+  n55 { nodes.Mix: {a: n47, b_value: {0.0612, 0.107, 0.2016, 1}, factor: n40} }
+  n56 { nodes.Multiply: {a: n40, b: n54} }
+  n57 { nodes.Mix: {a: n55, b_value: {0.0232, 0.0382, 0.0685, 1}, factor: n56} }
+  n58 { nodes.Coords: {} }
+  n59 { nodes.Subtract: {a: n58, b_value: {0.5, 0, 0, 0}} }
+  n60 { nodes.Abs: {input: n59} }
+  n61 { nodes.Split: {input: n58, channel: ChannelG} }
+  n62 { nodes.Ramp: {input: n61, keys: [{0.25, {70, 84, 104}}, {0.65, {34, 40, 54}}]} }
+  n63 { nodes.Mix: {a: n57, b: n62, factor: n8} }
+  n64 { nodes.Mix: {a: n63, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n35} }
+  Graph: {output: n64, width: 256}
+}
+
+townv2_win_stone {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n37 { nodes.Ramp: {input: n36, keys: [{0.2, {222, 214, 200}}, {0.8, {255, 252, 244}}]} }
+  n38 { nodes.Noise: {frequency: 24, octaves: 2, seed: 9} }
+  n39 { nodes.Ramp: {input: n38, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n40 { nodes.Max: {a: n13, b: n18} }
+  n41 { nodes.Max: {a: n40, b: n23} }
+  n42 { nodes.Mix: {a: n37, b_value: {0.6724, 0.6038, 0.4793, 1}, factor: n41} }
+  n43 { nodes.Coords: {} }
+  n44 { nodes.Subtract: {a: n43, b_value: {0.5, 0, 0, 0}} }
+  n45 { nodes.Abs: {input: n44} }
+  n46 { nodes.Split: {input: n43, channel: ChannelG} }
+  n47 { nodes.Ramp: {input: n46, keys: [{0.25, {70, 84, 104}}, {0.65, {34, 40, 54}}]} }
+  n48 { nodes.Mix: {a: n42, b: n47, factor: n8} }
+  n49 { nodes.Mix: {a: n48, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n35} }
+  Graph: {output: n49, width: 256}
+}
+
+townv2_win_stone_n {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n37 { nodes.Multiply: {a: n36, b_value: {0.05, 0.05, 0.05, 0.05}} }
+  n38 { nodes.Multiply: {a: n13, b_value: {0.12, 0.12, 0.12, 0.12}} }
+  n39 { nodes.Add: {a: n37, b: n38} }
+  n40 { nodes.Multiply: {a: n18, b_value: {0.1, 0.1, 0.1, 0.1}} }
+  n41 { nodes.Add: {a: n39, b: n40} }
+  n42 { nodes.Multiply: {a: n23, b_value: {0.14, 0.14, 0.14, 0.14}} }
+  n43 { nodes.Add: {a: n41, b: n42} }
+  n44 { nodes.Multiply: {a: n8, b_value: {-0.2, -0.2, -0.2, -0.2}} }
+  n45 { nodes.Add: {a: n43, b: n44} }
+  n46 { nodes.Multiply: {a: n35, b_value: {0.08, 0.08, 0.08, 0.08}} }
+  n47 { nodes.Add: {a: n45, b: n46} }
+  n48 { nodes.Blur: {input: n47, radius: 3} }
+  n49 { nodes.Normal: {height: n48, strength: 14} }
+  Graph: {output: n49, width: 256, format: GraphLinear}
+}
+
+townv2_win_stone_orm {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Mix: {a_value: {1, 0.92, 0, 1}, b_value: {1, 0.18, 0, 1}, factor: n8} }
+  Graph: {output: n36, width: 256, format: GraphLinear}
+}
+
+townv2_win_plain {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n37 { nodes.Ramp: {input: n36, keys: [{0.2, {222, 214, 200}}, {0.8, {255, 252, 244}}]} }
+  n38 { nodes.Noise: {frequency: 24, octaves: 2, seed: 9} }
+  n39 { nodes.Ramp: {input: n38, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n40 { nodes.Max: {a: n13, b: n18} }
+  n41 { nodes.Max: {a: n40, b: n23} }
+  n42 { nodes.Mix: {a: n37, b: n39, factor: n41} }
+  n43 { nodes.Coords: {} }
+  n44 { nodes.Subtract: {a: n43, b_value: {0.5, 0, 0, 0}} }
+  n45 { nodes.Abs: {input: n44} }
+  n46 { nodes.Split: {input: n43, channel: ChannelG} }
+  n47 { nodes.Ramp: {input: n46, keys: [{0.25, {70, 84, 104}}, {0.65, {34, 40, 54}}]} }
+  n48 { nodes.Mix: {a: n42, b: n47, factor: n8} }
+  n49 { nodes.Mix: {a: n48, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n35} }
+  Graph: {output: n49, width: 256}
+}
+
+townv2_win_plain_n {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n37 { nodes.Multiply: {a: n36, b_value: {0.05, 0.05, 0.05, 0.05}} }
+  n38 { nodes.Multiply: {a: n13, b_value: {0.12, 0.12, 0.12, 0.12}} }
+  n39 { nodes.Add: {a: n37, b: n38} }
+  n40 { nodes.Multiply: {a: n18, b_value: {0.1, 0.1, 0.1, 0.1}} }
+  n41 { nodes.Add: {a: n39, b: n40} }
+  n42 { nodes.Multiply: {a: n23, b_value: {0.14, 0.14, 0.14, 0.14}} }
+  n43 { nodes.Add: {a: n41, b: n42} }
+  n44 { nodes.Multiply: {a: n8, b_value: {-0.2, -0.2, -0.2, -0.2}} }
+  n45 { nodes.Add: {a: n43, b: n44} }
+  n46 { nodes.Multiply: {a: n35, b_value: {0.08, 0.08, 0.08, 0.08}} }
+  n47 { nodes.Add: {a: n45, b: n46} }
+  n48 { nodes.Blur: {input: n47, radius: 3} }
+  n49 { nodes.Normal: {height: n48, strength: 14} }
+  Graph: {output: n49, width: 256, format: GraphLinear}
+}
+
+townv2_win_plain_orm {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Mix: {a_value: {1, 0.92, 0, 1}, b_value: {1, 0.18, 0, 1}, factor: n8} }
+  Graph: {output: n36, width: 256, format: GraphLinear}
+}
+
+townv2_win_timber {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.5, 0.5, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.035, 0.5, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Subtract: {a: n3, b_value: {0, 0, 0, 0}} }
+  n42 { nodes.Abs: {input: n41} }
+  n43 { nodes.Step: {input_value: {0.5, 0.045, 9, 9}, edge: n42} }
+  n44 { nodes.Dot: {a: n43, b_value: {0.5, 0.5, 0, 0}} }
+  n45 { nodes.Step: {input: n44, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n46 { nodes.Subtract: {a: n3, b_value: {0, 1, 0, 0}} }
+  n47 { nodes.Abs: {input: n46} }
+  n48 { nodes.Step: {input_value: {0.5, 0.03, 9, 9}, edge: n47} }
+  n49 { nodes.Dot: {a: n48, b_value: {0.5, 0.5, 0, 0}} }
+  n50 { nodes.Step: {input: n49, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n51 { nodes.Subtract: {a: n3, b_value: {0, 0.725, 0, 0}} }
+  n52 { nodes.Abs: {input: n51} }
+  n53 { nodes.Step: {input_value: {0.5, 0.022, 9, 9}, edge: n52} }
+  n54 { nodes.Dot: {a: n53, b_value: {0.5, 0.5, 0, 0}} }
+  n55 { nodes.Step: {input: n54, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n56 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n57 { nodes.Abs: {input: n56} }
+  n58 { nodes.Step: {input_value: {0.5, 0.02, 9, 9}, edge: n57} }
+  n59 { nodes.Dot: {a: n58, b_value: {0.5, 0.5, 0, 0}} }
+  n60 { nodes.Step: {input: n59, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n61 { nodes.Subtract: {a: n3, b_value: {0.215, 0.5, 0, 0}} }
+  n62 { nodes.Abs: {input: n61} }
+  n63 { nodes.Step: {input_value: {0.022, 0.5, 9, 9}, edge: n62} }
+  n64 { nodes.Dot: {a: n63, b_value: {0.5, 0.5, 0, 0}} }
+  n65 { nodes.Step: {input: n64, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n66 { nodes.Dot: {a: n3, b_value: {0.9247, 0.3807, 0, 0}} }
+  n67 { nodes.Add: {a: n66, b_value: {-0.5015, -0.5015, -0.5015, -0.5015}} }
+  n68 { nodes.Abs: {input: n67} }
+  n69 { nodes.Step: {input_value: {0.02, 0.02, 0.02, 0.02}, edge: n68} }
+  n70 { nodes.Subtract: {a: n3, b_value: {0.35, 0.46, 0, 0}} }
+  n71 { nodes.Abs: {input: n70} }
+  n72 { nodes.Step: {input_value: {0.12, 0.26, 9, 9}, edge: n71} }
+  n73 { nodes.Dot: {a: n72, b_value: {0.5, 0.5, 0, 0}} }
+  n74 { nodes.Step: {input: n73, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n75 { nodes.Multiply: {a: n69, b: n74} }
+  n76 { nodes.Dot: {a: n3, b_value: {-0.7226, -0.6912, 0, 0}} }
+  n77 { nodes.Add: {a: n76, b_value: {0.8508, 0.8508, 0.8508, 0.8508}} }
+  n78 { nodes.Abs: {input: n77} }
+  n79 { nodes.Step: {input_value: {0.018, 0.018, 0.018, 0.018}, edge: n78} }
+  n80 { nodes.Subtract: {a: n3, b_value: {0.35, 0.86, 0, 0}} }
+  n81 { nodes.Abs: {input: n80} }
+  n82 { nodes.Step: {input_value: {0.12, 0.12, 9, 9}, edge: n81} }
+  n83 { nodes.Dot: {a: n82, b_value: {0.5, 0.5, 0, 0}} }
+  n84 { nodes.Step: {input: n83, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n85 { nodes.Multiply: {a: n79, b: n84} }
+  n86 { nodes.Max: {a: n40, b: n45} }
+  n87 { nodes.Max: {a: n86, b: n50} }
+  n88 { nodes.Max: {a: n87, b: n55} }
+  n89 { nodes.Max: {a: n88, b: n60} }
+  n90 { nodes.Max: {a: n89, b: n65} }
+  n91 { nodes.Max: {a: n90, b: n75} }
+  n92 { nodes.Max: {a: n91, b: n85} }
+  n93 { nodes.Subtract: {a: n92, b: n13} }
+  n94 { nodes.Clamp: {input: n93, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n95 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n96 { nodes.Ramp: {input: n95, keys: [{0.2, {222, 214, 200}}, {0.8, {255, 252, 244}}]} }
+  n97 { nodes.Noise: {frequency: 24, octaves: 2, seed: 9} }
+  n98 { nodes.Ramp: {input: n97, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n99 { nodes.Mix: {a: n96, b: n98, factor: n94} }
+  n100 { nodes.Max: {a: n13, b: n18} }
+  n101 { nodes.Max: {a: n100, b: n23} }
+  n102 { nodes.Mix: {a: n99, b: n98, factor: n101} }
+  n103 { nodes.Coords: {} }
+  n104 { nodes.Subtract: {a: n103, b_value: {0.5, 0, 0, 0}} }
+  n105 { nodes.Abs: {input: n104} }
+  n106 { nodes.Split: {input: n103, channel: ChannelG} }
+  n107 { nodes.Ramp: {input: n106, keys: [{0.25, {70, 84, 104}}, {0.65, {34, 40, 54}}]} }
+  n108 { nodes.Mix: {a: n102, b: n107, factor: n8} }
+  n109 { nodes.Mix: {a: n108, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n35} }
+  Graph: {output: n109, width: 256}
+}
+
+townv2_win_timber_n {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.5, 0.5, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.035, 0.5, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Subtract: {a: n3, b_value: {0, 0, 0, 0}} }
+  n42 { nodes.Abs: {input: n41} }
+  n43 { nodes.Step: {input_value: {0.5, 0.045, 9, 9}, edge: n42} }
+  n44 { nodes.Dot: {a: n43, b_value: {0.5, 0.5, 0, 0}} }
+  n45 { nodes.Step: {input: n44, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n46 { nodes.Subtract: {a: n3, b_value: {0, 1, 0, 0}} }
+  n47 { nodes.Abs: {input: n46} }
+  n48 { nodes.Step: {input_value: {0.5, 0.03, 9, 9}, edge: n47} }
+  n49 { nodes.Dot: {a: n48, b_value: {0.5, 0.5, 0, 0}} }
+  n50 { nodes.Step: {input: n49, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n51 { nodes.Subtract: {a: n3, b_value: {0, 0.725, 0, 0}} }
+  n52 { nodes.Abs: {input: n51} }
+  n53 { nodes.Step: {input_value: {0.5, 0.022, 9, 9}, edge: n52} }
+  n54 { nodes.Dot: {a: n53, b_value: {0.5, 0.5, 0, 0}} }
+  n55 { nodes.Step: {input: n54, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n56 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n57 { nodes.Abs: {input: n56} }
+  n58 { nodes.Step: {input_value: {0.5, 0.02, 9, 9}, edge: n57} }
+  n59 { nodes.Dot: {a: n58, b_value: {0.5, 0.5, 0, 0}} }
+  n60 { nodes.Step: {input: n59, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n61 { nodes.Subtract: {a: n3, b_value: {0.215, 0.5, 0, 0}} }
+  n62 { nodes.Abs: {input: n61} }
+  n63 { nodes.Step: {input_value: {0.022, 0.5, 9, 9}, edge: n62} }
+  n64 { nodes.Dot: {a: n63, b_value: {0.5, 0.5, 0, 0}} }
+  n65 { nodes.Step: {input: n64, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n66 { nodes.Dot: {a: n3, b_value: {0.9247, 0.3807, 0, 0}} }
+  n67 { nodes.Add: {a: n66, b_value: {-0.5015, -0.5015, -0.5015, -0.5015}} }
+  n68 { nodes.Abs: {input: n67} }
+  n69 { nodes.Step: {input_value: {0.02, 0.02, 0.02, 0.02}, edge: n68} }
+  n70 { nodes.Subtract: {a: n3, b_value: {0.35, 0.46, 0, 0}} }
+  n71 { nodes.Abs: {input: n70} }
+  n72 { nodes.Step: {input_value: {0.12, 0.26, 9, 9}, edge: n71} }
+  n73 { nodes.Dot: {a: n72, b_value: {0.5, 0.5, 0, 0}} }
+  n74 { nodes.Step: {input: n73, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n75 { nodes.Multiply: {a: n69, b: n74} }
+  n76 { nodes.Dot: {a: n3, b_value: {-0.7226, -0.6912, 0, 0}} }
+  n77 { nodes.Add: {a: n76, b_value: {0.8508, 0.8508, 0.8508, 0.8508}} }
+  n78 { nodes.Abs: {input: n77} }
+  n79 { nodes.Step: {input_value: {0.018, 0.018, 0.018, 0.018}, edge: n78} }
+  n80 { nodes.Subtract: {a: n3, b_value: {0.35, 0.86, 0, 0}} }
+  n81 { nodes.Abs: {input: n80} }
+  n82 { nodes.Step: {input_value: {0.12, 0.12, 9, 9}, edge: n81} }
+  n83 { nodes.Dot: {a: n82, b_value: {0.5, 0.5, 0, 0}} }
+  n84 { nodes.Step: {input: n83, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n85 { nodes.Multiply: {a: n79, b: n84} }
+  n86 { nodes.Max: {a: n40, b: n45} }
+  n87 { nodes.Max: {a: n86, b: n50} }
+  n88 { nodes.Max: {a: n87, b: n55} }
+  n89 { nodes.Max: {a: n88, b: n60} }
+  n90 { nodes.Max: {a: n89, b: n65} }
+  n91 { nodes.Max: {a: n90, b: n75} }
+  n92 { nodes.Max: {a: n91, b: n85} }
+  n93 { nodes.Subtract: {a: n92, b: n13} }
+  n94 { nodes.Clamp: {input: n93, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n95 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n96 { nodes.Multiply: {a: n95, b_value: {0.05, 0.05, 0.05, 0.05}} }
+  n97 { nodes.Multiply: {a: n13, b_value: {0.12, 0.12, 0.12, 0.12}} }
+  n98 { nodes.Add: {a: n96, b: n97} }
+  n99 { nodes.Multiply: {a: n18, b_value: {0.1, 0.1, 0.1, 0.1}} }
+  n100 { nodes.Add: {a: n98, b: n99} }
+  n101 { nodes.Multiply: {a: n23, b_value: {0.14, 0.14, 0.14, 0.14}} }
+  n102 { nodes.Add: {a: n100, b: n101} }
+  n103 { nodes.Multiply: {a: n8, b_value: {-0.2, -0.2, -0.2, -0.2}} }
+  n104 { nodes.Add: {a: n102, b: n103} }
+  n105 { nodes.Multiply: {a: n35, b_value: {0.08, 0.08, 0.08, 0.08}} }
+  n106 { nodes.Add: {a: n104, b: n105} }
+  n107 { nodes.Multiply: {a: n94, b_value: {0.07, 0.07, 0.07, 0.07}} }
+  n108 { nodes.Add: {a: n106, b: n107} }
+  n109 { nodes.Blur: {input: n108, radius: 3} }
+  n110 { nodes.Normal: {height: n109, strength: 14} }
+  Graph: {output: n110, width: 256, format: GraphLinear}
+}
+
+townv2_win_timber_orm {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.5, 0.5, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.035, 0.5, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Subtract: {a: n3, b_value: {0, 0, 0, 0}} }
+  n42 { nodes.Abs: {input: n41} }
+  n43 { nodes.Step: {input_value: {0.5, 0.045, 9, 9}, edge: n42} }
+  n44 { nodes.Dot: {a: n43, b_value: {0.5, 0.5, 0, 0}} }
+  n45 { nodes.Step: {input: n44, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n46 { nodes.Subtract: {a: n3, b_value: {0, 1, 0, 0}} }
+  n47 { nodes.Abs: {input: n46} }
+  n48 { nodes.Step: {input_value: {0.5, 0.03, 9, 9}, edge: n47} }
+  n49 { nodes.Dot: {a: n48, b_value: {0.5, 0.5, 0, 0}} }
+  n50 { nodes.Step: {input: n49, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n51 { nodes.Subtract: {a: n3, b_value: {0, 0.725, 0, 0}} }
+  n52 { nodes.Abs: {input: n51} }
+  n53 { nodes.Step: {input_value: {0.5, 0.022, 9, 9}, edge: n52} }
+  n54 { nodes.Dot: {a: n53, b_value: {0.5, 0.5, 0, 0}} }
+  n55 { nodes.Step: {input: n54, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n56 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n57 { nodes.Abs: {input: n56} }
+  n58 { nodes.Step: {input_value: {0.5, 0.02, 9, 9}, edge: n57} }
+  n59 { nodes.Dot: {a: n58, b_value: {0.5, 0.5, 0, 0}} }
+  n60 { nodes.Step: {input: n59, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n61 { nodes.Subtract: {a: n3, b_value: {0.215, 0.5, 0, 0}} }
+  n62 { nodes.Abs: {input: n61} }
+  n63 { nodes.Step: {input_value: {0.022, 0.5, 9, 9}, edge: n62} }
+  n64 { nodes.Dot: {a: n63, b_value: {0.5, 0.5, 0, 0}} }
+  n65 { nodes.Step: {input: n64, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n66 { nodes.Dot: {a: n3, b_value: {0.9247, 0.3807, 0, 0}} }
+  n67 { nodes.Add: {a: n66, b_value: {-0.5015, -0.5015, -0.5015, -0.5015}} }
+  n68 { nodes.Abs: {input: n67} }
+  n69 { nodes.Step: {input_value: {0.02, 0.02, 0.02, 0.02}, edge: n68} }
+  n70 { nodes.Subtract: {a: n3, b_value: {0.35, 0.46, 0, 0}} }
+  n71 { nodes.Abs: {input: n70} }
+  n72 { nodes.Step: {input_value: {0.12, 0.26, 9, 9}, edge: n71} }
+  n73 { nodes.Dot: {a: n72, b_value: {0.5, 0.5, 0, 0}} }
+  n74 { nodes.Step: {input: n73, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n75 { nodes.Multiply: {a: n69, b: n74} }
+  n76 { nodes.Dot: {a: n3, b_value: {-0.7226, -0.6912, 0, 0}} }
+  n77 { nodes.Add: {a: n76, b_value: {0.8508, 0.8508, 0.8508, 0.8508}} }
+  n78 { nodes.Abs: {input: n77} }
+  n79 { nodes.Step: {input_value: {0.018, 0.018, 0.018, 0.018}, edge: n78} }
+  n80 { nodes.Subtract: {a: n3, b_value: {0.35, 0.86, 0, 0}} }
+  n81 { nodes.Abs: {input: n80} }
+  n82 { nodes.Step: {input_value: {0.12, 0.12, 9, 9}, edge: n81} }
+  n83 { nodes.Dot: {a: n82, b_value: {0.5, 0.5, 0, 0}} }
+  n84 { nodes.Step: {input: n83, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n85 { nodes.Multiply: {a: n79, b: n84} }
+  n86 { nodes.Max: {a: n40, b: n45} }
+  n87 { nodes.Max: {a: n86, b: n50} }
+  n88 { nodes.Max: {a: n87, b: n55} }
+  n89 { nodes.Max: {a: n88, b: n60} }
+  n90 { nodes.Max: {a: n89, b: n65} }
+  n91 { nodes.Max: {a: n90, b: n75} }
+  n92 { nodes.Max: {a: n91, b: n85} }
+  n93 { nodes.Subtract: {a: n92, b: n13} }
+  n94 { nodes.Clamp: {input: n93, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n95 { nodes.Mix: {a_value: {1, 0.92, 0, 1}, b_value: {1, 0.18, 0, 1}, factor: n8} }
+  Graph: {output: n95, width: 256, format: GraphLinear}
+}
+
+townv2_win_studs {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.5, 0.5, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.035, 0.5, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Subtract: {a: n3, b_value: {0, 0, 0, 0}} }
+  n42 { nodes.Abs: {input: n41} }
+  n43 { nodes.Step: {input_value: {0.5, 0.045, 9, 9}, edge: n42} }
+  n44 { nodes.Dot: {a: n43, b_value: {0.5, 0.5, 0, 0}} }
+  n45 { nodes.Step: {input: n44, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n46 { nodes.Subtract: {a: n3, b_value: {0, 1, 0, 0}} }
+  n47 { nodes.Abs: {input: n46} }
+  n48 { nodes.Step: {input_value: {0.5, 0.03, 9, 9}, edge: n47} }
+  n49 { nodes.Dot: {a: n48, b_value: {0.5, 0.5, 0, 0}} }
+  n50 { nodes.Step: {input: n49, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n51 { nodes.Subtract: {a: n3, b_value: {0, 0.725, 0, 0}} }
+  n52 { nodes.Abs: {input: n51} }
+  n53 { nodes.Step: {input_value: {0.5, 0.022, 9, 9}, edge: n52} }
+  n54 { nodes.Dot: {a: n53, b_value: {0.5, 0.5, 0, 0}} }
+  n55 { nodes.Step: {input: n54, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n56 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n57 { nodes.Abs: {input: n56} }
+  n58 { nodes.Step: {input_value: {0.5, 0.02, 9, 9}, edge: n57} }
+  n59 { nodes.Dot: {a: n58, b_value: {0.5, 0.5, 0, 0}} }
+  n60 { nodes.Step: {input: n59, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n61 { nodes.Subtract: {a: n3, b_value: {0.215, 0.5, 0, 0}} }
+  n62 { nodes.Abs: {input: n61} }
+  n63 { nodes.Step: {input_value: {0.022, 0.5, 9, 9}, edge: n62} }
+  n64 { nodes.Dot: {a: n63, b_value: {0.5, 0.5, 0, 0}} }
+  n65 { nodes.Step: {input: n64, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n66 { nodes.Split: {input: n3, channel: ChannelR} }
+  n67 { nodes.Multiply: {a: n66, b_value: {7, 7, 7, 7}} }
+  n68 { nodes.Fract: {input: n67} }
+  n69 { nodes.Step: {input_value: {0.42, 0.42, 0.42, 0.42}, edge: n68} }
+  n70 { nodes.Max: {a: n40, b: n45} }
+  n71 { nodes.Max: {a: n70, b: n50} }
+  n72 { nodes.Max: {a: n71, b: n55} }
+  n73 { nodes.Max: {a: n72, b: n60} }
+  n74 { nodes.Max: {a: n73, b: n65} }
+  n75 { nodes.Max: {a: n74, b: n69} }
+  n76 { nodes.Subtract: {a: n75, b: n13} }
+  n77 { nodes.Clamp: {input: n76, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n78 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n79 { nodes.Ramp: {input: n78, keys: [{0.2, {222, 214, 200}}, {0.8, {255, 252, 244}}]} }
+  n80 { nodes.Noise: {frequency: 24, octaves: 2, seed: 9} }
+  n81 { nodes.Ramp: {input: n80, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n82 { nodes.Mix: {a: n79, b: n81, factor: n77} }
+  n83 { nodes.Max: {a: n13, b: n18} }
+  n84 { nodes.Max: {a: n83, b: n23} }
+  n85 { nodes.Mix: {a: n82, b: n81, factor: n84} }
+  n86 { nodes.Coords: {} }
+  n87 { nodes.Subtract: {a: n86, b_value: {0.5, 0, 0, 0}} }
+  n88 { nodes.Abs: {input: n87} }
+  n89 { nodes.Split: {input: n86, channel: ChannelG} }
+  n90 { nodes.Ramp: {input: n89, keys: [{0.25, {70, 84, 104}}, {0.65, {34, 40, 54}}]} }
+  n91 { nodes.Mix: {a: n85, b: n90, factor: n8} }
+  n92 { nodes.Mix: {a: n91, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n35} }
+  Graph: {output: n92, width: 256}
+}
+
+townv2_win_studs_n {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.5, 0.5, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.035, 0.5, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Subtract: {a: n3, b_value: {0, 0, 0, 0}} }
+  n42 { nodes.Abs: {input: n41} }
+  n43 { nodes.Step: {input_value: {0.5, 0.045, 9, 9}, edge: n42} }
+  n44 { nodes.Dot: {a: n43, b_value: {0.5, 0.5, 0, 0}} }
+  n45 { nodes.Step: {input: n44, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n46 { nodes.Subtract: {a: n3, b_value: {0, 1, 0, 0}} }
+  n47 { nodes.Abs: {input: n46} }
+  n48 { nodes.Step: {input_value: {0.5, 0.03, 9, 9}, edge: n47} }
+  n49 { nodes.Dot: {a: n48, b_value: {0.5, 0.5, 0, 0}} }
+  n50 { nodes.Step: {input: n49, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n51 { nodes.Subtract: {a: n3, b_value: {0, 0.725, 0, 0}} }
+  n52 { nodes.Abs: {input: n51} }
+  n53 { nodes.Step: {input_value: {0.5, 0.022, 9, 9}, edge: n52} }
+  n54 { nodes.Dot: {a: n53, b_value: {0.5, 0.5, 0, 0}} }
+  n55 { nodes.Step: {input: n54, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n56 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n57 { nodes.Abs: {input: n56} }
+  n58 { nodes.Step: {input_value: {0.5, 0.02, 9, 9}, edge: n57} }
+  n59 { nodes.Dot: {a: n58, b_value: {0.5, 0.5, 0, 0}} }
+  n60 { nodes.Step: {input: n59, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n61 { nodes.Subtract: {a: n3, b_value: {0.215, 0.5, 0, 0}} }
+  n62 { nodes.Abs: {input: n61} }
+  n63 { nodes.Step: {input_value: {0.022, 0.5, 9, 9}, edge: n62} }
+  n64 { nodes.Dot: {a: n63, b_value: {0.5, 0.5, 0, 0}} }
+  n65 { nodes.Step: {input: n64, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n66 { nodes.Split: {input: n3, channel: ChannelR} }
+  n67 { nodes.Multiply: {a: n66, b_value: {7, 7, 7, 7}} }
+  n68 { nodes.Fract: {input: n67} }
+  n69 { nodes.Step: {input_value: {0.42, 0.42, 0.42, 0.42}, edge: n68} }
+  n70 { nodes.Max: {a: n40, b: n45} }
+  n71 { nodes.Max: {a: n70, b: n50} }
+  n72 { nodes.Max: {a: n71, b: n55} }
+  n73 { nodes.Max: {a: n72, b: n60} }
+  n74 { nodes.Max: {a: n73, b: n65} }
+  n75 { nodes.Max: {a: n74, b: n69} }
+  n76 { nodes.Subtract: {a: n75, b: n13} }
+  n77 { nodes.Clamp: {input: n76, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n78 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n79 { nodes.Multiply: {a: n78, b_value: {0.05, 0.05, 0.05, 0.05}} }
+  n80 { nodes.Multiply: {a: n13, b_value: {0.12, 0.12, 0.12, 0.12}} }
+  n81 { nodes.Add: {a: n79, b: n80} }
+  n82 { nodes.Multiply: {a: n18, b_value: {0.1, 0.1, 0.1, 0.1}} }
+  n83 { nodes.Add: {a: n81, b: n82} }
+  n84 { nodes.Multiply: {a: n23, b_value: {0.14, 0.14, 0.14, 0.14}} }
+  n85 { nodes.Add: {a: n83, b: n84} }
+  n86 { nodes.Multiply: {a: n8, b_value: {-0.2, -0.2, -0.2, -0.2}} }
+  n87 { nodes.Add: {a: n85, b: n86} }
+  n88 { nodes.Multiply: {a: n35, b_value: {0.08, 0.08, 0.08, 0.08}} }
+  n89 { nodes.Add: {a: n87, b: n88} }
+  n90 { nodes.Multiply: {a: n77, b_value: {0.07, 0.07, 0.07, 0.07}} }
+  n91 { nodes.Add: {a: n89, b: n90} }
+  n92 { nodes.Blur: {input: n91, radius: 3} }
+  n93 { nodes.Normal: {height: n92, strength: 14} }
+  Graph: {output: n93, width: 256, format: GraphLinear}
+}
+
+townv2_win_studs_orm {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.165, 0.205, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.195, 0.235, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.235, 0.024, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.7, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.225, 0.018, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Subtract: {a: n3, b_value: {0.5, 0.5, 0, 0}} }
+  n37 { nodes.Abs: {input: n36} }
+  n38 { nodes.Step: {input_value: {0.035, 0.5, 9, 9}, edge: n37} }
+  n39 { nodes.Dot: {a: n38, b_value: {0.5, 0.5, 0, 0}} }
+  n40 { nodes.Step: {input: n39, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n41 { nodes.Subtract: {a: n3, b_value: {0, 0, 0, 0}} }
+  n42 { nodes.Abs: {input: n41} }
+  n43 { nodes.Step: {input_value: {0.5, 0.045, 9, 9}, edge: n42} }
+  n44 { nodes.Dot: {a: n43, b_value: {0.5, 0.5, 0, 0}} }
+  n45 { nodes.Step: {input: n44, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n46 { nodes.Subtract: {a: n3, b_value: {0, 1, 0, 0}} }
+  n47 { nodes.Abs: {input: n46} }
+  n48 { nodes.Step: {input_value: {0.5, 0.03, 9, 9}, edge: n47} }
+  n49 { nodes.Dot: {a: n48, b_value: {0.5, 0.5, 0, 0}} }
+  n50 { nodes.Step: {input: n49, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n51 { nodes.Subtract: {a: n3, b_value: {0, 0.725, 0, 0}} }
+  n52 { nodes.Abs: {input: n51} }
+  n53 { nodes.Step: {input_value: {0.5, 0.022, 9, 9}, edge: n52} }
+  n54 { nodes.Dot: {a: n53, b_value: {0.5, 0.5, 0, 0}} }
+  n55 { nodes.Step: {input: n54, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n56 { nodes.Subtract: {a: n3, b_value: {0, 0.2, 0, 0}} }
+  n57 { nodes.Abs: {input: n56} }
+  n58 { nodes.Step: {input_value: {0.5, 0.02, 9, 9}, edge: n57} }
+  n59 { nodes.Dot: {a: n58, b_value: {0.5, 0.5, 0, 0}} }
+  n60 { nodes.Step: {input: n59, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n61 { nodes.Subtract: {a: n3, b_value: {0.215, 0.5, 0, 0}} }
+  n62 { nodes.Abs: {input: n61} }
+  n63 { nodes.Step: {input_value: {0.022, 0.5, 9, 9}, edge: n62} }
+  n64 { nodes.Dot: {a: n63, b_value: {0.5, 0.5, 0, 0}} }
+  n65 { nodes.Step: {input: n64, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n66 { nodes.Split: {input: n3, channel: ChannelR} }
+  n67 { nodes.Multiply: {a: n66, b_value: {7, 7, 7, 7}} }
+  n68 { nodes.Fract: {input: n67} }
+  n69 { nodes.Step: {input_value: {0.42, 0.42, 0.42, 0.42}, edge: n68} }
+  n70 { nodes.Max: {a: n40, b: n45} }
+  n71 { nodes.Max: {a: n70, b: n50} }
+  n72 { nodes.Max: {a: n71, b: n55} }
+  n73 { nodes.Max: {a: n72, b: n60} }
+  n74 { nodes.Max: {a: n73, b: n65} }
+  n75 { nodes.Max: {a: n74, b: n69} }
+  n76 { nodes.Subtract: {a: n75, b: n13} }
+  n77 { nodes.Clamp: {input: n76, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n78 { nodes.Mix: {a_value: {1, 0.92, 0, 1}, b_value: {1, 0.18, 0, 1}, factor: n8} }
+  Graph: {output: n78, width: 256, format: GraphLinear}
+}
+
+townv2_win_small {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.42, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.1, 0.13, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.42, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.125, 0.155, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.255, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.145, 0.02, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.585, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.14, 0.016, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n37 { nodes.Ramp: {input: n36, keys: [{0.2, {222, 214, 200}}, {0.8, {255, 252, 244}}]} }
+  n38 { nodes.Noise: {frequency: 24, octaves: 2, seed: 9} }
+  n39 { nodes.Ramp: {input: n38, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n40 { nodes.Max: {a: n13, b: n18} }
+  n41 { nodes.Max: {a: n40, b: n23} }
+  n42 { nodes.Mix: {a: n37, b: n39, factor: n41} }
+  n43 { nodes.Coords: {} }
+  n44 { nodes.Subtract: {a: n43, b_value: {0.5, 0, 0, 0}} }
+  n45 { nodes.Abs: {input: n44} }
+  n46 { nodes.Split: {input: n43, channel: ChannelG} }
+  n47 { nodes.Ramp: {input: n46, keys: [{0.25, {70, 84, 104}}, {0.65, {34, 40, 54}}]} }
+  n48 { nodes.Mix: {a: n42, b: n47, factor: n8} }
+  n49 { nodes.Mix: {a: n48, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n35} }
+  Graph: {output: n49, width: 256}
+}
+
+townv2_win_small_n {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.42, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.1, 0.13, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.42, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.125, 0.155, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.255, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.145, 0.02, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.585, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.14, 0.016, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Noise: {frequency: 6, octaves: 3, seed: 7} }
+  n37 { nodes.Multiply: {a: n36, b_value: {0.05, 0.05, 0.05, 0.05}} }
+  n38 { nodes.Multiply: {a: n13, b_value: {0.12, 0.12, 0.12, 0.12}} }
+  n39 { nodes.Add: {a: n37, b: n38} }
+  n40 { nodes.Multiply: {a: n18, b_value: {0.1, 0.1, 0.1, 0.1}} }
+  n41 { nodes.Add: {a: n39, b: n40} }
+  n42 { nodes.Multiply: {a: n23, b_value: {0.14, 0.14, 0.14, 0.14}} }
+  n43 { nodes.Add: {a: n41, b: n42} }
+  n44 { nodes.Multiply: {a: n8, b_value: {-0.2, -0.2, -0.2, -0.2}} }
+  n45 { nodes.Add: {a: n43, b: n44} }
+  n46 { nodes.Multiply: {a: n35, b_value: {0.08, 0.08, 0.08, 0.08}} }
+  n47 { nodes.Add: {a: n45, b: n46} }
+  n48 { nodes.Blur: {input: n47, radius: 3} }
+  n49 { nodes.Normal: {height: n48, strength: 14} }
+  Graph: {output: n49, width: 256, format: GraphLinear}
+}
+
+townv2_win_small_orm {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.42, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.1, 0.13, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.42, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.125, 0.155, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0, 0.255, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.145, 0.02, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n3, b_value: {0, 0.585, 0, 0}} }
+  n20 { nodes.Abs: {input: n19} }
+  n21 { nodes.Step: {input_value: {0.14, 0.016, 9, 9}, edge: n20} }
+  n22 { nodes.Dot: {a: n21, b_value: {0.5, 0.5, 0, 0}} }
+  n23 { nodes.Step: {input: n22, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n24 { nodes.Subtract: {a: n3, b_value: {0, 0.45, 0, 0}} }
+  n25 { nodes.Abs: {input: n24} }
+  n26 { nodes.Step: {input_value: {0.009, 0.5, 9, 9}, edge: n25} }
+  n27 { nodes.Dot: {a: n26, b_value: {0.5, 0.5, 0, 0}} }
+  n28 { nodes.Step: {input: n27, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n29 { nodes.Subtract: {a: n3, b_value: {0, 0.37, 0, 0}} }
+  n30 { nodes.Abs: {input: n29} }
+  n31 { nodes.Step: {input_value: {0.5, 0.009, 9, 9}, edge: n30} }
+  n32 { nodes.Dot: {a: n31, b_value: {0.5, 0.5, 0, 0}} }
+  n33 { nodes.Step: {input: n32, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n34 { nodes.Max: {a: n28, b: n33} }
+  n35 { nodes.Multiply: {a: n8, b: n34} }
+  n36 { nodes.Mix: {a_value: {1, 0.92, 0, 1}, b_value: {1, 0.18, 0, 1}, factor: n8} }
+  Graph: {output: n36, width: 256, format: GraphLinear}
+}
+
+townv2_gwin_green {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.2, 0.4, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.25, 0.5, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0.375, 0.5, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.12, 0.5, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n18, b: n13} }
+  n20 { nodes.Clamp: {input: n19, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n21 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n22 { nodes.Abs: {input: n21} }
+  n23 { nodes.Step: {input_value: {0.012, 0.5, 9, 9}, edge: n22} }
+  n24 { nodes.Dot: {a: n23, b_value: {0.5, 0.5, 0, 0}} }
+  n25 { nodes.Step: {input: n24, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n26 { nodes.Subtract: {a: n3, b_value: {0, 0.4, 0, 0}} }
+  n27 { nodes.Abs: {input: n26} }
+  n28 { nodes.Step: {input_value: {0.5, 0.012, 9, 9}, edge: n27} }
+  n29 { nodes.Dot: {a: n28, b_value: {0.5, 0.5, 0, 0}} }
+  n30 { nodes.Step: {input: n29, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n31 { nodes.Max: {a: n25, b: n30} }
+  n32 { nodes.Multiply: {a: n8, b: n31} }
+  n33 { nodes.Noise: {frequency: 16, octaves: 2, seed: 9} }
+  n34 { nodes.Ramp: {input: n33, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n35 { nodes.Mix: {a: n34, b_value: {0.0887, 0.162, 0.0976, 1}, factor: n20} }
+  n36 { nodes.Split: {input: n3, channel: ChannelR} }
+  n37 { nodes.Multiply: {a: n36, b_value: {26, 26, 26, 26}} }
+  n38 { nodes.Fract: {input: n37} }
+  n39 { nodes.Step: {input_value: {0.12, 0.12, 0.12, 0.12}, edge: n38} }
+  n40 { nodes.Multiply: {a: n20, b: n39} }
+  n41 { nodes.Mix: {a: n35, b_value: {0.0319, 0.0561, 0.0343, 1}, factor: n40} }
+  n42 { nodes.Split: {input: n3, channel: ChannelG} }
+  n43 { nodes.Ramp: {input: n42, keys: [{0.15, {70, 84, 104}}, {0.85, {34, 40, 54}}]} }
+  n44 { nodes.Mix: {a: n41, b: n43, factor: n8} }
+  n45 { nodes.Mix: {a: n44, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n32} }
+  Graph: {output: n45, width: 256}
+}
+
+townv2_gwin_red {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.2, 0.4, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.25, 0.5, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0.375, 0.5, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.12, 0.5, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n18, b: n13} }
+  n20 { nodes.Clamp: {input: n19, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n21 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n22 { nodes.Abs: {input: n21} }
+  n23 { nodes.Step: {input_value: {0.012, 0.5, 9, 9}, edge: n22} }
+  n24 { nodes.Dot: {a: n23, b_value: {0.5, 0.5, 0, 0}} }
+  n25 { nodes.Step: {input: n24, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n26 { nodes.Subtract: {a: n3, b_value: {0, 0.4, 0, 0}} }
+  n27 { nodes.Abs: {input: n26} }
+  n28 { nodes.Step: {input_value: {0.5, 0.012, 9, 9}, edge: n27} }
+  n29 { nodes.Dot: {a: n28, b_value: {0.5, 0.5, 0, 0}} }
+  n30 { nodes.Step: {input: n29, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n31 { nodes.Max: {a: n25, b: n30} }
+  n32 { nodes.Multiply: {a: n8, b: n31} }
+  n33 { nodes.Noise: {frequency: 16, octaves: 2, seed: 9} }
+  n34 { nodes.Ramp: {input: n33, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n35 { nodes.Mix: {a: n34, b_value: {0.2307, 0.0482, 0.0273, 1}, factor: n20} }
+  n36 { nodes.Split: {input: n3, channel: ChannelR} }
+  n37 { nodes.Multiply: {a: n36, b_value: {26, 26, 26, 26}} }
+  n38 { nodes.Fract: {input: n37} }
+  n39 { nodes.Step: {input_value: {0.12, 0.12, 0.12, 0.12}, edge: n38} }
+  n40 { nodes.Multiply: {a: n20, b: n39} }
+  n41 { nodes.Mix: {a: n35, b_value: {0.0782, 0.0185, 0.011, 1}, factor: n40} }
+  n42 { nodes.Split: {input: n3, channel: ChannelG} }
+  n43 { nodes.Ramp: {input: n42, keys: [{0.15, {70, 84, 104}}, {0.85, {34, 40, 54}}]} }
+  n44 { nodes.Mix: {a: n41, b: n43, factor: n8} }
+  n45 { nodes.Mix: {a: n44, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n32} }
+  Graph: {output: n45, width: 256}
+}
+
+townv2_gwin_blue {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.2, 0.4, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.25, 0.5, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0.375, 0.5, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.12, 0.5, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n18, b: n13} }
+  n20 { nodes.Clamp: {input: n19, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n21 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n22 { nodes.Abs: {input: n21} }
+  n23 { nodes.Step: {input_value: {0.012, 0.5, 9, 9}, edge: n22} }
+  n24 { nodes.Dot: {a: n23, b_value: {0.5, 0.5, 0, 0}} }
+  n25 { nodes.Step: {input: n24, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n26 { nodes.Subtract: {a: n3, b_value: {0, 0.4, 0, 0}} }
+  n27 { nodes.Abs: {input: n26} }
+  n28 { nodes.Step: {input_value: {0.5, 0.012, 9, 9}, edge: n27} }
+  n29 { nodes.Dot: {a: n28, b_value: {0.5, 0.5, 0, 0}} }
+  n30 { nodes.Step: {input: n29, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n31 { nodes.Max: {a: n25, b: n30} }
+  n32 { nodes.Multiply: {a: n8, b: n31} }
+  n33 { nodes.Noise: {frequency: 16, octaves: 2, seed: 9} }
+  n34 { nodes.Ramp: {input: n33, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n35 { nodes.Mix: {a: n34, b_value: {0.0612, 0.107, 0.2016, 1}, factor: n20} }
+  n36 { nodes.Split: {input: n3, channel: ChannelR} }
+  n37 { nodes.Multiply: {a: n36, b_value: {26, 26, 26, 26}} }
+  n38 { nodes.Fract: {input: n37} }
+  n39 { nodes.Step: {input_value: {0.12, 0.12, 0.12, 0.12}, edge: n38} }
+  n40 { nodes.Multiply: {a: n20, b: n39} }
+  n41 { nodes.Mix: {a: n35, b_value: {0.0232, 0.0382, 0.0685, 1}, factor: n40} }
+  n42 { nodes.Split: {input: n3, channel: ChannelG} }
+  n43 { nodes.Ramp: {input: n42, keys: [{0.15, {70, 84, 104}}, {0.85, {34, 40, 54}}]} }
+  n44 { nodes.Mix: {a: n41, b: n43, factor: n8} }
+  n45 { nodes.Mix: {a: n44, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n32} }
+  Graph: {output: n45, width: 256}
+}
+
+townv2_gwin_wood {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.2, 0.4, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.25, 0.5, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0.375, 0.5, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.12, 0.5, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n18, b: n13} }
+  n20 { nodes.Clamp: {input: n19, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n21 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n22 { nodes.Abs: {input: n21} }
+  n23 { nodes.Step: {input_value: {0.012, 0.5, 9, 9}, edge: n22} }
+  n24 { nodes.Dot: {a: n23, b_value: {0.5, 0.5, 0, 0}} }
+  n25 { nodes.Step: {input: n24, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n26 { nodes.Subtract: {a: n3, b_value: {0, 0.4, 0, 0}} }
+  n27 { nodes.Abs: {input: n26} }
+  n28 { nodes.Step: {input_value: {0.5, 0.012, 9, 9}, edge: n27} }
+  n29 { nodes.Dot: {a: n28, b_value: {0.5, 0.5, 0, 0}} }
+  n30 { nodes.Step: {input: n29, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n31 { nodes.Max: {a: n25, b: n30} }
+  n32 { nodes.Multiply: {a: n8, b: n31} }
+  n33 { nodes.Noise: {frequency: 16, octaves: 2, seed: 9} }
+  n34 { nodes.Ramp: {input: n33, keys: [{0.2, {74, 50, 32}}, {0.8, {104, 72, 46}}]} }
+  n35 { nodes.Mix: {a: n34, b_value: {0.1812, 0.0802, 0.0319, 1}, factor: n20} }
+  n36 { nodes.Split: {input: n3, channel: ChannelR} }
+  n37 { nodes.Multiply: {a: n36, b_value: {26, 26, 26, 26}} }
+  n38 { nodes.Fract: {input: n37} }
+  n39 { nodes.Step: {input_value: {0.12, 0.12, 0.12, 0.12}, edge: n38} }
+  n40 { nodes.Multiply: {a: n20, b: n39} }
+  n41 { nodes.Mix: {a: n35, b_value: {0.0612, 0.0296, 0.013, 1}, factor: n40} }
+  n42 { nodes.Split: {input: n3, channel: ChannelG} }
+  n43 { nodes.Ramp: {input: n42, keys: [{0.15, {70, 84, 104}}, {0.85, {34, 40, 54}}]} }
+  n44 { nodes.Mix: {a: n41, b: n43, factor: n8} }
+  n45 { nodes.Mix: {a: n44, b_value: {0.0685, 0.0319, 0.0144, 1}, factor: n32} }
+  Graph: {output: n45, width: 256}
+}
+
+townv2_gwin_n {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.2, 0.4, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.25, 0.5, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0.375, 0.5, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.12, 0.5, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n18, b: n13} }
+  n20 { nodes.Clamp: {input: n19, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n21 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n22 { nodes.Abs: {input: n21} }
+  n23 { nodes.Step: {input_value: {0.012, 0.5, 9, 9}, edge: n22} }
+  n24 { nodes.Dot: {a: n23, b_value: {0.5, 0.5, 0, 0}} }
+  n25 { nodes.Step: {input: n24, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n26 { nodes.Subtract: {a: n3, b_value: {0, 0.4, 0, 0}} }
+  n27 { nodes.Abs: {input: n26} }
+  n28 { nodes.Step: {input_value: {0.5, 0.012, 9, 9}, edge: n27} }
+  n29 { nodes.Dot: {a: n28, b_value: {0.5, 0.5, 0, 0}} }
+  n30 { nodes.Step: {input: n29, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n31 { nodes.Max: {a: n25, b: n30} }
+  n32 { nodes.Multiply: {a: n8, b: n31} }
+  n33 { nodes.Multiply: {a: n13, b_value: {0.1, 0.1, 0.1, 0.1}} }
+  n34 { nodes.Multiply: {a: n8, b_value: {-0.18, -0.18, -0.18, -0.18}} }
+  n35 { nodes.Add: {a: n33, b: n34} }
+  n36 { nodes.Multiply: {a: n32, b_value: {0.08, 0.08, 0.08, 0.08}} }
+  n37 { nodes.Add: {a: n35, b: n36} }
+  n38 { nodes.Multiply: {a: n20, b_value: {0.04, 0.04, 0.04, 0.04}} }
+  n39 { nodes.Add: {a: n37, b: n38} }
+  n40 { nodes.Blur: {input: n39, radius: 3} }
+  n41 { nodes.Normal: {height: n40, strength: 10} }
+  Graph: {output: n41, width: 256, format: GraphLinear}
+}
+
+townv2_gwin_orm {
+  n1 { nodes.Coords: {} }
+  n2 { nodes.Subtract: {a: n1, b_value: {0.5, 0, 0, 0}} }
+  n3 { nodes.Abs: {input: n2} }
+  n4 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n5 { nodes.Abs: {input: n4} }
+  n6 { nodes.Step: {input_value: {0.2, 0.4, 9, 9}, edge: n5} }
+  n7 { nodes.Dot: {a: n6, b_value: {0.5, 0.5, 0, 0}} }
+  n8 { nodes.Step: {input: n7, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n9 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n10 { nodes.Abs: {input: n9} }
+  n11 { nodes.Step: {input_value: {0.25, 0.5, 9, 9}, edge: n10} }
+  n12 { nodes.Dot: {a: n11, b_value: {0.5, 0.5, 0, 0}} }
+  n13 { nodes.Step: {input: n12, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n14 { nodes.Subtract: {a: n3, b_value: {0.375, 0.5, 0, 0}} }
+  n15 { nodes.Abs: {input: n14} }
+  n16 { nodes.Step: {input_value: {0.12, 0.5, 9, 9}, edge: n15} }
+  n17 { nodes.Dot: {a: n16, b_value: {0.5, 0.5, 0, 0}} }
+  n18 { nodes.Step: {input: n17, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n19 { nodes.Subtract: {a: n18, b: n13} }
+  n20 { nodes.Clamp: {input: n19, min_value: {0, 0, 0, 0}, max_value: {1, 1, 1, 1}} }
+  n21 { nodes.Subtract: {a: n3, b_value: {0, 0.5, 0, 0}} }
+  n22 { nodes.Abs: {input: n21} }
+  n23 { nodes.Step: {input_value: {0.012, 0.5, 9, 9}, edge: n22} }
+  n24 { nodes.Dot: {a: n23, b_value: {0.5, 0.5, 0, 0}} }
+  n25 { nodes.Step: {input: n24, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n26 { nodes.Subtract: {a: n3, b_value: {0, 0.4, 0, 0}} }
+  n27 { nodes.Abs: {input: n26} }
+  n28 { nodes.Step: {input_value: {0.5, 0.012, 9, 9}, edge: n27} }
+  n29 { nodes.Dot: {a: n28, b_value: {0.5, 0.5, 0, 0}} }
+  n30 { nodes.Step: {input: n29, edge_value: {0.75, 0.75, 0.75, 0.75}} }
+  n31 { nodes.Max: {a: n25, b: n30} }
+  n32 { nodes.Multiply: {a: n8, b: n31} }
+  n33 { nodes.Mix: {a_value: {1, 0.8, 0, 1}, b_value: {1, 0.18, 0, 1}, factor: n8} }
+  Graph: {output: n33, width: 256, format: GraphLinear}
+}
+
 
 prefab townv2_Glass {
   Rgb: {40, 46, 62}
@@ -30,93 +1658,27 @@ prefab townv2_Socle {
   PbrMaterial: {roughness: 0.9}
 }
 
-prefab townv2_Ashlar {
-  Rgb: {222, 206, 178}
+prefab townv2_Chimney {
+  Rgb: {190, 150, 128}
   PbrTextures: {albedo: stone, normal: stone_n}
-  texture.Mapping: {mode: MappingObject, size: 2.5}
+  texture.Mapping: {mode: MappingObject, size: 1.6}
 }
 
-struct EdgeFacade(width: f32, height: f32, drop: f32, storey_h: f32, storeys: i32, seed: i32, timber: Rgb, color: Rgb, tex: entity, tex_n: entity, tex_size: f32)
+struct EdgeFacade(width: f32, height: f32, drop: f32, storey_h: f32, storeys: i32, seed: i32, timber: Rgb, color: Rgb, tex: entity, tex_n: entity, tex_size: f32, tex_orm: entity, jetty: f32, win: entity)
 
-template TimberUpper : EdgeFacade {
+template WindowUpper : EdgeFacade {
   wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
+    Position: {0, height / 2, -0.02}
+    Box: {width, height, 0.12}
     Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
+    PbrTextures: {albedo: tex, normal: tex_n, orm: tex_orm}
+    texture.Mapping: {mode: MappingFit, size: tex_size}
   }
-  const n: i32 = max(1, floor(width / 2.3))
-  const step = width / n
-  for s in 0..storeys {
-    "beam_{s}" {
-      Position: {0, s * storey_h + 0.1, 0.1}
-      Box: {width + 0.12, 0.26, 0.3}
+  if jetty > 0 {
+    beam {
+      Position: {0, 0.1, 0.1}
+      Box: {width + 0.12, 0.24, 0.28}
       Rgb: timber
-    }
-    "sill_{s}" {
-      Position: {0, s * storey_h + 0.78, 0.12}
-      Box: {width - 0.3, 0.12, 0.22}
-      Rgb: timber
-    }
-    for i in 0..n {
-      "win_{s}_{i}" : townv2_Glass {
-        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.42, 0.03}
-        Box: {0.95, 1.15, 0.14}
-      }
-    }
-  }
-}
-
-template PlasterUpper : EdgeFacade {
-  wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
-  const n: i32 = max(1, floor(width / 2.5))
-  const step = width / n
-  for s in 0..storeys {
-    for i in 0..n {
-      "frame_{s}_{i}" {
-        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.35, 0.02}
-        Box: {1.12, 1.42, 0.12}
-        Rgb: timber
-      }
-      "win_{s}_{i}" : townv2_Glass {
-        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.4, 0.05}
-        Box: {0.8, 1.12, 0.14}
-      }
-    }
-  }
-}
-
-template StoneUpper : EdgeFacade {
-  wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
-  const n: i32 = max(1, floor(width / 2.8))
-  const step = width / n
-  for s in 0..storeys {
-    "course_{s}" : townv2_Ashlar {
-      Position: {0, s * storey_h + 0.06, 0.06}
-      Box: {width + 0.1, 0.2, 0.2}
-    }
-    for i in 0..n {
-      "frame_{s}_{i}" : townv2_Ashlar {
-        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.35, 0.02}
-        Box: {1.1, 1.6, 0.14}
-      }
-      "win_{s}_{i}" : townv2_Glass {
-        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.4, 0.06}
-        Box: {0.78, 1.3, 0.14}
-      }
     }
   }
 }
@@ -178,9 +1740,12 @@ template DoorFront : EdgeFacade {
     Box: {1.0, 2.0, 0.14}
   }
   for i in 0..n {
-    "win_{i}" : townv2_Glass {
-      Position: {(0 - side) * 0.8 + (i + 0.5) * step - (width - 1.6) / 2, 1.45, 0.03}
-      Box: {0.9, 1.05, 0.14}
+    "win_{i}" {
+      Position: {(0 - side) * 0.8 + (i + 0.5) * step - (width - 1.6) / 2, 1.45, 0.02}
+      Box: {1.8, 1.3, 0.08}
+      Rgb: color
+      PbrTextures: {albedo: win, normal: townv2_gwin_n, orm: townv2_gwin_orm}
+      texture.Mapping: {mode: MappingFit, size: 1.8}
     }
   }
 }
@@ -199,10 +1764,13 @@ template WorkshopFront : EdgeFacade {
     Position: {side * (width / 2 - dw / 2 - 0.4), 1.2, 0.05}
     Box: {dw, 2.4, 0.14}
   }
-  if width - dw > 2.6 {
-    win : townv2_Glass {
-      Position: {(0 - side) * (width / 2 - 1.0), 1.5, 0.03}
-      Box: {1.0, 0.9, 0.14}
+  if width - dw > 3.0 {
+    window {
+      Position: {(0 - side) * (width / 2 - 1.25), 1.5, 0.02}
+      Box: {1.8, 1.3, 0.08}
+      Rgb: color
+      PbrTextures: {albedo: win, normal: townv2_gwin_n, orm: townv2_gwin_orm}
+      texture.Mapping: {mode: MappingFit, size: 1.8}
     }
   }
 }
@@ -215,16 +1783,19 @@ template InnFront : EdgeFacade {
     PbrTextures: {albedo: tex, normal: tex_n}
     texture.Mapping: {mode: MappingObject, size: tex_size}
   }
-  const n: i32 = max(1, floor((width - 1.6) / 1.8))
+  const n: i32 = max(1, floor((width - 1.6) / 2.2))
   const step = (width - 1.6) / n
   door : townv2_Wood {
     Position: {0 - width / 2 + 0.85, 1.1, 0.05}
     Box: {1.2, 2.2, 0.14}
   }
   for i in 0..n {
-    "win_{i}" : townv2_Glass {
-      Position: {0 - width / 2 + 1.6 + (i + 0.5) * step, 1.45, 0.03}
-      Box: {1.0, 1.1, 0.14}
+    "win_{i}" {
+      Position: {0 - width / 2 + 1.6 + (i + 0.5) * step, 1.45, 0.02}
+      Box: {1.8, 1.3, 0.08}
+      Rgb: color
+      PbrTextures: {albedo: win, normal: townv2_gwin_n, orm: townv2_gwin_orm}
+      texture.Mapping: {mode: MappingFit, size: 1.8}
     }
   }
   sign : townv2_Wood {
@@ -241,12 +1812,20 @@ template SideFront : EdgeFacade {
     PbrTextures: {albedo: tex, normal: tex_n}
     texture.Mapping: {mode: MappingObject, size: tex_size}
   }
-  const n: i32 = max(0, floor((width - 1.0) / 3.0))
-  const step = width / max(1, n)
+  const side: f32 = (seed % 2) * 2 - 1
+  const n: i32 = max(0, floor((width - 2.2) / 2.6))
+  const step = (width - 1.6) / max(1, n)
+  door : townv2_Wood {
+    Position: {side * (width / 2 - 0.8), 0.95, 0.05}
+    Box: {0.95, 1.9, 0.14}
+  }
   for i in 0..n {
-    "win_{i}" : townv2_Glass {
-      Position: {(i + 0.5) * step - width / 2, 1.5, 0.03}
-      Box: {0.8, 0.9, 0.14}
+    "win_{i}" {
+      Position: {(0 - side) * 0.8 + (i + 0.5) * step - (width - 1.6) / 2, 1.45, 0.02}
+      Box: {1.8, 1.3, 0.08}
+      Rgb: color
+      PbrTextures: {albedo: win, normal: townv2_gwin_n, orm: townv2_gwin_orm}
+      texture.Mapping: {mode: MappingFit, size: 1.8}
     }
   }
 }
@@ -287,15 +1866,21 @@ template PlotMass {
   prop overhang: f32 = 0.4
   prop half_hip: f32 = 0.4
   prop ground: value(EdgeFacade) = ShopFront
-  prop facade: value(EdgeFacade) = TimberUpper
+  prop facade: value(EdgeFacade) = WindowUpper
   prop side: value(EdgeFacade) = SideFront
   prop rear: value(EdgeFacade) = BackDoor
   prop color: Rgb = {240, 224, 190}
   prop timber: Rgb = {84, 56, 36}
-  prop wall_tex: entity = townv2_frame
-  prop wall_n: entity = townv2_frame_n
+  prop wall_tex: entity = townv2_win_plain
+  prop wall_n: entity = townv2_win_plain_n
   prop wall_size: f32 = 2.6
+  prop wall_orm: entity = townv2_win_plain_orm
+  prop ground_win: entity = townv2_gwin_wood
   prop stone_ground: bool = false
+  prop rubble: bool = false
+  prop chimney: i32 = -1
+  prop dormer: bool = false
+  prop expose: f32[] = [0, 0, 0, 0, 0, 0]
   prop roof_tex: entity = tiles
   prop roof_n: entity = tiles_n
   prop roof_rgb: Rgb = {255, 255, 255}
@@ -309,8 +1894,8 @@ template PlotMass {
   const top = gh + uh
   const lh = jettied ? gh : top
   const gcolor: Rgb = stone_ground ? {222, 206, 178} : color
-  const gtex: entity = stone_ground ? stone : plaster
-  const gtex_n: entity = stone_ground ? stone_n : plaster_n
+  const gtex: entity = rubble ? townv2_rubble : (stone_ground ? stone : plaster)
+  const gtex_n: entity = rubble ? townv2_rubble_n : (stone_ground ? stone_n : plaster_n)
 
   if n == 3 {
     lo { BeveledPrism: {footprint: [{corners[0].x, corners[0].z}, {corners[1].x, corners[1].z}, {corners[2].x, corners[2].z}], depth: lh, bevel: 0.05} }
@@ -390,28 +1975,67 @@ template PlotMass {
       "f{e}" {
         Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
         Rotation: {0, yaw, 0}
-        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: 2.5}
+        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: 2.5, win: ground_win}
       }
     }
     if r == 1 && ew > 2.4 {
       "s{e}" {
         Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
         Rotation: {0, yaw, 0}
-        side: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: 2.5}
+        side: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: 2.5, win: ground_win}
       }
     }
     if r == 4 && ew > 2.4 {
       "b{e}" {
         Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
         Rotation: {0, yaw, 0}
-        rear: {width: ew, height: ground_h + uh, drop: base, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: plaster, tex_n: plaster_n, tex_size: 2.5}
+        rear: {width: ew, height: ground_h + uh, drop: base, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: plaster, tex_n: plaster_n, tex_size: 2.5, win: ground_win}
       }
     }
     if r < 2 && storeys > 1 && uw > 2.4 {
       "u{e}" {
         Position: {(bx0 + bx1) / 2, gh, (bz0 + bz1) / 2}
         Rotation: {0, yaw, 0}
-        facade: {width: uw, height: uh, drop: 0, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: wall_tex, tex_n: wall_n, tex_size: wall_size}
+        facade: {width: uw, height: uh, drop: 0, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: wall_tex, tex_n: wall_n, tex_size: wall_size, tex_orm: wall_orm, jetty: jettied ? 1 : 0, win: ground_win}
+      }
+    }
+    if r == 2 && expose[e] > 1.2 && uw > 2.4 {
+      "x{e}" {
+        Position: {(bx0 + bx1) / 2 + 0.04 * sin(yaw), top - expose[e] / 2, (bz0 + bz1) / 2 + 0.04 * cos(yaw)}
+        Rotation: {0, yaw, 0}
+        Box: {uw, expose[e], 0.12}
+        Rgb: color
+        PbrTextures: {albedo: townv2_win_small, normal: townv2_win_small_n, orm: townv2_win_small_orm}
+        texture.Mapping: {mode: MappingFit, size: storey_h}
+      }
+    }
+    if e == chimney && g.gable && g.peak > 0.8 {
+      const pk = (g.peak_from + g.peak_to) / 2
+      chim : townv2_Chimney {
+        Position: {bx0 + (bx1 - bx0) * pk / uw - 0.6 * sin(yaw), top + (g.peak + 0.3) / 2, bz0 + (bz1 - bz0) * pk / uw - 0.6 * cos(yaw)}
+        Rotation: {0, yaw, 0}
+        Box: {0.8, g.peak + 1.5, 0.7}
+      }
+    }
+    if dormer && e == ridge_edge && r < 2 {
+      dorm {
+        Position: {(bx0 + bx1) / 2 - 0.9 * sin(yaw), top + 0.9 * tan(pitch) - 0.15, (bz0 + bz1) / 2 - 0.9 * cos(yaw)}
+        Rotation: {0, yaw, 0}
+        body {
+          Position: {0, 0.7, -1.0}
+          Box: {1.5, 1.4, 2.0}
+          Rgb: color
+          PbrTextures: {albedo: townv2_win_small, normal: townv2_win_small_n, orm: townv2_win_small_orm}
+          texture.Mapping: {mode: MappingFit, size: 1.5}
+        }
+        cap {
+          Position: {0, 1.4, -1.0}
+          box.geometry.Roof: {footprint: [{-0.75, 1.0}, {0.75, 1.0}, {0.75, -1.0}, {-0.75, -1.0}], form: RoofHip, ridge_edge: 1, pitch: 0.7, overhang: 0.2, thickness: 0.12}
+          Rgb: roof_rgb
+          PbrTextures: {albedo: roof_tex, normal: roof_n}
+          texture.Mapping: {mode: MappingUv}
+          texture.Transform: {1 / roof_size, 1 / roof_size}
+        }
       }
     }
     if g.gable && g.peak > 0.2 {

@@ -530,6 +530,16 @@ v2_gates {
     gatehouse : gate_samples_Gatehouse {
       Position: {0, 0, 0}
       Scale: {0.85, 0.85, 0.85}
+      arch {
+        door {
+          left {
+            Rotation: {0, 1.5708, 0}
+          }
+          right {
+            Rotation: {0, -1.5708, 0}
+          }
+        }
+      }
     }
     footbridge : townv2_FootBridge {
       Position: {0, 0, 3.4}
