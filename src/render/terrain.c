@@ -48,6 +48,8 @@ typedef struct RenderTerrainDraw {
     box_render_mesh_shading_t shading; /**< Shading of every instance */
     bool masked;            /**< Its material takes the world mapping of a terrain with masks and
                              *   a TextureBlend without a TextureMapping */
+    float ground;           /**< Edge of a tile of the TileTerrain of the terrain its instances
+                             *   were written for, 0 without one */
     ecs_vec_t tiles;        /**< TerrainTile per slot of its batch */
     int64_t tick;           /**< Extract of the draws that last saw the terrain, -1 after
                              *   an extract that did not see it emptied the instances */
@@ -365,6 +367,8 @@ static bool box_render_terrain_masked(
  * @param tile The tile
  * @param shape The grid mesh of the tiles
  * @param shape_surface Receives the surface of the tile
+ * @param ground Edge of a tile of the TileTerrain of the terrain, 0 without one: the surface
+ * places the tile on its grid (p[6], ground of terrain.wgsl)
  * @return Whether the instance changed
  */
 static bool RenderTerrainDrawile(
@@ -375,7 +379,8 @@ static bool RenderTerrainDrawile(
     bool fresh,
     const box_terrain_tile_t *tile,
     ShapeMesh *shape,
-    ShapeSurface *shape_surface)
+    ShapeSurface *shape_surface,
+    float ground)
 {
     WorldTransform world_transform = {
         .position = { tile->position[0], tile->position[1], tile->position[2] },
@@ -388,6 +393,12 @@ static bool RenderTerrainDrawile(
     glm_vec3_copy((vec3){ size, 1.0f, size }, shape->scale);
     box_terrain_tile_surface(&tile->shape, &shape_surface->surface, shape_surface->min,
         shape_surface->max);
+    if (ground > 0.0f) {
+        shape_surface->surface.p[6][0] = ((float)tile->shape.ix + 0.5f) * size / ground;
+        shape_surface->surface.p[6][1] = ((float)tile->shape.iz + 0.5f) * size / ground;
+        shape_surface->surface.p[6][2] = size / ground;
+    }
+
     box_draws_transform(&model, &world_transform, shape);
     ecs_os_memset_t(&surface, 0, box_render_surface_t);
     box_draws_surface(&surface, shape_surface);
@@ -495,6 +506,13 @@ static void box_render_terrain_draw(
     ecs_os_memset_t(&shading, 0, box_render_mesh_shading_t);
     box_draws_mesh_shading(&shading, box_draws_planet_material(
         box_draws_material_id(world, d, e, true, key.dynamic_material), key.planet), &material);
+    const TileTerrain *kinds = ecs_get(world, e, TileTerrain);
+    float ground = kinds ? box_tile_terrain_size(kinds) : 0.0f;
+    if (ground != td->ground) {
+        td->ground = ground;
+        td->version = -1;
+    }
+
     int32_t version = box_terrain_tiles_version(world, e);
     bool shaded = td->version == -1 ||
         ecs_os_memcmp_t(&shading, &td->shading, box_render_mesh_shading_t);
@@ -524,7 +542,7 @@ static void box_render_terrain_draw(
         bool fresh = slot >= had;
         if ((fresh || written) &&
             RenderTerrainDrawile(world, d, b, slot, fresh, tile, &shape,
-                &shape_surface))
+                &shape_surface, ground))
         {
             kinds |= BOX_DRAW_TRANSFORM | BOX_DRAW_SURFACE;
         }
@@ -1077,6 +1095,20 @@ void box_render_terrain_counters(
     *grids = state ? state->grids : 0;
 }
 
+/** Mark the shape of an entity that gains or loses a Terrain, which the tiles of the terrain draw
+ * in its place (box_draws_update_shape).
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxRenderTerrainOnShape(
+    ecs_iter_t *it)
+{
+    int32_t i;
+    for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
+        box_draws_mark(it->world, it->ctx, it->entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
+    }
+}
+
 void box_render_terrain_init(
     ecs_world_t *world)
 {
@@ -1119,6 +1151,10 @@ void box_render_terrain_init(
         .flags = EcsQueryMatchDisabled,
         .cache_kind = EcsQueryCacheAuto
     });
+
+    box_draws_observer(world, "DrawsOnTerrainShape", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(Terrain) }, { .id = ecs_id(ShapeMesh) }},
+        .events = { EcsOnAdd, EcsOnRemove } }, BoxRenderTerrainOnShape);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.TerrainHeights" }),

@@ -334,8 +334,8 @@ fn terrain_kind_add(e: entity, file: string) -> entity {
   const root: entity = 0
   const path = e.path()
 
-  if tile_kind_count(e) >= 16 {
-    fail("A TileTerrain has at most 16 kinds")
+  if tile_kind_count(e) >= 48 {
+    fail("A TileTerrain has at most 48 kinds")
   }
 
   begin("Add kind {fs.stem(file)}", "")
@@ -364,8 +364,8 @@ fn terrain_kind_new(e: entity) -> entity {
   const path = e.path()
   const name = reflect.unique_name(0, "tiles")
 
-  if tile_kind_count(e) >= 16 {
-    fail("A TileTerrain has at most 16 kinds")
+  if tile_kind_count(e) >= 48 {
+    fail("A TileTerrain has at most 48 kinds")
   }
 
   begin("New kind {name}", "")

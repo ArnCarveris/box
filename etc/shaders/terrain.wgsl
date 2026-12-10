@@ -39,7 +39,9 @@
 // slot of the tile, the focus relative to its center and the morph distances in tile sizes
 // (pack2x16float); material its metallic and roughness, 1 plus its mapping blend (0 without a
 // mapping) and its emission (pack2x16float); extra the planet light slot in its second byte and
-// the dither code of the DrawRange in its high half.
+// the dither code of the DrawRange in its high half. ground the place of the vertex on the grid
+// of the TileTerrain of the terrain in tiles from its center, as the surface of the tile places
+// the tile on it.
 struct TerrainOut {
     @builtin(position) @invariant pos: vec4f,
     @location(0) world: vec3f,
@@ -50,6 +52,7 @@ struct TerrainOut {
     @location(5) @interpolate(flat) tile: vec4u,
     @location(6) @interpolate(flat) material: vec4u,
     @location(7) @interpolate(flat) extra: u32,
+    @location(8) ground: vec2f,
 };
 
 // The TerrainTileParams of the instance of a slot, from its surface.
@@ -86,6 +89,8 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
     o.color = vec4f(material_color(material, tint), shading.alpha);
     o.object = vec4f(0.0, 0.0, 0.0, 1.0);
     o.uv = vec4f(v.uv * material.uv.xy + material.uv.zw, terrain_grid / (t.grid.w - 1.0));
+    let ground = surfaces[slot].p[6];
+    o.ground = ground.xy + (o.uv.zw - vec2f(0.5)) * ground.z;
     var mapped = 0.0;
     if (material_mapped(material)) {
         mapped = 1.0 + material_blend(material);
@@ -149,7 +154,7 @@ fn terrain_fragment_morph(f: TerrainOut, uv: vec2f) -> f32 {
 // the cells keep the bilinear filter of the sampler within a cell; the coarse masks are only read
 // where the tile morphs.
 fn terrain_mask(f: TerrainOut) -> vec4f {
-    if ((blending.flags & BLEND_MASKED) == 0u) {
+    if ((blending.flags & BLEND_MASKED) == 0u || (blending.flags & BLEND_TILES) != 0u) {
         return vec4f(1.0, 0.0, 0.0, 0.0);
     }
     let texels = f32(blending.terrain & 0xFFFFu);
@@ -485,12 +490,122 @@ struct TerrainLayers {
     low: f32,
 };
 
+// The whole tile of the kinds of a fragment of a TileTerrain at p in repeats, the variant 15 of
+// their atlases, weighed as the cell of the fragment weighs them, with the screen derivatives of
+// p, kept from the edges of the cell as blend_tiles keeps them.
+fn terrain_tile_whole(b: BlendFragment, p: vec2f, gx: vec2f, gy: vec2f, cols: f32)
+    -> BlendSample {
+    let cell = f32(textureDimensions(blend_albedo).y) * 0.25;
+    let reach = max(max(length(gx), length(gy)) * cell, 1e-6);
+    let lod = clamp(log2(reach), 0.0, max(log2(cell) - 1.0, 0.0));
+    let squeeze = min(exp2(lod) / reach, 1.0);
+    let edge = min(0.5 * reach * squeeze / cell, 0.25);
+    let at = (vec2f(3.0) + clamp(fract(p), vec2f(edge), vec2f(1.0 - edge))) / vec2f(cols, 4.0);
+    let lx = gx * squeeze / vec2f(cols, 4.0);
+    let ly = gy * squeeze / vec2f(cols, 4.0);
+    var o: BlendSample;
+    o.albedo = vec4f(0.0);
+    o.orm = vec3f(0.0);
+    var m = vec3f(0.0);
+    for (var k = 0u; k < 4u; k++) {
+        if (b.w[k] <= 0.0) {
+            continue;
+        }
+        let s = b.slice[k];
+        o.albedo += b.w[k] * textureSampleGrad(blend_albedo, material_sampler, at, s, lx, ly);
+        o.orm += b.w[k] * textureSampleGrad(blend_orm, material_sampler, at, s, lx, ly).rgb;
+        m += b.w[k] * (textureSampleGrad(blend_normal, material_sampler, at, s, lx, ly).xyz *
+            2.0 - 1.0);
+    }
+    o.normal = select(vec3f(0.0, 0.0, 1.0), normalize(m), dot(m, m) > 1e-12);
+    return o;
+}
+
+// The kinds of a fragment of a terrain with a TileTerrain (BLEND_TILES), from above as the
+// TileTerrain draws them on the cell of the dual grid of its kind grid the fragment is in, which
+// weighs the at most four kinds of the cell, with u along +x and v along +z. With a triplanar
+// mapping the steep faces take the whole tiles of the same kinds by the same weights on the x and
+// z projections of the mapping, a tile per repeat.
+@diagnostic(off, derivative_uniformity)
+fn terrain_tile_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
+    let size = vec2f(textureDimensions(blend_mask));
+    var b: BlendFragment;
+    b.uv = (f.ground + size * 0.5) / size;
+    b.gx = dpdx(b.uv);
+    b.gy = dpdy(b.uv);
+    b.px = dpdx(f.world);
+    b.py = dpdy(f.world);
+    b.tiled = BLEND_TILES;
+    blend_tiles(&b);
+    let cols = tile_cols();
+    var top: BlendSample;
+    top.albedo = b.albedo;
+    top.orm = vec3f(0.0);
+    var m = vec3f(0.0);
+    for (var k = 0u; k < 4u; k++) {
+        if (b.w[k] <= 0.0) {
+            continue;
+        }
+        let at = tile_at(b, b.cell[k], cols);
+        let s = b.slice[k];
+        top.orm += b.w[k] * textureSampleGrad(blend_orm, material_sampler, at, s, b.tx, b.ty).rgb;
+        m += b.w[k] * (textureSampleGrad(blend_normal, material_sampler, at, s, b.tx, b.ty).xyz *
+            2.0 - 1.0);
+    }
+    top.normal = select(vec3f(0.0, 0.0, 1.0), normalize(m), dot(m, m) > 1e-12);
+    let tangent = tangent_along(vec3f(1.0, 0.0, 0.0), geometric);
+    let bitangent = tangent_along(vec3f(0.0, 0.0, -1.0), geometric);
+    var o: TerrainLayers;
+    o.low = 0.0;
+    o.layers.emissive = vec3f(1.0);
+    o.layers.frame = Frame(tangent, bitangent, false);
+    o.layers.albedo = top.albedo;
+    o.layers.orm = top.orm;
+    var normal = tangent * top.normal.x + bitangent * top.normal.y + geometric * top.normal.z;
+#ifdef BOX_TRIPLANAR
+    let mapped = tf_mapped(f);
+    if (mapped > 1.0) {
+        let n = f.normal;
+        let s = mapping_signs(n);
+        let dominant = mapping_axis(n);
+        let w = terrain_biplanar(mapping_weights(n, mapped - 1.0), dominant);
+        let dx = dpdx(f.object);
+        let dy = dpdy(f.object);
+        var planes = mapping_planes(f.object, s);
+        var gx = mapping_planes(dx, s);
+        var gy = mapping_planes(dy, s);
+        o.layers.albedo = w.y * top.albedo;
+        o.layers.orm = w.y * top.orm;
+        normal = w.y * normal;
+        for (var k = 0u; k < 3u; k += 2u) {
+            if (w[k] == 0.0) {
+                continue;
+            }
+            let t = tangent_along(mapping_tangent(k, s), geometric);
+            let bt = tangent_along(mapping_bitangent(k), geometric);
+            if (k == dominant) {
+                o.layers.frame = Frame(t, bt, false);
+            }
+            let side = terrain_tile_whole(b, planes[k] + f.uv.xy, gx[k], gy[k], cols);
+            o.layers.albedo += w[k] * side.albedo;
+            o.layers.orm += w[k] * side.orm;
+            normal += w[k] * (t * side.normal.x + bt * side.normal.y + geometric * side.normal.z);
+        }
+    }
+#endif
+    o.layers.normal = select(geometric, normalize(normal), dot(normal, normal) > 1e-12);
+    return o;
+}
+
 // The layers of a fragment of the TextureBlend of a terrain, weighed by its masks: the two layers
 // that weigh the most, shaped by their heights on the dominant projection. With a triplanar
 // mapping the dominant projection and the next one blend as the triplanar mapping of one set of
 // textures does; else one projection, the mapping or the UVs.
 @diagnostic(off, derivative_uniformity)
 fn terrain_blend_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
+    if ((blending.flags & BLEND_TILES) != 0u) {
+        return terrain_tile_layers(f, geometric);
+    }
     let mapped = tf_mapped(f);
     let pair = terrain_pair(blend_weights(terrain_mask(f), blending));
     let variation = terrain_variation(f);

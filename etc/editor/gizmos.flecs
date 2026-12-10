@@ -328,12 +328,46 @@ template PaintBrush {
       const thick: f32 = max(point_unit(view, at) * 3, 0.001)
       const turn = basis_rotation(box.transform.world(t).basis)
 
-      footprint {
-        Position: {at.x, at.y, at.z}
-        Rotation: {turn.x, turn.y, turn.z}
-        Box: {width, thick, depth}
-        Rgb: gizmo_hot
-        Opacity: {0.4}
+      if t.has(box.terrain.Terrain) {
+        for i in 0..(x1 - x0) {
+          for j in 0..2 {
+            const z: f32 = j == 0 ? z0 : z1
+            const p = box.terrain.tile_point(t, x0 + i, z)
+            const q = box.terrain.tile_point(t, x0 + i + 1, z)
+            const dx: f32 = q.x - p.x
+            const dy: f32 = q.y - p.y
+            "edge_x_{i}_{j}" {
+              Position: {(p.x + q.x) * 0.5, (p.y + q.y) * 0.5 + thick, (p.z + q.z) * 0.5}
+              Rotation: {0, 0, flecs.script.math.atan2(dy, dx)}
+              Box: {sqrt(dx * dx + dy * dy) + thick, thick, thick}
+              Rgb: gizmo_hot
+            }
+          }
+        }
+
+        for i in 0..(z1 - z0) {
+          for j in 0..2 {
+            const x: f32 = j == 0 ? x0 : x1
+            const p = box.terrain.tile_point(t, x, z0 + i)
+            const q = box.terrain.tile_point(t, x, z0 + i + 1)
+            const dz: f32 = q.z - p.z
+            const dy: f32 = q.y - p.y
+            "edge_z_{i}_{j}" {
+              Position: {(p.x + q.x) * 0.5, (p.y + q.y) * 0.5 + thick, (p.z + q.z) * 0.5}
+              Rotation: {flecs.script.math.atan2(-dy, dz), 0, 0}
+              Box: {thick, thick, sqrt(dz * dz + dy * dy) + thick}
+              Rgb: gizmo_hot
+            }
+          }
+        }
+      } else {
+        footprint {
+          Position: {at.x, at.y, at.z}
+          Rotation: {turn.x, turn.y, turn.z}
+          Box: {width, thick, depth}
+          Rgb: gizmo_hot
+          Opacity: {0.4}
+        }
       }
     }
   }

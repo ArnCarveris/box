@@ -17,7 +17,7 @@
 
 /** Slices of the texture arrays of a blend: the layers of a TextureBlend or the kinds of a
  * TileTerrain */
-#define BOX_RENDER_BLEND_SLICES (16)
+#define BOX_RENDER_BLEND_SLICES (48)
 
 /** Maps each layer of a TextureBlend samples: albedo, ORM and normal */
 #define BOX_RENDER_BLEND_MAPS (3)

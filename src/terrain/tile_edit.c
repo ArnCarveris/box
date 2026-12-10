@@ -8,6 +8,8 @@
  */
 
 #include "terrain.h"
+#include "../app/watch.h"
+#include "../texture/texture.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -400,6 +402,13 @@ bool box_tile_terrain_cell(
             normal);
         float denom = glm_vec3_dot(ECS_CONST_CAST(float*, dir), normal);
         float along = fabsf(denom) > 1e-12f ? -glm_vec3_dot(rel, normal) / denom : -1.0f;
+        float len = glm_vec3_norm(ECS_CONST_CAST(float*, dir)), ground = 0.0f;
+        if (ecs_id(Terrain) && ecs_has(world, terrain, Terrain) && len > 0.0f &&
+            box_terrain_entity_ray(world, terrain, origin, dir, &ground))
+        {
+            along = ground / len;
+        }
+
         if (along >= 0.0f && isfinite(along)) {
             float size = box_tile_terrain_size(t);
             glm_vec3_muladds(ECS_CONST_CAST(float*, dir), along, rel);
@@ -443,6 +452,81 @@ void box_tile_terrain_point(
             out[i] = (float)(wt->position[i] + (double)turned[i]);
         }
     }
+
+    if (wt && ecs_id(Terrain) && ecs_has(world, terrain, Terrain)) {
+        double origin[3];
+        float height;
+        box_terrain_origin(world, terrain, origin);
+        if (box_terrain_height(world, terrain, (double)out[0] - origin[0],
+            (double)out[2] - origin[2], &height))
+        {
+            out[1] = (float)(origin[1] + (double)height);
+        }
+    }
+}
+
+char* box_tile_terrain_image(
+    const char *path,
+    const char *symbols)
+{
+    char *file = path ? box_file_locate(path) : NULL;
+    int64_t size = 0;
+    uint8_t *data = file ? box_file_read(file, 0, &size) : NULL;
+    int32_t width = 0, height = 0, x, z;
+    int32_t count = symbols ? ecs_os_strlen(symbols) : 0;
+    uint8_t *pixels = data && size > 0 && size <= INT32_MAX ? box_texture_decode_memory(data,
+        (int32_t)size, 4, false, &width, &height) : NULL;
+    char *result = NULL;
+    if (!pixels || !count) {
+        ecs_err("box.terrain.image_tiles: %s '%s'", count ? "cannot read image" : "no symbols",
+            path ? path : "");
+        result = ecs_os_strdup("");
+        goto done;
+    }
+
+    int32_t unknown = -1;
+    result = ecs_os_malloc((ecs_size_t)(width + 1) * height + 1);
+    char *out = result;
+    for (z = 0; z < height; z ++) {
+        for (x = 0; x < width; x ++) {
+            int32_t k = pixels[((int64_t)z * width + x) * 4];
+            unknown = k >= count && unknown < 0 ? k : unknown;
+            *out ++ = symbols[k < count ? k : 0];
+        }
+
+        *out ++ = '\n';
+    }
+
+    *out = '\0';
+    if (unknown >= 0) {
+        ecs_err("box.terrain.image_tiles: '%s' has index %d, the symbols have %d", path,
+            unknown, count);
+    }
+
+done:
+    ecs_os_free(pixels);
+    ecs_os_free(data);
+    ecs_os_free(file);
+
+    return result;
+}
+
+/** box.terrain.image_tiles(path, symbols): the grid text of an index image.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The path and the symbols
+ * @param result Receives the text
+ */
+static void box_tile_fn_image(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)ctx;
+    (void)argc;
+    *(char**)result->ptr = box_tile_terrain_image(*(char**)argv[0].ptr, *(char**)argv[1].ptr);
 }
 
 /** Get the terrain argument of a script function and report its TileTerrain as read.
@@ -612,6 +696,12 @@ void box_tile_terrain_edit_import(
             { "rows", ecs_id(ecs_i32_t) }
         },
         .callback = box_tile_fn_resize, .reactive = true
+    });
+
+    ecs_function_init(world, &(ecs_function_desc_t){
+        .name = "image_tiles", .parent = module, .return_type = ecs_id(ecs_string_t),
+        .params = {{ "path", ecs_id(ecs_string_t) }, { "symbols", ecs_id(ecs_string_t) }},
+        .callback = box_tile_fn_image
     });
 
     ecs_function_init(world, &(ecs_function_desc_t){

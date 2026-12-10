@@ -363,7 +363,10 @@
                     "cell_miss",
                     "point",
                     "script_functions",
-                    "pick"
+                    "pick",
+                    "image_tiles",
+                    "image_script",
+                    "many_kinds"
                 ]
             },
             {
@@ -438,7 +441,9 @@
                     "focus_moves_updates",
                     "readback_updates_status",
                     "request_expires_idle",
-                    "revision"
+                    "revision",
+                    "kinds_cell_ray",
+                    "kinds_not_indexed"
                 ]
             },
             {

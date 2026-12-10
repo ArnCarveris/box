@@ -601,3 +601,81 @@ void TileTerrain_pick(void) {
 
     ecs_fini(world);
 }
+
+void TileTerrain_image_tiles(void) {
+    ecs_world_t *world = ecs_init();
+    char *text = box_tile_terrain_image("test/assets/textures/kind_index.png", ".#~");
+    test_str(text, ".#~\n~##\n");
+    ecs_os_free(text);
+
+    ecs_log_set_level(-4);
+    text = box_tile_terrain_image("test/assets/textures/kind_index.png", ".#");
+    test_str(text, ".#.\n.##\n");
+    ecs_os_free(text);
+    text = box_tile_terrain_image("test/assets/textures/no_such_file.png", ".#");
+    test_str(text, "");
+    ecs_os_free(text);
+    ecs_fini(world);
+}
+
+void TileTerrain_image_script(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_assert(ecs_script_run(world, "test",
+        "using box.terrain\n"
+        "grass {}\n"
+        "road {}\n"
+        "water {}\n"
+        "terrain {\n"
+        "  TileTerrain: {size: 2, kinds: [{'.', grass}, {'#', road}, {'~', water}],\n"
+        "    tiles: image_tiles(\"test/assets/textures/kind_index.png\", \".#~\")}\n"
+        "}\n", NULL) == 0);
+
+    ecs_entity_t e = ecs_lookup(world, "terrain");
+    const TileTerrainGrid *grid = ecs_get(world, e, TileTerrainGrid);
+    test_assert(grid != NULL);
+    test_int(grid->columns, 3);
+    test_int(grid->rows, 2);
+    const TexturePixels *pixels = ecs_get(world, grid->texture, TexturePixels);
+    static const uint8_t expect[6] = { 0, 1, 2, 2, 1, 1 };
+    int32_t i;
+    for (i = 0; i < 6; i ++) {
+        test_int(pixels->pixels[i], expect[i]);
+    }
+
+    char *painted = box_tile_terrain_paint(ecs_get(world, e, TileTerrain), 0, 1, 0, 1, 1, '.');
+    test_str(painted, ".#~\n.##\n");
+    ecs_os_free(painted);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_many_kinds(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    static const char symbols[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV";
+    ecs_vec_t kinds;
+    char tiles[BOX_TERRAIN_KINDS + 1];
+    int32_t i;
+    test_int(BOX_TERRAIN_KINDS, 48);
+    ecs_vec_init_t(NULL, &kinds, TileKind, BOX_TERRAIN_KINDS);
+    for (i = 0; i < BOX_TERRAIN_KINDS; i ++) {
+        *ecs_vec_append_t(NULL, &kinds, TileKind) =
+            (TileKind){ symbols[BOX_TERRAIN_KINDS - 1 - i], 0 };
+        tiles[i] = symbols[i];
+    }
+
+    tiles[BOX_TERRAIN_KINDS] = '\0';
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, TileTerrain, { .kinds = kinds, .tiles = tiles });
+    ecs_vec_fini_t(NULL, &kinds, TileKind);
+
+    const TileTerrainGrid *grid = ecs_get(world, e, TileTerrainGrid);
+    test_int(grid->columns, BOX_TERRAIN_KINDS);
+    const TexturePixels *pixels = ecs_get(world, grid->texture, TexturePixels);
+    for (i = 0; i < BOX_TERRAIN_KINDS; i ++) {
+        test_int(pixels->pixels[i], BOX_TERRAIN_KINDS - 1 - i);
+    }
+
+    ecs_fini(world);
+}

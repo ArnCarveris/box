@@ -40,7 +40,7 @@ void box_gpu_blend_array_release(
 static void box_gpu_blend_array_build(
     box_gpu_t *gpu,
     box_gpu_blend_array_t *a,
-    uint32_t dirty)
+    uint64_t dirty)
 {
     box_gpu_texture_t *src[BOX_GPU_ARRAY_SLICES] = {0};
     bool albedo = a->key.map == BOX_RENDER_BLEND_ALBEDO;
@@ -70,7 +70,7 @@ static void box_gpu_blend_array_build(
     if (!a->texture || wgpuTextureGetWidth(a->texture) != width ||
         wgpuTextureGetHeight(a->texture) != height)
     {
-        dirty = UINT32_MAX;
+        dirty = UINT64_MAX;
         box_gpu_blend_array_release(gpu, a);
         WGPUTextureDescriptor desc = {
             .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment,
@@ -172,11 +172,12 @@ box_gpu_blend_array_t* box_gpu_array_get(
     const uint32_t *in,
     uint32_t count,
     uint32_t quality,
-    uint32_t flat)
+    uint64_t flat)
 {
     box_gpu_blend_array_key_t key;
     box_gpu_blend_array_t *a;
-    uint32_t s, dirty = 0;
+    uint32_t s;
+    uint64_t dirty = 0;
     bool stale = false;
     ecs_os_memset_t(&key, 0, box_gpu_blend_array_key_t);
     key.map = map;
@@ -209,7 +210,7 @@ box_gpu_blend_array_t* box_gpu_array_get(
 
     for (s = 0; s < count; s ++) {
         if (stale || box_gpu_blend_serial(gpu, key.sources[s]) != a->serials[s]) {
-            dirty |= 1u << s;
+            dirty |= (uint64_t)1 << s;
         }
     }
 
@@ -230,10 +231,11 @@ void box_gpu_blend_arrays_refresh(
     uint32_t s;
     for (i = 0; i < count; i ++) {
         box_gpu_blend_array_t *a = arrays[i];
-        uint32_t dirty = 0, version = a->version;
+        uint64_t dirty = 0;
+        uint32_t version = a->version;
         for (s = 0; a->refs > 0 && s < a->key.count; s ++) {
             if (box_gpu_blend_serial(gpu, a->key.sources[s]) != a->serials[s]) {
-                dirty |= 1u << s;
+                dirty |= (uint64_t)1 << s;
             }
         }
 
@@ -309,7 +311,7 @@ box_gpu_blend_array_t* box_gpu_blend_array(
     }
 
     return box_gpu_array_get(gpu, map, sources, count, r->quality,
-        map == BOX_RENDER_BLEND_NORMAL ? UINT32_MAX : 0u);
+        map == BOX_RENDER_BLEND_NORMAL ? UINT64_MAX : 0u);
 }
 
 #endif

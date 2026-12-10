@@ -461,6 +461,8 @@ typedef struct box_gpu_texture_t {
  * a TileTerrain followed by the maps of the layers of a TextureLayers */
 #define BOX_GPU_ARRAY_SLICES (BOX_RENDER_BLEND_SLICES + BOX_RENDER_LAYERS * BOX_RENDER_LAYER_MAPS)
 
+_Static_assert(BOX_GPU_ARRAY_SLICES <= 64, "slices of an array are bits of a uint64_t");
+
 /** Map of a texture array of the layers of a TextureLayers, the maps of each layer (and the
  * heights of a TextureBlend before them) as stored, a slice default of white or a flat normal */
 #define BOX_GPU_LAYER_MAP (BOX_RENDER_BLEND_SOURCES)
@@ -472,7 +474,7 @@ typedef struct box_gpu_blend_array_key_t {
                                      *   BOX_GPU_LAYER_MAP */
     uint32_t count;                 /**< Slices */
     uint32_t quality;               /**< Largest dimension of a slice */
-    uint32_t flat;                  /**< Slices whose default is a flat normal, bit per slice,
+    uint64_t flat;                  /**< Slices whose default is a flat normal, bit per slice,
                                      *   else white */
     uint32_t sources[BOX_GPU_ARRAY_SLICES]; /**< Texture handle of each slice, 0 for the
                                      *   default of the slice */

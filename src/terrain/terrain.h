@@ -46,6 +46,23 @@ bool box_terrain_space(
 float box_tile_terrain_size(
     const TileTerrain *t);
 
+/** Find where a ray first hits the surface of one Terrain, marching through its resident
+ * heights as box_terrain_ray does.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param origin Origin of the ray in the world
+ * @param dir Direction of the ray, need not be normalized
+ * @param distance Receives the distance of the hit along the unit direction, 0 without one
+ * @return Whether the ray hit the terrain
+ */
+bool box_terrain_entity_ray(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    const vec3 origin,
+    const vec3 dir,
+    float *distance);
+
 /** Register the script functions that edit the grid of a TileTerrain (tile_edit.c).
  *
  * @param world The world

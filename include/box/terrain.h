@@ -24,7 +24,7 @@ extern "C" {
 #endif
 
 /** Kinds a TileTerrain draws with at most */
-#define BOX_TERRAIN_KINDS (16)
+#define BOX_TERRAIN_KINDS (48)
 
 /** A kind of tile of a TileTerrain: the symbol that stands for it in the grid and the entity
  * whose PbrTextures hold its atlases. In script {'#', cobble}. */
@@ -34,6 +34,7 @@ ECS_STRUCT(TileKind, {
 });
 
 /** Flat terrain of square tiles in the XZ plane, centered on the entity, each tile of a kind.
+ * On an entity with a Terrain the tiles of the Terrain draw its kinds on their heights instead.
  *
  * Kinds draw in list order, each over the ones before it, on the dual grid: a cell between the
  * centers of four tiles draws the lowest of their kinds whole and each higher one through the
@@ -130,8 +131,23 @@ char* box_tile_terrain_resize(
     int32_t columns,
     int32_t rows);
 
+/** Make the grid text of an index image: the red of a pixel is the index of the symbol of its
+ * tile, a row of pixels per row of tiles from -z. In script box.terrain.image_tiles(path,
+ * symbols), so a TileTerrain takes its tiles from an image:
+ * @code
+ * TileTerrain: {size: 2, kinds: [...], tiles: box.terrain.image_tiles("ground.png", ".:#")}
+ * @endcode
+ *
+ * @param path The image, located as a texture is
+ * @param symbols The symbol of each index; a larger index is the first, an error
+ * @return The grid text, empty when the image cannot be read, owned by the caller
+ */
+char* box_tile_terrain_image(
+    const char *path,
+    const char *symbols);
+
 /** Find the tile of a TileTerrain where a ray meets the plane of the terrain, through the world
- * transform of the terrain.
+ * transform of the terrain; on a Terrain where it hits its resident heights.
  *
  * @param world The world
  * @param terrain The terrain entity
@@ -148,7 +164,8 @@ bool box_tile_terrain_cell(
     TileCell *out);
 
 /** Get the world position of a point of the grid of a TileTerrain in tiles: (0, 0) is the
- * corner at -x and -z of the first tile and (columns, rows) the opposite corner.
+ * corner at -x and -z of the first tile and (columns, rows) the opposite corner. On a Terrain
+ * the point is on its resident heights.
  *
  * @param world The world
  * @param terrain The terrain entity

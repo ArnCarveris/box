@@ -332,7 +332,8 @@ WGPUBindGroup box_gpu_layer_group(
     uint32_t textures[BOX_GPU_MATERIAL_TEXTURES] = {0};
     WGPUBuffer buffers[BOX_RENDER_LAYERS];
     box_gpu_blend_group_t *bg = NULL;
-    uint32_t base = 0, count, flat = 0, k, m, layers;
+    uint32_t base = 0, count, k, m, layers;
+    uint64_t flat = 0;
     int32_t i;
     bool stale;
     box_gpu_layer_layouts(gpu);
@@ -372,7 +373,7 @@ WGPUBindGroup box_gpu_layer_group(
         for (m = 0; m < BOX_RENDER_LAYER_MAPS; m ++) {
             uint32_t slice = base + k * BOX_RENDER_LAYER_MAPS + m;
             sources[slice] = l->maps[k][m];
-            flat |= m == BOX_RENDER_LAYER_NORMAL ? 1u << slice : 0u;
+            flat |= m == BOX_RENDER_LAYER_NORMAL ? (uint64_t)1 << slice : 0u;
         }
     }
 

@@ -20,7 +20,7 @@ export const tile_kind_assets: TileKindAsset[] = [
   {"etc/assets/tiles/cobble.flecs", "#"}
 ]
 
-export const tile_symbol_set = ".:#,;~%^*+=@&ox!?"
+export const tile_symbol_set = ".:#,;~%^*+=@&ox!?-_/|<>()[]abcdefghijklmnpqrstuvwyz0123456789"
 export const tile_grid: i32 = 32
 
 export const create_groups: CreateGroup[] = [

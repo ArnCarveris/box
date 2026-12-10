@@ -260,7 +260,7 @@ box_gpu_blend_array_t* box_gpu_array_get(
     const uint32_t *in,
     uint32_t count,
     uint32_t quality,
-    uint32_t flat);
+    uint64_t flat);
 
 /** Get the blend group of the binding of a TextureBlend batch, checked once per packet.
  *

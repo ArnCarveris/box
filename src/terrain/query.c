@@ -1130,6 +1130,27 @@ done:
     return result;
 }
 
+bool box_terrain_entity_ray(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    const vec3 origin,
+    const vec3 dir,
+    float *distance)
+{
+    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
+    float len = glm_vec3_norm(ECS_CONST_CAST(float*, dir)), t = 0.0f;
+    vec3 unit;
+    bool result = false;
+    if (q && len > 0.0f && isfinite(len)) {
+        glm_vec3_scale(ECS_CONST_CAST(float*, dir), 1.0f / len, unit);
+        result = box_terrain_query_ray(world, q, origin, unit, 1e7, &t);
+    }
+
+    *distance = result ? t : 0.0f;
+
+    return result;
+}
+
 int32_t box_terrain_scene(
     const ecs_world_t *world,
     ecs_entity_t scene,

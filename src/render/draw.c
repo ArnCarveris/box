@@ -1139,9 +1139,9 @@ static void box_draws_update_shape(
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const ShapeSurface *shape_surface = ecs_get(world, e, ShapeSurface);
     WorldTransform transform_buf;
+    bool terrain = box_draws_terrain(world, e);
     bool drawn = shape && shape->mesh && ecs_has(world, e, WorldTransform) &&
-        !ecs_has_id(world, e, EcsPrefab) &&
-        !ecs_has_id(world, e, EcsDisabled);
+        !ecs_has_id(world, e, EcsPrefab) && !ecs_has_id(world, e, EcsDisabled) && !terrain;
     bool kept = false, recorded = false, surfaced = false, keyed = kinds & BOX_DRAW_KEY;
     bool faded = false;
     s->dirty = false;
@@ -1207,7 +1207,7 @@ static void box_draws_update_shape(
     }
 
     if (!drawn) {
-        box_draws_material_release(world, d, e);
+        box_draws_material_release(world, d, terrain ? 0 : e);
         goto done;
     }
 
