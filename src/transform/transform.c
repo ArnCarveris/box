@@ -749,6 +749,8 @@ void BoxTransformImport(
     ECS_META_COMPONENT(world, Scale);
     ECS_META_COMPONENT(world, WorldTransform);
     ECS_META_COMPONENT(world, WorldTransformVersion);
+    ecs_add_id(world, ecs_id(WorldTransform), RuntimeState);
+    ecs_add_id(world, ecs_id(WorldTransformVersion), RuntimeState);
 
     ECS_TAG_DEFINE(world, DynamicTransform);
     ECS_TAG_DEFINE(world, ManualTransform);

@@ -300,6 +300,11 @@ ECS_ENUM(LoadState, {
  * runtime state and do not write it into scripts. */
 extern ECS_TAG_DECLARE(RuntimeState);
 
+/** Tag of a RuntimeState component entity whose value is state of the game rather than a copy of
+ * other components or of something outside the world, such as where a state machine is. A Play
+ * session that stops puts it back, as it does other components and not RuntimeState. */
+extern ECS_TAG_DECLARE(GameState);
+
 /** Outcome of the loads of a resource, written by the engine and read only for applications.
  * TextureStatus and FontStatus are a LoadStatus; MeshGraphStatus and SoundStatus hold one in
  * their load member. */
@@ -337,6 +342,27 @@ ECS_STRUCT(Expires, {
  * GameClock: its Velocity, AngularVelocity, PathFollow, Parallax and Animator keep going while
  * the game is paused and ignore GameClock.scale, as the motion of a menu does. */
 extern ECS_TAG_DECLARE(UnscaledTime);
+
+/** A play session, a singleton. Setting playing runs the game from the entities of the scene
+ * script and the scripts it includes as they are; clearing it puts them back the way they were.
+ * The session starts and stops at the start of the next frame.
+ *
+ * A stop deletes the entities of the scene that play created, makes those it deleted again and
+ * puts back the parent, name, tags and components play changed, but not RuntimeState that is not
+ * GameState. An entity made again whose id was taken gets a new id the scene then points at. */
+ECS_STRUCT(Play, {
+    bool playing;       /**< A session runs, default false */
+    ecs_entity_t scene; /**< Script of the scene the session puts back */
+});
+
+/** What the last start and stop of a Play session did, a singleton written by the engine */
+ECS_STRUCT(PlayStatus, {
+    bool playing;     /**< A session runs: the scene was kept at its start */
+    int32_t entities; /**< Entities of the scene the session kept */
+    int32_t changed;  /**< Entities the last stop put back */
+    int32_t created;  /**< Entities the last stop made again, which play deleted */
+    int32_t deleted;  /**< Entities the last stop deleted, which play created */
+});
 
 /** Get the seconds the game advances this frame: the delta of the frame times GameClock.scale,
  * 0 while GameClock.paused, GameTime.delta_time.

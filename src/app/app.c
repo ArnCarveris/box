@@ -982,7 +982,9 @@ done:
  * scene that fails to load is logged and the world still runs, so a scene that waits for
  * something that does not exist yet evaluates again once it does.
  *
- * The audio output opens here and nowhere else, so a world that imports box opens no device.
+ * The audio output opens here and nowhere else, so a world that imports box opens no device. A
+ * run with the editor open starts with the GameClock paused, so the editor opens on the scene as
+ * its script made it.
  *
  * @param world The world
  * @return 0 when the world may run, BOX_APP_REFUSED when the load guard refused it, another
@@ -1012,6 +1014,11 @@ static int box_app_start(
     if (app->headless && !app->unguarded && box_app_guard(app->cpu_budget)) {
         result = BOX_APP_REFUSED;
         goto done;
+    }
+
+    if (app->edit) {
+        ecs_singleton_set(world, GameClock, {
+            .paused = true, .scale = ecs_singleton_get(world, GameClock)->scale });
     }
 
     box_app_load_scene(world, app);

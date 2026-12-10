@@ -749,6 +749,22 @@
                     "deletes_runtime_children",
                     "parse_error_keeps_run"
                 ]
+            },
+            {
+                "id": "Play",
+                "testcases": [
+                    "stop_puts_back_values",
+                    "stop_deletes_entities_play_created",
+                    "stop_makes_deleted_entities_again",
+                    "stop_points_at_entities_made_with_new_id",
+                    "stop_puts_back_components_and_tags",
+                    "stop_puts_back_game_state",
+                    "stop_puts_back_parent_and_name",
+                    "play_again_after_stop",
+                    "scene_deleted_ends_session",
+                    "fini_while_playing",
+                    "engine_state_is_runtime_state"
+                ]
             }
         ]
     }

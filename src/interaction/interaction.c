@@ -734,6 +734,7 @@ static void box_interaction_components(
         BOX_OWNED_VEC_OF(Interaction, states, InteractionState));
     ECS_META_COMPONENT(world, InteractionStatus);
     ecs_add_id(world, ecs_id(InteractionStatus), RuntimeState);
+    ecs_add_id(world, ecs_id(InteractionStatus), GameState);
     box_owned_hooks(world, InteractionStatus, BOX_OWNED_STR(InteractionStatus, state));
     ECS_TAG_DEFINE(world, Interactor);
 
