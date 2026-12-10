@@ -123,6 +123,62 @@ void Std_reflect_owns(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_find(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t tag = ecs_entity(world, { .name = "Tag" });
+    ecs_entity_t alpha = ecs_entity(world, { .name = "Alpha" });
+    ecs_add_id(world, alpha, tag);
+    ecs_entity_t beta = ecs_entity(world, { .name = "beta" });
+    ecs_add_id(world, beta, tag);
+    ecs_entity_t inner = ecs_entity(world, { .name = "ALPHA_2", .parent = alpha });
+    ecs_add_id(world, inner, tag);
+    ecs_entity(world, { .name = "alphabet" });
+    ecs_add_id(world, ecs_new(world), tag);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.find(\"Tag\", \"alpha\", 10).count() == 2 && "
+        "box.std.reflect.find(\"Tag\", \"alpha\", 10).contains(Alpha) && "
+        "box.std.reflect.find(\"Tag\", \"alpha\", 10).contains(Alpha.ALPHA_2) && "
+        "box.std.reflect.find(\"Tag\", \"ETA\", 10).count() == 1 && "
+        "box.std.reflect.find(\"Tag\", \"ETA\", 10).contains(beta) && "
+        "box.std.reflect.find(\"Tag\", \"\", 10).count() == 3 && "
+        "box.std.reflect.find(\"Tag\", \"a\", 1).count() == 1 && "
+        "box.std.reflect.find(\"Tag\", \"a\", 0).count() == 0 && "
+        "box.std.reflect.find(\"Tag\", \"gamma\", 10).count() == 0", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
+void Std_reflect_ancestors(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t p = ecs_entity(world, { .name = "p" });
+    ecs_entity_t c = ecs_entity(world, { .name = "c", .parent = p });
+    ecs_entity(world, { .name = "g", .parent = c });
+    ecs_entity(world, { .name = "h", .parent = c });
+    ecs_entity(world, { .name = "r" });
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.ancestors([p.c.g, r]).count() == 2 && "
+        "box.std.reflect.ancestors([p.c.g, r]).first() == p.c && "
+        "box.std.reflect.ancestors([p.c.g, r]).last() == p && "
+        "box.std.reflect.ancestors([p.c.g, p.c.h, p.c]).count() == 2 && "
+        "box.std.reflect.ancestors([r]).count() == 0", &v, NULL) != NULL);
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
 void Std_reflect_inline_array(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

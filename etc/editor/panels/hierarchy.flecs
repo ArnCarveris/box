@@ -307,74 +307,28 @@ template TreeRow : Hot {
   }
 }
 
-// An entity and its ancestors, the entity first, none for 0
-fn lineage(e: entity) -> entity[] {
-  mut list: entity[] = []
-  mut p = reflect.alive(e) ? e : 0
-
-  while p != 0 {
-    list.push(p)
-    p = p.parent()
-  }
-
-  list
-}
-
-// Tags of an item of the tree that a search match is, or is below
-SearchMatched {}
-SearchBelow {}
-
-// A search match, hit, or one of its ancestors
-template SearchStep {
-  prop e: entity = 0
-  prop hit: bool = false
-}
-
-// A match of the search of the hierarchy, with a SearchStep for it and each of its ancestors. An
-// item of the tree tags itself SearchMatched when it is the entity of a hit and SearchBelow when
-// it is the entity of an ancestor
-template SearchHit {
-  prop e: entity = 0
-
-  for a in lineage(e) {
-    SearchStep(e: a, hit: a == e)
-  }
-}
-
 // An entity of the tree: its row and, while it is expanded, the items of its children. The
 // children are entities that are not script variables, and unless the engine is shown not
 // modules, observers, systems or the members of types.
 //
-// In a search an item shows only when it matches or a match is below it, see SearchHit. The
-// ancestors of a match are open context rows, a match shows its matches below it and all its
-// children when it is expanded
+// In a search the tree shows only the hits, the entities whose name contains the filter, and
+// the entities above them. An entity above a hit is an open context row, a hit shows the hits
+// below it and all its children when it is expanded
 template TreeItem {
   prop e: entity = 0
   prop depth: i32 = 0
-  prop search: bool = false
+  prop hits: entity[] = []
+  prop above: entity[] = []
 
-  if search {
-    query steps { SearchStep }
-
-    for (s, step) in steps {
-      if step.e == e && step.hit {
-        SearchMatched
-      } else if step.e == e {
-        SearchBelow
-      }
-    }
-  }
-
-  const matched = this?[SearchMatched]
-  const below = this?[SearchBelow]
-  const shown = !search || matched || below
+  const search = hits.count() > 0
+  const matched = hits.contains(e)
   const full = state.expanded.contains(e) && (!search || matched)
-  const narrow = search && below && !full
+  const narrow = search && above.contains(e) && !full
 
   Layout: {direction: Column}
   Item: {width: {mode: Grow}}
 
-  if shown && state.show_engine {
+  if state.show_engine {
     query kids {
       (flecs.core.ChildOf, $e), !flecs.script.ConstVar, !flecs.script.MutVar,
       ?flecs.core.Prefab, ?flecs.core.Disabled
@@ -383,12 +337,18 @@ template TreeItem {
     TreeRow row(e: e, depth: depth, kids: kids, open: full || narrow,
       context: search && !matched)
 
-    if kids && (full || narrow) {
+    if kids && full {
       for k in kids {
-        TreeItem(e: k, depth: depth + 1, search: narrow)
+        TreeItem(e: k, depth: depth + 1)
+      }
+    } else if kids && narrow {
+      for k in kids {
+        if hits.contains(k) || above.contains(k) {
+          TreeItem(e: k, depth: depth + 1, hits: hits, above: above)
+        }
       }
     }
-  } else if shown {
+  } else {
     query scene_kids {
       (flecs.core.ChildOf, $e), !flecs.core.Module, !flecs.core.Observer, !flecs.system.System,
       !flecs.meta.member, !(flecs.core.constant, *), !flecs.script.ConstVar,
@@ -398,9 +358,15 @@ template TreeItem {
     TreeRow row(e: e, depth: depth, kids: scene_kids, open: full || narrow,
       context: search && !matched)
 
-    if scene_kids && (full || narrow) {
+    if scene_kids && full {
       for k in scene_kids {
-        TreeItem(e: k, depth: depth + 1, search: narrow)
+        TreeItem(e: k, depth: depth + 1)
+      }
+    } else if scene_kids && narrow {
+      for k in scene_kids {
+        if hits.contains(k) || above.contains(k) {
+          TreeItem(e: k, depth: depth + 1, hits: hits, above: above)
+        }
       }
     }
   }
@@ -461,82 +427,147 @@ fn tree_row(list: entity, e: entity) -> entity {
   found
 }
 
-// The items of the tree: the entities at the root, and in a search a SearchHit for every entity
-// whose name contains the filter. A search leaves out what the list is made of, as each row it
-// makes would otherwise be a match of its own, and outside the engine view the scripts. While a
-// prefab is edited the tree has only the instance it is edited in.
+// The most hits a search of the tree shows
+const search_limit: i32 = 100
+
+// The query of the named entities a search of the tree can find. The engine adds the entities
+// of modules, observers, systems, scripts and the members of types. A search leaves out what
+// the tree is made of, as each row it makes would otherwise be a match of its own
+fn search_scope(engine: bool) -> string {
+  const common = "(flecs.core.Identifier, flecs.core.Name), !flecs.script.ConstVar, " +
+    "!flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled"
+  engine ? common + ", !box.editor.TreeList(self|up)" : common +
+    ", !flecs.core.Module(self|up), !flecs.core.Observer, !flecs.system.System, " +
+    "!flecs.meta.member, !(flecs.core.constant, *), !flecs.script.Script"
+}
+
+// Finds the entities of the tree whose name contains the filter, at most search_limit of them,
+// and finds them again when the named entities outside the rows change. The search is a
+// template of its own, as the list runs again each time it makes an item
+template TreeSearch {
+  prop filter: string = ""
+  prop engine: bool = false
+
+  mut hits: entity[] = []
+
+  query found {
+    (flecs.core.Identifier, flecs.core.Name), !TreeRow(self|up), ?flecs.core.Prefab,
+    ?flecs.core.Disabled
+  }
+
+  async {
+    hits = found ? reflect.find(search_scope(engine), filter, search_limit) : []
+  }
+}
+
+// The items of the tree: the entities at the root, in a search only the hits and their
+// ancestors, see TreeSearch. While a prefab is edited the tree has only the instance it is
+// edited in.
 //
-// The list scrolls the row of the entity reveal into view when it changes, once the layout
-// has placed the row
+// The list shows the entities of the engine when engine is set, and scrolls the row of the
+// entity reveal into view when it changes, once the layout has placed the row
 template TreeList {
   prop reveal: entity = 0
+  prop filter: string = ""
+  prop engine: bool = false
 
   mut revealed: entity = 0
 
   const list = this
-  const filter = state.filter.lower()
 
   Layout: {direction: Column, padding: {4, 4, 0, 0}}
   Item: {width: {mode: Grow}}
-
-  if filter == "" && state.prefab_edit == "" {
-    SceneRow scene_row()
-  }
 
   if state.prefab_edit != "" {
     const host = prefab_host()
 
     if host != 0 {
       TreeItem(e: host)
-    }
-  } else if filter != "" && state.show_engine {
-    query found {
-      (flecs.core.Identifier, flecs.core.Name), !TreeList(self|up), !flecs.script.ConstVar,
-      !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
-    }
-
-    for (k, name) in found {
-      if name.value.lower().contains(filter) {
-        SearchHit(e: k)
+    } else {
+      empty {
+        Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
+        Item: {width: {mode: Grow}}
+        Label hint(text: "The scene is empty", color: skin.faint)
       }
     }
   } else if filter != "" {
-    query scene_found {
-      (flecs.core.Identifier, flecs.core.Name), !flecs.core.Module(self|up),
-      !flecs.core.Observer, !flecs.system.System, !flecs.meta.member, !(flecs.core.constant, *),
-      !flecs.script.ConstVar, !flecs.script.MutVar, !flecs.script.Script, ?flecs.core.Prefab,
-      ?flecs.core.Disabled
+    TreeSearch search(filter: filter, engine: engine)
+
+    const hits = search?[TreeSearch.mut] ? search[TreeSearch.mut].hits : []
+    const above = reflect.ancestors(hits)
+
+    if engine {
+      query roots {
+        !(flecs.core.ChildOf, *), !flecs.script.ConstVar, !flecs.script.MutVar,
+        ?flecs.core.Prefab, ?flecs.core.Disabled
+      }
+
+      for k in roots {
+        if hits.contains(k) || above.contains(k) {
+          TreeItem(e: k, hits: hits, above: above)
+        }
+      }
+    } else {
+      query scene_roots {
+        !(flecs.core.ChildOf, *), !flecs.core.Module, !flecs.core.Observer,
+        !flecs.system.System, !flecs.script.ConstVar, !flecs.script.MutVar,
+        ?flecs.core.Prefab, ?flecs.core.Disabled
+      }
+
+      for k in scene_roots {
+        if hits.contains(k) || above.contains(k) {
+          TreeItem(e: k, hits: hits, above: above)
+        }
+      }
     }
 
-    for (k, name) in scene_found {
-      if name.value.lower().contains(filter) {
-        SearchHit(e: k)
+    if hits.count() == 0 {
+      empty {
+        Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
+        Item: {width: {mode: Grow}}
+        Label hint(text: "No entity matches", color: skin.faint)
+      }
+    } else if hits.count() == search_limit {
+      more {
+        Layout: {direction: Row, h: Center, padding: {8, 0, 8, 8}}
+        Item: {width: {mode: Grow}}
+        Label count(text: "{search_limit}+ matches", color: skin.faint)
+      }
+    }
+  } else {
+    SceneRow scene_row()
+
+    if engine {
+      query roots {
+        !(flecs.core.ChildOf, *), !flecs.script.ConstVar, !flecs.script.MutVar,
+        ?flecs.core.Prefab, ?flecs.core.Disabled
+      }
+
+      for k in roots {
+        TreeItem(e: k)
+      }
+    } else {
+      query scene_roots {
+        !(flecs.core.ChildOf, *), !flecs.core.Module, !flecs.core.Observer,
+        !flecs.system.System, !flecs.script.ConstVar, !flecs.script.MutVar,
+        ?flecs.core.Prefab, ?flecs.core.Disabled
+      }
+
+      for k in scene_roots {
+        TreeItem(e: k)
+      }
+    }
+
+    query items { (flecs.core.ChildOf, $list), TreeItem }
+
+    if !items {
+      empty {
+        Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
+        Item: {width: {mode: Grow}}
+        Label hint(text: "The scene is empty", color: skin.faint)
       }
     }
   }
-
-  if state.prefab_edit == "" && state.show_engine {
-    query roots {
-      !(flecs.core.ChildOf, *), !flecs.script.ConstVar, !flecs.script.MutVar,
-      ?flecs.core.Prefab, ?flecs.core.Disabled
-    }
-
-    for k in roots {
-      TreeItem(e: k, search: filter != "")
-    }
-  } else if state.prefab_edit == "" {
-    query scene_roots {
-      !(flecs.core.ChildOf, *), !flecs.core.Module, !flecs.core.Observer, !flecs.system.System,
-      !flecs.script.ConstVar, !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
-    }
-
-    for k in scene_roots {
-      TreeItem(e: k, search: filter != "")
-    }
-  }
-
-  query items { (flecs.core.ChildOf, $list), TreeItem }
-  query hits { (flecs.core.ChildOf, $list), SearchHit }
 
   async {
     const area = list.parent()
@@ -580,24 +611,15 @@ template TreeList {
       await ui.delay(0)
     }
   }
-
-  if filter != "" ? !hits : !items {
-    empty {
-      Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
-      Item: {width: {mode: Grow}}
-      Label hint(text: filter != "" ? "No entity matches" : "The scene is empty",
-        color: skin.faint)
-    }
-  }
 }
 
 // Append the entities of the rows of the items under a parent of the tree, in the order they
-// show. An item that a search hides has no row
+// show
 fn tree_order_under(out: entity[], parent: entity) -> entity[] {
   mut order = out
 
   for c in ls(parent) {
-    if c.has(TreeItem) && c.lookup("row") != 0 {
+    if c.has(TreeItem) {
       order.push(c[TreeItem].e)
       order = tree_order_under(order, c)
     }
@@ -667,7 +689,7 @@ template HierarchyPanel {
   }
 
   ScrollArea list() {
-    TreeList rows(reveal: state.active)
+    TreeList rows(reveal: state.active, filter: state.filter, engine: state.show_engine)
   }
 
   async {

@@ -1,13 +1,14 @@
 /**
  * @file std/reflect.c
- * @brief The functions of box.std.reflect: the kind, members and constants of a type, and
- * reading and writing a member of a component by its path.
+ * @brief The functions of box.std.reflect: the kind, members and constants of a type, reading
+ * and writing a member of a component by its path, and finding entities by name.
  *
  * A member path names a member as an expression does without the component: "x",
  * "shadows.enabled", "keys[2].value". An empty path is the whole component.
  */
 
 #include "std.h"
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -445,6 +446,109 @@ static void box_std_reflect_count(
     }
 }
 
+/** Find whether a name contains a text, ignoring case.
+ *
+ * @param name The name
+ * @param text The text
+ * @return Whether the name contains the text
+ */
+static bool box_std_name_contains(
+    const char *name,
+    const char *text)
+{
+    bool result = !text[0];
+    const char *at;
+    for (at = name; at[0] && !result; at ++) {
+        int32_t i = 0;
+        while (text[i] && at[i] &&
+            tolower((unsigned char)at[i]) == tolower((unsigned char)text[i]))
+        {
+            i ++;
+        }
+
+        result = !text[i];
+    }
+
+    return result;
+}
+
+/** The reflect.find function: the entities a query matches whose name contains a text, ignoring
+ * case, in the order of the query and at most limit of them. The call does not run again when
+ * names change: a reactive script that needs it to reads a query of its own.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The query expression, the text and the limit
+ * @param result Receives the entities
+ */
+static void box_std_reflect_find(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    const char *text = box_std_arg_str(argv, 1);
+    int32_t limit = *(int32_t*)argv[2].ptr;
+    ecs_vec_t *found = result->ptr;
+    ecs_query_t *q = limit > 0 ? ecs_query(world, {
+        .expr = box_std_arg_str(argv, 0), .cache_kind = EcsQueryCacheNone }) : NULL;
+    (void)argc;
+    if (q) {
+        ecs_iter_t it = ecs_query_iter(world, q);
+        while (ecs_vec_count(found) < limit && ecs_query_next(&it)) {
+            int32_t i;
+            for (i = 0; i < it.count && ecs_vec_count(found) < limit; i ++) {
+                const char *name = ecs_get_name(world, it.entities[i]);
+                if (name && box_std_name_contains(name, text)) {
+                    ecs_vec_append_t(NULL, found, ecs_entity_t)[0] = it.entities[i];
+                }
+            }
+        }
+
+        if (ecs_vec_count(found) == limit) {
+            ecs_iter_fini(&it);
+        }
+
+        ecs_query_fini(q);
+    }
+}
+
+/** The reflect.ancestors function: the parents of entities and their parents up to the root, each
+ * once, in the order they are found. The call does not run again when the hierarchy changes.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entities
+ * @param result Receives the ancestors
+ */
+static void box_std_reflect_ancestors(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    const ecs_vec_t *entities = argv[0].ptr;
+    const ecs_entity_t *list = ecs_vec_first(entities);
+    ecs_vec_t *found = result->ptr;
+    ecs_map_t seen;
+    int32_t i, count = ecs_vec_count(entities);
+    (void)argc;
+    ecs_map_init(&seen, NULL);
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t p = list[i] && ecs_is_alive(world, list[i]) ?
+            ecs_get_parent(world, list[i]) : 0;
+        while (p && !ecs_map_get(&seen, p)) {
+            ecs_map_insert(&seen, p, 1);
+            ecs_vec_append_t(NULL, found, ecs_entity_t)[0] = p;
+            p = ecs_get_parent(world, p);
+        }
+    }
+
+    ecs_map_fini(&seen);
+}
+
 /** The reflect.alive function: whether an entity exists.
  *
  * @param ctx The call context
@@ -622,6 +726,21 @@ void box_std_reflect_init(
         .params = {{ .name = "entity", .type = entity_t }},
         .callback = box_std_reflect_alive,
         .reactive = true
+    });
+    ecs_function(world, {
+        .name = "find", .parent = scope,
+        .return_type = flecs_script_vector_type(world, entity_t),
+        .params = {
+            { .name = "query", .type = string_t }, { .name = "text", .type = string_t },
+            { .name = "limit", .type = ecs_id(ecs_i32_t) }
+        },
+        .callback = box_std_reflect_find
+    });
+    ecs_function(world, {
+        .name = "ancestors", .parent = scope,
+        .return_type = flecs_script_vector_type(world, entity_t),
+        .params = {{ .name = "entities", .type = flecs_script_vector_type(world, entity_t) }},
+        .callback = box_std_reflect_ancestors
     });
     ecs_function(world, {
         .name = "owns", .parent = scope, .return_type = ecs_id(ecs_bool_t),

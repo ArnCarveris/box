@@ -1,0 +1,35 @@
+// Scene of the search e2e tests of the editor hierarchy: fifty groups at the root, each with
+// forty items, two thousand and fifty named entities in all.
+
+using box.transform
+using box.camera
+using box.view
+using box.surface
+
+window {
+  Surface: {width: 1600, height: 1000, vsync: true}
+}
+
+camera {
+  Position: {0, 2, 6}
+  Camera: {fov: 60, aspect_ratio: 1.6}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+for g in 0..50 {
+  "group_{g}" {
+    Position: {g * 2, 0, 0}
+
+    for i in 0..40 {
+      "item_{i}" {
+        Position: {0, i, 0}
+      }
+    }
+  }
+}
