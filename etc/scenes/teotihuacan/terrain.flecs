@@ -172,7 +172,7 @@ teotihuacan {
       budget: 24,
       query_spacing: 0.5,
       query_radius: QUERY_RADIUS,
-      query_hold: 600
+      query_hold: 10
     }
 
     texture.Blend: {

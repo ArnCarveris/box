@@ -12,11 +12,12 @@
 #include "tileset.h"
 #include "../texture/texture.h"
 #include "../world/world.h"
+#include "../app/clock.h"
 #include <math.h>
 #include <float.h>
 
-/** Frames a request holds the tiles it asked for by default (Terrain.query_hold) */
-#define BOX_TERRAIN_QUERY_HOLD (8)
+/** Seconds a request holds the tiles it asked for by default (Terrain.query_hold) */
+#define BOX_TERRAIN_QUERY_HOLD (0.25)
 
 /** Query tiles a terrain wants per frame at most */
 #define BOX_TERRAIN_QUERY_MAX (4096)
@@ -43,7 +44,7 @@ typedef struct box_terrain_query_settings_t {
     float min_height;       /**< Bottom of the heights */
     float max_height;       /**< Top of the heights */
     int32_t budget;         /**< Tiles made per frame */
-    int32_t hold;           /**< Frames a request holds the tiles it asked for */
+    uint64_t hold;          /**< Microseconds a request holds the tiles it asked for */
     double spacings[BOX_TERRAIN_QUERY_LEVELS]; /**< Meters between the texels of each level */
     double edges[BOX_TERRAIN_QUERY_LEVELS]; /**< Edge of a tile of each level */
     double reaches[BOX_TERRAIN_QUERY_LEVELS]; /**< Reach of each level around a focus */
@@ -64,14 +65,15 @@ typedef struct box_terrain_query_t {
     struct box_terrain_query_ctx_t *ctx; /**< The state of the queries */
     ecs_entity_t entity;    /**< The terrain entity */
     ecs_entity_t scene;     /**< Scene of the terrain when it was last updated */
-    ecs_map_t requests;     /**< Key of a requested tile of level 0 to the frame of the request */
+    ecs_map_t requests;     /**< Key of a requested tile of level 0 to the time of the request
+                             *   (box_terrain_query_now) */
     box_terrain_query_settings_t settings; /**< Settings the tiles were made with */
     bool made;              /**< settings holds the settings of the tiles */
     double local[3];        /**< Position of the terrain of the last frame */
     bool placed;            /**< local holds a position */
     double foci[BOX_TERRAIN_FOCI][2]; /**< Foci the tiles were last selected for */
     int32_t focus_count;    /**< Foci in foci, -1 before the first selection */
-    uint64_t expiry;        /**< First frame in which a request no longer holds */
+    uint64_t expiry;        /**< Time from which a request no longer holds */
     uint32_t readbacks;     /**< Serial of the CPU copies the status was computed with */
     int32_t missing;        /**< Tiles wanted that the budget did not make, as of the status */
     int32_t requested;      /**< Requests as of the status */
@@ -146,7 +148,8 @@ static void box_terrain_query_settings(
     }
 
     out->budget = t->budget > 0 ? t->budget : 4;
-    out->hold = t->query_hold > 0 ? t->query_hold : BOX_TERRAIN_QUERY_HOLD;
+    out->hold = (uint64_t)((isfinite(t->query_hold) && t->query_hold > 0.0f
+        ? (double)t->query_hold : BOX_TERRAIN_QUERY_HOLD) * 1e6);
     double scale = 1.0;
     int32_t level;
     for (level = 0; level < BOX_TERRAIN_QUERY_LEVELS; level ++) {
@@ -155,6 +158,16 @@ static void box_terrain_query_settings(
         out->reaches[level] = out->radius * scale;
         scale *= (double)BOX_TERRAIN_QUERY_SCALE;
     }
+}
+
+/** Read the clock requests are held by: the wall clock, so a hold lasts as long whatever the
+ * frame rate.
+ *
+ * @return Microseconds since an arbitrary epoch
+ */
+static uint64_t box_terrain_query_now(void)
+{
+    return (uint64_t)(box_app_wall_time() * 1e6);
 }
 
 /** Get the meters between the texels of a level.
@@ -883,7 +896,7 @@ static void box_terrain_query_ask(
     double edge = box_terrain_query_edge(s, 0);
     int32_t ix0 = box_terrain_query_index(r[0], edge), ix1 = box_terrain_query_index(r[2], edge);
     int32_t iz0 = box_terrain_query_index(r[1], edge), iz1 = box_terrain_query_index(r[3], edge);
-    uint64_t frame = (uint64_t)ecs_get_world_info(world)->frame_count_total;
+    uint64_t now = box_terrain_query_now();
     int32_t held = ecs_map_count(&q->requests), ix, iz;
     if ((int64_t)(ix1 - ix0 + 1) * (iz1 - iz0 + 1) > BOX_TERRAIN_QUERY_MAX) {
         iz1 = iz0 - 1;
@@ -892,7 +905,7 @@ static void box_terrain_query_ask(
     for (iz = iz0; iz <= iz1; iz ++) {
         for (ix = ix0; ix <= ix1; ix ++) {
             uint64_t key = box_terrain_key(0, ix, iz);
-            *ecs_map_ensure(&q->requests, key) = frame;
+            *ecs_map_ensure(&q->requests, key) = now;
             if (watch) {
                 ecs_map_ensure(&q->watches, key);
             }
@@ -1425,7 +1438,7 @@ static void box_terrain_query_want(
 }
 
 /** Collect the nodes the foci and the requests of a terrain want, forget the requests
- * that no longer hold and find the first frame in which one of the others no longer does.
+ * that no longer hold and find the time from which one of the others no longer does.
  *
  * @param world The world
  * @param ctx The state
@@ -1441,7 +1454,7 @@ static void box_terrain_query_select(
     int32_t count)
 {
     const box_terrain_query_settings_t *s = &q->settings;
-    uint64_t frame = (uint64_t)ecs_get_world_info(world)->frame_count_total;
+    uint64_t now = box_terrain_query_now();
     int32_t level, f, ix, iz, i;
     ecs_vec_clear(&ctx->nodes);
     ecs_vec_clear(&ctx->expired);
@@ -1470,13 +1483,12 @@ static void box_terrain_query_select(
     ecs_map_iter_t it = ecs_map_iter(&q->requests);
     while (ecs_map_next(&it)) {
         uint64_t key = ecs_map_key(&it), when = ecs_map_value(&it);
-        if (frame > when + (uint64_t)s->hold) {
+        if (now > when + s->hold) {
             *ecs_vec_append_t(NULL, &ctx->expired, uint64_t) = key;
             continue;
         }
 
-        q->expiry = when + (uint64_t)s->hold + 1 < q->expiry
-            ? when + (uint64_t)s->hold + 1 : q->expiry;
+        q->expiry = when + s->hold + 1 < q->expiry ? when + s->hold + 1 : q->expiry;
 
         box_terrain_query_unkey(key, &ix, &iz);
         if (box_terrain_overlaps(s->extent, box_terrain_query_edge(s, 0), ix, iz)) {
@@ -1554,7 +1566,7 @@ static void box_terrain_query_refresh(
     const box_textures_t *textures = box_textures_get(world);
     double seen[BOX_TERRAIN_FOCI][2];
     int32_t i, count = f->count, made = 0, drops = 0, missing = 0;
-    uint64_t frame = (uint64_t)ecs_get_world_info(world)->frame_count_total;
+    uint64_t now = box_terrain_query_now();
     uint32_t readbacks = textures ? textures->readback_serial : 0;
     if (!q) {
         goto done;
@@ -1600,7 +1612,7 @@ static void box_terrain_query_refresh(
     ecs_os_memcpy_n(seen, f->foci, double, 2 * count);
     bool walked = count != q->focus_count ||
         ecs_os_memcmp(seen, q->foci, ECS_SIZEOF(double) * 2 * BOX_TERRAIN_FOCI);
-    bool expire = ecs_map_count(&q->requests) && frame >= q->expiry;
+    bool expire = ecs_map_count(&q->requests) && now >= q->expiry;
     bool news = readbacks != q->readbacks;
     bool run = reset || walked || expire || q->dirty || q->active;
     bool changed = reset || news;
@@ -1660,7 +1672,7 @@ static void box_terrain_query_hold(
     box_terrain_query_t *q)
 {
     const box_terrain_query_settings_t *s = &q->settings;
-    uint64_t frame = (uint64_t)ecs_get_world_info(world)->frame_count_total;
+    uint64_t now = box_terrain_query_now();
     int32_t i, held = ecs_map_count(&q->requests);
     if (!q->made || !s->height) {
         goto done;
@@ -1676,7 +1688,7 @@ static void box_terrain_query_hold(
 
     ecs_map_iter_t it = ecs_map_iter(&q->watches);
     while (ecs_map_next(&it)) {
-        *ecs_map_ensure(&q->requests, ecs_map_key(&it)) = frame;
+        *ecs_map_ensure(&q->requests, ecs_map_key(&it)) = now;
     }
 
     q->dirty = q->dirty || ecs_map_count(&q->requests) != held;

@@ -325,6 +325,9 @@ void TerrainQuery_bounded(void) {
 void TerrainQuery_request_beyond_radius(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = tq_world(&terrain, false, 0);
+    Terrain value = *ecs_get(world, terrain, Terrain);
+    value.query_hold = 0.5f;
+    ecs_set_ptr(world, terrain, Terrain, &value);
     ecs_progress(world, 0);
     test_bool(box_terrain_resident(world, terrain, 300, 300, 310, 310), false);
     box_terrain_request(world, terrain, 300, 300, 310, 310);
@@ -347,7 +350,8 @@ void TerrainQuery_request_beyond_radius(void) {
     test_bool(box_terrain_height(world, terrain, 305, 301, &h), true);
     test_assert(fabsf(h - tq_plane(305, 301)) < TQ_EPS);
 
-    /* Without new requests the tile goes */
+    /* Without new requests the tile goes once the hold is over */
+    ecs_sleepf(0.6);
     for (i = 0; i < 12; i ++) {
         ecs_progress(world, 0);
     }
@@ -566,6 +570,9 @@ void TerrainQuery_request_expires_idle(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = tq_world(&terrain, false, 0);
     int32_t i, updates, statuses, u, s;
+    Terrain value = *ecs_get(world, terrain, Terrain);
+    value.query_hold = 0.5f;
+    ecs_set_ptr(world, terrain, Terrain, &value);
     for (i = 0; i < 4; i ++) {
         ecs_progress(world, 0);
     }
@@ -590,6 +597,7 @@ void TerrainQuery_request_expires_idle(void) {
     }
 
     test_int(ecs_get(world, terrain, TerrainQueryStatus)->requested, 1);
+    ecs_sleepf(0.6);
     for (i = 0; i < 8; i ++) {
         ecs_progress(world, 0);
     }
@@ -709,6 +717,9 @@ void TerrainQuery_reactive_height_after_residency(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = tq_world(&terrain, false, 0);
     ecs_set_name(world, terrain, "hills");
+    Terrain value = *ecs_get(world, terrain, Terrain);
+    value.query_hold = 0.5f;
+    ecs_set_ptr(world, terrain, Terrain, &value);
     ecs_progress(world, 0);
     tq_fill(world, terrain, -1, tq_plane);
     ecs_entity_t s = ecs_script(world, {
@@ -749,7 +760,8 @@ void TerrainQuery_reactive_height_after_residency(void) {
 
     test_assert(fabs(ecs_get(world, far, Position)->y - tq_plane(305, 301)) < TQ_EPS);
 
-    /* Once resident the call no longer holds the tile */
+    /* Once resident the call no longer holds the tile, after the hold */
+    ecs_sleepf(0.6);
     for (i = 0; i < 20; i ++) {
         ecs_progress(world, 0);
     }

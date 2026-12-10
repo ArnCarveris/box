@@ -38,7 +38,7 @@ hills {
   height { nodes.Multiply: {a: bumps, b_value: {6, 6, 6, 6}} }
   Terrain: {height: height, tile_size: 32, resolution: 33, levels: 4, lod_distance: 64,
     min_height: -8, max_height: 8, budget: 64, query_spacing: 0.25, query_radius: 40,
-    query_hold: 600}
+    query_hold: 10}
   Rgb: {120, 140, 90}
   PbrMaterial: {roughness: 1}
 }
