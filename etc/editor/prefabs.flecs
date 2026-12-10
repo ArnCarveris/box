@@ -1,4 +1,4 @@
-// Reusable objects as the editor sees them. A reusable object is a prefab a script declares at
+// Prefabs as the editor sees them. An object prefab is a prefab a script declares at
 // the root of its hierarchy, with its parts as children ("@tree ChildOf", so that the parts of
 // an instance have the names of the parts of the prefab). An instance is an entity with
 // (IsA, Prefab): its parts are made from the parts of the prefab, and a value the statement of
@@ -27,7 +27,7 @@ fn prefab_own_part(c: id) -> bool {
     name != "Prefab"
 }
 
-// Whether an entity is a reusable object: a prefab a script outside the engine declares at the
+// Whether an entity is an object prefab: a prefab a script outside the engine declares at the
 // root of a hierarchy of prefabs, with parts or with components that are not only a material
 fn object_prefab(p: entity) -> bool {
   mut ok = false
@@ -47,7 +47,7 @@ fn object_prefab(p: entity) -> bool {
   ok
 }
 
-// The reusable object an entity is an instance of, 0 when it is not an instance of one
+// The object prefab an entity is an instance of, 0 when it is not an instance of one
 fn prefab_of(e: entity) -> entity {
   const none: entity = 0
   const base = e != 0 ? e.target(flecs.core.IsA) : none
@@ -159,7 +159,7 @@ fn prefab_users(p: entity) -> i32 {
     }).count() : 0
 }
 
-// The reusable objects the scripts of the project declare, by name
+// The object prefabs the scripts of the project declare, by name
 fn prefab_list() -> entity[] {
   mut keys: string[] = []
 

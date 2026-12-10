@@ -1,4 +1,4 @@
-// The commands of reusable objects: making a prefab of an entity and replacing entities with
+// The prefab commands: making a prefab of an entity and replacing entities with
 // instances of a prefab, editing a prefab in one of its instances, taking back the values an
 // instance overrides and turning an instance into entities of its own. Each command is one step
 // of the undo history.
@@ -390,7 +390,7 @@ fn prefab_make(e: entity, name: string, file: string) -> entity {
   } else if shell.commands.core.ls(e).count() == 0 &&
     !reflect.ids(e).any((c) -> { prefab_own_part(c) && !prefab_transforms.contains(reflect.id(c)) })
   {
-    fail("{e.name()} has nothing to reuse")
+    fail("{e.name()} has nothing to make a prefab of")
   } else if place != own_file && owner != state.scene {
     fail("A prefab of {e.name()} goes in {own_file}, which declares it")
   } else if !prefab_places(e).contains(place) && include_name(place) == "" {
@@ -490,36 +490,36 @@ fn prefab_make_ask(e: entity) -> bool {
   }
 
   menu_close()
-  state.reuse_name = unique(0, prefab_name(e.name()))
-  state.reuse_file = prefab_places(e)[0]
-  state.reuse_target = e.path()
+  state.make_prefab_name = unique(0, prefab_name(e.name()))
+  state.make_prefab_file = prefab_places(e)[0]
+  state.make_prefab_target = e.path()
   true
 }
 
 // Set the name of the prefab the dialog makes
 fn prefab_ask_name(name: string) -> string {
-  state.reuse_name = name
+  state.make_prefab_name = name
   name
 }
 
 // Set the file the dialog declares the prefab in
 fn prefab_ask_file(file: string) -> string {
-  state.reuse_file = file
+  state.make_prefab_file = file
   file
 }
 
 // Close the dialog that makes a prefab
 fn prefab_ask_close() -> bool {
-  state.reuse_target = ""
+  state.make_prefab_target = ""
   true
 }
 
 // Make the prefab of the dialog and close it
 fn prefab_ask_done() -> entity {
   const root: entity = 0
-  const e = root.lookup(state.reuse_target)
-  const name = state.reuse_name.trim()
-  const file = state.reuse_file
+  const e = root.lookup(state.make_prefab_target)
+  const name = state.make_prefab_name.trim()
+  const file = state.make_prefab_file
   prefab_ask_close()
   prefab_make(e, name, file)
 }
@@ -563,9 +563,7 @@ fn prefab_edit(e: entity) -> entity {
   }
 
   select(shown)
-  const n = prefab_users(p)
-  const what = n == 1 ? "its instance" : "its {n} instances"
-  say("Editing {p.name()}, changes apply to {what}")
+  say("Editing {p.name()}")
   p
 }
 

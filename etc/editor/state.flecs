@@ -197,9 +197,9 @@ state {
 
   // The dialog that makes a prefab of an entity: the path of the entity, empty while it is
   // closed, the name of the prefab and the file it is declared in
-  export mut reuse_target: string = ""
-  export mut reuse_name: string = ""
-  export mut reuse_file: string = ""
+  export mut make_prefab_target: string = ""
+  export mut make_prefab_name: string = ""
+  export mut make_prefab_file: string = ""
 
   export mut palette: bool = false
   export mut palette_query: string = ""

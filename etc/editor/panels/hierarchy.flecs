@@ -59,7 +59,6 @@ template KindIcon {
 // that stops editing it
 template PrefabBanner {
   const p = prefab_editing()
-  const users = prefab_users(p)
 
   Layout: {direction: Row, v: Middle, padding: {4, 4, 10, 6}, spacing: 6}
   Item: {width: {mode: Grow, content_min: false}}
@@ -73,8 +72,6 @@ template PrefabBanner {
     Item: {width: {mode: Grow, content_min: false}}
     ClipChildren
     Label title(text: "Editing prefab {name_of(p)}", color: skin.text)
-    Label note(text: users == 1 ? "Changes apply to its instance" :
-      "Changes apply to all {users} instances", size: skin.small, color: skin.muted)
   }
 
   Button done(label: "Done", icon: "check", height: 24, primary: true,

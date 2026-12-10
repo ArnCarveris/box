@@ -1,4 +1,4 @@
-"""Reusable objects in the editor over the shell endpoints: Make Reusable turns a group into a
+"""Prefabs in the editor over the shell endpoints: Make Prefab turns a group into a
 prefab with an instance of it in its place, Replace with Instance of turns copies of the group
 into instances that keep their transform and their differences, editing the prefab in one of its
 instances changes all of them, a value set for a part of an instance overrides the prefab until
@@ -144,17 +144,17 @@ def text_of(path):
         return f.read()
 
 
-def test_make_reusable_from_group(app):
+def test_make_prefab_from_group(app):
     before = code(app)
     places = worlds(app)
     steps = undo_count(app)
     app.exec("edit.select house")
     items = [m["label"] for m in ev(app, "box.editor.entity_menu(house)")]
-    app.check("Make Reusable..." in items, "the menu of house has no Make Reusable: %s" % items)
+    app.check("Make Prefab..." in items, "the menu of house has no Make Prefab: %s" % items)
 
     app.exec("edit.prefab_make_ask house")
-    app.wait_for('eval "box.editor.state.reuse_name"', '"House"', what="the proposed name")
-    app.wait_for('eval "box.editor.lookup(\\"ui.screen.reuse.dialog.body.name.input\\") != 0"',
+    app.wait_for('eval "box.editor.state.make_prefab_name"', '"House"', what="the proposed name")
+    app.wait_for('eval "box.editor.lookup(\\"ui.screen.make_prefab.dialog.body.name.input\\") != 0"',
                  "true", what="the dialog")
     app.wait_input()
     app.exec("key_press End")
@@ -163,7 +163,7 @@ def test_make_reusable_from_group(app):
     app.exec('key_type "Cottage"')
     app.exec("key_press Enter")
     app.wait_input()
-    app.wait_for('eval "box.editor.state.reuse_target"', '""', what="the closed dialog")
+    app.wait_for('eval "box.editor.state.make_prefab_target"', '""', what="the closed dialog")
 
     scene = code(app)
     app.check("@tree ChildOf\nprefab Cottage {\n  walls {" in scene,

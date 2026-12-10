@@ -14,11 +14,10 @@ using box.text
 using box.picking
 using box.ui
 
-template ReuseDialog {
-  const open = state.reuse_target != ""
+template MakePrefabDialog {
+  const open = state.make_prefab_target != ""
   const root: entity = 0
-  const target = open ? root.lookup(state.reuse_target) : root
-  const others = state.selection.filter((s) -> { s != target }).count()
+  const target = open ? root.lookup(state.make_prefab_target) : root
   const dialog_root = this
 
   Position: {0, 0, 0}
@@ -60,7 +59,7 @@ template ReuseDialog {
         Icon glyph(name: "instance", size: 16, color: tint_template)
 
         title {
-          Text: {value: "Make Reusable", size: skin.font + 2}
+          Text: {value: "Make Prefab", size: skin.font + 2}
           Rgb: skin.text
         }
 
@@ -74,16 +73,10 @@ template ReuseDialog {
         Layout: {direction: Column, padding: {12, 14, 16, 16}, spacing: 8}
         Item: {width: {mode: Grow}}
 
-        Label about(text: others > 0 ?
-          "{name_of(target)} and {others} more become instances of a new prefab" :
-          "{name_of(target)} becomes an instance of a new prefab", color: skin.muted)
-        Label about_more(text: "Editing the prefab changes all of its instances",
-          size: skin.small, color: skin.faint)
-        Gap space(size: 4)
         Label name_title(text: "Name", size: skin.small, color: skin.faint)
-        Field name(value: state.reuse_name, placeholder: "Prefab name", live: true)
+        Field name(value: state.make_prefab_name, placeholder: "Prefab name", live: true)
         Label file_title(text: "Declared in", size: skin.small, color: skin.faint)
-        Choice file(options: prefab_places(target), value: state.reuse_file, icon: "script")
+        Choice file(options: prefab_places(target), value: state.make_prefab_file, icon: "script")
       }
 
       footer {

@@ -162,7 +162,7 @@ fn prefab_plain(e: entity) -> bool {
   ok
 }
 
-// The items of reusable objects for an entity: making a prefab of it and replacing it with an
+// The prefab items for an entity: making a prefab of it and replacing it with an
 // instance, or for an instance editing, selecting, reverting and unlinking its prefab
 fn prefab_items(e: entity) -> MenuItem[] {
   const none: entity = 0
@@ -181,7 +181,7 @@ fn prefab_items(e: entity) -> MenuItem[] {
       prefab_overrides(inst).count() > 0))
     items.push(item("Unlink from Prefab", "edit.prefab_unlink {ip}", "", "link"))
   } else {
-    items.push(item_if("Make Reusable...", "edit.prefab_make_ask {p}", "", "instance",
+    items.push(item_if("Make Prefab...", "edit.prefab_make_ask {p}", "", "instance",
       prefab_plain(e)))
     items.push(sub("Replace with Instance of", "prefabs", "instance"))
   }

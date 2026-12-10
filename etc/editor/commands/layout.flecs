@@ -43,8 +43,8 @@ fn escape() -> bool {
     menu_close()
   } else if state.shortcuts {
     state.shortcuts = false
-  } else if state.reuse_target != "" {
-    state.reuse_target = ""
+  } else if state.make_prefab_target != "" {
+    state.make_prefab_target = ""
   } else if state.prefab_edit != "" && state.selection.count() == 0 {
     box.command.commands.run("edit.prefab_done")
   } else {

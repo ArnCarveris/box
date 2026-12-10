@@ -1212,8 +1212,6 @@ template MaterialSection {
               IconButton unlink(icon: "link", size: 24, tip: "Unlink from {m.name()}",
                 command: "edit.material_unlink {p}")
             }
-            Label note(text: "Values in color come from {m.name()}", size: skin.small,
-              color: skin.faint)
           } else {
             Label none(text: "No material", color: skin.faint)
             Button save(label: "Save as Material", icon: "save", height: 24, flat: false,

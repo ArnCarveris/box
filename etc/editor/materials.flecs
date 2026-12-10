@@ -28,7 +28,7 @@ fn material_part(c: id) -> bool {
 }
 
 // Whether an entity is a material: a prefab with material components that is not a part of
-// another prefab, such as the parts of a reusable object
+// another prefab, such as the parts of an object prefab
 fn is_material(p: entity) -> bool {
   const none: entity = 0
   const parent = reflect.alive(p) ? p.parent() : none
