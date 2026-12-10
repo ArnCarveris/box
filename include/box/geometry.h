@@ -1006,8 +1006,8 @@ ECS_ENUM(RoofForm, {
  * a gable edge rises vertically and leaves a gable end for a wall to fill, see box_roof_edge.
  *
  * Mesh and UVs are in the units of the footprint: u along the eave and v down the slope, the
- * top of a texture toward the ridge. A material with MappingUv and a TextureTransform scale of
- * one over the size of its texture keeps that size on every face.
+ * top of a texture toward the ridge. MappingUv with a TextureTransform scale of one over a size,
+ * or MappingObject with that size, repeats the texture every size units on every face.
  */
 ECS_STRUCT(Roof, {
     ecs_vec(PlanPoint) footprint; /**< Corners of the wall line, 3 to 6 of a strictly convex

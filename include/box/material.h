@@ -946,7 +946,7 @@ ECS_ENUM(TextureMappingMode, {
 
 /** How the texture coordinates of a material are made, default MappingUv with a size of 1 and a
  * blend of 0, inherited by instances, like TextureTransform, which applies after the mapping.
- * Parametric surfaces keep their own UVs, except as Sweep describes.
+ * Parametric surfaces other than a BeveledPrism keep their own UVs, except as Sweep describes.
  *
  * MappingObject projects the object position times the instance scale (over the TextureFrame
  * scale), MappingWorld the world position, MappingFrame the position in the nearest TextureFrame
@@ -1171,6 +1171,11 @@ extern ECS_TAG_DECLARE(DynamicMaterial);
  * material of the entity or of a descendant projects from the position relative to the nearest
  * one, so shapes under one frame show one continuous texture that moves with it */
 extern ECS_TAG_DECLARE(TextureFrame);
+
+/** Marks a shape whose UVs are lengths in its units, a Roof, with a MappingObject TextureMapping:
+ * its texture coordinates are its UVs over the mapping size, as those of a Sweep are. The
+ * renderer adds it: not for scenes to set. It gives the shape a material record of its own. */
+extern ECS_TAG_DECLARE(TextureLengths);
 
 /** Keeps an entity and its descendants out of the shadow pass of every view */
 extern ECS_TAG_DECLARE(NoShadow);

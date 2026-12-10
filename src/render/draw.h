@@ -318,6 +318,8 @@ typedef struct box_draw_material_t {
     const TextureMapping *mapping; /**< Source of the texture coordinates of a 3D shape, ignored
                                  *   by 2D shapes */
     const TextureFit *fit;  /**< Repeats of a round shape with a MappingFit, NULL for none */
+    bool lengths;               /**< The shape has TextureLengths: a MappingObject divides its
+                                 *   UVs by the mapping size */
     const TextureScroll *scroll; /**< Endless UV scrolling of a 3D shape, ignored by 2D shapes */
     double time;                /**< Total render time the scroll offsets are computed at */
     double origin[3];           /**< Render origin the
@@ -1086,7 +1088,8 @@ void box_draws_observer(
     ecs_iter_action_t callback);
 
 /** Register the observers and the system that keep the TextureFit of the round shapes with a
- * MappingFit TextureMapping up to date (texture_fit.c).
+ * MappingFit TextureMapping and the TextureLengths of the shapes with a MappingObject one up to
+ * date (texture_fit.c).
  *
  * @param world The world
  * @param d The state

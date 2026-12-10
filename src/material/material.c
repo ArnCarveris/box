@@ -9,6 +9,7 @@
 
 ECS_TAG_DECLARE(DynamicMaterial);
 ECS_TAG_DECLARE(TextureFrame);
+ECS_TAG_DECLARE(TextureLengths);
 ECS_TAG_DECLARE(NoShadow);
 ECS_TAG_DECLARE(LightFixture);
 
@@ -457,6 +458,8 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, TextureLayer);
     ECS_META_COMPONENT(world, TextureLayers);
     ECS_TAG_DEFINE(world, TextureFrame);
+    ECS_TAG_DEFINE(world, TextureLengths);
+    ecs_add_id(world, TextureLengths, RuntimeState);
     ecs_set_name_prefix(world, NULL);
     ecs_set_scope(world, module);
 
@@ -467,6 +470,7 @@ void BoxMaterialImport(
     ecs_add_pair(world, ecs_id(WaterCaustics), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(WaterSpectrum), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(TextureFit), EcsWith, ecs_id(MaterialId));
+    ecs_add_pair(world, TextureLengths, EcsWith, ecs_id(MaterialId));
     ecs_add_pair(world, ecs_id(MaterialId), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(PbrTextures), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(TextureBlend), EcsOnInstantiate, EcsInherit);

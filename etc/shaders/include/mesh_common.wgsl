@@ -492,10 +492,10 @@ fn vo_rotation(f: VertexOut) -> vec4f {
 #endif
 #endif
 
-// A MappingObject or MappingWorld material on a plain mesh, or a MappingFrame material on any
-// mesh, sets mapped to 1 plus its blend, uv to the offset of its projection and object and
-// object_normal to what mapping_uv projects in the fragment stage. A parametric surface keeps
-// its own UVs otherwise.
+// A MappingObject or MappingWorld material on a plain mesh or a BeveledPrism, or a MappingFrame
+// material on any mesh, sets mapped to 1 plus its blend, uv to the offset of its projection and
+// object and object_normal to what mapping_uv projects in the fragment stage. A parametric
+// surface keeps its own UVs otherwise.
 struct VertexShading {
     color: vec4f,
     material: vec2f,
@@ -620,7 +620,8 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
         o.uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
             object_scale(slot_of(v.slot), p.model, scale));
     } else if (material_mapped(material) && (surface_data.p[0].x == 0.0 ||
-        surface_data.p[0].x == TERRAIN_SURFACE || material_frame(material))) {
+        surface_data.p[0].x == 6.0 || surface_data.p[0].x == TERRAIN_SURFACE ||
+        material_frame(material))) {
         vertex_mapping(&o, v, material, p, scale, normal);
     }
     if (material_mapped(material) && !material_world(material) && !material_frame(material) &&

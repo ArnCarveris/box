@@ -1121,16 +1121,16 @@ done:
 void box_draws_materials_observers(
     ecs_world_t *world)
 {
-    ecs_entity_t components[25] = {
+    ecs_entity_t components[26] = {
         ecs_id(Rgb), ecs_id(PbrMaterial), ecs_id(Emissive), ecs_id(TextureTransform),
         ecs_id(AlphaCutoff), ecs_id(Transmission), ecs_id(ClearCoat), ecs_id(SpecularAnisotropy),
         ecs_id(Sheen), ecs_id(DiffuseTransmission), ecs_id(TextureMapping), ecs_id(TextureScroll),
         ecs_id(Fresnel), ecs_id(Water), ecs_id(PlanarReflection), ecs_id(Distortion),
         ecs_id(WaterWaves), ecs_id(WindSway), ecs_id(VertexReveal), ecs_id(WaterCaustics),
         ecs_id(WaterFlow), ecs_id(WaterSpectrum), ecs_id(VertexOcclusion), ecs_id(TextureFit),
-        ecs_id(ParallaxOcclusion)
+        ecs_id(ParallaxOcclusion), TextureLengths
     };
-    const char *names[25] = {
+    const char *names[26] = {
         "DrawsOnColor", "DrawsOnPbrMaterial", "DrawsOnEmissive", "DrawsOnTextureTransform",
         "DrawsOnAlphaCutoff", "DrawsOnTransmission", "DrawsOnClearCoat",
         "DrawsOnSpecularAnisotropy", "DrawsOnSheen", "DrawsOnDiffuseTransmission",
@@ -1138,7 +1138,7 @@ void box_draws_materials_observers(
         "DrawsOnPlanarReflection", "DrawsOnDistortion", "DrawsOnWaterWaves",
         "DrawsOnWindSway", "DrawsOnVertexReveal", "DrawsOnWaterCaustics", "DrawsOnWaterFlow",
         "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion", "DrawsOnTextureFit",
-        "DrawsOnParallaxOcclusion"
+        "DrawsOnParallaxOcclusion", "DrawsOnTextureLengths"
     };
     int32_t i;
     box_draws_observer(world, "MaterialsOnPrefab", (ecs_observer_desc_t){
@@ -1163,11 +1163,11 @@ void box_draws_materials_observers(
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnAdd, EcsOnRemove } }, BoxMaterialsOnIsA);
 
-    for (i = 0; i < 25; i ++) {
+    for (i = 0; i < 26; i ++) {
         bool keyed = box_materials_keyed(components[i]) || box_materials_slotted(components[i]) ||
-            components[i] == ecs_id(WaterSpectrum);
+            components[i] == ecs_id(WaterSpectrum) || components[i] == TextureLengths;
         bool owned = components[i] == ecs_id(PlanarReflection) ||
-            components[i] == ecs_id(TextureFit);
+            components[i] == ecs_id(TextureFit) || components[i] == TextureLengths;
         box_draws_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {{
                 .id = components[i],
@@ -1220,6 +1220,9 @@ void box_draws_material_of(
         if (out->mapping && out->mapping->mode == MappingFit) {
             out->fit = ecs_get(world, owner, TextureFit);
         }
+
+        out->lengths = out->mapping && out->mapping->mode == MappingObject &&
+            ecs_owns_id(world, owner, TextureLengths);
 
         out->scroll = ecs_get(world, owner, TextureScroll);
         out->cutoff = ecs_get(world, owner, AlphaCutoff);

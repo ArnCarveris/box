@@ -909,6 +909,12 @@ void box_draws_material_pack(
         out->mapping = (uint32_t)material->mapping->mode |
             (box_draws_unorm16(isfinite(blend) ? blend : 0.0f) << 16);
         out->mapping_size = isfinite(size) && size > 0.0f ? size : 1.0f;
+        if (material->lengths) {
+            out->mapping = (uint32_t)MappingUv;
+            out->uv[0] /= out->mapping_size;
+            out->uv[1] /= out->mapping_size;
+            out->mapping_size = 0.0f;
+        }
     }
 
     if (material->mapping && material->mapping->mode == MappingFit) {

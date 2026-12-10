@@ -512,7 +512,7 @@ found:
         }
 
         if (point) {
-            point->plain = !kind;
+            point->plain = !kind || kind == 6;
             if (kind == 7) {
                 point->region = box_profile_region(&mesh->vertices[i0]);
             } else if (kind >= 1 && kind <= 6 && mesh->surface_assets) {
@@ -1313,9 +1313,9 @@ static bool box_pick_blend_surface(
  * ImageSlice as the renderer draws it, in texels of the image of the surface
  * (box_surface_texture_size), the plain area until the surface has a size.
  *
- * PbrTextures map the UV of the mesh, the projection of a mapping, or on a Sweep the lengths of
- * a MappingObject (box_pick_sweep_uv), through TextureTransform and TextureWrap; a
- * TextureBlend maps the coordinates of its mask (box_pick_blend_surface).
+ * PbrTextures map the UV of the mesh, the projection of a mapping, or the lengths of a
+ * MappingObject on a Sweep (box_pick_sweep_uv) or TextureLengths shape, through TextureTransform
+ * and TextureWrap; a TextureBlend maps the coordinates of its mask (box_pick_blend_surface).
  *
  * @param world The world
  * @param st The module state
@@ -1374,7 +1374,13 @@ static bool box_pick_texture(
         const TextureMapping *mapping = ecs_get(world, e, TextureMapping);
         box_pick_mesh_hit_t hit = {0};
         result = box_pick_mesh(world, st, e, ray->origin, ray->dir, &t, uv, &hit);
-        if (result && hit.plain && mapping && (mapping->mode == MappingObject ||
+        if (result && mapping && mapping->mode == MappingObject &&
+            ecs_owns_id(world, e, TextureLengths))
+        {
+            float size = isfinite(mapping->size) && mapping->size > 0.0f ? mapping->size : 1.0f;
+            uv[0] /= size;
+            uv[1] /= size;
+        } else if (result && hit.plain && mapping && (mapping->mode == MappingObject ||
             mapping->mode == MappingWorld || mapping->mode == MappingFrame))
         {
             mat4 m, fm;

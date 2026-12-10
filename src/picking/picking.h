@@ -244,7 +244,8 @@ void box_pick_at(
 typedef struct box_pick_mesh_hit_t {
     vec3 position;  /**< The position times the ShapeMesh scale */
     vec3 normal;    /**< The normal of the unit mesh, interpolated */
-    bool plain;     /**< The hit is on a triangle of a mesh without a parametric surface */
+    bool plain;     /**< The hit is on a triangle that a projected TextureMapping maps: of a
+                     *   mesh without a parametric surface, or of a BeveledPrism */
     int32_t region; /**< The region of the hit triangle of a parametric surface, from the
                      *   position.z of its first vertex: 0 and 1 the walls of a Sweep, 8 and 9
                      *   its caps */

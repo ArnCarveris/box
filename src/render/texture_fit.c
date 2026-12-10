@@ -1,14 +1,15 @@
 /**
  * @file render/texture_fit.c
  * @brief Keeps the TextureFit of the round shapes, the Arch and the ArchPanel with a MappingFit
- * TextureMapping up to date.
+ * TextureMapping, and the TextureLengths of the shapes with a MappingObject one, up to date.
  *
  * The shapes whose bounds the shader fits (a Box and the other flat shapes) need no component.
  * A round shape gets a TextureFit with the repeats of its wall and caps, from its shape, its
  * world scale and the size of its mapping; a shape MappingFit does not support logs an error.
  *
  * An Arch with an opening and an ArchPanel get one with the sides of their bounds whose faces fit
- * the bounds and the repeats of their other faces.
+ * the bounds and the repeats of their other faces. A Roof, whose UVs are lengths, gets
+ * TextureLengths with a MappingObject.
  */
 
 #include "draw.h"
@@ -340,6 +341,27 @@ static box_fit_kind_t box_fit_update(
     return kind;
 }
 
+/** Give an entity TextureLengths when it has a MappingObject TextureMapping and a shape whose
+ * UVs are lengths, or take the one it has no use for.
+ *
+ * @param world The world
+ * @param stage The stage for the changes
+ * @param e The entity
+ */
+static void box_lengths_update(
+    ecs_world_t *world,
+    ecs_world_t *stage,
+    ecs_entity_t e)
+{
+    const TextureMapping *mapping = ecs_get(world, e, TextureMapping);
+    bool lengths = mapping && mapping->mode == MappingObject && ecs_has(world, e, Roof);
+    if (lengths && !ecs_owns_id(world, e, TextureLengths)) {
+        ecs_add_id(stage, e, TextureLengths);
+    } else if (!lengths && ecs_owns_id(world, e, TextureLengths)) {
+        ecs_remove_id(stage, e, TextureLengths);
+    }
+}
+
 /** Follow a set TextureMapping, on the entity or on a base it inherits it from, and a set
  * ShapeMesh. A shape MappingFit does not support is listed for the next frame to report, which
  * a log that is captured while a script loads would drop here.
@@ -352,6 +374,7 @@ static void BoxFitOnChange(
     box_render_draws_t *d = it->ctx;
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
+        box_lengths_update(it->world, it->stage, it->entities[i]);
         if (box_fit_update(it->world, it->stage, it->entities[i]) == BOX_FIT_UNSUPPORTED) {
             *ecs_vec_append_t(NULL, &d->fit_unsupported, ecs_entity_t) = it->entities[i];
         }

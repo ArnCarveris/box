@@ -203,7 +203,8 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
         (*o).uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
             cutout_scale(slot_of(v.slot),
                 instance_model(transforms[slot_of(v.slot)], cascade.origin)));
-    } else if (material_mapped(material) && surface_data.p[0].x == 0.0) {
+    } else if (material_mapped(material) &&
+        (surface_data.p[0].x == 0.0 || surface_data.p[0].x == 6.0)) {
         cutout_mapping(v, material, v.position, v.normal, o);
     } else if (material_frame(material)) {
         let local = place_local(v.position, v.normal);
