@@ -496,7 +496,7 @@ void box_geometry_shapes_init(
 void box_geometry_star_init(
     ecs_world_t *world);
 
-/** Register the Arch and Stairs shapes.
+/** Register the Arch, ArchPanel and Stairs shapes and the script function arch_opening.
  *
  * @param world The world
  */

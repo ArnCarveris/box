@@ -970,6 +970,42 @@ void Watertight_arch(void) {
     ecs_fini(world);
 }
 
+void Watertight_arch_panel(void) {
+    // renderer/meshes
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ecs_entity_t entities[512];
+    int32_t count = 0;
+    char name[128];
+    ArchStyle styles[3] = { ArchRound, ArchPointed, ArchFlat };
+    int32_t segments[4] = { 2, 3, 7, 16 };
+    float aspects[3] = { 0.3f, 1.0f, 4.0f };
+    float slices[5][2] = { { 0, 1 }, { 0, 0.5f }, { 0.5f, 1 }, { 0.3f, 0.65f }, { 0.01f, 0.2f } };
+    for (int32_t st = 0; st < 3; st ++) {
+        for (int32_t sg = 0; sg < 4; sg ++) {
+            for (int32_t a = 0; a < 3; a ++) {
+                for (int32_t sl = 0; sl < 5; sl ++) {
+                    snprintf(name, sizeof(name), "panel style %d segments %d aspect %d slice %d",
+                        st, segments[sg], a, sl);
+                    ecs_entity_t e = ecs_entity(world, { .name = name });
+                    ecs_set(world, e, ArchPanel, { .x = aspects[a], .y = 1, .z = 0.2f,
+                        .start = slices[sl][0], .end = slices[sl][1], .style = styles[st],
+                        .segments = segments[sg] });
+                    entities[count ++] = e;
+                }
+            }
+        }
+    }
+
+    int32_t failures = 0;
+    for (int32_t m = 0; m < count; m ++) {
+        failures += !watertight_check(world, entities[m], ecs_get_name(world, entities[m]));
+    }
+
+    test_int(failures, 0);
+    ecs_fini(world);
+}
+
 void Watertight_stairs(void) {
     // renderer/meshes
     ecs_world_t *world = ecs_init();

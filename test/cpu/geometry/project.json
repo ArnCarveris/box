@@ -135,6 +135,23 @@
                 ]
             },
             {
+                "id": "ArchPanel",
+                "testcases": [
+                    "defaults",
+                    "size",
+                    "counts",
+                    "opening",
+                    "fits_arch",
+                    "slices",
+                    "normals",
+                    "squashed",
+                    "end_before_start",
+                    "cache_key",
+                    "lod",
+                    "uv_continuous"
+                ]
+            },
+            {
                 "id": "Stairs",
                 "testcases": [
                     "defaults",
@@ -306,6 +323,7 @@
                     "bevel_prism",
                     "bevel_profile_extrusion",
                     "arch",
+                    "arch_panel",
                     "stairs"
                 ]
             },

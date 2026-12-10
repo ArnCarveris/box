@@ -667,6 +667,8 @@ void BoxGeometryImport(
     ECS_META_COMPONENT(world, RightTrianglePrism);
     ECS_META_COMPONENT(world, ArchStyle);
     ECS_META_COMPONENT(world, Arch);
+    ECS_META_COMPONENT(world, ArchPanel);
+    ECS_META_COMPONENT(world, ArchOpening);
     ECS_META_COMPONENT(world, Stairs);
     ECS_META_COMPONENT(world, NGon);
     ECS_META_COMPONENT(world, Sphere);

@@ -509,7 +509,8 @@
                 "testcases": [
                     "draws",
                     "pick_arch",
-                    "pick_stairs"
+                    "pick_stairs",
+                    "pick_panel"
                 ]
             },
             {

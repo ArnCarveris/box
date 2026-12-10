@@ -1918,6 +1918,102 @@ void Collision_arch_stand_inside(void) {
     ecs_fini(world);
 }
 
+void Collision_arch_door_blocks(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    Arch value = { 4.5f, 5.5f, 1.4f, .opening = 0.5f, .spring = 0.55f, .style = ArchRound,
+        .segments = 16 };
+    ArchOpening o;
+    test_bool(box_arch_opening(&value, &o), true);
+    ecs_entity_t arch = ecs_new(world);
+    ecs_set(world, arch, Position, { 0, 2.75f, -5 });
+    ecs_set_ptr(world, arch, Arch, &value);
+    ecs_entity_t door = ecs_new_w_pair(world, EcsChildOf, arch);
+    ecs_set(world, door, Position, { 0, o.position[1], -0.7f });
+    for (int32_t side = 0; side < 2; side ++) {
+        float sx = side ? 1.0f : -1.0f;
+        ecs_entity_t hinge = ecs_new_w_pair(world, EcsChildOf, door);
+        ecs_set(world, hinge, Position, { sx * 0.5f * o.x, 0, 0 });
+        ecs_set(world, hinge, Rotation, { 0, 0, 0 });
+        ecs_entity_t leaf = ecs_new_w_pair(world, EcsChildOf, hinge);
+        ecs_set(world, leaf, Position, { -sx * 0.5f * o.x, 0, 0.05f });
+        ecs_set(world, leaf, ArchPanel, { o.x, o.y, 0.1f, .start = side ? 0.5f : 0.0f,
+            .end = side ? 1.0f : 0.5f, .segments = 16 });
+    }
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 40; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->z > -5.32f);
+    test_assert(p->z < -5.28f);
+    test_assert(fabs(p->x) < 0.001f);
+    test_assert(fabs(p->y - 1.7f) < 0.001f);
+
+    ecs_fini(world);
+}
+
+void Collision_arch_door_open(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    Arch value = { 4.5f, 5.5f, 1.4f, .opening = 0.5f, .spring = 0.55f, .style = ArchRound,
+        .segments = 16 };
+    ArchOpening o;
+    test_bool(box_arch_opening(&value, &o), true);
+    ecs_entity_t arch = ecs_new(world);
+    ecs_set(world, arch, Position, { 0, 2.75f, -5 });
+    ecs_set_ptr(world, arch, Arch, &value);
+    ecs_entity_t door = ecs_new_w_pair(world, EcsChildOf, arch);
+    ecs_set(world, door, Position, { 0, o.position[1], -0.7f });
+    ecs_entity_t hinges[2];
+    for (int32_t side = 0; side < 2; side ++) {
+        float sx = side ? 1.0f : -1.0f;
+        hinges[side] = ecs_new_w_pair(world, EcsChildOf, door);
+        ecs_set(world, hinges[side], Position, { sx * 0.5f * o.x, 0, 0 });
+        ecs_set(world, hinges[side], Rotation, { 0, 0, 0 });
+        ecs_entity_t leaf = ecs_new_w_pair(world, EcsChildOf, hinges[side]);
+        ecs_set(world, leaf, Position, { -sx * 0.5f * o.x, 0, 0.05f });
+        ecs_set(world, leaf, ArchPanel, { o.x, o.y, 0.1f, .start = side ? 0.5f : 0.0f,
+            .end = side ? 1.0f : 0.5f, .segments = 16 });
+    }
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_progress(world, 0.1f);
+
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 20; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->z > -5.32f);
+    test_assert(p->z < -5.28f);
+
+    ecs_set(world, hinges[0], Rotation, { 0, GLM_PI_2f, 0 });
+    ecs_set(world, hinges[1], Rotation, { 0, -GLM_PI_2f, 0 });
+    for (int32_t i = 0; i < 40; i ++) {
+        ecs_progress(world, 0.1f);
+        p = ecs_get(world, fp, Position);
+        test_assert(fabs(p->x) < 0.001f);
+        test_assert(fabs(p->y - 1.7f) < 0.001f);
+    }
+
+    p = ecs_get(world, fp, Position);
+    test_assert(p->z < -12);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    ecs_fini(world);
+}
+
 void Collision_stairs_walk_up(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

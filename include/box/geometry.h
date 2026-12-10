@@ -108,6 +108,34 @@ ECS_STRUCT(Arch, {
     int32_t segments;  /**< Subdivisions of the curve, default 16 */
 });
 
+/** Solid panel whose outline is the opening of an Arch, a door, gate or window of size x, y, z
+ * facing Z, centered on X. A panel lower than its curve squashes the curve.
+ *
+ * Its curve is that of an opening x wide, so a panel of the size of an Arch's opening with its
+ * style and segments fills it (box_arch_opening). start and end cut a slice of the width in the
+ * frame of the whole panel: slices 0..0.5 and 0.5..1 at one position make a double door.
+ */
+ECS_STRUCT(ArchPanel, {
+    float x;           /**< Width of the whole panel */
+    float y;           /**< Height of the whole panel, from the bottom to the crown */
+    float z;           /**< Thickness */
+    float start;       /**< Left edge of the slice relative to x, default 0 */
+    float end;         /**< Right edge of the slice relative to x, default 1; an end at or before
+                        *   start is the right edge of the panel */
+    ArchStyle style;   /**< Curve over the panel, default ArchRound */
+    int32_t segments;  /**< Subdivisions of the curve over the whole panel, default 16 */
+});
+
+/** Opening of an Arch as it is drawn, after its values are fitted in the block, the result of
+ * box_arch_opening and the script function box.geometry.arch_opening(e).
+ */
+ECS_STRUCT(ArchOpening, {
+    bool valid;     /**< Whether the Arch has an opening */
+    vec3 position;  /**< Center of the opening in the frame of the Arch */
+    float x;        /**< Width of the opening */
+    float y;        /**< Height of the opening, from the sill or the bottom to the crown */
+});
+
 /** Straight flight of steps filling a box of size x, y, z, rising from the front (+Z) to the
  * back (-Z), all steps of equal height and depth.
  */
@@ -921,6 +949,17 @@ void box_mesh_triangle(
  */
 float box_shape_quantize(
     float value);
+
+/** Get the opening of an Arch as it is drawn. An ArchPanel of the width and height of the
+ * opening, with the style and segments of the Arch, at its position fills it.
+ *
+ * @param arch The Arch
+ * @param out Receives the opening, not valid for an Arch without an opening
+ * @return Whether the Arch has an opening
+ */
+bool box_arch_opening(
+    const Arch *arch,
+    ArchOpening *out);
 
 /** Register the box.geometry module.
  *
