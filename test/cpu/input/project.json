@@ -124,6 +124,8 @@
                     "dom_key_utf8_text",
                     "dom_key_ill_formed",
                     "dom_key_shortcut",
+                    "mac_from_build",
+                    "mac_paste_shortcut",
                     "dom_key_function_not_consumed",
                     "dom_key_grave",
                     "dom_key_repeat",

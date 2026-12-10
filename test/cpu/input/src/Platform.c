@@ -307,6 +307,47 @@ void Platform_dom_key_shortcut(void) {
     ecs_fini(world);
 }
 
+void Platform_mac_from_build(void) {
+    // input/platform_backends
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    const Input *in = ecs_singleton_get(world, Input);
+#ifdef __APPLE__
+    test_bool(in->mac, true);
+#else
+    test_bool(in->mac, false);
+#endif
+
+    ecs_fini(world);
+}
+
+void Platform_mac_paste_shortcut(void) {
+    // input/platform_backends
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    box_input_clipboard_set(world, "pasted");
+    Input *in = ecs_singleton_get_mut(world, Input);
+    in->mac = false;
+    ecs_singleton_modified(world, Input);
+    box_input_platform_push(world, &(InputEvent){ .kind = InputKeyDown, .key = KeySuperLeft });
+    box_input_platform_push(world, &(InputEvent){ .kind = InputKeyDown, .key = KeyV });
+    ecs_progress(world, 0);
+    test_assert(ecs_singleton_get(world, Input)->paste == NULL);
+
+    box_input_platform_push(world, &(InputEvent){ .kind = InputKeyUp, .key = KeyV });
+    ecs_progress(world, 0);
+    in = ecs_singleton_get_mut(world, Input);
+    in->mac = true;
+    ecs_singleton_modified(world, Input);
+    box_input_platform_push(world, &(InputEvent){ .kind = InputKeyDown, .key = KeyV });
+    ecs_progress(world, 0);
+    test_str(ecs_singleton_get(world, Input)->paste, "pasted");
+
+    ecs_fini(world);
+}
+
 void Platform_dom_key_function_not_consumed(void) {
     // input/platform_backends
     ecs_world_t *world = ecs_init();

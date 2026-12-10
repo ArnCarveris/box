@@ -139,6 +139,23 @@ EM_JS(void, box_web_cursor_css, (int shape), {
     document.querySelector('#canvas').style.cursor = names[shape] || 'default';
 });
 
+/** Check whether the user agent runs on a Mac, iPhone or iPad, from navigator.userAgentData or
+ * navigator.platform.
+ *
+ * @return Whether it does
+ */
+EM_JS(bool, box_web_mac, (void), {
+    var nav = typeof navigator !== 'undefined' ? navigator : null;
+    var platform = nav ? (nav.userAgentData && nav.userAgentData.platform) || nav.platform || '' :
+        '';
+    return /mac|iphone|ipad|ipod/i.test(platform);
+});
+
+bool box_input_platform_mac(void)
+{
+    return box_web_mac();
+}
+
 /** Check whether the page has the keyboard focus, which a pointer lock ended by a blur lacks.
  *
  * @return Whether the document has focus
@@ -556,6 +573,15 @@ done:
 }
 
 #else
+
+bool box_input_platform_mac(void)
+{
+#ifdef __APPLE__
+    return true;
+#else
+    return false;
+#endif
+}
 
 void box_input_web_attach(
     ecs_world_t *world,

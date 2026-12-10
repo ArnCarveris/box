@@ -140,6 +140,13 @@ extern ECS_COMPONENT_DECLARE(InputActions);
 void box_input_actions_import(
     ecs_world_t *world);
 
+/** Check whether shortcuts follow macOS: natively on macOS, in the browser when the platform of
+ * the user agent is a Mac, iPhone or iPad.
+ *
+ * @return Whether Cmd takes the shortcuts
+ */
+bool box_input_platform_mac(void);
+
 /** Get the device state of a world.
  *
  * @param world The world or a stage
