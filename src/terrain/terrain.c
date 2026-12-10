@@ -15,12 +15,7 @@
 ECS_COMPONENT_DECLARE(TileTerrainGrid);
 ECS_TAG_DECLARE(TerrainSampled);
 
-/** Check whether a character of the grid is whitespace.
- *
- * @param ch The character
- * @return Whether it separates symbols
- */
-static bool box_terrain_space(
+bool box_terrain_space(
     char ch)
 {
     return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\v' || ch == '\f';
@@ -49,12 +44,7 @@ void box_terrain_dims(
     *rows = count > 0 ? count : 1;
 }
 
-/** Get the edge of a tile of a TileTerrain.
- *
- * @param t The terrain
- * @return Its size, 1 when it is not positive and finite
- */
-static float box_terrain_size(
+float box_tile_terrain_size(
     const TileTerrain *t)
 {
     return isfinite(t->size) && t->size > 0.0f ? t->size : 1.0f;
@@ -98,7 +88,7 @@ static void box_terrain_scale(
 {
     const TileTerrain *t = in->value;
     int32_t columns, rows;
-    float size = box_terrain_size(t);
+    float size = box_tile_terrain_size(t);
     box_terrain_dims(t->tiles, &columns, &rows);
     glm_vec3_copy((vec3){ (float)columns * size, 1.0f, (float)rows * size }, scale);
 }
@@ -253,6 +243,9 @@ void BoxTerrainImport(
         .events = { EcsOnRemove },
         .callback = BoxTerrainOnRemove
     });
+
+    ECS_META_COMPONENT(world, TileCell);
+    box_tile_terrain_edit_import(world);
 
     ECS_META_COMPONENT(world, Terrain);
     ECS_META_COMPONENT(world, TerrainStatus);

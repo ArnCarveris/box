@@ -75,6 +75,96 @@ ECS_STRUCT(TileTerrain, {
     char *tiles;            /**< The grid, a line of symbols per row */
 });
 
+/** A tile of the grid of a TileTerrain under a ray, the result of box_tile_terrain_cell and of
+ * the script function box.terrain.tile_ray(terrain, origin, dir) */
+ECS_STRUCT(TileCell, {
+    bool valid;             /**< The ray meets the plane of the terrain in front of its origin */
+    bool inside;            /**< The tile is in the grid */
+    int32_t x;              /**< Column of the tile, 0 the first from -x */
+    int32_t z;              /**< Row of the tile, 0 the first from -z */
+});
+
+/** @defgroup tile_terrain_edit Editing the grid of a TileTerrain
+ *
+ * The grid text a function returns keeps the whitespace of the text it edits, so a grid laid out
+ * in a script stays laid out. In script box.terrain has paint, resize, columns and rows, which
+ * take the terrain entity, and tile_ray and tile_point.
+ * @{
+ */
+
+/** Paint the tiles a square brush covers as it moves along a line of tiles.
+ *
+ * The brush covers size tiles along x and z, the tile it is at and the ones after it, centered
+ * for an odd size. Tiles outside the grid are left alone; a short row is padded with the first
+ * kind up to a tile the brush paints.
+ *
+ * @param terrain The terrain
+ * @param x0 Column the line starts at
+ * @param z0 Row the line starts at
+ * @param x1 Column the line ends at
+ * @param z1 Row the line ends at
+ * @param size Tiles along an edge of the brush, at least 1
+ * @param symbol Symbol of the kind to paint
+ * @return The grid text, owned by the caller
+ */
+char* box_tile_terrain_paint(
+    const TileTerrain *terrain,
+    int32_t x0,
+    int32_t z0,
+    int32_t x1,
+    int32_t z1,
+    int32_t size,
+    char symbol);
+
+/** Change the number of columns and rows of the grid of a TileTerrain. Columns are added and
+ * removed at +x and rows at +z; new tiles are of the first kind and new rows have the
+ * indentation of the last row.
+ *
+ * @param terrain The terrain
+ * @param columns Columns of the grid, at least 1
+ * @param rows Rows of the grid, at least 1
+ * @return The grid text, owned by the caller
+ */
+char* box_tile_terrain_resize(
+    const TileTerrain *terrain,
+    int32_t columns,
+    int32_t rows);
+
+/** Find the tile of a TileTerrain where a ray meets the plane of the terrain, through the world
+ * transform of the terrain.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param origin Origin of the ray in the world
+ * @param dir Direction of the ray, need not be normalized
+ * @param out Receives the tile; not valid when the ray misses the plane
+ * @return Whether the ray meets the grid
+ */
+bool box_tile_terrain_cell(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    const vec3 origin,
+    const vec3 dir,
+    TileCell *out);
+
+/** Get the world position of a point of the grid of a TileTerrain in tiles: (0, 0) is the
+ * corner at -x and -z of the first tile and (columns, rows) the opposite corner.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param x Columns from the corner at -x
+ * @param z Rows from the corner at -z
+ * @param out Receives the position, the position of the entity without a TileTerrain
+ */
+void box_tile_terrain_point(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    float x,
+    float z,
+    vec3 out);
+
+/** @} */
+
 /** Levels of detail a Terrain has at most */
 #define BOX_TERRAIN_LEVELS (16)
 

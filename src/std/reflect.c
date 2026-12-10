@@ -447,8 +447,9 @@ static void box_std_reflect_default(
     }
 }
 
-/** Append a value as a script expression: a string quoted, "" for none, an entity by its
- * path or 0, any other value as ecs_ptr_to_expr writes it.
+/** Append a value as a script expression: a string quoted, "" for none, a string of more
+ * lines without a backtick or backslash between backticks as it is, an entity by its path or 0,
+ * any other value as ecs_ptr_to_expr writes it.
  *
  * @param world The world
  * @param buf The buffer
@@ -472,6 +473,12 @@ static void box_std_expr(
         }
     } else if (type == ecs_id(ecs_string_t) && !*(char*const*)ptr) {
         ecs_strbuf_appendlit(buf, "\"\"");
+    } else if (type == ecs_id(ecs_string_t) && strchr(*(char*const*)ptr, '\n') &&
+        !strchr(*(char*const*)ptr, '`') && !strchr(*(char*const*)ptr, '\\'))
+    {
+        ecs_strbuf_appendch(buf, '`');
+        ecs_strbuf_appendstr(buf, *(char*const*)ptr);
+        ecs_strbuf_appendch(buf, '`');
     } else {
         ecs_ptr_to_expr_buf(world, type, ptr, buf);
     }

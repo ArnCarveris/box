@@ -8,6 +8,7 @@
 #include "texture.h"
 #include "terrain.h"
 #include "mesh_cache.h"
+#include <math.h>
 
 void TileTerrain_grid_pixels(void) {
     ecs_world_t *world = ecs_init();
@@ -278,6 +279,325 @@ void TileTerrain_script(void) {
     const ShapeMesh *sm = ecs_get(world, e, ShapeMesh);
     test_flt(sm->scale[0], 1.5f);
     test_flt(sm->scale[2], 1.0f);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_paint_tile(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "...\n...\n..."};
+
+    char *text = box_tile_terrain_paint(&t, 1, 1, 1, 1, 1, '#');
+    test_str(text, "...\n.#.\n...");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_paint_brush(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "....\n....\n....\n...."};
+
+    char *text = box_tile_terrain_paint(&t, 1, 1, 1, 1, 2, '#');
+    test_str(text, "....\n.##.\n.##.\n....");
+    ecs_os_free(text);
+
+    text = box_tile_terrain_paint(&t, 1, 1, 1, 1, 3, '#');
+    test_str(text, "###.\n###.\n###.\n....");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_paint_line(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = ".....\n.....\n....."};
+
+    char *text = box_tile_terrain_paint(&t, 0, 0, 4, 2, 1, '#');
+    test_str(text, "#....\n.##..\n...##");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_paint_edge(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "...\n...\n..."};
+
+    char *text = box_tile_terrain_paint(&t, 0, 0, 0, 0, 3, '#');
+    test_str(text, "##.\n##.\n...");
+    ecs_os_free(text);
+
+    text = box_tile_terrain_paint(&t, 5, 5, 6, 7, 1, '#');
+    test_str(text, "...\n...\n...");
+    ecs_os_free(text);
+
+    text = box_tile_terrain_paint(&t, 1, 1, 1, 1, 1, ' ');
+    test_str(text, "...\n...\n...");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_paint_keeps_layout(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "\n    . . .\n\n    . . .\n  "};
+
+    char *text = box_tile_terrain_paint(&t, 2, 0, 1, 1, 1, '#');
+    test_str(text, "\n    . . #\n\n    . # .\n  ");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_paint_short_row(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "  ....\n  .\n"};
+
+    char *text = box_tile_terrain_paint(&t, 2, 1, 2, 1, 1, '#');
+    test_str(text, "  ....\n  ..#\n");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_resize_grow(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'~', 0}, {'#', 0}),
+        .tiles = "\n    ~#\n    #~\n  "};
+
+    char *text = box_tile_terrain_resize(&t, 3, 4);
+    test_str(text, "\n    ~#~\n    #~~\n    ~~~\n    ~~~\n  ");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_resize_shrink(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "\n  .#.\n  #.#\n  ...\n"};
+
+    char *text = box_tile_terrain_resize(&t, 2, 2);
+    test_str(text, "\n  .#\n  #.\n");
+    ecs_os_free(text);
+
+    text = box_tile_terrain_resize(&t, 0, 0);
+    test_str(text, "\n  .\n");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_resize_empty(void) {
+    ecs_world_t *world = ecs_init();
+    TileTerrain t = {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = NULL};
+
+    char *text = box_tile_terrain_resize(&t, 2, 2);
+    test_str(text, "\n..\n..\n");
+    ecs_os_free(text);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_cell_ray(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, TileTerrain, {
+        .size = 2,
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}),
+        .tiles = "....\n....\n...."});
+    ecs_progress(world, 0);
+
+    TileCell cell;
+    test_bool(box_tile_terrain_cell(world, e, (vec3){-3.5f, 10, -2.5f}, (vec3){0, -1, 0}, &cell),
+        true);
+    test_bool(cell.valid, true);
+    test_bool(cell.inside, true);
+    test_int(cell.x, 0);
+    test_int(cell.z, 0);
+
+    test_bool(box_tile_terrain_cell(world, e, (vec3){0.5f, 4, 4}, (vec3){0, -2, -2}, &cell),
+        true);
+    test_int(cell.x, 2);
+    test_int(cell.z, 1);
+
+    test_bool(box_tile_terrain_cell(world, e, (vec3){5, 1, 0}, (vec3){0, -1, 0}, &cell), false);
+    test_bool(cell.valid, true);
+    test_bool(cell.inside, false);
+    test_int(cell.x, 4);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_cell_transformed(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {10, 2, 0});
+    ecs_set(world, e, Rotation, {0, (float)GLM_PI_2, 0});
+    ecs_set(world, e, TileTerrain, {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "..\n..\n..\n.."});
+    ecs_progress(world, 0);
+
+    TileCell cell;
+    vec3 p;
+    box_tile_terrain_point(world, e, 0.5f, 3.5f, p);
+    test_flt(p[1], 2.0f);
+    test_bool(box_tile_terrain_cell(world, e, (vec3){p[0], 5, p[2]}, (vec3){0, -1, 0}, &cell),
+        true);
+    test_int(cell.x, 0);
+    test_int(cell.z, 3);
+
+    box_tile_terrain_point(world, e, 1.5f, 0.5f, p);
+    test_bool(box_tile_terrain_cell(world, e, (vec3){p[0], 5, p[2]}, (vec3){0, -1, 0}, &cell),
+        true);
+    test_int(cell.x, 1);
+    test_int(cell.z, 0);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_cell_miss(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, TileTerrain, {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}),
+        .tiles = ".."});
+    ecs_progress(world, 0);
+
+    TileCell cell;
+    test_bool(box_tile_terrain_cell(world, e, (vec3){0, 1, 0}, (vec3){0, 1, 0}, &cell), false);
+    test_bool(cell.valid, false);
+    test_bool(box_tile_terrain_cell(world, e, (vec3){0, 1, 0}, (vec3){1, 0, 0}, &cell), false);
+    test_bool(cell.valid, false);
+
+    ecs_entity_t plain = ecs_new(world);
+    ecs_set(world, plain, Position, {0, 0, 0});
+    ecs_progress(world, 0);
+    test_bool(box_tile_terrain_cell(world, plain, (vec3){0, 1, 0}, (vec3){0, -1, 0}, &cell),
+        false);
+    test_bool(cell.valid, false);
+    test_bool(box_tile_terrain_cell(world, 0, (vec3){0, 1, 0}, (vec3){0, -1, 0}, &cell), false);
+    test_bool(cell.valid, false);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_point(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {1, 2, 3});
+    ecs_set(world, e, TileTerrain, {
+        .size = 0.5f,
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}),
+        .tiles = "....\n...."});
+    ecs_progress(world, 0);
+
+    vec3 p;
+    box_tile_terrain_point(world, e, 0, 0, p);
+    test_flt(p[0], 0.0f);
+    test_flt(p[1], 2.0f);
+    test_flt(p[2], 2.5f);
+    box_tile_terrain_point(world, e, 4, 2, p);
+    test_flt(p[0], 2.0f);
+    test_flt(p[2], 3.5f);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_script_functions(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_assert(ecs_script_run(world, "test",
+        "using box.terrain\n"
+        "using box.transform\n"
+        "grass {}\n"
+        "road {}\n"
+        "terrain {\n"
+        "  Position: {0, 0, 0}\n"
+        "  TileTerrain: {kinds: [{'.', grass}, {'#', road}], tiles: `\n"
+        "    ...\n"
+        "    ...\n"
+        "  `}\n"
+        "}\n", NULL) == 0);
+    ecs_progress(world, 0);
+
+    char *text = NULL;
+    ecs_value_t v = { .type = ecs_id(ecs_string_t), .ptr = &text };
+    test_assert(ecs_expr_run(world, "box.terrain.paint(terrain, 0, 0, 2, 0, 1, \"#\")", &v,
+        NULL));
+    test_str(text, "\n    ###\n    ...\n  ");
+    test_assert(ecs_expr_run(world, "box.terrain.resize(terrain, 2, 3)", &v, NULL));
+    test_str(text, "\n    ..\n    ..\n    ..\n  ");
+    ecs_os_free(text);
+
+    int32_t n = 0;
+    ecs_value_t i = { .type = ecs_id(ecs_i32_t), .ptr = &n };
+    test_assert(ecs_expr_run(world, "box.terrain.columns(terrain)", &i, NULL));
+    test_int(n, 3);
+    test_assert(ecs_expr_run(world, "box.terrain.rows(terrain)", &i, NULL));
+    test_int(n, 2);
+
+    TileCell cell = {0};
+    ecs_value_t c = { .type = ecs_id(TileCell), .ptr = &cell };
+    test_assert(ecs_expr_run(world,
+        "box.terrain.tile_ray(terrain, {1.2, 3, 0.5}, {0, -1, 0})", &c, NULL));
+    test_bool(cell.valid, true);
+    test_bool(cell.inside, true);
+    test_int(cell.x, 2);
+    test_int(cell.z, 1);
+
+    vec3 p = {0};
+    ecs_value_t pv = { .type = ecs_id(vec3), .ptr = p };
+    test_assert(ecs_expr_run(world, "box.terrain.tile_point(terrain, 3, 2)", &pv, NULL));
+    test_flt(p[0], 1.5f);
+    test_flt(p[2], 1.0f);
+
+    ecs_fini(world);
+}
+
+void TileTerrain_pick(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 1, 0});
+    ecs_set(world, e, TileTerrain, {
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "..#.\n.##."});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    PickHit hit;
+    test_bool(box_pick_ray(world, 0, (vec3){1.2f, 5, 0.3f}, (vec3){0, -1, 0}, 0, 0, &hit), true);
+    test_uint(hit.entity, e);
+    test_assert(fabsf(hit.point[1] - 1.0f) < 0.001f);
+    test_assert(fabsf(hit.point[0] - 1.2f) < 0.001f);
+
+    test_bool(box_pick_ray(world, 0, (vec3){3, 5, 0}, (vec3){0, -1, 0}, 0, 0, &hit), false);
+    test_uint(hit.entity, 0);
 
     ecs_fini(world);
 }

@@ -190,7 +190,8 @@
                     "torus_walk_through",
                     "rotated_scaled_arch",
                     "sheared_box_flush",
-                    "scaled_sphere_ellipsoid"
+                    "scaled_sphere_ellipsoid",
+                    "walk_on_tile_terrain"
                 ]
             },
             {

@@ -30,6 +30,29 @@ void box_terrain_dims(
     int32_t *columns,
     int32_t *rows);
 
+/** Check whether a character of the grid of a TileTerrain is whitespace.
+ *
+ * @param ch The character
+ * @return Whether it separates symbols
+ */
+bool box_terrain_space(
+    char ch);
+
+/** Get the edge of a tile of a TileTerrain.
+ *
+ * @param t The terrain
+ * @return Its size, 1 when it is not positive and finite
+ */
+float box_tile_terrain_size(
+    const TileTerrain *t);
+
+/** Register the script functions that edit the grid of a TileTerrain (tile_edit.c).
+ *
+ * @param world The world
+ */
+void box_tile_terrain_edit_import(
+    ecs_world_t *world);
+
 /** Surface kind of a tile of a Terrain in box_surface_data_t.p[0][0], which the vertex stages
  * place with terrain_vertex (terrain.wgsl) */
 #define BOX_TERRAIN_SURFACE (16)

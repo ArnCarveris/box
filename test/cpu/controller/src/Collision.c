@@ -2328,3 +2328,39 @@ void Collision_scaled_sphere_ellipsoid(void) {
 
     ecs_fini(world);
 }
+
+void Collision_walk_on_tile_terrain(void) {
+    // controllers/collision
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Position, { 0, 2, 0 });
+    ecs_set(world, terrain, TileTerrain, {
+        .size = 2,
+        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
+        .tiles = "..........\n....##....\n....##....\n....##....\n..........\n.........."});
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 0, 6, 0 });
+    ecs_add(world, fp, FirstPersonController);
+
+    for (int32_t i = 0; i < 20; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(fabs(p->y - 3.7f) < 0.001f);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    box_input_key_press(world, KeyW, 10);
+    for (int32_t i = 0; i < 20; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    p = ecs_get(world, fp, Position);
+    test_assert(p->z < -2.0f);
+    test_assert(fabs(p->y - 3.7f) < 0.001f);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    ecs_fini(world);
+}

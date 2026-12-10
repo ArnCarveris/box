@@ -313,7 +313,22 @@
                     "texture_ready",
                     "remove_deletes_grid",
                     "delete_releases_grid",
-                    "script"
+                    "script",
+                    "paint_tile",
+                    "paint_brush",
+                    "paint_line",
+                    "paint_edge",
+                    "paint_keeps_layout",
+                    "paint_short_row",
+                    "resize_grow",
+                    "resize_shrink",
+                    "resize_empty",
+                    "cell_ray",
+                    "cell_transformed",
+                    "cell_miss",
+                    "point",
+                    "script_functions",
+                    "pick"
                 ]
             },
             {

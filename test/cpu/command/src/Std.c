@@ -698,6 +698,44 @@ void Std_reflect_changed(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_changed_lines(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t text = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Text" }),
+        .members = {{ "value", ecs_id(ecs_string_t) }}
+    });
+
+    ecs_entity_t e = ecs_entity(world, { .name = "e" });
+    ecs_add_id(world, e, text);
+    char *s = NULL;
+    ecs_value_t v = { .type = ecs_id(ecs_string_t), .ptr = &s };
+
+    *(char**)ecs_ensure_id(world, e, text, sizeof(char*)) = ecs_os_strdup("\n  ..#\n  .##\n");
+    test_assert(ecs_expr_run(world, "box.std.reflect.changed(e, Text, \"value\")", &v, NULL));
+    test_str(s, "`\n  ..#\n  .##\n`");
+
+    ecs_os_free(*(char**)ecs_ensure_id(world, e, text, sizeof(char*)));
+    *(char**)ecs_ensure_id(world, e, text, sizeof(char*)) = ecs_os_strdup("a\\b\nc");
+    test_assert(ecs_expr_run(world, "box.std.reflect.changed(e, Text, \"value\")", &v, NULL));
+    test_str(s, "\"a\\\\b\\nc\"");
+
+    ecs_os_free(*(char**)ecs_ensure_id(world, e, text, sizeof(char*)));
+    *(char**)ecs_ensure_id(world, e, text, sizeof(char*)) = ecs_os_strdup("a`b\nc");
+    test_assert(ecs_expr_run(world, "box.std.reflect.changed(e, Text, \"value\")", &v, NULL));
+    test_str(s, "\"a`b\\nc\"");
+
+    ecs_os_free(*(char**)ecs_ensure_id(world, e, text, sizeof(char*)));
+    *(char**)ecs_ensure_id(world, e, text, sizeof(char*)) = ecs_os_strdup("one line");
+    test_assert(ecs_expr_run(world, "box.std.reflect.changed(e, Text, \"value\")", &v, NULL));
+    test_str(s, "\"one line\"");
+
+    ecs_os_free(s);
+    ecs_fini(world);
+}
+
 void Std_reflect_element_types(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

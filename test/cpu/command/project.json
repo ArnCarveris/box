@@ -271,6 +271,7 @@
                     "reflect_element_types",
                     "reflect_refs",
                     "reflect_changed",
+                    "reflect_changed_lines",
                     "reflect_reactive",
                     "reflect_find_reactive",
                     "reflect_ancestors_reactive",
