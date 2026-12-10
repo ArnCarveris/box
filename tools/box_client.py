@@ -4,6 +4,7 @@ library only.
 
   app = App(binary, ["etc/scenes/x.flecs"], log="out/x.log")
   app.start()                      # --headless --delta-time 1/60 --timeout <s> --enable-rest --port <port> <args>
+                                   # App(..., headless=False) leaves out --headless and opens windows
   app.exec("mouse_move [166, 298]")
   app.wait_input()                 # input_wait until 0
   app.wait_for("get showcase Showcase.mut.clicks", "3")
@@ -145,12 +146,14 @@ def mean_luma(image, box):
 
 
 class App:
-    """A headless app process with a shell session on its REST port."""
+    """A headless app process, or one with windows, with a shell session on its REST port."""
 
-    def __init__(self, binary, args=(), log=None, timeout=90, out=None, prefix="app", cwd=ROOT):
+    def __init__(self, binary, args=(), log=None, timeout=90, out=None, prefix="app", cwd=ROOT,
+                 headless=True):
         self.binary = binary
         self.args = list(args)
         self.cwd = cwd
+        self.headless = headless
         self.log = log
         self.timeout = timeout
         self.out = out
@@ -184,8 +187,9 @@ class App:
 
     def start(self):
         self.port = free_port()
-        cmd = [self.binary, "--headless", "--delta-time", DELTA_TIME, "--timeout",
-               str(self.timeout), "--enable-rest", "--port", str(self.port)] + self.args
+        cmd = [self.binary] + (["--headless"] if self.headless else []) + [
+            "--delta-time", DELTA_TIME, "--timeout", str(self.timeout), "--enable-rest",
+            "--port", str(self.port)] + self.args
         log = open(self.log, "ab") if self.log else subprocess.DEVNULL
         try:
             if self.log:
