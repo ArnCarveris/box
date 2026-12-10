@@ -61,24 +61,36 @@ fn interaction_short(c: id) -> string {
   reflect.id(c).split(".").last()
 }
 
-// What the add list of a state offers: an effect of every kind, and a capture of every
-// component of the entity a state can set
-fn interaction_add_options(e: entity) -> string[] {
-  mut out: string[] = ["Set", "Enable", "Remove", "Send", "Sound"]
+// The components of an entity a capture can write into a state: its transform and the
+// structs it has, without the Interaction and the components the engine writes
+fn interaction_capturable(e: entity) -> id[] {
   const transform: id[] = [box.transform.Position, box.transform.Rotation, box.transform.Scale]
+  mut out: id[] = []
 
   for c in transform {
     if e.has(c) {
-      out.push("Capture {interaction_short(c)}")
+      out.push(c)
     }
   }
 
   for c in component_ids(e) {
     const own = reflect.id(c) == "box.interaction.Interaction"
 
-    if !own && reflect.kind(reflect.value_type(c)) == "struct" {
-      out.push("Capture {interaction_short(c)}")
+    if !own && !runtime_state(c) && reflect.kind(reflect.value_type(c)) == "struct" {
+      out.push(c)
     }
+  }
+
+  out
+}
+
+// What the add list of a state offers: an effect of every kind, and a capture of every
+// component of the entity a state can set
+fn interaction_add_options(e: entity) -> string[] {
+  mut out: string[] = ["Set", "Enable", "Remove", "Send", "Sound"]
+
+  for c in interaction_capturable(e) {
+    out.push("Capture {interaction_short(c)}")
   }
 
   out
@@ -87,16 +99,9 @@ fn interaction_add_options(e: entity) -> string[] {
 // The component a capture option of the add list names, 0 for none
 fn interaction_capture_of(e: entity, option: string) -> id {
   const name = option.replace("Capture ", "")
-  const transform: id[] = [box.transform.Position, box.transform.Rotation, box.transform.Scale]
   mut found: id = 0
 
-  for c in transform {
-    if found == 0 && e.has(c) && interaction_short(c) == name {
-      found = c
-    }
-  }
-
-  for c in component_ids(e) {
+  for c in interaction_capturable(e) {
     if found == 0 && interaction_short(c) == name {
       found = c
     }

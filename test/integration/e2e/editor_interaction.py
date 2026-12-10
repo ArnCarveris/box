@@ -16,6 +16,7 @@ import re
 import shutil
 import tempfile
 
+import box_client
 from box_client import parse_value
 
 APP = "apps/boxrun"
@@ -155,6 +156,20 @@ def test_section_buttons_add_triggers_and_states(app):
                  lambda out: len(parse_value(out) or []) == 1, what="the row of the state")
     app.wait_for("query box.editor.InteractionTriggerRows",
                  lambda out: len(parse_value(out) or []) == 1, what="the row of the trigger")
+
+
+def test_capture_offers_no_runtime_state(app):
+    toggle(app, "door")
+    options = parse_value(app.exec('eval "box.editor.interaction_add_options(door)"'))
+    app.check("Capture Rotation" in options, "no capture of Rotation: %s" % options)
+    app.check("Capture InteractionStatus" not in options,
+              "a capture of a component the engine writes: %s" % options)
+    try:
+        app.exec('edit.interaction_add_effect door 0 "Capture InteractionStatus"')
+        failed = False
+    except box_client.Failure:
+        failed = True
+    app.check(failed, "a capture of InteractionStatus was added: %s" % code(app))
 
 
 def test_click_toggles_door_with_captured_states(app):
