@@ -45,6 +45,9 @@ fn attach() -> entity {
     if found != 0 {
       reflect.set(found, box.view.View, "camera", "0")
     }
+  } else if state.game_view.has(box.view.View) && state.game_view[box.view.View].camera != 0 {
+    state.game_camera = state.game_view[box.view.View].camera
+    reflect.set(state.game_view, box.view.View, "camera", "0")
   }
 
   state.game_view

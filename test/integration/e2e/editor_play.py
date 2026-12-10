@@ -127,6 +127,25 @@ def test_open_scene_views_from_the_eye_of_the_player(app):
     view_from(app, (0, 1.6, 29), "the view from the eye of the player")
 
 
+def test_the_view_of_the_game_draws_nothing_after_an_edit(app):
+    drawn = 'eval "player.view[box.view.View].camera != 0"'
+    shown = 'eval "box.editor.prop_value(player.view, box.view.View, \\"camera\\")"'
+    app.check(app.exec(drawn) == "false", "the view of the game draws while editing")
+    app.check(value(app.exec(shown)) == "player",
+              "the inspector shows the camera of the view as %s" % app.exec(shown))
+    app.exec("edit.set ground box.transform.Position y 1")
+    app.check(value(app.exec("get ground box.transform.Position.y")) == 1,
+              "the edit did not apply")
+    app.check(app.exec(drawn) == "false", "the view of the game draws again after an edit")
+    app.check(value(app.exec(shown)) == "player",
+              "after an edit the inspector shows the camera of the view as %s" % app.exec(shown))
+    app.exec("edit.undo")
+    app.check(app.exec(drawn) == "false", "the view of the game draws again after undo")
+    play(app)
+    stop(app)
+    app.check(app.exec(drawn) == "false", "the view of the game draws again after stop")
+
+
 def test_stop_puts_back_what_the_game_moved(app):
     play(app)
     walk(app, 40)

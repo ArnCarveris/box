@@ -99,10 +99,12 @@ fn prop_rows(type: entity) -> PropRow[] {
 }
 
 // The value of a member as text, the value it has when the component is added when the entity
-// does not have the component
+// does not have the component. The view of the game has the camera the editor took from it
 fn prop_value(e: entity, component: id, path: string) -> string {
-  !reflect.alive(e) ? "" : e.has(component) ? reflect.get(e, component, path) :
-    reflect.default(component, path)
+  const taken = e == state.game_view && path == "camera" &&
+    reflect.id(component) == "box.view.View" && reflect.alive(state.game_camera)
+  !reflect.alive(e) ? "" : taken ? state.game_camera.path() :
+    e.has(component) ? reflect.get(e, component, path) : reflect.default(component, path)
 }
 
 // A member name as words: floorHeight and floor_height become Floor height
