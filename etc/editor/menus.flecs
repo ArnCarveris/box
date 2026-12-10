@@ -150,6 +150,25 @@ fn door_menu(path: string) -> MenuItem[] {
   items
 }
 
+fn tile_kind_menu(path: string) -> MenuItem[] {
+  mut files: string[] = tile_kind_assets.map((k) -> { k.file })
+  mut items: MenuItem[] = []
+
+  for a in state.asset_index.filter((a) -> { a.kind == "tiles" }) {
+    if !files.contains(a.path) {
+      files.push(a.path)
+    }
+  }
+
+  for f in files {
+    items.push(item(fs.stem(f), "edit.terrain_kind_add {path} {str.quote(f)}", "", "tiles"))
+  }
+
+  items.push(sep())
+  items.push(item("New Kind", "edit.terrain_kind_new {path}", "", "plus"))
+  items
+}
+
 // The items of a submenu by its key: create, or create.<group> for a group of create_kinds,
 // followed by the path of the parent of the entities they create after a space, prefabs for
 // the prefabs the selection can be replaced with, or door and the path of an Arch

@@ -85,7 +85,7 @@ const icon_names: string[] = [
   "more", "more_h", "search", "filter", "refresh", "settings", "reset", "link", "pipette",
   "save", "open", "new", "up", "home",
   "folder", "folder_fill", "file", "scene", "image", "font", "audio", "shader", "model",
-  "texture", "list", "tiles",
+  "texture", "list", "tiles", "brush",
   "hierarchy", "inspector", "console", "layout_1", "layout_2", "layout_2v", "layout_4",
   "maximize", "info", "warning", "error", "keyboard", "help"
 ]

@@ -248,15 +248,22 @@ fn sky_body() -> string {
 }
 
 // The statements of a new entity of a kind of create_kinds at a position
-fn kind_body(kind: string, at: string) -> string {
-  const body = kind == "sky" ? sky_body() : create_kind_of(kind).body
+fn kind_body(kind: string, at: string, parent: entity) -> string {
+  mut body = create_kind_of(kind).body
+
+  if kind == "sky" {
+    body = sky_body()
+  } else if kind == "tile_terrain" {
+    body = tile_terrain_body(parent)
+  }
+
   const pos = kind == "sky" ? "" : at
   pos != "" && body != "" ? "{pos}\n{body}" : pos != "" ? pos : body
 }
 
 // The base name of a new entity of a kind
 fn kind_name(kind: string) -> string {
-  kind == "box" ? "cube" : kind == "empty" ? "entity" : kind
+  kind == "box" ? "cube" : kind == "empty" ? "entity" : kind == "tile_terrain" ? "terrain" : kind
 }
 
 // Fail the command when there is no kind of entity with a name
@@ -293,7 +300,7 @@ fn create_kind(kind: string) -> entity {
       "box.transform.Position: \{{xyz}}\nbox.transform.Rotation: \{0, {str.number(c.yaw, 4)}, 0}" :
       "box.transform.Position: \{{xyz}}"
     begin("Create {unique(0, kind_name(kind))}", "")
-    e = create_made(kind, create(0, kind_name(kind), kind_body(kind, at)))
+    e = create_made(kind, create(0, kind_name(kind), kind_body(kind, at, 0)))
     commit()
 
     if e != 0 {
@@ -312,7 +319,7 @@ fn create_in(kind: string, parent: entity) -> entity {
     const at = "box.transform.Position: \{0, 0, 0}"
     scope_script(parent)
     begin("Create {unique(parent, kind_name(kind))}", "")
-    e = create_made(kind, create(parent, kind_name(kind), kind_body(kind, at)))
+    e = create_made(kind, create(parent, kind_name(kind), kind_body(kind, at, parent)))
     commit()
 
     if e != 0 {

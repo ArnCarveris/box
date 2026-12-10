@@ -277,7 +277,7 @@ template AssetTile : Hot {
       }
 
       if e.buttons == 1 && dragged >= 6 &&
-        (declared || asset.kind == "material" || asset.kind == "image")
+        (declared || asset.kind == "material" || asset.kind == "image" || asset.kind == "tiles")
       {
         const row = drop_row(e.screen_x, e.screen_y)
         box.command.commands.edit.tree_drop(row != 0 ? row[TreeRow].e : row)
@@ -659,7 +659,7 @@ template AssetBrowser {
 template AssetGhost {
   const path = state.drag_asset
   const kind = state.drag_asset_kind
-  const ok = is_declared(kind) || kind == "material" || kind == "image"
+  const ok = is_declared(kind) || kind == "material" || kind == "image" || kind == "tiles"
 
   Position: {0, 0, 96}
   Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 10}, spacing: 6}

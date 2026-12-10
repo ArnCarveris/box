@@ -301,7 +301,7 @@ fn asset_open(path: string, kind: string) -> bool {
     browse(path)
   } else if kind == "scene" {
     open_scene(path)
-  } else if kind == "script" || kind == "shader" {
+  } else if kind == "script" || kind == "shader" || kind == "tiles" {
     const loaded = script_of(path)
 
     if loaded != 0 {
@@ -614,6 +614,14 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
   if is_declared(kind) {
     const at = scene_point(state.view, x, y)
     made = place(path, kind, 0, at.x, at.y, at.z)
+  } else if kind == "tiles" {
+    const hit = box.picking.pick(scene_view_of(state.view), x, y)
+
+    if hit.entity != 0 && hit.entity.has(box.terrain.TileTerrain) {
+      run("edit.terrain_kind_add {hit.entity.path()} {str.quote(path)}")
+    } else {
+      say("Drop {fs.base(path)} on a tile terrain")
+    }
   } else if kind == "material" || kind == "image" {
     const hit = box.picking.pick(scene_view_of(state.view), x, y)
     mut at = hit.entity
@@ -628,7 +636,7 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
       say("Drop {fs.base(path)} on a shape")
     }
   } else {
-    say("Only templates, prefabs, materials and images can be dropped in the scene")
+    say("Only templates, prefabs, materials, images and tiles can be dropped in the scene")
   }
 
   state.drag_asset = ""

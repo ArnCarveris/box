@@ -1,0 +1,482 @@
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+
+fn tile_terrain(e: entity) -> bool {
+  reflect.alive(e) && e.has(box.terrain.TileTerrain)
+}
+
+fn expect_tile_terrain(e: entity) -> bool {
+  expect_alive(e)
+
+  if !e.has(box.terrain.TileTerrain) {
+    fail("{e.path()} has no TileTerrain")
+  }
+
+  true
+}
+
+fn tile_kind_count(e: entity) -> i32 {
+  tile_terrain(e) ? reflect.count(e, box.terrain.TileTerrain, "kinds") : 0
+}
+
+fn tile_symbol(e: entity, i: i32) -> string {
+  const text = reflect.get(e, box.terrain.TileTerrain, "kinds[{i}].symbol")
+  text.starts_with("\"") && text.len() >= 3 ? text.sub(1, text.len() - 1) : text
+}
+
+fn tile_kind_texture(e: entity, i: i32) -> entity {
+  const root: entity = 0
+  const name = reflect.get(e, box.terrain.TileTerrain, "kinds[{i}].textures")
+  name != "" && name != "0" ? root.lookup(name) : root
+}
+
+fn tile_symbols(e: entity) -> string[] {
+  mut out: string[] = []
+
+  for i in 0..tile_kind_count(e) {
+    out.push(tile_symbol(e, i))
+  }
+
+  out
+}
+
+fn tile_texture_paths(e: entity) -> string[] {
+  mut out: string[] = []
+
+  for i in 0..tile_kind_count(e) {
+    const t = tile_kind_texture(e, i)
+    out.push(t != 0 ? t.path() : "0")
+  }
+
+  out
+}
+
+fn tile_kinds_text(symbols: string[], textures: string[]) -> string {
+  mut parts: string[] = []
+
+  for i in 0..symbols.count() {
+    const symbol = str.quote(symbols[i])
+    parts.push("\{symbol: {symbol}, textures: {textures[i]}}")
+  }
+
+  const list = str.join(parts, ", ")
+  "[{list}]"
+}
+
+fn tile_symbol_valid(symbol: string) -> bool {
+  symbol.len() == 1 && symbol.trim() != "" && !"'\"`\\".contains(symbol)
+}
+
+fn tile_free_symbol(e: entity, wanted: string) -> string {
+  const used = tile_symbols(e)
+  mut found = wanted != "" && !used.contains(wanted) ? wanted : ""
+
+  for i in 0..tile_symbol_set.len() {
+    const s = tile_symbol_set.sub(i, i + 1)
+
+    if found == "" && !used.contains(s) {
+      found = s
+    }
+  }
+
+  found
+}
+
+fn tile_kind_name(e: entity, i: i32) -> string {
+  const t = tile_kind_texture(e, i)
+  t != 0 ? t.name() : "Kind {i + 1}"
+}
+
+fn tile_kind_import(owner: entity, at: entity, file: string) -> entity {
+  if !fs.exists(file) {
+    abort("No such file: {file}")
+  }
+
+  const root: entity = 0
+  const code = fs.read(file).trim()
+  const name = block_name(code)
+  const existing = name != "" ? root.lookup(name) : root
+  mut kind: entity = 0
+
+  if existing != 0 && existing.parent() == 0 && existing.has(box.material.PbrTextures) {
+    kind = at != 0 ? texture_place(owner, at, existing) : existing
+  } else {
+    const fresh = existing != 0 ? paste_rename(code, 0) : code
+    script_prepend(owner, fresh)
+    kind = root.lookup(block_name(fresh))
+  }
+
+  if kind == 0 {
+    abort("Cannot declare the kind of {fs.base(file)}")
+  }
+
+  kind
+}
+
+fn tile_shaders() -> entity[] {
+  mut list: entity[] = []
+
+  for row in shell.commands.core.query("box.material.MeshShader") {
+    mut p = row.entity.parent()
+    mut scoped = false
+
+    while p != 0 {
+      scoped = scoped || p.has(box.view.Scene)
+      p = p.parent()
+    }
+
+    if !scoped {
+      list.push(row.entity)
+    }
+  }
+
+  list
+}
+
+fn tile_shader_require() -> bool {
+  const shaders = tile_shaders()
+  const blend = shaders.filter((s) -> { s[box.material.MeshShader].texture_blend })
+
+  if blend.count() == 0 {
+    const name = unique(0, "shaders")
+    const ground = "  ground \{ box.material.MeshShader: \{texture_blend: true} }"
+    const opaque = "  opaque \{ box.material.MeshShader: \{surfaces: true} }"
+    const code = shaders.count() == 0 ? "{name} \{\n{opaque}\n{ground}\n}" :
+      "{name} \{\n{ground}\n}"
+    insert(0, code)
+  }
+
+  true
+}
+
+fn tile_terrain_body(parent: entity) -> string {
+  const owner = scope_script(parent)
+  mut kinds: string[] = []
+  mut row = ""
+
+  tile_shader_require()
+
+  for k in tile_kind_assets {
+    const kind = tile_kind_import(owner, 0, k.file)
+    kinds.push("\{{str.quote(k.symbol)}, {kind.path()}}")
+  }
+
+  for i in 0..tile_grid {
+    row = "{row}."
+  }
+
+  const list = str.join(kinds, ", ")
+  mut lines: string[] = [
+    "box.material.Rgb: \{255, 255, 255}",
+    "box.material.PbrMaterial: \{roughness: 0.95}",
+    "box.terrain.TileTerrain: \{",
+    "  size: 1,",
+    "  kinds: [{list}],",
+    "  tiles: `"
+  ]
+
+  for i in 0..tile_grid {
+    lines.push("    {row}")
+  }
+
+  lines.push("  `")
+  lines.push("}")
+  str.join(lines, "\n")
+}
+
+fn terrain_resize(e: entity, columns: i32, rows: i32) -> bool {
+  expect_tile_terrain(e)
+
+  if columns < 1 || rows < 1 || columns > 1024 || rows > 1024 {
+    fail("A TileTerrain has 1 to 1024 columns and rows")
+  }
+
+  const text = box.terrain.resize(e, columns, rows)
+  const changed = text != e[box.terrain.TileTerrain].tiles
+
+  if changed {
+    begin("Resize {e.name()}", "")
+    assign(e, box.terrain.TileTerrain, "tiles", text, "")
+    commit()
+  }
+
+  changed
+}
+
+fn paint_cell(view: i32, x: f32, y: f32) -> box.terrain.TileCell {
+  const ray = box.picking.pick(scene_view_of(view), x, y)
+  const e = painting()
+  const none: box.terrain.TileCell = {}
+  ray.valid && e != 0 ? box.terrain.tile_ray(e, ray.origin, ray.dir) : none
+}
+
+fn paint_drag(view: i32, x: f32, y: f32) -> bool {
+  const e = painting()
+  const cell = paint_cell(view, x, y)
+  mut done = false
+
+  if e != 0 && state.paint_stroke && cell.valid {
+    const x0 = state.paint_at ? state.paint_x : cell.x
+    const z0 = state.paint_at ? state.paint_z : cell.z
+    const text = box.terrain.paint(e, x0, z0, cell.x, cell.z, state.paint_size,
+      state.paint_kind)
+
+    if text != e[box.terrain.TileTerrain].tiles {
+      done = preview(e, box.terrain.TileTerrain, "tiles", text)
+
+      if !done {
+        say("The tiles of {e.name()} are computed by its script")
+      }
+    }
+
+    state.paint_at = true
+    state.paint_x = cell.x
+    state.paint_z = cell.z
+  }
+
+  done
+}
+
+fn paint_begin(view: i32, x: f32, y: f32) -> bool {
+  const e = painting()
+
+  if e != 0 {
+    expect_editing()
+    state.paint_from = e[box.terrain.TileTerrain].tiles
+    state.paint_stroke = true
+    state.paint_at = false
+    paint_drag(view, x, y)
+  }
+
+  e != 0
+}
+
+fn paint_end() -> bool {
+  const e = painting()
+  mut changed = false
+
+  if state.paint_stroke && e != 0 {
+    const after = e[box.terrain.TileTerrain].tiles
+    const before = state.paint_from
+    state.paint_stroke = false
+    changed = after != before
+
+    if changed {
+      const symbols = tile_symbols(e)
+      mut name = state.paint_kind
+
+      for i in 0..symbols.count() {
+        if symbols[i] == state.paint_kind {
+          name = tile_kind_name(e, i)
+        }
+      }
+
+      begin("Paint {name}", "")
+      set_from(e, box.terrain.TileTerrain, "tiles", before, after)
+      commit()
+    }
+  }
+
+  state.paint_stroke = false
+  state.paint_at = false
+  changed
+}
+
+fn paint_leave() -> bool {
+  const painted = state.tool == "paint"
+
+  if state.paint_stroke {
+    paint_end()
+  }
+
+  if painted {
+    state.tool = state.paint_back != "" ? state.paint_back : "move"
+  }
+
+  state.paint_path = ""
+  painted
+}
+
+fn paint(e: entity, symbol: string) -> bool {
+  expect_tile_terrain(e)
+
+  if !tile_symbols(e).contains(symbol) {
+    fail("{e.path()} has no kind {symbol}")
+  }
+
+  if state.tool != "paint" {
+    state.paint_back = state.tool
+    state.tool = "paint"
+  }
+
+  state.paint_path = e.path()
+  state.paint_kind = symbol
+  state.paint_stroke = false
+  say("Paint {e.name()}")
+  true
+}
+
+fn paint_size(size: i32) -> i32 {
+  state.paint_size = flecs.script.math.clamp(size, 1, 16)
+  state.paint_size
+}
+
+fn terrain_kind_add(e: entity, file: string) -> entity {
+  expect_tile_terrain(e)
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const path = e.path()
+
+  if tile_kind_count(e) >= 16 {
+    fail("A TileTerrain has at most 16 kinds")
+  }
+
+  begin("Add kind {fs.stem(file)}", "")
+  const kind = tile_kind_import(owner, e, file)
+  const t = root.lookup(path)
+  const wanted = tile_kind_assets.filter((k) -> { k.file == file })
+  const symbol = tile_free_symbol(t, wanted.count() > 0 ? wanted[0].symbol : "")
+  mut symbols = tile_symbols(t)
+  mut textures = tile_texture_paths(t)
+
+  if symbol == "" {
+    abort("No symbol is free")
+  }
+
+  symbols.push(symbol)
+  textures.push(kind.path())
+  assign(t, box.terrain.TileTerrain, "kinds", tile_kinds_text(symbols, textures), "")
+  commit()
+  kind
+}
+
+fn terrain_kind_new(e: entity) -> entity {
+  expect_tile_terrain(e)
+  const owner = surface_owner(e)
+  const root: entity = 0
+  const path = e.path()
+  const name = unique(0, "tiles")
+
+  if tile_kind_count(e) >= 16 {
+    fail("A TileTerrain has at most 16 kinds")
+  }
+
+  begin("New kind {name}", "")
+  script_prepend(owner, "{name} \{\n  box.material.PbrTextures: \{}\n}")
+  const kind = root.lookup(name)
+  const t = root.lookup(path)
+  const symbol = tile_free_symbol(t, "")
+  mut symbols = tile_symbols(t)
+  mut textures = tile_texture_paths(t)
+
+  if kind == 0 || symbol == "" {
+    abort("Cannot declare a kind")
+  }
+
+  symbols.push(symbol)
+  textures.push(name)
+  assign(t, box.terrain.TileTerrain, "kinds", tile_kinds_text(symbols, textures), "")
+  commit()
+  kind
+}
+
+fn terrain_kind_remove(e: entity, index: i32) -> bool {
+  expect_tile_terrain(e)
+  const count = tile_kind_count(e)
+  const root: entity = 0
+  const path = e.path()
+
+  if index < 0 || index >= count {
+    fail("No kind {index}")
+  } else if count < 2 {
+    fail("A TileTerrain needs a kind")
+  }
+
+  const symbols = tile_symbols(e)
+  const textures = tile_texture_paths(e)
+  const fill = symbols[index == 0 ? 1 : 0]
+  const tiles = e[box.terrain.TileTerrain].tiles
+  mut kept: string[] = []
+  mut kept_textures: string[] = []
+
+  for i in 0..count {
+    if i != index {
+      kept.push(symbols[i])
+      kept_textures.push(textures[i])
+    }
+  }
+
+  begin("Remove kind {tile_kind_name(e, index)}", "")
+  assign(e, box.terrain.TileTerrain, "tiles", tiles.replace(symbols[index], fill), "")
+  assign(root.lookup(path), box.terrain.TileTerrain, "kinds",
+    tile_kinds_text(kept, kept_textures), "")
+  commit()
+
+  if state.paint_path == path && state.paint_kind == symbols[index] {
+    paint_leave()
+  }
+
+  true
+}
+
+fn terrain_kind_symbol(e: entity, index: i32, symbol: string) -> bool {
+  expect_tile_terrain(e)
+  const count = tile_kind_count(e)
+  const root: entity = 0
+  const path = e.path()
+
+  if index < 0 || index >= count {
+    fail("No kind {index}")
+  } else if !tile_symbol_valid(symbol) {
+    fail("A symbol is one character that is not a space or a quote")
+  }
+
+  const symbols = tile_symbols(e)
+  const textures = tile_texture_paths(e)
+  const old = symbols[index]
+  const changed = symbol != old
+
+  if changed && symbols.contains(symbol) {
+    fail("{symbol} is the symbol of another kind")
+  }
+
+  if changed {
+    mut both = symbols
+    mut both_textures = textures
+    mut renamed: string[] = []
+
+    for i in 0..count {
+      renamed.push(i == index ? symbol : symbols[i])
+    }
+
+    both.push(symbol)
+    both_textures.push(textures[index])
+    begin("Set kind symbol", "")
+    assign(e, box.terrain.TileTerrain, "kinds", tile_kinds_text(both, both_textures), "")
+    const t = root.lookup(path)
+    const tiles = t[box.terrain.TileTerrain].tiles
+    assign(t, box.terrain.TileTerrain, "tiles", tiles.replace(old, symbol), "")
+    assign(root.lookup(path), box.terrain.TileTerrain, "kinds",
+      tile_kinds_text(renamed, textures), "")
+    commit()
+
+    if state.paint_path == path && state.paint_kind == old {
+      state.paint_kind = symbol
+    }
+  }
+
+  changed
+}
+
+fn terrain_kind_popup(e: entity) -> bool {
+  expect_tile_terrain(e)
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(tile_kind_menu(e.path()), cursor.x - 8, cursor.y + 10)
+}

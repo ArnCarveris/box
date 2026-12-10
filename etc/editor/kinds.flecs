@@ -12,11 +12,23 @@ struct CreateGroup(name: string, title: string, icon: string)
 // A kind of entity the Create menu makes
 struct CreateKind(kind: string, title: string, icon: string, group: string, body: string)
 
+struct TileKindAsset(file: string, symbol: string)
+
+export const tile_kind_assets: TileKindAsset[] = [
+  {"etc/assets/tiles/grass.flecs", "."},
+  {"etc/assets/tiles/dirt_path.flecs", ":"},
+  {"etc/assets/tiles/cobble.flecs", "#"}
+]
+
+export const tile_symbol_set = ".:#,;~%^*+=@&ox!?"
+export const tile_grid: i32 = 32
+
 export const create_groups: CreateGroup[] = [
   {"shapes3d", "3D Shape", "mesh"},
   {"shapes2d", "2D Shape", "mesh"},
   {"lights", "Light", "light"},
-  {"environment", "Environment", "environment"}
+  {"environment", "Environment", "environment"},
+  {"terrain", "Terrain", "terrain"}
 ]
 
 const gray = "box.material.Rgb: \{200, 200, 200}"
@@ -114,6 +126,7 @@ export const create_kinds: CreateKind[] = [
   {"reflection_probe", "Reflection Probe", "environment", "environment",
     "box.light.ReflectionProbe: \{extent: \{5, 5, 5}}"},
   {"particles", "Particles", "particles", "", puff},
+  {"tile_terrain", "Tile Terrain", "tiles", "terrain", ""},
   {"camera", "Camera", "camera", "", "box.camera.Camera: \{fov: 60}"},
   {"game_camera", "Game Camera", "camera", "",
     "box.camera.Camera: \{fov: 60, near_: 0.1, far_: 1000}\n{game_view}"},

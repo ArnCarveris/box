@@ -272,6 +272,16 @@ state {
   export mut viewports: i32 = 1
   export mut focus_view: i32 = 0
   export mut restore_views: i32 = 4
+
+  export mut paint_path: string = ""
+  export mut paint_kind: string = ""
+  export mut paint_size: i32 = 1
+  export mut paint_back: string = "move"
+  export mut paint_from: string = ""
+  export mut paint_stroke: bool = false
+  export mut paint_at: bool = false
+  export mut paint_x: i32 = 0
+  export mut paint_z: i32 = 0
 }
 
 // The size of the workspace of the editor in points, the size of the window it fills
@@ -297,6 +307,13 @@ fn float_spot(x: f32, y: f32, screen: box.layout.Bounds) -> vec2 {
 // scale tool in either space, as an entity scales along its own axes
 fn gizmo_local() -> bool {
   state.space == "local" || state.tool == "scale"
+}
+
+fn painting() -> entity {
+  const root: entity = 0
+  const on = state.tool == "paint" && state.paint_path != ""
+  const e = on ? root.lookup(state.paint_path) : root
+  e != 0 && e.has(box.terrain.TileTerrain) ? e : root
 }
 
 // Whether a menu, a context menu, the list of components to add or the list of textures of a

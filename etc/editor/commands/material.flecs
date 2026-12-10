@@ -558,6 +558,8 @@ fn asset_drop_on(e: entity, path: string, kind: string) -> bool {
     material_apply(e, root.lookup(path))
   } else if kind == "image" {
     texture_assign_image(e, "albedo", path)
+  } else if kind == "tiles" && e.has(box.terrain.TileTerrain) {
+    run("edit.terrain_kind_add {e.path()} {str.quote(path)}")
   } else {
     fail("Only materials and images can be dropped on {e.name()}")
   }

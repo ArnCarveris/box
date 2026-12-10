@@ -18,10 +18,11 @@ include commands/select
 include commands/scene
 include commands/session
 include commands/layout
-include commands/view
-include commands/gizmo
 include commands/assets
 include commands/material
+include commands/terrain
+include commands/view
+include commands/gizmo
 include commands/prefab
 include keymap
 include palette
@@ -36,6 +37,7 @@ include panels/curves
 include commands/curve
 include panels/inspector
 include panels/interaction
+include panels/terrain
 include panels/inspector_panel
 include commands/interaction
 include commands/door

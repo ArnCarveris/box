@@ -9,13 +9,15 @@ using box.std
 using box.material
 
 export const asset_kinds: string[] =
-  ["scene", "template", "prefab", "material", "script", "image", "model", "font", "audio",
-   "shader"]
+  ["scene", "template", "prefab", "material", "tiles", "script", "image", "model", "font",
+   "audio", "shader"]
 
-// The kind of a file by its extension. A script in a folder named scenes is a scene
+// The kind of a file by its extension. A script in a folder named scenes is a scene and one in
+// a folder named tiles the kind of a tile terrain
 fn file_kind(path: string) -> string {
   const ext = fs.ext(path).lower()
-  ext == "flecs" ? (fs.base(fs.dir(path)) == "scenes" ? "scene" : "script") :
+  const folder = fs.base(fs.dir(path))
+  ext == "flecs" ? (folder == "scenes" ? "scene" : folder == "tiles" ? "tiles" : "script") :
   ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "svg" || ext == "hdr" ||
     ext == "dds" ? "image" :
   ext == "ttf" || ext == "otf" ? "font" :
@@ -27,7 +29,7 @@ fn file_kind(path: string) -> string {
 // The title of a kind of asset, as the browser lists it
 fn kind_title(kind: string) -> string {
   kind == "scene" ? "Scenes" : kind == "template" ? "Templates" : kind == "prefab" ? "Prefabs" :
-  kind == "material" ? "Materials" : kind == "script" ? "Scripts" :
+  kind == "material" ? "Materials" : kind == "tiles" ? "Tiles" : kind == "script" ? "Scripts" :
   kind == "image" ? "Images" : kind == "model" ? "Models" : kind == "font" ? "Fonts" :
   kind == "audio" ? "Audio" : kind == "shader" ? "Shaders" : kind == "dir" ? "Folders" : "Files"
 }
@@ -35,7 +37,7 @@ fn kind_title(kind: string) -> string {
 // The icon of a kind of asset
 fn asset_icon(kind: string) -> string {
   kind == "dir" ? "folder_fill" : kind == "scene" ? "scene" : kind == "template" ? "template" :
-  kind == "prefab" ? "instance" : kind == "material" ? "material" :
+  kind == "prefab" ? "instance" : kind == "material" ? "material" : kind == "tiles" ? "tiles" :
   kind == "script" ? "script" : kind == "image" ? "image" : kind == "model" ? "model" :
   kind == "font" ? "font" : kind == "audio" ? "sound" : kind == "shader" ? "shader" : "file"
 }
@@ -44,6 +46,7 @@ fn asset_icon(kind: string) -> string {
 fn asset_tint(kind: string) -> Rgb {
   kind == "dir" ? tint_folder : kind == "scene" ? tint_mesh :
   kind == "template" || kind == "prefab" ? tint_template : kind == "material" ? tint_material :
+  kind == "tiles" ? tint_terrain :
   kind == "script" ? tint_script : kind == "image" ? tint_material : kind == "model" ? tint_ui :
   kind == "font" ? tint_light : kind == "audio" ? tint_sound : kind == "shader" ? tint_effect :
   tint_module

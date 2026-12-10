@@ -1,7 +1,8 @@
 // The inspector panel: the header of the active entity and a section for each of its
 // components, or the settings of the scene when the Scene row is selected.
 
-// It comes after the sections of particular components, such as the Interaction section.
+// It comes after the sections of particular components, such as the Interaction and Tile Terrain
+// sections.
 
 module box.editor
 
@@ -72,6 +73,8 @@ template InspectorPanel {
       for i in 0..ids.count() {
         if reflect.id(ids[i]) == "box.interaction.Interaction" {
           InteractionSection "section_{i}"(e: e)
+        } else if reflect.id(ids[i]) == "box.terrain.TileTerrain" {
+          TileTerrainSection "section_{i}"(e: e)
         } else {
           ComponentSection "section_{i}"(e: e, component: ids[i], status: statuses[i])
         }

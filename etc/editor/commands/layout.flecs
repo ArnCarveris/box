@@ -10,6 +10,11 @@ using box.editor
 // Choose the transform tool: select, move, rotate or scale
 fn tool(name: string) -> string {
   expect("tool", name, ["select", "move", "rotate", "scale"])
+
+  if state.tool == "paint" {
+    box.command.commands.run("edit.paint_leave")
+  }
+
   state.tool = name
   state.tool
 }
@@ -35,7 +40,7 @@ fn toggle_grid() -> bool {
 }
 
 // What Escape does: close the command palette, else the open menu, else the list of keyboard
-// shortcuts, else deselect
+// shortcuts, else leave painting, else deselect
 fn escape() -> bool {
   if state.palette {
     state.palette = false
@@ -43,6 +48,8 @@ fn escape() -> bool {
     menu_close()
   } else if state.shortcuts {
     state.shortcuts = false
+  } else if state.tool == "paint" {
+    box.command.commands.run("edit.paint_leave")
   } else if state.make_prefab_target != "" {
     state.make_prefab_target = ""
   } else if state.prefab_edit != "" && state.selection.count() == 0 {
