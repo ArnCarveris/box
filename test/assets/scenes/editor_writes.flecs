@@ -61,3 +61,26 @@ tile {
 prefab BasketFruit {
     Position: {0, 0, 0}
 }
+
+@tree ChildOf
+prefab Stall {
+    post_fl {
+    Position: {1.25, 1.21, 0.85}
+    box.geometry.Box: {0.12, 2.42, 0.12}
+    Rgb: {150, 112, 78}
+    }
+    top {
+    Position: {0, 0.93, 0}
+    }
+}
+
+stall : Stall {
+    Position: {-4.5, 0, -3.5}
+}
+
+ramp { box.texture.Gen: {width: 16, output: GenAlbedo, colors: [{0, {36, 44, 62}}, {0.35, {64, 80, 108}}, {0.85, {94, 114, 146}}]} }
+
+turner {
+    Position: {0, 0, 0}
+    Rotation: {0, 0, 0}
+}

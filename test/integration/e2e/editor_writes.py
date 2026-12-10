@@ -9,7 +9,9 @@ Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_writes.flecs (named from the repository root), indented by four spaces.
 It uses box.material and declares player.view with the effects gtao and tonemap, the houses
 house, house_2, house_2_2 and house_3 in that order, sky with a HeightFog, tile with a texture
-Mapping and the prefab BasketFruit.
+Mapping, the prefab BasketFruit, the prefab Stall whose parts write their statements flush with
+the part and positional values, its instance stall, ramp with a generated texture whose color
+ramp is positional on a line longer than the edit width and turner with a Rotation.
 """
 import json
 import re
@@ -131,3 +133,33 @@ def test_created_code_is_indented_by_the_step_of_the_script(app):
                 "        }\n"
                 "    }\n")
     app.check(expected in text, "the created code is written as %s" % json.dumps(text))
+
+
+def test_replaced_values_keep_their_style(app):
+    app.exec("edit.prefab_edit stall")
+    app.exec('edit.set stall.post_fl box.geometry.Box "" "{0.22, 2.42, 0.22}"')
+    app.exec('edit.set stall.post_fl box.material.Rgb "" "{104, 66, 40}"')
+    app.exec('edit.set stall.top box.transform.Position "" "{0, 0.9, 0}"')
+    app.exec('edit.set stall.post_fl box.geometry.Bevel "" "{radius: 0.05}"')
+    text = code(app)
+    expected = ("    post_fl {\n"
+                "    Position: {1.25, 1.21, 0.85}\n"
+                "    box.geometry.Box: {0.22, 2.42, 0.22}\n"
+                "    Rgb: {104, 66, 40}\n"
+                "    box.geometry.Bevel: {radius: 0.05}\n"
+                "    }\n"
+                "    top {\n"
+                "    Position: {0, 0.9, 0}\n"
+                "    }\n")
+    app.check(expected in text, "the stall is written as %s" % json.dumps(text))
+
+    app.exec('edit.set ramp box.texture.Gen colors "[{0, {36, 44, 62}}, {0.35, {64, 80, 100}}, '
+             '{0.85, {94, 114, 146}}, {1, {134, 152, 180}}]"')
+    text = code(app)
+    app.check("ramp { box.texture.Gen: {width: 16, output: GenAlbedo, colors: [{0, {36, 44, 62}}, "
+              "{0.35, {64, 80, 100}}, {0.85, {94, 114, 146}}, {1, {134, 152, 180}}]} }\n" in text,
+              "the ramp is written as %s" % json.dumps(text))
+
+    app.exec('edit.set turner box.transform.Rotation "" "{0, 0, -1.5708}"')
+    text = source(app, "turner")
+    app.check("Rotation: {0, 0, -1.5708}" in text, "the rotation is written as %r" % text)

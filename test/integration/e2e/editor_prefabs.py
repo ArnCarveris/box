@@ -272,7 +272,7 @@ def test_edit_prefab_in_instance(app):
     for h in HOUSES:
         app.check(color(app, h + ".roof") == {"r": 10, "g": 20, "b": 30},
                   "the roof of %s is %s" % (h, color(app, h + ".roof")))
-    app.check("Rgb: {r: 10, g: 20, b: 30}" in statement(app, "House.roof"),
+    app.check("Rgb: {10, 20, 30}" in statement(app, "House.roof"),
               "the prefab has %s" % statement(app, "House.roof"))
 
     active = ev(app, "box.editor.state.active.path()")
