@@ -353,6 +353,54 @@ void PathPlace_follows_path_and_keeps_overrides(void) {
     ecs_fini(world);
 }
 
+void PathPlace_follows_prefab_changes(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t kit = ecs_entity(world, { .name = "kit" });
+    test_assert(ecs_script(world, {
+        .entity = kit,
+        .code = "using box.material\n"
+            "tex_a {}\ntex_b {}\n"
+            "@tree ChildOf\nprefab Wall {\n"
+            "  body { Rgb: {128, 128, 128}\n PbrTextures: {albedo: tex_a} }\n"
+            "}\n"
+    }) != 0);
+    test_assert(ecs_script_run(world, "scene", "using box.geometry\nusing box.world\n"
+        "wall {\n"
+        "  Path3D: {start: {0, 0, 0}, segments: [{kind: Line, end: {4, 0, 0}}]}\n"
+        "  PathPlace: {items: [{Wall}], spacing: 2}\n"
+        "}", NULL) == 0);
+    ecs_entity_t wall = ecs_lookup(world, "wall");
+    ecs_entity_t tex_a = ecs_lookup(world, "tex_a");
+    ecs_entity_t tex_b = ecs_lookup(world, "tex_b");
+    ecs_progress(world, 0);
+    ecs_entity_t a = pp_child(world, pp_child(world, wall, "item_0"), "body");
+    ecs_entity_t b = pp_child(world, pp_child(world, wall, "item_1"), "body");
+    test_assert(ecs_get(world, a, PbrTextures)->albedo == tex_a);
+    ecs_set(world, b, Rgb, {255, 0, 0});
+
+    test_assert(ecs_script_update(world, kit, 0,
+        "using box.material\n"
+        "tex_a {}\ntex_b {}\n"
+        "@tree ChildOf\nprefab Wall {\n"
+        "  body { Rgb: {64, 64, 64}\n PbrTextures: {albedo: tex_b} }\n"
+        "}\n") == 0);
+    ecs_progress(world, 0);
+    test_assert(pp_child(world, pp_child(world, wall, "item_0"), "body") == a);
+    test_assert(ecs_get(world, a, PbrTextures)->albedo == tex_b);
+    test_assert(ecs_get(world, b, PbrTextures)->albedo == tex_b);
+    test_int(ecs_get(world, a, Rgb)->r, 64);
+    test_int(ecs_get(world, b, Rgb)->r, 255);
+    test_int(ecs_get(world, b, Rgb)->g, 0);
+
+    ecs_entity_t wall_prefab = ecs_lookup(world, "Wall");
+    ecs_set(world, pp_child(world, wall_prefab, "body"), PbrTextures, {.albedo = tex_a});
+    ecs_progress(world, 0);
+    test_assert(ecs_get(world, a, PbrTextures)->albedo == tex_a);
+    test_assert(ecs_get(world, b, PbrTextures)->albedo == tex_a);
+    ecs_fini(world);
+}
+
 void PathPlace_invalid_path(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

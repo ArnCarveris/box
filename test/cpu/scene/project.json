@@ -235,6 +235,7 @@
                     "jitter_seeded",
                     "path2d_xz",
                     "follows_path_and_keeps_overrides",
+                    "follows_prefab_changes",
                     "invalid_path",
                     "ground_each",
                     "ground_stepped",

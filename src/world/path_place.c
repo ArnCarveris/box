@@ -10,6 +10,7 @@
 #include "../terrain/terrain.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /** Instances an evaluation places at most */
 #define BOX_PATH_PLACE_MAX (4096)
@@ -26,6 +27,13 @@
 
 ECS_TAG_DECLARE(PathPlaced);
 
+/** The hash of a value of a prefab when the instances got it */
+typedef struct box_path_place_value_t {
+    ecs_entity_t entity;       /**< The prefab or a descendant */
+    ecs_id_t id;               /**< The component or tag */
+    uint64_t hash;             /**< Hash of the value */
+} box_path_place_value_t;
+
 /** Engine state of a PathPlace, added with it */
 typedef struct PathPlaceState {
     uint64_t hash;             /**< Hash of the inputs of the last finished evaluation */
@@ -34,6 +42,9 @@ typedef struct PathPlaceState {
     uint64_t placed;           /**< Hash of the instances of the last finished evaluation */
     int32_t evaluations;       /**< Finished evaluations */
     ecs_vec_t instances;       /**< ecs_entity_t of the instances it placed */
+    ecs_vec_t values;          /**< box_path_place_value_t of the prefabs of the instances, by
+                                *   entity and id */
+    uint64_t prefabs;          /**< Revision of the prefabs the values are of */
 } PathPlaceState;
 
 static ECS_COMPONENT_DECLARE(PathPlaceState);
@@ -117,6 +128,7 @@ static void box_path_place_state_ctor(
     ecs_os_memset(values, 0, ECS_SIZEOF(PathPlaceState) * count);
     for (i = 0; i < count; i ++) {
         ecs_vec_init_t(NULL, &values[i].instances, ecs_entity_t, 0);
+        ecs_vec_init_t(NULL, &values[i].values, box_path_place_value_t, 0);
     }
 }
 
@@ -136,10 +148,11 @@ static void box_path_place_state_dtor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         ecs_vec_fini_t(NULL, &values[i].instances, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &values[i].values, box_path_place_value_t);
     }
 }
 
-/** Move PathPlaceState values, the instances with them.
+/** Move PathPlaceState values, the instances and the values of their prefabs with them.
  *
  * @param dst_ptr The destination components, constructed
  * @param src_ptr The source components, left without instances
@@ -157,8 +170,10 @@ static void box_path_place_state_move(
     (void)ti;
     for (i = 0; i < count; i ++) {
         ecs_vec_fini_t(NULL, &dst[i].instances, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &dst[i].values, box_path_place_value_t);
         dst[i] = src[i];
         ecs_vec_init_t(NULL, &src[i].instances, ecs_entity_t, 0);
+        ecs_vec_init_t(NULL, &src[i].values, box_path_place_value_t, 0);
     }
 }
 
@@ -1124,6 +1139,367 @@ static void box_path_place_apply(
     ctx->status.instances = kept_count;
 }
 
+/** Whether an instance keeps a value of its prefab in step with the prefab: what instantiation
+ * copies, without the place a PathPlace gives an instance and what an instance inherits.
+ *
+ * @param world The world
+ * @param id The component or tag
+ * @param root Whether the value is of the prefab, not of a descendant
+ * @return Whether it does
+ */
+static bool box_path_place_synced(
+    const ecs_world_t *world,
+    ecs_id_t id,
+    bool root)
+{
+    ecs_id_t flags = id & ECS_ID_FLAGS_MASK;
+    ecs_entity_t c = ECS_IS_PAIR(id) ? ecs_pair_first(world, id) : id;
+    bool result = (!flags || flags == ECS_PAIR) && id != EcsPrefab &&
+        id != EcsOrderedChildren && c && c != EcsChildOf && c != EcsIsA &&
+        c != ecs_id(EcsIdentifier) && c != ecs_id(EcsParent) && c != ecs_id(EcsTreeSpawner) &&
+        (!ecs_id(EcsScript) || c != ecs_id(EcsScript)) &&
+        !ecs_has_pair(world, c, EcsOnInstantiate, EcsDontInherit);
+
+    return result && (!root || (c != ecs_id(Position) && c != ecs_id(Rotation) &&
+        c != ecs_id(Scale) && !ecs_has_pair(world, c, EcsOnInstantiate, EcsInherit)));
+}
+
+/** Hash a value of an entity: the bytes of a value without hooks, else the text of its value.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param id The component or tag, which the entity has
+ * @param out Receives the hash
+ * @return Whether the value has a hash
+ */
+static bool box_path_place_value_hash(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_id_t id,
+    uint64_t *out)
+{
+    const ecs_type_info_t *ti = ecs_get_type_info(world, id);
+    uint64_t h = box_path_place_hash(0xCBF29CE484222325ull, &id, ECS_SIZEOF(ecs_id_t));
+    bool result = true;
+    if (ti && ti->size) {
+        const void *ptr = ecs_get_id(world, e, id);
+        if (!ptr) {
+            result = false;
+        } else if (!ti->hooks.copy && !ti->hooks.dtor) {
+            h = box_path_place_hash(h, ptr, ti->size);
+        } else if (ecs_has(world, ti->component, EcsTypeSerializer)) {
+            char *text = ecs_ptr_to_expr(world, ti->component, ptr);
+            result = text != NULL;
+            if (text) {
+                h = box_path_place_hash(h, text, ecs_os_strlen(text));
+                ecs_os_free(text);
+            }
+        } else {
+            result = false;
+        }
+    }
+
+    *out = h;
+
+    return result;
+}
+
+/** Order values by entity, then by id.
+ *
+ * @param a A box_path_place_value_t
+ * @param b A box_path_place_value_t
+ * @return Their order
+ */
+static int box_path_place_value_cmp(
+    const void *a,
+    const void *b)
+{
+    const box_path_place_value_t *va = a, *vb = b;
+    int result = (va->entity > vb->entity) - (va->entity < vb->entity);
+
+    return result ? result : (va->id > vb->id) - (va->id < vb->id);
+}
+
+/** Find the value of an entity of a prefab.
+ *
+ * @param values The box_path_place_value_t, ordered
+ * @param e The entity
+ * @param id The component or tag
+ * @return The value, NULL for none
+ */
+static const box_path_place_value_t* box_path_place_value_find(
+    const ecs_vec_t *values,
+    ecs_entity_t e,
+    ecs_id_t id)
+{
+    box_path_place_value_t key = { .entity = e, .id = id };
+
+    return bsearch(&key, ecs_vec_first(values), (size_t)ecs_vec_count(values),
+        sizeof(box_path_place_value_t), box_path_place_value_cmp);
+}
+
+/** Get the children of an entity.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out Receives the ecs_entity_t, initialized
+ */
+static void box_path_place_children(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_vec_t *out)
+{
+    ecs_vec_init_t(NULL, out, ecs_entity_t, 0);
+    ecs_iter_t it = ecs_children(world, e);
+    while (ecs_children_next(&it)) {
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            *ecs_vec_append_t(NULL, out, ecs_entity_t) = it.entities[i];
+        }
+    }
+}
+
+/** Add the values of a prefab and its descendants.
+ *
+ * @param world The world
+ * @param e The prefab or a descendant
+ * @param root Whether e is the prefab
+ * @param depth Depth of e below the prefab
+ * @param values The box_path_place_value_t, appended to
+ */
+static void box_path_place_values_add(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    bool root,
+    int32_t depth,
+    ecs_vec_t *values)
+{
+    const ecs_type_t *type = ecs_get_type(world, e);
+    int32_t i, count = type ? type->count : 0;
+    for (i = 0; i < count; i ++) {
+        box_path_place_value_t v = { .entity = e, .id = type->array[i] };
+        if (box_path_place_synced(world, v.id, root) &&
+            box_path_place_value_hash(world, e, v.id, &v.hash))
+        {
+            *ecs_vec_append_t(NULL, values, box_path_place_value_t) = v;
+        }
+    }
+
+    if (depth < 32) {
+        ecs_vec_t children;
+        box_path_place_children(world, e, &children);
+        const ecs_entity_t *c = ecs_vec_first_t(&children, ecs_entity_t);
+        for (i = 0; i < ecs_vec_count(&children); i ++) {
+            box_path_place_values_add(world, c[i], false, depth + 1, values);
+        }
+
+        ecs_vec_fini_t(NULL, &children, ecs_entity_t);
+    }
+}
+
+/** Take the values of the prefabs of instances.
+ *
+ * @param world The world
+ * @param instances The ecs_entity_t of the instances
+ * @param values Receives the box_path_place_value_t, ordered, initialized
+ */
+static void box_path_place_values_take(
+    const ecs_world_t *world,
+    const ecs_vec_t *instances,
+    ecs_vec_t *values)
+{
+    ecs_vec_t prefabs;
+    ecs_vec_init_t(NULL, &prefabs, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, values, box_path_place_value_t, 0);
+    const ecs_entity_t *insts = ecs_vec_first_t(instances, ecs_entity_t);
+    int32_t i, j, count = ecs_vec_count(instances);
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t prefab = ecs_is_alive(world, insts[i]) ?
+            ecs_get_target(world, insts[i], EcsIsA, 0) : 0;
+        const ecs_entity_t *seen = ecs_vec_first_t(&prefabs, ecs_entity_t);
+        bool found = !prefab;
+        for (j = 0; j < ecs_vec_count(&prefabs) && !found; j ++) {
+            found = seen[j] == prefab;
+        }
+
+        if (!found) {
+            *ecs_vec_append_t(NULL, &prefabs, ecs_entity_t) = prefab;
+            box_path_place_values_add(world, prefab, true, 0, values);
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &prefabs, ecs_entity_t);
+    if (ecs_vec_count(values) > 1) {
+        qsort(ecs_vec_first(values), (size_t)ecs_vec_count(values),
+            sizeof(box_path_place_value_t), box_path_place_value_cmp);
+    }
+}
+
+/** Check whether two lists of values are the same.
+ *
+ * @param a The box_path_place_value_t
+ * @param b The box_path_place_value_t
+ * @return Whether they are
+ */
+static bool box_path_place_values_eq(
+    const ecs_vec_t *a,
+    const ecs_vec_t *b)
+{
+    int32_t count = ecs_vec_count(a);
+
+    return count == ecs_vec_count(b) && (!count || !ecs_os_memcmp(ecs_vec_first(a),
+        ecs_vec_first(b), count * ECS_SIZEOF(box_path_place_value_t)));
+}
+
+/** Give an instance and its descendants the values of its prefab that changed since the values
+ * were taken, unless the instance overrides them: an instance overrides a value when it has
+ * another value than the one the prefab had.
+ *
+ * @param world The world
+ * @param inst The instance or a descendant
+ * @param prefab The prefab or the descendant of the same name
+ * @param root Whether inst is the instance
+ * @param depth Depth of inst below the instance
+ * @param values The box_path_place_value_t taken before the change, ordered
+ */
+static void box_path_place_sync(
+    ecs_world_t *world,
+    ecs_entity_t inst,
+    ecs_entity_t prefab,
+    bool root,
+    int32_t depth,
+    const ecs_vec_t *values)
+{
+    const ecs_type_t *type = ecs_get_type(world, prefab);
+    int32_t i, count = type ? type->count : 0;
+    ecs_id_t *ids = count ? ecs_os_malloc_n(ecs_id_t, count) : NULL;
+    if (count) {
+        ecs_os_memcpy_n(ids, type->array, ecs_id_t, count);
+    }
+
+    for (i = 0; i < count; i ++) {
+        ecs_id_t id = ids[i];
+        uint64_t h, cur;
+        if (!box_path_place_synced(world, id, root) ||
+            !box_path_place_value_hash(world, prefab, id, &h))
+        {
+            continue;
+        }
+
+        const box_path_place_value_t *old = box_path_place_value_find(values, prefab, id);
+        bool owns = ecs_owns_id(world, inst, id);
+        if (old ? (old->hash == h || !owns ||
+            !box_path_place_value_hash(world, inst, id, &cur) || cur != old->hash) : owns)
+        {
+            continue;
+        }
+
+        const ecs_type_info_t *ti = ecs_get_type_info(world, id);
+        if (ti && ti->size) {
+            ecs_set_id(world, inst, id, ti->size, ecs_get_id(world, prefab, id));
+        } else {
+            ecs_add_id(world, inst, id);
+        }
+    }
+
+    ecs_os_free(ids);
+
+    box_path_place_value_t key = { .entity = prefab };
+    const box_path_place_value_t *v = ecs_vec_first_t(values, box_path_place_value_t);
+    int32_t n = ecs_vec_count(values), lo = 0, hi = n;
+    while (lo < hi) {
+        int32_t mid = (lo + hi) / 2;
+        if (box_path_place_value_cmp(&v[mid], &key) < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+
+    for (i = lo; i < n && v[i].entity == prefab; i ++) {
+        uint64_t cur;
+        if (!ecs_owns_id(world, prefab, v[i].id) && ecs_owns_id(world, inst, v[i].id) &&
+            box_path_place_value_hash(world, inst, v[i].id, &cur) && cur == v[i].hash)
+        {
+            ecs_remove_id(world, inst, v[i].id);
+        }
+    }
+
+    if (depth < 32) {
+        ecs_vec_t children;
+        box_path_place_children(world, prefab, &children);
+        const ecs_entity_t *c = ecs_vec_first_t(&children, ecs_entity_t);
+        for (i = 0; i < ecs_vec_count(&children); i ++) {
+            const char *name = ecs_get_name(world, c[i]);
+            ecs_entity_t child = name ? ecs_lookup_child(world, inst, name) : 0;
+            if (child) {
+                box_path_place_sync(world, child, c[i], false, depth + 1, values);
+            }
+        }
+
+        ecs_vec_fini_t(NULL, &children, ecs_entity_t);
+    }
+}
+
+/** Give the instances of a PathPlace what their prefabs changed since it took their values, and
+ * take the values again.
+ *
+ * @param world The world
+ * @param e The PathPlace entity
+ * @param revision Revision of the prefabs
+ */
+static void box_path_place_follow(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    uint64_t revision)
+{
+    PathPlaceState *state = ecs_get_mut(world, e, PathPlaceState);
+    ecs_vec_t instances = state->instances, values = state->values, next;
+    ecs_vec_init_t(NULL, &state->instances, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &state->values, box_path_place_value_t, 0);
+    box_path_place_values_take(world, &instances, &next);
+    if (!box_path_place_values_eq(&values, &next)) {
+        const ecs_entity_t *insts = ecs_vec_first_t(&instances, ecs_entity_t);
+        int32_t i, count = ecs_vec_count(&instances);
+        for (i = 0; i < count; i ++) {
+            ecs_entity_t prefab = ecs_is_alive(world, insts[i]) ?
+                ecs_get_target(world, insts[i], EcsIsA, 0) : 0;
+            if (prefab) {
+                box_path_place_sync(world, insts[i], prefab, true, 0, &values);
+            }
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &values, box_path_place_value_t);
+    state = ecs_ensure(world, e, PathPlaceState);
+    ecs_vec_fini_t(NULL, &state->instances, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &state->values, box_path_place_value_t);
+    state->instances = instances;
+    state->values = next;
+    state->prefabs = revision;
+}
+
+/** Raise the revision of the prefabs for a change to a prefab.
+ *
+ * @param it The iterator of the observer
+ */
+static void box_path_place_prefab_changed(
+    ecs_iter_t *it)
+{
+    uint64_t *revision = it->ctx;
+    (*revision) ++;
+}
+
+/** Free the revision of the prefabs.
+ *
+ * @param ctx The revision
+ */
+static void box_path_place_revision_free(
+    void *ctx)
+{
+    ecs_os_free(ctx);
+}
+
 /** Evaluate a PathPlace: wait for its ground, then place its instances unless they are the
  * instances it placed last.
  *
@@ -1227,8 +1603,10 @@ static void BoxWorldPathPlace(
 {
     ecs_world_t *world = it->world;
     uint64_t revision = ecs_id(Terrain) ? box_terrain_revision(world) : 0;
-    ecs_vec_t pending;
+    uint64_t prefabs = *(const uint64_t*)it->ctx;
+    ecs_vec_t pending, stale;
     ecs_vec_init_t(NULL, &pending, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &stale, ecs_entity_t, 0);
     while (ecs_query_next(it)) {
         const PathPlace *c = ecs_field(it, PathPlace, 0);
         const PathPlaceState *s = ecs_field(it, PathPlaceState, 1);
@@ -1240,11 +1618,25 @@ static void BoxWorldPathPlace(
             {
                 *ecs_vec_append_t(NULL, &pending, ecs_entity_t) = it->entities[i];
             }
+
+            if (s[i].prefabs != prefabs) {
+                *ecs_vec_append_t(NULL, &stale, ecs_entity_t) = it->entities[i];
+            }
         }
     }
 
-    const ecs_entity_t *entities = ecs_vec_first_t(&pending, ecs_entity_t);
-    int32_t i, count = ecs_vec_count(&pending);
+    const ecs_entity_t *entities = ecs_vec_first_t(&stale, ecs_entity_t);
+    int32_t i, count = ecs_vec_count(&stale);
+    for (i = 0; i < count; i ++) {
+        if (ecs_is_alive(world, entities[i]) && ecs_has(world, entities[i], PathPlaceState)) {
+            box_path_place_follow(world, entities[i], prefabs);
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &stale, ecs_entity_t);
+
+    entities = ecs_vec_first_t(&pending, ecs_entity_t);
+    count = ecs_vec_count(&pending);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = entities[i];
         const PathPlace *ptr = ecs_is_alive(world, e) ? ecs_get(world, e, PathPlace) : NULL;
@@ -1269,6 +1661,12 @@ static void BoxWorldPathPlace(
         bool done = box_path_place_evaluate(world, e, &config, refresh, &owned, &placed,
             &status);
         state = ecs_ensure(world, e, PathPlaceState);
+        if (state->placed != placed) {
+            ecs_vec_fini_t(NULL, &state->values, box_path_place_value_t);
+            box_path_place_values_take(world, &owned, &state->values);
+            state->prefabs = prefabs;
+        }
+
         state->placed = placed;
         state->terrain = revision;
         ecs_vec_fini_t(NULL, &state->instances, ecs_entity_t);
@@ -1314,6 +1712,18 @@ void box_world_path_place_import(
     ecs_add_pair(world, ecs_id(PathPlace), EcsWith, ecs_id(PathPlaceState));
     ecs_add_pair(world, ecs_id(PathPlace), EcsWith, ecs_id(PathPlaceStatus));
 
+    uint64_t *prefabs = ecs_os_calloc_t(uint64_t);
+    ecs_observer(world, {
+        .query.terms = {
+            { .id = EcsWildcard },
+            { .id = EcsPrefab, .inout = EcsInOutFilter }
+        },
+        .events = { EcsOnAdd, EcsOnRemove, EcsOnSet },
+        .callback = box_path_place_prefab_changed,
+        .ctx = prefabs,
+        .ctx_free = box_path_place_revision_free
+    });
+
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PathPlaceUpdate" }),
         .query.terms = {
@@ -1322,6 +1732,7 @@ void box_world_path_place_import(
         },
         .phase = EcsPostUpdate,
         .run = BoxWorldPathPlace,
+        .ctx = prefabs,
         .immediate = true
     });
 }
