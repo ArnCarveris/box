@@ -246,4 +246,53 @@ void box_terrain_query_update(
     ecs_world_t *world,
     const box_terrain_frame_t *frame);
 
+/** An await of box.terrain.ready or box.terrain.scene_ready (query_script.c) */
+typedef struct box_terrain_future_t {
+    ecs_script_future_t *future;    /**< The future, NULL once the task is cancelled */
+    ecs_vec_t *list;                /**< The awaits in flight that list it, NULL once freed */
+} box_terrain_future_t;
+
+/** Get the list of the awaits of scripts in flight, box_terrain_future_t* (query.c).
+ *
+ * @param world The world
+ * @return The list, NULL before box.terrain is imported
+ */
+ecs_vec_t* box_terrain_query_futures(
+    const ecs_world_t *world);
+
+/** Get the spacing of the finest query tiles of a terrain (query.c).
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @return Meters between their texels, 0 before the terrain has query tiles
+ */
+double box_terrain_query_step(
+    const ecs_world_t *world,
+    ecs_entity_t terrain);
+
+/** Watch a point for the calls of reactive scripts while it is not resident: ask for its tile
+ * every frame until it is (query.c).
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param x X in the frame of the terrain
+ * @param z Z in the frame of the terrain
+ * @param pad Distance around the point to watch as well
+ */
+void box_terrain_watch(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x,
+    double z,
+    double pad);
+
+/** Register the script functions of the queries (query_script.c).
+ *
+ * @param world The world
+ * @param module The module entity
+ */
+void box_terrain_query_script_import(
+    ecs_world_t *world,
+    ecs_entity_t module);
+
 #endif

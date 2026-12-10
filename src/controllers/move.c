@@ -338,7 +338,14 @@ static void box_move_init(
     int32_t i;
     m->terrain_count = box_terrain_scene(world, body->scene, terrains, BOX_MOVE_TERRAINS);
     for (i = 0; i < m->terrain_count; i ++) {
+        const box_terrain_sampler_t *sm = &m->terrains[i];
+        double pad = (double)body->radius * 2.0;
         box_terrain_sampler_init(world, terrains[i], &m->terrains[i]);
+        double x0 = origin[0] + start[0] - sm->origin[0];
+        double z0 = origin[2] + start[2] - sm->origin[2];
+        double x1 = x0 + motion[0], z1 = z0 + motion[2];
+        box_terrain_request(world, terrains[i], fmin(x0, x1) - pad, fmin(z0, z1) - pad,
+            fmax(x0, x1) + pad, fmax(z0, z1) + pad);
     }
 
     ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, 0);

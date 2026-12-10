@@ -169,6 +169,7 @@ fn grab(view: i32, axis: i32) -> i32 {
   mut entities = none
   mut values = no_values
   mut axes = no_values
+  mut bounds = no_values
 
   for e in state.selection {
     if state.playing {
@@ -182,6 +183,12 @@ fn grab(view: i32, axis: i32) -> i32 {
       values.push(reflect.get(e, component, "x").to_number())
       values.push(reflect.get(e, component, "y").to_number())
       values.push(reflect.get(e, component, "z").to_number())
+
+      const b = box.spatial.bounds(e)
+      bounds.push(b.valid ? b.min.y : 0)
+      bounds.push(b.valid ? b.max.y : 0)
+      bounds.push(b.valid ? (b.min.x + b.max.x) / 2 : 0)
+      bounds.push(b.valid ? (b.min.z + b.max.z) / 2 : 0)
 
       if turn {
         const a = state.space == "local" ? unit_axis(axis) : parent_axis(e, unit_axis(axis))
@@ -197,6 +204,7 @@ fn grab(view: i32, axis: i32) -> i32 {
   state.grab_entities = entities
   state.grab_values = values
   state.grab_axes = axes
+  state.grab_bounds = bounds
   state.grab_total = 0
   state.grab_delta = {0, 0, 0}
   state.grab_view = view
@@ -222,6 +230,51 @@ fn snapped(value: f32, step: f32) -> f32 {
   state.snap && step > 0 ? round(value / step) * step : value
 }
 
+// A vector of the world in the space of the parent of an entity: the space its Position is in
+fn to_parent(e: entity, v: vec3) -> vec3 {
+  mut p = e.parent()
+  mut result = v
+
+  while p != 0 && !p.has(box.transform.WorldTransform) {
+    p = p.parent()
+  }
+
+  if p != 0 {
+    const m = p[box.transform.WorldTransform].basis.v
+    mut out: f32[] = []
+
+    for k in 0..3 {
+      const cx: f32 = m[k * 3]
+      const cy: f32 = m[k * 3 + 1]
+      const cz: f32 = m[k * 3 + 2]
+      const len2: f32 = max(cx * cx + cy * cy + cz * cz, 0.00000001)
+      out.push((cx * v.x + cy * v.y + cz * v.z) / len2)
+    }
+
+    result = {out[0], out[1], out[2]}
+  }
+
+  result
+}
+
+// The movement of a grabbed entity that drops it on the ground below where the movement of
+// the drag takes it: the bottom of its bounds on the ground below its center, from its top
+fn ground_shift(i: i32, d: vec3) -> vec3 {
+  const e = state.grab_entities[i]
+  const b = state.grab_bounds
+  const bottom: f32 = b[i * 4]
+  const top: f32 = b[i * 4 + 1]
+  const g = box.picking.ground(e, {b[i * 4 + 2] + d.x, top + d.y + 0.01, b[i * 4 + 3] + d.z})
+  mut result = d
+
+  if g.valid && top > bottom {
+    const up = to_parent(e, {0, g.point.y - (bottom + d.y), 0})
+    result = {d.x + up.x, d.y + up.y, d.z + up.z}
+  }
+
+  result
+}
+
 // A vector as the text of a script value
 fn vec_text(x: f32, y: f32, z: f32) -> string {
   "\{x: {str.number(x, 4)}, y: {str.number(y, 4)}, z: {str.number(z, 4)}}"
@@ -238,7 +291,10 @@ fn grab_value(i: i32, axis: i32, delta: vec3, amount: f32) -> string {
 
   if state.tool == "move" {
     const s = state.snap_move
-    text = vec_text(x + snapped(delta.x, s), y + snapped(delta.y, s), z + snapped(delta.z, s))
+    const d: vec3 = {snapped(delta.x, s), snapped(delta.y, s), snapped(delta.z, s)}
+    const moved = d.x != 0 || d.y != 0 || d.z != 0
+    const g = moved && state.snap_ground ? ground_shift(i, d) : d
+    text = vec_text(x + g.x, y + g.y, z + g.z)
   } else if state.tool == "rotate" {
     const d = snapped(amount, state.snap_rotate * PI / 180)
     const a = state.grab_axes
@@ -641,4 +697,158 @@ fn erase() -> i32 {
     points_remove(o, state.path_hover_component, state.path_hover_list, state.path_hover)
   state.path_hover = -1
   hovered ? (ok ? 1 : 0) : delete()
+}
+
+// Turn dropping the entities the move tool moves on the ground on or off
+fn toggle_snap_ground() -> bool {
+  state.snap_ground = !state.snap_ground
+  say(state.snap_ground ? "Snap to ground while moving on" : "Snap to ground while moving off")
+  state.snap_ground
+}
+
+// Ask to drop the selected entities on the ground, turned to its normal when align is set, once
+// the terrains below them are resident (editor.flecs)
+fn ground_ask(align: bool) -> i32 {
+  mut paths: string[] = []
+
+  for e in state.selection {
+    if state.playing {
+      say("The game is playing")
+    } else if reflect.alive(e) && editable(e, box.transform.Position) &&
+      (!align || editable(e, box.transform.Rotation)) && box.spatial.bounds(e).valid
+    {
+      paths.push(e.path())
+    } else if reflect.alive(e) {
+      say("The transform of {e.path()} is computed by its script")
+    }
+  }
+
+  state.ground_align = align
+  state.ground_paths = paths
+  paths.count()
+}
+
+// Drop the selected entities on the ground below them: the bottom of the bounds of each on the
+// highest surface below it, of the terrains of the scene or of the shapes, in one undo step
+fn snap_to_ground() -> i32 {
+  ground_ask(false)
+}
+
+// Drop the selected entities on the ground below them, turned so their up axis is the normal
+// of the ground below their center, in one undo step
+fn snap_to_ground_aligned() -> i32 {
+  ground_ask(true)
+}
+
+// The rectangle of the world below entities: min x, min z, max x and max z of their bounds
+fn ground_rect(paths: string[]) -> f32[] {
+  const root: entity = 0
+  mut r: f32[] = [0, 0, 0, 0]
+  mut first = true
+
+  for p in paths {
+    const b = box.spatial.bounds(root.lookup(p))
+
+    if b.valid {
+      r = first ? [b.min.x, b.min.z, b.max.x, b.max.z] :
+        [min(r[0], b.min.x), min(r[1], b.min.z), max(r[2], b.max.x), max(r[3], b.max.z)]
+      first = false
+    }
+  }
+
+  r
+}
+
+// The highest ground below the bottom of the bounds of an entity: below its center and its
+// corners, from its top
+fn ground_below(e: entity) -> f32 {
+  const b = box.spatial.bounds(e)
+  const cx: f32 = (b.min.x + b.max.x) / 2
+  const cz: f32 = (b.min.z + b.max.z) / 2
+  const hx: f32 = (b.max.x - b.min.x) * 0.49
+  const hz: f32 = (b.max.z - b.min.z) * 0.49
+  const top: f32 = b.max.y + 0.01
+  mut y: f32 = b.min.y
+  mut found = false
+
+  for k in 0..5 {
+    const sx: f32 = k == 0 ? 0 : (k == 1 || k == 3 ? -1 : 1)
+    const sz: f32 = k == 0 ? 0 : (k < 3 ? -1 : 1)
+    const g = box.picking.ground(e, {cx + sx * hx, top, cz + sz * hz})
+
+    if g.valid && (!found || g.point.y > y) {
+      y = g.point.y
+      found = true
+    }
+  }
+
+  y
+}
+
+// Drop entities on the ground in one undo step, turned to its normal when align is set
+fn ground_drop(paths: string[], align: bool) -> i32 {
+  const root: entity = 0
+  mut positions: string[] = []
+  mut rotations: string[] = []
+  mut targets: string[] = []
+
+  for p in paths {
+    const e = root.lookup(p)
+
+    if reflect.alive(e) && box.spatial.bounds(e).valid {
+      const b = box.spatial.bounds(e)
+      const pos = e[box.transform.WorldTransform].position
+      const x: f32 = reflect.get(e, box.transform.Position, "x").to_number()
+      const y: f32 = reflect.get(e, box.transform.Position, "y").to_number()
+      const z: f32 = reflect.get(e, box.transform.Position, "z").to_number()
+      mut shift: vec3 = {0, ground_below(e) - b.min.y, 0}
+
+      if align {
+        const g = box.picking.ground(e, {(b.min.x + b.max.x) / 2, b.max.y + 0.01,
+          (b.min.z + b.max.z) / 2})
+        const up = entity_axis(e, 1)
+        const n = g.valid ? g.normal : up
+        const foot: f32 = pos.y - b.min.y
+        const axis: vec3 = {up.y * n.z - up.z * n.y, up.z * n.x - up.x * n.z,
+          up.x * n.y - up.y * n.x}
+        const s: f32 = length(axis)
+        const angle: f32 = atan2(s, dot(up, n))
+        mut r: box.transform.Rotation = {reflect.get(e, box.transform.Rotation, "x").to_number(),
+          reflect.get(e, box.transform.Rotation, "y").to_number(),
+          reflect.get(e, box.transform.Rotation, "z").to_number()}
+
+        if g.valid {
+          shift = {g.point.x + n.x * foot - pos.x, g.point.y + n.y * foot - pos.y,
+            g.point.z + n.z * foot - pos.z}
+        }
+
+        if s > 0.000001 {
+          r = box.transform.rotate(r, parent_axis(e, {axis.x / s, axis.y / s, axis.z / s}),
+            angle)
+        }
+
+        rotations.push(vec_text(r.x, r.y, r.z))
+      }
+
+      const local = to_parent(e, shift)
+      positions.push(vec_text(x + local.x, y + local.y, z + local.z))
+      targets.push(p)
+    }
+  }
+
+  if targets.count() > 0 {
+    begin("Snap to Ground", "")
+
+    for i in 0..targets.count() {
+      assign(root.lookup(targets[i]), box.transform.Position, "", positions[i], "")
+
+      if align {
+        assign(root.lookup(targets[i]), box.transform.Rotation, "", rotations[i], "")
+      }
+    }
+
+    commit()
+  }
+
+  targets.count()
 }

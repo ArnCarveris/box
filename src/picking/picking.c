@@ -719,6 +719,25 @@ static void box_pick_ray_plane_function(
     }
 }
 
+/** The ground script function: the ground below a point of the scene of an entity, passing
+ * through the entity and its children.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity and the point
+ * @param result Receives the GroundHit
+ */
+static void box_pick_ground_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    (void)argc;
+    box_pick_ground(ctx->world, box_view_scene_of(ctx->world, e), argv[1].ptr, e, result->ptr);
+}
+
 /** The ray_axis script function: how far along an axis the point of the axis nearest to a ray
  * is, in lengths of the direction of the axis. 0 when the ray runs along the axis.
  *
@@ -780,6 +799,7 @@ void BoxPickingImport(
     ECS_META_COMPONENT(world, PickHit);
     ECS_META_COMPONENT(world, ScreenPoint);
     ECS_META_COMPONENT(world, RayPlaneHit);
+    ECS_META_COMPONENT(world, GroundHit);
     ecs_set_name_prefix(world, "Picking");
     ECS_COMPONENT_DEFINE(world, PickingState);
     ecs_set_name_prefix(world, NULL);
@@ -845,6 +865,13 @@ void BoxPickingImport(
             { "point", ecs_id(vec3) }, { "normal", ecs_id(vec3) }
         },
         .callback = box_pick_ray_plane_function
+    });
+
+    ecs_function(world, {
+        .name = "ground",
+        .return_type = ecs_id(GroundHit),
+        .params = {{ "entity", ecs_id(ecs_entity_t) }, { "point", ecs_id(vec3) }},
+        .callback = box_pick_ground_function
     });
 
     ecs_function(world, {

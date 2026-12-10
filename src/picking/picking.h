@@ -240,6 +240,49 @@ void box_pick_at(
     const vec2 cursor,
     box_pick_t *out);
 
+/** Where a ray hits the triangle of a plain mesh, in the frame of its mesh */
+typedef struct box_pick_mesh_hit_t {
+    vec3 position;  /**< The position times the ShapeMesh scale */
+    vec3 normal;    /**< The normal of the unit mesh, interpolated */
+    bool plain;     /**< The hit is on a triangle of a mesh without a parametric surface */
+    int32_t region; /**< The region of the hit triangle of a parametric surface, from the
+                     *   position.z of its first vertex: 0 and 1 the walls of a Sweep, 8 and 9
+                     *   its caps */
+} box_pick_mesh_hit_t;
+
+/** Get the world transform of an entity as a matrix (pick.c).
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out Receives the transform, the identity without one
+ */
+void box_pick_transform(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    mat4 out);
+
+/** Intersect a ray with the triangles of the mesh of a shape (pick.c).
+ *
+ * @param world The world
+ * @param st The module state
+ * @param e The entity with a ShapeMesh
+ * @param origin Origin of the ray
+ * @param dir Direction of the ray
+ * @param t Receives the distance of the nearest hit
+ * @param uv Receives the texture coordinate of the mesh at the hit
+ * @param point Receives the position and normal of the hit, NULL for none
+ * @return Whether the ray hits a triangle
+ */
+bool box_pick_mesh(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t e,
+    const vec3 origin,
+    const vec3 dir,
+    float *t,
+    vec2 uv,
+    box_pick_mesh_hit_t *point);
+
 /** Cast a ray into its scene and describe what it hits first.
  *
  * @param world The world

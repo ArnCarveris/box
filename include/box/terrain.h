@@ -306,7 +306,11 @@ ECS_STRUCT(TerrainQueryStatus, {
  *
  * Queries take x and z in the frame of the terrain (relative to its Position) and give heights in
  * it. In script box.terrain has height, normal_x/y/z, slope (radians), mask (with a channel),
- * resident (at query_spacing) and known (any level), taking the terrain and f64 x, z, 0 if unknown:
+ * resident (at query_spacing) and known (any level), taking the terrain and f64 x, z, 0 if unknown.
+ * Where a point is not resident at query_spacing, height, normal_x/y/z, slope, mask and known ask
+ * the terrain for it, and a reactive script (a template, a scene) evaluates the call again once it
+ * is. An async block awaits box.terrain.ready(terrain, x0, z0, x1, z1) for a rectangle, or
+ * box.terrain.scene_ready(entity, x0, z0, x1, z1) for the terrains of the scene of an entity:
  *
  * @code
  * template Rock {
@@ -425,6 +429,64 @@ void box_terrain_request(
     double z0,
     double x1,
     double z1);
+
+/** Function box_terrain_await calls once the heights it waits for are resident.
+ *
+ * @param world The world
+ * @param resident Whether they are, false when the terrain lost its Terrain or the world ends
+ * @param ctx The context passed to box_terrain_await
+ */
+typedef void (*box_terrain_ready_t)(
+    ecs_world_t *world,
+    bool resident,
+    void *ctx);
+
+/** Wait until the heights of a rectangle of a Terrain are resident at query_spacing, and its
+ * masks too when it has a masks node: ask the terrain for them every frame until they are, then
+ * call a function once. The heights are computed on the GPU and copied back without blocking,
+ * so this is how C waits for them. The function runs at once when they are resident already,
+ * else in the update of the terrain.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param x0 Minimum x in the frame of the terrain
+ * @param z0 Minimum z in the frame of the terrain
+ * @param x1 Maximum x
+ * @param z1 Maximum z
+ * @param callback The function
+ * @param ctx Context passed to the function
+ */
+void box_terrain_await(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x0,
+    double z0,
+    double x1,
+    double z1,
+    box_terrain_ready_t callback,
+    void *ctx);
+
+/** Wait until the heights of every Terrain of a scene are resident over a rectangle of the
+ * world, as box_terrain_await does for each.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param x0 Minimum world x
+ * @param z0 Minimum world z
+ * @param x1 Maximum world x
+ * @param z1 Maximum world z
+ * @param callback The function, called with whether every terrain is resident
+ * @param ctx Context passed to the function
+ */
+void box_terrain_scene_await(
+    ecs_world_t *world,
+    ecs_entity_t scene,
+    double x0,
+    double z0,
+    double x1,
+    double z1,
+    box_terrain_ready_t callback,
+    void *ctx);
 
 /** Get the world position of the origin of the frame of a Terrain: a point (x, h, z) of the
  * terrain is at origin + (x, h, z) in the world.

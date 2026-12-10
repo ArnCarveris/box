@@ -56,7 +56,7 @@ typedef struct box_pick_cast_t {
  * @param e The entity
  * @param out Receives the transform
  */
-static void box_pick_transform(
+void box_pick_transform(
     const ecs_world_t *world,
     ecs_entity_t e,
     mat4 out)
@@ -428,16 +428,6 @@ static int32_t box_pick_mesh_walk(
     return w.hit;
 }
 
-/** Where a ray hits the triangle of a plain mesh, in the frame of its mesh */
-typedef struct box_pick_mesh_hit_t {
-    vec3 position;  /**< The position times the ShapeMesh scale */
-    vec3 normal;    /**< The normal of the unit mesh, interpolated */
-    bool plain;     /**< The hit is on a triangle of a mesh without a parametric surface */
-    int32_t region; /**< The region of the hit triangle of a parametric surface, from the
-                     *   position.z of its first vertex: 0 and 1 the walls of a Sweep, 8 and 9
-                     *   its caps */
-} box_pick_mesh_hit_t;
-
 /** Intersect a ray with the triangles of the mesh of a shape, through the triangle hierarchy of
  * its unit mesh when it has many triangles.
  *
@@ -453,7 +443,7 @@ typedef struct box_pick_mesh_hit_t {
  * @param point Receives the position and normal of the hit, NULL for none
  * @return Whether the ray hits a triangle
  */
-static bool box_pick_mesh(
+bool box_pick_mesh(
     const ecs_world_t *world,
     box_pick_state_t *st,
     ecs_entity_t e,

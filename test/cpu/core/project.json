@@ -443,7 +443,12 @@
                     "request_expires_idle",
                     "revision",
                     "kinds_cell_ray",
-                    "kinds_not_indexed"
+                    "kinds_not_indexed",
+                    "reactive_height_after_residency",
+                    "await_callback",
+                    "await_terrain_removed",
+                    "scene_await",
+                    "script_ready"
                 ]
             },
             {

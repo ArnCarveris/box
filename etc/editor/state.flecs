@@ -138,6 +138,16 @@ state {
   export mut path_hover_component: entity = 0
   export mut path_hover_list: string = ""
 
+  // Whether the move tool drops the entities it moves on the ground, and for each entity it
+  // moves the bottom, the top and the center x and z of its world bounds where the drag started
+  export mut snap_ground: bool = false
+  export mut grab_bounds: f32[] = []
+
+  // The paths of the entities snap_to_ground drops on the ground once the terrains below them
+  // are resident, and whether it turns them to the normal of the ground
+  export mut ground_paths: string[] = []
+  export mut ground_align: bool = false
+
   // The undo history and the transaction that is open
   export mut undo: Step[] = []
   export mut redo: Step[] = []

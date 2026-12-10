@@ -77,3 +77,21 @@ async {
     }
   }
 }
+
+// Drop the entities edit.snap_to_ground asks for on the ground once the terrains below them are
+// resident
+async {
+  while true {
+    await on.assign(state)
+
+    if state.ground_paths.count() > 0 {
+      const paths = state.ground_paths
+      const align = state.ground_align
+      const root: entity = 0
+      const r = box.command.commands.edit.ground_rect(paths)
+      state.ground_paths = []
+      const ready = await box.terrain.scene_ready(root.lookup(paths[0]), r[0], r[1], r[2], r[3])
+      box.command.commands.edit.ground_drop(paths, align)
+    }
+  }
+}

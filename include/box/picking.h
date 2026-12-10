@@ -168,6 +168,18 @@ ECS_STRUCT(RayPlaneHit, {
     float distance; /**< Distance of point along the ray */
 });
 
+/** The ground below a point of a scene, the result of the script function
+ * box.picking.ground(entity, point) and of box_pick_ground.
+ */
+ECS_STRUCT(GroundHit, {
+    bool valid;          /**< Whether there is ground below the point */
+    bool known;          /**< Whether every terrain of the scene is resident at the point; where
+                          *   one is not, the terrain is asked for it and a later call knows */
+    ecs_entity_t entity; /**< The shape or the terrain the ground is of */
+    vec3 point;          /**< Where the ground is */
+    vec3 normal;         /**< Unit normal of the ground */
+});
+
 /** Get the world space ray through the cursor in a view, the ray picking casts in it.
  *
  * It follows only the camera of the view and the cursor of its surface (PickStatus.cursor), not
@@ -213,6 +225,25 @@ bool box_pick_ray(
     float max_distance,
     ecs_entity_t ignore,
     PickHit *out);
+
+/** Find the ground below a point of a scene: the highest of the surface of every Terrain of the
+ * scene at the x and z of the point, and of the first shape a ray straight down from the point
+ * hits, as picking finds it, passing through the subtree of ignore.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param point The point in world space
+ * @param ignore Entity whose subtree the ray passes through, such as the entity placed on the
+ * ground, 0 for none
+ * @param out Receives the ground
+ * @return Whether there is ground below the point
+ */
+bool box_pick_ground(
+    ecs_world_t *world,
+    ecs_entity_t scene,
+    const vec3 point,
+    ecs_entity_t ignore,
+    GroundHit *out);
 
 /** Register the box.picking module.
  *
