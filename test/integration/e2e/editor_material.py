@@ -471,7 +471,7 @@ def test_override_reset_and_unlink(app):
                      lambda out: "PbrMaterial" not in value(out), what="the override reset")
         app.expect('eval "ball[box.material.PbrMaterial].roughness"', "0.6")
 
-        click(app, find(app, "IconButton", lambda v: v["tip"] == "Unlink from Crate",
+        click(app, find(app, "IconButton", lambda v: v["tip"] == "Unlink Material",
                         "the unlink button"))
         app.wait_for('eval "flecs.script.shell.commands.script.script_source(ball)"',
                      lambda out: "IsA" not in value(out), what="ball unlinked")

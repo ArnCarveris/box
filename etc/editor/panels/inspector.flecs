@@ -1307,15 +1307,15 @@ template MaterialSection {
 
           if prefab {
             Label title(text: e.name(), color: skin.text)
-            Label users(text: "Used by {material_users(e)} shapes", size: skin.small,
+            Label users(text: "{material_users(e)} instances", size: skin.small,
               color: skin.faint)
           } else if m != 0 {
             uses {
               Layout: {direction: Row, v: Middle, spacing: 4}
               Item: {width: {mode: Grow, content_min: false}}
               Button material(label: m.name(), icon: "material", color: tint_material,
-                height: 24, tip: "Edit the material", command: "edit.material_edit {p}")
-              IconButton unlink(icon: "link", size: 24, tip: "Unlink from {m.name()}",
+                height: 24, tip: "Edit Material", command: "edit.material_edit {p}")
+              IconButton unlink(icon: "link", size: 24, tip: "Unlink Material",
                 command: "edit.material_unlink {p}")
             }
           } else if state.material_naming == p {

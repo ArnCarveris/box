@@ -109,7 +109,7 @@ fn texture_entries(e: entity, slot: string, filter: string) -> TextureEntry[] {
 
   for t in texture_list() {
     list.push({label: t.name(), icon: "", tex: t, image: "",
-      note: t.has(box.texture.Graph) ? "graph" : t.has(box.texture.Gen) ? "generated" : "",
+      note: t.has(box.texture.Graph) ? "Graph" : t.has(box.texture.Gen) ? "Gen" : "",
       command: "edit.texture_assign {p} {slot} {t.path()}"})
   }
 
