@@ -286,6 +286,15 @@ fn prefab_replace_with(e: entity, p: entity) -> bool {
 // includes it
 fn prefab_declare_in(file: string, title: string, def: string, owner: entity, line: i32) -> entity {
   const s = script_of(file)
+  const existed = fs.exists(file)
+  const before = existed ? fs.read(file) : ""
+  mut made = ""
+  mut dir = fs.dir(file)
+
+  while dir != "" && dir != "." && !fs.exists(dir) {
+    made = dir
+    dir = fs.dir(dir)
+  }
 
   if s != 0 {
     touch(s)
@@ -307,6 +316,10 @@ fn prefab_declare_in(file: string, title: string, def: string, owner: entity, li
     fs.mkdir(fs.dir(file))
 
     if !fs.write(file, prefab_code_end(prefab_code_using(text), def)) {
+      if made != "" {
+        fs.remove(made)
+      }
+
       prefab_abort("Cannot write {file}")
     }
 
@@ -318,6 +331,17 @@ fn prefab_declare_in(file: string, title: string, def: string, owner: entity, li
 
   if loaded == 0 || script_error(loaded) != "" || script_error(state.scene) != "" {
     const error = loaded != 0 ? script_error(loaded) : script_error(state.scene)
+
+    if s == 0 {
+      cancel()
+
+      if existed {
+        fs.write(file, before)
+      } else {
+        fs.remove(made != "" ? made : file)
+      }
+    }
+
     prefab_abort("Cannot declare {title} in {fs.base(file)}: {error}")
   }
 

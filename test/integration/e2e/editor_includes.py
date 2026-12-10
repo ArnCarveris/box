@@ -277,3 +277,30 @@ def test_move_to_file_moves_the_declaration_to_another_script(app):
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
 
+
+
+def test_failed_prefab_declare_in_new_file_leaves_no_file(app):
+    folder = out_folder("editor_includes_")
+    scene = folder + "/posts.flecs"
+    with open(os.path.join(REPO, scene), "w") as f:
+        f.write("using box.transform\nusing box.geometry\n\nconst post_height: f32 = 2\n\n"
+                "post {\n  Position: {0, post_height, 0}\n  Box: {1, 1, 1}\n}\n")
+    try:
+        open_scene(app, scene)
+        code = scene_code(app)
+        undo = ev(app, "box.editor.state.undo.count()")
+        file = folder + "/parts/post.flecs"
+        try:
+            out = app.exec("edit.prefab_make post Post %s" % file)
+        except Failure:
+            out = None
+        app.check(out is None, "declaring Post in %s did not fail: %s" % (file, out))
+        app.check(not os.path.exists(os.path.join(REPO, folder, "parts")),
+                  "the failed declare left %s" % os.listdir(os.path.join(REPO, folder)))
+        app.check(scene_code(app) == code, "the failed declare changed the scene script")
+        app.check(ev(app, "box.editor.state.undo.count()") == undo,
+                  "the failed declare is a step of the undo history")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
