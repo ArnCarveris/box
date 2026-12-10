@@ -13,19 +13,6 @@ using box.ui
 using box.types
 using box.std
 
-// Whether an entity is a root or one of its descendants
-fn within(e: entity, root: entity) -> bool {
-  mut cur = e
-  mut found = false
-
-  while cur != 0 && !found {
-    found = cur == root
-    cur = cur.parent()
-  }
-
-  found
-}
-
 // A color with an alpha for a Border or a BoxShadow
 fn solid(c: Rgb) -> rgba {
   {c.r, c.g, c.b, 255}

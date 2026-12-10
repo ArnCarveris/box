@@ -49,4 +49,11 @@ void box_std_reflect_init(
 void box_std_fs_init(
     ecs_world_t *world);
 
+/** Register the functions of box.std.color.
+ *
+ * @param world The world
+ */
+void box_std_color_init(
+    ecs_world_t *world);
+
 #endif

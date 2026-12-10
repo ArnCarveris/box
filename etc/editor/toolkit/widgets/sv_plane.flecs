@@ -29,7 +29,7 @@ template SvPlane : Hot {
   Layout: {}
   Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
   Rect: {1, 1}
-  Rgb: hsv_rgb({h: hue, s: 1, v: 1})
+  Rgb: rgba_rgb(box.std.color.from_hsv({h: hue, s: 1, v: 1}))
   Border: {radius: 3}
   ClipChildren
   Cursor: {CursorCrosshair}

@@ -432,11 +432,8 @@
                 "testcases": [
                     "standalone",
                     "own_skin",
-                    "color_rgb_round_trip",
-                    "color_known_values",
                     "color_keeps_hue",
-                    "color_channels_round_trip",
-                    "color_hex"
+                    "color_channels_round_trip"
                 ]
             },
             {

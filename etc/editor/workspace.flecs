@@ -15,6 +15,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.std
 using box.toolkit
 
 query windows { Surface, !(flecs.core.ChildOf, box.editor) }
@@ -142,7 +143,7 @@ template StatusBar {
   }
 
   Label selected(
-    text: state.selection.count() == 1 ? path_of(state.active) :
+    text: state.selection.count() == 1 ? reflect.path_of(state.active) :
       state.selection.count() > 1 ? "{state.selection.count()} entities selected" : "",
     color: skin.faint, size: skin.small)
 }

@@ -142,7 +142,7 @@ template Choice : Hot {
       const ev = await on.click(this)
 
       if !locked {
-        if open && over >= 0 && within(ev.target, list) && options[over] != current {
+        if open && over >= 0 && reflect.within(ev.target, list) && options[over] != current {
           current = options[over]
           open = false
           await ui.changed(this)

@@ -3,7 +3,7 @@
  * @brief The script library of box: string methods, reflection and file functions for scripts.
  *
  * Module box.std. The methods are on the string type (name.lower(), path.ends_with(".flecs")),
- * the functions in the scopes box.std.str, box.std.reflect and box.std.fs.
+ * the functions in the scopes box.std.str, box.std.reflect, box.std.fs and box.std.color.
  */
 
 #ifndef BOX_STD_H
@@ -39,6 +39,95 @@ ECS_STRUCT(StdField, {
     double min;         /**< Smallest value of the range */
     double max;         /**< Largest value of the range */
 });
+
+/** A color as hue, saturation and value, each from 0 to 1, what color.hsv returns */
+ECS_STRUCT(StdHsv, {
+    float h;    /**< Hue, 0 and 1 are red */
+    float s;    /**< Saturation */
+    float v;    /**< Value */
+});
+
+/** A color as hue, saturation and lightness, each from 0 to 1, what color.hsl returns */
+ECS_STRUCT(StdHsl, {
+    float h;    /**< Hue, 0 and 1 are red */
+    float s;    /**< Saturation */
+    float l;    /**< Lightness */
+});
+
+/** Get the hue, saturation and value of a color. A gray has hue and saturation 0.
+ *
+ * @param c The color, its alpha is ignored
+ * @return The hue, saturation and value
+ */
+StdHsv box_std_hsv(
+    rgba c);
+
+/** Get the hue, saturation and lightness of a color. A gray has hue and saturation 0.
+ *
+ * @param c The color, its alpha is ignored
+ * @return The hue, saturation and lightness
+ */
+StdHsl box_std_hsl(
+    rgba c);
+
+/** Get the color of a hue, saturation and value, rounded to bytes. Converting the color back
+ * gives the bytes it was made from.
+ *
+ * @param c The hue, saturation and value; a hue outside 0 to 1 wraps
+ * @param a The alpha of the color
+ * @return The color
+ */
+rgba box_std_from_hsv(
+    StdHsv c,
+    uint8_t a);
+
+/** Get the color of a hue, saturation and lightness, rounded to bytes.
+ *
+ * @param c The hue, saturation and lightness; a hue outside 0 to 1 wraps
+ * @param a The alpha of the color
+ * @return The color
+ */
+rgba box_std_from_hsl(
+    StdHsl c,
+    uint8_t a);
+
+/** Get the hue, saturation and lightness of a hue, saturation and value, without rounding.
+ *
+ * @param c The hue, saturation and value
+ * @return The hue, saturation and lightness, saturation 0 for black and white
+ */
+StdHsl box_std_hsv_hsl(
+    StdHsv c);
+
+/** Get the hue, saturation and value of a hue, saturation and lightness, without rounding.
+ *
+ * @param c The hue, saturation and lightness
+ * @return The hue, saturation and value, saturation 0 for black
+ */
+StdHsv box_std_hsl_hsv(
+    StdHsl c);
+
+/** Write a color as hexadecimal text: #RRGGBB, or #RRGGBBAA with its alpha.
+ *
+ * @param c The color
+ * @param alpha Whether the alpha is written
+ * @param out Receives the text, 10 bytes
+ */
+void box_std_hex(
+    rgba c,
+    bool alpha,
+    char *out);
+
+/** Parse a hexadecimal color: #RGB, #RGBA, #RRGGBB or #RRGGBBAA, the # optional and white space
+ * around it ignored.
+ *
+ * @param text The text
+ * @param fallback The color for text that is not a color, and the alpha of a color without one
+ * @return The color
+ */
+rgba box_std_parse_hex(
+    const char *text,
+    rgba fallback);
 
 /** Register the box.std module.
  *

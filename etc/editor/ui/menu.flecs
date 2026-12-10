@@ -159,7 +159,7 @@ template Menu : Hot {
     while true {
       const e = await on.press(this)
 
-      if !within(e.target, this.lookup("popup")) {
+      if !box.std.reflect.within(e.target, this.lookup("popup")) {
         box.command.commands.run("edit.menu {title}")
       }
     }

@@ -44,14 +44,14 @@ export const curve_presets: CurvePreset[] = [
 
 // The menu of the presets of a curve member
 fn curve_preset_menu(e: entity, component: id, member: string) -> MenuItem[] {
-  const run = "edit.curve_preset {path_of(e)} {reflect.id(component)} {str.quote(member)}"
+  const run = "edit.curve_preset {reflect.path_of(e)} {reflect.id(component)} {str.quote(member)}"
   curve_presets.map((p) -> { item(p.name, "{run} {str.quote(p.name)}", "", "") })
 }
 
 // What the command lines of the keys of a curve or gradient member name it by: the path of the
 // entity, the component and the member
 fn curve_target(e: entity, component: id, member: string) -> string {
-  "{path_of(e)} {reflect.id(component)} {str.quote(member)}"
+  "{reflect.path_of(e)} {reflect.id(component)} {str.quote(member)}"
 }
 
 // The index of the key of the inspector when it is a key of a member, -1 when it is not

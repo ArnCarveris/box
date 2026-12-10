@@ -162,7 +162,7 @@ template CommandPalette {
         while true {
           const ev = await on.press(this)
 
-          if !within(ev.target, palette.lookup("dialog.search")) {
+          if !box.std.reflect.within(ev.target, palette.lookup("dialog.search")) {
             await focus(palette.lookup("dialog.search.input"))
           }
         }

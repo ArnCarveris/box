@@ -13,11 +13,6 @@ using box.ui
 using box.types
 using box.std
 
-// The text of a number for a field: at most three decimals, no trailing zeros
-fn number_text(text: string, integer: bool) -> string {
-  text.is_number() ? str.number(text.to_number(), integer ? 0 : 3) : text
-}
-
 // A number that changes when it is dragged sideways, and that is typed into after a click.
 // A drag reports a change for every step and a submit when it ends, origin holds the number
 // the drag started from. axis colors the edge of the field: 0 for x, 1 for y, 2 for z. target
@@ -78,7 +73,8 @@ template NumberField : Hot {
     }
   } else {
     shown {
-      Text: {value: number_text(current, integer), size: skin.font}
+      Text: {value: current.is_number() ? str.number(current.to_number(), integer ? 0 : 3) :
+        current, size: skin.font}
       Rgb: locked ? skin.faint : skin.text
     }
   }
@@ -169,7 +165,7 @@ template NumberField : Hot {
     while true {
       const e = await on.blur(this)
 
-      if editing && !within(e.related, this) {
+      if editing && !reflect.within(e.related, this) {
         const input = this.lookup("input")
         const typed = input != 0 ? input[TextEdit].value : current
         editing = false

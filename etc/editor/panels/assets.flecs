@@ -181,7 +181,7 @@ template AssetRenameField {
     while true {
       const event = await on.blur(this)
 
-      if !within(event.related, this) {
+      if !reflect.within(event.related, this) {
         box.command.commands.edit.asset_rename_end()
       }
     }

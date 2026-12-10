@@ -5,11 +5,6 @@ using box.material
 using box.types
 using box.std
 
-// A color as hue, saturation and value, each from 0 to 1
-struct Hsv(h: f32, s: f32, v: f32)
-
-struct Hsl(h: f32, s: f32, l: f32)
-
 // Whether two colors with alpha are the same
 fn same_rgba(a: rgba, b: rgba) -> bool {
   a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a
@@ -23,123 +18,31 @@ fn rgb_rgba(c: Rgb, a: f32) -> rgba {
   {c.r, c.g, c.b, round(flecs.script.math.clamp(a, 0, 1) * 255)}
 }
 
-// A color from hue, saturation and value
-fn hsv_rgb(c: Hsv) -> Rgb {
-  const h6 = (c.h - flecs.script.math.floor(c.h)) * 6
-  const k = flecs.script.math.floor(h6)
-  const f = h6 - k
-  const p = c.v * (1 - c.s)
-  const q = c.v * (1 - f * c.s)
-  const t = c.v * (1 - (1 - f) * c.s)
-  const r = k == 0 ? c.v : k == 1 ? q : k == 2 ? p : k == 3 ? p : k == 4 ? t : c.v
-  const g = k == 0 ? t : k == 1 ? c.v : k == 2 ? c.v : k == 3 ? q : k == 4 ? p : p
-  const b = k == 0 ? p : k == 1 ? p : k == 2 ? t : k == 3 ? c.v : k == 4 ? c.v : q
-  {round(r * 255), round(g * 255), round(b * 255)}
-}
-
-// The hue, saturation and value of a color
-fn rgb_hsv(c: Rgb) -> Hsv {
-  const cr: f32 = c.r
-  const cg: f32 = c.g
-  const cb: f32 = c.b
-  const r = cr / 255
-  const g = cg / 255
-  const b = cb / 255
-  const hi = max(max(r, g), b)
-  const lo = min(min(r, g), b)
-  const d = hi - lo
-  const h = d == 0 ? 0 : hi == r ? (g - b) / d : hi == g ? (b - r) / d + 2 : (r - g) / d + 4
-  {h: h < 0 ? h / 6 + 1 : h / 6, s: hi == 0 ? 0 : d / hi, v: hi}
-}
-
-fn hsv_hsl(c: Hsv) -> Hsl {
-  const l = c.v * (1 - c.s / 2)
-  const m = min(l, 1 - l)
-  {h: c.h, s: m > 0 ? (c.v - l) / m : 0, l: l}
-}
-
-fn hsl_hsv(c: Hsl) -> Hsv {
-  const v = c.l + c.s * min(c.l, 1 - c.l)
-  {h: c.h, s: v > 0 ? 2 * (1 - c.l / v) : 0, v: v}
-}
-
-fn hsl_rgb(c: Hsl) -> Rgb {
-  hsv_rgb(hsl_hsv(c))
-}
-
-fn rgb_hsl(c: Rgb) -> Hsl {
-  hsv_hsl(rgb_hsv(c))
-}
-
 fn rgb_hsv_from(c: Rgb, was: Hsv) -> Hsv {
-  const n = rgb_hsv(c)
+  const n = box.std.color.hsv(rgb_rgba(c, 1))
   {h: n.s > 0 ? n.h : was.h, s: n.v > 0 ? n.s : was.s, v: n.v}
 }
 
 fn rgb_hsl_from(c: Rgb, was: Hsl) -> Hsl {
-  const n = rgb_hsl(c)
+  const n = box.std.color.hsl(rgb_rgba(c, 1))
   {h: n.s > 0 ? n.h : was.h, s: n.l > 0 && n.l < 1 ? n.s : was.s, l: n.l}
 }
 
 fn hsv_hsl_from(c: Hsv, was: Hsl) -> Hsl {
-  const n = hsv_hsl(c)
+  const n = box.std.color.hsv_hsl(c)
   {h: n.h, s: n.l > 0 && n.l < 1 ? n.s : was.s, l: n.l}
 }
 
 fn hsl_hsv_from(c: Hsl, was: Hsv) -> Hsv {
-  const n = hsl_hsv(c)
+  const n = box.std.color.hsl_hsv(c)
   {h: n.h, s: n.v > 0 ? n.s : was.s, v: n.v}
-}
-
-// Two hexadecimal digits of a number from 0 to 255
-fn hex2(n: f32) -> string {
-  const digits = "0123456789ABCDEF"
-  const v = flecs.script.math.clamp(round(n), 0, 255)
-  const hi = flecs.script.math.floor(v / 16)
-  const lo = v - hi * 16
-  "{digits.sub(hi, hi + 1)}{digits.sub(lo, lo + 1)}"
-}
-
-// The value of a hexadecimal digit, -1 for a character that is not one
-fn hex_digit(c: string) -> f32 {
-  const i = "0123456789ABCDEF".find(c.upper())
-  c.len() == 1 ? i : -1
-}
-
-// The byte at a pair of hexadecimal digits of a text, -1 when they are not digits
-fn hex_byte(t: string, at: i32) -> f32 {
-  const a = hex_digit(t.sub(at, at + 1))
-  const b = hex_digit(t.sub(at + 1, at + 2))
-  a >= 0 && b >= 0 ? a * 16 + b : -1
-}
-
-fn hex_short(t: string, at: i32) -> f32 {
-  const a = hex_digit(t.sub(at, at + 1))
-  a >= 0 ? a * 17 : -1
-}
-
-// The hexadecimal text of a color like #FFAA00, with its alpha like #FFAA0080
-fn rgba_hex(c: rgba, alpha: bool) -> string {
-  alpha ? "#{hex2(c.r)}{hex2(c.g)}{hex2(c.b)}{hex2(c.a)}" : "#{hex2(c.r)}{hex2(c.g)}{hex2(c.b)}"
-}
-
-// The color of a hexadecimal color like #FA0, #FFAA00 or #FFAA0080, the fallback for text that
-// is not one. A color without alpha keeps the alpha of the fallback
-fn hex_rgba(text: string, fallback: rgba) -> rgba {
-  const t = text.trim().starts_with("#") ? text.trim().sub(1, text.trim().len()) : text.trim()
-  const n = t.len()
-  const short = n == 3 || n == 4
-  const r = short ? hex_short(t, 0) : n == 6 || n == 8 ? hex_byte(t, 0) : -1
-  const g = short ? hex_short(t, 1) : n == 6 || n == 8 ? hex_byte(t, 2) : -1
-  const b = short ? hex_short(t, 2) : n == 6 || n == 8 ? hex_byte(t, 4) : -1
-  const a = n == 4 ? hex_short(t, 3) : n == 8 ? hex_byte(t, 6) : fallback.a
-  r >= 0 && g >= 0 && b >= 0 && a >= 0 ? {r, g, b, a} : fallback
 }
 
 struct Picked(hsv: Hsv, hsl: Hsl, color: Rgb, alpha: f32)
 
 fn rgba_picked(c: rgba) -> Picked {
-  {hsv: rgb_hsv(rgba_rgb(c)), hsl: rgb_hsl(rgba_rgb(c)), color: rgba_rgb(c), alpha: c.a / 255.0}
+  {hsv: box.std.color.hsv(c), hsl: box.std.color.hsl(c), color: rgba_rgb(c),
+    alpha: c.a / 255.0}
 }
 
 fn picked_rgba(p: Picked) -> rgba {
@@ -151,12 +54,18 @@ fn pick_rgba(p: Picked, c: rgba) -> Picked {
     color: rgba_rgb(c), alpha: c.a / 255.0}
 }
 
+fn pick_rgb(p: Picked, c: Rgb) -> Picked {
+  {hsv: rgb_hsv_from(c, p.hsv), hsl: rgb_hsl_from(c, p.hsl), color: c, alpha: p.alpha}
+}
+
 fn pick_hsv(p: Picked, c: Hsv) -> Picked {
-  {hsv: c, hsl: hsv_hsl_from(c, p.hsl), color: hsv_rgb(c), alpha: p.alpha}
+  {hsv: c, hsl: hsv_hsl_from(c, p.hsl), color: rgba_rgb(box.std.color.from_hsv(c)),
+    alpha: p.alpha}
 }
 
 fn pick_hsl(p: Picked, c: Hsl) -> Picked {
-  {hsv: hsl_hsv_from(c, p.hsv), hsl: c, color: hsl_rgb(c), alpha: p.alpha}
+  {hsv: hsl_hsv_from(c, p.hsv), hsl: c, color: rgba_rgb(box.std.color.from_hsl(c)),
+    alpha: p.alpha}
 }
 
 fn pick_channel(p: Picked, space: string, i: i32, n: f32) -> Picked {
@@ -164,14 +73,14 @@ fn pick_channel(p: Picked, space: string, i: i32, n: f32) -> Picked {
   const byte = flecs.script.math.clamp(round(n), 0, 255)
   const top = rgb ? 255 : i == 0 ? 360 : 100
   const part = flecs.script.math.clamp(n, 0, top) / top
-  const c: rgba = {i == 0 ? byte : p.color.r, i == 1 ? byte : p.color.g,
-    i == 2 ? byte : p.color.b, round(p.alpha * 255)}
+  const c: Rgb = {i == 0 ? byte : p.color.r, i == 1 ? byte : p.color.g,
+    i == 2 ? byte : p.color.b}
   const v: Hsv = {h: i == 0 ? part : p.hsv.h, s: i == 1 ? part : p.hsv.s,
     v: i == 2 ? part : p.hsv.v}
   const l: Hsl = {h: i == 0 ? part : p.hsl.h, s: i == 1 ? part : p.hsl.s,
     l: i == 2 ? part : p.hsl.l}
   const a: Picked = {hsv: p.hsv, hsl: p.hsl, color: p.color, alpha: part}
-  i == 3 ? a : rgb ? pick_rgba(p, c) : space == "HSL" ? pick_hsl(p, l) : pick_hsv(p, v)
+  i == 3 ? a : rgb ? pick_rgb(p, c) : space == "HSL" ? pick_hsl(p, l) : pick_hsv(p, v)
 }
 
 fn picked_text(p: Picked, space: string, i: i32) -> string {

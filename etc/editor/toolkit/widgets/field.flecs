@@ -74,7 +74,7 @@ template Field {
     while true {
       const e = await on.click(this)
 
-      if clear && !locked && within(e.target, this.lookup("clear_text")) {
+      if clear && !locked && reflect.within(e.target, this.lookup("clear_text")) {
         typed = ""
         current = ""
         await focus(this.lookup("input"))
@@ -108,7 +108,7 @@ template Field {
         input[TextEdit].value = value
       }
 
-      if within(ui.focused(), this) {
+      if reflect.within(ui.focused(), this) {
         focused = false
         await focus(0)
       }
@@ -130,7 +130,7 @@ template Field {
       focused = true
       const e = await on.blur(this)
 
-      if !within(e.related, this) {
+      if !reflect.within(e.related, this) {
         focused = false
 
         if !locked && typed != current {

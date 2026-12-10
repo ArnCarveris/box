@@ -183,63 +183,6 @@ static ecs_world_t* toolkit_world(void) {
     return world;
 }
 
-void Toolkit_color_rgb_round_trip(void) {
-    ecs_world_t *world = toolkit_world();
-    int32_t r, g, b;
-    for (r = 0; r <= 255; r += r == 255 ? 1 : (r + 17 > 255 ? 255 - r : 17)) {
-        for (g = 0; g <= 255; g += g == 255 ? 1 : (g + 17 > 255 ? 255 - g : 17)) {
-            for (b = 0; b <= 255; b += b == 255 ? 1 : (b + 17 > 255 ? 255 - b : 17)) {
-                char *expr = flecs_asprintf(
-                    "box.toolkit.rgba_hex(box.toolkit.rgb_rgba(box.toolkit.hsv_rgb("
-                    "box.toolkit.rgb_hsv({%d, %d, %d})), 1), false) == \"#%02X%02X%02X\" && "
-                    "box.toolkit.rgba_hex(box.toolkit.rgb_rgba(box.toolkit.hsl_rgb("
-                    "box.toolkit.rgb_hsl({%d, %d, %d})), 1), false) == \"#%02X%02X%02X\"",
-                    r, g, b, r, g, b, r, g, b, r, g, b);
-                toolkit_check(world, expr);
-                ecs_os_free(expr);
-            }
-        }
-    }
-
-    ecs_fini(world);
-}
-
-void Toolkit_color_known_values(void) {
-    ecs_world_t *world = toolkit_world();
-    const char *checks[] = {
-        "box.toolkit.rgb_hsv({255, 0, 0}).h == 0 && box.toolkit.rgb_hsv({255, 0, 0}).s == 1 && "
-            "box.toolkit.rgb_hsv({255, 0, 0}).v == 1",
-        "flecs.script.math.abs(box.toolkit.rgb_hsv({0, 0, 255}).h - 2.0 / 3) < 0.0001",
-        "flecs.script.math.abs(box.toolkit.rgb_hsl({255, 128, 0}).h - 30.0 / 360) < 0.001 && "
-            "box.toolkit.rgb_hsl({255, 128, 0}).s == 1 && "
-            "flecs.script.math.abs(box.toolkit.rgb_hsl({255, 128, 0}).l - 0.5) < 0.002",
-        "box.toolkit.rgb_hsl({255, 255, 255}).l == 1 && box.toolkit.rgb_hsl({0, 0, 0}).l == 0",
-        "box.toolkit.rgba_hex(box.toolkit.rgb_rgba("
-            "box.toolkit.hsl_rgb({h: 0.5, s: 1, l: 0.25}), 1), false) == \"#008080\"",
-        "box.toolkit.rgba_hex(box.toolkit.rgb_rgba(box.toolkit.hsv_rgb({h: 1, s: 1, v: 1}), 1), "
-            "false) == \"#FF0000\"",
-        "flecs.script.math.abs("
-            "box.toolkit.hsl_hsv(box.toolkit.hsv_hsl({h: 0.3, s: 0.4, v: 0.7})).s "
-            "- 0.4) < 0.00001",
-        "flecs.script.math.abs("
-            "box.toolkit.hsl_hsv(box.toolkit.hsv_hsl({h: 0.3, s: 0.4, v: 0.7})).v "
-            "- 0.7) < 0.00001",
-        "flecs.script.math.abs("
-            "box.toolkit.hsv_hsl(box.toolkit.hsl_hsv({h: 0.6, s: 0.25, l: 0.8})).s "
-            "- 0.25) < 0.00001",
-        "flecs.script.math.abs("
-            "box.toolkit.hsv_hsl(box.toolkit.hsl_hsv({h: 0.6, s: 0.25, l: 0.8})).l "
-            "- 0.8) < 0.00001"
-    };
-
-    int32_t i;
-    for (i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
-        toolkit_check(world, checks[i]);
-    }
-
-    ecs_fini(world);
-}
-
 void Toolkit_color_keeps_hue(void) {
     ecs_world_t *world = toolkit_world();
     const char *checks[] = {
@@ -265,8 +208,7 @@ void Toolkit_color_channels_round_trip(void) {
     test_assert(ecs_script(world, { .code =
         "using box.toolkit\n"
         "using box.material\n"
-        "const start: Picked = {hsv: rgb_hsv({200, 60, 40}), hsl: rgb_hsl({200, 60, 40}),\n"
-        "  color: {200, 60, 40}, alpha: 1}\n"
+        "const start = rgba_picked({200, 60, 40, 255})\n"
         "const hsl_1 = pick_channel(start, \"HSL\", 2, 37.5)\n"
         "const hsl_2 = pick_channel(hsl_1, \"HSL\", 1, 12.3)\n"
         "const hsl_3 = pick_channel(hsl_2, \"HSL\", 0, 201.7)\n"
@@ -276,6 +218,8 @@ void Toolkit_color_channels_round_trip(void) {
         "const rgb_1 = pick_channel(hsb_3, \"RGB\", 1, 77)\n"
         "const black = pick_channel(hsb_3, \"HSB\", 2, 0)\n"
         "const back = pick_channel(black, \"HSB\", 2, 50)\n"
+        "const faded = pick_channel(hsb_3, \"HSB\", 3, 37.5)\n"
+        "const red = pick_channel(faded, \"RGB\", 0, 10)\n"
         "if picked_text(hsl_1, \"HSL\", 2) == \"37.5\" {\n"
         "  check_0 {}\n"
         "}\n"
@@ -308,18 +252,21 @@ void Toolkit_color_channels_round_trip(void) {
         "  picked_text(rgb_1, \"RGB\", 0) == picked_text(hsb_3, \"RGB\", 0) {\n"
         "  check_7 {}\n"
         "}\n"
-        "if same_rgba(rgb_rgba(hsv_rgb(hsb_3.hsv), 1), rgb_rgba(hsb_3.color, 1)) &&\n"
-        "  same_rgba(rgb_rgba(hsl_rgb(hsl_3.hsl), 1), rgb_rgba(hsl_3.color, 1)) {\n"
+        "if same_rgba(box.std.color.from_hsv(hsb_3.hsv), picked_rgba(hsb_3)) &&\n"
+        "  same_rgba(box.std.color.from_hsl(hsl_3.hsl), picked_rgba(hsl_3)) {\n"
         "  check_8 {}\n"
         "}\n"
         "if picked_text(back, \"HSB\", 0) == \"201.7\" &&\n"
         "  picked_text(back, \"HSB\", 1) == \"55.5\" {\n"
         "  check_9 {}\n"
         "}\n"
+        "if picked_text(red, \"HSB\", 3) == \"37.5\" && picked_text(red, \"RGB\", 0) == \"10\" {\n"
+        "  check_10 {}\n"
+        "}\n"
     }) != 0);
 
     int32_t i;
-    for (i = 0; i < 10; i ++) {
+    for (i = 0; i < 11; i ++) {
         char name[16];
         ecs_os_snprintf(name, sizeof(name), "check_%d", i);
         if (!ecs_lookup(world, name)) {
@@ -327,29 +274,6 @@ void Toolkit_color_channels_round_trip(void) {
         }
 
         test_assert(ecs_lookup(world, name) != 0);
-    }
-
-    ecs_fini(world);
-}
-
-void Toolkit_color_hex(void) {
-    ecs_world_t *world = toolkit_world();
-    const char *checks[] = {
-        "box.toolkit.rgba_hex({255, 170, 0, 128}, true) == \"#FFAA0080\"",
-        "box.toolkit.rgba_hex({255, 170, 0, 128}, false) == \"#FFAA00\"",
-        "box.toolkit.same_rgba(box.toolkit.hex_rgba(\"#FFAA00\", {1, 2, 3, 40}), {255, 170, 0, "
-            "40})",
-        "box.toolkit.same_rgba(box.toolkit.hex_rgba(\"ffaa0080\", {1, 2, 3, 40}), {255, 170, 0, "
-            "128})",
-        "box.toolkit.same_rgba(box.toolkit.hex_rgba(\" #fa0 \", {1, 2, 3, 40}), {255, 170, 0, 40})",
-        "box.toolkit.same_rgba(box.toolkit.hex_rgba(\"#fa08\", {1, 2, 3, 40}), {255, 170, 0, 136})",
-        "box.toolkit.same_rgba(box.toolkit.hex_rgba(\"#FFAA0\", {1, 2, 3, 40}), {1, 2, 3, 40})",
-        "box.toolkit.same_rgba(box.toolkit.hex_rgba(\"#GGAA00\", {1, 2, 3, 40}), {1, 2, 3, 40})"
-    };
-
-    int32_t i;
-    for (i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
-        toolkit_check(world, checks[i]);
     }
 
     ecs_fini(world);

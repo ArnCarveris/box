@@ -251,7 +251,7 @@ template PropEditor {
   const raw = prop_value(e, component, path)
   const shown = degrees && raw.is_number() ? str.number(raw.to_number() * 180 / PI, 3) : raw
   const base = path == "" ? "" : "{path}."
-  const target = "{path_of(e)} {reflect.id(component)} {str.quote(path)}"
+  const target = "{reflect.path_of(e)} {reflect.id(component)} {str.quote(path)}"
   const opaque = kind == "color" && type != 0 && reflect.members(type).count() == 4 ? -1 : 255
 
   Layout: {direction: Row, v: Middle, spacing: 4}
@@ -522,17 +522,17 @@ template TransformRow : Hot {
         locked: computed, axis: i, label: part.upper(), degrees: degrees)
     } else {
       NumberField "part_{i}"(value: title == "Scale" ? "1" : "0", axis: i, label: part.upper(),
-        target: "{path_of(e)} {reflect.id(component)} {part}")
+        target: "{reflect.path_of(e)} {reflect.id(component)} {part}")
     }
   }
 
   if status != "" {
     IconButton reset(icon: "reset", size: 22, tip: "Revert {title} to the prefab",
       enabled: status == "overridden" && !computed,
-      command: "edit.prefab_revert {path_of(e)} {reflect.id(component)}")
+      command: "edit.prefab_revert {reflect.path_of(e)} {reflect.id(component)}")
   } else {
     IconButton reset(icon: "reset", size: 22, tip: "Reset {title}", enabled: has && !computed,
-      command: "edit.reset {path_of(e)} {reflect.id(component)}")
+      command: "edit.reset {reflect.path_of(e)} {reflect.id(component)}")
   }
 
   async {
@@ -546,7 +546,7 @@ template TransformRow : Hot {
         const x = degrees ? str.number(n.to_number() * PI / 180, 6) : n
         const axis = i == 0 ? "x" : i == 1 ? "y" : "z"
         box.command.commands.run(
-          "edit.set_from {path_of(e)} {reflect.id(component)} {axis} \"\" {str.quote(x)}")
+          "edit.set_from {reflect.path_of(e)} {reflect.id(component)} {axis} \"\" {str.quote(x)}")
       }
     }
   }
@@ -575,11 +575,11 @@ template SectionHeader : Foldout {
 
   if revert {
     IconButton revert(icon: "reset", size: 22, tip: "Revert to the prefab",
-      command: "edit.prefab_revert {path_of(e)} {reflect.id(component)}")
+      command: "edit.prefab_revert {reflect.path_of(e)} {reflect.id(component)}")
   }
 
   IconButton more(icon: "more_h", size: 22, tip: "Component options",
-    command: "edit.component_popup {path_of(e)} {reflect.id(component)}")
+    command: "edit.component_popup {reflect.path_of(e)} {reflect.id(component)}")
 }
 
 // The transform of the active entity: its position, its rotation in degrees and its scale
@@ -695,13 +695,13 @@ template PrefabInfo {
   prop overrides: i32 = 0
   prop users: i32 = -1
 
-  const p_path = path_of(e)
+  const p_path = reflect.path_of(e)
 
   Layout: {direction: Row, v: Middle, padding: {0, 6, 8, 8}, spacing: 4}
   Item: {width: {mode: Grow, content_min: false}}
 
   if prefab != 0 && !part {
-    Button base(label: name_of(prefab), icon: "instance", color: tint_template, height: 22,
+    Button base(label: reflect.name_of(prefab), icon: "instance", color: tint_template, height: 22,
       tip: "Select the prefab", command: "edit.prefab_select {p_path}")
     Button edit(label: "Edit", icon: "rename", height: 22, tip: "Edit the prefab in this instance",
       command: "edit.prefab_edit {p_path}")
@@ -716,7 +716,7 @@ template PrefabInfo {
     IconButton unlink(icon: "link", size: 22, tip: "Unlink from the prefab",
       command: "edit.prefab_unlink {p_path}")
   } else if prefab != 0 {
-    Button owner(label: "Part of {name_of(prefab)}", icon: "instance", color: tint_template,
+    Button owner(label: "Part of {reflect.name_of(prefab)}", icon: "instance", color: tint_template,
       height: 22, tip: "Edit the prefab", command: "edit.prefab_edit {p_path}")
   } else if users >= 0 {
     Icon glyph(name: "template", size: 14, color: tint_template)
@@ -748,9 +748,9 @@ template EntityHeader {
       KindIcon glyph(e: e, size: 17)
     }
 
-    Field name(value: name_of(e), placeholder: "Unnamed", target: path_of(e))
+    Field name(value: reflect.name_of(e), placeholder: "Unnamed", target: reflect.path_of(e))
     IconButton more(icon: "more", size: 26, tip: "Entity options",
-      command: "edit.entity_popup_here {path_of(e)}")
+      command: "edit.entity_popup_here {reflect.path_of(e)}")
   }
 
   info {
@@ -771,7 +771,7 @@ template EntityHeader {
       Layout: {direction: Row, v: Middle}
       Item: {width: {mode: Grow, content_min: false}}
       ClipChildren
-      Code path(text: path_of(e), color: skin.faint, size: skin.small)
+      Code path(text: reflect.path_of(e), color: skin.faint, size: skin.small)
     }
   }
 
@@ -1067,7 +1067,7 @@ template ComponentAdder {
         } else if typed != "" && e == 0 {
           box.command.commands.run("edit.scene_add_picked {str.quote(typed)}")
         } else if typed != "" {
-          box.command.commands.run("edit.add_picked {path_of(e)} {str.quote(typed)}")
+          box.command.commands.run("edit.add_picked {reflect.path_of(e)} {str.quote(typed)}")
         } else {
           box.command.commands.edit.adding(false)
         }
@@ -1248,7 +1248,7 @@ template SurfaceRow : Hot {
     status == "default" || locked ? skin.faint : skin.muted)
 
   if fresh {
-    ColorField color(value: rgb_rgba(default_rgb, 1), target: "{path_of(e)} {name} \"\"")
+    ColorField color(value: rgb_rgba(default_rgb, 1), target: "{reflect.path_of(e)} {name} \"\"")
   } else if second != "" {
     PropEditor editor(e: e, component: component, path: path, kind: kind, locked: locked,
       label: "U")
@@ -1261,7 +1261,7 @@ template SurfaceRow : Hot {
 
   IconButton reset(icon: "reset", size: 20, enabled: status == "",
     tip: m != 0 && m.has(component) ? "Use {m.name()}" : "Reset {short_name(name)}",
-    command: "edit.remove {path_of(e)} {name}")
+    command: "edit.remove {reflect.path_of(e)} {name}")
 
   async {
     while true {
@@ -1269,7 +1269,7 @@ template SurfaceRow : Hot {
 
       if fresh && ev.widget == this.lookup("color") {
         const c = ev.widget[ColorField.mut].current
-        box.command.commands.run("edit.set_rgb {path_of(e)} {name} \"\" {c.r} {c.g} {c.b}")
+        box.command.commands.run("edit.set_rgb {reflect.path_of(e)} {name} \"\" {c.r} {c.g} {c.b}")
       }
     }
   }
@@ -1434,7 +1434,7 @@ template TextureSlot : Hot {
   prop e: entity = 0
   prop slot: string = ""
 
-  const p = path_of(e)
+  const p = reflect.path_of(e)
   const m = material_of(e)
   const tex = slot_texture(e, slot)
   const status = surface_status(e, PbrTextures, slot)
@@ -1484,7 +1484,7 @@ template TextureSlot : Hot {
     while true {
       const ev = await on.click(pick)
 
-      if !locked && !within(ev.target, pick.lookup("list")) {
+      if !locked && !reflect.within(ev.target, pick.lookup("list")) {
         box.command.commands.edit.texture_pick(e, slot, !open)
       }
     }
@@ -1544,7 +1544,7 @@ template MaterialNameField {
     while true {
       const event = await on.blur(this)
 
-      if !within(event.related, this) {
+      if !reflect.within(event.related, this) {
         box.command.commands.edit.material_name_end()
       }
     }
@@ -1556,7 +1556,7 @@ template MaterialSection {
 
   mut open = true
 
-  const p = path_of(e)
+  const p = reflect.path_of(e)
   const m = material_of(e)
   const prefab = is_material(e)
   const mode_type = member_type(texture.Mapping, "mode")

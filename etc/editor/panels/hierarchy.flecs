@@ -72,7 +72,7 @@ template PrefabBanner {
     Layout: {direction: Column, spacing: 1}
     Item: {width: {mode: Grow, content_min: false}}
     ClipChildren
-    Label title(text: "Editing prefab {name_of(p)}", color: skin.text)
+    Label title(text: "Editing prefab {reflect.name_of(p)}", color: skin.text)
   }
 
   Button done(label: "Done", icon: "check", height: 24, primary: true,
@@ -126,14 +126,14 @@ template RenameField {
   Border: {width: 1, radius: 3, color: solid(skin.accent)}
 
   input {
-    TextEdit: {value: name_of(e), size: skin.font}
+    TextEdit: {value: reflect.name_of(e), size: skin.font}
     Item: {width: {mode: Grow}}
     Rgb: skin.text
   }
 
   async {
     await focus(input)
-    ui.select(input, 0, name_of(e).len())
+    ui.select(input, 0, reflect.name_of(e).len())
   }
 
   async {
@@ -143,7 +143,7 @@ template RenameField {
       if event.widget.has(TextEdit) {
         const name = event.widget[TextEdit].value.trim()
 
-        if name != "" && name != name_of(e) {
+        if name != "" && name != reflect.name_of(e) {
           box.command.commands.run("edit.rename {e.path()} {str.quote(name)}")
         }
 
@@ -156,7 +156,7 @@ template RenameField {
     while true {
       const event = await on.blur(this)
 
-      if !within(event.related, this) {
+      if !reflect.within(event.related, this) {
         box.command.commands.edit.rename_end()
       }
     }
@@ -183,7 +183,7 @@ template TreeRow : Hot {
   const none: entity = 0
   const source_template = !alive ? none : instance_of(e) != 0 ? instance_of(e) : prefab_of(e)
   const generated = alive ? e.target(flecs.script.ScriptTemplate) != 0 : false
-  const number = path_of(e).split("#").last()
+  const number = reflect.path_of(e).split("#").last()
   const shown_name = named ? label : "#{number}"
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 8}, spacing: 0}
@@ -403,7 +403,7 @@ fn tree_row(list: entity, e: entity) -> entity {
   mut found: entity = 0
 
   for row in shell.commands.core.query("box.editor.TreeRow") {
-    if found == 0 && row.entity[TreeRow].e == e && within(row.entity, list) {
+    if found == 0 && row.entity[TreeRow].e == e && reflect.within(row.entity, list) {
       found = row.entity
     }
   }

@@ -6,6 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include <string.h>
+#include <math.h>
 #include "../../../../src/posix.h"
 
 static int std_sets = 0;
@@ -188,6 +189,243 @@ void Std_reflect_unique_name_reactive(void) {
 
     ecs_set_name(world, cube_2, "cube");
     test_str(*(char**)ecs_get_id(world, out, text), "cube_2");
+
+    ecs_fini(world);
+}
+
+void Std_reflect_path_name(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_entity(world, { .name = "child", .parent = parent });
+    ecs_entity_t gone = ecs_new(world);
+    ecs_delete(world, gone);
+
+    ecs_script_vars_t *vars = ecs_script_vars_init(world);
+    *(ecs_entity_t*)ecs_script_vars_define(vars, "gone", ecs_entity_t)->value.ptr = gone;
+    *(ecs_entity_t*)ecs_script_vars_define(vars, "anon", ecs_entity_t)->value.ptr =
+        ecs_new(world);
+
+    const char *exprs[][2] = {
+        { "box.std.reflect.path_of(parent.child)", "parent.child" },
+        { "box.std.reflect.name_of(parent.child)", "child" },
+        { "box.std.reflect.path_of(parent)", "parent" },
+        { "box.std.reflect.path_of(gone)", "" },
+        { "box.std.reflect.name_of(gone)", "" },
+        { "box.std.reflect.path_of(0)", "" },
+        { "box.std.reflect.name_of(anon)", "" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(exprs) / sizeof(exprs[0])); i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, exprs[i][0], &v,
+            &(ecs_expr_eval_desc_t){ .vars = vars }) != NULL);
+        test_assert(v.type == ecs_id(ecs_string_t));
+        test_str(*(char**)v.ptr, exprs[i][1]);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    ecs_script_vars_fini(vars);
+    ecs_fini(world);
+}
+
+void Std_reflect_path_reactive(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t text = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Text" }),
+        .members = {{ "value", ecs_id(ecs_string_t) }}
+    });
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_entity_t child = ecs_entity(world, { .name = "child", .parent = parent });
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "view" }),
+        .code =
+            "using box.std\n"
+            "template Paths {\n"
+            "  prop e: entity = 0\n"
+            "  path { Text: {reflect.path_of(e)} }\n"
+            "  name { Text: {reflect.name_of(e)} }\n"
+            "}\n"
+            "n { Paths: {e: parent.child} }\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t path = ecs_lookup(world, "n.path");
+    ecs_entity_t name = ecs_lookup(world, "n.name");
+    test_assert(path != 0);
+    test_assert(name != 0);
+    test_str(*(char**)ecs_get_id(world, path, text), "parent.child");
+    test_str(*(char**)ecs_get_id(world, name, text), "child");
+
+    ecs_set_name(world, parent, "root");
+    test_str(*(char**)ecs_get_id(world, path, text), "root.child");
+
+    ecs_set_name(world, child, "kid");
+    test_str(*(char**)ecs_get_id(world, path, text), "root.kid");
+    test_str(*(char**)ecs_get_id(world, name, text), "kid");
+
+    ecs_delete(world, child);
+    test_str(*(char**)ecs_get_id(world, path, text), "");
+    test_str(*(char**)ecs_get_id(world, name, text), "");
+
+    ecs_fini(world);
+}
+
+void Std_reflect_within(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t a = ecs_entity(world, { .name = "a" });
+    ecs_entity_t b = ecs_entity(world, { .name = "b", .parent = a });
+    ecs_entity(world, { .name = "c", .parent = b });
+    ecs_entity(world, { .name = "d" });
+    ecs_entity_t gone = ecs_new(world);
+    ecs_delete(world, gone);
+
+    ecs_script_vars_t *vars = ecs_script_vars_init(world);
+    *(ecs_entity_t*)ecs_script_vars_define(vars, "gone", ecs_entity_t)->value.ptr = gone;
+
+    const char *checks[] = {
+        "box.std.reflect.within(a, a)",
+        "box.std.reflect.within(a.b.c, a)",
+        "box.std.reflect.within(a.b.c, a.b)",
+        "!box.std.reflect.within(a, a.b)",
+        "!box.std.reflect.within(d, a)",
+        "!box.std.reflect.within(0, a)",
+        "!box.std.reflect.within(a, 0)",
+        "!box.std.reflect.within(gone, a)"
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, checks[i], &v,
+            &(ecs_expr_eval_desc_t){ .vars = vars }) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        test_bool(*(bool*)v.ptr, true);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    ecs_script_vars_fini(vars);
+    ecs_fini(world);
+}
+
+void Std_color_round_trip(void) {
+    for (int32_t r = 0; r < 256; r += 3) {
+        for (int32_t g = 0; g < 256; g += 3) {
+            for (int32_t b = 0; b < 256; b += 3) {
+                rgba c = { (uint8_t)r, (uint8_t)g, (uint8_t)b, 77 };
+                rgba v = box_std_from_hsv(box_std_hsv(c), 77);
+                rgba l = box_std_from_hsl(box_std_hsl(c), 77);
+                if (memcmp(&v, &c, sizeof(rgba)) || memcmp(&l, &c, sizeof(rgba))) {
+                    printf("%d %d %d\n", r, g, b);
+                }
+
+                test_assert(!memcmp(&v, &c, sizeof(rgba)));
+                test_assert(!memcmp(&l, &c, sizeof(rgba)));
+            }
+        }
+    }
+
+    for (int32_t i = 0; i <= 20; i ++) {
+        for (int32_t j = 0; j <= 20; j ++) {
+            StdHsv hsv = { 0.37f, i / 20.0f, j / 20.0f };
+            StdHsv back = box_std_hsl_hsv(box_std_hsv_hsl(hsv));
+            test_flt(back.h, hsv.h);
+            test_assert(fabsf(back.v - hsv.v) < 1e-5f);
+            if (hsv.v > 0) {
+                test_assert(fabsf(back.s - hsv.s) < 1e-5f);
+            }
+
+            StdHsl hsl = { 0.81f, i / 20.0f, j / 20.0f };
+            StdHsl again = box_std_hsv_hsl(box_std_hsl_hsv(hsl));
+            test_assert(fabsf(again.l - hsl.l) < 1e-5f);
+            if (hsl.l > 0 && hsl.l < 1) {
+                test_assert(fabsf(again.s - hsl.s) < 1e-5f);
+            }
+        }
+    }
+}
+
+void Std_color_known_values(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    const char *checks[] = {
+        "box.std.color.hsv({255, 0, 0, 255}).h == 0 && box.std.color.hsv({255, 0, 0, 255}).s == 1",
+        "box.std.color.hsv({255, 0, 0, 255}).v == 1",
+        "flecs.script.math.abs(box.std.color.hsv({0, 0, 255, 255}).h - 2.0 / 3) < 0.0001",
+        "flecs.script.math.abs(box.std.color.hsl({255, 128, 0, 255}).h - 30.0 / 360) < 0.001",
+        "box.std.color.hsl({255, 128, 0, 255}).s == 1",
+        "flecs.script.math.abs(box.std.color.hsl({255, 128, 0, 255}).l - 0.5) < 0.002",
+        "box.std.color.hsl({255, 255, 255, 255}).l == 1 && box.std.color.hsl({0, 0, 0, 0}).l == 0",
+        "box.std.color.hsv({128, 128, 128, 255}).s == 0",
+        "box.std.color.hex(box.std.color.from_hsl({h: 0.5, s: 1, l: 0.25}), true) == \"#008080FF\"",
+        "box.std.color.hex(box.std.color.from_hsv({h: 1, s: 1, v: 1}), false) == \"#FF0000\"",
+        "box.std.color.hex(box.std.color.from_hsv({h: -0.5, s: 1, v: 1}), false) == \"#00FFFF\"",
+        "box.std.color.hsv_hsl({h: 0.2, s: 0, v: 1}).l == 1",
+        "box.std.color.hsl_hsv({h: 0.2, s: 1, l: 0.5}).s == 1",
+        "box.std.color.hsl_hsv({h: 0.2, s: 1, l: 0.5}).v == 1"
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, checks[i], &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        if (!*(bool*)v.ptr) {
+            printf("%s\n", checks[i]);
+        }
+
+        test_bool(*(bool*)v.ptr, true);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    ecs_fini(world);
+}
+
+void Std_color_hex(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    const char *texts[][2] = {
+        { "box.std.color.hex({255, 170, 0, 128}, true)", "#FFAA0080" },
+        { "box.std.color.hex({255, 170, 0, 128}, false)", "#FFAA00" },
+        { "box.std.color.hex(box.std.color.parse(\"#FFAA00\", {1, 2, 3, 40}), true)",
+            "#FFAA0028" },
+        { "box.std.color.hex(box.std.color.parse(\"ffaa0080\", {1, 2, 3, 40}), true)",
+            "#FFAA0080" },
+        { "box.std.color.hex(box.std.color.parse(\" #fa0 \", {1, 2, 3, 40}), true)",
+            "#FFAA0028" },
+        { "box.std.color.hex(box.std.color.parse(\"#fa08\", {1, 2, 3, 40}), true)",
+            "#FFAA0088" },
+        { "box.std.color.hex(box.std.color.parse(\"#FFAA0\", {1, 2, 3, 40}), true)",
+            "#01020328" },
+        { "box.std.color.hex(box.std.color.parse(\"#GGAA00\", {1, 2, 3, 40}), true)",
+            "#01020328" },
+        { "box.std.color.hex(box.std.color.parse(\"\", {1, 2, 3, 40}), true)", "#01020328" },
+        { "box.std.color.hex(box.std.color.parse(\"#\", {1, 2, 3, 40}), true)", "#01020328" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(texts) / sizeof(texts[0])); i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, texts[i][0], &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_string_t));
+        test_str(*(char**)v.ptr, texts[i][1]);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    char out[10];
+    box_std_hex((rgba){ 1, 35, 69, 103 }, true, out);
+    test_str(out, "#01234567");
+    rgba parsed = box_std_parse_hex("#01234567", (rgba){0});
+    test_int(parsed.r, 1);
+    test_int(parsed.g, 35);
+    test_int(parsed.b, 69);
+    test_int(parsed.a, 103);
 
     ecs_fini(world);
 }

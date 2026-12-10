@@ -1082,6 +1082,92 @@ static void box_std_reflect_alive(
     }
 }
 
+/** Report the name and the parent of an entity and of each of its ancestors as read, so a
+ * reactive call is evaluated again when its path changes.
+ *
+ * @param ctx The call context
+ * @param e The entity
+ */
+static void box_std_reflect_read_path(
+    const ecs_function_ctx_t *ctx,
+    ecs_entity_t e)
+{
+    while (e) {
+        ecs_function_read(ctx, e, ecs_pair(ecs_id(EcsIdentifier), EcsName));
+        ecs_function_read_has(ctx, e, ecs_childof(EcsWildcard));
+        ecs_function_read(ctx, e, ecs_id(EcsParent));
+        e = ecs_get_parent(ctx->world, e);
+    }
+}
+
+/** The reflect.path_of and reflect.name_of functions: the path or the name of an entity, empty for
+ * an entity that is not alive.
+ *
+ * @param ctx The call context, its ctx is 1 for the path
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives the path or the name
+ */
+static void box_std_reflect_path(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    bool alive = e && ecs_is_alive(world, e);
+    bool path = ctx->ctx != NULL;
+    const char *name = alive ? ecs_get_name(world, e) : NULL;
+    (void)argc;
+    if (e) {
+        ecs_function_read_has(ctx, e, EcsWildcard);
+        ecs_function_read_has(ctx, e, ecs_pair(ecs_id(EcsIdentifier), EcsName));
+        ecs_function_read_has(ctx, e, ecs_childof(EcsWildcard));
+    }
+
+    if (alive && path) {
+        box_std_reflect_read_path(ctx, e);
+    } else if (alive) {
+        ecs_function_read(ctx, e, ecs_pair(ecs_id(EcsIdentifier), EcsName));
+    }
+
+    *(char**)result->ptr = alive && path ? ecs_get_path(world, e) :
+        ecs_os_strdup(name ? name : "");
+}
+
+/** The reflect.within function: whether an entity is an entity or one of its descendants.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity and the root
+ * @param result Receives whether the entity is the root or below it
+ */
+static void box_std_reflect_within(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    ecs_entity_t root = *(ecs_entity_t*)argv[1].ptr;
+    bool found = false;
+    (void)argc;
+    if (e) {
+        ecs_function_read_has(ctx, e, EcsWildcard);
+    }
+
+    while (root && e && ecs_is_alive(world, e) && !found) {
+        found = e == root;
+        ecs_function_read_has(ctx, e, ecs_childof(EcsWildcard));
+        ecs_function_read(ctx, e, ecs_id(EcsParent));
+        e = ecs_get_parent(world, e);
+    }
+
+    *(bool*)result->ptr = found;
+}
+
 /** The reflect.owns function: whether an entity has an id itself, not through a base it
  * inherits it from.
  *
@@ -1456,6 +1542,25 @@ void box_std_reflect_init(
         .return_type = flecs_script_vector_type(world, entity_t),
         .params = {{ .name = "parent", .type = entity_t }, { .name = "query", .type = string_t }},
         .callback = box_std_reflect_children,
+        .reactive = true
+    });
+    ecs_function(world, {
+        .name = "path_of", .parent = scope, .return_type = string_t,
+        .params = {{ .name = "entity", .type = entity_t }},
+        .callback = box_std_reflect_path,
+        .ctx = (void*)(intptr_t)1,
+        .reactive = true
+    });
+    ecs_function(world, {
+        .name = "name_of", .parent = scope, .return_type = string_t,
+        .params = {{ .name = "entity", .type = entity_t }},
+        .callback = box_std_reflect_path,
+        .reactive = true
+    });
+    ecs_function(world, {
+        .name = "within", .parent = scope, .return_type = ecs_id(ecs_bool_t),
+        .params = {{ .name = "entity", .type = entity_t }, { .name = "root", .type = entity_t }},
+        .callback = box_std_reflect_within,
         .reactive = true
     });
     ecs_function(world, {

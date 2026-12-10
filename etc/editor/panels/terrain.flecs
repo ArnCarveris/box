@@ -21,7 +21,7 @@ template TileKindRows {
   const symbol = box.command.commands.edit.tile_symbol(e, index)
   const kind = box.command.commands.edit.tile_kind_texture(e, index)
   const name = box.command.commands.edit.tile_kind_name(e, index)
-  const p = path_of(e)
+  const p = reflect.path_of(e)
   const active = painting() == e && state.paint_kind == symbol
 
   Layout: {direction: Column, spacing: 2}
@@ -70,7 +70,7 @@ template TileTerrainSection {
   const count = box.command.commands.edit.tile_kind_count(e)
   const columns = box.terrain.columns(e)
   const rows = box.terrain.rows(e)
-  const p = path_of(e)
+  const p = reflect.path_of(e)
   const none: string[] = []
 
   Layout: {direction: Column}

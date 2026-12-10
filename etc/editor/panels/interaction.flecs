@@ -116,7 +116,7 @@ fn interaction_capturable(e: entity) -> id[] {
 // The menu of the Add effect button of a state: an effect of every kind, then a capture of
 // every component a state can set
 fn interaction_effect_menu(e: entity, state: i32) -> MenuItem[] {
-  const run = "edit.interaction_add_effect {path_of(e)} {state}"
+  const run = "edit.interaction_add_effect {reflect.path_of(e)} {state}"
   const kinds: string[] = ["Set", "Enable", "Remove", "Send", "Sound"]
   const captures = interaction_capturable(e)
   mut items: MenuItem[] = []
@@ -220,7 +220,7 @@ template InteractionTriggerRows {
 
   InteractionItem head(title: "Trigger {index + 1}") {
     IconButton remove(icon: "trash", size: 22, tip: "Remove the trigger", enabled: !locked,
-      command: "edit.interaction_erase {path_of(e)} triggers -1 {index}")
+      command: "edit.interaction_erase {reflect.path_of(e)} triggers -1 {index}")
   }
 
   for i in 0..rows.count() {
@@ -251,11 +251,11 @@ template InteractionEffectRows {
     if list == "set" {
       IconButton capture(icon: "pipette", size: 22, enabled: !locked,
         tip: "Capture the value the target has now",
-        command: "edit.interaction_capture_effect {path_of(e)} {at} {index}")
+        command: "edit.interaction_capture_effect {reflect.path_of(e)} {at} {index}")
     }
 
     IconButton remove(icon: "trash", size: 22, tip: "Remove the effect", enabled: !locked,
-      command: "edit.interaction_erase {path_of(e)} {list} {at} {index}")
+      command: "edit.interaction_erase {reflect.path_of(e)} {list} {at} {index}")
   }
 
   for i in 0..rows.count() {
@@ -265,7 +265,7 @@ template InteractionEffectRows {
   if list == "sounds" && sounds.count() > 0 {
     InteractionPick sound(options: sounds, value: prop_value(e, Interaction, "{base}.file"),
       depth: 2, locked: locked,
-      command: "edit.set {path_of(e)} box.interaction.Interaction {file}")
+      command: "edit.set {reflect.path_of(e)} box.interaction.Interaction {file}")
   }
 }
 
@@ -286,12 +286,12 @@ template InteractionStateRows {
     note: name == current && name != "" ? "current" : "")
   {
     IconButton go(icon: "play", size: 22, tip: "Enter the state", enabled: state.playing,
-      command: "edit.interaction_go {path_of(e)} {str.quote(name)}")
+      command: "edit.interaction_go {reflect.path_of(e)} {str.quote(name)}")
     IconButton capture(icon: "pipette", size: 22, enabled: !locked,
       tip: "Capture the values the targets of the state have now",
-      command: "edit.interaction_recapture {path_of(e)} {index}")
+      command: "edit.interaction_recapture {reflect.path_of(e)} {index}")
     IconButton remove(icon: "trash", size: 22, tip: "Remove the state", enabled: !locked,
-      command: "edit.interaction_erase {path_of(e)} states -1 {index}")
+      command: "edit.interaction_erase {reflect.path_of(e)} states -1 {index}")
   }
 
   PropLine name_row(e: e, component: Interaction, locked: locked,
@@ -312,7 +312,7 @@ template InteractionStateRows {
     Item: {width: {mode: Grow}}
 
     Button button(label: "Add effect", icon: "plus", enabled: !locked,
-      command: "edit.interaction_effect_popup {path_of(e)} {index}")
+      command: "edit.interaction_effect_popup {reflect.path_of(e)} {index}")
   }
 }
 
@@ -327,7 +327,7 @@ template InteractionSection {
   const triggers = reflect.count(e, Interaction, "triggers")
   const states = reflect.count(e, Interaction, "states")
   const current = box.interaction.state(e)
-  const target = path_of(e)
+  const target = reflect.path_of(e)
   const none: string[] = []
 
   Layout: {direction: Column}

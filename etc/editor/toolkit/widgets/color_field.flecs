@@ -33,7 +33,7 @@ template ColorField : Hot {
   mut changing = false
 
   const color = rgba_rgb(current)
-  const hex = rgba_hex(current, alpha)
+  const hex = box.std.color.hex(current, alpha)
 
   Layout: {direction: Row, v: Middle, padding: {3, 3, 3, 7}, spacing: 7}
   Item: {width: {mode: Grow, min: 36}, height: {mode: Fixed, value: skin.control}}
@@ -114,7 +114,7 @@ template ColorField : Hot {
     while true {
       const e = await on.blur(this)
 
-      if !within(e.related, this) {
+      if !reflect.within(e.related, this) {
         open = false
       }
     }
@@ -125,10 +125,10 @@ template ColorField : Hot {
       const e = await on.click(this)
       const spaces = this.lookup("picker.modes.spaces")
 
-      if spaces != 0 && within(e.target, spaces) {
-        space = within(e.target, spaces.lookup("rgb")) ? "RGB" :
-          within(e.target, spaces.lookup("hsl")) ? "HSL" :
-          within(e.target, spaces.lookup("hsb")) ? "HSB" : space
+      if spaces != 0 && reflect.within(e.target, spaces) {
+        space = reflect.within(e.target, spaces.lookup("rgb")) ? "RGB" :
+          reflect.within(e.target, spaces.lookup("hsl")) ? "HSL" :
+          reflect.within(e.target, spaces.lookup("hsb")) ? "HSB" : space
       }
     }
   }
@@ -179,7 +179,7 @@ template ColorField : Hot {
           w[NumberField.mut].current.to_number())
         current = picked_rgba(picked)
       } else if typed {
-        const next = hex_rgba(w[Field.mut].current, current)
+        const next = box.std.color.parse(w[Field.mut].current, current)
 
         if !same_rgba(next, current) {
           picked = pick_rgba(picked, alpha ? next : {next.r, next.g, next.b, current.a})

@@ -3,17 +3,6 @@ module box.editor
 using flecs.script.math
 using box.picking
 using box.types
-using box.std
-
-// The path of an entity, empty for an entity that does not exist
-fn path_of(e: entity) -> string {
-  box.std.reflect.alive(e) ? e.path() : ""
-}
-
-// The name of an entity, empty for an entity that does not exist
-fn name_of(e: entity) -> string {
-  box.std.reflect.alive(e) ? e.name() : ""
-}
 
 // The element of the editor at a point of the window, for a handler of a pointer event, which
 // is aimed at the element that captured the pointer while a button is held
