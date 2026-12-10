@@ -1,0 +1,183 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// The text of a number for a field: at most three decimals, no trailing zeros
+fn number_text(text: string, integer: bool) -> string {
+  text.is_number() ? str.number(text.to_number(), integer ? 0 : 3) : text
+}
+
+// A number that changes when it is dragged sideways, and that is typed into after a click.
+// A drag reports a change for every step and a submit when it ends, origin holds the number
+// the drag started from. axis colors the edge of the field: 0 for x, 1 for y, 2 for z. target
+// names what the field edits: when it changes, the field drops a drag or what was typed
+template NumberField : Hot {
+  prop value: string = ""
+  prop locked: bool = false
+  prop axis: i32 = -1
+  prop label: string = ""
+  prop step: f32 = 0
+  prop integer: bool = false
+  prop lo: f32 = -1e30
+  prop hi: f32 = 1e30
+  prop target: string = ""
+
+  mut current: string = value
+  mut seen: string = value
+  mut origin: string = value
+  mut bound: string = target
+  mut editing = false
+  mut held = false
+  mut moved: f32 = 0
+  mut travel: f32 = 0
+
+  const tone = axis == 0 ? skin.axis_x : axis == 1 ? skin.axis_y : axis == 2 ? skin.axis_z :
+    skin.faint
+  const edge = editing ? skin.accent : hover && !locked ? skin.edge : skin.line
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, axis >= 0 ? 0 : 7, 6}, spacing: 5}
+  Item: {width: {mode: Grow, min: 36}, height: {mode: Fixed, value: skin.control}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : down && !editing ? skin.hover : skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(edge)}
+  ClipChildren
+
+  if !locked && !editing {
+    Cursor: {CursorResizeH}
+  }
+
+  if axis >= 0 {
+    strip {
+      Item: {width: {mode: Fixed, value: 3}, height: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: tone
+    }
+  }
+
+  if label != "" {
+    caption { Text: {value: label, size: skin.small}; Rgb: axis >= 0 ? tone : skin.faint }
+  }
+
+  if editing {
+    FocusOnCreate input() {
+      TextEdit: {value: current, size: skin.font}
+      Item: {width: {mode: Grow}}
+      Rgb: skin.text
+    }
+  } else {
+    shown {
+      Text: {value: number_text(current, integer), size: skin.font}
+      Rgb: locked ? skin.faint : skin.text
+    }
+  }
+
+  async {
+    if value != seen {
+      seen = value
+      current = value
+    }
+  }
+
+  async {
+    if target != bound {
+      bound = target
+      seen = value
+      current = value
+      origin = value
+      editing = false
+      held = false
+    }
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      origin = current
+      held = true
+      moved = 0
+      travel = 0
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if held && !locked && !editing {
+        moved += e.delta_x
+        travel += abs(e.delta_x) + abs(e.delta_y)
+
+        if travel > 2 {
+          const start = origin.is_number() ? origin.to_number() : 0
+          const rate = step > 0 ? step : max(abs(start), 1) * 0.005
+          const fine = e.shift ? 0.1 : e.ctrl || e.meta ? 10 : 1
+          const next = flecs.script.math.clamp(start + moved * rate * fine, lo, hi)
+          current = str.number(integer ? round(next) : next, integer ? 0 : 4)
+          await ui.changed(this)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      const pressed = held
+      held = false
+
+      if pressed && !locked && !editing {
+        if travel > 2 {
+          await ui.submit(this)
+        } else {
+          editing = true
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+
+      if e.widget != this && e.widget.has(TextEdit) {
+        const typed = e.widget[TextEdit].value
+        editing = false
+
+        if typed != current && typed.is_number() {
+          origin = current
+          current = typed
+          await ui.submit(this)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.blur(this)
+
+      if editing && !within(e.related, this) {
+        const input = this.lookup("input")
+        const typed = input != 0 ? input[TextEdit].value : current
+        editing = false
+
+        if typed != current && typed.is_number() {
+          origin = current
+          current = typed
+          await ui.submit(this)
+        }
+      }
+    }
+  }
+}

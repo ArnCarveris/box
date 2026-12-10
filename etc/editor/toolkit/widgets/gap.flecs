@@ -1,0 +1,21 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A gap of a fixed size in a row or a column
+template Gap {
+  prop size: f32 = skin.gap
+
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+}

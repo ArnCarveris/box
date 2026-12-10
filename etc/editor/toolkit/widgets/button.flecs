@@ -1,0 +1,74 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A button that runs a command line, with a label, an icon or both. active draws it as the
+// chosen one of a set, primary as the main action of a form
+template Button : Hot {
+  prop label: string = ""
+  prop icon: string = ""
+  prop command: string = ""
+  prop tip: string = ""
+  prop keys: string = ""
+  prop active: bool = false
+  prop flat: bool = true
+  prop primary: bool = false
+  prop enabled: bool = true
+  prop width: f32 = 0
+  prop height: f32 = skin.control
+  prop color: Rgb = skin.text
+
+  const tone = !enabled ? skin.faint : primary ? skin.accent_text : active ? skin.text : color
+  const fill = primary ? (down ? skin.select : hover ? skin.accent_hover : skin.accent) :
+    active ? skin.select : down ? skin.active : hover ? skin.hover : skin.field
+
+  Layout: {direction: Row, h: Center, v: Middle, padding: {0, 0, label != "" ? skin.pad : 4,
+    label != "" ? skin.pad : 4}, spacing: 6}
+  Item: {width: {min: width > 0 ? width : height}, height: {mode: Fixed, value: height}}
+
+  if enabled {
+    Cursor: {CursorPointer}
+  }
+
+  if primary || active || (enabled && (down || hover)) || !flat {
+    Rect: {1, 1}
+    Rgb: fill
+    Border: {radius: skin.radius}
+  }
+
+  if icon != "" {
+    Icon glyph(name: icon, color: active ? skin.accent_soft : tone)
+  }
+
+  if label != "" {
+    caption {
+      Text: {value: label, size: skin.font}
+      Rgb: tone
+    }
+  }
+
+  if tip != "" {
+    Tip hint(text: tip, keys: keys)
+  }
+
+  async {
+    while true {
+      await on.click(this)
+
+      if enabled && command != "" {
+        box.command.commands.run(command)
+      }
+    }
+  }
+}

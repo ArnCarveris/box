@@ -1,0 +1,171 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A color swatch that opens a color picker: a square of saturation and value, a bar of hue
+// and the color as hexadecimal text. Changing the color reports a change, letting go of it a
+// submit; origin holds the color the change started from until the next change starts. target
+// names what the field edits: when it changes, the picker closes
+template ColorField : Hot {
+  prop value: Rgb = {255, 255, 255}
+  prop locked: bool = false
+  prop target: string = ""
+
+  mut current: Rgb = value
+  mut seen: Rgb = value
+  mut origin: Rgb = value
+  mut bound: string = target
+  mut hsv: Hsv = rgb_hsv(value)
+  mut open = false
+  mut changing = false
+
+  const hex = "#{hex2(current.r)}{hex2(current.g)}{hex2(current.b)}"
+
+  Layout: {direction: Row, v: Middle, padding: {3, 3, 3, 7}, spacing: 7}
+  Item: {width: {mode: Grow, min: 36}, height: {mode: Fixed, value: skin.control}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(open ? skin.accent : hover && !locked ?
+    skin.edge : skin.line)}
+
+  if !locked {
+    Cursor: {CursorPointer}
+    Focusable
+  }
+
+  swatch {
+    Item: {width: {mode: Fixed, value: 30}, height: {mode: Grow}}
+    Rect: {1, 1}
+    Rgb: current
+    Border: {radius: 2}
+  }
+
+  caption {
+    Text: {value: hex, size: skin.font, font: box.text.MonoFont}
+    Rgb: locked ? skin.faint : skin.text
+  }
+
+  picker {
+    Position: {0, 0, 6}
+    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -3, flip: true}
+
+    if open {
+      Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 8}
+      Rect: {1, 1}
+      Rgb: skin.popup
+      Border: {width: 1, radius: 6, color: solid(skin.edge)}
+      BoxShadow: {offset_y: -8, blur: 22, color: {0, 0, 0, 160}}
+      InputBlocker
+
+      planes {
+        Layout: {direction: Row, spacing: 8}
+        SvPlane square(hue: hsv.h, s: hsv.s, v: hsv.v, color: current)
+        HueBar strip(hue: hsv.h)
+      }
+
+      values {
+        Layout: {direction: Row, v: Middle, spacing: 6}
+        Item: {width: {mode: Grow}}
+        Field hex_field(value: hex, mono: true)
+      }
+    }
+  }
+
+  async {
+    if !same_rgb(value, seen) {
+      seen = value
+      current = value
+      hsv = rgb_hsv(value)
+    }
+  }
+
+  async {
+    if target != bound {
+      bound = target
+      seen = value
+      current = value
+      origin = value
+      hsv = rgb_hsv(value)
+      open = false
+      changing = false
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.activate(this)
+
+      if !locked && ui.activation(e) == this {
+        open = !open
+        origin = current
+        hsv = rgb_hsv(current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.blur(this)
+
+      if !within(e.related, this) {
+        open = false
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+
+      if e.widget != this && !changing && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
+        origin = current
+        changing = true
+      }
+
+      if e.widget != this && e.widget.has(SvPlane) {
+        const w = e.widget[SvPlane.mut]
+        hsv = {h: hsv.h, s: w.cs, v: w.cv}
+        current = hsv_rgb(hsv)
+        await ui.changed(this)
+      } else if e.widget != this && e.widget.has(HueBar) {
+        hsv = {h: e.widget[HueBar.mut].current, s: hsv.s, v: hsv.v}
+        current = hsv_rgb(hsv)
+        await ui.changed(this)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+
+      if e.widget != this && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
+        changing = false
+
+        if !same_rgb(current, origin) {
+          await ui.submit(this)
+        }
+      } else if e.widget != this && e.widget.has(Field) {
+        const next = hex_rgb(e.widget[Field.mut].current, current)
+
+        if !same_rgb(next, current) {
+          origin = current
+          current = next
+          hsv = rgb_hsv(next)
+          await ui.submit(this)
+        }
+      }
+    }
+  }
+}

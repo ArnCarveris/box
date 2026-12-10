@@ -1,0 +1,172 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A text field. Enter or leaving the field reports a submit when the text changed, the
+// parent reads current. locked shows the text without the field, icon draws an icon before
+// the text, mono uses the monospaced font.
+//
+// live reports a change for every edit and a submit for every Enter, clear shows a cross that
+// empties the field while it has text. target names what the field edits: when it changes, the
+// field drops what was typed and its focus
+template Field {
+  prop value: string = ""
+  prop placeholder: string = ""
+  prop locked: bool = false
+  prop icon: string = ""
+  prop mono: bool = false
+  prop live: bool = false
+  prop clear: bool = false
+  prop height: f32 = skin.control
+  prop target: string = ""
+
+  mut current: string = value
+  mut seen: string = value
+  mut typed: string = value
+  mut bound: string = target
+  mut focused = false
+  mut hover = false
+
+  const edge = focused ? skin.accent : hover && !locked ? skin.edge : skin.line
+  const font: entity = mono ? box.text.MonoFont : box.text.DefaultFont
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, icon != "" ? 5 : 7, 7}, spacing: 5}
+  Item: {width: {mode: Grow, min: 24}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: locked ? skin.panel : skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(edge)}
+  ClipChildren
+  Interactive
+
+  if icon != "" {
+    Icon glyph(name: icon, size: 14, color: focused ? skin.muted : skin.faint)
+  }
+
+  if locked {
+    shown {
+      Text: {value: current, size: skin.font, font: font}
+      Rgb: skin.faint
+    }
+  } else {
+    input {
+      TextEdit: {value: current, placeholder: placeholder, size: skin.font, font: font}
+      Item: {width: {mode: Grow}}
+      Rgb: skin.text
+    }
+
+    if clear && typed != "" {
+      CloseButton clear_text()
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.click(this)
+
+      if clear && !locked && within(e.target, this.lookup("clear_text")) {
+        typed = ""
+        current = ""
+        await focus(this.lookup("input"))
+
+        if live {
+          await ui.changed(this)
+        } else {
+          await ui.submit(this)
+        }
+      }
+    }
+  }
+
+  async {
+    if value != seen {
+      seen = value
+      current = value
+      typed = value
+    }
+  }
+
+  async {
+    if target != bound {
+      const input = this.lookup("input")
+      bound = target
+      seen = value
+      current = value
+      typed = value
+
+      if input != 0 {
+        input[TextEdit].value = value
+      }
+
+      if within(ui.focused(), this) {
+        focused = false
+        await focus(0)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  async {
+    while true {
+      await on.focus(this)
+      focused = true
+      const e = await on.blur(this)
+
+      if !within(e.related, this) {
+        focused = false
+
+        if !locked && typed != current {
+          current = typed
+          await ui.submit(this)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+
+      if e.widget != this && e.widget.has(TextEdit) {
+        typed = e.widget[TextEdit].value
+
+        if live {
+          current = typed
+          await ui.changed(this)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+
+      if e.widget != this && e.widget.has(TextEdit) && !locked &&
+        (live || e.widget[TextEdit].value != current)
+      {
+        current = e.widget[TextEdit].value
+        typed = current
+        await ui.submit(this)
+      }
+    }
+  }
+}

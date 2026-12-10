@@ -1,0 +1,88 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// The square of a color picker, saturation from left to right and value from bottom to top
+// for a hue. Pressing or dragging in it reports a change, letting go a submit
+template SvPlane : Hot {
+  prop hue: f32 = 0
+  prop s: f32 = 1
+  prop v: f32 = 1
+  prop color: Rgb = {255, 255, 255}
+  prop width: f32 = 168
+  prop height: f32 = 126
+
+  mut cs: f32 = s
+  mut cv: f32 = v
+
+  Layout: {}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: hsv_rgb({h: hue, s: 1, v: 1})
+  Border: {radius: 3}
+  ClipChildren
+  Cursor: {CursorCrosshair}
+  Focusable
+
+  white {
+    Layout: {}
+    Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+    Rect: {1, 1}
+    Image: {texture: images.sv_white}
+
+    black {
+      Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: height}}
+      Rect: {1, 1}
+      Image: {texture: images.sv_black}
+    }
+  }
+
+  knob {
+    Position: {0, 0, 0}
+    Float: {h: Center, v: Middle, anchor_h: Left, anchor_v: Bottom, clip: true,
+      x: s * width, y: v * height}
+    Item: {width: {mode: Fixed, value: 12}, height: {mode: Fixed, value: 12}}
+    Rect: {1, 1}
+    Rgb: color
+    Border: {width: 2, radius: 6, color: {255, 255, 255, 255}}
+  }
+
+  async {
+    while true {
+      const e = await on.press(this)
+      cs = flecs.script.math.clamp(e.local_x / width + 0.5, 0, 1)
+      cv = flecs.script.math.clamp(e.local_y / height + 0.5, 0, 1)
+      await ui.changed(this)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if e.delta_x != 0 || e.delta_y != 0 {
+        cs = flecs.script.math.clamp(e.local_x / width + 0.5, 0, 1)
+        cv = flecs.script.math.clamp(e.local_y / height + 0.5, 0, 1)
+        await ui.changed(this)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      await ui.submit(this)
+    }
+  }
+}

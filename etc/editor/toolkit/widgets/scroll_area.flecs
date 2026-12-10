@@ -1,0 +1,177 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// Length of the thumb of the bar of a scroll area of height view over content of height content:
+// the visible fraction of the content, at least 24 points
+fn scroll_area_thumb(view: f32, content: f32) -> f32 {
+  min(max(view * view / max(content, 1), 24), view)
+}
+
+// Distance of the thumb of the bar of a scroll area from the top of its track, for the scroll
+// offset at of at most most
+fn scroll_area_at(view: f32, thumb: f32, at: f32, most: f32) -> f32 {
+  most > 0 ? (view - thumb) * flecs.script.math.clamp(at / most, 0, 1) : 0
+}
+
+// A column that scrolls with the wheel and with a bar along its right edge, while the content
+// does not fit. It takes the size its parent gives it, whatever the size of its content, which it
+// clips. The bar shows only while the pointer is over the strip along that edge (hot) or
+// drags its thumb (grab, the distance of the pointer from the top of the thumb, -1 when no drag),
+// and draws and picks over the content. A press on the thumb grabs it, a press on the track
+// above or below it scrolls a page. The content goes in its scope
+template ScrollArea {
+  prop step: f32 = 44
+  prop follow: bool = false
+  prop strip: f32 = 12
+
+  mut y: f32 = 0
+  mut end: f32 = 0
+  mut grab: f32 = -1
+  mut hot = false
+  mut over = false
+
+  const b = this[layout.Bounds]
+  const c = this[Content]
+  const bar = c.max_y > 0 && (hot || grab >= 0)
+  const thumb = scroll_area_thumb(b.height, c.height)
+  const at = scroll_area_at(b.height, thumb, c.y, c.max_y)
+  const held = grab >= 0
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
+  ClipChildren
+  Scroll: {y: y, vertical: true}
+  Interactive
+
+  if bar {
+    scrollbar {
+      Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Middle, clip: true}
+      Item: {width: {mode: Fixed, value: 0}, height: {mode: Fixed, value: 0}}
+
+      track {
+        Position: {b.width / 2 - strip / 2, 0, 0}
+        Rect: {strip, b.height}
+        Rgb: skin.line
+        Opacity: {0.5}
+      }
+
+      knob {
+        Position: {b.width / 2 - strip / 2, b.height / 2 - at - thumb / 2, 0}
+        Rect: {over || held ? 8 : 6, thumb - 4}
+        Border: {radius: over || held ? 4 : 3}
+        Rgb: held ? skin.muted : over ? skin.faint : skin.edge
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.scroll(this)
+      const most = this[Content].max_y
+      y = flecs.script.math.clamp(min(y, most) - e.delta_y * step, 0, most)
+    }
+  }
+
+  async {
+    if follow && c.max_y != end {
+      if c.y >= end - 2 {
+        y = c.max_y
+      }
+
+      end = c.max_y
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.move(this)
+      const size = this[layout.Bounds]
+      const content = this[Content]
+      const in_strip = content.max_y > 0 && e.local_x >= size.width / 2 - strip
+      const knob = scroll_area_thumb(size.height, content.height)
+      const top = scroll_area_at(size.height, knob, content.y, content.max_y)
+      const down = size.height / 2 - e.local_y
+      const on_knob = in_strip && down >= top && down <= top + knob
+
+      if in_strip != hot {
+        hot = in_strip
+      }
+
+      if on_knob != over {
+        over = on_knob
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.leave(this)
+
+      if hot {
+        hot = false
+      }
+
+      if over {
+        over = false
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.press(this)
+      const size = this[layout.Bounds]
+      const content = this[Content]
+
+      if e.button == 0 && content.max_y > 0 && e.local_x >= size.width / 2 - strip {
+        const knob = scroll_area_thumb(size.height, content.height)
+        const top = scroll_area_at(size.height, knob, content.y, content.max_y)
+        const down = size.height / 2 - e.local_y
+
+        if down >= top && down <= top + knob {
+          grab = down - top
+        } else if down < top {
+          y = flecs.script.math.clamp(content.y - size.height, 0, content.max_y)
+        } else {
+          y = flecs.script.math.clamp(content.y + size.height, 0, content.max_y)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if grab >= 0 {
+        const size = this[layout.Bounds]
+        const content = this[Content]
+        const knob = scroll_area_thumb(size.height, content.height)
+        const top = size.height / 2 - e.local_y - grab
+        y = flecs.script.math.clamp(top / max(size.height - knob, 1) * content.max_y, 0, content.max_y)
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+
+      if grab >= 0 {
+        grab = -1
+      }
+    }
+  }
+}

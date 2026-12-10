@@ -1,0 +1,70 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A hint that shows under its parent while the pointer rests on the parent
+template Tip {
+  prop text: string = ""
+  prop keys: string = ""
+
+  mut over = false
+  mut shown = false
+
+  const owner = this.parent()
+
+  Position: {0, 0, 0}
+  Float: {h: Center, v: Top, anchor_h: Center, anchor_v: Bottom, y: -6, flip: true}
+
+  if shown {
+    Layout: {direction: Row, v: Middle, padding: {5, 5, 8, 8}, spacing: 8}
+    Rect: {1, 1}
+    Rgb: skin.popup
+    Border: {width: 1, radius: skin.radius, color: solid(skin.edge)}
+    BoxShadow: {offset_y: -4, blur: 12, color: {0, 0, 0, 140}}
+
+    caption { Text: {value: text, size: skin.small}; Rgb: skin.text }
+
+    if keys != "" {
+      shortcut { Text: {value: keys, size: skin.small}; Rgb: skin.faint }
+    }
+  }
+
+  async {
+    while true {
+      await on.enter(owner)
+      over = true
+      await ui.delay(0.6)
+
+      if over {
+        shown = true
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.leave(owner)
+      over = false
+      shown = false
+    }
+  }
+
+  async {
+    while true {
+      await on.press(owner)
+      over = false
+      shown = false
+    }
+  }
+}

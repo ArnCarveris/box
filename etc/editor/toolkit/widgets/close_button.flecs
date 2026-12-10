@@ -1,0 +1,43 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+// A cross that runs a command line, the close button of a panel or a tab. Without a command line
+// its parent handles the click
+template CloseButton : Hot {
+  prop command: string = ""
+  prop size: f32 = 18
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+  Cursor: {CursorPointer}
+
+  if hover {
+    Rect: {1, 1}
+    Rgb: down ? skin.active : skin.hover
+    Border: {radius: 3}
+  }
+
+  Icon glyph(name: "close", size: 12, color: hover ? skin.text : skin.faint)
+
+  async {
+    while true {
+      await on.click(this)
+
+      if command != "" {
+        box.command.commands.run(command)
+      }
+    }
+  }
+}

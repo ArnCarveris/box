@@ -36,22 +36,6 @@ fn shortcut_rows(binds: KeyBind[], group: string) -> ShortcutRow[] {
   rows
 }
 
-// A key or a mouse action, drawn as a key cap
-template KeyCap {
-  prop text: string = ""
-
-  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
-  Item: {height: {mode: Fixed, value: 20}}
-  Rect: {1, 1}
-  Rgb: skin.field
-  Border: {width: 1, radius: 4, color: solid(skin.edge)}
-
-  caption {
-    Text: {value: text, size: skin.small, font: box.text.MonoFont, wrap: Newlines}
-    Rgb: skin.text
-  }
-}
-
 // An action and its keys
 template ShortcutLine {
   prop row: ShortcutRow = {}

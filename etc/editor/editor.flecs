@@ -27,7 +27,8 @@ include commands/prefab
 include keymap
 include palette
 include commands/palette
-include ui/widgets
+include helpers
+include toolkit/widgets
 include ui/menu
 include gizmos
 include viewport

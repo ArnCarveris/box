@@ -50,7 +50,7 @@ def test_open_loads_editor_scripts(app):
     app.check(all(n in scripts(app) for n in before), "opening the editor unloaded a script")
     app.check(app.exec('eval "box.command.commands.edit.active"') == "true",
               "the edit command does not report the editor open")
-    app.check("etc.editor.ui.widgets\\.flecs" in loaded,
+    app.check("etc.editor.toolkit.widgets\\.flecs" in loaded,
               "a script in a folder of the editor is not loaded: %s" % loaded)
 
 
