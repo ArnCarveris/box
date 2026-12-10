@@ -42,7 +42,7 @@ fn interaction_trigger_rows(e: entity, index: i32) -> PropRow[] {
   const event = prop_value(e, Interaction, "{base}.event")
   const none: PropRow[] = []
 
-  prop_walk(none, InteractionTrigger, base, 1).filter((r) -> {
+  prop_walk(none, e, Interaction, InteractionTrigger, base, 1).filter((r) -> {
     r.label == "delay" ? event == "InteractionTimer" :
     r.label == "action" ? event == "InteractionUse" :
     r.label == "radius" || r.label == "extent" || r.label == "look" ?
@@ -56,28 +56,21 @@ fn interaction_value_path(at: i32, index: i32, type: entity) -> string {
 }
 
 // The rows that edit the value of a set effect as the type it holds
-fn interaction_value_rows(at: i32, index: i32, type: entity) -> PropRow[] {
-  const base = interaction_value_path(at, index, type)
-  mut rows: PropRow[] = []
-
-  for r in prop_rows(type) {
-    rows.push({path: r.path == "" ? base : "{base}.{r.path}", label: r.label,
-      depth: r.depth + 2, kind: r.kind, type: r.type, parts: r.parts})
-  }
-
-  rows
+fn interaction_value_rows(e: entity, at: i32, index: i32, type: entity) -> PropRow[] {
+  prop_rows_at(e, Interaction, type, interaction_value_path(at, index, type), 2)
 }
 
 // The rows of an effect of a state. The value of a set effect is edited as the member or
 // component it sets
 fn interaction_effect_rows(e: entity, at: i32, list: string, index: i32) -> PropRow[] {
   const none: PropRow[] = []
-  const rows = prop_walk(none, interaction_list_type(list), "states[{at}].{list}[{index}]", 2)
+  const rows = prop_walk(none, e, Interaction, interaction_list_type(list),
+    "states[{at}].{list}[{index}]", 2)
   const type = list == "set" ? box.interaction.value_type(e, at, index) : 0
   mut out = list == "set" ? rows.filter((r) -> { r.label != "value" }) : rows
 
   if type != 0 {
-    for r in interaction_value_rows(at, index, type) {
+    for r in interaction_value_rows(e, at, index, type) {
       out.push(r)
     }
   }

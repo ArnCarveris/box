@@ -1,0 +1,23 @@
+using box.transform
+using box.geometry
+using box.surface
+
+struct InspectPoint(x: f32, y: f32, z: f32)
+struct InspectInner(speed: f32, name: string)
+struct InspectOuter(inner: InspectInner, weight: f32)
+struct InspectLists(nested: InspectOuter, values: f32[], points: InspectPoint[], fixed: f32[3])
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+target {
+  Position: {0, 0, 0}
+  Box: {1, 1, 1}
+  InspectLists: {
+    nested: {inner: {speed: 2, name: "inner"}, weight: 5},
+    values: [1, 2, 3],
+    points: [{1, 2, 3}, {4, 5, 6}],
+    fixed: [7, 8, 9]
+  }
+}

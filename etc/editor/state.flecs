@@ -217,6 +217,9 @@ state {
   export mut curve_target: string = ""
   export mut curve_index: i32 = -1
 
+  export mut folded: string[] = []
+  export mut unfolded: string[] = []
+
   // Whether the list of keyboard shortcuts is open
   export mut shortcuts: bool = false
 

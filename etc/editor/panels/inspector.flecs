@@ -23,7 +23,8 @@ using box.ui
 
 // One row of a section: a member, a struct of up to four numbers on one row (parts), a color,
 // a curve or gradient with its keys, or the title of a nested struct (group)
-struct PropRow(path: string, label: string, depth: i32, kind: string, type: entity, parts: string[])
+struct PropRow(path: string, label: string, depth: i32, kind: string, type: entity, parts: string[],
+  fold: string)
 
 // Whether a kind of member is a number
 fn numeric_kind(kind: string) -> bool {
@@ -59,31 +60,83 @@ fn row_kind(kind: string, type: entity) -> string {
     kind == "struct" && prop_compact(type) ? "parts" : kind
 }
 
-// Append the rows of the members of a struct
-fn prop_walk(out: PropRow[], type: entity, path: string, depth: i32) -> PropRow[] {
+fn fold_key(component: id, path: string) -> string {
+  "{reflect.id(component)} {path}"
+}
+
+fn fold_open(component: id, path: string, open: bool) -> bool {
+  const key = fold_key(component, path)
+  state.unfolded.contains(key) || open && !state.folded.contains(key)
+}
+
+fn prop_entry(out: PropRow[], e: entity, component: id, kind: string, type: entity, count: i32,
+  path: string, label: string, depth: i32) -> PropRow[]
+{
   const none: string[] = []
+  const shape = row_kind(kind, type)
+  const collection = count > 1 || kind == "vector" || kind == "array"
+  mut rows = out
+
+  if collection {
+    const n = count > 1 ? count : reflect.count(e, component, path)
+    const element = count > 1 ? type : n > 0 ? reflect.type(e, component, "{path}[0]") : 0
+    const open = fold_open(component, path, n <= 16)
+
+    rows.push({path: path, label: label, depth: depth, kind: count > 1 ? "expr" : kind,
+      type: type, parts: none, fold: open ? "open" : "folded"})
+
+    if open && depth < 4 {
+      for i in 0..n {
+        rows = prop_entry(rows, e, component, reflect.kind(element), element, 1,
+          "{path}[{i}]", "{i}", depth + 1)
+      }
+    }
+  } else if shape == "parts" {
+    rows.push({path: path, label: label, depth: depth, kind: shape, type: type,
+      parts: reflect.members(type).map((k) -> { k.name }), fold: ""})
+  } else if shape == "struct" && depth < 4 {
+    const open = fold_open(component, path, true)
+
+    rows.push({path: path, label: label, depth: depth, kind: "group", type: type, parts: none,
+      fold: open ? "open" : "folded"})
+
+    if open {
+      for m in reflect.members(type) {
+        rows = prop_entry(rows, e, component, m.kind, m.type, m.count,
+          path == "" ? m.name : "{path}.{m.name}", m.name, depth + 1)
+      }
+    }
+  } else {
+    rows.push({path: path, label: label, depth: depth, kind: shape, type: type, parts: none,
+      fold: ""})
+  }
+
+  rows
+}
+
+// Append the rows of the members of a struct
+fn prop_walk(out: PropRow[], e: entity, component: id, type: entity, path: string,
+  depth: i32) -> PropRow[]
+{
   mut rows = out
 
   for m in reflect.members(type) {
-    const p = path == "" ? m.name : "{path}.{m.name}"
-    const kind = row_kind(m.kind, m.type)
+    rows = prop_entry(rows, e, component, m.kind, m.type, m.count,
+      path == "" ? m.name : "{path}.{m.name}", m.name, depth)
+  }
 
-    if m.count > 1 && m.kind == "entity" {
-      for i in 0..m.count {
-        rows.push({path: "{p}[{i}]", label: "{m.name} {i + 1}", depth: depth, kind: "entity",
-          type: m.type, parts: none})
-      }
-    } else if m.count > 1 {
-      rows.push({path: p, label: m.name, depth: depth, kind: "expr", type: m.type, parts: none})
-    } else if kind == "parts" {
-      rows.push({path: p, label: m.name, depth: depth, kind: kind, type: m.type,
-        parts: reflect.members(m.type).map((k) -> { k.name })})
-    } else if kind == "struct" && depth < 4 {
-      rows.push({path: p, label: m.name, depth: depth, kind: "group", type: m.type, parts: none})
-      rows = prop_walk(rows, m.type, p, depth + 1)
-    } else {
-      rows.push({path: p, label: m.name, depth: depth, kind: kind, type: m.type, parts: none})
-    }
+  rows
+}
+
+// The rows of a value of a component at a path
+fn prop_rows_at(e: entity, component: id, type: entity, path: string, depth: i32) -> PropRow[] {
+  const kind = type != 0 ? reflect.kind(type) : ""
+  mut rows: PropRow[] = []
+
+  if kind == "struct" && row_kind(kind, type) == "struct" {
+    rows = prop_walk(rows, e, component, type, path, depth)
+  } else if kind != "" {
+    rows = prop_entry(rows, e, component, kind, type, 1, path, "value", depth)
   }
 
   rows
@@ -91,20 +144,7 @@ fn prop_walk(out: PropRow[], type: entity, path: string, depth: i32) -> PropRow[
 
 // The rows of a component type
 fn prop_rows(type: entity) -> PropRow[] {
-  const no_parts: string[] = []
-  const kind = type != 0 ? row_kind(reflect.kind(type), type) : ""
-  mut rows: PropRow[] = []
-
-  if kind == "parts" {
-    rows.push({path: "", label: "value", depth: 0, kind: kind, type: type,
-      parts: reflect.members(type).map((k) -> { k.name })})
-  } else if kind == "struct" {
-    rows = prop_walk(rows, type, "", 0)
-  } else if kind != "" {
-    rows.push({path: "", label: "value", depth: 0, kind: kind, type: type, parts: no_parts})
-  }
-
-  rows
+  prop_rows_at(0, type, type, "", 0)
 }
 
 // The value of a member as text, the value it has when the component is added when the entity
@@ -301,6 +341,40 @@ template PropLabel {
   }
 }
 
+template PropFold : Hot {
+  prop component: id = 0
+  prop path: string = ""
+  prop open: bool = true
+  prop text: string = ""
+  prop width: f32 = 96
+  prop color: Rgb = skin.muted
+
+  Layout: {direction: Row, v: Middle, spacing: 4}
+  Cursor: {CursorPointer}
+
+  Icon arrow(name: open ? "caret_down" : "caret_right", size: 12,
+    color: hover ? skin.text : skin.faint)
+  PropLabel label(text: text, width: width - 16, color: color)
+
+  async {
+    while true {
+      await on.click(this)
+      const key = fold_key(component, path)
+      mut folded = state.folded.filter((k) -> { k != key })
+      mut unfolded = state.unfolded.filter((k) -> { k != key })
+
+      if open {
+        folded.push(key)
+      } else {
+        unfolded.push(key)
+      }
+
+      state.folded = folded
+      state.unfolded = unfolded
+    }
+  }
+}
+
 // One row of a section
 template PropLine : Hot {
   prop e: entity = 0
@@ -318,10 +392,17 @@ template PropLine : Hot {
   Rgb: hover ? skin.header : skin.panel
 
   if row.kind == "group" {
-    PropLabel caption(text: prop_title(row.label), color: skin.faint, width: 200)
+    PropFold caption(component: component, path: row.path, open: row.fold == "open",
+      text: prop_title(row.label), color: skin.faint, width: 200)
   } else {
-    PropLabel caption(text: prop_title(row.label), width: 118 - indent,
-      color: computed ? skin.faint : skin.muted)
+    if row.fold != "" {
+      PropFold caption(component: component, path: row.path, open: row.fold == "open",
+        text: prop_title(row.label), width: 118 - indent,
+        color: computed ? skin.faint : skin.muted)
+    } else {
+      PropLabel caption(text: prop_title(row.label), width: 118 - indent,
+        color: computed ? skin.faint : skin.muted)
+    }
 
     if row.kind == "parts" {
       for i in 0..row.parts.count() {
@@ -540,7 +621,7 @@ template ComponentSection {
   const output = runtime_state(component)
   const computed = !output && source.declared && !source.constant
   const inherited = !reflect.owns(e, component)
-  const rows = prop_rows(type)
+  const rows = prop_rows_at(e, component, type, "", 0)
 
   Layout: {direction: Column}
   Item: {width: {mode: Grow}}
