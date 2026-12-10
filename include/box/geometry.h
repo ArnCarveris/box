@@ -993,6 +993,57 @@ ECS_STRUCT(PlanPoint, {
     float z;             /**< Z in the space of the entity */
 });
 
+/** Form of a Roof */
+ECS_ENUM(RoofForm, {
+    RoofHip,      /**< Every edge is an eave */
+    RoofGable,    /**< The edges within 45 degrees of ridge_edge are eaves, the others gables */
+    RoofHalfHip,  /**< A gable whose gables are hipped at the top, by half_hip */
+    RoofShed      /**< ridge_edge is the only eave, the other edges are gables */
+});
+
+/** Roof over a convex footprint in the XZ plane, its underside on the footprint at y 0. Every
+ * eave edge rises inward at pitch, so the faces follow the straight skeleton of the footprint;
+ * a gable edge rises vertically and leaves a gable end for a wall to fill, see box_roof_edge.
+ *
+ * Mesh and UVs are in the units of the footprint: u along the eave and v down the slope, the
+ * top of a texture toward the ridge. A material with MappingUv and a TextureTransform scale of
+ * one over the size of its texture keeps that size on every face.
+ */
+ECS_STRUCT(Roof, {
+    ecs_vec(PlanPoint) footprint; /**< Corners of the wall line, 3 to 6 of a strictly convex
+                                   *   polygon in either winding */
+    RoofForm form;       /**< Form, default RoofHip */
+    float pitch;         /**< Slope of the faces in radians, default 45 degrees, clamped to
+                          *   0.02..1.4 */
+    int32_t ridge_edge;  /**< Edge from corner ridge_edge to the next that the ridge runs
+                          *   along: the gables are across it and a shed slopes down to it;
+                          *   the ridge and eaves sag along it */
+    float overhang;      /**< Distance the roof extends past every edge, default 0.4 */
+    float thickness;     /**< Thickness of the roof across its faces, 0 for a single surface,
+                          *   default 0.15 */
+    float sag;           /**< Depth the middle of the ridge and the eaves sink along
+                          *   ridge_edge, default 0 */
+    float half_hip;      /**< Part of the height of a gable a RoofHalfHip hips, 0..1, default
+                          *   0.4 */
+});
+
+/** The underside of a Roof over an edge of its footprint, the result of box_roof_edge and the
+ * script function box.geometry.roof_edge(e, edge).
+ *
+ * Heights are above the footprint and distances along the edge from its first corner; for an
+ * eave they are all 0. The script function box.geometry.roof_height(e, x, z) returns
+ * box_roof_height.
+ */
+ECS_STRUCT(RoofEdge, {
+    bool gable;      /**< The edge has a gable end, the roof rises vertically above it */
+    float length;    /**< Length of the edge */
+    float start;     /**< Height of the roof over the first corner */
+    float end;       /**< Height of the roof over the second corner */
+    float peak;      /**< Highest point of the roof over the edge */
+    float peak_from; /**< Distance where the peak starts */
+    float peak_to;   /**< Distance where the peak ends, past peak_from when a half hip cuts it */
+});
+
 /** What holds a point that the editor edits */
 ECS_ENUM(EditPointKind, {
     EditPointPlan,       /**< An element of a list of PlanPoint */
@@ -1098,6 +1149,43 @@ float box_path_arc_closest(
     const box_path_arc_t *arc,
     const vec3 p,
     vec3 point);
+
+/** Get the underside of a Roof over an edge of its footprint, a gable end to fill when gable
+ * is true.
+ *
+ * Over a footprint of up to four corners the roof is linear from start to the peak and from the
+ * peak to end; over a larger one it can pass above those lines.
+ *
+ * @param roof The Roof
+ * @param edge Index of the edge, from corner edge to the next
+ * @param out Receives the edge, zeroed for an invalid roof or edge
+ * @return Whether the roof and the edge are valid
+ */
+bool box_roof_edge(
+    const Roof *roof,
+    int32_t edge,
+    RoofEdge *out);
+
+/** Get the height of the underside of a Roof, with its sag, above a point of the plane of its
+ * footprint.
+ *
+ * @param roof The Roof
+ * @param x X of the point
+ * @param z Z of the point
+ * @return The height, 0 for an invalid roof
+ */
+float box_roof_height(
+    const Roof *roof,
+    float x,
+    float z);
+
+/** Get why the footprint of a Roof cannot be resolved.
+ *
+ * @param roof The Roof
+ * @return The reason, NULL when it is valid
+ */
+const char* box_roof_footprint_error(
+    const Roof *roof);
 
 /** Register the box.geometry module.
  *

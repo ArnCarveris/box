@@ -693,6 +693,10 @@ void BoxGeometryImport(
     ECS_META_COMPONENT(world, Path2D);
     ECS_META_COMPONENT(world, Path3D);
     ECS_META_COMPONENT(world, PlanPoint);
+    ECS_META_COMPONENT(world, RoofForm);
+    ECS_META_COMPONENT(world, Roof);
+    ECS_META_COMPONENT(world, RoofEdge);
+    ecs_add_pair(world, ecs_id(Roof), EcsOnInstantiate, EcsInherit);
     ECS_META_COMPONENT(world, EditPointKind);
     ECS_META_COMPONENT(world, EditPoint);
     ECS_META_COMPONENT(world, EditPointsChange);
@@ -759,6 +763,7 @@ void BoxGeometryImport(
     box_geometry_attachments_init(world);
     box_geometry_star_init(world);
     box_geometry_architecture_init(world);
+    box_geometry_roof_init(world);
     box_geometry_shapes2d_init(world);
     box_geometry_validation_init(world);
 }
