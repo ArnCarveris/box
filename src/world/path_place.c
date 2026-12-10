@@ -689,7 +689,7 @@ static int32_t box_path_place_pick(
     return result;
 }
 
-/** Whether a point of the path has an instance of its own.
+/** Whether a point of the path has a prefab of the at list, which items keep clear of.
  *
  * @param ctx The PathPlace
  * @param i Index of the point, wrapped for a closed path
@@ -699,11 +699,19 @@ static bool box_path_place_point_taken(
     const box_path_place_ctx_t *ctx,
     int32_t i)
 {
+    const PathPlace *c = ctx->config;
+    bool result = false;
+    int32_t a;
     if (ctx->arc->closed) {
         i = ((i % ctx->points) + ctx->points) % ctx->points;
     }
 
-    return i >= 0 && i < ctx->points && box_path_place_point_prefab(ctx, i) != 0;
+    for (a = 0; a < BOX_WORLD_PATH_AT && i >= 0 && i < ctx->points; a ++) {
+        int32_t at = c->at[a].point < 0 ? ctx->points + c->at[a].point : c->at[a].point;
+        result |= c->at[a].prefab && at == i;
+    }
+
+    return result;
 }
 
 /** Place the joints and at prefabs at the points of the path.
@@ -748,7 +756,7 @@ static void box_path_place_points(
     }
 }
 
-/** Distance along the path to the nearest point with an instance of its own.
+/** Distance along the path to the nearest point with a prefab of the at list.
  *
  * @param ctx The PathPlace
  * @param d The distance along the path

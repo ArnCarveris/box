@@ -1,0 +1,87 @@
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+
+// A town wall placed by a PathPlace along an irregular closed outline on hills: 6 and 3 meter
+// pieces fitted end to end and stretched between the points, a joint turned to the bisector at
+// every bend, round towers at two chosen points, the pieces stepped level up the slope with a
+// darker footing under them, the crenellations facing out of the outline.
+//
+// frames: 40
+// delta-time: 1/20
+
+camera {
+  Position: {18, 16, 40}
+  Rotation: {-0.38, 0.15, 0}
+  Camera: {fov: 55, near_: 0.1, far_: 1000}
+  WorldFocus
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {130, 165, 210, 255}},
+    shadows: {enabled: true}}
+}
+
+sun {
+  Rotation: {-0.8, 0.7, 0}
+  DirectionalLight: {intensity: 3 * flecs.script.math.PI}
+  Rgb: {255, 244, 228}
+}
+
+$ {
+  AmbientLight: {sky: {150, 175, 210}, ground: {70, 64, 56}, intensity: 0.7}
+}
+
+hills {
+  broad  { nodes.Noise: {frequency: 0.05, octaves: 2, seed: 5} }
+  height { nodes.Multiply: {a: broad, b_value: {14, 14, 14, 14}} }
+  Position: {0, -3, 0}
+  Terrain: {height: height, tile_size: 16, resolution: 33, levels: 4, lod_distance: 64,
+    min_height: -10, max_height: 20, budget: 96}
+  Rgb: {110, 140, 80}
+  PbrMaterial: {roughness: 0.95}
+}
+
+prefab Wall6 {
+  body { Position: {0, 1.5, 0}; Box: {6, 3, 0.8}; Rgb: {190, 180, 160} }
+  merlon_a { Position: {-1.5, 3.3, 0.25}; Box: {1, 0.6, 0.3}; Rgb: {190, 180, 160} }
+  merlon_b { Position: {1.5, 3.3, 0.25}; Box: {1, 0.6, 0.3}; Rgb: {190, 180, 160} }
+}
+
+prefab Wall3 {
+  body { Position: {0, 1.5, 0}; Box: {3, 3, 0.8}; Rgb: {190, 180, 160} }
+  merlon { Position: {0, 3.3, 0.25}; Box: {1, 0.6, 0.3}; Rgb: {190, 180, 160} }
+}
+
+prefab Joint {
+  body { Position: {0, 1.6, 0}; Cylinder: {length: 3.2, radius: 0.6, segments: 12}; Rgb: {175, 165, 150} }
+}
+
+prefab Tower {
+  body { Position: {0, 3, 0}; Cylinder: {length: 6, radius: 1.8, segments: 20}; Rgb: {180, 170, 150} }
+  roof { Position: {0, 7, 0}; Cone: {length: 2, radius: 2.1, segments: 20}; Rgb: {140, 60, 50} }
+}
+
+prefab Footing {
+  body { Position: {0, -0.5, 0}; Box: {1, 1, 1}; Rgb: {120, 110, 100} }
+}
+
+wall {
+  Position: {0, 0, 0}
+  Path3D: {start: {0, 0, 0}, closed: true, segments: [
+    {kind: Line, end: {16, 0, -3}},
+    {kind: Line, end: {27, 0, 6}},
+    {kind: Line, end: {24, 0, 19}},
+    {kind: Line, end: {9, 0, 24}},
+    {kind: Line, end: {-3, 0, 14}}
+  ]}
+  PathPlace: {mode: PathPlaceFit, items: [{Wall6, 6}, {Wall3, 3}], joint: Joint,
+    at: [{0, Tower}, {3, Tower}], clearance: 1.6, ground: hills,
+    ground_mode: PathGroundStepped, skirt: Footing}
+}

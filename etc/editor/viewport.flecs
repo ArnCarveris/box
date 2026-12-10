@@ -72,6 +72,7 @@ for k in shown_views(state.viewports, state.focus_view) {
       ViewCamera camera(view: k)
 
       Gizmo gizmo(view: k)
+      PathPoints path_points(view: k)
       PaintBrush brush(view: k)
 
       for i in 0..state.selection.count() {

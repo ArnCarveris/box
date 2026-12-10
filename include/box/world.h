@@ -284,7 +284,8 @@ ECS_STRUCT(PathPlace, {
                           *   closed path the nearest spacing that divides its length */
     float start;         /**< Meters along an open path before the first item of
                           *   PathPlaceSpacing */
-    float clearance;     /**< Meters items keep from a point with a joint or an at prefab */
+    float clearance;     /**< Meters items keep from a point with an at prefab; joints
+                          *   overlap the items, which run from point to point */
     bool stretch;        /**< Stretch the items of PathPlaceFit along X to fill a segment,
                           *   else center them, default true */
     PathPlaceSide side;  /**< Side the +Z of the instances faces, default PathSideOutside */

@@ -126,6 +126,9 @@ export const create_kinds: CreateKind[] = [
   {"reflection_probe", "Reflection Probe", "environment", "environment",
     "box.light.ReflectionProbe: \{extent: \{5, 5, 5}}"},
   {"particles", "Particles", "particles", "", puff},
+  {"path_place", "Path Placement", "entity", "",
+    "box.geometry.Path3D: \{start: \{0, 0, 0}, segments: [\{kind: Line, end: \{4, 0, 0}}, " +
+    "\{kind: Line, end: \{8, 0, 2}}]}\nbox.world.PathPlace: \{spacing: 2}"},
   {"tile_terrain", "Tile Terrain", "tiles", "terrain", ""},
   {"camera", "Camera", "camera", "", "box.camera.Camera: \{fov: 60}"},
   {"game_camera", "Game Camera", "camera", "",

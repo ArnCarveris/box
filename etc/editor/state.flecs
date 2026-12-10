@@ -121,6 +121,12 @@ state {
   export mut grab_axis: i32 = -1
   export mut grab_view: i32 = 0
 
+  // The drag of a point of a Path3D: the entity with the path, the index of the point, -1 while
+  // none is dragged, and the point where the drag started in the space of the path
+  export mut path_entity: entity = 0
+  export mut path_point: i32 = -1
+  export mut path_from: vec3 = {0, 0, 0}
+
   // The undo history and the transaction that is open
   export mut undo: Step[] = []
   export mut redo: Step[] = []

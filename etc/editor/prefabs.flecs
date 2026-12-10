@@ -68,6 +68,19 @@ fn instance_root(e: entity) -> entity {
   found
 }
 
+// Whether an entity is an instance a PathPlace placed: what is set on it goes into the statement
+// of the PathPlace entity, in a block named after its slot
+fn path_placed(e: entity) -> bool {
+  e != 0 && e.has(box.world.PathPlaced)
+}
+
+// Whether a component of an entity is the place a PathPlace gives it
+fn path_placed_transform(e: entity, component: id) -> bool {
+  const name = reflect.id(component)
+  path_placed(e) && (name == "box.transform.Position" || name == "box.transform.Rotation" ||
+    name == "box.transform.Scale")
+}
+
 // Whether an entity is a part of an instance, made from a part of its prefab
 fn prefab_part(e: entity) -> bool {
   const inst = instance_root(e)

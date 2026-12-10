@@ -347,3 +347,126 @@ fn drop() -> bool {
   state.grab_axis = -1
   moved
 }
+
+// A point of a path in the world
+fn path_world(path: entity, local: vec3) -> vec3 {
+  const pose = box.transform.world(path)
+  const m = pose.basis.v
+  {pose.position.x + m[0] * local.x + m[3] * local.y + m[6] * local.z,
+    pose.position.y + m[1] * local.x + m[4] * local.y + m[7] * local.z,
+    pose.position.z + m[2] * local.x + m[5] * local.y + m[8] * local.z}
+}
+
+// The member of a Path3D that holds a point: the start, or the end of the segment before it
+fn path_member(index: i32) -> string {
+  index == 0 ? "start" : "segments[{index - 1}].end"
+}
+
+// Start a drag of a point of the Path3D of an entity in a viewport
+fn path_grab(view: i32, path: entity, index: i32) -> bool {
+  const ok = !state.playing && reflect.alive(path) && path.has(box.geometry.Path3D) &&
+    editable_member(path, box.geometry.Path3D, path_member(index))
+
+  if state.playing {
+    say("The game is playing")
+  } else if reflect.alive(path) && !ok {
+    say("The points of {path.path()} are computed by its script")
+  }
+
+  if ok {
+    const local = box.geometry.path_point(path, box.geometry.path_anchor(path, index))
+    state.path_entity = path
+    state.path_point = index
+    state.path_from = local
+    state.grab_view = view
+    state.grab_start = path_world(path, local)
+    view_use(view)
+  }
+
+  ok
+}
+
+// Where the drag of a point of a path is now in the space of the path: where the pointer ray
+// meets the level plane through the point the drag started from
+fn path_local(view: i32) -> vec3 {
+  const ray = view_ray(view)
+  const o = state.grab_start
+  const f = state.path_from
+  mut p: vec3 = o
+
+  if ray.valid {
+    const hit = box.picking.ray_plane(ray.origin, ray.dir, o, {0, 1, 0})
+
+    if hit.valid {
+      p = hit.point
+    }
+  }
+
+  const m = box.transform.world(state.path_entity).basis.v
+  const d: vec3 = {snapped(p.x - o.x, state.snap_move), 0, snapped(p.z - o.z, state.snap_move)}
+  const x: vec3 = {m[0], m[1], m[2]}
+  const y: vec3 = {m[3], m[4], m[5]}
+  const z: vec3 = {m[6], m[7], m[8]}
+  {f.x + dot(d, x) / max(dot(x, x), 0.000001), f.y + dot(d, y) / max(dot(y, y), 0.000001),
+    f.z + dot(d, z) / max(dot(z, z), 0.000001)}
+}
+
+// Continue the drag of a point of a path where the pointer is now. Shows the change in the
+// world
+fn path_drag() -> bool {
+  mut ok = false
+
+  if state.path_point >= 0 && reflect.alive(state.path_entity) {
+    const p = path_local(state.grab_view)
+    ok = preview(state.path_entity, box.geometry.Path3D, path_member(state.path_point),
+      vec_text(p.x, p.y, p.z))
+  }
+
+  ok
+}
+
+// End the drag of a point of a path where the pointer is: make the change as one step of the
+// undo history
+fn path_drop() -> bool {
+  mut moved = false
+
+  if state.path_point >= 0 && reflect.alive(state.path_entity) {
+    const e = state.path_entity
+    const member = path_member(state.path_point)
+    const p = path_local(state.grab_view)
+    const f = state.path_from
+    const value = vec_text(p.x, p.y, p.z)
+    const before = vec_text(f.x, f.y, f.z)
+    moved = value != before
+    reflect.set(e, box.geometry.Path3D, member, before)
+
+    if moved {
+      begin("Move Point", "")
+      assign(e, box.geometry.Path3D, member, value, "")
+      commit()
+    }
+  }
+
+  state.path_point = -1
+  moved
+}
+
+// Move a point of the Path3D of an entity to a position in the space of the path, as one step
+// of the undo history
+fn path_move(path: entity, index: i32, x: f32, y: f32, z: f32) -> bool {
+  expect_editing()
+  expect_alive(path)
+
+  if !path.has(box.geometry.Path3D) {
+    fail("{path.path()} has no Path3D")
+  }
+
+  if index < 0 || index >= box.geometry.path_points(path) {
+    fail("{path.path()} has no point {index}")
+  }
+
+  begin("Move Point", "")
+  assign(path, box.geometry.Path3D, path_member(index), vec_text(x, y, z), "")
+  commit()
+  true
+}

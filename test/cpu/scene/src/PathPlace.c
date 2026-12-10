@@ -237,10 +237,11 @@ void PathPlace_at_points(void) {
     test_assert(ecs_has_pair(world, pp_child(world, wall, "point_1"), EcsIsA,
         ecs_lookup(world, "Joint")));
     ecs_entity_t a = pp_child(world, wall, "item_0_0");
-    test_assert(fabs(ecs_get(world, a, Position)->x - 7) < 0.001);
-    test_assert(fabsf(ecs_get(world, a, Scale)->x - 1) < 0.001f);
+    test_assert(fabs(ecs_get(world, a, Position)->x - 7.5) < 0.001);
+    test_assert(fabsf(ecs_get(world, a, Scale)->x - 13.0f / 12.0f) < 0.001f);
     ecs_entity_t b = pp_child(world, wall, "item_1_0");
-    test_assert(fabsf(ecs_get(world, b, Scale)->x - 10.0f / 12.0f) < 0.001f);
+    test_assert(fabsf(ecs_get(world, b, Scale)->x - 11.0f / 12.0f) < 0.001f);
+    test_assert(fabs(ecs_get(world, b, Position)->x - (14 + 2.75)) < 0.001);
     ecs_fini(world);
 }
 

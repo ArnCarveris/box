@@ -20,7 +20,8 @@ using box.editor
 // so a computed member does not lock the members next to it
 fn editable_member(e: entity, component: id, member: string) -> bool {
   const v = script_get(e, component, member)
-  !runtime_state(component) && (!v.declared || v.constant)
+  !runtime_state(component) && !path_placed_transform(e, component) &&
+    (!v.declared || v.constant)
 }
 
 // Whether a component of an entity can be edited as a whole
@@ -414,10 +415,14 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
   const title = short(component)
   const v = script_get(e, component, member)
   const what = member == "" ? name : member
-  const part = v.script == 0 && prefab_part(e)
+  const part = v.script == 0 && (prefab_part(e) || path_placed(e))
 
   if runtime_state(component) {
     fail("{title} of {e.path()} is written by the engine")
+  }
+
+  if path_placed_transform(e, component) {
+    fail("{title} of {e.path()} is placed by the PathPlace of {e.parent().path()}")
   }
 
   if v.declared && !v.constant {
@@ -553,7 +558,7 @@ fn add_to(e: entity, component: id) -> bool {
   }
 
   const name = reflect.id(component)
-  const part = script_get(e, component).script == 0 && prefab_part(e)
+  const part = script_get(e, component).script == 0 && (prefab_part(e) || path_placed(e))
   const owner = script_get(e, component).script
   const d = add_default_of(name)
 
