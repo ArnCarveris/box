@@ -252,6 +252,16 @@ fn edit_file(path: string) -> string {
   path
 }
 
+// Put code in the script editor as if it was typed, which apply applies to the script or writes
+// to the file the editor shows
+fn script_edit(code: string) -> bool {
+  state.script_text = code
+  state.script_edited = true
+  state.script_rejected = ""
+  panel_show("script")
+  true
+}
+
 // Apply the code in the script editor to the script it shows, or write it to the file it shows
 fn script_apply_editor() -> bool {
   mut ok = false

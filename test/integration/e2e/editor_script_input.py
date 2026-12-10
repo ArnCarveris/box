@@ -1,5 +1,6 @@
 """Code put into the script editor of the editor over the shell endpoints: a paste with the paste
-shortcut replaces the selected code and a large paste does not stall the editor.
+shortcut replaces the selected code, a large paste does not stall the editor, and a command puts
+code into the script editor, which apply writes to a file that no scene loaded.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/editor/scenes/scripted.flecs (named from the repository root), and edits a file of a
@@ -109,3 +110,17 @@ def test_large_paste_does_not_stall(app):
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
+
+def test_command_puts_code_that_apply_writes(app):
+    folder = tempfile.mkdtemp(prefix="box_editor_script_input.")
+    try:
+        path = open_file(app, folder, "old {}\n")
+        code = 'using box.transform\n\nnew {\n  Position: {1, 2, 3}\n}\nsaid {"a \\"b\\""}\n'
+        app.exec('edit.script_edit "%s"' % code.replace("\\", "\\\\").replace('"', '\\"')
+                 .replace("\n", "\\n"))
+        wait_shown(app, code, "the code the command put")
+        app.check(text_of(path) == "old {}\n", "the file was written before apply")
+        app.exec("edit.script_apply_editor")
+        app.check(text_of(path) == code, "apply wrote %r" % text_of(path))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
