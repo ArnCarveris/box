@@ -338,11 +338,11 @@ template AssetGrid {
   mut revealed = ""
 
   const area = this.parent()
-  const columns = row ? 1 : max(floor((area[layout.Bounds].width - 16) / 96), 1)
+  const columns = row ? 1 : max(flecs.script.math.floor((area[layout.Bounds].width - 16) / 96), 1)
   const pitch: f32 = row ? skin.row + 1 : 100
   const rows = ceil(assets.count() / columns)
   const top: f32 = area[Content].y
-  const first = clamp(floor(top / pitch), 0, max(rows - 1, 0))
+  const first = flecs.script.math.clamp(flecs.script.math.floor(top / pitch), 0, max(rows - 1, 0))
   const shown = min(ceil(area[layout.Bounds].height / pitch) + 1, rows - first)
 
   Layout: {direction: Column, padding: {6, 6, 8, 8}, spacing: row ? 1 : 4}
@@ -358,13 +358,13 @@ template AssetGrid {
         const view: f32 = area[layout.Bounds].height
         const most: f32 = max(rows * pitch + 12 - view, 0)
         const at: f32 = area[Content].y
-        const top: f32 = floor(i / columns) * pitch
+        const top: f32 = flecs.script.math.floor(i / columns) * pitch
         const bottom: f32 = top + pitch + 12
 
         if top < at {
-          area[ScrollArea.mut].y = clamp(top, 0, most)
+          area[ScrollArea.mut].y = flecs.script.math.clamp(top, 0, most)
         } else if bottom > at + view {
-          area[ScrollArea.mut].y = clamp(bottom - view, 0, most)
+          area[ScrollArea.mut].y = flecs.script.math.clamp(bottom - view, 0, most)
         }
       }
     }

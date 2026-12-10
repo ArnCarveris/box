@@ -20,7 +20,7 @@ fn select_step(step: i32) -> entity {
   }
 
   const next = at < 0 ? (step > 0 ? 0 : order.count() - 1) :
-    clamp(at + step, 0, order.count() - 1)
+    flecs.script.math.clamp(at + step, 0, order.count() - 1)
 
   if order.count() > 0 {
     select(order[next])

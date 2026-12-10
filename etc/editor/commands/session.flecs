@@ -94,7 +94,7 @@ fn take_over() -> bool {
       mode: "perspective", pivot: {at.x, at.y, at.z}, yaw: yaw, pitch: pitch, distance: 0
     }
     const f = cam_forward(c)
-    const d: f32 = f.y < -0.05 ? clamp(at.y / -f.y, 2, 200) : 12
+    const d: f32 = f.y < -0.05 ? flecs.script.math.clamp(at.y / -f.y, 2, 200) : 12
     const pivot: vec3 = {at.x + f.x * d, at.y + f.y * d, at.z + f.z * d}
     mut next = state.cams
 

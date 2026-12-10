@@ -633,7 +633,7 @@ template NumberField : Hot {
           const start = origin.is_number() ? origin.to_number() : 0
           const rate = step > 0 ? step : max(abs(start), 1) * 0.005
           const fine = e.shift ? 0.1 : e.ctrl || e.meta ? 10 : 1
-          const next = clamp(start + moved * rate * fine, lo, hi)
+          const next = flecs.script.math.clamp(start + moved * rate * fine, lo, hi)
           current = str.number(integer ? round(next) : next, integer ? 0 : 4)
           await ui.changed(this)
         }
@@ -789,7 +789,7 @@ template Choice : Hot {
     while true {
       const e = await on.move(list)
       const h = count * skin.row + 8
-      const i = floor((h / 2 - e.local_y - 4) / skin.row)
+      const i = flecs.script.math.floor((h / 2 - e.local_y - 4) / skin.row)
       over = i >= 0 && i < count ? i : -1
     }
   }
@@ -838,8 +838,8 @@ struct Hsv(h: f32, s: f32, v: f32)
 
 // A color from hue, saturation and value
 fn hsv_rgb(c: Hsv) -> Rgb {
-  const h6 = (c.h - floor(c.h)) * 6
-  const k = floor(h6)
+  const h6 = (c.h - flecs.script.math.floor(c.h)) * 6
+  const k = flecs.script.math.floor(h6)
   const f = h6 - k
   const p = c.v * (1 - c.s)
   const q = c.v * (1 - f * c.s)
@@ -868,8 +868,8 @@ fn rgb_hsv(c: Rgb) -> Hsv {
 // Two hexadecimal digits of a number from 0 to 255
 fn hex2(n: f32) -> string {
   const digits = "0123456789ABCDEF"
-  const v = clamp(round(n), 0, 255)
-  const hi = floor(v / 16)
+  const v = flecs.script.math.clamp(round(n), 0, 255)
+  const hi = flecs.script.math.floor(v / 16)
   const lo = v - hi * 16
   "{digits.sub(hi, hi + 1)}{digits.sub(lo, lo + 1)}"
 }
@@ -949,8 +949,8 @@ template SvPlane : Hot {
   async {
     while true {
       const e = await on.press(this)
-      cs = clamp(e.local_x / width + 0.5, 0, 1)
-      cv = clamp(e.local_y / height + 0.5, 0, 1)
+      cs = flecs.script.math.clamp(e.local_x / width + 0.5, 0, 1)
+      cv = flecs.script.math.clamp(e.local_y / height + 0.5, 0, 1)
       await ui.changed(this)
     }
   }
@@ -960,8 +960,8 @@ template SvPlane : Hot {
       const e = await on.drag(this)
 
       if e.delta_x != 0 || e.delta_y != 0 {
-        cs = clamp(e.local_x / width + 0.5, 0, 1)
-        cv = clamp(e.local_y / height + 0.5, 0, 1)
+        cs = flecs.script.math.clamp(e.local_x / width + 0.5, 0, 1)
+        cv = flecs.script.math.clamp(e.local_y / height + 0.5, 0, 1)
         await ui.changed(this)
       }
     }
@@ -1005,7 +1005,7 @@ template HueBar : Hot {
   async {
     while true {
       const e = await on.press(this)
-      current = clamp(0.5 - e.local_y / height, 0, 0.9999)
+      current = flecs.script.math.clamp(0.5 - e.local_y / height, 0, 0.9999)
       await ui.changed(this)
     }
   }
@@ -1015,7 +1015,7 @@ template HueBar : Hot {
       const e = await on.drag(this)
 
       if e.delta_y != 0 {
-        current = clamp(0.5 - e.local_y / height, 0, 0.9999)
+        current = flecs.script.math.clamp(0.5 - e.local_y / height, 0, 0.9999)
         await ui.changed(this)
       }
     }
@@ -1224,7 +1224,7 @@ fn scroll_area_thumb(view: f32, content: f32) -> f32 {
 // Distance of the thumb of the bar of a scroll area from the top of its track, for the scroll
 // offset at of at most most
 fn scroll_area_at(view: f32, thumb: f32, at: f32, most: f32) -> f32 {
-  most > 0 ? (view - thumb) * clamp(at / most, 0, 1) : 0
+  most > 0 ? (view - thumb) * flecs.script.math.clamp(at / most, 0, 1) : 0
 }
 
 // A column that scrolls with the wheel and with a bar along its right edge, while the content
@@ -1281,7 +1281,7 @@ template ScrollArea {
   async {
     while true {
       const e = await on.scroll(this)
-      y = clamp(this[Content].y - e.delta_y * step, 0, this[Content].max_y)
+      y = flecs.script.math.clamp(this[Content].y - e.delta_y * step, 0, this[Content].max_y)
     }
   }
 
@@ -1344,9 +1344,9 @@ template ScrollArea {
         if down >= top && down <= top + knob {
           grab = down - top
         } else if down < top {
-          y = clamp(content.y - size.height, 0, content.max_y)
+          y = flecs.script.math.clamp(content.y - size.height, 0, content.max_y)
         } else {
-          y = clamp(content.y + size.height, 0, content.max_y)
+          y = flecs.script.math.clamp(content.y + size.height, 0, content.max_y)
         }
       }
     }
@@ -1361,7 +1361,7 @@ template ScrollArea {
         const content = this[Content]
         const knob = scroll_area_thumb(size.height, content.height)
         const top = size.height / 2 - e.local_y - grab
-        y = clamp(top / max(size.height - knob, 1) * content.max_y, 0, content.max_y)
+        y = flecs.script.math.clamp(top / max(size.height - knob, 1) * content.max_y, 0, content.max_y)
       }
     }
   }

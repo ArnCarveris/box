@@ -12,7 +12,7 @@ using box.editor
 // Replace the camera of a viewport
 fn cam_put(i: i32, c: ViewCam) -> bool {
   mut next = state.cams
-  next[clamp(i, 0, 3)] = c
+  next[flecs.script.math.clamp(i, 0, 3)] = c
   state.cams = next
   true
 }
@@ -34,7 +34,7 @@ fn orbit(i: i32, dx: f32, dy: f32) -> bool {
   expect_view(i)
   const c = view_cam(i)
   cam_put(i, {mode: "perspective", pivot: c.pivot, yaw: c.yaw - dx * 0.006,
-    pitch: clamp(c.pitch - dy * 0.006, -1.55, 1.55), distance: c.distance})
+    pitch: flecs.script.math.clamp(c.pitch - dy * 0.006, -1.55, 1.55), distance: c.distance})
 }
 
 // Move the pivot of the camera of a viewport across the screen by a movement of the pointer,
@@ -57,7 +57,7 @@ fn pan(i: i32, dx: f32, dy: f32) -> bool {
 fn zoom(i: i32, steps: f32) -> f32 {
   expect_view(i)
   const c = view_cam(i)
-  const d = clamp(c.distance * pow(0.88, steps), 0.05, 20000)
+  const d = flecs.script.math.clamp(c.distance * pow(0.88, steps), 0.05, 20000)
   cam_put(i, {mode: c.mode, pivot: c.pivot, yaw: c.yaw, pitch: c.pitch, distance: d})
   d
 }
@@ -93,7 +93,7 @@ fn frame_distance(i: i32, c: ViewCam, center: vec3, lo: vec3, hi: vec3) -> f32 {
   const r = cam_right(c)
   const u = cam_up(c)
   const f = cam_forward(c)
-  const rect = state.rects[clamp(i, 0, 3)]
+  const rect = state.rects[flecs.script.math.clamp(i, 0, 3)]
   const aspect: f32 = max(rect.w, 1) / max(rect.h, 1)
   const cam = scene_camera_of(i)
   const fov: f32 = cam != 0 && cam.has(box.camera.Camera) ? cam[box.camera.Camera].fov : 50
@@ -261,7 +261,7 @@ fn create_kind(kind: string) -> entity {
 
   if kind_known(kind) {
     const c = view_cam(state.view)
-    const r = state.rects[clamp(state.view, 0, 3)]
+    const r = state.rects[flecs.script.math.clamp(state.view, 0, 3)]
     const p = scene_point(state.view, r.w / 2, r.h / 2)
     const eye = cam_position(c)
     const y = p.y + kind_lift(kind)

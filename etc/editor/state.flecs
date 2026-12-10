@@ -264,7 +264,7 @@ fn screen_size() -> box.layout.Bounds {
 // Where a panel that floats with its top left corner at a point goes in a window of a size:
 // the nearest place that keeps the corner and part of its header in the window
 fn float_spot(x: f32, y: f32, screen: box.layout.Bounds) -> vec2 {
-  {clamp(x, 0, max(screen.width - 80, 0)), clamp(y, 0, max(screen.height - 40, 0))}
+  {flecs.script.math.clamp(x, 0, max(screen.width - 80, 0)), flecs.script.math.clamp(y, 0, max(screen.height - 40, 0))}
 }
 
 // Whether the transform gizmo has the axes of the active entity: in local space, and for the

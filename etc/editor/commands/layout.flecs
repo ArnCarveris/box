@@ -105,12 +105,12 @@ fn maximize(view: i32) -> i32 {
 
 // Where a viewport is in the window, in points
 fn view_rect(view: i32, x: f32, y: f32, w: f32, h: f32) -> bool {
-  const r = state.rects[clamp(view, 0, 3)]
+  const r = state.rects[flecs.script.math.clamp(view, 0, 3)]
   const changed = r.x != x || r.y != y || r.w != w || r.h != h
 
   if changed {
     mut next = state.rects
-    next[clamp(view, 0, 3)] = {x, y, w, h}
+    next[flecs.script.math.clamp(view, 0, 3)] = {x, y, w, h}
     state.rects = next
   }
 
@@ -262,7 +262,7 @@ fn panel_size(name: string, dw: f32, dh: f32) -> bool {
   if slot.name != "" {
     panel_put(
       {name: slot.name, title: slot.title, dock: slot.dock, open: slot.open, x: slot.x,
-        y: slot.y, w: clamp(slot.w + dw, 220, 1600), h: clamp(slot.h + dh, 140, 1200)})
+        y: slot.y, w: flecs.script.math.clamp(slot.w + dw, 220, 1600), h: flecs.script.math.clamp(slot.h + dh, 140, 1200)})
   }
 
   slot.name != ""
@@ -329,13 +329,13 @@ fn resize(dock: string, delta: f32) -> f32 {
   mut size: f32 = 0
 
   if dock == "left" {
-    state.left_w = clamp(state.left_w + delta, 160, 640)
+    state.left_w = flecs.script.math.clamp(state.left_w + delta, 160, 640)
     size = state.left_w
   } else if dock == "right" {
-    state.right_w = clamp(state.right_w - delta, 200, 720)
+    state.right_w = flecs.script.math.clamp(state.right_w - delta, 200, 720)
     size = state.right_w
   } else if dock == "bottom" {
-    state.bottom_h = clamp(state.bottom_h + delta, 120, 640)
+    state.bottom_h = flecs.script.math.clamp(state.bottom_h + delta, 120, 640)
     size = state.bottom_h
   }
 

@@ -98,7 +98,7 @@ template LogList {
   const count = lines.count()
   const area = this.parent()
   const top: f32 = area[Content].y
-  const first = clamp(floor(top / skin.row), 0, max(count - 1, 0))
+  const first = flecs.script.math.clamp(flecs.script.math.floor(top / skin.row), 0, max(count - 1, 0))
   const shown = min(ceil(area[layout.Bounds].height / skin.row) + 1, count - first)
 
   Layout: {direction: Column}
@@ -198,7 +198,7 @@ template CommandLine {
       const list = state.console_history
 
       if (e.key == "ArrowUp" || e.key == "ArrowDown") && list.count() > 0 {
-        back = clamp(back + (e.key == "ArrowUp" ? 1 : -1), 0, list.count())
+        back = flecs.script.math.clamp(back + (e.key == "ArrowUp" ? 1 : -1), 0, list.count())
         line = back > 0 ? list[list.count() - back] : ""
       }
     }

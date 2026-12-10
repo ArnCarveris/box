@@ -59,7 +59,7 @@ export const view_modes: string[] = [
 
 // The camera of a viewport
 fn view_cam(i: i32) -> ViewCam {
-  state.cams[clamp(i, 0, 3)]
+  state.cams[flecs.script.math.clamp(i, 0, 3)]
 }
 
 // The view of a viewport that draws the scene
@@ -78,7 +78,7 @@ fn scene_camera_of(i: i32) -> entity {
 // the lens of the camera of the viewport
 fn point_unit(i: i32, at: vec3) -> f32 {
   const c = view_cam(i)
-  const h = max(state.rects[clamp(i, 0, 3)].h, 1)
+  const h = max(state.rects[flecs.script.math.clamp(i, 0, 3)].h, 1)
   const eye = cam_position(c)
   const f = cam_forward(c)
   const depth = max((at.x - eye.x) * f.x + (at.y - eye.y) * f.y + (at.z - eye.z) * f.z, 0.01)
@@ -94,13 +94,13 @@ fn view_unit(i: i32) -> f32 {
 
 // The radius of the transform gizmo of a viewport in points
 fn gizmo_points(i: i32) -> f32 {
-  min(96, max(state.rects[clamp(i, 0, 3)].h, 1) * 0.22)
+  min(96, max(state.rects[flecs.script.math.clamp(i, 0, 3)].h, 1) * 0.22)
 }
 
 // The pointer in a viewport, in points from its top left corner
 fn view_cursor(i: i32) -> vec2 {
   const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
-  const r = state.rects[clamp(i, 0, 3)]
+  const r = state.rects[flecs.script.math.clamp(i, 0, 3)]
   {cursor.x - r.x, cursor.y - r.y}
 }
 

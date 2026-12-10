@@ -591,9 +591,9 @@ template TreeList {
           const most = area[Content].max_y
 
           if top < at {
-            area[ScrollArea.mut].y = clamp(top, 0, most)
+            area[ScrollArea.mut].y = flecs.script.math.clamp(top, 0, most)
           } else if top + height > at + view {
-            area[ScrollArea.mut].y = clamp(top + height - view, 0, most)
+            area[ScrollArea.mut].y = flecs.script.math.clamp(top + height - view, 0, most)
           }
 
           revealed = reveal
