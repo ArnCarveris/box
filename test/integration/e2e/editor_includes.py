@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import time
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 SCENE = "test/assets/editor/scenes/quarters.flecs"
@@ -193,5 +193,34 @@ def test_edits_of_four_included_scripts_in_turn_leave_the_scene_alone(app):
             app.check("Position: {x: 3, z: %d}" % len(q) in text or
                       "Position: {3, 0, %d}" % len(q) in text,
                       "%s.flecs is %s" % (q, text))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_a_failed_apply_leaves_the_script_and_its_file_alone(app):
+    folder = copy_scene()
+    try:
+        open_scene(app, folder + "/quarters.flecs")
+        east = script_of(app, "east")
+        before = code_of(app, east)
+        rejected = "east {\n  tower {\n    Position: {0, 9, 0\n  }\n}\n"
+        app.exec("edit.edit_script %s" % east)
+        try:
+            out = app.exec("edit.script_apply %s" % json.dumps(rejected))
+        except Failure:
+            out = "false"
+        app.check(out == "false", "the apply of code with a syntax error returned %s" % out)
+        app.check(code_of(app, east) == before,
+                  "the failed apply changed east.flecs to %r" % code_of(app, east))
+        app.check(ev(app, "box.editor.state.script_text") == rejected and
+                  ev(app, "box.editor.state.script_edited"),
+                  "the script editor does not keep the rejected code")
+
+        files = ["quarters.flecs"] + ["quarters/%s.flecs" % q for q in QUARTERS]
+        mtimes = stamps(folder, files)
+        app.check(value(app.exec("edit.save")) == 0, "the save saved the rejected code")
+        app.check(written(folder, mtimes) == [], "the save wrote %s" % written(folder, mtimes))
+        app.check(text_of(folder + "/quarters/east.flecs") == text_of(SCENE[:-len(".flecs")] +
+                  "/east.flecs"), "east.flecs is %s" % text_of(folder + "/quarters/east.flecs"))
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)

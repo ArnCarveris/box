@@ -293,11 +293,13 @@ state {
   export mut console_history: string[] = []
   export mut console_output: string[] = []
 
-  // The code in the script editor, whether it was typed into the editor and not yet applied, and
-  // the code of the file the editor shows as it was read or saved. The editor selects the line
-  // script_goto and resets it to 0
+  // The code in the script editor, whether it was typed into the editor and not yet applied, the
+  // first error of the code its script rejected when it was last applied, and the code of the
+  // file the editor shows as it was read or saved. The editor selects the line script_goto and
+  // resets it to 0
   export mut script_text: string = ""
   export mut script_edited: bool = false
+  export mut script_rejected: string = ""
   export mut file_text: string = ""
   export mut script_goto: i32 = 0
 

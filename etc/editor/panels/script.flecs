@@ -153,7 +153,7 @@ template ScriptEditor {
   const file = state.source_file
   const alive = reflect.alive(s)
   const open = alive || file != ""
-  const error = script_error(s)
+  const error = state.script_rejected != "" ? state.script_rejected : script_error(s)
   const line = error_line(error)
   const code = script_shown()
   const dirty = code != (alive ? script_code(s) : state.file_text)

@@ -185,6 +185,7 @@ fn edit_script(e: entity) -> entity {
       state.file_text = ""
       state.script_text = script_code(owner)
       state.script_edited = false
+      state.script_rejected = ""
     }
 
     panel_show("script")
@@ -196,19 +197,30 @@ fn edit_script(e: entity) -> entity {
 }
 
 // Replace the code of the script the script editor shows, as one step of the undo history.
-// A script with errors keeps its code and reports the first error
+// A script with errors keeps its code and reports the first error, and the script editor keeps
+// the code that was rejected as code typed into it
 fn script_apply(code: string) -> bool {
   const s = state.source
   mut ok = false
 
   if reflect.alive(s) {
+    const before = script_text(s)
     begin("Edit script", "")
     touch(s)
     script_write(s.path(), code)
     const errors = script_errors().filter((e) -> { e.script == s })
     ok = errors.count() == 0
+    const error = ok ? "" : errors[0].error.split("\n")[0]
+
+    if !ok {
+      restore(s.path(), before)
+      state.script_text = code
+      state.script_edited = true
+    }
+
+    state.script_rejected = error
     commit()
-    say(ok ? "Applied {s.name()}" : errors[0].error.split("\n")[0])
+    say(ok ? "Applied {s.name()}" : error)
   }
 
   ok
@@ -233,6 +245,7 @@ fn edit_file(path: string) -> string {
     state.file_text = text
     state.script_text = text
     state.script_edited = false
+    state.script_rejected = ""
   }
 
   panel_show("script")
@@ -272,6 +285,7 @@ fn script_revert() -> bool {
   }
 
   state.script_edited = false
+  state.script_rejected = ""
   state.script_text = script_shown()
   say("Reverted {reflect.alive(state.source) ? state.source.name() : fs.base(state.source_file)}")
   true
@@ -493,6 +507,7 @@ fn asset_delete(path: string) -> bool {
     state.file_text = ""
     state.script_text = ""
     state.script_edited = false
+    state.script_rejected = ""
   }
 
   if fs.within(state.asset, path) {
