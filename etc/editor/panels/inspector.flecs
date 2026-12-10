@@ -698,9 +698,47 @@ fn root_lookup(path: string) -> entity {
   root.lookup(path)
 }
 
-// A row of the list of components that can be added: a component, or with an empty path the
-// title of the module of the components below it
-struct CatalogEntry(group: string, path: string)
+// A row of the list of what can be added: a component, an entity that is not a component when
+// tag is set, or with an empty path the title of the module of the rows below it
+struct CatalogEntry(group: string, path: string, tag: bool)
+
+// The most entities that are not components a search of the list of what can be added shows
+// from the scene and from modules each
+export const catalog_limit: i32 = 50
+
+// Whether a module or parent belongs to the editor or to the bookkeeping of the engine, which
+// the list of what can be added leaves out
+fn catalog_own(group: string) -> bool {
+  const g = "{group}."
+  g.starts_with("box.editor.") || g.starts_with("box.render.") || g.starts_with("box.spatial.")
+}
+
+// The rows of the list of what can be added for keys of a rank, a group, a name and a path
+// separated by tabs: the title of each group above the rows of the group
+fn catalog_rows(keys: string[], tag: bool) -> CatalogEntry[] {
+  mut list: CatalogEntry[] = []
+  mut last = " "
+
+  for key in keys.sort() {
+    const parts = key.split("\t")
+    const group = parts[0].sub(1, parts[0].len())
+
+    if group != last {
+      list.push({group: group, path: "", tag: tag})
+      last = group
+    }
+
+    list.push({group: group, path: parts[2], tag: tag})
+  }
+
+  list
+}
+
+// The key of a row of the list of what can be added, which puts the modules of box first
+fn catalog_key(group: string, name: string, path: string) -> string {
+  const rank = group.starts_with("box.") ? "0" : "1"
+  rank + group + "\t" + name.lower() + "\t" + path
+}
 
 // The components that can be added whose name contains a text, under the modules they are in:
 // the modules of box first, the components of a module by name. Enums and the types of the
@@ -717,35 +755,73 @@ fn component_catalog(filter: string) -> CatalogEntry[] {
     const name = row.entity.name()
     const scope = row.entity.parent()
     const group = scope != 0 ? scope.path() : ""
-    const own = "{group}.".starts_with("box.editor.") || "{group}.".starts_with("box.render.") ||
-      "{group}.".starts_with("box.spatial.")
-
     const value = reflect.kind(row.entity) != "struct" || elements.contains(row.entity)
 
-    if !group.starts_with("flecs.") && group != "flecs" && !own && name != "" && name != "mut" &&
-      !value && !row.entity.has(flecs.script.Script) && (f == "" || name.lower().contains(f))
+    if !group.starts_with("flecs.") && group != "flecs" && !catalog_own(group) && name != "" &&
+      name != "mut" && !value && !row.entity.has(flecs.script.Script) &&
+      (f == "" || name.lower().contains(f))
     {
-      const rank = group.starts_with("box.") ? "0" : "1"
-      keys.push(rank + group + " " + name.lower() + " " + p)
+      keys.push(catalog_key(group, name, p))
     }
   }
 
-  mut list: CatalogEntry[] = []
-  mut last = " "
+  catalog_rows(keys, false)
+}
 
-  for key in keys.sort() {
-    const parts = key.split(" ")
-    const group = parts[0].sub(1, parts[0].len())
+// The query of the entities that are not components a search of the list of what can be added
+// finds: named, and not a module, script, variable, function, query, system, observer, member,
+// constant or relationship that cannot be added alone
+fn catalog_scope() -> string {
+  "(flecs.core.Identifier, flecs.core.Name), !flecs.core.Component, !flecs.core.Module, " +
+    "!flecs.script.Script, !flecs.script.ConstVar, !flecs.script.MutVar, " +
+    "!flecs.script.Function, !flecs.script.Method, !flecs.core.Query, !flecs.core.Observer, " +
+    "!flecs.system.System, !flecs.meta.member, !(flecs.core.constant, *), " +
+    "!flecs.core.Relationship, !flecs.core.Target"
+}
 
-    if group != last {
-      list.push({group: group, path: ""})
-      last = group
+// Whether an entity a module declares is a tag the list of what can be added offers: one with
+// no value and no children, and of flecs only the traits and the tags of prefabs, disabled,
+// unqueryable and ordered entities
+fn catalog_tag(x: entity, group: string) -> bool {
+  const kept: string[] = ["Prefab", "Disabled", "NotQueryable", "OrderedChildren"]
+  const engine = group == "flecs" || group.starts_with("flecs.")
+
+  !catalog_own(group) && (engine ? x.has(flecs.core.Trait) || kept.contains(x.path()) :
+    !reflect.ids(x).any((c) -> { !reflect.id(c).starts_with("(") && reflect.value_type(c) != 0 })
+    && shell.commands.core.ls(x).count() == 0)
+}
+
+// The entities that are not components whose name contains a text, under their parents with
+// the parents in box first: the entities of the scene but the folders of scripts, and the tags
+// modules declare
+fn entity_catalog(filter: string) -> CatalogEntry[] {
+  mut keys: string[] = []
+
+  if filter != "" {
+    const folders = reflect.ancestors(reflect.find("flecs.script.Script", "", 100000))
+    mut declared = 0
+
+    for x in reflect.find(catalog_scope() + ", !flecs.core.Module(up)", filter, catalog_limit) {
+      const scope = x.parent()
+
+      if !folders.contains(x) {
+        keys.push(catalog_key(scope != 0 ? scope.path() : "", x.name(), x.path()))
+      }
     }
 
-    list.push({group: group, path: parts[2]})
+    for x in reflect.find("flecs.core.Module(\$m), (flecs.core.ChildOf, \$m), " +
+      catalog_scope(), filter, 100000)
+    {
+      const group = x.parent().path()
+
+      if declared < catalog_limit && catalog_tag(x, group) {
+        keys.push(catalog_key(group, x.name(), x.path()))
+        declared += 1
+      }
+    }
   }
 
-  list
+  catalog_rows(keys, true)
 }
 
 // The title of a module in the list of components: the last part of its path as words
@@ -764,11 +840,13 @@ template CatalogHeader {
   Label path(text: group, size: skin.small, color: skin.faint)
 }
 
-// One component in the list of components that can be added
+// One component, or an entity that is not a component when tag is set, in the list of what can
+// be added
 template CatalogRow : Hot {
   prop e: entity = 0
   prop path: string = ""
   prop owned: bool = false
+  prop tag: bool = false
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 8}, spacing: 8}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row + 2}}
@@ -780,7 +858,8 @@ template CatalogRow : Hot {
     Cursor: {CursorPointer}
   }
 
-  Icon glyph(name: component_icon(path), size: 14, color: component_tint(path))
+  Icon glyph(name: tag ? "tag" : component_icon(path), size: 14,
+    color: tag ? skin.muted : component_tint(path))
   Label caption(text: path.split(".").last(), color: owned ? skin.faint : skin.text)
 
   if owned {
@@ -801,12 +880,26 @@ template CatalogRow : Hot {
   }
 }
 
+// What the list of an entity can add: the components, and in a search below them the entities
+// that are not components. The scene adds components only
+fn add_catalog(e: entity, filter: string) -> CatalogEntry[] {
+  mut list = component_catalog(filter)
+
+  if e != 0 {
+    for it in entity_catalog(filter) {
+      list.push(it)
+    }
+  }
+
+  list
+}
+
 // The button that adds a component, and the searchable list it opens
 template ComponentAdder {
   prop e: entity = 0
 
   const adder = this
-  const list = state.adding ? component_catalog(state.component_filter) : []
+  const list = state.adding ? add_catalog(e, state.component_filter) : []
 
   Layout: {direction: Column, padding: {10, 10, 10, 10}}
   Item: {width: {mode: Grow}}
@@ -836,7 +929,7 @@ template ComponentAdder {
           if it.path == "" {
             CatalogHeader "head_{i}"(group: it.group)
           } else {
-            CatalogRow "row_{i}"(e: e, path: it.path, owned: e != 0 ?
+            CatalogRow "row_{i}"(e: e, path: it.path, tag: it.tag, owned: e != 0 ?
               e.has(root_lookup(it.path)) :
               box.command.commands.edit.scene_has(root_lookup(it.path)))
           }
@@ -869,7 +962,9 @@ template ComponentAdder {
 
       if ev.widget.has(Field) {
         const typed = ev.widget[Field.mut].current.trim()
-        const found = list.filter((it) -> { it.path != "" })
+        const hits = list.filter((it) -> { it.path != "" })
+        const exact = hits.filter((it) -> { it.path.split(".").last().lower() == typed.lower() })
+        const found = exact.count() > 0 ? exact : hits
 
         if found.count() > 0 && e == 0 {
           box.command.commands.edit.scene_add_picked(found[0].path)

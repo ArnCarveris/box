@@ -232,6 +232,39 @@ fn ref_order(e: entity, component: id) -> bool {
   true
 }
 
+// The entity a name in a statement in the scope of an entity finds before the modules the
+// script uses: a member of flecs.meta, a child of the entity or of one of its parents, an entity
+// at the root or a member of flecs.core
+fn scope_lookup(at: entity, name: string) -> entity {
+  const root: entity = 0
+  mut found = flecs.meta.lookup(name)
+  mut p = at
+
+  while found == 0 && p != 0 {
+    found = p.lookup(name)
+    p = p.parent()
+  }
+
+  if found == 0 {
+    found = root.lookup(name)
+  }
+
+  if found == 0 {
+    found = flecs.core.lookup(name)
+  }
+
+  found
+}
+
+// The name a statement in the scope of an entity writes for a component or tag: its name alone
+// when that finds it there or the script uses its module, else its path
+fn scope_name(owner: entity, at: entity, path: string) -> string {
+  const none: entity = 0
+  const name = path.split(".").last()
+  const found = path.starts_with("(") ? none : scope_lookup(at, name)
+  found != 0 && found.path() == path ? name : found == 0 ? prefab_short_name(owner, path) : path
+}
+
 // Set a member of a component of the entity an edit changes, see assign
 fn assign_to(e: entity, component: id, member: string, value: string, key: string) -> bool {
   const name = reflect.id(component)
@@ -271,7 +304,7 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
   if part {
     const after = reflect.get(e, component, "")
     begin("Set {title}", key)
-    const short_name = prefab_short_name(script_get(instance_root(e), flecs.core.Identifier).script,
+    const short_name = scope_name(script_get(instance_root(e), flecs.core.Identifier).script, e,
       name)
     prefab_declare(e, "{short_name}: {after}")
     commit()
@@ -280,7 +313,7 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
     touch(v.script)
 
     if !script_get(e, component).declared {
-      script_insert(e, "{prefab_short_name(v.script, name)}: {changed_text(e, component)}")
+      script_insert(e, "{scope_name(v.script, e, name)}: {changed_text(e, component)}")
     } else if member == "" {
       script_set(e, component, reflect.get(e, component, ""))
     } else if member.contains("[") && !v.declared {
@@ -400,7 +433,7 @@ fn add_to(e: entity, component: id) -> bool {
       prefab_declare(e, add_default_text(inst, e, d))
     } else {
       shell.commands.core.add(e, component)
-      const short_name = prefab_short_name(inst, name)
+      const short_name = scope_name(inst, e, name)
       const value = changed_text(e, component)
       prefab_declare(e, reflect.value_type(component) != 0 ? "{short_name}: {value}" :
         short_name)
@@ -413,8 +446,7 @@ fn add_to(e: entity, component: id) -> bool {
     } else {
       shell.commands.core.add(e, component)
       script_insert(e, reflect.value_type(component) != 0 ?
-        "{prefab_short_name(owner, name)}: {changed_text(e, component)}" :
-        prefab_short_name(owner, name))
+        "{scope_name(owner, e, name)}: {changed_text(e, component)}" : scope_name(owner, e, name))
     }
   } else {
     shell.commands.core.add(e, component)
@@ -437,7 +469,8 @@ fn add(e: entity, component: id) -> bool {
   add_to(edit_target(e), component)
 }
 
-// Add a component by name: its path, or its name in one of the modules of the engine
+// Add a component, or another entity as a tag, by name: its path, or its name in one of the
+// modules of the engine or in flecs.core. A relationship is only added in a pair
 fn add_named(e: entity, name: string) -> bool {
   const root: entity = 0
   mut found = root.lookup(name)
@@ -450,8 +483,14 @@ fn add_named(e: entity, name: string) -> bool {
     }
   }
 
-  if found == 0 || reflect.kind(found) == "" {
+  if found == 0 {
+    found = flecs.core.lookup(name)
+  }
+
+  if found == 0 {
     fail("No component named {name}")
+  } else if found.has(flecs.core.Relationship) || found.has(flecs.core.Target) {
+    fail("{name} is only added in a pair")
   }
 
   add(e, found)
