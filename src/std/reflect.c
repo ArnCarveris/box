@@ -4,7 +4,8 @@
  * and writing a member of a component by its path, and finding entities by name.
  *
  * A member path names a member as an expression does without the component: "x",
- * "shadows.enabled", "keys[2].value". An empty path is the whole component.
+ * "shadows.enabled", "keys[2].value". An empty path is the whole component. A value member is
+ * followed by the type it holds: "effect.value.f32".
  */
 
 #include "std.h"
@@ -67,26 +68,96 @@ static int32_t box_std_count(
     return result;
 }
 
-/** Move a cursor to a member by its path.
+/** What a walk through a value member found that is not in the value.
+ *
+ * A read walks on through a value that holds another type in a default value of the type the
+ * path names, so the type of the member is known while the member has no value.
+ */
+typedef struct box_std_walk_t {
+    bool write;        /**< A value that holds another type is made to hold the named type */
+    bool unset;        /**< A value on the path holds another type than the path names */
+    ecs_value_t tmp;   /**< The default value a read walks on in when unset */
+} box_std_walk_t;
+
+/** Find the type a member path names after a value member, as f32 in value.f32: a type by its
+ * symbol or path, or a primitive of flecs.meta by its name.
+ *
+ * @param world The world
+ * @param name The name
+ * @return The type, 0 when there is none
+ */
+static ecs_entity_t box_std_value_type(
+    const ecs_world_t *world,
+    const char *name)
+{
+    ecs_entity_t result = ecs_lookup_symbol(world, name, true, true);
+    if (!result) {
+        result = ecs_lookup_child(world, ecs_lookup(world, "flecs.meta"), name);
+    }
+
+    return result && ecs_has(world, result, EcsType) ? result : 0;
+}
+
+/** Move a cursor from a value member into what it holds.
+ *
+ * @param cur The cursor, on the value member
+ * @param name The type the path names
+ * @param walk The state of the walk
+ * @return 0 when the cursor moved
+ */
+static int box_std_walk_value(
+    ecs_meta_cursor_t *cur,
+    const char *name,
+    box_std_walk_t *walk)
+{
+    const ecs_world_t *world = cur->world;
+    ecs_entity_t type = box_std_value_type(world, name);
+    ecs_value_t *v = ecs_meta_get_ptr(cur);
+    int result = type && v ? 0 : -1;
+    if (!result && v->type != type && walk->write) {
+        ecs_value_t held = ecs_value_new(world, type);
+        ecs_value_fini(world, v);
+        *v = held;
+    } else if (!result && (v->type != type || !v->ptr) && !walk->unset) {
+        walk->unset = true;
+        walk->tmp = ecs_value_new(world, type);
+        v = &walk->tmp;
+    } else if (!result && walk->unset) {
+        result = -1;
+    }
+
+    if (!result) {
+        *cur = ecs_meta_cursor(world, type, v->ptr);
+    }
+
+    return result;
+}
+
+/** Move a cursor to a member by its path. A value member is followed by the type it holds, as
+ * in value.f32.
  *
  * @param cur The cursor, on the value of a component
  * @param path The member path
+ * @param walk The state of the walk
  * @return 0 when the member was found
  */
 static int box_std_walk(
     ecs_meta_cursor_t *cur,
-    const char *path)
+    const char *path,
+    box_std_walk_t *walk)
 {
     int result = 0;
     char name[BOX_STD_MEMBER_MAX];
     while (!result && path[0]) {
         size_t len = strcspn(path, ".[");
+        const EcsType *at = ecs_get(cur->world, ecs_meta_get_type(cur), EcsType);
         if (len >= sizeof(name)) {
             result = -1;
         } else if (len) {
             memcpy(name, path, len);
             name[len] = '\0';
-            result = ecs_meta_push(cur) || ecs_meta_try_member(cur, name);
+            result = at && at->kind == EcsValueType ? box_std_walk_value(cur, name, walk) :
+                ecs_meta_push(cur) || ecs_meta_try_member(cur, name);
         }
 
         path += len;
@@ -116,27 +187,34 @@ static int box_std_walk(
  * @param component The type of the component
  * @param ptr The value of the component
  * @param path The member path
+ * @param write The member is written: a value member on the path is made to hold the type the
+ * path names
  * @param type Receives the type of the member
- * @return The member, NULL when the component has no such member
+ * @return The member, NULL when the component has no such member or a value member on the path
+ * holds another type
  */
 static void* box_std_member_of(
     ecs_world_t *world,
     ecs_entity_t component,
     void *ptr,
     const char *path,
+    bool write,
     ecs_entity_t *type)
 {
+    box_std_walk_t walk = { .write = write };
     void *result = NULL;
     if (ptr && ecs_has(world, component, EcsType)) {
         ecs_meta_cursor_t cur = ecs_meta_cursor(world, component, ptr);
         int level = ecs_log_set_level(-4);
-        if (!box_std_walk(&cur, path)) {
-            result = ecs_meta_get_ptr(&cur);
+        if (!box_std_walk(&cur, path, &walk)) {
+            result = walk.unset ? NULL : ecs_meta_get_ptr(&cur);
             type[0] = ecs_meta_get_type(&cur);
         }
 
         ecs_log_set_level(level);
     }
+
+    ecs_value_fini(world, &walk.tmp);
 
     return result;
 }
@@ -176,7 +254,7 @@ static const void* box_std_member(
         ecs_get_id(world, *(ecs_entity_t*)argv[0].ptr, *(ecs_id_t*)argv[1].ptr) : NULL;
 
     return box_std_member_of(
-        world, component, ECS_CONST_CAST(void*, ptr), box_std_arg_str(argv, 2), type);
+        world, component, ECS_CONST_CAST(void*, ptr), box_std_arg_str(argv, 2), false, type);
 }
 
 /** The reflect.kind function: the kind of a type.
@@ -360,7 +438,8 @@ static void box_std_reflect_default(
     void *value = component && ecs_has(world, component, EcsType) ?
         ecs_ptr_new(world, component) : NULL;
     ecs_entity_t type = 0;
-    const void *ptr = box_std_member_of(world, component, value, box_std_arg_str(argv, 1), &type);
+    const void *ptr = box_std_member_of(
+        world, component, value, box_std_arg_str(argv, 1), false, &type);
     (void)argc;
     *(char**)result->ptr = box_std_value_text(world, type, ptr);
     if (value) {
@@ -397,7 +476,7 @@ static void box_std_reflect_set(
     (void)argc;
     if (value) {
         ecs_ptr_copy(world, component, value, current);
-        ptr = box_std_member_of(world, component, value, box_std_arg_str(argv, 2), &type);
+        ptr = box_std_member_of(world, component, value, box_std_arg_str(argv, 2), true, &type);
     }
 
     if (ptr && type == ecs_id(ecs_string_t)) {

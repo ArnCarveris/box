@@ -530,6 +530,63 @@ void Std_spatial_bounds(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_value_member(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    typedef struct {
+        ecs_value_t v;
+    } Holder;
+
+    ecs_entity_t holder = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Holder" }),
+        .members = {{ "v", ecs_id(ecs_value_t) }}
+    });
+
+    ecs_entity_t e = ecs_entity(world, { .name = "e" });
+    Holder h = { .v = ecs_value_new(world, ecs_id(ecs_i64_t)) };
+    *(int64_t*)h.v.ptr = 4;
+    ecs_set_id(world, e, holder, sizeof(Holder), &h);
+    ecs_value_fini(world, &h.v);
+
+    char *text = NULL;
+    ecs_value_t v = { .type = ecs_id(ecs_string_t), .ptr = &text };
+    test_assert(ecs_expr_run(world, "box.std.reflect.get(e, Holder, \"v.f32\")", &v, NULL));
+    test_str(text, "");
+    ecs_entity_t type = 0;
+    ecs_value_t t = { .type = ecs_id(ecs_entity_t), .ptr = &type };
+    test_assert(ecs_expr_run(world, "box.std.reflect.type(e, Holder, \"v.f32\")", &t, NULL));
+    test_uint(type, ecs_id(ecs_f32_t));
+    test_assert(ecs_expr_run(world, "box.std.reflect.type(e, Holder, \"v.Position.y\")", &t,
+        NULL));
+    test_uint(type, ecs_id(ecs_f64_t));
+    test_int(*(int64_t*)((const Holder*)ecs_get_id(world, e, holder))->v.ptr, 4);
+
+    bool ok = false;
+    ecs_value_t b = { .type = ecs_id(ecs_bool_t), .ptr = &ok };
+    test_assert(ecs_expr_run(world, "box.std.reflect.set(e, Holder, \"v.f32\", \"2.5\")", &b,
+        NULL));
+    test_bool(ok, true);
+    const Holder *cur = ecs_get_id(world, e, holder);
+    test_uint(cur->v.type, ecs_id(ecs_f32_t));
+    test_flt(*(float*)cur->v.ptr, 2.5);
+    test_assert(ecs_expr_run(world, "box.std.reflect.get(e, Holder, \"v.f32\")", &v, NULL));
+    test_str(text, "2.5");
+
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.set(e, Holder, \"v.Position.y\", \"3\")", &b, NULL));
+    test_bool(ok, true);
+    cur = ecs_get_id(world, e, holder);
+    test_uint(cur->v.type, ecs_id(Position));
+    test_flt(((Position*)cur->v.ptr)->y, 3);
+    test_assert(ecs_expr_run(world, "box.std.reflect.get(e, Holder, \"v.Position\")", &v, NULL));
+    test_str(text, "{x: 0, y: 3, z: 0}");
+
+    ecs_os_free(text);
+    ecs_fini(world);
+}
+
 void Std_reflect_reactive(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();
