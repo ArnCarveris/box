@@ -31,6 +31,7 @@ UNDO = 'eval "box.editor.state.undo.count()"'
 CODE = 'eval "box.editor.script_code(box.editor.state.scene)"'
 INTERACTION = "box.interaction.Interaction"
 SOUND = "test/assets/audio/long_stereo.wav"
+SET_ROWS = 'eval "box.editor.interaction_effect_rows(lantern, 1, \\"set\\", 0)"'
 
 
 def value(out):
@@ -223,6 +224,36 @@ def test_capture_offers_no_runtime_state(app):
     except box_client.Failure:
         failed = True
     app.check(failed, "a capture of InteractionStatus was added: %s" % code(app))
+
+
+def test_set_value_edits_member_type(app):
+    toggle(app, "lantern")
+    run(app, 'edit.interaction_add_effect lantern 1 "Set"')
+    rows = parse_value(app.exec(SET_ROWS))
+    app.check(not any(r["label"] == "value" for r in rows), "a raw value row: %s" % rows)
+    app.wait_for("query box.editor.InteractionEffectRows",
+                 lambda out: "hint" in app.exec("ls %s" % parse_value(out)[0]["entity"]),
+                 what="the hint to choose a component")
+
+    run(app, 'edit.set lantern %s "states[1].set[0].component" "box.light.PointLight"' %
+        INTERACTION)
+    run(app, 'edit.set lantern %s "states[1].set[0].member" "intensity"' % INTERACTION)
+    rows = parse_value(app.exec(SET_ROWS))
+    value_rows = [r for r in rows if r["path"] == "states[1].set[0].value.f32"]
+    app.check(len(value_rows) == 1 and value_rows[0]["kind"] == "float",
+              "no number row for the f32 member: %s" % rows)
+    app.check(app.exec('eval "box.editor.interaction_value_held(lantern, 1, 0)"') == "false",
+              "an empty value shows as set")
+
+    run(app, 'edit.set lantern %s "states[1].set[0].value.f32" "4"' % INTERACTION)
+    app.check("value: {f32: 4}" in code(app), "the value is not stored as f32: %s" % code(app))
+    app.check(app.exec('eval "box.editor.interaction_value_held(lantern, 1, 0)"') == "true",
+              "the value shows as not set")
+
+    run(app, "edit.play")
+    run(app, 'edit.interaction_go lantern "on"')
+    app.wait_for("get lantern box.light.PointLight.intensity", "4", what="the set intensity")
+    run(app, "edit.play")
 
 
 def test_click_toggles_door_with_captured_states(app):

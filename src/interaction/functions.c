@@ -515,6 +515,53 @@ static void box_interaction_recapture_fn(
     box_interaction_edit_done(world, copy, ok, result);
 }
 
+/** The value_type function: the type the value of a set effect holds: the type of the member
+ * it sets, the component it sets, or without a component the type of its value.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity, the index of the state and of the effect
+ * @param result Receives the type, 0 when the effect does not exist or names no type
+ */
+static void box_interaction_value_type_fn(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(ctx->world));
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    int32_t state = *(int32_t*)argv[1].ptr, index = *(int32_t*)argv[2].ptr;
+    bool alive = e && ecs_is_alive(world, e);
+    const Interaction *in = alive ? ecs_get(world, e, Interaction) : NULL;
+    const InteractionState *s = in && state >= 0 && state < ecs_vec_count(&in->states) ?
+        ecs_vec_get_t(&in->states, InteractionState, state) : NULL;
+    const InteractionSet *set = s && index >= 0 && index < ecs_vec_count(&s->set) ?
+        ecs_vec_get_t(&s->set, InteractionSet, index) : NULL;
+    ecs_entity_t component = set ? set->component : 0;
+    ecs_entity_t type = set && !component ? set->value.type : 0;
+    (void)argc;
+    if (alive) {
+        ecs_function_read(ctx, e, ecs_id(Interaction));
+    }
+
+    if (component && ecs_is_valid(world, component) && ecs_has(world, component, EcsType)) {
+        type = component;
+    }
+
+    if (type == component && type && set->member && set->member[0]) {
+        void *value = ecs_ptr_new(world, component);
+        ecs_meta_cursor_t cur = ecs_meta_cursor(world, component, value);
+        int level = ecs_log_set_level(-4);
+        type = !ecs_meta_push(&cur) && !ecs_meta_try_dotmember(&cur, set->member) ?
+            ecs_meta_get_type(&cur) : 0;
+        ecs_log_set_level(level);
+        ecs_ptr_free(world, component, value);
+    }
+
+    *(ecs_entity_t*)result->ptr = type;
+}
+
 void box_interaction_functions_init(
     ecs_world_t *world)
 {
@@ -548,6 +595,16 @@ void box_interaction_functions_init(
             { .name = "index", .type = ecs_id(ecs_i32_t) }
         },
         .callback = box_interaction_recapture_fn
+    });
+    ecs_function(world, {
+        .name = "value_type", .return_type = entity_t,
+        .params = {
+            { .name = "entity", .type = entity_t },
+            { .name = "state", .type = ecs_id(ecs_i32_t) },
+            { .name = "index", .type = ecs_id(ecs_i32_t) }
+        },
+        .callback = box_interaction_value_type_fn,
+        .reactive = true
     });
     ecs_function(world, {
         .name = "append", .return_type = string_t,

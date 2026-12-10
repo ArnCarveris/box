@@ -849,3 +849,44 @@ void Interaction_recapture_path_member(void) {
     ecs_os_free(text);
     ecs_fini(world);
 }
+
+void Interaction_value_type_function(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    test_assert(ecs_script(world, { .code =
+        "using box.transform\n"
+        "using box.material\n"
+        "using box.interaction\n"
+        "e {\n"
+        "  Interaction: {states: [{name: \"a\", set: [\n"
+        "    {component: Emissive, member: \"strength\"},\n"
+        "    {component: Emissive, member: \"color\"},\n"
+        "    {component: Emissive},\n"
+        "    {value: {Rotation: {0, 1, 0}}},\n"
+        "    {}\n"
+        "  ]}]}\n"
+        "}\n" }) != 0);
+
+    const char *exprs[] = {
+        "box.interaction.value_type(e, 0, 0)",
+        "box.interaction.value_type(e, 0, 1)",
+        "box.interaction.value_type(e, 0, 2)",
+        "box.interaction.value_type(e, 0, 3)",
+        "box.interaction.value_type(e, 0, 4)",
+        "box.interaction.value_type(e, 0, 5)",
+        "box.interaction.value_type(e, 1, 0)"
+    };
+    ecs_entity_t expect[] = {
+        ecs_id(ecs_f32_t), ecs_id(Rgb), ecs_id(Emissive), ecs_id(Rotation), 0, 0, 0
+    };
+    int32_t i;
+    for (i = 0; i < 7; i ++) {
+        ecs_entity_t type = 1;
+        ecs_value_t v = { .type = ecs_id(ecs_entity_t), .ptr = &type };
+        test_assert(ecs_expr_run(world, exprs[i], &v, NULL) != NULL);
+        test_uint(type, expect[i]);
+    }
+
+    ecs_fini(world);
+}

@@ -50,10 +50,45 @@ fn interaction_trigger_rows(e: entity, index: i32) -> PropRow[] {
   })
 }
 
-// The rows of an effect of a state
-fn interaction_effect_rows(at: i32, list: string, index: i32) -> PropRow[] {
+// The path of the value of a set effect as the type it holds, as states[0].set[1].value.f32
+fn interaction_value_path(at: i32, index: i32, type: entity) -> string {
+  "states[{at}].set[{index}].value.{type.name()}"
+}
+
+// The rows that edit the value of a set effect as the type it holds
+fn interaction_value_rows(at: i32, index: i32, type: entity) -> PropRow[] {
+  const base = interaction_value_path(at, index, type)
+  mut rows: PropRow[] = []
+
+  for r in prop_rows(type) {
+    rows.push({path: r.path == "" ? base : "{base}.{r.path}", label: r.label,
+      depth: r.depth + 2, kind: r.kind, type: r.type, parts: r.parts})
+  }
+
+  rows
+}
+
+// The rows of an effect of a state. The value of a set effect is edited as the member or
+// component it sets
+fn interaction_effect_rows(e: entity, at: i32, list: string, index: i32) -> PropRow[] {
   const none: PropRow[] = []
-  prop_walk(none, interaction_list_type(list), "states[{at}].{list}[{index}]", 2)
+  const rows = prop_walk(none, interaction_list_type(list), "states[{at}].{list}[{index}]", 2)
+  const type = list == "set" ? box.interaction.value_type(e, at, index) : 0
+  mut out = list == "set" ? rows.filter((r) -> { r.label != "value" }) : rows
+
+  if type != 0 {
+    for r in interaction_value_rows(at, index, type) {
+      out.push(r)
+    }
+  }
+
+  out
+}
+
+// Whether the value of a set effect holds the type it sets
+fn interaction_value_held(e: entity, at: i32, index: i32) -> bool {
+  const type = box.interaction.value_type(e, at, index)
+  type != 0 && reflect.get(e, Interaction, interaction_value_path(at, index, type)) != ""
 }
 
 // The name of a component without its module
@@ -207,15 +242,19 @@ template InteractionEffectRows {
   prop index: i32 = 0
   prop locked: bool = false
 
-  const rows = interaction_effect_rows(at, list, index)
+  const rows = interaction_effect_rows(e, at, list, index)
   const base = "states[{at}].{list}[{index}]"
+  const typed = list == "set" && box.interaction.value_type(e, at, index) != 0
+  const unset = list == "set" && !interaction_value_held(e, at, index)
   const file = str.quote("{base}.file")
   const sounds = state.asset_index.filter((a) -> { a.kind == "audio" }).map((a) -> { a.path })
 
   Layout: {direction: Column, spacing: 2}
   Item: {width: {mode: Grow}}
 
-  InteractionItem head(title: "{interaction_list_title(list)} {index + 1}", depth: 1) {
+  InteractionItem head(title: "{interaction_list_title(list)} {index + 1}", depth: 1,
+    note: unset ? "not set" : "")
+  {
     if list == "set" {
       IconButton capture(icon: "pipette", size: 22, enabled: !locked,
         tip: "Capture the value the target has now",
@@ -228,6 +267,15 @@ template InteractionEffectRows {
 
   for i in 0..rows.count() {
     PropLine "row_{i}"(e: e, component: Interaction, row: rows[i], locked: locked)
+  }
+
+  if list == "set" && !typed {
+    hint {
+      Layout: {direction: Row, v: Middle, padding: {2, 2, 10 + 24, 8}}
+      Item: {width: {mode: Grow}}
+      Label text(text: "Choose a component to set its value", size: skin.small,
+        color: skin.faint)
+    }
   }
 
   if list == "sounds" && sounds.count() > 0 {

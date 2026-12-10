@@ -155,7 +155,8 @@ int32_t box_interaction_state(
 
 /** Register the box.interaction module and its Use action (E).
  *
- * Also registers the script functions box.interaction.state(e) and go(e, state).
+ * Also registers the script functions box.interaction.state(e), go(e, state), and
+ * value_type(e, state, index), the type the value of a set effect holds.
  *
  * The edits an editor makes return the Interaction of e as script text: capture(e, state,
  * target, component) and recapture(e, state, index) set the values targets have now, append(e,
