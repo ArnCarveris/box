@@ -52,6 +52,7 @@ hud {
         Button button(label: "Button", icon: "save") {
           Tip tip(text: "Tip", keys: "Ctrl+S")
         }
+
         Button primary(label: "Primary", primary: true)
         IconButton icon_button(icon: "trash")
         CloseButton close_button()
@@ -67,7 +68,8 @@ hud {
       NumberField number_field(value: "1.5", label: "X", axis: 0)
       Choice choice(options: ["One", "Two", "A long option that is wider than the list"],
         value: "A long option that is wider than the list")
-      ColorField color_field(value: {200, 60, 40})
+      ColorField color_field(value: {200, 60, 40, 255})
+      ColorField alpha_field(value: {40, 120, 200, 128}, alpha: true, mode: "HSL")
       Foldout foldout(title: "Foldout", icon: "folder")
     }
 
@@ -81,6 +83,7 @@ hud {
         Layout: {direction: Row, spacing: 8}
         SvPlane sv_plane(hue: 0.3, s: 0.5, v: 0.5, color: {64, 128, 64})
         HueBar hue_bar(hue: 0.3)
+        AlphaBar alpha_bar(alpha: 0.5, color: {64, 128, 64})
       }
 
       ScrollArea scroll_area() {

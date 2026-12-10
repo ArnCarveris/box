@@ -1,0 +1,83 @@
+module box.toolkit
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.types
+using box.std
+
+template ColorPicker {
+  prop open: bool = false
+  prop picked: Picked = {}
+  prop space: string = "HSB"
+  prop alpha: bool = false
+  prop hex: string = ""
+
+  const color = picked.color
+  const in_rgb = space == "RGB"
+  const in_hsl = space == "HSL"
+
+  Position: {0, 0, 6}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -3, flip: true}
+
+  if open {
+    Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 8}
+    Rect: {1, 1}
+    Rgb: skin.popup
+    Border: {width: 1, radius: 6, color: solid(skin.edge)}
+    BoxShadow: {offset_y: -8, blur: 22, color: {0, 0, 0, 160}}
+    InputBlocker
+    Focusable
+
+    planes {
+      Layout: {direction: Row, spacing: 8}
+      SvPlane square(hue: picked.hsv.h, s: picked.hsv.s, v: picked.hsv.v, color: color)
+      HueBar strip(hue: picked.hsv.h)
+
+      if alpha {
+        AlphaBar opacity_strip(alpha: picked.alpha, color: color)
+      }
+    }
+
+    modes {
+      Layout: {direction: Row, v: Middle}
+      Item: {width: {mode: Grow}}
+
+      Segment spaces {
+        Button rgb(label: "RGB", active: in_rgb, height: 20) { Focusable }
+        Button hsb(label: "HSB", active: !in_rgb && !in_hsl, height: 20) { Focusable }
+        Button hsl(label: "HSL", active: in_hsl, height: 20) { Focusable }
+      }
+    }
+
+    channels {
+      Layout: {direction: Row, v: Middle, spacing: 4}
+      Item: {width: {mode: Grow}}
+      NumberField c0(value: picked_text(picked, space, 0), label: in_rgb ? "R" : "H",
+        integer: in_rgb, lo: 0, hi: in_rgb ? 255 : 360, step: in_rgb ? 1 : 0.5) { Focusable }
+      NumberField c1(value: picked_text(picked, space, 1), label: in_rgb ? "G" : "S",
+        integer: in_rgb, lo: 0, hi: in_rgb ? 255 : 100, step: in_rgb ? 1 : 0.25) { Focusable }
+      NumberField c2(value: picked_text(picked, space, 2), label: in_rgb ? "B" :
+        in_hsl ? "L" : "B", integer: in_rgb, lo: 0, hi: in_rgb ? 255 : 100,
+        step: in_rgb ? 1 : 0.25) { Focusable }
+
+      if alpha {
+        NumberField a(value: picked_text(picked, space, 3), label: "A", integer: in_rgb,
+          lo: 0, hi: in_rgb ? 255 : 100, step: in_rgb ? 1 : 0.25) { Focusable }
+      }
+    }
+
+    values {
+      Layout: {direction: Row, v: Middle, spacing: 6}
+      Item: {width: {mode: Grow}}
+      Field hex_field(value: hex, mono: true)
+    }
+  }
+}

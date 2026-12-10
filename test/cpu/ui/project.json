@@ -431,7 +431,12 @@
                 "id": "Toolkit",
                 "testcases": [
                     "standalone",
-                    "own_skin"
+                    "own_skin",
+                    "color_rgb_round_trip",
+                    "color_known_values",
+                    "color_keeps_hue",
+                    "color_channels_round_trip",
+                    "color_hex"
                 ]
             },
             {

@@ -48,4 +48,5 @@ images {
   sv_black { Path: {path: "etc/editor/toolkit/theme/images/sv_black.svg", width: 128} }
   hue { Path: {path: "etc/editor/toolkit/theme/images/hue.svg", width: 16, height: 256} }
   checker { Path: {path: "etc/editor/toolkit/theme/images/checker.svg", width: 16} }
+  alpha { Path: {path: "etc/editor/toolkit/theme/images/alpha.svg", width: 16, height: 256} }
 }

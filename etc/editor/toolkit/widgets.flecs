@@ -26,6 +26,8 @@ include widgets/choice
 include widgets/color
 include widgets/sv_plane
 include widgets/hue_bar
+include widgets/alpha_bar
+include widgets/color_picker
 include widgets/color_field
 include widgets/foldout
 include widgets/scroll_area

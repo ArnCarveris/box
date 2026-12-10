@@ -13,24 +13,27 @@ using box.ui
 using box.types
 using box.std
 
-// A color swatch that opens a color picker: a square of saturation and value, a bar of hue
-// and the color as hexadecimal text. Changing the color reports a change, letting go of it a
-// submit; origin holds the color the change started from until the next change starts. target
-// names what the field edits: when it changes, the picker closes
+// A color swatch that opens a ColorPicker. Changing the color reports a change, letting go of it
+// a submit; origin holds the color the change started from until the next change starts. alpha
+// edits the alpha of value, mode names the first channels, a change of target closes the picker
 template ColorField : Hot {
-  prop value: Rgb = {255, 255, 255}
+  prop value: rgba = {255, 255, 255, 255}
+  prop alpha: bool = false
+  prop mode: string = "HSB"
   prop locked: bool = false
   prop target: string = ""
 
-  mut current: Rgb = value
-  mut seen: Rgb = value
-  mut origin: Rgb = value
+  mut current: rgba = value
+  mut seen: rgba = value
+  mut origin: rgba = value
   mut bound: string = target
-  mut hsv: Hsv = rgb_hsv(value)
+  mut picked: Picked = rgba_picked(value)
+  mut space: string = mode
   mut open = false
   mut changing = false
 
-  const hex = "#{hex2(current.r)}{hex2(current.g)}{hex2(current.b)}"
+  const color = rgba_rgb(current)
+  const hex = rgba_hex(current, alpha)
 
   Layout: {direction: Row, v: Middle, padding: {3, 3, 3, 7}, spacing: 7}
   Item: {width: {mode: Grow, min: 36}, height: {mode: Fixed, value: skin.control}}
@@ -45,10 +48,25 @@ template ColorField : Hot {
   }
 
   swatch {
+    Layout: {}
     Item: {width: {mode: Fixed, value: 30}, height: {mode: Grow}}
     Rect: {1, 1}
-    Rgb: current
     Border: {radius: 2}
+    ClipChildren
+
+    if alpha {
+      Image: {texture: images.checker}
+      ImageSlice: {scale: 0.5, center: SliceTile}
+
+      fill {
+        Item: {width: {mode: Grow}, height: {mode: Grow}}
+        Rect: {1, 1}
+        Rgb: color
+        Opacity: {picked.alpha}
+      }
+    } else {
+      Rgb: color
+    }
   }
 
   caption {
@@ -56,37 +74,16 @@ template ColorField : Hot {
     Rgb: locked ? skin.faint : skin.text
   }
 
-  picker {
-    Position: {0, 0, 6}
-    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -3, flip: true}
-
-    if open {
-      Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 8}
-      Rect: {1, 1}
-      Rgb: skin.popup
-      Border: {width: 1, radius: 6, color: solid(skin.edge)}
-      BoxShadow: {offset_y: -8, blur: 22, color: {0, 0, 0, 160}}
-      InputBlocker
-
-      planes {
-        Layout: {direction: Row, spacing: 8}
-        SvPlane square(hue: hsv.h, s: hsv.s, v: hsv.v, color: current)
-        HueBar strip(hue: hsv.h)
-      }
-
-      values {
-        Layout: {direction: Row, v: Middle, spacing: 6}
-        Item: {width: {mode: Grow}}
-        Field hex_field(value: hex, mono: true)
-      }
-    }
-  }
+  ColorPicker picker(open: open, picked: picked, space: space, alpha: alpha, hex: hex)
 
   async {
-    if !same_rgb(value, seen) {
+    if !same_rgba(value, seen) {
       seen = value
-      current = value
-      hsv = rgb_hsv(value)
+
+      if !same_rgba(value, current) {
+        current = value
+        picked = pick_rgba(picked, value)
+      }
     }
   }
 
@@ -96,7 +93,7 @@ template ColorField : Hot {
       seen = value
       current = value
       origin = value
-      hsv = rgb_hsv(value)
+      picked = rgba_picked(value)
       open = false
       changing = false
     }
@@ -109,7 +106,6 @@ template ColorField : Hot {
       if !locked && ui.activation(e) == this {
         open = !open
         origin = current
-        hsv = rgb_hsv(current)
       }
     }
   }
@@ -126,21 +122,43 @@ template ColorField : Hot {
 
   async {
     while true {
-      const e = await on.change(this)
+      const e = await on.click(this)
+      const spaces = this.lookup("picker.modes.spaces")
 
-      if e.widget != this && !changing && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
+      if spaces != 0 && within(e.target, spaces) {
+        space = within(e.target, spaces.lookup("rgb")) ? "RGB" :
+          within(e.target, spaces.lookup("hsl")) ? "HSL" :
+          within(e.target, spaces.lookup("hsb")) ? "HSB" : space
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+      const w = reflect.alive(e.widget) ? e.widget : this
+      const channels = this.lookup("picker.channels")
+      const number = w != this && w.has(NumberField) && channels != 0 && w.parent() == channels
+      const plane = w != this && (w.has(SvPlane) || w.has(HueBar) || w.has(AlphaBar))
+
+      if (number || plane) && !changing {
         origin = current
         changing = true
       }
 
-      if e.widget != this && e.widget.has(SvPlane) {
-        const w = e.widget[SvPlane.mut]
-        hsv = {h: hsv.h, s: w.cs, v: w.cv}
-        current = hsv_rgb(hsv)
-        await ui.changed(this)
-      } else if e.widget != this && e.widget.has(HueBar) {
-        hsv = {h: e.widget[HueBar.mut].current, s: hsv.s, v: hsv.v}
-        current = hsv_rgb(hsv)
+      if plane && w.has(SvPlane) {
+        picked = pick_hsv(picked, {h: picked.hsv.h, s: w[SvPlane.mut].cs, v: w[SvPlane.mut].cv})
+      } else if plane && w.has(HueBar) {
+        picked = pick_hsv(picked, {h: w[HueBar.mut].current, s: picked.hsv.s, v: picked.hsv.v})
+      } else if plane {
+        picked = pick_channel(picked, "HSB", 3, w[AlphaBar.mut].current * 100)
+      } else if number {
+        picked = pick_channel(picked, space, ["c0", "c1", "c2", "a"].index_of(w.name()),
+          w[NumberField.mut].current.to_number())
+      }
+
+      if number || plane {
+        current = picked_rgba(picked)
         await ui.changed(this)
       }
     }
@@ -149,20 +167,34 @@ template ColorField : Hot {
   async {
     while true {
       const e = await on.submit(this)
+      const w = reflect.alive(e.widget) ? e.widget : this
+      const channels = this.lookup("picker.channels")
+      const number = w != this && w.has(NumberField) && channels != 0 && w.parent() == channels
+      const plane = w != this && (w.has(SvPlane) || w.has(HueBar) || w.has(AlphaBar))
+      const typed = w != this && w.has(Field) && w == this.lookup("picker.values.hex_field")
+      const was = current
 
-      if e.widget != this && (e.widget.has(SvPlane) || e.widget.has(HueBar)) {
+      if number {
+        picked = pick_channel(picked, space, ["c0", "c1", "c2", "a"].index_of(w.name()),
+          w[NumberField.mut].current.to_number())
+        current = picked_rgba(picked)
+      } else if typed {
+        const next = hex_rgba(w[Field.mut].current, current)
+
+        if !same_rgba(next, current) {
+          picked = pick_rgba(picked, alpha ? next : {next.r, next.g, next.b, current.a})
+          current = picked_rgba(picked)
+        }
+      }
+
+      if (number || typed) && !changing {
+        origin = was
+      }
+
+      if number || plane || typed {
         changing = false
 
-        if !same_rgb(current, origin) {
-          await ui.submit(this)
-        }
-      } else if e.widget != this && e.widget.has(Field) {
-        const next = hex_rgb(e.widget[Field.mut].current, current)
-
-        if !same_rgb(next, current) {
-          origin = current
-          current = next
-          hsv = rgb_hsv(next)
+        if !same_rgba(current, origin) {
           await ui.submit(this)
         }
       }

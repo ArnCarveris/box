@@ -153,6 +153,7 @@ template NumberField : Hot {
 
       if e.widget != this && e.widget.has(TextEdit) {
         const typed = e.widget[TextEdit].value
+        await focus(this)
         editing = false
 
         if typed != current && typed.is_number() {

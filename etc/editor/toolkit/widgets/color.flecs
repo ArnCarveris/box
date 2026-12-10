@@ -1,25 +1,27 @@
 module box.toolkit
 
-using flecs.script
 using flecs.script.math
-using box.transform
-using box.layout
-using box.geometry
 using box.material
-using box.text
-using box.picking
-using box.input
-using box.ui
 using box.types
 using box.std
 
-// Whether two colors are the same
-fn same_rgb(a: Rgb, b: Rgb) -> bool {
-  a.r == b.r && a.g == b.g && a.b == b.b
-}
-
 // A color as hue, saturation and value, each from 0 to 1
 struct Hsv(h: f32, s: f32, v: f32)
+
+struct Hsl(h: f32, s: f32, l: f32)
+
+// Whether two colors with alpha are the same
+fn same_rgba(a: rgba, b: rgba) -> bool {
+  a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a
+}
+
+fn rgba_rgb(c: rgba) -> Rgb {
+  {c.r, c.g, c.b}
+}
+
+fn rgb_rgba(c: Rgb, a: f32) -> rgba {
+  {c.r, c.g, c.b, round(flecs.script.math.clamp(a, 0, 1) * 255)}
+}
 
 // A color from hue, saturation and value
 fn hsv_rgb(c: Hsv) -> Rgb {
@@ -50,6 +52,45 @@ fn rgb_hsv(c: Rgb) -> Hsv {
   {h: h < 0 ? h / 6 + 1 : h / 6, s: hi == 0 ? 0 : d / hi, v: hi}
 }
 
+fn hsv_hsl(c: Hsv) -> Hsl {
+  const l = c.v * (1 - c.s / 2)
+  const m = min(l, 1 - l)
+  {h: c.h, s: m > 0 ? (c.v - l) / m : 0, l: l}
+}
+
+fn hsl_hsv(c: Hsl) -> Hsv {
+  const v = c.l + c.s * min(c.l, 1 - c.l)
+  {h: c.h, s: v > 0 ? 2 * (1 - c.l / v) : 0, v: v}
+}
+
+fn hsl_rgb(c: Hsl) -> Rgb {
+  hsv_rgb(hsl_hsv(c))
+}
+
+fn rgb_hsl(c: Rgb) -> Hsl {
+  hsv_hsl(rgb_hsv(c))
+}
+
+fn rgb_hsv_from(c: Rgb, was: Hsv) -> Hsv {
+  const n = rgb_hsv(c)
+  {h: n.s > 0 ? n.h : was.h, s: n.v > 0 ? n.s : was.s, v: n.v}
+}
+
+fn rgb_hsl_from(c: Rgb, was: Hsl) -> Hsl {
+  const n = rgb_hsl(c)
+  {h: n.s > 0 ? n.h : was.h, s: n.l > 0 && n.l < 1 ? n.s : was.s, l: n.l}
+}
+
+fn hsv_hsl_from(c: Hsv, was: Hsl) -> Hsl {
+  const n = hsv_hsl(c)
+  {h: n.h, s: n.l > 0 && n.l < 1 ? n.s : was.s, l: n.l}
+}
+
+fn hsl_hsv_from(c: Hsl, was: Hsv) -> Hsv {
+  const n = hsl_hsv(c)
+  {h: n.h, s: n.v > 0 ? n.s : was.s, v: n.v}
+}
+
 // Two hexadecimal digits of a number from 0 to 255
 fn hex2(n: f32) -> string {
   const digits = "0123456789ABCDEF"
@@ -72,16 +113,72 @@ fn hex_byte(t: string, at: i32) -> f32 {
   a >= 0 && b >= 0 ? a * 16 + b : -1
 }
 
-// The color of a hexadecimal color like #FFAA00, the fallback for text that is not one
-fn hex_rgb(text: string, fallback: Rgb) -> Rgb {
-  const t = text.trim().starts_with("#") ? text.trim().sub(1, text.trim().len()) : text.trim()
-  const r = t.len() == 6 ? hex_byte(t, 0) : -1
-  const g = t.len() == 6 ? hex_byte(t, 2) : -1
-  const b = t.len() == 6 ? hex_byte(t, 4) : -1
-  r >= 0 && g >= 0 && b >= 0 ? {r, g, b} : fallback
+fn hex_short(t: string, at: i32) -> f32 {
+  const a = hex_digit(t.sub(at, at + 1))
+  a >= 0 ? a * 17 : -1
 }
 
-// The text of a color for a component member
-fn color_text(c: Rgb) -> string {
-  "\{r: {c.r}, g: {c.g}, b: {c.b}}"
+// The hexadecimal text of a color like #FFAA00, with its alpha like #FFAA0080
+fn rgba_hex(c: rgba, alpha: bool) -> string {
+  alpha ? "#{hex2(c.r)}{hex2(c.g)}{hex2(c.b)}{hex2(c.a)}" : "#{hex2(c.r)}{hex2(c.g)}{hex2(c.b)}"
+}
+
+// The color of a hexadecimal color like #FA0, #FFAA00 or #FFAA0080, the fallback for text that
+// is not one. A color without alpha keeps the alpha of the fallback
+fn hex_rgba(text: string, fallback: rgba) -> rgba {
+  const t = text.trim().starts_with("#") ? text.trim().sub(1, text.trim().len()) : text.trim()
+  const n = t.len()
+  const short = n == 3 || n == 4
+  const r = short ? hex_short(t, 0) : n == 6 || n == 8 ? hex_byte(t, 0) : -1
+  const g = short ? hex_short(t, 1) : n == 6 || n == 8 ? hex_byte(t, 2) : -1
+  const b = short ? hex_short(t, 2) : n == 6 || n == 8 ? hex_byte(t, 4) : -1
+  const a = n == 4 ? hex_short(t, 3) : n == 8 ? hex_byte(t, 6) : fallback.a
+  r >= 0 && g >= 0 && b >= 0 && a >= 0 ? {r, g, b, a} : fallback
+}
+
+struct Picked(hsv: Hsv, hsl: Hsl, color: Rgb, alpha: f32)
+
+fn rgba_picked(c: rgba) -> Picked {
+  {hsv: rgb_hsv(rgba_rgb(c)), hsl: rgb_hsl(rgba_rgb(c)), color: rgba_rgb(c), alpha: c.a / 255.0}
+}
+
+fn picked_rgba(p: Picked) -> rgba {
+  rgb_rgba(p.color, p.alpha)
+}
+
+fn pick_rgba(p: Picked, c: rgba) -> Picked {
+  {hsv: rgb_hsv_from(rgba_rgb(c), p.hsv), hsl: rgb_hsl_from(rgba_rgb(c), p.hsl),
+    color: rgba_rgb(c), alpha: c.a / 255.0}
+}
+
+fn pick_hsv(p: Picked, c: Hsv) -> Picked {
+  {hsv: c, hsl: hsv_hsl_from(c, p.hsl), color: hsv_rgb(c), alpha: p.alpha}
+}
+
+fn pick_hsl(p: Picked, c: Hsl) -> Picked {
+  {hsv: hsl_hsv_from(c, p.hsv), hsl: c, color: hsl_rgb(c), alpha: p.alpha}
+}
+
+fn pick_channel(p: Picked, space: string, i: i32, n: f32) -> Picked {
+  const rgb = space == "RGB"
+  const byte = flecs.script.math.clamp(round(n), 0, 255)
+  const top = rgb ? 255 : i == 0 ? 360 : 100
+  const part = flecs.script.math.clamp(n, 0, top) / top
+  const c: rgba = {i == 0 ? byte : p.color.r, i == 1 ? byte : p.color.g,
+    i == 2 ? byte : p.color.b, round(p.alpha * 255)}
+  const v: Hsv = {h: i == 0 ? part : p.hsv.h, s: i == 1 ? part : p.hsv.s,
+    v: i == 2 ? part : p.hsv.v}
+  const l: Hsl = {h: i == 0 ? part : p.hsl.h, s: i == 1 ? part : p.hsl.s,
+    l: i == 2 ? part : p.hsl.l}
+  const a: Picked = {hsv: p.hsv, hsl: p.hsl, color: p.color, alpha: part}
+  i == 3 ? a : rgb ? pick_rgba(p, c) : space == "HSL" ? pick_hsl(p, l) : pick_hsv(p, v)
+}
+
+fn picked_text(p: Picked, space: string, i: i32) -> string {
+  const rgb = i == 0 ? p.color.r : i == 1 ? p.color.g : i == 2 ? p.color.b : p.alpha * 255
+  const hsv = i == 0 ? p.hsv.h * 360 : i == 1 ? p.hsv.s * 100 : i == 2 ? p.hsv.v * 100 :
+    p.alpha * 100
+  const hsl = i == 0 ? p.hsl.h * 360 : i == 1 ? p.hsl.s * 100 : i == 2 ? p.hsl.l * 100 :
+    p.alpha * 100
+  space == "RGB" ? str.number(round(rgb), 0) : str.number(space == "HSL" ? hsl : hsv, 1)
 }

@@ -553,6 +553,10 @@ fn set_rgb(e: entity, component: id, member: string, r: f32, g: f32, b: f32) -> 
   assign(e, component, member, "\{r: {r}, g: {g}, b: {b}{alpha}}", "")
 }
 
+fn set_rgba(e: entity, component: id, member: string, r: f32, g: f32, b: f32, a: f32) -> bool {
+  assign(e, component, member, "\{r: {r}, g: {g}, b: {b}, a: {a}}", "")
+}
+
 // A name no child of a parent has: the base name, or the base name with a number
 fn reflect.unique_name(parent: entity, base: string) -> string {
   const root: entity = 0
