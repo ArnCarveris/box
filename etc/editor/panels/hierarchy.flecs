@@ -53,7 +53,7 @@ template KindIcon {
   Layout: {direction: Row}
   Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
 
-  Icon glyph(name: kind, size: size, color: kind_tint(kind))
+  box.toolkit.Icon glyph(name: kind, size: size, color: kind_tint(kind))
 }
 
 // The banner over the inspector and the hierarchy while a prefab is edited, with the button
@@ -66,22 +66,22 @@ template PrefabBanner {
   Rect: {1, 1}
   Rgb: skin.select_dim
 
-  Icon glyph(name: "instance", size: 14, color: tint_template)
+  box.toolkit.Icon glyph(name: "instance", size: 14, color: tint_template)
 
   text {
     Layout: {direction: Column, spacing: 1}
     Item: {width: {mode: Grow, content_min: false}}
     ClipChildren
-    Label title(text: "Editing prefab {reflect.name_of(p)}", color: skin.text)
+    box.toolkit.Label title(text: "Editing prefab {reflect.name_of(p)}", color: skin.text)
   }
 
-  Button done(label: "Done", icon: "check", height: 24, primary: true,
+  box.toolkit.Button done(label: "Done", icon: "check", height: 24, primary: true,
     tip: "Stop editing the prefab", command: "edit.prefab_done")
 }
 
 // The arrow that expands a row, an empty place for a row without children. A fixed arrow shows
 // whether the row is open but does not expand it
-template TreeArrow : Hot {
+template TreeArrow : box.toolkit.Hot {
   prop e: entity = 0
   prop open: bool = false
   prop kids: bool = false
@@ -95,7 +95,7 @@ template TreeArrow : Hot {
   }
 
   if kids {
-    Icon glyph(name: open ? "caret_down" : "caret_right", size: 12,
+    box.toolkit.Icon glyph(name: open ? "caret_down" : "caret_right", size: 12,
       color: hover ? skin.text : skin.faint)
   }
 
@@ -123,7 +123,7 @@ template RenameField {
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row - 2}}
   Rect: {1, 1}
   Rgb: skin.field
-  Border: {width: 1, radius: 3, color: solid(skin.accent)}
+  Border: {width: 1, radius: 3, color: box.toolkit.solid(skin.accent)}
 
   input {
     TextEdit: {value: reflect.name_of(e), size: skin.font}
@@ -165,7 +165,7 @@ template RenameField {
 
 // One row of the tree. A context row is the ancestor of a search match that does not match
 // itself: it shows faint, and open while the search lasts
-template TreeRow : Hot {
+template TreeRow : box.toolkit.Hot {
   prop e: entity = 0
   prop depth: i32 = 0
   prop kids: bool = false
@@ -195,7 +195,7 @@ template TreeRow : Hot {
       skin.hover
 
     if dropping {
-      Border: {width: 1, radius: 3, color: solid(skin.accent)}
+      Border: {width: 1, radius: 3, color: box.toolkit.solid(skin.accent)}
     }
   }
 
@@ -214,7 +214,7 @@ template TreeRow : Hot {
   TreeArrow arrow(e: e, open: kids && open, kids: kids, fixed: context)
 
   KindIcon glyph(e: e, size: 15)
-  Gap gap_a(size: 6)
+  box.toolkit.Gap gap_a(size: 6)
 
   if state.renaming == e {
     RenameField rename(e: e)
@@ -225,7 +225,7 @@ template TreeRow : Hot {
         skin.text
     }
 
-    Spring gap_b()
+    box.toolkit.Spring gap_b()
 
     if source_template != 0 {
       badge {
@@ -272,7 +272,7 @@ template TreeRow : Hot {
         if dragged >= 6 {
           mut over = ui_hit(event.screen_x, event.screen_y)
 
-          while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
+          while over != 0 && !over.has(TreeRow) && !over.has(box.toolkit.ScrollArea) {
             over = over.parent()
           }
 
@@ -291,14 +291,14 @@ template TreeRow : Hot {
       if dragged >= 6 {
         mut over = ui_hit(event.screen_x, event.screen_y)
 
-        while over != 0 && !over.has(TreeRow) && !over.has(ScrollArea) {
+        while over != 0 && !over.has(TreeRow) && !over.has(box.toolkit.ScrollArea) {
           over = over.parent()
         }
 
         box.command.commands.edit.tree_drop(0)
 
         const target = over != 0 && over.has(TreeRow) && over != this ? over[TreeRow].e : 0
-        const onto = target != 0 || (over != 0 && over.has(ScrollArea))
+        const onto = target != 0 || (over != 0 && over.has(box.toolkit.ScrollArea))
 
         if onto && box.command.commands.edit.movable(e, target) {
           box.command.commands.edit.reparent(e, target)
@@ -357,7 +357,7 @@ template TreeItem {
 }
 
 // The row of the scene at the top of the tree
-template SceneRow : Hot {
+template SceneRow : box.toolkit.Hot {
   const selected = state.scene_selected
   const file = state.scene_file
 
@@ -369,16 +369,16 @@ template SceneRow : Hot {
     Rgb: selected ? skin.select : skin.hover
   }
 
-  Gap gap_arrow(size: 16)
-  Icon glyph(name: "scene", size: 15, color: tint_effect)
-  Gap gap_a(size: 6)
+  box.toolkit.Gap gap_arrow(size: 16)
+  box.toolkit.Icon glyph(name: "scene", size: 15, color: tint_effect)
+  box.toolkit.Gap gap_a(size: 6)
 
   caption {
     Text: {value: "Scene", size: skin.font}
     Rgb: skin.text
   }
 
-  Spring gap_b()
+  box.toolkit.Spring gap_b()
 
   if file != "" {
     badge {
@@ -452,7 +452,7 @@ template TreeList {
       empty {
         Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
         Item: {width: {mode: Grow}}
-        Label hint(text: "The scene is empty", color: skin.faint)
+        box.toolkit.Label hint(text: "The scene is empty", color: skin.faint)
       }
     }
   } else if filter != "" {
@@ -469,13 +469,13 @@ template TreeList {
       empty {
         Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
         Item: {width: {mode: Grow}}
-        Label hint(text: "No entity matches", color: skin.faint)
+        box.toolkit.Label hint(text: "No entity matches", color: skin.faint)
       }
     } else if hits.count() == search_limit {
       more {
         Layout: {direction: Row, h: Center, padding: {8, 0, 8, 8}}
         Item: {width: {mode: Grow}}
-        Label count(text: "{search_limit}+ matches", color: skin.faint)
+        box.toolkit.Label count(text: "{search_limit}+ matches", color: skin.faint)
       }
     }
   } else {
@@ -491,7 +491,7 @@ template TreeList {
       empty {
         Layout: {direction: Row, h: Center, padding: {20, 0, 8, 8}}
         Item: {width: {mode: Grow}}
-        Label hint(text: "The scene is empty", color: skin.faint)
+        box.toolkit.Label hint(text: "The scene is empty", color: skin.faint)
       }
     }
   }
@@ -501,7 +501,7 @@ template TreeList {
     mut seen: f32 = -1
     mut frames = 0
 
-    while reveal != revealed && area.has(ScrollArea) {
+    while reveal != revealed && area.has(box.toolkit.ScrollArea) {
       const row = tree_row(list, reveal)
       const placed = row != 0 && row.has(layout.Bounds) && row.has(WorldTransform) &&
         list.has(layout.Bounds) && list.has(WorldTransform) && area.has(Content)
@@ -518,9 +518,10 @@ template TreeList {
           const most = area[Content].max_y
 
           if top < at {
-            area[ScrollArea.mut].y = flecs.script.math.clamp(top, 0, most)
+            area[box.toolkit.ScrollArea.mut].y = flecs.script.math.clamp(top, 0, most)
           } else if top + height > at + view {
-            area[ScrollArea.mut].y = flecs.script.math.clamp(top + height - view, 0, most)
+            area[box.toolkit.ScrollArea.mut].y = flecs.script.math.clamp(top + height - view, 0,
+              most)
           }
 
           revealed = reveal
@@ -605,17 +606,17 @@ template HierarchyPanel {
     Layout: {direction: Row, v: Middle, padding: {6, 6, 6, 6}, spacing: 4}
     Item: {width: {mode: Grow}}
 
-    Field search(placeholder: "Search", icon: "search", value: state.filter, live: true,
+    box.toolkit.Field search(placeholder: "Search", icon: "search", value: state.filter, live: true,
       clear: true)
-    IconButton add(icon: "plus", tip: "Create", command: "edit.popup_named create")
-    IconButton more(icon: "more", tip: "Options", command: "edit.popup_named tree")
+    box.toolkit.IconButton add(icon: "plus", tip: "Create", command: "edit.popup_named create")
+    box.toolkit.IconButton more(icon: "more", tip: "Options", command: "edit.popup_named tree")
   }
 
   if state.prefab_edit != "" {
     PrefabBanner editing()
   }
 
-  ScrollArea list() {
+  box.toolkit.ScrollArea list() {
     TreeList rows(reveal: state.active, filter: state.filter, engine: state.show_engine)
   }
 
@@ -623,8 +624,8 @@ template HierarchyPanel {
     while true {
       const e = await on.change(bar)
 
-      if e.widget.has(Field) {
-        box.command.commands.edit.filter(e.widget[Field.mut].current)
+      if e.widget.has(box.toolkit.Field) {
+        box.command.commands.edit.filter(e.widget[box.toolkit.Field.mut].current)
       }
     }
   }

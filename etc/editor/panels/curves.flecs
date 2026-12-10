@@ -161,7 +161,7 @@ template CurveKnob {
   Rect: {1, 1}
   Rgb: color
   Border: {width: 1.5, radius: square ? 2 : size / 2,
-    color: solid(selected ? skin.accent : skin.line)}
+    color: box.toolkit.solid(selected ? skin.accent : skin.line)}
 }
 
 // A number at a corner of a curve editor
@@ -205,7 +205,8 @@ template CurveGraph {
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: height}}
   Rect: {1, 1}
   Rgb: skin.field
-  Border: {width: 1, radius: skin.radius, color: solid(grab >= 0 ? skin.accent : skin.line)}
+  Border: {width: 1, radius: skin.radius,
+    color: box.toolkit.solid(grab >= 0 ? skin.accent : skin.line)}
   ClipChildren
   Interactive
 
@@ -333,7 +334,8 @@ template GradientBar {
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: height}}
   Rect: {1, 1}
   Rgb: skin.field
-  Border: {width: 1, radius: skin.radius, color: solid(grab >= 0 ? skin.accent : skin.line)}
+  Border: {width: 1, radius: skin.radius,
+    color: box.toolkit.solid(grab >= 0 ? skin.accent : skin.line)}
   ClipChildren
   Interactive
 

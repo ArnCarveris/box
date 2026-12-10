@@ -16,11 +16,12 @@ fn palette_spans(title: string, marks: i32[], enabled: bool) -> Span[] {
   mut spans: Span[] = []
 
   if enabled && cut >= 0 {
-    spans.push({start: 0, end: cut + 5, color: solid(skin.muted)})
+    spans.push({start: 0, end: cut + 5, color: box.toolkit.solid(skin.muted)})
   }
 
   for m in marks {
-    spans.push({start: m, end: m + 1, color: solid(enabled ? skin.accent_soft : skin.muted),
+    spans.push({start: m, end: m + 1,
+      color: box.toolkit.solid(enabled ? skin.accent_soft : skin.muted),
       bold: true})
   }
 
@@ -48,7 +49,7 @@ template PaletteLine {
     Border: {radius: 3}
   }
 
-  Icon glyph(
+  box.toolkit.Icon glyph(
     name: e.checked ? "check" : e.icon, size: 14,
     color: !e.enabled ? skin.faint : e.checked ? skin.accent : lit ? skin.text : skin.muted)
 
@@ -58,7 +59,7 @@ template PaletteLine {
     Rgb: e.enabled ? skin.text : skin.faint
   }
 
-  Spring gap()
+  box.toolkit.Spring gap()
 
   if e.keys != "" {
     keys { Text: {value: e.keys, size: skin.small}; Rgb: skin.faint }
@@ -118,11 +119,12 @@ template CommandPalette {
       Item: {width: {mode: Fixed, value: 560}}
       Rect: {1, 1}
       Rgb: skin.popup
-      Border: {width: 1, radius: 6, color: solid(skin.edge)}
+      Border: {width: 1, radius: 6, color: box.toolkit.solid(skin.edge)}
       BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 170}}
       InputBlocker
 
-      Field search(placeholder: "Search commands", icon: "search", value: state.palette_query,
+      box.toolkit.Field search(placeholder: "Search commands", icon: "search",
+        value: state.palette_query,
         live: true, clear: true, height: 28)
 
       list {
@@ -138,7 +140,7 @@ template CommandPalette {
           none {
             Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 10}}
             Item: {width: {mode: Grow}, height: {mode: Fixed, value: 26}}
-            Label caption(text: "No matching commands", color: skin.faint)
+            box.toolkit.Label caption(text: "No matching commands", color: skin.faint)
           }
         }
 
@@ -184,8 +186,8 @@ template CommandPalette {
         while true {
           const ev = await on.change(this)
 
-          if ev.widget.has(Field) {
-            box.command.commands.edit.palette_filter(ev.widget[Field.mut].current)
+          if ev.widget.has(box.toolkit.Field) {
+            box.command.commands.edit.palette_filter(ev.widget[box.toolkit.Field.mut].current)
           }
         }
       }
@@ -194,7 +196,7 @@ template CommandPalette {
         while true {
           const ev = await on.submit(this)
 
-          if ev.widget.has(Field) {
+          if ev.widget.has(box.toolkit.Field) {
             box.command.commands.edit.palette_run(state.palette_at)
           }
         }

@@ -176,11 +176,11 @@ template InteractionItem {
       Rgb: skin.accent
       Opacity: {0.3}
       Border: {radius: 8.5}
-      Label text(text: note, size: skin.small, color: skin.text)
+      box.toolkit.Label text(text: note, size: skin.small, color: skin.text)
     }
   }
 
-  Spring gap()
+  box.toolkit.Spring gap()
 }
 
 // A choice that runs a command line with the option that is picked
@@ -194,13 +194,13 @@ template InteractionPick {
   Layout: {direction: Row, v: Middle, padding: {1, 1, 10 + depth * 12, 8}}
   Item: {width: {mode: Grow}}
 
-  Choice list(options: options, value: value, locked: locked)
+  box.toolkit.Choice list(options: options, value: value, locked: locked)
 
   async {
     while true {
       const ev = await on.change(this)
 
-      if ev.widget.has(Choice) {
+      if ev.widget.has(box.toolkit.Choice) {
         box.command.commands.run("{command} {str.quote(ev.widget[Choice.mut].current)}")
       }
     }
@@ -219,7 +219,8 @@ template InteractionTriggerRows {
   Item: {width: {mode: Grow}}
 
   InteractionItem head(title: "Trigger {index + 1}") {
-    IconButton remove(icon: "trash", size: 22, tip: "Remove the trigger", enabled: !locked,
+    box.toolkit.IconButton remove(icon: "trash", size: 22, tip: "Remove the trigger",
+      enabled: !locked,
       command: "edit.interaction_erase {reflect.path_of(e)} triggers -1 {index}")
   }
 
@@ -249,12 +250,13 @@ template InteractionEffectRows {
     note: unset ? "not set" : "")
   {
     if list == "set" {
-      IconButton capture(icon: "pipette", size: 22, enabled: !locked,
+      box.toolkit.IconButton capture(icon: "pipette", size: 22, enabled: !locked,
         tip: "Capture the value the target has now",
         command: "edit.interaction_capture_effect {reflect.path_of(e)} {at} {index}")
     }
 
-    IconButton remove(icon: "trash", size: 22, tip: "Remove the effect", enabled: !locked,
+    box.toolkit.IconButton remove(icon: "trash", size: 22, tip: "Remove the effect",
+      enabled: !locked,
       command: "edit.interaction_erase {reflect.path_of(e)} {list} {at} {index}")
   }
 
@@ -285,12 +287,14 @@ template InteractionStateRows {
   InteractionItem head(title: name != "" ? name : "State {index + 1}", strong: true,
     note: name == current && name != "" ? "current" : "")
   {
-    IconButton go(icon: "play", size: 22, tip: "Enter the state", enabled: state.playing,
+    box.toolkit.IconButton go(icon: "play", size: 22, tip: "Enter the state",
+      enabled: state.playing,
       command: "edit.interaction_go {reflect.path_of(e)} {str.quote(name)}")
-    IconButton capture(icon: "pipette", size: 22, enabled: !locked,
+    box.toolkit.IconButton capture(icon: "pipette", size: 22, enabled: !locked,
       tip: "Capture the values the targets of the state have now",
       command: "edit.interaction_recapture {reflect.path_of(e)} {index}")
-    IconButton remove(icon: "trash", size: 22, tip: "Remove the state", enabled: !locked,
+    box.toolkit.IconButton remove(icon: "trash", size: 22, tip: "Remove the state",
+      enabled: !locked,
       command: "edit.interaction_erase {reflect.path_of(e)} states -1 {index}")
   }
 
@@ -311,7 +315,7 @@ template InteractionStateRows {
     Layout: {direction: Row, v: Middle, padding: {1, 1, 10 + 12, 8}}
     Item: {width: {mode: Grow}}
 
-    Button button(label: "Add effect", icon: "plus", enabled: !locked,
+    box.toolkit.Button button(label: "Add effect", icon: "plus", enabled: !locked,
       command: "edit.interaction_effect_popup {reflect.path_of(e)} {index}")
   }
 }
@@ -348,7 +352,7 @@ template InteractionSection {
           type: flecs.meta.string, parts: none})
 
       InteractionItem triggers_head(title: "Triggers", strong: true) {
-        IconButton add(icon: "plus", size: 22, tip: "Add a trigger", enabled: !computed,
+        box.toolkit.IconButton add(icon: "plus", size: 22, tip: "Add a trigger", enabled: !computed,
           command: "edit.interaction_append {target} triggers -1")
       }
 
@@ -357,7 +361,7 @@ template InteractionSection {
       }
 
       InteractionItem states_head(title: "States", strong: true) {
-        IconButton add(icon: "plus", size: 22, tip: "Add a state", enabled: !computed,
+        box.toolkit.IconButton add(icon: "plus", size: 22, tip: "Add a state", enabled: !computed,
           command: "edit.interaction_append {target} states -1")
       }
 
@@ -367,7 +371,7 @@ template InteractionSection {
     }
   }
 
-  Divider line()
+  box.toolkit.Divider line()
 
   async {
     while true {

@@ -58,15 +58,16 @@ template InspectorPanel {
       many {
         Layout: {direction: Row, v: Middle, padding: {0, 6, 10, 10}, spacing: 6}
         Item: {width: {mode: Grow}}
-        Icon glyph(name: "info", size: 13, color: skin.accent_soft)
-        Label text(text: "{state.selection.count()} selected, showing the active entity",
+        box.toolkit.Icon glyph(name: "info", size: 13, color: skin.accent_soft)
+        box.toolkit.Label text(
+          text: "{state.selection.count()} selected, showing the active entity",
           size: skin.small, color: skin.muted)
       }
     }
 
-    Divider line_top()
+    box.toolkit.Divider line_top()
 
-    ScrollArea list() {
+    box.toolkit.ScrollArea list() {
       if e.has(WorldTransform) || e.has(Position) {
         TransformSection transform(e: e, states: states)
       }
@@ -91,8 +92,8 @@ template InspectorPanel {
     empty {
       Layout: {direction: Column, h: Center, padding: {40, 0, 12, 12}, spacing: 10}
       Item: {width: {mode: Grow}}
-      Icon glyph(name: "inspector", size: 32, color: skin.edge)
-      Label hint(text: "Select an entity to inspect it", color: skin.faint)
+      box.toolkit.Icon glyph(name: "inspector", size: 32, color: skin.edge)
+      box.toolkit.Label hint(text: "Select an entity to inspect it", color: skin.faint)
     }
   }
 }

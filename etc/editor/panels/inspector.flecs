@@ -258,26 +258,29 @@ template PropEditor {
   Item: {width: {mode: Grow}}
 
   if numeric_kind(kind) {
-    NumberField number(value: shown, locked: locked, axis: axis, label: label,
+    box.toolkit.NumberField number(value: shown, locked: locked, axis: axis, label: label,
       integer: kind != "float", step: degrees ? 0.5 : 0, target: target)
   } else if kind == "bool" {
-    Checkbox check(value: raw == "true", locked: locked)
-    Spring gap()
+    box.toolkit.Checkbox check(value: raw == "true", locked: locked)
+    box.toolkit.Spring gap()
   } else if kind == "enum" {
-    Choice list(options: reflect.constants(type), value: raw, locked: locked, target: target)
+    box.toolkit.Choice list(options: reflect.constants(type), value: raw, locked: locked,
+      target: target)
   } else if kind == "color" {
-    ColorField color(locked: locked, target: target, alpha: opaque < 0, value: {
+    box.toolkit.ColorField color(locked: locked, target: target, alpha: opaque < 0, value: {
       prop_value(e, component, "{base}r").to_number(),
       prop_value(e, component, "{base}g").to_number(),
       prop_value(e, component, "{base}b").to_number(),
       opaque < 0 ? prop_value(e, component, "{base}a").to_number() : opaque})
   } else if kind == "entity" {
-    Field field(value: raw == "#0" || raw == "0" ? "" : raw, placeholder: "None", locked: locked,
+    box.toolkit.Field field(value: raw == "#0" || raw == "0" ? "" : raw, placeholder: "None",
+      locked: locked,
       icon: "entity", target: target)
-    IconButton target(icon: "select", size: 24, tip: "Select", enabled: raw != "" && raw != "#0",
+    box.toolkit.IconButton target(icon: "select", size: 24, tip: "Select", enabled: raw != "" &&
+      raw != "#0",
       command: "edit.select_path {raw}")
   } else {
-    Field field(value: raw, locked: locked || kind == "expr", mono: kind == "expr",
+    box.toolkit.Field field(value: raw, locked: locked || kind == "expr", mono: kind == "expr",
       target: target)
   }
 
@@ -291,11 +294,11 @@ template PropEditor {
       } else if w == this.lookup("list") {
         box.command.commands.run("edit.set {target} {str.quote(w[Choice.mut].current)}")
       } else if w == this.lookup("number") {
-        const v = w[NumberField.mut].current
+        const v = w[box.toolkit.NumberField.mut].current
         box.command.commands.edit.preview(e, component, path,
           degrees ? str.number(v.to_number() * PI / 180, 6) : v)
       } else if w == this.lookup("color") {
-        const c = w[ColorField.mut].current
+        const c = w[box.toolkit.ColorField.mut].current
         box.command.commands.edit.preview(e, component, "{base}r", "{c.r}")
         box.command.commands.edit.preview(e, component, "{base}g", "{c.g}")
         box.command.commands.edit.preview(e, component, "{base}b", "{c.b}")
@@ -313,14 +316,14 @@ template PropEditor {
       const w = ev.widget
 
       if w == this.lookup("number") {
-        const from = w[NumberField.mut].origin
-        const to = w[NumberField.mut].current
+        const from = w[box.toolkit.NumberField.mut].origin
+        const to = w[box.toolkit.NumberField.mut].current
         const a = degrees && from.is_number() ? str.number(from.to_number() * PI / 180, 6) : from
         const b = degrees ? str.number(to.to_number() * PI / 180, 6) : to
         box.command.commands.run("edit.set_from {target} {str.quote(a)} {str.quote(b)}")
       } else if w == this.lookup("color") {
-        const o = w[ColorField.mut].origin
-        const c = w[ColorField.mut].current
+        const o = w[box.toolkit.ColorField.mut].origin
+        const c = w[box.toolkit.ColorField.mut].current
         box.command.commands.edit.preview(e, component, "{base}r", "{o.r}")
         box.command.commands.edit.preview(e, component, "{base}g", "{o.g}")
         box.command.commands.edit.preview(e, component, "{base}b", "{o.b}")
@@ -354,7 +357,7 @@ template PropLabel {
   }
 }
 
-template PropFold : Hot {
+template PropFold : box.toolkit.Hot {
   prop component: id = 0
   prop path: string = ""
   prop open: bool = true
@@ -365,7 +368,7 @@ template PropFold : Hot {
   Layout: {direction: Row, v: Middle, spacing: 4}
   Cursor: {CursorPointer}
 
-  Icon arrow(name: open ? "caret_down" : "caret_right", size: 12,
+  box.toolkit.Icon arrow(name: open ? "caret_down" : "caret_right", size: 12,
     color: hover ? skin.text : skin.faint)
   PropLabel label(text: text, width: width - 16, color: color)
 
@@ -389,7 +392,7 @@ template PropFold : Hot {
 }
 
 // One row of a section
-template PropLine : Hot {
+template PropLine : box.toolkit.Hot {
   prop e: entity = 0
   prop component: id = 0
   prop row: PropRow = {}
@@ -464,7 +467,7 @@ template CurveRow {
       type: box.curve.Kind, locked: computed)
 
     if !gradient {
-      IconButton presets(icon: "more_h", size: 22, tip: "Presets", enabled: !computed,
+      box.toolkit.IconButton presets(icon: "more_h", size: 22, tip: "Presets", enabled: !computed,
         command: "edit.curve_menu {target}")
     }
   }
@@ -495,7 +498,7 @@ template CurveRow {
 
 // A row of the transform section: a component of three numbers, which the row adds when it
 // is changed and the entity does not have it
-template TransformRow : Hot {
+template TransformRow : box.toolkit.Hot {
   prop e: entity = 0
   prop component: id = 0
   prop title: string = ""
@@ -521,17 +524,19 @@ template TransformRow : Hot {
       PropEditor "part_{i}"(e: e, component: component, path: part, kind: "float",
         locked: computed, axis: i, label: part.upper(), degrees: degrees)
     } else {
-      NumberField "part_{i}"(value: title == "Scale" ? "1" : "0", axis: i, label: part.upper(),
+      box.toolkit.NumberField "part_{i}"(value: title == "Scale" ? "1" : "0", axis: i,
+        label: part.upper(),
         target: "{reflect.path_of(e)} {reflect.id(component)} {part}")
     }
   }
 
   if status != "" {
-    IconButton reset(icon: "reset", size: 22, tip: "Revert {title} to the prefab",
+    box.toolkit.IconButton reset(icon: "reset", size: 22, tip: "Revert {title} to the prefab",
       enabled: status == "overridden" && !computed,
       command: "edit.prefab_revert {reflect.path_of(e)} {reflect.id(component)}")
   } else {
-    IconButton reset(icon: "reset", size: 22, tip: "Reset {title}", enabled: has && !computed,
+    box.toolkit.IconButton reset(icon: "reset", size: 22, tip: "Reset {title}", enabled: has &&
+      !computed,
       command: "edit.reset {reflect.path_of(e)} {reflect.id(component)}")
   }
 
@@ -542,7 +547,7 @@ template TransformRow : Hot {
         ev.widget == this.lookup("part_2") ? 2 : -1
 
       if !has && i >= 0 {
-        const n = ev.widget[NumberField.mut].current
+        const n = ev.widget[box.toolkit.NumberField.mut].current
         const x = degrees ? str.number(n.to_number() * PI / 180, 6) : n
         const axis = i == 0 ? "x" : i == 1 ? "y" : "z"
         box.command.commands.run(
@@ -554,7 +559,7 @@ template TransformRow : Hot {
 
 // The header of a section: folds the section, and has a menu with the commands of the
 // component
-template SectionHeader : Foldout {
+template SectionHeader : box.toolkit.Foldout {
   prop e: entity = 0
   prop component: id = 0
   prop note: string = ""
@@ -569,16 +574,16 @@ template SectionHeader : Foldout {
       Rgb: warn ? skin.warn : skin.field
       Opacity: {warn ? 0.22 : 1}
       Border: {radius: 8.5}
-      Label text(text: note, size: skin.small, color: warn ? skin.warn : skin.faint)
+      box.toolkit.Label text(text: note, size: skin.small, color: warn ? skin.warn : skin.faint)
     }
   }
 
   if revert {
-    IconButton revert(icon: "reset", size: 22, tip: "Revert to the prefab",
+    box.toolkit.IconButton revert(icon: "reset", size: 22, tip: "Revert to the prefab",
       command: "edit.prefab_revert {reflect.path_of(e)} {reflect.id(component)}")
   }
 
-  IconButton more(icon: "more_h", size: 22, tip: "Component options",
+  box.toolkit.IconButton more(icon: "more_h", size: 22, tip: "Component options",
     command: "edit.component_popup {reflect.path_of(e)} {reflect.id(component)}")
 }
 
@@ -607,7 +612,7 @@ template TransformSection {
     }
   }
 
-  Divider line()
+  box.toolkit.Divider line()
 
   async {
     while true {
@@ -654,8 +659,8 @@ template ComponentSection {
         formula {
           Layout: {direction: Row, padding: {2, 4, 10, 8}, spacing: 6}
           Item: {width: {mode: Grow}}
-          Icon glyph(name: "script", size: 13, color: skin.warn)
-          Code text(text: source.value, color: skin.warn)
+          box.toolkit.Icon glyph(name: "script", size: 13, color: skin.warn)
+          box.toolkit.Code text(text: source.value, color: skin.warn)
         }
       }
 
@@ -671,7 +676,7 @@ template ComponentSection {
     }
   }
 
-  Divider line()
+  box.toolkit.Divider line()
 
   async {
     while true {
@@ -701,26 +706,29 @@ template PrefabInfo {
   Item: {width: {mode: Grow, content_min: false}}
 
   if prefab != 0 && !part {
-    Button base(label: reflect.name_of(prefab), icon: "instance", color: tint_template, height: 22,
+    box.toolkit.Button base(label: reflect.name_of(prefab), icon: "instance", color: tint_template,
+      height: 22,
       tip: "Select the prefab", command: "edit.prefab_select {p_path}")
-    Button edit(label: "Edit", icon: "rename", height: 22, tip: "Edit the prefab in this instance",
+    box.toolkit.Button edit(label: "Edit", icon: "rename", height: 22,
+      tip: "Edit the prefab in this instance",
       command: "edit.prefab_edit {p_path}")
-    Spring gap()
+    box.toolkit.Spring gap()
 
     if overrides > 0 {
-      Button revert(label: overrides == 1 ? "1 override" : "{overrides} overrides",
+      box.toolkit.Button revert(label: overrides == 1 ? "1 override" : "{overrides} overrides",
         icon: "reset", height: 22, color: skin.muted, tip: "Revert to the prefab",
         command: "edit.prefab_revert_all {p_path}")
     }
 
-    IconButton unlink(icon: "link", size: 22, tip: "Unlink from the prefab",
+    box.toolkit.IconButton unlink(icon: "link", size: 22, tip: "Unlink from the prefab",
       command: "edit.prefab_unlink {p_path}")
   } else if prefab != 0 {
-    Button owner(label: "Part of {reflect.name_of(prefab)}", icon: "instance", color: tint_template,
+    box.toolkit.Button owner(label: "Part of {reflect.name_of(prefab)}", icon: "instance",
+      color: tint_template,
       height: 22, tip: "Edit the prefab", command: "edit.prefab_edit {p_path}")
   } else if users >= 0 {
-    Icon glyph(name: "template", size: 14, color: tint_template)
-    Label kind(text: users == 1 ? "Prefab, 1 instance" : "Prefab, {users} instances",
+    box.toolkit.Icon glyph(name: "template", size: 14, color: tint_template)
+    box.toolkit.Label kind(text: users == 1 ? "Prefab, 1 instance" : "Prefab, {users} instances",
       size: skin.small, color: skin.muted)
   }
 }
@@ -748,8 +756,9 @@ template EntityHeader {
       KindIcon glyph(e: e, size: 17)
     }
 
-    Field name(value: reflect.name_of(e), placeholder: "Unnamed", target: reflect.path_of(e))
-    IconButton more(icon: "more", size: 26, tip: "Entity options",
+    box.toolkit.Field name(value: reflect.name_of(e), placeholder: "Unnamed",
+      target: reflect.path_of(e))
+    box.toolkit.IconButton more(icon: "more", size: 26, tip: "Entity options",
       command: "edit.entity_popup_here {reflect.path_of(e)}")
   }
 
@@ -758,12 +767,13 @@ template EntityHeader {
     Item: {width: {mode: Grow, content_min: false}}
 
     if source != 0 {
-      Button source_button(label: source.name(), icon: "template", color: tint_template,
+      box.toolkit.Button source_button(label: source.name(), icon: "template", color: tint_template,
         height: 22, tip: "Edit the template", command: "edit.edit_script {source.path()}")
     }
 
     if owner.template != 0 {
-      Button part(label: "Part of {owner.template.name()}", icon: "lock", color: skin.faint,
+      box.toolkit.Button part(label: "Part of {owner.template.name()}", icon: "lock",
+        color: skin.faint,
         height: 22, tip: "Edit the template", command: "edit.edit_script {owner.template.path()}")
     }
 
@@ -771,7 +781,7 @@ template EntityHeader {
       Layout: {direction: Row, v: Middle}
       Item: {width: {mode: Grow, content_min: false}}
       ClipChildren
-      Code path(text: reflect.path_of(e), color: skin.faint, size: skin.small)
+      box.toolkit.Code path(text: reflect.path_of(e), color: skin.faint, size: skin.small)
     }
   }
 
@@ -779,7 +789,7 @@ template EntityHeader {
     while true {
       const ev = await on.submit(name_row)
 
-      if ev.widget.has(Field) {
+      if ev.widget.has(box.toolkit.Field) {
         box.command.commands.run("edit.rename {e.path()} {str.quote(ev.widget[Field.mut].current)}")
       }
     }
@@ -930,13 +940,13 @@ template CatalogHeader {
   Layout: {direction: Row, v: Bottom, padding: {8, 3, 8, 8}, spacing: 6}
   Item: {width: {mode: Grow}}
 
-  Label title(text: group_title(group), color: skin.muted)
-  Label path(text: group, size: skin.small, color: skin.faint)
+  box.toolkit.Label title(text: group_title(group), color: skin.muted)
+  box.toolkit.Label path(text: group, size: skin.small, color: skin.faint)
 }
 
 // One component, or an entity that is not a component when tag is set, in the list of what can
 // be added
-template CatalogRow : Hot {
+template CatalogRow : box.toolkit.Hot {
   prop e: entity = 0
   prop path: string = ""
   prop owned: bool = false
@@ -952,13 +962,13 @@ template CatalogRow : Hot {
     Cursor: {CursorPointer}
   }
 
-  Icon glyph(name: tag ? "tag" : component_icon(path), size: 14,
+  box.toolkit.Icon glyph(name: tag ? "tag" : component_icon(path), size: 14,
     color: tag ? skin.muted : component_tint(path))
-  Label caption(text: path.split(".").last(), color: owned ? skin.faint : skin.text)
+  box.toolkit.Label caption(text: path.split(".").last(), color: owned ? skin.faint : skin.text)
 
   if owned {
-    Spring gap()
-    Label note(text: "added", size: skin.small, color: skin.faint)
+    box.toolkit.Spring gap()
+    box.toolkit.Label note(text: "added", size: skin.small, color: skin.faint)
   }
 
   async {
@@ -998,7 +1008,7 @@ template ComponentAdder {
   Layout: {direction: Column, padding: {10, 10, 10, 10}}
   Item: {width: {mode: Grow}}
 
-  Button add(label: "Add Component", icon: "plus", flat: false, height: 30,
+  box.toolkit.Button add(label: "Add Component", icon: "plus", flat: false, height: 30,
     command: "edit.adding true")
 
   if state.adding {
@@ -1009,14 +1019,14 @@ template ComponentAdder {
       Item: {width: {mode: Fixed, value: 300}, height: {mode: Fixed, value: 340}}
       Rect: {1, 1}
       Rgb: skin.popup
-      Border: {width: 1, radius: 6, color: solid(skin.edge)}
+      Border: {width: 1, radius: 6, color: box.toolkit.solid(skin.edge)}
       BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 160}}
       InputBlocker
 
-      Field search(placeholder: "Search components", icon: "search",
+      box.toolkit.Field search(placeholder: "Search components", icon: "search",
         value: state.component_filter, live: true, clear: true)
 
-      ScrollArea items() {
+      box.toolkit.ScrollArea items() {
         for i in 0..list.count() {
           const it = list[i]
 
@@ -1030,7 +1040,8 @@ template ComponentAdder {
         }
 
         if list.count() == 0 {
-          Label none(text: "No component matches, Enter adds it by name", color: skin.faint)
+          box.toolkit.Label none(text: "No component matches, Enter adds it by name",
+            color: skin.faint)
         }
       }
 
@@ -1044,8 +1055,8 @@ template ComponentAdder {
     while true {
       const ev = await on.change(this)
 
-      if ev.widget.has(Field) {
-        box.command.commands.edit.component_filter(ev.widget[Field.mut].current)
+      if ev.widget.has(box.toolkit.Field) {
+        box.command.commands.edit.component_filter(ev.widget[box.toolkit.Field.mut].current)
       }
     }
   }
@@ -1054,8 +1065,8 @@ template ComponentAdder {
     while true {
       const ev = await on.submit(this)
 
-      if ev.widget.has(Field) {
-        const typed = ev.widget[Field.mut].current.trim()
+      if ev.widget.has(box.toolkit.Field) {
+        const typed = ev.widget[box.toolkit.Field.mut].current.trim()
         const hits = list.filter((it) -> { it.path != "" })
         const exact = hits.filter((it) -> { it.path.split(".").last().lower() == typed.lower() })
         const found = exact.count() > 0 ? exact : hits
@@ -1090,17 +1101,17 @@ template SceneHeader {
       Rect: {1, 1}
       Rgb: skin.field
       Border: {radius: skin.radius}
-      Icon glyph(name: "scene", size: 17, color: tint_effect)
+      box.toolkit.Icon glyph(name: "scene", size: 17, color: tint_effect)
     }
 
-    Label title(text: "Scene", color: skin.text)
+    box.toolkit.Label title(text: "Scene", color: skin.text)
   }
 
   info {
     Layout: {direction: Row, v: Middle}
     Item: {width: {mode: Grow, content_min: false}}
     ClipChildren
-    Code path(text: state.scene_file != "" ? state.scene_file : "No scene script",
+    box.toolkit.Code path(text: state.scene_file != "" ? state.scene_file : "No scene script",
       color: skin.faint, size: skin.small)
   }
 }
@@ -1112,9 +1123,9 @@ template SceneInspector {
   Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow}}
 
   SceneHeader header()
-  Divider line_top()
+  box.toolkit.Divider line_top()
 
-  ScrollArea list() {
+  box.toolkit.ScrollArea list() {
     for i in 0..ids.count() {
       ComponentSection "section_{i}"(e: ids[i], component: ids[i])
     }
@@ -1149,7 +1160,7 @@ template TextureThumb {
   if tex != 0 || image != "" {
     checker {
       Rect: {size, size}
-      Image: {texture: images.lookup("checker")}
+      Image: {texture: box.toolkit.images.lookup("checker")}
       Rgb: {90, 94, 104}
       Border: {radius: 3}
 
@@ -1170,8 +1181,8 @@ template TextureThumb {
   } else {
     Rect: {1, 1}
     Rgb: skin.field
-    Border: {width: 1, radius: 3, color: solid(skin.line)}
-    Icon glyph(name: "texture", size: size * 0.55, color: skin.faint)
+    Border: {width: 1, radius: 3, color: box.toolkit.solid(skin.line)}
+    box.toolkit.Icon glyph(name: "texture", size: size * 0.55, color: skin.faint)
   }
 }
 
@@ -1196,12 +1207,12 @@ template MaterialSwatch {
     picture {
       Rect: {size, size}
       Image: {texture: shot}
-      Border: {width: 1, radius: 6, color: solid(skin.line)}
+      Border: {width: 1, radius: 6, color: box.toolkit.solid(skin.line)}
     }
   } else {
     checker {
       Rect: {size, size}
-      Image: {texture: images.lookup("checker")}
+      Image: {texture: box.toolkit.images.lookup("checker")}
       Rgb: {90, 94, 104}
       Border: {radius: 6}
 
@@ -1210,7 +1221,7 @@ template MaterialSwatch {
         Rect: {size, size}
         Rgb: reflect.alive(e) ? surface_color(e) : default_rgb
         Opacity: {alpha}
-        Border: {width: 1, radius: 6, color: solid(skin.line)}
+        Border: {width: 1, radius: 6, color: box.toolkit.solid(skin.line)}
 
         if tex != 0 {
           Image: {texture: tex}
@@ -1224,7 +1235,7 @@ fn short_name(name: string) -> string {
   name.split(".").last()
 }
 
-template SurfaceRow : Hot {
+template SurfaceRow : box.toolkit.Hot {
   prop e: entity = 0
   prop component: id = 0
   prop path: string = ""
@@ -1248,7 +1259,8 @@ template SurfaceRow : Hot {
     status == "default" || locked ? skin.faint : skin.muted)
 
   if fresh {
-    ColorField color(value: rgb_rgba(default_rgb, 1), target: "{reflect.path_of(e)} {name} \"\"")
+    box.toolkit.ColorField color(value: box.toolkit.rgb_rgba(default_rgb, 1),
+      target: "{reflect.path_of(e)} {name} \"\"")
   } else if second != "" {
     PropEditor editor(e: e, component: component, path: path, kind: kind, locked: locked,
       label: "U")
@@ -1259,7 +1271,7 @@ template SurfaceRow : Hot {
       locked: locked)
   }
 
-  IconButton reset(icon: "reset", size: 20, enabled: status == "",
+  box.toolkit.IconButton reset(icon: "reset", size: 20, enabled: status == "",
     tip: m != 0 && m.has(component) ? "Use {m.name()}" : "Reset {short_name(name)}",
     command: "edit.remove {reflect.path_of(e)} {name}")
 
@@ -1268,14 +1280,14 @@ template SurfaceRow : Hot {
       const ev = await on.submit(this)
 
       if fresh && ev.widget == this.lookup("color") {
-        const c = ev.widget[ColorField.mut].current
+        const c = ev.widget[box.toolkit.ColorField.mut].current
         box.command.commands.run("edit.set_rgb {reflect.path_of(e)} {name} \"\" {c.r} {c.g} {c.b}")
       }
     }
   }
 }
 
-template TextureChoice : Hot {
+template TextureChoice : box.toolkit.Hot {
   prop label: string = ""
   prop note: string = ""
   prop icon: string = ""
@@ -1295,14 +1307,14 @@ template TextureChoice : Hot {
   ClipChildren
 
   if icon != "" {
-    Icon glyph(name: icon, size: 14, color: skin.muted)
+    box.toolkit.Icon glyph(name: icon, size: 14, color: skin.muted)
   } else {
     TextureThumb thumb(tex: tex, image: image, size: 28)
   }
 
-  Label caption(text: label, color: skin.text)
-  Spring gap()
-  Label where(text: note, size: skin.small, color: skin.faint)
+  box.toolkit.Label caption(text: label, color: skin.text)
+  box.toolkit.Spring gap()
+  box.toolkit.Label where(text: note, size: skin.small, color: skin.faint)
 
   async {
     while true {
@@ -1347,9 +1359,9 @@ template TextureRows {
       const lower: f32 = upper + texture_row
 
       if upper < from {
-        area[ScrollArea.mut].y = flecs.script.math.clamp(upper, 0, most)
+        area[box.toolkit.ScrollArea.mut].y = flecs.script.math.clamp(upper, 0, most)
       } else if lower > from + view {
-        area[ScrollArea.mut].y = flecs.script.math.clamp(lower - view, 0, most)
+        area[box.toolkit.ScrollArea.mut].y = flecs.script.math.clamp(lower - view, 0, most)
       }
     }
   }
@@ -1378,18 +1390,18 @@ template TexturePicker {
   Item: {width: {mode: Fixed, value: 300}, height: {mode: Fixed, value: 360}}
   Rect: {1, 1}
   Rgb: skin.popup
-  Border: {width: 1, radius: 6, color: solid(skin.edge)}
+  Border: {width: 1, radius: 6, color: box.toolkit.solid(skin.edge)}
   BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 160}}
   InputBlocker
 
-  Field search(placeholder: "Search textures and images", icon: "search",
+  box.toolkit.Field search(placeholder: "Search textures and images", icon: "search",
     value: state.texture_filter, live: true, clear: true)
 
-  ScrollArea items(step: texture_row) {
+  box.toolkit.ScrollArea items(step: texture_row) {
     TextureRows rows(list: list, current: current, at: state.texture_at)
 
     if list.count() == 0 {
-      Label empty(text: "No matching textures", color: skin.faint)
+      box.toolkit.Label empty(text: "No matching textures", color: skin.faint)
     }
   }
 
@@ -1401,8 +1413,8 @@ template TexturePicker {
     while true {
       const ev = await on.change(this)
 
-      if ev.widget.has(Field) {
-        box.command.commands.edit.texture_filter(ev.widget[Field.mut].current)
+      if ev.widget.has(box.toolkit.Field) {
+        box.command.commands.edit.texture_filter(ev.widget[box.toolkit.Field.mut].current)
       }
     }
   }
@@ -1423,14 +1435,14 @@ template TexturePicker {
     while true {
       const ev = await on.submit(this)
 
-      if ev.widget.has(Field) {
+      if ev.widget.has(box.toolkit.Field) {
         box.command.commands.edit.texture_choose(state.texture_at)
       }
     }
   }
 }
 
-template TextureSlot : Hot {
+template TextureSlot : box.toolkit.Hot {
   prop e: entity = 0
   prop slot: string = ""
 
@@ -1450,12 +1462,12 @@ template TextureSlot : Hot {
   PropLabel caption(text: slot_title(slot), width: 108, color: status == "inherited" ?
     tint_material : status == "default" || locked ? skin.faint : skin.muted)
 
-  Hot pick() {
+  box.toolkit.Hot pick() {
     Layout: {direction: Row, v: Middle, padding: {2, 2, 2, 6}, spacing: 6}
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.control}}
     Rect: {1, 1}
     Rgb: locked ? skin.panel : skin.field
-    Border: {width: 1, radius: skin.radius, color: solid(open || target ? skin.accent :
+    Border: {width: 1, radius: skin.radius, color: box.toolkit.solid(open || target ? skin.accent :
       skin.line)}
 
     if !locked {
@@ -1463,20 +1475,21 @@ template TextureSlot : Hot {
     }
 
     TextureThumb thumb(tex: tex, size: skin.control - 6)
-    Label caption(text: tex != 0 ? tex.name() : "None", color: tex != 0 ? skin.text : skin.faint)
-    Spring gap()
-    Icon chevron(name: "chevron_down", size: 12, color: skin.faint)
+    box.toolkit.Label caption(text: tex != 0 ? tex.name() : "None",
+      color: tex != 0 ? skin.text : skin.faint)
+    box.toolkit.Spring gap()
+    box.toolkit.Icon chevron(name: "chevron_down", size: 12, color: skin.faint)
 
     if open {
       TexturePicker list(e: e, slot: slot)
     }
   }
 
-  IconButton clear(icon: "close", size: 20, tip: "Clear {slot_title(slot)}",
+  box.toolkit.IconButton clear(icon: "close", size: 20, tip: "Clear {slot_title(slot)}",
     enabled: tex != 0 && !locked, command: "edit.texture_clear {p} {slot}")
 
   if m != 0 {
-    IconButton reset(icon: "reset", size: 20, tip: "Use {m.name()}",
+    box.toolkit.IconButton reset(icon: "reset", size: 20, tip: "Use {m.name()}",
       enabled: !locked && slot_overridden(e, slot), command: "edit.texture_revert {p} {slot}")
   }
 
@@ -1496,7 +1509,7 @@ template SurfaceGroup {
 
   Layout: {direction: Row, v: Bottom, padding: {8, 2, 10, 10}}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
-  Label caption(text: text.upper(), size: skin.small, color: skin.faint)
+  box.toolkit.Label caption(text: text.upper(), size: skin.small, color: skin.faint)
 }
 
 template MaterialNameField {
@@ -1508,7 +1521,7 @@ template MaterialNameField {
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
   Rect: {1, 1}
   Rgb: skin.field
-  Border: {width: 1, radius: 3, color: solid(skin.accent)}
+  Border: {width: 1, radius: 3, color: box.toolkit.solid(skin.accent)}
 
   input {
     TextEdit: {value: state.material_proposal, size: skin.font}
@@ -1564,8 +1577,8 @@ template MaterialSection {
   Layout: {direction: Column}
   Item: {width: {mode: Grow}}
 
-  Foldout header(title: "Material", icon: "material", tint: tint_material, open: open) {
-    IconButton more(icon: "more_h", size: 22, tip: "Material options",
+  box.toolkit.Foldout header(title: "Material", icon: "material", tint: tint_material, open: open) {
+    box.toolkit.IconButton more(icon: "more_h", size: 22, tip: "Material options",
       command: "edit.material_popup {p}")
   }
 
@@ -1585,23 +1598,24 @@ template MaterialSection {
           Item: {width: {mode: Grow, content_min: false}}
 
           if prefab {
-            Label title(text: e.name(), color: skin.text)
-            Label users(text: "{material_users(e)} instances", size: skin.small,
+            box.toolkit.Label title(text: e.name(), color: skin.text)
+            box.toolkit.Label users(text: "{material_users(e)} instances", size: skin.small,
               color: skin.faint)
           } else if m != 0 {
             uses {
               Layout: {direction: Row, v: Middle, spacing: 4}
               Item: {width: {mode: Grow, content_min: false}}
-              Button material(label: m.name(), icon: "material", color: tint_material,
+              box.toolkit.Button material(label: m.name(), icon: "material", color: tint_material,
                 height: 24, tip: "Edit Material", command: "edit.material_edit {p}")
-              IconButton unlink(icon: "link", size: 24, tip: "Unlink Material",
+              box.toolkit.IconButton unlink(icon: "link", size: 24, tip: "Unlink Material",
                 command: "edit.material_unlink {p}")
             }
           } else if state.material_naming == p {
             MaterialNameField naming(e: e)
           } else {
-            Label none(text: "No material", color: skin.faint)
-            Button save(label: "Save as Material", icon: "save", height: 24, flat: false,
+            box.toolkit.Label none(text: "No material", color: skin.faint)
+            box.toolkit.Button save(label: "Save as Material", icon: "save", height: 24,
+              flat: false,
               command: "edit.material_name_begin {p}")
           }
         }
@@ -1630,11 +1644,11 @@ template MaterialSection {
         label: "Scale")
       SurfaceRow offset(e: e, component: texture.Transform, path: "offset_x",
         second: "offset_y", label: "Offset")
-      Gap end(size: 6)
+      box.toolkit.Gap end(size: 6)
     }
   }
 
-  Divider line()
+  box.toolkit.Divider line()
 
   async {
     while true {

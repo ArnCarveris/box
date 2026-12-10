@@ -17,7 +17,7 @@ using box.toolkit
 
 // One item of an open menu at a level of submenus, 0 for the menu itself. Its submenu opens
 // while the pointer is on it or in the submenu, which MenuList puts in it
-template MenuRow : Hot {
+template MenuRow : box.toolkit.Hot {
   prop item: MenuItem = {}
   prop level: i32 = 0
 
@@ -53,7 +53,7 @@ template MenuRow : Hot {
       Border: {radius: 3}
     }
 
-    Icon glyph(
+    box.toolkit.Icon glyph(
       name: item.checked ? "check" : item.icon, size: 14,
       color: !item.enabled ? skin.faint : item.checked ? skin.accent : hover ? skin.text :
         skin.muted)
@@ -62,10 +62,11 @@ template MenuRow : Hot {
       Rgb: item.enabled ? skin.text : skin.faint
     }
 
-    Spring gap()
+    box.toolkit.Spring gap()
 
     if opens {
-      Icon chevron(name: "chevron_right", size: 12, color: open ? skin.text : skin.faint)
+      box.toolkit.Icon chevron(name: "chevron_right", size: 12,
+        color: open ? skin.text : skin.faint)
     } else {
       keys { Text: {value: item.keys, size: skin.small}; Rgb: skin.faint }
     }
@@ -105,7 +106,7 @@ template MenuList {
   Item: {width: {min: width}}
   Rect: {1, 1}
   Rgb: skin.popup
-  Border: {width: 1, radius: 6, color: solid(skin.edge)}
+  Border: {width: 1, radius: 6, color: box.toolkit.solid(skin.edge)}
   BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 170}}
   InputBlocker
 
@@ -128,7 +129,7 @@ template MenuList {
 }
 
 // A title in the menu bar with the list that opens under it
-template Menu : Hot {
+template Menu : box.toolkit.Hot {
   prop title: string = ""
 
   const open = state.menu == title

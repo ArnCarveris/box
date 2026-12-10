@@ -28,9 +28,10 @@ template TileKindRows {
   Item: {width: {mode: Grow}}
 
   InteractionItem head(title: name, strong: true, note: active ? "painting" : "") {
-    IconButton paint(icon: "brush", size: 22, tip: "Paint", active: active, enabled: !locked,
+    box.toolkit.IconButton paint(icon: "brush", size: 22, tip: "Paint", active: active,
+      enabled: !locked,
       command: active ? "edit.paint_leave" : "edit.paint {p} {str.quote(symbol)}")
-    IconButton remove(icon: "trash", size: 22, tip: "Remove the kind",
+    box.toolkit.IconButton remove(icon: "trash", size: 22, tip: "Remove the kind",
       enabled: !locked && count > 1, command: "edit.terrain_kind_remove {p} {index}")
   }
 
@@ -39,7 +40,7 @@ template TileKindRows {
     Item: {width: {mode: Grow}}
 
     PropLabel caption(text: "Symbol", width: 106, color: locked ? skin.faint : skin.muted)
-    Field value(value: symbol, locked: locked, mono: true, target: "{p} {index}")
+    box.toolkit.Field value(value: symbol, locked: locked, mono: true, target: "{p} {index}")
   }
 
   if kind != 0 {
@@ -52,7 +53,7 @@ template TileKindRows {
       const ev = await on.submit(this)
 
       if ev.widget == this.lookup("symbol_row.value") {
-        const text = ev.widget[Field.mut].current
+        const text = ev.widget[box.toolkit.Field.mut].current
         box.command.commands.run(
           "edit.terrain_kind_symbol {p} {index} {str.quote(text)}")
       }
@@ -95,9 +96,10 @@ template TileTerrainSection {
         Item: {width: {mode: Grow}}
 
         PropLabel caption(text: "Grid", width: 118, color: computed ? skin.faint : skin.muted)
-        NumberField columns(value: "{columns}", label: "X", integer: true, lo: 1, hi: 1024,
+        box.toolkit.NumberField columns(value: "{columns}", label: "X", integer: true, lo: 1,
+          hi: 1024,
           locked: computed, target: p)
-        NumberField rows(value: "{rows}", label: "Z", integer: true, lo: 1, hi: 1024,
+        box.toolkit.NumberField rows(value: "{rows}", label: "Z", integer: true, lo: 1, hi: 1024,
           locked: computed, target: p)
       }
 
@@ -106,11 +108,11 @@ template TileTerrainSection {
         Item: {width: {mode: Grow}}
 
         PropLabel caption(text: "Brush", width: 118, color: skin.muted)
-        NumberField size(value: "{state.paint_size}", integer: true, lo: 1, hi: 16)
+        box.toolkit.NumberField size(value: "{state.paint_size}", integer: true, lo: 1, hi: 16)
       }
 
       InteractionItem kinds_head(title: "Kinds", strong: true) {
-        IconButton add(icon: "plus", size: 22, tip: "Add a kind",
+        box.toolkit.IconButton add(icon: "plus", size: 22, tip: "Add a kind",
           enabled: !computed && count < 16, command: "edit.terrain_kind_popup {p}")
       }
 
@@ -120,7 +122,7 @@ template TileTerrainSection {
     }
   }
 
-  Divider line()
+  box.toolkit.Divider line()
 
   async {
     while true {
@@ -136,7 +138,8 @@ template TileTerrainSection {
     while true {
       const ev = await on.submit(this)
       const grid = this.lookup("body.grid")
-      const value = ev.widget.has(NumberField) ? ev.widget[NumberField.mut].current : ""
+      const value = ev.widget.has(box.toolkit.NumberField) ?
+        ev.widget[box.toolkit.NumberField.mut].current : ""
       const n = str.number(floor(value.to_number()), 0)
 
       if ev.widget == grid.lookup("columns") {

@@ -5,6 +5,8 @@ module box.editor
 
 using box.material
 
+export const skin: box.toolkit.Skin = box.toolkit.skin
+
 // The tint of the icon of a kind of entity or asset
 export const tint_mesh: Rgb = {120, 172, 255}
 export const tint_material: Rgb = {236, 120, 200}

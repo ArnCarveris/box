@@ -31,7 +31,7 @@ fn axis_turn(axis: i32) -> vec3 {
 
 // A handle of the transform gizmo of a viewport. Pressing it grabs the selection, dragging it
 // changes the selection, letting go makes the change
-template Handle : Hot {
+template Handle : box.toolkit.Hot {
   prop view: i32 = 0
   prop axis: i32 = 0
 

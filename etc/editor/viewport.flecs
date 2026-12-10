@@ -126,7 +126,7 @@ for k in shown_views(state.viewports, state.focus_view) {
 }
 
 // The end of an axis of the axes of a viewport. A click looks along the axis
-template AxisTip : Hot {
+template AxisTip : box.toolkit.Hot {
   prop view: i32 = 0
   prop axis: i32 = 0
   prop x: f32 = 0
@@ -189,7 +189,7 @@ template AxisWidget {
 }
 
 // The button over a viewport that opens the menu of its view
-template ViewModeButton : Hot {
+template ViewModeButton : box.toolkit.Hot {
   prop view: i32 = 0
 
   const c = view_cam(view)
@@ -202,9 +202,9 @@ template ViewModeButton : Hot {
   Border: {radius: skin.radius}
   Cursor: {CursorPointer}
 
-  Icon glyph(name: cam_ortho(c) ? "layout_1" : "camera", size: 13, color: skin.muted)
-  Label caption(text: mode_title(c.mode), color: skin.text)
-  Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
+  box.toolkit.Icon glyph(name: cam_ortho(c) ? "layout_1" : "camera", size: 13, color: skin.muted)
+  box.toolkit.Label caption(text: mode_title(c.mode), color: skin.text)
+  box.toolkit.Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
 
   async {
     while true {
@@ -253,7 +253,7 @@ template ViewportPanel {
   ClipChildren
 
   if active {
-    Border: {width: 1, color: solid(skin.accent)}
+    Border: {width: 1, color: box.toolkit.solid(skin.accent)}
   }
 
   ViewOverlay overlay(view: view)
