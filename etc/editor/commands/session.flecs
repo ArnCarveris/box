@@ -198,17 +198,33 @@ fn start() -> bool {
 // Save every changed script of the scene, returns how many
 fn save() -> i32 {
   mut count = 0
+  mut kept: string[] = []
 
   for s in scripts(0) {
     const path = s.script.path()
 
     if s.unsaved && !path.starts_with("etc.editor.") && !path.starts_with("etc.commands.") {
-      script_save(s.script)
-      count += 1
+      if s.filename == "" {
+        kept.push("{s.script.name()} has no file")
+      } else if script_disk_changed(s.script) {
+        kept.push("{fs.base(s.filename)} changed on disk")
+      } else {
+        script_save(s.script)
+        count += 1
+      }
     }
   }
 
-  say(count == 0 ? "Nothing to save" : count == 1 ? "Saved 1 script" : "Saved {count} scripts")
+  const saved = count == 0 ? "Nothing to save" : count == 1 ? "Saved 1 script" :
+    "Saved {count} scripts"
+  const lead = count == 0 ? "Not saved" : "{saved}, not saved"
+  const reasons = str.join(kept, ", ")
+
+  if kept.count() > 0 {
+    fail("{lead}: {reasons}")
+  }
+
+  say(saved)
   count
 }
 

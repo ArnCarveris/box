@@ -12,7 +12,7 @@ import os
 import shutil
 import tempfile
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/editor/scenes/scripted.flecs"]
@@ -591,5 +591,42 @@ def test_template_of_script_not_in_scene_writes_include(app):
         saved = text_of(folder + "/scene.flecs")
         app.check("include scene/brick" in saved and "Brick brick" in saved,
                   "the saved scene misses the include or the instance: %s" % saved)
+    finally:
+        remove(folder)
+
+
+def test_save_keeps_script_changed_on_disk_and_saves_the_others(app):
+    folder = project()
+    try:
+        open_scene(app, folder)
+        wall = folder + "/scene/wall.flecs"
+        roof = folder + "/scene/roof.flecs"
+        write(wall, "using box.geometry\n\nwall {\n  Box: {1, 1, 1}\n}\n")
+        write(roof, "using box.geometry\n\nroof {\n  Box: {1, 1, 1}\n}\n")
+        app.exec("edit.asset_include %s" % roof)
+        app.exec("edit.asset_include %s" % wall)
+        wait_entity(app, "wall", "the entity of wall.flecs")
+        wait_entity(app, "roof", "the entity of roof.flecs")
+        app.exec('edit.set wall box.geometry.Box "" "{2, 2, 2}"')
+        app.exec('edit.set roof box.geometry.Box "" "{3, 3, 3}"')
+        changed = "using box.geometry\n\nwall {\n  Box: {5, 5, 5}\n}\n"
+        write(wall, changed)
+
+        try:
+            out = app.exec("edit.save")
+        except Failure as e:
+            app.check("wall.flecs" in (e.output or "") and "changed on disk" in (e.output or ""),
+                      "the failed save does not name wall.flecs: %s" % e.output)
+        else:
+            app.fail("saving over the changed wall.flecs did not fail: %s" % out)
+        app.check("wall.flecs" in state(app, "status"), "the status is %s" % state(app, "status"))
+        app.check(text_of(wall) == changed, "the save wrote over wall.flecs: %s" % text_of(wall))
+        app.check("Box: {3, 3, 3}" in text_of(roof), "roof.flecs was not saved: %s" %
+                  text_of(roof))
+        saved = text_of(folder + "/scene.flecs")
+        app.check("include scene/roof" in saved and "include scene/wall" in saved,
+                  "the scene was not saved: %s" % saved)
+        app.check(value(app.exec('eval "box.command.commands.edit.unsaved()"')),
+                  "the changes of wall.flecs are no longer unsaved")
     finally:
         remove(folder)
