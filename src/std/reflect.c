@@ -1107,6 +1107,41 @@ static void box_std_reflect_owns(
     *(bool*)result->ptr = valid && ecs_owns_id(ctx->world, e, id);
 }
 
+/** The reflect.unique_name function: the name or the name with _2, _3 and so on after it that
+ * looks up no child of a parent, or for the root no entity, as the lookup method looks it up.
+ * A reactive script calls it again when a child with a name it tried comes or goes.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The parent, 0 for the root, and the name
+ * @param result Receives the name
+ */
+static void box_std_reflect_unique_name(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t parent = *(ecs_entity_t*)argv[0].ptr;
+    const char *name = box_std_arg_str(argv, 1);
+    bool valid = !parent || ecs_is_alive(world, parent);
+    char *text = ecs_os_strdup(name);
+    int32_t n = 1;
+    (void)argc;
+    ecs_function_read_child(ctx, parent, text);
+    while (valid && (parent ? ecs_lookup_path_w_sep(world, parent, text, ".", NULL, false) :
+        ecs_lookup(world, text)))
+    {
+        ecs_os_free(text);
+        n ++;
+        text = flecs_asprintf("%s_%d", name, n);
+        ecs_function_read_child(ctx, parent, text);
+    }
+
+    *(char**)result->ptr = text;
+}
+
 /** The reflect.ids function: the ids of an entity in the order of its type, components, tags
  * and pairs.
  *
@@ -1427,6 +1462,12 @@ void box_std_reflect_init(
         .name = "owns", .parent = scope, .return_type = ecs_id(ecs_bool_t),
         .params = {{ .name = "entity", .type = entity_t }, { .name = "id", .type = id_t }},
         .callback = box_std_reflect_owns,
+        .reactive = true
+    });
+    ecs_function(world, {
+        .name = "unique_name", .parent = scope, .return_type = string_t,
+        .params = {{ .name = "parent", .type = entity_t }, { .name = "name", .type = string_t }},
+        .callback = box_std_reflect_unique_name,
         .reactive = true
     });
     ecs_function(world, {

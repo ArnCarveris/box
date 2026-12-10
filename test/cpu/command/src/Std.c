@@ -123,6 +123,74 @@ void Std_reflect_owns(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_unique_name(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_entity(world, { .name = "cube", .parent = parent });
+    ecs_entity(world, { .name = "cube_2", .parent = parent });
+    ecs_entity(world, { .name = "light" });
+
+    const char *exprs[][2] = {
+        { "box.std.reflect.unique_name(parent, \"cube\")", "cube_3" },
+        { "box.std.reflect.unique_name(parent, \"light\")", "light" },
+        { "box.std.reflect.unique_name(0, \"light\")", "light_2" },
+        { "box.std.reflect.unique_name(0, \"cube\")", "cube" },
+        { "box.std.reflect.unique_name(0, \"parent\")", "parent_2" },
+        { "box.std.reflect.unique_name(0, \"Prefab\")", "Prefab_2" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(exprs) / sizeof(exprs[0])); i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, exprs[i][0], &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_string_t));
+        test_str(*(char**)v.ptr, exprs[i][1]);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    ecs_fini(world);
+}
+
+void Std_reflect_unique_name_reactive(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t text = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Text" }),
+        .members = {{ "value", ecs_id(ecs_string_t) }}
+    });
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_entity_t cube = ecs_entity(world, { .name = "cube", .parent = parent });
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "view" }),
+        .code =
+            "using box.std\n"
+            "template Names {\n"
+            "  out { Text: {reflect.unique_name(parent, \"cube\")} }\n"
+            "}\n"
+            "n { Names: {} }\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t out = ecs_lookup(world, "n.out");
+    test_assert(out != 0);
+    test_str(*(char**)ecs_get_id(world, out, text), "cube_2");
+
+    ecs_entity_t cube_2 = ecs_entity(world, { .name = "cube_2", .parent = parent });
+    test_str(*(char**)ecs_get_id(world, out, text), "cube_3");
+
+    ecs_delete(world, cube);
+    test_str(*(char**)ecs_get_id(world, out, text), "cube");
+
+    ecs_set_name(world, cube_2, "cube");
+    test_str(*(char**)ecs_get_id(world, out, text), "cube_2");
+
+    ecs_fini(world);
+}
+
 void Std_reflect_find(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

@@ -299,7 +299,7 @@ fn create_kind(kind: string) -> entity {
       kind == "player" ?
       "box.transform.Position: \{{xyz}}\nbox.transform.Rotation: \{0, {str.number(c.yaw, 4)}, 0}" :
       "box.transform.Position: \{{xyz}}"
-    begin("Create {unique(0, kind_name(kind))}", "")
+    begin("Create {reflect.unique_name(0, kind_name(kind))}", "")
     e = create_made(kind, create(0, kind_name(kind), kind_body(kind, at, 0)))
     commit()
 
@@ -318,7 +318,7 @@ fn create_in(kind: string, parent: entity) -> entity {
   if kind_known(kind) {
     const at = "box.transform.Position: \{0, 0, 0}"
     scope_script(parent)
-    begin("Create {unique(parent, kind_name(kind))}", "")
+    begin("Create {reflect.unique_name(parent, kind_name(kind))}", "")
     e = create_made(kind, create(parent, kind_name(kind), kind_body(kind, at, parent)))
     commit()
 

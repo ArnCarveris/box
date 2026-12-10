@@ -263,6 +263,8 @@
                     "string_methods",
                     "reflect_get",
                     "reflect_owns",
+                    "reflect_unique_name",
+                    "reflect_unique_name_reactive",
                     "reflect_find",
                     "reflect_ancestors",
                     "reflect_children",

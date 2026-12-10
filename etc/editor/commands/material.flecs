@@ -208,7 +208,7 @@ fn texture_assign_image(e: entity, slot: string, path: string) -> bool {
   const root: entity = 0
   const target = e.path()
   const found = image_texture(path)
-  const name = found != 0 ? found.path() : unique(0, entity_name(fs.stem(path)))
+  const name = found != 0 ? found.path() : reflect.unique_name(0, entity_name(fs.stem(path)))
   begin("Set {slot} texture", "")
 
   if found != 0 {
@@ -260,7 +260,7 @@ fn texture_new_graph(e: entity, slot: string) -> entity {
   const owner = surface_owner(e)
   const root: entity = 0
   const target = e.path()
-  const name = unique(0, entity_name("{e.name()}_{slot}"))
+  const name = reflect.unique_name(0, entity_name("{e.name()}_{slot}"))
   begin("New {slot} texture graph", "")
   script_prepend(owner, graph_code(name, slot))
   const tex = root.lookup(name)
@@ -361,7 +361,7 @@ fn materials_with(title: string, textures: entity[]) -> entity {
 
 fn material_proposal(e: entity) -> string {
   const base = material_name(e.name())
-  unique(0, base != "" ? base : "Material")
+  reflect.unique_name(0, base != "" ? base : "Material")
 }
 
 fn material_name_begin(e: entity) -> string {

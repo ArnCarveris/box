@@ -145,7 +145,7 @@ fn tile_shader_require() -> bool {
   const blend = shaders.filter((s) -> { s[box.material.MeshShader].texture_blend })
 
   if blend.count() == 0 {
-    const name = unique(0, "shaders")
+    const name = reflect.unique_name(0, "shaders")
     const ground = "  ground \{ box.material.MeshShader: \{texture_blend: true} }"
     const opaque = "  opaque \{ box.material.MeshShader: \{surfaces: true} }"
     const code = shaders.count() == 0 ? "{name} \{\n{opaque}\n{ground}\n}" :
@@ -362,7 +362,7 @@ fn terrain_kind_new(e: entity) -> entity {
   const owner = surface_owner(e)
   const root: entity = 0
   const path = e.path()
-  const name = unique(0, "tiles")
+  const name = reflect.unique_name(0, "tiles")
 
   if tile_kind_count(e) >= 16 {
     fail("A TileTerrain has at most 16 kinds")

@@ -469,7 +469,7 @@ fn prefab_make_list(targets: entity[], name: string, file: string) -> entity {
   const owner = declared_by(e)
   const own_file = script_file(owner)
   const place = file != "" ? file : own_file
-  const title = name != "" ? name : unique(0, prefab_name(e.name()))
+  const title = name != "" ? name : reflect.unique_name(0, prefab_name(e.name()))
   const path = e.path()
   const source = script_source(e)
   const head = source.split("\n")[0]
@@ -620,7 +620,7 @@ fn prefab_make_ask(e: entity) -> bool {
   }
 
   menu_close()
-  state.make_prefab_name = unique(0, prefab_name(e.name()))
+  state.make_prefab_name = reflect.unique_name(0, prefab_name(e.name()))
   state.make_prefab_file = prefab_places(e)[0]
   state.make_prefab_target = e.path()
   true
