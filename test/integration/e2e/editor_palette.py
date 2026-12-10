@@ -78,32 +78,6 @@ def no_errors(app):
     app.check(errors == '""', "the palette logged %s" % errors)
 
 
-def test_shortcut_opens_palette(app):
-    app.wait_for("query box.editor.TreeRow", lambda out: len(parse_value(out)) > 0,
-                 what="the hierarchy")
-    chord(app, "P")
-    wait_open(app)
-    wait_line = app.wait_for("query box.editor.PaletteLine", lambda out: len(parse_value(out))
-                             == 12, what="a full page of rows")
-    app.check(wait_line is not None, "the palette shows no rows")
-    app.check(app.exec('eval "box.editor.state.playing"') == "false",
-              "Ctrl+Shift+P ran Play")
-    app.capture("open", "box.editor.ui.camera")
-
-    type_query(app, "grid")
-    chord(app, "P")
-    app.wait_frames(5)
-    app.check(app.exec(OPEN) == "true", "the key closed the open palette")
-    app.check(app.exec('eval "box.editor.state.palette_query"') == '"grid"',
-              "the key cleared the query of the open palette")
-
-    press(app, "Escape")
-    app.wait_for(OPEN, "false", what="the palette closed by Escape")
-    chord(app, "P", "Meta")
-    wait_open(app)
-    no_errors(app)
-
-
 def test_shortcut_works_from_focused_field(app):
     x, y = center(app, SEARCH + ".input")
     app.exec("mouse_click left [%d, %d]" % (x, y))

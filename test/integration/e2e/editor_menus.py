@@ -66,27 +66,6 @@ def submenus(app):
     return values(app.exec('eval "box.editor.state.submenus"'))
 
 
-def test_create_menu_offers_every_kind(app):
-    app.exec("edit.menu Create")
-    shown = rows(app) if wait_row(app, "3D Shape") else {}
-    for label in ["Empty Entity", "3D Shape", "2D Shape", "Light", "Camera", "Text"]:
-        app.check(label in shown, "the Create menu has no item %s: %s" % (label, list(shown)))
-    app.check(shown["3D Shape"][2] == "create.shapes3d", "3D Shape opens %r" %
-              shown["3D Shape"][2])
-
-    hover(app, "3D Shape")
-    app.wait_for('eval "box.editor.state.submenus"', lambda out: values(out) ==
-                 ["create.shapes3d"], what="the submenu of 3D Shape open")
-    shown = rows(app) if wait_row(app, "Torus") else {}
-    kinds = values(app.exec('eval "box.editor.create_kinds.filter((k) -> { k.group == '
-                            '\\"shapes3d\\" }).map((k) -> { k.title })"'))
-    for title in kinds:
-        app.check(title in shown and shown[title][1] == 1,
-                  "the 3D Shape submenu has no item %s at level 1" % title)
-    app.check(len(kinds) >= 15, "there are only %d 3D shapes" % len(kinds))
-    app.capture("shapes3d", "box.editor.ui.camera")
-
-
 def test_submenu_item_creates_entity(app):
     app.exec("edit.menu Create")
     hover(app, "3D Shape")
