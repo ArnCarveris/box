@@ -224,3 +224,56 @@ def test_a_failed_apply_leaves_the_script_and_its_file_alone(app):
                   "/east.flecs"), "east.flecs is %s" % text_of(folder + "/quarters/east.flecs"))
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_move_to_file_moves_the_declaration_to_another_script(app):
+    folder = copy_scene()
+    try:
+        open_scene(app, folder + "/quarters.flecs")
+        scene = scene_code(app)
+        scripts = {q: script_of(app, q) for q in QUARTERS}
+        north = code_of(app, scripts["north"])
+        west = code_of(app, scripts["west"])
+        undo = ev(app, "box.editor.state.undo.count()")
+        labels = ev(app, "box.editor.entity_menu(square).map((i) -> { i.label })")
+        app.check("Move to File" in labels, "the menu of square is %s" % labels)
+        files = ev(app, 'box.editor.move_menu(\"square\").map((i) -> { i.label })')
+        app.check(sorted(files) == ["east.flecs", "north.flecs", "south.flecs", "west.flecs"],
+                  "square can be moved to %s" % files)
+
+        app.exec("edit.move_to_file square %s/quarters/north.flecs" % folder)
+        app.check(script_of(app, "square") == scripts["north"],
+                  "square is declared by %s" % script_of(app, "square"))
+        app.check("square {" not in scene_code(app), "square is still in the scene script")
+        app.check("Rgb: {120, 120, 110}" in code_of(app, scripts["north"]),
+                  "north.flecs is %s" % code_of(app, scripts["north"]))
+        app.check(ev(app, "box.editor.state.undo.count()") == undo + 1,
+                  "the move is not one step of the undo history")
+
+        app.exec("edit.move_to_file east %s" % scripts["west"])
+        app.check(script_of(app, "east") == scripts["west"] and
+                  script_of(app, "east.tower") == scripts["west"],
+                  "east and its tower are declared by %s and %s" %
+                  (script_of(app, "east"), script_of(app, "east.tower")))
+        app.check(value(app.exec("get east.tower box.transform.Position")) ==
+                  {"x": 0, "y": 3, "z": 0}, "the tower moved")
+
+        files = ["quarters.flecs"] + ["quarters/%s.flecs" % q for q in QUARTERS]
+        mtimes = stamps(folder, files)
+        app.check(value(app.exec("edit.save")) == 4, "the save did not save the four scripts")
+        app.check(written(folder, mtimes) == ["quarters.flecs", "quarters/east.flecs",
+                                              "quarters/north.flecs", "quarters/west.flecs"],
+                  "the save wrote %s" % written(folder, mtimes))
+        app.check("tower {" in text_of(folder + "/quarters/west.flecs") and
+                  "tower" not in text_of(folder + "/quarters/east.flecs"),
+                  "west.flecs is %s" % text_of(folder + "/quarters/west.flecs"))
+
+        app.exec("edit.undo")
+        app.exec("edit.undo")
+        app.check(scene_code(app) == scene and code_of(app, scripts["north"]) == north and
+                  code_of(app, scripts["west"]) == west, "undo did not restore the scripts")
+        app.check(script_of(app, "square") == ev(app, "box.editor.state.scene.path()"),
+                  "square is declared by %s after undo" % script_of(app, "square"))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+

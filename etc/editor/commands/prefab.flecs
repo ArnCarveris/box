@@ -86,12 +86,12 @@ fn prefab_code_end(code: string, text: string) -> string {
   body != "" ? "{body}\n\n{text}\n" : "{text}\n"
 }
 
-// Code with the using lines of the scene script that it does not have yet
-fn prefab_code_using(code: string) -> string {
+// Code with the using lines of other code that it does not have yet
+fn code_using(code: string, other: string) -> string {
   const lines = code.split("\n")
-  const scene = script_code(state.scene).split("\n").map((l) -> { l.trim() })
+  const wanted = other.split("\n").map((l) -> { l.trim() })
     .filter((l) -> { l.starts_with("using ") })
-  const missing = scene.filter((u) -> { !lines.any((l) -> { l.trim() == u }) })
+  const missing = wanted.filter((u) -> { !lines.any((l) -> { l.trim() == u }) })
   mut last = -1
 
   for i in 0..lines.count() {
@@ -125,6 +125,11 @@ fn prefab_code_using(code: string) -> string {
   }
 
   str.join(out, "\n")
+}
+
+// Code with the using lines of the scene script that it does not have yet
+fn prefab_code_using(code: string) -> string {
+  code_using(code, script_code(state.scene))
 }
 
 // The statement that sets a component of an entity to the value it has: the line of the
@@ -874,3 +879,68 @@ fn prefab_unlink(e: entity) -> bool {
   true
 }
 
+// Move the declaration of the entity an edit changes, with its children and the values it
+// overrides as they are written, to the end of another script of the scene, see move_to_file
+fn move_to_script(e: entity, to: entity) -> bool {
+  const root: entity = 0
+  const owner = declared_by(e)
+  const parent = e.parent()
+  const file = script_file(to)
+
+  if owner == 0 {
+    fail("{e.path()} is not declared by a script")
+  } else if script_where(e).template != 0 {
+    fail("{e.path()} is declared by a template")
+  } else if e.has(flecs.core.Prefab) || instance_root(e) != 0 && instance_root(e) != e {
+    fail("{e.name()} is a prefab or a part of an instance, move the prefab or the instance")
+  } else if !editable_scripts().contains(to) || file == "" {
+    fail("{to.path()} is not a script file of the scene")
+  } else if owner == to {
+    fail("{e.name()} is declared in {fs.base(file)} already")
+  } else if parent != 0 && declared_by(parent) != to {
+    fail("{parent.name()} is not declared in {fs.base(file)}, move it first")
+  } else if parent == 0 && prefab_unseen(e, file) != 0 {
+    fail("{e.name()} uses {prefab_unseen(e, file).path()}, which {fs.base(file)} cannot use")
+  }
+
+  const path = e.path()
+  const source = script_source(e)
+  begin("Move {e.name()} to {fs.base(file)}", "")
+  touch(owner)
+  touch(to)
+  script_write(to.path(), code_using(code(to), code(owner)))
+  script_delete(e)
+
+  if parent != 0 {
+    script_insert(root.lookup(parent.path()), source)
+  } else {
+    script_insert(to, source)
+  }
+
+  const moved = root.lookup(path)
+
+  if moved == 0 || declared_by(moved) != to || script_error(to) != "" ||
+    script_error(owner) != ""
+  {
+    abort("Cannot move {e.name()} to {fs.base(file)}: {script_error(to)}{script_error(owner)}")
+  }
+
+  commit()
+  select_made([moved])
+  true
+}
+
+// Move the declaration of an entity, with its children and the values it overrides, to another
+// script of the scene: a script entity or the file a script was loaded from
+fn move_to_file(e: entity, file: string) -> bool {
+  expect_alive(e)
+  const root: entity = 0
+  const named = file.contains("/") ? root : root.lookup(file)
+  const to = named != 0 && named.has(flecs.script.Script) ? named : script_of(file)
+
+  if to == 0 {
+    fail("{file} is not a script of the scene")
+  }
+
+  move_to_script(edit_target(e), to)
+}
