@@ -17,6 +17,7 @@
 #include "packet_probe.h"
 #include "packet_texture_graph.h"
 #include "packet_water.h"
+#include "stats.h"
 #include <box_render_null.h>
 
 /** A MappingFrame shape draws with the plain mesh shader in a frame batch, with the triplanar
@@ -235,6 +236,61 @@ void MeshShader_scene_features_script(void) {
     test_bool(view->lighting.baked, true);
     test_bool(view->lighting.reflections, true);
     (void)camera;
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void MeshShader_other_scene_keeps_shapes(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 10});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Box, {1, 1, 1});
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+        box_render_sync(world);
+    }
+
+    int32_t batch = ecs_get(world, e, DrawSlot)->batch;
+    test_assert(batch >= 0);
+
+    ecs_entity_t root = ecs_new(world);
+    ecs_set(world, root, Scene, {0});
+    ecs_set(world, ecs_new_w_pair(world, EcsChildOf, root), MeshShader, {0});
+    ecs_set(world, ecs_new_w_pair(world, EcsChildOf, root), MeshShader, {.triplanar = true});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+
+    box_render_draws_stats_t stats;
+    box_render_draws_stats(world, &stats);
+    test_int(stats.processed, 0);
+    test_int(ecs_get(world, e, DrawSlot)->batch, batch);
+
+    ecs_delete(world, root);
+    ecs_progress(world, 0);
+    box_render_sync(world);
+
+    box_render_draws_stats(world, &stats);
+    test_int(stats.processed, 0);
+    test_int(ecs_get(world, e, DrawSlot)->batch, batch);
+
+    ecs_set(world, ecs_new(world), MeshShader, {.triplanar = true});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+
+    box_render_draws_stats(world, &stats);
+    test_int(stats.processed, 1);
 
     ecs_fini(world);
     box_render_null_free(null);

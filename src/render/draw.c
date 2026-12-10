@@ -687,11 +687,48 @@ static void BoxDrawsOnLightBake(
     }
 }
 
-/** Mark every shape in the mesh batches of a scene whose Scene was set, which changes the
- * features, the pipeline and the fallbacks of their keys, and their material records (TextureScroll
- * and Water follow their flags). The singleton is the Scene of the default scene.
+/** Mark every shape in the mesh batches of a scene, whose keys and material records follow the
+ * Scene and the MeshShaders of the scene.
  *
  * A terrain packs its material again; box_render_terrain_draws keys its batch in every extract.
+ *
+ * @param world The world
+ * @param d The state
+ * @param scene The scene root, 0 for the default scene
+ */
+static void box_draws_mark_scene(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t scene)
+{
+    int32_t b, s;
+    for (b = 0; b < ecs_vec_count(&d->batches); b ++) {
+        box_draw_batch_t *batch = box_draws_batch(d, b);
+        if (!batch->alive || batch->key.scene != scene || batch->key.atlas ||
+            !box_render_is_mesh(batch->key.pipeline))
+        {
+            continue;
+        }
+
+        if (batch->key.terrain) {
+            if (ecs_is_alive(world, batch->key.terrain)) {
+                box_draws_material_changed(d, batch->key.terrain);
+            }
+
+            continue;
+        }
+
+        for (s = 0; s < ecs_vec_count(&batch->entities); s ++) {
+            ecs_entity_t e = *ecs_vec_get_t(&batch->entities, ecs_entity_t, s);
+            box_draws_material_changed(d, e);
+            box_draws_mark(world, d, e, BOX_DRAW_ALL | BOX_DRAW_KEY);
+        }
+    }
+}
+
+/** Mark the shapes of a scene whose Scene was set, which changes the features, the pipeline and
+ * the fallbacks of their keys, and their material records (TextureScroll and Water follow their
+ * flags). The singleton is the Scene of the default scene.
  *
  * @param it The iterator of the observer
  */
@@ -699,40 +736,24 @@ static void BoxDrawsOnSceneFeatures(
     ecs_iter_t *it)
 {
     box_render_draws_t *d = it->ctx;
-    int32_t i, b, s;
-    if (!ecs_is_fini(it->world)) {
-        box_draws_materials_refresh(d);
+    int32_t i;
+    if (ecs_is_fini(it->world)) {
+        goto done;
     }
 
-    for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
+    box_draws_materials_refresh(d);
+    for (i = 0; i < it->count; i ++) {
         ecs_entity_t scene = it->entities[i] == ecs_id(Scene) ? 0 : it->entities[i];
-        for (b = 0; b < ecs_vec_count(&d->batches); b ++) {
-            box_draw_batch_t *batch = box_draws_batch(d, b);
-            if (!batch->alive || batch->key.scene != scene || batch->key.atlas ||
-                !box_render_is_mesh(batch->key.pipeline))
-            {
-                continue;
-            }
-
-            if (batch->key.terrain) {
-                if (ecs_is_alive(it->world, batch->key.terrain)) {
-                    box_draws_material_changed(d, batch->key.terrain);
-                }
-
-                continue;
-            }
-
-            for (s = 0; s < ecs_vec_count(&batch->entities); s ++) {
-                ecs_entity_t e = *ecs_vec_get_t(&batch->entities, ecs_entity_t, s);
-                box_draws_material_changed(d, e);
-                box_draws_mark(it->world, d, e, BOX_DRAW_ALL | BOX_DRAW_KEY);
-            }
-        }
+        box_draws_mark_scene(it->world, d, scene);
     }
+
+done:
+    return;
 }
 
-/** Mark every 3D shape after a MeshShader was set or removed, which changes the shader the
- * shapes of its scene match, and with it their keys and their material records.
+/** Mark the shapes of the scene of a MeshShader that was set or removed, which changes the
+ * shader they match, and with it their keys and their material records, and the 3D shapes no
+ * shader drew, which it may draw. The drawn shapes of other scenes keep their shaders.
  *
  * @param it The iterator of the observer
  */
@@ -740,17 +761,28 @@ static void BoxDrawsOnMeshShader(
     ecs_iter_t *it)
 {
     box_render_draws_t *d = it->ctx;
+    int32_t i;
     if (ecs_is_fini(it->world)) {
         goto done;
     }
 
     box_draws_materials_refresh(d);
-    ecs_iter_t shapes = ecs_each(it->world, ShapeMesh);
-    while (ecs_each_next(&shapes)) {
-        int32_t i;
-        for (i = 0; i < shapes.count; i ++) {
-            box_draws_material_changed(d, shapes.entities[i]);
-            box_draws_mark(it->world, d, shapes.entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
+    for (i = 0; i < it->count; i ++) {
+        box_draws_mark_scene(it->world, d, box_view_scene_of(it->world, it->entities[i]));
+    }
+
+    ecs_iter_t slots = ecs_each(it->world, DrawSlot);
+    while (ecs_each_next(&slots)) {
+        const DrawSlot *slot = ecs_field(&slots, DrawSlot, 0);
+        if (!ecs_table_has_id(it->world, slots.table, ecs_id(ShapeMesh))) {
+            continue;
+        }
+
+        for (i = 0; i < slots.count; i ++) {
+            if (slot[i].batch < 0) {
+                box_draws_material_changed(d, slots.entities[i]);
+                box_draws_mark(it->world, d, slots.entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
+            }
         }
     }
 

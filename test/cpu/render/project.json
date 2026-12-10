@@ -890,7 +890,8 @@
                     "view_features_literal",
                     "view_features_from_scene",
                     "view_opts_out_of_scene_features",
-                    "scene_features_script"
+                    "scene_features_script",
+                    "other_scene_keeps_shapes"
                 ]
             },
             {
