@@ -54,6 +54,20 @@ def click(app, entity):
     app.wait_input()
 
 
+def click_in_inspector(app, entity):
+    """Scroll the inspector until an element of it is in view and click it."""
+    x, y = point(app, entity)
+    for _ in range(20):
+        if 100 < y < 640:
+            break
+        app.exec("mouse_move [%d, 400]" % x)
+        app.exec("mouse_scroll 0 %d" % (-1 if y >= 640 else 1))
+        app.wait_input()
+        x, y = point(app, entity)
+    app.exec("mouse_click left [%d, %d]" % (x, y))
+    app.wait_input()
+
+
 def click_in_scene(app, entity):
     """Click an entity of the scene where the viewport shows it."""
     p = value(app.exec("get %s box.transform.WorldTransform.position" % entity))
@@ -63,6 +77,21 @@ def click_in_scene(app, entity):
     app.check(s["valid"], "%s is not in front of the camera" % entity)
     app.exec("mouse_click left [%d, %d]" % (round(s["x"] + r["x"]), round(s["y"] + r["y"])))
     app.wait_input()
+
+
+def menu_rows(app):
+    """The rows of the open menu by label: the row entity and its item."""
+    result = {}
+    for r in parse_value(app.exec("query box.editor.MenuRow")) or []:
+        row = r["fields"][0]["value"]["box.editor.MenuRow"]
+        result[row["item"]["label"]] = (r["entity"], row["item"])
+    return result
+
+
+def menu_row(app, label):
+    app.wait_for("query box.editor.MenuRow", lambda out: label in menu_rows(app),
+                 what="the menu row %s" % label)
+    return menu_rows(app)[label][0]
 
 
 def section(app):
@@ -158,11 +187,35 @@ def test_section_buttons_add_triggers_and_states(app):
                  lambda out: len(parse_value(out) or []) == 1, what="the row of the trigger")
 
 
+def test_add_effect_menu_adds_and_resets(app):
+    toggle(app, "door")
+    s = section(app)
+    button = s + ".body.state_0.add.button"
+    app.wait_for("query box.editor.Button", lambda out: button in str(out),
+                 what="the Add effect button of the state")
+    click_in_inspector(app, button)
+    click(app, menu_row(app, "Enable"))
+    app.wait_for('eval "box.std.reflect.count(door, %s, \\"states[0].enable\\")"' % INTERACTION,
+                 "1", what="the added Enable effect")
+    app.wait_for('eval "box.editor.state.popup.count()"', "0", what="the closed menu")
+
+    click_in_inspector(app, button)
+    menu_row(app, "Enable")
+    checked = [label for label, (_, item) in menu_rows(app).items() if item["checked"]]
+    app.check(checked == [], "the menu marks the last choice: %s" % checked)
+    click(app, menu_row(app, "Rotation"))
+    app.wait_for('eval "box.std.reflect.count(door, %s, \\"states[0].set\\")"' % INTERACTION,
+                 "1", what="the captured Rotation")
+    app.check(re.search(r"Rotation: \{x: 0, y: 0, z: 0\}", code(app)) is not None,
+              "the script does not keep the captured Rotation: %s" % code(app))
+
+
 def test_capture_offers_no_runtime_state(app):
     toggle(app, "door")
-    options = parse_value(app.exec('eval "box.editor.interaction_add_options(door)"'))
-    app.check("Capture Rotation" in options, "no capture of Rotation: %s" % options)
-    app.check("Capture InteractionStatus" not in options,
+    items = parse_value(app.exec('eval "box.editor.interaction_effect_menu(door, 0)"'))
+    options = [i["label"] for i in items]
+    app.check("Rotation" in options, "no capture of Rotation: %s" % options)
+    app.check("InteractionStatus" not in options,
               "a capture of a component the engine writes: %s" % options)
     try:
         app.exec('edit.interaction_add_effect door 0 "Capture InteractionStatus"')
@@ -306,7 +359,8 @@ def test_interaction_saves_and_loads(app):
 
         run(app, "edit.select window")
         open_scene(app, folder + "/scene.flecs")
-        app.wait_for("get door %s" % INTERACTION, before, what="the Interaction of the loaded scene")
+        app.wait_for("get door %s" % INTERACTION, before,
+                     what="the Interaction of the loaded scene")
         app.check(code(app).strip() == saved.strip(),
                   "the loaded scene is not the saved one: %s" % code(app))
     finally:

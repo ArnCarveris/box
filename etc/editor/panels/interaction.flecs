@@ -84,19 +84,33 @@ fn interaction_capturable(e: entity) -> id[] {
   out
 }
 
-// What the add list of a state offers: an effect of every kind, and a capture of every
-// component of the entity a state can set
-fn interaction_add_options(e: entity) -> string[] {
-  mut out: string[] = ["Set", "Enable", "Remove", "Send", "Sound"]
+// The menu of the Add effect button of a state: an effect of every kind, then a capture of
+// every component a state can set
+fn interaction_effect_menu(e: entity, state: i32) -> MenuItem[] {
+  const run = "edit.interaction_add_effect {path_of(e)} {state}"
+  const kinds: string[] = ["Set", "Enable", "Remove", "Send", "Sound"]
+  const captures = interaction_capturable(e)
+  mut items: MenuItem[] = []
 
-  for c in interaction_capturable(e) {
-    out.push("Capture {interaction_short(c)}")
+  for k in kinds {
+    items.push(item(k, "{run} {str.quote(k)}", "", ""))
   }
 
-  out
+  if captures.count() > 0 {
+    items.push(sep())
+    items.push(heading("Capture"))
+  }
+
+  for c in captures {
+    const name = interaction_short(c)
+    const option = "Capture {name}"
+    items.push(item(name, "{run} {str.quote(option)}", "", "pipette"))
+  }
+
+  items
 }
 
-// The component a capture option of the add list names, 0 for none
+// The component a capture option of the Add effect menu names, 0 for none
 fn interaction_capture_of(e: entity, option: string) -> id {
   const name = option.replace("Capture ", "")
   mut found: id = 0
@@ -261,8 +275,13 @@ template InteractionStateRows {
     }
   }
 
-  InteractionPick add(options: interaction_add_options(e), value: "Add effect", depth: 1,
-    locked: locked, command: "edit.interaction_add_effect {path_of(e)} {index}")
+  add {
+    Layout: {direction: Row, v: Middle, padding: {1, 1, 10 + 12, 8}}
+    Item: {width: {mode: Grow}}
+
+    Button button(label: "Add effect", icon: "plus", enabled: !locked,
+      command: "edit.interaction_effect_popup {path_of(e)} {index}")
+  }
 }
 
 // The Interaction of the active entity

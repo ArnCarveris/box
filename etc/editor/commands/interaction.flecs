@@ -71,6 +71,13 @@ fn interaction_add_effect(e: entity, state: i32, option: string) -> bool {
   kind != "" ? interaction_append(e, kind, state) : interaction_capture(e, state, e, component)
 }
 
+// Open the menu of the effects a state can add under the pointer
+fn interaction_effect_popup(e: entity, state: i32) -> bool {
+  expect_alive(e)
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(interaction_effect_menu(e, state), cursor.x - 8, cursor.y + 10)
+}
+
 // Enter a state of the Interaction of an entity while the game plays
 fn interaction_go(e: entity, name: string) -> bool {
   expect_alive(e)
