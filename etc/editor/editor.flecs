@@ -79,7 +79,7 @@ async {
 }
 
 // Drop the entities edit.snap_to_ground asks for on the ground once the terrains below them are
-// resident
+// resident at their finest heights where the drop reads them
 async {
   while true {
     await on.assign(state)
@@ -90,7 +90,20 @@ async {
       const root: entity = 0
       const r = box.command.commands.edit.ground_rect(paths)
       state.ground_paths = []
-      const ready = await box.terrain.scene_ready(root.lookup(paths[0]), r[0], r[1], r[2], r[3])
+      mut ready = true
+      mut known = false
+
+      while ready && !known {
+        const resident = await box.terrain.scene_ready(root.lookup(paths[0]), r[0], r[1], r[2],
+          r[3])
+        ready = resident
+        known = box.command.commands.edit.ground_known(paths)
+
+        if ready && !known {
+          await next_frame()
+        }
+      }
+
       box.command.commands.edit.ground_drop(paths, align)
     }
   }

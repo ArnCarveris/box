@@ -759,22 +759,47 @@ fn ground_rect(paths: string[]) -> f32[] {
   r
 }
 
-// The highest ground below the bottom of the bounds of an entity: below its center and its
-// corners, from its top
-fn ground_below(e: entity) -> f32 {
+// The ground below one of the five points an entity is dropped by: its center for 0 and its
+// corners for 1 to 4, from its top
+fn ground_probe(e: entity, k: i32) -> box.picking.GroundHit {
   const b = box.spatial.bounds(e)
   const cx: f32 = (b.min.x + b.max.x) / 2
   const cz: f32 = (b.min.z + b.max.z) / 2
   const hx: f32 = (b.max.x - b.min.x) * 0.49
   const hz: f32 = (b.max.z - b.min.z) * 0.49
-  const top: f32 = b.max.y + 0.01
+  const sx: f32 = k == 0 ? 0 : (k == 1 || k == 3 ? -1 : 1)
+  const sz: f32 = k == 0 ? 0 : (k < 3 ? -1 : 1)
+  box.picking.ground(e, {cx + sx * hx, b.max.y + 0.01, cz + sz * hz})
+}
+
+// Whether the terrains below entities are resident at the points they are dropped by, so the
+// drop reads their finest heights. A point that is not is asked for
+fn ground_known(paths: string[]) -> bool {
+  const root: entity = 0
+  mut known = true
+
+  for p in paths {
+    const e = root.lookup(p)
+
+    if reflect.alive(e) && box.spatial.bounds(e).valid {
+      for k in 0..5 {
+        known = ground_probe(e, k).known && known
+      }
+    }
+  }
+
+  known
+}
+
+// The highest ground below the bottom of the bounds of an entity: below its center and its
+// corners, from its top
+fn ground_below(e: entity) -> f32 {
+  const b = box.spatial.bounds(e)
   mut y: f32 = b.min.y
   mut found = false
 
   for k in 0..5 {
-    const sx: f32 = k == 0 ? 0 : (k == 1 || k == 3 ? -1 : 1)
-    const sz: f32 = k == 0 ? 0 : (k < 3 ? -1 : 1)
-    const g = box.picking.ground(e, {cx + sx * hx, top, cz + sz * hz})
+    const g = ground_probe(e, k)
 
     if g.valid && (!found || g.point.y > y) {
       y = g.point.y
