@@ -110,14 +110,16 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
     shell.commands.core.add(e, component)
   }
 
-  const none = reflect.kind(reflect.type(e, component, member)) == "entity" && value.trim() == ""
+  const entity = reflect.kind(reflect.type(e, component, member)) == "entity"
+  const none = entity && value.trim() == ""
+  const id = entity && value.trim().is_number() && value.trim() != "0"
 
-  if !reflect.set(e, component, member, none ? "0" : value) {
+  if id || !reflect.set(e, component, member, none ? "0" : value) {
     if !had {
       shell.commands.core.rm(e, component)
     }
 
-    fail("Cannot set {what} to {value}")
+    fail(id ? "{value.trim()} is not an entity" : "Cannot set {what} to {value}")
   }
 
   if part {

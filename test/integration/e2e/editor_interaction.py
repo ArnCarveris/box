@@ -256,6 +256,25 @@ def test_set_value_edits_member_type(app):
     run(app, "edit.play")
 
 
+def test_entity_field_refuses_bare_number(app):
+    toggle(app, "door")
+    try:
+        app.exec('edit.set door %s "triggers[0].action" "3"' % INTERACTION)
+        failed = False
+    except box_client.Failure:
+        failed = True
+    app.check(failed, "a bare number set an entity: %s" % code(app))
+    app.check("action: 0" in code(app), "the action changed: %s" % code(app))
+
+    named = value(app.exec('eval "#5"'))
+    run(app, 'edit.set door %s "triggers[0].action" "#5"' % INTERACTION)
+    app.check(re.search(r"action: [\w.]*%s\b" % named.split(".")[-1], code(app)) is not None,
+              "#5 does not name %s: %s" % (named, code(app)))
+    run(app, 'edit.set door %s "triggers[0].action" "box.interaction.Use"' % INTERACTION)
+    app.check("action: box.interaction.Use" in code(app),
+              "a path does not name the entity: %s" % code(app))
+
+
 def test_click_toggles_door_with_captured_states(app):
     toggle(app, "door")
     run(app, 'edit.interaction_add_effect door 0 "Capture Rotation"')
