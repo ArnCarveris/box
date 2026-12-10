@@ -125,6 +125,7 @@ state {
   export mut redo: Step[] = []
   export mut txn: Step = {}
   export mut txn_depth: i32 = 0
+  export mut txn_frame: i32 = 0
 
   // The line the status bar shows
   export mut status: string = "Ready"

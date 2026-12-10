@@ -274,3 +274,20 @@ def test_scene_commands_reject_missing_and_existing_files(app):
     app.check(state(app, "scene_file") == scene, "a failed open changed the scene")
     app.check(state(app, "pending_scene") == "", "a failed open asked for a scene")
     app.check(exists(app, "world.a"), "a failed open closed the scene")
+
+
+def test_undo_works_after_paste_of_code_with_error(app):
+    app.exec("edit.create_in box world.a")
+    app.check(exists(app, "world.a.cube"), "edit.create_in made no cube")
+    steps = undo_count(app)
+    app.exec('clipboard_set "broken : Nope"')
+    try:
+        app.exec("edit.paste")
+        app.fail("pasting code with an error did not fail")
+    except Failure:
+        pass
+    app.wait_frames(1)
+    app.check(app.exec("edit.undo") == "true", "undo does nothing after the failed paste")
+    app.check(not exists(app, "world.a.cube"), "undo did not take back the cube")
+    app.check(undo_count(app) == steps - 1, "the failed paste added a step to the history")
+    app.check(state(app, "txn_depth") == 0, "the failed paste left a transaction open")

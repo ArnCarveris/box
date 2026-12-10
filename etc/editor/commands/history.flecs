@@ -116,12 +116,48 @@ fn restore(path: string, text: string) -> bool {
   ok
 }
 
+// Close a transaction and take back what it changed
+fn cancel() -> bool {
+  if state.txn_depth > 0 {
+    const t = state.txn
+
+    for j in 0..t.paths.count() {
+      const i = t.paths.count() - 1 - j
+      restore(t.paths[i], t.before[i])
+    }
+
+    for line in t.undo.reverse() {
+      run(line)
+    }
+
+    state.txn_depth = 0
+    state.txn = {}
+    changed()
+  }
+
+  true
+}
+
+// Take back the transaction a command that failed left open in an earlier frame, as a failed
+// command adds no step to the history. Returns whether there was one
+fn settle() -> bool {
+  const open = state.txn_depth > 0 && state.txn_frame != box.app.Status[box.app.Status].frame
+
+  if open {
+    cancel()
+  }
+
+  open
+}
+
 // Open a transaction, returns its depth. key merges the step with the last when both have it
 fn begin(label: string, key: string) -> i32 {
   expect_editing()
+  settle()
 
   if state.txn_depth == 0 {
     state.txn = {label: label, key: key}
+    state.txn_frame = box.app.Status[box.app.Status].frame
     remember()
   }
 
@@ -209,31 +245,10 @@ fn commit() -> bool {
   added
 }
 
-// Close a transaction and take back what it changed
-fn cancel() -> bool {
-  if state.txn_depth > 0 {
-    const t = state.txn
-
-    for j in 0..t.paths.count() {
-      const i = t.paths.count() - 1 - j
-      restore(t.paths[i], t.before[i])
-    }
-
-    for line in t.undo.reverse() {
-      run(line)
-    }
-
-    state.txn_depth = 0
-    state.txn = {}
-    changed()
-  }
-
-  true
-}
-
 // Undo the last step, returns whether there was one
 fn undo() -> bool {
   expect_editing()
+  settle()
   mut steps = state.undo
   const any = steps.count() > 0 && state.txn_depth == 0
 
@@ -265,6 +280,7 @@ fn undo() -> bool {
 // Redo the step that was undone last, returns whether there was one
 fn redo() -> bool {
   expect_editing()
+  settle()
   mut steps = state.redo
   const any = steps.count() > 0 && state.txn_depth == 0
 
