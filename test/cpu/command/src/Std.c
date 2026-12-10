@@ -179,6 +179,77 @@ void Std_reflect_ancestors(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_children(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity(world, { .name = "Marker" });
+    ecs_entity_t moved = ecs_entity(world, { .name = "Moved" });
+    ecs_delete(world, ecs_new(world));
+    ecs_entity_t p = ecs_entity(world, { .name = "p" });
+    test_assert(p != (uint32_t)p);
+    ecs_entity_t z = ecs_entity(world, { .name = "z", .parent = p });
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "scene" }),
+        .code =
+            "p {\n"
+            "  Marker\n"
+            "  c {}\n"
+            "  a {}\n"
+            "  b {}\n"
+            "}\n"
+            "q { Marker }\n"
+            "o {\n"
+            "  flecs.core.OrderedChildren\n"
+            "  y {}\n"
+            "  x {}\n"
+            "}\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t a = ecs_lookup(world, "p.a"), b = ecs_lookup(world, "p.b");
+    ecs_entity_t c = ecs_lookup(world, "p.c"), q = ecs_lookup(world, "q");
+    ecs_entity_t o = ecs_lookup(world, "o");
+    ecs_entity_t x = ecs_lookup(world, "o.x"), y = ecs_lookup(world, "o.y");
+    test_assert(a != 0 && b != 0 && c != 0 && q != 0 && x != 0 && y != 0);
+    ecs_add_id(world, c, moved);
+    ecs_add_id(world, p, moved);
+    ecs_set_child_order(world, o, (ecs_entity_t[]){ x, y }, 2);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.children(p, \"\")", &v, NULL) != NULL);
+    test_int(ecs_vec_count(v.ptr), 4);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 0)[0], c);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 1)[0], a);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 2)[0], b);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 3)[0], z);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.children(p, \"Moved\")", &v, NULL) != NULL);
+    test_int(ecs_vec_count(v.ptr), 1);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 0)[0], c);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.children(0, \"Marker\")", &v, NULL) != NULL);
+    test_int(ecs_vec_count(v.ptr), 2);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 0)[0], p);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 1)[0], q);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.children(o, \"\")", &v, NULL) != NULL);
+    test_int(ecs_vec_count(v.ptr), 2);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 0)[0], x);
+    test_uint(ecs_vec_get_t(v.ptr, ecs_entity_t, 1)[0], y);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
 void Std_reflect_inline_array(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

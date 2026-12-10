@@ -307,6 +307,13 @@ template TreeRow : Hot {
   }
 }
 
+fn tree_scope(engine: bool) -> string {
+  const common = "!flecs.script.ConstVar, !flecs.script.MutVar, ?flecs.core.Prefab, " +
+    "?flecs.core.Disabled"
+  engine ? common : common + ", !flecs.core.Module, !flecs.core.Observer, " +
+    "!flecs.system.System, !flecs.meta.member, !(flecs.core.constant, *)"
+}
+
 // An entity of the tree: its row and, while it is expanded, the items of its children. The
 // children are entities that are not script variables, and unless the engine is shown not
 // modules, observers, systems or the members of types.
@@ -328,45 +335,19 @@ template TreeItem {
   Layout: {direction: Column}
   Item: {width: {mode: Grow}}
 
-  if state.show_engine {
-    query kids {
-      (flecs.core.ChildOf, $e), !flecs.script.ConstVar, !flecs.script.MutVar,
-      ?flecs.core.Prefab, ?flecs.core.Disabled
+  const kids = reflect.children(e, tree_scope(state.show_engine))
+
+  TreeRow row(e: e, depth: depth, kids: kids.count() > 0, open: full || narrow,
+    context: search && !matched)
+
+  if full {
+    for k in kids {
+      TreeItem(e: k, depth: depth + 1)
     }
-
-    TreeRow row(e: e, depth: depth, kids: kids, open: full || narrow,
-      context: search && !matched)
-
-    if kids && full {
-      for k in kids {
-        TreeItem(e: k, depth: depth + 1)
-      }
-    } else if kids && narrow {
-      for k in kids {
-        if hits.contains(k) || above.contains(k) {
-          TreeItem(e: k, depth: depth + 1, hits: hits, above: above)
-        }
-      }
-    }
-  } else {
-    query scene_kids {
-      (flecs.core.ChildOf, $e), !flecs.core.Module, !flecs.core.Observer, !flecs.system.System,
-      !flecs.meta.member, !(flecs.core.constant, *), !flecs.script.ConstVar,
-      !flecs.script.MutVar, ?flecs.core.Prefab, ?flecs.core.Disabled
-    }
-
-    TreeRow row(e: e, depth: depth, kids: scene_kids, open: full || narrow,
-      context: search && !matched)
-
-    if scene_kids && full {
-      for k in scene_kids {
-        TreeItem(e: k, depth: depth + 1)
-      }
-    } else if scene_kids && narrow {
-      for k in scene_kids {
-        if hits.contains(k) || above.contains(k) {
-          TreeItem(e: k, depth: depth + 1, hits: hits, above: above)
-        }
+  } else if narrow {
+    for k in kids {
+      if hits.contains(k) || above.contains(k) {
+        TreeItem(e: k, depth: depth + 1, hits: hits, above: above)
       }
     }
   }
@@ -475,28 +456,9 @@ template TreeList {
     const hits = reflect.find(search_scope(engine), filter, search_limit)
     const above = reflect.ancestors(hits)
 
-    if engine {
-      query roots {
-        !(flecs.core.ChildOf, *), !flecs.script.ConstVar, !flecs.script.MutVar,
-        ?flecs.core.Prefab, ?flecs.core.Disabled
-      }
-
-      for k in roots {
-        if hits.contains(k) || above.contains(k) {
-          TreeItem(e: k, hits: hits, above: above)
-        }
-      }
-    } else {
-      query scene_roots {
-        !(flecs.core.ChildOf, *), !flecs.core.Module, !flecs.core.Observer,
-        !flecs.system.System, !flecs.script.ConstVar, !flecs.script.MutVar,
-        ?flecs.core.Prefab, ?flecs.core.Disabled
-      }
-
-      for k in scene_roots {
-        if hits.contains(k) || above.contains(k) {
-          TreeItem(e: k, hits: hits, above: above)
-        }
+    for k in reflect.children(0, tree_scope(engine)) {
+      if hits.contains(k) || above.contains(k) {
+        TreeItem(e: k, hits: hits, above: above)
       }
     }
 
@@ -516,25 +478,8 @@ template TreeList {
   } else {
     SceneRow scene_row()
 
-    if engine {
-      query roots {
-        !(flecs.core.ChildOf, *), !flecs.script.ConstVar, !flecs.script.MutVar,
-        ?flecs.core.Prefab, ?flecs.core.Disabled
-      }
-
-      for k in roots {
-        TreeItem(e: k)
-      }
-    } else {
-      query scene_roots {
-        !(flecs.core.ChildOf, *), !flecs.core.Module, !flecs.core.Observer,
-        !flecs.system.System, !flecs.script.ConstVar, !flecs.script.MutVar,
-        ?flecs.core.Prefab, ?flecs.core.Disabled
-      }
-
-      for k in scene_roots {
-        TreeItem(e: k)
-      }
+    for k in reflect.children(0, tree_scope(engine)) {
+      TreeItem(e: k)
     }
 
     query items { (flecs.core.ChildOf, $list), TreeItem }

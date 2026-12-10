@@ -262,6 +262,7 @@
                     "reflect_owns",
                     "reflect_find",
                     "reflect_ancestors",
+                    "reflect_children",
                     "reflect_inline_array",
                     "reflect_default",
                     "reflect_set",

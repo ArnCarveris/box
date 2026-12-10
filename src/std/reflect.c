@@ -648,6 +648,146 @@ static void box_std_reflect_ancestors(
     ecs_map_fini(&seen);
 }
 
+/** A child as reflect.children orders it */
+typedef struct box_std_child_t {
+    ecs_entity_t e;      /**< The child */
+    ecs_entity_t script; /**< The script that declares it, 0 when no script does */
+    int64_t rank;        /**< Its place among ordered children, else the offset of its statement */
+    int32_t group;       /**< 0 for an ordered child, 1 for a declared one, 2 for the others */
+} box_std_child_t;
+
+/** Compare two children by their place in the hierarchy.
+ *
+ * @param ptr_a The first child
+ * @param ptr_b The second child
+ * @return Less than zero when the first comes first, more than zero when the second does
+ */
+static int box_std_child_compare(
+    const void *ptr_a,
+    const void *ptr_b)
+{
+    const box_std_child_t *a = ptr_a, *b = ptr_b;
+    int result = (a->group > b->group) - (a->group < b->group);
+    if (!result) {
+        result = (a->script > b->script) - (a->script < b->script);
+    }
+
+    if (!result) {
+        result = (a->rank > b->rank) - (a->rank < b->rank);
+    }
+
+    if (!result) {
+        result = (a->e > b->e) - (a->e < b->e);
+    }
+
+    return result;
+}
+
+/** Find the place of a child in the hierarchy: its place among the children of a parent with
+ * OrderedChildren, else the statement of the script that declares it.
+ *
+ * @param ctx The call context
+ * @param order The places of the children of a parent with OrderedChildren, NULL for another
+ * @param child Receives the place
+ */
+static void box_std_child_place(
+    const ecs_function_ctx_t *ctx,
+    const ecs_map_t *order,
+    box_std_child_t *child)
+{
+    ecs_world_t *world = ctx->world;
+    const ecs_map_val_t *at = order ? ecs_map_get(order, child->e) : NULL;
+    ecs_entity_t script = at ? 0 : ecs_script_entity_owner(world, child->e);
+    const EcsScript *s = script ? ecs_get(world, script, EcsScript) : NULL;
+    ecs_script_source_t src;
+    child->group = 2;
+    if (at) {
+        child->group = 0;
+        child->rank = (int64_t)at[0];
+    } else if (s && s->script && ecs_script_entity_source(s->script, child->e, &src)) {
+        ecs_function_read(ctx, script, ecs_id(EcsScript));
+        child->group = 1;
+        child->script = script;
+        child->rank = src.offset;
+    }
+}
+
+/** The reflect.children function: the children of a parent a query matches, for parent 0 the
+ * entities at the root. The children of a parent with OrderedChildren come in that order, other
+ * entities in the order their scripts declare them, then the entities no script declares by id.
+ *
+ * A reactive script calls it again when the entities the query matches change, the parent gets
+ * or loses OrderedChildren or the code of a script that declares one of them changes.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The parent and the terms of the query besides the parent
+ * @param result Receives the children
+ */
+static void box_std_reflect_children(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t parent = *(ecs_entity_t*)argv[0].ptr;
+    const char *terms = box_std_arg_str(argv, 1);
+    const char *sep = terms[0] ? ", " : "";
+    ecs_vec_t *found = result->ptr;
+    char *expr = parent ?
+        flecs_asprintf("(flecs.core.ChildOf, #%u)%s%s", (uint32_t)parent, sep, terms) :
+        flecs_asprintf("!(flecs.core.ChildOf, *)%s%s", sep, terms);
+    ecs_query_t *q = !parent || ecs_is_alive(world, parent) ? ecs_query(world, {
+        .expr = expr, .cache_kind = EcsQueryCacheNone }) : NULL;
+    bool ordered = false;
+    ecs_vec_t children;
+    ecs_map_t order;
+    int32_t i, count;
+    (void)argc;
+    ecs_vec_init_t(NULL, &children, box_std_child_t, 0);
+    ecs_map_init(&order, NULL);
+    if (q) {
+        ecs_function_read_query(ctx, expr);
+        if (parent) {
+            ecs_function_read_has(ctx, parent, EcsOrderedChildren);
+            ordered = ecs_has_id(world, parent, EcsOrderedChildren);
+        }
+
+        if (ordered) {
+            ecs_entities_t list = ecs_get_ordered_children(world, parent);
+            for (i = 0; i < list.count; i ++) {
+                ecs_map_insert(&order, list.ids[i], (ecs_map_val_t)i);
+            }
+        }
+
+        ecs_iter_t it = ecs_query_iter(world, q);
+        while (ecs_query_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                box_std_child_t *child = ecs_vec_append_t(NULL, &children, box_std_child_t);
+                *child = (box_std_child_t){ .e = it.entities[i] };
+                box_std_child_place(ctx, ordered ? &order : NULL, child);
+            }
+        }
+
+        ecs_query_fini(q);
+    }
+
+    count = ecs_vec_count(&children);
+    box_std_child_t *list = ecs_vec_first(&children);
+    if (count > 1) {
+        qsort(list, (size_t)count, sizeof(box_std_child_t), box_std_child_compare);
+    }
+
+    for (i = 0; i < count; i ++) {
+        ecs_vec_append_t(NULL, found, ecs_entity_t)[0] = list[i].e;
+    }
+
+    ecs_map_fini(&order);
+    ecs_vec_fini_t(NULL, &children, box_std_child_t);
+    ecs_os_free(expr);
+}
+
 /** The reflect.alive function: whether an entity exists.
  *
  * @param ctx The call context
@@ -879,6 +1019,13 @@ void box_std_reflect_init(
         .return_type = flecs_script_vector_type(world, entity_t),
         .params = {{ .name = "entities", .type = flecs_script_vector_type(world, entity_t) }},
         .callback = box_std_reflect_ancestors,
+        .reactive = true
+    });
+    ecs_function(world, {
+        .name = "children", .parent = scope,
+        .return_type = flecs_script_vector_type(world, entity_t),
+        .params = {{ .name = "parent", .type = entity_t }, { .name = "query", .type = string_t }},
+        .callback = box_std_reflect_children,
         .reactive = true
     });
     ecs_function(world, {

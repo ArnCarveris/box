@@ -155,3 +155,52 @@ def test_paste_expands_and_scrolls_to_row(app):
     app.check(active(app) == "box_35.lamp_2", "the active entity is %s after pasting" %
               active(app))
     wait_shows(app, "box_35.lamp_2", "the row of box_35.lamp_2 after pasting")
+
+
+ROOTS = ["window", "camera", "view"] + ["box_%02d" % i for i in range(40)]
+
+
+def test_rows_follow_declaration_order(app):
+    shown = wait_order(app, lambda o: "box_39" in o, "the row of box_39")
+    declared = [p for p in shown if p in ROOTS]
+    app.check(declared == ROOTS, "the roots of the scene show as %s" % declared)
+
+
+def test_rows_keep_order_as_components_change(app):
+    before = wait_order(app, lambda o: "box_39" in o, "the row of box_39")
+
+    app.exec("edit.add_named box_20 Interaction")
+    app.wait_for('eval "box_20?[box.interaction.Interaction]"', "true",
+                 what="box_20 with an Interaction")
+    app.wait_frames(10)
+    shown = paths(app.exec(ORDER))
+    app.check(shown == before, "the rows are %s after adding a component to box_20" % shown)
+
+    app.exec("edit.set box_20 box.transform.Position x 5")
+    app.wait_frames(10)
+    shown = paths(app.exec(ORDER))
+    app.check(shown == before, "the rows are %s after setting a value of box_20" % shown)
+
+    app.exec("edit.play")
+    app.wait_frames(10)
+    app.exec("edit.play")
+    app.wait_for('eval "box.editor.state.playing"', "false", what="the game stopped")
+    app.wait_frames(10)
+    shown = wait_order(app, lambda o: "box_20" in o, "the row of box_20")
+    app.check(shown == before, "the rows are %s after playing and stopping" % shown)
+
+    app.exec("edit.undo")
+    app.exec("edit.undo")
+    app.wait_for('eval "box_20?[box.interaction.Interaction]"', "false",
+                 what="box_20 without an Interaction after undo")
+    app.wait_frames(10)
+    shown = paths(app.exec(ORDER))
+    app.check(shown == before, "the rows are %s after undoing" % shown)
+
+    app.exec("edit.select box_00")
+    app.exec("edit.create_kind box")
+    shown = wait_order(app, lambda o: "cube" in o, "the row of cube")
+    at = shown.index("cube")
+    app.check(shown[:at] + shown[at + 1:] == before, "the rows are %s after creating cube" % shown)
+    app.check(shown[at - 1] == "box_39", "cube shows after %s, not after the last root of the "
+              "scene" % shown[at - 1])
