@@ -5,12 +5,14 @@ build apps/boxrun --local-env). Run with: python3 tools/test_box_client.py [--js
 import os
 import sys
 import tempfile
+import time
 import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import box_client
 import boxtools.guard
+import boxtools.png
 import boxtools.report
 from boxtools import bake
 
@@ -85,6 +87,68 @@ class MemberPathTests(unittest.TestCase):
         self.assertEqual(e.exception.command, "set counter Counter {mut: {count: 5}}")
 
 
+class PacedApp(box_client.App):
+    def __init__(self, step, ready_after):
+        super().__init__("boxrun")
+        self.session = 1
+        self.frames = 0
+        self.step = step
+        self.ready_after = ready_after
+        self.polls = 0
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "capture.png")
+            boxtools.png.write(path, 2, 1, [bytes([255, 0, 0, 0, 255, 0])])
+            with open(path, "rb") as f:
+                self.png = f.read()
+
+    def run(self, cmd):
+        self.frames += self.step
+        if cmd == "get $ box.app.Status.frame":
+            return self.frames
+        if cmd == "capture":
+            return {"name": "capture_0"}
+        self.polls += 1
+        return self.ready_after is not None and self.polls >= self.ready_after
+
+    def request(self, path, params=None, binary=False, method="GET", data=None):
+        self.frames += self.step
+        self.polls += 1
+        ready = self.ready_after is not None and self.polls >= self.ready_after
+        return 200, self.png if ready else b""
+
+
+class WaitTests(unittest.TestCase):
+    def test_capture_arrives_after_many_frames(self):
+        app = PacedApp(step=50, ready_after=5)
+        width, height, rows = app.capture()
+        self.assertEqual((width, height), (2, 1))
+        self.assertEqual(rows[0], bytes([255, 0, 0, 0, 255, 0]))
+        self.assertGreater(app.frames, box_client.WAIT_FRAMES)
+
+    def test_capture_fails_once_frames_and_seconds_are_spent(self):
+        app = PacedApp(step=1, ready_after=None)
+        start = time.monotonic()
+        with self.assertRaises(box_client.Failure) as e:
+            app.capture(frames=60, seconds=0.2)
+        self.assertIn("capture_0 did not arrive", str(e.exception))
+        self.assertGreater(app.frames, 60)
+        self.assertGreaterEqual(time.monotonic() - start, 0.2)
+
+    def test_wait_for_holds_after_many_frames(self):
+        app = PacedApp(step=50, ready_after=5)
+        self.assertEqual(app.wait_for("probe", "true"), "true")
+        self.assertGreater(app.frames, box_client.WAIT_FRAMES)
+
+    def test_wait_for_fails_once_frames_and_seconds_are_spent(self):
+        app = PacedApp(step=1, ready_after=None)
+        start = time.monotonic()
+        with self.assertRaises(box_client.Failure) as e:
+            app.wait_for("probe", "true", frames=60, seconds=0.2, what="the probe")
+        self.assertIn("expected the probe within 60 frames and 0.2 s", str(e.exception))
+        self.assertGreater(app.frames, 60)
+        self.assertGreaterEqual(time.monotonic() - start, 0.2)
+
+
 def boxrun_binary():
     try:
         return bake.app_binary("apps/boxrun", None, bake.local_env_dirs())[0]
@@ -126,4 +190,4 @@ class BoxrunTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    boxtools.report.main("box_client", [MemberPathTests, BoxrunTests])
+    boxtools.report.main("box_client", [MemberPathTests, WaitTests, BoxrunTests])

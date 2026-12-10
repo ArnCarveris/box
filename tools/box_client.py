@@ -48,8 +48,10 @@ START_TIMEOUT = 60
 DELTA_TIME = "0.016666667"
 REQUEST_TIMEOUT = 30
 QUIT_TIMEOUT = 10
+EXIT_WAIT = 5
 INPUT_FRAMES = 600
 WAIT_FRAMES = 60
+WAIT_SECONDS = 30
 LOG_TAIL = 15
 TMP_ROOT = "/tmp/box"
 
@@ -250,7 +252,11 @@ class App:
             status, body = self.request("shell/session/%s" % self.session, method="PUT",
                                         data=cmd)
         except (urllib.error.URLError, ConnectionError, socket.timeout) as e:
-            self.fail("no answer: %s" % e, cmd, "")
+            try:
+                code = self.proc.wait(EXIT_WAIT)
+            except subprocess.TimeoutExpired:
+                self.fail("no answer: %s" % e, cmd, "")
+            self.fail("the app exited with %d while it ran the command" % code, cmd, "")
         try:
             reply = json.loads(body)
         except ValueError:
@@ -344,22 +350,28 @@ class App:
         while self.frame() < end:
             pass
 
-    def wait_input(self, frames=INPUT_FRAMES):
+    def spent(self, start, frames, seconds):
+        frame, now = self.frame(), time.monotonic()
+        if start is None:
+            return (frame, now), False
+        return start, frame - start[0] > frames and now - start[1] > seconds
+
+    def wait_input(self, frames=INPUT_FRAMES, seconds=WAIT_SECONDS):
         """Poll input_wait until the input queue is drained."""
         start = None
         while True:
             out = self.exec("input_wait")
             if out.strip() == "0":
                 return
-            frame = self.frame()
-            start = frame if start is None else start
-            if frame - start > frames:
-                self.fail("the input queue is not drained after %d frames" % frames,
-                          "input_wait", out)
+            start, spent = self.spent(start, frames, seconds)
+            if spent:
+                self.fail("the input queue is not drained after %d frames and %g s" %
+                          (frames, seconds), "input_wait", out)
 
-    def wait_for(self, cmd, predicate, frames=WAIT_FRAMES, what=None):
+    def wait_for(self, cmd, predicate, frames=WAIT_FRAMES, what=None, seconds=WAIT_SECONDS):
         """Run cmd until predicate(output) holds, or until the output equals predicate when it is
-        a string; fail after a budget of frames with the last output. Returns the output."""
+        a string; fail with the last output once the wait spent both its frames and its seconds.
+        Returns the output."""
         check = predicate if callable(predicate) else (lambda out: out == predicate)
         start = None
         while True:
@@ -370,13 +382,12 @@ class App:
                 ok = False
             if ok:
                 return out
-            frame = self.frame()
-            start = frame if start is None else start
-            if frame - start > frames:
+            start, spent = self.spent(start, frames, seconds)
+            if spent:
                 expected = what or ("%r" % predicate if not callable(predicate) else
                                     "the expected value")
-                self.fail("expected %s within %d frames, got %r" % (expected, frames, out),
-                          cmd, out)
+                self.fail("expected %s within %d frames and %g s, got %r" %
+                          (expected, frames, seconds, out), cmd, out)
 
     def expect(self, cmd, expected):
         """Run cmd once and fail unless its output equals expected."""
@@ -399,7 +410,7 @@ class App:
         if not condition:
             self.fail(message)
 
-    def capture(self, name=None, camera=None, frames=WAIT_FRAMES):
+    def capture(self, name=None, camera=None, frames=WAIT_FRAMES, seconds=WAIT_SECONDS):
         """Capture the active camera (or camera), wait for the PNG and return its pixels as
         (width, height, rows of RGB bytes). With out, the PNG is kept there as
         <prefix>.<name>.png."""
@@ -412,10 +423,10 @@ class App:
                                         binary=True)
             if status == 200 and body:
                 break
-            frame = self.frame()
-            start = frame if start is None else start
-            if frame - start > frames:
-                self.fail("%s did not arrive within %d frames" % (resource, frames), line, out)
+            start, spent = self.spent(start, frames, seconds)
+            if spent:
+                self.fail("%s did not arrive within %d frames and %g s" %
+                          (resource, frames, seconds), line, out)
         name = name or "capture_%d" % self.captures
         self.captures += 1
         if self.out:
