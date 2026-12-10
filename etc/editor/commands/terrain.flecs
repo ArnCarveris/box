@@ -115,6 +115,8 @@ fn tile_kind_import(owner: entity, at: entity, file: string) -> entity {
 
   if kind == 0 {
     abort("Cannot declare the kind of {fs.base(file)}")
+  } else if !kind.has(box.material.PbrTextures) {
+    abort("{fs.base(file)} declares no kind, a kind has PbrTextures")
   }
 
   kind
@@ -336,12 +338,22 @@ fn terrain_kind_add(e: entity, file: string) -> entity {
 
   if tile_kind_count(e) >= 48 {
     fail("A TileTerrain has at most 48 kinds")
+  } else if !fs.exists(file) {
+    fail("No such file: {file}")
+  }
+
+  const name = block_name(fs.read(file).trim())
+
+  for i in 0..tile_kind_count(e) {
+    if name != "" && tile_kind_texture(e, i) != 0 && tile_kind_texture(e, i).name() == name {
+      fail("{name} is already a kind of {e.name()}")
+    }
   }
 
   begin("Add kind {fs.stem(file)}", "")
   const kind = tile_kind_import(owner, e, file)
   const t = root.lookup(path)
-  const wanted = tile_kind_assets.filter((k) -> { k.file == file })
+  const wanted = tile_kind_assets.filter((k) -> { k.file == file && tile_symbol_valid(k.symbol) })
   const symbol = tile_free_symbol(t, wanted.count() > 0 ? wanted[0].symbol : "")
   mut symbols = tile_symbols(t)
   mut textures = tile_texture_paths(t)

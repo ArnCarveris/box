@@ -403,3 +403,13 @@ def test_paint_heightfield(app):
                      what="the undone clicks on the hills")
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_add_kind_twice_says_so(app):
+    run(app, "edit.terrain_kind_add field %s" % json.dumps(STONE))
+    before = steps(app)
+    script = code(app)
+    expect_failure(app, "edit.terrain_kind_add field %s" % json.dumps(STONE), "already a kind")
+    app.check(kinds(app) == [".", "#", ":"], "the kinds are %s" % kinds(app))
+    app.check(steps(app) == before, "the failed add is a step of the undo history")
+    app.check(code(app) == script, "the failed add changed the script: %s" % code(app))
