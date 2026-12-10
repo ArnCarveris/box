@@ -43,9 +43,13 @@ moat_mud {
 
   mud { box.texture.nodes.Noise: {coords: grid, frequency: 3, octaves: 5, seed: 72} }
   ooze { box.texture.nodes.Noise: {coords: grid, frequency: 18, octaves: 3, seed: 73} }
-  wet { box.texture.nodes.Noise: {coords: grid, frequency: 2, octaves: 3, seed: 74} }
+  wet { box.texture.nodes.Noise: {coords: uv, frequency: 3, octaves: 3, seed: 74} }
   pool { box.texture.nodes.Smoothstep: {input: wet, edge0_value: {0.56, 0, 0, 0}, edge1_value: {0.6, 0, 0, 0}} }
-  moss { box.texture.nodes.Smoothstep: {input: mud, edge0_value: {0.62, 0, 0, 0}, edge1_value: {0.75, 0, 0, 0}} }
+  moss { box.texture.nodes.Smoothstep: {
+    input: mud,
+    edge0_value: {x: 0.56},
+    edge1_value: {x: 0.7}
+  } }
   ground { box.texture.nodes.Mix: {a: mud, b: ooze, factor_value: {0.35, 0, 0, 0}} }
   dark { box.texture.nodes.Remap: {input: ground, from_min: 0, from_max: 1, to_min: 0.1, to_max: 0.55} }
   green { box.texture.nodes.Mix: {a: dark, b_value: {0.75, 0, 0, 0}, factor: moss} }
@@ -53,8 +57,11 @@ moat_mud {
   color {
     box.texture.nodes.Ramp: {
       input: shade, keys: [
-        {0.1, {44, 32, 22}}, {0.35, {74, 56, 38}}, {0.55, {98, 78, 54}},
-        {0.75, {78, 88, 44}}, {0.95, {38, 40, 38}}
+        {position: 0.1, color: {r: 58, g: 44, b: 32}},
+        {position: 0.35, color: {r: 90, g: 70, b: 50}},
+        {position: 0.55, color: {r: 116, g: 94, b: 66}},
+        {position: 0.75, color: {r: 86, g: 96, b: 50}},
+        {position: 0.95, color: {r: 50, g: 52, b: 50}}
       ]
     }
   }
@@ -105,8 +112,8 @@ square_paving {
 
   slabs {
     box.texture.nodes.Blocks: {
-      courses: 8, per_course: 7, gap: 0.006, jitter: 0.22, stagger: 0.5,
-      softness: 0.01, tones: 4, seed: 61
+      courses: 4, per_course: 3, gap: 0.005, jitter: 0.3, stagger: 0.5,
+      softness: 0.008, tones: 4, seed: 61
     }
   }
   face { box.texture.nodes.Split: {input: slabs, channel: ChannelR} }
@@ -120,8 +127,10 @@ square_paving {
   color {
     box.texture.nodes.Ramp: {
       input: shade, keys: [
-        {0.12, {74, 64, 54}}, {0.45, {150, 134, 110}},
-        {0.65, {190, 172, 142}}, {0.85, {222, 206, 176}}
+        {position: 0.12, color: {r: 96, g: 84, b: 70}},
+        {position: 0.45, color: {r: 138, g: 124, b: 104}},
+        {position: 0.65, color: {r: 170, g: 154, b: 128}},
+        {position: 0.85, color: {r: 200, g: 184, b: 154}}
       ]
     }
   }
@@ -172,12 +181,16 @@ dirt_lane {
 
   soil { box.texture.nodes.Noise: {coords: grid, frequency: 3, octaves: 5, seed: 52} }
   grit { box.texture.nodes.Noise: {coords: grid, frequency: 36, octaves: 2, seed: 53} }
-  wear { box.texture.nodes.Noise: {coords: grid, frequency: 2, octaves: 3, seed: 54} }
+  wear { box.texture.nodes.Noise: {coords: uv, frequency: 5, octaves: 3, seed: 54} }
   setts { box.texture.nodes.Cells: {coords: grid, count: 14, jitter: 0.8, distance: CellsEdge, edge: 0.3, seed: 55} }
   sett_face { box.texture.nodes.Split: {input: setts, channel: ChannelR} }
   sett_id { box.texture.nodes.Split: {input: setts, channel: ChannelG} }
-  bare { box.texture.nodes.Smoothstep: {input: wear, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.62, 0, 0, 0}} }
-  kept { box.texture.nodes.Step: {input: sett_id, edge_value: {0.35, 0, 0, 0}} }
+  bare { box.texture.nodes.Smoothstep: {
+    input: wear,
+    edge0_value: {x: 0.4},
+    edge1_value: {x: 0.52}
+  } }
+  kept { box.texture.nodes.Step: {input: sett_id, edge_value: {x: 0.2}} }
   shown { box.texture.nodes.Multiply: {a: bare, b: kept} }
   stone { box.texture.nodes.Multiply: {a: sett_face, b: shown} }
   ground { box.texture.nodes.Mix: {a: soil, b: grit, factor_value: {0.3, 0, 0, 0}} }
@@ -187,8 +200,11 @@ dirt_lane {
   color {
     box.texture.nodes.Ramp: {
       input: shade, keys: [
-        {0.05, {86, 66, 46}}, {0.3, {128, 102, 72}}, {0.5, {160, 132, 96}},
-        {0.66, {120, 108, 92}}, {0.92, {176, 162, 138}}
+        {position: 0.05, color: {r: 92, g: 74, b: 54}},
+        {position: 0.3, color: {r: 126, g: 104, b: 78}},
+        {position: 0.5, color: {r: 152, g: 130, b: 100}},
+        {position: 0.66, color: {r: 106, g: 98, b: 86}},
+        {position: 0.92, color: {r: 150, g: 140, b: 122}}
       ]
     }
   }
@@ -1591,6 +1607,23 @@ prefab lower_north_Chapel {
     box.material.PbrTextures: {albedo: stone, normal: stone_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 2.5}
     box.geometry.Bevel: {radius: 0.14}
+  }
+  cross {
+    box.transform.Position: {y: 12, z: 4.3}
+    post {
+      box.transform.Position: {y: 0.75}
+      box.geometry.Box: {x: 0.2, y: 1.5, z: 0.18}
+      box.material.Rgb: {r: 222, g: 176, b: 64}
+      box.material.PbrMaterial: {metallic: 0.7, roughness: 0.35}
+      box.geometry.Bevel: {radius: 0.03}
+    }
+    arm {
+      box.transform.Position: {y: 1}
+      box.geometry.Box: {x: 0.75, y: 0.2, z: 0.18}
+      box.material.Rgb: {r: 222, g: 176, b: 64}
+      box.material.PbrMaterial: {metallic: 0.7, roughness: 0.35}
+      box.geometry.Bevel: {radius: 0.03}
+    }
   }
 }
 
@@ -18273,9 +18306,9 @@ terrain {
 ....::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::....
 ....::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::....
 ......................................::.....................................::::::.....................................::......................................
-......................................::..####,,,,;;;;~~~~....................::::......................................::......................................
-......................................::..####,,,,;;;;~~~~.....................::.......................................::......................................
-......................................::..####,,,,;;;;~~~~..............................................................::......................................
+......................................::......................................::::......................................::......................................
+......................................::.......................................::.......................................::......................................
+......................................::................................................................................::......................................
 ......................................::................................................................................::......................................
 ......................................::...................................##########...................................::......................................
 ......................................::...................................############.................................::......................................
@@ -19109,8 +19142,8 @@ wall_kit_samples {
 @tree ChildOf
 prefab gate_samples_Gatehouse {
   plinth {
-    box.transform.Position: {y: 0.4}
-    box.geometry.Box: {x: 9.8, y: 0.8, z: 8.6}
+    box.transform.Position: {x: -3.6, y: 0.4}
+    box.geometry.Box: {x: 2.55, y: 0.8, z: 8.6}
     box.material.Rgb: {r: 168, g: 150, b: 130}
     box.material.PbrTextures: {albedo: stone, normal: stone_n}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
@@ -19989,11 +20022,11 @@ prefab gate_samples_Gatehouse {
       box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
     }
     pennant {
-      box.transform.Position: {x: -0.5, y: 22.35}
+      box.transform.Position: {x: 0.5, y: 22.35}
       box.geometry.TrianglePrism: {x: 0.7, y: 0.9, z: 0.03}
       box.material.Rgb: {r: 150, g: 34, b: 32}
       box.material.PbrMaterial: {}
-      box.transform.Rotation: {z: 1.571}
+      box.transform.Rotation: {z: -1.5708}
     }
     slit_1 {
       box.transform.Position: {y: 4.6, z: 2.73}
@@ -20216,6 +20249,29 @@ prefab gate_samples_Gatehouse {
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
     }
+    box.transition.Transition: [box.transform.Position: {duration: 1.6}]
+    box.interaction.Interaction: {
+      triggers: [{}],
+      states: [
+        {name: "raised", set: [{value: {Position: {x: 0, y: 0, z: 3}}}]},
+        {name: "lowered", set: [{value: {Position: {x: 0, y: -3.8, z: 3}}}]}
+      ]
+    }
+  }
+  plinth_r {
+    box.transform.Position: {x: 3.6, y: 0.4}
+    box.geometry.Box: {x: 2.55, y: 0.8, z: 8.6}
+    box.material.Rgb: {r: 168, g: 150, b: 130}
+    box.material.PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    box.geometry.Bevel: {radius: 0.14}
+  }
+  floor {
+    box.transform.Position: {y: 0.04}
+    box.geometry.Box: {x: 4.8, y: 0.08, z: 8.2}
+    box.material.Rgb: {r: 226, g: 214, b: 196}
+    box.material.PbrTextures: {albedo: cobble, normal: cobble_n}
+    box.material.texture.Mapping: {mode: MappingWorld, size: 3}
   }
 }
 
@@ -20464,6 +20520,22 @@ gate_samples {
     }
     bridge : gate_samples_MoatBridge {
       box.transform.Position: {z: 4}
+    }
+  }
+  pair_2 {
+    box.transform.Position: {x: 32, z: 104}
+    box.transform.Rotation: {y: 0.45}
+    gatehouse : gate_samples_Gatehouse {
+      box.transform.Position: {0, 0, 0}
+    }
+    bridge : gate_samples_MoatBridge {
+      box.transform.Position: {0, 0, 4}
+    }
+  }
+  bridge_preview {
+    box.transform.Position: {x: -62, z: 100}
+    span : gate_samples_MoatBridge {
+      box.transform.Position: {0, 3.7, 0}
     }
   }
 }
