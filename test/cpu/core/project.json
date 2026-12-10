@@ -616,7 +616,20 @@
                     "validate_value_not_finite",
                     "validate_slope_not_finite",
                     "script_positional",
-                    "script_named"
+                    "script_named",
+                    "insert_in_order",
+                    "insert_close_sets_value",
+                    "insert_into_empty",
+                    "insert_bezier_slope",
+                    "insert_not_finite",
+                    "move_between_neighbours",
+                    "move_keeps_slopes",
+                    "move_close_neighbours_keeps_time",
+                    "erase",
+                    "script_keys_and_samples",
+                    "script_samples_bad_curve",
+                    "script_edits_return_text",
+                    "script_edit_no_curve"
                 ]
             },
             {

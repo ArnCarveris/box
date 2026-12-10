@@ -825,3 +825,278 @@ void Curve_script_named(void) {
 
     ecs_fini(world);
 }
+
+void Curve_insert_in_order(void) {
+    CurveKey keys[] = {{0, 1}, {1, 0}};
+    Curve c = curve_make(CurveLinear, keys, 2);
+    test_int(box_curve_insert(&c, 0.5f, 3.0f), 1);
+    test_int(box_curve_insert(&c, -1.0f, 2.0f), 0);
+    test_int(box_curve_insert(&c, 2.0f, 4.0f), 4);
+    test_int(ecs_vec_count(&c.keys), 5);
+    const CurveKey *k = ecs_vec_first_t(&c.keys, CurveKey);
+    test_flt(k[0].time, -1.0f);
+    test_flt(k[0].value, 2.0f);
+    test_flt(k[1].time, 0.0f);
+    test_flt(k[2].time, 0.5f);
+    test_flt(k[2].value, 3.0f);
+    test_flt(k[3].time, 1.0f);
+    test_flt(k[4].time, 2.0f);
+    test_flt(k[2].in, 0.0f);
+    test_flt(k[2].out, 0.0f);
+    test_assert(box_curve_validate(&c) == NULL);
+    curve_free(&c);
+}
+
+void Curve_insert_close_sets_value(void) {
+    CurveKey keys[] = {{0, 1}, {1, 0}};
+    Curve c = curve_make(CurveLinear, keys, 2);
+    test_int(box_curve_insert(&c, 1.0f - BOX_CURVE_KEY_GAP * 0.5f, 5.0f), 1);
+    test_int(ecs_vec_count(&c.keys), 2);
+    const CurveKey *k = ecs_vec_first_t(&c.keys, CurveKey);
+    test_flt(k[1].time, 1.0f);
+    test_flt(k[1].value, 5.0f);
+    curve_free(&c);
+}
+
+void Curve_insert_into_empty(void) {
+    Curve c = curve_make(CurveBezier, NULL, 0);
+    test_int(box_curve_insert(&c, 0.25f, 2.0f), 0);
+    test_int(ecs_vec_count(&c.keys), 1);
+    const CurveKey *k = ecs_vec_first_t(&c.keys, CurveKey);
+    test_flt(k[0].time, 0.25f);
+    test_flt(k[0].value, 2.0f);
+    test_flt(k[0].in, 0.0f);
+    test_flt(k[0].out, 0.0f);
+    test_flt(box_curve_value(&c, 0.9f, 7.0f), 2.0f);
+    curve_free(&c);
+}
+
+void Curve_insert_bezier_slope(void) {
+    CurveKey keys[] = {{0, 0, 0, 2}, {1, 2, 2, 0}};
+    Curve c = curve_make(CurveBezier, keys, 2);
+    float before = box_curve_value(&c, 0.5f, 0.0f);
+    float slope = (box_curve_value(&c, 0.501f, 0.0f) - box_curve_value(&c, 0.499f, 0.0f)) / 0.002f;
+    test_int(box_curve_insert(&c, 0.5f, before), 1);
+    const CurveKey *k = ecs_vec_first_t(&c.keys, CurveKey);
+    test_assert(fabsf(k[1].in - slope) < 0.01f);
+    test_assert(fabsf(k[1].out - slope) < 0.01f);
+    test_flt(k[1].in, k[1].out);
+    test_assert(fabsf(box_curve_value(&c, 0.5f, 0.0f) - before) < 1e-5f);
+    curve_free(&c);
+}
+
+void Curve_insert_not_finite(void) {
+    CurveKey keys[] = {{0, 1}};
+    Curve c = curve_make(CurveLinear, keys, 1);
+    test_int(box_curve_insert(&c, NAN, 1.0f), -1);
+    test_int(box_curve_insert(&c, 0.5f, INFINITY), -1);
+    test_int(ecs_vec_count(&c.keys), 1);
+    curve_free(&c);
+}
+
+void Curve_move_between_neighbours(void) {
+    CurveKey keys[] = {{0, 0}, {0.5f, 1}, {1, 0}};
+    Curve c = curve_make(CurveLinear, keys, 3);
+    box_curve_move(&c, 1, 0.25f, 2.0f);
+    const CurveKey *k = ecs_vec_first_t(&c.keys, CurveKey);
+    test_flt(k[1].time, 0.25f);
+    test_flt(k[1].value, 2.0f);
+
+    box_curve_move(&c, 1, 3.0f, 1.0f);
+    test_flt(k[1].time, 1.0f - BOX_CURVE_KEY_GAP);
+    box_curve_move(&c, 1, -3.0f, 1.0f);
+    test_flt(k[1].time, BOX_CURVE_KEY_GAP);
+    box_curve_move(&c, 0, -2.0f, 0.5f);
+    test_flt(k[0].time, -2.0f);
+    test_flt(k[0].value, 0.5f);
+    box_curve_move(&c, 2, 4.0f, 3.0f);
+    test_flt(k[2].time, 4.0f);
+    test_flt(k[2].value, 3.0f);
+    test_assert(box_curve_validate(&c) == NULL);
+
+    box_curve_move(&c, 3, 0.5f, 9.0f);
+    box_curve_move(&c, -1, 0.5f, 9.0f);
+    box_curve_move(&c, 1, NAN, 9.0f);
+    test_flt(k[1].value, 1.0f);
+    test_int(ecs_vec_count(&c.keys), 3);
+    curve_free(&c);
+}
+
+void Curve_move_keeps_slopes(void) {
+    CurveKey keys[] = {{0, 0, 1, 2}, {1, 1, 3, 4}};
+    Curve c = curve_make(CurveBezier, keys, 2);
+    box_curve_move(&c, 1, 0.75f, 2.0f);
+    const CurveKey *k = ecs_vec_first_t(&c.keys, CurveKey);
+    test_flt(k[1].time, 0.75f);
+    test_flt(k[1].value, 2.0f);
+    test_flt(k[1].in, 3.0f);
+    test_flt(k[1].out, 4.0f);
+    curve_free(&c);
+}
+
+void Curve_move_close_neighbours_keeps_time(void) {
+    CurveKey keys[] = {{0, 0}, {0.0005f, 1}, {0.001f, 0}};
+    Curve c = curve_make(CurveLinear, keys, 3);
+    box_curve_move(&c, 1, 0.9f, 2.0f);
+    const CurveKey *k = ecs_vec_first_t(&c.keys, CurveKey);
+    test_flt(k[1].time, 0.0005f);
+    test_flt(k[1].value, 2.0f);
+    curve_free(&c);
+}
+
+void Curve_erase(void) {
+    CurveKey keys[] = {{0, 0}, {0.5f, 1}, {1, 2}};
+    Curve c = curve_make(CurveLinear, keys, 3);
+    box_curve_erase(&c, 1);
+    test_int(ecs_vec_count(&c.keys), 2);
+    const CurveKey *k = ecs_vec_first_t(&c.keys, CurveKey);
+    test_flt(k[0].value, 0.0f);
+    test_flt(k[1].value, 2.0f);
+    box_curve_erase(&c, 2);
+    box_curve_erase(&c, -1);
+    test_int(ecs_vec_count(&c.keys), 2);
+    box_curve_erase(&c, 0);
+    box_curve_erase(&c, 0);
+    test_int(ecs_vec_count(&c.keys), 0);
+    curve_free(&c);
+}
+
+void Curve_script_keys_and_samples(void) {
+    ecs_world_t *world = curve_world();
+    test_int(ecs_script_run(world, "curves",
+        "using box.curve\n"
+        "e {\n"
+        "  CurvePair: {second: {keys: [{0, 0}, {0.5, 2}, {1, 1}]}}\n"
+        "}\n", NULL), 0);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.curve.keys(e, CurvePair, \"second\", \"keys\").count() == 3 && "
+        "box.curve.keys(e, CurvePair, \"second\", \"keys\")[1].value == 2 && "
+        "box.curve.keys(e, CurvePair, \"first\", \"keys\").count() == 0 && "
+        "box.curve.keys(e, CurvePair, \"scale\", \"keys\").count() == 0 && "
+        "box.curve.keys(e, CurvePair, \"second\", \"max_keys\").count() == 0", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(ecs_bool_t));
+    test_bool(*(bool*)v.ptr, true);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_value_t s = {0};
+    test_assert(ecs_expr_run(world,
+        "box.curve.samples(e, CurvePair, \"second\", \"keys\", 0, 1, 5, 7)", &s, NULL) != NULL);
+    const ecs_vec_t *samples = s.ptr;
+    test_int(ecs_vec_count(samples), 5);
+    const float *f = ecs_vec_first_t(samples, float);
+    test_flt(f[0], 0.0f);
+    test_flt(f[1], 1.0f);
+    test_flt(f[2], 2.0f);
+    test_flt(f[3], 1.5f);
+    test_flt(f[4], 1.0f);
+    ecs_ptr_free(world, s.type, s.ptr);
+
+    s = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.curve.samples(e, CurvePair, \"first\", \"keys\", 0, 1, 3, 7)", &s, NULL) != NULL);
+    samples = s.ptr;
+    test_int(ecs_vec_count(samples), 3);
+    test_flt(ecs_vec_first_t(samples, float)[1], 7.0f);
+    ecs_ptr_free(world, s.type, s.ptr);
+
+    ecs_fini(world);
+}
+
+void Curve_script_samples_bad_curve(void) {
+    ecs_world_t *world = curve_world();
+    ecs_log_set_level(-4);
+    test_int(ecs_script_run(world, "curves",
+        "using box.curve\n"
+        "e {\n"
+        "  CurvePair: {second: {keys: [{0, 0}, {0, 2}]}}\n"
+        "}\n", NULL), 0);
+
+    ecs_value_t s = {0};
+    test_assert(ecs_expr_run(world,
+        "box.curve.samples(e, CurvePair, \"second\", \"keys\", 0, 1, 2, 3)", &s, NULL) != NULL);
+    const ecs_vec_t *samples = s.ptr;
+    test_int(ecs_vec_count(samples), 2);
+    test_flt(ecs_vec_first_t(samples, float)[0], 3.0f);
+    test_flt(ecs_vec_first_t(samples, float)[1], 3.0f);
+    ecs_ptr_free(world, s.type, s.ptr);
+
+    ecs_fini(world);
+}
+
+void Curve_script_edits_return_text(void) {
+    ecs_world_t *world = curve_world();
+    test_int(ecs_script_run(world, "curves",
+        "using box.curve\n"
+        "e {\n"
+        "  CurvePair: {second: {kind: CurveCatmullRom, keys: [{0, 0}, {1, 1}]}}\n"
+        "}\n", NULL), 0);
+    ecs_entity_t e = ecs_lookup(world, "e");
+
+    const char *exprs[] = {
+        "box.curve.insert(e, CurvePair, \"second\", \"keys\", 0.5, 3)",
+        "box.curve.move(e, CurvePair, \"second\", \"keys\", 1, 5, 2)",
+        "box.curve.erase(e, CurvePair, \"second\", \"keys\", 0)"
+    };
+    const int32_t counts[] = {3, 2, 1};
+    const CurveKey checked[] = {{0.5f, 3}, {5, 2}, {1, 1}};
+    const int32_t at[] = {1, 1, 0};
+
+    for (int32_t i = 0; i < 3; i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, exprs[i], &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_string_t));
+        const char *text = *(char**)v.ptr;
+        test_assert(text != NULL && text[0] == '[');
+
+        char *expr = flecs_asprintf("{keys: %s}", text);
+        Curve parsed = {0};
+        test_assert(ecs_expr_run(world, expr, &(ecs_value_t){ .type = ecs_id(Curve),
+            .ptr = &parsed }, NULL) != NULL);
+        test_int(ecs_vec_count(&parsed.keys), counts[i]);
+        const CurveKey *k = ecs_vec_first_t(&parsed.keys, CurveKey);
+        test_flt(k[at[i]].time, checked[i].time);
+        test_flt(k[at[i]].value, checked[i].value);
+        ecs_vec_fini_t(NULL, &parsed.keys, CurveKey);
+        ecs_os_free(expr);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    const CurvePair *pair = ecs_get(world, e, CurvePair);
+    test_int(ecs_vec_count(&pair->second.keys), 2);
+
+    ecs_fini(world);
+}
+
+void Curve_script_edit_no_curve(void) {
+    ecs_world_t *world = curve_world();
+    test_int(ecs_script_run(world, "curves",
+        "using box.curve\n"
+        "e {\n"
+        "  CurvePair: {}\n"
+        "}\n"
+        "f {}\n", NULL), 0);
+
+    const char *exprs[] = {
+        "box.curve.insert(e, CurvePair, \"scale\", \"keys\", 0.5, 3)",
+        "box.curve.insert(e, CurvePair, \"none\", \"keys\", 0.5, 3)",
+        "box.curve.insert(e, CurvePair, \"second\", \"values\", 0.5, 3)",
+        "box.curve.insert(f, CurvePair, \"second\", \"keys\", 0.5, 3)"
+    };
+
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, exprs[i], &v, NULL) != NULL);
+        test_str(*(char**)v.ptr, "");
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world, "box.curve.insert(e, CurvePair, \"first\", \"keys\", 0.5, 3)",
+        &v, NULL) != NULL);
+    test_assert(strstr(*(char**)v.ptr, "0.5") != NULL);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}

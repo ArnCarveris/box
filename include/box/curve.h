@@ -254,7 +254,84 @@ float box_curve_ease(
 char* box_curve_validate(
     const Curve *curve);
 
+/** Smallest time between two keys that box_curve_insert and box_curve_move leave */
+#define BOX_CURVE_KEY_GAP (0.001f)
+
+/** Insert a key into a curve in order of time, or set the value of the key that is less than
+ * BOX_CURVE_KEY_GAP away from the time.
+ *
+ * A new CurveBezier key gets the slope of the curve at the time as its in and out, so the curve
+ * keeps its direction through it; a key of another kind has slopes of 0.
+ *
+ * @param curve The curve, its keys owned with the default allocator
+ * @param time Time of the key
+ * @param value Value of the key
+ * @return Index of the key, -1 when the time or the value is not finite
+ */
+int32_t box_curve_insert(
+    Curve *curve,
+    float time,
+    float value);
+
+/** Move a key of a curve to a time and a value, keeping its slopes. The time stays at least
+ * BOX_CURVE_KEY_GAP from the keys next to it, so the keys keep their order; a key whose
+ * neighbours are closer keeps its time.
+ *
+ * @param curve The curve
+ * @param index Index of the key, nothing changes when it is out of range
+ * @param time The time
+ * @param value The value, nothing changes when it or the time is not finite
+ */
+void box_curve_move(
+    Curve *curve,
+    int32_t index,
+    float time,
+    float value);
+
+/** Remove a key from a curve.
+ *
+ * @param curve The curve, its keys owned with the default allocator
+ * @param index Index of the key, nothing changes when it is out of range
+ */
+void box_curve_erase(
+    Curve *curve,
+    int32_t index);
+
+/** A list of keys of a curve member of a component of an entity, as box_curve_list_find finds
+ * it for the script functions that edit curves.
+ */
+typedef struct box_curve_list_t {
+    ecs_entity_t type;      /**< Vector type of the list, to write it as a script expression */
+    CurveKind kind;         /**< Kind of the curve */
+    const ecs_vec_t *keys;  /**< The keys, owned by the component */
+} box_curve_list_t;
+
+/** Find a list of keys of a curve member of a component of an entity: a struct with a member
+ * kind of CurveKind and the list, a vector of elements of a type, such as the keys of a Curve or
+ * the keys and max_keys of a ParticleCurve.
+ *
+ * @param world The world
+ * @param entity The entity
+ * @param component The component
+ * @param member Dotted path of the curve in the component, empty for the component itself
+ * @param list Name of the vector member, such as keys
+ * @param elem Element type of the vector
+ * @param out Receives the list
+ * @return Whether the entity has the component and the member is such a curve
+ */
+bool box_curve_list_find(
+    const ecs_world_t *world,
+    ecs_entity_t entity,
+    ecs_id_t component,
+    const char *member,
+    const char *list,
+    ecs_entity_t elem,
+    box_curve_list_t *out);
+
 /** Register the box.curve module.
+ *
+ * Its script functions read and edit the curves of components for an editor: keys and samples
+ * of a list of keys, and insert, move and erase, which return the edited list as script text.
  *
  * @param world The world
  */
