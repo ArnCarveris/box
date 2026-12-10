@@ -160,6 +160,31 @@ fn texture_clear(e: entity, slot: string) -> bool {
   texture_assign(e, slot, 0)
 }
 
+fn texture_revert(e: entity, slot: string) -> bool {
+  expect("texture slot", slot, texture_slots)
+  expect_alive(e)
+  const m = material_of(e)
+
+  if m == 0 {
+    fail("{e.path()} has no material")
+  } else if !slot_overridden(e, slot) {
+    fail("The {slot} texture of {e.path()} comes from {m.name()}")
+  }
+
+  const rest = texture_slots.filter((s) -> { s != slot && slot_overridden(e, s) })
+  const tex = slot_texture(m, slot)
+  begin("Use {m.name()} {slot} texture", "")
+
+  if rest.count() == 0 {
+    remove(e, PbrTextures)
+  } else {
+    set(e, PbrTextures, slot, tex != 0 ? tex.path() : "0")
+  }
+
+  commit()
+  true
+}
+
 fn image_texture(path: string) -> entity {
   const none: entity = 0
   const found = texture_list().filter((t) -> {

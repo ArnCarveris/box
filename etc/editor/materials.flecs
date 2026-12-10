@@ -91,6 +91,12 @@ fn slot_texture(e: entity, slot: string) -> entity {
   path != "" ? root.lookup(path) : root
 }
 
+fn slot_overridden(e: entity, slot: string) -> bool {
+  const m = material_of(e)
+  m != 0 && e.has(PbrTextures) && reflect.owns(e, PbrTextures) &&
+    slot_texture(e, slot) != slot_texture(m, slot)
+}
+
 struct TextureEntry(label: string, note: string, icon: string, tex: entity, image: string,
   command: string)
 

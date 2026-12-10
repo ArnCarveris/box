@@ -487,6 +487,40 @@ def test_override_reset_and_unlink(app):
         remove(app, folder)
 
 
+def test_texture_slot_reset_uses_material(app):
+    folder = project(app)
+    try:
+        save_crate(app, folder)
+        app.exec("edit.material_apply ball Crate")
+        app.exec("edit.select ball")
+        app.exec("edit.texture_clear ball albedo")
+        wait_source(app, "ball", "PbrTextures", "the albedo slot of ball cleared")
+        app.expect('eval "ball[box.material.PbrTextures].albedo == 0"', "true")
+        reset = slot(app, "ball", "albedo") + ".reset"
+        app.wait_for("get %s box.editor.IconButton.tip" % reset, '"Use Crate"',
+                     what="the reset of the albedo slot")
+        app.expect("get %s box.editor.IconButton.enabled" % (slot(app, "ball", "orm") + ".reset"),
+                   "false")
+        click(app, reset)
+        app.wait_for('eval "flecs.script.shell.commands.script.script_source(ball)"',
+                     lambda out: "PbrTextures" not in value(out),
+                     what="the albedo slot of ball back to Crate")
+        app.expect('eval "box.editor.slot_texture(ball, \\"albedo\\").name()"', '"fan"')
+
+        app.exec("edit.texture_clear ball albedo")
+        app.exec("edit.texture_assign ball normal fan")
+        wait_source(app, "ball", "normal: fan", "fan in the normal slot of ball")
+        click(app, slot(app, "ball", "albedo") + ".reset")
+        wait_source(app, "ball", "albedo: fan", "the albedo slot of ball set to the one of Crate")
+        app.check("normal: fan" in source(app, "ball"), "the reset of albedo left %s" %
+                  source(app, "ball"))
+        app.check(errors(app) == [], "the reset left errors: %s" % errors(app))
+        app.exec("edit.undo")
+        app.expect('eval "ball[box.material.PbrTextures].albedo == 0"', "true")
+    finally:
+        remove(app, folder)
+
+
 def test_save_round_trip(app):
     folder = project(app)
     try:

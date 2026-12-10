@@ -1162,6 +1162,7 @@ template TextureSlot : Hot {
   prop slot: string = ""
 
   const p = path_of(e)
+  const m = material_of(e)
   const tex = slot_texture(e, slot)
   const status = surface_status(e, PbrTextures, slot)
   const locked = status == "computed"
@@ -1200,6 +1201,11 @@ template TextureSlot : Hot {
 
   IconButton clear(icon: "close", size: 20, tip: "Clear {slot_title(slot)}",
     enabled: tex != 0 && !locked, command: "edit.texture_clear {p} {slot}")
+
+  if m != 0 {
+    IconButton reset(icon: "reset", size: 20, tip: "Use {m.name()}",
+      enabled: !locked && slot_overridden(e, slot), command: "edit.texture_revert {p} {slot}")
+  }
 
   async {
     while true {
