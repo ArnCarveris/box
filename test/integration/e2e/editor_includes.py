@@ -102,7 +102,7 @@ def test_edits_go_to_the_included_script_that_declares_the_entity(app):
                   "the quarters are declared by %s" % scripts)
 
         app.exec('edit.set north.hall box.material.Rgb "" "{10, 20, 30}"')
-        app.check("Rgb: {r: 10, g: 20, b: 30}" in statement(app, "north.hall"),
+        app.check("Rgb: {10, 20, 30}" in statement(app, "north.hall"),
                   "the hall is %s" % statement(app, "north.hall"))
         expect_only(app, scripts["north"], scene, "setting a value")
 
@@ -132,7 +132,7 @@ def test_edits_go_to_the_included_script_that_declares_the_entity(app):
 
         app.exec("edit.prefab_edit west.hut_1")
         app.exec('edit.set west.hut_1.roof box.material.Rgb "" "{90, 90, 200}"')
-        app.check("Rgb: {r: 90, g: 90, b: 200}" in statement(app, "Hut.roof"),
+        app.check("Rgb: {90, 90, 200}" in statement(app, "Hut.roof"),
                   "the prefab is %s" % statement(app, "Hut.roof"))
         app.check(value(app.exec("get west.hut_1.roof box.material.Rgb")) ==
                   {"r": 90, "g": 90, "b": 200}, "the roof of hut_1 did not change")
@@ -147,13 +147,13 @@ def test_edits_go_to_the_included_script_that_declares_the_entity(app):
         app.check(text_of(folder + "/quarters.flecs") == text_of(SCENE),
                   "the scene file changed: %s" % text_of(folder + "/quarters.flecs"))
         app.check("lamp {" in text_of(folder + "/quarters/north.flecs") and
-                  "Rgb: {r: 10, g: 20, b: 30}" in text_of(folder + "/quarters/north.flecs"),
+                  "Rgb: {10, 20, 30}" in text_of(folder + "/quarters/north.flecs"),
                   "north.flecs is %s" % text_of(folder + "/quarters/north.flecs"))
         app.check("shed" not in text_of(folder + "/quarters/south.flecs"),
                   "south.flecs is %s" % text_of(folder + "/quarters/south.flecs"))
         app.check("spire {" in text_of(folder + "/quarters/east.flecs"),
                   "east.flecs is %s" % text_of(folder + "/quarters/east.flecs"))
-        app.check("Rgb: {r: 90, g: 90, b: 200}" in text_of(folder + "/quarters/west.flecs"),
+        app.check("Rgb: {90, 90, 200}" in text_of(folder + "/quarters/west.flecs"),
                   "west.flecs is %s" % text_of(folder + "/quarters/west.flecs"))
 
         mtimes = stamps(folder, files)
