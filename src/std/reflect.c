@@ -955,15 +955,23 @@ static void box_std_child_place(
 {
     ecs_world_t *world = ctx->world;
     const ecs_map_val_t *at = order ? ecs_map_get(order, child->e) : NULL;
+    ecs_entity_t made_by = at ? 0 : ecs_get_target(world, child->e, ecs_id(EcsScript), 0);
     ecs_entity_t script = at ? 0 : ecs_script_entity_owner(world, child->e);
     const EcsScript *s = script ? ecs_get(world, script, EcsScript) : NULL;
     ecs_script_source_t src;
     child->group = 2;
+    if (made_by) {
+        ecs_function_read(ctx, made_by, ecs_id(EcsScript));
+    }
+
+    if (script) {
+        ecs_function_read(ctx, script, ecs_id(EcsScript));
+    }
+
     if (at) {
         child->group = 0;
         child->rank = (int64_t)at[0];
     } else if (s && s->script && ecs_script_entity_source(s->script, child->e, &src)) {
-        ecs_function_read(ctx, script, ecs_id(EcsScript));
         child->group = 1;
         child->script = script;
         child->rank = src.offset;
@@ -975,7 +983,7 @@ static void box_std_child_place(
  * entities in the order their scripts declare them, then the entities no script declares by id.
  *
  * A reactive script calls it again when the entities the query matches change, the parent gets
- * or loses OrderedChildren or the code of a script that declares one of them changes.
+ * or loses OrderedChildren or a script that made or declares one of them is updated.
  *
  * @param ctx The call context
  * @param argc Number of arguments

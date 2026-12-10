@@ -5,7 +5,9 @@ Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_hierarchy.flecs (named from the repository root) in a 1600x1000
 window. Its roots are window, camera, view and box_00 to box_39, each box with a child lamp.
 """
-from box_client import parse_value
+import json
+
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/scenes/editor_hierarchy.flecs"]
@@ -204,3 +206,35 @@ def test_rows_keep_order_as_components_change(app):
     app.check(shown[:at] + shown[at + 1:] == before, "the rows are %s after creating cube" % shown)
     app.check(shown[at - 1] == "box_39", "cube shows after %s, not after the last root of the "
               "scene" % shown[at - 1])
+
+
+def test_rows_keep_their_state_as_rows_above_change(app):
+    wait_order(app, lambda o: "box_39" in o, "the row of box_39")
+    app.exec("edit.expand box_20")
+    wait_order(app, lambda o: "box_20.lamp" in o, "the row of box_20.lamp")
+
+    scene = parse_value(app.exec('eval "box.editor.state.scene.path()"'))
+    code = "prefab Lamp {\n  Position: {0, 1, 0}\n}\n\nextra : Lamp {}\n\nbox_03 {"
+    app.exec("script_replace %s %s %s" % (scene, json.dumps("box_03 {"), json.dumps(code)))
+    wait_order(app, lambda o: "extra" in o, "the row of extra")
+    app.exec("script_delete box_05")
+    wait_order(app, lambda o: "box_05" not in o, "no row of box_05")
+    app.wait_frames(10)
+    shown = paths(app.exec(ORDER))
+
+    app.check(shown.index("extra") == shown.index("box_03") - 1,
+              "extra shows at %d, not above box_03: %s" % (shown.index("extra"), shown))
+    app.check(shown[shown.index("box_20") + 1] == "box_20.lamp",
+              "box_20 is not expanded after the rows above it changed: %s" % shown)
+    app.check(parse_value(app.exec('eval "box.editor.state.expanded.map((e) -> { e.path() })"'))
+              == ["box_20"], "the expanded entities changed")
+    for r in parse_value(app.exec("query box.editor.TreeRow")):
+        path = r["fields"][0]["value"]["box.editor.TreeRow"]["e"]
+        text = parse_value(app.exec("get %s.caption box.text.Text.value" % r["entity"]))
+        app.check(text == path.split(".")[-1], "the row of %s is captioned %r" % (path, text))
+        try:
+            badge = parse_value(app.exec("get %s.badge box.text.Text.value" % r["entity"]))
+        except Failure:
+            badge = None
+        app.check(badge == ("Lamp" if path == "extra" else None),
+                  "the row of %s shows the badge %r" % (path, badge))
