@@ -39,13 +39,43 @@ box_window_t* box_window_new(
 void box_window_free(
     box_window_t *window);
 
-/** Remember where a window is that its surface no longer presents to, so that the next window
- * opens in its place, as when a scene with a window is replaced by one.
+/** Detach a window from the surface that presented it. The window stays open with its size
+ * and position, its events go to no surface until a surface adopts it.
  *
  * @param window The window
  */
 void box_window_retire(
     box_window_t *window);
+
+/** Present a surface to a retired window, whose input events then go to the surface.
+ *
+ * @param window The window
+ * @param world The world or a stage of it
+ * @param surface The surface
+ */
+void box_window_adopt(
+    box_window_t *window,
+    ecs_world_t *world,
+    ecs_entity_t surface);
+
+/** Get the id of a window, unique in the process.
+ *
+ * @param window The window
+ * @return The id, above 0
+ */
+uint32_t box_window_id(
+    box_window_t *window);
+
+/** Get the position of a window on the screen.
+ *
+ * @param window The window
+ * @param x Receives the left edge in screen coordinates
+ * @param y Receives the top edge in screen coordinates
+ */
+void box_window_position(
+    box_window_t *window,
+    int32_t *x,
+    int32_t *y);
 
 /** Process the events of every window, once per frame in box.surface.Poll. */
 void box_window_poll(void);

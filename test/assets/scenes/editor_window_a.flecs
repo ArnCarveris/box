@@ -1,0 +1,35 @@
+// First scene of the window e2e tests of the editor: a window that asks for 1280x720, a camera,
+// a light and a ground.
+
+using box.surface
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 4, 10}
+  Rotation: {-0.35, 0, 0}
+  Camera: {fov: 50, near_: 0.1, far_: 1000}
+}
+
+sun {
+  Rotation: {0.9, 0.6, 0}
+  DirectionalLight: {intensity: 3}
+}
+
+ground {
+  Position: {0, -0.05, 0}
+  Box: {40, 0.1, 40}
+  Rgb: {60, 64, 70}
+}
+
+view {
+  View: {camera: camera, clear: {enabled: true, color: {120, 150, 190, 255}}}
+}

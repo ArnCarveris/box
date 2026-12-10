@@ -1,0 +1,27 @@
+// Second scene of the window e2e tests of the editor: a window that asks for another size than
+// the first scene, 960x600, a camera and a box.
+
+using box.surface
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+
+main_window {
+  Surface: {width: 960, height: 600, vsync: true}
+}
+
+eye {
+  Position: {0, 2, 6}
+  Camera: {fov: 60, near_: 0.1, far_: 100}
+}
+
+crate {
+  Box: {1, 1, 1}
+  Rgb: {180, 120, 60}
+}
+
+view {
+  View: {camera: eye, clear: {enabled: true, color: {40, 44, 52, 255}}}
+}

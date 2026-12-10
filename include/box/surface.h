@@ -81,6 +81,10 @@ ECS_STRUCT(SurfaceStatus, {
     int32_t render_width;   /**< Width the views render at, after resolution_scale */
     int32_t render_height;  /**< Height the views render at */
     bool window;            /**< The surface presents to a window, not to an offscreen texture */
+    uint32_t window_id;     /**< Id of the window, which a surface that replaces this one adopts
+                             *   with its id, 0 offscreen */
+    int32_t window_x;       /**< Left edge of the window on the screen, 0 offscreen */
+    int32_t window_y;       /**< Top edge of the window on the screen, 0 offscreen */
 });
 
 /** Get the size of a surface in points.
