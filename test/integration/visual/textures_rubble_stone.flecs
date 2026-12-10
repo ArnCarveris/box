@@ -1,0 +1,68 @@
+// frames: 60
+// The rubble stone of test/assets/textures/rubble_stone.flecs, coursed stones of the Rubble node
+// with per stone colors of the Hash node, worn edges and dirty joints of the Curvature node, on a
+// tower (MappingFit, whole repeats around it) and a wall (MappingObject), both with parallax.
+include test/assets/textures/rubble_stone
+
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+
+
+shaders {
+  plain { MeshShader: {} }
+  parallax { MeshShader: {parallax: true} }
+}
+
+camera {
+  Position: {0.4, 1.7, 5.6}
+  Rotation: {-0.08, 0.05, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {170, 190, 215, 255}},
+    shadows: {enabled: true}
+  }
+}
+
+sun {
+  Rotation: {0.6, 2.6, 0}
+  DirectionalLight: {intensity: 3.2}
+}
+
+$ {
+  AmbientLight: {sky: {150, 175, 210}, ground: {70, 64, 58}, intensity: 0.9}
+}
+
+floor {
+  Position: {0, -0.1, 0}
+  Box: {20, 0.2, 12}
+  Rgb: {120, 128, 104}
+}
+
+prefab RubbleStone {
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 1}
+  PbrTextures: {albedo: rubble.albedo, normal: rubble.normal, orm: rubble.orm,
+    height: rubble.height}
+  ParallaxOcclusion: {depth: 0.05}
+}
+
+tower : RubbleStone {
+  Position: {-1.3, 1.25, 0}
+  Cylinder: {segments: 64, smooth: true, length: 2.5, radius: 1}
+  texture.Mapping: {mode: MappingFit, size: 2.4}
+}
+
+wall : RubbleStone {
+  Position: {1.6, 1.25, -0.3}
+  Rotation: {0, -0.35, 0}
+  Box: {2.4, 2.5, 0.4}
+  texture.Mapping: {mode: MappingObject, size: 2.4}
+}
