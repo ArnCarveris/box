@@ -1,0 +1,64 @@
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+
+h_0 { Gen: {width: 8, layers: [{kind: GenNoise}]} }
+a_0 { Gen: {source: h_0, output: GenAlbedo} }
+h_1 { Gen: {width: 8, layers: [{kind: GenNoise}]} }
+a_1 { Gen: {source: h_1, output: GenAlbedo} }
+h_2 { Gen: {width: 8, layers: [{kind: GenNoise}]} }
+a_2 { Gen: {source: h_2, output: GenAlbedo} }
+h_3 { Gen: {width: 8, layers: [{kind: GenNoise}]} }
+a_3 { Gen: {source: h_3, output: GenAlbedo} }
+h_4 { Gen: {width: 8, layers: [{kind: GenNoise}]} }
+a_4 { Gen: {source: h_4, output: GenAlbedo} }
+h_5 { Gen: {width: 8, layers: [{kind: GenNoise}]} }
+a_5 { Gen: {source: h_5, output: GenAlbedo} }
+h_6 { Gen: {width: 8, layers: [{kind: GenNoise}]} }
+a_6 { Gen: {source: h_6, output: GenAlbedo} }
+h_7 { Gen: {width: 8, layers: [{kind: GenNoise}]} }
+a_7 { Gen: {source: h_7, output: GenAlbedo} }
+
+template Crates {
+  part_0 {
+    Position: {0, 0, 0}
+    Box: {1, 1, 1}
+    PbrTextures: {albedo: a_0}
+  }
+  part_1 {
+    Position: {1, 0, 0}
+    Box: {1, 1, 1}
+    PbrTextures: {albedo: a_1}
+  }
+  part_2 {
+    Position: {2, 0, 0}
+    Box: {1, 1, 1}
+    PbrTextures: {albedo: a_2}
+  }
+  part_3 {
+    Position: {3, 0, 0}
+    Box: {1, 1, 1}
+    PbrTextures: {albedo: a_3}
+  }
+  part_4 {
+    Position: {4, 0, 0}
+    Box: {1, 1, 1}
+    PbrTextures: {albedo: a_4}
+  }
+  part_5 {
+    Position: {5, 0, 0}
+    Box: {1, 1, 1}
+    PbrTextures: {albedo: a_5}
+  }
+  part_6 {
+    Position: {6, 0, 0}
+    Box: {1, 1, 1}
+    PbrTextures: {albedo: a_6}
+  }
+  part_7 {
+    Position: {7, 0, 0}
+    Box: {1, 1, 1}
+    PbrTextures: {albedo: a_7}
+  }
+}

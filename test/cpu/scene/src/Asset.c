@@ -495,3 +495,43 @@ void Asset_preview_unknown_declaration(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void Asset_preview_remaps_nested_refs(void) {
+    // asset/preview
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+
+    box_asset_preview(world, "test/assets/preview/texture_refs.flecs", "Crates");
+    ecs_progress(world, 0);
+    test_assert(ecs_lookup(world, "a_0") == 0);
+
+    int32_t albedos = 0;
+    ecs_iter_t it = ecs_each(world, TextureGen);
+    while (ecs_each_next(&it)) {
+        TextureGen *g = ecs_field(&it, TextureGen, 0);
+        for (int32_t i = 0; i < it.count; i ++) {
+            const char *name = ecs_get_name(world, it.entities[i]);
+            if (!name || name[0] != 'a') {
+                continue;
+            }
+
+            char expect[16];
+            snprintf(expect, sizeof(expect), "h_%s", name + 2);
+            test_assert(g[i].source != 0);
+            test_assert(ecs_is_alive(world, g[i].source));
+            test_assert(ecs_has(world, g[i].source, TextureGen));
+            test_str(ecs_get_name(world, g[i].source), expect);
+            test_assert(ecs_get_parent(world, g[i].source) ==
+                ecs_get_parent(world, it.entities[i]));
+            albedos ++;
+        }
+    }
+
+    test_int(albedos, 8);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

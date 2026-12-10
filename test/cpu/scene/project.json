@@ -210,7 +210,8 @@
                     "preview_scene_of_loaded_prefab",
                     "preview_nothing_to_draw",
                     "preview_material_on_sphere",
-                    "preview_unknown_declaration"
+                    "preview_unknown_declaration",
+                    "preview_remaps_nested_refs"
                 ]
             }
         ]

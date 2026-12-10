@@ -270,15 +270,26 @@ static void box_asset_copy_components(
             continue;
         }
 
-        void *ptr = ecs_ensure_id(copy->dst, dst, kind, (size_t)ti->size);
-        if (ti->hooks.copy) {
-            ti->hooks.copy(ptr, value, 1, ti);
+        void *tmp = ecs_os_malloc(ti->size);
+        if (ti->hooks.ctor) {
+            ti->hooks.ctor(tmp, 1, ti);
         } else {
-            ecs_os_memcpy(ptr, value, ti->size);
+            ecs_os_memset(tmp, 0, ti->size);
         }
 
-        box_asset_copy_remap(copy, ecs_get_typeid(copy->dst, kind), ptr, 0);
-        ecs_modified_id(copy->dst, dst, kind);
+        if (ti->hooks.copy) {
+            ti->hooks.copy(tmp, value, 1, ti);
+        } else {
+            ecs_os_memcpy(tmp, value, ti->size);
+        }
+
+        box_asset_copy_remap(copy, ecs_get_typeid(copy->dst, kind), tmp, 0);
+        ecs_set_id(copy->dst, dst, kind, (size_t)ti->size, tmp);
+        if (ti->hooks.dtor) {
+            ti->hooks.dtor(tmp, 1, ti);
+        }
+
+        ecs_os_free(tmp);
     }
 
     ecs_map_fini(&seen);
