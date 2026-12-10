@@ -1,6 +1,7 @@
 """Entity members of components in the inspector over the shell endpoints: adding a component
-writes its default with literals, a member that names no entity is 0, and the inspector edits
-every entity member the editor writes (none, a path, #0 of an older script) as a literal.
+writes only the members that differ from its default, a member that names no entity is 0, and
+the inspector edits every entity member the editor writes (none, a path, #0 of an older script)
+as a literal.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_material.flecs (named from the repository root), which declares the
@@ -65,24 +66,30 @@ def test_add_writes_literal_default(app):
     app.exec("edit.add refs %s" % PBR)
     text = source(app, "refs")
     app.check("#0" not in text, "adding PbrTextures wrote #0: %s" % text)
-    app.check("PbrTextures: {albedo: 0, emissive: 0, orm: 0, normal: 0}" in text,
-              "adding PbrTextures wrote %s" % text)
+    app.check("PbrTextures: {}" in text, "adding PbrTextures wrote %s" % text)
     select(app, "refs", PBR, ["albedo", "emissive", "orm", "normal"])
     app.check(section_note(app, "refs", PBR) == "",
               "the section of the added PbrTextures says %r" % section_note(app, "refs", PBR))
     for path, e in editors(app, "refs", PBR).items():
         app.check(not e["locked"], "the editor of %s is locked" % path)
+        app.check(value(app.exec('eval "box.std.reflect.get(refs, %s, \\"%s\\")"' %
+                                 (PBR, path))) == "",
+                  "the absent %s does not show its default" % path)
+
+    app.exec("edit.set refs %s emissive fan" % PBR)
+    text = source(app, "refs")
+    app.check("PbrTextures: {emissive: fan}" in text, "setting emissive wrote %s" % text)
 
 
 def test_assign_and_clear_entity_member(app):
     app.exec("edit.add refs %s" % PBR)
     app.exec("edit.set refs %s albedo fan" % PBR)
-    app.check("PbrTextures: {albedo: fan, emissive: 0, orm: 0, normal: 0}" in source(app, "refs"),
+    app.check("PbrTextures: {albedo: fan}" in source(app, "refs"),
               "assigning albedo wrote %s" % source(app, "refs"))
     app.expect('eval "refs[%s].albedo.path()"' % PBR, '"fan"')
 
     app.exec('edit.set refs %s albedo ""' % PBR)
-    app.check("PbrTextures: {albedo: 0, emissive: 0, orm: 0, normal: 0}" in source(app, "refs"),
+    app.check("PbrTextures: {albedo: 0}" in source(app, "refs"),
               "clearing albedo wrote %s" % source(app, "refs"))
     app.expect('eval "refs[%s].albedo == 0"' % PBR, "true")
 

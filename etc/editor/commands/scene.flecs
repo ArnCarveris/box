@@ -204,12 +204,14 @@ fn add_to(e: entity, component: id) -> bool {
     shell.commands.core.add(e, component)
     const short_name = prefab_short_name(script_get(instance_root(e), flecs.core.Identifier).script,
       name)
-    const value = reflect.get(e, component, "")
+    const value = changed_text(e, component)
     prefab_declare(e, reflect.value_type(component) != 0 ? "{short_name}: {value}" : short_name)
   } else if owner != 0 {
     touch(owner)
     shell.commands.core.add(e, component)
-    script_set(e, component, reflect.get(e, component, ""))
+    script_insert(e, reflect.value_type(component) != 0 ?
+      "{prefab_short_name(owner, name)}: {changed_text(e, component)}" :
+      prefab_short_name(owner, name))
   } else {
     shell.commands.core.add(e, component)
     record("add {e.path()} {name}", "rm {e.path()} {name}")
