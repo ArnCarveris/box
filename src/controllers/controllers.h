@@ -97,29 +97,41 @@ typedef enum box_collider_kind_t {
     BoxColliderSphere,   /**< Ball with the radius half[0] */
     BoxColliderCylinder, /**< Cylinder along the second axis, radius half[0], half height half[1] */
     BoxColliderCapsule,  /**< Capsule along the second axis, radius half[0], half height half[1] */
-    BoxColliderMesh      /**< The triangles of the unit mesh of the shape, placed by its pose */
+    BoxColliderMesh      /**< The faces of the unit mesh of the shape, placed by its pose */
 } box_collider_kind_t;
 
-/** The triangles of a unit mesh that bodies collide with, shared by the shapes that use the mesh
- * and held in the mesh cache while it exists */
+/** Most corners of a face of a mesh */
+#define BOX_COLLIDE_CORNERS (32)
+
+/** The faces of a unit mesh that bodies collide with, its coplanar neighbouring triangles merged
+ * into convex faces, shared by the shapes that use the mesh and held in the mesh cache */
 typedef struct box_collide_mesh_t {
-    box_bvh_t tree;   /**< Hierarchy of the triangles, the item of a leaf is a triangle index */
-    vec3 *corners;    /**< Three corners per triangle in the frame of the unit mesh */
-    int32_t count;    /**< Triangles, without the ones that have no area */
-    uint32_t handle;  /**< Mesh handle, held while the triangles exist */
+    box_bvh_t tree;   /**< Hierarchy of the faces, the item of a leaf is a face index */
+    vec3 *points;     /**< Corners of the faces in order, in the frame of the unit mesh */
+    int32_t *starts;  /**< First corner of each face in points, count + 1 entries */
+    vec4 *spheres;    /**< Center and radius of a ball around each face */
+    vec4 *planes;     /**< Unit normal and offset of the plane of each face */
+    int32_t count;    /**< Faces */
+    bool closed;      /**< Every edge joins two faces: the mesh bounds a solid, its faces wind
+                       *   around their outward normal */
+    uint32_t handle;  /**< Mesh handle, held while the faces exist */
     int32_t idle;     /**< Updates in a row the mesh had no users */
 } box_collide_mesh_t;
 
-/** Where a capsule reaches into a triangle of a mesh */
-typedef struct box_collide_tri_t {
-    vec3 normal; /**< Direction from the triangle towards the capsule, that moves it out */
-    vec3 face;   /**< Normal of the triangle on the side of the capsule */
-    vec3 point;  /**< Point of the triangle nearest to the segment of the capsule */
-    float gap;   /**< Gap between the capsule and the triangle, negative by the depth */
-} box_collide_tri_t;
+/** Where a capsule reaches into a face of a mesh */
+typedef struct box_collide_face_t {
+    vec3 normal; /**< Direction from the face towards the capsule, that moves it out */
+    vec3 face;   /**< Normal of the face on the side of the capsule */
+    vec3 point;  /**< Point of the face nearest to the segment of the capsule */
+    vec3 out;    /**< Normal of the face the way the mesh winds it */
+    float gap;   /**< Gap between the capsule and the face, negative by the depth */
+    float exit;  /**< Distance along out that takes the capsule clear of the plane of the face */
+    bool back;   /**< The segment runs through the face or behind it, not beside an edge */
+    bool through; /**< The segment of the capsule runs through the face */
+} box_collide_face_t;
 
 /** A shape of the scene as the narrow phase sees it: an oriented box, ball, cylinder or capsule
- * where that is the exact shape, else the triangles of its mesh */
+ * where that is the exact shape, else the faces of its mesh */
 typedef struct box_collider_t {
     ecs_entity_t entity;      /**< The entity of the shape */
     box_collider_kind_t kind; /**< Shape in its own frame */
@@ -132,7 +144,7 @@ typedef struct box_collider_t {
     WorldTransform pose;      /**< Places the unit mesh of a BoxColliderMesh relative to the
                                *   origin: its world transform times the scale of the shape */
     mat3 local;               /**< Inverse of the basis of the pose, zero when it has none */
-    ecs_vec_t *contacts;      /**< Scratch of the contacts of a mesh, box_collide_tri_t */
+    ecs_vec_t *contacts;      /**< Scratch of the contacts of a mesh, box_collide_face_t */
 } box_collider_t;
 
 /** The capsule a controller moves as, from its feet up */
@@ -176,7 +188,7 @@ extern ECS_COMPONENT_DECLARE(ControllerRest);
 typedef struct ControllerScratch {
     ecs_vec_t found;    /**< box_spatial_shape_t, the shapes a read of the shapes overlaps */
     ecs_map_t meshes;   /**< Mesh handle to the box_collide_mesh_t of the mesh */
-    ecs_vec_t contacts; /**< Contacts of the triangles of a mesh a query reaches */
+    ecs_vec_t contacts; /**< Contacts of the faces of a mesh a query reaches */
 } ControllerScratch;
 
 extern ECS_COMPONENT_DECLARE(ControllerScratch);
@@ -185,11 +197,11 @@ extern ECS_COMPONENT_DECLARE(ControllerScratch);
  * index holds for it, placed by its world transform relative to an origin near the query.
  *
  * A Box, Quad, Sphere, IcoSphere, Cylinder or Capsule is that solid while its transform keeps it
- * so, any other shape the triangles of its unit mesh placed by its transform and scale, exact
+ * so, any other shape the faces of its unit mesh placed by its transform and scale, exact
  * under any rotation, scale or shear. Terrain tiles are not indexed: bodies use the height field.
  *
  * @param world The world
- * @param scratch The scratch that keeps the triangles of the meshes
+ * @param scratch The scratch that keeps the faces of the meshes
  * @param shape The shape, from box_spatial_overlap_shapes or box_spatial_shape_of
  * @param origin World position its center is relative to
  * @param out The collider, written
@@ -201,18 +213,33 @@ void box_collider_resolve(
     const dvec3 origin,
     box_collider_t *out);
 
-/** Drop the triangles of the meshes no shape has used for a while.
+/** Get the faces of a mesh, building them on the first request.
+ *
+ * The scratch holds the mesh in the cache while it keeps its faces, so that its handle names
+ * the same mesh until box_collider_meshes_prune drops them.
+ *
+ * @param scratch The scratch that keeps the faces of the meshes
+ * @param cache The mesh cache
+ * @param handle The mesh handle
+ * @return The faces, NULL when the handle is not alive
+ */
+const box_collide_mesh_t* box_collider_mesh(
+    ControllerScratch *scratch,
+    struct box_mesh_cache_t *cache,
+    uint32_t handle);
+
+/** Drop the faces of the meshes no shape has used for a while.
  *
  * @param world The world
- * @param scratch The scratch that keeps the triangles of the meshes
+ * @param scratch The scratch that keeps the faces of the meshes
  */
 void box_collider_meshes_prune(
     const ecs_world_t *world,
     ControllerScratch *scratch);
 
-/** Free the triangles of every mesh without releasing the meshes, when the world goes away.
+/** Free the faces of every mesh without releasing the meshes, when the world goes away.
  *
- * @param scratch The scratch that keeps the triangles of the meshes
+ * @param scratch The scratch that keeps the faces of the meshes
  */
 void box_collider_meshes_fini(
     ControllerScratch *scratch);
@@ -235,10 +262,10 @@ typedef void (*box_collider_visit_t)(
     void *ctx);
 
 /** Find where a capsule reaches into a collider: one contact for a box, ball, cylinder or
- * capsule, one per triangle of a mesh (contacts that coincide count once).
+ * capsule, of a mesh the deepest per direction, or the way out of a closed mesh it is inside.
  *
  * With surface set, a contact facing up by BOX_CONTROLLER_SUPPORT or more gets the normal of the
- * face it lies on: of a mesh the triangle through it facing up the most, else where a ray down
+ * face it lies on: of a mesh the face through it facing up the most, else where a ray down
  * from the lower cap enters, or up when it misses (round for a ball, capsule or cylinder side).
  *
  * @param c The collider
@@ -246,7 +273,7 @@ typedef void (*box_collider_visit_t)(
  * @param b Center of the upper cap of the capsule
  * @param radius Radius of the capsule
  * @param hint Way out when the segment runs through the core of a ball or capsule, or through a
- * triangle, along whose normal it is pushed out; NULL for the side most of the segment is on
+ * face, along whose normal it is pushed out; NULL for the side most of the segment is on
  * @param surface Find the surface of the contacts
  * @param visit Receives each contact
  * @param ctx Context passed to visit
@@ -265,7 +292,7 @@ int32_t box_collider_push(
 /** Find how far a capsule can move along a direction before it can touch a collider.
  *
  * Conservative advancement: the capsule cannot reach a convex shape, a box, ball, cylinder,
- * capsule or one triangle of a mesh, before it crosses the plane that separates them, which it
+ * capsule or one face of a mesh, before it crosses the plane that separates them, which it
  * approaches at the speed of the direction along the normal of that plane.
  *
  * A shape the capsule already reaches into limits the move only while it moves into it, by as
@@ -275,10 +302,10 @@ int32_t box_collider_push(
  * @param a Center of the lower cap of the capsule
  * @param b Center of the upper cap of the capsule
  * @param radius Radius of the capsule
- * @param hint Way out when the segment runs through a core or a triangle, may be NULL
+ * @param hint Way out when the segment runs through a core or a face, may be NULL
  * @param dir The unit direction of the motion
  * @param limit Depth a push can always undo
- * @param reach Distance along dir beyond which triangles of a mesh do not matter
+ * @param reach Distance along dir beyond which faces of a mesh do not matter
  * @return Distance along dir that reaches into the collider no further than a push undoes,
  * FLT_MAX when the capsule moves away from it, at least reach when it is that far from a mesh
  */
@@ -293,7 +320,7 @@ float box_collider_clearance(
     float reach);
 
 /** Intersect a ray with the outside of a collider: its box, ball, cylinder or capsule, or either
- * side of a triangle of its mesh.
+ * side of a face of its mesh.
  *
  * @param c The collider
  * @param origin Origin of the ray

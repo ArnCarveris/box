@@ -98,7 +98,7 @@ typedef struct box_move_t {
 /** Context of a ray that searches the ground below a body */
 typedef struct box_move_ray_t {
     const ecs_world_t *world;          /**< The world */
-    ControllerScratch *scratch;        /**< Scratch that keeps the triangles of the meshes */
+    ControllerScratch *scratch;        /**< Scratch that keeps the faces of the meshes */
     const box_controller_body_t *body; /**< The body */
     dvec3 feet;                        /**< World position of the feet, the origin of the ray
                                         *   is relative to it */
@@ -755,7 +755,7 @@ static void box_move_push(
 /** Find how far the capsule can move along a direction before it can touch a shape.
  *
  * Conservative advancement (box_collider_clearance): the capsule cannot reach a convex shape,
- * or a triangle of a mesh, before it crosses the plane that separates them, which it approaches
+ * or a face of a mesh, before it crosses the plane that separates them, which it approaches
  * at the speed of the direction along the normal of that plane.
  *
  * A shape the capsule already touches limits the move only while it moves into it, by as much

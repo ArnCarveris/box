@@ -6,9 +6,9 @@
  * axis aligned: the distance between the capsule segment and the shape closes in by projecting
  * onto each in turn.
  *
- * Every other shape is the triangles of its unit mesh, kept once per mesh in a hierarchy and
+ * Every other shape is the convex faces of its unit mesh, kept once per mesh in a hierarchy and
  * placed by the pose of the shape, so any rotation, scale or shear is exact; a query only tests
- * the triangles whose placed boxes it reaches.
+ * the faces whose placed boxes it reaches.
  */
 
 #include "controllers.h"
@@ -27,14 +27,15 @@
 /** Cosine between two axes of a transform below which they count as perpendicular */
 #define BOX_COLLIDE_SHEAR (1e-4f)
 
-/** Distance within which the contacts of the triangles of a mesh touch the same point */
+/** Distance within which the contacts of the faces of a mesh touch the same point */
 #define BOX_COLLIDE_SHARE (1e-4f)
 
-/** Updates in a row a mesh has no users before its triangles are dropped */
-#define BOX_COLLIDE_MESH_IDLE (60)
+/** Cosine between a hint and the normal of a face below which the hint does not pick the side a
+ * segment through the face is pushed to */
+#define BOX_COLLIDE_HINT (0.05f)
 
-/** Most meshes one update drops the triangles of */
-#define BOX_COLLIDE_MESH_DROP (64)
+/** Cosine between the normals of two contacts of a mesh above which they push the same way */
+#define BOX_COLLIDE_ALIGN (0.9999f)
 
 /** Test whether two extents are equal within the tolerance of a round shape.
  *
@@ -115,149 +116,16 @@ static box_collider_kind_t box_collide_kind(
     return result;
 }
 
-/** Collect the triangles of a unit mesh and build their hierarchy.
- *
- * Triangles without area, with an index out of range or a corner that is not finite are left
- * out, as no capsule or ray can touch them.
- *
- * @param mesh The unit mesh
- * @param out The triangles, written
- */
-static void box_collide_mesh_build(
-    const box_mesh_t *mesh,
-    box_collide_mesh_t *out)
-{
-    int32_t i, k, count = (mesh->index_count ? mesh->index_count : mesh->vertex_count) / 3;
-    box_bvh_leaf_t *leaves = count ? ecs_os_malloc_n(box_bvh_leaf_t, count) : NULL;
-    out->corners = count ? ecs_os_malloc_n(vec3, count * 3) : NULL;
-    out->count = 0;
-    box_bvh_init(&out->tree);
-    for (i = 0; i < count; i ++) {
-        vec3 *v = &out->corners[out->count * 3];
-        vec3 e1, e2, n;
-        bool valid = true;
-        for (k = 0; k < 3 && valid; k ++) {
-            uint32_t index = mesh->index_count ? mesh->indices[i * 3 + k] : (uint32_t)(i * 3 + k);
-            valid = index < (uint32_t)mesh->vertex_count;
-            if (valid) {
-                glm_vec3_copy(mesh->vertices[index].position, v[k]);
-                valid = isfinite(v[k][0] + v[k][1] + v[k][2]);
-            }
-        }
-
-        if (!valid) {
-            continue;
-        }
-
-        glm_vec3_sub(v[1], v[0], e1);
-        glm_vec3_sub(v[2], v[0], e2);
-        glm_vec3_cross(e1, e2, n);
-        if (!(glm_vec3_norm2(n) > 0)) {
-            continue;
-        }
-
-        glm_vec3_minv(v[0], v[1], leaves[out->count].min);
-        glm_vec3_minv(leaves[out->count].min, v[2], leaves[out->count].min);
-        glm_vec3_maxv(v[0], v[1], leaves[out->count].max);
-        glm_vec3_maxv(leaves[out->count].max, v[2], leaves[out->count].max);
-        leaves[out->count].item = out->count;
-        out->count ++;
-    }
-
-    if (out->count) {
-        box_bvh_build(&out->tree, leaves, out->count);
-    }
-
-    ecs_os_free(leaves);
-}
-
-/** Get the triangles of a mesh, collecting them on the first request.
- *
- * The scratch holds the mesh in the cache while it keeps its triangles, so that its handle
- * names the same mesh until box_collider_meshes_prune drops them.
- *
- * @param scratch The scratch that keeps the triangles of the meshes
- * @param cache The mesh cache
- * @param handle The mesh handle
- * @return The triangles, NULL when the handle is not alive
- */
-static const box_collide_mesh_t* box_collide_mesh(
-    ControllerScratch *scratch,
-    box_mesh_cache_t *cache,
-    uint32_t handle)
-{
-    box_collide_mesh_t *result = ecs_map_get_deref(&scratch->meshes, box_collide_mesh_t,
-        handle);
-    const box_mesh_t *mesh = result ? NULL : box_mesh_cache_get(cache, handle);
-    if (mesh) {
-        result = ecs_os_calloc_t(box_collide_mesh_t);
-        result->handle = handle;
-        box_collide_mesh_build(mesh, result);
-        box_mesh_cache_hold(cache, handle);
-        ecs_map_insert_ptr(&scratch->meshes, handle, result);
-    }
-
-    return result;
-}
-
-/** Free the triangles of a mesh.
- *
- * @param mesh The triangles
- */
-static void box_collide_mesh_free(
-    box_collide_mesh_t *mesh)
-{
-    box_bvh_fini(&mesh->tree);
-    ecs_os_free(mesh->corners);
-    ecs_os_free(mesh);
-}
-
-void box_collider_meshes_prune(
-    const ecs_world_t *world,
-    ControllerScratch *scratch)
-{
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
-    ecs_map_iter_t it = ecs_map_iter(&scratch->meshes);
-    uint32_t drop[BOX_COLLIDE_MESH_DROP];
-    int32_t i, count = 0;
-    while (cache && ecs_map_next(&it)) {
-        box_collide_mesh_t *mesh = ecs_map_ptr(&it);
-        mesh->idle = box_mesh_cache_users(cache, mesh->handle) ? 0 : mesh->idle + 1;
-        if (mesh->idle > BOX_COLLIDE_MESH_IDLE && count < BOX_COLLIDE_MESH_DROP) {
-            drop[count ++] = mesh->handle;
-        }
-    }
-
-    for (i = 0; i < count; i ++) {
-        box_collide_mesh_t *mesh = ecs_map_get_deref(&scratch->meshes, box_collide_mesh_t,
-            drop[i]);
-        ecs_map_remove(&scratch->meshes, drop[i]);
-        box_mesh_cache_unhold(cache, mesh->handle);
-        box_collide_mesh_free(mesh);
-    }
-}
-
-void box_collider_meshes_fini(
-    ControllerScratch *scratch)
-{
-    ecs_map_iter_t it = ecs_map_iter(&scratch->meshes);
-    while (ecs_map_next(&it)) {
-        box_collide_mesh_free(ecs_map_ptr(&it));
-    }
-
-    ecs_map_fini(&scratch->meshes);
-}
-
-/** Place the triangles of the mesh of a shape: its world transform times the scale of its unit
+/** Place the faces of the mesh of a shape: its world transform times the scale of its unit
  * mesh, and the depth of a ProfileExtrusion, whose mesh spans a unit depth.
  *
  * @param world The world
- * @param scratch The scratch that keeps the triangles of the meshes
+ * @param scratch The scratch that keeps the faces of the meshes
  * @param e The shape
  * @param t The world transform, NULL for none
  * @param origin World position the pose is relative to
  * @param out The collider, its mesh and pose are written
- * @return false when the shape has no triangles
+ * @return false when the shape has no faces
  */
 static bool box_collide_place(
     const ecs_world_t *world,
@@ -270,7 +138,7 @@ static bool box_collide_place(
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const ShapeSurface *surface = shape ? ecs_get(world, e, ShapeSurface) : NULL;
     box_mesh_cache_t *cache = shape && shape->mesh ? box_mesh_cache_of(world) : NULL;
-    const box_collide_mesh_t *mesh = cache ? box_collide_mesh(scratch, cache, shape->mesh) :
+    const box_collide_mesh_t *mesh = cache ? box_collider_mesh(scratch, cache, shape->mesh) :
         NULL;
     vec3 scale;
     int32_t i, j;
@@ -812,28 +680,59 @@ static float box_collide_normal(
     return result;
 }
 
-/** A query of a capsule against the triangles of a mesh */
+/** A query of a capsule against the faces of a mesh */
 typedef struct box_collide_query_t {
     const box_collider_t *c; /**< The collider */
     vec3 offset;             /**< Position of the pose of the mesh */
     vec3 a;                  /**< Center of the lower cap of the capsule */
     vec3 b;                  /**< Center of the upper cap of the capsule */
     float radius;            /**< Radius of the capsule */
-    vec3 hint;               /**< Way out for a segment through a triangle, zero for none */
+    vec3 hint;               /**< Way out for a segment through a face, zero for none */
     vec3 dir;                /**< Unit direction of a motion */
     float limit;             /**< Depth a push can always undo */
     float result;            /**< Distance the motion is clear for */
+    float stretch;           /**< Most the pose of the mesh stretches a distance by */
+    vec3 la;                 /**< Center of the lower cap in the frame of the mesh */
+    vec3 lb;                 /**< Center of the upper cap in the frame of the mesh */
+    bool flat;               /**< The pose of the mesh has no inverse */
     vec3 min;                /**< Lower corner of the box the query covers */
     vec3 max;                /**< Upper corner of the box the query covers */
 } box_collide_query_t;
 
-/** Set up a query of a capsule against the triangles of a mesh.
+/** Get the most a basis stretches a distance by: the length of its longest axis when its axes
+ * are perpendicular, else a bound from the lengths of all of them.
+ *
+ * @param basis The basis
+ * @return The stretch
+ */
+static float box_collide_stretch(
+    const mat3 basis)
+{
+    float len[3], frobenius = 0, result = 0;
+    bool square = true;
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        len[i] = glm_vec3_norm(ECS_CONST_CAST(float*, basis[i]));
+        frobenius += len[i] * len[i];
+        result = fmaxf(result, len[i]);
+    }
+
+    for (i = 0; i < 3; i ++) {
+        float cosine = fabsf(glm_vec3_dot(ECS_CONST_CAST(float*, basis[i]),
+            ECS_CONST_CAST(float*, basis[(i + 1) % 3])));
+        square = square && cosine <= BOX_COLLIDE_SHEAR * len[i] * len[(i + 1) % 3];
+    }
+
+    return square ? result : sqrtf(frobenius);
+}
+
+/** Set up a query of a capsule against the faces of a mesh.
  *
  * @param c The collider
  * @param a Center of the lower cap of the capsule
  * @param b Center of the upper cap of the capsule
  * @param radius Radius of the capsule
- * @param hint Way out for a segment through a triangle, may be NULL
+ * @param hint Way out for a segment through a face, may be NULL
  * @param out The query, written
  */
 static void box_collide_query_init(
@@ -855,152 +754,219 @@ static void box_collide_query_init(
         out->b[i] = b[i];
         out->hint[i] = hint ? hint[i] : 0;
     }
+
+    out->stretch = box_collide_stretch(c->pose.basis);
+    out->flat = glm_mat3_det(ECS_CONST_CAST(vec3*, c->local)) == 0;
+    glm_vec3_sub(out->a, out->offset, out->la);
+    glm_vec3_sub(out->b, out->offset, out->lb);
+    glm_mat3_mulv(ECS_CONST_CAST(vec3*, c->local), out->la, out->la);
+    glm_mat3_mulv(ECS_CONST_CAST(vec3*, c->local), out->lb, out->lb);
 }
 
-/** Get the corners of a triangle of a mesh placed by the pose of a collider.
+/** A face of a mesh placed by the pose of a collider */
+typedef struct box_collide_poly_t {
+    vec3 v[BOX_COLLIDE_CORNERS]; /**< Corners, in order around the normal */
+    vec3 n;                      /**< Unit normal, the way the mesh winds the face */
+    int32_t count;               /**< Corners */
+} box_collide_poly_t;
+
+/** Test whether a capsule can reach the plane of a face of a mesh within a distance along the
+ * direction of the query, from the plane in the frame of the mesh, before the corners of the
+ * face are placed.
  *
  * @param q The query
- * @param tri The triangle
- * @param v Receives the corners
+ * @param face The face
+ * @param distance How far the capsule moves along the direction of the query
+ * @return false when the capsule stays on one side of the plane, clear of it
  */
-static void box_collide_tri_corners(
+static bool box_collide_reach(
     const box_collide_query_t *q,
-    int32_t tri,
-    vec3 v[3])
+    int32_t face,
+    float distance)
 {
-    const vec3 *src = &q->c->mesh->corners[tri * 3];
+    const float *plane = q->c->mesh->planes[face];
+    vec3 n;
+    float len, sa, sb, gap, approach;
+    bool result = true;
+    int32_t i;
+    if (q->flat) {
+        goto done;
+    }
+
+    for (i = 0; i < 3; i ++) {
+        n[i] = glm_vec3_dot(ECS_CONST_CAST(float*, q->c->local[i]), ECS_CONST_CAST(float*, plane));
+    }
+
+    len = glm_vec3_norm(n);
+    if (len == 0) {
+        result = false;
+        goto done;
+    }
+
+    sa = (glm_vec3_dot(ECS_CONST_CAST(float*, plane), ECS_CONST_CAST(float*, q->la)) -
+        plane[3]) / len;
+    sb = (glm_vec3_dot(ECS_CONST_CAST(float*, plane), ECS_CONST_CAST(float*, q->lb)) -
+        plane[3]) / len;
+    if ((sa > 0) == (sb > 0)) {
+        gap = fminf(fabsf(sa), fabsf(sb)) - q->radius - BOX_COLLIDE_SHARE;
+        approach = -glm_vec3_dot(ECS_CONST_CAST(float*, q->dir), n) / len *
+            (sa > 0 ? 1.0f : -1.0f);
+        result = gap < 0 || (approach > 0 && gap < distance * approach);
+    }
+
+done:
+    return result;
+}
+
+/** Get a face of a mesh placed by the pose of a collider.
+ *
+ * @param q The query
+ * @param face The face
+ * @param out Receives the placed face
+ * @return false when the placed face has no area
+ */
+static bool box_collide_poly(
+    const box_collide_query_t *q,
+    int32_t face,
+    box_collide_poly_t *out)
+{
+    const box_collide_mesh_t *mesh = q->c->mesh;
+    const vec3 *src = &mesh->points[mesh->starts[face]];
     const vec3 *basis = q->c->pose.basis;
+    float len;
     int32_t i, k;
-    for (k = 0; k < 3; k ++) {
+    out->count = mesh->starts[face + 1] - mesh->starts[face];
+    for (k = 0; k < out->count; k ++) {
         for (i = 0; i < 3; i ++) {
-            v[k][i] = q->offset[i] + basis[0][i] * src[k][0] + basis[1][i] * src[k][1] +
+            out->v[k][i] = q->offset[i] + basis[0][i] * src[k][0] + basis[1][i] * src[k][1] +
                 basis[2][i] * src[k][2];
         }
     }
-}
 
-/** Find the point of a triangle nearest to a point (Ericson, Real-Time Collision Detection,
- * 5.1.5).
- *
- * @param p The point
- * @param v The corners of the triangle
- * @param out Receives the nearest point
- */
-static void box_collide_on_triangle(
-    const vec3 p,
-    const vec3 v[3],
-    vec3 out)
-{
-    vec3 ab, ac, ap, bp, cp, bc;
-    float d1, d2, d3, d4, d5, d6, va, vb, vc, denom;
-    glm_vec3_sub(ECS_CONST_CAST(float*, v[1]), ECS_CONST_CAST(float*, v[0]), ab);
-    glm_vec3_sub(ECS_CONST_CAST(float*, v[2]), ECS_CONST_CAST(float*, v[0]), ac);
-    glm_vec3_sub(ECS_CONST_CAST(float*, p), ECS_CONST_CAST(float*, v[0]), ap);
-    glm_vec3_sub(ECS_CONST_CAST(float*, p), ECS_CONST_CAST(float*, v[1]), bp);
-    glm_vec3_sub(ECS_CONST_CAST(float*, p), ECS_CONST_CAST(float*, v[2]), cp);
-    glm_vec3_sub(ECS_CONST_CAST(float*, v[2]), ECS_CONST_CAST(float*, v[1]), bc);
-    d1 = glm_vec3_dot(ab, ap);
-    d2 = glm_vec3_dot(ac, ap);
-    d3 = glm_vec3_dot(ab, bp);
-    d4 = glm_vec3_dot(ac, bp);
-    d5 = glm_vec3_dot(ab, cp);
-    d6 = glm_vec3_dot(ac, cp);
-    vc = d1 * d4 - d3 * d2;
-    vb = d5 * d2 - d1 * d6;
-    va = d3 * d6 - d5 * d4;
-    if (d1 <= 0 && d2 <= 0) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, v[0]), out);
-    } else if (d3 >= 0 && d4 <= d3) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, v[1]), out);
-    } else if (vc <= 0 && d1 >= 0 && d3 <= 0) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, v[0]), out);
-        glm_vec3_muladds(ab, d1 / (d1 - d3), out);
-    } else if (d6 >= 0 && d5 <= d6) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, v[2]), out);
-    } else if (vb <= 0 && d2 >= 0 && d6 <= 0) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, v[0]), out);
-        glm_vec3_muladds(ac, d2 / (d2 - d6), out);
-    } else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, v[1]), out);
-        glm_vec3_muladds(bc, (d4 - d3) / ((d4 - d3) + (d5 - d6)), out);
-    } else {
-        denom = 1.0f / (va + vb + vc);
-        glm_vec3_copy(ECS_CONST_CAST(float*, v[0]), out);
-        glm_vec3_muladds(ab, vb * denom, out);
-        glm_vec3_muladds(ac, vc * denom, out);
+    glm_vec3_zero(out->n);
+    for (k = 0; k < out->count; k ++) {
+        const float *a = out->v[k], *b = out->v[(k + 1) % out->count];
+        out->n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        out->n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        out->n[2] += (a[0] - b[0]) * (a[1] + b[1]);
     }
+
+    len = glm_vec3_norm(out->n);
+    if (len > 0) {
+        glm_vec3_scale(out->n, 1.0f / len, out->n);
+    }
+
+    return len > 0;
 }
 
-/** Test whether a point of the plane of a triangle lies inside it.
+/** Test whether the capsule of a query can reach the ball around a face of a mesh before it
+ * moves a distance along the direction of the query.
+ *
+ * @param q The query
+ * @param face The face
+ * @param distance Distance along the direction of the query
+ * @return false when it cannot
+ */
+static bool box_collide_near(
+    const box_collide_query_t *q,
+    int32_t face,
+    float distance)
+{
+    const float *sphere = q->c->mesh->spheres[face];
+    const vec3 *basis = q->c->pose.basis;
+    vec3 center, p;
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        center[i] = q->offset[i] + basis[0][i] * sphere[0] + basis[1][i] * sphere[1] +
+            basis[2][i] * sphere[2];
+    }
+
+    box_collide_on_segment(q->a, q->b, center, p);
+
+    return glm_vec3_distance(p, center) <= sphere[3] * q->stretch + q->radius + distance +
+        BOX_COLLIDE_SHARE;
+}
+
+/** Test whether a point of the plane of a face lies inside it.
  *
  * @param x The point
- * @param v The corners of the triangle
- * @param n The normal of the triangle, the cross product of its first two edges
+ * @param f The face
  * @return true when the point is inside or on an edge
  */
-static bool box_collide_in_triangle(
+static bool box_collide_in_poly(
     const vec3 x,
-    const vec3 v[3],
-    const vec3 n)
+    const box_collide_poly_t *f)
 {
     bool result = true;
     int32_t k;
-    for (k = 0; k < 3 && result; k ++) {
+    for (k = 0; k < f->count && result; k ++) {
         vec3 e, d, cross;
-        glm_vec3_sub(ECS_CONST_CAST(float*, v[(k + 1) % 3]), ECS_CONST_CAST(float*, v[k]), e);
-        glm_vec3_sub(ECS_CONST_CAST(float*, x), ECS_CONST_CAST(float*, v[k]), d);
+        glm_vec3_sub(ECS_CONST_CAST(float*, f->v[(k + 1) % f->count]),
+            ECS_CONST_CAST(float*, f->v[k]), e);
+        glm_vec3_sub(ECS_CONST_CAST(float*, x), ECS_CONST_CAST(float*, f->v[k]), d);
         glm_vec3_cross(e, d, cross);
-        result = glm_vec3_dot(cross, ECS_CONST_CAST(float*, n)) >= 0;
+        result = glm_vec3_dot(cross, ECS_CONST_CAST(float*, f->n)) >= 0;
     }
 
     return result;
 }
 
-/** Find the nearest points of a segment and a triangle: where the segment runs through the
- * triangle, else the nearest of the ends against the triangle and the segment against the edges.
+/** Find the nearest points of a segment and a face: where the segment runs through the face,
+ * else the end nearest the plane when it lies over the face, else the nearest points of the
+ * segment and the edges it reaches past, as only those can hold the nearest point.
  *
  * @param p0 First end of the segment
  * @param p1 Second end of the segment
- * @param v The corners of the triangle
- * @param n The normal of the triangle, the cross product of its first two edges
+ * @param f The face
  * @param p Receives the nearest point of the segment
- * @param q Receives the nearest point of the triangle
+ * @param q Receives the nearest point of the face
+ * @return true when the nearest point of the face is inside it, false when it is on an edge
  */
-static void box_collide_segment_triangle(
+static bool box_collide_segment_poly(
     const vec3 p0,
     const vec3 p1,
-    const vec3 v[3],
-    const vec3 n,
+    const box_collide_poly_t *f,
     vec3 p,
     vec3 q)
 {
     vec3 d0, d1, cp, cq;
-    float s0, s1, best;
+    float s0, s1, best = FLT_MAX;
     int32_t k;
-    glm_vec3_sub(ECS_CONST_CAST(float*, p0), ECS_CONST_CAST(float*, v[0]), d0);
-    glm_vec3_sub(ECS_CONST_CAST(float*, p1), ECS_CONST_CAST(float*, v[0]), d1);
-    s0 = glm_vec3_dot(d0, ECS_CONST_CAST(float*, n));
-    s1 = glm_vec3_dot(d1, ECS_CONST_CAST(float*, n));
+    bool result = true;
+    glm_vec3_sub(ECS_CONST_CAST(float*, p0), ECS_CONST_CAST(float*, f->v[0]), d0);
+    glm_vec3_sub(ECS_CONST_CAST(float*, p1), ECS_CONST_CAST(float*, f->v[0]), d1);
+    s0 = glm_vec3_dot(d0, ECS_CONST_CAST(float*, f->n));
+    s1 = glm_vec3_dot(d1, ECS_CONST_CAST(float*, f->n));
     if (((s0 <= 0 && s1 >= 0) || (s0 >= 0 && s1 <= 0)) && s0 != s1) {
         glm_vec3_lerp(ECS_CONST_CAST(float*, p0), ECS_CONST_CAST(float*, p1), s0 / (s0 - s1), p);
-        if (box_collide_in_triangle(p, v, n)) {
-            glm_vec3_copy(p, q);
-            goto done;
+        glm_vec3_copy(p, q);
+    } else {
+        float s = fabsf(s0) <= fabsf(s1) ? s0 : s1;
+        glm_vec3_copy(ECS_CONST_CAST(float*, fabsf(s0) <= fabsf(s1) ? p0 : p1), p);
+        glm_vec3_copy(p, q);
+        glm_vec3_muladds(ECS_CONST_CAST(float*, f->n), -s, q);
+    }
+
+    if (box_collide_in_poly(q, f)) {
+        goto done;
+    }
+
+    result = false;
+    for (k = 0; k < f->count; k ++) {
+        const float *v = f->v[k], *w = f->v[(k + 1) % f->count];
+        vec3 e, c0, c1;
+        glm_vec3_sub(ECS_CONST_CAST(float*, w), ECS_CONST_CAST(float*, v), e);
+        glm_vec3_sub(ECS_CONST_CAST(float*, p0), ECS_CONST_CAST(float*, v), d0);
+        glm_vec3_sub(ECS_CONST_CAST(float*, p1), ECS_CONST_CAST(float*, v), d1);
+        glm_vec3_cross(e, d0, c0);
+        glm_vec3_cross(e, d1, c1);
+        if (glm_vec3_dot(c0, ECS_CONST_CAST(float*, f->n)) > 0 &&
+            glm_vec3_dot(c1, ECS_CONST_CAST(float*, f->n)) > 0)
+        {
+            continue;
         }
-    }
 
-    glm_vec3_copy(ECS_CONST_CAST(float*, p0), p);
-    box_collide_on_triangle(p0, v, q);
-    best = glm_vec3_distance2(p, q);
-    box_collide_on_triangle(p1, v, cq);
-    if (glm_vec3_distance2(ECS_CONST_CAST(float*, p1), cq) < best) {
-        best = glm_vec3_distance2(ECS_CONST_CAST(float*, p1), cq);
-        glm_vec3_copy(ECS_CONST_CAST(float*, p1), p);
-        glm_vec3_copy(cq, q);
-    }
-
-    for (k = 0; k < 3; k ++) {
-        box_collide_segments(p0, p1, v[k], v[(k + 1) % 3], cp, cq);
+        box_collide_segments(p0, p1, v, w, cp, cq);
         if (glm_vec3_distance2(cp, cq) < best) {
             best = glm_vec3_distance2(cp, cq);
             glm_vec3_copy(cp, p);
@@ -1009,138 +975,124 @@ static void box_collide_segment_triangle(
     }
 
 done:
-    return;
+    return result;
 }
 
-/** Find where the capsule of a query touches a triangle of a mesh.
+/** Find where the capsule of a query touches a face of a mesh.
  *
- * A segment on one side of the plane of the triangle, at least the radius from it, that reaches
- * the plane no sooner than a distance along the direction of the query is skipped. A segment
- * through the triangle is pushed out along its normal, to the side of the hint or of most of it.
+ * A segment on one side of the plane of the face, at least the radius from it, that reaches the
+ * plane no sooner than a distance along the direction of the query is skipped. A segment through
+ * the face is pushed out along its normal, to the side of the hint or of most of it.
  *
  * @param q The query
- * @param tri The triangle
+ * @param face The face
  * @param distance Distance along the direction of the query, 0 to skip only what is apart
  * @param out Receives the contact
- * @return false when the triangle was skipped
+ * @return false when the face was skipped
  */
-static bool box_collide_tri(
+static bool box_collide_mesh_face(
     const box_collide_query_t *q,
-    int32_t tri,
+    int32_t face,
     float distance,
-    box_collide_tri_t *out)
+    box_collide_face_t *out)
 {
-    vec3 v[3], e1, e2, n, f, p, d, da, db;
-    float dist, len, sa, sb, gap, approach;
-    int32_t i;
-    bool result = false;
-    box_collide_tri_corners(q, tri, v);
-    for (i = 0; i < 3; i ++) {
-        if (fmaxf(fmaxf(v[0][i], v[1][i]), v[2][i]) < q->min[i] ||
-            fminf(fminf(v[0][i], v[1][i]), v[2][i]) > q->max[i])
-        {
-            goto done;
-        }
-    }
-
-    glm_vec3_sub(v[1], v[0], e1);
-    glm_vec3_sub(v[2], v[0], e2);
-    glm_vec3_cross(e1, e2, n);
-    len = glm_vec3_norm(n);
-    if (!(len > 0)) {
+    box_collide_poly_t f;
+    vec3 p, d, da, db;
+    float dist, sa, sb, gap, approach;
+    bool result = false, interior;
+    if (!box_collide_near(q, face, distance) || !box_collide_reach(q, face, distance) ||
+        !box_collide_poly(q, face, &f))
+    {
         goto done;
     }
 
-    glm_vec3_scale(n, 1.0f / len, f);
-    glm_vec3_sub(ECS_CONST_CAST(float*, q->a), v[0], da);
-    glm_vec3_sub(ECS_CONST_CAST(float*, q->b), v[0], db);
-    sa = glm_vec3_dot(da, f);
-    sb = glm_vec3_dot(db, f);
+    glm_vec3_sub(ECS_CONST_CAST(float*, q->a), f.v[0], da);
+    glm_vec3_sub(ECS_CONST_CAST(float*, q->b), f.v[0], db);
+    sa = glm_vec3_dot(da, f.n);
+    sb = glm_vec3_dot(db, f.n);
     if ((sa > 0) == (sb > 0)) {
         gap = fminf(fabsf(sa), fabsf(sb)) - q->radius;
-        approach = -glm_vec3_dot(ECS_CONST_CAST(float*, q->dir), f) * (sa > 0 ? 1.0f : -1.0f);
+        approach = -glm_vec3_dot(ECS_CONST_CAST(float*, q->dir), f.n) * (sa > 0 ? 1.0f : -1.0f);
         if (gap >= 0 && (approach <= 0 || gap >= distance * approach)) {
             goto done;
         }
     }
 
-    box_collide_segment_triangle(q->a, q->b, v, n, p, out->point);
+    interior = box_collide_segment_poly(q->a, q->b, &f, p, out->point);
     glm_vec3_sub(p, out->point, d);
     dist = glm_vec3_norm(d);
     if (dist > BOX_COLLIDE_TOUCH) {
         glm_vec3_scale(d, 1.0f / dist, out->normal);
         out->gap = dist - q->radius;
     } else {
-        float side = glm_vec3_dot(f, ECS_CONST_CAST(float*, q->hint));
-        side = side != 0 ? side : sa + sb;
-        glm_vec3_scale(f, side < 0 ? -1.0f : 1.0f, out->normal);
+        float side = glm_vec3_dot(f.n, ECS_CONST_CAST(float*, q->hint));
+        side = fabsf(side) > BOX_COLLIDE_HINT ? side : sa + sb;
+        glm_vec3_scale(f.n, side < 0 ? -1.0f : 1.0f, out->normal);
         out->gap = -q->radius - fmaxf(fmaxf(-glm_vec3_dot(out->normal, da),
             -glm_vec3_dot(out->normal, db)), 0);
     }
 
-    glm_vec3_scale(f, glm_vec3_dot(f, out->normal) < 0 ? -1.0f : 1.0f, out->face);
+    out->through = dist <= BOX_COLLIDE_TOUCH;
+    out->back = out->through || (interior && glm_vec3_dot(d, f.n) < 0);
+    out->exit = q->radius + fmaxf(-fminf(sa, sb), 0);
+    glm_vec3_copy(f.n, out->out);
+    glm_vec3_scale(f.n, glm_vec3_dot(f.n, out->normal) < 0 ? -1.0f : 1.0f, out->face);
     result = true;
 
 done:
     return result;
 }
 
-/** Keep the contact of a triangle the capsule of a query reaches into.
+/** Keep the contact of a face the capsule of a query reaches into.
  *
- * @param tri The triangle
+ * @param face The face
  * @param ctx The query
  * @return true to keep walking
  */
-static bool box_collide_tri_push(
-    int32_t tri,
+static bool box_collide_face_push(
+    int32_t face,
     void *ctx)
 {
     const box_collide_query_t *q = ctx;
-    box_collide_tri_t contact;
-    if (box_collide_tri(q, tri, 0, &contact) && contact.gap < 0) {
-        *ecs_vec_append_t(NULL, q->c->contacts, box_collide_tri_t) = contact;
+    box_collide_face_t contact;
+    if (box_collide_mesh_face(q, face, 0, &contact) && contact.gap < 0) {
+        *ecs_vec_append_t(NULL, q->c->contacts, box_collide_face_t) = contact;
     }
 
     return true;
 }
 
-/** Visit the triangles of the mesh of a collider whose boxes overlap a box, which is moved into
- * the frame of the mesh once instead of moving every box of the mesh out of it.
+/** Visit the faces of the mesh of a collider whose boxes overlap the capsule of a query swept
+ * along a motion, bounded in the frame of the mesh so that no box of the mesh moves out of it.
  *
- * @param c The collider
- * @param min Lower corner of the box, relative to the origin
- * @param max Upper corner of the box, relative to the origin
- * @param visit Receives each triangle
+ * @param q The query, its box bounds the swept capsule
+ * @param motion The motion, NULL for none
+ * @param visit Receives each face
  * @param ctx Context passed to visit
  */
 static void box_collide_overlap(
-    const box_collider_t *c,
-    const vec3 min,
-    const vec3 max,
+    const box_collide_query_t *q,
+    const vec3 motion,
     box_bvh_visit_t visit,
     void *ctx)
 {
-    vec3 center, half, lo, hi;
-    int32_t i, j;
-    if (glm_mat3_det(ECS_CONST_CAST(vec3*, c->local)) == 0) {
-        box_bvh_overlap_placed(&c->mesh->tree, &c->pose, min, max, visit, ctx);
+    const box_collider_t *c = q->c;
+    vec3 m = {0}, lo, hi;
+    int32_t i;
+    if (q->flat) {
+        box_bvh_overlap_placed(&c->mesh->tree, &c->pose, q->min, q->max, visit, ctx);
         goto done;
     }
 
-    for (i = 0; i < 3; i ++) {
-        center[i] = (min[i] + max[i]) * 0.5f - (float)c->pose.position[i];
-        half[i] = (max[i] - min[i]) * 0.5f;
+    if (motion) {
+        glm_mat3_mulv(ECS_CONST_CAST(vec3*, c->local), ECS_CONST_CAST(float*, motion), m);
     }
 
     for (i = 0; i < 3; i ++) {
-        float mid = 0, ext = 0;
-        for (j = 0; j < 3; j ++) {
-            mid += c->local[j][i] * center[j];
-            ext += fabsf(c->local[j][i]) * half[j];
-        }
-
-        lo[i] = mid - ext;
-        hi[i] = mid + ext;
+        float ext = (q->radius + BOX_COLLIDE_SHARE) * sqrtf(c->local[0][i] * c->local[0][i] +
+            c->local[1][i] * c->local[1][i] + c->local[2][i] * c->local[2][i]);
+        lo[i] = fminf(fminf(q->la[i], q->lb[i]), fminf(q->la[i], q->lb[i]) + m[i]) - ext;
+        hi[i] = fmaxf(fmaxf(q->la[i], q->lb[i]), fmaxf(q->la[i], q->lb[i]) + m[i]) + ext;
     }
 
     box_bvh_overlap(&c->mesh->tree, lo, hi, visit, ctx);
@@ -1175,13 +1127,16 @@ static void box_collide_sweep(
     }
 }
 
-/** Find where a capsule reaches into the triangles of a mesh, see box_collider_push.
+/** Find where a capsule reaches into the faces of a mesh, see box_collider_push.
+ *
+ * Of contacts that push the same way only the deepest counts. A capsule through a face of a
+ * closed mesh, or behind faces and in front of none, is inside it: it leaves the nearest way.
  *
  * @param c The collider
  * @param a Center of the lower cap of the capsule
  * @param b Center of the upper cap of the capsule
  * @param radius Radius of the capsule
- * @param hint Way out for a segment through a triangle, may be NULL
+ * @param hint Way out for a segment through a face, may be NULL
  * @param surface Find the surface of the contacts
  * @param visit Receives each contact
  * @param ctx Context passed to visit
@@ -1198,45 +1153,52 @@ static int32_t box_collide_mesh_push(
     void *ctx)
 {
     box_collide_query_t q;
-    box_collider_t bounds = *c;
-    vec3 p, n;
-    int32_t i, j, count, result = 0;
-    bounds.kind = BoxColliderBox;
-    if (box_collide_nearest(&bounds, a, b, radius, p, n) >= 0) {
-        goto done;
-    }
-
+    box_collide_face_t *t;
+    int32_t i, j, count, exit = -1, result = 0;
+    bool front = false, through = false, inside;
     box_collide_query_init(c, a, b, radius, hint, &q);
     box_collide_sweep(a, b, NULL, radius + BOX_COLLIDE_SHARE, q.min, q.max);
     ecs_vec_clear(c->contacts);
-    box_collide_overlap(c, q.min, q.max, box_collide_tri_push, &q);
-    const box_collide_tri_t *t = ecs_vec_first_t(c->contacts, box_collide_tri_t);
+    box_collide_overlap(&q, NULL, box_collide_face_push, &q);
+    t = ecs_vec_first_t(c->contacts, box_collide_face_t);
     count = ecs_vec_count(c->contacts);
     for (i = 0; i < count; i ++) {
+        front = front || !t[i].back;
+        through = through || t[i].through;
+        if (t[i].back && (exit < 0 || t[i].exit < t[exit].exit)) {
+            exit = i;
+        }
+    }
+
+    inside = c->mesh->closed && (through || !front);
+    for (i = 0; i < count; i ++) {
         box_collider_contact_t contact = { .depth = -t[i].gap };
-        bool seen = false;
-        for (j = 0; j < i && !seen; j ++) {
-            seen = glm_vec3_distance2(ECS_CONST_CAST(float*, t[i].point),
-                ECS_CONST_CAST(float*, t[j].point)) <= BOX_COLLIDE_SHARE * BOX_COLLIDE_SHARE &&
-                glm_vec3_distance2(ECS_CONST_CAST(float*, t[i].normal),
-                ECS_CONST_CAST(float*, t[j].normal)) <= BOX_COLLIDE_SHARE * BOX_COLLIDE_SHARE;
+        bool skip = c->mesh->closed && (inside ? i != exit : t[i].back);
+        for (j = 0; j < count && !skip && !inside; j ++) {
+            skip = j != i && !(c->mesh->closed && t[j].back) &&
+                glm_vec3_dot(t[i].normal, t[j].normal) >= BOX_COLLIDE_ALIGN &&
+                (t[j].gap < t[i].gap || (t[j].gap == t[i].gap && j < i));
         }
 
-        if (seen) {
+        if (skip) {
             continue;
         }
 
-        glm_vec3_copy(ECS_CONST_CAST(float*, t[i].normal), contact.normal);
-        glm_vec3_copy(ECS_CONST_CAST(float*, t[i].normal), contact.surface);
-        if (surface && t[i].normal[1] >= BOX_CONTROLLER_SUPPORT) {
-            glm_vec3_copy(ECS_CONST_CAST(float*, t[i].face), contact.surface);
-            for (j = 0; j < count; j ++) {
+        glm_vec3_copy(t[i].normal, contact.normal);
+        if (inside) {
+            glm_vec3_copy(t[i].out, contact.normal);
+            contact.depth = t[i].exit;
+        }
+
+        glm_vec3_copy(contact.normal, contact.surface);
+        if (surface && contact.normal[1] >= BOX_CONTROLLER_SUPPORT) {
+            glm_vec3_copy(inside ? t[i].out : t[i].face, contact.surface);
+            for (j = 0; j < count && !inside; j ++) {
                 if (t[j].face[1] > contact.surface[1] &&
-                    glm_vec3_distance2(ECS_CONST_CAST(float*, t[i].point),
-                    ECS_CONST_CAST(float*, t[j].point)) <=
+                    glm_vec3_distance2(t[i].point, t[j].point) <=
                     BOX_COLLIDE_SHARE * BOX_COLLIDE_SHARE)
                 {
-                    glm_vec3_copy(ECS_CONST_CAST(float*, t[j].face), contact.surface);
+                    glm_vec3_copy(t[j].face, contact.surface);
                 }
             }
         }
@@ -1245,24 +1207,23 @@ static int32_t box_collide_mesh_push(
         result ++;
     }
 
-done:
     return result;
 }
 
-/** Narrow the distance the capsule of a query is clear for by a triangle of a mesh.
+/** Narrow the distance the capsule of a query is clear for by a face of a mesh.
  *
- * @param tri The triangle
+ * @param face The face
  * @param ctx The query
  * @return false once the capsule cannot move at all
  */
-static bool box_collide_tri_clear(
-    int32_t tri,
+static bool box_collide_face_clear(
+    int32_t face,
     void *ctx)
 {
     box_collide_query_t *q = ctx;
-    box_collide_tri_t contact;
+    box_collide_face_t contact;
     float approach, gap;
-    if (!box_collide_tri(q, tri, q->result, &contact)) {
+    if (!box_collide_mesh_face(q, face, q->result, &contact)) {
         goto done;
     }
 
@@ -1302,7 +1263,7 @@ float box_collider_clearance(
         query.result = reach;
         glm_vec3_scale(ECS_CONST_CAST(float*, dir), reach, motion);
         box_collide_sweep(a, b, motion, radius + BOX_COLLIDE_SHARE, query.min, query.max);
-        box_collide_overlap(c, query.min, query.max, box_collide_tri_clear, &query);
+        box_collide_overlap(&query, motion, box_collide_face_clear, &query);
         result = query.result;
         goto done;
     }
@@ -1536,46 +1497,48 @@ static void box_collide_ray_local(
     }
 }
 
-/** A ray against the triangles of a mesh */
+/** A ray against the faces of a mesh */
 typedef struct box_collide_ray_t {
     box_collide_query_t q;  /**< The collider and the position of its pose */
     box_bvh_ray_t ray;      /**< The ray, relative to the origin of the collider */
     float reach;            /**< Distance of the nearest hit so far, the longest that counts */
     vec3 n;                 /**< Normal of the nearest hit, facing the origin of the ray */
-    bool hit;               /**< The ray hit a triangle */
+    bool hit;               /**< The ray hit a face */
 } box_collide_ray_t;
 
-/** Keep the hit of a ray with either side of a triangle when it is the nearest so far.
+/** Keep the hit of a ray with either side of a face when it is the nearest so far.
  *
- * @param tri The triangle
+ * @param face The face
  * @param ctx The ray
  * @return true to keep walking
  */
-static bool box_collide_tri_ray(
-    int32_t tri,
+static bool box_collide_face_ray(
+    int32_t face,
     void *ctx)
 {
     box_collide_ray_t *r = ctx;
-    vec3 v[3], e1, e2, p, s, q, n;
-    float det, u, w, t;
-    box_collide_tri_corners(&r->q, tri, v);
-    glm_vec3_sub(v[1], v[0], e1);
-    glm_vec3_sub(v[2], v[0], e2);
-    glm_vec3_cross(r->ray.dir, e2, p);
-    det = glm_vec3_dot(e1, p);
-    if (det == 0) {
+    box_collide_poly_t f;
+    vec3 d, x;
+    float denom, t;
+    if (!box_collide_poly(&r->q, face, &f)) {
         goto done;
     }
 
-    glm_vec3_sub(r->ray.origin, v[0], s);
-    u = glm_vec3_dot(s, p) / det;
-    glm_vec3_cross(s, e1, q);
-    w = glm_vec3_dot(r->ray.dir, q) / det;
-    t = glm_vec3_dot(e2, q) / det;
-    if (u >= 0 && w >= 0 && u + w <= 1.0f && t >= 0 && t <= r->reach) {
-        glm_vec3_cross(e1, e2, n);
-        glm_vec3_normalize(n);
-        glm_vec3_scale(n, glm_vec3_dot(n, r->ray.dir) > 0 ? -1.0f : 1.0f, r->n);
+    denom = glm_vec3_dot(r->ray.dir, f.n);
+    if (denom == 0) {
+        goto done;
+    }
+
+    glm_vec3_sub(f.v[0], r->ray.origin, d);
+    t = glm_vec3_dot(d, f.n) / denom;
+    if (t < 0 || t > r->reach) {
+        goto done;
+    }
+
+    glm_vec3_copy(r->ray.origin, x);
+    glm_vec3_muladds(r->ray.dir, t, x);
+    if (box_collide_in_poly(x, &f)) {
+        glm_vec3_scale(f.n, denom > 0 ? -1.0f : 1.0f, r->n);
         r->reach = t;
         r->hit = true;
     }
@@ -1600,7 +1563,7 @@ bool box_collider_ray(
         box_collide_query_init(c, origin, origin, 0, NULL, &r.q);
         r.reach = max < FLT_MAX / fmaxf(len, 1.0f) ? max * len : FLT_MAX;
         if (box_bvh_ray_init(&r.ray, origin, dir)) {
-            box_bvh_ray_placed(&c->mesh->tree, &c->pose, &r.ray, &r.reach, box_collide_tri_ray,
+            box_bvh_ray_placed(&c->mesh->tree, &c->pose, &r.ray, &r.reach, box_collide_face_ray,
                 &r);
         }
 

@@ -196,12 +196,12 @@ static void box_controller_scratch_ctor(
     for (i = 0; i < count; i ++) {
         s[i] = (ControllerScratch){0};
         ecs_vec_init_t(NULL, &s[i].found, box_spatial_shape_t, 0);
-        ecs_vec_init_t(NULL, &s[i].contacts, box_collide_tri_t, 0);
+        ecs_vec_init_t(NULL, &s[i].contacts, box_collide_face_t, 0);
         ecs_map_init(&s[i].meshes, NULL);
     }
 }
 
-/** Drop the triangles of the meshes no shape has used for a while.
+/** Drop the faces of the meshes no shape has used for a while.
  *
  * @param it Iterator of the system, which has no terms
  */
@@ -214,7 +214,7 @@ static void BoxControllerMeshesPrune(
     }
 }
 
-/** Free the vectors of controller scratch and the triangles of its meshes.
+/** Free the vectors of controller scratch and the faces of its meshes.
  *
  * @param ptr The scratch
  * @param count Number of scratch values
@@ -230,7 +230,7 @@ static void box_controller_scratch_dtor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         ecs_vec_fini_t(NULL, &s[i].found, box_spatial_shape_t);
-        ecs_vec_fini_t(NULL, &s[i].contacts, box_collide_tri_t);
+        ecs_vec_fini_t(NULL, &s[i].contacts, box_collide_face_t);
         box_collider_meshes_fini(&s[i]);
     }
 }
