@@ -36,19 +36,86 @@ void box_gpu_count(
     box_gpu_t *gpu,
     box_gpu_stat_t stat);
 
-/** Begin a compute pass, timed when it has timestamp writes.
+/** Get the command encoder the stages of a packet share, created on first use after a submit.
+ *
+ * Every submit on the queue of the thread submits it first (box_gpu_api_submit), so the
+ * commands of a stage with an encoder of its own still run after the ones recorded here before
+ * it. The writes on the queue made before that submit are applied before all of its commands:
+ * a stage records here only passes that read no buffer or texture a later stage of the packet
+ * writes through the queue. A buffer a stage maps must not be used here unless the stage
+ * submits (box_gpu_frame_submit) before it maps.
+ *
+ * @param gpu The backend
+ * @return The encoder, owned by the backend
+ */
+WGPUCommandEncoder box_gpu_frame_encoder(
+    box_gpu_t *gpu);
+
+/** Submit the commands recorded into the shared encoder of the packet, if any.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_frame_submit(
+    box_gpu_t *gpu);
+
+/** Release the shared encoder of the packet without submitting it, for a device that is
+ * released. */
+void box_gpu_frame_drop(void);
+
+/** Poll the device without waiting, so the maps that completed call back, once per packet: the
+ * stages of a packet that wait for a map share the poll of the first one that asks.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_poll(
+    box_gpu_t *gpu);
+
+/** Write bytes to a range of a buffer that only the backend writes, unless they are the bytes
+ * it wrote there last.
+ *
+ * @param gpu The backend
+ * @param w The bytes written last, updated
+ * @param fresh Whether the buffer was created since, or a pass wrote the range: write always
+ * @param buffer The buffer
+ * @param offset Byte offset of the range
+ * @param data The bytes
+ * @param size Bytes of data
+ * @return Whether the bytes were written
+ */
+bool box_gpu_write_changed(
+    box_gpu_t *gpu,
+    box_gpu_written_t *w,
+    bool fresh,
+    WGPUBuffer buffer,
+    uint64_t offset,
+    const void *data,
+    size_t size);
+
+/** Forget the bytes last written to a range of a buffer and free them.
+ *
+ * @param w The bytes written last
+ */
+void box_gpu_written_free(
+    box_gpu_written_t *w);
+
+/** Begin a compute pass, timed when it has timestamp writes, and measured by the GPU profile
+ * under a label: with the timestamps of the writes, or with its own without writes.
  *
  * Debug builds assert that the query set of the writes is set and that both indices are below
  * its count, so WGPU_QUERY_SET_INDEX_UNDEFINED fails natively too: emdawnwebgpu passes it on as
  * an out of range index, which makes the pass and its command buffer invalid in the browser.
  *
+ * @param gpu The backend
  * @param encoder The encoder
  * @param writes Timestamps the pass writes, NULL when the pass is not timed
+ * @param label Label of the pass, a string that outlives the backend
  * @return The compute pass
  */
 WGPUComputePassEncoder box_gpu_compute_begin(
+    box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
-    const WGPUPassTimestampWrites *writes);
+    const WGPUPassTimestampWrites *writes,
+    const char *label);
 
 /** Request a render pipeline, created in the background and counted in the stats while it is
  * created and once it exists.
@@ -1201,7 +1268,7 @@ void box_gpu_terrain_bake(
     int32_t slot);
 
 /** Get the timestamp writes of a pass to measure with the GPU profile (gpu_profile.c), on
- * when the BOX_GPU_PROFILE environment variable is set.
+ * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_timing turned it on.
  *
  * @param gpu The backend
  * @param label Label of the pass, a string that outlives the backend
@@ -1213,11 +1280,38 @@ const WGPUPassTimestampWrites* box_gpu_profile_writes(
     const char *label,
     WGPUPassTimestampWrites *out);
 
-/** Begin a render pass that the GPU profile measures under a label when it is on.
+/** Measure a pass that writes timestamps of its own with the GPU profile: the profile resolves
+ * them at the end of the frame, before the queries are written again.
+ *
+ * @param gpu The backend
+ * @param label Label of the pass, a string that outlives the backend
+ * @param writes The timestamps of the pass
+ */
+void box_gpu_profile_borrow(
+    box_gpu_t *gpu,
+    const char *label,
+    const WGPUPassTimestampWrites *writes);
+
+/** Check whether the passes that time themselves write their timestamps: while the detailed
+ * stats (box_render_gpu_stats_detail) or the GPU profile are on. A pass with timestamps is a
+ * pass of its own, so without them the compute passes of a frame share one
+ * (box_gpu_api_compute_pass).
+ *
+ * @param gpu The backend
+ * @return Whether the cull, atmosphere and grass compute passes are timed
+ */
+bool box_gpu_profile_timed(
+    box_gpu_t *gpu);
+
+/** Begin a render pass that the GPU profile measures under a label when it is on, with the
+ * timestamp writes of the pass when it has them.
+ *
+ * The first pass that attaches the image of the target being rendered clears it to the clear
+ * color of the target when it would load it (gpu->clear_view).
  *
  * @param gpu The backend
  * @param encoder The encoder
- * @param desc The pass, measured only without timestamp writes of its own
+ * @param desc The pass
  * @param label Label of the pass, a string that outlives the backend
  * @return The pass
  */
@@ -1239,11 +1333,21 @@ WGPUComputePassEncoder box_gpu_profile_compute_pass(
     WGPUCommandEncoder encoder,
     const char *label);
 
-/** End the frame of the GPU profile: read the frames the queue finished and log their means.
+/** End the frame of the GPU profile: resolve the timestamps of the packet, publish the timings
+ * of the packets the GPU finished and, with BOX_GPU_PROFILE, log their means.
+ *
+ * @param gpu The backend
+ * @param packet The packet the frame rendered
+ */
+void box_gpu_profile_frame(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Release the queries and buffers of the GPU profile, with the device.
  *
  * @param gpu The backend
  */
-void box_gpu_profile_frame(
+void box_gpu_profile_fini(
     box_gpu_t *gpu);
 
 /** Release the bake atlas of a terrain grid mesh.
@@ -1361,20 +1465,26 @@ bool box_gpu_grass_drawn(
  * around its camera: per Grass a reset, a place dispatch over the patches of its grid and a
  * finish that clamps the indirect arguments of its levels and adds the counts of the packet.
  * Of a view that culls by occlusion it places only the blades that cast shadows, its blades
- * are placed after its depth pyramid (box_gpu_grass_record_late).
+ * are placed after its depth pyramid (box_gpu_grass_record_late), and of one that also draws a
+ * depth prepass none: its late pass places the blades that cast too, which then draw into its
+ * cascades before its forward pass (box_gpu_shadow_grass_late), so a frame has a single grass
+ * compute pass.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param packet The packet
  * @param v The view
  * @param slot Slot of the view in the view buffer, whose uniforms are in view_data
+ * @param prepass Whether the view draws a depth prepass, whose late half its forward pass
+ * waits for
  */
 void box_gpu_grass_record(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
-    int32_t slot);
+    int32_t slot,
+    bool prepass);
 
 /** Get the cascades of the directional light of a view the blades of the Grass entities of its
  * scene cast into, which render in every packet instead of keeping their depth.
@@ -1389,10 +1499,11 @@ uint32_t box_gpu_grass_cascades(
     const box_render_packet_t *packet,
     const box_render_view_t *v);
 
-/** Record the render pass that draws the blades the last box_gpu_grass_record placed for a view
- * to cast shadows into a cascade of the view, after its casters: one indirect draw per Grass
- * casting into the cascade and level, timed with the grass passes. No pass when no Grass casts
- * into it.
+/** Record the render pass that draws the blades the last box_gpu_grass_record or
+ * box_gpu_grass_record_late placed for a view to cast shadows into a cascade of the view, after
+ * its casters: one indirect draw per Grass casting into the cascade and level, timed with the
+ * grass passes. No pass when no Grass casts into it, or when the blades that cast are placed in
+ * the other compute pass of the view than late says.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -1401,6 +1512,8 @@ uint32_t box_gpu_grass_cascades(
  * @param layer View of the layer of the cascade, which the pass loads
  * @param matrix Clip space of the cascade of the positions relative to the render origin
  * @param delta The render origin in local units
+ * @param late Whether the late compute pass of the view placed them (box_gpu_shadow_grass_late),
+ * else the first (box_gpu_shadow_render)
  */
 void box_gpu_grass_shadow(
     box_gpu_t *gpu,
@@ -1409,7 +1522,8 @@ void box_gpu_grass_shadow(
     int32_t cascade,
     WGPUTextureView layer,
     const float *matrix,
-    const double delta[3]);
+    const double delta[3],
+    bool late);
 
 /** Check whether a Grass of a scene casts into the spot and point light tiles of its atlas
  * (Grass.shadow_lights), so its tiles render in every packet.
@@ -1449,8 +1563,9 @@ void box_gpu_grass_atlas(
 
 /** Record the compute pass that places the blades of the Grass entities of the scene of a view
  * that culls by occlusion, after the depth pyramid of what it drew first was built
- * (box_gpu_cull_record_late): box_gpu_grass_record placed only the blades that cast shadows,
- * these cull the patches and the blades hidden behind the pyramid. Nothing for another view.
+ * (box_gpu_cull_record_late): box_gpu_grass_record placed at most the blades that cast shadows,
+ * these cull the patches and the blades hidden behind the pyramid, and of a view with a depth
+ * prepass place the blades that cast too. Nothing for another view.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -1474,16 +1589,15 @@ typedef enum box_gpu_grass_phase_t {
 } box_gpu_grass_phase_t;
 
 /** Record the draws of the blades a view placed (box_gpu_grass_record,
- * box_gpu_grass_record_late) into one of its passes, one indirect draw per Grass and level of
- * detail. Replaces the pipeline and the bind group at 1.
+ * box_gpu_grass_record_late) into one of its forward passes, one indirect draw per Grass and
+ * level of detail, writing their depth: its depth prepass does not draw them. Replaces the
+ * pipeline and the bind group at 1.
  *
  * @param gpu The backend
  * @param pass The pass, with the bind group of the view at 0
  * @param packet The packet
  * @param v The view
- * @param format Format of the color target, Undefined for the depth prepass
- * @param equal Whether the pass loads the depth of a prepass that drew the blades, so it tests
- * against it without writing it
+ * @param format Format of the color target
  * @param phase Which of the blades it draws, box_gpu_grass_phase_t
  * @param portal Whether the blades draw only where the stencil holds the portal region of the
  * stencil reference the caller set (box_gpu_portal_stencil_test of the outdoors)
@@ -1495,7 +1609,6 @@ bool box_gpu_grass_draw(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     WGPUTextureFormat format,
-    bool equal,
     int32_t phase,
     bool portal);
 
@@ -1796,7 +1909,9 @@ void box_gpu_shadow_upload(
     int32_t count);
 
 /** Record the shadow passes of a view: its casters drawn into every cascade that renders in
- * the packet, the others keep their depth.
+ * the packet, the others keep their depth. A kept cascade the grass casts into is restored from
+ * the copy of its casters the view's cascade store made when they last rendered, and only the
+ * grass draws into it again.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -1805,6 +1920,23 @@ void box_gpu_shadow_upload(
  * @param slot Slot of the view in the view buffer
  */
 void box_gpu_shadow_render(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    int32_t index,
+    int32_t slot);
+
+/** Record the passes that draw the grass blades the late compute pass of a view placed to cast
+ * shadows (box_gpu_grass_record_late) into every cascade that renders in the packet or that
+ * box_gpu_shadow_render restored, after it drew or restored its casters there. Nothing when its first compute pass placed them.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param index Index of the view in the packet
+ * @param packet The packet
+ * @param slot Slot of the view in the view buffer
+ */
+void box_gpu_shadow_grass_late(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
@@ -2039,6 +2171,9 @@ void box_gpu_atmosphere_environment(
 /** Record the sky view and then the aerial perspective pass of a view whose scene has built
  * atmosphere LUTs, before its forward pass, and the fog in scatter color when it runs a
  * HeightFog whose atmosphere is that of its scene; other views record nothing.
+ *
+ * A view whose uniforms and LUTs are those its passes last ran with records nothing either: its
+ * sky view, aerial perspective and fog color still hold what the passes would write.
  *
  * @param gpu The backend
  * @param t The target
@@ -2638,9 +2773,22 @@ typedef enum box_gpu_fog_segment_t {
                                      *   transmissive draw */
 } box_gpu_fog_segment_t;
 
+/** Uniforms of the height fog, matching HeightFog in etc/shaders/include/height_fog.wgsl */
+typedef struct box_gpu_height_fog_t {
+    mat4 inv_view_proj;             /**< Inverse of the projection times the view matrix */
+    float color[4];                 /**< Linear fog color, density */
+    float params[4];                /**< Falloff, base height, max opacity, 1 when lit */
+    float sun[4];                   /**< Direction toward the sun, 1 when there is one */
+    float sun_color[4];             /**< Sun radiance times its inscatter */
+    float ambient[4];               /**< Ambient light times its inscatter */
+    float atmos[4];                 /**< 1 for the color of the atmosphere, phase g, sun and
+                                     *   ambient inscatter */
+} box_gpu_height_fog_t;
+
 /** Apply the froxel grid the view injected in this packet (box_gpu_fog_volumes_inject), one
  * fullscreen draw that looks the grid up at the depth of each pixel. Replaces the pipeline and
- * the bind group at 1.
+ * the bind group at 1. A draw of the full segment also applies the height fog of a view whose
+ * first effect is one (box_gpu_effects_height_fog), which then skips its fog pass.
  *
  * @param gpu The backend
  * @param pass The render pass of the view, which reads its depth, with the bind group of the
@@ -2665,6 +2813,19 @@ bool box_gpu_fog_volumes_draw(
     WGPUTextureView depth,
     WGPUTextureView glass,
     box_gpu_fog_segment_t segment);
+
+/** Check whether the apply draw of the fog volumes of a view applied its height fog in this
+ * packet, so its fog pass is skipped.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param v The view
+ * @return Whether the height fog was applied
+ */
+bool box_gpu_fog_volumes_height_fog(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v);
 
 /** Create the layouts of the star field draws, after the view layout.
  *
@@ -2881,6 +3042,26 @@ void box_gpu_display_copy(
  */
 WGPUTexture box_gpu_effects_image(
     box_gpu_t *gpu);
+
+/** Get the height fog the apply draw of the fog volumes of a view applies in place of its fog
+ * pass: its first effect when that is a HeightFog and the view clears its image, whose alpha
+ * the apply draw keeps.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param packet The packet
+ * @param v The view
+ * @param u Receives the uniforms of the fog
+ * @param sky Receives the color of the sky the fog takes, a placeholder when it has none
+ * @return Whether the view has a height fog to apply
+ */
+bool box_gpu_effects_height_fog(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    box_gpu_height_fog_t *u,
+    WGPUTextureView *sky);
 
 /** Record the effect passes of a view over its HDR image, the last one writing the target.
  *

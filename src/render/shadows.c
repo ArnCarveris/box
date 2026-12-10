@@ -9,6 +9,29 @@
 
 #include "render.h"
 
+/** Singleton with the system of the shadow extract, so its state is found without a lookup */
+typedef struct RenderShadowsSystem {
+    ecs_entity_t system;        /**< The system, whose context is the state */
+} RenderShadowsSystem;
+
+static ECS_COMPONENT_DECLARE(RenderShadowsSystem);
+
+/** Get the system of the shadow extract of a world.
+ *
+ * @param world The world
+ * @return The system, NULL before box.render was imported or after the system was deleted
+ */
+static const ecs_system_t* box_shadows_system_ctx(
+    const ecs_world_t *world)
+{
+    ecs_entity_t id = ecs_id(RenderShadowsSystem);
+    const RenderShadowsSystem *c = id && ecs_is_alive(world, id)
+        ? ecs_get_id(world, id, id) : NULL;
+
+    return c && c->system && ecs_is_alive(world, c->system)
+        ? ecs_system_get(world, c->system) : NULL;
+}
+
 /** Smallest edge of a cascade in texels */
 #define BOX_SHADOW_RESOLUTION_MIN (16)
 
@@ -67,9 +90,9 @@ void box_render_shadow_settings(
     out->min_caster_texels = glm_max(settings->min_caster_texels, 0.0f);
     for (int32_t i = 0; i < BOX_RENDER_SHADOW_CASCADES; i ++) {
         out->interval[i] = settings->interval[i] > 1 ? settings->interval[i] : 1;
+        out->sway_interval[i] =
+            settings->sway_interval[i] > 1 ? settings->sway_interval[i] : 1;
     }
-
-    out->sway_interval = settings->sway_interval > 1 ? settings->sway_interval : 1;
 }
 
 void box_render_shadow_splits(
@@ -348,7 +371,7 @@ static bool box_shadows_key_equal(
  * are a multiple of its interval; every cascade renders when the view is new to the extract or
  * what its cascades are fitted to changed.
  *
- * While casters with a WindSway sway in its scene the interval of a cascade is at most
+ * While casters with a WindSway sway in its scene the interval of a cascade is at most its
  * ShadowSettings.sway_interval, 1 by default: every frame.
  *
  * @param state The state of the extract
@@ -396,8 +419,8 @@ static void box_shadows_schedule(
         h->count ++;
         for (i = 0; i < out->cascades; i ++) {
             int32_t interval = s->interval[i];
-            if (swaying && interval > s->sway_interval) {
-                interval = s->sway_interval;
+            if (swaying && interval > s->sway_interval[i]) {
+                interval = s->sway_interval[i];
             }
 
             if ((h->count + i) % interval == 0) {
@@ -529,8 +552,7 @@ uint32_t box_render_shadow_rendered(
     const ecs_world_t *world,
     ecs_entity_t view)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Shadows");
-    const ecs_system_t *sys = system ? ecs_system_get(world, system) : NULL;
+    const ecs_system_t *sys = box_shadows_system_ctx(world);
     const box_shadows_t *state = sys ? sys->ctx : NULL;
     const box_shadows_history_t *h = state
         ? ecs_map_get_deref(&state->views, box_shadows_history_t, view)
@@ -542,8 +564,7 @@ uint32_t box_render_shadow_rendered(
 void box_render_shadows_reset(
     ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Shadows");
-    const ecs_system_t *sys = system ? ecs_system_get(world, system) : NULL;
+    const ecs_system_t *sys = box_shadows_system_ctx(world);
     box_shadows_t *state = sys ? sys->ctx : NULL;
     if (!state) {
         goto done;
@@ -564,11 +585,15 @@ void box_render_shadows_init(
 {
     box_shadows_t *state = ecs_os_calloc_t(box_shadows_t);
     ecs_map_init(&state->views, NULL);
-    ecs_system(world, {
+    ecs_set_name_prefix(world, "Render");
+    ECS_COMPONENT_DEFINE(world, RenderShadowsSystem);
+    ecs_set_name_prefix(world, NULL);
+    ecs_entity_t extract = ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Shadows" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractShadows,
         .ctx = state,
         .ctx_free = box_shadows_free
     });
+    ecs_singleton_set(world, RenderShadowsSystem, { extract });
 }

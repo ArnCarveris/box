@@ -67,10 +67,10 @@ static ecs_entity_t walker_new(
 
     FirstPersonController *c = ecs_ensure(world, e, FirstPersonController);
     c->speed = 4.2f;
-    c->run = 7.5f;
+    c->run_speed = 7.5f;
     c->eye = WALKER_EYE;
     c->step = 0.55f;
-    c->climb = 2.4f;
+    c->ladder_speed = 2.4f;
     ecs_modified(world, e, FirstPersonController);
 
     return e;

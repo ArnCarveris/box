@@ -401,6 +401,41 @@ void FogVolume_noise_texture(void) {
     ecs_os_free(b);
 }
 
+/** The mip chain of the noise texture keeps its mean down to one texel, and a texel of a level
+ * averages only the texels it covers, so none crosses the edge where the texture repeats. */
+void FogVolume_noise_mips(void) {
+    // fog_volume/noise
+    int32_t n = BOX_RENDER_FOG_NOISE_SIZE, count = n * n * n, i, levels = 0;
+    ecs_os_set_api_defaults();
+    uint8_t *a = ecs_os_malloc(count), *b = ecs_os_malloc(count);
+    box_render_fog_noise(a);
+    double sum = 0;
+    for (i = 0; i < count; i ++) {
+        sum += a[i];
+    }
+
+    for (; n > 1; n /= 2, levels ++) {
+        box_render_fog_noise_mip(a, n, a);
+    }
+
+    test_int(levels, 6);
+    test_assert(fabs((double)a[0] - sum / count) <= 2.0);
+
+    n = BOX_RENDER_FOG_NOISE_SIZE;
+    ecs_os_memset(a, 0, count);
+    for (i = 0; i < n * n; i ++) {
+        a[i * n] = 255;
+    }
+
+    box_render_fog_noise_mip(a, n, b);
+    for (i = 0; i < count / 8; i ++) {
+        test_int(b[i], i % (n / 2) ? 0 : 128);
+    }
+
+    ecs_os_free(a);
+    ecs_os_free(b);
+}
+
 void FogVolume_rotated_record(void) {
     // fog_volume/extract
     box_render_null_t *null;
@@ -836,20 +871,20 @@ static void froxel_expect(
     test_int(grid[2], tile);
 }
 
-/** The grid has a cell per 8x8 pixels up to 1920 pixels along the larger edge, larger tiles
- * beyond, so a 4K or 8K view has no more cells than a 1080p one. */
+/** The grid has a cell per 8x8 pixels up to 1280 pixels along the larger edge, larger tiles
+ * beyond, so a 1080p, 4K or 8K view has no more cells than a 720p one. */
 void FogVolume_froxel_grid_size(void) {
     // fog_volume/froxels
     froxel_expect(64, 64, 8, 8, 8);
     froxel_expect(100, 50, 13, 7, 8);
     froxel_expect(1280, 720, 160, 90, 8);
-    froxel_expect(1920, 1080, 240, 135, 8);
-    froxel_expect(1921, 1080, 214, 120, 9);
-    froxel_expect(2560, 1440, 233, 131, 11);
-    froxel_expect(3840, 2160, 240, 135, 16);
-    froxel_expect(7680, 4320, 240, 135, 32);
-    froxel_expect(1080, 1920, 135, 240, 8);
-    froxel_expect(2160, 3840, 135, 240, 16);
+    froxel_expect(1281, 720, 143, 80, 9);
+    froxel_expect(1920, 1080, 160, 90, 12);
+    froxel_expect(2560, 1440, 160, 90, 16);
+    froxel_expect(3840, 2160, 160, 90, 24);
+    froxel_expect(7680, 4320, 160, 90, 48);
+    froxel_expect(1080, 1920, 90, 160, 12);
+    froxel_expect(2160, 3840, 90, 160, 24);
     froxel_expect(1, 1, 1, 1, 8);
     froxel_expect(0, 0, 1, 1, 8);
 }

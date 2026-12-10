@@ -159,8 +159,7 @@ box_gpu_portal_test_t box_gpu_portal_stencil_of(
  * @param pass The pass, with the bind group of the view at 0
  * @param packet The packet
  * @param v The view
- * @param format Format of the color target, Undefined for the depth prepass
- * @param equal Whether the pass loads the depth of a prepass that drew the blades
+ * @param format Format of the color target
  * @param phase Which of the blades it draws, box_gpu_grass_phase_t
  * @return Whether a blade draw was recorded, which replaced the pipeline and group 1
  */
@@ -170,7 +169,6 @@ bool box_gpu_portal_stencil_grass(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     WGPUTextureFormat format,
-    bool equal,
     int32_t phase);
 
 /** Step to the next region of the stencil of a view whose pixels see the outdoors and make it

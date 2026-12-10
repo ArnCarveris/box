@@ -319,6 +319,24 @@ void box_render_texture_readbacks_init(
 void box_render_texture_previews_init(
     ecs_world_t *world);
 
+/** Work the shader extract of a world did since box.shader was imported, for tests */
+typedef struct box_shader_work_t {
+    int32_t visits;             /**< Shaders the extract looked at */
+    int32_t scans;              /**< Passes over the batches of a packet for the shaders that
+                                 *   are sent on demand */
+    int32_t active;             /**< Shaders the extract looks at in every frame now */
+} box_shader_work_t;
+
+/** Get the work the shader extract of a world did, for tests.
+ *
+ * @param world The world
+ * @param out Receives the counters, zero without box.shader
+ * @return Whether the world has box.shader
+ */
+bool box_shader_work(
+    const ecs_world_t *world,
+    box_shader_work_t *out);
+
 /** Counters of the light extract of a world */
 typedef struct box_render_lights_stats_t {
     int32_t scenes;             /**< Scenes that have lights */
@@ -350,7 +368,7 @@ void box_render_fog_free(
     box_render_fog_t *fog);
 
 /** Texels along each edge of the fog volume noise texture */
-#define BOX_RENDER_FOG_NOISE_SIZE (64)
+#define BOX_RENDER_FOG_NOISE_SIZE (BOX_FROXEL_NOISE_SIZE)
 
 /** Generate the texels of the fog volume noise texture, the same on every call and platform.
  *
@@ -365,6 +383,19 @@ void box_render_fog_free(
  */
 void box_render_fog_noise(
     uint8_t *out);
+
+/** Downsample a level of the fog volume noise texture to the next level of its mip chain, each
+ * texel the rounded mean of the 2x2x2 texels it covers. The edge is even, so no texel averages
+ * across the edge where the texture repeats and the chain tiles like the texture.
+ *
+ * @param src The texels of the level, size^3, x fastest, then y, then z
+ * @param size Texels along each edge of the level, even
+ * @param dst Receives the (size / 2)^3 texels of the next level, may be src
+ */
+void box_render_fog_noise_mip(
+    const uint8_t *src,
+    int32_t size,
+    uint8_t *dst);
 
 /** Give every lit view with LightSettings.fog_volumes the FogVolumes of the scene of its camera
  * that may be in its frustum and the FogVolumeUnbounded ones, which are never culled, back to
@@ -748,6 +779,24 @@ void box_render_origin_mapping(
     float scale_v,
     float out[4]);
 
+/** Get the whole repeats that box_render_origin_mapping wraps away, modulo a period, for a
+ * pattern that repeats over that many repeats of the texture: the four components in eight
+ * bits each, the first in the lowest.
+ *
+ * @param origin The absolute position of the local origin
+ * @param size TextureMapping.size, 1 when it is not above 0 and finite
+ * @param scale_u TextureTransform.scale_x
+ * @param scale_v TextureTransform.scale_y
+ * @param period Repeats of the pattern, 1 to 256
+ * @return The packed whole repeats
+ */
+uint32_t box_render_origin_repeats(
+    const double origin[3],
+    float size,
+    float scale_u,
+    float scale_v,
+    int32_t period);
+
 /** Repeats the projection of the absolute position of the local origin of a Water record wraps
  * to in the shaders (WATER_ORIGIN_PERIOD of material.wgsl): its foam samples scale the UVs by
  * Water.foam_scale and by a second, rotated scale of 1.63 (0.8, 0.6), which stay whole repeats
@@ -969,6 +1018,17 @@ uint32_t box_render_grass_cascades(
  * @return The distance, 0 for a Grass that casts no shadows
  */
 float box_render_grass_shadow_fade(
+    const box_render_grass_t *g);
+
+/** Get the distance from the camera at which the blades of a Grass that cast shadows start to
+ * thin out: where they start to shrink away (box_render_grass_shadow_fade) or where the blades
+ * of the view thin out, whichever is nearer. Beyond it fewer and wider blades cast, whose
+ * shadows cover about as much of the ground.
+ *
+ * @param g The Grass of the packet
+ * @return The distance, 0 for a Grass that casts no shadows
+ */
+float box_render_grass_shadow_thin(
     const box_render_grass_t *g);
 
 /** Get how far along the light the shadow of a blade of a Grass reaches: BOX_RENDER_GRASS_SHADOW_SLACK
@@ -2547,15 +2607,55 @@ uint32_t box_render_impostor_atlas(
     ecs_entity_t impostor,
     ImpostorChannel channel);
 
-/** Card of an Impostor (ImpostorDraw), set on the card prefab of the impostor that the card of
- * each of its instances inherits. The shapes with it draw as one alpha tested card that shows
- * the atlases of the impostor, in a batch of their own. */
-typedef struct ImpostorCard {
-    ecs_entity_t impostor;      /**< Entity with the Impostor */
-} ImpostorCard;
+/** Get how often the sources of the impostors were hashed, for tests: a source is hashed when
+ * its impostor is new or an entity or texture its last hash read changed, never per frame.
+ *
+ * @param world The world
+ * @return The hashes since the world was created, 0 when box.render is not imported
+ */
+int32_t box_render_impostor_hashes(
+    const ecs_world_t *world);
 
-/** Component id of ImpostorCard */
-extern ECS_COMPONENT_DECLARE(ImpostorCard);
+/** Set the cards of an impostor (ImpostorDraw): the prefab whose mesh and material they draw
+ * and the distance beyond which they draw, or remove every card of the impostor.
+ *
+ * A change of the prefab or the range writes the cards again; a change of the range also gives
+ * the shapes below the instances their new far end.
+ *
+ * @param world The world
+ * @param impostor The entity with the Impostor
+ * @param card The prefab of the cards, 0 to remove the cards of the impostor
+ * @param distance Distance beyond which the cards draw, which the instances end at
+ * @param fade Half width of the crossfade around the distance
+ */
+void box_render_draws_impostor(
+    ecs_world_t *world,
+    ecs_entity_t impostor,
+    ecs_entity_t card,
+    float distance,
+    float fade);
+
+/** Give an instance of the prefab of an impostor a card: a slot in the card batch of the
+ * impostor at the transform of the instance, which no entity holds. Nothing happens when the
+ * instance has a card or the impostor has no cards (box_render_draws_impostor).
+ *
+ * @param world The world
+ * @param impostor The entity with the Impostor
+ * @param inst The instance
+ */
+void box_render_draws_card_add(
+    ecs_world_t *world,
+    ecs_entity_t impostor,
+    ecs_entity_t inst);
+
+/** Remove the card of an instance, giving back its slot at once.
+ *
+ * @param world The world
+ * @param inst The instance, which may be gone
+ */
+void box_render_draws_card_remove(
+    ecs_world_t *world,
+    ecs_entity_t inst);
 
 /** Ask for a capture in the next extracted frame.
  *

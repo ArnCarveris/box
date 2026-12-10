@@ -491,7 +491,6 @@ bool box_gpu_portal_stencil_grass(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     WGPUTextureFormat format,
-    bool equal,
     int32_t phase)
 {
     box_gpu_portal_test_t outdoors = box_gpu_portal_stencil_test(packet, v,
@@ -506,7 +505,7 @@ bool box_gpu_portal_stencil_grass(
         wgpuRenderPassEncoderSetStencilReference(pass, outdoors.ref);
     }
 
-    result = box_gpu_grass_draw(gpu, pass, packet, v, format, equal, phase, outdoors.tested);
+    result = box_gpu_grass_draw(gpu, pass, packet, v, format, phase, outdoors.tested);
 done:
     return result;
 }

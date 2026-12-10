@@ -9,6 +9,7 @@
 #include "draw.h"
 #include "../terrain/terrain.h"
 #include <math.h>
+#include <float.h>
 
 /** Color of a shape without Rgb, display encoded */
 static const uint8_t box_draws_default_color[3] = { 204, 204, 204 };
@@ -487,6 +488,10 @@ static void box_draws_water_pack(
         box_draws_texture_scroll(&ripple, time, offsets);
         out->water_ripple_offset[0] = offsets[0];
         out->water_ripple_offset[1] = offsets[1];
+        out->motion_ripple[0] = isfinite(water->ripple_velocity[0])
+            ? water->ripple_velocity[0] : 0.0f;
+        out->motion_ripple[1] = isfinite(water->ripple_velocity[1])
+            ? water->ripple_velocity[1] : 0.0f;
     }
 
 done:
@@ -555,6 +560,7 @@ static void box_draws_water_shore_pack(
     {
         out->water_shore_reach = water->shore_reach;
         out->water_shore_phase = box_draws_water_shore_phase(water->shore_period, time);
+        out->motion_shore = 1.0f / water->shore_period;
     }
 }
 
@@ -603,6 +609,7 @@ static void box_draws_water_flow_pack(
     out->water_flow[0] = isfinite(flow->velocity[0]) ? flow->velocity[0] : 0.0f;
     out->water_flow[1] = isfinite(flow->velocity[1]) ? flow->velocity[1] : 0.0f;
     out->water_flow_phase = box_draws_water_flow_phase(time);
+    out->motion_phase = (float)(1.0 / BOX_RENDER_WATER_FLOW_PERIOD);
     out->water_flow_flags = BOX_RENDER_WATER_FLOW_TEXTURES;
 done:
     return;
@@ -616,6 +623,7 @@ done:
  *
  * @param out The record
  * @param caustics The component, NULL for none
+ * @param flow The WaterFlow of the Water its frame moves with, NULL for none
  * @param frame Offset of its water frame in cells, wrapped
  * @param origin Absolute position of the local origin, which the frame moves back by
  * @param time Total render time the phase is computed at
@@ -623,6 +631,7 @@ done:
 static void box_draws_water_caustics_pack(
     box_render_material_t *out,
     const WaterCaustics *caustics,
+    const WaterFlow *flow,
     const float *frame,
     const double *origin,
     double time)
@@ -654,6 +663,14 @@ static void box_draws_water_caustics_pack(
     }
 
     out->caustics_phase = box_draws_water_caustics_phase(caustics->speed, time);
+    out->motion_caustics_phase = isfinite(caustics->speed)
+        ? (float)((double)caustics->speed / BOX_RENDER_CAUSTICS_LOOP) : 0.0f;
+    if (flow) {
+        out->motion_caustics[0] = isfinite(flow->velocity[0])
+            ? flow->velocity[0] * out->caustics_frequency : 0.0f;
+        out->motion_caustics[1] = isfinite(flow->velocity[1])
+            ? flow->velocity[1] * out->caustics_frequency : 0.0f;
+    }
 done:
     return;
 }
@@ -716,6 +733,7 @@ static void box_draws_distortion_pack(
     out->distortion_strength = strength;
     out->distortion_frequency = 1.0f / scale;
     out->distortion_phase = box_draws_distortion_phase(distortion->speed, time);
+    out->motion_phase = isfinite(distortion->speed) ? distortion->speed : 0.0f;
     out->distortion_flags = BOX_RENDER_DISTORTION_PRESENT;
     if (!transmission) {
         out->distortion_flags |= BOX_RENDER_DISTORTION_SHARP;
@@ -840,6 +858,26 @@ done:
     return;
 }
 
+/** Get a rate of the motion words of a record.
+ *
+ * @param rate The rate
+ * @return The rate, 0 when it is not finite
+ */
+static float box_draws_rate(
+    float rate)
+{
+    return isfinite(rate) ? rate : 0.0f;
+}
+
+void box_draws_material_pack_wind(
+    box_render_material_t *out,
+    const box_draw_material_t *material)
+{
+    box_render_wind_pack(out, material->sway, &material->wind);
+    box_draws_reveal_pack(out, material->shape2d ? NULL : material->reveal);
+    box_draws_occlusion_pack(out, material->shape2d ? NULL : material->occlusion);
+}
+
 void box_draws_material_pack(
     box_render_material_t *out,
     const box_draw_material_t *material)
@@ -869,12 +907,17 @@ void box_draws_material_pack(
     out->uv[1] = uv ? uv->scale_y : 1.0f;
     out->uv[2] = uv ? uv->offset_x : 0.0f;
     out->uv[3] = uv ? uv->offset_y : 0.0f;
+    ecs_os_memset(out->motion_uv, 0, ECS_SIZEOF(float) * 16);
     if (material->scroll) {
         box_draws_texture_scroll(material->scroll, material->time, scroll);
         out->uv[2] += scroll[0];
         out->uv[3] += scroll[1];
         out->normal_offset[0] = scroll[2];
         out->normal_offset[1] = scroll[3];
+        out->motion_uv[0] = box_draws_rate(material->scroll->velocity[0]);
+        out->motion_uv[1] = box_draws_rate(material->scroll->velocity[1]);
+        out->motion_normal[0] = box_draws_rate(material->scroll->normal_velocity[0]);
+        out->motion_normal[1] = box_draws_rate(material->scroll->normal_velocity[1]);
     } else {
         out->normal_offset[0] = 0.0f;
         out->normal_offset[1] = 0.0f;
@@ -882,15 +925,14 @@ void box_draws_material_pack(
 
     box_draws_water_pack(out, material->water, material->water_waves, material->time);
     if (material->water) {
-        box_draws_water_caustics_pack(out, material->caustics, material->caustics_frame,
+        box_draws_water_caustics_pack(out, material->caustics, material->flow,
+            material->caustics_frame,
             material->origin, material->time);
     } else {
         box_draws_fresnel_pack(out, material->fresnel);
     }
 
-    box_render_wind_pack(out, material->sway, &material->wind);
-    box_draws_reveal_pack(out, material->shape2d ? NULL : material->reveal);
-    box_draws_occlusion_pack(out, material->shape2d ? NULL : material->occlusion);
+    box_draws_material_pack_wind(out, material);
     out->transmission_factor = transmission ? transmission->transmission_factor : 0.0f;
     out->ior = transmission ? transmission->ior : BOX_MATERIAL_IOR;
     out->thickness_factor = transmission ? glm_max(transmission->thickness_factor, 0.0f) : 0.0f;
@@ -1380,6 +1422,19 @@ static float box_draws_layer_clamp(
     return isfinite(v) ? glm_clamp(v, lo, hi) : fallback;
 }
 
+void box_draws_blend_world(
+    const TextureBlend *blend,
+    box_render_texture_blend_t *out)
+{
+    out->variation = box_draws_layer_clamp(blend->variation, 0.0f, 1.0f, 0.0f);
+    out->strata = blend->strata > 0 && blend->strata <= BOX_RENDER_BLEND_LAYERS
+        ? (uint32_t)blend->strata : 0u;
+    out->strata_fold = out->strata
+        ? box_draws_layer_clamp(blend->strata_fold, 0.0f, FLT_MAX, 0.0f) : 0.0f;
+    out->strata_tint = out->strata
+        ? box_draws_layer_clamp(blend->strata_tint, 0.0f, 1.0f, 0.0f) : 0.0f;
+}
+
 void box_draws_layer_pack(
     const ecs_world_t *world,
     ecs_entity_t e,
@@ -1455,6 +1510,8 @@ void box_draws_layer_pack(
     if (!(out->flags[0] & BOX_RENDER_LAYER_UV)) {
         box_render_origin_mapping(origin, out->material[2], out->transform[0],
             out->transform[1], out->origin);
+        out->flags[3] = box_render_origin_repeats(origin, out->material[2], out->transform[0],
+            out->transform[1], BOX_RENDER_LAYER_PERIOD);
     }
 
     if (isfinite(l->altitude) && isfinite(l->altitude_fade) && l->altitude_fade != 0.0f) {
@@ -1567,47 +1624,26 @@ void box_draws_batch_textures(
     out->wrap = b->key.wrap;
 }
 
-void box_draws_impostor_key(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    box_draw_key_t *key)
-{
-    const ImpostorCard *card = ecs_id(ImpostorCard) ? ecs_get(world, e, ImpostorCard) : NULL;
-    if (!card || !card->impostor || key->pipeline == BOX_RENDER_SHADER_SHAPE2D) {
-        goto done;
-    }
-
-    key->impostor = card->impostor;
-    key->pipeline = BOX_RENDER_SHADER_MESH;
-    key->blend = Opaque;
-    key->cutout = true;
-    key->transmissive = false;
-    key->water = false;
-    key->foam = 0;
-    key->texture_blend = false;
-    key->wind = false;
-    key->frame = false;
-    key->bake = false;
-    key->carried = false;
-    key->atmosphere = 0;
-    key->wrap = WrapClamp;
-    key->back_face = BackFacePlain;
-    ecs_os_memset_n(key->textures, 0, ecs_entity_t, BOX_RENDER_TEXTURE_SLOTS);
-    ecs_os_memset_n(key->layers, 0, ecs_entity_t, BOX_RENDER_LAYERS);
-done:
-    return;
-}
-
 bool box_draws_range(
     const ecs_world_t *world,
     ecs_entity_t e,
     float *out)
 {
+    return box_draws_range_of(world, box_draws_state(world), e, out);
+}
+
+bool box_draws_range_of(
+    const ecs_world_t *world,
+    const box_render_draws_t *d,
+    ecs_entity_t e,
+    float *out)
+{
     const DrawRange *range = NULL;
+    DrawRange card;
     ecs_entity_t cur = e;
     out[0] = out[1] = out[2] = 0.0f;
     while (cur && !range) {
-        range = ecs_get(world, cur, DrawRange);
+        range = box_draws_card_range(d, cur, ecs_get(world, cur, DrawRange), &card);
         cur = ecs_get_parent(world, cur);
     }
 

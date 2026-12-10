@@ -87,8 +87,9 @@ typedef struct box_render_gpu_stats_t {
                                  *   forward, shadow and capture passes, only when the page or
                                  *   surface assets differ from the ones bound last in the pass */
     int32_t data_binds;         /**< Per vertex data streams bound in the depth prepass,
-                                 *   forward, shadow and capture passes, one per draw of a mesh
-                                 *   with data (Mesh3.data0 to data3); never for a mesh without */
+                                 *   forward, shadow and capture passes for the draws of a mesh
+                                 *   with data (Mesh3.data0 to data3), only when the stream
+                                 *   differs from the one bound last; never for a mesh without */
     int32_t cull_dispatches;    /**< Compute dispatches the cull passes of views recorded:
                                  *   cull_instances, cull_ordered, cull_scan and cull_write,
                                  *   not the pyramid reductions nor the probe capture culls */
@@ -135,7 +136,8 @@ typedef struct box_render_gpu_stats_t {
     int64_t grass_culled_blades; /**< Blades in the frustum of such a view dropped as they were
                                  *   behind it, read back */
     int32_t grass_reads;        /**< Packets whose blades grass_generated, grass_drawn and the
-                                 *   culled patches and blades hold */
+                                 *   culled patches and blades hold: those rendered while
+                                 *   box_render_gpu_stats_detail or the GPU timing is on */
     int32_t shadow_tiles;       /**< Shadow atlas tiles rendered */
     int32_t shadow_reused;      /**< Shadow atlas tiles kept from an earlier frame instead of
                                  *   rendered */
@@ -190,6 +192,16 @@ typedef struct box_render_gpu_stats_t {
     int32_t texture_graph_updates; /**< Evaluations of animated texture graphs that only
                                  *   updated them over time, also counted in
                                  *   texture_graph_evaluations */
+    int32_t texture_graph_visits; /**< Texture graphs the packets looked at: the ones that
+                                 *   changed, the live ones (animated, or sampling a target or
+                                 *   a live graph) and, after an image was written, the ones
+                                 *   that sample textures; none for a graph that is up to date */
+    int32_t terrain_height_scans; /**< Packets that walked their terrain tiles for heights and
+                                 *   masks to copy: the ones whose tiles differ from those of
+                                 *   the packet before, or that follow a texture or mesh change */
+    int32_t ripple_dispatches;  /**< Compute dispatches of the fields of WaterRipples: none for
+                                 *   a field that is flat and has no source, but the one that
+                                 *   writes its velocities when its window or its flow changed */
     int64_t texture_graph_cached_bytes; /**< Bytes of the cached values now, in use or not */
     int32_t texture_graph_cached; /**< Cached values now */
     int32_t packets;            /**< Packets rendered */
@@ -638,6 +650,9 @@ typedef struct box_render_texture_graph_t {
     uint32_t texture_count;     /**< Textures after the parameters */
     uint32_t interpolate;       /**< 1 to crossfade keyframes of an animated graph with a rate
                                  *   (TextureGraph.interpolate) */
+    float priority;             /**< Order in which a frame that spreads its evaluations
+                                 *   evaluates the graphs out of date, higher first
+                                 *   (TextureGraph.priority) */
     float region[4];            /**< Longitude start and end, latitude start and end of the
                                  *   image on the sphere in radians, resolved (whole sphere
                                  *   (0, 2 pi, -pi / 2, pi / 2) by default), 0 on the plane */
@@ -855,6 +870,56 @@ bool box_render_gpu_stats_detail(
     ecs_world_t *world,
     bool detail);
 
+/** Pass labels a GPU timing tells apart at most; the passes of further labels count only in
+ * the totals */
+#define BOX_RENDER_GPU_TIMING_LABELS (48)
+
+/** Timings the GPU backend keeps until box_render_gpu_timings takes them; it drops newer ones */
+#define BOX_RENDER_GPU_TIMING_KEEP (1024)
+
+/** GPU time of the passes of one packet, measured with timestamp queries.
+ *
+ * A pass counts the time from where the passes before it ended to where it ends, as the passes of
+ * a tiled GPU overlap, so the times of the labels add up to busy_ms, the time the GPU worked.
+ */
+typedef struct box_render_gpu_timing_t {
+    int64_t frame;          /**< Frame the packet was extracted in, box_render_packet_t.frame */
+    double busy_ms;         /**< Milliseconds the GPU worked on the passes of the packet */
+    double span_ms;         /**< Milliseconds from the start of the first pass to the end of the
+                             *   last, busy_ms plus the time the GPU idled between them */
+    int32_t passes;         /**< Passes timed */
+    int32_t labels;         /**< Entries of label and label_ms */
+    const char *label[BOX_RENDER_GPU_TIMING_LABELS]; /**< Labels of the passes, static strings */
+    double label_ms[BOX_RENDER_GPU_TIMING_LABELS]; /**< Milliseconds the passes of each label
+                             *   added to busy_ms */
+} box_render_gpu_timing_t;
+
+/** Turn on or off the GPU timing of the backend of a world: every pass of a packet writes
+ * timestamps, and each packet yields a box_render_gpu_timing_t once the GPU finished it.
+ *
+ * Applies from the next packet; off by default. Needs a device with timestamp queries.
+ *
+ * @param world The world
+ * @param enable Whether the passes are timed
+ * @return Whether the world renders with the GPU backend and its device has timestamp queries,
+ *         false before the device exists
+ */
+bool box_render_gpu_timing(
+    ecs_world_t *world,
+    bool enable);
+
+/** Take the GPU timings of the packets the GPU finished since the last call, oldest first.
+ *
+ * @param world The world
+ * @param out Receives the timings
+ * @param count Timings out has room for
+ * @return The timings written to out; the rest stays for the next call
+ */
+int32_t box_render_gpu_timings(
+    ecs_world_t *world,
+    box_render_gpu_timing_t *out,
+    int32_t count);
+
 /** Check whether the GPU backend of a world may still write the capture of a file: its packet
  * rendered and the readback of the image is still mapping.
  *
@@ -939,6 +1004,29 @@ bool box_render_gpu_cull_window(
 bool box_render_gpu_cull_copies(
     ecs_world_t *world,
     int32_t copies);
+
+/** Build the depth pyramid of the GPU backend from a depth image and read back its levels,
+ * for tests. Only call this when the main thread renders (RenderSettings.main_thread), after
+ * box_render_sync and a cull pass with occlusion, which makes the pyramid shaders.
+ *
+ * The first level is the largest powers of two not larger than the image, each next level
+ * half the one before down to one texel, as the pyramid of a view of that render size.
+ *
+ * @param world The world
+ * @param width Width of the image
+ * @param height Height of the image
+ * @param depth The width * height depths, row by row
+ * @param out Receives the levels one after the other, each row by row
+ * @param capacity Texels out holds
+ * @return The levels, 0 without the GPU backend or the pyramid shaders
+ */
+int32_t box_render_gpu_hiz_levels(
+    ecs_world_t *world,
+    int32_t width,
+    int32_t height,
+    const float *depth,
+    float *out,
+    int32_t capacity);
 
 /** Make the GPU backend of a world render the octants of the point light tiles the core
  * WebGPU way, discarding the fragments outside an octant, even when the device has clip

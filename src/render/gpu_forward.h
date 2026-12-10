@@ -85,8 +85,8 @@ bool box_gpu_draw_prepasses(
     const box_render_view_t *v,
     int32_t slot);
 
-/** Record a depth prepass of a view: its opaque and alpha tested mesh draws, depth only, and
- * the grass blades it placed before (early) or after (late) its depth pyramid.
+/** Record a depth prepass of a view: its opaque and alpha tested mesh draws, depth only. The
+ * grass blades are left to its forward pass (box_gpu_grass_draw).
  *
  * @param gpu The backend
  * @param t The target

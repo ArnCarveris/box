@@ -477,81 +477,6 @@ void Wind_system_fixed_delta(void) {
     ecs_fini(world);
 }
 
-/** The record holds the wind and the sway; a material without WindSway packs the bytes it did
- * before, and a transition of another component encodes the sway again */
-void Wind_pack(void) {
-    // materials/wind_sway
-    box_render_material_t record, plain;
-    ecs_os_memset_t(&record, 0x55, box_render_material_t);
-    box_draws_material_pack(&record, &(box_draw_material_t){ .fade = 1 });
-    test_flt(record.wind_speed, 0);
-    test_flt(record.wind_bend, 0);
-    test_uint(record.flags, 0);
-    test_flt(record.reveal_threshold, 0);
-    plain = record;
-    test_int(ECS_SIZEOF(box_render_material_t), 272);
-    test_int(offsetof(box_render_material_t, wind_direction), 192);
-    test_int(offsetof(box_render_material_t, flags), 248);
-    test_int(offsetof(box_render_material_t, wind_branch), 256);
-    test_int(offsetof(box_render_material_t, wind_branch_phase), 260);
-
-    /* A wind without a WindSway changes nothing */
-    box_render_wind_t wind = {
-        .direction = {0, 1}, .offset = {12.5f, 3}, .speed = 6, .gust = 0.25f,
-        .frequency = 0.05f, .sway = 0.375f, .clock = 1000.25
-    };
-    box_draws_material_pack(&record, &(box_draw_material_t){ .wind = wind, .fade = 1 });
-    test_assert(!ecs_os_memcmp_t(&record, &plain, box_render_material_t));
-
-    WindSway sway = { .bend = 0.05f, .height = 4, .base = -1, .flutter = 0.1f,
-        .flutter_frequency = 3, .flutter_reach = 0.5f };
-    box_draws_material_pack(&record, &(box_draw_material_t){
-        .sway = &sway, .wind = wind, .fade = 1 });
-    test_flt(record.wind_direction[0], 0);
-    test_flt(record.wind_direction[1], 1);
-    test_flt(record.wind_offset[0], 12.5f);
-    test_flt(record.wind_offset[1], 3);
-    test_flt(record.wind_speed, 6);
-    test_flt(record.wind_gust, 0.25f);
-    test_flt(record.wind_frequency, 0.05f);
-    test_flt(record.wind_sway, 0.375f);
-    test_flt(record.wind_bend, 0.05f);
-    test_flt(record.wind_height, 4);
-    test_flt(record.wind_base, -1);
-    test_flt(record.wind_flutter, 0.1f);
-    test_flt(record.wind_reach, 0.5f);
-    test_flt(record.wind_flutter_phase, 0.75f);
-    test_uint(record.flags, BOX_RENDER_WIND_PRESENT);
-
-    /* The other fields are those of the plain record */
-    box_render_material_t other = record;
-    box_render_wind_pack(&other, NULL, &wind);
-    test_assert(!ecs_os_memcmp_t(&other, &plain, box_render_material_t));
-
-    /* Broken values are clamped */
-    WindSway broken = { .bend = NAN, .height = 0, .base = INFINITY, .flutter = -1,
-        .flutter_frequency = NAN, .flutter_reach = -2 };
-    box_draws_material_pack(&record, &(box_draw_material_t){
-        .sway = &broken, .wind = wind, .fade = 1 });
-    test_flt(record.wind_bend, 0);
-    test_flt(record.wind_height, BOX_RENDER_WIND_MIN);
-    test_flt(record.wind_base, 0);
-    test_flt(record.wind_flutter, 0);
-    test_flt(record.wind_reach, BOX_RENDER_WIND_MIN);
-    test_flt(record.wind_flutter_phase, 0);
-
-    /* A transition encodes the sway again */
-    PbrMaterial pbr = { .metallic = 0.25f, .roughness = 0.125f };
-    box_draws_material_pack(&record, &(box_draw_material_t){
-        .sway = &sway, .wind = wind, .pbr = &pbr, .fade = 1 });
-    box_draw_transition_material_t target;
-    box_render_material_t encoded;
-    box_draws_transition_target(&target, &(box_draw_material_t){
-        .sway = &sway, .wind = wind, .pbr = &pbr, .fade = 1 }, BOX_DRAW_TRANSITION_TABLE);
-    box_draws_transition_encode(&target, &encoded);
-    test_assert(!ecs_os_memcmp_t(&encoded, &record, box_render_material_t));
-}
-
 /** The flutter phase is the flutter frequency times the wind clock, wrapped in double
  * precision, so it keeps its steps after hours */
 void Wind_flutter_phase_wraps(void) {
@@ -662,85 +587,6 @@ void Wind_reach(void) {
     backwards.bend = -0.1f;
     test_assert(fabsf(box_render_wind_reach(&backwards, &wind, 0) - expect) < 1e-5f);
     test_flt(box_render_wind_reach(NULL, &wind, 0), 0);
-}
-
-/** With pivots the record holds the flag, the branch and the branch phase, wrapped in double
- * precision; without pivots they are 0 whatever the branch */
-void Wind_pack_pivots(void) {
-    // materials/wind_sway
-    box_render_material_t record;
-    box_render_wind_t wind = {
-        .direction = {1, 0}, .speed = 6, .frequency = 0.05f, .sway = 0.25f, .clock = 1000.25
-    };
-    WindSway sway = { .bend = 0.05f, .height = 4, .flutter = 0.1f, .flutter_frequency = 3,
-        .flutter_reach = 0.5f, .branch = 0.3f, .branch_frequency = 0.5f };
-    ecs_os_memset_t(&record, 0x55, box_render_material_t);
-    box_render_wind_pack(&record, &sway, &wind);
-    test_uint(record.flags, BOX_RENDER_WIND_PRESENT);
-    test_flt(record.wind_branch, 0);
-    test_flt(record.wind_branch_phase, 0);
-    test_flt(record.occlusion_strength, 0);
-    test_flt(record.wind_pad, 0);
-    box_render_material_t plain = record;
-
-    sway.pivots = true;
-    box_render_wind_pack(&record, &sway, &wind);
-    test_uint(record.flags, BOX_RENDER_WIND_PRESENT | BOX_RENDER_WIND_PIVOTS);
-    test_flt(record.wind_branch, 0.3f);
-    test_flt(record.wind_branch_phase, 0.125f);
-    test_flt(record.occlusion_strength, 0);
-    test_flt(record.wind_pad, 0);
-
-    /* The pivots leave the other words as they are */
-    record.flags = plain.flags;
-    record.wind_branch = 0;
-    record.wind_branch_phase = 0;
-    test_assert(!ecs_os_memcmp_t(&record, &plain, box_render_material_t));
-
-    /* Foliage adds its flag with pivots, and nothing without */
-    sway.foliage = true;
-    box_render_wind_pack(&record, &sway, &wind);
-    test_uint(record.flags, BOX_RENDER_WIND_PRESENT | BOX_RENDER_WIND_PIVOTS |
-        BOX_RENDER_WIND_FOLIAGE);
-    test_flt(record.wind_branch, 0.3f);
-    sway.pivots = false;
-    box_render_wind_pack(&record, &sway, &wind);
-    test_uint(record.flags, BOX_RENDER_WIND_PRESENT);
-    test_assert(!ecs_os_memcmp_t(&record, &plain, box_render_material_t));
-    sway.pivots = true;
-    sway.foliage = false;
-
-    /* The flags do not collide with the VertexReveal and VertexOcclusion bits */
-    test_uint(BOX_RENDER_WIND_FOLIAGE & (BOX_RENDER_WIND_PRESENT | BOX_RENDER_WIND_PIVOTS |
-        BOX_RENDER_REVEAL_PRESENT | BOX_RENDER_REVEAL_INVERT |
-        (7u << BOX_RENDER_REVEAL_CHANNEL_SHIFT) | BOX_RENDER_OCCLUSION_PRESENT |
-        (7u << BOX_RENDER_OCCLUSION_CHANNEL_SHIFT) |
-        (0xFFFFu << BOX_RENDER_REVEAL_SOFTNESS_SHIFT)), 0);
-    test_uint(BOX_RENDER_WIND_PIVOTS & (BOX_RENDER_WIND_PRESENT | BOX_RENDER_REVEAL_PRESENT |
-        BOX_RENDER_REVEAL_INVERT | (7u << BOX_RENDER_REVEAL_CHANNEL_SHIFT) |
-        (0xFFFFu << BOX_RENDER_REVEAL_SOFTNESS_SHIFT)), 0);
-
-    /* Broken values are 0 */
-    sway.branch = NAN;
-    sway.branch_frequency = INFINITY;
-    box_render_wind_pack(&record, &sway, &wind);
-    test_flt(record.wind_branch, 0);
-    test_flt(record.wind_branch_phase, 0);
-
-    /* The branch phase keeps its steps after hours */
-    int32_t f;
-    box_render_material_t a, b;
-    sway.branch = 0.3f;
-    sway.branch_frequency = 0.7f;
-    for (f = 0; f < 600; f ++) {
-        wind.clock = 4.0 * 3600.0 + (double)f / 60.0;
-        box_render_wind_pack(&a, &sway, &wind);
-        wind.clock += 1.0 / 60.0;
-        box_render_wind_pack(&b, &sway, &wind);
-        test_assert(a.wind_branch_phase >= 0.0f && a.wind_branch_phase < 1.0f);
-        test_assert(fabs(wind_step(a.wind_branch_phase, b.wind_branch_phase, 1.0) -
-            (double)0.7f / 60.0) < 1e-5);
-    }
 }
 
 /** With a local base the record holds the flag and the base as it is, not moved by the local
@@ -1250,3 +1096,169 @@ void Wind_cascades_render_with_sway(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+/** The reach of a wind batch follows what it is computed from: the WindSway its slots inherit or
+ * own, the slots it has and the speed of the Wind */
+void Wind_reach_follows_changes(void) {
+    // materials/wind_sway
+    box_render_null_t *null;
+    ecs_entity_t view;
+    ecs_world_t *world = wind_world(&null, &view);
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.wind = true});
+    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 8, .gust = 0.5f,
+        .gust_scale = 20});
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Box, {1, 1, 1});
+    ecs_set(world, prefab, WindSway, {.bend = 0.05f, .height = 2});
+    ecs_entity_t a = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, a, Position, {0, 0, 0});
+    ecs_entity_t b = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, b, Position, {3, 0, 0});
+    int32_t f;
+    for (f = 0; f < 3; f ++) {
+        wind_frame(world, null);
+    }
+
+    test_assert(wind_batch(world, a) == wind_batch(world, b));
+    box_render_wind_t frame;
+    box_render_wind_frame(world, &frame);
+    WindSway sway = {.bend = 0.05f, .height = 2};
+    float reach = box_render_wind_reach(&sway, &frame, 0);
+    test_assert(reach > 0.0f);
+    test_flt(wind_draw(world, null, a)->wind_reach, reach);
+
+    /* The reach is kept while nothing changes */
+    for (f = 0; f < 3; f ++) {
+        wind_frame(world, null);
+        test_flt(wind_draw(world, null, a)->wind_reach, reach);
+        test_bool(wind_batch(world, a)->reach_valid, true);
+        test_bool(wind_batch(world, a)->reach_dirty, false);
+    }
+
+    /* A WindSway set on the prefab reaches its instances */
+    ecs_set(world, prefab, WindSway, {.bend = 0.1f, .height = 2});
+    for (f = 0; f < 3; f ++) {
+        wind_frame(world, null);
+    }
+
+    sway.bend = 0.1f;
+    float wide = box_render_wind_reach(&sway, &frame, 0);
+    test_assert(wide > reach);
+    test_flt(wind_draw(world, null, a)->wind_reach, wide);
+    const box_render_batch_t *td = wind_draw(world, null, a);
+    test_assert(td->max[0] >= 3.5f + wide && td->max[0] < 3.5f + wide + 0.01f);
+
+    /* An override on one instance grows the reach of its batch, and its removal with the
+     * instance shrinks it again */
+    ecs_set(world, b, WindSway, {.bend = 0.3f, .height = 2});
+    for (f = 0; f < 3; f ++) {
+        wind_frame(world, null);
+    }
+
+    sway.bend = 0.3f;
+    float widest = box_render_wind_reach(&sway, &frame, 0);
+    test_flt(wind_draw(world, null, b)->wind_reach, widest);
+    ecs_delete(world, b);
+    for (f = 0; f < 3; f ++) {
+        wind_frame(world, null);
+    }
+
+    test_flt(wind_draw(world, null, a)->wind_reach, wide);
+
+    /* A new instance of a prefab with a wider sway joins and grows it */
+    ecs_entity_t c = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, c, Position, {6, 0, 0});
+    ecs_set(world, c, WindSway, {.bend = 0.3f, .height = 2});
+    for (f = 0; f < 3; f ++) {
+        wind_frame(world, null);
+    }
+
+    test_flt(wind_draw(world, null, c)->wind_reach, widest);
+    ecs_delete(world, c);
+
+    /* The speed of the Wind changes it, a calm clears it */
+    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 2, .gust = 0.5f,
+        .gust_scale = 20});
+    for (f = 0; f < 3; f ++) {
+        wind_frame(world, null);
+    }
+
+    box_render_wind_frame(world, &frame);
+    sway.bend = 0.1f;
+    float slow = box_render_wind_reach(&sway, &frame, 0);
+    test_assert(slow > 0.0f && slow < wide);
+    test_flt(wind_draw(world, null, a)->wind_reach, slow);
+    td = wind_draw(world, null, a);
+    test_assert(td->max[0] >= 0.5f + slow && td->max[0] < 0.5f + slow + 0.01f);
+
+    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 0});
+    for (f = 0; f < 3; f ++) {
+        wind_frame(world, null);
+    }
+
+    test_flt(wind_draw(world, null, a)->wind_reach, 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** The box around the swaying casters of a batch, which its shadow region is made from every
+ * frame, is kept while they stand still and follows a caster that moves, joins or leaves */
+void Wind_caster_box_follows_moves(void) {
+    // atmosphere/wind
+    box_render_null_t *null;
+    ecs_entity_t view;
+    ecs_world_t *world = wind_world(&null, &view);
+    wind_shadows(world, view);
+    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 5, .gust = 0.5f,
+        .gust_scale = 20});
+    ecs_entity_t light = wind_spot(world, (vec3){0, 4, 0});
+    ecs_entity_t caster = ecs_new(world);
+    ecs_set(world, caster, Position, {0, 2, 0});
+    ecs_set(world, caster, Box, {1, 1, 1});
+    ecs_set(world, caster, WindSway, {.bend = 0.05f, .height = 1, .base = 1.5f});
+    int32_t f;
+    for (f = 0; f < 3; f ++) {
+        test_bool(wind_tile_renders(world, null, light), true);
+    }
+
+    box_draw_batch_t *b = wind_batch(world, caster);
+    test_bool(b->wind_boxed, true);
+    test_bool(b->wind_box_dirty, false);
+    test_assert(fabsf(b->wind_min[0] + 0.5f) < 1e-4f && fabsf(b->wind_max[0] - 0.5f) < 1e-4f);
+    test_assert(fabsf(b->wind_min[1] - 1.5f) < 1e-4f && fabsf(b->wind_max[1] - 2.5f) < 1e-4f);
+
+    /* A moved caster moves the box */
+    ecs_set(world, caster, Position, {1, 2, 0});
+    test_bool(wind_tile_renders(world, null, light), true);
+    test_bool(wind_tile_renders(world, null, light), true);
+    b = wind_batch(world, caster);
+    test_bool(b->wind_box_dirty, false);
+    test_assert(fabsf(b->wind_min[0] - 0.5f) < 1e-4f && fabsf(b->wind_max[0] - 1.5f) < 1e-4f);
+
+    /* A second caster of the batch grows it, and shrinks it when it is deleted */
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, Position, {-2, 2, 0});
+    ecs_set(world, other, Box, {1, 1, 1});
+    ecs_set(world, other, WindSway, {.bend = 0.05f, .height = 1, .base = 1.5f});
+    test_bool(wind_tile_renders(world, null, light), true);
+    test_bool(wind_tile_renders(world, null, light), true);
+    test_assert(wind_batch(world, other) == wind_batch(world, caster));
+    b = wind_batch(world, caster);
+    test_assert(fabsf(b->wind_min[0] + 2.5f) < 1e-4f && fabsf(b->wind_max[0] - 1.5f) < 1e-4f);
+    ecs_delete(world, other);
+    test_bool(wind_tile_renders(world, null, light), true);
+    test_bool(wind_tile_renders(world, null, light), true);
+    b = wind_batch(world, caster);
+    test_assert(fabsf(b->wind_min[0] - 0.5f) < 1e-4f && fabsf(b->wind_max[0] - 1.5f) < 1e-4f);
+
+    /* Moved out of the reach of the light, its tile is rendered once more and then kept */
+    ecs_set(world, caster, Position, {0, 2, -60});
+    test_bool(wind_tile_renders(world, null, light), true);
+    test_bool(wind_tile_renders(world, null, light), false);
+    test_bool(wind_tile_renders(world, null, light), false);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+

@@ -17,7 +17,7 @@
 #define BOX_FROXEL_TILE_MIN 8
 
 /** Cells along the larger edge of the render size at most: a larger image takes larger tiles */
-#define BOX_FROXEL_CELLS_MAX 240
+#define BOX_FROXEL_CELLS_MAX 160
 
 /** Exponent of the slice distribution of a perspective camera: the share x of the depth range
  * of slice share t is (2^(E t) - 1) / (2^E - 1), so slices thicken exponentially from the near
@@ -39,6 +39,10 @@
  * 0.9 leaves a shaft edge nearly twice as far behind a turn (FogVolume.history_camera_turns).
  * Cells no volume reaches take no history, so a removed volume leaves nothing behind at all */
 #define BOX_FROXEL_HISTORY_BLEND 0.85
+
+/** Texels along each edge of the noise texture of the fog volumes, a power of two: its mip chain
+ * halves it down to one texel */
+#define BOX_FROXEL_NOISE_SIZE 64
 
 /** Edge of the workgroup of the light injection, which runs one thread per cell */
 #define BOX_FROXEL_INJECT_GROUP 4

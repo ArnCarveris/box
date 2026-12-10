@@ -244,8 +244,8 @@ typedef struct box_draw_key_t {
                              *   ChildOf ancestor has one (box_draws_range), all 0 without: the
                              *   cull pass drops the instances out of range and the pipelines
                              *   dither the fades (draw_range) */
-    ecs_entity_t impostor;  /**< Entity with the Impostor whose cards the shapes are
-                             *   (ImpostorCard), 0 for other shapes: a batch of cards is
+    ecs_entity_t impostor;  /**< Entity with the Impostor whose cards the batch draws, one per
+                             *   instance (box_draws_card), 0 for shapes: a batch of cards is
                              *   opaque, alpha tested and draws the atlases of the impostor */
     bool texture_blend;     /**< 3D shapes with a TextureBlend (texture_blend pipeline):
                              *   textures[0] is the owner of the TextureBlend, textures[2] and
@@ -583,6 +583,26 @@ typedef struct box_draw_batch_t {
     float world_wind;       /**< wind_reach the world bounds were grown by */
     float wind_reach;       /**< Largest world distance the WindSway of a slot of a wind batch
                              *   moves a vertex in the wind of this extract (box_draws_wind) */
+    bool reach_dirty;       /**< A slot was added or removed since wind_reach was computed */
+    bool reach_valid;       /**< wind_reach was computed for reach_speed, reach_gust, reach_size
+                             *   and reach_sways */
+    float reach_speed;      /**< Wind speed wind_reach was computed for */
+    float reach_gust;       /**< Wind gust wind_reach was computed for */
+    float reach_size;       /**< Size of the slots wind_reach was computed for */
+    uint32_t reach_sways;   /**< box_render_draws_t.sways when wind_reach was computed */
+    bool wind_box_dirty;    /**< A slot or its transform changed since wind_min and wind_max
+                             *   were computed */
+    bool nearest_dirty;     /**< A slot or its transform changed since nearest was ordered */
+    float nearest_at[2];    /**< World X and Z of the camera nearest was ordered for */
+    ecs_vec_t nearest;      /**< uint32_t, the slots of a batch of terrain tiles ordered by
+                             *   their distance to the camera (box_draws_send_nearest), empty
+                             *   before they were ordered */
+    bool wind_boxed;        /**< wind_min and wind_max hold the box around the slots */
+    float wind_local[6];    /**< Local center and extent wind_min and wind_max were computed
+                             *   with */
+    float wind_min[3];      /**< Minimum corner of the box around the world box of every slot of
+                             *   a wind caster batch, before its reach (box_draws_wind) */
+    float wind_max[3];      /**< Maximum corner of that box */
     uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level of detail the views of the packet
                              *   use, see box_render_batch_t.lods */
     int64_t record_frame;   /**< Frame of the packet its batch record was last sent in */
@@ -718,6 +738,10 @@ typedef struct box_draw_water_caustics_state_t {
     double frame[2];        /**< Offset of the water frame in cells, the integral of the WaterFlow
                              *   velocity over the scale, wrapped to 0..BOX_RENDER_CAUSTICS_PERIOD
                              *   (box_draws_water_caustics_step) */
+    double rate[2];         /**< Cells per second the frame moves since time: the WaterFlow
+                             *   velocity over the scale its record was last packed with */
+    double base[2];         /**< The frame at the epoch of the table as its record holds it, which
+                             *   the shader moves on by the rate */
 } box_draw_water_caustics_state_t;
 
 /** The wave table (BOX_RENDER_BUFFER_WATER_WAVES) as the main thread integrates and packs it */
@@ -770,6 +794,11 @@ typedef struct box_draw_materials_t {
                              *   box_draw_water_caustics_state_t, allocated */
     double origin[3];       /**< Absolute position of the local origin (WorldOrigin) the
                              *   records were packed for; a change packs every owner again */
+    double epoch;           /**< Total render time the words of the records that change with
+                             *   the time are packed for; the shader moves them on by the clock
+                             *   of the frame (box_render_material_clock_t) */
+    double clock_epoch;     /**< WindStatus.clock at the epoch */
+    bool epoch_valid;       /**< A send set the epoch */
 } box_draw_materials_t;
 
 /** The root of a changed subtree and the streams the change writes for each of its entities */
@@ -855,6 +884,8 @@ typedef struct box_render_draws_t {
     box_render_wind_t wind;     /**< Wind of this extract */
     bool wind_blew;             /**< The wind blew in the last extract, so the swaying casters
                                  *   render their shadows once more where they came to rest */
+    uint32_t sways;             /**< Changes of a WindSway since the start, which date the
+                                 *   wind_reach of the wind batches */
     ecs_vec_t swaying;          /**< ecs_entity_t, the scenes (0 for the default one) with a
                                  *   ready caster batch with a WindSway while the wind blows in
                                  *   this extract, whose shadow cascades render every frame */
@@ -877,6 +908,11 @@ typedef struct box_render_draws_t {
     ecs_map_t frame_poses;      /**< Texture frame to its index in frame_cache plus one */
     ecs_vec_t frame_cache;      /**< box_draw_frame_pose_t, the frames of the live records */
     int64_t tick;               /**< Extracts run, which tells the frame poses of this one apart */
+    ecs_map_t cards;            /**< Instance of the prefab of an impostor to its card, the
+                                 *   slot in the card batch of the impostor that it draws */
+    ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
+    ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
+    ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
     int32_t refs;               /**< Observers and systems that use the state */
 } box_render_draws_t;
 
@@ -2108,9 +2144,9 @@ bool box_draws_water_caustics_find(
     ecs_entity_t owner,
     float *out);
 
-/** Integrate the water frame of every owner with WaterCaustics and a WaterFlow to the time of
- * the table, and forget those whose owner is gone, no longer owns a slot or lost its Water,
- * WaterCaustics, WaterFlow or Scene.water.
+/** Forget the water frames of the WaterCaustics whose owner is gone, no longer owns a slot or
+ * lost its Water, WaterCaustics, WaterFlow or Scene.water. The frames themselves are moved on
+ * when their record is packed (box_draws_water_caustics_frame) and by the shader between.
  *
  * @param world The world
  * @param m The table
@@ -2406,6 +2442,8 @@ void box_draws_mark(
  * nearest ChildOf ancestor that has one. A near or far that is not positive is none, and so is
  * the fade without either.
  *
+ * At an instance with a card (box_draws_card_range) the range ends where the card starts.
+ *
  * @param world The world
  * @param e The entity
  * @param out Receives near, far and fade, all 0 without a DrawRange
@@ -2416,18 +2454,118 @@ bool box_draws_range(
     ecs_entity_t e,
     float *out);
 
-/** Make the key of a 3D shape the key of an impostor card when it has an ImpostorCard: an
- * opaque, alpha tested mesh batch of its own per impostor, without the material features, wind,
- * layers or bakes that the card does not draw.
+/** Resolve the DrawRange of a shape as box_draws_range, with the state of the draw extract.
  *
  * @param world The world
+ * @param d The state, NULL without the draw extract
  * @param e The entity
- * @param key The key box_draws_key computed, changed for a card
+ * @param out Receives near, far and fade, all 0 without a DrawRange
+ * @return Whether the shape has a near or a far distance
  */
-void box_draws_impostor_key(
+bool box_draws_range_of(
     const ecs_world_t *world,
+    const box_render_draws_t *d,
     ecs_entity_t e,
-    box_draw_key_t *key);
+    float *out);
+
+/** Compose the Opacity and the Tint of an ancestor after those of the nearer ancestors.
+ *
+ * @param opacity Its Opacity, NULL for none
+ * @param t Its Tint, NULL for none
+ * @param fade The product of the Opacity of the nearer ancestors, receives it with this one
+ * @param tint The tints of the nearer ancestors, receives them with this one
+ */
+void box_draws_fade_step(
+    const Opacity *opacity,
+    const Tint *t,
+    float *fade,
+    box_draw_tint_t *tint);
+
+/** Create the state of the impostor cards.
+ *
+ * @param d The state
+ */
+void box_draws_cards_init(
+    box_render_draws_t *d);
+
+/** Free the state of the impostor cards.
+ *
+ * @param d The state
+ */
+void box_draws_cards_fini(
+    box_render_draws_t *d);
+
+/** Mark the card of an entity as changed when the entity is an instance with a card, or every
+ * card of an impostor when the entity is the prefab of its cards.
+ *
+ * @param d The state
+ * @param e The entity
+ * @param kinds box_draw_kind_t, the streams the change writes
+ */
+void box_draws_card_mark(
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    uint8_t kinds);
+
+/** Get the slot record of an entity in a batch: the card of an instance in a card batch, else
+ * the DrawSlot of the shape.
+ *
+ * @param world The world
+ * @param d The state
+ * @param b The batch
+ * @param e The entity of a slot of the batch
+ * @return The slot record, NULL for none
+ */
+DrawSlot* box_draws_slot_of(
+    ecs_world_t *world,
+    const box_render_draws_t *d,
+    const box_draw_batch_t *b,
+    ecs_entity_t e);
+
+/** Get the range of the shapes of an entity that is an instance with a card: its own range,
+ * with the far end no farther than the distance of the impostor and its fade.
+ *
+ * @param d The state, NULL without the draw extract
+ * @param e The entity
+ * @param own The DrawRange of the entity, owned or inherited, NULL for none
+ * @param out Receives the range of an instance with a card
+ * @return out for an instance with a card, else own
+ */
+const DrawRange* box_draws_card_range(
+    const box_render_draws_t *d,
+    ecs_entity_t e,
+    const DrawRange *own,
+    DrawRange *out);
+
+/** Bring the changed cards into the batches of their keys and write their instances. The cards
+ * of the batches that upload every frame are written every frame.
+ *
+ * @param world The world
+ * @param d The state
+ */
+void box_draws_cards_update(
+    ecs_world_t *world,
+    box_render_draws_t *d);
+
+/** Get the slot of the card of an instance.
+ *
+ * @param d The state
+ * @param inst The instance
+ * @return The slot, NULL when the instance has no card
+ */
+const DrawSlot* box_draws_card(
+    const box_render_draws_t *d,
+    ecs_entity_t inst);
+
+/** Get the prefab with the mesh and material of the cards of an impostor.
+ *
+ * @param d The state
+ * @param impostor The entity with the Impostor
+ * @return The prefab, 0 while the impostor has no cards
+ */
+ecs_entity_t box_draws_card_source(
+    const box_render_draws_t *d,
+    ecs_entity_t impostor);
 
 /** Multiply the Opacity and compose the Tint of the ancestors, through ChildOf and Parent.
  *
@@ -2692,6 +2830,46 @@ void box_draws_material_release(
     box_render_draws_t *d,
     ecs_entity_t e);
 
+/** Pack every slot whose record moves with the time from its owner again in the next send: the
+ * features of a scene changed, which the material of an owner is read with, or the table starts
+ * a new epoch.
+ *
+ * @param d The state
+ */
+void box_draws_materials_refresh(
+    box_render_draws_t *d);
+
+/** Pack the scrolling slot an entity owns from it again in the next send, after it moved in the
+ * hierarchy, which may change its scene.
+ *
+ * @param d The state
+ * @param e The entity
+ */
+void box_draws_material_moved(
+    box_render_draws_t *d,
+    ecs_entity_t e);
+
+/** Make a material read with box_draws_material_of one the table packs: its time the epoch of
+ * the table and the clock of its Wind that of the epoch, as the shader moves the words that
+ * change with the time on from there.
+ *
+ * @param m The table
+ * @param material The material
+ */
+void box_draws_material_epoch(
+    const box_draw_materials_t *m,
+    box_draw_material_t *material);
+
+/** Pack the WindSway words of a record again, with its VertexReveal and VertexOcclusion, which
+ * share its flags, as box_draws_material_pack packs them.
+ *
+ * @param out The record
+ * @param material The material
+ */
+void box_draws_material_pack_wind(
+    box_render_material_t *out,
+    const box_draw_material_t *material);
+
 /** Pack the private slot an entity owns again in the next send, or hash the material of the
  * owner of a shared slot again in the next box_draws_materials_resolve.
  *
@@ -2837,7 +3015,7 @@ void box_draws_send_ordered(
 void box_draws_send_nearest(
     box_render_packet_t *p,
     box_render_draws_t *d,
-    const box_draw_batch_t *b,
+    box_draw_batch_t *b,
     box_render_batch_t *out);
 
 /** Compute the local bounds of the slots of a batch with parametric surfaces: the union of the
@@ -3050,6 +3228,16 @@ void box_draws_batch_layers(
     const box_render_draws_t *d,
     const box_draw_batch_t *b,
     box_render_batch_t *out);
+
+/** Resolve the variation and the strata of a TextureBlend, which vary its layers over the
+ * world on a Terrain.
+ *
+ * @param blend The TextureBlend
+ * @param out Receives the variation, strata, strata_fold and strata_tint, clamped
+ */
+void box_draws_blend_world(
+    const TextureBlend *blend,
+    box_render_texture_blend_t *out);
 
 /** Pack the values of a TextureLayer entity as the mesh shaders read them.
  *

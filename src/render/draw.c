@@ -100,6 +100,7 @@ static void box_draws_free(
     box_draws_clips_fini(d);
     box_draws_materials_fini(d);
     box_draws_movers_fini(d);
+    box_draws_cards_fini(d);
     ecs_os_free(d);
 done:
     return;
@@ -120,6 +121,7 @@ static DrawSlot* box_draws_mark_slot(
     uint8_t kinds)
 {
     DrawSlot *s = ecs_get_mut(world, e, DrawSlot);
+    box_draws_card_mark(d, e, kinds);
     if (!s) {
         goto done;
     }
@@ -219,6 +221,22 @@ done:
 static void BoxDrawsOnMove(
     ecs_iter_t *it)
 {
+    box_draws_on_move(it, BOX_DRAW_ALL);
+}
+
+/** Remember the entities that became or stopped being a scene as roots of subtrees whose key
+ * may have changed, and pack the scrolling slots of the material table from their owners again,
+ * whose scene may be another one.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxDrawsOnScene(
+    ecs_iter_t *it)
+{
+    if (!ecs_is_fini(it->world)) {
+        box_draws_materials_refresh(it->ctx);
+    }
+
     box_draws_on_move(it, BOX_DRAW_ALL);
 }
 
@@ -444,14 +462,7 @@ done:
     return;
 }
 
-/** Compose the Opacity and the Tint of an ancestor after those of the nearer ancestors.
- *
- * @param opacity Its Opacity, NULL for none
- * @param t Its Tint, NULL for none
- * @param fade The product of the Opacity of the nearer ancestors, receives it with this one
- * @param tint The tints of the nearer ancestors, receives them with this one
- */
-static void box_draws_fade_step(
+void box_draws_fade_step(
     const Opacity *opacity,
     const Tint *t,
     float *fade,
@@ -589,6 +600,10 @@ static void box_draws_walk(
             int32_t children = -2;
             ecs_vec_remove_last(&d->walk);
             DrawSlot *s = box_draws_mark_slot(world, d, cur.e, moved.kinds);
+            if ((moved.kinds & BOX_DRAW_BOTH) == BOX_DRAW_BOTH) {
+                box_draws_material_moved(d, cur.e);
+            }
+
             if (s) {
                 s->fade = box_draws_fade_chain(d, cur.fade, &s->tint);
                 s->changed |= BOX_DRAW_FADE;
@@ -660,7 +675,7 @@ static ecs_entity_t box_draws_scene(
 
 /** Set the bake flags of a key, so captures tell static shapes (bake: opaque, not moving, in a
  * scene whose root has LightBake or ReflectionBake) and opaque shapes a mover carries (carried,
- * for area grids) apart. Then make the key that of an impostor card when the shape is one.
+ * for area grids) apart.
  *
  * @param world The world
  * @param e The entity
@@ -680,7 +695,6 @@ static void box_draws_key_bake(
          ecs_has(world, key->scene ? key->scene : ecs_id(ReflectionBake), ReflectionBake));
     key->carried = allowed && key->blend == Opaque && !ecs_has_id(world, e, NoBake) &&
         (key->mover || ecs_has_id(world, e, DynamicTransform));
-    box_draws_impostor_key(world, e, key);
 }
 
 /** Mark every shape in the batches of the scene of the entities of an observer event, after
@@ -722,6 +736,10 @@ static void BoxDrawsOnSceneFeatures(
 {
     box_render_draws_t *d = it->ctx;
     int32_t i, b, s;
+    if (!ecs_is_fini(it->world)) {
+        box_draws_materials_refresh(d);
+    }
+
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         ecs_entity_t scene = it->entities[i] == ecs_id(Scene) ? 0 : it->entities[i];
         for (b = 0; b < ecs_vec_count(&d->batches); b ++) {
@@ -845,7 +863,7 @@ static void box_draws_key(
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
     if (!shape2d) {
-        box_draws_range(world, e, key->range);
+        box_draws_range_of(world, d, e, key->range);
     }
 
     key->transmissive = !shape2d && (key->features & BOX_RENDER_FEATURE_TRANSMISSION) &&
@@ -1050,6 +1068,15 @@ static void box_draws_update_shape(
     bool faded = false;
     s->dirty = false;
     d->stats.processed ++;
+    if (drawn && s->batch >= 0 &&
+        (kinds & (BOX_DRAW_ALL | BOX_DRAW_SLOT | BOX_DRAW_FADE)) == BOX_DRAW_TRANSFORM)
+    {
+        b = box_draws_batch(d, s->batch);
+        material = (box_draw_material_t){ .fade = s->fade };
+        kept = true;
+        goto write;
+    }
+
     if (drawn) {
         if (!(kinds & BOX_DRAW_FADE)) {
             s->fade = box_draws_fade(world, e, &s->tint);
@@ -1126,6 +1153,10 @@ write:
 
     if (kinds & (BOX_DRAW_TRANSFORM | BOX_DRAW_FRAME)) {
         kinds |= BOX_DRAW_MOVER;
+    }
+
+    if (kept && b->key.wind && (kinds & BOX_DRAW_SHADING)) {
+        b->reach_dirty = true;
     }
 
     kinds &= box_draws_batch_kinds(b);
@@ -1297,6 +1328,7 @@ static void box_draws_process(
 
     d->scene_table = NULL;
     ecs_vec_clear(&d->dirty);
+    box_draws_cards_update(world, d);
 }
 
 /** Update the batches with what changed and send what the views of the frame draw.
@@ -1577,7 +1609,7 @@ static void box_draws_observers(
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
     box_draws_observer(world, d, "DrawsOnScene", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Scene) }},
-        .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
+        .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnScene);
     box_draws_observer(world, d, "DrawsOnChildOf", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_pair(EcsChildOf, EcsWildcard) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnHierarchy);
@@ -1757,6 +1789,7 @@ void box_render_draws_init(
     box_draws_clips_init(d);
     box_draws_materials_init(d);
     box_draws_movers_init(d);
+    box_draws_cards_init(d);
     box_draws_store_init(&d->stores[BOX_DRAWS_STORE_MESH], &(box_draw_layout_t){
         .streams = BOX_RENDER_INSTANCE_STREAMS_PLAIN,
         .stride = {
@@ -1865,62 +1898,6 @@ void box_render_draws_shadow_record(
             ecs_vec_clear(&d->shadow_materials);
         }
     }
-}
-
-bool box_render_draws_instance(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    uint32_t *page,
-    uint32_t *slot)
-{
-    box_render_draws_t *d = box_draws_state(world);
-    const DrawSlot *ds = d && ecs_is_alive(world, e) ? ecs_get(world, e, DrawSlot) : NULL;
-    const box_draw_batch_t *b = NULL;
-    bool result = false;
-    if (!ds || ds->batch < 0 || ds->batch >= ecs_vec_count(&d->batches)) {
-        goto done;
-    }
-
-    b = ecs_vec_get_t(&d->batches, box_draw_batch_t, ds->batch);
-    if (!b->alive || b->page < 0 || ds->slot < 0) {
-        goto done;
-    }
-
-    *page = box_draws_store_handle(box_draws_batch_store(d, b), b->page,
-        BOX_RENDER_STREAM_TRANSFORM);
-    *slot = b->first + (uint32_t)ds->slot;
-    result = true;
-done:
-    return result;
-}
-
-bool box_render_draws_instance_transform(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    vec4 *rows)
-{
-    box_render_draws_t *d = box_draws_state(world);
-    const DrawSlot *ds = d && ecs_is_alive(world, e) ? ecs_get(world, e, DrawSlot) : NULL;
-    box_draw_batch_t *b = NULL;
-    bool result = false;
-    int32_t i;
-    if (!ds || ds->batch < 0 || ds->batch >= ecs_vec_count(&d->batches)) {
-        goto done;
-    }
-
-    b = ecs_vec_get_t(&d->batches, box_draw_batch_t, ds->batch);
-    if (!b->alive || b->page < 0 || ds->slot < 0 || ds->slot >= ecs_vec_count(&b->transforms)) {
-        goto done;
-    }
-
-    const box_render_transform_t *t = box_draws_slot_transform(b, ds->slot);
-    for (i = 0; i < 3; i ++) {
-        glm_vec4_copy(ECS_CONST_CAST(float*, t->rows[i]), rows[i]);
-    }
-
-    result = true;
-done:
-    return result;
 }
 
 void box_render_draws_stats(

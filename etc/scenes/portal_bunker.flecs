@@ -94,8 +94,8 @@ camera {
   Rotation: {-0.0349, 3.1416, 0}
   Camera: {fov: 70}
   FirstPersonController: {
-    speed: 4.2, run: 7.5, eye: 1.65, radius: 0.3, step: 0.55, jump: 5.2, gravity: 18,
-    climb: 2.4, swim_speed: 0.45, swim_jump: 3.5, swim_depth: 1.3, fly_speed: 5, boost: 2.8,
+    speed: 4.2, run_speed: 7.5, eye: 1.65, radius: 0.3, step: 0.55, jump: 5.2, gravity: 18,
+    ladder_speed: 2.4, swim_speed: 0.45, swim_jump: 3.5, swim_depth: 1.3, fly_speed: 5, boost: 2.8,
     turn_speed: 1.8, sensitivity: 0.0022, ground: -12
   }
   box.portal.PortalActor

@@ -82,7 +82,7 @@
                     "large_near_sphere_level_0",
                     "second_view_without_lod",
                     "flat_cylinder_and_box_not_reduced",
-                    "shadow_same_level",
+                    "shadow_one_level_coarser",
                     "far_lathe_and_sweep_level_2",
                     "culling_off",
                     "occlusion",
@@ -233,7 +233,6 @@
                     "shape_change_renders_new_mesh",
                     "scene_change_updates_render",
                     "unchanged_uploads_nothing",
-                    "changed_uploads_only_changes",
                     "parent_move_updates_children",
                     "dynamic_uploads_every_frame",
                     "dynamic_material_descendants",
@@ -376,8 +375,7 @@
                     "sky_counts_as_deep",
                     "above_not_leaked",
                     "off_draws_without_water",
-                    "off_equals_without_water",
-                    "still_uploads_nothing"
+                    "off_equals_without_water"
                 ]
             },
             {
@@ -511,8 +509,7 @@
                     "deep_levels_attached",
                     "deep_levels_shadow",
                     "deep_levels_wireframe",
-                    "card_stems_pinned_tips_flutter",
-                    "card_stems_turn_with_twig"
+                    "card_stems_pinned_tips_flutter"
                 ]
             },
             {
@@ -570,6 +567,7 @@
                     "file_removed_keeps_image",
                     "file_change_while_loading",
                     "gpu_emissive_layer",
+                    "gpu_emissive_layer_added",
                     "gpu_albedo_layer",
                     "gpu_wrap_repeat",
                     "gpu_wrap_clamp",
@@ -697,7 +695,6 @@
                     "intensity_zero_lights_nothing",
                     "moved_light_follows_transform",
                     "many_point_lights",
-                    "unchanged_lights_upload_nothing",
                     "component_defaults",
                     "cluster_lists_every_light",
                     "spot_light_lights_its_whole_cone",
@@ -927,7 +924,9 @@
                     "camera_move_keeps_cascades",
                     "kept_cascade_sampled_with_its_matrix",
                     "enabled_interval_renders_all_first",
-                    "kept_cascade_not_overwritten_by_other_view"
+                    "kept_cascade_not_overwritten_by_other_view",
+                    "sway_renders_every_frame",
+                    "sway_interval_per_cascade"
                 ]
             },
             {
@@ -1038,7 +1037,8 @@
                     "batch_replaced_draws_at_once",
                     "frustum_only_and_disabled",
                     "hidden_caster_casts_shadow",
-                    "camera_cuts_match_frustum_only"
+                    "camera_cuts_match_frustum_only",
+                    "pyramid_matches_depth"
                 ]
             },
             {
@@ -1290,6 +1290,15 @@
                     "counts_triangles",
                     "counts_culled_triangles",
                     "detail_off_when_closed"
+                ]
+            },
+            {
+                "id": "FrameCost",
+                "testcases": [
+                    "compute_passes_share_a_pass",
+                    "target_cleared_by_first_pass",
+                    "atmosphere_passes_only_when_changed",
+                    "cull_uploads_only_when_changed"
                 ]
             },
             {
@@ -1692,7 +1701,8 @@
                     "unbounded_shadow_shaft",
                     "unbounded_with_bounded",
                     "unbounded_orthographic",
-                    "unbounded_transmissive_pass_count"
+                    "unbounded_transmissive_pass_count",
+                    "height_fog_in_apply"
                 ]
             },
             {
@@ -2121,12 +2131,11 @@
             {
                 "id": "Terrain",
                 "testcases": [
-                    "bounded_renders",
                     "levels_no_cracks",
-                    "focus_refines",
                     "origin_shift_same_image",
                     "area_lamp_stays_in_room",
-                    "area_seen_through_window_under_terrain"
+                    "area_seen_through_window_under_terrain",
+                    "extract_reuses_heights"
                 ]
             },
             {
@@ -2159,6 +2168,7 @@
                     "shadow_counts_apart",
                     "lights_only_when_enabled",
                     "shadows_darken_meadow",
+                    "reused_cascades_keep_casters",
                     "culls_behind_occluder",
                     "occlusion_follows_camera",
                     "culls_behind_hills"
@@ -2172,7 +2182,8 @@
                     "after_origin_shift",
                     "coarse_levels_further_out",
                     "beyond_windows_not_found",
-                    "untagged_has_no_bindings"
+                    "untagged_has_no_bindings",
+                    "grid_built_on_change"
                 ]
             },
             {

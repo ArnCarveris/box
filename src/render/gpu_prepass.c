@@ -47,8 +47,8 @@ done:
  * instance group with the shading stream and the volume group of the view, which vs reads.
  *
  * A view with portal regions draws its areas level by level in its early pass: the marks of a
- * level, then its batches, each tested against the region of its area, and in each level of the
- * outdoors the grass blades. Its late pass finds the marks in the stencil, so it only tests.
+ * level, then its batches, each tested against the region of its area. Its late pass finds the
+ * marks in the stencil, so it only tests. The forward pass draws the grass blades.
  *
  * @param gpu The backend
  * @param pass The pass
@@ -61,7 +61,6 @@ done:
  * @param count Format of the overdraw count target of the pass, Undefined for a depth only pass;
  * an overdraw count tests no portal regions
  * @param stat Statistic each recorded draw counts
- * @param grass Which of the grass blades it draws, box_gpu_grass_phase_t, -1 for none
  */
 static void box_gpu_draw_prepass_draws(
     box_gpu_t *gpu,
@@ -72,14 +71,11 @@ static void box_gpu_draw_prepass_draws(
     int32_t slot,
     bool late,
     WGPUTextureFormat count,
-    box_gpu_stat_t stat,
-    int32_t grass)
+    box_gpu_stat_t stat)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     bool depth = count == WGPUTextureFormat_Undefined;
     box_gpu_portal_test_t *tests = depth ? box_gpu_portal_stencil_tests(gpu, packet, v, cv) : NULL;
-    box_gpu_portal_test_t outdoors = box_gpu_portal_stencil_test(packet, v,
-        BOX_PORTAL_OWNER_OUTDOORS);
     bool ordered = depth && v->region_count && !late;
     int32_t levels = ordered ? box_gpu_portal_stencil_levels(packet, v) : 1;
     WGPURenderPipeline bound = NULL;
@@ -137,12 +133,6 @@ static void box_gpu_draw_prepass_draws(
                 }
             }
         }
-
-        bool blades = grass >= 0 && (!ordered || (outdoors.levels & (1u << level)));
-        if (blades && box_gpu_portal_stencil_grass(gpu, pass, packet, v, count, false, grass)) {
-            bound = NULL;
-            material = NULL;
-        }
     }
 
     ecs_os_free(tests);
@@ -170,8 +160,7 @@ void box_gpu_draw_prepass(
     WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
     WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder, &desc, "prepass");
     box_gpu_draw_prepass_draws(gpu, pass, packet, v, group, slot, late,
-        WGPUTextureFormat_Undefined, BOX_GPU_STAT_PREPASS_DRAW,
-        late ? BOX_GPU_GRASS_LATE : BOX_GPU_GRASS_EARLY);
+        WGPUTextureFormat_Undefined, BOX_GPU_STAT_PREPASS_DRAW);
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
@@ -220,7 +209,7 @@ bool box_gpu_draw_overdraw(
         }, "overdraw");
     wgpuRenderPassEncoderSetViewport(pass, 0, 0, (float)width, (float)height, 0, 1);
     box_gpu_draw_prepass_draws(gpu, pass, packet, v, group, slot, false, format,
-        BOX_GPU_STAT_DRAW, -1);
+        BOX_GPU_STAT_DRAW);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
 done:

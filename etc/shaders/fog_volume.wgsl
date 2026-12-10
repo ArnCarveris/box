@@ -28,6 +28,10 @@
 // and after its last transmissive draw the part from the camera to the surface (SEGMENT_FRONT),
 // which fogs the surface as it fogs an opaque one at its depth. The part between depths a and b
 // is T(b) / T(a) and (L(b) - L(a)) / T(a) of two lookups.
+//
+// When the first effect of a view without transmissive draws is a HeightFog, the apply draw
+// applies it after the volumes (include/height_fog.wgsl), and the view skips the fog pass: the
+// volumes take the image c to c T + L and the fog that to (c T + L) (1 - f) + I f.
 #include "include/lights.wgsl"
 #include "include/shadow.wgsl"
 #include "include/point_shadow.wgsl"
@@ -38,6 +42,7 @@
 #include "include/fullscreen.wgsl"
 #include "include/froxel.wgsl"
 #include "include/temporal.wgsl"
+#include "include/height_fog.wgsl"
 
 const PI: f32 = 3.141592653589793;
 
@@ -117,6 +122,10 @@ struct FogVolume {
 // Injected cells of the previous frame of the view, and their clamping trilinear sampler.
 @group(1) @binding(11) var history: texture_3d<f32>;
 @group(1) @binding(12) var history_sampler: sampler;
+// HeightFog of the view the apply draw applies after the volumes when Froxel.segment.y is 1,
+// and the color of the sky it takes (fog.wgsl).
+@group(1) @binding(13) var<uniform> height: HeightFog;
+@group(1) @binding(14) var height_sky: texture_2d<f32>;
 
 // Henyey-Greenstein phase of an asymmetry g times 4 pi, so isotropic scattering is 1.
 fn phase(cos_theta: f32, g: f32) -> f32 {
@@ -189,13 +198,17 @@ fn edge_eroded(fog: FogVolume, e: f32, v: f32) -> f32 {
 }
 
 // Density of a volume at a point p of the world, of the share of the volume it covers there
-// (edge) and the share its height leaves (height_share).
-fn density(fog: FogVolume, cover: f32, p: vec3f, h: f32) -> f32 {
+// (edge) and the share its height leaves (height_share). The noise is sampled at the mip of
+// footprint, the size of the cell in the world, so a far cell reads the noise averaged over it,
+// which its jittered history converges to, instead of a point of texels much finer than it.
+fn density(fog: FogVolume, cover: f32, p: vec3f, h: f32, footprint: f32) -> f32 {
     var value = fog.density * cover * h;
     if (value > 0.0 && fog.noise_strength > 0.0) {
         let uvw = (p - fog.offset) / fog.noise_scale;
-        let n = textureSampleLevel(noise, noise_sampler, uvw, 0.0).r;
-        let detail = textureSampleLevel(noise, noise_sampler, uvw * 3.1 + vec3f(0.37), 0.0).r;
+        let lod = log2(footprint / fog.noise_scale * f32(BOX_FROXEL_NOISE_SIZE));
+        let n = textureSampleLevel(noise, noise_sampler, uvw, max(lod, 0.0)).r;
+        let detail = textureSampleLevel(noise, noise_sampler, uvw * 3.1 + vec3f(0.37),
+            max(lod + log2(3.1), 0.0)).r;
         let v = n * 0.75 + detail * 0.25;
         value *= mix(1.0, saturate(v * 2.0), fog.noise_strength);
         // The faded border is a threshold on the same noise: the cover is the edge factor of
@@ -252,8 +265,26 @@ fn fog_shadow(p: vec3f, relative: vec3f) -> f32 {
 // Share of the sun the cell sees through the cascades: its shadow at the BOX_FROXEL_SAMPLES
 // points of the cell from a to b, offset inside their strata by offset, weighed by the density
 // there (cell_weights), so where a face of a volume meets a wall the light outside the wall does
-// not leak into the fog inside it. ra and rb are a and b relative to the render origin.
-fn sun_visible(a: vec3f, b: vec3f, ra: vec3f, rb: vec3f, offset: f32) -> f32 {
+// not leak into the fog inside it. A cell its volumes cover whole weighs its points alike, and
+// with a history it takes the shadow at one of them, a stratum that moves on with the frame and
+// across the cells, which the history averages to the same share. ra and rb are a and b relative
+// to the render origin.
+fn sun_visible(id: vec3u, a: vec3f, b: vec3f, ra: vec3f, rb: vec3f, offset: f32) -> f32 {
+    var whole = history_blends();
+    for (var j = 1u; j < BOX_FROXEL_SAMPLES; j++) {
+        whole = whole && cell_weights[j] == cell_weights[0];
+    }
+
+    if (whole) {
+        if (cell_weights[0] <= 0.0) {
+            return 0.0;
+        }
+
+        let k = (temporal_frame() + id.x + id.y + id.z) % BOX_FROXEL_SAMPLES;
+        let t = froxel_sample(k, offset);
+        return fog_shadow(mix(a, b, t), mix(ra, rb, t));
+    }
+
     var visible = 0.0;
     var total = 0.0;
     for (var j = 0u; j < BOX_FROXEL_SAMPLES; j++) {
@@ -401,6 +432,9 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
     let corner_b = froxel_ray(froxel_cell_point_uv(id.xy, vec2f(1.0)));
     let reach = max(length(corner_a.origin + corner_a.dir * far_ - center),
         length(corner_b.origin + corner_b.dir * far_ - center));
+    // Half the largest extent of the cell, along its ray or across it, about the width of a
+    // cell: the mip of the whole extent averages the noise over more than the cell.
+    let footprint = max(length(b - a) * 0.5, reach);
     var occupied = false;
     var lit = false;
     var local = false;
@@ -442,7 +476,7 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
             }
         }
 
-        let sigma = density(fog, cover, p, h);
+        let sigma = density(fog, cover, p, h, footprint);
         if (sigma <= 0.0) {
             continue;
         }
@@ -470,7 +504,7 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
     }
 
     if (any(sunlit > vec3f(0.0))) {
-        scatter += sunlit * sun_visible(a, b, ra, rb, jitter.z);
+        scatter += sunlit * sun_visible(id, a, b, ra, rb, jitter.z);
     }
 
     if (extinction > 0.0 && view.aerial.w > 0.0) {
@@ -541,7 +575,8 @@ fn segment_meets(fog: FogVolume, qa: vec3f, qb: vec3f) -> bool {
 }
 
 // Share of the density of the volumes in slice s along the ray of a uv of the image that lies
-// before share f of the slice, the share f itself where the slice is empty or evenly dense.
+// before share f of the slice, the share f itself where the slice is empty or evenly dense, in
+// closed form where a volume covers the slice whole.
 // The grid knows the density of a cell as a whole, so where a face crosses the slice of a surface
 // the lookup weighs the slice by where its density is along the ray instead of by depth: a thin
 // slab on a floor or a volume against a wall does not step where the slices cross it.
@@ -557,12 +592,23 @@ fn slice_share(uv: vec2f, s: f32, f: f32) -> f32 {
         let fog = volumes[i];
         let qa = volume_local(fog, a);
         let qb = volume_local(fog, b);
-        // A volume whose density changes with height is not even along the slice.
-        if (fog.height_falloff <= 0.0 &&
-            min(shape_inside(fog, qa), shape_inside(fog, qb)) >= max(fog.edge_fade, 1e-6))
-        {
-            before += fog.density * f;
-            total += fog.density;
+        // A volume that covers the slice whole: its density thins exponentially with height
+        // along it, the height linear in the share of the slice, so its share before f and its
+        // weight in the slice are the integrals of the exponential, f and the density without
+        // a falloff.
+        if (min(shape_inside(fog, qa), shape_inside(fog, qb)) >= max(fog.edge_fade, 1e-6)) {
+            let k = clamp(max(fog.height_falloff, 0.0) * (qb.y - qa.y), -60.0, 60.0);
+            var share = f;
+            var weight = 1.0;
+            if (abs(k) > 1e-4) {
+                let whole = 1.0 - exp(-k);
+                share = (1.0 - exp(-k * f)) / whole;
+                weight = whole / k;
+            }
+
+            let g = fog.density * height_share(fog, qa) * weight;
+            before += g * share;
+            total += g;
             continue;
         }
 
@@ -631,6 +677,11 @@ fn fs(in: FullscreenOut) -> @location(0) vec4f {
             let t = max(front.a, 1e-4);
             result = vec4f(max(result.rgb - front.rgb, vec3f(0.0)) / t, saturate(result.a / t));
         }
+    }
+
+    if (froxel.segment.y != 0u) {
+        let f = height_fog(height, uv, depth, height_sky);
+        result = vec4f(mix(result.rgb, f.rgb, f.a), result.a * (1.0 - f.a));
     }
 
     return result;
