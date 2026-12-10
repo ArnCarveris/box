@@ -304,3 +304,21 @@ def test_failed_prefab_declare_in_new_file_leaves_no_file(app):
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
 
 
+def test_delete_of_a_prefab_takes_its_annotation_along(app):
+    folder = copy_scene()
+    try:
+        open_scene(app, folder + "/quarters.flecs")
+        west = script_of(app, "west")
+        app.exec("edit.edit_script %s" % west)
+        shed = "@tree ChildOf\nprefab Shed {\n  Position: {0, 0, 0}\n}\n\n"
+        app.check(app.exec("edit.script_apply %s" % json.dumps(
+            code_of(app, west).replace("@tree ChildOf\nprefab Hut", shed +
+                                       "@tree ChildOf\nprefab Hut"))) == "true",
+                  "the apply of the shed failed")
+        app.exec("edit.delete_entity Shed")
+        code = code_of(app, west)
+        app.check("Shed" not in code and code.count("@tree ChildOf") == 1 and
+                  "@tree ChildOf\nprefab Hut" in code, "west.flecs is %s" % code)
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
