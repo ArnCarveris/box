@@ -1,0 +1,95 @@
+// frames: 30
+// Parallax occlusion mapping of a height map of deep joints on a flat wall with a projected
+// mapping and on a round tower with a triplanar one, next to the same wall without parallax.
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+using box.texture
+
+shaders {
+  plain { MeshShader: {} }
+  parallax { MeshShader: {parallax: true} }
+  parallax_triplanar { MeshShader: {parallax: true, triplanar: true} }
+}
+
+ashlar_h {
+  Gen: {
+    width: 512,
+    seed: 7,
+    layers: [
+      {kind: GenBlocks, courses: 6, per_course: 3, gap: 0.03, softness: 0.04, jitter: 0.2,
+        stagger: 0.5, tones: 3, amount: 1, id_amount: 0.1},
+      {kind: GenNoise, frequency: 12, octaves: 3, amount: 0.08}
+    ]
+  }
+}
+
+ashlar {
+  Gen: {
+    source: ashlar_h,
+    output: GenAlbedo,
+    palette: [{255, 255, 255}, {236, 226, 214}, {250, 240, 222}],
+    colors: [{0, {70, 62, 54}}, {0.3, {120, 108, 92}}, {0.7, {190, 172, 146}},
+      {1, {222, 206, 178}}]
+  }
+}
+
+ashlar_n { Gen: {source: ashlar_h, output: GenNormal, strength: 2} }
+
+camera {
+  Position: {-1.6, 1.7, 5.4}
+  Rotation: {-0.1, -0.32, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {150, 175, 205, 255}},
+    shadows: {enabled: true}
+  }
+}
+
+sun {
+  Rotation: {0.6, 2.6, 0}
+  DirectionalLight: {intensity: 3.5}
+}
+
+$ {
+  AmbientLight: {sky: {150, 175, 210}, ground: {65, 60, 55}, intensity: 0.8}
+}
+
+floor {
+  Position: {0, -0.1, 0}
+  Box: {20, 0.2, 12}
+  Rgb: {110, 120, 95}
+}
+
+prefab Stone {
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.9}
+  PbrTextures: {albedo: ashlar, normal: ashlar_n, height: ashlar_h}
+  texture.Mapping: {mode: MappingObject, size: 1.2}
+}
+
+flat : Stone {
+  Position: {-2.9, 1.2, 0}
+  Rotation: {0, 0.5, 0}
+  Box: {2.4, 2.4, 0.3}
+}
+
+wall : Stone {
+  Position: {0, 1.2, -0.4}
+  Box: {2.4, 2.4, 0.3}
+  ParallaxOcclusion: {depth: 0.06}
+}
+
+tower : Stone {
+  Position: {2.9, 1.4, 0}
+  Cylinder: {segments: 64, smooth: true, length: 2.8, radius: 1}
+  texture.Mapping: {mode: MappingObject, size: 1.2, blend: 0.3}
+  ParallaxOcclusion: {depth: 0.06}
+}
