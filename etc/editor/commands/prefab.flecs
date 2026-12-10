@@ -127,56 +127,6 @@ fn prefab_code_using(code: string) -> string {
   str.join(out, "\n")
 }
 
-// The lines of code with the lines of a statement replaced: from its first line as many lines
-// as it has, by text indented like its first line. An empty text takes the lines out
-fn prefab_code_with(code: string, line: i32, count: i32, text: string) -> string {
-  const lines = code.split("\n")
-  const first = line - 1
-  const head = lines[first]
-  mut n = 0
-
-  while n < head.len() && (head.sub(n, n + 1) == " " || head.sub(n, n + 1) == "\t") {
-    n += 1
-  }
-
-  const indent = head.sub(0, n)
-  mut out: string[] = []
-
-  for i in 0..first {
-    out.push(lines[i])
-  }
-
-  if text != "" {
-    for l in text.split("\n") {
-      out.push(l != "" ? "{indent}{l}" : "")
-    }
-  }
-
-  for i in first + count..lines.count() {
-    out.push(lines[i])
-  }
-
-  str.join(out, "\n")
-}
-
-// Replace the statement of an entity with new code in the open transaction. The script is
-// written without the statement first, so that the entity and its parts are made again
-fn prefab_rewrite(e: entity, text: string) -> bool {
-  const owner = declared_by(e)
-  const line = script_where(e).line
-  const count = script_source(e).split("\n").count()
-  const before = code(owner)
-  touch(owner)
-  script_write(owner.path(), prefab_code_with(before, line, count, ""))
-  script_write(owner.path(), prefab_code_with(before, line, count, text))
-  true
-}
-
-// Make an instance and its parts again from its prefab and the statement of the instance
-fn prefab_refresh(inst: entity) -> bool {
-  prefab_rewrite(inst, script_source(inst))
-}
-
 // The statement that sets a component of an entity to the value it has: the line of the
 // script that sets it when it is one line, else the value in the world
 fn prefab_statement(e: entity, component: id) -> string {
@@ -675,11 +625,7 @@ fn prefab_ask_done() -> entity {
 fn prefab_edit(e: entity) -> entity {
   expect_alive(e)
   mut inst = instance_root(e)
-  mut top = e
-
-  while top.parent() != 0 && top.parent().has(flecs.core.Prefab) {
-    top = top.parent()
-  }
+  const top = prefab_top(e)
 
   if inst == 0 && object_prefab(top) {
     const users = shell.commands.core.query("(flecs.core.IsA, {top.path()})").filter((r) -> {
@@ -757,31 +703,6 @@ fn prefab_select(e: entity) -> entity {
   p
 }
 
-// Take the blocks of the parts between an entity and its instance out of the script of the
-// instance when they set nothing, the entity first
-fn prefab_prune(path: string, inst: string) -> bool {
-  const root: entity = 0
-  mut at = path
-
-  while at != inst && at.starts_with("{inst}.") {
-    const e = root.lookup(at)
-
-    if e != 0 && declared_by(e) != 0 && def_of(e) != 0 {
-      const src = script_source(e)
-      const open = src.find("\{")
-      const body = open >= 0 ? src.sub(open + 1, src.rfind("}")).trim() : ""
-
-      if body == "" {
-        script_delete(e)
-      }
-    }
-
-    at = at.sub(0, at.rfind("."))
-  }
-
-  true
-}
-
 // Take back the value an instance or a part of one overrides, so that it has the value of its
 // prefab again
 fn prefab_revert(e: entity, component: id) -> bool {
@@ -794,7 +715,7 @@ fn prefab_revert(e: entity, component: id) -> bool {
 
   const root: entity = 0
   const path = e.path()
-  const inst = instance_root(e).path()
+  const inst = instance_top(e).path()
   begin("Revert {title}", "")
   touch(declared_by(root.lookup(inst)))
   script_remove(e, component)

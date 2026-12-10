@@ -265,6 +265,182 @@ fn scope_name(owner: entity, at: entity, path: string) -> string {
   found != 0 && found.path() == path ? name : found == 0 ? prefab_short_name(owner, path) : path
 }
 
+// The script that declares an entity, 0 when no script does
+fn declared_by(e: entity) -> entity {
+  const none: entity = 0
+  reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : none
+}
+
+// The first line of the first statement of code up to its arguments, its bases or its scope,
+// which ends with the name of the entity it declares
+fn block_head(code: string) -> string {
+  const head = code.split("\n")[0]
+  const marks: string[] = [":", "(", "\{"]
+  mut end = head.len()
+
+  for mark in marks {
+    const at = head.find(mark)
+
+    if at >= 0 && at < end {
+      end = at
+    }
+  }
+
+  head.sub(0, end)
+}
+
+// The name of the entity the first statement of code declares
+fn block_name(code: string) -> string {
+  const words = block_head(code).trim().split(" ").filter((w) -> { w != "" })
+  words.count() > 0 ? words.last() : ""
+}
+
+// The code with the entity its first statement declares renamed
+fn block_renamed(code: string, name: string) -> string {
+  const old = block_name(code)
+  const at = old != "" ? block_head(code).rfind(old) : -1
+  at >= 0 ? "{code.sub(0, at)}{name}{code.sub(at + old.len(), code.len())}" : code
+}
+
+// The lines of code with the lines of a statement replaced: from its first line as many lines
+// as it has, by text indented like its first line. An empty text takes the lines out
+fn prefab_code_with(code: string, line: i32, count: i32, text: string) -> string {
+  const lines = code.split("\n")
+  const first = line - 1
+  const head = lines[first]
+  mut n = 0
+
+  while n < head.len() && (head.sub(n, n + 1) == " " || head.sub(n, n + 1) == "\t") {
+    n += 1
+  }
+
+  const indent = head.sub(0, n)
+  mut out: string[] = []
+
+  for i in 0..first {
+    out.push(lines[i])
+  }
+
+  if text != "" {
+    for l in text.split("\n") {
+      out.push(l != "" ? "{indent}{l}" : "")
+    }
+  }
+
+  for i in first + count..lines.count() {
+    out.push(lines[i])
+  }
+
+  str.join(out, "\n")
+}
+
+// Replace the statement of an entity with new code in the open transaction. The script is
+// written without the statement first, so that the entity and its parts are made again
+fn prefab_rewrite(e: entity, text: string) -> bool {
+  const owner = declared_by(e)
+  const line = script_where(e).line
+  const count = script_source(e).split("\n").count()
+  const before = code(owner)
+  touch(owner)
+  script_write(owner.path(), prefab_code_with(before, line, count, ""))
+  script_write(owner.path(), prefab_code_with(before, line, count, text))
+  true
+}
+
+// Make an instance and its parts again from its prefab and the statement of the instance
+fn prefab_refresh(inst: entity) -> bool {
+  prefab_rewrite(inst, script_source(inst))
+}
+
+// Take the blocks of the parts between an entity and its instance out of the script of the
+// instance when they set nothing, the entity first
+fn prefab_prune(path: string, inst: string) -> bool {
+  const root: entity = 0
+  mut at = path
+
+  while at != inst && at.starts_with("{inst}.") {
+    const e = root.lookup(at)
+    const d = def_of(root.lookup(at.sub(0, at.rfind("."))))
+
+    if e != 0 && declared_by(e) != 0 && d != 0 && d.lookup(e.name()) != 0 {
+      const src = script_source(e)
+      const open = src.find("\{")
+      const body = open >= 0 ? src.sub(open + 1, src.rfind("}")).trim() : ""
+
+      if body == "" {
+        script_delete(e)
+      }
+    }
+
+    at = at.sub(0, at.rfind("."))
+  }
+
+  true
+}
+
+fn prefab_drop_part(d: entity) -> bool {
+  const root: entity = 0
+
+  for path in prefab_made_from(d) {
+    const u = root.lookup(path)
+
+    if declared_by(u) != 0 {
+      const inst = instance_top(u).path()
+      touch(declared_by(u))
+      script_delete(u)
+      prefab_prune(path, inst)
+      prefab_refresh(root.lookup(inst))
+    }
+  }
+
+  true
+}
+
+fn prefab_drop_value(d: entity, component: id) -> bool {
+  const root: entity = 0
+
+  for path in prefab_made_from(d) {
+    const u = root.lookup(path)
+
+    if declared_by(u) != 0 && script_get(u, component).declared {
+      const inst = instance_top(u).path()
+      touch(declared_by(u))
+      script_remove(u, component)
+      prefab_prune(path, inst)
+      prefab_refresh(root.lookup(inst))
+    }
+  }
+
+  true
+}
+
+fn prefab_overriding(d: entity) -> string[] {
+  const root: entity = 0
+  prefab_made_from(d).filter((p) -> { declared_by(root.lookup(p)) != 0 })
+}
+
+fn prefab_move_part(paths: string[], from: string, to: string) -> bool {
+  const root: entity = 0
+
+  for path in paths {
+    const u = root.lookup(path)
+
+    if declared_by(u) != 0 && path.ends_with(from) {
+      const base = path.sub(0, path.len() - from.len())
+      const inst = instance_top(u).path()
+      const text = block_renamed(script_source(u), to.split(".").last())
+      const target = "{base}{to}"
+      touch(declared_by(u))
+      script_delete(u)
+      prefab_prune(path, inst)
+      prefab_refresh(root.lookup(inst))
+      prefab_declare(root.lookup(target.sub(0, target.rfind("."))), text)
+    }
+  }
+
+  true
+}
+
 // Set a member of a component of the entity an edit changes, see assign
 fn assign_to(e: entity, component: id, member: string, value: string, key: string) -> bool {
   const name = reflect.id(component)
@@ -526,11 +702,14 @@ fn remove_from(e: entity, component: id) -> bool {
   begin("Remove {short(component)}", "")
 
   if v.declared {
+    const root: entity = 0
+    const path = e.path()
+    prefab_drop_value(e, component)
     touch(v.script)
-    script_remove(e, component)
+    script_remove(root.lookup(path), component)
 
-    if e.path() == name && e.has(component) {
-      rm(e, component)
+    if path == name && root.lookup(path).has(component) {
+      rm(root.lookup(path), component)
       record("rm {name} {name}", "add {name} {name}")
     }
   } else {
@@ -657,6 +836,9 @@ fn delete_list(list: entity[]) -> i32 {
     begin(alive.count() == 1 ? "Delete {alive[0].name()}" : "Delete {alive.count()} entities", "")
     const root: entity = 0
     const paths = alive.map((e) -> { edit_target(e).path() })
+    const nil: entity = 0
+    state.active = nil
+    state.active_path = ""
 
     for path in paths {
       const e = root.lookup(path)
@@ -667,8 +849,9 @@ fn delete_list(list: entity[]) -> i32 {
         if problem != "" {
           say(problem)
         } else {
-          touch(script_get(e, flecs.core.Identifier).script)
-          script_delete(e)
+          prefab_drop_part(e)
+          touch(declared_by(root.lookup(path)))
+          script_delete(root.lookup(path))
           count += 1
         }
       }
@@ -678,37 +861,6 @@ fn delete_list(list: entity[]) -> i32 {
   }
 
   count
-}
-
-// The first line of the first statement of code up to its arguments, its bases or its scope,
-// which ends with the name of the entity it declares
-fn block_head(code: string) -> string {
-  const head = code.split("\n")[0]
-  const marks: string[] = [":", "(", "\{"]
-  mut end = head.len()
-
-  for mark in marks {
-    const at = head.find(mark)
-
-    if at >= 0 && at < end {
-      end = at
-    }
-  }
-
-  head.sub(0, end)
-}
-
-// The name of the entity the first statement of code declares
-fn block_name(code: string) -> string {
-  const words = block_head(code).trim().split(" ").filter((w) -> { w != "" })
-  words.count() > 0 ? words.last() : ""
-}
-
-// The code with the entity its first statement declares renamed
-fn block_renamed(code: string, name: string) -> string {
-  const old = block_name(code)
-  const at = old != "" ? block_head(code).rfind(old) : -1
-  at >= 0 ? "{code.sub(0, at)}{name}{code.sub(at + old.len(), code.len())}" : code
 }
 
 fn delete_entity(e: entity) -> i32 {
@@ -803,9 +955,13 @@ fn rename_entity(e: entity, name: string) -> bool {
     }
 
     lines[row] = "{line.sub(0, at)}{name}{line.sub(at + e.name().len(), line.len())}"
+    const users = prefab_overriding(e)
+    const from = e.path().sub(prefab_top(e).path().len(), e.path().len())
+    const scope_from = from.sub(0, from.rfind("."))
     begin("Rename {e.name()}", "")
     touch(owner)
     script_write(owner.path(), str.join(lines, "\n"))
+    prefab_move_part(users, from, "{scope_from}.{name}")
     commit()
     const moved = root.lookup(path)
 
@@ -827,12 +983,6 @@ fn rename_entity(e: entity, name: string) -> bool {
 fn rename(e: entity, name: string) -> bool {
   expect_alive(e)
   rename_entity(edit_target(e), name)
-}
-
-// The script that declares an entity, 0 when no script does
-fn declared_by(e: entity) -> entity {
-  const none: entity = 0
-  reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : none
 }
 
 // Whether an entity can be moved to the scope of another parent, 0 for the root: the script
@@ -878,10 +1028,25 @@ fn reparent_to(e: entity, parent: entity) -> bool {
     const source = script_source(e)
     const parent_path = parent != 0 ? parent.path() : ""
     const path = parent != 0 ? "{parent_path}.{name}" : name
+    const old = e.path()
+    const users = prefab_overriding(e)
+    const top = prefab_top(e).path()
+    const from = old.sub(top.len(), old.len())
+    const within = users.count() > 0 && path.starts_with("{top}.")
     begin("Move {name}", "")
+
+    if !within {
+      prefab_drop_part(e)
+    }
+
     touch(owner)
-    script_delete(e)
+    script_delete(root.lookup(old))
     insert(parent != 0 ? root.lookup(parent_path) : 0, source)
+
+    if within {
+      prefab_move_part(users, from, path.sub(top.len(), path.len()))
+    }
+
     commit()
     const moved = root.lookup(path)
     select_made([moved])

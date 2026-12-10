@@ -152,6 +152,48 @@ fn prefab_users(p: entity) -> i32 {
     }).count() : 0
 }
 
+fn prefab_top(e: entity) -> entity {
+  mut top = e
+
+  while top.parent() != 0 && top.parent().has(flecs.core.Prefab) {
+    top = top.parent()
+  }
+
+  top
+}
+
+fn instance_top(e: entity) -> entity {
+  mut found = instance_root(e)
+
+  while found != 0 && instance_root(found.parent()) != 0 {
+    found = instance_root(found.parent())
+  }
+
+  found
+}
+
+fn prefab_made_from(d: entity) -> string[] {
+  mut out: string[] = []
+
+  if d != 0 && prefab_top(d) != d {
+    const top = prefab_top(d)
+    const p = d.path()
+    const rel = p.sub(top.path().len(), p.len())
+
+    for r in shell.commands.core.query("(flecs.core.IsA, {top.path()})") {
+      out.push("{r.entity.path()}{rel}")
+    }
+
+    for r in shell.commands.core.query("(flecs.core.IsA, {top.path()}), flecs.core.Prefab") {
+      if r.entity != top {
+        out.push("{r.entity.path()}{rel}")
+      }
+    }
+  }
+
+  out
+}
+
 // The object prefabs the scripts of the project declare, by name
 fn prefab_list() -> entity[] {
   mut keys: string[] = []

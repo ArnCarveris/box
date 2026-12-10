@@ -1,0 +1,14 @@
+// A stall of the prefab e2e tests of the editor declared in another script than the scene
+
+using box.transform
+using box.material
+
+stall_3 : Stall {
+  Position: {5, 0, 0}
+
+  awning {
+    valance {
+      Rgb: {200, 40, 40}
+    }
+  }
+}

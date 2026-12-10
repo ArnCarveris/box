@@ -1,0 +1,66 @@
+// Scene of the prefab e2e tests of the editor that change the parts of a prefab: stalls with an
+// awning and a sign that is an instance of a window, which override parts of the prefab
+
+include stalls/prefabs
+include stalls/row
+
+using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.geometry
+using box.material
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 4, 14}
+  Rotation: {-0.2, 0, 0}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+stall : Stall {
+  Position: {-5, 0, 0}
+}
+
+stall_2 : Stall {
+  Position: {0, 0, 0}
+
+  awning {
+    valance {
+      Rgb: {200, 40, 40}
+    }
+
+    canopy {
+      Rgb: {200, 200, 255}
+    }
+  }
+
+  counter {
+    Box: {2, 1, 1}
+    Rgb: {90, 60, 30}
+  }
+
+  sign {
+    pane {
+      Rgb: {10, 200, 10}
+    }
+  }
+}
+
+window_1 : Window {
+  Position: {0, 1, 4}
+
+  pane {
+    Rgb: {255, 0, 0}
+  }
+}
