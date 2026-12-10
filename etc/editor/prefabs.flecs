@@ -203,15 +203,19 @@ fn path_within(p: string, scope: string) -> bool {
   scope != "" && (p == scope || p.starts_with("{scope}."))
 }
 
+// The part of the prefab that is edited for the path of the instance it is edited in or of a
+// part of it, or 0
+fn edit_target_of(p: string) -> entity {
+  const root: entity = 0
+  const host = state.prefab_host
+  path_within(p, host) ? root.lookup("{state.prefab_edit}{p.sub(host.len(), p.len())}") : root
+}
+
 // The entity an edit changes: while a prefab is edited, the part of the prefab for the
 // instance it is edited in or a part of that instance. Any other entity, and a part the
 // prefab does not have, is changed itself
 fn edit_target(e: entity) -> entity {
-  const root: entity = 0
-  const p = e != 0 ? e.path() : ""
-  const host = state.prefab_host
-  const found = path_within(p, host) ?
-    root.lookup("{state.prefab_edit}{p.sub(host.len(), p.len())}") : root
+  const found = edit_target_of(e != 0 ? e.path() : "")
   found != 0 ? found : e
 }
 

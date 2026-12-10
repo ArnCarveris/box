@@ -358,7 +358,7 @@ fn create_under(parent: entity, base: string, body: string) -> entity {
   commit()
 
   if e != 0 {
-    select(e)
+    select_made([e])
   }
 
   e
@@ -389,7 +389,7 @@ fn instantiate_under(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> en
   commit()
 
   if e != 0 {
-    select(e)
+    select_made([e])
   }
 
   e
@@ -471,7 +471,7 @@ fn duplicate() -> i32 {
     const made = copies.map((p) -> { root.lookup(p) }).filter((c) -> { c != 0 })
 
     if made.count() > 0 {
-      select_list(made)
+      select_made(made)
     }
   }
 
@@ -507,7 +507,7 @@ fn rename_entity(e: entity, name: string) -> bool {
     const head = source.split("\n")[0]
     const at = head.rfind(e.name())
     const renamed = "{head.sub(0, at)}{name}{head.sub(at + e.name().len(), head.len())}"
-    const selected = state.selection.contains(e)
+    const selected = state.selection.any((s) -> { edit_target(s) == e })
     const path = parent != 0 ? "{parent.path()}.{name}" : name
     const parent_path = parent != 0 ? parent.path() : ""
     const declared = parent != 0 && script_get(parent, flecs.core.Identifier).script != 0
@@ -520,7 +520,7 @@ fn rename_entity(e: entity, name: string) -> bool {
     const moved = root.lookup(path)
 
     if selected && moved != 0 {
-      select(moved)
+      select_made([moved])
     }
 
     ok = moved != 0
@@ -590,7 +590,7 @@ fn reparent_to(e: entity, parent: entity) -> bool {
     insert(parent != 0 ? root.lookup(parent_path) : 0, source)
     commit()
     const moved = root.lookup(path)
-    select(moved)
+    select_made([moved])
     ok = true
   }
 
@@ -682,7 +682,7 @@ fn paste_under(parent: entity) -> bool {
     }
 
     commit()
-    select_list(names.map((n) -> { root.lookup("{scope}{n}") }))
+    select_made(names.map((n) -> { root.lookup("{scope}{n}") }))
     say(names.count() > 0 ? "Pasted" : "Nothing to paste")
   }
 

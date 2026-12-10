@@ -368,3 +368,145 @@ def test_save_and_reload(app):
                   "house_2 did not load the roof of the prefab")
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+FOCUS = "box.ui.FocusStatus[box.ui.FocusStatus].focused"
+
+
+def focused(app):
+    return ev(app, '%s != 0 ? %s.path() : ""' % (FOCUS, FOCUS))
+
+
+def active(app):
+    return ev(app, 'box.editor.state.active != 0 ? box.editor.state.active.path() : ""')
+
+
+def selection(app):
+    return ev(app, "box.editor.state.selection.map((e) -> { e.path() })")
+
+
+def tree_rows(app):
+    return {inner(r)["e"]: r["entity"] for r in parse_value(app.exec("query box.editor.TreeRow"))}
+
+
+def menu_rows(app):
+    return {inner(r)["item"]["label"]: r["entity"]
+            for r in parse_value(app.exec("query box.editor.MenuRow"))}
+
+
+def menu_row(app, label):
+    app.wait_for("query box.editor.MenuRow", lambda out: label in menu_rows(app),
+                 what="the menu row %s" % label)
+    return menu_rows(app)[label]
+
+
+def tree_row(app, path):
+    app.wait_for("query box.editor.TreeRow", lambda out: path in tree_rows(app),
+                 what="the hierarchy row of %s" % path)
+    return tree_rows(app)[path]
+
+
+def prop_editor(app, path, component, member):
+    def find(out):
+        for r in parse_value(out):
+            v = inner(r)
+            if v["e"] == path and v["component"] == [component] and v["path"] == member:
+                return r["entity"]
+        return None
+    return find(app.wait_for("query box.editor.PropEditor", find,
+                             what="the editor of %s %s" % (component, member)))
+
+
+def retype(app, field, text):
+    click(app, field)
+    app.wait_for("eval " + json.dumps('%s != 0 ? %s.path() : ""' % (FOCUS, FOCUS)),
+                 lambda out: value(out).startswith(field), what="the focused field")
+    app.exec("key_press End")
+    for _ in range(12):
+        app.exec("key_press Backspace")
+    app.exec("key_type %s" % json.dumps(text))
+    app.exec("key_press Enter")
+    app.wait_input()
+
+
+def edit_house(app):
+    make(app, HOUSES)
+    app.exec("edit.prefab_edit house")
+    app.wait_for("query box.editor.TreeRow", lambda out: "house.walls" in tree_rows(app),
+                 what="the parts of house in the hierarchy")
+
+
+def test_create_child_in_edited_prefab_edits_the_new_part(app):
+    edit_house(app)
+    walls = statement(app, "House.walls")
+    click(app, tree_row(app, "house.walls"))
+    app.check(active(app) == "house.walls", "clicking walls selected %s" % active(app))
+    app.exec("mouse_click right [%d, %d]" % center(app, tree_row(app, "house")))
+    app.wait_input()
+    for label in ["Create Child", "3D Shape"]:
+        app.exec("mouse_move [%d, %d]" % center(app, menu_row(app, label)))
+        app.wait_input()
+    click(app, menu_row(app, "Box"))
+    app.wait_for('eval "box.editor.state.active != 0 ? box.editor.state.active.path() : \\"\\""',
+                 '"house.cube"', what="the new part selected")
+    retype(app, prop_editor(app, "House.cube", "box.geometry.Box", "x") + ".number", "1.5")
+    app.wait_for("get House.cube box.geometry.Box.x", "1.5", what="the size of the new part")
+    retype(app, prop_editor(app, "House.cube", "box.transform.Position", "y") + ".number", "0.7")
+    app.wait_for("get House.cube box.transform.Position.y", "0.7",
+                 what="the position of the new part")
+    name = "box.editor.ui.screen.body.right.dock.body.inspector.entity.name_row.name"
+    retype(app, name + ".input", "door")
+    app.wait_for('eval "box.editor.state.active != 0 ? box.editor.state.active.path() : \\"\\""',
+                 '"house.door"', what="the renamed part selected")
+    app.check(sorted(ls(app, "House")) == ["House.door", "House.roof", "House.walls"],
+              "the parts of House are %s" % ls(app, "House"))
+    app.check(statement(app, "House.walls") == walls,
+              "the walls changed: %s" % statement(app, "House.walls"))
+    door = statement(app, "House.door")
+    app.check("1.5" in door and "0.7" in door, "the door is %s" % door)
+    for h in HOUSES:
+        app.check("%s.door" % h in ls(app, h), "%s has no door: %s" % (h, ls(app, h)))
+
+
+def test_rename_part_in_edited_prefab_keeps_selection(app):
+    edit_house(app)
+    app.exec("edit.select house.walls")
+    app.exec("edit.rename house.walls frame")
+    app.check(active(app) == "house.frame", "the renamed part is not active: %s" % active(app))
+    app.check(selection(app) == ["house.frame"], "the selection is %s" % selection(app))
+    app.check("House.frame" in ls(app, "House"), "House has no frame: %s" % ls(app, "House"))
+
+
+def test_hierarchy_shows_edited_instance_after_prefab_changes(app):
+    edit_house(app)
+    app.exec('edit.set house.walls box.geometry.Box "" "{4, 3, 4}"')
+    app.exec("edit.create_in box house")
+    app.exec("edit.rename house.cube chimney")
+    app.exec('edit.set house.roof box.material.Rgb "" "{90, 60, 40}"')
+    want = {"house", "house.walls", "house.roof", "house.chimney"}
+    app.wait_for("query box.editor.TreeRow", lambda out: set(tree_rows(app)) == want,
+                 what="the rows of house and its parts")
+
+
+def test_field_keeps_focus_when_prefab_changes(app):
+    edit_house(app)
+    app.exec("edit.select house.walls")
+    field = prop_editor(app, "House.walls", "box.geometry.Box", "y") + ".number"
+    click(app, field)
+    app.wait_for("eval " + json.dumps('%s != 0 ? %s.path() : ""' % (FOCUS, FOCUS)),
+                 lambda out: value(out).startswith(field), what="the focused field")
+    app.exec('edit.set house.roof box.geometry.TrianglePrism "" "{5, 1, 5}"')
+    app.wait_frames(5)
+    app.check(focused(app).startswith(field), "the field lost focus to %s" % focused(app))
+    app.exec("key_press Backspace")
+    app.wait_input()
+    app.check("House.walls" in ls(app, "House"), "Backspace deleted the walls")
+    app.check(focused(app).startswith(field), "the field lost focus to %s" % focused(app))
+
+
+def test_select_part_of_edited_prefab(app):
+    edit_house(app)
+    app.exec("edit.select House.walls")
+    app.check(active(app) == "House.walls", "selecting House.walls selected %s" % active(app))
+    app.exec("edit.select house.roof")
+    app.check(active(app) == "house.roof", "selecting house.roof selected %s" % active(app))

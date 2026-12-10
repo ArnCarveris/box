@@ -577,7 +577,7 @@ fn place(path: string, kind: string, parent: entity, x: f32, y: f32, z: f32) -> 
 
     if at != "" {
       made = root.lookup(at)
-      select(made)
+      select_made([made])
     }
   }
 

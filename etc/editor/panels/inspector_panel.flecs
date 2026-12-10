@@ -20,13 +20,16 @@ using box.picking
 using box.ui
 
 // The inspector. Besides the changes the editor makes, it follows the components that are
-// added to or removed from the entity in other ways, such as by the console
+// added to or removed from the entity in other ways, such as by the console. While a prefab is
+// edited it stays on the part of the prefab when a change of the prefab makes its instance again
 template InspectorPanel {
   Layout: {direction: Column}
   Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow}}
 
   const alive = reflect.alive(state.active)
-  const e = alive ? edit_target(state.active) : state.active
+  const held = !alive && state.prefab_edit != "" ? edit_target_of(state.active_path) : 0
+  const e = alive ? edit_target(state.active) : held != 0 ? held : state.active
+  const shown = alive || held != 0
 
   if state.prefab_edit != "" {
     PrefabBanner editing()
@@ -34,7 +37,7 @@ template InspectorPanel {
 
   if state.scene_selected {
     SceneInspector scene()
-  } else if alive {
+  } else if shown {
     const ids = component_ids(e)
     const statuses = ids.map((c) -> { prefab_status(e, c) })
     const states: string[] = [prefab_status(e, Position), prefab_status(e, Rotation),

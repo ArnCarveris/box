@@ -278,7 +278,7 @@ fn create_kind(kind: string) -> entity {
     commit()
 
     if e != 0 {
-      select(e)
+      select_made([e])
     }
   }
 
@@ -297,7 +297,7 @@ fn create_in(kind: string, parent: entity) -> entity {
     commit()
 
     if e != 0 {
-      select(e)
+      select_made([e])
     }
   }
 
