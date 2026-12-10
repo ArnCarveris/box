@@ -1,0 +1,66 @@
+dirt_path {
+  uv { box.texture.nodes.Coords: {} }
+  grid { box.texture.nodes.Multiply: {a: uv, b_value: {4, 4, 1, 1}} }
+  cell { box.texture.nodes.Floor: {input: grid} }
+  local { box.texture.nodes.Fract: {input: grid} }
+  half { box.texture.nodes.Multiply: {a: cell, b_value: {0.5, 0.5, 0, 0}} }
+  high { box.texture.nodes.Floor: {input: half} }
+  twice { box.texture.nodes.Multiply: {a: high, b_value: {2, 2, 0, 0}} }
+  low { box.texture.nodes.Subtract: {a: cell, b: twice} }
+  fx { box.texture.nodes.Split: {input: local, channel: ChannelR} }
+  fy { box.texture.nodes.Split: {input: local, channel: ChannelG} }
+  top_left { box.texture.nodes.Split: {input: low, channel: ChannelR} }
+  top_right { box.texture.nodes.Split: {input: high, channel: ChannelR} }
+  bottom_left { box.texture.nodes.Split: {input: low, channel: ChannelG} }
+  bottom_right { box.texture.nodes.Split: {input: high, channel: ChannelG} }
+  top { box.texture.nodes.Mix: {a: top_left, b: top_right, factor: fx} }
+  bottom { box.texture.nodes.Mix: {a: bottom_left, b: bottom_right, factor: fx} }
+  corners { box.texture.nodes.Mix: {a: top, b: bottom, factor: fy} }
+  ragged { box.texture.nodes.Noise: {coords: grid, frequency: 3, octaves: 4, seed: 31} }
+  shift {
+    box.texture.nodes.Remap: {
+      input: ragged, from_min: 0, from_max: 1, to_min: -0.35, to_max: 0.35
+    }
+  }
+
+  edge { box.texture.nodes.Add: {a: corners, b: shift} }
+  cover {
+    box.texture.nodes.Smoothstep: {
+      input: edge, edge0_value: {0.46, 0, 0, 0}, edge1_value: {0.54, 0, 0, 0}
+    }
+  }
+
+  soil { box.texture.nodes.Noise: {coords: grid, frequency: 4, octaves: 5, seed: 32} }
+  grit { box.texture.nodes.Noise: {coords: grid, frequency: 40, octaves: 2, seed: 33} }
+  stones { box.texture.nodes.Cells: {coords: grid, count: 36, jitter: 0.9, seed: 34} }
+  stone_gap { box.texture.nodes.Split: {input: stones, channel: ChannelR} }
+  pebble_shape {
+    box.texture.nodes.Remap: {
+      input: stone_gap, from_min: 0.3, from_max: 0.18, to_min: 0, to_max: 1, clamp: true
+    }
+  }
+
+  stone_id { box.texture.nodes.Split: {input: stones, channel: ChannelG} }
+  sparse { box.texture.nodes.Step: {input: stone_id, edge_value: {0.7, 0, 0, 0}} }
+  pebbles { box.texture.nodes.Multiply: {a: pebble_shape, b: sparse} }
+  ground { box.texture.nodes.Mix: {a: soil, b: grit, factor_value: {0.3, 0, 0, 0}} }
+  rise { box.texture.nodes.Multiply: {a: pebbles, b_value: {0.5, 0, 0, 0}} }
+  height { box.texture.nodes.Add: {a: ground, b: rise} }
+  shade { box.texture.nodes.Mix: {a: ground, b_value: {0.95, 0, 0, 0}, factor: pebbles} }
+  color {
+    box.texture.nodes.Ramp: {
+      input: shade, keys: [
+        {0.25, {78, 58, 38}}, {0.5, {112, 86, 58}},
+        {0.7, {140, 112, 80}}, {0.95, {150, 140, 124}}
+      ]
+    }
+  }
+
+  opaque { box.texture.nodes.Multiply: {a: color, b_value: {1, 1, 1, 0}} }
+  alpha { box.texture.nodes.Combine: {a: cover} }
+  tinted { box.texture.nodes.Add: {a: opaque, b: alpha} }
+  bumps { box.texture.nodes.Normal: {height: height, strength: 2} }
+  dirt_path_albedo { box.texture.Graph: {output: tinted, width: 512} }
+  dirt_path_normal { box.texture.Graph: {output: bumps, width: 512, format: GraphLinear} }
+  box.material.PbrTextures: {albedo: dirt_path_albedo, normal: dirt_path_normal}
+}
