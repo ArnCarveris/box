@@ -78,6 +78,10 @@ WGPUBindGroup box_gpu_material_group(
  * mesh.wgsl), white for a batch without one */
 #define BOX_GPU_MATERIAL_FOAM_BINDING (12)
 
+/** Binding of the height map of a parallax batch in the material group (height_map of
+ * mesh_surface.wgsl), white for a batch without one */
+#define BOX_GPU_MATERIAL_HEIGHT_BINDING (18)
+
 /** Bytes between two DrawKinds in draw_kinds, the largest uniform offset alignment */
 #define BOX_GPU_DRAW_KIND_STRIDE (256)
 

@@ -49,6 +49,20 @@ bool box_draws_terrain(
     const ecs_world_t *world,
     ecs_entity_t e);
 
+/** Get the parallax feature a 3D shape needs of its mesh shader: BOX_RENDER_FEATURE_PARALLAX
+ * for a ParallaxOcclusion with a PbrTextures.height map, unless the shape is transmissive or has
+ * a TextureBlend, which ignore it.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param request The other features the shape needs
+ * @return The feature, 0 for none
+ */
+uint32_t box_draws_parallax_request(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    uint32_t request);
+
 /** Get the shading features a 3D shape needs of its mesh shader.
  *
  * BOX_RENDER_FEATURE_SHEEN, CLEAR_COAT, ANISOTROPY, DIFFUSE_TRANSMISSION and FRESNEL for the

@@ -149,6 +149,8 @@ struct Material {
     // direction (xy), speed (z) and gust (w) of the Wind; [2] 1 over its gust scale (x) and the
     // phase of its sway (y).
     motion: array<vec4f, 4>,
+    // ParallaxOcclusion depth (0 without one), steps and fade distance (0 for none), and a pad
+    parallax: vec4f,
 };
 
 #ifndef BOX_NO_WIND

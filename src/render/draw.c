@@ -885,7 +885,7 @@ static uint32_t box_draws_request(
         result |= BOX_RENDER_FEATURE_TEXTURE_LAYERS;
     }
 
-    return result;
+    return result | box_draws_parallax_request(world, e, result);
 }
 
 bool box_draws_key(
@@ -942,6 +942,7 @@ bool box_draws_key(
         key->textures[1] = textures->emissive;
         key->textures[2] = textures->orm;
         key->textures[3] = textures->normal;
+        key->height = key->features & BOX_RENDER_FEATURE_PARALLAX ? textures->height : 0;
     }
 
     key->mesh = shape->mesh;

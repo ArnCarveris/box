@@ -102,8 +102,8 @@ typedef struct box_gpu_blend_uniforms_t {
 #define BOX_GPU_LAYER_UNIFORMS_BINDING (14)
 
 /** Entries of the material group that box_gpu_texture_init makes material_layout of: the
- * texture slots, the sampler, the draw kind and the foam */
-#define BOX_GPU_MATERIAL_ENTRIES (BOX_RENDER_TEXTURE_SLOTS + 3)
+ * texture slots, the sampler, the draw kind, the foam and the height map */
+#define BOX_GPU_MATERIAL_ENTRIES (BOX_RENDER_TEXTURE_SLOTS + 4)
 
 /** Entries of the layers group of the plain variant: the material group, the array and the four
  * layer buffers */
@@ -132,7 +132,7 @@ int32_t box_gpu_blend_layout_entries(
 /** Write the entries of a material group of textures, queueing the mips of its color layers.
  *
  * @param gpu The backend
- * @param textures Texture handles of the slots and the foam, 0 for the default
+ * @param textures Texture handles of the slots, the foam and the height map, 0 for the default
  * @param wrap TextureWrap of the sampler
  * @param anisotropy Anisotropic samples of the sampler
  * @param out Receives BOX_GPU_MATERIAL_ENTRIES entries

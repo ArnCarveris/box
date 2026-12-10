@@ -234,9 +234,14 @@ fn surface(f: VertexOut, front: bool) -> Surface {
     var layers: Layers;
 #ifdef BOX_TRIPLANAR
     if (vo_scalars(f).w > 1.0) {
+#ifdef BOX_PARALLAX
+        let shifts = parallax_planes(f, geometric);
+#else
+        let shifts = mat3x2f();
+#endif
         layers = triplanar_layers(f.object, f.object_normal.xyz, f.uv.xy,
             vo_normal_offset(f), vo_scalars(f).w - 1.0,
-            vo_rotation(f), geometric);
+            vo_rotation(f), geometric, shifts);
     } else {
         layers = hard_layers(f, geometric);
     }

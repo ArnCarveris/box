@@ -243,6 +243,7 @@ static void box_gpu_binding_textures(
     }
 
     out[BOX_RENDER_TEXTURE_SLOTS] = self && e->desc.foam == self ? 0 : e->desc.foam;
+    out[BOX_RENDER_TEXTURE_SLOTS + 1] = self && e->desc.height == self ? 0 : e->desc.height;
 }
 
 /** Check whether a binding binds a texture handle.
@@ -256,7 +257,7 @@ static bool box_gpu_binding_binds(
     uint32_t handle)
 {
     int32_t i;
-    bool result = e->desc.foam == handle;
+    bool result = e->desc.foam == handle || e->desc.height == handle;
     for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
         result |= e->desc.textures[i] == handle;
     }
@@ -307,6 +308,7 @@ static void box_gpu_binding_sampled(
     }
 
     box_gpu_texture_graph_sampled(gpu, e->desc.foam);
+    box_gpu_texture_graph_sampled(gpu, e->desc.height);
     for (k = 0; e->desc.texture_layers && k < BOX_RENDER_LAYERS; k ++) {
         bool shows = l->values[k].color[3] > 0.0f;
         for (m = 0; shows && m < BOX_RENDER_LAYER_MAPS; m ++) {
@@ -540,7 +542,8 @@ void box_gpu_binding_apply(
         e->sampled = -1;
         ecs_map_insert_ptr(&gpu->bindings, handle, e);
     } else if (ecs_os_memcmp(e->desc.textures, desc->textures, ECS_SIZEOF(desc->textures)) ||
-        e->desc.foam != desc->foam || e->desc.wrap != desc->wrap)
+        e->desc.foam != desc->foam || e->desc.height != desc->height ||
+        e->desc.wrap != desc->wrap)
     {
         box_gpu_binding_release(gpu, e);
     }
@@ -598,6 +601,8 @@ int32_t box_gpu_material_layout_entries(
     out[n ++] = box_gpu_entry_dynamic(BOX_GPU_DRAW_KIND_BINDING, WGPUShaderStage_Fragment,
         4 * sizeof(uint32_t));
     out[n ++] = box_gpu_entry_texture(BOX_GPU_MATERIAL_FOAM_BINDING, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_MATERIAL_HEIGHT_BINDING, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
 
     return n;
@@ -721,6 +726,11 @@ int32_t box_gpu_material_entries(
     out[n ++] = (WGPUBindGroupEntry){
         .binding = BOX_GPU_MATERIAL_FOAM_BINDING,
         .textureView = box_gpu_material_view(gpu, textures[BOX_RENDER_TEXTURE_SLOTS],
+            BOX_RENDER_TEXTURE_SLOTS)
+    };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_MATERIAL_HEIGHT_BINDING,
+        .textureView = box_gpu_material_view(gpu, textures[BOX_RENDER_TEXTURE_SLOTS + 1],
             BOX_RENDER_TEXTURE_SLOTS)
     };
 

@@ -1210,6 +1210,8 @@ typedef struct box_render_batch_t {
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
     uint32_t foam;              /**< Texture handle of the Water.foam_texture of a water batch,
                                  *   0 for none */
+    uint32_t height;            /**< Texture handle of the PbrTextures.height of a batch that
+                                 *   draws with parallax, 0 for none */
     bool texture_layers;        /**< The instances have TextureLayers and a mesh shader with
                                  *   texture_layers: the layers variants of the mesh pipelines
                                  *   apply the layers of its binding over the surface */

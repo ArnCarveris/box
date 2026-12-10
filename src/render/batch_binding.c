@@ -196,6 +196,7 @@ static uint32_t box_draws_binding_ensure(
     r->packed = -1;
     ecs_os_memcpy_n(r->desc.textures, key->textures, uint32_t, BOX_RENDER_TEXTURE_SLOTS);
     r->desc.foam = key->foam;
+    r->desc.height = key->height;
     r->desc.wrap = key->wrap;
     r->desc.texture_blend = key->blend != 0;
     r->desc.texture_layers = layered;
@@ -234,6 +235,7 @@ void box_draws_batch_binding(
 
     ecs_os_memcpy_n(key.textures, out->textures, uint32_t, BOX_RENDER_TEXTURE_SLOTS);
     key.foam = out->water ? out->foam : 0;
+    key.height = out->height;
     key.wrap = out->wrap;
     if (b->binding && !ecs_os_memcmp_t(&box_draws_binding(d, b->binding)->key, &key,
         box_draw_binding_key_t))

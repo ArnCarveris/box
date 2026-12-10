@@ -200,6 +200,8 @@ typedef struct box_draw_key_t {
     bool water;             /**< A 3D shape that has or inherits Water and whose MeshShader has
                              *   water: transmissive too, drawn without a TextureBlend */
     ecs_entity_t foam;      /**< Water.foam_texture of a water shape, 0 for none */
+    ecs_entity_t height;    /**< PbrTextures.height of a shape that draws with parallax, 0 for
+                             *   none */
     uint8_t back_face;      /**< BackFaceMode */
     uint8_t wrap;           /**< TextureWrap of the texture samplers */
     bool dynamic_transform; /**< The shapes have DynamicTransform, owned or inherited, or are
@@ -345,6 +347,8 @@ typedef struct box_draw_material_t {
                                  *   with sway */
     const VertexReveal *reveal; /**< Hides the parts of a 3D mesh by its per vertex data, ignored
                                  *   by 2D shapes */
+    const ParallaxOcclusion *parallax;   /**< ParallaxOcclusion occlusion mapping of a 3D shape, ignored by 2D
+                                 *   shapes */
     const VertexOcclusion *occlusion; /**< Occludes the indirect light of a 3D mesh by its per
                                  *   vertex data, ignored by 2D shapes */
     const Tint *tint;           /**< Tint of the shape itself, applied after the inherited */
@@ -564,6 +568,7 @@ typedef struct box_draw_frame_pose_t {
 typedef struct box_draw_binding_key_t {
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers */
     uint32_t foam;          /**< Texture handle of the foam texture of a water batch */
+    uint32_t height;        /**< Texture handle of the height map of a parallax batch */
     uint32_t wrap;          /**< TextureWrap of the sampler */
     uint32_t mesh;          /**< Mesh of a TextureBlend batch, the grid mesh of a Terrain with
                              *   masks, else 0 */

@@ -138,6 +138,7 @@ uint32_t box_render_variant_features(
     result |= m->vertex_data ? BOX_RENDER_FEATURE_VERTEX_DATA : 0u;
     result |= m->draw_range ? BOX_RENDER_FEATURE_DRAW_RANGE : 0u;
     result |= m->impostors ? BOX_RENDER_FEATURE_IMPOSTORS : 0u;
+    result |= m->parallax ? BOX_RENDER_FEATURE_PARALLAX : 0u;
 
     return result;
 }
@@ -230,6 +231,10 @@ static void box_variants_add(
     if (v->features & BOX_RENDER_FEATURE_IMPOSTORS) {
         v->features = BOX_RENDER_FEATURE_IMPOSTOR_CARDS;
         v->blend = Opaque;
+    }
+
+    if (v->features & (BOX_RENDER_FEATURE_TRANSMISSIVE | BOX_RENDER_FEATURE_TEXTURE_BLEND)) {
+        v->features &= ~BOX_RENDER_FEATURE_PARALLAX;
     }
 
     if (v->features & BOX_RENDER_FEATURE_TRANSMISSIVE) {
@@ -553,7 +558,8 @@ static void box_variants_names(
         { BOX_RENDER_FEATURE_SURFACES, "surfaces" },
         { BOX_RENDER_FEATURE_VERTEX_DATA, "vertex_data" },
         { BOX_RENDER_FEATURE_DRAW_RANGE, "draw_range" },
-        { BOX_RENDER_FEATURE_IMPOSTORS, "impostors" }
+        { BOX_RENDER_FEATURE_IMPOSTORS, "impostors" },
+        { BOX_RENDER_FEATURE_PARALLAX, "parallax" }
     };
     int32_t i;
     for (i = 0; i < (int32_t)(sizeof(names) / sizeof(names[0])); i ++) {

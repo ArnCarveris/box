@@ -676,7 +676,7 @@ fn terrain_plain_layers(f: TerrainOut, geometric: vec3f) -> Layers {
 #ifdef BOX_TRIPLANAR
     if (mapped > 1.0) {
         return triplanar_layers(f.object, f.normal, f.uv.xy, vec2f(0.0), mapped - 1.0,
-            vec4f(0.0, 0.0, 0.0, 1.0), geometric);
+            vec4f(0.0, 0.0, 0.0, 1.0), geometric, mat3x2f());
     }
 #endif
 

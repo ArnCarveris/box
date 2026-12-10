@@ -518,6 +518,17 @@
                 ]
             },
             {
+                "id": "ParallaxOcclusion",
+                "testcases": [
+                    "offset_toward_camera",
+                    "uv_offset_toward_camera",
+                    "triplanar_offset_toward_camera",
+                    "every_varying_offset_toward_camera",
+                    "no_offset_without_height",
+                    "no_offset_at_full_height"
+                ]
+            },
+            {
                 "id": "TextureMappingWorld",
                 "testcases": [
                     "grid_matches_single_box"

@@ -291,6 +291,8 @@ typedef struct box_render_binding_t {
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
     uint32_t foam;           /**< Texture handle of the foam texture of a water batch, 0 for none
                               *   and for any other batch */
+    uint32_t height;         /**< Texture handle of the height map of a parallax batch, 0 for
+                              *   none and for any other batch */
     uint32_t wrap;           /**< TextureWrap of the sampler */
     bool texture_blend;      /**< blend holds the TextureBlend of the batches */
     bool texture_layers;     /**< layers holds the TextureLayers of the batches */

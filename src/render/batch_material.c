@@ -737,6 +737,48 @@ done:
     return;
 }
 
+/** Pack a ParallaxOcclusion into the parallax words of a material record.
+ *
+ * @param out The record
+ * @param parallax The ParallaxOcclusion, NULL for none
+ */
+static void box_draws_parallax_pack(
+    box_render_material_t *out,
+    const ParallaxOcclusion *parallax)
+{
+    out->parallax_depth = 0.0f;
+    out->parallax_steps = 0.0f;
+    out->parallax_distance = 0.0f;
+    out->parallax_pad = 0.0f;
+    if (!parallax || !isfinite(parallax->depth) || parallax->depth <= 0.0f) {
+        goto done;
+    }
+
+    out->parallax_depth = parallax->depth;
+    out->parallax_steps = (float)(parallax->steps < BOX_RENDER_PARALLAX_STEPS_MIN
+        ? BOX_RENDER_PARALLAX_STEPS_MIN : parallax->steps > BOX_RENDER_PARALLAX_STEPS_MAX
+        ? BOX_RENDER_PARALLAX_STEPS_MAX : parallax->steps);
+    out->parallax_distance = isfinite(parallax->distance) && parallax->distance > 0.0f
+        ? parallax->distance : 0.0f;
+done:
+    return;
+}
+
+uint32_t box_draws_parallax_request(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    uint32_t request)
+{
+    const PbrTextures *textures = NULL;
+    if (!(request & (BOX_RENDER_FEATURE_TRANSMISSIVE | BOX_RENDER_FEATURE_TEXTURE_BLEND)) &&
+        ecs_get(world, e, ParallaxOcclusion))
+    {
+        textures = ecs_get(world, e, PbrTextures);
+    }
+
+    return textures && textures->height ? BOX_RENDER_FEATURE_PARALLAX : 0u;
+}
+
 /** Get a rate of the motion words of a record.
  *
  * @param rate The rate
@@ -818,6 +860,7 @@ void box_draws_material_pack(
     }
 
     box_draws_material_pack_wind(out, material);
+    box_draws_parallax_pack(out, material->parallax);
     out->transmission_factor = transmission ? transmission->transmission_factor : 0.0f;
     out->ior = transmission ? transmission->ior : BOX_MATERIAL_IOR;
     out->thickness_factor = transmission ? glm_max(transmission->thickness_factor, 0.0f) : 0.0f;
@@ -1470,6 +1513,7 @@ void box_draws_batch_textures(
     }
 
     out->foam = box_draws_texture_handle(d, b->key.foam);
+    out->height = box_draws_texture_handle(d, b->key.height);
 
     out->wrap = b->key.wrap;
 }

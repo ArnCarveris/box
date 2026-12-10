@@ -736,6 +736,7 @@ ECS_STRUCT(MeshShader, {
     bool vertex_data;       /**< Meshes with per vertex data (Mesh3.data0 to data3) */
     bool draw_range;        /**< Shapes with a DrawRange, which dither their fades */
     bool impostors;         /**< The cards of an Impostor, nothing else */
+    bool parallax;          /**< ParallaxOcclusion with a PbrTextures.height map */
 });
 
 /** What the faces pointing away from the camera show, default BackFaceCull */
@@ -1019,6 +1020,40 @@ ECS_STRUCT(PbrTextures, {
     ecs_entity_t emissive;  /**< Multiplied with the Emissive color times its strength */
     ecs_entity_t orm;       /**< Occlusion (red), roughness (green) and metallic (blue), stored */
     ecs_entity_t normal;    /**< Tangent space normal map, green points up the image */
+    ecs_entity_t height;    /**< Height map whose red is the height, stored, 1 at the surface
+                             *   and 0 ParallaxOcclusion.depth below it; only a
+                             *   ParallaxOcclusion samples it */
+});
+
+/** Depth of a constructed ParallaxOcclusion: world units between heights 1 and 0 */
+#define BOX_MATERIAL_PARALLAX_DEPTH (0.05f)
+
+/** Most steps of a constructed ParallaxOcclusion */
+#define BOX_MATERIAL_PARALLAX_STEPS (32)
+
+/** Distance of a constructed ParallaxOcclusion: world units from the camera at which it has
+ * faded out */
+#define BOX_MATERIAL_PARALLAX_DISTANCE (40.0f)
+
+/** Parallax occlusion mapping of the PbrTextures.height map of a 3D shape: every layer is
+ * sampled where the view ray meets the height field below the surface, so joints and pits look
+ * deep on a flat face. A material component inherited by instances like Rgb, default depth 0.05,
+ * steps 32 and distance 40.
+ *
+ * The ray is marched in steps over the pixels it crosses, at most steps of them, then refined
+ * by a binary search. The effect fades out at grazing angles and over the last quarter of
+ * distance. The silhouette, depth and shadows keep the surface. Works with every TextureMapping;
+ * a triplanar blend marches the dominant projection and moves the others by the same offset.
+ *
+ * Needs a MeshShader with parallax, else it is ignored; transmissive shapes, Water, TextureBlend,
+ * terrain, 2D shapes and text ignore it. A shape without a height map draws without it.
+ */
+ECS_STRUCT(ParallaxOcclusion, {
+    float depth;            /**< World units from height 1, the surface, down to height 0; 0
+                             *   (or not finite) for no effect */
+    int32_t steps;          /**< Most steps of the march, clamped to 4..64 */
+    float distance;         /**< World distance from the camera at which the effect has faded
+                             *   out, over the last quarter of it; 0 for no fade */
 });
 
 /** Blend of up to four texture layers weighed by a mask (terrain, a path worn into turf), for

@@ -456,8 +456,9 @@ typedef struct box_gpu_texture_t {
                                      *   whose levels are rendered again after every write */
 } box_gpu_texture_t;
 
-/** Textures of the key of a material group: the layers, then the foam texture of a water batch */
-#define BOX_GPU_MATERIAL_TEXTURES (BOX_RENDER_TEXTURE_SLOTS + 1)
+/** Textures of the key of a material group: the layers, then the foam texture of a water batch
+ * and the height map of a parallax batch */
+#define BOX_GPU_MATERIAL_TEXTURES (BOX_RENDER_TEXTURE_SLOTS + 2)
 
 /** Slices a texture array of the blends and layers holds at most: the heights of the kinds of
  * a TileTerrain followed by the maps of the layers of a TextureLayers */

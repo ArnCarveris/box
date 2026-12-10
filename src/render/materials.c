@@ -1061,7 +1061,8 @@ static bool box_materials_keyed(
         component == ecs_id(SpecularAnisotropy) || component == ecs_id(DiffuseTransmission) ||
         component == ecs_id(Fresnel) || component == ecs_id(Water) ||
         component == ecs_id(Distortion) || component == ecs_id(PlanarReflection) ||
-        component == ecs_id(WindSway) || component == ecs_id(VertexReveal);
+        component == ecs_id(WindSway) || component == ecs_id(VertexReveal) ||
+        component == ecs_id(ParallaxOcclusion);
 }
 
 /** Follow a set or removal of a material component on its owner, or on a base that propagates
@@ -1120,22 +1121,24 @@ done:
 void box_draws_materials_observers(
     ecs_world_t *world)
 {
-    ecs_entity_t components[24] = {
+    ecs_entity_t components[25] = {
         ecs_id(Rgb), ecs_id(PbrMaterial), ecs_id(Emissive), ecs_id(TextureTransform),
         ecs_id(AlphaCutoff), ecs_id(Transmission), ecs_id(ClearCoat), ecs_id(SpecularAnisotropy),
         ecs_id(Sheen), ecs_id(DiffuseTransmission), ecs_id(TextureMapping), ecs_id(TextureScroll),
         ecs_id(Fresnel), ecs_id(Water), ecs_id(PlanarReflection), ecs_id(Distortion),
         ecs_id(WaterWaves), ecs_id(WindSway), ecs_id(VertexReveal), ecs_id(WaterCaustics),
-        ecs_id(WaterFlow), ecs_id(WaterSpectrum), ecs_id(VertexOcclusion), ecs_id(TextureFit)
+        ecs_id(WaterFlow), ecs_id(WaterSpectrum), ecs_id(VertexOcclusion), ecs_id(TextureFit),
+        ecs_id(ParallaxOcclusion)
     };
-    const char *names[24] = {
+    const char *names[25] = {
         "DrawsOnColor", "DrawsOnPbrMaterial", "DrawsOnEmissive", "DrawsOnTextureTransform",
         "DrawsOnAlphaCutoff", "DrawsOnTransmission", "DrawsOnClearCoat",
         "DrawsOnSpecularAnisotropy", "DrawsOnSheen", "DrawsOnDiffuseTransmission",
         "DrawsOnTextureMapping", "DrawsOnTextureScroll", "DrawsOnFresnel", "DrawsOnWater",
         "DrawsOnPlanarReflection", "DrawsOnDistortion", "DrawsOnWaterWaves",
         "DrawsOnWindSway", "DrawsOnVertexReveal", "DrawsOnWaterCaustics", "DrawsOnWaterFlow",
-        "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion", "DrawsOnTextureFit"
+        "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion", "DrawsOnTextureFit",
+        "DrawsOnParallaxOcclusion"
     };
     int32_t i;
     box_draws_observer(world, "MaterialsOnPrefab", (ecs_observer_desc_t){
@@ -1160,7 +1163,7 @@ void box_draws_materials_observers(
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnAdd, EcsOnRemove } }, BoxMaterialsOnIsA);
 
-    for (i = 0; i < 24; i ++) {
+    for (i = 0; i < 25; i ++) {
         bool keyed = box_materials_keyed(components[i]) || box_materials_slotted(components[i]) ||
             components[i] == ecs_id(WaterSpectrum);
         bool owned = components[i] == ecs_id(PlanarReflection) ||
@@ -1231,6 +1234,7 @@ void box_draws_material_of(
         out->sway = ecs_get(world, owner, WindSway);
         out->reveal = ecs_get(world, owner, VertexReveal);
         out->occlusion = ecs_get(world, owner, VertexOcclusion);
+        out->parallax = ecs_get(world, owner, ParallaxOcclusion);
         if (out->water) {
             out->waves = ecs_get(world, owner, WaterWaves);
             out->flow = ecs_get(world, owner, WaterFlow);

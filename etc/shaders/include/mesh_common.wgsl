@@ -234,6 +234,10 @@ struct VertexOut {
     // normal map only (normal_uv), 0 without BOX_TEXTURE_SCROLL
     @location(15) @interpolate(flat) normal_offset: vec2f,
 #endif
+#ifdef BOX_PARALLAX
+    // ParallaxOcclusion depth (0 without one), steps and fade distance of the material
+    @location(10) @interpolate(flat) parallax: vec3f,
+#endif
 #ifdef BOX_VO_FRESNEL
     // Fresnel strength, power, bias and opacity of the material, 0 without one or without
     // BOX_FRESNEL. Of a Water pipeline (water), which ignores Fresnel, the offset of the
@@ -738,6 +742,9 @@ fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading
     o.uv = vec4f(s.uv, s.material);
 #ifdef BOX_TEXTURE_SCROLL
     o.normal_offset = material.normal_offset;
+#endif
+#ifdef BOX_PARALLAX
+    o.parallax = material.parallax.xyz;
 #endif
 #ifdef BOX_VO_FRESNEL
     o.fresnel = vec4f(0.0);
