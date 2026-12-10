@@ -35,6 +35,19 @@ const game_view =
   "  }\n" +
   "}"
 
+const puff =
+  "box.particle.Emitter: \{\n" +
+  "  max: 96, rate: 6, shape: EmitterSphere, radius: 0.15, spread: 12, speed: \{0.5, 0.8},\n" +
+  "  lifetime: \{2.5, 3.5}, size: \{0.3, 0.5}, opacity: \{0.45, 0.6}, color: \{225, 225, 225},\n" +
+  "  color_variance: \{10, 10, 10}\n" +
+  "}\n" +
+  "box.particle.Forces: \{gravity: \{0, 0.15, 0}, drag: 0.4}\n" +
+  "box.particle.Curves: \{\n" +
+  "  size: \{keys: [\{0, 0.6}, \{1, 2}]},\n" +
+  "  opacity: \{keys: [\{0, 0}, \{0.15, 1}, \{1, 0}]}\n" +
+  "}\n" +
+  "box.particle.Appearance: \{softness: 0.3}"
+
 export const create_kinds: CreateKind[] = [
   {"empty", "Empty Entity", "entity", "", ""},
   {"box", "Box", "mesh", "shapes3d", "box.geometry.Box: \{1, 1, 1}\n{gray}"},
@@ -100,6 +113,7 @@ export const create_kinds: CreateKind[] = [
     "box.light.FogVolume: \{extent: \{8, 1, 8}, density: 0.05}"},
   {"reflection_probe", "Reflection Probe", "environment", "environment",
     "box.light.ReflectionProbe: \{extent: \{5, 5, 5}}"},
+  {"particles", "Particles", "particles", "", puff},
   {"camera", "Camera", "camera", "", "box.camera.Camera: \{fov: 60}"},
   {"game_camera", "Game Camera", "camera", "",
     "box.camera.Camera: \{fov: 60, near_: 0.1, far_: 1000}\n{game_view}"},

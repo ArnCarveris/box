@@ -1,0 +1,63 @@
+// Particle effects to start from: the smoke of a chimney, the fire of a forge, dust blown over
+// the ground and sparks. Each is a prefab of box.particle components, which an instance changes
+// like the components of any other entity.
+
+using box.particle
+
+prefab Smoke {
+  Emitter: {
+    max: 160, rate: 8, shape: EmitterDisc, radius: 0.15, spread: 8, speed: {0.6, 1},
+    lifetime: {6, 9}, size: {0.4, 0.7}, opacity: {0.25, 0.4}, color: {170, 166, 160},
+    color_variance: {12, 12, 12}
+  }
+  Forces: {
+    gravity: {0, 0.12, 0}, drag: 0.35, turbulence: 0.5, turbulence_scale: 4, global_wind: 0.5
+  }
+  Appearance: {softness: 1, lit: 1}
+  Curves: {
+    size: {kind: CurveCatmullRom, keys: [{0, 0.5}, {0.3, 1.6}, {1, 4}]},
+    opacity: {keys: [{0, 0}, {0.08, 1}, {0.5, 0.6}, {1, 0}]}
+  }
+}
+
+prefab Fire {
+  Emitter: {
+    max: 240, rate: 45, shape: EmitterDisc, radius: 0.2, spread: 10, speed: {0.6, 1.2},
+    lifetime: {0.5, 0.9}, size: {0.25, 0.45}, opacity: {0.7, 1}, color: {255, 255, 255}
+  }
+  Forces: {gravity: {0, 1.5, 0}, drag: 1, turbulence: 2, turbulence_scale: 3}
+  Appearance: {blend: Additive, softness: 0.2}
+  Curves: {
+    size: {keys: [{0, 1}, {1, 0.3}]},
+    opacity: {keys: [{0, 0}, {0.1, 1}, {1, 0}]},
+    color: {keys: [{0, {255, 230, 150}}, {0.4, {255, 120, 40}}, {1, {120, 30, 10}}]}
+  }
+}
+
+prefab Dust {
+  Emitter: {
+    max: 120, rate: 10, shape: EmitterBox, extents: {1.5, 0.05, 1.5}, spread: 60,
+    speed: {0.1, 0.3}, lifetime: {3, 5}, size: {0.3, 0.6}, opacity: {0.15, 0.3},
+    color: {180, 160, 130}, color_variance: {10, 10, 10}
+  }
+  Forces: {gravity: {0, 0.05, 0}, drag: 0.6, turbulence: 0.4, global_wind: 0.8}
+  Appearance: {softness: 0.5, lit: 1}
+  Curves: {
+    size: {keys: [{0, 0.5}, {1, 1.5}]},
+    opacity: {keys: [{0, 0}, {0.2, 1}, {1, 0}]}
+  }
+}
+
+prefab Sparks {
+  Emitter: {
+    max: 120, rate: 15, spread: 35, speed: {2, 4}, lifetime: {0.6, 1.2}, size: {0.03, 0.05},
+    color: {255, 255, 255}
+  }
+  Forces: {drag: 0.3}
+  Collision: {bounce: 0.3}
+  Appearance: {blend: Additive, stretch: 0.05}
+  Curves: {
+    opacity: {keys: [{0, 1}, {0.7, 1}, {1, 0}]},
+    color: {keys: [{0, {255, 220, 150}}, {1, {255, 90, 30}}]}
+  }
+}

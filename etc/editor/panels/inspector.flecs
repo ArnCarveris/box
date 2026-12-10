@@ -22,7 +22,7 @@ using box.picking
 using box.ui
 
 // One row of a section: a member, a struct of up to four numbers on one row (parts), a color,
-// or the title of a nested struct (group)
+// a curve or gradient with its keys, or the title of a nested struct (group)
 struct PropRow(path: string, label: string, depth: i32, kind: string, type: entity, parts: string[])
 
 // Whether a kind of member is a number
@@ -37,17 +37,26 @@ fn color_type(type: entity) -> bool {
     names[2] == "b" && reflect.members(type).all((m) -> { m.kind == "int" || m.kind == "uint" })
 }
 
-// Whether a struct is a few numbers that fit on one row, like a position
+// Whether a struct is a few numbers that fit on one row, like a position or a range from a
+// min to a max
 fn prop_compact(type: entity) -> bool {
   const members = reflect.members(type)
+  const range = members.count() == 2 && members[0].name == "min" && members[1].name == "max"
   members.count() > 0 && members.count() <= 4 &&
-    members.all((m) -> { m.count <= 1 && m.name.len() <= 2 && numeric_kind(m.kind) })
+    members.all((m) -> { m.count <= 1 && (m.name.len() <= 2 || range) && numeric_kind(m.kind) })
+}
+
+// Whether a struct is a curve with keys of box.curve, or a gradient of box.particle
+fn curve_kind(type: entity) -> string {
+  type == box.curve.Curve || type == box.particle.Curve ? "curve" :
+    type == box.particle.Gradient ? "gradient" : ""
 }
 
 // The kind of row for a member of a type
 fn row_kind(kind: string, type: entity) -> string {
-  kind == "struct" && color_type(type) ? "color" : kind == "struct" && prop_compact(type) ?
-    "parts" : kind
+  const curve = kind == "struct" ? curve_kind(type) : ""
+  curve != "" ? curve : kind == "struct" && color_type(type) ? "color" :
+    kind == "struct" && prop_compact(type) ? "parts" : kind
 }
 
 // Append the rows of the members of a struct
@@ -162,7 +171,7 @@ fn component_icon(name: string) -> string {
   name.starts_with("box.material") ? "material" : name.starts_with("box.light") ? "light" :
   name.starts_with("box.camera") ? "camera" : name.starts_with("box.text") ? "text" :
   name.starts_with("box.layout") || name.starts_with("box.ui") ? "ui" :
-  name.starts_with("box.audio") ? "sound" : name.starts_with("box.particles") ? "particles" :
+  name.starts_with("box.audio") ? "sound" : name.starts_with("box.particle.") ? "particles" :
   name.starts_with("box.terrain") ? "terrain" : name.starts_with("box.texture") ? "texture" :
   name.starts_with("box.view") || name.starts_with("box.surface") ? "view" :
   name.starts_with("box.environment") || name.starts_with("box.sky") ? "environment" :
@@ -173,7 +182,8 @@ fn component_icon(name: string) -> string {
 fn component_tint(name: string) -> Rgb {
   name.starts_with("box.transform") ? skin.accent_soft : name.starts_with("box.geometry") ?
     tint_mesh : name.starts_with("box.material") ? tint_material : name.starts_with("box.light") ?
-    tint_light : name.starts_with("box.camera") ? tint_camera : name.starts_with("box.") ?
+    tint_light : name.starts_with("box.camera") ? tint_camera :
+    name.starts_with("box.particle.") ? tint_effect : name.starts_with("box.") ?
     skin.muted : tint_template
 }
 
@@ -323,6 +333,68 @@ template PropLine : Hot {
     } else {
       PropEditor editor(e: e, component: component, path: row.path, kind: row.kind,
         type: row.type, locked: computed)
+    }
+  }
+}
+
+// A row of a curve or gradient member: its name, the kind of its spans and the presets of a
+// curve over the editor of its keys, and the fields of the key of the inspector when it is one
+// of its keys
+template CurveRow {
+  prop e: entity = 0
+  prop component: id = 0
+  prop row: PropRow = {}
+  prop locked: bool = false
+
+  const indent: f32 = row.depth * 12
+  const v = script_get(e, component, row.path)
+  const computed = locked || v.declared && !v.constant
+  const gradient = row.kind == "gradient"
+  const target = curve_target(e, component, row.path)
+  const count = gradient ? box.particle.gradient_keys(e, component, row.path, "keys").count() :
+    box.curve.keys(e, component, row.path, "keys").count()
+  const at = curve_selected(target)
+  const key_path = "{row.path}.keys[{at}]"
+
+  Layout: {direction: Column, padding: {3, 4, 10 + indent, 8}, spacing: 4}
+  Item: {width: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: skin.panel
+
+  head {
+    Layout: {direction: Row, v: Middle, spacing: 4}
+    Item: {width: {mode: Grow}}
+    PropLabel caption(text: prop_title(row.label), width: 118 - indent,
+      color: computed ? skin.faint : skin.muted)
+    PropEditor kind(e: e, component: component, path: "{row.path}.kind", kind: "enum",
+      type: box.curve.Kind, locked: computed)
+
+    if !gradient {
+      IconButton presets(icon: "more_h", size: 22, tip: "Presets", enabled: !computed,
+        command: "edit.curve_menu {target}")
+    }
+  }
+
+  if gradient {
+    GradientBar keys(e: e, component: component, member: row.path, locked: computed)
+  } else {
+    CurveGraph keys(e: e, component: component, member: row.path, locked: computed)
+  }
+
+  if at >= 0 && at < count {
+    fields {
+      Layout: {direction: Row, v: Middle, spacing: 4}
+      Item: {width: {mode: Grow}}
+      PropEditor time(e: e, component: component, path: "{key_path}.time", kind: "float",
+        locked: computed, label: "Time")
+
+      if gradient {
+        PropEditor color(e: e, component: component, path: "{key_path}.color", kind: "color",
+          locked: computed)
+      } else {
+        PropEditor value(e: e, component: component, path: "{key_path}.value", kind: "float",
+          locked: computed, label: "Value")
+      }
     }
   }
 }
@@ -494,7 +566,13 @@ template ComponentSection {
       }
 
       for i in 0..rows.count() {
-        PropLine "row_{i}"(e: e, component: component, row: rows[i], locked: computed || output)
+        if rows[i].kind == "curve" || rows[i].kind == "gradient" {
+          CurveRow "row_{i}"(e: e, component: component, row: rows[i],
+            locked: computed || output)
+        } else {
+          PropLine "row_{i}"(e: e, component: component, row: rows[i],
+            locked: computed || output)
+        }
       }
     }
   }

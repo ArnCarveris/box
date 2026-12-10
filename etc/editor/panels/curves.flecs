@@ -1,0 +1,416 @@
+// The editors of the curve and gradient members of a component: the keys of a curve drawn over
+// its time and value, the colors of a gradient over its time. Dragging a key moves it as one
+// step of the undo history, a double click adds a key and a right click on a key removes it.
+//
+// A key that is pressed is the key of the inspector, which shows its fields under the editor.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.input
+using box.ui
+using box.std
+using box.types
+
+// The space between the edge of a curve editor and the area its keys are drawn in
+export const curve_pad: f32 = 7
+
+// The lines a curve is drawn with
+export const curve_lines: i32 = 48
+
+// The bands a gradient is drawn with
+export const gradient_bands: i32 = 32
+
+// A shape of keys the presets of a curve set, values from 0 to 1 over times from 0 to 1
+struct CurvePreset(name: string, keys: string)
+
+export const curve_presets: CurvePreset[] = [
+  {"Default", "[]"},
+  {"Constant", "[\{0, 1}]"},
+  {"Rise", "[\{0, 0}, \{1, 1}]"},
+  {"Fall", "[\{0, 1}, \{1, 0}]"},
+  {"Fade In and Out", "[\{0, 0}, \{0.2, 1}, \{0.8, 1}, \{1, 0}]"},
+  {"Bell", "[\{0, 0}, \{0.5, 1}, \{1, 0}]"},
+  {"Grow", "[\{0, 0.5}, \{1, 2}]"}
+]
+
+// The menu of the presets of a curve member
+fn curve_preset_menu(e: entity, component: id, member: string) -> MenuItem[] {
+  const run = "edit.curve_preset {path_of(e)} {reflect.id(component)} {str.quote(member)}"
+  curve_presets.map((p) -> { item(p.name, "{run} {str.quote(p.name)}", "", "") })
+}
+
+// What the command lines of the keys of a curve or gradient member name it by: the path of the
+// entity, the component and the member
+fn curve_target(e: entity, component: id, member: string) -> string {
+  "{path_of(e)} {reflect.id(component)} {str.quote(member)}"
+}
+
+// The index of the key of the inspector when it is a key of a member, -1 when it is not
+fn curve_selected(target: string) -> i32 {
+  state.curve_target == target ? state.curve_index : -1
+}
+
+// The values and times a curve editor shows: the lowest value, the highest value and the last
+// time, which hold the keys, the value without keys, 0 and 1
+fn curve_range(keys: box.curve.Key[], fallback: f32) -> vec3 {
+  mut lo: f32 = min(fallback, 0)
+  mut hi: f32 = max(fallback, 1)
+  mut span: f32 = 1
+
+  for k in keys {
+    lo = min(lo, k.value)
+    hi = max(hi, k.value)
+    span = max(span, k.time)
+  }
+
+  const pad: f32 = (hi - lo) * 0.08
+  {lo - pad, hi + pad, span}
+}
+
+// Where a time is drawn across a curve editor of a width, from its center
+fn curve_x(t: f32, span: f32, width: f32) -> f32 {
+  (t / span - 0.5) * (width - curve_pad * 2)
+}
+
+// Where a value is drawn up a curve editor of a height, from its center
+fn curve_y(v: f32, range: vec3, height: f32) -> f32 {
+  ((v - range.x) / (range.y - range.x) - 0.5) * (height - curve_pad * 2)
+}
+
+// The time at a point across a curve editor, within the times it shows
+fn curve_time(x: f32, span: f32, width: f32) -> f32 {
+  round(clamp((x / (width - curve_pad * 2) + 0.5) * span, 0, span) * 1000) / 1000
+}
+
+// The value at a point up a curve editor, within the values it shows
+fn curve_value(y: f32, range: vec3, height: f32) -> f32 {
+  const v = range.x + (y / (height - curve_pad * 2) + 0.5) * (range.y - range.x)
+  round(clamp(v, range.x, range.y) * 1000) / 1000
+}
+
+// The key of a curve drawn nearest to a point of its editor, -1 when none is within 7 points
+fn curve_hit(keys: box.curve.Key[], range: vec3, width: f32, height: f32, x: f32, y: f32) -> i32 {
+  mut best: i32 = -1
+  mut near: f32 = 49
+
+  for i in 0..keys.count() {
+    const dx = curve_x(keys[i].time, range.z, width) - x
+    const dy = curve_y(keys[i].value, range, height) - y
+
+    if dx * dx + dy * dy <= near {
+      near = dx * dx + dy * dy
+      best = i
+    }
+  }
+
+  best
+}
+
+// The key of a gradient drawn nearest to a point across its editor, -1 when none is within 6
+// points
+fn gradient_hit(keys: box.particle.GradientKey[], width: f32, x: f32) -> i32 {
+  mut best: i32 = -1
+  mut near: f32 = 6
+
+  for i in 0..keys.count() {
+    const d = abs(curve_x(keys[i].time, 1, width) - x)
+
+    if d <= near {
+      near = d
+      best = i
+    }
+  }
+
+  best
+}
+
+// A line of a curve editor from one point to another
+template CurveLine {
+  prop x1: f32 = 0
+  prop y1: f32 = 0
+  prop x2: f32 = 0
+  prop y2: f32 = 0
+  prop width: f32 = 1.5
+  prop color: Rgb = skin.accent
+
+  Position: {0, 0, 0}
+  Line: {x1, y1, x2, y2, width}
+  Rgb: color
+}
+
+// A key drawn at a point of a curve or gradient editor
+template CurveKnob {
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop color: Rgb = skin.accent_soft
+  prop selected: bool = false
+  prop size: f32 = 9
+  prop square: bool = false
+
+  Float: {h: Center, v: Middle, anchor_h: Center, anchor_v: Middle, x: x, y: y, clip: true}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+  Rect: {1, 1}
+  Rgb: color
+  Border: {width: 1.5, radius: square ? 2 : size / 2,
+    color: solid(selected ? skin.accent : skin.line)}
+}
+
+// A number at a corner of a curve editor
+template CurveMark {
+  prop text: string = ""
+  prop top: bool = true
+
+  Float: {h: Left, v: top ? Top : Bottom, anchor_h: Left, anchor_v: top ? Top : Bottom, x: 4,
+    y: top ? -2 : 2, clip: true}
+  Text: {value: text, size: skin.small}
+  Rgb: skin.faint
+}
+
+// The keys of a curve member of a component over its time and value. Dragging a key moves it,
+// a double click adds a key where it is, a right click on a key removes it
+template CurveGraph {
+  prop e: entity = 0
+  prop component: id = 0
+  prop member: string = ""
+  prop locked: bool = false
+  prop height: f32 = 96
+
+  mut grab: i32 = -1
+  mut origin: string = ""
+  mut held: vec3 = {0, 1, 1}
+
+  const target = curve_target(e, component, member)
+  const keys_member = "{member}.keys"
+  const keys = box.curve.keys(e, component, member, "keys")
+  const spread = box.curve.keys(e, component, member, "max_keys")
+  const fallback = box.particle.curve_default(component, member)
+  const range: vec3 = grab >= 0 ? held : curve_range(keys, fallback)
+  const measured = this.has(box.layout.Bounds)
+  const width: f32 = measured ? this[box.layout.Bounds].width : 0
+  const selected = curve_selected(target)
+  const segments: i32 = curve_lines - 1
+  const step: f32 = range.z / segments
+  const tone = locked ? skin.muted : skin.accent
+
+  Layout: {}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(grab >= 0 ? skin.accent : skin.line)}
+  ClipChildren
+  Interactive
+
+  if !locked {
+    Cursor: {CursorCrosshair}
+  }
+
+  if width > 0 {
+    const values = box.curve.samples(e, component, member, "keys", 0, range.z, curve_lines,
+      fallback)
+    const base = curve_y(fallback, range, height)
+    const half = curve_x(range.z / 2, range.z, width)
+
+    CurveLine middle(x1: half, y1: -height / 2, x2: half, y2: height / 2, width: 1,
+      color: skin.guide)
+    CurveLine level(x1: -width / 2, y1: base, x2: width / 2, y2: base, width: 1,
+      color: skin.guide)
+
+    if spread.count() > 0 {
+      const others = box.curve.samples(e, component, member, "max_keys", 0, range.z,
+        curve_lines, fallback)
+
+      for i in 0..segments {
+        CurveLine "spread_{i}"(x1: curve_x(i * step, range.z, width),
+          y1: curve_y(others[i], range, height), x2: curve_x((i + 1) * step, range.z, width),
+          y2: curve_y(others[i + 1], range, height), width: 1, color: skin.edge)
+      }
+    }
+
+    for i in 0..segments {
+      CurveLine "line_{i}"(x1: curve_x(i * step, range.z, width),
+        y1: curve_y(values[i], range, height), x2: curve_x((i + 1) * step, range.z, width),
+        y2: curve_y(values[i + 1], range, height), color: tone)
+    }
+
+    for i in 0..keys.count() {
+      CurveKnob "key_{i}"(x: curve_x(keys[i].time, range.z, width),
+        y: curve_y(keys[i].value, range, height), selected: i == selected,
+        color: i == selected ? skin.accent_text : skin.accent_soft)
+    }
+
+    CurveMark high(text: str.number(range.y, 2), top: true)
+    CurveMark low(text: str.number(range.x, 2), top: false)
+  }
+
+  async {
+    while true {
+      const ev = await on.press(this)
+      const w: f32 = this[box.layout.Bounds].width
+      const now = box.curve.keys(e, component, member, "keys")
+      const r = curve_range(now, fallback)
+      const hit = curve_hit(now, r, w, height, ev.local_x, ev.local_y)
+
+      if !locked && ev.button == 2 && hit >= 0 {
+        state.curve_index = -1
+        box.command.commands.run("edit.curve_remove {target} keys {hit}")
+      } else if !locked && ev.button == 0 && hit >= 0 {
+        state.curve_target = target
+        state.curve_index = hit
+        held = r
+        origin = reflect.get(e, component, keys_member)
+        grab = hit
+      } else if !locked && ev.button == 0 && ev.clicks == 2 {
+        state.curve_index = -1
+        const t = curve_time(ev.local_x, r.z, w)
+        const v = curve_value(ev.local_y, r, height)
+        box.command.commands.run("edit.curve_add {target} keys {t} {v}")
+      } else if ev.button == 0 && state.curve_target == target {
+        state.curve_index = -1
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.drag(this)
+
+      if grab >= 0 && (ev.delta_x != 0 || ev.delta_y != 0) {
+        const w: f32 = this[box.layout.Bounds].width
+        const t = curve_time(ev.local_x, held.z, w)
+        const v = curve_value(ev.local_y, held, height)
+        const text = box.curve.move(e, component, member, "keys", grab, t, v)
+
+        if text != "" {
+          box.command.commands.edit.preview(e, component, keys_member, text)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      const at = grab
+      const now = at >= 0 ? reflect.get(e, component, keys_member) : ""
+      grab = -1
+
+      if at >= 0 && now != origin {
+        box.command.commands.edit.set_from(e, component, keys_member, origin, now)
+      }
+    }
+  }
+}
+
+// The colors of a gradient member of a component over its time, its keys under them. Dragging a
+// key moves it, a double click adds a key where it is, a right click on a key removes it
+template GradientBar {
+  prop e: entity = 0
+  prop component: id = 0
+  prop member: string = ""
+  prop locked: bool = false
+  prop height: f32 = 34
+
+  mut grab: i32 = -1
+  mut origin: string = ""
+
+  const target = curve_target(e, component, member)
+  const keys_member = "{member}.keys"
+  const keys = box.particle.gradient_keys(e, component, member, "keys")
+  const measured = this.has(box.layout.Bounds)
+  const width: f32 = measured ? this[box.layout.Bounds].width : 0
+  const selected = curve_selected(target)
+
+  Layout: {}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: height}}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(grab >= 0 ? skin.accent : skin.line)}
+  ClipChildren
+  Interactive
+
+  if !locked {
+    Cursor: {CursorCrosshair}
+  }
+
+  if width > 0 {
+    const colors = box.particle.gradient_samples(e, component, member, "keys", gradient_bands)
+    const band: f32 = (width - curve_pad * 2) / gradient_bands
+
+    for i in 0..gradient_bands {
+      "band_{i}" {
+        Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top, x: curve_pad + i * band,
+          y: -5, clip: true}
+        Item: {width: {mode: Fixed, value: band + 0.5}, height: {mode: Fixed, value: 14}}
+        Rect: {1, 1}
+        Rgb: {colors[i].r, colors[i].g, colors[i].b}
+      }
+    }
+
+    for i in 0..keys.count() {
+      const c = keys[i].color
+      CurveKnob "key_{i}"(x: curve_x(keys[i].time, 1, width), y: -height / 2 + 9,
+        selected: i == selected, color: {c.r, c.g, c.b}, size: 10, square: true)
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.press(this)
+      const w: f32 = this[box.layout.Bounds].width
+      const now = box.particle.gradient_keys(e, component, member, "keys")
+      const hit = gradient_hit(now, w, ev.local_x)
+
+      if !locked && ev.button == 2 && hit >= 0 {
+        state.curve_index = -1
+        box.command.commands.run("edit.gradient_remove {target} keys {hit}")
+      } else if !locked && ev.button == 0 && hit >= 0 {
+        state.curve_target = target
+        state.curve_index = hit
+        origin = reflect.get(e, component, keys_member)
+        grab = hit
+      } else if !locked && ev.button == 0 && ev.clicks == 2 {
+        state.curve_index = -1
+        box.command.commands.run("edit.gradient_add {target} keys {curve_time(ev.local_x, 1, w)}")
+      } else if ev.button == 0 && state.curve_target == target {
+        state.curve_index = -1
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.drag(this)
+
+      if grab >= 0 && ev.delta_x != 0 {
+        const w: f32 = this[box.layout.Bounds].width
+        const t = curve_time(ev.local_x, 1, w)
+        const text = box.particle.gradient_move(e, component, member, "keys", grab, t)
+
+        if text != "" {
+          box.command.commands.edit.preview(e, component, keys_member, text)
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      const at = grab
+      const now = at >= 0 ? reflect.get(e, component, keys_member) : ""
+      grab = -1
+
+      if at >= 0 && now != origin {
+        box.command.commands.edit.set_from(e, component, keys_member, origin, now)
+      }
+    }
+  }
+}

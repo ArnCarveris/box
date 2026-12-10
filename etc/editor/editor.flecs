@@ -32,6 +32,8 @@ include gizmos
 include viewport
 include panels/hierarchy
 include commands/tree
+include panels/curves
+include commands/curve
 include panels/inspector
 include panels/interaction
 include panels/inspector_panel

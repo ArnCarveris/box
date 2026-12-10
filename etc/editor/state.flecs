@@ -211,6 +211,11 @@ state {
   export mut material_naming: string = ""
   export mut material_proposal: string = ""
 
+  // The key of a curve or gradient member the inspector shows the fields of: the entity,
+  // component and member it is a key of as curve_target names them, and its index, -1 for none
+  export mut curve_target: string = ""
+  export mut curve_index: i32 = -1
+
   // Whether the list of keyboard shortcuts is open
   export mut shortcuts: bool = false
 

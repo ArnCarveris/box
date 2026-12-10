@@ -1,0 +1,25 @@
+// Scene of the particle e2e tests of the editor: a window, the ground and a chimney that emits
+// particles with a size curve and a color gradient.
+
+using box.surface
+using box.transform
+using box.geometry
+using box.particle
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+ground {
+  Position: {0, -0.5, 0}
+  box.geometry.Box: {60, 1, 60}
+}
+
+chimney {
+  Position: {0, 1, 0}
+  Emitter: {max: 64, rate: 10, lifetime: {1, 2}}
+  Curves: {
+    size: {keys: [{0, 1}, {1, 2}]},
+    color: {keys: [{0, {255, 200, 100}}, {1, {80, 80, 80}}]}
+  }
+}

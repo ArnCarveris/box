@@ -1,0 +1,86 @@
+// The commands that edit the keys of a curve or gradient member of a component. Each one sets a
+// list of keys as a whole from the text a box.curve or box.particle function makes, so it is one
+// step of the undo history and the script that declares the entity gets the new keys.
+
+module box.command.commands.edit
+
+using flecs.script
+using box.command.commands
+using box.std
+using box.editor
+
+// Set a list of keys of a member of a component to the text of an edit, empty when the member
+// has no such list
+fn keys_set(e: entity, component: id, member: string, list: string, text: string) -> bool {
+  if text == "" {
+    fail("{member} of {reflect.id(component)} has no {list} to edit")
+  }
+
+  assign(e, component, "{member}.{list}", text, "")
+}
+
+// Add a key to a list of keys of a curve member at a time, or set the value of the key at that
+// time
+fn curve_add(e: entity, component: id, member: string, list: string, time: f32,
+  value: f32) -> bool
+{
+  expect_alive(e)
+  keys_set(e, component, member, list,
+    box.curve.insert(e, component, member, list, time, value))
+}
+
+// Move a key of a list of keys of a curve member to a time and value, between the keys next to
+// it
+fn curve_move(e: entity, component: id, member: string, list: string, index: i32, time: f32,
+  value: f32) -> bool
+{
+  expect_alive(e)
+  keys_set(e, component, member, list,
+    box.curve.move(e, component, member, list, index, time, value))
+}
+
+// Remove a key of a list of keys of a curve member
+fn curve_remove(e: entity, component: id, member: string, list: string, index: i32) -> bool {
+  expect_alive(e)
+  keys_set(e, component, member, list, box.curve.erase(e, component, member, list, index))
+}
+
+// Set the keys of a curve member to a preset
+fn curve_preset(e: entity, component: id, member: string, preset: string) -> bool {
+  expect_alive(e)
+  expect("preset", preset, curve_presets.map((p) -> { p.name }))
+  const found = curve_presets.filter((p) -> { p.name == preset })
+  state.curve_index = -1
+  assign(e, component, "{member}.keys", found[0].keys, "")
+}
+
+// Open the menu of the presets of a curve member under the pointer
+fn curve_menu(e: entity, component: id, member: string) -> bool {
+  expect_alive(e)
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  popup(curve_preset_menu(e, component, member), cursor.x - 160, cursor.y + 10)
+}
+
+// Add a key to a list of keys of a gradient member at a time, with the color the gradient has
+// there
+fn gradient_add(e: entity, component: id, member: string, list: string, time: f32) -> bool {
+  expect_alive(e)
+  keys_set(e, component, member, list,
+    box.particle.gradient_insert(e, component, member, list, time))
+}
+
+// Move a key of a list of keys of a gradient member to a time, between the keys next to it
+fn gradient_move(e: entity, component: id, member: string, list: string, index: i32,
+  time: f32) -> bool
+{
+  expect_alive(e)
+  keys_set(e, component, member, list,
+    box.particle.gradient_move(e, component, member, list, index, time))
+}
+
+// Remove a key of a list of keys of a gradient member
+fn gradient_remove(e: entity, component: id, member: string, list: string, index: i32) -> bool {
+  expect_alive(e)
+  keys_set(e, component, member, list,
+    box.particle.gradient_erase(e, component, member, list, index))
+}
