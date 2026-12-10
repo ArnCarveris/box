@@ -160,10 +160,17 @@ def publish_engine(site):
         ENGINE_DIR, ENGINE_NAME, os.path.getsize(wasm) / 1e6, version))
 
 
-def publish_game(site, scene, name, title, description, files):
-    dst = os.path.join(site, "games", name)
-    if name == ENGINE_DIR:
-        fail("'%s' is reserved for the engine" % name)
+def site_path(site, path):
+    dst = os.path.normpath(os.path.join(site, path))
+    if os.path.commonpath([site, dst]) != site or dst == site:
+        fail("'%s' is not a folder in the site" % path)
+    if dst == os.path.join(site, "games", ENGINE_DIR):
+        fail("'%s' is reserved for the engine" % path)
+    return dst
+
+
+def publish_game(site, path, scene, title, description, files, args):
+    dst = site_path(site, path)
     if os.path.isdir(os.path.join(dst, "etc")):
         shutil.rmtree(os.path.join(dst, "etc"))
     os.makedirs(dst, exist_ok=True)
@@ -176,19 +183,20 @@ def publish_game(site, scene, name, title, description, files):
         n = os.path.getsize(target)
         size += n
         entries.append({"path": f, "size": n})
-    game = {"scene": scene, "files": entries}
+    game = {"scene": scene, "args": args, "files": entries}
+    loader = os.path.relpath(os.path.join(site, "games", ENGINE_DIR, "loader.js"), dst)
     page = template("index.html")
     page = page.replace("{{TITLE}}", html.escape(title))
     page = page.replace("{{DESCRIPTION}}", html.escape(description or title))
-    page = page.replace("{{ENGINE_DIR}}", ENGINE_DIR)
+    page = page.replace("{{LOADER}}", html.escape(loader.replace(os.sep, "/")))
     page = page.replace("{{GAME}}", json.dumps(game, separators=(",", ":")))
     with open(os.path.join(dst, "index.html"), "w", encoding="utf-8") as fp:
         fp.write(page)
-    print("game    games/%s (%d files, %.1f MB)" % (name, len(files), size / 1e6))
+    print("game    %s (%d files, %.1f MB)" % (path, len(files), size / 1e6))
 
 
-def serve(site, port, name):
-    print("serving http://localhost:%d/games/%s/ (ctrl+c to stop)" % (port, name))
+def serve(site, port, path):
+    print("serving http://localhost:%d/%s/ (ctrl+c to stop)" % (port, path))
     try:
         subprocess.call([sys.executable, "-m", "http.server", str(port)], cwd=site)
     except KeyboardInterrupt:
@@ -199,7 +207,10 @@ def main():
     p = argparse.ArgumentParser(prog="tools/publish",
         description="Publish a box scene as a web game to the flecs.dev site")
     p.add_argument("scene", help="scene to publish, e.g. etc/scenes/castle")
+    p.add_argument("args", nargs="*", metavar="ARG",
+        help="engine arguments the page runs the scene with, after --, e.g. -- --edit")
     p.add_argument("--name", help="folder under games/ (default: scene name)")
+    p.add_argument("--path", help="folder in the site, replaces games/NAME, e.g. editor")
     p.add_argument("--title", help="page title (default: from the first comment of the scene)")
     p.add_argument("--site", default=DEFAULT_SITE, help="site repository (default: %(default)s)")
     p.add_argument("--no-build", action="store_true", help="reuse the last engine build")
@@ -214,6 +225,7 @@ def main():
 
     scene = resolve_scene(args.scene)
     name = args.name or os.path.basename(scene)[:-len(".flecs")]
+    path = (args.path or "games/" + name).strip("/").replace(os.sep, "/")
     title, description = scene_title(scene, name)
     if args.title:
         title = args.title
@@ -229,11 +241,11 @@ def main():
     elif not os.path.isfile(os.path.join(site, "games", ENGINE_DIR, "loader.js")):
         fail("the site has no engine yet, run without --no-engine")
 
-    publish_game(site, scene, name, title, description, files)
-    print("url     https://www.flecs.dev/games/%s/" % name)
+    publish_game(site, path, scene, title, description, files, args.args)
+    print("url     https://www.flecs.dev/%s/" % path)
 
     if args.serve:
-        serve(site, args.serve, name)
+        serve(site, args.serve, path)
 
 
 if __name__ == "__main__":
