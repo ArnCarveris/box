@@ -53,6 +53,15 @@ static int32_t box_window_count = 0;
  * window is on */
 static int32_t box_window_moves = 0;
 
+/** Whether a window was retired, whose position the next window opens at */
+static bool box_window_placed = false;
+
+/** Left edge of the window that was retired last, in screen coordinates */
+static int box_window_place_x = 0;
+
+/** Top edge of the window that was retired last, in screen coordinates */
+static int box_window_place_y = 0;
+
 /** Count a move of a window.
  *
  * @param window The glfw window
@@ -167,6 +176,8 @@ box_window_t* box_window_new(
     glfwSetMonitorCallback(box_window_monitor);
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+    glfwWindowHint(GLFW_POSITION_X, box_window_placed ? box_window_place_x : GLFW_ANY_POSITION);
+    glfwWindowHint(GLFW_POSITION_Y, box_window_placed ? box_window_place_y : GLFW_ANY_POSITION);
     window = glfwCreateWindow(width, height, title, NULL, NULL);
     if (!window) {
         if (!box_window_count) {
@@ -200,6 +211,13 @@ void box_window_free(
     if (!box_window_count) {
         glfwTerminate();
     }
+}
+
+void box_window_retire(
+    box_window_t *window)
+{
+    glfwGetWindowPos(window->window, &box_window_place_x, &box_window_place_y);
+    box_window_placed = true;
 }
 
 void box_window_poll(void)
@@ -344,6 +362,12 @@ void box_window_free(
     ecs_os_free(window);
 }
 
+void box_window_retire(
+    box_window_t *window)
+{
+    (void)window;
+}
+
 void box_window_measure(
     box_window_t *window,
     int32_t *width,
@@ -378,6 +402,12 @@ box_window_t* box_window_new(
 }
 
 void box_window_free(
+    box_window_t *window)
+{
+    (void)window;
+}
+
+void box_window_retire(
     box_window_t *window)
 {
     (void)window;

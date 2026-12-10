@@ -39,6 +39,14 @@ box_window_t* box_window_new(
 void box_window_free(
     box_window_t *window);
 
+/** Remember where a window is that its surface no longer presents to, so that the next window
+ * opens in its place, as when a scene with a window is replaced by one.
+ *
+ * @param window The window
+ */
+void box_window_retire(
+    box_window_t *window);
+
 /** Process the events of every window, once per frame in box.surface.Poll. */
 void box_window_poll(void);
 

@@ -95,6 +95,9 @@ static void box_surface_retire(
         r->handle = impl->handle;
         r->window = impl->window;
         r->packet = 0;
+        if (impl->window) {
+            box_window_retire(impl->window);
+        }
     }
 
     for (i = 0; i < ecs_vec_count(&impl->captures); i ++) {
