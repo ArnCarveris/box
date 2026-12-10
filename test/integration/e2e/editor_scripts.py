@@ -163,7 +163,7 @@ def test_click_opens_loaded_script(app):
               "the script editor does not show the script of lamp.flecs")
     app.check(state(app, "source_file") == "", "the script editor shows a file")
     app.check(state(app, "asset") == LAMP, "lamp.flecs is not the chosen asset")
-    wait_shown(app, text_of(LAMP).rstrip("\n"), "the code of lamp.flecs")
+    wait_shown(app, text_of(LAMP), "the code of lamp.flecs")
 
 
 def test_click_opens_file_not_loaded(app):
@@ -209,7 +209,7 @@ def test_switching_shows_other_script(app):
     click(app, tile(app, UNUSED))
     wait_shown(app, text_of(UNUSED), "the code of unused.flecs")
     click(app, tile(app, LAMP))
-    wait_shown(app, text_of(LAMP).rstrip("\n"), "the code of lamp.flecs")
+    wait_shown(app, text_of(LAMP), "the code of lamp.flecs")
     app.check(state(app, "source_file") == "", "the file is still open")
     click(app, tile(app, UNUSED))
     wait_shown(app, text_of(UNUSED), "the code of unused.flecs again")
@@ -291,7 +291,7 @@ def test_revert_restores_file(app):
 def test_apply_changes_loaded_script(app):
     browse(app, FOLDER)
     click(app, tile(app, LAMP))
-    wait_shown(app, text_of(LAMP).rstrip("\n"), "the code of lamp.flecs")
+    wait_shown(app, text_of(LAMP), "the code of lamp.flecs")
     type_at_end(app, "\nbulb {}")
     entity, apply = editor_button(app, "Apply")
     app.check(apply["enabled"], "Apply is not enabled after the code changed")
@@ -301,6 +301,50 @@ def test_apply_changes_loaded_script(app):
     app.wait_for('eval "box.editor.tree_order().map((e) -> { e.path() })"',
                  lambda out: "bulb" in value(out), what="the entity of the applied code")
     app.check("bulb" not in text_of(LAMP), "apply wrote lamp.flecs")
+
+
+def test_apply_and_save_keep_final_newline(app):
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))))
+    out = os.path.join(repo, "test", "integration", "out")
+    os.makedirs(out, exist_ok=True)
+    folder = os.path.relpath(tempfile.mkdtemp(prefix="editor_scripts_", dir=out), repo)
+    path = folder + "/scene.flecs"
+    code = ("using box.surface\n\nwindow {\n  Surface: {width: 1280, height: 720, vsync: true}\n"
+            "}\n\nfirst {}\n")
+    try:
+        with open(os.path.join(repo, path), "w") as f:
+            f.write(code)
+        app.exec("edit.open_scene " + path)
+        wait_state(app, "scene_file", path, "the scene with a final newline")
+        app.wait_for('eval "box.editor.tree_order().map((e) -> { e.path() })"',
+                     lambda out: "first" in value(out), what="the entity of the scene")
+        app.exec("edit.edit_script first")
+        wait_shown(app, code, "the code of the scene with its final newline")
+        field = code_input(app)
+        x, y = center(app, field)
+        h = value(app.exec("get %s box.layout.Bounds.height" % field))
+        app.exec("mouse_click left [%d, %d]" % (x, y + h / 2 - 4))
+        app.wait_input()
+        app.exec("key_press Up")
+        app.exec("key_press End")
+        app.exec('key_type "\\nsecond {}"')
+        app.wait_input()
+        typed = value(app.wait_for("get %s box.ui.TextEdit.value" % field,
+                                   lambda out: "second {}" in value(out), what="the typed code"))
+        app.check(typed.endswith("second {}\n"), "the typed code is %r" % typed)
+        entity, _ = editor_button(app, "Apply")
+        click(app, entity)
+        app.wait_for('eval "box.editor.tree_order().map((e) -> { e.path() })"',
+                     lambda out: "second" in value(out), what="the entity of the applied code")
+        app.exec("edit.save")
+        app.wait_for('eval "box.editor.state.status"', lambda out: "Saved" in value(out),
+                     what="the saved status")
+        app.check(text_of(path) == typed, "the save wrote %r" % text_of(path))
+    finally:
+        app.exec("edit.open_scene " + SCENE)
+        wait_state(app, "scene_file", SCENE, "scripted.flecs as the scene")
+        shutil.rmtree(os.path.join(repo, folder), ignore_errors=True)
 
 
 def test_open_as_scene_from_script_menu(app):

@@ -88,7 +88,7 @@ fn dir_chain(dir: string) -> string[] {
 
 // The code of a script
 fn script_code(s: entity) -> string {
-  reflect.alive(s) ? str.join(script_read(s).map((l) -> { l.text }), "\n") : ""
+  reflect.alive(s) ? script_text(s) : ""
 }
 
 // The scripts that can be edited: the scripts of the scene and the scripts it loads, not the

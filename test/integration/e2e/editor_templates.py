@@ -85,7 +85,7 @@ def wait_script(app, what):
     app.wait_for('eval "box.editor.state.source.path()"',
                  lambda out: value(out) == POST_SCRIPT, what=what)
     app.wait_for('eval "box.editor.state.script_text"',
-                 lambda out: value(out) == text_of(POST).rstrip("\n"),
+                 lambda out: value(out) == text_of(POST),
                  what="the code of post.flecs")
     app.check(value(app.exec('eval "box.editor.state.tab_right"')) == "script",
               "the script tab is not shown")
