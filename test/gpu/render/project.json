@@ -1894,7 +1894,8 @@
                     "image_on_disk_reused",
                     "material_on_sphere",
                     "material_sphere_fills_image",
-                    "box_fills_image"
+                    "box_fills_image",
+                    "shown_finish_first"
                 ]
             },
             {

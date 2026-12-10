@@ -454,13 +454,29 @@ done:
 }
 
 const ecs_vec_t* box_asset_file_includes(
-    const ecs_world_t *world,
-    const char *file)
+    ecs_world_t *world,
+    const char *file,
+    const char *located)
 {
     box_asset_files_t *files = box_asset_files_get(world);
     box_asset_file_t *f = files && file ? ecs_map_get_deref(
         &files->files, box_asset_file_t, box_asset_path_hash(file)) : NULL;
+    box_asset_scripts_t none;
+    box_file_stamp_t stamp;
+    if (f && !strcmp(f->path, file) && f->code) {
+        goto done;
+    }
 
+    box_file_stamp(located, &stamp);
+    if (files && located && stamp.sec >= 0 &&
+        (!f || strcmp(f->path, file) || !box_file_stamp_equals(&f->stamp, &stamp)))
+    {
+        ecs_map_init(&none.files, NULL);
+        f = box_asset_file_get(world, files, &none, file, located);
+        ecs_map_fini(&none.files);
+    }
+
+done:
     return f && !strcmp(f->path, file) ? &f->includes : NULL;
 }
 

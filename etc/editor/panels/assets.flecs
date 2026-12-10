@@ -106,20 +106,22 @@ template AssetIcon {
     box.toolkit.Icon glyph(name: "folder_fill", size: size * 0.8, color: tint_folder)
   } else if is_declared(asset.kind) && asset.file != "" {
     const shot = box.asset.preview(asset.file, asset.path)
-    const ready = shot?[box.asset.PreviewStatus] ?
-      shot[box.asset.PreviewStatus].state == LoadReady : false
+    const state = shot?[box.asset.PreviewStatus] ? shot[box.asset.PreviewStatus].state : LoadPending
 
+    (box.asset.Shows, $shot)
     Rect: {1, 1}
     Rgb: skin.field
     Border: {radius: 6}
 
-    if ready {
+    if state == LoadReady {
       picture {
         Position: {0, 0, 0.1}
         Rect: {size, size}
         Image: {texture: shot}
         Border: {radius: 6}
       }
+    } else if state == LoadFailed {
+      box.toolkit.Icon failed(name: "warning", size: size * 0.4, color: skin.warn)
     } else {
       box.toolkit.Icon glyph(name: asset_icon(asset.kind), size: size * 0.5,
         color: asset_tint(asset.kind))
@@ -259,7 +261,11 @@ template AssetTile : box.toolkit.Hot {
 
   if declared {
     const props = asset.props != "" ? " ({asset.props})" : ""
-    box.toolkit.Tip hint(text: "{asset.path}{props} in {asset.file}:{asset.line}")
+    const shot = box.asset.preview(asset.file, asset.path)
+    const failed = shot?[box.asset.PreviewStatus] ?
+      shot[box.asset.PreviewStatus].state == LoadFailed : false
+    const why = failed ? "\n" + shot[box.asset.PreviewStatus].error.split("\n")[0] : ""
+    box.toolkit.Tip hint(text: "{asset.path}{props} in {asset.file}:{asset.line}{why}")
   }
 
   async {

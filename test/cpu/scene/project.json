@@ -211,7 +211,16 @@
                     "preview_nothing_to_draw",
                     "preview_material_on_sphere",
                     "preview_unknown_declaration",
-                    "preview_remaps_nested_refs"
+                    "preview_remaps_nested_refs",
+                    "preview_context_of_including_scene",
+                    "preview_shown_first",
+                    "preview_scrolled_out_waits",
+                    "preview_scrolled_out_render_stops",
+                    "preview_too_many_entities",
+                    "preview_failure_kept",
+                    "preview_meshes_of_own_world",
+                    "preview_errors_of_other_world_kept",
+                    "preview_job_group"
                 ]
             }
         ]

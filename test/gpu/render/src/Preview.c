@@ -243,3 +243,84 @@ void Preview_box_fills_image(void) {
 
     ecs_fini(world);
 }
+
+void Preview_shown_finish_first(void) {
+    // asset/preview
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    char dir[] = "/tmp/box_preview_XXXXXX";
+    test_assert(mkdtemp(dir) != NULL);
+    char *file = flecs_asprintf("%s/kinds.flecs", dir);
+    FILE *f = fopen(file, "w");
+    fputs("using box.geometry\n\n", f);
+    for (int32_t i = 0; i < 8; i ++) {
+        fprintf(f, "template Kind%d {\n  Box: {1, %d, 1}\n}\n\n", i, i + 1);
+    }
+
+    fclose(f);
+
+    ecs_entity_t p[8], tiles[8];
+    for (int32_t i = 0; i < 8; i ++) {
+        char name[16];
+        snprintf(name, sizeof(name), "Kind%d", i);
+        p[i] = box_asset_preview(world, file, name);
+        tiles[i] = 0;
+    }
+
+    for (int32_t i = 0; i < 4; i ++) {
+        tiles[i] = ecs_new(world);
+        ecs_add_pair(world, tiles[i], AssetShows, p[i]);
+    }
+
+    ecs_progress(world, 0);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_delete(world, tiles[i]);
+        tiles[i + 4] = ecs_new(world);
+        ecs_add_pair(world, tiles[i + 4], AssetShows, p[i + 4]);
+    }
+
+    int32_t frames = 0, shown_ready = 0;
+    while (frames < 1200 && shown_ready < 4) {
+        ecs_progress(world, 0);
+        shown_ready = 0;
+        for (int32_t i = 4; i < 8; i ++) {
+            shown_ready += ecs_get(world, p[i], AssetPreviewStatus)->state == LoadReady;
+        }
+
+        frames ++;
+    }
+
+    test_int(shown_ready, 4);
+    for (int32_t i = 0; i < 4; i ++) {
+        test_int(ecs_get(world, p[i], AssetPreviewStatus)->state, LoadPending);
+    }
+
+    for (int32_t frame = 0; frame < 60; frame ++) {
+        ecs_progress(world, 0);
+    }
+
+    for (int32_t i = 0; i < 4; i ++) {
+        test_int(ecs_get(world, p[i], AssetPreviewStatus)->state, LoadPending);
+    }
+
+    tiles[0] = ecs_new(world);
+    ecs_add_pair(world, tiles[0], AssetShows, p[0]);
+    frames = 0;
+    while (frames < 1200 && ecs_get(world, p[0], AssetPreviewStatus)->state == LoadPending) {
+        ecs_progress(world, 0);
+        frames ++;
+    }
+
+    test_int(ecs_get(world, p[0], AssetPreviewStatus)->state, LoadReady);
+
+    ecs_fini(world);
+    char *rm = flecs_asprintf("rm -rf %s", dir);
+    test_int(system(rm), 0);
+    ecs_os_free(rm);
+    ecs_os_free(file);
+}
