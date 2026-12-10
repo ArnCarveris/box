@@ -1311,7 +1311,8 @@ template ScrollArea {
   async {
     while true {
       const e = await on.scroll(this)
-      y = flecs.script.math.clamp(this[Content].y - e.delta_y * step, 0, this[Content].max_y)
+      const most = this[Content].max_y
+      y = flecs.script.math.clamp(min(y, most) - e.delta_y * step, 0, most)
     }
   }
 

@@ -67,6 +67,11 @@ fn folder_rows(out: FolderRow[], dir: string, depth: i32, open: string[], index:
   rows
 }
 
+export const tile_thumb: f32 = 96
+export const tile_pad: f32 = 4
+export const tile_caption: f32 = 16
+export const tile_gap: f32 = 4
+
 // The picture of an asset: the image itself, the preview of a template or prefab once it is
 // rendered, or the icon of its kind on a tile
 template AssetIcon {
@@ -88,7 +93,7 @@ template AssetIcon {
 
       picture {
         Position: {0, 0, 0.1}
-        texture { box.texture.Path: {path: asset.path, width: 128} }
+        texture { box.texture.Path: {path: asset.path, width: 256} }
         Rect: {size, size}
         Image: {texture: texture}
         Border: {radius: 4}
@@ -97,7 +102,7 @@ template AssetIcon {
   } else if asset.kind == "material" {
     MaterialSwatch swatch(e: root_lookup(asset.path), size: size)
   } else if asset.kind == "dir" {
-    Icon glyph(name: "folder_fill", size: size * 0.9, color: tint_folder)
+    Icon glyph(name: "folder_fill", size: size * 0.8, color: tint_folder)
   } else if is_declared(asset.kind) && asset.file != "" {
     const shot = box.asset.preview(asset.file, asset.path)
     const ready = shot?[box.asset.PreviewStatus] ?
@@ -128,6 +133,7 @@ template AssetIcon {
 template AssetRenameField {
   prop path: string = ""
   prop row: bool = false
+  prop width: f32 = tile_thumb
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 4}}
   Rect: {1, 1}
@@ -137,7 +143,7 @@ template AssetRenameField {
   if row {
     Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row - 2}}
   } else {
-    Item: {width: {mode: Fixed, value: 84}, height: {mode: Fixed, value: skin.row - 2}}
+    Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: tile_caption}}
   }
 
   input {
@@ -198,13 +204,16 @@ fn drop_row(x: f32, y: f32) -> entity {
 template AssetTile : Hot {
   prop asset: Asset = {}
   prop row: bool = false
+  prop size: f32 = tile_thumb
 
   mut dragged: f32 = 0
 
   const chosen = state.asset == asset.path
   const declared = is_declared(asset.kind)
   const renaming = state.asset_renaming == asset.path && !declared && asset.kind != "material"
-  const title = !row && asset.name.len() > 14 ? "{asset.name.sub(0, 13)}…" : asset.name
+  const fits = max(flecs.script.math.floor(size / 7), 4)
+  const cut = !row && asset.name.len() > fits
+  const title = cut ? "{asset.name.sub(0, fits - 1)}…" : asset.name
 
   Cursor: {CursorPointer}
   Rect: {1, 1}
@@ -225,14 +234,21 @@ template AssetTile : Hot {
         size: skin.small, color: skin.faint)
     }
   } else {
-    Layout: {direction: Column, h: Center, padding: {8, 6, 4, 4}, spacing: 6}
-    Item: {width: {mode: Fixed, value: 92}, height: {mode: Fixed, value: 96}}
-    AssetIcon tile_picture(asset: asset)
+    Layout: {direction: Column, h: Center, padding: {tile_pad, tile_pad, tile_pad, tile_pad},
+      spacing: 2}
+    Item: {width: {mode: Fixed, value: size + tile_pad * 2},
+      height: {mode: Fixed, value: size + tile_caption + tile_pad * 2 + 2}}
+    AssetIcon tile_picture(asset: asset, size: size)
 
     if renaming {
-      AssetRenameField rename(path: asset.path)
+      AssetRenameField rename(path: asset.path, width: size)
     } else {
-      Label tile_caption(text: title, size: skin.small, color: chosen ? skin.text : skin.muted)
+      caption {
+        Layout: {direction: Row, h: cut ? Left : Center, v: Middle}
+        Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: tile_caption}}
+        ClipChildren
+        Label tile_caption(text: title, size: skin.small, color: chosen ? skin.text : skin.muted)
+      }
     }
   }
 
@@ -325,9 +341,9 @@ template AssetTile : Hot {
   }
 }
 
-// The assets as tiles in rows that fill the width of the scroll area it is in, or as a list.
-// Only the rows that can be seen are made, each named by its row, so a row that stays in view
-// while the list scrolls keeps its tiles and their pictures.
+// The assets as tiles of at least tile_thumb that grow to fill the rows of the scroll area it is
+// in, or as a list. Only the rows that can be seen are made, each named by its row, so a row
+// that stays in view while the list scrolls keeps its tiles and their pictures.
 //
 // The area scrolls the asset reveal into view when it changes, which makes its tile
 template AssetGrid {
@@ -338,18 +354,22 @@ template AssetGrid {
   mut revealed = ""
 
   const area = this.parent()
-  const columns = row ? 1 : max(flecs.script.math.floor((area[layout.Bounds].width - 16) / 96), 1)
-  const pitch: f32 = row ? skin.row + 1 : 100
+  const width: f32 = area[layout.Bounds].width - 16
+  const columns = row ? 1 :
+    max(flecs.script.math.floor((width + tile_gap) / (tile_thumb + tile_pad * 2 + tile_gap)), 1)
+  const cell: f32 = flecs.script.math.floor((width - (columns - 1) * tile_gap) / columns)
+  const size: f32 = max(cell - tile_pad * 2, 24)
+  const pitch: f32 = row ? skin.row + 1 : size + tile_caption + tile_pad * 2 + 2 + tile_gap
   const rows = ceil(assets.count() / columns)
   const top: f32 = area[Content].y
   const first = flecs.script.math.clamp(flecs.script.math.floor(top / pitch), 0, max(rows - 1, 0))
   const shown = min(ceil(area[layout.Bounds].height / pitch) + 1, rows - first)
 
-  Layout: {direction: Column, padding: {6, 6, 8, 8}, spacing: row ? 1 : 4}
+  Layout: {direction: Column, padding: {6, 6, 8, 8}, spacing: row ? 1 : tile_gap}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: rows * pitch + 12}}
 
   async {
-    const i = assets.map((a) -> { a.path }).index_of(reveal)
+    const i = reveal != revealed ? assets.map((a) -> { a.path }).index_of(reveal) : -1
 
     if reveal != revealed && (reveal == "" || i >= 0) {
       revealed = reveal
@@ -374,14 +394,14 @@ template AssetGrid {
 
   for r in first..first + shown {
     "line_{r}" {
-      Layout: {direction: Row, spacing: 4}
+      Layout: {direction: Row, spacing: tile_gap}
       Item: {width: {mode: Grow}}
 
       for c in 0..columns {
         const i = r * columns + c
 
         if i < assets.count() {
-          AssetTile "tile_{c}"(asset: assets[i], row: row)
+          AssetTile "tile_{c}"(asset: assets[i], row: row, size: size)
         }
       }
     }
@@ -576,7 +596,7 @@ template AssetBrowser {
 
     Divider line()
 
-    ScrollArea list(step: 60) {
+    ScrollArea list() {
       AssetGrid grid(assets: assets, row: as_rows, reveal: state.asset_renaming)
 
       if assets.count() == 0 {
