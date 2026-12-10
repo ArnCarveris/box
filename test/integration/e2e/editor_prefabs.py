@@ -17,7 +17,7 @@ import os
 import shutil
 import tempfile
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 SCENE = "test/assets/editor/scenes/houses.flecs"
@@ -31,6 +31,38 @@ CODE = 'eval "box.editor.script_code(box.editor.state.scene)"'
 UNDO = 'eval "box.editor.state.undo.count()"'
 HOUSES = ["house", "house_2", "house_3"]
 PARTS = ["walls", "roof"]
+
+PANES = """using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.geometry
+using box.material
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 7, 20}
+  Rotation: {-0.3, 0, 0}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+@tree ChildOf
+prefab Pane {
+  Box: {1, 1, 0.1}
+  Rgb: {180, 200, 220}
+}
+"""
+CABIN = "Position: {2, 0, 0}\\nBox: {3, 2, 3}\\npane : Pane {\\n  Position: {0, 1, 1.5}\\n}"
 
 
 def value(out):
@@ -119,7 +151,7 @@ def button(app, label, within=".inspector."):
 
 def make(app, selection, name="House"):
     app.exec("edit.select_list [%s]" % ", ".join(selection))
-    app.exec('edit.prefab_make %s %s ""' % (selection[0], name))
+    app.exec('edit.prefab_make_list [%s] %s ""' % (", ".join(selection), name))
     app.wait_for('eval "box.editor.prefab_users(%s)"' % name, str(len(selection)),
                  what="the instances of %s" % name)
 
@@ -335,7 +367,7 @@ def test_save_and_reload(app):
         app.exec("edit.select_list [house, house_2, house_3]")
         places_offered = ev(app, "box.editor.prefab_places(house)")
         app.check(file in places_offered, "%s is not offered: %s" % (file, places_offered))
-        app.exec("edit.prefab_make house House %s" % file)
+        app.exec("edit.prefab_make_list [house, house_2, house_3] House %s" % file)
         app.exec('edit.set house.roof box.material.Rgb "" "{90, 30, 30}"')
         app.exec("edit.undo")
         app.exec("edit.undo")
@@ -527,3 +559,95 @@ def test_color_of_edited_prefab_updates_instances_in_place(app):
         app.wait_for("ls %s" % h, lambda out, h=h: "%s.cube" % h in (parse_value(out) or []),
                      what="the new part of %s" % h)
     app.check(app.running(), "the app stopped after the part was added")
+
+
+def test_make_prefab_of_entity_leaves_the_selection(app):
+    app.exec("edit.select_list [house, house_2, house_3]")
+    app.exec('edit.prefab_make house House ""')
+    app.check(prefab_of(app, "house") == "House", "house is no instance of House")
+    for h in ["house_2", "house_3"]:
+        app.check(prefab_of(app, h) == "", "%s became an instance of House" % h)
+    app.check(ev(app, "box.editor.prefab_users(House)") == 1,
+              "House has %s instances" % ev(app, "box.editor.prefab_users(House)"))
+
+
+def test_make_prefab_dialog_makes_the_selection_instances(app):
+    app.exec("edit.select_list [house, house_3]")
+    app.exec("edit.prefab_make_ask house")
+    app.wait_for('eval "box.editor.state.make_prefab_name"', '"House"', what="the proposed name")
+    app.exec("edit.prefab_ask_done")
+    for h, p in [("house", "House"), ("house_2", ""), ("house_3", "House")]:
+        app.check(prefab_of(app, h) == p, "%s is an instance of %r" % (h, prefab_of(app, h)))
+
+
+def panes_project(app):
+    out = os.path.join(REPO, "test", "integration", "out")
+    os.makedirs(out, exist_ok=True)
+    folder = os.path.relpath(tempfile.mkdtemp(prefix="editor_prefabs_", dir=out), REPO)
+    with open(os.path.join(REPO, folder, "town.flecs"), "w") as f:
+        f.write(PANES)
+    open_scene(app, folder + "/town.flecs")
+    return folder
+
+
+def test_make_prefab_declares_it_after_what_it_uses(app):
+    folder = panes_project(app)
+    try:
+        app.exec('edit.create 0 cabin "%s"' % CABIN)
+        app.exec('edit.prefab_make cabin Cabin ""')
+        app.check(prefab_of(app, "cabin") == "Cabin", "cabin is no instance of Cabin")
+        scene = code(app)
+        app.check(scene.index("prefab Pane") < scene.index("prefab Cabin") <
+                  scene.index("cabin : Cabin"), "the scene declares Cabin before Pane: %s" % scene)
+        app.exec("edit.save")
+        saved = text_of(folder + "/town.flecs")
+
+        app.exec("edit.select window")
+        open_scene(app, folder + "/town.flecs")
+        app.check(code(app).strip() == saved.strip(), "the loaded scene is %s" % code(app))
+        app.check(prefab_of(app, "cabin") == "Cabin", "the loaded cabin is no instance of Cabin")
+        app.check(prefab_of(app, "cabin.pane") == "Pane",
+                  "the loaded cabin.pane is no instance of Pane")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_make_prefab_in_file_included_before_what_it_uses_fails(app):
+    folder = panes_project(app)
+    try:
+        app.exec('edit.create 0 cabin "%s"' % CABIN)
+        before = code(app)
+        steps = undo_count(app)
+        file = folder + "/town/prefabs.flecs"
+        try:
+            out = app.exec("edit.prefab_make cabin Cabin %s" % file)
+        except Failure as e:
+            app.check("Pane" in (e.output or ""), "the failure does not name Pane: %s" % e.output)
+        else:
+            app.fail("making Cabin in %s did not fail: %s" % (file, out))
+        app.check(code(app) == before, "the failed command changed the scene: %s" % code(app))
+        app.check(not os.path.exists(os.path.join(REPO, file)), "the failed command wrote %s" %
+                  file)
+        app.check(undo_count(app) == steps, "the failed command added a step")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_instance_in_entity_declared_before_its_prefab_saves_and_loads(app):
+    folder = panes_project(app)
+    try:
+        app.exec("edit.instantiate Pane camera 0 1 0")
+        app.check(prefab_of(app, "camera.pane") == "Pane", "camera.pane is no instance of Pane")
+        scene = code(app)
+        app.check(scene.index("prefab Pane") < scene.index("pane : Pane"),
+                  "the scene uses Pane before it declares it: %s" % scene)
+        app.exec("edit.save")
+        saved = text_of(folder + "/town.flecs")
+
+        app.exec("edit.select window")
+        open_scene(app, folder + "/town.flecs")
+        app.check(code(app).strip() == saved.strip(), "the loaded scene is %s" % code(app))
+        app.check(prefab_of(app, "camera.pane") == "Pane",
+                  "the loaded camera.pane is no instance of Pane")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)

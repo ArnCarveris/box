@@ -24,12 +24,15 @@ fn prefab_abort(text: string) -> bool {
   fail(text)
 }
 
-// Code with text inserted above the statement at a line and the comments right above it
+// Code with text inserted above the statement at a line and the comments and annotations
+// right above it
 fn prefab_code_above(code: string, line: i32, text: string) -> string {
   const lines = code.split("\n")
   mut first = line - 1
 
-  while first > 0 && lines[first - 1].trim().starts_with("//") {
+  while first > 0 &&
+    (lines[first - 1].trim().starts_with("//") || lines[first - 1].trim().starts_with("@"))
+  {
     first -= 1
   }
 
@@ -56,12 +59,22 @@ fn prefab_code_above(code: string, line: i32, text: string) -> string {
   str.join(out, "\n")
 }
 
-// The line of the statement at the root of the script that declares an entity or its ancestor
+// The line of the statement at the root of the script that declares an entity: the statement of
+// the entity or of the ancestor whose statement holds it
 fn prefab_root_line(e: entity) -> i32 {
+  const owner = declared_by(e)
   mut top = e
+  mut up = true
 
-  while top.parent() != 0 {
-    top = top.parent()
+  while up {
+    const p = top.parent()
+    const line = script_where(top).line
+    const at = p != 0 && declared_by(p) == owner ? script_where(p).line : 0
+    up = at > 0 && at < line && line < at + script_source(p).split("\n").count()
+
+    if up {
+      top = p
+    }
   }
 
   script_where(top).line
@@ -357,10 +370,100 @@ fn prefab_declare_in(file: string, title: string, def: string, owner: entity, li
   loaded
 }
 
-// Make a prefab of an entity, declared in a file (empty for the script of the entity), and
-// make the entity an instance of it in place, with its transform. The other selected entities
-// become instances of the prefab too. Returns the prefab
-fn prefab_make(e: entity, name: string, file: string) -> entity {
+fn prefab_needs_below(e: entity, line: i32) -> bool {
+  const none: entity[] = []
+  const owner = declared_by(e)
+  mut found = false
+
+  for r in declared_refs(e, e.path(), none) {
+    found = found || (declared_by(r) == owner && script_where(r).template == 0 &&
+      script_where(r).line >= line)
+  }
+
+  found
+}
+
+fn prefab_place_problem(o: entity, e: entity, place: string) -> string {
+  const owner = declared_by(e)
+  const from = declared_by(o)
+  const op = o.path()
+  const ep = e.path()
+  mut problem = ""
+
+  if op.starts_with("{ep}.") {
+    problem = "{o.name()} is a part of {e.name()}"
+  } else if ep.starts_with("{op}.") {
+    problem = "{e.name()} is a part of {o.name()}"
+  } else if place == script_file(owner) && from == owner {
+    const line = prefab_root_line(o)
+
+    if line < prefab_root_line(e) && prefab_needs_below(e, line) {
+      problem = "{o.name()} is declared above what {e.name()} uses"
+    }
+  } else if from == loaded_script(place) {
+    problem = "{o.name()} is declared in {fs.base(place)} above the prefab"
+  } else if from != state.scene {
+    problem = "{o.name()} is declared in {fs.base(script_file(from))}, which cannot use a " +
+      "prefab of {fs.base(place)}"
+  }
+
+  problem
+}
+
+fn prefab_included_at(file: string) -> i32 {
+  const name = include_name(file)
+  const lines = script_code(state.scene).split("\n")
+  mut found = 0
+
+  for i in 0..lines.count() {
+    const t = lines[i].trim()
+
+    if name != "" && (t == "include {name}" || t == "include {name}.flecs") {
+      found = i + 1
+    }
+  }
+
+  found
+}
+
+fn prefab_include_line(file: string) -> i32 {
+  const lines = script_code(state.scene).split("\n")
+  mut last = 0
+
+  for i in 0..lines.count() {
+    if lines[i].trim().starts_with("include ") {
+      last = i + 1
+    }
+  }
+
+  prefab_included_at(file) > 0 ? prefab_included_at(file) : last + 1
+}
+
+fn prefab_unseen(e: entity, place: string) -> entity {
+  const none: entity[] = []
+  const target = loaded_script(place)
+  const at = prefab_include_line(place)
+  mut found: entity = 0
+
+  for r in declared_refs(e, e.path(), none) {
+    const from = declared_by(r)
+    const late = from == state.scene ? script_where(r).line > at :
+      from != 0 && from != target && prefab_included_at(script_file(from)) > at
+
+    if found == 0 && late {
+      found = r
+    }
+  }
+
+  found
+}
+
+fn prefab_make_list(targets: entity[], name: string, file: string) -> entity {
+  if targets.count() == 0 {
+    fail("No entity to make a prefab of")
+  }
+
+  const e = targets[0]
   prefab_expect_plain(e)
   const root: entity = 0
   const owner = declared_by(e)
@@ -371,8 +474,6 @@ fn prefab_make(e: entity, name: string, file: string) -> entity {
   const source = script_source(e)
   const head = source.split("\n")[0]
   const at = block_head(source).rfind(e.name())
-  const others = state.selection.filter((s) -> { reflect.alive(s) && s != e })
-    .map((s) -> { s.path() })
 
   if state.prefab_edit != "" {
     fail("Finish editing {state.prefab_edit} first")
@@ -390,6 +491,28 @@ fn prefab_make(e: entity, name: string, file: string) -> entity {
     fail("A prefab of {e.name()} goes in {own_file}, which declares it")
   } else if !prefab_places(e).contains(place) && include_name(place) == "" {
     fail("{place} is not in the folder of the scene")
+  }
+
+  mut others: string[] = []
+
+  for o in targets {
+    if o != e && !others.contains(o.path()) {
+      prefab_expect_plain(o)
+      const problem = prefab_place_problem(o, e, place)
+
+      if problem != "" {
+        fail(problem)
+      }
+
+      others.push(o.path())
+    }
+  }
+
+  const unseen = place != own_file ? prefab_unseen(e, place) : root
+
+  if unseen != 0 {
+    fail("{title} uses {unseen.path()}, which is declared after the include of " +
+      "{fs.base(place)}")
   }
 
   const def = "@tree ChildOf\nprefab {title}{head.sub(at + e.name().len(), head.len())}" +
@@ -430,13 +553,7 @@ fn prefab_make(e: entity, name: string, file: string) -> entity {
     prefab_transform_lines(made)))
 
   for o in others {
-    const other = root.lookup(o)
-
-    if other != 0 && declared_by(other) != 0 && prefab_of(other) == 0 &&
-      instance_root(other) == 0 && !other.has(flecs.core.Prefab)
-    {
-      prefab_replace_with(other, root.lookup(title))
-    }
+    prefab_replace_with(root.lookup(o), root.lookup(title))
   }
 
   if root.lookup(path) == 0 || script_error(owner) != "" {
@@ -447,6 +564,14 @@ fn prefab_make(e: entity, name: string, file: string) -> entity {
   reveal(root.lookup(path))
   select(root.lookup(path))
   root.lookup(title)
+}
+
+// Make a prefab of an entity, declared in a file (empty for the script of the entity), and
+// make the entity an instance of it in place, with its transform. Returns the prefab
+fn prefab_make(e: entity, name: string, file: string) -> entity {
+  mut targets: entity[] = []
+  targets.push(e)
+  prefab_make_list(targets, name, file)
 }
 
 // Replace the selected entities with instances of a prefab, see prefab_replace_with. Returns
@@ -519,14 +644,28 @@ fn prefab_ask_close() -> bool {
   true
 }
 
-// Make the prefab of the dialog and close it
+// Make the prefab of the dialog and close it. The selected entities that can become instances
+// of the prefab become instances too
 fn prefab_ask_done() -> entity {
   const root: entity = 0
   const e = root.lookup(state.make_prefab_target)
   const name = state.make_prefab_name.trim()
   const file = state.make_prefab_file
+  const known = reflect.alive(e) && declared_by(e) != 0
+  const place = file != "" || !known ? file : script_file(declared_by(e))
+  mut targets: entity[] = []
+  targets.push(e)
+
+  for s in state.selection {
+    if known && reflect.alive(s) && s != e && prefab_plain(s) &&
+      prefab_place_problem(s, e, place) == ""
+    {
+      targets.push(s)
+    }
+  }
+
   prefab_ask_close()
-  prefab_make(e, name, file)
+  prefab_make_list(targets, name, file)
 }
 
 // Edit the prefab of an instance in that instance: the hierarchy shows the instance, and the
