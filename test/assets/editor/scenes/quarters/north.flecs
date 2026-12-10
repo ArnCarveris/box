@@ -1,0 +1,18 @@
+using box.transform
+using box.geometry
+using box.material
+
+north {
+  Position: {0, 0, -10}
+
+  hall {
+    Position: {0, 1, 0}
+    Box: {4, 2, 3}
+    Rgb: {180, 160, 120}
+  }
+
+  well {
+    Position: {3, 0.5, 2}
+    Box: {1, 1, 1}
+  }
+}
