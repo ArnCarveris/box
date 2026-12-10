@@ -55,7 +55,9 @@ def test_cross_empties_typed_search(app):
     app.exec("key_type a21")
     app.wait_input()
     app.wait_for(FILTER, '"a21"', what="the typed filter")
-    app.wait_for(ORDER, lambda out: paths(out) == ["world.a.a2.a21"], what="the match of a21")
+    app.wait_for(ORDER, lambda out: paths(out) == ["world", "world.a", "world.a.a2",
+                                                   "world.a.a2.a21"],
+                 what="the match of a21 under its ancestors")
     app.wait_for('eval "box.editor.lookup(\\"ui.screen.body.left.dock.body.hierarchy.bar.search'
                  '.clear_text\\") != 0"', "true", what="the cross of the search")
     app.capture("typed", "box.editor.ui.camera")
