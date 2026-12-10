@@ -297,7 +297,8 @@
                     "restored_between_passes_reloads_once",
                     "hot_reload_script",
                     "hot_reload_unsaved_script",
-                    "hot_reload_included_script"
+                    "hot_reload_included_script",
+                    "hot_reload_parse_error"
                 ]
             },
             {

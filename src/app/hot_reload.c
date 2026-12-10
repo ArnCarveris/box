@@ -165,8 +165,37 @@ static void box_hot_reload_find(
     h->dirty = false;
 }
 
+/** Whether the content of the file of a script parses, else warn that it is not reloaded.
+ *
+ * @param world The world
+ * @param e The script
+ * @param s The script component
+ * @param disk The content of the file
+ * @return Whether the content parses
+ */
+static bool box_hot_reload_parses(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const EcsScript *s,
+    const char *disk)
+{
+    ecs_script_eval_result_t result = {0};
+    ecs_script_eval_desc_t desc = { .skip_unknown = s->skip_unknown, .ir = s->ir };
+    ecs_script_t *parsed = ecs_script_parse(world, ecs_get_name(world, e), disk, &desc, &result);
+    if (parsed) {
+        ecs_script_free(parsed);
+    } else {
+        ecs_warn("not reloading script '%s', it does not parse: %s", s->filename,
+            result.error ? result.error : "");
+    }
+
+    ecs_os_free(result.error);
+
+    return parsed != NULL;
+}
+
 /** Reload a script from its file when the file differs from the code the script was loaded or
- * saved with and the script has no changes that are not saved.
+ * saved with, parses, and the script has no changes that are not saved.
  *
  * @param world The world
  * @param e The script
@@ -183,7 +212,7 @@ static void box_hot_reload_script(
     }
 
     disk = box_file_read(s->filename, 0, NULL);
-    if (disk && ecs_os_strcmp(disk, saved)) {
+    if (disk && ecs_os_strcmp(disk, saved) && box_hot_reload_parses(world, e, s, disk)) {
         ecs_trace("reloading script '%s', its file changed", s->filename);
         ecs_script_reload(world, e, NULL);
     }

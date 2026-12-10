@@ -841,3 +841,36 @@ void FileWatch_hot_reload_included_script(void) {
     ecs_os_free(inc);
     ecs_fini(world);
 }
+
+void FileWatch_hot_reload_parse_error(void) {
+    // engine/file_watch
+    ecs_world_t *world = world_new(0);
+    char *file = tmp_file(world, "broken.flecs");
+    write_text(file, "using box.transform\nthing { Position: {1, 2, 3} }\n", 1000000000);
+
+    ecs_entity_t s = ecs_script(world, { .filename = file });
+    ecs_add(world, s, HotReload);
+    ecs_progress(world, 0);
+
+    write_text(file, "using box.transform\nthing {\n", 1000000100);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_entity_t thing = ecs_lookup(world, "thing");
+    test_assert(ecs_get(world, thing, Position)->x == 1);
+    const EcsScript *script = ecs_get(world, s, EcsScript);
+    test_assert(script->error == NULL);
+    test_str(script->saved_code, "using box.transform\nthing { Position: {1, 2, 3} }\n");
+
+    write_text(file, "using box.transform\nthing { Position: {6, 2, 3} }\n", 1000000200);
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_assert(ecs_get(world, thing, Position)->x == 6);
+
+    ecs_os_free(file);
+    ecs_fini(world);
+}
