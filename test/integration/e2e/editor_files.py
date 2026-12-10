@@ -248,7 +248,7 @@ def test_create_button_makes_folder(app):
     folder = project()
     try:
         browse(app, folder)
-        out = app.wait_for("query box.editor.IconButton", lambda out: any(
+        out = app.wait_for("query box.toolkit.IconButton", lambda out: any(
             inner(r)["command"] == "edit.asset_folder_popup" for r in parse_value(out)),
             what="the create button of the asset browser")
         button = [r["entity"] for r in parse_value(out)

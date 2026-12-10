@@ -228,8 +228,8 @@ def test_scroll_shows_rows_at_offset(app):
 def test_wheel_events_of_a_frame_add_up(app):
     open_images(app)
     hierarchy = parse_value(app.exec("query box.editor.HierarchyPanel"))[0]["entity"]
-    step = value(app.exec("get %s.list box.editor.ScrollArea.step" % hierarchy))
-    app.check(value(app.exec("get %s box.editor.ScrollArea.step" % area(app))) == step,
+    step = value(app.exec("get %s.list box.toolkit.ScrollArea.step" % hierarchy))
+    app.check(value(app.exec("get %s box.toolkit.ScrollArea.step" % area(app))) == step,
               "a notch scrolls the browser another distance than the hierarchy")
     x, y = center(app, area(app))
     app.exec("mouse_move [%d, %d]" % (x, y))

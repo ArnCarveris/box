@@ -6,6 +6,7 @@ module box.editor
 using flecs.script
 using box.std
 using box.material
+using box.toolkit
 
 // The template an entity is an instance of, 0 when it is not an instance
 fn instance_of(e: entity) -> entity {

@@ -192,7 +192,7 @@ def test_add_effect_menu_adds_and_resets(app):
     toggle(app, "door")
     s = section(app)
     button = s + ".body.state_0.add.button"
-    app.wait_for("query box.editor.Button", lambda out: button in str(out),
+    app.wait_for("query box.toolkit.Button", lambda out: button in str(out),
                  what="the Add effect button of the state")
     click_in_inspector(app, button)
     click(app, menu_row(app, "Enable"))

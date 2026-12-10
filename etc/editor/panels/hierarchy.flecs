@@ -18,6 +18,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // The icon of the kind of an entity, which follows the components the entity has
 template KindIcon {

@@ -14,6 +14,7 @@ using box.text
 using box.picking
 using box.ui
 using box.std
+using box.toolkit
 
 // The level of a message of the log, from the name in front of it
 fn line_level(line: string) -> string {

@@ -18,6 +18,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // The assets the browser shows: the folders and files of a folder, the assets of a kind in
 // every folder, or every asset whose name or file contains the filter

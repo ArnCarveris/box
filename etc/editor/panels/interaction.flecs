@@ -20,6 +20,7 @@ using box.text
 using box.picking
 using box.ui
 using box.interaction
+using box.toolkit
 
 // The effect lists of a state, in the order they apply
 export const interaction_lists: string[] = ["enable", "remove", "set", "send", "sounds"]

@@ -20,6 +20,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // One row of a section: a member, a struct of up to four numbers on one row (parts), a color,
 // a curve or gradient with its keys, or the title of a nested struct (group)

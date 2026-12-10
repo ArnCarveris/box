@@ -58,7 +58,7 @@ def caption(app, path):
 
 
 def icon(app, path):
-    return parse_value(app.exec("get %s.glyph.glyph box.editor.Icon.name" % row_of(app, path)))
+    return parse_value(app.exec("get %s.glyph.glyph box.toolkit.Icon.name" % row_of(app, path)))
 
 
 def expand(app, path):
@@ -180,10 +180,10 @@ def test_icon_follows_components(app):
     app.check(icon(app, "world.a") == "group", "world.a shows the icon %r" %
               icon(app, "world.a"))
     app.exec("add world.b box.camera.Camera")
-    app.wait_for("get %s.glyph.glyph box.editor.Icon.name" % row_of(app, "world.b"),
+    app.wait_for("get %s.glyph.glyph box.toolkit.Icon.name" % row_of(app, "world.b"),
                  '"camera"')
     app.exec("rm world.b box.camera.Camera")
-    app.wait_for("get %s.glyph.glyph box.editor.Icon.name" % row_of(app, "world.b"),
+    app.wait_for("get %s.glyph.glyph box.toolkit.Icon.name" % row_of(app, "world.b"),
                  '"entity"')
 
 
@@ -202,7 +202,7 @@ def test_search_shows_matches(app):
     app.exec('edit.filter nothing_has_this_name')
     wait_order(app, lambda o: o == [], "no rows")
     app.check(parse_value(app.exec("query box.editor.TreeList")) != [], "there is no list")
-    hint = parse_value(app.exec("get %s.empty.hint box.editor.Label.text" %
+    hint = parse_value(app.exec("get %s.empty.hint box.toolkit.Label.text" %
                                 parse_value(app.exec("query box.editor.TreeList"))[0]["entity"]))
     app.check(hint == "No entity matches", "the list shows %r without matches" % hint)
 

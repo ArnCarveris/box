@@ -23,8 +23,8 @@ def width(app, path):
 
 def open_dialog(app):
     app.exec("edit.prefab_make_ask house")
-    app.wait_for('eval "box.editor.lookup(\\"ui.screen.make_prefab.dialog.body.name.input\\") != 0"',
-                 "true", what="the dialog")
+    dialog = "ui.screen.make_prefab.dialog.body.name.input"
+    app.wait_for('eval "box.editor.lookup(\\"%s\\") != 0"' % dialog, "true", what="the dialog")
     app.wait_input()
 
 

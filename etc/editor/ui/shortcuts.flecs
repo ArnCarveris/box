@@ -13,6 +13,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // One action and the keys that run it
 struct ShortcutRow(title: string, keys: string[])

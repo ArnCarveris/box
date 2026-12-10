@@ -13,6 +13,7 @@ using box.material
 using box.text
 using box.picking
 using box.ui
+using box.toolkit
 
 // The open panels of a dock
 fn dock_panels(panels: PanelSlot[], side: string) -> PanelSlot[] {

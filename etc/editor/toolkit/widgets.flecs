@@ -1,9 +1,10 @@
-// The widgets of the editor, one file each. They read their look from the skin.
+// The widgets of the toolkit, one file each. They read their look from box.toolkit.skin, which
+// must exist before this script is included (theme/theme.flecs and a skin, see toolkit.flecs).
 //
 // A widget with a value reports a change while the value is being changed and a submit when
 // the change is done; the parent reads current.
 
-module box.editor
+module box.toolkit
 
 include widgets/base
 include widgets/label

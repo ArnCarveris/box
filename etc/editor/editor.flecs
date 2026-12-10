@@ -3,7 +3,11 @@
 
 module box.editor
 
+include toolkit/theme/theme
+include skin
 include style
+include toolkit/widgets
+include helpers
 include state
 include kinds
 include camera
@@ -27,8 +31,6 @@ include commands/prefab
 include keymap
 include palette
 include commands/palette
-include helpers
-include toolkit/widgets
 include ui/menu
 include gizmos
 include viewport

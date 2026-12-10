@@ -18,6 +18,7 @@ using box.input
 using box.ui
 using box.std
 using box.types
+using box.toolkit
 
 // The space between the edge of a curve editor and the area its keys are drawn in
 export const curve_pad: f32 = 7

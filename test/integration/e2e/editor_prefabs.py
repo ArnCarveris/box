@@ -142,7 +142,7 @@ def to_window(app, path, offset):
 
 
 def button(app, label, within=".inspector."):
-    out = app.wait_for("query box.editor.Button", lambda out: any(
+    out = app.wait_for("query box.toolkit.Button", lambda out: any(
         inner(r)["label"] == label and within in r["entity"] for r in parse_value(out)),
         what="the button %s" % label)
     return [r["entity"] for r in parse_value(out)
@@ -366,7 +366,7 @@ def test_unlink_instance(app):
     app.exec("edit.select house_3")
     click(app, button(app, "House"))
     app.wait_for('eval "box.editor.state.active.path()"', '"House"', what="the selected prefab")
-    app.wait_for("query box.editor.Label", lambda out: any(
+    app.wait_for("query box.toolkit.Label", lambda out: any(
         inner(r)["text"] == "Prefab, 3 instances" for r in parse_value(out)),
         what="the instances of the prefab")
 

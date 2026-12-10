@@ -1,0 +1,4 @@
+async {
+  box.command.commands.script_load("etc/editor/toolkit/toolkit.flecs")
+  box.command.commands.script_load("test/assets/ui/toolkit/widgets.flecs")
+}

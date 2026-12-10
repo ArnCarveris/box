@@ -136,7 +136,7 @@ def type_at_end(app, text):
 
 
 def editor_button(app, label):
-    out = app.wait_for("query box.editor.Button", lambda out: any(
+    out = app.wait_for("query box.toolkit.Button", lambda out: any(
         inner(r)["label"] == label and
         ".code." in r["entity"] for r in parse_value(out)), what="the button %s" % label)
     for r in parse_value(out):
@@ -235,7 +235,7 @@ def test_save_writes_file(app):
         app.wait_for('eval "box.editor.state.status"', lambda out: "Saved" in value(out),
                      what="the saved status")
         app.check(text_of(path) == "first {}\nsecond {}", "the file has %r" % text_of(path))
-        app.wait_for("get %s box.editor.Button.enabled" % entity, "false",
+        app.wait_for("get %s box.toolkit.Button.enabled" % entity, "false",
                      what="Save disabled after the save")
     finally:
         shutil.rmtree(folder, ignore_errors=True)

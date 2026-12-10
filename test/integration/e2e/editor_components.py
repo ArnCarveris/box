@@ -50,7 +50,8 @@ def click(app, entity, button="left"):
 def shown(app, template, member):
     """The entities of a template in the picker by the value of a member, top to bottom."""
     found = []
-    for r in parse_value(app.exec("query box.editor.%s" % template)):
+    name = template if "." in template else "editor." + template
+    for r in parse_value(app.exec("query box.%s" % name)):
         if r["entity"].startswith(PICKER + "."):
             v = list(r["fields"][0]["value"].values())[0][member]
             found.append((center(app, r["entity"])[1], r["entity"], v))
@@ -59,7 +60,7 @@ def shown(app, template, member):
 
 def open_picker(app, select="world.a"):
     app.exec("edit.select %s" % select)
-    app.wait_for("query box.editor.Button", lambda out: any(
+    app.wait_for("query box.toolkit.Button", lambda out: any(
         list(r["fields"][0]["value"].values())[0]["label"] == "Add Component"
         for r in parse_value(out)), what="the Add Component button")
     click(app, ADDER + ".add")

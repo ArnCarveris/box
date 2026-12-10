@@ -1,4 +1,4 @@
-module box.editor
+module box.toolkit
 
 using flecs.script
 using flecs.script.math

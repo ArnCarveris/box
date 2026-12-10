@@ -13,6 +13,7 @@ using box.geometry
 using box.material
 using box.picking
 using box.ui
+using box.toolkit
 
 export const gizmo_hot: Rgb = {255, 214, 80}
 export const selection_color: Rgb = {255, 210, 140}

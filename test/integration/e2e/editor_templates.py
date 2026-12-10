@@ -71,7 +71,7 @@ def click(app, entity, button="left"):
 
 def button(app, label):
     """The button of the inspector with a label."""
-    out = app.wait_for("query box.editor.Button", lambda out: any(
+    out = app.wait_for("query box.toolkit.Button", lambda out: any(
         inner(r)["label"] == label and ".inspector." in r["entity"] for r in parse_value(out)),
         what="the button %s" % label)
     for r in parse_value(out):
@@ -96,7 +96,7 @@ def test_templates_have_no_children_in_the_scene(app):
     fence = wait_row(app, "Fence")
     app.check(not post[1], "the row of Post has children")
     app.check(not fence[1], "the row of Fence has children")
-    icon = value(app.exec("get %s.glyph.glyph box.editor.Icon.name" % post[0]))
+    icon = value(app.exec("get %s.glyph.glyph box.toolkit.Icon.name" % post[0]))
     app.check(icon == "template", "the icon of Post is %s" % icon)
 
     app.exec("edit.expand Post")
@@ -135,7 +135,7 @@ def test_instance_expands_to_parts(app):
     at = shown.index("gate.left")
     app.check(shown[at + 1:at + 4] == ["gate.left.pole", "gate.left.cap", "gate.right"],
               "the parts of gate.left show as %s" % shown)
-    icon = value(app.exec("get %s.glyph.glyph box.editor.Icon.name" % rows(app)["gate.left"][0]))
+    icon = value(app.exec("get %s.glyph.glyph box.toolkit.Icon.name" % rows(app)["gate.left"][0]))
     app.check(icon == "instance", "the icon of gate.left is %s" % icon)
 
 

@@ -428,6 +428,13 @@
                 ]
             },
             {
+                "id": "Toolkit",
+                "testcases": [
+                    "standalone",
+                    "own_skin"
+                ]
+            },
+            {
                 "id": "Widgets",
                 "testcases": [
                     "library_loads",

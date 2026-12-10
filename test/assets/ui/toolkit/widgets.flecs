@@ -1,0 +1,97 @@
+using flecs.script
+using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.ui
+using box.toolkit
+
+window {
+  Surface: {width: 1280, height: 720}
+}
+
+hud {
+  Scene: {}
+
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+
+  root {
+    Fill: {surface: window}
+    Layout: {direction: Row, spacing: 16, padding: {16, 16, 16, 16}}
+    Rect: {1, 1}
+    Rgb: skin.window
+    FocusScope
+
+    left {
+      Layout: {direction: Column, spacing: 8}
+      Item: {width: {mode: Fixed, value: 300}}
+
+      Label label(text: "Label")
+      Code code(text: "Code")
+
+      icons {
+        Layout: {direction: Row, v: Middle, spacing: 4}
+        Icon icon(name: "mesh")
+        Spring spring()
+        Gap gap()
+        Separator separator()
+        KeyCap key_cap(text: "Ctrl+S")
+      }
+
+      Divider divider()
+
+      buttons {
+        Layout: {direction: Row, v: Middle, spacing: 4}
+        Button button(label: "Button", icon: "save") {
+          Tip tip(text: "Tip", keys: "Ctrl+S")
+        }
+        Button primary(label: "Primary", primary: true)
+        IconButton icon_button(icon: "trash")
+        CloseButton close_button()
+        Checkbox checkbox(value: true)
+      }
+
+      Segment segment {
+        Button move(icon: "move", active: true)
+        Button rotate(icon: "rotate")
+      }
+
+      Field field(value: "Field", placeholder: "Text", clear: true)
+      NumberField number_field(value: "1.5", label: "X", axis: 0)
+      Choice choice(options: ["One", "Two", "A long option that is wider than the list"],
+        value: "A long option that is wider than the list")
+      ColorField color_field(value: {200, 60, 40})
+      Foldout foldout(title: "Foldout", icon: "folder")
+    }
+
+    Splitter splitter(vertical: true)
+
+    right {
+      Layout: {direction: Column, spacing: 8}
+      Item: {width: {mode: Fixed, value: 300}, height: {mode: Fixed, value: 300}}
+
+      picker {
+        Layout: {direction: Row, spacing: 8}
+        SvPlane sv_plane(hue: 0.3, s: 0.5, v: 0.5, color: {64, 128, 64})
+        HueBar hue_bar(hue: 0.3)
+      }
+
+      ScrollArea scroll_area() {
+        for i in 0..40 {
+          Label "line_{i}"(text: "Line {i}")
+        }
+      }
+    }
+  }
+}
+
+hud_view {
+  View: {camera: hud.camera, lighting: {enabled: false}, culling: {enabled: false}}
+}

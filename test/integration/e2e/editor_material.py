@@ -275,7 +275,8 @@ def drag(app, start, end):
 
 
 def find(app, template, match, what):
-    out = app.wait_for("query box.editor.%s" % template, lambda out: any(
+    name = template if "." in template else "editor." + template
+    out = app.wait_for("query box.%s" % name, lambda out: any(
         match(inner(r)) for r in parse_value(out)), what=what)
     return [r["entity"] for r in parse_value(out) if match(inner(r))][0]
 
@@ -295,7 +296,7 @@ def choice(app, label):
 
 
 def button(app, label):
-    return find(app, "Button", lambda v: v["label"] == label, "the button %s" % label)
+    return find(app, "toolkit.Button", lambda v: v["label"] == label, "the button %s" % label)
 
 
 def wait_source(app, entity, part, what):
@@ -478,7 +479,7 @@ def test_override_reset_and_unlink(app):
                      lambda out: "PbrMaterial" not in value(out), what="the override reset")
         app.expect('eval "ball[box.material.PbrMaterial].roughness"', "0.6")
 
-        click(app, find(app, "IconButton", lambda v: v["tip"] == "Unlink Material",
+        click(app, find(app, "toolkit.IconButton", lambda v: v["tip"] == "Unlink Material",
                         "the unlink button"))
         app.wait_for('eval "flecs.script.shell.commands.script.script_source(ball)"',
                      lambda out: "IsA" not in value(out), what="ball unlinked")
@@ -504,9 +505,9 @@ def test_texture_slot_reset_uses_material(app):
         wait_source(app, "ball", "PbrTextures", "the albedo slot of ball cleared")
         app.expect('eval "ball[box.material.PbrTextures].albedo == 0"', "true")
         reset = slot(app, "ball", "albedo") + ".reset"
-        app.wait_for("get %s box.editor.IconButton.tip" % reset, '"Use Crate"',
+        app.wait_for("get %s box.toolkit.IconButton.tip" % reset, '"Use Crate"',
                      what="the reset of the albedo slot")
-        app.expect("get %s box.editor.IconButton.enabled" % (slot(app, "ball", "orm") + ".reset"),
+        app.expect("get %s box.toolkit.IconButton.enabled" % (slot(app, "ball", "orm") + ".reset"),
                    "false")
         click(app, reset)
         app.wait_for('eval "flecs.script.shell.commands.script.script_source(ball)"',

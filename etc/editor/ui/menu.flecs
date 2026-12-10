@@ -13,6 +13,7 @@ using box.material
 using box.text
 using box.picking
 using box.types
+using box.toolkit
 
 // One item of an open menu at a level of submenus, 0 for the menu itself. Its submenu opens
 // while the pointer is on it or in the submenu, which MenuList puts in it
