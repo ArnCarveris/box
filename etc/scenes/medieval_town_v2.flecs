@@ -16,6 +16,10 @@ include medieval_town_v2/ground
 include medieval_town_v2/walls
 include medieval_town_v2/upper
 include medieval_town_v2/lower
+include medieval_town_v2/plot_house
+include medieval_town_v2/lower_houses
+include medieval_town_v2/upper_houses
+include medieval_town_v2/riverside_houses
 
 using box.surface
 

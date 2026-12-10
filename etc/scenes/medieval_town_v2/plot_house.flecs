@@ -1,0 +1,437 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+
+townv2_frame_h { Gen: {width: 256, seed: 13, layers: [{kind: GenBlocks, courses: 2, per_course: 3, gap: 0.075, softness: 0.025, jitter: 0.04, stagger: 0, tones: 3, amount: 1, id_amount: 0.06}, {kind: GenNoise, frequency: 9, octaves: 2, amount: 0.06}]} }
+townv2_frame { Gen: {source: townv2_frame_h, output: GenAlbedo, colors: [{0, {58, 38, 24}}, {0.3, {84, 56, 34}}, {0.42, {226, 214, 192}}, {1, {252, 244, 226}}]} }
+townv2_frame_n { Gen: {source: townv2_frame_h, output: GenNormal, strength: 1.4} }
+
+prefab townv2_Glass {
+  Rgb: {40, 46, 62}
+  PbrMaterial: {roughness: 0.18}
+}
+
+prefab townv2_Wood {
+  Rgb: {118, 76, 44}
+  PbrTextures: {albedo: wood, normal: wood_n}
+  texture.Mapping: {mode: MappingFit}
+}
+
+prefab townv2_Dark {
+  Rgb: {30, 26, 24}
+  PbrMaterial: {roughness: 0.95}
+}
+
+prefab townv2_Socle {
+  Rgb: {150, 140, 128}
+  PbrMaterial: {roughness: 0.9}
+}
+
+prefab townv2_Ashlar {
+  Rgb: {222, 206, 178}
+  PbrTextures: {albedo: stone, normal: stone_n}
+  texture.Mapping: {mode: MappingObject, size: 2.5}
+}
+
+struct EdgeFacade(width: f32, height: f32, drop: f32, storey_h: f32, storeys: i32, seed: i32, timber: Rgb, color: Rgb, tex: entity, tex_n: entity, tex_size: f32)
+
+template TimberUpper : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  const n: i32 = max(1, floor(width / 2.3))
+  const step = width / n
+  for s in 0..storeys {
+    "beam_{s}" {
+      Position: {0, s * storey_h + 0.1, 0.1}
+      Box: {width + 0.12, 0.26, 0.3}
+      Rgb: timber
+    }
+    "sill_{s}" {
+      Position: {0, s * storey_h + 0.78, 0.12}
+      Box: {width - 0.3, 0.12, 0.22}
+      Rgb: timber
+    }
+    for i in 0..n {
+      "win_{s}_{i}" : townv2_Glass {
+        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.42, 0.03}
+        Box: {0.95, 1.15, 0.14}
+      }
+    }
+  }
+}
+
+template PlasterUpper : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  const n: i32 = max(1, floor(width / 2.5))
+  const step = width / n
+  for s in 0..storeys {
+    for i in 0..n {
+      "frame_{s}_{i}" {
+        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.35, 0.02}
+        Box: {1.12, 1.42, 0.12}
+        Rgb: timber
+      }
+      "win_{s}_{i}" : townv2_Glass {
+        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.4, 0.05}
+        Box: {0.8, 1.12, 0.14}
+      }
+    }
+  }
+}
+
+template StoneUpper : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  const n: i32 = max(1, floor(width / 2.8))
+  const step = width / n
+  for s in 0..storeys {
+    "course_{s}" : townv2_Ashlar {
+      Position: {0, s * storey_h + 0.06, 0.06}
+      Box: {width + 0.1, 0.2, 0.2}
+    }
+    for i in 0..n {
+      "frame_{s}_{i}" : townv2_Ashlar {
+        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.35, 0.02}
+        Box: {1.1, 1.6, 0.14}
+      }
+      "win_{s}_{i}" : townv2_Glass {
+        Position: {(i + 0.5) * step - width / 2, s * storey_h + 1.4, 0.06}
+        Box: {0.78, 1.3, 0.14}
+      }
+    }
+  }
+}
+
+template ShopFront : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  const side: f32 = (seed % 2) * 2 - 1
+  const ow = min(3.4, width - 2.1)
+  const ox = (0 - side) * 0.55
+  door : townv2_Wood {
+    Position: {side * (width / 2 - 0.85), 1.05, 0.05}
+    Box: {1.05, 2.1, 0.14}
+  }
+  if ow > 1.2 {
+    opening : townv2_Dark {
+      Position: {ox, 1.55, 0.04}
+      Box: {ow, 1.5, 0.12}
+    }
+    counter : townv2_Wood {
+      Position: {ox, 0.82, 0.32}
+      Box: {ow + 0.1, 0.12, 0.62}
+    }
+    awning {
+      Position: {ox, 2.55, 0.55}
+      Rotation: {0.32, 0, 0}
+      Box: {ow + 0.5, 0.07, 1.25}
+      if seed % 4 == 0 {
+        Rgb: {170, 44, 36}
+      } else if seed % 4 == 1 {
+        Rgb: {46, 74, 140}
+      } else if seed % 4 == 2 {
+        Rgb: {214, 168, 52}
+      } else {
+        Rgb: {72, 112, 60}
+      }
+    }
+  }
+}
+
+template DoorFront : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  const side: f32 = (seed % 2) * 2 - 1
+  const n: i32 = max(0, floor((width - 1.6) / 2.2))
+  const step = (width - 1.6) / max(1, n)
+  door : townv2_Wood {
+    Position: {side * (width / 2 - 0.8), 1.0, 0.05}
+    Box: {1.0, 2.0, 0.14}
+  }
+  for i in 0..n {
+    "win_{i}" : townv2_Glass {
+      Position: {(0 - side) * 0.8 + (i + 0.5) * step - (width - 1.6) / 2, 1.45, 0.03}
+      Box: {0.9, 1.05, 0.14}
+    }
+  }
+}
+
+template WorkshopFront : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  const side: f32 = (seed % 2) * 2 - 1
+  const dw = min(2.6, width - 1.8)
+  doors : townv2_Wood {
+    Position: {side * (width / 2 - dw / 2 - 0.4), 1.2, 0.05}
+    Box: {dw, 2.4, 0.14}
+  }
+  if width - dw > 2.6 {
+    win : townv2_Glass {
+      Position: {(0 - side) * (width / 2 - 1.0), 1.5, 0.03}
+      Box: {1.0, 0.9, 0.14}
+    }
+  }
+}
+
+template InnFront : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  const n: i32 = max(1, floor((width - 1.6) / 1.8))
+  const step = (width - 1.6) / n
+  door : townv2_Wood {
+    Position: {0 - width / 2 + 0.85, 1.1, 0.05}
+    Box: {1.2, 2.2, 0.14}
+  }
+  for i in 0..n {
+    "win_{i}" : townv2_Glass {
+      Position: {0 - width / 2 + 1.6 + (i + 0.5) * step, 1.45, 0.03}
+      Box: {1.0, 1.1, 0.14}
+    }
+  }
+  sign : townv2_Wood {
+    Position: {0 - width / 2 + 0.85, 2.7, 0.75}
+    Box: {0.08, 0.8, 1.0}
+  }
+}
+
+template SideFront : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  const n: i32 = max(0, floor((width - 1.0) / 3.0))
+  const step = width / max(1, n)
+  for i in 0..n {
+    "win_{i}" : townv2_Glass {
+      Position: {(i + 0.5) * step - width / 2, 1.5, 0.03}
+      Box: {0.8, 0.9, 0.14}
+    }
+  }
+}
+
+template BackDoor : EdgeFacade {
+  wall {
+    Position: {0, (height - drop) / 2, -0.02}
+    Box: {width, height + drop, 0.12}
+    Rgb: color
+    PbrTextures: {albedo: tex, normal: tex_n}
+    texture.Mapping: {mode: MappingObject, size: tex_size}
+  }
+  door : townv2_Wood {
+    Position: {0, 0.95, 0.05}
+    Box: {0.95, 1.9, 0.14}
+  }
+  for s in 0..storeys {
+    "win_{s}" : townv2_Glass {
+      Position: {0.6, 3.25 + s * storey_h, 0.03}
+      Box: {0.8, 1.0, 0.14}
+    }
+  }
+}
+
+template PlotMass {
+  prop corners: PlanPoint[] = [{-3, 4}, {3, 4}, {3, -4}, {-3, -4}]
+  prop upper: PlanPoint[] = [{-3, 4.5}, {3, 4.5}, {3, -4}, {-3, -4}]
+  prop plinth: PlanPoint[] = [{-3.05, 4.05}, {3.05, 4.05}, {3.05, -4.05}, {-3.05, -4.05}]
+  prop roles: i32[] = [2, 4, 2, 0]
+  prop base: f32 = 0.4
+  prop ground_h: f32 = 3
+  prop storeys: i32 = 3
+  prop storey_h: f32 = 2.6
+  prop form: RoofForm = RoofGable
+  prop ridge_edge: i32 = 0
+  prop pitch: f32 = 0.9
+  prop sag: f32 = 0.06
+  prop overhang: f32 = 0.4
+  prop half_hip: f32 = 0.4
+  prop ground: value(EdgeFacade) = ShopFront
+  prop facade: value(EdgeFacade) = TimberUpper
+  prop side: value(EdgeFacade) = SideFront
+  prop rear: value(EdgeFacade) = BackDoor
+  prop color: Rgb = {240, 224, 190}
+  prop timber: Rgb = {84, 56, 36}
+  prop wall_tex: entity = townv2_frame
+  prop wall_n: entity = townv2_frame_n
+  prop wall_size: f32 = 2.6
+  prop stone_ground: bool = false
+  prop roof_tex: entity = tiles
+  prop roof_n: entity = tiles_n
+  prop roof_rgb: Rgb = {255, 255, 255}
+  prop roof_size: f32 = 2.2
+  prop seed: i32 = 0
+  prop jettied: bool = true
+
+  const n: i32 = corners.count()
+  const gh = base + ground_h
+  const uh = (storeys - 1) * storey_h
+  const top = gh + uh
+  const lh = jettied ? gh : top
+  const gcolor: Rgb = stone_ground ? {222, 206, 178} : color
+  const gtex: entity = stone_ground ? stone : plaster
+  const gtex_n: entity = stone_ground ? stone_n : plaster_n
+
+  if n == 3 {
+    lo { BeveledPrism: {footprint: [{corners[0].x, corners[0].z}, {corners[1].x, corners[1].z}, {corners[2].x, corners[2].z}], depth: lh, bevel: 0.05} }
+  } else {
+    lo { BeveledPrism: {footprint: [{corners[0].x, corners[0].z}, {corners[1].x, corners[1].z}, {corners[2].x, corners[2].z}, {corners[3].x, corners[3].z}], depth: lh, bevel: 0.05} }
+  }
+  if n == 5 {
+    lo2 { BeveledPrism: {footprint: [{corners[3].x, corners[3].z}, {corners[4].x, corners[4].z}, {corners[0].x, corners[0].z}], depth: lh, bevel: 0.05} }
+  } else if n == 6 {
+    lo2 { BeveledPrism: {footprint: [{corners[3].x, corners[3].z}, {corners[4].x, corners[4].z}, {corners[5].x, corners[5].z}, {corners[0].x, corners[0].z}], depth: lh, bevel: 0.05} }
+  }
+  lo { Position: {0, lh / 2, 0} }
+  if n > 4 {
+    lo2 { Position: {0, lh / 2, 0} }
+  }
+  if stone_ground && jettied {
+    lo { Rgb: {196, 182, 158} }
+    if n > 4 {
+      lo2 { Rgb: {196, 182, 158} }
+    }
+  } else {
+    lo { Rgb: color }
+    if n > 4 {
+      lo2 { Rgb: color }
+    }
+    if base > 0.6 && n == 3 {
+      socle : townv2_Socle { BeveledPrism: {footprint: [{plinth[0].x, plinth[0].z}, {plinth[1].x, plinth[1].z}, {plinth[2].x, plinth[2].z}], depth: base + 0.3, bevel: 0.05} }
+    } else if base > 0.6 {
+      socle : townv2_Socle { BeveledPrism: {footprint: [{plinth[0].x, plinth[0].z}, {plinth[1].x, plinth[1].z}, {plinth[2].x, plinth[2].z}, {plinth[3].x, plinth[3].z}], depth: base + 0.3, bevel: 0.05} }
+    }
+    if base > 0.6 {
+      socle { Position: {0, (base + 0.3) / 2, 0} }
+    }
+  }
+
+  if storeys > 1 && jettied {
+    if n == 3 {
+      hi { BeveledPrism: {footprint: [{upper[0].x, upper[0].z}, {upper[1].x, upper[1].z}, {upper[2].x, upper[2].z}], depth: uh, bevel: 0.05} }
+    } else {
+      hi { BeveledPrism: {footprint: [{upper[0].x, upper[0].z}, {upper[1].x, upper[1].z}, {upper[2].x, upper[2].z}, {upper[3].x, upper[3].z}], depth: uh, bevel: 0.05} }
+    }
+    if n == 5 {
+      hi2 { BeveledPrism: {footprint: [{upper[3].x, upper[3].z}, {upper[4].x, upper[4].z}, {upper[0].x, upper[0].z}], depth: uh, bevel: 0.05} }
+    } else if n == 6 {
+      hi2 { BeveledPrism: {footprint: [{upper[3].x, upper[3].z}, {upper[4].x, upper[4].z}, {upper[5].x, upper[5].z}, {upper[0].x, upper[0].z}], depth: uh, bevel: 0.05} }
+    }
+    hi { Position: {0, gh + uh / 2, 0}; Rgb: color }
+    if n > 4 {
+      hi2 { Position: {0, gh + uh / 2, 0}; Rgb: color }
+    }
+  }
+
+  roof {
+    Position: {0, top, 0}
+    box.geometry.Roof: {footprint: upper, form: form, ridge_edge: ridge_edge, pitch: pitch, overhang: overhang, thickness: 0.16, sag: sag, half_hip: half_hip}
+    Rgb: roof_rgb
+    PbrTextures: {albedo: roof_tex, normal: roof_n}
+    texture.Mapping: {mode: MappingUv}
+    texture.Transform: {1 / roof_size, 1 / roof_size}
+  }
+
+  for e in 0..n {
+    const r = roles[e]
+    const ax0 = corners[e].x
+    const az0 = corners[e].z
+    const ax1 = corners[(e + 1) % n].x
+    const az1 = corners[(e + 1) % n].z
+    const ew = sqrt((ax1 - ax0) * (ax1 - ax0) + (az1 - az0) * (az1 - az0))
+    const yaw = atan2(0 - (az1 - az0), ax1 - ax0)
+    const bx0 = upper[e].x
+    const bz0 = upper[e].z
+    const bx1 = upper[(e + 1) % n].x
+    const bz1 = upper[(e + 1) % n].z
+    const uw = sqrt((bx1 - bx0) * (bx1 - bx0) + (bz1 - bz0) * (bz1 - bz0))
+    const g = roof_edge(roof, e)
+    if r == 0 && ew > 2.4 {
+      "f{e}" {
+        Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
+        Rotation: {0, yaw, 0}
+        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: 2.5}
+      }
+    }
+    if r == 1 && ew > 2.4 {
+      "s{e}" {
+        Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
+        Rotation: {0, yaw, 0}
+        side: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: 2.5}
+      }
+    }
+    if r == 4 && ew > 2.4 {
+      "b{e}" {
+        Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
+        Rotation: {0, yaw, 0}
+        rear: {width: ew, height: ground_h + uh, drop: base, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: plaster, tex_n: plaster_n, tex_size: 2.5}
+      }
+    }
+    if r < 2 && storeys > 1 && uw > 2.4 {
+      "u{e}" {
+        Position: {(bx0 + bx1) / 2, gh, (bz0 + bz1) / 2}
+        Rotation: {0, yaw, 0}
+        facade: {width: uw, height: uh, drop: 0, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: wall_tex, tex_n: wall_n, tex_size: wall_size}
+      }
+    }
+    if g.gable && g.peak > 0.2 {
+      if g.peak_to - g.peak_from > 0.05 {
+        "gab{e}" { BeveledPrism: {footprint: [{0 - uw / 2, 0}, {uw / 2, 0}, {g.peak_to - uw / 2, g.peak}, {g.peak_from - uw / 2, g.peak}], depth: 0.3, bevel: 0.04} }
+      } else {
+        "gab{e}" { BeveledPrism: {footprint: [{0 - uw / 2, 0}, {uw / 2, 0}, {g.peak_from - uw / 2, g.peak}], depth: 0.3, bevel: 0.04} }
+      }
+      "gab{e}" {
+        Position: {(bx0 + bx1) / 2, top, (bz0 + bz1) / 2}
+        Rotation: {-1.5708, yaw, 0}
+        Rgb: color
+      }
+      if r != 2 && r != 3 && g.peak > 1.9 {
+        "gw{e}" : townv2_Glass {
+          Position: {(bx0 + bx1) / 2 + 0.16 * sin(yaw), top + 0.75, (bz0 + bz1) / 2 + 0.16 * cos(yaw)}
+          Rotation: {0, yaw, 0}
+          Box: {0.7, 0.9, 0.12}
+        }
+      }
+    }
+  }
+}
