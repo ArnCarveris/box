@@ -562,7 +562,8 @@ done:
 }
 
 /** Remember the entities that got or lost an owned DynamicTransform as roots of subtrees whose
- * mover changed.
+ * mover changed, and make the 2D draw order again, as a mover's z may no longer order it
+ * (box_draws_z of order.c).
  *
  * The root itself takes its key again: a shape under a mover that owns DynamicTransform leaves
  * the mover batches, and joins them again when it loses it.
@@ -574,6 +575,7 @@ static void BoxDrawsOnMover(
 {
     box_render_draws_t *d = it->ctx;
     int32_t i;
+    d->order_dirty = true;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
         box_draws_mark(it->world, d, e, BOX_DRAW_ALL);

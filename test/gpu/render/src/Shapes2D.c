@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "draw.h"
 #include "spatial.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -1081,6 +1082,50 @@ void Shapes2D_dynamic_shapes(void) {
 
     stbi_image_free(px);
     ecs_os_free(path);
+    ecs_fini(world);
+}
+
+void Shapes2D_mover_z_keeps_order(void) {
+    // ui/shapes_2d
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 10});
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {
+        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    ecs_entity_t ship = ecs_new(world);
+    ecs_add(world, ship, DynamicTransform);
+    ecs_set(world, ship, Position, {0, 0, 0});
+    ecs_entity_t screen = ecs_new_w_pair(world, EcsChildOf, ship);
+    ecs_set(world, screen, Position, {0, 0, 0});
+    ecs_set(world, screen, Rect, {20, 10});
+    ecs_set(world, screen, Rgb, {255, 255, 255});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Surface, {.width = 64, .height = 64, .resolution_scale = 1});
+    ecs_progress(world, 0);
+
+    // Making the order again clears the entities it holds, the marker with them
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
+    test_assert(ecs_map_get(&d->ordered, screen) != NULL);
+    ecs_entity_t marker = ecs_new(world);
+    ecs_map_insert(&d->ordered, marker, 1);
+    for (int32_t i = 1; i <= 3; i ++) {
+        ecs_set(world, ship, Position, {0, 0, 0.01f * (float)i});
+        ecs_progress(world, 0);
+        test_assert(ecs_map_get(&d->ordered, marker) != NULL);
+    }
+
+    ecs_set(world, screen, Position, {0, 0, 1});
+    ecs_progress(world, 0);
+    test_assert(ecs_map_get(&d->ordered, marker) == NULL);
+
     ecs_fini(world);
 }
 

@@ -172,17 +172,41 @@ done:
     return result;
 }
 
+/** Check whether the Position z of an entity places it in the world rather than among its
+ * siblings: true for a mover outside every layer group, such as a ship or a camera that carries
+ * screens, whose z changes as it moves and would make the order again every frame.
+ *
+ * @param world The world
+ * @param d The state
+ * @param e The entity
+ * @return Whether it owns DynamicTransform, or has it other than through
+ * DynamicTransformSpread, and neither it nor an ancestor draws a 2D shape
+ */
+static bool box_draws_z_placed(
+    const ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t e)
+{
+    bool mover = ecs_owns_id(world, e, DynamicTransform) ||
+        (ecs_has_id(world, e, DynamicTransform) &&
+            !ecs_has_pair(world, e, EcsIsA, DynamicTransformSpread));
+
+    return mover && !box_draws_plane_anchor(world, d, e);
+}
+
 /** Get the z key of an entity: its Position z as bits that sort like the float.
  *
  * @param world The world
+ * @param d The state
  * @param e The entity
- * @return The key, that of 0 without a Position
+ * @return The key, that of 0 without a Position or when its z places it (box_draws_z_placed)
  */
 static uint32_t box_draws_z(
     const ecs_world_t *world,
+    box_render_draws_t *d,
     ecs_entity_t e)
 {
-    const Position *p = ecs_get(world, e, Position);
+    const Position *p = box_draws_z_placed(world, d, e) ? NULL : ecs_get(world, e, Position);
     float z = p ? p->z : 0.0f;
     uint32_t bits;
     ecs_os_memcpy(&bits, &z, ECS_SIZEOF(uint32_t));
@@ -237,7 +261,7 @@ static uint64_t box_draws_path(
         depth = (int32_t)(parent_path >> 32);
     }
 
-    uint32_t z = box_draws_z(world, e);
+    uint32_t z = box_draws_z(world, d, e);
     uint32_t rank = box_draws_rank(world, d, parent, e) & BOX_DRAWS_RANK_MASK;
     if (box_draws_overlay(world, e)) {
         rank |= BOX_DRAWS_RANK_OVERLAY;
@@ -265,7 +289,7 @@ void box_draws_order_position(
     ecs_entity_t e)
 {
     const ecs_map_val_t *z = d->order_dirty ? NULL : ecs_map_get(&d->order_z, e);
-    if (z && (uint32_t)*z != box_draws_z(world, e)) {
+    if (z && (uint32_t)*z != box_draws_z(world, d, e)) {
         d->order_dirty = true;
     }
 }

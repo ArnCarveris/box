@@ -1090,6 +1090,7 @@
                     "edges_antialiased_when_rotated",
                     "changes_update_render",
                     "dynamic_shapes",
+                    "mover_z_keeps_order",
                     "prefab_instance",
                     "one_batch_for_all_kinds",
                     "empty_shapes_not_drawn",
