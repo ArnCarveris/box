@@ -197,6 +197,7 @@ state {
 
   export mut texture_pick: string = ""
   export mut texture_filter: string = ""
+  export mut texture_at: i32 = 0
 
   // Whether the list of keyboard shortcuts is open
   export mut shortcuts: bool = false

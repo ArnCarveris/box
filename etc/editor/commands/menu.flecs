@@ -128,12 +128,52 @@ fn texture_pick(e: entity, slot: string, open: bool) -> bool {
     box.command.commands.run("edit.asset_scan")
   }
 
+  if open {
+    const current = slot_texture(e, slot)
+    const at = texture_entries(e, slot, "").map((x) -> { x.tex }).index_of(current)
+    state.texture_at = current != 0 && at >= 0 ? at : 0
+  }
+
   open
 }
 
 fn texture_filter(text: string) -> string {
-  state.texture_filter = text
+  if text != state.texture_filter {
+    state.texture_filter = text
+    state.texture_at = 0
+  }
+
   text
+}
+
+fn texture_move(step: i32) -> i32 {
+  const count = texture_pick_entries().count()
+
+  if count > 0 {
+    const n = state.texture_at + step
+    state.texture_at = n < 0 ? count - 1 : n >= count ? 0 : n
+  }
+
+  state.texture_at
+}
+
+fn texture_hover(at: i32) -> i32 {
+  if at != state.texture_at && at >= 0 {
+    state.texture_at = at
+  }
+
+  state.texture_at
+}
+
+fn texture_choose(at: i32) -> bool {
+  const list = texture_pick_entries()
+  const ok = at >= 0 && at < list.count()
+
+  if ok {
+    menu_pick(list[at].command)
+  }
+
+  ok
 }
 
 // Show only the components whose name contains a text in the list of components to add

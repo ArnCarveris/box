@@ -91,6 +91,55 @@ fn slot_texture(e: entity, slot: string) -> entity {
   path != "" ? root.lookup(path) : root
 }
 
+struct TextureEntry(label: string, note: string, icon: string, tex: entity, image: string,
+  command: string)
+
+export const texture_row: f32 = 34
+
+fn texture_entries(e: entity, slot: string, filter: string) -> TextureEntry[] {
+  const f = filter.lower()
+  const p = e.path()
+  const nil: entity = 0
+  mut list: TextureEntry[] = []
+
+  list.push({label: "None", note: "", icon: "close", tex: nil, image: "",
+    command: "edit.texture_clear {p} {slot}"})
+  list.push({label: "New Texture Graph", note: "", icon: "plus", tex: nil, image: "",
+    command: "edit.texture_new_graph {p} {slot}"})
+
+  for t in texture_list() {
+    list.push({label: t.name(), icon: "", tex: t, image: "",
+      note: t.has(box.texture.Graph) ? "graph" : t.has(box.texture.Gen) ? "generated" : "",
+      command: "edit.texture_assign {p} {slot} {t.path()}"})
+  }
+
+  for a in state.asset_index {
+    if a.kind == "image" && !a.path.ends_with(".hdr") && !a.path.ends_with(".dds") {
+      list.push({label: a.name, note: a.dir, icon: "", tex: nil, image: a.path,
+        command: "edit.texture_assign_image {p} {slot} {str.quote(a.path)}"})
+    }
+  }
+
+  list.filter((x) -> { f == "" || x.label.lower().contains(f) })
+}
+
+fn texture_pick_entity() -> entity {
+  const root: entity = 0
+  const parts = state.texture_pick.split(" ")
+  parts.count() == 2 ? root.lookup(parts[0]) : root
+}
+
+fn texture_pick_slot() -> string {
+  const parts = state.texture_pick.split(" ")
+  parts.count() == 2 ? parts[1] : ""
+}
+
+fn texture_pick_entries() -> TextureEntry[] {
+  const e = texture_pick_entity()
+  const none: TextureEntry[] = []
+  e != 0 ? texture_entries(e, texture_pick_slot(), state.texture_filter) : none
+}
+
 fn surface_status(e: entity, component: id, path: string) -> string {
   const v = script_get(e, component, path)
   !e.has(component) ? "default" : !reflect.owns(e, component) ? "inherited" :

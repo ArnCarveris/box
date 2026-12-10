@@ -860,21 +860,6 @@ fn material_users(m: entity) -> i32 {
   reflect.alive(m) ? shell.commands.core.query("(flecs.core.IsA, {m.path()})").count() : 0
 }
 
-fn image_choices(index: Asset[], filter: string, limit: i32) -> Asset[] {
-  const f = filter.lower()
-  mut list: Asset[] = []
-
-  for a in index {
-    if list.count() < limit && a.kind == "image" && !a.path.ends_with(".hdr") &&
-      !a.path.ends_with(".dds") && (f == "" || a.name.lower().contains(f))
-    {
-      list.push(a)
-    }
-  }
-
-  list
-}
-
 fn slot_title(slot: string) -> string {
   slot == "orm" ? "ORM" : prop_title(slot)
 }
@@ -1023,15 +1008,18 @@ template TextureChoice : Hot {
   prop icon: string = ""
   prop tex: entity = 0
   prop image: string = ""
-  prop command: string = ""
+  prop index: i32 = 0
   prop chosen: bool = false
 
+  const lit = index == state.texture_at
+
   Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 8}, spacing: 8}
-  Item: {width: {mode: Grow}, height: {mode: Fixed, value: icon != "" ? skin.row + 2 : 34}}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Fixed, value: texture_row}}
   Rect: {1, 1}
-  Rgb: chosen ? skin.select : hover ? skin.hover : skin.popup
+  Rgb: chosen ? skin.select : lit ? skin.hover : skin.popup
   Border: {radius: skin.radius}
   Cursor: {CursorPointer}
+  ClipChildren
 
   if icon != "" {
     Icon glyph(name: icon, size: 14, color: skin.muted)
@@ -1046,8 +1034,60 @@ template TextureChoice : Hot {
   async {
     while true {
       await on.click(this)
-      box.command.commands.edit.menu_pick(command)
+      box.command.commands.edit.texture_choose(index)
     }
+  }
+
+  async {
+    while true {
+      await on.move(this)
+      box.command.commands.edit.texture_hover(index)
+    }
+  }
+}
+
+template TextureRows {
+  prop list: TextureEntry[] = []
+  prop current: entity = 0
+  prop at: i32 = 0
+
+  mut revealed = -1
+
+  const area = this.parent()
+  const count = list.count()
+  const top: f32 = area[Content].y
+  const first = flecs.script.math.clamp(flecs.script.math.floor(top / texture_row), 0,
+    max(count - 1, 0))
+  const shown = min(ceil(area[layout.Bounds].height / texture_row) + 1, count - first)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: count * texture_row}}
+
+  async {
+    const view: f32 = area[layout.Bounds].height
+
+    if at != revealed && view > 0 {
+      revealed = at
+      const most: f32 = max(count * texture_row - view, 0)
+      const from: f32 = area[Content].y
+      const upper: f32 = at * texture_row
+      const lower: f32 = upper + texture_row
+
+      if upper < from {
+        area[ScrollArea.mut].y = flecs.script.math.clamp(upper, 0, most)
+      } else if lower > from + view {
+        area[ScrollArea.mut].y = flecs.script.math.clamp(lower - view, 0, most)
+      }
+    }
+  }
+
+  before { Item: {height: {mode: Fixed, value: first * texture_row}} }
+
+  for i in first..first + shown {
+    const x = list[i]
+    TextureChoice "choice_{i}"(label: x.label, note: x.note, icon: x.icon, tex: x.tex,
+      image: x.image, index: i, chosen: x.icon == "close" ? current == 0 :
+        x.tex != 0 && x.tex == current)
   }
 }
 
@@ -1056,11 +1096,8 @@ template TexturePicker {
   prop slot: string = ""
 
   const picker = this
-  const p = path_of(e)
   const current = slot_texture(e, slot)
-  const f = state.texture_filter.lower()
-  const textures = texture_list().filter((t) -> { f == "" || t.name().lower().contains(f) })
-  const files = image_choices(state.asset_index, f, 48)
+  const list = texture_entries(e, slot, state.texture_filter)
 
   Position: {0, 0, 40}
   Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -4, flip: true}
@@ -1075,31 +1112,11 @@ template TexturePicker {
   Field search(placeholder: "Search textures and images", icon: "search",
     value: state.texture_filter, live: true, clear: true)
 
-  ScrollArea items() {
-    TextureChoice none(label: "None", icon: "close", chosen: current == 0,
-      command: "edit.texture_clear {p} {slot}")
-    TextureChoice graph(label: "New Texture Graph", icon: "plus",
-      command: "edit.texture_new_graph {p} {slot}")
+  ScrollArea items(step: texture_row) {
+    TextureRows rows(list: list, current: current, at: state.texture_at)
 
-    if textures.count() > 0 {
-      Label textures_title(text: "  TEXTURES", size: skin.small, color: skin.faint)
-
-      for i in 0..textures.count() {
-        const t = textures[i]
-        TextureChoice "tex_{i}"(label: t.name(), tex: t, chosen: t == current,
-          note: t.has(box.texture.Graph) ? "graph" : t.has(box.texture.Gen) ? "generated" : "",
-          command: "edit.texture_assign {p} {slot} {t.path()}")
-      }
-    }
-
-    if files.count() > 0 {
-      Label images_title(text: "  IMAGES", size: skin.small, color: skin.faint)
-
-      for i in 0..files.count() {
-        const a = files[i]
-        TextureChoice "image_{i}"(label: a.name, image: a.path, note: a.dir,
-          command: "edit.texture_assign_image {p} {slot} {str.quote(a.path)}")
-      }
+    if list.count() == 0 {
+      Label empty(text: "No matching textures", color: skin.faint)
     }
   }
 
@@ -1113,6 +1130,28 @@ template TexturePicker {
 
       if ev.widget.has(Field) {
         box.command.commands.edit.texture_filter(ev.widget[Field.mut].current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.key_down(this)
+
+      if ev.key == "ArrowDown" {
+        box.command.commands.edit.texture_move(1)
+      } else if ev.key == "ArrowUp" {
+        box.command.commands.edit.texture_move(-1)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.submit(this)
+
+      if ev.widget.has(Field) {
+        box.command.commands.edit.texture_choose(state.texture_at)
       }
     }
   }

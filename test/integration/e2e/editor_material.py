@@ -524,3 +524,65 @@ def test_texture_keeps_final_newline_of_scene(app):
                       not scene.endswith("\n\n"), "the saved scene ends with %r" % scene[-40:])
     finally:
         remove(app, folder)
+
+
+def lit(app):
+    at = int(app.exec('eval "box.editor.state.texture_at"'))
+    rows = [inner(r) for r in parse_value(app.exec("query box.editor.TextureChoice"))]
+    return [r["label"] for r in rows if r["index"] == at]
+
+
+def key(app, name):
+    app.exec("key_press %s" % name)
+    app.wait_input()
+
+
+def test_slot_list_keyboard(app):
+    folder = project(app)
+    try:
+        app.exec("edit.select crate")
+        click(app, slot(app, "crate", "normal") + ".pick")
+        choice(app, "fan.svg")
+        app.check(lit(app) == ["None"], "the list opened with %s lit" % lit(app))
+        key(app, "ArrowDown")
+        app.check(lit(app) == ["New Texture Graph"], "ArrowDown lit %s" % lit(app))
+        key(app, "ArrowUp")
+        key(app, "ArrowUp")
+        app.check(lit(app) == ["fan.svg"], "ArrowUp from the first row lit %s" % lit(app))
+
+        app.exec("key_type fan")
+        app.wait_input()
+        app.wait_for('eval "box.editor.state.texture_filter"', '"fan"', what="the filter")
+        app.check(lit(app) == ["fan.svg"], "typing lit %s" % lit(app))
+        key(app, "Enter")
+        wait_source(app, "crate", "normal: fan", "fan in the normal slot of crate")
+        app.expect('eval "box.editor.state.texture_pick"', '""')
+
+        click(app, slot(app, "crate", "normal") + ".pick")
+        choice(app, "None")
+        key(app, "Escape")
+        app.wait_for('eval "box.editor.state.texture_pick"', '""', what="the list closed")
+        app.expect('eval "box.editor.state.active.path()"', '"crate"')
+    finally:
+        remove(app, folder)
+
+
+def test_slot_list_reaches_every_image(app):
+    app.exec("edit.asset_scan")
+    app.exec("edit.select plain")
+    click(app, slot(app, "plain", "normal") + ".pick")
+    choice(app, "None")
+    count = ev(app, "box.editor.texture_pick_entries().count()")
+    app.check(count > 100, "the list has %d entries" % count)
+    key(app, "ArrowUp")
+    app.check(int(app.exec('eval "box.editor.state.texture_at"')) == count - 1,
+              "ArrowUp from the first row did not light the last")
+    last = find(app, "TextureChoice", lambda v: v["index"] == count - 1, "the last row")
+    area = last.split(".rows.")[0]
+    top = parse_value(app.exec("get %s box.layout.Content" % area))["y"]
+    app.check(top > 0, "the list did not scroll to the last row")
+    y = parse_value(app.exec("get %s box.transform.WorldTransform.position" % last))["y"]
+    a = parse_value(app.exec("get %s box.transform.WorldTransform.position" % area))["y"]
+    h = parse_value(app.exec("get %s box.layout.Bounds" % area))["height"]
+    app.check(abs(y - a) <= h / 2, "the last row is outside the list: %g of %g" % (y - a, h))
+    app.exec("key_press Escape")
