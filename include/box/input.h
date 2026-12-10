@@ -373,8 +373,9 @@ Key box_input_dom_button(
  * @param down Whether the event is a keydown
  * @param repeat Whether the browser repeats a held key
  * @param shortcut Whether control or meta is held
- * @return Whether the page must not act on the event: a mapped key that is not a function key
- * and not part of a shortcut
+ * @return Whether the page must not act on the event: a mapped key that is not a function key,
+ * and of a shortcut one that the browser does not keep: not paste (V), reload (R), the address
+ * bar (L), the developer tools (I, J), tabs and windows (T, W, N, Q, Tab, digits) or zoom (-, =)
  */
 bool box_input_dom_on_key(
     ecs_world_t *world,

@@ -307,6 +307,27 @@ void Platform_dom_key_shortcut(void) {
     ecs_fini(world);
 }
 
+void Platform_dom_key_shortcut_kept_from_page(void) {
+    // input/platform_backends
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    test_bool(box_input_dom_on_key(world, 0, "KeyA", "a", true, false, true), true);
+    test_bool(box_input_dom_on_key(world, 0, "KeyZ", "z", true, false, true), true);
+    test_bool(box_input_dom_on_key(world, 0, "KeyS", "s", true, false, true), true);
+    test_bool(box_input_dom_on_key(world, 0, "ArrowLeft", "ArrowLeft", true, false, true), true);
+    test_bool(box_input_dom_on_key(world, 0, "KeyV", "v", true, false, true), false);
+    test_bool(box_input_dom_on_key(world, 0, "KeyL", "l", true, false, true), false);
+    test_bool(box_input_dom_on_key(world, 0, "Digit1", "1", true, false, true), false);
+    test_bool(box_input_dom_on_key(world, 0, "Minus", "-", true, false, true), false);
+    ecs_progress(world, 0);
+    const Input *in = ecs_singleton_get(world, Input);
+    test_bool(in->keys[KeyA].down, true);
+    test_str(in->text, "");
+
+    ecs_fini(world);
+}
+
 void Platform_mac_from_build(void) {
     // input/platform_backends
     ecs_world_t *world = ecs_init();
