@@ -1,0 +1,101 @@
+include town_textures
+include medieval_town/materials
+include medieval_town/prop_textures
+include medieval_town/prop_shapes
+include medieval_town/props
+include medieval_town/farmland_textures
+include medieval_town/vegetation
+include medieval_town/buildings
+include medieval_town/effects
+include medieval_town/ground_textures
+include medieval_town/fittings
+include medieval_town/houses
+include medieval_town/civic
+include medieval_town/walls
+include medieval_town_v2/ground
+
+using box.surface
+
+window {
+  Surface: {width: 1600, height: 1000, vsync: true}
+}
+
+sun {
+  box.transform.Position: {0, 0, 0}
+  box.transform.Rotation: {0.62, 2.15, 0}
+  box.light.DirectionalLight: {intensity: 5, bake: Mixed}
+  box.material.Rgb: {r: 255, g: 234, b: 200}
+}
+
+sky {
+  box.atmosphere.Atmosphere: {sun: sun}
+  box.light.Environment: {resolution: 256}
+  box.effects.HeightFog: {0.004, 0.1, -2, 0.25, {191, 158, 140}, 1, 1, sky}
+}
+
+player {
+  box.transform.Position: {-56, 0.8, 168}
+  box.transform.Rotation: {0, -0.3376, 0}
+  box.camera.Camera: {fov: 70, near_: 0.05, far_: 1000}
+  box.controllers.FirstPersonController: {}
+  view {
+    gtao {
+      box.effects.Gtao: {radius: 0.5, final_value_power: 2.2}
+    }
+    bloom {
+      box.effects.Bloom: {intensity: 0.2, threshold: 1}
+    }
+    tonemap {
+      box.effects.Tonemap: {}
+    }
+    smaa {
+      box.effects.Smaa: {}
+    }
+    grade {
+      box.effects.ColorGrading: {
+        temperature: 0.05,
+        tint: 0,
+        exposure: 0.12,
+        contrast: 1,
+        saturation: 1.04,
+        vibrance: 0.15,
+        lift: {x: 0, y: 0, z: 0},
+        gamma: {x: 1, y: 1, z: 1},
+        gain: {x: 1.01, y: 1, z: 0.98},
+        lut: 0,
+        lut_strength: 1
+      }
+    }
+    box.view.View: {
+      camera: player,
+      clear: {enabled: true, color: {120, 150, 190, 255}},
+      shadows: {enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]},
+      effects: [
+        {effect: player.view.gtao},
+        {effect: sky},
+        {effect: player.view.bloom},
+        {effect: player.view.tonemap},
+        {effect: player.view.grade},
+        {effect: player.view.smaa}
+      ]
+    }
+  }
+}
+
+$ {
+  box.light.AmbientLight: {{170, 186, 214}, {156, 128, 96}, 0.8}
+  box.atmosphere.Wind: {{1, 0.3}, 2, 0.5, 20}
+  box.view.Scene: {terrain: {texture_blend: true}}
+}
+
+shaders {
+  opaque {
+    box.material.MeshShader: {surfaces: true}
+  }
+  plants {
+    box.material.MeshShader: {vertex_data: true, wind: true}
+  }
+  water {
+    box.material.MeshShader: {water: true, surfaces: true}
+  }
+}
