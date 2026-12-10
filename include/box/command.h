@@ -26,6 +26,9 @@ extern "C" {
 /** Path of the scope that holds the box commands */
 #define BOX_COMMAND_SCOPE "box.command.commands"
 
+/** Width of the lines the script edit commands write values on, as the editor saves them */
+#define BOX_COMMAND_EDIT_WIDTH (100)
+
 /** Most steps of a cursor walk (mouse_sweep, mouse_drag, action_drag) */
 #define BOX_COMMAND_STEPS_MAX (1000)
 

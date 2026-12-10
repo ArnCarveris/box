@@ -415,6 +415,39 @@ def test_interaction_saves_and_loads(app):
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
 
 
+def test_long_interaction_saves_wrapped(app):
+    folder = project(app)
+    try:
+        toggle(app, "door")
+        run(app, 'edit.interaction_add_effect door 0 "Capture Rotation"')
+        run(app, 'edit.interaction_add_effect door 1 "Capture Rotation"')
+        before = interaction(app, "door")
+        run(app, "edit.save")
+        with open(os.path.join(REPO, folder, "scene.flecs")) as f:
+            saved = f.read()
+        lines = saved.split("\n")
+        start = [i for i, l in enumerate(lines) if "Interaction: {" in l]
+        app.check(len(start) == 1, "the saved scene has no Interaction: %s" % saved)
+        indent = len(lines[start[0]]) - len(lines[start[0]].lstrip())
+        block = lines[start[0]:start[0] + 1]
+        for line in lines[start[0] + 1:]:
+            block.append(line)
+            if line.strip() == "}" and len(line) - len(line.lstrip()) == indent:
+                break
+        app.check(len(block) > 4, "the Interaction is not written over lines: %s" % saved)
+        app.check(all(len(l) <= 100 for l in block),
+                  "the Interaction has lines wider than 100 columns: %s" % saved)
+        app.check(any(l.strip() == "states: [" for l in block),
+                  "the states of the Interaction do not start a line: %s" % saved)
+
+        run(app, "edit.select window")
+        open_scene(app, folder + "/scene.flecs")
+        app.wait_for("get door %s" % INTERACTION, before,
+                     what="the Interaction of the loaded scene")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
 def test_stop_resets_interaction_state(app):
     if value(app.exec('eval "box.command.commands.edit.lookup(\\"stop\\") != 0"')) is not True:
         print("SKIP editor_interaction.test_stop_resets_interaction_state: needs Play/Stop with "

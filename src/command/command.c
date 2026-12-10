@@ -376,6 +376,8 @@ void BoxCommandImport(
     ecs_singleton_modified(world, BoxCommandTypes);
 
     box_command_path_prepend(world, ecs_entity(world, { .name = "commands" }));
+    ecs_singleton_ensure(world, EcsScriptShell)->edit_width = BOX_COMMAND_EDIT_WIDTH;
+    ecs_singleton_modified(world, EcsScriptShell);
     ecs_id(box_cmd_switch_t) = ecs_enum_init(world, &(ecs_enum_desc_t){
         .entity = ecs_entity(world, { .name = "Switch" }),
         .constants = {
