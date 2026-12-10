@@ -51,7 +51,7 @@ house_3 {
 }
 
 sky {
-    HeightFog: {0.01}
+    HeightFog: {density: 0.01}
 }
 
 tile {
