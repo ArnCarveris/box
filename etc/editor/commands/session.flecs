@@ -18,9 +18,8 @@ using box.editor
 // The script entity of a script file, 0 when the file is not loaded
 fn script_of(file: string) -> entity {
   const root: entity = 0
-  const dir = fs.dir(file).replace("/", ".")
-  const name = fs.base(file).replace(".", "\\.")
-  root.lookup(dir != "" ? "{dir}.{name}" : name)
+  const path = file.starts_with("/") ? file.sub(1, file.len()) : file
+  root.lookup(path.replace(".", "\\.").replace("/", "."))
 }
 
 // Take over the view of the game: the first view outside the engine that has a camera
