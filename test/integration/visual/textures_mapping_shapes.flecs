@@ -1,0 +1,88 @@
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+
+// texture.Mapping MappingObject on generated shapes, one letter per 0.5 units. Back row: a Box,
+// a BeveledPrism with the same footprint, a beveled one whose walls lean in, and a triangular
+// one turned into a gable; the prisms project the letter as the Box does, upright on the walls
+// and the same size on every face. Front row: a hip Roof and a gable Roof with MappingObject,
+// whose letters run along the eaves and down the slopes at 0.5 units on every face, as on the
+// gable Roof on the right with its UVs and a TextureTransform scale of 2.
+camera {
+  Position: {0, 6.2, 7.4}
+  Rotation: {-0.62, 0, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {26, 30, 40, 255}}, shadows: {enabled: true}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.8}
+}
+
+sun {
+  Rotation: {0.9, 0.5, 0}
+  DirectionalLight: {intensity: 3}
+  Rgb: {255, 248, 236}
+}
+
+letter {
+  Path: {path: "test/integration/visual/assets/letter.png"}
+}
+
+prefab Lettered {
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.8}
+  PbrTextures: {albedo: letter}
+  texture.Mapping: {mode: MappingObject, size: 0.5}
+}
+
+floor {
+  Position: {0, -0.1, 0}
+  Box: {20, 0.2, 14}
+  Rgb: {90, 94, 104}
+  PbrMaterial: {roughness: 0.9}
+}
+
+block : Lettered { Position: {-4.5, 0.75, -2}; Rotation: {0, 0.5, 0}; Box: {1.6, 1.5, 1.6} }
+prism : Lettered {
+  Position: {-2, 0.75, -2}
+  Rotation: {0, 0.5, 0}
+  BeveledPrism: {footprint: [{-0.8, -0.8}, {0.8, -0.8}, {0.8, 0.8}, {-0.8, 0.8}], depth: 1.5}
+}
+tapered : Lettered {
+  Position: {0.6, 0.75, -2}
+  Rotation: {0, 0.5, 0}
+  BeveledPrism: {footprint: [{-0.8, -0.8}, {0.8, -0.8}, {0.8, 0.8}, {-0.8, 0.8}], depth: 1.5, inset: 0.3, bevel: 0.12}
+}
+gable : Lettered {
+  Position: {3.6, 0.8, -2}
+  Rotation: {1.5708, 0.5, 0}
+  BeveledPrism: {footprint: [{-1.2, 0.8}, {1.2, 0.8}, {0, -0.8}], depth: 2}
+}
+
+hip_roof : Lettered {
+  Position: {-4, 0, 1.6}
+  Rotation: {0, 0.4, 0}
+  Roof: {footprint: [{-1.4, 1}, {1.4, 1}, {1.4, -1}, {-1.4, -1}], pitch: 0.6, overhang: 0.2}
+}
+gable_roof : Lettered {
+  Position: {-0.4, 0, 1.6}
+  Rotation: {0, 0.4, 0}
+  Roof: {footprint: [{-1.4, 1}, {1.4, 1}, {1.4, -1}, {-1.4, -1}], form: RoofGable, pitch: 0.7, overhang: 0.2}
+}
+uv_roof {
+  Position: {3.2, 0, 1.6}
+  Rotation: {0, 0.4, 0}
+  Roof: {footprint: [{-1.4, 1}, {1.4, 1}, {1.4, -1}, {-1.4, -1}], form: RoofGable, pitch: 0.7, overhang: 0.2}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.8}
+  PbrTextures: {albedo: letter}
+  texture.Transform: {scale_x: 2, scale_y: 2}
+}

@@ -1020,6 +1020,116 @@ void Material_texture_mapping_fit_updates(void) {
     box_render_null_free(null);
 }
 
+/** With TextureLengths a MappingObject packs as MappingUv with the UV scale over its size, so
+ * UVs that are lengths repeat every size units; without one it packs as before. */
+void Material_texture_mapping_lengths_pack(void) {
+    // materials/texture_mapping
+    box_render_material_t record, plain;
+    box_draws_material_pack(&plain, &(box_draw_material_t){ .fade = 1 });
+
+    TextureMapping object = { .mode = MappingObject, .size = 2.5f, .blend = 0.5f };
+    box_draws_material_pack(&record, &(box_draw_material_t){
+        .mapping = &object, .lengths = true, .fade = 1 });
+    test_uint(record.mapping, MappingUv);
+    test_flt(record.mapping_size, 0);
+    test_flt(record.uv[0], 0.4f);
+    test_flt(record.uv[1], 0.4f);
+    record.uv[0] = 1;
+    record.uv[1] = 1;
+    test_assert(!ecs_os_memcmp_t(&record, &plain, box_render_material_t));
+
+    TextureTransform tt = { .scale_x = 2, .scale_y = 4, .offset_x = 0.5f, .offset_y = 0.25f };
+    TextureMapping zero = { .mode = MappingObject, .size = 0 };
+    box_draws_material_pack(&record, &(box_draw_material_t){
+        .mapping = &zero, .uv = &tt, .lengths = true, .fade = 1 });
+    test_uint(record.mapping, MappingUv);
+    test_flt(record.uv[0], 2);
+    test_flt(record.uv[1], 4);
+    test_flt(record.uv[2], 0.5f);
+    test_flt(record.uv[3], 0.25f);
+
+    box_draws_material_pack(&record, &(box_draw_material_t){
+        .mapping = &object, .uv = &tt, .lengths = true, .fade = 1 });
+    test_flt(record.uv[0], 0.8f);
+    test_flt(record.uv[1], 1.6f);
+    test_flt(record.uv[2], 0.5f);
+    test_flt(record.uv[3], 0.25f);
+
+    box_draws_material_pack(&record, &(box_draw_material_t){ .mapping = &object, .fade = 1 });
+    test_uint(record.mapping & 0xff, MappingObject);
+    test_flt(record.mapping_size, 2.5f);
+    test_flt(record.uv[0], 1);
+}
+
+/** A Roof that inherits a MappingObject gets TextureLengths and a material slot of its own whose
+ * record maps its UVs over the size, a Box and a BeveledPrism share the slot of their prefab;
+ * the Roof loses it with another mapping and gets it again with a MappingObject. */
+void Material_texture_mapping_lengths_shapes(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    test_assert(ecs_script_run(world, "lengths",
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.material\n"
+        "prefab base {\n"
+        "  Rgb: {200, 100, 50}\n"
+        "  texture.Mapping: {mode: MappingObject, size: 2}\n"
+        "}\n"
+        "box : base { Box: {3, 2, 1} }\n"
+        "prism : base {\n"
+        "  Position: {4, 0, 0}\n"
+        "  BeveledPrism: {footprint: [{-1, -1}, {1, -1}, {0, 1}], depth: 2}\n"
+        "}\n"
+        "roof : base {\n"
+        "  Position: {8, 0, 0}\n"
+        "  Roof: {footprint: [{-2, 2}, {2, 2}, {2, -2}, {-2, -2}]}\n"
+        "}\n", NULL) == 0);
+    ecs_entity_t prefab = ecs_lookup(world, "base");
+    ecs_entity_t box = ecs_lookup(world, "box");
+    ecs_entity_t prism = ecs_lookup(world, "prism");
+    ecs_entity_t roof = ecs_lookup(world, "roof");
+    mapping_frame(world);
+    mapping_frame(world);
+
+    test_assert(!ecs_has_id(world, prefab, TextureLengths));
+    test_assert(!ecs_has_id(world, box, TextureLengths));
+    test_assert(!ecs_has_id(world, prism, TextureLengths));
+    test_uint(ecs_get(world, box, MaterialId)->value, ecs_get(world, prefab, MaterialId)->value);
+    test_uint(ecs_get(world, prism, MaterialId)->value,
+        ecs_get(world, prefab, MaterialId)->value);
+    test_uint(mapping_record(world, prism)->mapping, MappingObject);
+
+    test_assert(ecs_owns_id(world, roof, TextureLengths));
+    test_assert(ecs_get(world, roof, MaterialId)->value !=
+        ecs_get(world, prefab, MaterialId)->value);
+    const box_render_material_t *record = mapping_record(world, roof);
+    test_uint(record->mapping, MappingUv);
+    test_flt(record->uv[0], 0.5f);
+    test_flt(record->uv[1], 0.5f);
+    test_uint(record->color, 200u | (100u << 8) | (50u << 16));
+
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingWorld, .size = 2});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_assert(!ecs_has_id(world, roof, TextureLengths));
+    record = mapping_record(world, roof);
+    test_uint(record->mapping & 0xff, MappingWorld);
+    test_flt(record->uv[0], 1);
+
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingObject, .size = 4});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_assert(ecs_owns_id(world, roof, TextureLengths));
+    record = mapping_record(world, roof);
+    test_uint(record->mapping, MappingUv);
+    test_flt(record->uv[0], 0.25f);
+    test_flt(record->uv[1], 0.25f);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 /** Materials that differ only in the mapping get different slots, an instance shares the slot of
  * its prefab with the mapping, and a change of the mapping reaches the record. */
 void Material_texture_mapping_ids(void) {

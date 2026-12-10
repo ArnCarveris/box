@@ -665,6 +665,120 @@ void Picking_render_to_texture_sweep_mapped(void) {
     }
 }
 
+void Picking_render_to_texture_prism_roof_mapped(void) {
+    // ui/picking
+    const char *scene =
+        "using flecs.script\n"
+        "using box.transform\n"
+        "using box.geometry\n"
+        "using box.material\n"
+        "using box.camera\n"
+        "using box.view\n"
+        "using box.surface\n"
+        "using box.picking\n"
+        "template Probe {\n"
+        "  mut clicks: i32 = 0\n"
+        "  async {\n"
+        "    while true {\n"
+        "      const e = await on.click(this)\n"
+        "      clicks = clicks + 1\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+        "screen_texture {}\n"
+        "screen_ui {\n"
+        "  Scene: {}\n"
+        "  camera {\n"
+        "    Position: {0, 0, 100}\n"
+        "    Camera: {ortho: true, ortho_scale: 1}\n"
+        "  }\n"
+        "  button {\n"
+        "    Position: {-50, 0, 0}\n"
+        "    Rect: {60, 60}\n"
+        "    Interactive\n"
+        "    Probe: {}\n"
+        "  }\n"
+        "}\n"
+        "screen_views {\n"
+        "  view {\n"
+        "    View: {camera: screen_ui.camera}\n"
+        "  }\n"
+        "}\n"
+        "screen_surface {\n"
+        "  Surface: {width: 200, height: 100, texture: screen_texture, view_root: screen_views}\n"
+        "}\n"
+        "camera {\n"
+        "  Position: {0, 0, 10}\n"
+        "  Camera: {}\n"
+        "}\n"
+        "main_view {\n"
+        "  View: {camera: camera}\n"
+        "}\n";
+
+    /* The button is at u 0.1..0.4 and v 0.2..0.8 of the surface, about 62.5 window points per
+     * unit, clicked first where the button is not, then where it is:
+     * - the front face at z 0 of a BeveledPrism with MappingObject of size 2 projects x / 2 + 0.5
+     *   as a Box does: the button at x -0.8..-0.2 and 1.2..1.8, not at x 0
+     * - a steep shed Roof whose slope faces the camera, with MappingObject of size 2, maps its
+     *   length along the eave x / 2: the button at x 0.2..0.8, not at x -0.8..-0.2 where the
+     *   projection of a plain mesh puts it */
+    const struct {
+        const char *mesh;
+        const char *miss;
+        const char *hit;
+        const char *at;
+    } meshes[] = {
+        { "prism {\n"
+          "  Position: {0, 0, -0.1}\n"
+          "  BeveledPrism: {footprint: [{-2, -0.1}, {2, -0.1}, {2, 0.1}, {-2, 0.1}], depth: 2}\n"
+          "  PbrTextures: {albedo: screen_texture}\n"
+          "  texture.Mapping: {mode: MappingObject, size: 2}\n"
+          "}\n", "[640, 360]", "prism", "[740, 360]" },
+        { "roof {\n"
+          "  Position: {0, -0.58, -0.1}\n"
+          "  Roof: {footprint: [{-2, 0.1}, {2, 0.1}, {2, -0.1}, {-2, -0.1}], form: RoofShed,\n"
+          "    pitch: 1.4, ridge_edge: 0, overhang: 0, thickness: 0}\n"
+          "  PbrTextures: {albedo: screen_texture}\n"
+          "  texture.Mapping: {mode: MappingObject, size: 2}\n"
+          "}\n", "[609, 360]", "roof", "[671, 360]" }
+    };
+
+    typedef struct { int32_t clicks; } Mut;
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+        backend.free = box_render_null_free;
+        box_render_set_backend(world, &backend);
+        char *code = flecs_asprintf("%s%s", scene, meshes[i].mesh);
+        test_assert(ecs_script(world, { .code = code }) != 0);
+        ecs_os_free(code);
+        ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
+        ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
+        ecs_progress(world, 0);
+
+        ecs_entity_t s = ecs_shell_session_init(world, NULL);
+        char *line = flecs_asprintf("mouse_click left %s", meshes[i].miss);
+        ecs_os_free(box_command_run(world, s, line, NULL));
+        ecs_os_free(line);
+        ecs_progress(world, 0);
+        ecs_progress(world, 0);
+        test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
+        test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, meshes[i].hit));
+
+        line = flecs_asprintf("mouse_click left %s", meshes[i].at);
+        ecs_os_free(box_command_run(world, s, line, NULL));
+        ecs_os_free(line);
+        ecs_progress(world, 0);
+        ecs_progress(world, 0);
+        test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 1);
+        test_uint(ecs_singleton_get(world, PickStatus)->target, button);
+
+        ecs_fini(world);
+    }
+}
+
 void Picking_nameplate(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();

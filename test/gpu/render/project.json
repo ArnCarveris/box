@@ -535,6 +535,13 @@
                 ]
             },
             {
+                "id": "TextureMappingShapes",
+                "testcases": [
+                    "prism_matches_box",
+                    "roof_object_matches_uv_lengths"
+                ]
+            },
+            {
                 "id": "TextureMappingFrame",
                 "testcases": [
                     "touching_boxes_continuous",
