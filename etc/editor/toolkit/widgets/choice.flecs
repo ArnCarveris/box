@@ -14,7 +14,8 @@ using box.types
 using box.std
 
 // A list to choose one option from. Choosing reports a change, the parent reads current.
-// target names what the list edits: when it changes, the list closes
+// target names what the list edits: when it changes, the list closes. A long option clips:
+// the list takes the width its parent gives it
 template Choice : Hot {
   prop options: string[] = []
   prop value: string = ""
@@ -31,7 +32,8 @@ template Choice : Hot {
   const count = options.count()
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, 7, 4}, spacing: 5}
-  Item: {width: {mode: Grow, min: 24}, height: {mode: Fixed, value: skin.control}}
+  Item: {width: {mode: Grow, min: 24, content_min: false},
+    height: {mode: Fixed, value: skin.control}}
   Rect: {1, 1}
   Rgb: locked ? skin.panel : hover || open ? skin.hover : skin.field
   Border: {width: 1, radius: skin.radius, color: solid(open ? skin.accent : skin.line)}
@@ -44,12 +46,16 @@ template Choice : Hot {
     Icon glyph(name: icon, size: 14)
   }
 
-  caption {
-    Text: {value: current, size: skin.font}
-    Rgb: locked ? skin.faint : skin.text
-  }
+  shown {
+    Layout: {direction: Row, v: Middle}
+    Item: {width: {mode: Grow, content_min: false}}
+    ClipChildren
 
-  Spring gap()
+    caption {
+      Text: {value: current, size: skin.font}
+      Rgb: locked ? skin.faint : skin.text
+    }
+  }
 
   if !locked {
     Icon arrow(name: "chevron_down", size: 12, color: skin.faint)

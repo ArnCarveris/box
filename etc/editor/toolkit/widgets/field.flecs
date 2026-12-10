@@ -42,7 +42,7 @@ template Field {
   const font: entity = mono ? box.text.MonoFont : box.text.DefaultFont
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, icon != "" ? 5 : 7, 7}, spacing: 5}
-  Item: {width: {mode: Grow, min: 24}, height: {mode: Fixed, value: height}}
+  Item: {width: {mode: Grow, min: 24, content_min: false}, height: {mode: Fixed, value: height}}
   Rect: {1, 1}
   Rgb: locked ? skin.panel : skin.field
   Border: {width: 1, radius: skin.radius, color: solid(edge)}
@@ -61,7 +61,7 @@ template Field {
   } else {
     input {
       TextEdit: {value: current, placeholder: placeholder, size: skin.font, font: font}
-      Item: {width: {mode: Grow}}
+      Item: {width: {mode: Grow, content_min: false}}
       Rgb: skin.text
     }
 

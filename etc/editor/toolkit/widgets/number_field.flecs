@@ -47,7 +47,8 @@ template NumberField : Hot {
   const edge = editing ? skin.accent : hover && !locked ? skin.edge : skin.line
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, axis >= 0 ? 0 : 7, 6}, spacing: 5}
-  Item: {width: {mode: Grow, min: 36}, height: {mode: Fixed, value: skin.control}}
+  Item: {width: {mode: Grow, min: 36, content_min: false},
+    height: {mode: Fixed, value: skin.control}}
   Rect: {1, 1}
   Rgb: locked ? skin.panel : down && !editing ? skin.hover : skin.field
   Border: {width: 1, radius: skin.radius, color: solid(edge)}
@@ -72,7 +73,7 @@ template NumberField : Hot {
   if editing {
     FocusOnCreate input() {
       TextEdit: {value: current, size: skin.font}
-      Item: {width: {mode: Grow}}
+      Item: {width: {mode: Grow, content_min: false}}
       Rgb: skin.text
     }
   } else {
