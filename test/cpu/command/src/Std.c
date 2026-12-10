@@ -658,6 +658,46 @@ void Std_reflect_value_member(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_changed(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t e = ecs_entity(world, { .name = "e" });
+    ecs_add_id(world, e, ecs_lookup(world, "box.interaction.Interaction"));
+
+    bool ok = false;
+    ecs_value_t b = { .type = ecs_id(ecs_bool_t), .ptr = &ok };
+    test_assert(ecs_expr_run(world, "box.std.reflect.set(e, box.interaction.Interaction, \"\", "
+        "\"\\{triggers: [\\{}], states: [\\{name: \\\"off\\\"}, \\{name: \\\"on\\\", set: "
+        "[\\{member: \\\"y\\\", value: \\{f32: 1.5}}]}]}\")", &b, NULL));
+    test_bool(ok, true);
+
+    char *text = NULL;
+    ecs_value_t v = { .type = ecs_id(ecs_string_t), .ptr = &text };
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.changed(e, box.interaction.Interaction, \"\")", &v, NULL));
+    test_str(text, "{triggers: [{}], states: [{name: \"off\"}, {name: \"on\", set: "
+        "[{member: \"y\", value: {f32: 1.5}}]}]}");
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.changed(e, box.interaction.Interaction, \"states[1].name\")", &v, NULL));
+    test_str(text, "\"on\"");
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.changed(e, box.interaction.Interaction, \"triggers[0].action\")", &v,
+        NULL));
+    test_str(text, "0");
+
+    test_assert(ecs_expr_run(world, "box.std.reflect.set(e, box.interaction.Interaction, "
+        "\"triggers[0].extent.x\", \"2\")", &b, NULL));
+    test_bool(ok, true);
+    test_assert(ecs_expr_run(world,
+        "box.std.reflect.changed(e, box.interaction.Interaction, \"triggers\")", &v, NULL));
+    test_str(text, "[{extent: {x: 2}}]");
+
+    ecs_os_free(text);
+    ecs_fini(world);
+}
+
 void Std_reflect_element_types(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

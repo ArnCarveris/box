@@ -12,7 +12,8 @@ using box.std
 using box.editor
 using box.interaction
 
-// Set the Interaction of an entity to the text of an edit, empty when the edit failed
+// Set the Interaction of an entity to the text of an edit, empty when the edit failed. The
+// members the edit changes are set, so the script writes only those
 fn interaction_set(e: entity, text: string) -> bool {
   expect_alive(e)
 
@@ -20,7 +21,25 @@ fn interaction_set(e: entity, text: string) -> bool {
     fail("Cannot edit the Interaction of {e.path()}")
   }
 
-  assign(e, Interaction, "", text, "")
+  const names = reflect.members(Interaction).map((m) -> { m.name })
+  const before = names.map((n) -> { reflect.get(e, Interaction, n) })
+  const whole = reflect.get(e, Interaction, "")
+
+  if !reflect.set(e, Interaction, "", text) {
+    fail("Cannot edit the Interaction of {e.path()}")
+  }
+
+  const after = names.map((n) -> { reflect.get(e, Interaction, n) })
+  reflect.set(e, Interaction, "", whole)
+  mut ok = true
+
+  for i in 0..names.count() {
+    if ok && after[i] != before[i] {
+      ok = assign(e, Interaction, names[i], after[i], "")
+    }
+  }
+
+  ok
 }
 
 // Add an element to a list of the Interaction of an entity: triggers, states, or the enable,

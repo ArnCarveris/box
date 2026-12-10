@@ -269,6 +269,7 @@
                     "reflect_set_template",
                     "reflect_value_member",
                     "reflect_element_types",
+                    "reflect_changed",
                     "reflect_reactive",
                     "reflect_find_reactive",
                     "reflect_ancestors_reactive",

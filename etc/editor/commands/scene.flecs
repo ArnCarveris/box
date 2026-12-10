@@ -40,25 +40,13 @@ fn preview(e: entity, component: id, member: string, value: string) -> bool {
   ok
 }
 
-// The text a script writes for the value a member has in the world. An entity member that
-// names no entity is 0
+// The text a script writes for the value a member has in the world
 fn member_text(e: entity, component: id, member: string) -> string {
-  const text = reflect.get(e, component, member)
-  const kind = reflect.kind(reflect.type(e, component, member))
-  kind == "string" ? str.quote(text) : kind == "entity" && text == "" ? "0" : text
+  reflect.changed(e, component, member)
 }
 
 fn changed_text(e: entity, component: id) -> string {
-  mut parts: string[] = []
-
-  for m in reflect.members(reflect.value_type(component)) {
-    if reflect.get(e, component, m.name) != reflect.default(component, m.name) {
-      parts.push("{m.name}: {member_text(e, component, m.name)}")
-    }
-  }
-
-  const body = str.join(parts, ", ")
-  "\{{body}}"
+  reflect.changed(e, component, "")
 }
 
 // Set a component of a part of an instance of a prefab in the statement of the instance, in
@@ -133,12 +121,13 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
     begin("Set {title}", key)
     touch(v.script)
 
-    if member != "" && !member.contains("[") && !script_get(e, component).declared {
+    if !script_get(e, component).declared {
       script_insert(e, "{prefab_short_name(v.script, name)}: {changed_text(e, component)}")
-    } else if member == "" || !script_get(e, component).declared ||
-      member.contains("[") && !v.declared
-    {
+    } else if member == "" {
       script_set(e, component, reflect.get(e, component, ""))
+    } else if member.contains("[") && !v.declared {
+      const top = member.split("[")[0].split(".")[0]
+      script_set_member(e, component, top, member_text(e, component, top))
     } else {
       script_set_member(e, component, member, member_text(e, component, member))
     }

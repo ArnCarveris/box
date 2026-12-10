@@ -178,7 +178,7 @@ def test_section_buttons_add_triggers_and_states(app):
     app.wait_for('eval "box.std.reflect.count(door, %s, \\"states\\")"' % INTERACTION, "1",
                  what="the added state")
     app.wait_for(UNDO, str(before + 3), what="one undo step for each button")
-    app.check('event: InteractionClick' in code(app),
+    app.check("triggers: [{}]" in re.sub(r"\s+", " ", code(app)),
               "the script does not keep the trigger: %s" % code(app))
     app.check("null" not in code(app), "the script holds a null: %s" % code(app))
 
@@ -261,7 +261,7 @@ def test_entity_field_refuses_bare_number(app):
     except box_client.Failure:
         failed = True
     app.check(failed, "a bare number set an entity: %s" % code(app))
-    app.check("action: 0" in code(app), "the action changed: %s" % code(app))
+    app.check(re.search(r"\baction:", code(app)) is None, "the action changed: %s" % code(app))
 
     named = value(app.exec('eval "#5"'))
     run(app, 'edit.set door %s "triggers[0].action" "#5"' % INTERACTION)
@@ -439,6 +439,39 @@ def test_long_interaction_saves_wrapped(app):
                   "the Interaction has lines wider than 100 columns: %s" % saved)
         app.check(any(l.strip() == "states: [" for l in block),
                   "the states of the Interaction do not start a line: %s" % saved)
+
+        run(app, "edit.select window")
+        open_scene(app, folder + "/scene.flecs")
+        app.wait_for("get door %s" % INTERACTION, before,
+                     what="the Interaction of the loaded scene")
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_interaction_saves_changed_members(app):
+    folder = project(app)
+    try:
+        toggle(app, "door")
+        run(app, 'edit.interaction_add_effect door 1 "Set"')
+        run(app, 'edit.set door %s "states[1].set[0].component" "box.transform.Rotation"' %
+            INTERACTION)
+        run(app, 'edit.set door %s "states[1].set[0].member" "y"' % INTERACTION)
+        run(app, 'edit.set door %s "states[1].set[0].value.f32" "1.5"' % INTERACTION)
+        before = interaction(app, "door")
+        run(app, "edit.save")
+        with open(os.path.join(REPO, folder, "scene.flecs")) as f:
+            saved = f.read()
+        flat = re.sub(r"\s+", " ", saved)
+        saved = flat[flat.find("door {"):]
+        app.check("triggers: [{}]" in flat, "the trigger is not written as its changes: %s" % saved)
+        app.check(re.search(r'\{name: "off"\}', flat) is not None,
+                  "the off state is not written as its name: %s" % saved)
+        app.check(re.search(r'set: \[\{ ?component: box\.transform\.Rotation, member: "y", '
+                            r'value: \{f32: 1\.5\} ?\}\]', flat) is not None,
+                  "the set effect is not written as its changes: %s" % saved)
+        for default in ["enable: []", "sounds: []", "look: false", "radius: 0",
+                        "target: 0", 'path: ""']:
+            app.check(default not in flat, "the saved scene writes %s: %s" % (default, saved))
 
         run(app, "edit.select window")
         open_scene(app, folder + "/scene.flecs")

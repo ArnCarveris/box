@@ -447,6 +447,264 @@ static void box_std_reflect_default(
     }
 }
 
+/** Append a value as a script expression: a string quoted, "" for none, an entity by its
+ * path or 0, any other value as ecs_ptr_to_expr writes it.
+ *
+ * @param world The world
+ * @param buf The buffer
+ * @param type The type of the value
+ * @param ptr The value
+ */
+static void box_std_expr(
+    ecs_world_t *world,
+    ecs_strbuf_t *buf,
+    ecs_entity_t type,
+    const void *ptr)
+{
+    if (type == ecs_id(ecs_entity_t)) {
+        ecs_entity_t value = *(const ecs_entity_t*)ptr;
+        if (value && ecs_is_alive(world, value)) {
+            char *path = ecs_get_path(world, value);
+            ecs_strbuf_appendstr(buf, path);
+            ecs_os_free(path);
+        } else {
+            ecs_strbuf_appendlit(buf, "0");
+        }
+    } else if (type == ecs_id(ecs_string_t) && !*(char*const*)ptr) {
+        ecs_strbuf_appendlit(buf, "\"\"");
+    } else {
+        ecs_ptr_to_expr_buf(world, type, ptr, buf);
+    }
+}
+
+/** Whether two values of a type write the same script expression.
+ *
+ * @param world The world
+ * @param type The type of the values
+ * @param a The first value
+ * @param b The second value
+ * @return Whether the expressions are the same
+ */
+static bool box_std_same(
+    ecs_world_t *world,
+    ecs_entity_t type,
+    const void *a,
+    const void *b)
+{
+    ecs_strbuf_t abuf = ECS_STRBUF_INIT, bbuf = ECS_STRBUF_INIT;
+    box_std_expr(world, &abuf, type, a);
+    box_std_expr(world, &bbuf, type, b);
+    char *astr = ecs_strbuf_get(&abuf), *bstr = ecs_strbuf_get(&bbuf);
+    bool result = !strcmp(astr ? astr : "", bstr ? bstr : "");
+    ecs_os_free(astr);
+    ecs_os_free(bstr);
+
+    return result;
+}
+
+static void box_std_changed_append(
+    ecs_world_t *world,
+    ecs_strbuf_t *buf,
+    ecs_entity_t type,
+    const void *ptr,
+    const void *def);
+
+/** Append the elements of a list, each against the value it has by default.
+ *
+ * @param world The world
+ * @param buf The buffer
+ * @param type The type of the elements
+ * @param ptr The first element
+ * @param def The first default element, NULL for elements of the type as it is constructed
+ * @param count The number of elements
+ */
+static void box_std_changed_list(
+    ecs_world_t *world,
+    ecs_strbuf_t *buf,
+    ecs_entity_t type,
+    const void *ptr,
+    const void *def,
+    int32_t count)
+{
+    const ecs_type_info_t *ti = ecs_get_type_info(world, type);
+    void *elem_def = def ? NULL : ecs_ptr_new(world, type);
+    int32_t i;
+    ecs_strbuf_appendch(buf, '[');
+    for (i = 0; i < count && ti; i ++) {
+        if (i) {
+            ecs_strbuf_appendlit(buf, ", ");
+        }
+
+        box_std_changed_append(world, buf, type, ECS_ELEM(ptr, ti->size, i),
+            def ? ECS_ELEM(def, ti->size, i) : elem_def);
+    }
+
+    ecs_strbuf_appendch(buf, ']');
+    if (elem_def) {
+        ecs_ptr_free(world, type, elem_def);
+    }
+}
+
+/** Append a value as the script expression the editor writes for it: a struct with only the
+ * members that differ from their default, a list with its elements written the same way, any
+ * other value as box_std_expr writes it.
+ *
+ * @param world The world
+ * @param buf The buffer
+ * @param type The type of the value
+ * @param ptr The value
+ * @param def The value the type has by default
+ */
+static void box_std_changed_append(
+    ecs_world_t *world,
+    ecs_strbuf_t *buf,
+    ecs_entity_t type,
+    const void *ptr,
+    const void *def)
+{
+    const EcsType *t = ecs_get(world, type, EcsType);
+    if (t && t->kind == EcsStructType) {
+        const EcsStruct *st = ecs_get(world, type, EcsStruct);
+        const ecs_member_t *members = ecs_vec_first(&st->members);
+        int32_t i, count = ecs_vec_count(&st->members);
+        bool first = true;
+        ecs_strbuf_appendch(buf, '{');
+        for (i = 0; i < count; i ++) {
+            const ecs_member_t *m = &members[i];
+            const void *mptr = ECS_OFFSET(ptr, m->offset);
+            const void *mdef = ECS_OFFSET(def, m->offset);
+            const ecs_type_info_t *ti = ecs_get_type_info(world, m->type);
+            int32_t n, elems = m->count ? m->count : 1;
+            bool same = ti != NULL;
+            for (n = 0; n < elems && same; n ++) {
+                same = box_std_same(world, m->type, ECS_ELEM(mptr, ti->size, n),
+                    ECS_ELEM(mdef, ti->size, n));
+            }
+
+            if (same) {
+                continue;
+            }
+
+            if (!first) {
+                ecs_strbuf_appendlit(buf, ", ");
+            }
+
+            ecs_strbuf_appendstr(buf, m->name);
+            ecs_strbuf_appendlit(buf, ": ");
+            if (m->count > 1) {
+                box_std_changed_list(world, buf, m->type, mptr, mdef, m->count);
+            } else {
+                box_std_changed_append(world, buf, m->type, mptr, mdef);
+            }
+
+            first = false;
+        }
+
+        ecs_strbuf_appendch(buf, '}');
+    } else if (t && t->kind == EcsVectorType) {
+        const EcsVector *v = ecs_get(world, type, EcsVector);
+        const ecs_vec_t *vec = ptr;
+        box_std_changed_list(world, buf, v->type, vec->array, NULL, vec->count);
+    } else if (t && t->kind == EcsArrayType) {
+        const EcsArray *a = ecs_get(world, type, EcsArray);
+        box_std_changed_list(world, buf, a->type, ptr, def, a->count);
+    } else {
+        box_std_expr(world, buf, type, ptr);
+    }
+}
+
+/** The number of elements of the member a path ends at: the count of an array member of a
+ * struct, 1 for any other member.
+ *
+ * @param world The world
+ * @param component The component
+ * @param ptr The value of the component
+ * @param path The member path
+ * @return The number of elements
+ */
+static int32_t box_std_member_count(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    void *ptr,
+    const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    const char *name = dot ? dot + 1 : path;
+    ecs_entity_t parent = name[0] && !strchr(name, ']') ? component : 0;
+    if (parent && dot) {
+        char *parent_path = ecs_os_strdup(path);
+        parent_path[dot - path] = '\0';
+        parent = 0;
+        box_std_member_of(world, component, ptr, parent_path, false, &parent);
+        ecs_os_free(parent_path);
+    }
+
+    const EcsStruct *st = parent ? ecs_get(world, parent, EcsStruct) : NULL;
+    const ecs_member_t *members = st ? ecs_vec_first(&st->members) : NULL;
+    int32_t i, count = st ? ecs_vec_count(&st->members) : 0, result = 1;
+    for (i = 0; i < count; i ++) {
+        if (!strcmp(members[i].name, name) && members[i].count > 1) {
+            result = members[i].count;
+        }
+    }
+
+    return result;
+}
+
+/** The reflect.changed function: the script expression the editor writes for a member of a
+ * component of an entity, the whole component for an empty member.
+ *
+ * A struct holds only the members that differ from the value the component has when it is
+ * added, and the elements of a vector each only what differs from a new element of its type.
+ * A string is quoted and an entity is its path, 0 for none.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity, the component and the member path
+ * @param result Receives the text, empty without the member
+ */
+static void box_std_reflect_changed(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t component = box_std_component(world, argv);
+    ecs_entity_t type = 0, def_type = 0;
+    const void *ptr = box_std_member(world, argv, &type);
+    void *value = ptr && ecs_has(world, component, EcsType) ?
+        ecs_ptr_new(world, component) : NULL;
+    const void *def = box_std_member_of(
+        world, component, value, box_std_arg_str(argv, 2), false, &def_type);
+    void *fresh = ptr && (!def || def_type != type) ? ecs_ptr_new(world, type) : NULL;
+    ecs_strbuf_t buf = ECS_STRBUF_INIT;
+    (void)argc;
+    box_std_read_component(ctx, argv);
+    int32_t count = ptr ? box_std_member_count(world, component,
+        ECS_CONST_CAST(void*, ecs_get_id(world, *(ecs_entity_t*)argv[0].ptr,
+            *(ecs_id_t*)argv[1].ptr)),
+        box_std_arg_str(argv, 2)) : 1;
+    if (ptr && count > 1) {
+        box_std_changed_list(world, &buf, type, ptr, fresh ? NULL : def, count);
+    } else if (ptr) {
+        box_std_changed_append(world, &buf, type, ptr, fresh ? fresh : def);
+    }
+
+    *(char**)result->ptr = ecs_strbuf_get(&buf);
+    if (!*(char**)result->ptr) {
+        *(char**)result->ptr = ecs_os_strdup("");
+    }
+
+    if (fresh) {
+        ecs_ptr_free(world, type, fresh);
+    }
+
+    if (value) {
+        ecs_ptr_free(world, component, value);
+    }
+}
+
 /** The reflect.set function: assign a member of a component of an entity from text. The
  * component is set as a whole, so that its hooks and observers see the change. A string takes
  * the text as it is, any other member parses it as a script expression.
@@ -1050,6 +1308,15 @@ void box_std_reflect_init(
         .name = "value_type", .parent = scope, .return_type = entity_t,
         .params = {{ .name = "id", .type = id_t }},
         .callback = box_std_reflect_value_type
+    });
+    ecs_function(world, {
+        .name = "changed", .parent = scope, .return_type = string_t,
+        .params = {
+            { .name = "entity", .type = entity_t }, { .name = "component", .type = id_t },
+            { .name = "member", .type = string_t }
+        },
+        .callback = box_std_reflect_changed,
+        .reactive = true
     });
     ecs_function(world, {
         .name = "element_types", .parent = scope,
