@@ -140,11 +140,12 @@ template RenameField {
 
       if event.widget.has(TextEdit) {
         const name = event.widget[TextEdit].value.trim()
-        box.command.commands.edit.rename_end()
 
         if name != "" && name != name_of(e) {
           box.command.commands.run("edit.rename {e.path()} {str.quote(name)}")
         }
+
+        box.command.commands.edit.rename_end()
       }
     }
   }

@@ -730,6 +730,10 @@ fn rename_entity(e: entity, name: string) -> bool {
       select_made([moved])
     }
 
+    if state.renaming == e {
+      rename_end()
+    }
+
     ok = moved != 0
   }
 
