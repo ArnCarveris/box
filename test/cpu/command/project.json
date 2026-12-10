@@ -281,6 +281,7 @@
                     "reflect_find_reactive",
                     "reflect_ancestors_reactive",
                     "fs",
+                    "fs_within",
                     "fs_mkdir",
                     "fs_rename",
                     "fs_copy",

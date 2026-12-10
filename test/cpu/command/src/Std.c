@@ -496,6 +496,32 @@ void Std_fs(void) {
     ecs_fini(world);
 }
 
+void Std_fs_within(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    const char *checks[] = {
+        "box.std.fs.within(\"a/b\", \"a/b\")",
+        "box.std.fs.within(\"a/b/c.flecs\", \"a/b\")",
+        "box.std.fs.within(\"a/b/c/d\", \"a\")",
+        "!box.std.fs.within(\"a/bc\", \"a/b\")",
+        "!box.std.fs.within(\"a\", \"a/b\")",
+        "!box.std.fs.within(\"b/a\", \"a\")",
+        "box.std.fs.within(\"/a\", \"\")",
+        "!box.std.fs.within(\"a\", \"\")"
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, checks[i], &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_bool_t));
+        test_bool(*(bool*)v.ptr, true);
+        ecs_ptr_free(world, v.type, v.ptr);
+    }
+
+    ecs_fini(world);
+}
+
 void Std_fs_mkdir(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

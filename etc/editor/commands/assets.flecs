@@ -486,7 +486,7 @@ fn asset_delete(path: string) -> bool {
     fail("Cannot delete {fs.base(path)}")
   }
 
-  if gone_path(state.source_file, path) {
+  if fs.within(state.source_file, path) {
     const nil: entity = 0
     state.source = nil
     state.source_file = ""
@@ -495,17 +495,17 @@ fn asset_delete(path: string) -> bool {
     state.script_edited = false
   }
 
-  if gone_path(state.asset, path) {
+  if fs.within(state.asset, path) {
     state.asset = ""
   }
 
-  if gone_path(state.asset_renaming, path) {
+  if fs.within(state.asset_renaming, path) {
     state.asset_renaming = ""
   }
 
-  state.asset_open = state.asset_open.filter((d) -> { !gone_path(d, path) })
+  state.asset_open = state.asset_open.filter((d) -> { !fs.within(d, path) })
 
-  if gone_path(state.asset_dir, path) {
+  if fs.within(state.asset_dir, path) {
     browse(fs.dir(path))
   }
 

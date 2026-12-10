@@ -168,7 +168,7 @@ fn scene_files() -> string[] {
 }
 
 fn asset_in_use(path: string) -> bool {
-  scene_files().any((f) -> { f == path || f.starts_with("{path}/") })
+  scene_files().any((f) -> { fs.within(f, path) })
 }
 
 fn script_file(s: entity) -> string {
@@ -377,9 +377,5 @@ fn asset_rename_problem(path: string, name: string) -> string {
 }
 
 fn moved_path(p: string, from: string, to: string) -> string {
-  p == from ? to : p.starts_with("{from}/") ? "{to}{p.sub(from.len(), p.len())}" : p
-}
-
-fn gone_path(p: string, path: string) -> bool {
-  p == path || p.starts_with("{path}/")
+  fs.within(p, from) ? "{to}{p.sub(from.len(), p.len())}" : p
 }
