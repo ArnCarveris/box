@@ -813,16 +813,46 @@ template Choice : Hot {
 
   async {
     while true {
-      await on.click(this)
+      const ev = await on.click(this)
 
       if !locked {
-        if open && over >= 0 && options[over] != current {
+        if open && over >= 0 && within(ev.target, list) && options[over] != current {
           current = options[over]
           open = false
           await ui.changed(this)
         } else {
           open = !open
+          over = open ? options.index_of(current) : -1
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.key_down(this)
+      const k = ev.key
+      const nav = k == "ArrowDown" || k == "ArrowUp" || k == "Escape" || k == "Enter"
+
+      if open && count > 0 && nav {
+        await ev.stop_propagation()
+
+        if ev.key == "ArrowDown" {
+          over = over < 0 ? 0 : (over + 1) % count
+        } else if ev.key == "ArrowUp" {
+          over = over < 0 ? count - 1 : (over + count - 1) % count
+        } else if ev.key == "Escape" {
+          open = false
           over = -1
+        } else if ev.key == "Enter" {
+          const pick = over >= 0 ? options[over] : current
+          open = false
+          over = -1
+
+          if pick != current {
+            current = pick
+            await ui.changed(this)
+          }
         }
       }
     }

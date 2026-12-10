@@ -158,6 +158,33 @@ def test_choice_sets_member(app):
     app.wait_for("get target InspectProps.mode", '"Idle"', what="the undone mode")
 
 
+def test_choice_keys_move_through_open_list(app):
+    e = editor(app, "InspectProps", "mode")
+    click(app, e + ".list")
+    option = e + ".list.list.option_1"
+    is_open = 'eval "box.editor.lookup(\\"%s\\") != 0"' % option.replace("box.editor.", "", 1)
+    app.wait_for(is_open, "true", what="the open list")
+    for k in ["Down", "Up", "Up"]:
+        app.exec("key_press " + k)
+        app.wait_input()
+    app.exec("key_press Enter")
+    app.wait_input()
+    app.wait_for("get target InspectProps.mode", '"Run"', what="the mode chosen with the keys")
+    app.check(value(app.exec('eval "box.editor.state.active.path()"')) == "target",
+              "the arrow keys kept the selection")
+    click(app, e + ".list")
+    app.wait_for(is_open, "true", what="the open list")
+    app.exec("key_press Up")
+    app.wait_input()
+    app.exec("key_press Escape")
+    app.wait_input()
+    app.wait_for(is_open, "false", what="the list closed by Escape")
+    app.check(value(app.exec("get target InspectProps.mode")) == "Run",
+              "Escape kept the mode")
+    app.check(value(app.exec('eval "box.editor.state.active.path()"')) == "target",
+              "Escape kept the selection")
+
+
 def test_text_field_sets_member(app):
     e = editor(app, "InspectProps", "label")
     retype(app, e + ".field", "new")
