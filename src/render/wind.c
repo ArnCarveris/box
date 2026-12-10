@@ -243,7 +243,7 @@ static void BoxWindUpdate(
     WindStatus *s = ecs_field(it, WindStatus, 1);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        box_render_wind_advance(&w[i], (double)it->delta_time, &s[i]);
+        box_render_wind_advance(&w[i], (double)box_effect_delta(it->world), &s[i]);
     }
 }
 

@@ -1283,6 +1283,15 @@
                 ]
             },
             {
+                "id": "EffectClock",
+                "testcases": [
+                    "advances_and_pauses",
+                    "paused_holds_wind",
+                    "paused_holds_particle_preview",
+                    "paused_keeps_on_demand_surface"
+                ]
+            },
+            {
                 "id": "Redraw",
                 "testcases": [
                     "idle_keeps",

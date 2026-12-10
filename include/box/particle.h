@@ -425,11 +425,11 @@ ECS_STRUCT(ParticleStats, {
 /** Emitters that play while the game clock holds, a world singleton an editor sets so that the
  * effects it edits play in its viewport while the game is paused.
  *
- * While enabled every emitter and lingering pool advances with the time of the world instead of
- * the GameClock, which neither its pause nor its scale changes.
+ * While enabled every emitter and lingering pool advances with the EffectClock instead of the
+ * GameClock, which neither its pause nor its scale changes.
  */
 ECS_STRUCT(ParticlePreview, {
-    bool enabled;           /**< Advance the emitters with the time of the world, default
+    bool enabled;           /**< Advance the emitters with the EffectClock, default
                              *   false for the GameClock */
 });
 

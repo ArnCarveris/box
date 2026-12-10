@@ -1086,7 +1086,7 @@ static void BoxRenderExtractParticles(
     box_dvec3_copy(p->origin, frame.origin);
     frame.wind = p->wind;
     const ParticlePreview *preview = ecs_singleton_get(world, ParticlePreview);
-    frame.delta = preview && preview->enabled ? p->delta : p->game_delta;
+    frame.delta = preview && preview->enabled ? p->effect_delta : p->game_delta;
     frame.delta_us = box_particle_us(frame.delta);
     frame.forces = ecs_get(world, ecs_id(ParticleForces), ParticleForces);
     const ParallaxScroll *scroll = ecs_id(ParallaxScroll) ?

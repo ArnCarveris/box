@@ -399,8 +399,8 @@ ECS_STRUCT(TexCenter, {
     double z; /**< Absolute world z of the point in meters */
 });
 
-/** Node of a TextureGraph whose scalar value is the world time: the seconds of the world clock
- * times scale plus offset, so a paused world shows the same image. Unless its scale is 0, it
+/** Node of a TextureGraph whose scalar value is the effect time: the seconds of the EffectClock
+ * times scale plus offset, so a paused world or EffectClock shows the same image. Unless its scale is 0, it
  * makes the nodes after it and their graph animated, see TextureGraph.rate */
 ECS_STRUCT(TexTime, {
     float scale;  /**< Factor of the seconds, 1 when the component is added; 0 for a constant

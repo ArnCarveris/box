@@ -353,7 +353,7 @@ static void box_render_redraw_time(
     box_render_packet_t *p)
 {
     int32_t i;
-    bool time = p->time != s->time;
+    bool time = p->effect_time != s->time;
     bool game = p->game_time != s->game_time;
     box_render_wind_t wind = p->wind;
     bool blows = memcmp(&wind, &s->wind, sizeof(wind)) != 0;
@@ -409,7 +409,7 @@ static void box_render_redraw_time(
         }
     }
 
-    s->time = p->time;
+    s->time = p->effect_time;
     s->game_time = p->game_time;
     s->wind = wind;
 }

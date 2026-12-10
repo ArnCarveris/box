@@ -1503,7 +1503,7 @@ void box_gpu_texture_graphs_evaluate(
     }
 
     tg->frame ++;
-    tg->time = packet->time;
+    tg->time = packet->effect_time;
     tg->budget = packet->texture_graph_budget > 0
         ? (uint64_t)packet->texture_graph_budget : (uint64_t)BOX_GPU_TG_CACHE_BUDGET;
     box_gpu_tg_poll(gpu, tg);

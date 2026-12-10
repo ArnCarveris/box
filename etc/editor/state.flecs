@@ -103,6 +103,10 @@ state {
   export mut snap_scale: f32 = 0.1
   export mut grid: bool = true
 
+  // The effects that move with time play in the viewports while the game does not: wind,
+  // particles, water, fog and cloud drift, scrolling materials (EffectClock)
+  export mut effects: bool = true
+
   // The drag of a gizmo handle: the entities it changes, three numbers for each with the
   // value the drag started from, and how far the pointer went along the handle.
   //

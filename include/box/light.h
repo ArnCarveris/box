@@ -384,7 +384,7 @@ ECS_STRUCT(FogVolume, {
     float noise_scale;       /**< World size of the largest billows, default 4. The noise is in
                               *   world space, not in the box: a volume that moves or turns
                               *   does not drag its billows along */
-    vec3 wind;               /**< World units per second the noise moves, times the world time,
+    vec3 wind;               /**< World units per second the noise moves, times the effect time,
                               *   so a fixed --delta-time renders the same frames every run,
                               *   default {0, 0, 0} */
     FogVolumeShape shape;    /**< Shape of the fog in the box, default FogVolumeBox. The box

@@ -316,7 +316,8 @@ ECS_STRUCT(LoadStatus, {
 
 /** Clock of the game, a singleton. Gameplay advances with it: particle effects, movement,
  * animators, the drift of light cookies and the time of day. UI, audio and rendering keep the
- * time of the world, and so does an entity with UnscaledTime. Pause or slow it down to pause or
+ * time of the world, scene effects that move while the game is paused the EffectClock, and an
+ * entity with UnscaledTime the time of the world. Pause or slow it down to pause or
  * slow the game. */
 ECS_STRUCT(GameClock, {
     bool paused; /**< The game stands still, default false */
@@ -329,6 +330,23 @@ ECS_STRUCT(GameClock, {
 ECS_STRUCT(GameTime, {
     float delta_time; /**< Seconds the game advances in this frame, 0 while paused */
     double time;      /**< Seconds the game advanced since the world started, at the end of
+                       *   this frame */
+});
+
+/** Clock of the scene effects that move whether or not the game plays, a singleton: wind and
+ * what it sways, fog and cloud drift, water, scrolling and distortion materials, and particle
+ * previews with the flicker of their lights.
+ *
+ * Pause it to hold them still, as the editor does while its effects are off. */
+ECS_STRUCT(EffectClock, {
+    bool paused; /**< The effects stand still, default false */
+});
+
+/** Time of the effect clock, a singleton the engine writes at the start of every frame from the
+ * EffectClock of then. */
+ECS_STRUCT(EffectTime, {
+    float delta_time; /**< Seconds the effects advance in this frame, 0 while paused */
+    double time;      /**< Seconds the effects advanced since the world started, at the end of
                        *   this frame */
 });
 
@@ -379,6 +397,23 @@ float box_game_delta(
  * @return The seconds
  */
 double box_game_time(
+    const ecs_world_t *world);
+
+/** Get the seconds the effects advance this frame: the delta of the frame, 0 while
+ * EffectClock.paused, EffectTime.delta_time.
+ *
+ * @param world The world or a stage
+ * @return The seconds, 0 while the effects are paused
+ */
+float box_effect_delta(
+    const ecs_world_t *world);
+
+/** Get the effect time at the end of this frame, EffectTime.time.
+ *
+ * @param world The world or a stage
+ * @return The seconds
+ */
+double box_effect_time(
     const ecs_world_t *world);
 
 /** Member of a component that owns heap memory. */

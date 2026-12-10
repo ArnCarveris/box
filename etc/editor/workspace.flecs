@@ -97,6 +97,8 @@ template ToolBar {
       active: state.snap)
     box.toolkit.IconButton grid(icon: "grid", tip: "Grid", keys: "G", command: "edit.toggle_grid",
       active: state.grid)
+    box.toolkit.IconButton effects(icon: "particles", tip: "Effects",
+      command: "edit.toggle_effects", active: state.effects)
   }
 
   box.toolkit.Spring gap_a()

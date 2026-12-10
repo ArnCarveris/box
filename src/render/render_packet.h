@@ -1307,6 +1307,8 @@ typedef struct box_render_packet_t {
     float delta;            /**< Seconds the frame advanced the world */
     double game_time;       /**< Game time at the end of the frame, box_game_time */
     float game_delta;       /**< Seconds the frame advanced the game, box_game_delta */
+    double effect_time;     /**< Effect time at the end of the frame, box_effect_time */
+    float effect_delta;     /**< Seconds the frame advanced the effects, box_effect_delta */
     float fps;              /**< Frame rate cap of the frame, box_app_fps, 0 uncapped */
     bool headless;          /**< App.headless: the frame waits for the pipelines it draws
                              *   with, so its output does not depend on how long they take */

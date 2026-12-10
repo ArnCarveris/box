@@ -1,0 +1,37 @@
+// Scene of the effects e2e tests of the editor: a window, the ground, a chimney that emits
+// particles and a pole that sways in the wind.
+
+using box.surface
+using box.transform
+using box.geometry
+using box.material
+using box.particle
+using box.atmosphere
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+$ {
+  Wind: {direction: {1, 0}, speed: 4}
+}
+
+shaders {
+  MeshShader: {wind: true}
+}
+
+ground {
+  Position: {0, -0.5, 0}
+  box.geometry.Box: {60, 1, 60}
+}
+
+chimney {
+  Position: {0, 1, 0}
+  Emitter: {max: 64, rate: 10, lifetime: {1, 2}}
+}
+
+pole {
+  Position: {3, 1.5, 0}
+  box.geometry.Box: {0.2, 3, 0.2}
+  WindSway: {bend: 0.05, height: 3, base: 0}
+}

@@ -2,7 +2,8 @@
  * @file Redraw.c
  * @brief Tests for the surfaces that redraw on change (SurfaceRedrawOnChange) on the webgpu
  * backend: an idle surface renders no target frames, a change renders one, a surface that
- * redraws always renders every frame, and a capture of an idle surface shows its views.
+ * redraws always renders every frame, a capture of an idle surface shows its views, and a paused
+ * EffectClock holds the wind and particles so the surface goes idle.
  */
 
 #include <box.h>
@@ -214,6 +215,69 @@ void Redraw_capture_idle_view(void) {
     test_assert(center[1] > 128);
     stbi_image_free(px);
     ecs_os_free(path);
+
+    ecs_fini(world);
+}
+
+void Redraw_paused_effects_stop_gpu_work(void) {
+    // renderer/redraw
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    ecs_singleton_set(world, GameClock, {.paused = true, .scale = 1});
+    ecs_singleton_set(world, ParticlePreview, {.enabled = true});
+    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 4});
+    ecs_set(world, ecs_new(world), MeshShader, {.wind = true});
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 1, 6});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera,
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    ecs_entity_t pole = ecs_new(world);
+    ecs_set(world, pole, Position, {1, 0, 0});
+    ecs_set(world, pole, Box, {0.2f, 3, 0.2f});
+    ecs_set(world, pole, WindSway, {.bend = 0.05f, .height = 3});
+    ecs_entity_t chimney = ecs_new(world);
+    ecs_set(world, chimney, Position, {-1, 0, 0});
+    ecs_set(world, chimney, ParticleEmitter, {.max = 32, .rate = 10, .lifetime = {1, 2}});
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 64, .height = 64, .resolution_scale = 1,
+        .redraw = SurfaceRedrawOnChange});
+    for (int32_t i = 0; i < 10; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+    }
+
+    box_render_sync(world);
+    box_render_gpu_stats_t before, after;
+    test_assert(box_render_gpu_stats(world, &before));
+    for (int32_t i = 0; i < 10; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+    }
+
+    box_render_sync(world);
+    test_assert(box_render_gpu_stats(world, &after));
+    test_int(after.count.frames, before.count.frames + 10);
+
+    ecs_singleton_set(world, EffectClock, {.paused = true});
+    for (int32_t i = 0; i < 10; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+    }
+
+    box_render_sync(world);
+    test_assert(box_render_gpu_stats(world, &before));
+    for (int32_t i = 0; i < 10; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+    }
+
+    box_render_sync(world);
+    test_assert(box_render_gpu_stats(world, &after));
+    test_int(after.count.frames, before.count.frames);
+    test_int(after.count.errors, 0);
 
     ecs_fini(world);
 }

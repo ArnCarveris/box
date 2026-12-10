@@ -252,7 +252,8 @@ static void box_spectrum_append(
     ecs_entity_t shape,
     ecs_entity_t scene)
 {
-    double delta = isfinite(p->delta) && p->delta > 0.0f ? (double)p->delta : 0.0;
+    double delta = isfinite(p->effect_delta) && p->effect_delta > 0.0f ?
+        (double)p->effect_delta : 0.0;
     box_render_water_spectrum_t params;
     int32_t c;
     ecs_os_memset_t(&params, 0, box_render_water_spectrum_t);

@@ -337,7 +337,7 @@ static void box_fog_collect(
             const WorldTransform *t = spread
                 ? box_transform_spread_world(world, it.entities[i], &buf)
                 : &transforms[i];
-            box_fog_record(&fogs[i], t, p->time, p->origin, &f->record);
+            box_fog_record(&fogs[i], t, p->effect_time, p->origin, &f->record);
         }
     }
 }

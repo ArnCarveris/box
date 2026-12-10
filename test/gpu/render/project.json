@@ -1011,7 +1011,8 @@
                     "idle_stops_gpu_work",
                     "changes_draw",
                     "always_renders",
-                    "capture_idle_view"
+                    "capture_idle_view",
+                    "paused_effects_stop_gpu_work"
                 ]
             },
             {

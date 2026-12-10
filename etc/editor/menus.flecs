@@ -225,8 +225,8 @@ fn prefab_items(e: entity) -> MenuItem[] {
   items
 }
 
-fn view_menu(tool: string, space: string, snap: bool, grid: bool, snap_ground: bool,
-  engine: bool, views: i32, playing: bool, paused: bool) -> MenuItem[]
+fn view_menu(tool: string, space: string, snap: bool, grid: bool, effects: bool,
+  snap_ground: bool, engine: bool, views: i32, playing: bool, paused: bool) -> MenuItem[]
 {
   const items: MenuItem[] = [
     check("Select Tool", "edit.tool select", "Q", tool == "select"),
@@ -237,6 +237,7 @@ fn view_menu(tool: string, space: string, snap: bool, grid: bool, snap_ground: b
     check("Local Space", "edit.toggle_space", "X", space == "local"),
     check("Snapping", "edit.toggle_snap", "N", snap),
     check("Grid", "edit.toggle_grid", "G", grid),
+    check("Effects", "edit.toggle_effects", "", effects),
     check("Snap to Ground While Moving", "edit.toggle_snap_ground", "", snap_ground),
     sep(),
     check("One Viewport", "edit.viewports 1", "", views == 1),
@@ -279,8 +280,8 @@ fn menu_items(title: string) -> MenuItem[] {
     state.redo.count() > 0 ? state.redo.last().label : "", state.selection.count(),
     state.clipboard != ""), prefab_items(state.active)) :
   title == "Create" ? create_menu("") :
-  title == "View" ? view_menu(state.tool, state.space, state.snap, state.grid, state.snap_ground,
-    state.show_engine, state.viewports, state.playing, state.paused) :
+  title == "View" ? view_menu(state.tool, state.space, state.snap, state.grid, state.effects,
+    state.snap_ground, state.show_engine, state.viewports, state.playing, state.paused) :
   title == "Window" ? window_menu(state.panels) :
   help_menu()
 }

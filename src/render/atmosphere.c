@@ -633,7 +633,7 @@ static void BoxRenderExtractAtmosphere(
     }
 
     if (a->clouds) {
-        box_atmos_collect_clouds(world, a, p->time);
+        box_atmos_collect_clouds(world, a, p->effect_time);
     }
 
     ecs_vec_clear(&a->planet_luts);

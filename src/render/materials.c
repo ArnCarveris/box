@@ -1356,7 +1356,7 @@ static void box_materials_clock(
 {
     box_draw_materials_t *m = &d->materials;
     const box_render_wind_t *wind = &p->wind;
-    double time = isfinite(p->time) ? p->time : 0.0;
+    double time = isfinite(p->effect_time) ? p->effect_time : 0.0;
     double since = time - m->epoch, ticks = wind->clock - m->clock_epoch;
     if (!m->epoch_valid || !(since >= 0.0 && since < BOX_RENDER_MATERIAL_EPOCH) ||
         !(ticks >= 0.0 && ticks < BOX_RENDER_MATERIAL_EPOCH))
@@ -1410,7 +1410,7 @@ void box_draws_materials_send(
 {
     box_draw_materials_t *m = &d->materials;
     box_render_material_clock_t clock;
-    m->time = p->time;
+    m->time = p->effect_time;
     box_materials_clock(world, d, p, &clock);
     box_draws_water_waves_advance(world, m);
     int32_t i, j, count = ecs_vec_count(&m->dirty);

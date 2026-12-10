@@ -39,6 +39,20 @@ fn toggle_grid() -> bool {
   state.grid
 }
 
+// Play or hold the effects that move with time while the game does not play: the wind and what
+// it sways, particles, water, fog and cloud drift and scrolling materials
+fn toggle_effects() -> bool {
+  state.effects = !state.effects
+
+  if !state.playing {
+    reflect.set(box.types.EffectClock, box.types.EffectClock, "paused",
+      state.effects ? "false" : "true")
+  }
+
+  say(state.effects ? "Effects on" : "Effects off")
+  state.effects
+}
+
 // What Escape does: close the command palette, else the open menu, else the list of keyboard
 // shortcuts, else leave painting, else deselect
 fn escape() -> bool {
