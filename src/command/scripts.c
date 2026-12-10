@@ -155,7 +155,6 @@ static void BoxCommandUnload(
     list = ecs_vec_first(&unloads);
     for (i = 0; i < count; i ++) {
         if (ecs_is_alive(world, list[i]) && ecs_has(world, list[i], EcsScript)) {
-            ecs_script_update(world, list[i], 0, "");
             ecs_delete(world, list[i]);
         }
     }
