@@ -1025,6 +1025,14 @@ static int box_app_start(
             .paused = true, .scale = ecs_singleton_get(world, GameClock)->scale });
     }
 
+    if (app->scene && app->scene[0]) {
+        App *named = ecs_singleton_get_mut(world, App);
+        char *scene = box_file_relative(named->scene);
+        ecs_os_free(named->scene);
+        named->scene = scene;
+        app = named;
+    }
+
     box_app_load_scene(world, app);
 
     ecs_trace("creating views%s", app->headless ? " (headless)" : "");

@@ -390,6 +390,25 @@ static void box_std_fs_within(
     *(bool*)result->ptr = !strncmp(path, folder, len) && (!path[len] || path[len] == '/');
 }
 
+/** The fs.relative function: the name of a file as box names the files of the project, see
+ * box_file_relative.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The path
+ * @param result Receives the name
+ */
+static void box_std_fs_relative(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)ctx;
+    (void)argc;
+    *(char**)result->ptr = box_file_relative(box_std_arg_str(argv, 0));
+}
+
 void box_std_fs_init(
     ecs_world_t *world)
 {
@@ -442,6 +461,11 @@ void box_std_fs_init(
         .name = "within", .parent = scope, .return_type = bool_t,
         .params = {{ .name = "path", .type = string_t }, { .name = "folder", .type = string_t }},
         .callback = box_std_fs_within
+    });
+    ecs_function(world, {
+        .name = "relative", .parent = scope, .return_type = string_t,
+        .params = {{ .name = "path", .type = string_t }},
+        .callback = box_std_fs_relative
     });
     for (i = 0; i < 4; i ++) {
         ecs_function(world, {

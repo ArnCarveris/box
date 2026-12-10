@@ -6,6 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include <string.h>
+#include "../../../../src/posix.h"
 
 static int std_sets = 0;
 
@@ -650,6 +651,36 @@ void Std_fs_remove(void) {
         ecs_os_free(expr);
     }
 
+    ecs_fini(world);
+}
+
+void Std_fs_relative(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    char cwd[4096];
+    test_assert(getcwd(cwd, sizeof(cwd)) != NULL);
+    char *found = box_app_locate("include/box.h");
+    char *dir = found[0] == '/' ? ecs_os_strdup(found) : flecs_asprintf("%s/%s", cwd, found);
+    dir[strlen(dir) - strlen("/include/box.h")] = '\0';
+    const char *checks[][2] = {
+        { "box.std.fs.relative(\"%s/include/./box.h\")", "include/box.h" },
+        { "box.std.fs.relative(\"include//box.h\")", "include/box.h" },
+        { "box.std.fs.relative(\"\")", "" }
+    };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(checks) / sizeof(checks[0])); i ++) {
+        char *expr = flecs_asprintf(checks[i][0], dir);
+        ecs_value_t v = {0};
+        test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+        test_assert(v.type == ecs_id(ecs_string_t));
+        test_str(*(char**)v.ptr, checks[i][1]);
+        ecs_ptr_free(world, v.type, v.ptr);
+        ecs_os_free(expr);
+    }
+
+    ecs_os_free(dir);
+    ecs_os_free(found);
     ecs_fini(world);
 }
 

@@ -458,6 +458,42 @@ void Shell_script_of(void) {
     ecs_fini(world);
 }
 
+void Shell_script_of_any_spelling(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.command.commands.script_load(\"test/assets/app/../app/restart_plain.flecs\")", &v,
+        NULL) != NULL);
+    ecs_entity_t loaded = *(ecs_entity_t*)v.ptr;
+    ecs_ptr_free(world, v.type, v.ptr);
+    test_assert(loaded != 0);
+    test_assert(loaded == ecs_lookup(world, "test.assets.app.restart_plain\\.flecs"));
+
+    char cwd[4096];
+    test_assert(getcwd(cwd, sizeof(cwd)) != NULL);
+    const char *filename = ecs_get(world, loaded, EcsScript)->filename;
+    char *abs = filename[0] == '/' ? ecs_os_strdup(filename) :
+        flecs_asprintf("%s/%s", cwd, filename);
+    const char *spellings[] = { "%s", "./test/assets/app/restart_plain.flecs",
+        "test//assets/./app/restart_plain.flecs" };
+
+    for (int32_t i = 0; i < (int32_t)(sizeof(spellings) / sizeof(spellings[0])); i ++) {
+        char *file = flecs_asprintf(spellings[i], abs);
+        char *expr = flecs_asprintf("box.command.commands.script_of(\"%s\")", file);
+        v = (ecs_value_t){0};
+        test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+        test_uint(*(ecs_entity_t*)v.ptr, loaded);
+        ecs_ptr_free(world, v.type, v.ptr);
+        ecs_os_free(expr);
+        ecs_os_free(file);
+    }
+
+    ecs_os_free(abs);
+    ecs_fini(world);
+}
+
 void Shell_script_of_reactive(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

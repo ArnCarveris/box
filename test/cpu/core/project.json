@@ -302,6 +302,16 @@
                 ]
             },
             {
+                "id": "FileName",
+                "testcases": [
+                    "relative_kept",
+                    "relative_in_cwd",
+                    "relative_in_ancestor",
+                    "relative_shadowed",
+                    "relative_outside_project"
+                ]
+            },
+            {
                 "id": "TileTerrain",
                 "testcases": [
                     "grid_pixels",

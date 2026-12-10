@@ -50,14 +50,15 @@ static void box_command_scripts_dtor(
  * loaded already.
  *
  * @param world The world
- * @param file The file, relative to the working directory or an ancestor
+ * @param file The file, named by box_file_relative for the entity
  * @return The script entity, 0 when the file was not found or failed to load
  */
 static ecs_entity_t box_command_script_load(
     ecs_world_t *world,
     const char *file)
 {
-    char *path = box_file_locate_cwd(file);
+    char *name = box_file_relative(file);
+    char *path = name ? box_file_locate_cwd(name) : NULL;
     ecs_entity_t scope, result = 0;
     const EcsScript *loaded;
     if (!path) {
@@ -66,7 +67,7 @@ static ecs_entity_t box_command_script_load(
     }
 
     scope = ecs_set_scope(world, 0);
-    result = ecs_new_from_path_w_sep(world, 0, file, "/", "/");
+    result = ecs_new_from_path_w_sep(world, 0, name, "/", "/");
     if (ecs_has(world, result, EcsScript)) {
         if (ecs_script_reload(world, result, NULL)) {
             result = 0;
@@ -84,6 +85,7 @@ static ecs_entity_t box_command_script_load(
 
 done:
     ecs_os_free(path);
+    ecs_os_free(name);
 
     return result;
 }
@@ -105,9 +107,9 @@ static void box_cmd_script_load(
     *(ecs_entity_t*)result->ptr = box_command_script_load(ctx->world, *(char**)argv[0].ptr);
 }
 
-/** The script_of command: the script a file is loaded as, the entity named after the path of the
- * file as script_load and include name it. A reactive script calls it again when the script is
- * loaded or unloaded.
+/** The script_of command: the script a file is loaded as, the entity named after the name
+ * box_file_relative gives the file, as script_load and include name it. A reactive script calls
+ * it again when the script is loaded or unloaded.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -121,7 +123,8 @@ static void box_cmd_script_of(
     ecs_value_t *result)
 {
     ecs_world_t *world = ctx->world;
-    const char *file = *(char**)argv[0].ptr;
+    char *named = box_file_relative(*(char**)argv[0].ptr);
+    const char *file = named;
     ecs_entity_t cur = 0;
     bool found = false;
     (void)argc;
@@ -149,6 +152,7 @@ static void box_cmd_script_of(
     }
 
     *(ecs_entity_t*)result->ptr = found && ecs_has(world, cur, EcsScript) ? cur : 0;
+    ecs_os_free(named);
 }
 
 /** The script_unload command: queue a script to be unloaded at the start of the next frame, so
