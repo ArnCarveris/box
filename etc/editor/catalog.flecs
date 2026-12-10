@@ -1,5 +1,5 @@
 // The assets the asset browser shows: the files under the folder of the project, sorted into
-// kinds by their extension, and the templates the scripts of the scene declare.
+// kinds by their extension, and the templates and prefabs the script files declare.
 
 module box.editor
 
@@ -9,7 +9,8 @@ using box.std
 using box.material
 
 export const asset_kinds: string[] =
-  ["scene", "template", "material", "script", "image", "model", "font", "audio", "shader"]
+  ["scene", "template", "prefab", "material", "script", "image", "model", "font", "audio",
+   "shader"]
 
 // The kind of a file by its extension. A script in a folder named scenes is a scene
 fn file_kind(path: string) -> string {
@@ -25,8 +26,8 @@ fn file_kind(path: string) -> string {
 
 // The title of a kind of asset, as the browser lists it
 fn kind_title(kind: string) -> string {
-  kind == "scene" ? "Scenes" : kind == "template" ? "Templates" : kind == "script" ? "Scripts" :
-  kind == "material" ? "Materials" :
+  kind == "scene" ? "Scenes" : kind == "template" ? "Templates" : kind == "prefab" ? "Prefabs" :
+  kind == "material" ? "Materials" : kind == "script" ? "Scripts" :
   kind == "image" ? "Images" : kind == "model" ? "Models" : kind == "font" ? "Fonts" :
   kind == "audio" ? "Audio" : kind == "shader" ? "Shaders" : kind == "dir" ? "Folders" : "Files"
 }
@@ -34,15 +35,15 @@ fn kind_title(kind: string) -> string {
 // The icon of a kind of asset
 fn asset_icon(kind: string) -> string {
   kind == "dir" ? "folder_fill" : kind == "scene" ? "scene" : kind == "template" ? "template" :
-  kind == "material" ? "material" :
+  kind == "prefab" ? "instance" : kind == "material" ? "material" :
   kind == "script" ? "script" : kind == "image" ? "image" : kind == "model" ? "model" :
   kind == "font" ? "font" : kind == "audio" ? "sound" : kind == "shader" ? "shader" : "file"
 }
 
 // The tint of the icon of a kind of asset
 fn asset_tint(kind: string) -> Rgb {
-  kind == "dir" ? tint_folder : kind == "scene" ? tint_mesh : kind == "template" ? tint_template :
-  kind == "material" ? tint_material :
+  kind == "dir" ? tint_folder : kind == "scene" ? tint_mesh :
+  kind == "template" || kind == "prefab" ? tint_template : kind == "material" ? tint_material :
   kind == "script" ? tint_script : kind == "image" ? tint_material : kind == "model" ? tint_ui :
   kind == "font" ? tint_light : kind == "audio" ? tint_sound : kind == "shader" ? tint_effect :
   tint_module
@@ -67,55 +68,9 @@ fn scan_dir(out: Asset[], dir: string, depth: i32) -> Asset[] {
   list
 }
 
-// The templates the scripts of the scene and of the project declare
-fn scan_templates() -> Asset[] {
-  mut list: Asset[] = []
-
-  for row in shell.commands.core.query("flecs.script.Script, flecs.core.Component") {
-    const p = row.entity.path()
-
-    if !p.starts_with("box.") && !p.starts_with("flecs.") {
-      const scope = row.entity.parent()
-      list.push({name: row.entity.name(), path: p, kind: "template",
-        dir: scope != 0 ? scope.path() : ""})
-    }
-  }
-
-  list
-}
-
-fn scan_materials() -> Asset[] {
-  mut list: Asset[] = []
-
-  for m in material_list() {
-    const scope = m.parent()
-    list.push({name: m.name(), path: m.path(), kind: "material",
-      dir: scope != 0 ? scope.path() : ""})
-  }
-
-  list
-}
-
-// An asset index with the templates and materials the scripts declare now in place of the ones
-// it has
-fn with_templates(index: Asset[]) -> Asset[] {
-  mut list: Asset[] = []
-
-  for a in index {
-    if a.kind != "template" && a.kind != "material" {
-      list.push(a)
-    }
-  }
-
-  for t in scan_templates() {
-    list.push(t)
-  }
-
-  for m in scan_materials() {
-    list.push(m)
-  }
-
-  list
+// Whether a kind of asset is a template or prefab that a script file declares
+fn is_declared(kind: string) -> bool {
+  kind == "template" || kind == "prefab"
 }
 
 // The folders from the root of the project to a folder, the root first
@@ -227,6 +182,104 @@ fn scene_files() -> string[] {
 
 fn asset_in_use(path: string) -> bool {
   scene_files().any((f) -> { f == path || f.starts_with("{path}/") })
+}
+
+fn script_file(s: entity) -> string {
+  const root: entity = 0
+  const found = scripts(root).filter((i) -> { i.script == s })
+  found.count() > 0 ? found[0].filename : ""
+}
+
+// The template or prefab of a path in the asset index, the one of a file the scene includes
+// when more files declare it. An asset without a file when none does
+fn declaration(path: string, kind: string) -> Asset {
+  const files = scene_files()
+  const found = state.asset_index.filter((a) -> { a.kind == kind && a.path == path })
+  const used = found.filter((a) -> { files.contains(a.file) })
+  const none: Asset = {}
+  used.count() > 0 ? used[0] : found.count() > 0 ? found[0] : none
+}
+
+// A prop of a template as its declaration writes it
+fn prop_text(name: string, type: string, value: string) -> string {
+  const t = type != "" ? ": {type}" : ""
+  const v = value != "" ? " = {value}" : ""
+  "{name}{t}{v}"
+}
+
+// The templates and prefabs the files of the scene, the files outside of the folder of the
+// project the world loaded scripts from and the script files under that folder declare, in
+// that order, not those of the engine and of the editor. A file the world loaded is read as
+// the code of its script
+fn scan_templates() -> Asset[] {
+  const root: entity = 0
+  mut files: string[] = scene_files()
+  mut list: Asset[] = []
+
+  for info in scripts(root) {
+    const f = info.filename
+
+    if f != "" && !f.starts_with("{state.asset_root}/") && !f.starts_with("etc/editor") &&
+      !f.starts_with("etc/commands") && !files.contains(f)
+    {
+      files.push(f)
+    }
+  }
+
+  const listed = files
+  files.push(state.asset_root)
+
+  for f in files {
+    for d in box.asset.declarations(f) {
+      const engine = d.path.starts_with("box.") || d.path.starts_with("flecs.")
+      const again = f == state.asset_root && listed.contains(d.file)
+      const material = d.kind == "prefab" && is_material(root.lookup(d.path))
+
+      if !engine && !again && !material {
+        const props = str.join(d.props.map((p) -> { prop_text(p.name, p.type, p.value) }), ", ")
+        list.push({name: d.name, path: d.path, kind: d.kind, dir: fs.dir(d.file), file: d.file,
+          line: d.line, props: props})
+      }
+    }
+  }
+
+  list
+}
+
+// The shared materials of the scene, with the script file and line that declare them
+fn scan_materials() -> Asset[] {
+  mut list: Asset[] = []
+
+  for m in material_list() {
+    const scope = m.parent()
+    const where = script_get(m, flecs.core.Identifier)
+    list.push({name: m.name(), path: m.path(), kind: "material",
+      dir: scope != 0 ? scope.path() : "", file: script_file(where.script), line: where.line})
+  }
+
+  list
+}
+
+// An asset index with the templates, prefabs and materials the scripts declare now in place of
+// the ones it has
+fn with_templates(index: Asset[]) -> Asset[] {
+  mut list: Asset[] = []
+
+  for a in index {
+    if !is_declared(a.kind) && a.kind != "material" {
+      list.push(a)
+    }
+  }
+
+  for t in scan_templates() {
+    list.push(t)
+  }
+
+  for m in scan_materials() {
+    list.push(m)
+  }
+
+  list
 }
 
 fn include_name(file: string) -> string {
@@ -342,10 +395,4 @@ fn moved_path(p: string, from: string, to: string) -> string {
 
 fn gone_path(p: string, path: string) -> bool {
   p == path || p.starts_with("{path}/")
-}
-
-fn script_file(s: entity) -> string {
-  const root: entity = 0
-  const found = scripts(root).filter((i) -> { i.script == s })
-  found.count() > 0 ? found[0].filename : ""
 }

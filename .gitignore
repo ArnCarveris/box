@@ -17,3 +17,4 @@ core.[0-9]*
 .flecs
 audio_analyze_song.wav
 texture_cache/
+preview_cache/

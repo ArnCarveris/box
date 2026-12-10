@@ -66,5 +66,6 @@ void BoxImport(
     ECS_IMPORT(world, BoxInteraction);
     ECS_IMPORT(world, BoxWorld);
     ECS_IMPORT(world, BoxStd);
+    ECS_IMPORT(world, BoxAsset);
     box_command_scripts_load(world);
 }

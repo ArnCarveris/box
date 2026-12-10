@@ -1,0 +1,25 @@
+// Templates and prefabs of the asset tests, in a file that no scene includes
+
+using box.transform
+using box.geometry
+
+template Lamp {
+  prop height: f32 = 2
+
+  pole {
+    Position: {0, height / 2, 0}
+    Box: {0.1, height, 0.1}
+  }
+
+  shade {
+    Position: {0, height, 0}
+    Box: {0.5, 0.3, 0.5}
+  }
+}
+
+prefab Crate {
+  Box: {1, 1, 1}
+}
+
+prefab Marker {
+}

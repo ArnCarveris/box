@@ -1886,6 +1886,14 @@
                     "patterns_move",
                     "far_origin_not_blocky"
                 ]
+            },
+            {
+                "id": "Preview",
+                "testcases": [
+                    "template_from_unloaded_file",
+                    "image_on_disk_reused",
+                    "material_on_sphere"
+                ]
             }
         ]
     }

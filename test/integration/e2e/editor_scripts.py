@@ -383,14 +383,15 @@ def test_open_scene_views_from_its_camera(app):
 
 
 def test_open_scene_lists_its_templates(app):
-    names = 'eval "box.editor.state.asset_index.map((a) -> { a.kind + \\":\\" + a.name })"'
-    app.wait_for(names, lambda out: len(value(out)) > 0, what="the assets")
+    files = 'eval "box.editor.state.asset_index.map((a) -> { a.kind + \\":\\" + a.file })"'
+    layered = ROOT + "/scenes/layered/"
+    app.wait_for(files, lambda out: len(value(out)) > 0, what="the assets")
     app.exec("edit.open_scene " + LAYERED)
     wait_state(app, "scene_file", LAYERED, "layered.flecs as the scene")
-    app.wait_for(names, lambda out: "template:Lever" in value(out) and
-                 "template:Switch" in value(out), what="the templates of layered.flecs")
+    app.wait_for(files, lambda out: "template:%slever.flecs" % layered in value(out) and
+                 "template:%sswitch.flecs" % layered in value(out),
+                 what="the templates of layered.flecs")
     app.exec("edit.open_scene " + SCENE)
     wait_state(app, "scene_file", SCENE, "scripted.flecs as the scene")
-    shown = value(app.wait_for(names, lambda out: "template:Lever" not in value(out),
-                               what="no templates of layered.flecs"))
-    app.check("template:Switch" not in shown, "Switch is still listed: %s" % shown)
+    app.wait_for(files, lambda out: not any(layered in f for f in value(out)),
+                 what="no templates of layered.flecs")

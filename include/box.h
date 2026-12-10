@@ -47,6 +47,7 @@
 #include "box/interaction.h"
 #include "box/world.h"
 #include "box/std.h"
+#include "box/asset.h"
 
 #ifdef __cplusplus
 extern "C" {

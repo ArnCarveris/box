@@ -1,9 +1,10 @@
 // The asset browser: a sidebar with the kinds of assets and the folder tree, and the assets of
 // a folder or of a kind as tiles with a preview, or as a list.
 //
-// A double click opens an asset, a template dragged into a viewport is instanced where it is
-// dropped, a material or an image dragged onto a shape goes on the shape, and a right click opens
-// the commands of an asset.
+// A double click opens an asset, a template or prefab dragged into a viewport is instanced where
+// it is dropped, or under the entity of a row of the hierarchy it is dropped on, a material or an
+// image dragged onto a shape goes on the shape, and a right click opens the commands of an asset.
+// A template, a prefab or a material shows a preview the engine renders.
 
 module box.editor
 
@@ -19,7 +20,7 @@ using box.picking
 using box.ui
 
 // The assets the browser shows: the folders and files of a folder, the assets of a kind in
-// every folder, or every asset whose name contains the filter
+// every folder, or every asset whose name or file contains the filter
 fn asset_list(dir: string, kind: string, filter: string, index: Asset[]) -> Asset[] {
   const f = filter.lower()
 
@@ -27,12 +28,12 @@ fn asset_list(dir: string, kind: string, filter: string, index: Asset[]) -> Asse
 
   if kind != "all" || f != "" {
     list = index.filter((a) -> { a.kind != "dir" && (kind == "all" || a.kind == kind) &&
-      (f == "" || a.name.lower().contains(f)) })
+      (f == "" || a.name.lower().contains(f) || a.file.lower().contains(f)) })
   } else {
     list = index.filter((a) -> { a.dir == dir && a.kind == "dir" })
 
     for a in index {
-      if a.dir == dir && a.kind != "dir" && a.kind != "template" && a.kind != "material" {
+      if a.dir == dir && a.kind != "dir" && !is_declared(a.kind) && a.kind != "material" {
         list.push(a)
       }
     }
@@ -66,7 +67,8 @@ fn folder_rows(out: FolderRow[], dir: string, depth: i32, open: string[], index:
   rows
 }
 
-// The picture of an asset: the image itself, or the icon of its kind on a tile
+// The picture of an asset: the image itself, the preview of a template or prefab once it is
+// rendered, or the icon of its kind on a tile
 template AssetIcon {
   prop asset: Asset = {}
   prop size: f32 = 56
@@ -96,6 +98,25 @@ template AssetIcon {
     MaterialSwatch swatch(e: root_lookup(asset.path), size: size)
   } else if asset.kind == "dir" {
     Icon glyph(name: "folder_fill", size: size * 0.9, color: tint_folder)
+  } else if is_declared(asset.kind) && asset.file != "" {
+    const shot = box.asset.preview(asset.file, asset.path)
+    const ready = shot?[box.asset.PreviewStatus] ?
+      shot[box.asset.PreviewStatus].state == LoadReady : false
+
+    Rect: {1, 1}
+    Rgb: skin.field
+    Border: {radius: 6}
+
+    if ready {
+      picture {
+        Position: {0, 0, 0.1}
+        Rect: {size, size}
+        Image: {texture: shot}
+        Border: {radius: 6}
+      }
+    } else {
+      Icon glyph(name: asset_icon(asset.kind), size: size * 0.5, color: asset_tint(asset.kind))
+    }
   } else {
     Rect: {1, 1}
     Rgb: skin.field
@@ -171,9 +192,9 @@ fn drop_row(x: f32, y: f32) -> entity {
 }
 
 // One asset. A click chooses it, a double click opens it, a drag into a viewport drops it: a
-// template where it is dropped, a material or an image on the shape it is dropped on. A material
-// or an image also drops on a row of the hierarchy, and a texture slot takes an image. A click
-// opens a script
+// template or prefab where it is dropped, a material or an image on the shape it is dropped on.
+// A row of the hierarchy takes a template or prefab as a child and a material or an image on
+// its shape, and a texture slot takes an image. A click opens a script
 template AssetTile : Hot {
   prop asset: Asset = {}
   prop row: bool = false
@@ -181,8 +202,8 @@ template AssetTile : Hot {
   mut dragged: f32 = 0
 
   const chosen = state.asset == asset.path
-  const renaming = state.asset_renaming == asset.path && asset.kind != "template" &&
-    asset.kind != "material"
+  const declared = is_declared(asset.kind)
+  const renaming = state.asset_renaming == asset.path && !declared && asset.kind != "material"
   const title = !row && asset.name.len() > 14 ? "{asset.name.sub(0, 13)}…" : asset.name
 
   Cursor: {CursorPointer}
@@ -200,7 +221,8 @@ template AssetTile : Hot {
     } else {
       Label row_caption(text: asset.name, color: chosen ? skin.text : skin.muted)
       Spring row_gap()
-      Label row_where(text: asset.dir, size: skin.small, color: skin.faint)
+      Label row_where(text: declared ? "{asset.file}:{asset.line}" : asset.dir,
+        size: skin.small, color: skin.faint)
     }
   } else {
     Layout: {direction: Column, h: Center, padding: {8, 6, 4, 4}, spacing: 6}
@@ -212,6 +234,11 @@ template AssetTile : Hot {
     } else {
       Label tile_caption(text: title, size: skin.small, color: chosen ? skin.text : skin.muted)
     }
+  }
+
+  if declared {
+    const props = asset.props != "" ? " ({asset.props})" : ""
+    Tip hint(text: "{asset.path}{props} in {asset.file}:{asset.line}")
   }
 
   async {
@@ -233,7 +260,9 @@ template AssetTile : Hot {
         box.command.commands.edit.asset_drag(asset.path, asset.kind)
       }
 
-      if e.buttons == 1 && dragged >= 6 && (asset.kind == "material" || asset.kind == "image") {
+      if e.buttons == 1 && dragged >= 6 &&
+        (declared || asset.kind == "material" || asset.kind == "image")
+      {
         const row = drop_row(e.screen_x, e.screen_y)
         box.command.commands.edit.tree_drop(row != 0 ? row[TreeRow].e : row)
       }
@@ -277,7 +306,9 @@ template AssetTile : Hot {
           const slot = over[TextureSlot]
           box.command.commands.run(
             "edit.texture_drop {slot.e.path()} {slot.slot} {path} {asset.kind}")
-        } else if over != 0 && over.has(TreeRow) && asset.kind != "template" {
+        } else if over != 0 && over.has(TreeRow) && declared {
+          box.command.commands.edit.asset_drop_into(asset.path, asset.kind, over[TreeRow].e)
+        } else if over != 0 && over.has(TreeRow) {
           box.command.commands.run(
             "edit.asset_drop_on {over[TreeRow].e.path()} {path} {asset.kind}")
         } else if over != 0 && over.has(ViewportPanel) {
@@ -608,7 +639,7 @@ template AssetBrowser {
 template AssetGhost {
   const path = state.drag_asset
   const kind = state.drag_asset_kind
-  const ok = kind == "template" || kind == "material" || kind == "image"
+  const ok = is_declared(kind) || kind == "material" || kind == "image"
 
   Position: {0, 0, 96}
   Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 10}, spacing: 6}

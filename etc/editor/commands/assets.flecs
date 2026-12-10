@@ -88,7 +88,8 @@ fn browse_kind(kind: string) -> string {
   }
 
   state.asset_kind = kind
-  state.asset_list_view = kind != "all" && kind != "image" && kind != "material"
+  state.asset_list_view = kind != "all" && kind != "image" && kind != "material" &&
+    !is_declared(kind)
   state.asset = ""
   kind
 }
@@ -130,7 +131,9 @@ fn asset_filter(text: string) -> string {
 fn asset(path: string) -> string {
   const root: entity = 0
 
-  if path != "" && !fs.exists(path) && root.lookup(path) == 0 {
+  if path != "" && !fs.exists(path) && root.lookup(path) == 0 &&
+    !state.asset_index.any((a) -> { is_declared(a.kind) && a.path == path })
+  {
     fail("No asset {path}")
   }
 
@@ -156,10 +159,10 @@ fn asset_drag_end() -> string {
 // Open the context menu of an asset under the pointer
 fn asset_popup(path: string, kind: string) -> bool {
   const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  const entity = is_declared(kind) || kind == "material"
   state.asset = path
-  popup(asset_menu(path, kind, kind != "template" && kind != "material" && asset_in_use(path),
-    includable(path)),
-    cursor.x, cursor.y)
+  popup(asset_menu(path, kind, entity ? declaration(path, kind).file : "",
+    !entity && asset_in_use(path), includable(path)), cursor.x, cursor.y)
 }
 
 // Show a script in the script editor: the script that declares an entity or a template, or a
@@ -268,8 +271,23 @@ fn script_revert() -> bool {
   true
 }
 
+// Show a script file in the script editor at a line: the script the world loaded from it, or
+// the file
+fn edit_line(file: string, line: i32) -> string {
+  const loaded = script_of(file)
+
+  if loaded != 0 {
+    edit_script(loaded)
+  } else {
+    edit_file(file)
+  }
+
+  state.script_goto = line
+  file
+}
+
 // Open an asset: a folder is browsed, a scene is opened, a script or a shader is shown in the
-// script editor and a template shows the script that declares it
+// script editor and a template or prefab shows the script that declares it at its declaration
 fn asset_open(path: string, kind: string) -> bool {
   const root: entity = 0
 
@@ -285,8 +303,14 @@ fn asset_open(path: string, kind: string) -> bool {
     } else {
       edit_file(path)
     }
-  } else if kind == "template" {
-    edit_script(root.lookup(path))
+  } else if is_declared(kind) {
+    const found = declaration(path, kind)
+
+    if found.file != "" {
+      edit_line(found.file, found.line)
+    } else {
+      edit_script(root.lookup(path))
+    }
   } else if kind == "material" {
     select(root.lookup(path))
   } else {
@@ -518,33 +542,57 @@ fn asset_include(path: string) -> bool {
   ok
 }
 
-// Put an asset in the scene at a point of the viewport, in points from its top left corner:
-// a template becomes an instance where the point meets the scene, or the ground
-fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
+// Put a template or prefab in the scene under a parent, 0 for the root of the scene, at a
+// position in the parent. One that a script the scene does not include declares is included
+// first, in the same step of the undo history
+fn place(path: string, kind: string, parent: entity, x: f32, y: f32, z: f32) -> entity {
   const root: entity = 0
+  const loaded = root.lookup(path)
+  const owner = declared_by(loaded)
+  const file = owner != 0 ? script_file(owner) : declaration(path, kind).file
+  const included = owner != 0 &&
+    scene_files().map((f) -> { loaded_script(f) }).contains(owner)
+  const parts = path.split(".")
+  const name = parts[parts.count() - 1]
+  const where = file != "" ? file : owner != 0 ? owner.path() : path
   mut made: entity = 0
 
-  if kind == "template" {
-    const at = scene_point(state.view, x, y)
-    const t = root.lookup(path)
-    const owner = declared_by(t)
-    const outside = owner != 0 && !scene_files().map((f) -> { loaded_script(f) }).contains(owner)
-    const file = outside ? script_file(owner) : ""
+  if owner == 0 && file == "" {
+    say("No {kind} {path}")
+  } else if included {
+    made = instantiate(loaded, parent, x, y, z)
+  } else if include_name(file) == "" {
+    say("{name} is declared by {where}, outside the folder of the scene")
+  } else {
+    begin("Create {name.lower()}", "")
 
-    if outside && include_name(file) == "" {
-      const where = file != "" ? file : owner.path()
-      say("{t.name()} is declared by {where}, outside the folder of the scene")
-    } else if outside {
-      begin("Create {t.name().lower()}", "")
+    mut at = ""
 
-      if asset_include(file) {
-        made = instantiate(t, 0, at.x, at.y, at.z)
-      }
-
-      commit()
-    } else {
-      made = instantiate(t, 0, at.x, at.y, at.z)
+    if asset_include(file) {
+      made = instantiate(root.lookup(path), parent, x, y, z)
+      at = made != 0 ? made.path() : ""
     }
+
+    commit()
+
+    if at != "" {
+      made = root.lookup(at)
+      select(made)
+    }
+  }
+
+  made
+}
+
+// Put an asset in the scene at a point of the viewport, in points from its top left corner:
+// a template or prefab becomes an instance where the point meets the scene, or the ground, and
+// a material or an image goes on the shape at the point
+fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
+  mut made: entity = 0
+
+  if is_declared(kind) {
+    const at = scene_point(state.view, x, y)
+    made = place(path, kind, 0, at.x, at.y, at.z)
   } else if kind == "material" || kind == "image" {
     const hit = box.picking.pick(scene_view_of(state.view), x, y)
     mut at = hit.entity
@@ -559,7 +607,23 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
       say("Drop {fs.base(path)} on a shape")
     }
   } else {
-    say("Only templates, materials and images can be dropped in the scene")
+    say("Only templates, prefabs, materials and images can be dropped in the scene")
+  }
+
+  state.drag_asset = ""
+  made
+}
+
+// Put a template or prefab in the scene as a child of an entity, at its origin
+fn asset_drop_into(path: string, kind: string, parent: entity) -> entity {
+  mut made: entity = 0
+
+  if !is_declared(kind) {
+    say("Only templates and prefabs can be dropped on an entity")
+  } else if parent != 0 && declared_by(parent) == 0 && !prefab_part(parent) {
+    say("{parent.name()} is not declared by a script")
+  } else {
+    made = place(path, kind, parent, 0, 0, 0)
   }
 
   state.drag_asset = ""

@@ -194,6 +194,24 @@
                     "box_removed",
                     "box_from_script"
                 ]
+            },
+            {
+                "id": "Asset",
+                "testcases": [
+                    "declarations_list",
+                    "declarations_function",
+                    "declarations_unparsable_file",
+                    "declarations_changed_file",
+                    "declarations_of_file",
+                    "declarations_of_loaded_script",
+                    "declarations_create_no_entities",
+                    "preview_entity_per_declaration",
+                    "preview_scene_of_unloaded_template",
+                    "preview_scene_of_loaded_prefab",
+                    "preview_nothing_to_draw",
+                    "preview_material_on_sphere",
+                    "preview_unknown_declaration"
+                ]
             }
         ]
     }

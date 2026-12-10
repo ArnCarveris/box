@@ -1,0 +1,9 @@
+// A prefab of the asset tests in a folder of its own, inside a module
+
+module props
+
+using box.geometry
+
+prefab Barrel {
+  Sphere: {radius: 0.5}
+}

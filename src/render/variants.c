@@ -30,8 +30,9 @@ typedef struct box_variant_scene_t {
 /** State of the mesh shaders of the scenes */
 typedef struct box_variants_t {
     ecs_map_t scenes;       /**< Scene root (0 for the default scene) to box_variant_scene_t */
-    ecs_map_t quiet;        /**< The scene roots of the impostor bakes
-                             *   (box_render_variants_impostor_scene) */
+    ecs_map_t quiet;        /**< Scene roots whose lost features are not logged, to 1 for the
+                             *   impostor bakes (box_render_variants_impostor_scene) and 0 for
+                             *   the others (box_render_variants_quiet_scene) */
     ecs_query_t *query;     /**< The entities with MeshShader */
     bool dirty;             /**< A MeshShader or a Scene changed since the scenes were built */
 } box_variants_t;
@@ -256,7 +257,8 @@ static box_variant_scene_t* box_variants_scene_new(
     box_variant_scene_t *result = ecs_os_calloc_t(box_variant_scene_t);
     const Scene *f = box_variants_scene_get(world, scene);
     result->lighting = box_variants_lighting(f);
-    if (ecs_map_get(&state->quiet, scene)) {
+    const ecs_map_val_t *quiet = ecs_map_get(&state->quiet, scene);
+    if (quiet && *quiet) {
         result->lighting |= BOX_RENDER_FEATURE_IMPOSTOR_BAKE;
     }
 
@@ -277,6 +279,32 @@ static box_variant_scene_t* box_variants_scene_new(
     return result;
 }
 
+/** Forget the quiet scenes that were deleted.
+ *
+ * @param world The world
+ * @param state The state
+ */
+static void box_variants_prune(
+    const ecs_world_t *world,
+    box_variants_t *state)
+{
+    ecs_vec_t gone;
+    int32_t i;
+    ecs_map_iter_t it = ecs_map_iter(&state->quiet);
+    ecs_vec_init_t(NULL, &gone, ecs_entity_t, 0);
+    while (ecs_map_next(&it)) {
+        if (!ecs_is_alive(world, ecs_map_key(&it))) {
+            *ecs_vec_append_t(NULL, &gone, ecs_entity_t) = ecs_map_key(&it);
+        }
+    }
+
+    for (i = 0; i < ecs_vec_count(&gone); i ++) {
+        ecs_map_remove(&state->quiet, *ecs_vec_get_t(&gone, ecs_entity_t, i));
+    }
+
+    ecs_vec_fini_t(NULL, &gone, ecs_entity_t);
+}
+
 /** Build the shaders of every scene with a MeshShader again.
  *
  * @param world The world
@@ -292,6 +320,7 @@ static void box_variants_build(
     ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &shaders, MeshShader, 0);
     box_variants_clear(state);
+    box_variants_prune(world, state);
     state->dirty = false;
     while (ecs_query_next(&it)) {
         const MeshShader *m = ecs_field(&it, MeshShader, 0);
@@ -584,6 +613,17 @@ done:
 }
 
 void box_render_variants_impostor_scene(
+    ecs_world_t *world,
+    ecs_entity_t scene)
+{
+    const RenderVariants *variants = ecs_singleton_get(world, RenderVariants);
+    if (variants && variants->state) {
+        ecs_map_ensure(&variants->state->quiet, scene)[0] = 1;
+        variants->state->dirty = true;
+    }
+}
+
+void box_render_variants_quiet_scene(
     ecs_world_t *world,
     ecs_entity_t scene)
 {

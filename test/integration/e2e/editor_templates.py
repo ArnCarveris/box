@@ -174,6 +174,8 @@ def test_template_asset_opens_script(app):
     tile = [r["entity"] for r in parse_value(out) if inner(r)["asset"]["path"] == "Post"][0]
     click(app, tile, "right")
     menu = app.wait_for("query box.editor.MenuRow", lambda out: any(
-        inner(r)["item"]["label"] == "Open" for r in parse_value(out)), what="the menu of Post")
-    click(app, [r["entity"] for r in parse_value(menu) if inner(r)["item"]["label"] == "Open"][0])
+        inner(r)["item"]["label"] == "Open Script" for r in parse_value(out)),
+        what="the menu of Post")
+    click(app, [r["entity"] for r in parse_value(menu)
+                if inner(r)["item"]["label"] == "Open Script"][0])
     wait_script(app, "the script of Post from the asset browser")

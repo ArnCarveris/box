@@ -326,18 +326,19 @@ fn material_menu(e: entity) -> MenuItem[] {
 }
 
 // The context menu of an asset
-fn asset_menu(path: string, kind: string, used: bool, includable: bool) -> MenuItem[] {
-  const entity = kind == "template" || kind == "material"
-  const dir = entity ? "" : fs.dir(path)
-  const file = !entity
+fn asset_menu(path: string, kind: string, file: string, used: bool, includable: bool)
+  -> MenuItem[]
+{
+  const declared = kind == "template" || kind == "prefab"
+  const entity = declared || kind == "material"
+  const dir = entity ? fs.dir(file) : fs.dir(path)
   const p = str.quote(path)
   const items: MenuItem[] = [
-    item_if(kind == "scene" ? "Open Scene" : kind == "dir" ? "Open Folder" : "Open",
-      "edit.asset_open {path} {kind}", "", "open",
+    item_if(kind == "scene" ? "Open Scene" : kind == "dir" ? "Open Folder" :
+      declared ? "Open Script" : "Open", "edit.asset_open {path} {kind}", "", "open",
       kind == "scene" || kind == "script" || kind == "dir" || entity || kind == "shader"),
     item_if("Open as Scene", "edit.open_scene {path}", "", "scene", kind == "script"),
-    item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus",
-      kind == "template"),
+    item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus", declared),
     item_if("Apply to Selection", "edit.material_apply_selection {path}", "", "material",
       kind == "material" && state.selection.any((e) -> { has_surface(e) && !is_material(e) })),
     item_if("Edit Script", "edit.edit_script {path}", "", "script", kind == "material"),
@@ -345,11 +346,12 @@ fn asset_menu(path: string, kind: string, used: bool, includable: bool) -> MenuI
       (kind == "script" || kind == "scene") && includable),
     item_if("Show in Folder", "edit.browse {dir}", "", "folder", dir != ""),
     sep(),
-    item_if("Rename", "edit.asset_rename_begin {p}", "", "rename", file && !used),
-    item_if("Duplicate", "edit.asset_duplicate {p}", "", "duplicate", file),
-    item_if("Delete", "edit.asset_delete_ask {p}", "", "trash", file && !used),
+    item_if("Rename", "edit.asset_rename_begin {p}", "", "rename", !entity && !used),
+    item_if("Duplicate", "edit.asset_duplicate {p}", "", "duplicate", !entity),
+    item_if("Delete", "edit.asset_delete_ask {p}", "", "trash", !entity && !used),
     sep(),
     item("Copy Path", "edit.copy_text {path}", "", "link"),
+    item_if("Copy File Path", "edit.copy_text {file}", "", "file", entity && file != ""),
     item("Refresh", "edit.asset_scan", "", "refresh")
   ]
   items

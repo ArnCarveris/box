@@ -917,31 +917,46 @@ template TextureThumb {
   }
 }
 
+// The look of a material: the preview the engine renders of a shared material on a sphere once
+// it is rendered, else its color, opacity and albedo texture on a checker
 template MaterialSwatch {
   prop e: entity = 0
   prop size: f32 = 56
 
+  const none: entity = 0
   const tex = slot_texture(e, "albedo")
   const alpha = reflect.alive(e) && e.has(Opacity) ? e[Opacity].value : 1
+  const file = is_material(e) ? script_file(script_get(e, flecs.core.Identifier).script) : ""
+  const shot = file != "" ? box.asset.preview(file, e.path()) : none
+  const ready = shot != 0 && shot?[box.asset.PreviewStatus] ?
+    shot[box.asset.PreviewStatus].state == LoadReady : false
 
   Layout: {direction: Row, h: Center, v: Middle}
   Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
 
-  checker {
-    Rect: {size, size}
-    Image: {texture: images.lookup("checker")}
-    Rgb: {90, 94, 104}
-    Border: {radius: 6}
-
-    paint {
-      Position: {0, 0, 0.1}
+  if ready {
+    picture {
       Rect: {size, size}
-      Rgb: reflect.alive(e) ? surface_color(e) : default_rgb
-      Opacity: {alpha}
+      Image: {texture: shot}
       Border: {width: 1, radius: 6, color: solid(skin.line)}
+    }
+  } else {
+    checker {
+      Rect: {size, size}
+      Image: {texture: images.lookup("checker")}
+      Rgb: {90, 94, 104}
+      Border: {radius: 6}
 
-      if tex != 0 {
-        Image: {texture: tex}
+      paint {
+        Position: {0, 0, 0.1}
+        Rect: {size, size}
+        Rgb: reflect.alive(e) ? surface_color(e) : default_rgb
+        Opacity: {alpha}
+        Border: {width: 1, radius: 6, color: solid(skin.line)}
+
+        if tex != 0 {
+          Image: {texture: tex}
+        }
       }
     }
   }

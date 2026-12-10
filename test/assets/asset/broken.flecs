@@ -1,0 +1,4 @@
+// A file of the asset tests that does not parse
+
+prefab Broken {
+  Box: {1, 1, 1

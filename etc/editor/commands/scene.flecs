@@ -367,7 +367,7 @@ fn create(parent: entity, base: string, body: string) -> entity {
   create_under(edit_target(parent), base, body)
 }
 
-// Create an instance of a template under the entity an edit changes, see instantiate
+// Create an instance of a template or prefab under the entity an edit changes, see instantiate
 fn instantiate_under(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
   expect_alive(kind)
   scope_script(parent)
@@ -375,10 +375,11 @@ fn instantiate_under(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> en
   const name = unique(parent, kind.name().lower())
   const at = "{str.number(x, 3)}, {str.number(y, 3)}, {str.number(z, 3)}"
   const path = parent != 0 ? "{parent.path()}.{name}" : name
+  const head = kind?[flecs.core.Prefab] ? "{name} : {kind.path()}" : "{kind.path()} {name}"
   mut e: entity = 0
   begin("Create {name}", "")
 
-  if insert(parent, "{kind.path()} {name} \{\n  box.transform.Position: \{{at}}\n}") != 0 {
+  if insert(parent, "{head} \{\n  box.transform.Position: \{{at}}\n}") != 0 {
     e = root.lookup(path)
   }
 
@@ -391,7 +392,7 @@ fn instantiate_under(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> en
   e
 }
 
-// Create an instance of a template under a parent at a position, and select it
+// Create an instance of a template or prefab under a parent at a position, and select it
 fn instantiate(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
   instantiate_under(kind, edit_target(parent), x, y, z)
 }

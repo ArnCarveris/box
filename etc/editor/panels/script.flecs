@@ -62,7 +62,8 @@ template Gutter {
   }
 }
 
-// The code of the script the editor shows, with its line numbers
+// The code of the script the editor shows, with its line numbers. The line state.script_goto is
+// selected and scrolled into view
 template CodeArea {
   prop code: string = ""
   prop error: i32 = 0
@@ -99,6 +100,26 @@ template CodeArea {
   Gutter gutter(lines: status.lines, scroll: status.scroll_y,
     line_height: status.line_height > 0 ? status.line_height : 17, caret: status.line,
     error: error, height: this[layout.Bounds].height)
+
+  async {
+    while true {
+      if state.script_goto > 0 {
+        await next_frame()
+        const lines = body.input[TextEdit].value.split("\n")
+        const n = min(state.script_goto, lines.count())
+        mut at = 0
+
+        for i in 0..n - 1 {
+          at += lines[i].len() + 1
+        }
+
+        ui.select(body.input, at, n > 0 ? at + lines[n - 1].len() : at)
+        state.script_goto = 0
+      }
+
+      await on.assign(state)
+    }
+  }
 }
 
 // The button that shows the script the editor shows, and opens the list of scripts

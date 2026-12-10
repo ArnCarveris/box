@@ -33,8 +33,10 @@ struct PanelSlot(
 // which is also the height of an orthographic view
 struct ViewCam(mode: string, pivot: vec3, yaw: f32, pitch: f32, distance: f32)
 
-// An asset of the asset browser: its name, its path, its kind and the folder it is in
-struct Asset(name: string, path: string, kind: string, dir: string)
+// An asset of the asset browser: its name, its path, its kind and the folder it is in. A template
+// or prefab has the path of its entity, the script file and line that declare it and its props
+struct Asset(name: string, path: string, kind: string, dir: string, file: string, line: i32,
+  props: string)
 
 // Where a viewport is in the window, in points
 struct ViewRect(x: f32, y: f32, w: f32, h: f32)
@@ -230,10 +232,12 @@ state {
   export mut console_output: string[] = []
 
   // The code in the script editor, whether it was typed into the editor and not yet applied, and
-  // the code of the file the editor shows as it was read or saved
+  // the code of the file the editor shows as it was read or saved. The editor selects the line
+  // script_goto and resets it to 0
   export mut script_text: string = ""
   export mut script_edited: bool = false
   export mut file_text: string = ""
+  export mut script_goto: i32 = 0
 
   // Whether the list of components that can be added is open, and the text it is filtered with
   export mut adding: bool = false
