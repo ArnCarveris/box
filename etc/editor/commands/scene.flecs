@@ -48,6 +48,19 @@ fn member_text(e: entity, component: id, member: string) -> string {
   kind == "string" ? str.quote(text) : kind == "entity" && text == "" ? "0" : text
 }
 
+fn changed_text(e: entity, component: id) -> string {
+  mut parts: string[] = []
+
+  for m in reflect.members(reflect.value_type(component)) {
+    if reflect.get(e, component, m.name) != reflect.default(component, m.name) {
+      parts.push("{m.name}: {member_text(e, component, m.name)}")
+    }
+  }
+
+  const body = str.join(parts, ", ")
+  "\{{body}}"
+}
+
 // Set a component of a part of an instance of a prefab in the statement of the instance, in
 // the open transaction: a statement in blocks with the names of the parts down to it, which go
 // into the statement of the instance or of the nearest part it declares
@@ -118,7 +131,9 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
     begin("Set {title}", key)
     touch(v.script)
 
-    if member == "" || !script_get(e, component).declared ||
+    if member != "" && !member.contains("[") && !script_get(e, component).declared {
+      script_insert(e, "{prefab_short_name(v.script, name)}: {changed_text(e, component)}")
+    } else if member == "" || !script_get(e, component).declared ||
       member.contains("[") && !v.declared
     {
       script_set(e, component, reflect.get(e, component, ""))

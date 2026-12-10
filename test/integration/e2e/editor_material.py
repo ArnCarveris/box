@@ -187,7 +187,7 @@ ball {
 CRATE = """prefab Crate {
   Rgb: {r: 180, g: 120, b: 60}
   PbrMaterial: {metallic: 0.2, roughness: 0.6}
-  PbrTextures: {albedo: fan, emissive: 0, orm: 0, normal: 0}
+  PbrTextures: {albedo: fan}
 }"""
 
 
@@ -312,7 +312,7 @@ def test_drop_image_on_slot_and_clear(app):
         app.check('fan {\n  box.texture.Path: {path: "%s/fan.svg"}\n}' % folder in code,
                   "dropping fan.svg declared %s" % code)
         app.check(code.index("fan {") < code.index("crate {"), "fan is declared after crate")
-        app.check("PbrTextures: {albedo: fan, emissive: 0, orm: 0, normal: 0}" in
+        app.check("PbrTextures: {albedo: fan}" in
                   source(app, "crate"), "the drop wrote %s" % source(app, "crate"))
         app.check(errors(app) == [], "the drop left errors: %s" % errors(app))
 
@@ -627,5 +627,27 @@ def test_save_material_asks_for_its_name(app):
         app.wait_for('eval "box.editor.state.material_naming"', '""', what="the name closed")
         app.expect('eval "box.editor.state.active.path()"', '"ball"')
         app.check(errors(app) == [], "naming the material left errors: %s" % errors(app))
+    finally:
+        remove(app, folder)
+
+
+def test_new_component_writes_only_changed_members(app):
+    folder = project(app)
+    try:
+        app.exec("edit.select crate")
+        click(app, slot(app, "crate", "albedo") + ".pick")
+        click(app, choice(app, "fan.svg"))
+        wait_source(app, "crate", "PbrTextures:", "the textures of crate")
+        app.check("PbrTextures: {albedo: fan}\n" in source(app, "crate"),
+                  "the slot wrote %s" % source(app, "crate"))
+        app.exec("edit.set ball box.material.Emissive strength 2")
+        app.check("Emissive: {strength: 2}\n" in source(app, "ball"),
+                  "the member wrote %s" % source(app, "ball"))
+        app.check(errors(app) == [], "the edits left errors: %s" % errors(app))
+
+        app.exec('edit.material_save crate ""')
+        app.exec("edit.material_unlink crate")
+        app.check("PbrTextures: {albedo: fan}\n" in source(app, "crate") and
+                  "(IsA" not in source(app, "crate"), "unlink wrote %s" % source(app, "crate"))
     finally:
         remove(app, folder)

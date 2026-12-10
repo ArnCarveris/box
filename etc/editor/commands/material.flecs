@@ -371,7 +371,7 @@ fn material_save(e: entity, name: string) -> entity {
   const root: entity = 0
   const target = e.path()
   const parts = material_parts(e)
-  const values = parts.map((c) -> { reflect.get(e, c, "") })
+  const values = parts.map((c) -> { changed_text(e, c) })
   const title = name != "" ? material_name(name) : material_proposal(e)
   const old = material_of(e)
 
@@ -395,7 +395,8 @@ fn material_save(e: entity, name: string) -> entity {
   touch(s)
 
   for i in 0..parts.count() {
-    script_set(root.lookup(title), parts[i], values[i])
+    script_insert(root.lookup(title),
+      "{prefab_short_name(s, reflect.id(parts[i]))}: {values[i]}")
   }
 
   touch(owner)
@@ -489,13 +490,14 @@ fn material_unlink(e: entity) -> bool {
   }
 
   const parts = reflect.ids(m).filter((c) -> { material_part(c) && !reflect.owns(e, c) })
-  const values = parts.map((c) -> { reflect.get(e, c, "") })
+  const values = parts.map((c) -> { changed_text(e, c) })
   begin("Unlink {m.name()}", "")
   touch(owner)
   script_remove(e, core.pair(flecs.core.IsA, m))
 
   for i in 0..parts.count() {
-    script_set(root.lookup(target), parts[i], values[i])
+    script_insert(root.lookup(target),
+      "{prefab_short_name(owner, reflect.id(parts[i]))}: {values[i]}")
   }
 
   commit()
