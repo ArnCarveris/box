@@ -754,6 +754,7 @@ static void box_mesh_register(
     ECS_META_COMPONENT(world, MeshPointsOnMesh);
     ECS_META_COMPONENT(world, MeshInstanceOnPoints);
     ECS_META_COMPONENT(world, MeshDisplace);
+    ECS_META_COMPONENT(world, MeshSubdivide);
     ECS_META_COMPONENT(world, MeshNormals);
     ECS_META_COMPONENT(world, MeshStem);
     ECS_META_COMPONENT(world, MeshBranches);

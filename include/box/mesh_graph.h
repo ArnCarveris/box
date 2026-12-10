@@ -500,7 +500,9 @@ ECS_STRUCT(MeshInstanceOnPoints, {
 });
 
 /** Node of a MeshGraph that moves the vertices of a Mesh along their normals by fractal
- * gradient noise of their position in object space, from -amount to amount. Normals are
+ * gradient noise of their position in object space, from -amount to amount. Vertices at one
+ * position with different normals, as on the hard edges and seams of a Box or a faceted
+ * shape, move together along the mean of their normals, so the mesh does not tear. Normals are
  * kept; a Normals node after it shades the new shape */
 ECS_STRUCT(MeshDisplace, {
     ecs_entity_t mesh; /**< Mesh input node */
@@ -510,6 +512,19 @@ ECS_STRUCT(MeshDisplace, {
     int32_t seed;      /**< Seed of the noise */
     int32_t lod_octaves; /**< Octaves dropped per level of detail, at least 1 kept; 0 for 1,
                           *   negative for none */
+});
+
+/** Node of a MeshGraph that splits every triangle of a Mesh into four through the midpoints of
+ * its edges, levels times. A midpoint takes the mean of the positions, uvs and attributes of the
+ * ends of its edge and the mean of their normals, and triangles that share the ends of an edge
+ * share its midpoint. The shape is kept, so a Displace after it has vertices to move on large
+ * faces, such as the sides of a Box. Defaults are set when the component is added.
+ */
+ECS_STRUCT(MeshSubdivide, {
+    ecs_entity_t mesh;  /**< Mesh input node */
+    int32_t levels;     /**< Times every triangle is split, 1 when added, 0 keeps the mesh, at
+                         *   most 4 */
+    int32_t lod_levels; /**< Levels dropped per level of detail, 0 for 1, negative for none */
 });
 
 /** Node of a MeshGraph that computes the normals of a Mesh again.

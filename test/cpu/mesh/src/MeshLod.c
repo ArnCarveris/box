@@ -502,3 +502,32 @@ void MeshLod_cards_flat(void) {
 
     ecs_fini(world);
 }
+
+void MeshLod_subdivide_levels(void) {
+    ecs_world_t *world = test_world();
+    ecs_entity_t cube_shape = ecs_entity(world, { .name = "cube_shape" });
+    ecs_add_id(world, cube_shape, EcsPrefab);
+    ecs_set(world, cube_shape, Box, { 1, 1, 1 });
+    ecs_entity_t cube = test_named(world, "cube");
+    ecs_set(world, cube, MeshShape, { .entity = cube_shape });
+    ecs_entity_t fine = lod_node(world, "fine", ecs_id(MeshSubdivide), &(MeshSubdivide){
+        .mesh = cube, .levels = 3 });
+    ecs_entity_t coarse = lod_node(world, "coarse", ecs_id(MeshSubdivide), &(MeshSubdivide){
+        .mesh = cube, .levels = 2 });
+    ecs_entity_t kept = lod_node(world, "kept", ecs_id(MeshSubdivide), &(MeshSubdivide){
+        .mesh = cube, .levels = 2, .lod_levels = -1 });
+    box_mg_value_t *a = box_mesh_graph_evaluate_level(world, fine, 1, NULL);
+    box_mg_value_t *b = test_eval(world, coarse);
+    box_mg_value_t *c = box_mesh_graph_evaluate_level(world, fine, 3, NULL);
+    box_mg_value_t *d = test_eval(world, cube);
+    box_mg_value_t *e = box_mesh_graph_evaluate_level(world, kept, 2, NULL);
+    test_assert(a == b);
+    test_assert(box_mg_value_hash(0, c) == box_mg_value_hash(0, d));
+    test_assert(box_mg_value_hash(0, e) == box_mg_value_hash(0, b));
+    box_mg_value_release(a);
+    box_mg_value_release(b);
+    box_mg_value_release(c);
+    box_mg_value_release(d);
+    box_mg_value_release(e);
+    ecs_fini(world);
+}

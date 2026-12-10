@@ -67,6 +67,10 @@
                     "instance_on_points",
                     "displace_seeded",
                     "displace_along_normal",
+                    "displace_hard_edges",
+                    "subdivide_counts",
+                    "subdivide_keeps_shape",
+                    "subdivide_none",
                     "normals_flat",
                     "normals_smooth",
                     "normals_angle",
@@ -126,7 +130,8 @@
                     "tree_levels",
                     "shape_variants",
                     "displace_points",
-                    "cards_flat"
+                    "cards_flat",
+                    "subdivide_levels"
                 ]
             },
             {
