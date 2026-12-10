@@ -65,6 +65,8 @@ export const create_kinds: CreateKind[] = [
     "box.geometry.RightTrianglePrism: \{1, 1, 1}\n{gray}"},
   {"arch", "Arch", "mesh", "shapes3d",
     "box.geometry.Arch: \{2, 2.5, 0.6, opening: 0.6, spring: 0.5, style: ArchRound}\n{gray}"},
+  {"arch_panel", "Arch Panel", "mesh", "shapes3d",
+    "box.geometry.ArchPanel: \{1.2, 1.85, 0.1, style: ArchRound}\n{gray}"},
   {"stairs", "Stairs", "mesh", "shapes3d",
     "box.geometry.Stairs: \{1, 1, 1.5, steps: 6}\n{gray}"},
   {"beveled_prism", "Beveled Prism", "mesh", "shapes3d",

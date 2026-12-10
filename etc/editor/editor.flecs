@@ -36,6 +36,7 @@ include panels/inspector
 include panels/interaction
 include panels/inspector_panel
 include commands/interaction
+include commands/door
 include panels/assets
 include panels/script
 include panels/console

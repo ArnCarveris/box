@@ -138,13 +138,26 @@ fn prefab_replace_menu() -> MenuItem[] {
   items
 }
 
+// The doors that fill the opening of the Arch of an entity, see edit.arch_door
+fn door_menu(path: string) -> MenuItem[] {
+  const items: MenuItem[] = [
+    item("Single Door", "edit.arch_door {path} 1 false", "", "plus"),
+    item("Double Door", "edit.arch_door {path} 2 false", "", "plus"),
+    sep(),
+    item("Single Door with Interaction", "edit.arch_door {path} 1 true", "", "plus"),
+    item("Double Door with Interaction", "edit.arch_door {path} 2 true", "", "plus")
+  ]
+  items
+}
+
 // The items of a submenu by its key: create, or create.<group> for a group of create_kinds,
-// followed by the path of the parent of the entities they create after a space, or prefabs
-// for the prefabs the selection can be replaced with
+// followed by the path of the parent of the entities they create after a space, prefabs for
+// the prefabs the selection can be replaced with, or door and the path of an Arch
 fn submenu_items(key: string) -> MenuItem[] {
   const parts = key.split(" ")
   const parent = parts.count() > 1 ? parts[1] : ""
-  parts[0] == "prefabs" ? prefab_replace_menu() : parts[0] == "create" ? create_menu(parent) :
+  parts[0] == "prefabs" ? prefab_replace_menu() : parts[0] == "door" ? door_menu(parent) :
+  parts[0] == "create" ? create_menu(parent) :
     create_group_menu(parts[0].replace("create.", ""), parent)
 }
 
@@ -248,10 +261,10 @@ fn menu_items(title: string) -> MenuItem[] {
   help_menu()
 }
 
-// The context menu of an entity
+// The context menu of an entity, with the doors that fill the opening of an Arch
 fn entity_menu(e: entity) -> MenuItem[] {
   const p = e.path()
-  const items: MenuItem[] = [
+  mut items: MenuItem[] = [
     item("Rename", "edit.rename_begin {p}", "F2", "rename"),
     item("Duplicate", "edit.duplicate", "Ctrl+D", "duplicate"),
     item("Copy", "edit.copy", "Ctrl+C", "copy"),
@@ -265,6 +278,11 @@ fn entity_menu(e: entity) -> MenuItem[] {
     item("Expand All", "edit.expand_all {p}", "", "chevron_down"),
     item("Collapse All", "edit.collapse_all", "", "chevron_right")
   ]
+
+  if e.has(box.geometry.Arch) {
+    items.insert(7, sub("Add Door", "door {p}", "plus"))
+  }
+
   with_items(items, prefab_items(e))
 }
 

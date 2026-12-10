@@ -1,0 +1,32 @@
+// Scene of the door e2e tests of the editor: a window, the ground, a round Arch and a pointed one
+// with a sill that the tests fill with doors, and a wall that is no Arch.
+
+using box.surface
+using box.transform
+using box.geometry
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+ground {
+  Position: {0, -0.5, 0}
+  box.geometry.Box: {60, 1, 60}
+}
+
+gate {
+  Position: {0, 1.5, 0}
+  box.geometry.Arch: {4, 3, 0.6, opening: 0.6, spring: 0.4}
+}
+
+chapel {
+  Position: {6, 2, 0}
+  Rotation: {0, 0.5, 0}
+  box.geometry.Arch: {3, 4, 0.8, opening: 0.5, spring: 0.5, sill: 0.1, style: ArchPointed,
+    segments: 12}
+}
+
+wall {
+  Position: {-6, 1, 0}
+  box.geometry.Box: {3, 2, 0.4}
+}
