@@ -25,7 +25,7 @@ extern "C" {
 #define BOX_ASSET_PREVIEW_DIR "preview_cache"
 
 /** Width and height in pixels of the image of a preview */
-#define BOX_ASSET_PREVIEW_SIZE (192)
+#define BOX_ASSET_PREVIEW_SIZE (256)
 
 /** Path of the parent of the preview entities box.asset.preview creates */
 #define BOX_ASSET_PREVIEWS "box.asset.previews"

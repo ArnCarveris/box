@@ -24,7 +24,7 @@
 
 /** Version of the images, part of their hash: a change of the rig or the framing makes the
  * images of an older version unused */
-#define BOX_ASSET_PREVIEW_VERSION "box.asset.preview 1"
+#define BOX_ASSET_PREVIEW_VERSION "box.asset.preview 2"
 
 /** Renders in flight at once */
 #define BOX_ASSET_PREVIEW_JOBS (4)
@@ -48,7 +48,7 @@
 /** Smallest radius a preview is framed with, in world units */
 #define BOX_ASSET_PREVIEW_RADIUS (0.25f)
 
-/** Distance of the camera as a multiple of the distance that fits the bounds */
+/** Space around the copy as a multiple of the size it takes in the image */
 #define BOX_ASSET_PREVIEW_MARGIN (1.05f)
 
 /** Stage of the render of a preview */
@@ -676,7 +676,82 @@ static bool box_asset_has_material(
     return result;
 }
 
+/** Get the distance from a point a camera looks at along a direction at which the camera sees
+ * the corners of the bounds of a copy, with the margin around them.
+ *
+ * @param min Smallest corner of the bounds
+ * @param max Largest corner of the bounds
+ * @param target The point
+ * @param dir Unit direction from the point to the camera
+ * @param right Unit direction of the right of the image
+ * @param top Unit direction of the top of the image
+ * @return The distance
+ */
+static float box_asset_distance(
+    const vec3 min,
+    const vec3 max,
+    const vec3 target,
+    vec3 dir,
+    vec3 right,
+    vec3 top)
+{
+    float slope = tanf(glm_rad(BOX_ASSET_PREVIEW_FOV) * 0.5f), result = 0;
+    int32_t i;
+    for (i = 0; i < 8; i ++) {
+        vec3 p = {(i & 1) ? max[0] : min[0], (i & 2) ? max[1] : min[1],
+            (i & 4) ? max[2] : min[2]};
+        glm_vec3_sub(p, (float*)target, p);
+        float side = glm_max(fabsf(glm_vec3_dot(p, right)), fabsf(glm_vec3_dot(p, top)));
+        result = glm_max(result,
+            glm_vec3_dot(p, dir) + BOX_ASSET_PREVIEW_MARGIN * side / slope);
+    }
+
+    return result;
+}
+
+/** Find the point a camera that looks along a direction looks at and its distance from it, so
+ * the corners of the bounds of a copy fill the image, centered, with the margin around them.
+ *
+ * @param min Smallest corner of the bounds
+ * @param max Largest corner of the bounds
+ * @param dir Unit direction from the point to the camera
+ * @param target Receives the point
+ * @return The distance
+ */
+static float box_asset_fit(
+    const vec3 min,
+    const vec3 max,
+    vec3 dir,
+    vec3 target)
+{
+    vec3 right, top, up = {0.0f, 1.0f, 0.0f};
+    float distance;
+    int32_t i, pass;
+    glm_vec3_crossn(up, dir, right);
+    glm_vec3_cross(dir, right, top);
+    glm_vec3_center((float*)min, (float*)max, target);
+    for (pass = 0; pass < 4; pass ++) {
+        vec2 lo = {FLT_MAX, FLT_MAX}, hi = {-FLT_MAX, -FLT_MAX};
+        distance = box_asset_distance(min, max, target, dir, right, top);
+        for (i = 0; i < 8; i ++) {
+            vec3 p = {(i & 1) ? max[0] : min[0], (i & 2) ? max[1] : min[1],
+                (i & 4) ? max[2] : min[2]};
+            glm_vec3_sub(p, target, p);
+            float depth = glm_max(distance - glm_vec3_dot(p, dir), 1e-4f);
+            vec2 at = {glm_vec3_dot(p, right) / depth, glm_vec3_dot(p, top) / depth};
+            glm_vec2_minv(lo, at, lo);
+            glm_vec2_maxv(hi, at, hi);
+        }
+
+        glm_vec3_muladds(right, (lo[0] + hi[0]) * 0.5f * distance, target);
+        glm_vec3_muladds(top, (lo[1] + hi[1]) * 0.5f * distance, target);
+    }
+
+    return box_asset_distance(min, max, target, dir, right, top);
+}
+
 /** Request the capture of a render, framed at a three quarter view from the bounds of the copy.
+ * The corners of the bounds fit the image, and the sphere that shows a material fills it.
  *
  * @param world The world
  * @param job The render
@@ -689,14 +764,22 @@ static void box_asset_capture(
     vec3 min,
     vec3 max)
 {
-    vec3 center, eye, dir = {0.82f, 0.55f, 0.82f}, up = {0.0f, 1.0f, 0.0f};
+    vec3 center, mid, eye, dir = {0.82f, 0.55f, 0.82f}, up = {0.0f, 1.0f, 0.0f};
     mat4 view;
     char *slash = strrchr(job->png, '/');
     float radius = glm_vec3_distance(min, max) * 0.5f, distance;
     radius = glm_max(radius, BOX_ASSET_PREVIEW_RADIUS);
-    distance = BOX_ASSET_PREVIEW_MARGIN * radius / sinf(glm_rad(BOX_ASSET_PREVIEW_FOV) * 0.5f);
-    glm_vec3_center(min, max, center);
+    glm_vec3_center(min, max, mid);
     glm_vec3_normalize(dir);
+    if (job->sphere) {
+        glm_vec3_copy(mid, center);
+        distance = BOX_ASSET_PREVIEW_MARGIN * glm_max((max[0] - min[0]) * 0.5f,
+            BOX_ASSET_PREVIEW_RADIUS) / sinf(glm_rad(BOX_ASSET_PREVIEW_FOV) * 0.5f);
+    } else {
+        distance = glm_max(box_asset_fit(min, max, dir, center), BOX_ASSET_PREVIEW_RADIUS /
+            sinf(glm_rad(BOX_ASSET_PREVIEW_FOV) * 0.5f));
+    }
+
     glm_vec3_scale(dir, distance, eye);
     glm_vec3_add(center, eye, eye);
     glm_lookat(eye, center, up, view);
@@ -709,7 +792,8 @@ static void box_asset_capture(
     box_render_capture_desc_t desc = {
         .camera_data = {
             .fov = BOX_ASSET_PREVIEW_FOV,
-            .near_ = glm_max((distance - radius) * 0.5f, 0.01f)
+            .near_ = glm_max((distance - radius - glm_vec3_distance(center, mid)) * 0.5f,
+                0.01f)
         },
         .scene = job->root,
         .clear = { .enabled = true, .color = { 0, 0, 0, 0 } },

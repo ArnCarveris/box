@@ -1892,7 +1892,9 @@
                 "testcases": [
                     "template_from_unloaded_file",
                     "image_on_disk_reused",
-                    "material_on_sphere"
+                    "material_on_sphere",
+                    "material_sphere_fills_image",
+                    "box_fills_image"
                 ]
             },
             {

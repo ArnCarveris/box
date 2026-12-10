@@ -138,3 +138,108 @@ void Preview_material_on_sphere(void) {
 
     ecs_fini(world);
 }
+
+void Preview_material_sphere_fills_image(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    char dir[] = "/tmp/box_preview_XXXXXX";
+    test_assert(mkdtemp(dir) != NULL);
+    char *file = flecs_asprintf("%s/materials.flecs", dir);
+    FILE *f = fopen(file, "w");
+    fputs("using box.material\n\nprefab Slate {\n  Rgb: {60, 90, 200}\n}\n", f);
+    fclose(f);
+
+    ecs_entity_t p = box_asset_preview(world, file, "Slate");
+    int32_t frames = 0;
+    while (frames < 1200 && ecs_get(world, p, AssetPreviewStatus)->state == LoadPending) {
+        ecs_progress(world, 0);
+        frames ++;
+    }
+
+    test_int(ecs_get(world, p, AssetPreviewStatus)->state, LoadReady);
+    const TexturePath *tp = ecs_get(world, p, TexturePath);
+    int w = 0, h = 0, n = 0, x, y, drawn = 0, left = INT32_MAX, right = -1;
+    unsigned char *px = stbi_load(tp->path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    for (y = 0; y < h; y ++) {
+        for (x = 0; x < w; x ++) {
+            if (px[(y * w + x) * 4 + 3] != 0) {
+                drawn ++;
+                left = x < left ? x : left;
+                right = x > right ? x : right;
+            }
+        }
+    }
+
+    test_assert(right - left + 1 >= w * 85 / 100);
+    test_assert(drawn >= w * h * 55 / 100);
+    stbi_image_free(px);
+    remove(tp->path);
+    char *cache = flecs_asprintf("%s/" BOX_ASSET_PREVIEW_DIR, dir);
+    rmdir(cache);
+    remove(file);
+    rmdir(dir);
+    ecs_os_free(cache);
+    ecs_os_free(file);
+
+    ecs_fini(world);
+}
+
+void Preview_box_fills_image(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    char dir[] = "/tmp/box_preview_XXXXXX";
+    test_assert(mkdtemp(dir) != NULL);
+    char *file = flecs_asprintf("%s/props.flecs", dir);
+    FILE *f = fopen(file, "w");
+    fputs("using box.transform\nusing box.geometry\n\nprefab Plank {\n"
+        "  Box: {2, 0.2, 0.4}\n}\n", f);
+    fclose(f);
+
+    ecs_entity_t p = box_asset_preview(world, file, "Plank");
+    int32_t frames = 0;
+    while (frames < 1200 && ecs_get(world, p, AssetPreviewStatus)->state == LoadPending) {
+        ecs_progress(world, 0);
+        frames ++;
+    }
+
+    test_int(ecs_get(world, p, AssetPreviewStatus)->state, LoadReady);
+    const TexturePath *tp = ecs_get(world, p, TexturePath);
+    int w = 0, h = 0, n = 0, x, y, left = INT32_MAX, right = -1, top = INT32_MAX, bottom = -1;
+    unsigned char *px = stbi_load(tp->path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    for (y = 0; y < h; y ++) {
+        for (x = 0; x < w; x ++) {
+            if (px[(y * w + x) * 4 + 3] != 0) {
+                left = x < left ? x : left;
+                right = x > right ? x : right;
+                top = y < top ? y : top;
+                bottom = y > bottom ? y : bottom;
+            }
+        }
+    }
+
+    int span = right - left > bottom - top ? right - left + 1 : bottom - top + 1;
+    test_assert(span >= w * 85 / 100);
+    test_assert(left > 0 && top > 0 && right < w - 1 && bottom < h - 1);
+    stbi_image_free(px);
+    remove(tp->path);
+    char *cache = flecs_asprintf("%s/" BOX_ASSET_PREVIEW_DIR, dir);
+    rmdir(cache);
+    remove(file);
+    rmdir(dir);
+    ecs_os_free(cache);
+    ecs_os_free(file);
+
+    ecs_fini(world);
+}
