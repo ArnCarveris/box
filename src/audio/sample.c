@@ -111,6 +111,7 @@ static void box_audio_sample_complete(
 
     if (job->error) {
         ecs_err("box.audio: %s", job->error);
+        box_job_fail(world, job->error);
         sample->state = LoadFailed;
         sample->error = job->error;
         job->error = NULL;

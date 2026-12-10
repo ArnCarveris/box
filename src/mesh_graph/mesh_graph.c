@@ -854,6 +854,7 @@ void BoxMeshImport(
     ecs_map_init(&g->cache, NULL);
     g->jobs = box_job_group_init(world, &(box_job_group_desc_t){
         .name = "mesh graph",
+        .task = BOX_TASK_MESHES,
         .headless_wait = BOX_MESH_HEADLESS_WAIT
     });
     ecs_singleton_set(world, MeshGraphRegistry, { .graphs = g });

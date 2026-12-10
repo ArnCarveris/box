@@ -3,8 +3,8 @@
  * @brief Job system that box modules use to run long work such as IO on worker threads.
  *
  * Work runs on a worker without the world, completions on the main thread in box.jobs.Complete, in
- * submission order per group. A group counts and reports its jobs in flight as a task, drops
- * replaced loads, watches loaded files and is waited for by a headless frame. Private to box.
+ * submission order per group. A group counts and reports its jobs in flight as a task, and in
+ * the JobGroup of the task, drops replaced loads, watches loaded files and is waited for by a headless frame. Private to box.
  */
 
 #ifndef BOX_JOBS_H
@@ -96,6 +96,8 @@ typedef struct box_job_desc_t {
                                   *   later job or the cancel comes before a worker takes it;
                                   *   ctx_free still runs */
     box_job_file_t *file;        /**< File the work reads, in ctx, NULL for none */
+    ecs_entity_t target;         /**< Entity the job works for in the JobGroup of the task of its
+                                  *   group, 0 for entity */
 } box_job_desc_t;
 
 /** Register the box.jobs module.
@@ -126,6 +128,16 @@ void box_job_cancel(
     ecs_world_t *world,
     box_job_group_t group,
     ecs_entity_t entity);
+
+/** Mark the job whose completion runs as failed in the JobGroup of the task of its group. Call
+ * from a completion; does nothing outside one.
+ *
+ * @param world The world
+ * @param error Why the job failed, copied
+ */
+void box_job_fail(
+    ecs_world_t *world,
+    const char *error);
 
 /** Count the jobs of a group whose work did not finish.
  *

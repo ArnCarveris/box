@@ -273,6 +273,10 @@ static void box_texture_complete(
     box_texture_job_t *job = ctx;
     box_textures_t *t = box_textures_get(world);
     box_texture_t *tex = box_texture_entry(t, job->entity);
+    if (job->error) {
+        box_job_fail(world, job->error);
+    }
+
     if (job->graph) {
         box_texture_gen_complete(world, t, job);
         goto done;
@@ -749,7 +753,8 @@ static void box_texture_gen_submit(
         .complete = box_texture_complete,
         .ctx_free = box_texture_job_free,
         .ctx = job,
-        .group = t->gens
+        .group = t->gens,
+        .target = field
     })) {
         for (i = 0; i < count; i ++) {
             box_texture_cancel(world, t, entities[i]);

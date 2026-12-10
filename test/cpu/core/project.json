@@ -113,6 +113,31 @@
                 ]
             },
             {
+                "id": "JobGroup",
+                "setup": true,
+                "testcases": [
+                    "group_entity",
+                    "submit_counts",
+                    "failure_counts",
+                    "restart_resets_counts",
+                    "job_for_target",
+                    "quick_job_makes_no_entity",
+                    "failed_job_kept",
+                    "failed_job_target_deleted",
+                    "report_counts",
+                    "end_without_report_makes_no_group",
+                    "counted_ignores_report",
+                    "unchanged_not_written",
+                    "job_system_counts",
+                    "job_system_failure",
+                    "group_without_task",
+                    "jobs_function",
+                    "font_loads_finish",
+                    "count_from_observer_written",
+                    "report_from_system_makes_group"
+                ]
+            },
+            {
                 "id": "Jobs",
                 "setup": true,
                 "testcases": [
