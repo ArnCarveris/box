@@ -967,6 +967,8 @@ static void box_lights_send(
             continue;
         }
 
+        box_render_redraw_scope_t scope = box_render_redraw_push(
+            p, BOX_RENDER_REDRAW_SCENE, s->scene);
         for (k = 0; k < BOX_LIGHTS_LISTS; k ++) {
             box_light_list_t *list = &s->lists[k];
             bool used = (s->has_lights || s->atmos_unlit) && (k == BOX_LIGHTS_VIEW ||
@@ -977,6 +979,8 @@ static void box_lights_send(
                 box_lights_release(l, list, p);
             }
         }
+
+        box_render_redraw_pop(p, scope);
 
         if (s->has_lights) {
             l->stats.scenes ++;

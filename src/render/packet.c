@@ -67,6 +67,8 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(debug_poses, mat4),
     BOX_RENDER_PACKET_VEC(transitions, box_render_transition_record_t),
     BOX_RENDER_PACKET_VEC(progress, box_render_progress_t),
+    BOX_RENDER_PACKET_VEC(redraw_changed, ecs_entity_t),
+    BOX_RENDER_PACKET_VEC(redraw_live, ecs_entity_t),
     BOX_RENDER_PACKET_VEC(data, uint8_t),
 };
 
@@ -194,6 +196,24 @@ void box_render_packet_copy(
     }
 }
 
+/** Check whether an element of a vector of a packet changes what the views of a frame show:
+ * a resource, upload, scatter, compose, copy or transition record, or a capture or bake that
+ * writes what the views sample.
+ *
+ * @param p The packet
+ * @param vec The vector
+ * @return Whether it is such a vector
+ */
+static bool box_render_packet_changes(
+    const box_render_packet_t *p,
+    const ecs_vec_t *vec)
+{
+    return vec == &p->resources || vec == &p->uploads || vec == &p->scatters ||
+        vec == &p->composes || vec == &p->copies || vec == &p->transitions ||
+        vec == &p->bakes || vec == &p->probes || vec == &p->reflections ||
+        vec == &p->impostor_blits;
+}
+
 void* box_render_packet_append(
     box_render_packet_t *p,
     ecs_vec_t *vec,
@@ -202,7 +222,10 @@ void* box_render_packet_append(
     ecs_assert(vec >= p->vecs && vec < &p->vecs[BOX_RENDER_PACKET_VECS],
         ECS_INVALID_PARAMETER, NULL);
     ecs_assert(box_render_packet_vecs[vec - p->vecs].size == size, ECS_INVALID_PARAMETER, NULL);
-    (void)p;
+    if (box_render_packet_changes(p, vec)) {
+        box_render_redraw_changed(p);
+    }
+
     void *result = ecs_vec_append(NULL, vec, size);
     ecs_os_memset(result, 0, size);
 
@@ -337,6 +360,7 @@ void* box_render_packet_upload(
     uint32_t size)
 {
     box_render_upload_t *upload = ecs_vec_append_t(NULL, &p->uploads, box_render_upload_t);
+    box_render_redraw_changed(p);
     upload->buffer = buffer;
     upload->offset = offset;
     upload->size = size;
@@ -376,6 +400,10 @@ void* box_render_packet_resource(
     resource->op = op;
     resource->handle = handle;
     resource->size = size;
+    if (kind != BOX_RENDER_TARGET) {
+        box_render_redraw_changed(p);
+    }
+
     if (kind == BOX_RENDER_TEXTURE_GRAPH && op != BOX_RENDER_DESTROY) {
         box_render_packet_use(p, BOX_RENDER_SHADER_TEXTURE_GRAPH);
     } else if ((kind == BOX_RENDER_ATMOSPHERE && op != BOX_RENDER_DESTROY) ||

@@ -1006,6 +1006,15 @@
                 ]
             },
             {
+                "id": "Redraw",
+                "testcases": [
+                    "idle_stops_gpu_work",
+                    "changes_draw",
+                    "always_renders",
+                    "capture_idle_view"
+                ]
+            },
+            {
                 "id": "ViewHistory",
                 "testcases": [
                     "pair_swaps_every_frame",

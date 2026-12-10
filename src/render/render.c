@@ -654,9 +654,14 @@ void BoxRenderImport(
     ecs_add_pair(world, RenderExtract, EcsDependsOn, EcsOnStore);
     ecs_id(RenderExtract) = RenderExtract;
 
+    RenderRedraw = ecs_entity(world, { .name = "Redraw" });
+    ecs_add_id(world, RenderRedraw, EcsPhase);
+    ecs_add_pair(world, RenderRedraw, EcsDependsOn, RenderExtract);
+    ecs_id(RenderRedraw) = RenderRedraw;
+
     RenderSubmit = ecs_entity(world, { .name = "Submit" });
     ecs_add_id(world, RenderSubmit, EcsPhase);
-    ecs_add_pair(world, RenderSubmit, EcsDependsOn, RenderExtract);
+    ecs_add_pair(world, RenderSubmit, EcsDependsOn, RenderRedraw);
     ecs_id(RenderSubmit) = RenderSubmit;
 
     ecs_singleton_set(world, RenderRing, { .ring = box_render_ring_new() });
@@ -710,6 +715,7 @@ void BoxRenderImport(
     box_render_bake_init(world);
     box_render_reflect_init(world);
     box_render_shadows_init(world);
+    box_render_redraw_init(world);
 
     ecs_vec_t *statuses = ecs_os_calloc_t(ecs_vec_t);
     ecs_vec_init_t(NULL, statuses, box_render_cull_status_t, 0);

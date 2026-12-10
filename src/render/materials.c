@@ -1507,11 +1507,13 @@ void box_draws_materials_send(
 
 done:
     if (!m->clock_sent || ecs_os_memcmp_t(&m->clock, &clock, box_render_material_clock_t)) {
+        box_render_redraw_scope_t scope = box_render_redraw_push(p, BOX_RENDER_REDRAW_NONE, 0);
         ecs_os_memcpy(box_render_packet_upload(p, BOX_RENDER_BUFFER_MATERIALS,
             (uint32_t)offsetof(box_render_material_t, motion_uv),
             (uint32_t)sizeof(box_render_material_clock_t)), &clock, ECS_SIZEOF(clock));
         m->clock = clock;
         m->clock_sent = true;
+        box_render_redraw_pop(p, scope);
     }
 
     box_draws_water_waves_upload(m, p);

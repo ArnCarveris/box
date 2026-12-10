@@ -1283,6 +1283,19 @@
                 ]
             },
             {
+                "id": "Redraw",
+                "testcases": [
+                    "idle_keeps",
+                    "always_draws",
+                    "camera_move_draws",
+                    "shape_edit_draws",
+                    "other_scene_keeps",
+                    "resize_draws",
+                    "bloom_settles",
+                    "capture_draws"
+                ]
+            },
+            {
                 "id": "SurfaceStatus",
                 "testcases": [
                     "default_size",

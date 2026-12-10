@@ -597,6 +597,8 @@ typedef struct box_draw_batch_t {
                              *   the changed slots */
     uint32_t sent;          /**< Slots of its run the GPU holds the instances of: the instances
                              *   it had when it was last sent, 0 before */
+    uint64_t uploaded[BOX_DRAWS_STREAMS]; /**< Hash of each stream that uploads every frame as
+                             *   it was last sent, which tells the redraw whether it changed */
     int32_t from_page;      /**< Page of the run it moved out of in this extract */
     uint32_t from_first;    /**< First slot of that run */
     uint32_t from_count;    /**< Slots of that run whose instances the GPU copies into the new

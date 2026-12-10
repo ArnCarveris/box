@@ -46,6 +46,14 @@ ECS_ENUM(TextureQuality, {
     TextureQualityVeryHigh = 4096 /**< Textures are capped at 4096 pixels */
 });
 
+/** When a surface draws its views */
+ECS_ENUM(SurfaceRedraw, {
+    SurfaceRedrawAlways = 0,   /**< Every frame */
+    SurfaceRedrawOnChange = 1  /**< Only in the frames that change what its views show and while
+                                *   their temporal passes settle after one; in the other frames
+                                *   it keeps its last image and its views cost no GPU work */
+});
+
 /** Window or offscreen render target.
  *
  * Headless or with a texture a surface is offscreen, where a point is a pixel.
@@ -66,6 +74,7 @@ ECS_STRUCT(Surface, {
     ecs_entity_t texture;            /**< Texture entity materials sample it as, 0 for none */
     ecs_entity_t view_root;          /**< Parent of the views it renders, 0 for unclaimed views */
     char *write_to_file;             /**< PNG every frame is written to, NULL for none */
+    SurfaceRedraw redraw;            /**< When it draws its views, default every frame */
 });
 
 /** Size and kind of a surface, written by the engine and read only for applications.
@@ -85,6 +94,14 @@ ECS_STRUCT(SurfaceStatus, {
                              *   with its id, 0 offscreen */
     int32_t window_x;       /**< Left edge of the window on the screen, 0 offscreen */
     int32_t window_y;       /**< Top edge of the window on the screen, 0 offscreen */
+});
+
+/** How often a surface with SurfaceRedrawOnChange drew its views, written by the engine in
+ * every frame it has one and read only for applications */
+ECS_STRUCT(SurfaceRedrawStatus, {
+    int64_t drawn;          /**< Frames its views drew */
+    int64_t kept;           /**< Frames it kept its last image */
+    int64_t frame;          /**< Frame its views last drew in */
 });
 
 /** Get the size of a surface in points.

@@ -357,6 +357,8 @@ static void box_draws_batch_free(
 
     b->live_frames = 0;
     box_draws_changed_clear(b);
+    box_render_redraw_scene(p, b->key.scene);
+    ecs_os_memset_n(b->uploaded, 0, uint64_t, BOX_DRAWS_STREAMS);
     b->alive = false;
     b->page = -1;
     b->first = 0;
@@ -1060,9 +1062,25 @@ static void box_draws_send_batch(
     uint32_t count = (uint32_t)ecs_vec_count(&b->entities);
     uint8_t dynamic = box_draws_dynamic_kinds(b);
     bool moved = box_draws_from_held(d, b);
+    bool changed = moved || b->from_count || b->full || count != b->sent;
     int32_t s;
     if (b->from_count && !moved) {
         b->full = box_draws_batch_kinds(b);
+    }
+
+    for (s = 0; s < store->layout.streams; s ++) {
+        uint32_t stride = store->layout.stride[s];
+        changed |= ecs_vec_count(&b->changed[s]) != 0;
+        if (stride && (dynamic & (1 << s))) {
+            uint64_t hash = box_render_redraw_hash(BOX_HASH_SEED, ecs_vec_first(&b->streams[s]),
+                (ecs_size_t)(stride * (uint32_t)ecs_vec_count(&b->streams[s])));
+            changed |= hash != b->uploaded[s];
+            b->uploaded[s] = hash;
+        }
+    }
+
+    if (changed) {
+        box_render_redraw_scene(p, b->key.scene);
     }
 
     for (s = 0; s < store->layout.streams; s ++) {
@@ -1704,6 +1722,7 @@ void box_draws_send(
     box_draws_pages(p, d);
     box_draws_shadow_movers(world, d);
     box_draws_wind(world, d, p, cache);
+    box_render_redraw_scope_t scope = box_render_redraw_push(p, BOX_RENDER_REDRAW_NONE, 0);
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (b->ready && b->bounds_dirty) {
@@ -1731,6 +1750,8 @@ void box_draws_send(
     if (changes) {
         box_draws_send_changes(p, d, changes);
     }
+
+    box_render_redraw_pop(p, scope);
 
     box_draws_composes(p, d);
     box_draws_edges_send(p, d, cache);

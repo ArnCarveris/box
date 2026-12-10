@@ -381,7 +381,11 @@ static inline uint32_t box_render_page_kind(
 /** Phase after EcsOnStore in which modules append what a frame renders to its packet */
 extern ECS_DECLARE(RenderExtract);
 
-/** Phase after RenderExtract that hands the packet of the frame to the renderer */
+/** Phase after RenderExtract that decides which targets that redraw on change draw their views
+ * in the frame (redraw.c) */
+extern ECS_DECLARE(RenderRedraw);
+
+/** Phase after RenderRedraw that hands the packet of the frame to the renderer */
 extern ECS_DECLARE(RenderSubmit);
 
 /** Kind of backend object a resource change applies to */
@@ -1097,7 +1101,30 @@ typedef struct box_render_target_t {
     uint32_t capture;       /**< Offset of the PNG path in the packet data */
     uint32_t capture_size;  /**< Bytes of the path with its terminator, 0 when not captured */
     bool exclusive;         /**< Renders only the views whose target is this handle */
+    bool on_demand;         /**< Its views draw only in the frames that change what they show
+                             *   and while their temporal passes settle (SurfaceRedrawOnChange) */
+    bool changed;           /**< The target itself changed in the frame: it was created, resized
+                             *   or reconfigured, so an on_demand target draws its views */
+    bool keep;              /**< Its views do not draw in this packet: the image keeps the last
+                             *   frame they drew, and what the backend keeps for them stays */
 } box_render_target_t;
+
+/** Check whether a target of a packet renders a view: the views whose target is its handle,
+ * else for a target with a view_root its children, else the views no view_root claims.
+ *
+ * @param frame The target of the packet
+ * @param v The view
+ * @return Whether the target renders the view
+ */
+static inline bool box_render_target_has_view(
+    const box_render_target_t *frame,
+    const box_render_view_t *v)
+{
+    bool assigned = v->target || frame->exclusive;
+    bool root = frame->view_root ? v->parent == frame->view_root : !v->claimed;
+
+    return assigned ? v->target == frame->handle : root;
+}
 
 /** Bytes of the name of a task of the startup progress, its terminator included */
 #define BOX_RENDER_PROGRESS_NAME (64)
@@ -1253,8 +1280,16 @@ typedef struct box_render_wind_t {
     double clock;           /**< WindStatus.clock, the clock of the flutter and branches */
 } box_render_wind_t;
 
+/** Who the changes an extract appends to a packet count for: the views of which scenes draw
+ * again when their target redraws on change (box_render_target_t.on_demand) */
+typedef enum box_render_redraw_mode_t {
+    BOX_RENDER_REDRAW_ALL = 0,  /**< Every scene, what a change counts for unless told */
+    BOX_RENDER_REDRAW_SCENE,    /**< The scene of box_render_packet_t.redraw_scene */
+    BOX_RENDER_REDRAW_NONE      /**< No scene: the extract tells what changed itself */
+} box_render_redraw_mode_t;
+
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (37)
+#define BOX_RENDER_PACKET_VECS (39)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -1344,12 +1379,20 @@ typedef struct box_render_packet_t {
                                      *   made, empty in a world without Transition */
             ecs_vec_t progress;     /**< box_render_progress_t, the tasks of the startup progress
                                      *   while it shows */
+            ecs_vec_t redraw_changed; /**< ecs_entity_t, the scenes whose content the extracts
+                                     *   changed (box_render_redraw_scene), 0 for the default */
+            ecs_vec_t redraw_live;  /**< ecs_entity_t, the scenes with content that moves with
+                                     *   time in this frame (box_render_redraw_live) */
             ecs_vec_t data;         /**< Bytes the resources and uploads point into */
         };
         ecs_vec_t vecs[BOX_RENDER_PACKET_VECS]; /**< The vectors above, in their order */
     };
     int32_t generation;     /**< Backend generation the extract built it for, the ring drops a
                              *   packet of an older generation instead of rendering it */
+    box_render_redraw_mode_t redraw_mode; /**< Who the changes appended next count for */
+    ecs_entity_t redraw_scene; /**< The scene of BOX_RENDER_REDRAW_SCENE */
+    bool redraw_all;        /**< A change of the frame counts for every scene */
+    bool redraw_live_all;   /**< Content of every scene moves with time in this frame */
     int32_t data_idle;      /**< Resets in a row whose frame used little of a data block above
                              *   BOX_RENDER_DATA_KEEP, see BOX_RENDER_DATA_TRIM_RESETS */
     int32_t data_peak;      /**< Largest data of those frames, the size the block shrinks to */

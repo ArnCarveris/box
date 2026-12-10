@@ -30,6 +30,81 @@
 void box_render_draws_init(
     ecs_world_t *world);
 
+/** What a change appended to a packet counts for before box_render_redraw_push changed it */
+typedef struct box_render_redraw_scope_t {
+    box_render_redraw_mode_t mode;  /**< The mode */
+    ecs_entity_t scene;             /**< The scene of BOX_RENDER_REDRAW_SCENE */
+} box_render_redraw_scope_t;
+
+/** Register the phase system that decides which targets that redraw on change draw their views
+ * in a frame (redraw.c).
+ *
+ * @param world The world
+ */
+void box_render_redraw_init(
+    ecs_world_t *world);
+
+/** Count a change appended to a packet for the scenes of its redraw mode: every scene, the scene
+ * of the mode, or none.
+ *
+ * @param p The packet
+ */
+void box_render_redraw_changed(
+    box_render_packet_t *p);
+
+/** Tell that the content of a scene changed in the frame of a packet, so the views of the scene
+ * that redraw on change draw.
+ *
+ * @param p The packet
+ * @param scene The scene, 0 for the default scene
+ */
+void box_render_redraw_scene(
+    box_render_packet_t *p,
+    ecs_entity_t scene);
+
+/** Tell that content of a scene moves with time in the frame of a packet, so the views of the
+ * scene that redraw on change draw.
+ *
+ * @param p The packet
+ * @param scene The scene, 0 for the default scene
+ */
+void box_render_redraw_live(
+    box_render_packet_t *p,
+    ecs_entity_t scene);
+
+/** Set what the changes appended to a packet next count for.
+ *
+ * @param p The packet
+ * @param mode Every scene, one scene or none
+ * @param scene The scene of BOX_RENDER_REDRAW_SCENE
+ * @return What they counted for before, for box_render_redraw_pop
+ */
+box_render_redraw_scope_t box_render_redraw_push(
+    box_render_packet_t *p,
+    box_render_redraw_mode_t mode,
+    ecs_entity_t scene);
+
+/** Restore what the changes appended to a packet count for.
+ *
+ * @param p The packet
+ * @param scope What box_render_redraw_push returned
+ */
+void box_render_redraw_pop(
+    box_render_packet_t *p,
+    box_render_redraw_scope_t scope);
+
+/** Hash bytes eight at a time, for the comparisons of the redraw.
+ *
+ * @param hash The running hash, BOX_HASH_SEED to start
+ * @param data The bytes
+ * @param size Number of bytes
+ * @return The hash
+ */
+uint64_t box_render_redraw_hash(
+    uint64_t hash,
+    const void *data,
+    ecs_size_t size);
+
 /** Get the clip area of a ClipChildren element: its LayoutBounds, else its Rect, shrunk by its
  * Border.width on each side and with the corners rounded by its Border.radius less the width,
  * the inner edge of the border as the 2D shader draws it. A Polygon2D without LayoutBounds clips

@@ -207,24 +207,6 @@ done:
     return;
 }
 
-/** Check whether a target renders a view.
- *
- * @param frame The target of the packet
- * @param v The view
- * @return Whether the view is assigned to the target, or, when neither is exclusive, the view
- * is under the view root of the target, or the target has none and no surface claims the view
- */
-static bool box_gpu_target_has_view(
-    const box_render_target_t *frame,
-    const box_render_view_t *v)
-{
-    bool assigned = v->target || frame->exclusive;
-
-    bool root = frame->view_root ? v->parent == frame->view_root : !v->claimed;
-
-    return assigned ? v->target == frame->handle : root;
-}
-
 /** Write the uniforms of the views a target renders into the view buffer, then those of their
  * planar reflections after them (box_gpu_planar_add), then the copies of the views with fog
  * volumes whose blended draws are not fogged (box_gpu_fog_volumes_unfogged_write).
@@ -250,7 +232,7 @@ static int32_t box_gpu_view_write(
     box_gpu_shadow_begin(gpu, packet->frame);
     for (i = 0; i < count; i ++) {
         const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, i);
-        if (!box_gpu_target_has_view(frame, v)) {
+        if (!box_render_target_has_view(frame, v)) {
             continue;
         }
 
@@ -290,7 +272,7 @@ static int32_t box_gpu_view_write(
 
     for (i = 0; i < count && result; i ++) {
         const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, i);
-        if (!box_gpu_target_has_view(frame, v)) {
+        if (!box_render_target_has_view(frame, v)) {
             continue;
         }
 
@@ -1131,7 +1113,7 @@ void box_gpu_draw_views(
 
     for (i = 0; i < count; i ++) {
         const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, i);
-        if (!box_gpu_target_has_view(frame, v)) {
+        if (!box_render_target_has_view(frame, v)) {
             continue;
         }
 

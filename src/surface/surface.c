@@ -560,6 +560,8 @@ static void box_surface_frame(
     ecs_os_free(once);
     ecs_os_memcpy_n(target->clear, clear, float, 4);
     target->view_root = s->view_root;
+    target->on_demand = s->redraw == SurfaceRedrawOnChange;
+    target->changed = changed;
     if (s->texture) {
         box_render_texture_target(world, s->texture, impl->handle);
     }
@@ -661,6 +663,49 @@ static void BoxSurfaceExtract(
     }
 
     box_surface_close(it->world, state, windows);
+}
+
+/** Count the frames the surfaces that redraw on change drew their views and kept their image.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxSurfaceRedrawStatus(
+    ecs_iter_t *it)
+{
+    const box_render_packet_t *p = box_render_packet(it->world);
+    int32_t i, t, count = ecs_vec_count(&p->targets);
+    while (ecs_iter_next(it)) {
+        const Surface *s = ecs_field(it, Surface, 0);
+        const SurfaceImpl *impl = ecs_field(it, SurfaceImpl, 1);
+        for (i = 0; i < it->count; i ++) {
+            const box_render_target_t *frame = NULL;
+            if (s[i].redraw != SurfaceRedrawOnChange) {
+                continue;
+            }
+
+            for (t = 0; t < count && !frame; t ++) {
+                const box_render_target_t *cur = ecs_vec_get_t(
+                    &p->targets, box_render_target_t, t);
+                frame = cur->handle == impl[i].handle ? cur : NULL;
+            }
+
+            if (!frame) {
+                continue;
+            }
+
+            const SurfaceRedrawStatus *cur = ecs_get(it->world, it->entities[i],
+                SurfaceRedrawStatus);
+            SurfaceRedrawStatus status = cur ? *cur : (SurfaceRedrawStatus){0};
+            if (frame->keep) {
+                status.kept ++;
+            } else {
+                status.drawn ++;
+                status.frame = p->frame;
+            }
+
+            ecs_set_ptr(it->stage, it->entities[i], SurfaceRedrawStatus, &status);
+        }
+    }
 }
 
 /** Process window events and stop the world when a window is closed, also a retired window
@@ -955,6 +1000,7 @@ void BoxSurfaceImport(
 
     ECS_META_COMPONENT(world, Anisotropy);
     ECS_META_COMPONENT(world, TextureQuality);
+    ECS_META_COMPONENT(world, SurfaceRedraw);
     ECS_META_COMPONENT(world, Surface);
     box_owned_hooks(world, Surface, BOX_OWNED_STR(Surface, write_to_file));
     box_types_default(world, Surface, {
@@ -966,6 +1012,8 @@ void BoxSurfaceImport(
     ecs_set_name_prefix(world, "Surface");
     ECS_META_COMPONENT(world, SurfaceStatus);
     ecs_add_id(world, ecs_id(SurfaceStatus), RuntimeState);
+    ECS_META_COMPONENT(world, SurfaceRedrawStatus);
+    ecs_add_id(world, ecs_id(SurfaceRedrawStatus), RuntimeState);
     ECS_COMPONENT_DEFINE(world, SurfaceImpl);
     ecs_set_name_prefix(world, NULL);
 
@@ -1021,6 +1069,16 @@ void BoxSurfaceImport(
         },
         .run = BoxSurfaceExtract,
         .ctx = state
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "RedrawStatus" }),
+        .phase = RenderRedraw,
+        .query.terms = {
+            { .id = ecs_id(Surface), .inout = EcsIn },
+            { .id = ecs_id(SurfaceImpl), .inout = EcsIn }
+        },
+        .run = BoxSurfaceRedrawStatus
     });
 
     box_surface_commands_init(world);

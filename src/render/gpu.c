@@ -472,7 +472,15 @@ static void box_gpu_targets_render(
             box_gpu_target_t *t = ecs_map_get_deref(
                 &gpu->targets, box_gpu_target_t, frame->handle);
             bool texture = t && t->desc.texture;
-            if (texture == (pass == 0)) {
+            if (texture != (pass == 0)) {
+                continue;
+            }
+
+            if (t) {
+                t->kept = frame->keep;
+            }
+
+            if (!frame->keep) {
                 box_gpu_target_render(gpu, packet, frame);
             }
         }
@@ -964,6 +972,10 @@ void box_gpu_view_states_purge(
     int64_t idle)
 {
     int32_t i = 0;
+    if (idle >= 0 && t->kept) {
+        goto done;
+    }
+
     while (i < ecs_vec_count(&t->views)) {
         box_gpu_view_state_t **s = ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i);
         if (idle >= 0 && gpu->cull->stamp - s[0]->stamp <= idle) {
@@ -984,6 +996,9 @@ void box_gpu_view_states_purge(
     if (idle < 0) {
         ecs_vec_fini_t(NULL, &t->views, box_gpu_view_state_t*);
     }
+
+done:
+    return;
 }
 
 void box_gpu_texture_release(

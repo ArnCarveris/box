@@ -254,6 +254,8 @@ typedef struct box_gpu_view_state_t {
 /** A surface on the GPU: the image it presents and the image views render into */
 typedef struct box_gpu_target_t {
     uint32_t handle;                /**< Handle the main thread assigned */
+    bool kept;                      /**< Its last packet kept its image (box_render_target_t.keep),
+                                     *   so the state of its views and their histories stay */
     box_render_target_desc_t desc;  /**< Size and kind of the target */
     WGPUSurface surface;            /**< Surface of a window, NULL for an offscreen target */
     WGPUTextureFormat format;       /**< Color format of the presented image */

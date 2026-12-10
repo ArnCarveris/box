@@ -136,7 +136,8 @@ for k in shown_views(state.viewports, state.focus_view) {
       Surface: {
         width: max(r.w, 16), height: max(r.h, 16),
         texture: root.lookup("box.editor.vp_texture_{k}"),
-        view_root: root.lookup("box.editor.vp_{k}.views")
+        view_root: root.lookup("box.editor.vp_{k}.views"),
+        redraw: state.playing ? Always : OnChange
       }
     }
   }
