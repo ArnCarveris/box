@@ -14,6 +14,8 @@ include medieval_town/civic
 include medieval_town/walls
 include medieval_town_v2/ground
 include medieval_town_v2/walls
+include medieval_town_v2/upper
+include medieval_town_v2/lower
 
 using box.surface
 

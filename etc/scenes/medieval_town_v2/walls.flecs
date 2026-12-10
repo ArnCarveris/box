@@ -543,6 +543,1329 @@ v2_gates {
   }
 }
 
+prefab townv2_Keep {
+  batter {
+    Position: {0, 0.2, 0}
+    Box: {17.6, 2.4, 17.6}
+    Rgb: {176, 162, 146}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.12}
+  }
+  tower {
+    Position: {0, 13.5, 0}
+    Box: {16, 27, 16}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.15}
+  }
+  course_9 {
+    Position: {0, 9, 0}
+    Box: {16.5, 0.4, 16.5}
+    Rgb: {214, 196, 166}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  course_18 {
+    Position: {0, 18, 0}
+    Box: {16.5, 0.4, 16.5}
+    Rgb: {214, 196, 166}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  pilaster_nz_0 {
+    Position: {-8, 13.5, -8.2}
+    Box: {2.2, 27, 0.4}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_nz_1 {
+    Position: {-2.667, 13.5, -8.2}
+    Box: {1.5, 27, 0.4}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_nz_2 {
+    Position: {2.667, 13.5, -8.2}
+    Box: {1.5, 27, 0.4}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_nz_3 {
+    Position: {8, 13.5, -8.2}
+    Box: {2.2, 27, 0.4}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  win_nz_0_0 {
+    Position: {-5.333, 5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nz_0_1 {
+    Position: {-5.333, 13.5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nz_0_2 {
+    Position: {-5.333, 22.5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nz_1_0 {
+    Position: {0, 5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nz_1_1 {
+    Position: {0, 13.5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nz_1_2 {
+    Position: {0, 22.5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nz_2_0 {
+    Position: {5.333, 5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nz_2_1 {
+    Position: {5.333, 13.5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nz_2_2 {
+    Position: {5.333, 22.5, -8.03}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  pilaster_pz_0 {
+    Position: {-8, 13.5, 8.2}
+    Box: {2.2, 27, 0.4}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_pz_1 {
+    Position: {-2.667, 13.5, 8.2}
+    Box: {1.5, 27, 0.4}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_pz_2 {
+    Position: {2.667, 13.5, 8.2}
+    Box: {1.5, 27, 0.4}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_pz_3 {
+    Position: {8, 13.5, 8.2}
+    Box: {2.2, 27, 0.4}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  win_pz_0_0 {
+    Position: {-5.333, 5, 8.03}
+    Rotation: {0, 3.142, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_pz_0_1 {
+    Position: {-5.333, 13.5, 8.03}
+    Rotation: {0, 3.142, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_pz_0_2 {
+    Position: {-5.333, 22.5, 8.03}
+    Rotation: {0, 3.142, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_pz_1_1 {
+    Position: {0, 13.5, 8.03}
+    Rotation: {0, 3.142, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_pz_1_2 {
+    Position: {0, 22.5, 8.03}
+    Rotation: {0, 3.142, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_pz_2_0 {
+    Position: {5.333, 5, 8.03}
+    Rotation: {0, 3.142, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_pz_2_1 {
+    Position: {5.333, 13.5, 8.03}
+    Rotation: {0, 3.142, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_pz_2_2 {
+    Position: {5.333, 22.5, 8.03}
+    Rotation: {0, 3.142, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  pilaster_px_0 {
+    Position: {8.2, 13.5, -8}
+    Box: {0.4, 27, 2.2}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_px_1 {
+    Position: {8.2, 13.5, -2.667}
+    Box: {0.4, 27, 1.5}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_px_2 {
+    Position: {8.2, 13.5, 2.667}
+    Box: {0.4, 27, 1.5}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_px_3 {
+    Position: {8.2, 13.5, 8}
+    Box: {0.4, 27, 2.2}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  win_px_0_0 {
+    Position: {8.03, 5, -5.333}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_px_0_1 {
+    Position: {8.03, 13.5, -5.333}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_px_0_2 {
+    Position: {8.03, 22.5, -5.333}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_px_1_0 {
+    Position: {8.03, 5, 0}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_px_1_1 {
+    Position: {8.03, 13.5, 0}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_px_1_2 {
+    Position: {8.03, 22.5, 0}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_px_2_0 {
+    Position: {8.03, 5, 5.333}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_px_2_1 {
+    Position: {8.03, 13.5, 5.333}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_px_2_2 {
+    Position: {8.03, 22.5, 5.333}
+    Rotation: {0, -1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  pilaster_nx_0 {
+    Position: {-8.2, 13.5, -8}
+    Box: {0.4, 27, 2.2}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_nx_1 {
+    Position: {-8.2, 13.5, -2.667}
+    Box: {0.4, 27, 1.5}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_nx_2 {
+    Position: {-8.2, 13.5, 2.667}
+    Box: {0.4, 27, 1.5}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  pilaster_nx_3 {
+    Position: {-8.2, 13.5, 8}
+    Box: {0.4, 27, 2.2}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  win_nx_0_0 {
+    Position: {-8.03, 5, -5.333}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nx_0_1 {
+    Position: {-8.03, 13.5, -5.333}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nx_0_2 {
+    Position: {-8.03, 22.5, -5.333}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nx_1_0 {
+    Position: {-8.03, 5, 0}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nx_1_1 {
+    Position: {-8.03, 13.5, 0}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nx_1_2 {
+    Position: {-8.03, 22.5, 0}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nx_2_0 {
+    Position: {-8.03, 5, 5.333}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {0.9, 1.9, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.5, 1.6, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nx_2_1 {
+    Position: {-8.03, 13.5, 5.333}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.3, 2.7, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {0.9, 2.4, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  win_nx_2_2 {
+    Position: {-8.03, 22.5, 5.333}
+    Rotation: {0, 1.571, 0}
+    surround {
+      Position: {0, 0, 0}
+      ArchPanel: {1.7, 3.1, 0.12, style: ArchRound}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    glass {
+      Position: {0, -0.05, -0.05}
+      ArchPanel: {1.3, 2.8, 0.06, style: ArchRound}
+      Rgb: {34, 30, 28}
+      PbrMaterial: {roughness: 0.9}
+    }
+  }
+  door_arch {
+    Position: {0, 2.2, 8.4}
+    Arch: {3.4, 4.4, 0.8, opening: 0.6, spring: 0.6}
+    Rgb: {214, 196, 166}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.08}
+  }
+  door {
+    Position: {0, 1.75, 8.25}
+    ArchPanel: {2.1, 3.5, 0.12}
+    Rgb: {110, 66, 38}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  parapet_floor {
+    Position: {0, 27.1, 0}
+    Box: {16.8, 0.3, 16.8}
+    Rgb: {214, 196, 166}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  parapet_xn {
+    Position: {0, 27.75, -8.1}
+    Box: {16.8, 1, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  parapet_zn {
+    Position: {-8.1, 27.75, 0}
+    Box: {0.6, 1, 16.8}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_0 {
+    Position: {-6.8, 28.85, -8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_1 {
+    Position: {-8.1, 28.85, -6.8}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_2 {
+    Position: {-4.533, 28.85, -8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_3 {
+    Position: {-8.1, 28.85, -4.533}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_4 {
+    Position: {-2.267, 28.85, -8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_5 {
+    Position: {-8.1, 28.85, -2.267}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_6 {
+    Position: {0, 28.85, -8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_7 {
+    Position: {-8.1, 28.85, 0}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_8 {
+    Position: {2.267, 28.85, -8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_9 {
+    Position: {-8.1, 28.85, 2.267}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_10 {
+    Position: {4.533, 28.85, -8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_11 {
+    Position: {-8.1, 28.85, 4.533}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_12 {
+    Position: {6.8, 28.85, -8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_13 {
+    Position: {-8.1, 28.85, 6.8}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  parapet_xp {
+    Position: {0, 27.75, 8.1}
+    Box: {16.8, 1, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  parapet_zp {
+    Position: {8.1, 27.75, 0}
+    Box: {0.6, 1, 16.8}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_14 {
+    Position: {-6.8, 28.85, 8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_15 {
+    Position: {8.1, 28.85, -6.8}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_16 {
+    Position: {-4.533, 28.85, 8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_17 {
+    Position: {8.1, 28.85, -4.533}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_18 {
+    Position: {-2.267, 28.85, 8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_19 {
+    Position: {8.1, 28.85, -2.267}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_20 {
+    Position: {0, 28.85, 8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_21 {
+    Position: {8.1, 28.85, 0}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_22 {
+    Position: {2.267, 28.85, 8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_23 {
+    Position: {8.1, 28.85, 2.267}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_24 {
+    Position: {4.533, 28.85, 8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_25 {
+    Position: {8.1, 28.85, 4.533}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_26 {
+    Position: {6.8, 28.85, 8.1}
+    Box: {1.1, 1.2, 0.6}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  merlon_27 {
+    Position: {8.1, 28.85, 6.8}
+    Box: {0.6, 1.2, 1.1}
+    Rgb: {196, 186, 170}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.05}
+  }
+  leads {
+    Position: {0, 27.3, 0}
+    Box: {15.4, 0.12, 15.4}
+    Rgb: {150, 156, 162}
+    PbrMaterial: {metallic: 0.3, roughness: 0.7}
+    Bevel: {radius: 0.02}
+  }
+  stair_hut {
+    Position: {-5.4, 27.3, -5.4}
+    walls {
+      Position: {0, 1.2, 0}
+      Box: {2.6, 2.4, 2.6}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.05}
+    }
+    door {
+      Position: {0, 1.05, 1.32}
+      ArchPanel: {1.0, 2.0, 0.08}
+      Rgb: {110, 66, 38}
+      PbrTextures: {albedo: wood, normal: wood_n}
+      box.material.texture.Mapping: {mode: MappingFit}
+    }
+    roof {
+      Position: {0, 2.4, 0}
+      box.geometry.Roof: {footprint: [{-1.3, -1.3}, {1.3, -1.3}, {1.3, 1.3}, {-1.3, 1.3}], form: RoofHip, pitch: 0.8, ridge_edge: 0, overhang: 0.25, thickness: 0.12}
+      Rgb: {255, 255, 255}
+      PbrTextures: {albedo: tiles_slate, normal: tiles_n}
+      box.material.texture.Transform: {0.5, 0.5}
+    }
+  }
+  bartizan_0 {
+    Position: {-7.4, 27, -7.4}
+    body {
+      Position: {0, 1.6, 0}
+      Box: {3, 3.2, 3}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.08}
+    }
+    merlon_0 {
+      Position: {-1.1, 3.7, -1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_1 {
+      Position: {1.1, 3.7, -1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_2 {
+      Position: {1.1, 3.7, 1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_3 {
+      Position: {-1.1, 3.7, 1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+  }
+  bartizan_1 {
+    Position: {7.4, 27, -7.4}
+    body {
+      Position: {0, 1.6, 0}
+      Box: {3, 3.2, 3}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.08}
+    }
+    merlon_0 {
+      Position: {-1.1, 3.7, -1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_1 {
+      Position: {1.1, 3.7, -1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_2 {
+      Position: {1.1, 3.7, 1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_3 {
+      Position: {-1.1, 3.7, 1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+  }
+  bartizan_2 {
+    Position: {-7.4, 27, 7.4}
+    body {
+      Position: {0, 1.6, 0}
+      Box: {3, 3.2, 3}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.08}
+    }
+    merlon_0 {
+      Position: {-1.1, 3.7, -1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_1 {
+      Position: {1.1, 3.7, -1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_2 {
+      Position: {1.1, 3.7, 1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+    merlon_3 {
+      Position: {-1.1, 3.7, 1.1}
+      Box: {0.8, 1, 0.8}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      Bevel: {radius: 0.04}
+    }
+  }
+  turret {
+    Position: {7.6, 0, 7.6}
+    shaft {
+      Position: {0, 17.5, 0}
+      Cylinder: {segments: 16, length: 35, radius: 3}
+      Rgb: {196, 186, 170}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    corbel {
+      Position: {0, 34.4, 0}
+      Cylinder: {segments: 16, length: 0.8, radius: 3.4}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    eave {
+      Position: {0, 35.1, 0}
+      Cylinder: {segments: 16, length: 0.3, radius: 3.5}
+      Rgb: {214, 196, 166}
+      PbrTextures: {albedo: stone, normal: stone_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
+    cap {
+      Position: {0, 39, 0}
+      Cone: {segments: 16, length: 7.6, radius: 3.7}
+      Rgb: {255, 255, 255}
+      PbrTextures: {albedo: tiles_slate, normal: tiles_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2}
+    }
+    slit_0 {
+      Position: {2.135, 12, 2.135}
+      Rotation: {0, 3.927, 0}
+      surround {
+        Position: {0, 0, 0}
+        ArchPanel: {0.75, 1.7, 0.12, style: ArchRound}
+        Rgb: {214, 196, 166}
+        PbrTextures: {albedo: stone, normal: stone_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      }
+      glass {
+        Position: {0, -0.05, -0.05}
+        ArchPanel: {0.35, 1.4, 0.06, style: ArchRound}
+        Rgb: {34, 30, 28}
+        PbrMaterial: {roughness: 0.9}
+      }
+    }
+    slit_1 {
+      Position: {2.135, 16.5, -2.135}
+      Rotation: {0, 5.498, 0}
+      surround {
+        Position: {0, 0, 0}
+        ArchPanel: {0.75, 1.7, 0.12, style: ArchRound}
+        Rgb: {214, 196, 166}
+        PbrTextures: {albedo: stone, normal: stone_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      }
+      glass {
+        Position: {0, -0.05, -0.05}
+        ArchPanel: {0.35, 1.4, 0.06, style: ArchRound}
+        Rgb: {34, 30, 28}
+        PbrMaterial: {roughness: 0.9}
+      }
+    }
+    slit_2 {
+      Position: {-2.135, 21, -2.135}
+      Rotation: {0, 7.069, 0}
+      surround {
+        Position: {0, 0, 0}
+        ArchPanel: {0.75, 1.7, 0.12, style: ArchRound}
+        Rgb: {214, 196, 166}
+        PbrTextures: {albedo: stone, normal: stone_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      }
+      glass {
+        Position: {0, -0.05, -0.05}
+        ArchPanel: {0.35, 1.4, 0.06, style: ArchRound}
+        Rgb: {34, 30, 28}
+        PbrMaterial: {roughness: 0.9}
+      }
+    }
+    slit_3 {
+      Position: {-2.135, 25.5, 2.135}
+      Rotation: {0, 8.639, 0}
+      surround {
+        Position: {0, 0, 0}
+        ArchPanel: {0.75, 1.7, 0.12, style: ArchRound}
+        Rgb: {214, 196, 166}
+        PbrTextures: {albedo: stone, normal: stone_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+      }
+      glass {
+        Position: {0, -0.05, -0.05}
+        ArchPanel: {0.35, 1.4, 0.06, style: ArchRound}
+        Rgb: {34, 30, 28}
+        PbrMaterial: {roughness: 0.9}
+      }
+    }
+    pole {
+      Position: {0, 44.4, 0}
+      Cylinder: {segments: 6, length: 3.8, radius: 0.08}
+      Rgb: {46, 42, 40}
+      PbrMaterial: {metallic: 0.6, roughness: 0.5}
+    }
+    flag {
+      Position: {1.15, 45.4, 0}
+      Box: {2.2, 1.3, 0.05}
+      Rgb: {160, 34, 30}
+      PbrMaterial: {roughness: 0.8}
+    }
+  }
+  banner {
+    Position: {-2.5, 22, 8.45}
+    pole {
+      Position: {0, 3.6, 0}
+      Box: {3.6, 0.14, 0.14}
+      Rgb: {46, 42, 40}
+      PbrMaterial: {metallic: 0.6, roughness: 0.5}
+      Bevel: {radius: 0.02}
+    }
+    cloth {
+      Position: {0, 0, 0.02}
+      Box: {3, 7, 0.06}
+      Rgb: {160, 34, 30}
+      PbrMaterial: {roughness: 0.8}
+    }
+    charge {
+      Position: {0, 0.6, 0.08}
+      Rotation: {1.571, 0, 0}
+      Cylinder: {segments: 4, length: 0.06, radius: 0.9}
+      Rgb: {222, 176, 64}
+      PbrMaterial: {metallic: 0.7, roughness: 0.35}
+    }
+  }
+}
+
 v2_castle {
   curtain_north {
     Position: {0, 0, 0}
@@ -584,5 +1907,9 @@ v2_castle {
     Position: {48.00, 15.90, -48.00}
     Rotation: {0, -0.9828, 0}
     Scale: {0.7, 0.7, 0.7}
+  }
+  keep : townv2_Keep {
+    Position: {72.00, 15.80, -66.00}
+    Rotation: {0, 0.1700, 0}
   }
 }
