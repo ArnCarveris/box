@@ -132,6 +132,7 @@ template RenameField {
 
   async {
     await focus(input)
+    ui.select(input, 0, name_of(e).len())
   }
 
   async {

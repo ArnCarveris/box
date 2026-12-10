@@ -1,0 +1,42 @@
+// Scene of the rename e2e tests of the editor: the entity lamp, the entity world with the child a
+// and its child a1, the prefab Crate and its instance crate.
+
+using box.transform
+using box.geometry
+using box.camera
+using box.view
+using box.surface
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 3, 10}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+prefab Crate {
+  Box: {1, 1, 1}
+}
+
+lamp {
+  Position: {0, 1, 0}
+}
+
+world {
+  a {
+    a1 {}
+  }
+}
+
+crate : Crate {
+  Position: {2, 0.5, 0}
+}
