@@ -8,6 +8,7 @@ test/assets/editor/scenes/scripted.flecs (named from the repository root), then 
 project folder of its own that it makes under test/integration/out and removes again. Cases that
 include a script open the scene scene.flecs of that folder, whose scripts are in its folder scene.
 """
+import json
 import os
 import shutil
 import tempfile
@@ -628,5 +629,83 @@ def test_save_keeps_script_changed_on_disk_and_saves_the_others(app):
                   "the scene was not saved: %s" % saved)
         app.check(value(app.exec('eval "box.command.commands.edit.unsaved()"')),
                   "the changes of wall.flecs are no longer unsaved")
+    finally:
+        remove(folder)
+
+
+LAMP = """using box.transform
+using box.light
+
+lamp {
+  Position: {0, 3, 0}
+  PointLight: {intensity: 10, range: 8}
+}
+"""
+
+
+def intensity(app):
+    return value(app.exec("get lamp box.light.PointLight.intensity"))
+
+
+def test_include_of_script_naming_what_it_does_not_include_says_so(app):
+    scene = "test/assets/editor/scenes/dependent.flecs"
+    materials = "test/assets/editor/scenes/dependent/materials.flecs"
+    app.exec("edit.open_scene %s" % scene)
+    app.wait_for('eval "box.editor.state.scene_file"', json.dumps(scene), what="the scene")
+    app.wait_for('eval "box.editor.state.scene != 0"', "true", what="the scene loaded")
+    before = scene_code(app)
+    steps = value(app.exec('eval "box.editor.state.undo.count()"'))
+
+    try:
+        out = app.exec("edit.asset_include %s" % materials)
+        app.check(out == "false", "materials.flecs was included without the textures it names")
+    except Failure as e:
+        app.check("unresolved reference 'stone'" in (e.output or ""),
+                  "including materials.flecs failed with %s" % e.output)
+    status = value(app.exec('eval "box.editor.state.status"'))
+    app.check("stone on line 6 of %s is not declared" % materials in status,
+              "the status does not name stone and its line: %s" % status)
+    app.check(scene_code(app) == before, "a refused include changed the scene: %s" %
+              scene_code(app))
+    app.check(value(app.exec('eval "box.editor.state.undo.count()"')) == steps,
+              "a refused include added a step")
+    app.check("Wall" not in (parse_value(app.exec("ls")) or []),
+              "a refused include left the entities of materials.flecs")
+
+    app.check(app.exec("edit.asset_include test/assets/editor/scenes/dependent/textures.flecs")
+              == "true", "textures.flecs was not included")
+    app.check(app.exec("edit.asset_include %s" % materials) == "true",
+              "materials.flecs was not included after the textures it names")
+    app.check("include dependent/materials" in scene_code(app),
+              "the scene does not include materials: %s" % scene_code(app))
+
+
+def test_changed_include_loads_again(app):
+    folder = project()
+    try:
+        lamp = folder + "/scene/lamp.flecs"
+        write(folder + "/scene.flecs", "include scene/lamp\n\n" + SCENE)
+        write(lamp, LAMP)
+        app.exec("edit.open_scene %s/scene.flecs" % folder)
+        app.wait_for('eval "box.editor.state.scene != 0"', "true", what="the scene loaded")
+        app.wait_for("get lamp box.light.PointLight.intensity", "10", what="the included lamp")
+
+        write(lamp, LAMP.replace("intensity: 10", "intensity: 200"))
+        app.wait_for("get lamp box.light.PointLight.intensity", "200",
+                     what="the lamp of the changed file")
+
+        app.exec('set box.app.FileWatch box.app.FileWatch "{interval: -1}"')
+        write(lamp, LAMP.replace("intensity: 10", "intensity: 3000"))
+        app.wait_frames(5)
+        app.check(intensity(app) == 200, "the lamp changed while the watch was off")
+        app.check(app.exec("edit.refresh") == "1", "edit.refresh did not load the lamp again")
+        app.check(intensity(app) == 3000, "the lamp is %s after edit.refresh" % intensity(app))
+
+        write(lamp, LAMP.replace("intensity: 10", "intensity: 40000"))
+        app.exec("edit.revert")
+        app.wait_for("get lamp box.light.PointLight.intensity",
+                     lambda out: float(value(out)) == 40000,
+                     what="the lamp of the file after edit.revert")
+        app.check(value(app.exec("logs error")) == "", "errors: %s" % app.exec("logs error"))
     finally:
         remove(folder)

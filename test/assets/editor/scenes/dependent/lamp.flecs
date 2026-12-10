@@ -1,0 +1,7 @@
+using box.transform
+using box.light
+
+lamp {
+  Position: {0, 3, 0}
+  PointLight: {intensity: 10, range: 8}
+}

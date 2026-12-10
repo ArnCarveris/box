@@ -202,3 +202,23 @@ def test_selection_change_closes_context_menu(app):
               "the context menu did not select its entity")
     app.exec("edit.select world.b")
     app.wait_for('eval "box.editor.state.popup.count()"', "0", what="a menu closed by selecting")
+
+
+def test_profile_shapes_add_with_profile(app):
+    code = 'eval "box.editor.script_code(box.editor.state.scene)"'
+    for shape in ["Lathe", "Sweep", "Loft", "ProfileExtrusion"]:
+        steps = value(app.exec('eval "box.editor.state.undo.count()"'))
+        app.exec("edit.add world.b box.geometry.%s" % shape)
+        app.check(has(app, "world.b", "box.geometry.%s" % shape), "world.b has no %s" % shape)
+        app.check(value(app.exec('eval "box.editor.state.undo.count()"')) == steps + 1,
+                  "adding %s took more than one step" % shape)
+        app.check("profile" in value(app.exec(code)),
+                  "the scene declares no profile for %s: %s" % (shape, value(app.exec(code))))
+        app.wait_for('eval "world.b.has(box.geometry.ShapeMesh)"', "true",
+                     what="the mesh of the %s" % shape)
+        app.check(value(app.exec("logs error")) == "", "adding %s logged %s" %
+                  (shape, app.exec("logs error")))
+        app.exec("edit.undo")
+        app.check(not has(app, "world.b", "box.geometry.%s" % shape),
+                  "undo left the %s" % shape)
+        app.check("profile" not in value(app.exec(code)), "undo left the profile of %s" % shape)

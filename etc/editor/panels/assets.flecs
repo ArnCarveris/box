@@ -571,7 +571,7 @@ template AssetBrowser {
       }
 
       IconButton add(icon: "plus", size: 24, tip: "Create", command: "edit.asset_folder_popup")
-      IconButton refresh(icon: "refresh", size: 24, tip: "Refresh", command: "edit.asset_scan")
+      IconButton refresh(icon: "refresh", size: 24, tip: "Refresh", command: "edit.refresh")
     }
 
     Divider line()

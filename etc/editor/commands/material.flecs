@@ -16,11 +16,12 @@ fn material_file() -> string {
 
 fn surface_owner(e: entity) -> entity {
   expect_alive(e)
-  const owner = declared_by(e)
+  const t = edit_target(e)
+  const owner = declared_by(t)
 
   if owner == 0 {
     fail("{e.path()} is not declared by a script")
-  } else if script_where(e).template != 0 {
+  } else if script_where(t).template != 0 {
     fail("{e.path()} is declared by a template")
   }
 
@@ -148,7 +149,7 @@ fn texture_assign(e: entity, slot: string, tex: entity) -> bool {
   begin(tex != 0 ? "Set {slot} texture" : "Clear {slot} texture", "")
 
   if tex != 0 {
-    texture_place(owner, e, tex)
+    texture_place(owner, edit_target(e), tex)
   }
 
   set(root.lookup(path), PbrTextures, slot, name)
@@ -163,15 +164,16 @@ fn texture_clear(e: entity, slot: string) -> bool {
 fn texture_revert(e: entity, slot: string) -> bool {
   expect("texture slot", slot, texture_slots)
   expect_alive(e)
-  const m = material_of(e)
+  const t = edit_target(e)
+  const m = material_of(t)
 
   if m == 0 {
     fail("{e.path()} has no material")
-  } else if !slot_overridden(e, slot) {
+  } else if !slot_overridden(t, slot) {
     fail("The {slot} texture of {e.path()} comes from {m.name()}")
   }
 
-  const rest = texture_slots.filter((s) -> { s != slot && slot_overridden(e, s) })
+  const rest = texture_slots.filter((s) -> { s != slot && slot_overridden(t, s) })
   const tex = slot_texture(m, slot)
   begin("Use {m.name()} {slot} texture", "")
 
@@ -210,7 +212,7 @@ fn texture_assign_image(e: entity, slot: string, path: string) -> bool {
   begin("Set {slot} texture", "")
 
   if found != 0 {
-    texture_place(owner, e, found)
+    texture_place(owner, edit_target(e), found)
   } else {
     script_prepend(owner, "{name} \{\n  box.texture.Path: \{path: {str.quote(path)}}\n}")
   }
@@ -369,7 +371,7 @@ fn material_name_begin(e: entity) -> string {
     fail("{e.name()} is a material")
   }
 
-  if material_parts(e).count() == 0 {
+  if material_parts(edit_target(e)).count() == 0 {
     fail("{e.name()} has no material to save")
   }
 
@@ -394,11 +396,13 @@ fn material_name_end() -> bool {
 fn material_save(e: entity, name: string) -> entity {
   const owner = surface_owner(e)
   const root: entity = 0
-  const target = e.path()
-  const parts = material_parts(e)
-  const values = parts.map((c) -> { changed_text(e, c) })
+  const t = edit_target(e)
+  const target = t.path()
+  const shown = e.path()
+  const parts = material_parts(t)
+  const values = parts.map((c) -> { changed_text(t, c) })
   const title = name != "" ? material_name(name) : material_proposal(e)
-  const old = material_of(e)
+  const old = material_of(t)
 
   if parts.count() == 0 {
     fail("{e.name()} has no material to save")
@@ -411,7 +415,7 @@ fn material_save(e: entity, name: string) -> entity {
   material_name_end()
 
   begin("Save material {title}", "")
-  const s = materials_with(title, scene_textures(e))
+  const s = materials_with(title, scene_textures(t))
 
   if root.lookup(title) == 0 {
     abort("Cannot declare {title}: {script_error(s)}")
@@ -433,14 +437,15 @@ fn material_save(e: entity, name: string) -> entity {
   surface_strip(root.lookup(target))
   script_insert(root.lookup(target), "(IsA, {title})")
   commit()
-  select(root.lookup(target))
+  select(root.lookup(shown))
   root.lookup(title)
 }
 
 fn material_apply(e: entity, m: entity) -> bool {
   const owner = surface_owner(e)
   const root: entity = 0
-  const target = e.path()
+  const t = edit_target(e)
+  const target = t.path()
 
   if !is_material(m) {
     fail("{m.path()} is not a material")
@@ -450,13 +455,13 @@ fn material_apply(e: entity, m: entity) -> bool {
   const file = from != 0 ? script_file(from) : ""
   const outside = from != 0 && !scene_files().map((f) -> { loaded_script(f) }).contains(from)
 
-  if from == owner && script_where(m).line > script_where(e).line {
+  if from == owner && script_where(m).line > script_where(t).line {
     fail("{m.name()} is declared after {e.name()} in {owner.name()}")
   } else if outside && include_name(file) == "" {
     fail("{m.name()} is declared outside the folder of the scene")
   }
 
-  const old = material_of(e)
+  const old = material_of(t)
   mut ok = old != m
 
   if ok {
@@ -495,7 +500,7 @@ fn material_apply_selection(m: entity) -> i32 {
   begin("Apply {m.name()}", "")
 
   for p in paths {
-    if material_of(root.lookup(p)) != m && material_apply(root.lookup(p), m) {
+    if material_of(edit_target(root.lookup(p))) != m && material_apply(root.lookup(p), m) {
       count += 1
     }
   }
@@ -507,18 +512,19 @@ fn material_apply_selection(m: entity) -> i32 {
 fn material_unlink(e: entity) -> bool {
   const owner = surface_owner(e)
   const root: entity = 0
-  const target = e.path()
-  const m = material_of(e)
+  const t = edit_target(e)
+  const target = t.path()
+  const m = material_of(t)
 
   if m == 0 {
     fail("{e.name()} has no material")
   }
 
-  const parts = reflect.ids(m).filter((c) -> { material_part(c) && !reflect.owns(e, c) })
-  const values = parts.map((c) -> { changed_text(e, c) })
+  const parts = reflect.ids(m).filter((c) -> { material_part(c) && !reflect.owns(t, c) })
+  const values = parts.map((c) -> { changed_text(t, c) })
   begin("Unlink {m.name()}", "")
   touch(owner)
-  script_remove(e, core.pair(flecs.core.IsA, m))
+  script_remove(t, core.pair(flecs.core.IsA, m))
 
   for i in 0..parts.count() {
     script_insert(root.lookup(target),
@@ -530,7 +536,7 @@ fn material_unlink(e: entity) -> bool {
 }
 
 fn material_edit(e: entity) -> entity {
-  const m = material_of(e)
+  const m = material_of(edit_target(e))
 
   if m == 0 {
     fail("{e.name()} has no material")

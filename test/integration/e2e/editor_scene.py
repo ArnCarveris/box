@@ -531,3 +531,54 @@ def test_effect_declared_after_view_saves_and_loads(app):
         app.check(loaded == effects, "the loaded view has the effects %s" % loaded)
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_new_scene_has_window_for_editor(app):
+    out = os.path.join(REPO, "test", "integration", "out")
+    os.makedirs(out, exist_ok=True)
+    folder = os.path.relpath(tempfile.mkdtemp(prefix="editor_scene_", dir=out), REPO)
+    try:
+        path = folder + "/new.flecs"
+        app.exec("edit.new_scene %s" % path)
+        open_scene(app, path)
+        app.check("Surface: {" in text_of(path), "the new scene has no window: %s" % text_of(path))
+        app.wait_frames(5)
+        app.wait_for("ls box.editor.ui", lambda out: "box.editor.ui.screen" in
+                     (parse_value(out) or []), what="the editor on the window of the new scene")
+        app.check(alive(app, "window"), "the new scene has no window entity")
+        app.check(value(app.exec("logs error")) == "", "errors: %s" % app.exec("logs error"))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_commands_create_without_selecting_and_delete_by_path(app):
+    active = 'eval "box.editor.state.active != 0 ? box.editor.state.active.path() : \\"\\""'
+    app.exec("edit.create_kind empty")
+    app.wait_for(active, '"entity"', what="the entity the menu path made and selected")
+
+    made = value(app.exec("edit.create 0 crate flecs.core.Prefab"))
+    app.check(made == "crate", "edit.create made %s" % made)
+    app.check(value(app.exec(active)) == "entity", "edit.create changed the selection")
+    made = value(app.exec("edit.instantiate crate 0 2 0 1"))
+    app.check(made == "crate_2", "edit.instantiate made %s" % made)
+    app.check(value(app.exec(active)) == "entity", "edit.instantiate changed the selection")
+
+    steps = value(app.exec(UNDO))
+    app.check(value(app.exec("edit.delete_entity crate_2")) == 1, "edit.delete_entity failed")
+    app.check(not alive(app, "crate_2"), "edit.delete_entity left crate_2")
+    app.check(value(app.exec(UNDO)) == steps + 1, "edit.delete_entity took more than one step")
+    app.check(value(app.exec(active)) == "entity", "edit.delete_entity changed the selection")
+    app.exec("edit.undo")
+    app.check(alive(app, "crate_2"), "undo did not bring crate_2 back")
+
+    try:
+        app.exec("edit.delete_entity box.editor")
+        app.fail("edit.delete_entity of an entity no script declares did not fail")
+    except Failure as e:
+        app.check("is not declared by a script" in (e.output or ""),
+                  "edit.delete_entity box.editor failed with %s" % e.output)
+    app.check(value(app.exec(UNDO)) == steps, "a failed delete added a step")
+
+    app.exec("edit.delete")
+    app.check(not alive(app, "entity"), "edit.delete left the selected entity")
+    app.check(alive(app, "crate_2"), "edit.delete deleted more than the selection")

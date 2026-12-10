@@ -267,6 +267,11 @@ fn open_pending() -> bool {
     state.pending_scene = ""
     const loaded = script_load(file)
     ok = loaded != 0
+
+    if ok {
+      shell.commands.core.add(loaded, box.app.HotReload)
+    }
+
     state.scene = loaded
     state.scene_file = file
     say(ok ? "Editing {file}" : "Failed to open {file}")
@@ -275,11 +280,12 @@ fn open_pending() -> bool {
   ok
 }
 
-// Create a scene file with a camera, a light and a ground, and open it
+// Create a scene file with a window, a camera, a light and a ground, and open it
 fn new_scene(file: string) -> bool {
   const lines = [
     "using box.transform", "using box.geometry", "using box.material", "using box.camera",
-    "using box.view", "using box.light", "",
+    "using box.view", "using box.light", "using box.surface", "",
+    "window \{", "  Surface: \{width: 1280, height: 720, vsync: true}", "}", "",
     "camera \{", "  Position: \{0, 4, 10}", "  Rotation: \{-0.35, 0, 0}",
     "  Camera: \{fov: 50, near_: 0.1, far_: 1000}", "}", "",
     "sun \{", "  Rotation: \{0.9, 0.6, 0}", "  DirectionalLight: \{intensity: 3}", "}", "",
@@ -298,6 +304,27 @@ fn new_scene(file: string) -> bool {
   }
 
   open_scene(file)
+}
+
+fn script_unsaved(s: entity) -> bool {
+  scripts(0).any((i) -> { i.script == s && i.unsaved })
+}
+
+fn reload_changed() -> i32 {
+  const files = scene_files()
+  mut count = 0
+
+  for k in 0..files.count() {
+    const f = files[files.count() - 1 - k]
+    const s = loaded_script(f)
+
+    if s != 0 && fs.exists(f) && !script_unsaved(s) && fs.read(f) != code(s) {
+      script_reload(s)
+      count += 1
+    }
+  }
+
+  count
 }
 
 // Load the scene script from its file again, dropping the changes that are not saved
@@ -320,6 +347,16 @@ fn revert() -> bool {
   }
 
   begin("Revert", "")
+
+  for f in scene_files().filter((f) -> { f != file }) {
+    const s = loaded_script(f)
+
+    if s != 0 && fs.exists(f) && (script_unsaved(s) || fs.read(f) != code(s)) {
+      touch(s)
+      script_reset(s)
+    }
+  }
+
   touch(state.scene)
   script_reset(state.scene)
   commit()

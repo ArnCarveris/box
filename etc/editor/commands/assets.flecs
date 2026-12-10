@@ -19,6 +19,12 @@ fn asset_scan() -> i32 {
   list.count()
 }
 
+fn refresh() -> i32 {
+  const reloaded = reload_changed()
+  asset_scan()
+  reloaded
+}
+
 fn asset_refresh() -> bool {
   const before = state.asset_index
   const next = before.count() > 0 ? with_templates(before) : before
@@ -508,6 +514,15 @@ fn asset_delete(path: string) -> bool {
   true
 }
 
+fn include_problem(path: string, error: string) -> string {
+  const quoted = error.split("unresolved reference '")
+  const name = quoted.count() > 1 ? quoted[1].split("'")[0] : ""
+  const line = error_line(error)
+  name != "" && line > 0 ?
+    "{name} on line {line} of {path} is not declared by the scene or by a script that " +
+    "{fs.base(path)} includes" : error
+}
+
 fn asset_include(path: string) -> bool {
   const name = include_name(path)
 
@@ -528,6 +543,8 @@ fn asset_include(path: string) -> bool {
     touch(state.scene)
     script_write(state.scene.path(), with_include(script_text(state.scene), name))
     const problem = script_error(state.scene)
+    const own = script_error(loaded_script(path))
+    const reason = include_problem(path, own != "" ? own : problem)
     ok = problem == ""
 
     if ok {
@@ -535,7 +552,7 @@ fn asset_include(path: string) -> bool {
       asset_scan()
     } else {
       cancel()
-      say("Cannot include {fs.base(path)}: {problem}")
+      say("Cannot include {fs.base(path)}: {reason}")
     }
   }
 
@@ -561,6 +578,10 @@ fn place(path: string, kind: string, parent: entity, x: f32, y: f32, z: f32) -> 
     say("No {kind} {path}")
   } else if included {
     made = instantiate(loaded, parent, x, y, z)
+
+    if made != 0 {
+      select_made([made])
+    }
   } else if include_name(file) == "" {
     say("{name} is declared by {where}, outside the folder of the scene")
   } else {

@@ -275,13 +275,40 @@ def test_edit_prefab_in_instance(app):
     app.check("Rgb: {10, 20, 30}" in statement(app, "House.roof"),
               "the prefab has %s" % statement(app, "House.roof"))
 
-    app.exec('edit.create house_2 door "Box: {1, 2, 0.2}"')
+    active = ev(app, "box.editor.state.active.path()")
+    made = value(app.exec('edit.create house_2 door "Box: {1, 2, 0.2}"'))
     for h in HOUSES:
         app.check("%s.door" % h in ls(app, h), "%s has no door: %s" % (h, ls(app, h)))
-    app.check(ev(app, "box.editor.state.active.path()") == "house_2.door",
-              "the door of the edited instance is not selected")
+    app.check(made == "House.door", "edit.create made %s, not the part of House" % made)
+    app.check(ev(app, "box.editor.state.active.path()") == active,
+              "edit.create changed the selection")
     app.check({h: statement(app, h) for h in HOUSES} == instances,
               "editing the prefab changed the instances in the scene")
+
+    steps = undo_count(app)
+    app.check(value(app.exec("edit.delete_entity house_2.door")) == 1,
+              "edit.delete_entity did not delete the door")
+    for h in HOUSES:
+        app.check("%s.door" % h not in ls(app, h), "%s kept its door" % h)
+    app.check(undo_count(app) == steps + 1, "deleting the door took more than one step")
+    app.exec("edit.undo")
+    for h in HOUSES:
+        app.check("%s.door" % h in ls(app, h), "undo did not bring back the door of %s" % h)
+
+    tex = value(app.exec("edit.texture_new_graph house_2.walls albedo"))
+    app.exec("edit.texture_assign house_2.roof normal %s" % tex)
+    app.check("albedo: %s" % tex in statement(app, "House.walls"),
+              "the walls of House have %s" % statement(app, "House.walls"))
+    app.check("normal: %s" % tex in statement(app, "House.roof"),
+              "the roof of House has %s" % statement(app, "House.roof"))
+    app.check(ev(app, "house_3.roof[box.material.PbrTextures].normal.path()") == tex,
+              "the roof of house_3 does not have the texture of House")
+    app.check({h: statement(app, h) for h in HOUSES} == instances,
+              "a texture of the prefab changed the instances in the scene")
+    app.exec("edit.undo")
+    app.exec("edit.undo")
+    app.check("PbrTextures" not in statement(app, "House.walls"),
+              "undo left the texture of the walls of House")
 
     click(app, button(app, "Done", ".editing."))
     app.wait_for('eval "box.editor.state.prefab_edit"', '""', what="the end of editing House")
