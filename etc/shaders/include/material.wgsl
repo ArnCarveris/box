@@ -60,10 +60,14 @@ struct Material {
     // position, 3 from the texture frame. Mode 4, a MappingFit, projects the bounds of the shape
     // with whole repeats (mapping_fit). Mode 5, the MappingFit of a round shape, scales the UVs
     // of the mesh (mapping_fit_uv): bits 8 and 9 tell that the faces with the normal +y and -y
-    // are caps, and the high half is the repeats across the caps along v as a half float
+    // are caps, and the high half is the repeats across the caps along v as a half float. Mode 6,
+    // the MappingFit of an Arch or an ArchPanel, fits the bounds on the sides of the bounds in
+    // bits 8 to 13 and scales the UVs of the other faces (mapping_fit_faces), the high half the
+    // repeats along them as a half float
     mapping: u32,
-    // TextureMapping.size of a projected material and of mode 4, world units per repeat; 0 for
-    // the UVs. Of mode 5 the repeats across the caps along u, and uv.xy the repeats of the wall
+    // TextureMapping.size of a projected material and of modes 4 and 6, world units per repeat;
+    // 0 for the UVs. Of mode 5 the repeats across the caps along u, and uv.xy the repeats of the
+    // wall
     mapping_size: f32,
     // Wrapped TextureScroll.normal_velocity offset the normal map adds to its UVs, 0 without one
     normal_offset: vec2f,
@@ -355,6 +359,12 @@ fn material_fit_uv(m: Material) -> bool {
     return (m.mapping & 0xffu) == 5u;
 }
 
+// The material fits whole repeats to the faces of its Arch or ArchPanel (MappingFit with a
+// TextureFit with bounds).
+fn material_fit_faces(m: Material) -> bool {
+    return (m.mapping & 0xffu) == 6u;
+}
+
 // What a vertex of a material_fit material passes on in place of mapping_object: along each
 // axis the length of the bounds of the shape (its unit mesh spans -0.5..0.5, times the scale of
 // its instance) over the mapping size rounds to a whole number of repeats, which start at the
@@ -376,6 +386,28 @@ fn mapping_fit_uv(m: Material, uv: vec2f, normal: vec3f) -> vec2f {
     let bottom = (m.mapping & 0x200u) != 0u && normal.y < -0.9999;
     let caps = vec2f(m.mapping_size, unpack2x16float(m.mapping).y);
     return uv * select(m.uv.xy, caps, top || bottom) + m.uv.zw;
+}
+
+// Texture coordinates of a vertex of a material_fit_faces material. A vertex on a side of the
+// bounds the material marks (bits 8 to 13: +x, -x, +y, -y, +z, -z), with the normal of that
+// side, fits the bounds as mapping_fit projects them on its face; another one scales the UVs of
+// the mesh by the repeats of the bounds across the depth (along z, as mapping_fit) and by the
+// repeats along its faces in the high half. All vertices of a face are one or the other.
+fn mapping_fit_faces(m: Material, position: vec3f, normal: vec3f, uv: vec2f, scale: vec3f)
+    -> vec2f {
+    let a = abs(normal);
+    let axis = select(select(2u, 0u, a.x >= a.z), 1u, a.y >= max(a.x, a.z));
+    let negative = normal[axis] < 0.0;
+    let side = 2u * axis + select(0u, 1u, negative);
+    let plane = select(0.5, -0.5, negative);
+    let k = scale.z / m.mapping_size;
+    let depth = select(k, round(k), round(k) >= 1.0);
+    var result = uv * vec2f(depth * m.uv.x, unpack2x16float(m.mapping).y) + m.uv.zw;
+    if ((m.mapping & (0x100u << side)) != 0u && a[axis] > 0.9999 &&
+        abs(position[axis] - plane) < 1e-4) {
+        result = mapping_uv(mapping_fit(m, position, scale), normal, m.uv.zw);
+    }
+    return result;
 }
 
 // TextureMapping.blend of the material, 0..1, 0 for the hard projection.

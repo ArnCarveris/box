@@ -498,6 +498,79 @@ static void box_arch_caps(
     ecs_os_free(tris);
 }
 
+/** Get the points of the faces of an Arch inside its block, around its opening: up the left
+ * jamb, along the curve, down the right jamb and, when it has a sill, back along the sill, which
+ * closes the loop.
+ *
+ * @param key The key, with an opening width above 0
+ * @param out Receives the points, room for the segments of the key + 8
+ * @param curve Receives the number of points of the curve, which starts at out + 1
+ * @return Number of points
+ */
+static int32_t box_arch_inner(
+    const box_shape_key_t *key,
+    box_profile_point_t *out,
+    int32_t *curve)
+{
+    float hw = 0.5f * key->f[0], yp = key->f[1] - 0.5f;
+    float y0 = key->f[2] > 0.0f ? key->f[2] - 0.5f : -0.5f;
+    int32_t count = box_arch_curve((ArchStyle)key->i[1], key->i[0], hw, yp, key->f[3], out + 1);
+    *curve = count;
+    out[0] = (box_profile_point_t){ { -hw, y0 }, { 1.0f, 0.0f } };
+    out[count + 1] = (box_profile_point_t){ { hw, y0 }, { -1.0f, 0.0f } };
+    count += 2;
+    if (y0 > -0.5f) {
+        out[count ++] = (box_profile_point_t){ { hw, y0 }, { 0.0f, 1.0f } };
+        out[count ++] = (box_profile_point_t){ { -hw, y0 }, { 0.0f, 1.0f } };
+    }
+
+    return count;
+}
+
+/** Get the length of a line of profile points in a block of a size.
+ *
+ * @param points The points
+ * @param count Number of points
+ * @param sx Size of the block along the first profile coordinate
+ * @param sy Size of the block along the second profile coordinate
+ * @return The length
+ */
+static float box_profile_length(
+    const box_profile_point_t *points,
+    int32_t count,
+    float sx,
+    float sy)
+{
+    float result = 0.0f;
+    for (int32_t i = 1; i < count; i ++) {
+        result += hypotf((points[i].p[0] - points[i - 1].p[0]) * sx,
+            (points[i].p[1] - points[i - 1].p[1]) * sy);
+    }
+
+    return result;
+}
+
+float box_arch_inner_length(
+    const Arch *arch,
+    const vec3 scale,
+    bool *loop)
+{
+    box_shape_key_t key = {0};
+    float result = 0.0f;
+    int32_t curve;
+    box_arch_fit(arch, 0, &key);
+    *loop = false;
+    if (key.f[0] > 0.0f) {
+        box_profile_point_t *inner = ecs_os_malloc_n(box_profile_point_t, key.i[0] + 8);
+        int32_t count = box_arch_inner(&key, inner, &curve);
+        result = box_profile_length(inner, count, arch->x * scale[0], arch->y * scale[1]);
+        *loop = count > curve + 2;
+        ecs_os_free(inner);
+    }
+
+    return result;
+}
+
 /** Generate the unit mesh of an Arch with an opening, the block from -0.5 to 0.5 with the
  * opening along Z.
  *
@@ -512,11 +585,9 @@ static void box_arch_generate_opening(
     float y0 = key->f[2] > 0.0f ? key->f[2] - 0.5f : -0.5f;
     box_extrude_t ex = { .mesh = mesh, .a = 0, .b = 1, .e = 2,
         .aspect = (float)key->i[2] / BOX_ARCH_ASPECT_SCALE };
-    box_profile_point_t *inner = ecs_os_malloc_n(box_profile_point_t, key->i[0] + 6);
-    int32_t count = box_arch_curve((ArchStyle)key->i[1], key->i[0], hw, yp, key->f[3],
-        inner + 1);
-    inner[0] = (box_profile_point_t){ { -hw, y0 }, { 1.0f, 0.0f } };
-    inner[count + 1] = (box_profile_point_t){ { hw, y0 }, { -1.0f, 0.0f } };
+    box_profile_point_t *inner = ecs_os_malloc_n(box_profile_point_t, key->i[0] + 8);
+    int32_t count;
+    int32_t points = box_arch_inner(key, inner, &count);
 
     vec2 *curve = ecs_os_malloc_n(vec2, count);
     box_profile_point_t *top = ecs_os_malloc_n(box_profile_point_t, count + 2);
@@ -534,7 +605,7 @@ static void box_arch_generate_opening(
     top[k ++] = (box_profile_point_t){ { 0.5f, 0.5f }, { 0.0f, 1.0f } };
     box_arch_caps(&ex, curve, k - 2, hw, yp, y0);
     box_extrude_strip(&ex, top, k, false);
-    box_extrude_strip(&ex, inner, count + 2, true);
+    box_extrude_strip(&ex, inner, points, true);
     for (int32_t side = 0; side < 2; side ++) {
         float sx = side ? 1.0f : -1.0f;
         box_profile_point_t wall[3] = {
@@ -550,7 +621,6 @@ static void box_arch_generate_opening(
             { { hw, -0.5f }, { 0.0f, -1.0f } }, { { 0.5f, -0.5f }, { 0.0f, -1.0f } }
         };
         box_extrude_strip(&ex, bottom, 4, false);
-        box_extrude_face(&ex, (vec2){ -hw, y0 }, (vec2){ hw, y0 }, 0.0f, 1.0f);
     } else {
         box_extrude_face(&ex, (vec2){ -0.5f, -0.5f }, (vec2){ -hw, -0.5f }, 0.0f, -1.0f);
         box_extrude_face(&ex, (vec2){ hw, -0.5f }, (vec2){ 0.5f, -0.5f }, 0.0f, -1.0f);
@@ -582,7 +652,7 @@ static void box_arch_generate(
 }
 
 /** Key of a level of an ArchPanel: the segments of the curve over the whole panel, the style,
- * the aspect ratio x / y for the texture coordinates along the curve, the slice relative to the
+ * the aspect ratio x / y for the texture coordinates along the edge, the slice relative to the
  * width and the rise of the curve relative to the height, at most the whole height.
  *
  * @param in The ArchPanel and the level
@@ -595,7 +665,7 @@ static void box_arch_panel_key(
     const ArchPanel *v = in->value;
     ArchStyle style = box_arch_style(v->style);
     float q = 1.0f / 4096.0f;
-    float aspect = box_arch_aspect(v->x, v->y);
+    float scaled = box_arch_aspect_scaled(box_arch_aspect(v->x, v->y));
     float start = box_shape_quantize(box_arch_fraction(v->start, 0.0f, 1.0f - q));
     float end = isfinite(v->end) && v->end > start ?
         box_shape_quantize(glm_min(v->end, 1.0f)) : 1.0f;
@@ -603,10 +673,9 @@ static void box_arch_panel_key(
     key->i[1] = style;
     key->f[0] = start;
     key->f[1] = glm_max(end, start + q);
+    key->i[2] = (int32_t)scaled;
     if (style != ArchFlat) {
-        float scaled = box_arch_aspect_scaled(aspect);
         float rise = (scaled / BOX_ARCH_ASPECT_SCALE) * box_arch_rises[style];
-        key->i[2] = (int32_t)scaled;
         key->f[2] = glm_clamp(box_shape_quantize(rise), q, 1.0f);
     }
 }
@@ -690,6 +759,117 @@ static void box_arch_panel_caps(
     ecs_os_free(ring);
 }
 
+/** Get the points of the curve over the slice of an ArchPanel, from left to right.
+ *
+ * @param key The key
+ * @param out Receives the points, room for the segments of the key + 6
+ * @return Number of points
+ */
+static int32_t box_arch_panel_top(
+    const box_shape_key_t *key,
+    box_profile_point_t *out)
+{
+    ArchStyle style = (ArchStyle)key->i[1];
+    float xs = key->f[0] - 0.5f, xe = key->f[1] - 0.5f, rise = key->f[2];
+    box_profile_point_t *curve = ecs_os_malloc_n(box_profile_point_t, key->i[0] + 4);
+    int32_t count = 2, k = 0;
+    if (style == ArchFlat) {
+        curve[0] = (box_profile_point_t){ { -0.5f, 0.5f }, { 0.0f, 1.0f } };
+        curve[1] = (box_profile_point_t){ { 0.5f, 0.5f }, { 0.0f, 1.0f } };
+    } else {
+        count = box_arch_curve(style, key->i[0], 0.5f, 0.5f - rise, rise, curve);
+        for (int32_t i = 0; i < count; i ++) {
+            glm_vec2_negate(curve[i].n);
+        }
+    }
+
+    out[k ++] = box_arch_panel_point(curve, count, xs, true);
+    for (int32_t i = 0; i < count; i ++) {
+        float x = curve[i].p[0];
+        if (x > xs + BOX_ARCH_PANEL_EDGE && x < xe - BOX_ARCH_PANEL_EDGE) {
+            out[k ++] = curve[i];
+        }
+    }
+
+    out[k ++] = box_arch_panel_point(curve, count, xe, false);
+    ecs_os_free(curve);
+
+    return k;
+}
+
+/** Add the top of a side of an ArchPanel to its edge, unless the curve continues the side there
+ * with the normal of the side.
+ *
+ * @param out The points of the edge
+ * @param count Number of points, incremented
+ * @param nx The normal of the side along X
+ * @param top The point of the curve at the top of the side
+ */
+static void box_arch_panel_side(
+    box_profile_point_t *out,
+    int32_t *count,
+    float nx,
+    const box_profile_point_t *top)
+{
+    vec2 n = { nx, 0.0f };
+    if (glm_vec2_distance2(n, ECS_CONST_CAST(float*, top->n)) >= 1e-8f) {
+        out[(*count) ++] = (box_profile_point_t){ { top->p[0], top->p[1] }, { nx, 0.0f } };
+    }
+}
+
+/** Get the points of the edge of an ArchPanel: up its left side, along the curve over the slice
+ * and down its right side.
+ *
+ * @param key The key
+ * @param out Receives the points, room for the segments of the key + 10
+ * @param top Receives the number of points of the curve, which starts at out + first
+ * @param first Receives the index of the first point of the curve
+ * @return Number of points
+ */
+static int32_t box_arch_panel_edge(
+    const box_shape_key_t *key,
+    box_profile_point_t *out,
+    int32_t *top,
+    int32_t *first)
+{
+    float xs = key->f[0] - 0.5f, xe = key->f[1] - 0.5f;
+    box_profile_point_t *curve = ecs_os_malloc_n(box_profile_point_t, key->i[0] + 6);
+    int32_t k = box_arch_panel_top(key, curve), count = 0;
+    bool left = curve[0].p[1] > -0.5f, right = curve[k - 1].p[1] > -0.5f;
+    if (left) {
+        out[count ++] = (box_profile_point_t){ { xs, -0.5f }, { -1.0f, 0.0f } };
+        box_arch_panel_side(out, &count, -1.0f, &curve[0]);
+    }
+
+    *first = count;
+    *top = k;
+    ecs_os_memcpy_n(&out[count], curve, box_profile_point_t, k);
+    count += k;
+    if (right) {
+        box_arch_panel_side(out, &count, 1.0f, &curve[k - 1]);
+        out[count ++] = (box_profile_point_t){ { xe, -0.5f }, { 1.0f, 0.0f } };
+    }
+
+    ecs_os_free(curve);
+
+    return count;
+}
+
+float box_arch_panel_edge_length(
+    const ArchPanel *panel,
+    const vec3 scale)
+{
+    box_shape_key_t key = {0};
+    int32_t top, first;
+    box_arch_panel_key(&(box_shape_input_t){ .value = panel }, &key);
+    box_profile_point_t *edge = ecs_os_malloc_n(box_profile_point_t, key.i[0] + 10);
+    int32_t count = box_arch_panel_edge(&key, edge, &top, &first);
+    float result = box_profile_length(edge, count, panel->x * scale[0], panel->y * scale[1]);
+    ecs_os_free(edge);
+
+    return result;
+}
+
 /** Generate the unit mesh of an ArchPanel: the slice of the whole panel from -0.5 to 0.5 under
  * its curve, extruded along Z.
  *
@@ -703,46 +883,16 @@ static void box_arch_panel_generate(
     box_mesh_t *mesh)
 {
     (void)in;
-    ArchStyle style = (ArchStyle)key->i[1];
-    float xs = key->f[0] - 0.5f, xe = key->f[1] - 0.5f, rise = key->f[2];
+    float xs = key->f[0] - 0.5f, xe = key->f[1] - 0.5f;
     box_extrude_t ex = { .mesh = mesh, .a = 0, .b = 1, .e = 2,
-        .aspect = style == ArchFlat ? 1.0f : (float)key->i[2] / BOX_ARCH_ASPECT_SCALE };
-    box_profile_point_t *curve = ecs_os_malloc_n(box_profile_point_t, key->i[0] + 4);
-    int32_t count = 2;
-    if (style == ArchFlat) {
-        curve[0] = (box_profile_point_t){ { -0.5f, 0.5f }, { 0.0f, 1.0f } };
-        curve[1] = (box_profile_point_t){ { 0.5f, 0.5f }, { 0.0f, 1.0f } };
-    } else {
-        count = box_arch_curve(style, key->i[0], 0.5f, 0.5f - rise, rise, curve);
-        for (int32_t i = 0; i < count; i ++) {
-            glm_vec2_negate(curve[i].n);
-        }
-    }
-
-    box_profile_point_t *top = ecs_os_malloc_n(box_profile_point_t, count + 2);
-    int32_t k = 0;
-    top[k ++] = box_arch_panel_point(curve, count, xs, true);
-    for (int32_t i = 0; i < count; i ++) {
-        float x = curve[i].p[0];
-        if (x > xs + BOX_ARCH_PANEL_EDGE && x < xe - BOX_ARCH_PANEL_EDGE) {
-            top[k ++] = curve[i];
-        }
-    }
-
-    top[k ++] = box_arch_panel_point(curve, count, xe, false);
-    box_arch_panel_caps(&ex, top, k, xs, xe);
-    box_extrude_strip(&ex, top, k, style != ArchFlat);
+        .aspect = (float)key->i[2] / BOX_ARCH_ASPECT_SCALE };
+    box_profile_point_t *edge = ecs_os_malloc_n(box_profile_point_t, key->i[0] + 10);
+    int32_t top, first;
+    int32_t count = box_arch_panel_edge(key, edge, &top, &first);
+    box_arch_panel_caps(&ex, &edge[first], top, xs, xe);
+    box_extrude_strip(&ex, edge, count, true);
     box_extrude_face(&ex, (vec2){ xs, -0.5f }, (vec2){ xe, -0.5f }, 0.0f, -1.0f);
-    if (top[k - 1].p[1] > -0.5f) {
-        box_extrude_face(&ex, (vec2){ xe, -0.5f }, top[k - 1].p, 1.0f, 0.0f);
-    }
-
-    if (top[0].p[1] > -0.5f) {
-        box_extrude_face(&ex, top[0].p, (vec2){ xs, -0.5f }, -1.0f, 0.0f);
-    }
-
-    ecs_os_free(top);
-    ecs_os_free(curve);
+    ecs_os_free(edge);
 }
 
 /** Key of a Stairs: the number of steps and whether it has a sloped soffit. One step with a

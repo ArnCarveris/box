@@ -951,9 +951,9 @@ ECS_ENUM(TextureMappingMode, {
  * scale), MappingWorld the world position, MappingFrame the position in the nearest TextureFrame
  * (else the world), over size onto the dominant axis plane like a Box; blend mixes all three.
  *
- * MappingFit rounds the length of every face over size to whole repeats that fill it from edge
- * to edge (under half of size: the start of one repeat). It fits the bounds of the flat shapes
- * and the UVs of the round ones (see TextureFit); other shapes log an error. blend is ignored.
+ * MappingFit fits whole repeats of about size to every face from edge to edge (under half of
+ * size: the start of one), on the bounds of flat shapes and the UVs of round ones, Arch and
+ * ArchPanel (see TextureFit); other shapes log an error, and blend is ignored.
  */
 ECS_STRUCT(TextureMapping, {
     TextureMappingMode mode; /**< Source of the texture coordinates */
@@ -970,17 +970,34 @@ typedef enum box_texture_fit_cap_t {
     BOX_TEXTURE_FIT_BOTTOM = 2  /**< The faces with the normal -y are a cap */
 } box_texture_fit_cap_t;
 
-/** Repeats of the texture of a round shape with a MappingFit TextureMapping. The renderer
- * writes it from the shape, its world scale and its mapping: not for scenes to set. It gives the
- * shape a material record of its own.
+/** Sides of the bounds of a shape for TextureFit.bounds */
+typedef enum box_texture_fit_side_t {
+    BOX_TEXTURE_FIT_POS_X = 1,  /**< The side at x 0.5 of the unit mesh */
+    BOX_TEXTURE_FIT_NEG_X = 2,  /**< The side at x -0.5 */
+    BOX_TEXTURE_FIT_POS_Y = 4,  /**< The side at y 0.5 */
+    BOX_TEXTURE_FIT_NEG_Y = 8,  /**< The side at y -0.5 */
+    BOX_TEXTURE_FIT_POS_Z = 16, /**< The side at z 0.5 */
+    BOX_TEXTURE_FIT_NEG_Z = 32  /**< The side at z -0.5 */
+} box_texture_fit_side_t;
+
+/** Repeats of the texture of a round shape, an Arch with an opening or an ArchPanel with a
+ * MappingFit TextureMapping. The renderer writes it from the shape, its world scale and its
+ * mapping: not for scenes to set. It gives the shape a material record of its own.
+ *
+ * The faces of an Arch and an ArchPanel that lie on a side of the bounds in bounds fit the bounds
+ * as a Box does; the others, around the opening of an Arch and along the edge of an ArchPanel,
+ * run the wall repeats across the depth and along their length.
  */
 ECS_STRUCT(TextureFit, {
-    float wall_u;       /**< Repeats around the axis, a whole number of at least 1 */
+    float wall_u;       /**< Repeats around the axis, a whole number of at least 1; across the
+                         *   depth of an Arch or ArchPanel, as wall_v */
     float wall_v;       /**< Repeats along the wall, whole, or the part of one a short wall
                          *   shows */
     float cap_u;        /**< Repeats across the caps along x, as wall_v */
     float cap_v;        /**< Repeats across the caps along z, as wall_v */
     uint8_t caps;       /**< box_texture_fit_cap_t of the flat caps of the shape */
+    uint8_t bounds;     /**< box_texture_fit_side_t of the sides of the bounds whose faces fit
+                         *   the bounds, 0 for a round shape */
 });
 
 /** Texture entities for each PBR layer, 0 for none, inherited by instances like Rgb, part of the

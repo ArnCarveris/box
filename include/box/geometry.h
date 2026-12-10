@@ -961,6 +961,29 @@ bool box_arch_opening(
     const Arch *arch,
     ArchOpening *out);
 
+/** Get the length of the faces of an Arch inside its block, around the opening: the jambs, the
+ * curve over them and the sill when it has one, which closes the loop.
+ *
+ * @param arch The Arch
+ * @param scale Scale of the Arch on top of its size
+ * @param loop Receives whether the faces close a loop, false without an opening
+ * @return The length, 0 for an Arch without an opening
+ */
+float box_arch_inner_length(
+    const Arch *arch,
+    const vec3 scale,
+    bool *loop);
+
+/** Get the length of the edge of an ArchPanel: its sides and the curve over its slice.
+ *
+ * @param panel The ArchPanel
+ * @param scale Scale of the ArchPanel on top of its size
+ * @return The length
+ */
+float box_arch_panel_edge_length(
+    const ArchPanel *panel,
+    const vec3 scale);
+
 /** Register the box.geometry module.
  *
  * @param world The world

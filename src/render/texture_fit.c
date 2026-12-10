@@ -1,10 +1,14 @@
 /**
  * @file render/texture_fit.c
- * @brief Keeps the TextureFit of the round shapes with a MappingFit TextureMapping up to date.
+ * @brief Keeps the TextureFit of the round shapes, the Arch and the ArchPanel with a MappingFit
+ * TextureMapping up to date.
  *
  * The shapes whose bounds the shader fits (a Box and the other flat shapes) need no component.
  * A round shape gets a TextureFit with the repeats of its wall and caps, from its shape, its
  * world scale and the size of its mapping; a shape MappingFit does not support logs an error.
+ *
+ * An Arch with an opening and an ArchPanel get one with the sides of their bounds whose faces fit
+ * the bounds and the repeats of their other faces.
  */
 
 #include "draw.h"
@@ -14,7 +18,8 @@
 typedef enum box_fit_kind_t {
     BOX_FIT_NONE,       /**< No MappingFit, or no shape */
     BOX_FIT_BOUNDS,     /**< The shader fits the bounds of the shape */
-    BOX_FIT_ROUND,      /**< The shape needs a TextureFit */
+    BOX_FIT_ROUND,      /**< The round shape needs a TextureFit */
+    BOX_FIT_FACES,      /**< The Arch or ArchPanel needs a TextureFit with bounds */
     BOX_FIT_UNSUPPORTED /**< MappingFit does not support the shape */
 } box_fit_kind_t;
 
@@ -190,8 +195,7 @@ static bool box_fit_round(
 }
 
 /** Check whether the shader fits the bounds of the shape of an entity: the shapes whose unit
- * mesh spans -0.5 to 0.5 with flat faces, and the Arch and ArchPanel, whose curves project like
- * them.
+ * mesh spans -0.5 to 0.5 with flat faces, of which an Arch without an opening.
  *
  * @param world The world
  * @param e The entity
@@ -204,14 +208,63 @@ static bool box_fit_bounds(
     return ecs_has(world, e, Box) || ecs_has(world, e, RoundedBox) || ecs_has(world, e, Quad) ||
         ecs_has(world, e, Triangle) || ecs_has(world, e, RightTriangle) ||
         ecs_has(world, e, TrianglePrism) || ecs_has(world, e, RightTrianglePrism) ||
-        ecs_has(world, e, Arch) || ecs_has(world, e, ArchPanel) || ecs_has(world, e, Stairs);
+        ecs_has(world, e, Arch) || ecs_has(world, e, Stairs);
+}
+
+/** Get the TextureFit of an Arch with an opening or an ArchPanel. The faces on the sides of its
+ * bounds fit the bounds; the others, around the opening of an Arch and along the edge of an
+ * ArchPanel, run whole repeats across the depth and along their length.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param w Lengths of the axes of its world transform
+ * @param size Length of a repeat
+ * @param out Receives the TextureFit
+ * @return Whether the entity has an Arch with an opening or an ArchPanel
+ */
+static bool box_fit_faces(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const vec3 w,
+    float size,
+    TextureFit *out)
+{
+    const Arch *arch = ecs_get(world, e, Arch);
+    const ArchPanel *panel = ecs_get(world, e, ArchPanel);
+    float length = 0.0f, depth = 0.0f;
+    bool loop = false, result = true;
+    uint8_t bounds = BOX_TEXTURE_FIT_POS_Z | BOX_TEXTURE_FIT_NEG_Z;
+    ArchOpening opening;
+    if (arch) {
+        result = box_arch_opening(arch, &opening);
+        length = box_arch_inner_length(arch, w, &loop);
+        depth = arch->z * w[2];
+        bounds |= BOX_TEXTURE_FIT_POS_X | BOX_TEXTURE_FIT_NEG_X | BOX_TEXTURE_FIT_POS_Y |
+            BOX_TEXTURE_FIT_NEG_Y;
+    } else if (panel) {
+        length = box_arch_panel_edge_length(panel, w);
+        depth = panel->z * w[2];
+        bounds |= BOX_TEXTURE_FIT_NEG_Y;
+    } else {
+        result = false;
+    }
+
+    if (result) {
+        *out = (TextureFit){
+            .wall_u = box_fit_count(depth, size, false),
+            .wall_v = box_fit_count(length, size, loop),
+            .bounds = bounds
+        };
+    }
+
+    return result;
 }
 
 /** Get what the MappingFit of an entity does with its shape, and the TextureFit of a round one.
  *
  * @param world The world
  * @param e The entity
- * @param out Receives the TextureFit of a BOX_FIT_ROUND shape
+ * @param out Receives the TextureFit of a BOX_FIT_ROUND or BOX_FIT_FACES shape
  * @return The kind
  */
 static box_fit_kind_t box_fit_of(
@@ -224,20 +277,23 @@ static box_fit_kind_t box_fit_of(
     box_fit_kind_t result = BOX_FIT_NONE;
     box_fit_round_t round;
     vec3 w = { 1.0f, 1.0f, 1.0f };
+    float size = 1.0f;
     if (!mapping || mapping->mode != MappingFit || !ecs_has(world, e, ShapeMesh)) {
         goto done;
     }
 
+    size = isfinite(mapping->size) && mapping->size > 0.0f ? mapping->size : 1.0f;
     if (transform) {
         w[0] = glm_vec3_norm(ECS_CONST_CAST(float*, transform->basis[0]));
         w[1] = glm_vec3_norm(ECS_CONST_CAST(float*, transform->basis[1]));
         w[2] = glm_vec3_norm(ECS_CONST_CAST(float*, transform->basis[2]));
     }
 
-    if (box_fit_bounds(world, e)) {
+    if (box_fit_faces(world, e, w, size, out)) {
+        result = BOX_FIT_FACES;
+    } else if (box_fit_bounds(world, e)) {
         result = BOX_FIT_BOUNDS;
     } else if (box_fit_round(world, e, w, &round)) {
-        float size = isfinite(mapping->size) && mapping->size > 0.0f ? mapping->size : 1.0f;
         *out = (TextureFit){
             .wall_u = box_fit_facets(box_fit_perimeter(round.rx, round.rz) * round.around,
                 size, round.loop, round.facets),
@@ -270,9 +326,10 @@ static box_fit_kind_t box_fit_update(
     const TextureFit *old = ecs_owns(world, e, TextureFit) ? ecs_get(world, e, TextureFit) : NULL;
     TextureFit fit = {0};
     box_fit_kind_t kind = box_fit_of(world, e, &fit);
-    if (kind == BOX_FIT_ROUND) {
+    if (kind == BOX_FIT_ROUND || kind == BOX_FIT_FACES) {
         if (!old || old->wall_u != fit.wall_u || old->wall_v != fit.wall_v ||
-            old->cap_u != fit.cap_u || old->cap_v != fit.cap_v || old->caps != fit.caps)
+            old->cap_u != fit.cap_u || old->cap_v != fit.cap_v || old->caps != fit.caps ||
+            old->bounds != fit.bounds)
         {
             ecs_set_ptr(stage, e, TextureFit, &fit);
         }
@@ -328,7 +385,8 @@ static void BoxFitRefresh(
             char *path = ecs_get_path(world, e);
             ecs_err("MappingFit does not support the shape of %s, whose texture is not fitted: "
                 "it fits a Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, "
-                "Cylinder, Cone, Frustum, Tube, Capsule, Sphere, HemiSphere and Torus", path);
+                "Arch, ArchPanel, Stairs, Cylinder, Cone, Frustum, Tube, Capsule, Sphere, "
+                "HemiSphere and Torus", path);
             ecs_os_free(path);
         }
     }

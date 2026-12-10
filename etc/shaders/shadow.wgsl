@@ -199,6 +199,10 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
     (*o).object_normal = vec3f(0.0);
     if (material_fit_uv(material)) {
         (*o).uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_fit_faces(material)) {
+        (*o).uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
+            cutout_scale(slot_of(v.slot),
+                instance_model(transforms[slot_of(v.slot)], cascade.origin)));
     } else if (material_mapped(material) && surface_data.p[0].x == 0.0) {
         cutout_mapping(v, material, v.position, v.normal, o);
     } else if (material_frame(material)) {
@@ -210,6 +214,16 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
     (*o).reveal = REVEAL_NONE;
 }
 
+// Scale of the instance of a slot for a mapped material: the lengths of the columns of its frame
+// record when it is under a texture frame, else of its model matrix.
+fn cutout_scale(slot: u32, model: mat4x4f) -> vec3f {
+    var scaled = model;
+    if (slot < arrayLength(&frames)) {
+        scaled = instance_frame(frames[slot], model, cascade.origin);
+    }
+    return vec3f(length(scaled[0].xyz), length(scaled[1].xyz), length(scaled[2].xyz));
+}
+
 // position and normal: the object position and normal of the vertex.
 fn cutout_mapping(v: VertexIn, material: Material, position: vec3f, normal: vec3f,
     o: ptr<function, CasterOut>) {
@@ -217,11 +231,7 @@ fn cutout_mapping(v: VertexIn, material: Material, position: vec3f, normal: vec3
     let c0 = model[0].xyz;
     let c1 = model[1].xyz;
     let c2 = model[2].xyz;
-    var scaled = model;
-    if (slot_of(v.slot) < arrayLength(&frames)) {
-        scaled = instance_frame(frames[slot_of(v.slot)], model, cascade.origin);
-    }
-    let scale = vec3f(length(scaled[0].xyz), length(scaled[1].xyz), length(scaled[2].xyz));
+    let scale = cutout_scale(slot_of(v.slot), model);
     (*o).mapped = 1.0 + material_blend(material);
     (*o).uv = mapping_offset(material);
     (*o).object = mapping_object(material, position, scale);
@@ -263,6 +273,10 @@ fn cutout_attributes_mesh(v: VertexIn, o: ptr<function, CasterOut>) {
     (*o).object_normal = vec3f(0.0);
     if (material_fit_uv(material)) {
         (*o).uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_fit_faces(material)) {
+        (*o).uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
+            cutout_scale(slot_of(v.slot),
+                instance_model(transforms[slot_of(v.slot)], cascade.origin)));
     } else if (material_mapped(material)) {
         cutout_mapping(v, material, v.position, v.normal, o);
     }

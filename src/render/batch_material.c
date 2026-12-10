@@ -873,7 +873,11 @@ void box_draws_material_pack(
         const TextureFit *fit = material->fit;
         out->mapping = BOX_RENDER_MAPPING_FIT;
         out->mapping_size = isfinite(size) && size > 0.0f ? size : 1.0f;
-        if (fit) {
+        if (fit && fit->bounds) {
+            out->mapping = BOX_RENDER_MAPPING_FIT_FACES |
+                ((uint32_t)(fit->bounds & 63u) << BOX_RENDER_MAPPING_SIDES_SHIFT) |
+                (box_draws_half(fit->wall_v * out->uv[1]) << 16);
+        } else if (fit) {
             out->mapping = BOX_RENDER_MAPPING_FIT_UV |
                 ((uint32_t)(fit->caps & 3u) << BOX_RENDER_MAPPING_CAPS_SHIFT) |
                 (box_draws_half(fit->cap_v * out->uv[1]) << 16);

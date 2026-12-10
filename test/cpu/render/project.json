@@ -88,6 +88,7 @@
                     "texture_mapping_fit_pack",
                     "texture_mapping_fit_shapes",
                     "texture_mapping_fit_updates",
+                    "texture_mapping_fit_arch",
                     "texture_mapping_world_pack",
                     "texture_mapping_world_ids",
                     "texture_mapping_frame_pack",

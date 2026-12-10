@@ -484,3 +484,101 @@ void Arch_uv_continuous(void) {
 
     ecs_fini(world);
 }
+
+void Arch_inner_length(void) {
+    // renderer/meshes
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    Arch arch = { .x = 4, .y = 3, .z = 1, .opening = 0.5f, .spring = 0.5f, .segments = 16 };
+    ArchOpening o;
+    test_assert(box_arch_opening(&arch, &o));
+    float r = 0.5f * o.x, rise = o.y - 1.5f, curve = 0.0f;
+    for (int32_t j = 1; j <= 16; j ++) {
+        float a0 = GLM_PIf * (float)(j - 1) / 16.0f, a1 = GLM_PIf * (float)j / 16.0f;
+        curve += hypotf(r * (cosf(a1) - cosf(a0)), rise * (sinf(a1) - sinf(a0)));
+    }
+
+    bool loop = true;
+    float length = box_arch_inner_length(&arch, (vec3){ 1, 1, 1 }, &loop);
+    test_assert(!loop);
+    test_assert(fabsf(length - (3.0f + curve)) < 1e-3f);
+
+    test_assert(fabsf(box_arch_inner_length(&arch, (vec3){ 2, 2, 5 }, &loop) - 2.0f * length) <
+        1e-3f);
+    float stretched = box_arch_inner_length(&arch, (vec3){ 1, 2, 1 }, &loop);
+    test_assert(stretched > length + 2.9f);
+
+    arch.sill = 0.2f;
+    length = box_arch_inner_length(&arch, (vec3){ 1, 1, 1 }, &loop);
+    test_assert(loop);
+    test_assert(fabsf(length - (2.0f * 0.9f + curve + o.x)) < 1e-3f);
+
+    arch.opening = 0;
+    test_flt(box_arch_inner_length(&arch, (vec3){ 1, 1, 1 }, &loop), 0);
+    test_assert(!loop);
+
+    ecs_fini(world);
+}
+
+void Arch_fit_faces(void) {
+    // renderer/meshes
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    uint8_t sides = BOX_TEXTURE_FIT_POS_X | BOX_TEXTURE_FIT_NEG_X | BOX_TEXTURE_FIT_POS_Y |
+        BOX_TEXTURE_FIT_NEG_Y | BOX_TEXTURE_FIT_POS_Z | BOX_TEXTURE_FIT_NEG_Z;
+    Arch shapes[] = {
+        { .x = 4, .y = 3, .z = 1, .opening = 0.5f, .spring = 0.5f, .segments = 16 },
+        { .x = 4, .y = 3, .z = 1, .opening = 0.5f, .spring = 0.5f, .sill = 0.25f,
+            .segments = 16 },
+        { .x = 2.6f, .y = 3, .z = 0.8f, .opening = 0.55f, .spring = 0.35f,
+            .style = ArchPointed, .segments = 12 },
+        { .x = 2.6f, .y = 3, .z = 0.8f, .opening = 0.55f, .spring = 0.35f, .sill = 0.1f,
+            .style = ArchPointed, .segments = 12 },
+        { .x = 3, .y = 2, .z = 0.5f, .opening = 0.4f, .spring = 0.6f, .style = ArchFlat },
+        { .x = 3, .y = 2, .z = 0.5f, .opening = 0.4f, .spring = 0.6f, .sill = 0.3f,
+            .style = ArchFlat },
+        { .x = 1, .y = 4, .z = 1, .opening = 0.95f, .spring = 0.9f, .segments = 7 }
+    };
+
+    for (int32_t s = 0; s < (int32_t)(sizeof(shapes) / sizeof(shapes[0])); s ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set_ptr(world, e, Arch, &shapes[s]);
+        for (int32_t level = 0; level < 3; level ++) {
+            const box_mesh_t *mesh = box_mesh_cache_get(cache, lod_mesh(world, e, level));
+            test_assert(mesh != NULL);
+            bool *bounds = ecs_os_calloc_n(bool, mesh->vertex_count);
+            float v_min = 1, v_max = 0;
+            int32_t inner = 0;
+            for (int32_t i = 0; i < mesh->vertex_count; i ++) {
+                const box_vertex_t *v = &mesh->vertices[i];
+                vec3 a = { fabsf(v->normal[0]), fabsf(v->normal[1]), fabsf(v->normal[2]) };
+                int32_t axis = a[1] >= glm_max(a[0], a[2]) ? 1 : (a[0] >= a[2] ? 0 : 2);
+                bool negative = v->normal[axis] < 0.0f;
+                int32_t side = 2 * axis + (negative ? 1 : 0);
+                bounds[i] = (sides & (1u << side)) && a[axis] > 0.9999f &&
+                    fabsf(v->position[axis] - (negative ? -0.5f : 0.5f)) < 1e-4f;
+                if (!bounds[i]) {
+                    test_assert(fabsf(v->normal[2]) < 1e-6f);
+                    test_assert(fabsf(v->uv[0] - (0.5f - v->position[2])) < 1e-6f);
+                    v_min = glm_min(v_min, v->uv[1]);
+                    v_max = glm_max(v_max, v->uv[1]);
+                    inner ++;
+                }
+            }
+
+            test_assert(inner > 0);
+            test_assert(v_min < 1e-6f);
+            test_assert(v_max > 1.0f - 1e-6f);
+            for (int32_t t = 0; t < mesh->index_count; t += 3) {
+                bool b = bounds[mesh->indices[t]];
+                test_bool(bounds[mesh->indices[t + 1]], b);
+                test_bool(bounds[mesh->indices[t + 2]], b);
+            }
+
+            ecs_os_free(bounds);
+        }
+    }
+
+    ecs_fini(world);
+}

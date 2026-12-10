@@ -597,6 +597,9 @@ fn vertex_shading(v: VertexIn, shading: MeshShading, material: Material, p: Plac
     var o = vertex_base(v, shading, material);
     if (material_fit_uv(material)) {
         o.uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_fit_faces(material)) {
+        o.uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
+            object_scale(slot_of(v.slot), p.model, scale));
     } else if (material_mapped(material)) {
         vertex_mapping(&o, v, material, p, scale, normal);
     }
@@ -609,6 +612,9 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
     var o = vertex_base(v, shading, material);
     if (material_fit_uv(material)) {
         o.uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_fit_faces(material)) {
+        o.uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
+            object_scale(slot_of(v.slot), p.model, scale));
     } else if (material_mapped(material) && (surface_data.p[0].x == 0.0 ||
         surface_data.p[0].x == TERRAIN_SURFACE || material_frame(material))) {
         vertex_mapping(&o, v, material, p, scale, normal);

@@ -99,14 +99,14 @@ void ArchPanel_counts(void) {
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     struct { ArchPanel value; int32_t vertices; int32_t indices; } shapes[] = {
         { { .x = 1.2f, .y = 1.85f, .z = 0.1f, .end = 1, .segments = 16 },
-            4 * 16 + 20, 12 * 16 + 24 },
-        { { .x = 1.2f, .y = 1.85f, .z = 0.1f, .end = 0.5f, .segments = 16 }, 52, 120 },
+            4 * 16 + 16, 12 * 16 + 24 },
+        { { .x = 1.2f, .y = 1.85f, .z = 0.1f, .end = 0.5f, .segments = 16 }, 50, 120 },
         { { .x = 1.2f, .y = 1.85f, .z = 0.1f, .start = 0.5f, .end = 1, .segments = 16 },
-            52, 120 },
+            50, 120 },
         { { .x = 1.2f, .y = 2.5f, .z = 0.1f, .end = 1, .style = ArchPointed, .segments = 16 },
-            86, 216 },
+            82, 216 },
         { { .x = 1.2f, .y = 2.5f, .z = 0.1f, .end = 1, .style = ArchPointed, .segments = 15 },
-            86, 216 },
+            82, 216 },
         { { .x = 1.2f, .y = 1.85f, .z = 0.1f, .end = 1, .style = ArchFlat, .segments = 16 },
             24, 36 },
         { { .x = 1.2f, .y = 1.85f, .z = 0.1f, .start = 0.2f, .end = 0.4f, .style = ArchFlat },
@@ -533,9 +533,13 @@ void ArchPanel_cache_key(void) {
     ecs_set(world, flat, ArchPanel, { .x = 1, .y = 1, .z = 1, .end = 1, .style = ArchFlat,
         .segments = 16 });
     ecs_entity_t other = ecs_new(world);
-    ecs_set(world, other, ArchPanel, { .x = 3, .y = 1, .z = 1, .end = 1, .style = ArchFlat,
+    ecs_set(world, other, ArchPanel, { .x = 2, .y = 2, .z = 1, .end = 1, .style = ArchFlat,
         .segments = 5 });
     test_uint(ecs_get(world, flat, ShapeMesh)->mesh, ecs_get(world, other, ShapeMesh)->mesh);
+    ecs_entity_t wide = ecs_new(world);
+    ecs_set(world, wide, ArchPanel, { .x = 3, .y = 1, .z = 1, .end = 1, .style = ArchFlat,
+        .segments = 16 });
+    test_assert(ecs_get(world, wide, ShapeMesh)->mesh != ecs_get(world, flat, ShapeMesh)->mesh);
 
     ecs_entity_t arch = ecs_new(world);
     ecs_set(world, arch, Arch, { .x = 1.2f, .y = 1.85f, .z = 0.1f, .opening = 0.5f,
@@ -630,6 +634,93 @@ void ArchPanel_uv_continuous(void) {
     }
 
     test_int(checked, 2 * 16);
+
+    ecs_fini(world);
+}
+
+void ArchPanel_edge_length(void) {
+    // renderer/meshes
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    float curve = 0.0f, quarter = 0.0f;
+    for (int32_t j = 1; j <= 16; j ++) {
+        float a0 = GLM_PIf * (float)(j - 1) / 16.0f, a1 = GLM_PIf * (float)j / 16.0f;
+        float d = hypotf(cosf(a1) - cosf(a0), sinf(a1) - sinf(a0));
+        curve += d;
+        quarter += j <= 8 ? d : 0.0f;
+    }
+
+    ArchPanel panel = { .x = 2, .y = 4, .z = 0.25f, .end = 1, .segments = 16 };
+    float length = box_arch_panel_edge_length(&panel, (vec3){ 1, 1, 1 });
+    test_assert(fabsf(length - (6.0f + curve)) < 1e-3f);
+    test_assert(fabsf(box_arch_panel_edge_length(&panel, (vec3){ 3, 3, 1 }) - 3.0f * length) <
+        2e-3f);
+
+    panel.end = 0.5f;
+    test_assert(fabsf(box_arch_panel_edge_length(&panel, (vec3){ 1, 1, 1 }) -
+        (3.0f + quarter + 4.0f)) < 1e-3f);
+
+    ArchPanel flat = { .x = 2, .y = 4, .z = 0.25f, .end = 1, .style = ArchFlat };
+    test_assert(fabsf(box_arch_panel_edge_length(&flat, (vec3){ 1, 1, 1 }) - 10.0f) < 1e-4f);
+    test_assert(fabsf(box_arch_panel_edge_length(&flat, (vec3){ 2, 1, 1 }) - 12.0f) < 1e-4f);
+    flat.start = 0.25f;
+    flat.end = 0.75f;
+    test_assert(fabsf(box_arch_panel_edge_length(&flat, (vec3){ 1, 1, 1 }) - 9.0f) < 1e-4f);
+
+    ecs_fini(world);
+}
+
+void ArchPanel_fit_faces(void) {
+    // renderer/meshes
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    uint8_t sides = BOX_TEXTURE_FIT_NEG_Y | BOX_TEXTURE_FIT_POS_Z | BOX_TEXTURE_FIT_NEG_Z;
+    ArchStyle styles[3] = { ArchRound, ArchPointed, ArchFlat };
+    float cuts[4][2] = { { 0, 1 }, { 0, 0.5f }, { 0.5f, 1 }, { 0.25f, 0.875f } };
+
+    for (int32_t s = 0; s < 3; s ++) {
+        for (int32_t c = 0; c < 4; c ++) {
+            ecs_entity_t e = ecs_new(world);
+            ecs_set(world, e, ArchPanel, { .x = 1.6f, .y = 2, .z = 0.3f, .start = cuts[c][0],
+                .end = cuts[c][1], .style = styles[s], .segments = 16 });
+            for (int32_t level = 0; level < 3; level ++) {
+                const box_mesh_t *mesh = box_mesh_cache_get(cache, lod_mesh(world, e, level));
+                test_assert(mesh != NULL);
+                bool *bounds = ecs_os_calloc_n(bool, mesh->vertex_count);
+                float v_min = 1, v_max = 0;
+                int32_t inner = 0;
+                for (int32_t i = 0; i < mesh->vertex_count; i ++) {
+                    const box_vertex_t *v = &mesh->vertices[i];
+                    vec3 a = { fabsf(v->normal[0]), fabsf(v->normal[1]), fabsf(v->normal[2]) };
+                    int32_t axis = a[1] >= glm_max(a[0], a[2]) ? 1 : (a[0] >= a[2] ? 0 : 2);
+                    bool negative = v->normal[axis] < 0.0f;
+                    int32_t side = 2 * axis + (negative ? 1 : 0);
+                    bounds[i] = (sides & (1u << side)) && a[axis] > 0.9999f &&
+                        fabsf(v->position[axis] - (negative ? -0.5f : 0.5f)) < 1e-4f;
+                    if (!bounds[i]) {
+                        test_assert(fabsf(v->normal[2]) < 1e-6f);
+                        test_assert(v->normal[1] > -0.9999f);
+                        test_assert(fabsf(v->uv[0] - (0.5f - v->position[2])) < 1e-6f);
+                        v_min = glm_min(v_min, v->uv[1]);
+                        v_max = glm_max(v_max, v->uv[1]);
+                        inner ++;
+                    }
+                }
+
+                test_assert(inner > 0);
+                test_assert(v_min < 1e-6f);
+                test_assert(v_max > 1.0f - 1e-6f);
+                for (int32_t t = 0; t < mesh->index_count; t += 3) {
+                    bool b = bounds[mesh->indices[t]];
+                    test_bool(bounds[mesh->indices[t + 1]], b);
+                    test_bool(bounds[mesh->indices[t + 2]], b);
+                }
+
+                ecs_os_free(bounds);
+            }
+        }
+    }
 
     ecs_fini(world);
 }

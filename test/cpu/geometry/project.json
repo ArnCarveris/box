@@ -131,7 +131,9 @@
                     "spring_drops",
                     "cache_key",
                     "lod",
-                    "uv_continuous"
+                    "uv_continuous",
+                    "inner_length",
+                    "fit_faces"
                 ]
             },
             {
@@ -148,7 +150,9 @@
                     "end_before_start",
                     "cache_key",
                     "lod",
-                    "uv_continuous"
+                    "uv_continuous",
+                    "edge_length",
+                    "fit_faces"
                 ]
             },
             {
