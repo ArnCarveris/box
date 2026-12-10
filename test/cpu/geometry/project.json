@@ -452,6 +452,18 @@
                     "script",
                     "path3_from_above"
                 ]
+            },
+            {
+                "id": "PathSample",
+                "testcases": [
+                    "length_point_tangent",
+                    "closed_wraps",
+                    "closest",
+                    "curve_length",
+                    "path2d",
+                    "invalidated_on_set",
+                    "script_functions"
+                ]
             }
         ]
     }

@@ -748,6 +748,7 @@ void BoxGeometryImport(
     box_geometry_shapes_init(world);
     box_surface_materials_init(world);
     box_geometry_paths_init(world);
+    box_geometry_path_arc_init(world);
     box_geometry_surfaces_init(world);
     box_geometry_profiles_init(world);
     box_geometry_attachments_init(world);

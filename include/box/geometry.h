@@ -984,7 +984,93 @@ float box_arch_panel_edge_length(
     const ArchPanel *panel,
     const vec3 scale);
 
+/** Arc length table of a Path3D or a Path2D, to sample the path by the distance along it.
+ *
+ * A Path2D has its points at (x, y, 0). Distances run from 0 at the start to total at the end,
+ * through the closing segment of a closed path.
+ */
+typedef struct box_path_arc_t {
+    bool valid;          /**< The path is valid, otherwise the rest is empty */
+    bool closed;         /**< The path loops back to its start */
+    int32_t count;       /**< Segments, including the closing segment of a closed path */
+    int32_t samples;     /**< Entries of lengths and params */
+    vec3 (*cubics)[4];   /**< Cubic Bezier points of every segment */
+    float *lengths;      /**< Arc length at every sample, from 0 to total */
+    float *params;       /**< Segment index plus segment parameter at every sample */
+    float *anchors;      /**< Distance of every point, count + 1 of them, the start first */
+    float total;         /**< Length of the path */
+} box_path_arc_t;
+
+/** Build the arc length table of a Path3D.
+ *
+ * @param path The path, may be NULL
+ * @param out Receives the table, invalid when the path is; free it with box_path_arc_fini
+ * @return Whether the path is valid
+ */
+bool box_path_arc_init3(
+    const Path3D *path,
+    box_path_arc_t *out);
+
+/** Build the arc length table of a Path2D, its points at (x, y, 0).
+ *
+ * @param path The path, may be NULL
+ * @param out Receives the table, invalid when the path is; free it with box_path_arc_fini
+ * @return Whether the path is valid
+ */
+bool box_path_arc_init2(
+    const Path2D *path,
+    box_path_arc_t *out);
+
+/** Free the arrays of an arc length table.
+ *
+ * @param arc The table
+ */
+void box_path_arc_fini(
+    box_path_arc_t *arc);
+
+/** Get the arc length table of the path of an entity: its Path3D, else its Path2D, owned or
+ * inherited. The table is built when first asked for and kept until the path changes, shared
+ * by the instances of the prefab that owns the path.
+ *
+ * @param world The world
+ * @param entity The entity with the path
+ * @return The table, NULL when the entity has no path; it is invalid when the path is
+ */
+const box_path_arc_t* box_path_arc_get(
+    const ecs_world_t *world,
+    ecs_entity_t entity);
+
+/** Evaluate a path at a distance along it.
+ *
+ * @param arc The table of a valid path
+ * @param distance The distance, clamped to 0 to the length, wrapped for a closed path
+ * @param point Receives the point, may be NULL
+ * @param tangent Receives the unit tangent, may be NULL
+ */
+void box_path_arc_eval(
+    const box_path_arc_t *arc,
+    float distance,
+    vec3 point,
+    vec3 tangent);
+
+/** Find the point of a path closest to a point.
+ *
+ * @param arc The table of a valid path
+ * @param p The point
+ * @param point Receives the closest point of the path, may be NULL
+ * @return The distance along the path of the closest point
+ */
+float box_path_arc_closest(
+    const box_path_arc_t *arc,
+    const vec3 p,
+    vec3 point);
+
 /** Register the box.geometry module.
+ *
+ * Its path script functions take an entity with a Path3D or a Path2D and work in the space of
+ * the path: path_length(e), path_point(e, distance), path_tangent(e, distance),
+ * path_closest(e, point) for the distance of the nearest point, path_points(e) for the number
+ * of points and path_anchor(e, index) for the distance of a point.
  *
  * @param world The world
  */

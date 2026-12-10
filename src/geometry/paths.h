@@ -39,6 +39,13 @@ PathSegmentKind box_path2_cubic(const Path2D *path, int index, vec3 out[4]);
 PathSegmentKind box_path3_cubic(const Path3D *path, int index, vec3 out[4]);
 void box_geometry_paths_init(ecs_world_t *world);
 
+/** Register the arc length cache of Path3D and Path2D and the path script functions.
+ *
+ * @param world The world
+ */
+void box_geometry_path_arc_init(
+    ecs_world_t *world);
+
 /** Test whether all values in an array are finite.
  *
  * @param values The values

@@ -171,8 +171,17 @@ void BoxWorldImport(
     ECS_META_COMPONENT(world, Scatter);
     ECS_META_COMPONENT(world, ScatterStatus);
     ecs_add_id(world, ecs_id(ScatterStatus), RuntimeState);
+    ECS_META_COMPONENT(world, PathPlaceMode);
+    ECS_META_COMPONENT(world, PathPlaceSide);
+    ECS_META_COMPONENT(world, PathPlaceGround);
+    ECS_META_COMPONENT(world, PathPlaceItem);
+    ECS_META_COMPONENT(world, PathPlacePoint);
+    ECS_META_COMPONENT(world, PathPlace);
+    ECS_META_COMPONENT(world, PathPlaceStatus);
+    ecs_add_id(world, ecs_id(PathPlaceStatus), RuntimeState);
 
     box_world_chunk_import(world);
     box_world_scatter_import(world);
+    box_world_path_place_import(world);
     box_world_footprints_import(world);
 }

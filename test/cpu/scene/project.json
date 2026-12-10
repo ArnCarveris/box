@@ -222,6 +222,23 @@
                     "preview_errors_of_other_world_kept",
                     "preview_job_group"
                 ]
+            },
+            {
+                "id": "PathPlace",
+                "testcases": [
+                    "spacing_open",
+                    "spacing_closed",
+                    "fit_segments",
+                    "corners",
+                    "closed_faces_outside",
+                    "at_points",
+                    "jitter_seeded",
+                    "path2d_xz",
+                    "follows_path_and_keeps_overrides",
+                    "invalid_path",
+                    "ground_each",
+                    "ground_stepped"
+                ]
             }
         ]
     }

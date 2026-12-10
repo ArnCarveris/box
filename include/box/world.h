@@ -201,6 +201,125 @@ ECS_STRUCT(ScatterStatus, {
     float per_ms;        /**< Instances placed per millisecond of time_ms */
 });
 
+/** Items a PathPlace places at most */
+#define BOX_WORLD_PATH_ITEMS (8)
+
+/** Points of a PathPlace that get a prefab of their own at most */
+#define BOX_WORLD_PATH_AT (16)
+
+/** How a PathPlace puts its items along the path */
+ECS_ENUM(PathPlaceMode, {
+    PathPlaceSpacing,    /**< An item every spacing meters along the path, picked by weight */
+    PathPlaceFit,        /**< Items end to end along every segment by their lengths, longest
+                          *   first, stretched to fill the segment exactly */
+    PathPlacePoints      /**< No items, only the joints and the prefabs at the points */
+});
+
+/** Which side of the path the +Z of the instances faces */
+ECS_ENUM(PathPlaceSide, {
+    PathSideOutside,     /**< Away from the inside of a closed path, right of an open one */
+    PathSideInside,      /**< Toward the inside of a closed path, left of an open one */
+    PathSideRight,       /**< Right of the direction of the path, seen from above */
+    PathSideLeft         /**< Left of the direction of the path */
+});
+
+/** How a PathPlace puts its instances on the ground */
+ECS_ENUM(PathPlaceGround, {
+    PathGroundNone,      /**< At the height of the path */
+    PathGroundEach,      /**< Every instance on the ground under its origin */
+    PathGroundStepped    /**< Every item level at the highest ground under its length, a
+                          *   skirt filling down to the lowest; points on the ground */
+});
+
+/** An item of a PathPlace. In script {wall_6, 6} or {lamp, 0, 2}. */
+ECS_STRUCT(PathPlaceItem, {
+    ecs_entity_t prefab; /**< The prefab, 0 for an unused slot */
+    float length;        /**< Length along the path in meters, from -length / 2 to length / 2
+                          *   along the X of the prefab, needed by PathPlaceFit */
+    float weight;        /**< Weight among the items of the same length, 0 for 1 */
+});
+
+/** A prefab at a point of the path. In script {0, tower}. */
+ECS_STRUCT(PathPlacePoint, {
+    int32_t point;       /**< Index of the point: 0 the start, i the end of segment i - 1,
+                          *   negative from the end, -1 the last point */
+    ecs_entity_t prefab; /**< The prefab, in place of the joint; 0 for an unused slot */
+});
+
+/** Places instances of prefabs along the Path3D or Path2D of an entity, the line counterpart of
+ * Scatter, as children of the PathPlace entity.
+ *
+ * An instance runs along its +X with the path, its +Z faces the side, its origin is on the path
+ * and its Y 0 on the ground. The points of the path are in the space of the PathPlace entity; a
+ * Path2D lies in its XZ plane, its y on Z. Items go between the points by the mode; a joint goes
+ * at every point between two segments and every point of a closed path, turned to the bisector
+ * of the segments; the at list puts a prefab of its own at chosen points instead.
+ *
+ * Instances are named after their slot: item_<segment>_<k> (fit), item_<k> (spacing),
+ * point_<i>, and skirt_<segment>_<k> or skirt_<k>. They are evaluated again when the path, the
+ * PathPlace or the place of the entity changes. The engine owns their IsA, Position, Rotation
+ * and Scale; anything else set on an instance is an override that stays with its slot, so a
+ * script that declares a slot child with an override (wall { item_2_0 { Rgb: ... } }) keeps it
+ * across save and load. A slot the path no longer has is deleted unless a script declares it,
+ * and an override waits until the path has the slot again.
+ *
+ * @par Ground
+ * A ground Terrain places instances on its heights and holds the evaluation until they are
+ * resident under the path, asking the terrain for them; without one they stand on the meshes
+ * below them. Ground placement assumes that the PathPlace entity is not tilted.
+ *
+ * @code
+ * PathPlace: {mode: PathPlaceFit, items: [{wall_12, 12}, {wall_6, 6}, {wall_3, 3}],
+ *             joint: joint, at: [{0, tower}], ground: hills, ground_mode: PathGroundStepped,
+ *             skirt: footing}
+ * @endcode
+ */
+ECS_STRUCT(PathPlace, {
+    ecs_entity_t path;   /**< Entity with a Path3D or a Path2D, 0 for this entity */
+    PathPlaceMode mode;  /**< How items go along the path, default PathPlaceSpacing */
+    PathPlaceItem items[8]; /**< Items, unused slots 0 */
+    ecs_entity_t joint;  /**< Prefab at the points between segments, 0 for none */
+    PathPlacePoint at[16]; /**< Prefabs at chosen points, unused slots 0 */
+    float spacing;       /**< Meters between items of PathPlaceSpacing, default 1; on a
+                          *   closed path the nearest spacing that divides its length */
+    float start;         /**< Meters along an open path before the first item of
+                          *   PathPlaceSpacing */
+    float clearance;     /**< Meters items keep from a point with a joint or an at prefab */
+    bool stretch;        /**< Stretch the items of PathPlaceFit along X to fill a segment,
+                          *   else center them, default true */
+    PathPlaceSide side;  /**< Side the +Z of the instances faces, default PathSideOutside */
+    vec3 offset;         /**< Offset of the instances in their own frame: X along the path, Y
+                          *   up and Z to the side */
+    float yaw;           /**< Turn of the instances about Y in degrees */
+    float jitter_yaw;    /**< Random turn about Y up to this many degrees either way */
+    float jitter_offset; /**< Random offset along X and Z up to this many meters either way */
+    float scale_min;     /**< Least random uniform scale, default 1 */
+    float scale_max;     /**< Greatest random uniform scale, default 1 */
+    int32_t seed;        /**< Seed of the picks and the jitter */
+    PathPlaceGround ground_mode; /**< How instances meet the ground, default PathGroundNone */
+    ecs_entity_t ground; /**< Terrain to place on, 0 for the meshes below the path */
+    float sink;          /**< Meters an instance is lowered into the ground */
+    bool level;          /**< Keep instances level, else tilt them along the slope of the
+                          *   path or the ground, default true */
+    ecs_entity_t skirt;  /**< Prefab under the items of PathGroundStepped: 1 meter along X and
+                          *   1 meter down from its origin, scaled to the item and the depth */
+});
+
+/** What the last evaluation of a PathPlace placed, written by the engine next to it */
+ECS_STRUCT(PathPlaceStatus, {
+    int32_t instances;   /**< Instances placed */
+    int32_t items;       /**< Of the instances, items */
+    int32_t points;      /**< Of the instances, joints and at prefabs */
+    int32_t skirts;      /**< Of the instances, skirts */
+    float length;        /**< Length of the path in meters */
+    int32_t evaluations; /**< Evaluations since the PathPlace was added */
+    bool waiting;        /**< Waits for the heights of the ground under the path */
+    bool invalid;        /**< The path is missing or invalid */
+});
+
+/** Marks an instance a PathPlace placed, a child of the PathPlace entity */
+extern ECS_TAG_DECLARE(PathPlaced);
+
 /** A focus of the streaming systems: a WorldFocus entity or the camera of the first View */
 typedef struct box_world_focus_t {
     ecs_entity_t entity; /**< The focus entity */
@@ -245,6 +364,19 @@ ecs_entity_t box_chunk_grid_cell(
  * @return The instances, NULL when it has none
  */
 const ecs_entity_t* box_scatter_instances(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    int32_t *count);
+
+/** Get the instances a PathPlace placed in its last finished evaluation. The pointer is valid
+ * until the PathPlace is evaluated again or its state is removed.
+ *
+ * @param world The world
+ * @param e The PathPlace entity
+ * @param count Receives the number of instances
+ * @return The instances, NULL when it has none
+ */
+const ecs_entity_t* box_path_place_instances(
     const ecs_world_t *world,
     ecs_entity_t e,
     int32_t *count);
