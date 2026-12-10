@@ -4,7 +4,7 @@
  * one song at a time.
  *
  * A song is a managed script of the engine, box.audio.songs.<name>, evaluated in the root
- * scope like a scene; the scripts it includes are managed scripts next to it. Unloading clears
+ * scope like a scene; the scripts it includes are managed scripts next to it. Unloading deletes
  * every script of the song, which deletes what each created, and resets box.audio.Song.
  *
  * A swap runs over several frames with the timeline stopped: the old song fades out and
@@ -329,8 +329,8 @@ static void box_audio_song_silence(
     ecs_vec_fini_t(NULL, &sounds, uint32_t);
 }
 
-/** Unload the song: reset Song and box.audio.Song, clear every script of the song, which
- * deletes the entities each created, and delete the scripts.
+/** Unload the song: reset Song and box.audio.Song and delete every script of the song, which
+ * deletes the entities each created.
  *
  * Remembers the slots it held that are not reusable yet: the bus indices freed this frame,
  * the effect slots the sync did not free yet and the sound ids released.
@@ -362,13 +362,6 @@ static void box_audio_song_drop(
     }
 
     song->dropping = true;
-    for (i = 0; i < ecs_vec_count(&scripts); i ++) {
-        ecs_entity_t e = ecs_vec_get_t(&scripts, ecs_entity_t, i)[0];
-        if (ecs_is_alive(world, e)) {
-            ecs_script_clear(world, e, 0);
-        }
-    }
-
     ecs_delete_with(world, ecs_pair(EcsChildOf, song->root));
     song->dropping = false;
 
