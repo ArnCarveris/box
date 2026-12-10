@@ -95,3 +95,24 @@ def test_collection_folds(app):
     shown(app, ["points", "values[0]", "fixed[0]"])
     click(app, shown(app, ["points"])["points"] + ".caption")
     shown(app, ["points[0]", "points[1]"])
+
+
+def source(app, entity):
+    return value(app.exec('eval "flecs.script.shell.commands.script.script_source(%s)"' % entity))
+
+
+def test_set_elements_of_newline_separated_members(app):
+    app.exec("edit.set lines InspectLists values[1] 5")
+    app.wait_for("get lines InspectLists.values[1]", "5", what="the set element")
+    app.exec("edit.set lines InspectLists points[0].y 9")
+    app.wait_for("get lines InspectLists.points[0].y", "9", what="the set point member")
+    text = source(app, "lines")
+    for line in ["nested: {inner: {speed: 2, name: \"inner\"}, weight: 5}\n",
+                 "values: [1, 5, 3]\n", "points: [{1, 9, 3}, {4, 5, 6}]\n", "fixed: [7, 8, 9]\n"]:
+        app.check(text.count(line) == 1, "the script does not have %r once: %s" % (line, text))
+    app.check(text.count("points:") == 1, "the script has more than one points: %s" % text)
+    app.wait_for(UNDO, "2", what="a step for each edit")
+    app.exec("edit.undo")
+    app.exec("edit.undo")
+    app.wait_for("get lines InspectLists.values[1]", "2", what="the undone element")
+    app.wait_for("get lines InspectLists.points[0].y", "2", what="the undone point member")
