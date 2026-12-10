@@ -1459,6 +1459,9 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexCells);
     ECS_META_COMPONENT(world, TexRipples);
     ECS_META_COMPONENT(world, TexBlocks);
+    BOX_TEXTURE_COMPONENT(world, TextureRubbleOutput, "RubbleOutput");
+    ECS_META_COMPONENT(world, TexRubble);
+    ECS_META_COMPONENT(world, TexHash);
     BOX_TEXTURE_COMPONENT(world, TextureChannel, "Channel");
     ECS_META_COMPONENT(world, TexSplit);
     ECS_META_COMPONENT(world, TexCombine);
@@ -1478,6 +1481,7 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexNormal);
     ECS_META_COMPONENT(world, TexSlope);
     ECS_META_COMPONENT(world, TexGradient);
+    ECS_META_COMPONENT(world, TexCurvature);
     ECS_META_COMPONENT(world, TexFlow);
     ECS_META_COMPONENT(world, TexErosion);
     ECS_META_COMPONENT(world, TexTransmittance);
@@ -1531,6 +1535,10 @@ static void box_texture_defaults(
     box_types_default(world, TexGradient, {
         .strength = 1
     });
+    box_types_default(world, TexCurvature, {
+        .strength = 1,
+        .radius = 1
+    });
     box_types_default(world, TexFlow, {
         .length_value = 1
     });
@@ -1557,6 +1565,10 @@ static void box_texture_defaults(
         .courses = 8,
         .per_course = 4,
         .softness = -1
+    });
+    box_types_default(world, TexRubble, {
+        .courses = 6,
+        .per_course = 4
     });
     box_types_default(world, TexCells, {
         .count = 64,

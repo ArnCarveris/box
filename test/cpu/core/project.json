@@ -548,7 +548,14 @@
                     "cpu_eval",
                     "cpu_only_kind_fails",
                     "cpu_rescale",
-                    "cpu_blocks_match_gen"
+                    "cpu_blocks_match_gen",
+                    "cpu_rubble_values",
+                    "cpu_rubble_deterministic",
+                    "cpu_rubble_tiles",
+                    "cpu_rubble_split_merge",
+                    "cpu_hash",
+                    "cpu_curvature",
+                    "stone_nodes_script"
                 ]
             },
             {

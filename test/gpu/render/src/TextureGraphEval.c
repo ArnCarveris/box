@@ -1512,3 +1512,187 @@ void TextureGraphEval_curve_values(void) {
     test_int(after.gauge.texture_graph_programs, before.gauge.texture_graph_programs);
     ecs_fini(world);
 }
+
+void TextureGraphEval_rubble_matches_cpu(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    const TexRubble params[] = {
+        { .courses = 6, .per_course = 4, .course_variation = 0.5f, .length_variation = 0.6f,
+            .split = 0.35f, .merge = 0.2f, .gap = 0.01f, .radius = 0.012f, .seed = 3 },
+        { .courses = 3, .per_course = 2, .course_variation = 1, .length_variation = 1,
+            .split = 1, .merge = 0.5f, .gap = 0.03f, .radius = 0.05f, .seed = 9 },
+        { .courses = 4, .per_course = 3, .merge = 1, .gap = 0.02f, .radius = 0.01f,
+            .seed = 1 }
+    };
+    int32_t w = 128, h = 64, p, o, i, k;
+    double *cpu = ecs_os_malloc_n(double, w * h * 4);
+    for (p = 0; p < 3; p ++) {
+        for (o = 0; o < 2; o ++) {
+            int32_t outliers = 0;
+            TexRubble rubble = params[p];
+            rubble.output = o ? RubbleLocal : RubbleStone;
+            ecs_entity_t tex = ecs_new(world);
+            ecs_entity_t node = ecs_new(world);
+            ecs_set_ptr(world, node, TexRubble, &rubble);
+            ecs_set(world, tex, TextureGraph, {.output = node, .width = w, .height = h,
+                .format = GraphFloat4});
+            test_int(tg_wait(world, tex, 1)->state, LoadReady);
+            test_assert(box_texture_cpu_node_eval(world, box_textures_get(world),
+                ecs_id(TexRubble), &rubble, NULL, NULL, w, h, cpu) == NULL);
+            float *texels = tg_read(world, tex, 0, w, h);
+            for (i = 0; i < w * h; i ++) {
+                bool ok = true;
+                for (k = 0; k < 4; k ++) {
+                    double tolerance = !o && k == 2 ? 2e-3 : 1e-4;
+                    ok = ok && fabs((double)texels[i * 4 + k] - cpu[i * 4 + k]) <= tolerance;
+                }
+
+                if (!ok) {
+                    if (outliers < 8) {
+                        printf("texel %d, %d: (%f, %f, %f, %f), CPU (%f, %f, %f, %f)\n",
+                            i % w, i / w, texels[i * 4], texels[i * 4 + 1], texels[i * 4 + 2],
+                            texels[i * 4 + 3], cpu[i * 4], cpu[i * 4 + 1], cpu[i * 4 + 2],
+                            cpu[i * 4 + 3]);
+                    }
+
+                    outliers ++;
+                }
+            }
+
+            test_assert(outliers * 1000 <= w * h * TG_BLOCKS_OUTLIERS);
+            ecs_os_free(texels);
+        }
+    }
+
+    ecs_os_free(cpu);
+    ecs_fini(world);
+}
+
+void TextureGraphEval_hash_matches_cpu(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    box_textures_t *t = box_textures_get(world);
+    const TexRubble rubble = { .courses = 5, .per_course = 4, .length_variation = 0.5f,
+        .split = 0.4f, .gap = 0.01f, .radius = 0.01f, .seed = 2 };
+    int32_t w = 64, h = 64, i, k, s;
+    double *stones = ecs_os_malloc_n(double, w * h * 4);
+    double *ids = ecs_os_malloc_n(double, w * h);
+    double *cpu = ecs_os_malloc_n(double, w * h * 4);
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRubble), &rubble, NULL, NULL,
+        w, h, stones) == NULL);
+    for (i = 0; i < w * h; i ++) {
+        ids[i] = stones[i * 4 + 1];
+        stones[i * 4] = stones[i * 4 + 1];
+        stones[i * 4 + 1] = stones[i * 4 + 3];
+        stones[i * 4 + 2] = 0.5;
+        stones[i * 4 + 3] = 1;
+    }
+
+    ecs_entity_t node = ecs_new(world);
+    ecs_entity_t id = ecs_new(world);
+    ecs_entity_t random = ecs_new(world);
+    ecs_entity_t pair = ecs_new(world);
+    ecs_set_ptr(world, node, TexRubble, &rubble);
+    ecs_set(world, id, TexSplit, {.input = node, .channel = ChannelG});
+    ecs_set(world, random, TexSplit, {.input = node, .channel = ChannelA});
+    ecs_set(world, pair, TexCombine, {.r = id, .g = random, .b_value = 0.5f, .a_value = 1});
+    for (s = 0; s < 2; s ++) {
+        int32_t outliers = 0;
+        ecs_entity_t tex = ecs_new(world);
+        ecs_entity_t hash = ecs_new(world);
+        ecs_set(world, hash, TexHash, {.input = s ? pair : id, .seed = 6});
+        ecs_set(world, tex, TextureGraph, {.output = hash, .width = w, .height = h,
+            .format = GraphFloat4});
+        test_int(tg_wait(world, tex, 1)->state, LoadReady);
+        const double *inputs[1] = { s ? stones : ids };
+        test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexHash), &(TexHash){
+            .seed = 6 }, inputs, (int32_t[]){ s ? 4 : 1 }, w, h, cpu) == NULL);
+        float *texels = tg_read(world, tex, 0, w, h);
+        for (i = 0; i < w * h; i ++) {
+            bool ok = true;
+            for (k = 0; k < 4; k ++) {
+                ok = ok && fabs((double)texels[i * 4 + k] - cpu[i * 4 + k]) <= 1e-6;
+            }
+
+            outliers += !ok;
+        }
+
+        test_assert(outliers * 1000 <= w * h * TG_BLOCKS_OUTLIERS);
+        ecs_os_free(texels);
+    }
+
+    ecs_entity_t tex = ecs_new(world);
+    ecs_entity_t constant = ecs_new(world);
+    ecs_set(world, constant, TexHash, {.input_value = {0.25f, -1, 3, 0}, .seed = 11});
+    ecs_set(world, tex, TextureGraph, {.output = constant, .width = 4, .height = 4,
+        .format = GraphFloat4});
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexHash), &(TexHash){
+        .input_value = {0.25f, -1, 3, 0}, .seed = 11 }, NULL, NULL, 1, 1, cpu) == NULL);
+    float *texels = tg_read(world, tex, 0, 4, 4);
+    for (i = 0; i < 16; i ++) {
+        for (k = 0; k < 4; k ++) {
+            test_assert(fabs((double)texels[i * 4 + k] - cpu[k]) <= 1e-6);
+        }
+    }
+
+    ecs_os_free(texels);
+    ecs_os_free(stones);
+    ecs_os_free(ids);
+    ecs_os_free(cpu);
+    ecs_fini(world);
+}
+
+void TextureGraphEval_curvature_matches_cpu(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    int32_t w = 64, h = 32, i, k, r;
+    const float radii[] = {1, 24};
+    const float strengths[] = {600, 2000};
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexNoise, {.frequency = 4, .octaves = 3, .lacunarity = 2,
+        .gain = 0.5f, .offset = 1, .channels = 1, .seed = 5});
+    double *field = ecs_os_malloc_n(double, w * h);
+    double *cpu = ecs_os_malloc_n(double, w * h * 4);
+    for (r = 0; r < 2; r ++) {
+        ecs_entity_t tex = ecs_new(world);
+        ecs_entity_t node = ecs_new(world);
+        ecs_set(world, node, TexCurvature, {.height = height, .strength = strengths[r],
+            .radius = radii[r]});
+        ecs_set(world, tex, TextureGraph, {.output = node, .width = w, .height = h,
+            .format = GraphFloat4});
+        test_int(tg_wait(world, tex, 1)->state, LoadReady);
+        float *texels = tg_read(world, tex, 0, w, h);
+        float *heights = tg_read(world, tex, height, w, h);
+        for (i = 0; i < w * h; i ++) {
+            field[i] = heights[i * 4];
+        }
+
+        const double *inputs[1] = { field };
+        test_assert(box_texture_cpu_node_eval(world, box_textures_get(world),
+            ecs_id(TexCurvature), &(TexCurvature){ .strength = strengths[r],
+            .radius = radii[r] }, inputs, (int32_t[]){ 1 }, w, h, cpu) == NULL);
+        int32_t lit = 0;
+        for (i = 0; i < w * h; i ++) {
+            for (k = 0; k < 4; k ++) {
+                double v = texels[i * 4 + k];
+                if (fabs(v - cpu[i * 4 + k]) > 5e-4) {
+                    printf("texel %d, %d channel %d: %f, CPU %f\n", i % w, i / w, k, v,
+                        cpu[i * 4 + k]);
+                }
+
+                test_assert(fabs(v - cpu[i * 4 + k]) <= 5e-4);
+            }
+
+            lit += cpu[i * 4] > 0.05 || cpu[i * 4 + 1] > 0.05;
+        }
+
+        test_assert(lit > w * h / 10);
+        ecs_os_free(texels);
+        ecs_os_free(heights);
+    }
+
+    ecs_os_free(field);
+    ecs_os_free(cpu);
+    ecs_fini(world);
+}

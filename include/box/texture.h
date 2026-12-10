@@ -800,6 +800,66 @@ ECS_STRUCT(TexBlocks, {
     int32_t layer_seed;     /**< Seed mixed with seed, as TextureGenLayer.seed */
 });
 
+/** What the value of a TexRubble node holds */
+ECS_ENUM(TextureRubbleOutput, {
+    RubbleStone = 0, /**< (edge, id, mask, random) of the stone of the texel, the default */
+    RubbleLocal = 1  /**< (u, v, width, height): the texel in the rectangle of its stone and the
+                      *   size of the stone */
+});
+
+/** Node of a TextureGraph of a rubble or ashlar wall: courses of stones of random heights and
+ * lengths, some split into small stacked stones or merged into long ones, with rounded outlines.
+ *
+ * With output RubbleStone its value is (edge, id, mask, random): edge the distance from the texel
+ * to the rounded outline of its stone, inset by half the gap, positive inside and negative in the
+ * joint; id a random id of the stone in 0..1, the same over the stone; mask 1 on the stone and 0
+ * in the mortar, antialiased over a texel; random a second random value of the stone. With
+ * RubbleLocal it is (u, v, width, height): the texel in the rectangle of its stone in 0..1 and the
+ * width and height of the stone, for noise and bulges placed per stone.
+ *
+ * Lengths are fractions of the width of the image. Each course gets its own height, the heights
+ * adding up to 1 down v, and its own random cuts that wrap along u, so it tiles over 0..1. Two
+ * nodes of the same parameters but output describe the same stones. DomainPlane only.
+ *
+ * @code
+ * stones { nodes.Rubble: {courses: 7, per_course: 4, length_variation: 0.6, split: 0.3,
+ *                         gap: 0.006, radius: 0.012, seed: 3} }
+ * @endcode
+ */
+ECS_STRUCT(TexRubble, {
+    ecs_entity_t coords;    /**< Vector input node of the (u, v) the stones are evaluated at, 0
+                             *   for the coordinates of the domain */
+    int32_t courses;        /**< Courses down the texture, 6 when the component is added, 1 to
+                             *   BOX_TEX_RUBBLE_MAX */
+    int32_t per_course;     /**< Mean stones along a course, 4 when the component is added, 1 to
+                             *   BOX_TEX_RUBBLE_MAX */
+    float course_variation; /**< Random spread of the course heights, 0 to 1 of the mean */
+    float length_variation; /**< Random spread of the stone lengths, 0 to 1 */
+    float split;            /**< Chance a stone is split into two stacked stones near its middle,
+                             *   and that each of those is cut once more along u */
+    float merge;            /**< Chance a joint between two stones of a course is left out,
+                             *   making a long stone */
+    float gap;              /**< Width of the mortar joints as a fraction of the width */
+    float radius;           /**< Rounding of the corners and edges of the outline of a stone as a
+                             *   fraction of the width */
+    int32_t seed;           /**< Seed */
+    TextureRubbleOutput output; /**< What the value holds, default RubbleStone */
+});
+
+/** Node of a TextureGraph whose Vector value is four independent uniform random values in 0..1,
+ * a hash of the bits of the channels of its input as f32 (one channel for a Scalar): the same
+ * input gives the same values, on the CPU and the GPU. For values per stone or cell from its id.
+ *
+ * @code
+ * tint { nodes.Hash: {input: stone_id, seed: 4} }
+ * @endcode
+ */
+ECS_STRUCT(TexHash, {
+    ecs_entity_t input; /**< Node to hash, a Scalar or a Vector, 0 for input_value */
+    vec4 input_value;   /**< Value of input without a node */
+    int32_t seed;       /**< Seed */
+});
+
 /** What the x of a TexCells node measures */
 ECS_ENUM(TextureCellsDistance, {
     CellsNearest = 0, /**< Distance to the nearest point (F1) in cell sizes: 0 at the point, the
@@ -1090,6 +1150,29 @@ ECS_STRUCT(TexGradient, {
                           *   a zero vector, as TexSlope.strength */
 });
 
+/** Node of a TextureGraph whose Vector value is (convex, concave, signed, 1) of the curvature of
+ * a Scalar height, its laplacian: 4 times the mean of the height on a ring of radius around the
+ * texel minus the height, over the radius squared, in units of texels of a 512 pixel wide image
+ * (meters on DomainWorld). It is positive in pits and negative on ridges. With c the curvature
+ * times strength, convex is saturate(-c), concave saturate(c) and signed 0.5 + 0.5 * clamp(c, -1,
+ * 1). For wear along edges and dirt in joints.
+ *
+ * The ring is read between texels at least a texel away. DomainPlane wraps, DomainSphere
+ * follows great circles as TexNormal does.
+ *
+ * @code
+ * wear { nodes.Curvature: {height: height, strength: 40, radius: 2} }
+ * @endcode
+ */
+ECS_STRUCT(TexCurvature, {
+    ecs_entity_t height; /**< Scalar height node, 0 for height_value: flat */
+    float height_value;  /**< Value of height without a node */
+    float strength;      /**< Factor of the curvature, 1 when the component is added */
+    float radius;        /**< Radius of the ring in texels of a 512 pixel wide image, scaled
+                          *   with the width (meters on DomainWorld), 1 when the component is
+                          *   added */
+});
+
 /** Node of a TextureGraph whose Scalar value is the relief that running water wears into a slope,
  * about -1 in the gullies to 1 on the ridges between them: multiply it by a depth and add it to the
  * height whose gradient it was given.
@@ -1303,6 +1386,9 @@ ECS_STRUCT(TexWindShadow, {
 
 /** Most taps on each side of the streak of a TexFlow node */
 #define BOX_TEX_FLOW_TAPS (32)
+
+/** Most courses and most stones along a course of a TexRubble node */
+#define BOX_TEX_RUBBLE_MAX (256)
 
 /** Most inputs of a node kind */
 #define BOX_TEXTURE_NODE_INPUTS (4)

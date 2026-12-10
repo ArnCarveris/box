@@ -1557,7 +1557,10 @@
                     "blocks_tiling",
                     "ramp",
                     "ramp_linear_value",
-                    "curve_values"
+                    "curve_values",
+                    "rubble_matches_cpu",
+                    "hash_matches_cpu",
+                    "curvature_matches_cpu"
                 ]
             },
             {

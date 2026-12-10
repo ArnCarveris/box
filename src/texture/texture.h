@@ -841,6 +841,13 @@ void box_texture_erosion_register(
 void box_texture_ground_register(
     ecs_world_t *world);
 
+/** Register the TexRubble, TexHash and TexCurvature node kinds with their CPU functions.
+ *
+ * @param world The world
+ */
+void box_texture_stone_register(
+    ecs_world_t *world);
+
 /** Register the built in node kinds.
  *
  * @param world The world
