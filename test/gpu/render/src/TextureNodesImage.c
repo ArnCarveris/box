@@ -947,3 +947,78 @@ void TextureNodesImage_failure_names_texture(void) {
     ecs_log_set_level(-1);
     ecs_fini(world);
 }
+
+void TextureNodesImage_png_channels(void) {
+    // textures/graph/channels
+    static const struct {
+        const char *file;
+        int32_t channels;
+        int32_t depth;
+    } files[] = {
+        {"grey8", 1, 8}, {"grey_alpha8", 2, 8}, {"rgb8", 3, 8}, {"rgba8", 4, 8},
+        {"grey16", 1, 16}, {"grey_alpha16", 2, 16}, {"rgb16", 3, 16}, {"rgba16", 4, 16}
+    };
+    static const int32_t base8[4] = {40, 90, 150, 200};
+    static const int32_t base16[4] = {10000, 23000, 38000, 52000};
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 16, .height = 16, .resolution_scale = 1});
+    ecs_entity_t graphs[8][3];
+    int32_t f, m, x, y, c;
+    for (f = 0; f < 8; f ++) {
+        char path[128];
+        snprintf(path, sizeof(path), "test/assets/textures/graph/channels/%s.png",
+            files[f].file);
+        for (m = 0; m < 3; m ++) {
+            ecs_entity_t image = ecs_new(world);
+            ecs_set(world, image, TexturePath, {.path = path, .linear = m > 0});
+            ecs_entity_t node = ecs_new(world);
+            ecs_set(world, node, TexImage, {.texture = image, .address = AddressClamp,
+                .linear = m != 1});
+            graphs[f][m] = ecs_new(world);
+            ecs_set(world, graphs[f][m], TextureGraph, {.output = node, .width = 4,
+                .height = 2, .domain = DomainPlane, .format = GraphFloat4});
+        }
+    }
+
+    for (f = 0; f < 8; f ++) {
+        int32_t n = files[f].channels;
+        for (m = 0; m < 3; m ++) {
+            float tolerance = 1e-4f + (m ? 0.005f : 0) +
+                (files[f].depth == 16 ? 1.0f / 255.0f : 0);
+            int32_t i, status = -1;
+            for (i = 0; i < TG_FRAMES && status != LoadReady; i ++) {
+                tg_frames(world, 1);
+                const TextureStatus *s = ecs_get(world, graphs[f][m], TextureStatus);
+                status = s ? (int32_t)s->state : -1;
+            }
+
+            test_int(status, LoadReady);
+            float *t = tg_read(world, graphs[f][m], 4, 2);
+            for (y = 0; y < 2; y ++) {
+                for (x = 0; x < 4; x ++) {
+                    float expect[4];
+                    for (c = 0; c < 4; c ++) {
+                        int32_t s = n < 3 ? (c < 3 ? 0 : 3) : c;
+                        bool present = n == 4 || (n == 2 && c == 3) || c < 3;
+                        expect[c] = !present ? 1.0f : files[f].depth == 8
+                            ? (float)(base8[s] + 10 * x + 3 * y) / 255.0f
+                            : (float)(base16[s] + 1000 * x + 301 * y + 7) / 65535.0f;
+                    }
+
+                    tg_expect(t, 4, x, y, expect, tolerance);
+                }
+            }
+
+            ecs_os_free(t);
+        }
+    }
+
+    ecs_fini(world);
+}

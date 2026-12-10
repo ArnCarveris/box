@@ -259,3 +259,59 @@ void TerrainQuery_chunk_waits_for_terrain(void) {
     tq_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void TerrainQuery_heights_from_image_channels(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/image_heights.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+
+    static const struct {
+        const char *name;
+        int32_t base;
+        double step;
+        double scale;
+        double eps;
+    } cases[] = {
+        {"terrain_rgb8_r", 40, 1, 255, 1e-3},
+        {"terrain_rgb8_g", 90, 1, 255, 1e-3},
+        {"terrain_rgba8_r", 40, 1, 255, 1e-3},
+        {"terrain_rgba8_b", 150, 1, 255, 1e-3},
+        {"terrain_rgba8_a", 200, 1, 255, 1e-3},
+        {"terrain_grey8_r", 40, 1, 255, 1e-3},
+        {"terrain_grey16_r", 10007, 100, 65535, 10.0 / 255.0},
+        {"terrain_linear_g", 90, 1, 255, 0.05}
+    };
+    static const double xs[] = {-24, -8, 8, 24}, zs[] = {-16, 16};
+    int32_t i, x, z;
+    for (i = 0; i < 8; i ++) {
+        ecs_entity_t terrain = ecs_lookup(world, cases[i].name);
+        test_assert(terrain != 0);
+        tq_wait(world, terrain, -30, -30, 30, 30);
+        for (z = 0; z < 2; z ++) {
+            for (x = 0; x < 4; x ++) {
+                double v = (cases[i].base + cases[i].step * (10 * x + 3 * z)) / cases[i].scale;
+                float h = -1;
+                test_bool(box_terrain_height(world, terrain, xs[x], zs[z], &h), true);
+                if (fabs(h - v * 10.0) > cases[i].eps) {
+                    printf("%s at %g, %g: %f, expected %f\n", cases[i].name, xs[x], zs[z], h,
+                        v * 10.0);
+                }
+
+                test_assert(fabs(h - v * 10.0) <= cases[i].eps);
+            }
+        }
+    }
+
+    tq_expect_no_errors(world);
+    ecs_fini(world);
+}

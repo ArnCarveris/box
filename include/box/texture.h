@@ -1013,7 +1013,9 @@ ECS_STRUCT(TexImage, {
     TextureAddress address; /**< Texels outside the image, default AddressWrap */
     bool linear;            /**< Read the color channels as stored, default off: RGBA8 is
                              *   decoded from display encoding as color layers do, so a
-                             *   GraphColor image reads as its output; R8 and HDR as stored */
+                             *   GraphColor image reads as its output; R8 and HDR as stored.
+                             *   A TexturePath.linear image reads as its file holds it either
+                             *   way */
 });
 
 /** Node of a TextureGraph that looks up a texture entity as a 2D table by two scalars, such as

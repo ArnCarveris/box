@@ -863,6 +863,11 @@ static int32_t box_texture_graph_sample(
         goto done;
     }
 
+    const TexturePath *path = ecs_get(b->world, texture, TexturePath);
+    if (path && path->linear) {
+        linear = false;
+    }
+
     ecs_map_init(&textures, NULL);
     ecs_map_init(&nodes, NULL);
     cycle = texture == b->walk.graph ||

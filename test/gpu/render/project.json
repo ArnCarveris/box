@@ -1783,7 +1783,8 @@
                     "animated_source",
                     "cycle_fails",
                     "loading_holds",
-                    "failure_names_texture"
+                    "failure_names_texture",
+                    "png_channels"
                 ]
             },
             {
@@ -1821,7 +1822,8 @@
                     "heights_match_graph",
                     "ray_hits",
                     "walk_slope_stop_at_cliff",
-                    "chunk_waits_for_terrain"
+                    "chunk_waits_for_terrain",
+                    "heights_from_image_channels"
                 ]
             },
             {
