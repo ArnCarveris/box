@@ -72,7 +72,6 @@ for k in shown_views(state.viewports, state.focus_view) {
       ViewCamera camera(view: k)
 
       Gizmo gizmo(view: k)
-      PathPoints path_points(view: k)
       PaintBrush brush(view: k)
 
       for i in 0..state.selection.count() {
@@ -81,10 +80,21 @@ for k in shown_views(state.viewports, state.focus_view) {
       }
     }
 
+    points {
+      Scene: {}
+
+      plain { MeshShader: {} }
+      blended { MeshShader: {blend: AlphaBlend} }
+
+      ViewCamera camera(view: k)
+      PathPoints path_points(view: k)
+    }
+
     views {
       const game = state.playing && k == state.view && box.std.reflect.alive(state.game_camera)
       const scene_camera = game ? state.game_camera : root.lookup("box.editor.vp_{k}.camera")
       const gizmo_camera = root.lookup("box.editor.vp_{k}.gizmos.camera")
+      const points_camera = root.lookup("box.editor.vp_{k}.points.camera")
 
       scene_view {
         if state.game_view != 0 {
@@ -111,6 +121,12 @@ for k in shown_views(state.viewports, state.focus_view) {
         gizmo_view {
           View: {
             camera: gizmo_camera, lighting: {enabled: false}, culling: {enabled: false}, order: 10
+          }
+        }
+
+        points_view {
+          View: {
+            camera: points_camera, lighting: {enabled: false}, culling: {enabled: false}, order: 11
           }
         }
       }

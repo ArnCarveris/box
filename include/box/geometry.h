@@ -984,6 +984,40 @@ float box_arch_panel_edge_length(
     const ArchPanel *panel,
     const vec3 scale);
 
+/** A point of a plan in the XZ plane of its entity. A list of them in a member of a component
+ * or in a template prop, such as prop footprint: PlanPoint[] = [{-3, 3}, {3, 3}, {3, -7}],
+ * is a list of points the editor gives handles to drag, insert and remove. In script {x, z}.
+ */
+ECS_STRUCT(PlanPoint, {
+    float x;             /**< X in the space of the entity */
+    float z;             /**< Z in the space of the entity */
+});
+
+/** What holds a point that the editor edits */
+ECS_ENUM(EditPointKind, {
+    EditPointPlan,       /**< An element of a list of PlanPoint */
+    EditPointPath2D,     /**< A point of a Path2D: the start or the end of a segment */
+    EditPointPath3D      /**< A point of a Path3D: the start or the end of a segment */
+});
+
+/** A point of an entity that the editor edits, see box.geometry.edit_points */
+ECS_STRUCT(EditPoint, {
+    ecs_entity_t component; /**< Component or template that holds the point */
+    char *list;          /**< Member path of the list of PlanPoint, empty for a path */
+    char *member;        /**< Member path of the point, such as footprint[2] or segments[0].end */
+    int32_t index;       /**< Index of the point in its list */
+    int32_t count;       /**< Points of its list */
+    EditPointKind kind;  /**< What holds the point */
+    vec3 point;          /**< The point in the space of the entity */
+    bool closed;         /**< The list loops back to its first point */
+});
+
+/** A change of a list of points, see box.geometry.edit_points_insert */
+ECS_STRUCT(EditPointsChange, {
+    char *member;        /**< Member path to set, empty for the whole value, NULL for no change */
+    char *value;         /**< The value to set as script text, empty for no change */
+});
+
 /** Arc length table of a Path3D or a Path2D, to sample the path by the distance along it.
  *
  * A Path2D has its points at (x, y, 0). Distances run from 0 at the start to total at the end,
@@ -1071,6 +1105,11 @@ float box_path_arc_closest(
  * the path: path_length(e), path_point(e, distance), path_tangent(e, distance),
  * path_closest(e, point) for the distance of the nearest point, path_points(e) for the number
  * of points and path_anchor(e, index) for the distance of a point.
+ *
+ * For an editor, edit_points(e, xz) lists the points of the Path3D, the Path2D (in XZ when xz
+ * is true, else XY) and the lists of PlanPoint of an entity, and edit_points_insert(e, component,
+ * list, index) and edit_points_remove(e, component, list, index) return the change that inserts
+ * a point before a point, at the middle of the edge to it, or removes a point.
  *
  * @param world The world
  */

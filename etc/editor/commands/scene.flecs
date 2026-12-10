@@ -454,6 +454,7 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
     prefab_declare(e, "{reflect.ident(e, component)}: {changed_text(e, component)}")
     commit()
   } else if v.script != 0 {
+    const path = e.path()
     begin("Set {title}", key)
     touch(v.script)
 
@@ -468,7 +469,8 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
       script_set_member(e, component, member, member_text(e, component, member))
     }
 
-    ref_order(e, component)
+    const root: entity = 0
+    ref_order(reflect.alive(e) ? e : root.lookup(path), component)
     commit()
   } else {
     const after = reflect.get(e, component, "")

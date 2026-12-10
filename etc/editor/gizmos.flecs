@@ -232,26 +232,21 @@ template SelectionBox {
   }
 }
 
-// The entity whose Path3D the point handles of an entity edit: its own, or the path of its
-// PathPlace. 0 for none
-fn path_of(e: entity) -> entity {
-  const alive = box.std.reflect.alive(e)
-  const own = alive && e.has(Path3D)
-  const placed: entity = alive && !own && e.has(box.world.PathPlace) ?
-    e[box.world.PathPlace].path : 0
-  own ? e : placed != 0 && box.std.reflect.alive(placed) && placed.has(Path3D) ? placed : 0
-}
-
-// A handle at a point of a path. Pressing it grabs the point, dragging it moves the point in
-// the level plane through it, letting go makes the change
+// A handle at a point of an entity, see box.geometry.edit_points. Pressing it grabs the point,
+// dragging it moves the point in the level plane through it, letting go makes the change, and
+// Delete while the pointer is over it removes the point
 template PathPointHandle : box.toolkit.Hot {
   prop view: i32 = 0
   prop path: entity = 0
+  prop component: entity = 0
+  prop list: string = ""
   prop index: i32 = 0
+  prop xz: bool = false
   prop at: vec3 = {0, 0, 0}
   prop size: f32 = 1
 
-  const hot = hover || down || state.path_point == index && state.path_entity == path
+  const hot = hover || down || state.path_point == index && state.path_entity == path &&
+    state.path_component == component && state.path_list == list
 
   Cursor: {CursorMove}
   Position: {at.x, at.y, at.z}
@@ -261,8 +256,19 @@ template PathPointHandle : box.toolkit.Hot {
 
   async {
     while true {
+      await on.enter(this)
+      state.path_hover = index
+      state.path_hover_component = component
+      state.path_hover_list = list
+      await on.leave(this)
+      state.path_hover = -1
+    }
+  }
+
+  async {
+    while true {
       await on.press(this)
-      box.command.commands.edit.path_grab(view, path, index)
+      box.command.commands.edit.path_grab(view, path, component, list, index, xz)
     }
   }
 
@@ -284,18 +290,79 @@ template PathPointHandle : box.toolkit.Hot {
   }
 }
 
-// The handles of the points of the Path3D of the active entity, see path_of
+// A handle at the middle of the edge before a point of an entity. Pressing it inserts a point
+// there and grabs it, letting go makes the insert and the move one change
+template PathInsertHandle : box.toolkit.Hot {
+  prop view: i32 = 0
+  prop path: entity = 0
+  prop component: entity = 0
+  prop list: string = ""
+  prop index: i32 = 0
+  prop xz: bool = false
+  prop at: vec3 = {0, 0, 0}
+  prop size: f32 = 1
+
+  Cursor: {CursorPointer}
+  Position: {at.x, at.y, at.z}
+  Scale: {size, size, size}
+  Sphere: {segments: 12, radius: 0.07, smooth: true}
+  Rgb: hover ? gizmo_hot : {200, 230, 255}
+  Opacity: {hover ? 1 : 0.6}
+
+  async {
+    while true {
+      await on.press(this)
+      box.command.commands.edit.path_insert_grab(view, path, component, list, index, xz)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if e.delta_x != 0 || e.delta_y != 0 {
+        box.command.commands.edit.path_drag()
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      box.command.commands.edit.path_drop()
+    }
+  }
+}
+
+// The handles of the points of the active entity, see box.command.commands.edit.point_owner:
+// one at every point and one at the middle of every edge
 template PathPoints {
   prop view: i32 = 0
 
-  const p = path_of(state.active)
+  const e = state.active
+  const o = box.command.commands.edit.point_owner(e)
+  const xz = box.command.commands.edit.point_xz(e)
 
-  if p != 0 && !state.playing {
-    for i in 0..box.geometry.path_points(p) {
-      const local = box.geometry.path_point(p, box.geometry.path_anchor(p, i))
-      const at = box.command.commands.edit.path_world(p, local)
-      PathPointHandle "point_{i}"(view: view, path: p, index: i, at: at,
-        size: max(point_unit(view, at) * gizmo_points(view), 0.0001))
+  if o != 0 && !state.playing {
+    const pts = box.geometry.edit_points(o, xz)
+
+    for i in 0..pts.count() {
+      const p = pts[i]
+      const at = box.command.commands.edit.path_world(o, p.point)
+      const unit = point_unit(view, at) * gizmo_points(view)
+
+      PathPointHandle "point_{i}"(view: view, path: o, component: p.component, list: p.list,
+        index: p.index, xz: xz, at: at, size: max(unit, 0.0001))
+
+      if p.index > 0 || p.closed {
+        const q = pts[p.index > 0 ? i - 1 : i + p.count - 1]
+        const b = box.command.commands.edit.path_world(o, q.point)
+        const mid: vec3 = {(at.x + b.x) * 0.5, (at.y + b.y) * 0.5, (at.z + b.z) * 0.5}
+
+        PathInsertHandle "insert_{i}"(view: view, path: o, component: p.component,
+          list: p.list, index: p.index > 0 ? p.index : p.count, xz: xz, at: mid,
+          size: max(point_unit(view, mid) * gizmo_points(view), 0.0001))
+      }
     }
   }
 }

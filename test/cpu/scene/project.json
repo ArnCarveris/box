@@ -237,7 +237,8 @@
                     "follows_path_and_keeps_overrides",
                     "invalid_path",
                     "ground_each",
-                    "ground_stepped"
+                    "ground_stepped",
+                    "ground_follows_terrain"
                 ]
             }
         ]

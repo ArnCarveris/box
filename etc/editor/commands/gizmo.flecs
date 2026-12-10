@@ -357,116 +357,288 @@ fn path_world(path: entity, local: vec3) -> vec3 {
     pose.position.z + m[2] * local.x + m[5] * local.y + m[8] * local.z}
 }
 
-// The member of a Path3D that holds a point: the start, or the end of the segment before it
-fn path_member(index: i32) -> string {
-  index == 0 ? "start" : "segments[{index - 1}].end"
+// The entity whose points the point handles of an entity edit: the path of its PathPlace when
+// that is another entity, else the entity itself. 0 for none
+fn point_owner(e: entity) -> entity {
+  const alive = reflect.alive(e)
+  const placed: entity = alive && e.has(box.world.PathPlace) ? e[box.world.PathPlace].path : 0
+  placed != 0 && reflect.alive(placed) ? placed : alive ? e : 0
 }
 
-// Start a drag of a point of the Path3D of an entity in a viewport
-fn path_grab(view: i32, path: entity, index: i32) -> bool {
-  const ok = !state.playing && reflect.alive(path) && path.has(box.geometry.Path3D) &&
-    editable_member(path, box.geometry.Path3D, path_member(index))
+// Whether the Path2D the point handles of an entity edit lies in XZ, as a PathPlace reads it
+fn point_xz(e: entity) -> bool {
+  reflect.alive(e) && e.has(box.world.PathPlace)
+}
+
+// Whether a component that holds points is a path
+fn point_path(component: entity) -> bool {
+  const name = reflect.id(component)
+  name == "box.geometry.Path3D" || name == "box.geometry.Path2D"
+}
+
+// The text of a point in the space of its entity, as the member that holds it writes it
+fn point_text(component: entity, xz: bool, p: vec3) -> string {
+  const name = reflect.id(component)
+  const x = str.number(p.x, 4)
+
+  name == "box.geometry.Path3D" ? vec_text(p.x, p.y, p.z) :
+    name == "box.geometry.Path2D" ?
+      "\{{x}, {str.number(xz ? p.z : p.y, 4)}}" :
+      "\{x: {x}, z: {str.number(p.z, 4)}}"
+}
+
+// The point of an entity at an index of a list, as edit_points lists it
+fn point_find(e: entity, component: entity, list: string, index: i32, xz: bool)
+  -> box.geometry.EditPoint
+{
+  const none: box.geometry.EditPoint = {index: -1}
+  const found = box.geometry.edit_points(e, xz).filter((p) -> {
+    p.component == component && p.list == list && p.index == index
+  })
+  found.count() > 0 ? found[0] : none
+}
+
+// Set a list of points, as one step of the undo history. A path is set as its start and its
+// segments, so that the script keeps how it writes the rest
+fn points_set(e: entity, component: entity, member: string, value: string, label: string)
+  -> bool
+{
+  begin(label, "")
+
+  if member != "" {
+    assign(e, component, member, value, "")
+  } else {
+    const before = reflect.get(e, component, "")
+    reflect.set(e, component, "", value)
+    const start = reflect.get(e, component, "start")
+    const segments = reflect.get(e, component, "segments")
+    reflect.set(e, component, "", before)
+
+    if start != reflect.get(e, component, "start") {
+      assign(e, component, "start", start, "")
+    }
+
+    assign(e, component, "segments", segments, "")
+  }
+
+  commit()
+  true
+}
+
+// Start a drag of a point of an entity in a viewport, see box.geometry.edit_points
+fn path_grab(view: i32, path: entity, component: entity, list: string, index: i32, xz: bool)
+  -> bool
+{
+  const p = point_find(path, component, list, index, xz)
+  const ok = !state.playing && p.index >= 0 && editable_member(path, component, p.member)
 
   if state.playing {
     say("The game is playing")
-  } else if reflect.alive(path) && !ok {
+  } else if p.index >= 0 && !ok {
     say("The points of {path.path()} are computed by its script")
   }
 
   if ok {
-    const local = box.geometry.path_point(path, box.geometry.path_anchor(path, index))
     state.path_entity = path
     state.path_point = index
-    state.path_from = local
+    state.path_component = component
+    state.path_list = list
+    state.path_member = p.member
+    state.path_xz = xz
+    state.path_from = p.point
     state.grab_view = view
-    state.grab_start = path_world(path, local)
+    state.grab_start = path_world(path, p.point)
     view_use(view)
   }
 
   ok
 }
 
-// Where the drag of a point of a path is now in the space of the path: where the pointer ray
-// meets the level plane through the point the drag started from
+// Insert a point before a point of an entity at the middle of the edge to it and start a drag
+// of the new point. The drop makes the insert and the move one step of the undo history
+fn path_insert_grab(view: i32, path: entity, component: entity, list: string, index: i32,
+  xz: bool) -> bool
+{
+  mut ok = false
+
+  if !state.playing && reflect.alive(path) {
+    const change = box.geometry.edit_points_insert(path, component, list, index)
+    const member = point_path(component) ? "" : list
+
+    if change.value != "" && editable_member(path, component, member) {
+      const before = reflect.get(path, component, member)
+      reflect.set(path, component, member, change.value)
+      ok = path_grab(view, path, component, list, index, xz)
+
+      if ok {
+        state.path_before = before
+      } else {
+        reflect.set(path, component, member, before)
+      }
+    }
+  }
+
+  ok
+}
+
+// Where the drag of a point is now in the space of its entity: where the pointer ray meets the
+// level plane through the point the drag started from, or the plane across the Z axis of the
+// entity for a Path2D in XY
 fn path_local(view: i32) -> vec3 {
   const ray = view_ray(view)
   const o = state.grab_start
   const f = state.path_from
+  const m = box.transform.world(state.path_entity).basis.v
+  const x: vec3 = {m[0], m[1], m[2]}
+  const y: vec3 = {m[3], m[4], m[5]}
+  const z: vec3 = {m[6], m[7], m[8]}
+  const xy = reflect.id(state.path_component) == "box.geometry.Path2D" && !state.path_xz
+  const n: vec3 = xy ? z : {0, 1, 0}
   mut p: vec3 = o
 
   if ray.valid {
-    const hit = box.picking.ray_plane(ray.origin, ray.dir, o, {0, 1, 0})
+    const hit = box.picking.ray_plane(ray.origin, ray.dir, o, n)
 
     if hit.valid {
       p = hit.point
     }
   }
 
-  const m = box.transform.world(state.path_entity).basis.v
-  const d: vec3 = {snapped(p.x - o.x, state.snap_move), 0, snapped(p.z - o.z, state.snap_move)}
-  const x: vec3 = {m[0], m[1], m[2]}
-  const y: vec3 = {m[3], m[4], m[5]}
-  const z: vec3 = {m[6], m[7], m[8]}
-  {f.x + dot(d, x) / max(dot(x, x), 0.000001), f.y + dot(d, y) / max(dot(y, y), 0.000001),
-    f.z + dot(d, z) / max(dot(z, z), 0.000001)}
+  const d: vec3 = {snapped(p.x - o.x, state.snap_move), snapped(p.y - o.y, state.snap_move),
+    snapped(p.z - o.z, state.snap_move)}
+  const lx = dot(d, x) / max(dot(x, x), 0.000001)
+  const ly = dot(d, y) / max(dot(y, y), 0.000001)
+  const lz = dot(d, z) / max(dot(z, z), 0.000001)
+  const plan = !point_path(state.path_component) || state.path_xz
+
+  {f.x + lx, plan ? f.y : f.y + ly, xy ? f.z : f.z + lz}
 }
 
-// Continue the drag of a point of a path where the pointer is now. Shows the change in the
-// world
+// Continue the drag of a point where the pointer is now. Shows the change in the world
 fn path_drag() -> bool {
   mut ok = false
 
   if state.path_point >= 0 && reflect.alive(state.path_entity) {
     const p = path_local(state.grab_view)
-    ok = preview(state.path_entity, box.geometry.Path3D, path_member(state.path_point),
-      vec_text(p.x, p.y, p.z))
+    ok = preview(state.path_entity, state.path_component, state.path_member,
+      point_text(state.path_component, state.path_xz, p))
   }
 
   ok
 }
 
-// End the drag of a point of a path where the pointer is: make the change as one step of the
-// undo history
+// End the drag of a point where the pointer is: make the change as one step of the undo
+// history, with the insert of the point when the drag inserted it
 fn path_drop() -> bool {
   mut moved = false
 
   if state.path_point >= 0 && reflect.alive(state.path_entity) {
     const e = state.path_entity
-    const member = path_member(state.path_point)
+    const c = state.path_component
+    const xz = state.path_xz
     const p = path_local(state.grab_view)
-    const f = state.path_from
-    const value = vec_text(p.x, p.y, p.z)
-    const before = vec_text(f.x, f.y, f.z)
-    moved = value != before
-    reflect.set(e, box.geometry.Path3D, member, before)
+    const value = point_text(c, xz, p)
+    const before = point_text(c, xz, state.path_from)
 
-    if moved {
-      begin("Move Point", "")
-      assign(e, box.geometry.Path3D, member, value, "")
-      commit()
+    if state.path_before != "" {
+      const member = point_path(c) ? "" : state.path_list
+      reflect.set(e, c, state.path_member, value)
+      const after = reflect.get(e, c, member)
+      reflect.set(e, c, member, state.path_before)
+      moved = points_set(e, c, member, after, "Insert Point")
+    } else {
+      moved = value != before
+      reflect.set(e, c, state.path_member, before)
+
+      if moved {
+        begin("Move Point", "")
+        assign(e, c, state.path_member, value, "")
+        commit()
+      }
     }
   }
 
   state.path_point = -1
+  state.path_before = ""
   moved
 }
 
-// Move a point of the Path3D of an entity to a position in the space of the path, as one step
-// of the undo history
+// The point of the path of an entity, or of the path of its PathPlace, at an index
+fn path_point_of(e: entity, index: i32) -> box.geometry.EditPoint {
+  const o = point_owner(e)
+  const xz = point_xz(e)
+  const none: box.geometry.EditPoint = {index: -1}
+  const found = box.geometry.edit_points(o, xz).filter((p) -> {
+    point_path(p.component) && p.index == index
+  })
+
+  if !reflect.alive(o) || found.count() == 0 {
+    fail("{e.path()} has no point {index}")
+  }
+
+  found.count() > 0 ? found[0] : none
+}
+
+// Move a point of the Path3D or the Path2D of an entity, or of the path of its PathPlace, to a
+// position in the space of the path, as one step of the undo history. A Path2D takes x and z
+// for a PathPlace, else x and y
 fn path_move(path: entity, index: i32, x: f32, y: f32, z: f32) -> bool {
   expect_editing()
   expect_alive(path)
-
-  if !path.has(box.geometry.Path3D) {
-    fail("{path.path()} has no Path3D")
-  }
-
-  if index < 0 || index >= box.geometry.path_points(path) {
-    fail("{path.path()} has no point {index}")
-  }
-
+  const p = path_point_of(path, index)
   begin("Move Point", "")
-  assign(path, box.geometry.Path3D, path_member(index), vec_text(x, y, z), "")
+  assign(point_owner(path), p.component, p.member, point_text(p.component, point_xz(path),
+    {x, y, z}), "")
   commit()
   true
+}
+
+// Insert a point into a list of points of an entity before a point, at the middle of the edge
+// to it, as one step of the undo history. The list is empty for a path
+fn points_insert(e: entity, component: entity, list: string, index: i32) -> bool {
+  expect_editing()
+  expect_alive(e)
+  const change = box.geometry.edit_points_insert(e, component, list, index)
+
+  if change.value == "" {
+    fail("Cannot insert a point before point {index} of {e.path()}")
+  }
+
+  points_set(e, component, point_path(component) ? "" : list, change.value, "Insert Point")
+}
+
+// Remove a point from a list of points of an entity, as one step of the undo history. A path
+// keeps two points, a closed path three, a plan three
+fn points_remove(e: entity, component: entity, list: string, index: i32) -> bool {
+  expect_editing()
+  expect_alive(e)
+  const change = box.geometry.edit_points_remove(e, component, list, index)
+
+  if change.value == "" {
+    fail("Cannot remove point {index} of {e.path()}")
+  }
+
+  points_set(e, component, point_path(component) ? "" : list, change.value, "Remove Point")
+}
+
+// Insert a point into the path of an entity, or of its PathPlace, before a point
+fn path_insert(path: entity, index: i32) -> bool {
+  const p = path_point_of(path, index)
+  points_insert(point_owner(path), p.component, "", index)
+}
+
+// Remove a point of the path of an entity, or of its PathPlace
+fn path_remove(path: entity, index: i32) -> bool {
+  const p = path_point_of(path, index)
+  points_remove(point_owner(path), p.component, "", index)
+}
+
+// Remove the point under the pointer, else delete the selected entities
+fn erase() -> i32 {
+  const o = point_owner(state.active)
+  const hovered = state.path_hover >= 0 && reflect.alive(o)
+  const ok = hovered &&
+    points_remove(o, state.path_hover_component, state.path_hover_list, state.path_hover)
+  state.path_hover = -1
+  hovered ? (ok ? 1 : 0) : delete()
 }

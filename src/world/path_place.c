@@ -7,6 +7,7 @@
  */
 
 #include "world.h"
+#include "../terrain/terrain.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -29,6 +30,8 @@ ECS_TAG_DECLARE(PathPlaced);
 typedef struct PathPlaceState {
     uint64_t hash;             /**< Hash of the inputs of the last finished evaluation */
     bool done;                 /**< Whether hash belongs to a finished evaluation */
+    uint64_t terrain;          /**< box_terrain_revision at the last finished evaluation */
+    uint64_t placed;           /**< Hash of the instances of the last finished evaluation */
     int32_t evaluations;       /**< Finished evaluations */
     ecs_vec_t instances;       /**< ecs_entity_t of the instances it placed */
 } PathPlaceState;
@@ -66,6 +69,8 @@ typedef struct box_path_place_ctx_t {
     dvec3 origin;              /**< World position of the PathPlace entity */
     mat3 basis;                /**< World axes of the PathPlace entity */
     ecs_entity_t scene;        /**< Scene of the entity, for the meshes below */
+    bool refresh;              /**< Evaluated for a change of the terrains only: the ground is
+                                *   not asked for, and a missing ground keeps the instances */
     ecs_vec_t out;             /**< box_path_place_inst_t */
     PathPlaceStatus status;    /**< Counts */
 } box_path_place_ctx_t;
@@ -963,7 +968,7 @@ static float box_path_place_area(
 }
 
 /** Check whether the heights of the ground are resident under the path, asking the terrain
- * for them when not.
+ * for them when not, unless the evaluation is a refresh.
  *
  * @param ctx The PathPlace
  * @return Whether they are, always without a terrain
@@ -1003,11 +1008,54 @@ static bool box_path_place_ground_ready(
     hi[0] += margin;
     hi[1] += margin;
     result = box_terrain_resident(ctx->world, ctx->terrain, lo[0], lo[1], hi[0], hi[1]);
-    if (!result) {
+    if (!result && !ctx->refresh) {
         box_terrain_request(ctx->world, ctx->terrain, lo[0], lo[1], hi[0], hi[1]);
     }
 
 done:
+    return result;
+}
+
+/** Hash the instances an evaluation found.
+ *
+ * @param ctx The PathPlace
+ * @return The hash
+ */
+static uint64_t box_path_place_hash_out(
+    const box_path_place_ctx_t *ctx)
+{
+    const box_path_place_inst_t *insts = ecs_vec_first_t(&ctx->out, box_path_place_inst_t);
+    int32_t i, count = ecs_vec_count(&ctx->out);
+    uint64_t h = box_path_place_hash(0xCBF29CE484222325ull, &count, ECS_SIZEOF(int32_t));
+    for (i = 0; i < count; i ++) {
+        const box_path_place_inst_t *inst = &insts[i];
+        h = box_path_place_hash(h, inst->name, ecs_os_strlen(inst->name));
+        h = box_path_place_hash(h, &inst->prefab, ECS_SIZEOF(ecs_entity_t));
+        h = box_path_place_hash(h, &inst->p, ECS_SIZEOF(Position));
+        h = box_path_place_hash(h, &inst->r, ECS_SIZEOF(Rotation));
+        h = box_path_place_hash(h, &inst->s, ECS_SIZEOF(Scale));
+    }
+
+    return h;
+}
+
+/** Check that the instances of an evaluation are all still alive.
+ *
+ * @param world The world
+ * @param owned The ecs_entity_t
+ * @return Whether they are
+ */
+static bool box_path_place_intact(
+    const ecs_world_t *world,
+    const ecs_vec_t *owned)
+{
+    const ecs_entity_t *entities = ecs_vec_first_t(owned, ecs_entity_t);
+    int32_t i, count = ecs_vec_count(owned);
+    bool result = true;
+    for (i = 0; i < count && result; i ++) {
+        result = ecs_is_alive(world, entities[i]);
+    }
+
     return result;
 }
 
@@ -1076,25 +1124,35 @@ static void box_path_place_apply(
     ctx->status.instances = kept_count;
 }
 
-/** Evaluate a PathPlace: wait for its ground, then place its instances.
+/** Evaluate a PathPlace: wait for its ground, then place its instances unless they are the
+ * instances it placed last.
+ *
+ * A refresh, for a change of the terrains only, does not ask for the ground and keeps the
+ * instances where the ground is not resident.
  *
  * @param world The world
  * @param e The PathPlace entity
  * @param config The PathPlace
+ * @param refresh Whether the evaluation is a refresh
  * @param owned The ecs_entity_t of its instances, replaced when it finishes
- * @param status Receives the counts
+ * @param placed The hash of its last instances, updated
+ * @param status Receives the counts, unchanged by a refresh that keeps the instances
  * @return Whether it finished, false while it waits for the ground
  */
 static bool box_path_place_evaluate(
     ecs_world_t *world,
     ecs_entity_t e,
     const PathPlace *config,
+    bool refresh,
     ecs_vec_t *owned,
+    uint64_t *placed,
     PathPlaceStatus *status)
 {
-    box_path_place_ctx_t ctx = { .world = world, .entity = e, .config = config };
+    box_path_place_ctx_t ctx = {
+        .world = world, .entity = e, .config = config, .refresh = refresh };
     ecs_entity_t pe = box_path_place_path(e, config);
     bool result = true;
+    uint64_t h;
     ecs_vec_init_t(NULL, &ctx.out, box_path_place_inst_t, 0);
     ctx.arc = box_path_arc_get(world, pe);
     if (!ctx.arc || !ctx.arc->valid) {
@@ -1131,8 +1189,8 @@ static bool box_path_place_evaluate(
         }
 
         if (!box_path_place_ground_ready(&ctx)) {
-            status->waiting = true;
-            result = false;
+            status->waiting = !refresh;
+            result = refresh;
             goto done;
         }
     }
@@ -1145,7 +1203,13 @@ static bool box_path_place_evaluate(
     }
 
 apply:
-    box_path_place_apply(&ctx, owned);
+    h = box_path_place_hash_out(&ctx);
+    if (h != *placed || ctx.status.invalid || !box_path_place_intact(world, owned)) {
+        box_path_place_apply(&ctx, owned);
+        *placed = h;
+    }
+
+    ctx.status.instances = ecs_vec_count(owned);
     *status = ctx.status;
 done:
     ecs_vec_fini_t(NULL, &ctx.out, box_path_place_inst_t);
@@ -1162,6 +1226,7 @@ static void BoxWorldPathPlace(
     ecs_iter_t *it)
 {
     ecs_world_t *world = it->world;
+    uint64_t revision = ecs_id(Terrain) ? box_terrain_revision(world) : 0;
     ecs_vec_t pending;
     ecs_vec_init_t(NULL, &pending, ecs_entity_t, 0);
     while (ecs_query_next(it)) {
@@ -1169,7 +1234,10 @@ static void BoxWorldPathPlace(
         const PathPlaceState *s = ecs_field(it, PathPlaceState, 1);
         int32_t i;
         for (i = 0; i < it->count; i ++) {
-            if (!s[i].done || s[i].hash != box_path_place_inputs(world, it->entities[i], &c[i])) {
+            bool ground = c[i].ground_mode != PathGroundNone && c[i].ground;
+            if (!s[i].done || (ground && s[i].terrain != revision) ||
+                s[i].hash != box_path_place_inputs(world, it->entities[i], &c[i]))
+            {
                 *ecs_vec_append_t(NULL, &pending, ecs_entity_t) = it->entities[i];
             }
         }
@@ -1189,10 +1257,20 @@ static void BoxWorldPathPlace(
         ecs_os_memcpy_t(&config, ptr, PathPlace);
         uint64_t hash = box_path_place_inputs(world, e, &config);
         PathPlaceState *state = ecs_ensure(world, e, PathPlaceState);
+        bool refresh = state->done && state->hash == hash;
+        uint64_t placed = state->placed;
         ecs_vec_t owned = state->instances;
         ecs_vec_init_t(NULL, &state->instances, ecs_entity_t, 0);
-        bool done = box_path_place_evaluate(world, e, &config, &owned, &status);
+        const PathPlaceStatus *last = ecs_get(world, e, PathPlaceStatus);
+        if (refresh && last) {
+            status = *last;
+        }
+
+        bool done = box_path_place_evaluate(world, e, &config, refresh, &owned, &placed,
+            &status);
         state = ecs_ensure(world, e, PathPlaceState);
+        state->placed = placed;
+        state->terrain = revision;
         ecs_vec_fini_t(NULL, &state->instances, ecs_entity_t);
         state->instances = owned;
         state->hash = hash;

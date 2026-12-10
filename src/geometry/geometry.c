@@ -692,6 +692,10 @@ void BoxGeometryImport(
     ECS_META_COMPONENT(world, PathSegment3D);
     ECS_META_COMPONENT(world, Path2D);
     ECS_META_COMPONENT(world, Path3D);
+    ECS_META_COMPONENT(world, PlanPoint);
+    ECS_META_COMPONENT(world, EditPointKind);
+    ECS_META_COMPONENT(world, EditPoint);
+    ECS_META_COMPONENT(world, EditPointsChange);
     ECS_META_COMPONENT(world, Sweep);
     ECS_META_COMPONENT(world, LoftSection);
     ECS_META_COMPONENT(world, Loft);
@@ -749,6 +753,7 @@ void BoxGeometryImport(
     box_surface_materials_init(world);
     box_geometry_paths_init(world);
     box_geometry_path_arc_init(world);
+    box_geometry_edit_points_init(world);
     box_geometry_surfaces_init(world);
     box_geometry_profiles_init(world);
     box_geometry_attachments_init(world);

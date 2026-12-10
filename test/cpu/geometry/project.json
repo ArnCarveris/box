@@ -464,6 +464,15 @@
                     "invalidated_on_set",
                     "script_functions"
                 ]
+            },
+            {
+                "id": "EditPoints",
+                "testcases": [
+                    "template_plan_points",
+                    "path_points",
+                    "insert_remove_plan",
+                    "insert_remove_path"
+                ]
             }
         ]
     }

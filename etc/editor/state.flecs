@@ -121,11 +121,22 @@ state {
   export mut grab_axis: i32 = -1
   export mut grab_view: i32 = 0
 
-  // The drag of a point of a Path3D: the entity with the path, the index of the point, -1 while
-  // none is dragged, and the point where the drag started in the space of the path
+  // The drag of a point, see box.geometry.edit_points: the entity with the point, the index of
+  // the point, -1 while none is dragged, the point where the drag started in the space of the
+  // entity, the component and the list that hold it, its member, whether a Path2D lies in XZ,
+  // the list before the drag inserted the point, empty for a move, and the point under the
+  // pointer, -1 for none
   export mut path_entity: entity = 0
   export mut path_point: i32 = -1
   export mut path_from: vec3 = {0, 0, 0}
+  export mut path_component: entity = 0
+  export mut path_list: string = ""
+  export mut path_member: string = ""
+  export mut path_xz: bool = false
+  export mut path_before: string = ""
+  export mut path_hover: i32 = -1
+  export mut path_hover_component: entity = 0
+  export mut path_hover_list: string = ""
 
   // The undo history and the transaction that is open
   export mut undo: Step[] = []

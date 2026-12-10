@@ -46,6 +46,14 @@ void box_geometry_paths_init(ecs_world_t *world);
 void box_geometry_path_arc_init(
     ecs_world_t *world);
 
+/** Register PlanPoint, the edit point types and the script functions that list, insert and
+ * remove the points an editor edits.
+ *
+ * @param world The world
+ */
+void box_geometry_edit_points_init(
+    ecs_world_t *world);
+
 /** Test whether all values in an array are finite.
  *
  * @param values The values

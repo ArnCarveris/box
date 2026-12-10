@@ -1,11 +1,16 @@
 """Path placement in the editor over the shell endpoints: a Path Placement created from its
 kind, a point of the path moved by command and by dragging its handle in the viewport, which the
 placed instances follow and undo takes back, an override set on a placed instance written into
-the statement of its PathPlace, and the place of a placed instance refused.
+the statement of its PathPlace, and the place of a placed instance refused. Points are inserted
+by dragging the handle at the middle of an edge and by command, and removed by Delete over their
+handle and by command, a point on the transform gizmo is grabbed before the gizmo, a Path2D is
+edited in XZ, and the points of a footprint prop of a template instance are dragged.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_path_place.flecs (named from the repository root): fence places a Post
-every 2 meters along a path from (0, 0, 2) through (4, 0, 2) to (8, 0, 2), seen from above.
+every 2 meters along a path from (0, 0, 2) through (4, 0, 2) to (8, 0, 2), hedge along a Path2D
+from (0, -1) to (6, -1) in XZ, and house is a Plot with a footprint of four corners at
+(4, 0, -4), seen from above.
 """
 from box_client import Failure, parse_value
 
@@ -13,7 +18,8 @@ APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/scenes/editor_path_place.flecs"]
 
 SCENE_VIEW = "box.editor.vp_0.views.scene_view"
-HANDLE = "box.editor.vp_0.gizmos.path_points.point_%d"
+HANDLE = "box.editor.vp_0.points.path_points.point_%d"
+INSERT = "box.editor.vp_0.points.path_points.insert_%d"
 CODE = 'eval "box.editor.script_code(box.editor.state.scene)"'
 
 
@@ -121,3 +127,119 @@ def test_override_placed_instance(app):
                   "the move of item_1 failed without saying why: %s" % e.output)
         return
     app.fail("the place of item_1 was set: %s" % out)
+
+
+def drag(app, start, end):
+    app.exec("mouse_move [%d, %d]" % start)
+    app.wait_input()
+    app.exec("mouse_button left true")
+    app.wait_input()
+    app.exec("mouse_sweep [%d, %d] [%d, %d]" % (start + end))
+    app.wait_input()
+    app.exec("mouse_button left false")
+    app.wait_input()
+
+
+def points(app, entity):
+    return ev(app, "box.geometry.path_points(%s)" % entity)
+
+
+def test_point_on_gizmo_is_grabbed(app):
+    app.exec("edit.path_move fence 0 0.3 0 0")
+    app.exec("edit.select fence")
+    app.wait_for('eval "box.std.reflect.alive(%s)"' % (HANDLE % 0), "true",
+                 what="the handle of point 0")
+    app.wait_input()
+    start = to_window(app, (0.3, 0, 0))
+    app.exec("mouse_move [%d, %d]" % start)
+    app.wait_input()
+    app.exec("mouse_button left true")
+    app.wait_input()
+    app.check(ev(app, "box.editor.state.path_point") == 0 and
+              ev(app, "box.editor.state.grab_axis") == -1,
+              "the press grabbed point %s, axis %s" % (ev(app, "box.editor.state.path_point"),
+                                                      ev(app, "box.editor.state.grab_axis")))
+    app.exec("mouse_button left false")
+    app.wait_input()
+
+
+def test_insert_point_by_handle(app):
+    app.exec("edit.select fence")
+    app.wait_for('eval "box.std.reflect.alive(%s)"' % (INSERT % 1), "true",
+                 what="the insert handle of point 1")
+    app.wait_input()
+    undo = ev(app, "box.editor.state.undo.count()")
+    drag(app, to_window(app, (2, 0, 2)), to_window(app, (2, 0, 0)))
+    app.check(ev(app, "box.editor.state.undo.count()") == undo + 1,
+              "the insert made %d steps" % (ev(app, "box.editor.state.undo.count()") - undo))
+    app.check(points(app, "fence") == 4, "fence has %d points" % points(app, "fence"))
+    p = ev(app, "box.geometry.path_point(fence, box.geometry.path_anchor(fence, 1))")
+    app.check(near((p["x"], p["y"], p["z"]), (2, 0, 0), 0.1), "point 1 is at %s" % p)
+    app.exec("edit.undo")
+    app.check(points(app, "fence") == 3, "undo left %d points" % points(app, "fence"))
+
+
+def test_insert_remove_by_command(app):
+    before = value(app.exec(CODE))
+    app.exec("edit.path_insert fence 2")
+    app.check(points(app, "fence") == 4, "fence has %d points" % points(app, "fence"))
+    app.exec("edit.path_remove fence 0")
+    app.check(points(app, "fence") == 3, "fence has %d points" % points(app, "fence"))
+    p = ev(app, "box.geometry.path_point(fence, 0)")
+    app.check(near((p["x"], p["y"], p["z"]), (4, 0, 2)), "the path starts at %s" % p)
+    app.exec("edit.undo")
+    app.exec("edit.undo")
+    app.check(value(app.exec(CODE)) == before, "undo left %s" % value(app.exec(CODE)))
+
+
+def test_delete_hovered_point(app):
+    app.exec("edit.select fence")
+    app.wait_for('eval "box.std.reflect.alive(%s)"' % (HANDLE % 1), "true",
+                 what="the handle of point 1")
+    app.wait_input()
+    app.exec("mouse_move [%d, %d]" % to_window(app, (4, 0, 2)))
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.path_hover"', "1", what="the hover of point 1")
+    app.exec("key_press Delete")
+    app.wait_input()
+    app.check(points(app, "fence") == 2, "fence has %d points" % points(app, "fence"))
+    app.check(ev(app, "box.std.reflect.alive(fence)"), "the delete removed fence")
+    app.exec("edit.undo")
+    app.check(points(app, "fence") == 3, "undo left %d points" % points(app, "fence"))
+
+
+def test_path2d_in_xz(app):
+    placed(app, "hedge.item_3", (6, 0, -1))
+    app.exec("edit.path_move hedge 1 6 0 -3")
+    code = value(app.exec(CODE))
+    app.check("{6, -3}" in code, "the script has no moved point: %s" % code)
+    placed(app, "hedge.item_0", (0, 0, -1))
+    app.exec("edit.select hedge")
+    app.wait_for('eval "box.std.reflect.alive(%s)"' % (HANDLE % 1), "true",
+                 what="the handle of hedge point 1")
+    h = value(app.exec("get %s box.transform.Position" % (HANDLE % 1)))
+    app.check(near((h["x"], h["y"], h["z"]), (6, 0, -3)), "the handle is at %s" % h)
+
+
+def test_drag_footprint_point(app):
+    app.exec("edit.select house")
+    app.wait_for('eval "box.std.reflect.alive(%s)"' % (HANDLE % 2), "true",
+                 what="the handle of corner 2")
+    app.wait_input()
+    before = value(app.exec(CODE))
+    undo = ev(app, "box.editor.state.undo.count()")
+    drag(app, to_window(app, (5, 0, -5)), to_window(app, (6, 0, -6)))
+    app.check(ev(app, "box.editor.state.undo.count()") == undo + 1, "the drag made no step")
+    code = value(app.exec(CODE))
+    app.check("Plot house(footprint: [{-1, 1}, {1, 1}, {1.9" in code,
+              "the footprint has no moved point: %s" % code)
+    app.wait_for("get house.corner_2 box.transform.Position",
+                 lambda out: near((value(out)["x"], value(out)["z"]), (2, -2), 0.1),
+                 what="corner 2 at (2, -2)")
+    app.exec("edit.points_insert house Plot footprint 4")
+    app.wait_for("get house.corner_4 box.transform.Position",
+                 lambda out: near((value(out)["x"], value(out)["z"]), (-1, 0)),
+                 what="the inserted corner")
+    app.exec("edit.undo")
+    app.exec("edit.undo")
+    app.check(value(app.exec(CODE)) == before, "undo left %s" % value(app.exec(CODE)))
