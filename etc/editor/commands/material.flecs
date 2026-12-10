@@ -319,7 +319,7 @@ fn materials_with(title: string, textures: entity[]) -> entity {
     abort("No scene to keep materials in")
   }
 
-  mut s = loaded_script(file)
+  mut s = script_of(file)
 
   if s != 0 && scene_files().contains(file) {
     for tex in textures {
@@ -345,7 +345,7 @@ fn materials_with(title: string, textures: entity[]) -> entity {
 
     touch(state.scene)
     script_write(state.scene.path(), with_include(script_text(state.scene), include_name(file)))
-    s = loaded_script(file)
+    s = script_of(file)
 
     if s == 0 {
       abort("Cannot load {file}: {script_error(state.scene)}")
@@ -453,7 +453,7 @@ fn material_apply(e: entity, m: entity) -> bool {
 
   const from = declared_by(m)
   const file = from != 0 ? script_file(from) : ""
-  const outside = from != 0 && !scene_files().map((f) -> { loaded_script(f) }).contains(from)
+  const outside = from != 0 && !scene_files().map((f) -> { script_of(f) }).contains(from)
 
   if from == owner && script_where(m).line > script_where(t).line {
     fail("{m.name()} is declared after {e.name()} in {owner.name()}")

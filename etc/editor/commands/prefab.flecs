@@ -300,7 +300,7 @@ fn prefab_expect_before(e: entity, p: entity) -> bool {
 fn prefab_use(p: entity) -> bool {
   const from = declared_by(p)
   const file = from != 0 ? script_file(from) : ""
-  const used = from == state.scene || scene_files().map((f) -> { loaded_script(f) }).contains(from)
+  const used = from == state.scene || scene_files().map((f) -> { script_of(f) }).contains(from)
 
   if !used && include_name(file) == "" {
     prefab_abort("{p.name()} is declared outside the folder of the scene")
@@ -331,7 +331,7 @@ fn prefab_replace_with(e: entity, p: entity) -> bool {
 // the prefab on disk, made with the using lines of the scene when it is new, and the scene
 // includes it
 fn prefab_declare_in(file: string, title: string, def: string, owner: entity, line: i32) -> entity {
-  const s = loaded_script(file)
+  const s = script_of(file)
 
   if s != 0 {
     touch(s)
@@ -360,7 +360,7 @@ fn prefab_declare_in(file: string, title: string, def: string, owner: entity, li
     script_write(state.scene.path(), with_include(script_text(state.scene), include_name(file)))
   }
 
-  const loaded = loaded_script(file)
+  const loaded = script_of(file)
 
   if loaded == 0 || script_error(loaded) != "" || script_error(state.scene) != "" {
     const error = loaded != 0 ? script_error(loaded) : script_error(state.scene)
@@ -400,7 +400,7 @@ fn prefab_place_problem(o: entity, e: entity, place: string) -> string {
     if line < prefab_root_line(e) && prefab_needs_below(e, line) {
       problem = "{o.name()} is declared above what {e.name()} uses"
     }
-  } else if from == loaded_script(place) {
+  } else if from == script_of(place) {
     problem = "{o.name()} is declared in {fs.base(place)} above the prefab"
   } else if from != state.scene {
     problem = "{o.name()} is declared in {fs.base(script_file(from))}, which cannot use a " +
@@ -441,7 +441,7 @@ fn prefab_include_line(file: string) -> i32 {
 
 fn prefab_unseen(e: entity, place: string) -> entity {
   const none: entity[] = []
-  const target = loaded_script(place)
+  const target = script_of(place)
   const at = prefab_include_line(place)
   mut found: entity = 0
 

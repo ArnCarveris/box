@@ -543,7 +543,7 @@ fn asset_include(path: string) -> bool {
     touch(state.scene)
     const logged = script_try_write(state.scene, with_include(script_text(state.scene), name))
     const problem = script_error(state.scene)
-    const own = script_error(loaded_script(path))
+    const own = script_error(script_of(path))
     const reason = include_problem(path, own != "" ? own : problem != "" ? problem : logged)
     ok = problem == "" && logged == ""
 
@@ -568,7 +568,7 @@ fn place(path: string, kind: string, parent: entity, x: f32, y: f32, z: f32) -> 
   const owner = declared_by(loaded)
   const file = owner != 0 ? script_file(owner) : declaration(path, kind).file
   const included = owner != 0 &&
-    scene_files().map((f) -> { loaded_script(f) }).contains(owner)
+    scene_files().map((f) -> { script_of(f) }).contains(owner)
   const parts = path.split(".")
   const name = parts[parts.count() - 1]
   const where = file != "" ? file : owner != 0 ? owner.path() : path

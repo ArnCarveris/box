@@ -105,6 +105,52 @@ static void box_cmd_script_load(
     *(ecs_entity_t*)result->ptr = box_command_script_load(ctx->world, *(char**)argv[0].ptr);
 }
 
+/** The script_of command: the script a file is loaded as, the entity named after the path of the
+ * file as script_load and include name it. A reactive script calls it again when the script is
+ * loaded or unloaded.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The file
+ * @param result Receives the script entity, 0 when the file is not loaded
+ */
+static void box_cmd_script_of(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    const char *file = *(char**)argv[0].ptr;
+    ecs_entity_t cur = 0;
+    bool found = false;
+    (void)argc;
+    while (file && file[0]) {
+        const char *slash = strchr(file, '/');
+        size_t len = slash ? (size_t)(slash - file) : strlen(file);
+        if (len) {
+            char *name = ecs_os_malloc((ecs_size_t)len + 1);
+            memcpy(name, file, len);
+            name[len] = '\0';
+            ecs_function_read_child(ctx, cur, name);
+            cur = ecs_lookup_child(world, cur, name);
+            ecs_os_free(name);
+            found = cur != 0;
+            if (!cur) {
+                break;
+            }
+        }
+
+        file = slash ? slash + 1 : file + len;
+    }
+
+    if (found) {
+        ecs_function_read_has(ctx, cur, ecs_id(EcsScript));
+    }
+
+    *(ecs_entity_t*)result->ptr = found && ecs_has(world, cur, EcsScript) ? cur : 0;
+}
+
 /** The script_unload command: queue a script to be unloaded at the start of the next frame, so
  * a script may unload the script it runs in.
  *
@@ -302,6 +348,17 @@ void box_command_scripts_init(
                   .brief = "File, relative to the working directory or an ancestor" }
             },
             .callback = box_cmd_script_load
+        });
+    box_command_register(world, "The script a file is loaded as, 0 when it is not loaded",
+        (ecs_function_desc_t){
+            .name = "script_of",
+            .return_type = ecs_id(ecs_entity_t),
+            .params = {
+                { .name = "file", .type = ecs_id(ecs_string_t),
+                  .brief = "File, as script_load or an include names it" }
+            },
+            .callback = box_cmd_script_of,
+            .reactive = true
         });
     box_command_register(world,
         "Delete what a script created and the script, at the start of the next frame",

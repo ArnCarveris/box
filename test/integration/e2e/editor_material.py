@@ -237,8 +237,8 @@ def scene_code(app):
 
 
 def materials_code(app, folder):
-    return ev(app, 'box.editor.script_code(box.editor.loaded_script(\\"%s/scene/materials.flecs\\"))'
-              % folder)
+    return ev(app, 'box.editor.script_code(box.command.commands.script_of('
+              '\\"%s/scene/materials.flecs\\"))' % folder)
 
 
 def errors(app):

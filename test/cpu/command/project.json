@@ -43,6 +43,8 @@
                     "history",
                     "script_call",
                     "script_try_write",
+                    "script_of",
+                    "script_of_reactive",
                     "rest_endpoint",
                     "quit",
                     "console_session",

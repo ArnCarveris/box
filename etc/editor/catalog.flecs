@@ -138,28 +138,12 @@ fn error_line(message: string) -> i32 {
   line
 }
 
-fn loaded_script(file: string) -> entity {
-  const root: entity = 0
-  const dir = fs.dir(file).replace("/", ".")
-  const name = fs.base(file).replace(".", "\\.")
-  const s = root.lookup(dir != "" ? "{dir}.{name}" : name)
-  mut result: entity = 0
-
-  if s != 0 {
-    if s.has(flecs.script.Script) {
-      result = s
-    }
-  }
-
-  result
-}
-
 fn include_files(out: string[], file: string, depth: i32) -> string[] {
   mut list = out
 
   if file != "" && !list.contains(file) && depth < 16 {
     list.push(file)
-    const s = loaded_script(file)
+    const s = box.command.commands.script_of(file)
     const dir = fs.dir(file)
 
     if s != 0 {
