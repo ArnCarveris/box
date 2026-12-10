@@ -1,0 +1,588 @@
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.world
+
+prefab townv2_WallSkirt {
+  body {
+    Position: {0, -0.5, 0}
+    Box: {1, 1, 2.3}
+    Rgb: {184, 168, 150}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+}
+
+prefab townv2_RiverGate {
+  body {
+    Position: {0, 3.6, 0}
+    Arch: {x: 9, y: 7.2, z: 6, opening: 0.44, spring: 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.12}
+  }
+  plinth_l {
+    Position: {-3.3, 0.4, 0}
+    Box: {2.6, 0.8, 6.6}
+    Rgb: {196, 180, 160}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.15}
+  }
+  plinth_r {
+    Position: {3.3, 0.4, 0}
+    Box: {2.6, 0.8, 6.6}
+    Rgb: {196, 180, 160}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.15}
+  }
+  cornice {
+    Position: {0, 7.35, 0}
+    Box: {9.6, 0.4, 6.6}
+    Rgb: {196, 180, 160}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.08}
+  }
+  merlon_1 {
+    Position: {-3.6, 8.0, 3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_2 {
+    Position: {-1.8, 8.0, 3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_3 {
+    Position: {0, 8.0, 3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_4 {
+    Position: {1.8, 8.0, 3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_5 {
+    Position: {3.6, 8.0, 3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_6 {
+    Position: {-3.6, 8.0, -3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_7 {
+    Position: {-1.8, 8.0, -3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_8 {
+    Position: {0, 8.0, -3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_9 {
+    Position: {1.8, 8.0, -3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_10 {
+    Position: {3.6, 8.0, -3.05}
+    Box: {0.85, 0.9, 0.5}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_11 {
+    Position: {-4.55, 8.0, -1.5}
+    Box: {0.5, 0.9, 0.85}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_12 {
+    Position: {-4.55, 8.0, 1.5}
+    Box: {0.5, 0.9, 0.85}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_13 {
+    Position: {4.55, 8.0, -1.5}
+    Box: {0.5, 0.9, 0.85}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  merlon_14 {
+    Position: {4.55, 8.0, 1.5}
+    Box: {0.5, 0.9, 0.85}
+    Rgb: {244, 226, 196}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+    Bevel: {radius: 0.06}
+  }
+  roof_deck {
+    Position: {0, 7.5, 0}
+    Box: {8.6, 0.2, 5.6}
+    Rgb: {196, 180, 160}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  lintel {
+    Position: {0, 6.2, 3.02}
+    Box: {4.6, 0.4, 0.1}
+    Rgb: {196, 180, 160}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  leaf_l {
+    Position: {-1.32, 1.9, -2.6}
+    Rotation: {0, 1.2, 0}
+    Box: {1.2, 3.8, 0.14}
+    Rgb: {150, 104, 66}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  leaf_r {
+    Position: {1.32, 1.9, -2.6}
+    Rotation: {0, -1.2, 0}
+    Box: {1.2, 3.8, 0.14}
+    Rgb: {150, 104, 66}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  floor {
+    Position: {0, 0.06, 0}
+    Box: {4, 0.12, 6}
+    Rgb: {196, 180, 160}
+    PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  lamp {
+    Position: {0, 5.6, 3.15}
+    Box: {0.3, 0.45, 0.3}
+    Rgb: {255, 214, 150}
+  }
+}
+
+prefab townv2_FootBridge {
+  deck {
+    Position: {0, 0.1, 8.5}
+    Box: {3, 0.2, 17}
+    Rgb: {150, 104, 66}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  beam_l {
+    Position: {-1.35, -0.25, 8.5}
+    Box: {0.3, 0.5, 17}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  rail_l {
+    Position: {-1.4445, 1.05, 8.5}
+    Box: {0.12, 0.12, 17}
+    Rgb: {150, 104, 66}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_l0 {
+    Position: {-1.4445, 0.55, 0.3}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_l1 {
+    Position: {-1.4445, 0.55, 3.58}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_l2 {
+    Position: {-1.4445, 0.55, 6.86}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_l3 {
+    Position: {-1.4445, 0.55, 10.14}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_l4 {
+    Position: {-1.4445, 0.55, 13.42}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_l5 {
+    Position: {-1.4445, 0.55, 16.7}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  beam_r {
+    Position: {1.35, -0.25, 8.5}
+    Box: {0.3, 0.5, 17}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  rail_r {
+    Position: {1.4445, 1.05, 8.5}
+    Box: {0.12, 0.12, 17}
+    Rgb: {150, 104, 66}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_r0 {
+    Position: {1.4445, 0.55, 0.3}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_r1 {
+    Position: {1.4445, 0.55, 3.58}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_r2 {
+    Position: {1.4445, 0.55, 6.86}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_r3 {
+    Position: {1.4445, 0.55, 10.14}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_r4 {
+    Position: {1.4445, 0.55, 13.42}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  post_r5 {
+    Position: {1.4445, 0.55, 16.7}
+    Box: {0.16, 1.0, 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  pile_0l {
+    Position: {-1.2, -2.6, 5.5}
+    Cylinder: {segments: 8, length: 5, radius: 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  pile_0r {
+    Position: {1.2, -2.6, 5.5}
+    Cylinder: {segments: 8, length: 5, radius: 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  cap_0 {
+    Position: {0, -0.55, 5.5}
+    Box: {3.2, 0.25, 0.3}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  pile_1l {
+    Position: {-1.2, -2.6, 9.5}
+    Cylinder: {segments: 8, length: 5, radius: 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  pile_1r {
+    Position: {1.2, -2.6, 9.5}
+    Cylinder: {segments: 8, length: 5, radius: 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  cap_1 {
+    Position: {0, -0.55, 9.5}
+    Box: {3.2, 0.25, 0.3}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  pile_2l {
+    Position: {-1.2, -2.6, 13.5}
+    Cylinder: {segments: 8, length: 5, radius: 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  pile_2r {
+    Position: {1.2, -2.6, 13.5}
+    Cylinder: {segments: 8, length: 5, radius: 0.16}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+  cap_2 {
+    Position: {0, -0.55, 13.5}
+    Box: {3.2, 0.25, 0.3}
+    Rgb: {110, 76, 48}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+  }
+}
+
+v2_walls {
+  run_south_west {
+    Position: {0, 0, 0}
+    Path3D: {start: {-36.93, 0.80, 91.01}, segments: [
+      {kind: Line, end: {-58.00, 0.80, 88.00}},
+      {kind: Line, end: {-84.00, 0.80, 76.00}},
+      {kind: Line, end: {-88.24, 0.80, 71.76}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [{1, wall_kit_TowerRound}, {2, wall_kit_TowerRound}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+
+  run_garden {
+    Position: {0, 0, 0}
+    Path3D: {start: {-92.49, 0.80, 67.51}, segments: [
+      {kind: Line, end: {-104.00, 0.80, 56.00}},
+      {kind: Line, end: {-115.00, 0.80, 30.00}},
+      {kind: Line, end: {-116.67, 0.89, -0.01}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [{1, wall_kit_TowerSquare}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+
+  run_north {
+    Position: {0, 0, 0}
+    Path3D: {start: {-117.33, 0.96, -11.99}, segments: [
+      {kind: Line, end: {-118.00, 0.95, -24.00}},
+      {kind: Line, end: {-112.00, 1.12, -50.00}},
+      {kind: Line, end: {-97.00, 1.46, -74.00}},
+      {kind: Line, end: {-74.00, 3.08, -89.00}},
+      {kind: Line, end: {-46.00, 5.21, -97.00}},
+      {kind: Line, end: {-14.00, 6.20, -103.00}},
+      {kind: Line, end: {16.00, 5.85, -106.00}},
+      {kind: Line, end: {38.00, 6.21, -99.00}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [{1, wall_kit_TowerRound}, {2, wall_kit_TowerSquare}, {3, wall_kit_TowerRound}, {5, wall_kit_TowerRound}, {6, wall_kit_TowerSquareTall}, {8, wall_kit_TowerRound}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+
+  run_castle_rock {
+    Position: {0, 0, 0}
+    Path3D: {start: {38.00, 6.21, -99.00}, segments: [
+      {kind: Line, end: {62.00, 15.09, -92.00}},
+      {kind: Line, end: {84.00, 16.01, -77.00}},
+      {kind: Line, end: {95.00, 15.03, -50.00}},
+      {kind: Line, end: {98.00, 10.70, -24.00}},
+      {kind: Line, end: {95.00, 5.30, 8.00}},
+      {kind: Line, end: {91.00, 3.00, 32.00}},
+      {kind: Line, end: {85.52, 1.77, 49.24}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [{2, wall_kit_TowerRound}, {4, wall_kit_TowerSquareTall}, {6, wall_kit_TowerRound}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+
+  run_river {
+    Position: {0, 0, 0}
+    Path3D: {start: {80.88, 1.29, 57.90}, segments: [
+      {kind: Line, end: {68.00, 1.11, 74.00}},
+      {kind: Line, end: {46.00, 0.86, 88.00}},
+      {kind: Line, end: {18.00, 0.80, 95.00}},
+      {kind: Line, end: {12.02, 0.80, 95.54}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [{1, wall_kit_TowerRound}, {3, wall_kit_TowerSquare}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+
+  run_dye_hole {
+    Position: {0, 0, 0}
+    Path3D: {start: {6.05, 0.80, 96.09}, segments: [
+      {kind: Line, end: {-4.00, 0.80, 97.00}},
+      {kind: Line, end: {-23.13, 0.80, 93.32}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+
+  garden_postern : wall_kit_Postern {
+    Position: {-90.36, 0.65, 69.64}
+    Rotation: {0, -0.7854, 0}
+  }
+
+  dye_hole_postern : wall_kit_Postern {
+    Position: {9.04, 0.65, 95.81}
+    Rotation: {0, 0.0907, 0}
+  }
+
+  stair_bridge_gate : wall_kit_Stair {
+    Position: {-42.87, 0.65, 90.16}
+    Rotation: {0, -0.1419, 0}
+  }
+
+  stair_ropewalk : wall_kit_Stair {
+    Position: {1.07, 0.65, 96.54}
+    Rotation: {0, 0.0907, 0}
+  }
+
+  stair_forge_row : wall_kit_Stair {
+    Position: {-117.67, 0.82, -17.98}
+    Rotation: {0, -1.5153, 0}
+  }
+
+  stair_bailey : wall_kit_Stair {
+    Position: {86.83, 15.88, -70.05}
+    Rotation: {0, 1.9577, 0}
+  }
+
+}
+
+v2_gates {
+  bridge_gate {
+    Position: {-30, 0.8, 92}
+    Rotation: {0, -0.4608, 0}
+    gatehouse : gate_samples_Gatehouse {
+      Position: {0, 0, 0}
+      arch {
+        door {
+          left {
+            Rotation: {0, 1.5708, 0}
+          }
+          right {
+            Rotation: {0, -1.5708, 0}
+          }
+        }
+      }
+    }
+    bridge : gate_samples_MoatBridge {
+      Position: {0, 0, 4}
+    }
+  }
+
+  smiths_gate {
+    Position: {-117, 0.94, -6}
+    Rotation: {0, -1.5708, 0}
+    gatehouse : gate_samples_Gatehouse {
+      Position: {0, 0, 0}
+      Scale: {0.85, 0.85, 0.85}
+    }
+    footbridge : townv2_FootBridge {
+      Position: {0, 0, 3.4}
+      Rotation: {-0.068, 0, 0}
+    }
+  }
+
+  river_gate : townv2_RiverGate {
+    Position: {84, 1.46, 54}
+    Rotation: {0, 1.4137, 0}
+  }
+}
+
+v2_castle {
+  curtain_north {
+    Position: {0, 0, 0}
+    Path3D: {start: {62.00, 15.09, -92.00}, segments: [
+      {kind: Line, end: {48.00, 16.00, -82.00}},
+      {kind: Line, end: {45.27, 16.00, -62.91}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [], side: PathSideRight, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+  curtain_west {
+    Position: {0, 0, 0}
+    Path3D: {start: {44.42, 16.00, -56.97}, segments: [
+      {kind: Line, end: {44.00, 16.00, -54.00}},
+      {kind: Line, end: {44.89, 16.00, -52.66}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [], side: PathSideRight, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+  curtain_south {
+    Position: {0, 0, 0}
+    Path3D: {start: {51.11, 16.00, -43.34}, segments: [
+      {kind: Line, end: {52.00, 16.00, -42.00}},
+      {kind: Line, end: {66.00, 16.00, -36.00}},
+      {kind: Line, end: {88.00, 16.00, -38.00}},
+      {kind: Line, end: {95.00, 15.03, -50.00}}
+    ]}
+    PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
+      at: [{2, wall_kit_TowerRound}, {3, wall_kit_TowerRound}], side: PathSideRight, ground: v2_terrain, ground_mode: PathGroundStepped,
+      skirt: townv2_WallSkirt, sink: 0.15}
+  }
+  north_postern : wall_kit_Postern {
+    Position: {44.85, 15.85, -59.94}
+    Rotation: {0, -1.7127, 0}
+  }
+  castle_gate : gate_samples_Gatehouse {
+    Position: {48.00, 15.90, -48.00}
+    Rotation: {0, -0.9828, 0}
+    Scale: {0.7, 0.7, 0.7}
+  }
+}
