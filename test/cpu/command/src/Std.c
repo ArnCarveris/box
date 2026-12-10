@@ -587,6 +587,29 @@ void Std_reflect_value_member(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_element_types(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.element_types()", &v, NULL) != NULL);
+    const ecs_entity_t *types = ecs_vec_first_t((ecs_vec_t*)v.ptr, ecs_entity_t);
+    int32_t i, count = ecs_vec_count((ecs_vec_t*)v.ptr);
+    bool key = false, trigger = false, position = false;
+    for (i = 0; i < count; i ++) {
+        key = key || types[i] == ecs_id(CurveKey);
+        trigger = trigger || types[i] == ecs_id(InteractionTrigger);
+        position = position || types[i] == ecs_id(Position);
+    }
+
+    test_bool(key, true);
+    test_bool(trigger, true);
+    test_bool(position, false);
+    ecs_ptr_free(world, v.type, v.ptr);
+    ecs_fini(world);
+}
+
 void Std_reflect_reactive(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

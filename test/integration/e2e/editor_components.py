@@ -89,6 +89,16 @@ def test_modules_list_box_first(app):
     app.capture("open", "box.editor.ui.camera")
 
 
+def test_list_leaves_out_member_types(app):
+    catalog = value(app.exec('eval "box.editor.component_catalog(\\"Interaction\\")"'))
+    paths = [c["path"] for c in catalog if c["path"] != ""]
+    app.check("box.interaction.Interaction" in paths, "Interaction is not offered: %s" % paths)
+    app.check([p for p in paths if p != "box.interaction.Interaction"] == [],
+              "the list offers the types of members: %s" % paths)
+    keys = [c["path"] for c in value(app.exec('eval "box.editor.component_catalog(\\"Key\\")"'))]
+    app.check("box.curve.Key" not in keys, "the list offers the keys of a curve: %s" % keys)
+
+
 def test_search_matches_component_names(app):
     open_picker(app)
     app.exec("key_type pointli")

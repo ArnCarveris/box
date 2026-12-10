@@ -623,9 +623,11 @@ fn root_lookup(path: string) -> entity {
 struct CatalogEntry(group: string, path: string)
 
 // The components that can be added whose name contains a text, under the modules they are in:
-// the modules of box first, the components of a module by name
+// the modules of box first, the components of a module by name. Enums and the types of the
+// elements of vectors and arrays are values of members, not components
 fn component_catalog(filter: string) -> CatalogEntry[] {
   const f = filter.lower()
+  const elements = reflect.element_types()
   mut keys: string[] = []
 
   for row in shell.commands.core.query(
@@ -638,8 +640,10 @@ fn component_catalog(filter: string) -> CatalogEntry[] {
     const own = "{group}.".starts_with("box.editor.") || "{group}.".starts_with("box.render.") ||
       "{group}.".starts_with("box.spatial.")
 
+    const value = reflect.kind(row.entity) != "struct" || elements.contains(row.entity)
+
     if !group.starts_with("flecs.") && group != "flecs" && !own && name != "" && name != "mut" &&
-      !row.entity.has(flecs.script.Script) && (f == "" || name.lower().contains(f))
+      !value && !row.entity.has(flecs.script.Script) && (f == "" || name.lower().contains(f))
     {
       const rank = group.starts_with("box.") ? "0" : "1"
       keys.push(rank + group + " " + name.lower() + " " + p)

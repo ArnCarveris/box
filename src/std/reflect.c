@@ -758,6 +758,44 @@ static void box_std_reflect_value_type(
         ecs_get_typeid(ctx->world, id) : 0;
 }
 
+/** The reflect.element_types function: the types that are the elements of a vector or array
+ * type, each once.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv No arguments
+ * @param result Receives the types
+ */
+static void box_std_reflect_element_types(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_vec_t *out = result->ptr;
+    ecs_entity_t kinds[] = { ecs_id(EcsVector), ecs_id(EcsArray) };
+    int32_t k;
+    (void)argc;
+    (void)argv;
+    for (k = 0; k < 2; k ++) {
+        ecs_iter_t it = ecs_each_id(world, kinds[k]);
+        while (ecs_each_next(&it)) {
+            int32_t i;
+            for (i = 0; i < it.count; i ++) {
+                ecs_entity_t elem = k == 0 ? ecs_field(&it, EcsVector, 0)[i].type :
+                    ecs_field(&it, EcsArray, 0)[i].type;
+                const ecs_entity_t *list = ecs_vec_first_t(out, ecs_entity_t);
+                int32_t j, count = ecs_vec_count(out);
+                for (j = 0; j < count && list[j] != elem; j ++) { }
+                if (elem && j == count) {
+                    *ecs_vec_append_t(NULL, out, ecs_entity_t) = elem;
+                }
+            }
+        }
+    }
+}
+
 void box_std_reflect_init(
     ecs_world_t *world)
 {
@@ -865,5 +903,10 @@ void box_std_reflect_init(
         .name = "value_type", .parent = scope, .return_type = entity_t,
         .params = {{ .name = "id", .type = id_t }},
         .callback = box_std_reflect_value_type
+    });
+    ecs_function(world, {
+        .name = "element_types", .parent = scope,
+        .return_type = flecs_script_vector_type(world, entity_t),
+        .callback = box_std_reflect_element_types
     });
 }
