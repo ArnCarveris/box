@@ -2496,15 +2496,6 @@ window {
   Surface: {width: 1600, height: 1000, vsync: true}
 }
 
-ground {
-  box.transform.Position: {0, -0.1, 0}
-  box.geometry.Box: {320, 0.2, 320}
-  box.material.Rgb: {255, 255, 255}
-  box.material.PbrMaterial: {metallic: 0, roughness: 1}
-  box.material.PbrTextures: {albedo: grass, emissive: 0, orm: 0, normal: 0}
-  box.material.texture.Mapping: {mode: MappingWorld, size: 4, blend: 0}
-}
-
 sun {
   box.transform.Position: {0, 0, 0}
   box.transform.Rotation: {0.62, 2.15, 0}
@@ -7159,73 +7150,6 @@ square_houses {
 
 farmland {
   box.transform.Position: {0, 0, 0}
-  tracks {
-    box.transform.Position: {0, 0, 0}
-    south {
-      box.transform.Position: {0, 0.03, 118.5}
-      box.geometry.Box: {4.2, 0.06, 83}
-      box.material.Rgb: {158, 128, 94}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
-      box.material.texture.Mapping: {mode: MappingWorld, size: 6}
-    }
-    north {
-      box.transform.Position: {0, 0.03, -118.5}
-      box.geometry.Box: {4.2, 0.06, 83}
-      box.material.Rgb: {158, 128, 94}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
-      box.material.texture.Mapping: {mode: MappingWorld, size: 6}
-    }
-    east {
-      box.transform.Position: {118.5, 0.03, 0}
-      box.geometry.Box: {83, 0.06, 4.2}
-      box.material.Rgb: {158, 128, 94}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
-      box.material.texture.Mapping: {mode: MappingWorld, size: 6}
-    }
-    west {
-      box.transform.Position: {-118.5, 0.03, 0}
-      box.geometry.Box: {83, 0.06, 4.2}
-      box.material.Rgb: {158, 128, 94}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
-      box.material.texture.Mapping: {mode: MappingWorld, size: 6}
-    }
-    ring_s {
-      box.transform.Position: {0, 0.02, 82.5}
-      box.geometry.Box: {300, 0.04, 3.4}
-      box.material.Rgb: {158, 128, 94}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
-      box.material.texture.Mapping: {mode: MappingWorld, size: 6}
-    }
-    ring_n {
-      box.transform.Position: {0, 0.02, -82.5}
-      box.geometry.Box: {300, 0.04, 3.4}
-      box.material.Rgb: {158, 128, 94}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
-      box.material.texture.Mapping: {mode: MappingWorld, size: 6}
-    }
-    ring_e {
-      box.transform.Position: {82.5, 0.02, 0}
-      box.geometry.Box: {3.4, 0.04, 300}
-      box.material.Rgb: {158, 128, 94}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
-      box.material.texture.Mapping: {mode: MappingWorld, size: 6}
-    }
-    ring_w {
-      box.transform.Position: {-82.5, 0.02, 0}
-      box.geometry.Box: {3.4, 0.04, 300}
-      box.material.Rgb: {158, 128, 94}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
-      box.material.texture.Mapping: {mode: MappingWorld, size: 6}
-    }
-  }
   fields_n_e {
     box.transform.Position: {0, 0, 0}
     field_1 {
