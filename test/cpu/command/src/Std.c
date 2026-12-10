@@ -721,6 +721,64 @@ void Std_reflect_element_types(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_refs(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "scene" }),
+        .code =
+            "using box.view\n"
+            "using box.effects\n"
+            "cam {}\n"
+            "grade { ColorGrading: {} }\n"
+            "prefab base {}\n"
+            "v : base {\n"
+            "  tone { Tonemap: {} }\n"
+            "  View: {camera: cam, effects: [{effect: grade}, {effect: v.tone}]}\n"
+            "}\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t v = ecs_lookup(world, "v"), cam = ecs_lookup(world, "cam");
+    ecs_entity_t grade = ecs_lookup(world, "grade"), tone = ecs_lookup(world, "v.tone");
+    ecs_entity_t base = ecs_lookup(world, "base");
+    test_assert(v != 0 && cam != 0 && grade != 0 && tone != 0 && base != 0);
+
+    ecs_value_t r = {0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.refs(v, box.view.View)", &r, NULL) != NULL);
+    const ecs_entity_t *refs = ecs_vec_first_t((ecs_vec_t*)r.ptr, ecs_entity_t);
+    int32_t count = ecs_vec_count((ecs_vec_t*)r.ptr);
+    test_int(count, 4);
+    test_uint(refs[0], ecs_id(View));
+    test_uint(refs[1], cam);
+    test_uint(refs[2], grade);
+    test_uint(refs[3], tone);
+    ecs_ptr_free(world, r.type, r.ptr);
+
+    ecs_script_vars_t *vars = ecs_script_vars_init(world);
+    ecs_script_var_t *pair = ecs_script_vars_define(vars, "pair", ecs_id_t);
+    *(ecs_id_t*)pair->value.ptr = ecs_pair(EcsIsA, base);
+    r = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.refs(v, pair)", &r,
+        &(ecs_expr_eval_desc_t){ .vars = vars }) != NULL);
+    ecs_script_vars_fini(vars);
+    refs = ecs_vec_first_t((ecs_vec_t*)r.ptr, ecs_entity_t);
+    count = ecs_vec_count((ecs_vec_t*)r.ptr);
+    test_int(count, 2);
+    test_uint(refs[0], EcsIsA);
+    test_uint(refs[1], base);
+    ecs_ptr_free(world, r.type, r.ptr);
+
+    r = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.std.reflect.refs(cam, box.view.View)", &r, NULL) != NULL);
+    test_int(ecs_vec_count((ecs_vec_t*)r.ptr), 0);
+    ecs_ptr_free(world, r.type, r.ptr);
+
+    ecs_fini(world);
+}
+
 void Std_reflect_reactive(void) {
     // std/reflect
     ecs_world_t *world = ecs_init();

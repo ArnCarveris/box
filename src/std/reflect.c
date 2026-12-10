@@ -1145,6 +1145,128 @@ static void box_std_reflect_id(
     *(char**)result->ptr = ecs_id_str(ctx->world, *(ecs_id_t*)argv[0].ptr);
 }
 
+/** Most values held by one another that reflect.refs walks into */
+#define BOX_STD_REFS_DEPTH (32)
+
+/** Append an entity to a list when it is alive and not in the list yet.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out The list
+ */
+static void box_std_refs_add(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_vec_t *out)
+{
+    const ecs_entity_t *list = ecs_vec_first_t(out, ecs_entity_t);
+    int32_t i, count = ecs_vec_count(out);
+    for (i = 0; i < count && list[i] != e; i ++) { }
+    if (e && i == count && ecs_is_alive(world, e)) {
+        *ecs_vec_append_t(NULL, out, ecs_entity_t) = e;
+    }
+}
+
+/** Append the entities of an id: the entity of a component or tag, or the two of a pair.
+ *
+ * @param world The world
+ * @param id The id
+ * @param out The list
+ */
+static void box_std_refs_id(
+    const ecs_world_t *world,
+    ecs_id_t id,
+    ecs_vec_t *out)
+{
+    if (ECS_IS_PAIR(id)) {
+        box_std_refs_add(world, ecs_pair_first(world, id), out);
+        box_std_refs_add(world, ecs_pair_second(world, id), out);
+    } else if (!(id & ECS_ID_FLAGS_MASK)) {
+        box_std_refs_add(world, (ecs_entity_t)id, out);
+    }
+}
+
+/** Append the entities a value refers to: its entity and id members and those of the members,
+ * elements and held values in it.
+ *
+ * @param world The world
+ * @param type The type of the value
+ * @param ptr The value
+ * @param depth How many values hold the value
+ * @param out The list
+ */
+static void box_std_refs_value(
+    const ecs_world_t *world,
+    ecs_entity_t type,
+    const void *ptr,
+    int32_t depth,
+    ecs_vec_t *out)
+{
+    const EcsType *t = type && ptr && depth < BOX_STD_REFS_DEPTH ?
+        ecs_get(world, type, EcsType) : NULL;
+    ecs_type_kind_t kind = t ? t->kind : EcsOpaqueType;
+    const EcsPrimitive *p = kind == EcsPrimitiveType ? ecs_get(world, type, EcsPrimitive) : NULL;
+    const EcsStruct *st = kind == EcsStructType ? ecs_get(world, type, EcsStruct) : NULL;
+    const EcsArray *a = kind == EcsArrayType ? ecs_get(world, type, EcsArray) : NULL;
+    const EcsVector *v = kind == EcsVectorType ? ecs_get(world, type, EcsVector) : NULL;
+    const ecs_member_t *members = st ? ecs_vec_first_t(&st->members, ecs_member_t) : NULL;
+    ecs_entity_t elem = a ? a->type : v ? v->type : 0;
+    const ecs_type_info_t *elem_ti = elem ? ecs_get_type_info(world, elem) : NULL;
+    const void *elems = a ? ptr : v ? ecs_vec_first((const ecs_vec_t*)ptr) : NULL;
+    int32_t i, j, count = a ? a->count : v ? ecs_vec_count((const ecs_vec_t*)ptr) : 0;
+    if (p && p->kind == EcsEntity) {
+        box_std_refs_add(world, *(const ecs_entity_t*)ptr, out);
+    } else if (p && p->kind == EcsId) {
+        box_std_refs_id(world, *(const ecs_id_t*)ptr, out);
+    } else if (kind == EcsValueType) {
+        const ecs_value_t *held = ptr;
+        box_std_refs_value(world, held->type, held->ptr, depth + 1, out);
+    }
+
+    for (i = 0; st && i < ecs_vec_count(&st->members); i ++) {
+        const ecs_type_info_t *ti = ecs_get_type_info(world, members[i].type);
+        int32_t n = members[i].count ? members[i].count : 1;
+        for (j = 0; ti && j < n; j ++) {
+            box_std_refs_value(world, members[i].type,
+                ECS_OFFSET(ptr, members[i].offset + j * ti->size), depth + 1, out);
+        }
+    }
+
+    for (i = 0; elem_ti && i < count; i ++) {
+        box_std_refs_value(world, elem, ECS_OFFSET(elems, i * elem_ti->size), depth + 1, out);
+    }
+}
+
+/** The reflect.refs function: the entities an id of an entity refers to, the entities of the id
+ * and those its value refers to, each once.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity and the id
+ * @param result Receives the entities, none when the entity is not alive or has no such id
+ */
+static void box_std_reflect_refs(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    ecs_id_t id = *(ecs_id_t*)argv[1].ptr;
+    bool valid = e && id && ecs_is_alive(world, e) && ecs_id_is_valid(world, id) &&
+        ecs_has_id(world, e, id);
+    ecs_entity_t type = valid ? ecs_get_typeid(world, id) : 0;
+    (void)argc;
+    if (valid) {
+        box_std_refs_id(world, id, result->ptr);
+    }
+
+    if (type) {
+        box_std_refs_value(world, type, ecs_get_id(world, e, id), 0, result->ptr);
+    }
+}
+
 /** The reflect.value_type function: the type of the value of an id, 0 for a tag.
  *
  * @param ctx The call context
@@ -1311,6 +1433,12 @@ void box_std_reflect_init(
         .name = "id", .parent = scope, .return_type = string_t,
         .params = {{ .name = "id", .type = id_t }},
         .callback = box_std_reflect_id
+    });
+    ecs_function(world, {
+        .name = "refs", .parent = scope,
+        .return_type = flecs_script_vector_type(world, entity_t),
+        .params = {{ .name = "entity", .type = entity_t }, { .name = "id", .type = id_t }},
+        .callback = box_std_reflect_refs
     });
     ecs_function(world, {
         .name = "value_type", .parent = scope, .return_type = entity_t,
