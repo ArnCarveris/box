@@ -510,3 +510,20 @@ def test_select_part_of_edited_prefab(app):
     app.check(active(app) == "House.walls", "selecting House.walls selected %s" % active(app))
     app.exec("edit.select house.roof")
     app.check(active(app) == "house.roof", "selecting house.roof selected %s" % active(app))
+
+
+def test_color_of_edited_prefab_updates_instances_in_place(app):
+    edit_house(app)
+    app.exec("new Kept")
+    for h in HOUSES:
+        app.exec("add %s.roof Kept" % h)
+    app.exec('edit.set house.roof box.material.Rgb "" "{30, 90, 160}"')
+    for h in HOUSES:
+        app.wait_for("get %s.roof box.material.Rgb" % h, lambda out: value(out) == {
+            "r": 30, "g": 90, "b": 160}, what="the new color of %s.roof" % h)
+        app.check(ev(app, "%s.roof.has(Kept)" % h), "%s.roof was made again" % h)
+    app.exec("edit.create_in box house")
+    for h in HOUSES:
+        app.wait_for("ls %s" % h, lambda out, h=h: "%s.cube" % h in (parse_value(out) or []),
+                     what="the new part of %s" % h)
+    app.check(app.running(), "the app stopped after the part was added")
