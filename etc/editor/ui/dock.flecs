@@ -34,7 +34,8 @@ fn panel_slot_of(name: string) -> PanelSlot {
 // The icon of a panel by its name
 fn panel_icon(name: string) -> string {
   name == "hierarchy" ? "hierarchy" : name == "inspector" ? "inspector" : name == "assets" ?
-    "folder" : name == "script" ? "script" : name == "console" ? "console" : "layout_1"
+    "folder" : name == "script" ? "script" : name == "console" ? "console" : name == "jobs" ?
+    "refresh" : "layout_1"
 }
 
 // The content of a panel by its name
@@ -55,6 +56,8 @@ template PanelBody {
     ScriptEditor code()
   } else if name == "console" {
     ConsolePanel console()
+  } else if name == "jobs" {
+    JobsPanel jobs()
   }
 }
 

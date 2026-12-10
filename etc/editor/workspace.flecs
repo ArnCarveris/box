@@ -145,6 +145,7 @@ template StatusBar {
     color: state.status_failed ? skin.danger : skin.muted,
     size: skin.small)
   box.toolkit.Spring gap()
+  JobsIndicator jobs()
 
   if state.selection.count() > 0 {
     KindIcon kind(e: state.active, size: 13)

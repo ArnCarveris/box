@@ -47,6 +47,7 @@ include commands/door
 include panels/assets
 include panels/script
 include panels/console
+include panels/jobs
 include ui/dock
 include ui/shortcuts
 include ui/palette

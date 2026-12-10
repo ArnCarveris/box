@@ -64,7 +64,8 @@ export const default_panels: PanelSlot[] = [
   {"inspector", "Inspector", "right", true, 820, 110, 340, 480},
   {"assets", "Assets", "bottom", true, 300, 300, 620, 320},
   {"script", "Script", "right", true, 340, 220, 640, 380},
-  {"console", "Console", "bottom", true, 360, 240, 640, 300}
+  {"console", "Console", "bottom", true, 360, 240, 640, 300},
+  {"jobs", "Jobs", "bottom", true, 380, 260, 640, 300}
 ]
 
 state {
