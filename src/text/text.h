@@ -384,6 +384,36 @@ uint64_t box_text_style_key(
     const TextSpans *spans,
     int32_t length);
 
+/** A lookup of the color of the span a byte offset of a Text falls in, made once for the glyphs
+ * of the Text. */
+typedef struct box_text_span_lookup_t {
+    const TextSpans *spans;    /**< The spans, NULL for none */
+    int32_t length;            /**< Byte length of Text.value */
+    bool ordered;              /**< Each span starts at or after the end of the one before it */
+} box_text_span_lookup_t;
+
+/** Make a lookup of the colors of the spans of a Text, which finds the span of an offset by
+ * bisection when the spans are ordered, as those written from tokens are.
+ *
+ * @param lookup Receives the lookup
+ * @param spans The spans of the Text, NULL for none
+ * @param length Byte length of Text.value
+ */
+void box_text_span_lookup_init(
+    box_text_span_lookup_t *lookup,
+    const TextSpans *spans,
+    int32_t length);
+
+/** Get the color of the span a byte offset falls in, as box_text_span_color.
+ *
+ * @param lookup The lookup
+ * @param offset Byte offset of the first byte of a glyph
+ * @return The display encoded color, NULL when no span holds the offset
+ */
+const rgba* box_text_span_lookup(
+    const box_text_span_lookup_t *lookup,
+    int32_t offset);
+
 /** Get the color of the span a byte offset of a Text falls in.
  *
  * The last span without keep_color whose range, clipped to the string, holds the offset wins.

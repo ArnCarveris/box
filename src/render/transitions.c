@@ -1348,6 +1348,8 @@ static void box_transition_send_glyphs(
     Opacity opacity;
     int32_t i, count = ts && tg ? ecs_vec_count(&ts->slots) : 0;
     uint32_t offset, data = UINT32_MAX;
+    box_text_span_lookup_t lookup;
+    box_text_span_lookup_init(&lookup, spans, length);
     if (!count || !ecs_has(world, item->entity, Text)) {
         goto done;
     }
@@ -1363,7 +1365,7 @@ static void box_transition_send_glyphs(
     for (i = 0; i < count; i ++) {
         const box_draw_glyph_slot_t *at = ecs_vec_get_t(&ts->slots, box_draw_glyph_slot_t, i);
         const box_text_glyph_t *g = ecs_vec_get_t(&tg->glyphs, box_text_glyph_t, i);
-        const rgba *color = length ? box_text_span_color(spans, length, g->offset) : NULL;
+        const rgba *color = length ? box_text_span_lookup(&lookup, g->offset) : NULL;
         if (!box_transitions_shading_data(d, p, at->batch, at->slot, &offset)) {
             continue;
         }

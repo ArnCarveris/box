@@ -55,6 +55,52 @@ done:
     return result;
 }
 
+void box_text_span_lookup_init(
+    box_text_span_lookup_t *lookup,
+    const TextSpans *spans,
+    int32_t length)
+{
+    const TextSpan *first = spans ? ecs_vec_first(&spans->spans) : NULL;
+    int32_t i, count = first ? ecs_vec_count(&spans->spans) : 0;
+    bool ordered = true;
+    for (i = 0; i < count && ordered; i ++) {
+        ordered = first[i].start <= first[i].end && (!i || first[i].start >= first[i - 1].end);
+    }
+
+    lookup->spans = spans;
+    lookup->length = length;
+    lookup->ordered = ordered;
+}
+
+const rgba* box_text_span_lookup(
+    const box_text_span_lookup_t *lookup,
+    int32_t offset)
+{
+    const TextSpans *spans = lookup->spans;
+    const TextSpan *first = spans ? ecs_vec_first(&spans->spans) : NULL;
+    int32_t lo = 0, hi = first ? ecs_vec_count(&spans->spans) : 0;
+    const rgba *result = NULL;
+    if (!lookup->ordered) {
+        result = box_text_span_color(spans, lookup->length, offset);
+    } else if (offset >= 0 && offset < lookup->length) {
+        while (lo < hi) {
+            int32_t mid = lo + (hi - lo) / 2;
+            if (first[mid].start <= offset) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+
+        const TextSpan *span = lo ? &first[lo - 1] : NULL;
+        if (span && !span->keep_color && offset < span->end) {
+            result = &span->color;
+        }
+    }
+
+    return result;
+}
+
 /** Free the registry of a world.
  *
  * @param ptr The registry
