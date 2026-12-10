@@ -549,7 +549,7 @@ fn asset_include(path: string) -> bool {
 
     if ok {
       commit()
-      asset_scan()
+      asset_refresh()
     } else {
       cancel()
       fail("Cannot include {fs.base(path)}: {reason}")
