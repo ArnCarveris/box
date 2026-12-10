@@ -114,6 +114,9 @@
     X(DEBUG_FRUSTUM, "debug_frustum", "debug_frustum", NULL) \
     /** The engine shader that draws the cascades of the debug pass of a view */ \
     X(DEBUG_CASCADES, "debug_cascades", "debug_cascades", NULL) \
+    /** The engine shader that draws the outline of the entities of a view over its \
+     * image (ViewOutline) */ \
+    X(OUTLINE, "outline", "outline", NULL) \
     /** The engine compute shader that samples the ground of a scene around the render \
      * origin into its ground map (gpu_ground.c) */ \
     X(GROUND_MAP, "ground_map", "ground_map", NULL) \
@@ -661,6 +664,26 @@ typedef struct box_render_view_freeze_t {
     Camera camera_data;     /**< Settings of the frozen camera */
 } box_render_view_freeze_t;
 
+/** An instance a view outlines (box_render_view_outline_t), in the data of the packet */
+typedef struct box_render_outline_t {
+    int32_t batch;              /**< Index of a batch of the packet with the instance page and
+                                 *   the pipelines of the instance */
+    uint32_t slot;              /**< Slot of the instance in its instance page */
+    uint32_t level;             /**< Level of detail the view draws the instance at */
+    uint32_t active;            /**< 1 when the instance is under ViewOutline.active, else 0 */
+} box_render_outline_t;
+
+/** The outline of a view (ViewOutline): the instances it outlines, ordered by batch, level and
+ * active, and its look */
+typedef struct box_render_view_outline_t {
+    rgba color;                 /**< Color of the line */
+    rgba active_color;          /**< Color of the line around the active instances */
+    float width;                /**< Width of the line in points */
+    float hidden;               /**< Opacity of the line where geometry is in front */
+    uint32_t data;              /**< Offset of the box_render_outline_t in the packet data */
+    int32_t count;              /**< Instances, 0 for no outline */
+} box_render_view_outline_t;
+
 /** A view of the frame: the camera it renders, the scene it draws and how it clears.
  *
  * The projection is built by the renderer per target, because its aspect follows the
@@ -751,6 +774,9 @@ typedef struct box_render_view_t {
                                  *   renders unlit, 0 for any other view */
     bool history_reset;         /**< The View has HistoryReset this frame, so its history is
                                  *   thrown away (box_render_history_update) */
+    box_render_view_outline_t outline; /**< Outline of the View, filled by the draw extract
+                                 *   (box_draws_send_outlines), also for a capture of its
+                                 *   camera */
 } box_render_view_t;
 
 /** Get the settings of the camera a view culls with.

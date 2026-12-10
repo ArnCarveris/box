@@ -25,6 +25,7 @@
 #include "gpu_grass.h"
 #include "gpu_history.h"
 #include "gpu_light.h"
+#include "gpu_outline.h"
 #include "gpu_material.h"
 #include "gpu_particle.h"
 #include "gpu_planar.h"
@@ -95,6 +96,7 @@ void box_gpu_draw_init(
     box_gpu_star_fields_init(gpu);
     box_gpu_planets_init(gpu);
     box_gpu_debug_init(gpu);
+    box_gpu_outline_init(gpu);
     box_gpu_planar_init(gpu);
 }
 
@@ -166,6 +168,7 @@ void box_gpu_draw_fini(
     box_gpu_star_fields_fini(gpu);
     box_gpu_planets_fini(gpu);
     box_gpu_debug_fini(gpu);
+    box_gpu_outline_fini(gpu);
     box_gpu_planar_fini(gpu);
     BOX_GPU_RELEASE(gpu->view_buffer, wgpuBufferRelease);
     gpu->mesh_layout = NULL;
@@ -908,7 +911,8 @@ static void box_gpu_draw_pass(
         .encoder = encoder,
         .color = hdr ? hdr : color,
         .depth = t->depth_view,
-        .depth_store = phase == 1 || hdr || fog || planets || box_gpu_debug_enabled(v)
+        .depth_store = phase == 1 || hdr || fog || planets || box_gpu_debug_enabled(v) ||
+            box_gpu_outline_enabled(v)
             ? WGPUStoreOp_Store
             : WGPUStoreOp_Discard,
         .soft = phase != 1 && box_gpu_particles_soft(gpu, v),
@@ -1185,6 +1189,10 @@ void box_gpu_draw_views(
 
         if (box_gpu_debug_enabled(v)) {
             box_gpu_debug_record(gpu, t, encoder, color, packet, v, group, slot);
+        }
+
+        if (box_gpu_outline_enabled(v)) {
+            box_gpu_outline_record(gpu, t, encoder, color, packet, v, group, slot);
         }
 
         gpu->pending.passes ++;

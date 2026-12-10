@@ -1894,6 +1894,18 @@
                     "image_on_disk_reused",
                     "material_on_sphere"
                 ]
+            },
+            {
+                "id": "Outline",
+                "testcases": [
+                    "selected_box",
+                    "no_entities",
+                    "cleared",
+                    "active_color",
+                    "children",
+                    "prefab_instance",
+                    "hidden_behind"
+                ]
             }
         ]
     }

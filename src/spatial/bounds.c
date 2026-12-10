@@ -1,7 +1,7 @@
 /**
  * @file spatial/bounds.c
- * @brief The script function box.spatial.bounds: the world space box around an entity and
- * everything under it.
+ * @brief The script functions box.spatial.bounds, the world space box around an entity and
+ * everything under it, and box.spatial.flat_bounds, the box around what of it is not a 3D mesh.
  *
  * A reactive call reads the entity, its ancestors and the SpatialSubtree of the entity, which
  * observers set when something under the entity changes, so its reads do not grow with the
@@ -10,6 +10,7 @@
 
 #include "index.h"
 #include "../geometry/mesh_cache.h"
+#include "../geometry/shape2d.h"
 #include "../transform/transform.h"
 
 /** Grow a box by the world bounds of local bounds.
@@ -68,12 +69,47 @@ static bool box_spatial_bounds_pose(
     return result;
 }
 
+/** Get the local bounds of an entity that a box of the script functions includes: of a shape,
+ * UI element or text, or with flat only of a UI element, text or 2D shape.
+ *
+ * @param world The world
+ * @param cache The mesh cache
+ * @param e The entity
+ * @param flat Whether only what is not a 3D mesh counts
+ * @param min Receives the minimum corner
+ * @param max Receives the maximum corner
+ * @param ctx The call context of a reactive call, NULL for none
+ * @return Whether the entity has bounds that count
+ */
+static bool box_spatial_bounds_local(
+    const ecs_world_t *world,
+    const box_mesh_cache_t *cache,
+    ecs_entity_t e,
+    bool flat,
+    vec3 min,
+    vec3 max,
+    const ecs_function_ctx_t *ctx)
+{
+    bool ui;
+    bool result = box_spatial_local(world, cache, e, min, max, &ui, ctx);
+    if (result && flat && !ui) {
+        if (ctx) {
+            ecs_function_read_has(ctx, e, ecs_id(Shape2D));
+        }
+
+        result = ecs_has(world, e, Shape2D);
+    }
+
+    return result;
+}
+
 /** Include the descendants of an entity in a world space box.
  *
  * @param world The world
  * @param cache The mesh cache
  * @param e The entity
  * @param t The pose of the entity
+ * @param flat Whether only what is not a 3D mesh counts
  * @param out Receives the combined bounds
  */
 static void box_spatial_bounds_children(
@@ -81,6 +117,7 @@ static void box_spatial_bounds_children(
     const box_mesh_cache_t *cache,
     ecs_entity_t e,
     const WorldTransform *t,
+    bool flat,
     WorldBounds *out)
 {
     ecs_iter_t it = ecs_children(world, e);
@@ -89,7 +126,6 @@ static void box_spatial_bounds_children(
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t child = it.entities[i];
             vec3 min, max;
-            bool ui;
             WorldTransform ct;
             if (ecs_has_id(world, child, SpatialIgnore)) {
                 continue;
@@ -97,12 +133,12 @@ static void box_spatial_bounds_children(
 
             if (box_spatial_bounds_pose(world, child, t, &ct) &&
                 !ecs_has_id(world, child, EcsPrefab) &&
-                box_spatial_local(world, cache, child, min, max, &ui, NULL))
+                box_spatial_bounds_local(world, cache, child, flat, min, max, NULL))
             {
                 box_spatial_bounds_grow(&ct, min, max, out);
             }
 
-            box_spatial_bounds_children(world, cache, child, &ct, out);
+            box_spatial_bounds_children(world, cache, child, &ct, flat, out);
         }
     }
 }
@@ -156,23 +192,21 @@ static void box_spatial_bounds_watch(
     }
 }
 
-/** The bounds script function.
+/** Compute the world bounds of an entity and its descendants for a script function, the
+ * position of the entity when nothing counts.
  *
  * @param ctx The call context
- * @param argc Number of arguments
- * @param argv The entity
- * @param result Receives the WorldBounds
+ * @param e The entity
+ * @param flat Whether only what is not a 3D mesh counts
+ * @param out Receives the WorldBounds
  */
-static void box_spatial_bounds_function(
+static void box_spatial_bounds_call(
     const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
+    ecs_entity_t e,
+    bool flat,
+    WorldBounds *out)
 {
     const ecs_world_t *world = ctx->world;
-    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
-    WorldBounds *out = result->ptr;
-    (void)argc;
     ecs_os_zeromem(out);
     if (e && ecs_is_alive(world, e)) {
         bool ignored = false;
@@ -189,16 +223,15 @@ static void box_spatial_bounds_function(
         if (!ignored) {
             const box_mesh_cache_t *cache = box_mesh_cache_of(world);
             vec3 min, max;
-            bool ui;
             box_spatial_bounds_watch(ctx, e);
             ecs_function_read_has(ctx, e, EcsPrefab);
             if (posed && !ecs_has_id(world, e, EcsPrefab) &&
-                box_spatial_local(world, cache, e, min, max, &ui, ctx))
+                box_spatial_bounds_local(world, cache, e, flat, min, max, ctx))
             {
                 box_spatial_bounds_grow(&t, min, max, out);
             }
 
-            box_spatial_bounds_children(world, cache, e, &t, out);
+            box_spatial_bounds_children(world, cache, e, &t, flat, out);
         }
 
         if (!out->valid && posed) {
@@ -211,6 +244,41 @@ static void box_spatial_bounds_function(
             out->valid = true;
         }
     }
+}
+
+/** The bounds script function.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives the WorldBounds
+ */
+static void box_spatial_bounds_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    box_spatial_bounds_call(ctx, *(ecs_entity_t*)argv[0].ptr, false, result->ptr);
+}
+
+/** The flat_bounds script function: the bounds of the UI elements, texts and 2D shapes of an
+ * entity and its descendants, which an outline of a view leaves out (ViewOutline).
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives the WorldBounds
+ */
+static void box_spatial_flat_bounds_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    box_spatial_bounds_call(ctx, *(ecs_entity_t*)argv[0].ptr, true, result->ptr);
 }
 
 /** Set the SpatialSubtree of an entity and its ancestors that are watched, which stop being
@@ -311,6 +379,14 @@ void box_spatial_bounds_init(
         .return_type = ecs_id(WorldBounds),
         .params = {{ "entity", ecs_id(ecs_entity_t) }},
         .callback = box_spatial_bounds_function,
+        .reactive = true
+    });
+
+    ecs_function(world, {
+        .name = "flat_bounds",
+        .return_type = ecs_id(WorldBounds),
+        .params = {{ "entity", ecs_id(ecs_entity_t) }},
+        .callback = box_spatial_flat_bounds_function,
         .reactive = true
     });
 

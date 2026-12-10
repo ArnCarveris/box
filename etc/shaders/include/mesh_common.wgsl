@@ -1157,6 +1157,13 @@ fn depth_cutout(f: CutoutOut) {
     depth_cutout(f);
     return vec4f(0.0, 1.0, 0.0, 0.0);
 }
+
+// Outline mask of a view (gpu_outline.c): the prepass again, adding the blend constant of the
+// draw where its fragment passes.
+@fragment fn fs_mask(f: CutoutOut) -> @location(0) vec4f {
+    depth_cutout(f);
+    return vec4f(1.0);
+}
 #else
 // Depth prepass of a lit view (box_gpu_draw_prepass) of a module without an alpha test, which
 // discards what the dither of a DrawRange drops.
@@ -1169,6 +1176,13 @@ fn depth_cutout(f: CutoutOut) {
 @fragment fn fs_count(f: DepthOut) -> @location(0) vec4f {
     range_discard(f.range, f.pos);
     return vec4f(1.0, 0.0, 0.0, 0.0);
+}
+
+// Outline mask of a view (gpu_outline.c): the prepass again, adding the blend constant of the
+// draw where its fragment passes.
+@fragment fn fs_mask(f: DepthOut) -> @location(0) vec4f {
+    range_discard(f.range, f.pos);
+    return vec4f(1.0);
 }
 #endif
 #endif

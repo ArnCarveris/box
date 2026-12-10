@@ -33,6 +33,30 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     const box_render_batch_t *b,
     WGPUTextureFormat count);
 
+/** Format of the outline mask of a view (gpu_outline.c): red where an outlined mesh covers,
+ * green where an active one does, blue where one is in front of the depth of the view */
+#define BOX_GPU_OUTLINE_FORMAT (WGPUTextureFormat_RGBA8Unorm)
+
+/** Constant depth bias toward the camera of the mask of what is in front, in depth steps */
+#define BOX_GPU_OUTLINE_BIAS (4)
+
+/** Slope scaled depth bias toward the camera of the mask of what is in front */
+#define BOX_GPU_OUTLINE_SLOPE_BIAS (1.0f)
+
+/** Get the outline mask pipeline of a mesh batch, created on first use in the forward cache
+ * from its depth module: the vertex stage of its depth prepass and fs_mask, which adds the blend
+ * constant of the draw to the mask (BOX_GPU_OUTLINE_FORMAT) without writing the depth.
+ *
+ * @param gpu The backend
+ * @param b The batch
+ * @param front Whether it draws only what is not behind the depth of the view, else everything
+ * @return The pipeline, NULL without a depth module or while the first one is created
+ */
+WGPURenderPipeline box_gpu_outline_pipeline(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    bool front);
+
 /** Request the pipelines of the mesh shaders of the scene of a view, so they compile when the
  * view first renders and not when a shape first draws with them: the forward pipeline of each,
  * and for the opaque ones of a view with a depth prepass the Equal one and the prepass one.

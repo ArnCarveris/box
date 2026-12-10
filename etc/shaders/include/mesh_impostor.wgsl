@@ -257,3 +257,11 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     }
     return vec4f(0.0, 1.0, 0.0, 0.0);
 }
+
+// The outline mask of the cards, adding the blend constant of the draw where they cover.
+@fragment fn fs_impostor_mask(f: ImpostorOut) -> @location(0) vec4f {
+    if (impostor_dropped(f, impostor_coverage(f))) {
+        discard;
+    }
+    return vec4f(1.0);
+}

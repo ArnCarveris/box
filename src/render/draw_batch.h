@@ -250,6 +250,18 @@ void box_draws_send(
     box_render_draws_t *d,
     box_render_packet_t *p);
 
+/** Send the outlines of the views of the packet (ViewOutline), after the batches: the mesh
+ * instances each view outlines, with the record of their batch (box_render_view_outline_t).
+ *
+ * @param world The world
+ * @param d The state
+ * @param p The packet
+ */
+void box_draws_send_outlines(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    box_render_packet_t *p);
+
 /** Compute the local bounds of the slots of a batch with parametric surfaces: the union of the
  * bounds of each surface, and of the mesh for a slot without one. A plain mesh batch keeps no
  * surfaces, so it is not bounded and draws with the bounds of its mesh.

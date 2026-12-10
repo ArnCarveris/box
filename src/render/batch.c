@@ -1246,6 +1246,11 @@ static void box_draws_send_blended(
 
             out = box_render_packet_batch(p);
             out->view = v;
+            if (b->record_frame != p->frame) {
+                b->record_frame = p->frame;
+                b->record = ecs_vec_count(&p->batches) - 1;
+            }
+
             box_draws_batch_record(d, b, out);
             out->atmosphere = sorted[i].atmosphere;
             box_draws_batch_binding(p, d, b, out);

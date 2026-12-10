@@ -12,6 +12,7 @@
 #include "gpu_bake.h"
 #include "gpu_batch.h"
 #include "gpu_debug.h"
+#include "gpu_outline.h"
 #include "gpu_draw.h"
 #include "reflect.h"
 #include "packet_atmosphere.h"
@@ -669,6 +670,7 @@ static void box_gpu_render(
     box_gpu_star_fields_begin(gpu);
     box_gpu_planets_begin(gpu);
     box_gpu_debug_begin(gpu);
+    box_gpu_outline_begin(gpu);
     box_gpu_grass_begin(gpu, packet);
     box_gpu_frame_submit(gpu);
     box_gpu_bake_capture(gpu, packet);

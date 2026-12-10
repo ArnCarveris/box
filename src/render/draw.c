@@ -110,6 +110,7 @@ static void box_draws_free(
     ecs_vec_fini_t(NULL, &d->released, uint32_t);
     ecs_vec_fini_t(NULL, &d->blended, int32_t);
     ecs_vec_fini_t(NULL, &d->sorted, box_draw_sorted_t);
+    ecs_vec_fini_t(NULL, &d->outlines, box_render_outline_t);
     ecs_vec_fini_t(NULL, &d->shadow_regions, box_render_shadow_region_t);
     ecs_vec_fini_t(NULL, &d->fit_unsupported, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->shadow_materials, uint32_t);
@@ -1416,6 +1417,7 @@ static void BoxRenderExtractDraws(
     box_draws_order_update(world, d);
     box_render_terrain_draws(world, d);
     box_draws_send(world, d, p);
+    box_draws_send_outlines(world, d, p);
     RenderStatus *status = ecs_singleton_get_mut(world, RenderStatus);
     if (status) {
         status->upload_bytes = d->stats.upload_bytes + d->stats.material_bytes;
@@ -1843,6 +1845,7 @@ void box_render_draws_init(
     ecs_vec_init_t(NULL, &d->released, uint32_t, 0);
     ecs_vec_init_t(NULL, &d->blended, int32_t, 0);
     ecs_vec_init_t(NULL, &d->sorted, box_draw_sorted_t, 0);
+    ecs_vec_init_t(NULL, &d->outlines, box_render_outline_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_regions, box_render_shadow_region_t, 0);
     ecs_vec_init_t(NULL, &d->fit_unsupported, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_materials, uint32_t, 0);

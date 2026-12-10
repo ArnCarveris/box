@@ -75,6 +75,24 @@ def test_gizmo_and_selection_box_follow_move(app):
         app.wait_for("get box.editor.vp_0.gizmos.%s box.transform.Position.x" % widget, "7")
 
 
+def test_selection_outline(app):
+    outline = "get box.editor.vp_0.views.scene_view box.view.Outline"
+    outlined = "query box.view.Outline"
+    app.exec("edit.select mover")
+    app.wait_for(outline, lambda out: value(out)["entities"] == ["mover"] and
+                 value(out)["active"] == "mover", what="the outline of the selected mover")
+    app.wait_for("get box.editor.vp_0.gizmos.box_0 box.transform.Position.x", "1")
+    app.check("box_0.x_0" not in app.exec("query box.geometry.Box"),
+              "the selection box of the mover draws edges")
+    app.exec("edit.play")
+    app.wait_for(outlined, lambda out: "scene_view" not in out, what="no outline while playing")
+    app.exec("edit.play")
+    app.wait_for(outlined, lambda out: "scene_view" in out, what="the outline after stopping")
+    app.exec("edit.deselect")
+    app.wait_for(outline, lambda out: value(out)["entities"] == [],
+                 what="the outline without a selection")
+
+
 def test_viewport_rect_follows_dock_resize(app):
     rect = 'eval "box.editor.state.rects[0]"'
     before = value(app.wait_for(rect, lambda out: value(out)["x"] > 0))

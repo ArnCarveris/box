@@ -1,0 +1,93 @@
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+
+// The outline of a view (box.view.Outline) around a selection: a cube in the active color, a
+// group of a box and a sphere that touch, one instance of a row of prefab crates, and a sphere
+// that a pillar in front of it partly hides. Every outline is a line about 2 pixels wide outside
+// the silhouette: one line around the group, none between its parts, none around the crates that
+// are not selected. Across the pillar the line around the hidden part of the sphere shows faintly.
+
+prefab Crate {
+  Box: {0.7, 0.7, 0.7}
+  Rgb: {150, 200, 140}
+}
+
+camera {
+  Position: {0, 3.2, 8}
+  Rotation: {-0.34, 0, 0}
+  Camera: {fov: 55}
+}
+
+$ {
+  AmbientLight: {sky: {120, 128, 140}, ground: {50, 46, 42}}
+}
+
+sun {
+  Rotation: {0.9, 0.6, 0}
+  DirectionalLight: {intensity: 1.0 * flecs.script.math.PI}
+  Rgb: {255, 244, 228}
+}
+
+floor {
+  Position: {0, -0.1, 0}
+  Box: {10, 0.2, 7}
+  Rgb: {90, 96, 104}
+}
+
+cube {
+  Position: {-3, 0.6, 0.5}
+  Rotation: {0, 0.5, 0}
+  Box: {1.2, 1.2, 1.2}
+  Rgb: {220, 120, 80}
+}
+
+group {
+  Position: {-0.4, 0, 1}
+
+  base {
+    Position: {0, 0.4, 0}
+    Box: {1.6, 0.8, 1}
+    Rgb: {200, 190, 120}
+  }
+
+  top {
+    Position: {0, 1.2, 0}
+    Sphere: {segments: 32, smooth: true, radius: 0.4}
+    Rgb: {90, 160, 220}
+  }
+}
+
+crates {
+  Position: {0.4, 0.35, -2.8}
+
+  crate_0 : Crate { Position: {0, 0, 0} }
+  crate_1 : Crate { Position: {1.2, 0, 0} }
+  crate_2 : Crate { Position: {2.4, 0, 0} }
+}
+
+ball {
+  Position: {3.3, 0.8, -0.6}
+  Sphere: {segments: 32, smooth: true, radius: 0.8}
+  Rgb: {180, 110, 200}
+}
+
+pillar {
+  Position: {3, 1, 1.2}
+  Box: {0.5, 2, 0.5}
+  Rgb: {210, 200, 120}
+}
+
+main_view {
+  View: {
+    camera: camera
+    clear: {enabled: true, color: {24, 26, 32, 255}}
+  }
+  Outline: {
+    entities: [cube, group, crates.crate_1, ball]
+    active: cube
+  }
+}

@@ -96,6 +96,11 @@ for k in shown_views(state.viewports, state.focus_view) {
 
         if !state.playing {
           PointerIgnore
+          Outline: {
+            entities: state.selection, active: state.active,
+            color: {selection_color.r, selection_color.g, selection_color.b, 255},
+            active_color: {selection_active.r, selection_active.g, selection_active.b, 255}
+          }
         }
       }
 

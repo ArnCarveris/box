@@ -85,7 +85,10 @@ typedef enum box_gpu_depth_mode_t {
     BOX_GPU_DEPTH_GREATER,          /**< Forward, compare Greater, opaque draws write depth */
     BOX_GPU_DEPTH_EQUAL,            /**< Forward after a depth prepass, compare Equal */
     BOX_GPU_DEPTH_PREPASS,          /**< Depth prepass, no color target */
-    BOX_GPU_DEPTH_COUNT             /**< Depth prepass counting the overdraw of a view */
+    BOX_GPU_DEPTH_COUNT,            /**< Depth prepass counting the overdraw of a view */
+    BOX_GPU_DEPTH_MASK,             /**< Outline mask, compare Always without depth writes */
+    BOX_GPU_DEPTH_MASK_FRONT        /**< Outline mask of what is in front, compare GreaterEqual
+                                     *   biased toward the camera, without depth writes */
 } box_gpu_depth_mode_t;
 
 /** The state a forward, depth prepass or terrain bake pipeline is created for, with the
@@ -94,10 +97,10 @@ typedef enum box_gpu_depth_mode_t {
 typedef struct box_gpu_forward_state_t {
     uint64_t shader : 11;           /**< Shader handle */
     uint64_t format : 12;           /**< Format of the color target, Undefined for a depth
-                                     *   prepass, the count format for an overdraw count, the
-                                     *   bake format for a terrain bake */
+                                     *   prepass, else the format of the overdraw count, the
+                                     *   outline mask or the terrain bake */
     uint64_t terrain : 1;           /**< The shader is a variant of the terrain shader */
-    uint64_t depth : 2;             /**< box_gpu_depth_mode_t */
+    uint64_t depth : 3;             /**< box_gpu_depth_mode_t */
     uint64_t blend : 4;             /**< BlendMode, Opaque writes depth and does not blend */
     uint64_t cull : 1;              /**< The back faces are culled (BackFaceCull) */
     uint64_t cutout : 1;            /**< The fragment stage of a mesh shader alpha tests */
@@ -139,7 +142,7 @@ static uint64_t box_gpu_forward_key(
     const box_gpu_forward_state_t *s)
 {
     return ((uint64_t)s->shader << 52) | ((uint64_t)s->format << 40) |
-        ((uint64_t)s->terrain << 25) | ((uint64_t)s->depth << 23) |
+        ((uint64_t)s->terrain << 26) | ((uint64_t)s->depth << 23) |
         ((uint64_t)s->blend << 19) | ((uint64_t)s->cull << 18) | ((uint64_t)s->cutout << 17) |
         ((uint64_t)s->transmissive << 16) | ((uint64_t)s->water << 15) |
         ((uint64_t)s->texture_blend << 13) |
@@ -387,6 +390,9 @@ static void box_gpu_prepass_state(
  * fs_depth discards what the alpha test and the DrawRange of its module drop and fs_count
  * counts the fragments; impostor cards write the depth of their plane where they cover.
  *
+ * fs_mask adds the blend constant of the draw to an outline mask without depth writes, over
+ * everything (BOX_GPU_DEPTH_MASK) or in front of the depth (BOX_GPU_DEPTH_MASK_FRONT).
+ *
  * @param gpu The backend
  * @param shader The depth module of the batch (box_render_batch_t.depth)
  * @param s The state (box_gpu_prepass_state)
@@ -398,11 +404,13 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
     const box_gpu_forward_state_t *s)
 {
     bool counts = s->depth == BOX_GPU_DEPTH_COUNT;
-    const char *entry = counts ? "fs_count" : "fs_depth";
+    bool front = s->depth == BOX_GPU_DEPTH_MASK_FRONT;
+    bool mask = front || s->depth == BOX_GPU_DEPTH_MASK;
+    const char *entry = counts ? "fs_count" : mask ? "fs_mask" : "fs_depth";
     const char *vertex = "vs_depth";
     if (s->impostor) {
         vertex = "vs_impostor";
-        entry = counts ? "fs_impostor_count" : "fs_impostor_depth";
+        entry = counts ? "fs_impostor_count" : mask ? "fs_impostor_mask" : "fs_impostor_depth";
     }
 
     if (s->terrain) {
@@ -423,6 +431,11 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
             .dstFactor = WGPUBlendFactor_One
         }
     };
+    if (mask) {
+        add.color.srcFactor = WGPUBlendFactor_Constant;
+        add.alpha.srcFactor = WGPUBlendFactor_Constant;
+    }
+
     WGPUColorTargetState target = {
         .format = (WGPUTextureFormat)s->format,
         .blend = &add,
@@ -431,15 +444,18 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
     WGPUFragmentState fragment = {
         .module = shader,
         .entryPoint = { .data = entry, .length = WGPU_STRLEN },
-        .targetCount = counts ? 1 : 0,
-        .targets = counts ? &target : NULL
+        .targetCount = counts || mask ? 1 : 0,
+        .targets = counts || mask ? &target : NULL
     };
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_True,
-        .depthCompare = WGPUCompareFunction_Greater,
+        .depthWriteEnabled = mask ? WGPUOptionalBool_False : WGPUOptionalBool_True,
+        .depthCompare = front ? WGPUCompareFunction_GreaterEqual
+            : mask ? WGPUCompareFunction_Always : WGPUCompareFunction_Greater,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
+        .stencilBack = { .compare = WGPUCompareFunction_Always },
+        .depthBias = front ? BOX_GPU_OUTLINE_BIAS : 0,
+        .depthBiasSlopeScale = front ? BOX_GPU_OUTLINE_SLOPE_BIAS : 0.0f
     };
     const box_gpu_layout_t *groups = s->layers
         ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
@@ -710,6 +726,34 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
         r->pipelines.prepass = result;
     }
 
+done:
+    return result;
+}
+
+WGPURenderPipeline box_gpu_outline_pipeline(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    bool front)
+{
+    WGPURenderPipeline result = NULL;
+    box_gpu_forward_state_t state;
+    box_gpu_pipeline_t *e;
+    WGPUShaderModule shader;
+    uint64_t key;
+    box_gpu_prepass_state(gpu, b, BOX_GPU_OUTLINE_FORMAT, &state);
+    state.depth = front ? BOX_GPU_DEPTH_MASK_FRONT : BOX_GPU_DEPTH_MASK;
+    key = box_gpu_forward_key(&state);
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
+    if (!e) {
+        shader = box_gpu_shader_get(gpu, b->depth);
+        if (!shader) {
+            goto done;
+        }
+
+        e = box_gpu_forward_add(gpu, key, box_gpu_prepass_create(gpu, shader, &state));
+    }
+
+    result = box_gpu_forward_settle(gpu, key, e);
 done:
     return result;
 }

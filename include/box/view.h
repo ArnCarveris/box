@@ -305,6 +305,28 @@ ECS_STRUCT(ViewFreeze, {
     WorldTransform transform; /**< Its WorldTransform */
 });
 
+/** Outline a view draws around entities, added to a View entity (script name Outline): a line of
+ * constant width on the screen around the silhouette of the 3D meshes of each entity and its
+ * descendants, drawn over the image after the effects and the debug drawing of the view.
+ *
+ * The meshes of all entities make one shape with the line outside it, in active_color around
+ * the meshes under active, else in color, with the hidden opacity where geometry is in front.
+ *
+ * 2D shapes, text, particles, grass and terrain are not outlined. No entities or a width of 0
+ * draw nothing, and record no pass.
+ */
+ECS_STRUCT(ViewOutline, {
+    ecs_vec(ecs_entity_t) entities; /**< Entities outlined with their descendants */
+    ecs_entity_t active;            /**< Entity whose meshes, with those of its descendants, are
+                                     *   outlined in active_color, 0 for none */
+    rgba color;                     /**< Color of the line, default {230, 128, 32, 255} */
+    rgba active_color;              /**< Color of the line around active, default
+                                     *   {255, 186, 76, 255} */
+    float width;                    /**< Width of the line in points, default 2 */
+    float hidden;                   /**< Opacity of the line where other geometry is in front of
+                                     *   the meshes, 0 hides it there, default 0.35 */
+});
+
 /** Material features of the terrain shader of a scene, which always draws the tiles of a
  * Terrain (box/terrain.h), all false by default for the smallest shader. A tile that needs a
  * feature that is off draws as if it did not have it. */

@@ -66,6 +66,9 @@ typedef struct box_render_gpu_counters_t {
     int64_t debug_passes;       /**< Debug render passes recorded, one per frame of each view
                                  *   that draws a debug item (View.debug), after its effects;
                                  *   their draw calls count among draws */
+    int64_t outline_passes;     /**< Outlines drawn, one per frame of each view whose
+                                 *   ViewOutline has mesh instances: a mask pass and a pass over
+                                 *   its image, whose draw calls count among draws */
     int64_t fog_volumes;        /**< Fog volumes drawn, one per volume of a view in each frame
                                  *   it injects into its froxel grid; the apply draw calls of
                                  *   the grids count among draws */

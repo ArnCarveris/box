@@ -956,6 +956,53 @@ void Std_spatial_bounds_reactive(void) {
     ecs_fini(world);
 }
 
+void Std_spatial_flat_bounds(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
+    ecs_set(world, parent, Position, {10, 0, 0});
+    ecs_entity_t mesh = ecs_entity(world, { .name = "parent.mesh" });
+    ecs_set(world, mesh, Position, {4, 0, 0});
+    ecs_set(world, mesh, Box, {2, 2, 2});
+    ecs_entity_t script = ecs_script(world, { .code =
+        "using box.transform\n"
+        "const e = parent\n"
+        "const b = box.spatial.flat_bounds(e)\n"
+        "const all = box.spatial.bounds(e)\n"
+        "result { Position: {b.min.x, b.max.x, b.max.y} }\n"
+        "all_result { Position: {all.min.x, all.max.x, all.max.y} }\n"
+    });
+    test_assert(script != 0);
+    ecs_progress(world, 0);
+    ecs_entity_t result = ecs_lookup(world, "result");
+    ecs_entity_t all = ecs_lookup(world, "all_result");
+    test_assert(result != 0);
+    test_assert(all != 0);
+    test_flt(ecs_get(world, result, Position)->x, 10);
+    test_flt(ecs_get(world, result, Position)->y, 10);
+    test_flt(ecs_get(world, result, Position)->z, 0);
+    test_flt(ecs_get(world, all, Position)->y, 15);
+
+    ecs_entity_t flat = ecs_entity(world, { .name = "parent.flat" });
+    ecs_set(world, flat, Position, {-4, 0, 0});
+    ecs_set(world, flat, Rect, {2, 4});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, result, Position)->x, 5);
+    test_flt(ecs_get(world, result, Position)->y, 7);
+    test_flt(ecs_get(world, result, Position)->z, 2);
+    test_flt(ecs_get(world, all, Position)->x, 5);
+    test_flt(ecs_get(world, all, Position)->y, 15);
+
+    ecs_delete(world, flat);
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, result, Position)->x, 10);
+    test_flt(ecs_get(world, result, Position)->y, 10);
+
+    ecs_fini(world);
+}
+
 void Std_spatial_bounds_reactive_descendants(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
