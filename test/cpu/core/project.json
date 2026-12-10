@@ -294,7 +294,10 @@
                     "stop_watching_during_pass",
                     "stale_registration_starts_pass",
                     "restored_while_queued_reloads_once",
-                    "restored_between_passes_reloads_once"
+                    "restored_between_passes_reloads_once",
+                    "hot_reload_script",
+                    "hot_reload_unsaved_script",
+                    "hot_reload_included_script"
                 ]
             },
             {

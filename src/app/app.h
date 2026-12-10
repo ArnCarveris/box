@@ -12,6 +12,13 @@
 
 int box_app_views(ecs_world_t *world);
 
+/** Register HotReload and the system that reloads the scripts it marks, after the file watch.
+ *
+ * @param world The world
+ */
+void box_hot_reload_init(
+    ecs_world_t *world);
+
 /** Install the log tap of the process for a world: it counts the errors and keeps the last
  * messages until the last world that uses it is deleted.
  *

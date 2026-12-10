@@ -938,6 +938,10 @@ static void box_app_load_scene(
         } else {
             ecs_trace("loaded scene '%s'", app->scene);
         }
+
+        if (script) {
+            ecs_add(world, script, HotReload);
+        }
     } else {
         ecs_trace("no scene specified");
     }
@@ -1413,6 +1417,7 @@ void BoxAppImport(
     box_app_benchmark_init(world);
     ECS_IMPORT(world, BoxJobs);
     box_file_watch_init(world);
+    box_hot_reload_init(world);
 
     ecs_singleton_set(world, App, {
         .cpu_budget = 100,

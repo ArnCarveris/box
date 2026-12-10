@@ -187,9 +187,9 @@ ECS_STRUCT(FrameSamples, {
 
 /** How the engine watches the files it loaded, set to BOX_FILE_WATCH_INTERVAL by box.app.
  *
- * Watched are the files a Shader read or looked for and the file of a TexturePath, Font and
- * EnvironmentImage. A changed, removed or returned file loads again; the old content stays until
- * the new load is ready. A new path or removing the component stops watching the old file.
+ * Watched are the files a Shader read or looked for, the file of a TexturePath, Font,
+ * EnvironmentImage and of the scripts with HotReload. A changed, removed or returned file loads
+ * again, the old content staying until then. A new path or removing the component unwatches it.
  *
  * Every interval (unscaled) a box.jobs job stats each distinct file once; its completion applies
  * the pass (a headless frame waits for it) and a poll in EcsOnStore tells only the owners of
@@ -352,6 +352,12 @@ int box_app_main(
  * reloads that script, which deletes the entities of the script and creates them again.
  */
 extern ECS_TAG_DECLARE(Restartable);
+
+/** Marks a managed script whose file, and the files of the scripts it includes, the file watch
+ * watches: a script whose file changed is reloaded from it, unless its code has changes that are
+ * not saved. box.app adds it to the script of the scene of a run.
+ */
+extern ECS_TAG_DECLARE(HotReload);
 
 /** Start a new run: reload every script that created an entity with Restartable, each once.
  *
