@@ -102,9 +102,10 @@ fn editable_scripts() -> entity[] {
 
   for info in scripts(root) {
     const p = info.script.path()
+    const f = fs.relative(info.filename)
 
-    if !p.starts_with("box.") && !p.starts_with("flecs.") && info.filename != "" &&
-      !info.filename.starts_with("etc/editor") && !info.filename.starts_with("etc/commands")
+    if !p.starts_with("box.") && !p.starts_with("flecs.") && f != "" &&
+      !f.starts_with("etc/editor") && !f.starts_with("etc/commands")
     {
       list.push(info.script)
     }
@@ -174,7 +175,7 @@ fn asset_in_use(path: string) -> bool {
 fn script_file(s: entity) -> string {
   const root: entity = 0
   const found = scripts(root).filter((i) -> { i.script == s })
-  found.count() > 0 ? found[0].filename : ""
+  found.count() > 0 ? fs.relative(found[0].filename) : ""
 }
 
 // The template or prefab of a path in the asset index, the one of a file the scene includes
@@ -204,7 +205,7 @@ fn scan_templates() -> Asset[] {
   mut list: Asset[] = []
 
   for info in scripts(root) {
-    const f = info.filename
+    const f = fs.relative(info.filename)
 
     if f != "" && !f.starts_with("{state.asset_root}/") && !f.starts_with("etc/editor") &&
       !f.starts_with("etc/commands") && !files.contains(f)

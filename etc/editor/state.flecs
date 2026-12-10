@@ -127,8 +127,9 @@ state {
   export mut txn_depth: i32 = 0
   export mut txn_frame: i32 = 0
 
-  // The line the status bar shows
+  // The line the status bar shows, and whether it is the error of a command that failed
   export mut status: string = "Ready"
+  export mut status_failed: bool = false
 
   // The cameras of the viewports, where the viewports are, and the viewport that was used
   // last, which frame and the commands that create entities follow

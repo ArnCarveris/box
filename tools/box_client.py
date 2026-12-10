@@ -147,9 +147,10 @@ def mean_luma(image, box):
 class App:
     """A headless app process with a shell session on its REST port."""
 
-    def __init__(self, binary, args=(), log=None, timeout=90, out=None, prefix="app"):
+    def __init__(self, binary, args=(), log=None, timeout=90, out=None, prefix="app", cwd=ROOT):
         self.binary = binary
         self.args = list(args)
+        self.cwd = cwd
         self.log = log
         self.timeout = timeout
         self.out = out
@@ -190,7 +191,7 @@ class App:
             if self.log:
                 log.write(("$ %s\n" % " ".join(cmd)).encode())
                 log.flush()
-            self.proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
+            self.proc = subprocess.Popen(cmd, cwd=self.cwd, stdin=subprocess.DEVNULL, stdout=log,
                                          stderr=subprocess.STDOUT, start_new_session=True)
         finally:
             if self.log:

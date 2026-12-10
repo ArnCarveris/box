@@ -22,12 +22,14 @@ fn code(s: entity) -> string {
 // Show a line in the status bar
 fn say(text: string) -> bool {
   state.status = text
+  state.status_failed = false
   true
 }
 
-// Show a line in the status bar and fail the command with it
+// Show a line in the status bar as an error and fail the command with it
 fn fail(text: string) -> bool {
-  say(text)
+  state.status = text
+  state.status_failed = true
   core.error(text)
 }
 

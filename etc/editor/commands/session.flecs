@@ -238,6 +238,8 @@ fn open_scene(file: string) -> bool {
     fail("No such file: {file}")
   }
 
+  const name = fs.relative(file)
+
   const none: Step[] = []
   release()
 
@@ -251,8 +253,8 @@ fn open_scene(file: string) -> bool {
   state.redo = none
   deselect()
   state.stopped = false
-  state.pending_scene = file
-  say("Opening {file}")
+  state.pending_scene = name
+  say("Opening {name}")
   true
 }
 

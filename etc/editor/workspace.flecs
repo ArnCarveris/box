@@ -130,8 +130,10 @@ template StatusBar {
   Rgb: skin.window
   InputBlocker
 
-  Icon glyph(name: "info", size: 13, color: skin.faint)
-  Label message(text: state.status, color: skin.muted, size: skin.small)
+  Icon glyph(name: state.status_failed ? "error" : "info", size: 13,
+    color: state.status_failed ? skin.danger : skin.faint)
+  Label message(text: state.status, color: state.status_failed ? skin.danger : skin.muted,
+    size: skin.small)
   Spring gap()
 
   if state.selection.count() > 0 {

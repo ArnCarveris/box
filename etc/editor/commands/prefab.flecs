@@ -644,8 +644,8 @@ fn prefab_ask_close() -> bool {
   true
 }
 
-// Make the prefab of the dialog and close it. The selected entities that can become instances
-// of the prefab become instances too
+// Make the prefab of the dialog and close it, the dialog stays open when the prefab cannot be
+// made. The selected entities that can become instances of the prefab become instances too
 fn prefab_ask_done() -> entity {
   const root: entity = 0
   const e = root.lookup(state.make_prefab_target)
@@ -664,8 +664,9 @@ fn prefab_ask_done() -> entity {
     }
   }
 
+  const made = prefab_make_list(targets, name, file)
   prefab_ask_close()
-  prefab_make_list(targets, name, file)
+  made
 }
 
 // Edit the prefab of an instance in that instance: the hierarchy shows the instance, and the
