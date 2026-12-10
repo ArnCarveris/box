@@ -340,6 +340,25 @@ def test_keys_go_to_the_game_after_a_click_in_the_view(app):
                  what="the gizmos back after Stop")
 
 
+def test_keys_walk_the_player_and_not_the_editor_camera_while_playing(app):
+    x, y = viewport_center(app)
+    app.check(state(app, "selection") == [], "the editor starts with a selection")
+    cams = state(app, "cams")
+    play(app)
+    app.exec("mouse_move [%d, %d]" % (x, y))
+    app.wait_input()
+    for key in ["W", "E", "Q"]:
+        app.exec("key_press %s 30" % key)
+    app.wait_input()
+    p = position(app, "player")
+    app.check(p["z"] < -0.5, "W did not walk the player: %s" % p)
+    app.check(state(app, "cams") == cams, "the keys flew the camera of the editor while playing")
+    app.check(state(app, "fly_held") == [], "the keys were held for the editor while playing")
+    stop(app)
+    app.wait_frames(10)
+    app.check(state(app, "cams") == cams, "the camera of the editor moved after Stop")
+
+
 def test_the_player_walks_through_the_gate(app):
     x, y = viewport_center(app)
     play(app)

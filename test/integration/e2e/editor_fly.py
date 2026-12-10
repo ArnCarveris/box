@@ -1,0 +1,264 @@
+"""Flying the camera of a viewport with the keys of the editor over the shell endpoints: while
+nothing is selected W and S fly along the view, A and D to the side and Q and E down and up in
+the world, faster with Shift, with or without a widget of the editor focused. The pivot moves
+with the camera, an orthographic view zooms instead of flying along its view, the viewport under
+the pointer flies, and the undo history keeps nothing of it. With a selection the keys run their
+commands, and a focused text field takes them.
+
+Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
+test/assets/scenes/editor_view.flecs (named from the repository root).
+"""
+import math
+
+from box_client import parse_value
+
+APP = "apps/boxrun"
+ARGS = ["--edit", "test/assets/scenes/editor_view.flecs"]
+
+DT = 1 / 60
+SPEED = 0.8
+EASE = 12
+FAST = 4
+REST = 0.01
+
+VIEWPORT = "box.editor.ui.screen.body.center.views.v0"
+SEARCH = "box.editor.ui.screen.body.left.dock.body.hierarchy.bar.search.input"
+FOCUSED = 'eval "box.ui.FocusStatus[box.ui.FocusStatus].focused"'
+
+
+def value(out):
+    v = parse_value(out)
+    return next(iter(v.values())) if isinstance(v, dict) and len(v) == 1 else v
+
+
+def ev(app, expr):
+    return value(app.exec('eval "%s"' % expr))
+
+
+def cam(app, i=0):
+    return ev(app, "box.editor.state.cams[%d]" % i)
+
+
+def vec(p):
+    return [p["x"], p["y"], p["z"]]
+
+
+def forward(c):
+    cp = math.cos(c["pitch"])
+    return [-math.sin(c["yaw"]) * cp, math.sin(c["pitch"]), -math.cos(c["yaw"]) * cp]
+
+
+def right(c):
+    return [math.cos(c["yaw"]), 0, -math.sin(c["yaw"])]
+
+
+def sub(a, b):
+    return [a[k] - b[k] for k in range(3)]
+
+
+def length(a):
+    return math.sqrt(sum(x * x for x in a))
+
+
+def flown(frames, distance, fast=False):
+    """How far holding a key for a number of frames flies, coming to rest after it."""
+    speed = max(distance, 1) * SPEED
+    target = speed * (FAST if fast else 1)
+    ease = 1 - math.exp(-DT * EASE)
+    v = total = 0
+    for _ in range(frames):
+        v += (target - v) * ease
+        total += v * DT
+    while True:
+        v -= v * ease
+        if v < speed * REST:
+            return total, speed
+        total += v * DT
+
+
+def eye(app, i=0):
+    return vec(value(app.exec("get box.editor.vp_%d.camera box.transform.Position" % i)))
+
+
+def settle(app, i=0):
+    """Wait until the camera of a viewport stopped, and return it with where its eye is."""
+    last = [None]
+
+    def still(out):
+        same = out == last[0]
+        last[0] = out
+        return same
+
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.cams[%d]"' % i, still, what="the camera at rest")
+    app.wait_frames(2)
+    return cam(app, i), eye(app, i)
+
+
+def hold(app, key, frames, i=0):
+    app.exec("key_press %s %d" % (key, frames))
+    return settle(app, i)
+
+
+def check_flight(app, before, after, direction, frames, fast=False):
+    """Check that the camera and its eye flew along a direction for as long as a key was held
+    for a number of frames, from before to after: each a camera and where its eye is."""
+    (before, eye_before), (after, eye_after) = before, after
+    expected, speed = flown(frames, before["distance"], fast)
+    moved = sub(vec(after["pivot"]), vec(before["pivot"]))
+    eye_moved = sub(eye_after, eye_before)
+    app.check(abs(length(moved) - expected) <= 1.5 * speed * DT * (FAST if fast else 1),
+              "the camera flew %.3f, not %.3f" % (length(moved), expected))
+    along = sum(moved[k] * direction[k] for k in range(3)) / max(length(moved), 1e-6)
+    app.check(along > 0.999, "the camera flew along %s, not %s" % (moved, direction))
+    app.check(length(sub(eye_moved, moved)) < 1e-3,
+              "the eye moved %s and the pivot %s" % (eye_moved, moved))
+    for k in ["yaw", "pitch", "distance", "mode"]:
+        app.check(after[k] == before[k], "flying changed the %s of the camera" % k)
+
+
+def test_w_and_s_fly_along_the_view(app):
+    app.check(ev(app, "box.editor.state.selection.count()") == 0, "the editor starts selected")
+    tool = ev(app, "box.editor.state.tool")
+    undo = ev(app, "box.editor.state.undo.count()")
+    before = settle(app)
+    after = hold(app, "W", 40)
+    check_flight(app, before, after, forward(before[0]), 40)
+    back = hold(app, "S", 40)
+    check_flight(app, after, back, [-x for x in forward(before[0])], 40)
+    app.check(ev(app, "box.editor.state.tool") == tool, "W or S changed the tool")
+    app.check(ev(app, "box.editor.state.undo.count()") == undo, "flying added to the history")
+
+    app.exec("edit.orbit 0 120 0")
+    app.exec("edit.zoom 0 1")
+    turned = settle(app)
+    check_flight(app, turned, hold(app, "W", 20), forward(turned[0]), 20)
+
+
+def test_a_and_d_fly_to_the_side(app):
+    before = settle(app)
+    after = hold(app, "D", 30)
+    check_flight(app, before, after, right(before[0]), 30)
+    check_flight(app, after, hold(app, "A", 30), [-x for x in right(before[0])], 30)
+
+
+def test_q_and_e_fly_down_and_up_in_the_world(app):
+    before = settle(app)
+    after = hold(app, "E", 30)
+    check_flight(app, before, after, [0, 1, 0], 30)
+    check_flight(app, after, hold(app, "Q", 30), [0, -1, 0], 30)
+    app.check(ev(app, "box.editor.state.tool") == "move", "Q or E changed the tool")
+
+
+def test_shift_flies_faster(app):
+    before = settle(app)
+    app.exec("key_down Shift")
+    app.exec("key_press W 30")
+    app.exec("key_up Shift")
+    check_flight(app, before, settle(app), forward(before[0]), 30, fast=True)
+
+
+def test_keys_fly_in_a_focused_viewport(app):
+    r = ev(app, "box.editor.state.rects[0]")
+    app.exec("mouse_click left [%d, %d]" % (r["x"] + r["w"] / 2, r["y"] + 12))
+    app.wait_input()
+    app.wait_for(FOCUSED, '"%s"' % VIEWPORT, what="the focused viewport")
+    app.check(ev(app, "box.editor.state.selection.count()") == 0, "the click selected")
+
+    before = settle(app)
+    after = hold(app, "W", 40)
+    check_flight(app, before, after, forward(before[0]), 40)
+
+    app.exec("key_down Shift")
+    app.exec("key_press E 30")
+    app.exec("key_up Shift")
+    check_flight(app, after, settle(app), [0, 1, 0], 30, fast=True)
+    app.check(ev(app, "box.editor.state.fly_held") == [], "keys stayed held")
+    app.check(ev(app, "box.editor.state.tool") == "move", "W or E changed the tool")
+
+
+def test_selection_keeps_the_keys_of_the_tools(app):
+    app.exec("edit.select cube")
+    app.wait_for('eval "box.editor.state.active == cube"', lambda out: value(out) is True,
+                 what="the selected cube")
+    before = cam(app)
+    for key, tool in [("E", "rotate"), ("Q", "select"), ("W", "move")]:
+        app.exec("key_press %s 20" % key)
+        app.wait_input()
+        app.wait_for('eval "box.editor.state.tool"', '"%s"' % tool, what="the %s tool" % tool)
+    for key in ["A", "S", "D"]:
+        app.exec("key_press %s 20" % key)
+        app.wait_input()
+    app.wait_frames(10)
+    app.check(cam(app) == before, "the camera flew with a selection")
+
+
+def test_selection_keeps_the_keys_of_the_tools_in_a_focused_viewport(app):
+    s = ev(app, "box.picking.project(box.editor.vp_0.views.scene_view, {0, 0.5, 0})")
+    r = ev(app, "box.editor.state.rects[0]")
+    app.exec("mouse_click left [%d, %d]" % (s["x"] + r["x"], s["y"] + r["y"]))
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.active == cube"', lambda out: value(out) is True,
+                 what="the clicked cube")
+    app.wait_for(FOCUSED, '"%s"' % VIEWPORT, what="the focused viewport")
+    before = settle(app)
+    for key, tool in [("E", "rotate"), ("W", "move")]:
+        app.exec("key_press %s 20" % key)
+        app.wait_input()
+        app.wait_for('eval "box.editor.state.tool"', '"%s"' % tool, what="the %s tool" % tool)
+    app.wait_frames(10)
+    app.check(cam(app) == before[0], "the camera flew with a selection")
+
+    app.exec("key_press Escape")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.selection.count()"', "0", what="the empty selection")
+    check_flight(app, before, hold(app, "W", 20), forward(before[0]), 20)
+
+
+def test_focused_text_field_takes_the_keys(app):
+    p = value(app.exec("get %s box.transform.WorldTransform.position" % SEARCH))
+    s = ev(app, "box.picking.project(box.editor.ui.view, {%g, %g, 0})" % (p["x"], p["y"]))
+    app.exec("mouse_click left [%d, %d]" % (s["x"], s["y"]))
+    app.wait_input()
+    app.wait_for(FOCUSED, '"%s"' % SEARCH, what="the focused search")
+    before = cam(app)
+    app.exec("key_press W 30")
+    app.exec("key_press E 30")
+    app.wait_input()
+    app.wait_frames(10)
+    app.check(cam(app) == before, "the camera flew while typing")
+    app.check(app.exec(FOCUSED) == '"%s"' % SEARCH, "the keys took the focus of the search")
+    app.exec("key_type we")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.filter"', '"we"', what="the typed search")
+    app.check(cam(app) == before, "the camera flew while typing")
+
+
+def test_the_viewport_under_the_pointer_flies(app):
+    app.exec("edit.viewports 2")
+    app.wait_for('eval "box.editor.state.rects[1].w > 0"', lambda out: value(out) is True,
+                 what="the second viewport")
+    app.wait_input()
+    first = cam(app, 0)
+    second = settle(app, 1)
+    r = ev(app, "box.editor.state.rects[1]")
+    app.exec("mouse_move [%d, %d]" % (r["x"] + r["w"] / 2, r["y"] + r["h"] / 2))
+    app.wait_input()
+    check_flight(app, second, hold(app, "D", 30, 1), right(second[0]), 30)
+    app.check(cam(app, 0) == first, "the viewport away from the pointer flew")
+    app.check(ev(app, "box.editor.state.view") == 1, "the viewport that flew is not the active one")
+
+
+def test_orthographic_view_zooms_along_its_view(app):
+    app.exec("edit.view_mode 0 top")
+    app.wait_for('eval "box.editor.state.cams[0].mode"', '"top"', what="the top view")
+    before = settle(app)[0]
+    after = hold(app, "W", 30)[0]
+    app.check(after["distance"] < before["distance"] * 0.9, "W did not zoom the top view in")
+    app.check(length(sub(vec(after["pivot"]), vec(before["pivot"]))) < 1e-3,
+              "W moved the pivot of the top view: %s" % after["pivot"])
+    side = hold(app, "D", 30)[0]
+    app.check(side["distance"] == after["distance"], "D zoomed the top view")
+    app.check(side["pivot"]["x"] > after["pivot"]["x"] + 0.5, "D did not fly the top view right")
+    app.check(hold(app, "E", 30)[0]["distance"] > side["distance"] * 1.1,
+              "E did not zoom the top view out")

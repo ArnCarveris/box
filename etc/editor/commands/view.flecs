@@ -62,6 +62,25 @@ fn zoom(i: i32, steps: f32) -> f32 {
   d
 }
 
+// Move the camera of a viewport with its pivot by x to the right of the camera, y up in the
+// world and z along the view, in world units. An orthographic view zooms by what goes along its
+// view instead, as moving along it would not change what the view shows
+fn fly(i: i32, x: f32, y: f32, z: f32) -> bool {
+  expect_view(i)
+  const c = view_cam(i)
+  const r = cam_right(c)
+  const f = cam_forward(c)
+  const m: vec3 = {r.x * x + f.x * z, y + f.y * z, r.z * x + f.z * z}
+  const along: f32 = cam_ortho(c) ? dot(m, f) : 0
+  const p = c.pivot
+  const d = cam_ortho(c) ?
+    flecs.script.math.clamp(c.distance * exp(-along / max(c.distance, 0.05)), 0.05, 20000) :
+    c.distance
+  cam_put(i, {mode: c.mode,
+    pivot: {p.x + m.x - f.x * along, p.y + m.y - f.y * along, p.z + m.z - f.z * along},
+    yaw: c.yaw, pitch: c.pitch, distance: d})
+}
+
 // Look at the pivot of a viewport from a view: perspective, top, bottom, front, back, right
 // or left
 fn view_mode(i: i32, mode: string) -> string {

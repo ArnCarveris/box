@@ -368,3 +368,56 @@ template Viewports {
     ViewportPanel "v{list[0]}"(view: list[0])
   }
 }
+
+// The viewport under the pointer, else the one that was used last
+fn pointer_view() -> i32 {
+  const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
+  mut at = state.view
+
+  for k in shown_views(state.viewports, state.focus_view) {
+    const r = state.rects[k]
+
+    if cursor.x >= r.x && cursor.y >= r.y && cursor.x < r.x + r.w && cursor.y < r.y + r.h {
+      at = k
+    }
+  }
+
+  at
+}
+
+// Flies the camera of the viewport under the pointer, else of the one that was used last, while
+// keys of fly_keys are held and fly_ready allows it. It speeds up and slows down smoothly, faster
+// the farther the camera is from its pivot
+async {
+  while true {
+    await next_frame()
+    const typing = ui.focused() != 0 && ui.focused().has(TextEdit)
+    const dir: vec3 = fly_ready(typing) ? fly_input() : {0, 0, 0}
+    const v0 = state.fly_velocity
+    const idle = state.playing || (v0.x == 0 && v0.y == 0 && v0.z == 0)
+    const held = dir.x != 0 || dir.y != 0 || dir.z != 0
+
+    if idle && held {
+      state.fly_view = box.command.commands.edit.view_use(pointer_view())
+    }
+
+    if state.playing && !idle {
+      state.fly_velocity = {0, 0, 0}
+    } else if !idle || held {
+      const dt: f32 = flecs.script.math.clamp(box.app.Status[box.app.Status].delta_time, 0, 0.1)
+      const speed: f32 = max(view_cam(state.fly_view).distance, 1) * 0.8
+      const ease: f32 = 1 - exp(-dt * 12)
+      const v: vec3 = {v0.x + (dir.x * speed - v0.x) * ease,
+        v0.y + (dir.y * speed - v0.y) * ease,
+        v0.z + (dir.z * speed - v0.z) * ease}
+      const rest = !held && sqrt(v.x * v.x + v.y * v.y + v.z * v.z) < speed * 0.01
+
+      if rest {
+        state.fly_velocity = {0, 0, 0}
+      } else {
+        state.fly_velocity = v
+        box.command.commands.edit.fly(state.fly_view, v.x * dt, v.y * dt, v.z * dt)
+      }
+    }
+  }
+}

@@ -153,7 +153,8 @@ template Workspace {
   KeyCapture
 
   // A key runs the command line the keymap has for it, a text field keeps the keys that do not
-  // run while typing
+  // run while typing. The keys of fly_keys are held for flying until they come up or the
+  // focus leaves the widget
   async {
     while true {
       const e = await on.key_down(this)
@@ -167,6 +168,24 @@ template Workspace {
       } else if command != "" {
         box.command.commands.run(command)
       }
+
+      if !typing && !e.ctrl && !e.meta && !e.alt {
+        fly_hold(e.key, true)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.key_up(this)
+      fly_hold(e.key, false)
+    }
+  }
+
+  async {
+    while true {
+      await on.blur(this)
+      fly_release()
     }
   }
 
