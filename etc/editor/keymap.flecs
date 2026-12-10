@@ -48,8 +48,9 @@ export const keymap: KeyBind[] = [
   {"p", P, true, true, "edit.palette", "View", "Command palette", true}
 ]
 
-// What the mouse does in a viewport, for the list of shortcuts
-export const mouse_binds: KeyBind[] = [
+// What the mouse does in a viewport and the keys of fly_keys and Shift while nothing is selected,
+// for the list of shortcuts
+export const view_binds: KeyBind[] = [
   {"Click", None, false, false, "", "Viewport", "Select"},
   {"Ctrl+Click", None, false, false, "", "Viewport", "Toggle in selection"},
   {"Right drag", None, false, false, "", "Viewport", "Orbit"},
@@ -59,11 +60,22 @@ export const mouse_binds: KeyBind[] = [
   {"Wheel", None, false, false, "", "Viewport", "Zoom"},
   {"Right click", None, false, false, "", "Viewport", "Context menu"},
   {"Click axis", None, false, false, "", "Viewport", "Look along axis"},
-  {"Shift+Click axis", None, false, false, "", "Viewport", "Look along opposite axis"}
+  {"Shift+Click axis", None, false, false, "", "Viewport", "Look along opposite axis"},
+  {"w", W, false, false, "", "Fly when nothing is selected", "Forward"},
+  {"ArrowUp", Up, false, false, "", "Fly when nothing is selected", "Forward"},
+  {"s", S, false, false, "", "Fly when nothing is selected", "Back"},
+  {"ArrowDown", Down, false, false, "", "Fly when nothing is selected", "Back"},
+  {"a", A, false, false, "", "Fly when nothing is selected", "Left"},
+  {"ArrowLeft", Left, false, false, "", "Fly when nothing is selected", "Left"},
+  {"d", D, false, false, "", "Fly when nothing is selected", "Right"},
+  {"ArrowRight", Right, false, false, "", "Fly when nothing is selected", "Right"},
+  {"q", Q, false, false, "", "Fly when nothing is selected", "Down"},
+  {"e", E, false, false, "", "Fly when nothing is selected", "Up"},
+  {"Shift", ShiftLeft, false, false, "", "Fly when nothing is selected", "Faster"}
 ]
 
 // A key that flies the camera of a viewport while it is held: x to the right of the camera, y up
-// in the world and z along the view
+// in the world and z ahead of it along the ground, see the fly command
 struct FlyKey(key: string, code: Key, x: f32, y: f32, z: f32)
 
 export const fly_keys: FlyKey[] = [
@@ -72,7 +84,11 @@ export const fly_keys: FlyKey[] = [
   {"a", A, -1, 0, 0},
   {"d", D, 1, 0, 0},
   {"q", Q, 0, -1, 0},
-  {"e", E, 0, 1, 0}
+  {"e", E, 0, 1, 0},
+  {"ArrowUp", Up, 0, 0, 1},
+  {"ArrowDown", Down, 0, 0, -1},
+  {"ArrowLeft", Left, -1, 0, 0},
+  {"ArrowRight", Right, 1, 0, 0}
 ]
 
 // Whether the keys of fly_keys fly the camera: while nothing is selected, no text field has the

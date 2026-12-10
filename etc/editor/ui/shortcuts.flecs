@@ -1,6 +1,6 @@
-// The list of keyboard shortcuts: the keys of the keymap by group, and what the mouse does in a
-// viewport, in a dialog over the editor. Escape, the close button or a press next to the dialog
-// closes it.
+// The list of keyboard shortcuts: the keys of the keymap by group, and what the mouse and the fly
+// keys do in a viewport, in a dialog over the editor. Escape, the close button or a press next to
+// the dialog closes it.
 
 module box.editor
 
@@ -149,7 +149,7 @@ template ShortcutsDialog {
         Layout: {direction: Row, padding: {12, 16, 18, 18}, spacing: 28}
         ShortcutColumn tools(groups: ["Tools", "View", "Scene"], binds: keymap)
         ShortcutColumn editing(groups: ["Selection", "Edit"], binds: keymap)
-        ShortcutColumn mouse(groups: ["Viewport"], binds: mouse_binds)
+        ShortcutColumn view(groups: ["Viewport", "Fly when nothing is selected"], binds: view_binds)
       }
     }
   }

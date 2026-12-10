@@ -1,9 +1,9 @@
 """Flying the camera of a viewport with the keys of the editor over the shell endpoints: while
-nothing is selected W and S fly along the view, A and D to the side and Q and E down and up in
-the world, faster with Shift, with or without a widget of the editor focused. The pivot moves
-with the camera, an orthographic view zooms instead of flying along its view, the viewport under
-the pointer flies, and the undo history keeps nothing of it. With a selection the keys run their
-commands, and a focused text field takes them.
+nothing is selected W and S or Up and Down fly ahead along the ground, A and D or Left and Right
+to the side and only Q and E down and up in the world, faster with Shift, with or without a
+widget of the editor focused. The pivot moves with the camera, an orthographic view zooms instead
+of flying along its view, the viewport under the pointer flies, and the undo history keeps
+nothing of it. With a selection the keys run their commands, and a focused text field takes them.
 
 Every case runs in a fresh apps/boxrun process that opens the editor (--edit) on
 test/assets/scenes/editor_view.flecs (named from the repository root).
@@ -44,8 +44,7 @@ def vec(p):
 
 
 def forward(c):
-    cp = math.cos(c["pitch"])
-    return [-math.sin(c["yaw"]) * cp, math.sin(c["pitch"]), -math.cos(c["yaw"]) * cp]
+    return [-math.sin(c["yaw"]), 0, -math.cos(c["yaw"])]
 
 
 def right(c):
@@ -117,15 +116,20 @@ def check_flight(app, before, after, direction, frames, fast=False):
         app.check(after[k] == before[k], "flying changed the %s of the camera" % k)
 
 
-def test_w_and_s_fly_along_the_view(app):
+def test_w_and_s_fly_ahead_along_the_ground(app):
     app.check(ev(app, "box.editor.state.selection.count()") == 0, "the editor starts selected")
     tool = ev(app, "box.editor.state.tool")
     undo = ev(app, "box.editor.state.undo.count()")
     before = settle(app)
+    app.check(before[0]["pitch"] < -0.1, "the camera does not look down: %s" % before[0])
     after = hold(app, "W", 40)
     check_flight(app, before, after, forward(before[0]), 40)
+    app.check(after[0]["pivot"]["y"] == before[0]["pivot"]["y"],
+              "W changed the height of the pivot: %s" % after[0]["pivot"])
     back = hold(app, "S", 40)
     check_flight(app, after, back, [-x for x in forward(before[0])], 40)
+    app.check(back[0]["pivot"]["y"] == before[0]["pivot"]["y"],
+              "S changed the height of the pivot: %s" % back[0]["pivot"])
     app.check(ev(app, "box.editor.state.tool") == tool, "W or S changed the tool")
     app.check(ev(app, "box.editor.state.undo.count()") == undo, "flying added to the history")
 
@@ -148,6 +152,135 @@ def test_q_and_e_fly_down_and_up_in_the_world(app):
     check_flight(app, before, after, [0, 1, 0], 30)
     check_flight(app, after, hold(app, "Q", 30), [0, -1, 0], 30)
     app.check(ev(app, "box.editor.state.tool") == "move", "Q or E changed the tool")
+
+
+def test_w_keeps_the_height_of_a_pitched_camera(app):
+    for dx, dy, label in [(120, -150, "up"), (0, 300, "down"), (-200, -1000, "straight up"),
+                          (0, 1000, "straight down")]:
+        app.exec("edit.orbit 0 %d %d" % (dx, dy))
+        before = settle(app)
+        after = hold(app, "W", 20)
+        check_flight(app, before, after, forward(before[0]), 20)
+        app.check(after[0]["pivot"]["y"] == before[0]["pivot"]["y"],
+                  "W changed the height of a camera looking %s: %s" % (label, after[0]))
+        side = hold(app, "D", 20)
+        check_flight(app, after, side, right(before[0]), 20)
+        app.check(side[0]["pivot"]["y"] == before[0]["pivot"]["y"],
+                  "D changed the height of a camera looking %s: %s" % (label, side[0]))
+        up = hold(app, "E", 20)
+        check_flight(app, side, up, [0, 1, 0], 20)
+        app.check(up[0]["pivot"]["y"] > side[0]["pivot"]["y"] + 0.1,
+                  "E did not raise a camera looking %s: %s" % (label, up[0]))
+        down = hold(app, "Q", 20)
+        check_flight(app, up, down, [0, -1, 0], 20)
+
+
+def test_arrows_fly_when_nothing_is_selected(app):
+    tool = ev(app, "box.editor.state.tool")
+    undo = ev(app, "box.editor.state.undo.count()")
+    expanded = ev(app, "box.editor.state.expanded")
+    before = settle(app)
+    ahead = hold(app, "Up", 30)
+    check_flight(app, before, ahead, forward(before[0]), 30)
+    back = hold(app, "Down", 30)
+    check_flight(app, ahead, back, [-x for x in forward(before[0])], 30)
+    side = hold(app, "Right", 30)
+    check_flight(app, back, side, right(before[0]), 30)
+    check_flight(app, side, hold(app, "Left", 30), [-x for x in right(before[0])], 30)
+    app.check(ev(app, "box.editor.state.selection.count()") == 0, "an arrow selected")
+    app.check(ev(app, "box.editor.state.expanded") == expanded, "an arrow expanded a row")
+    app.check(ev(app, "box.editor.state.tool") == tool, "an arrow changed the tool")
+    app.check(ev(app, "box.editor.state.undo.count()") == undo, "flying added to the history")
+
+    rest = settle(app)
+    app.exec("key_down Shift")
+    app.exec("key_press Up 30")
+    app.exec("key_up Shift")
+    check_flight(app, rest, settle(app), forward(before[0]), 30, fast=True)
+
+
+def test_arrows_fly_in_a_focused_viewport(app):
+    r = ev(app, "box.editor.state.rects[0]")
+    app.exec("mouse_click left [%d, %d]" % (r["x"] + r["w"] / 2, r["y"] + 12))
+    app.wait_input()
+    app.wait_for(FOCUSED, '"%s"' % VIEWPORT, what="the focused viewport")
+    app.check(ev(app, "box.editor.state.selection.count()") == 0, "the click selected")
+    before = settle(app)
+    after = hold(app, "Up", 30)
+    check_flight(app, before, after, forward(before[0]), 30)
+    check_flight(app, after, hold(app, "Left", 30), [-x for x in right(before[0])], 30)
+    app.check(ev(app, "box.editor.state.selection.count()") == 0, "an arrow selected")
+    app.check(ev(app, "box.editor.state.fly_held") == [], "keys stayed held")
+
+
+def test_arrows_step_through_the_hierarchy_with_a_selection(app):
+    order = ev(app, "box.editor.tree_order().map((e) -> { e.path() })")
+    at = order.index("cube")
+    app.check(0 < at < len(order) - 1, "the cube is not between rows: %s" % order)
+    app.exec("edit.select cube")
+    app.wait_for('eval "box.editor.state.active == cube"', lambda out: value(out) is True,
+                 what="the selected cube")
+    before = settle(app)
+    app.exec("key_press Down")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.active.path()"', '"%s"' % order[at + 1],
+                 what="the next row")
+    app.exec("key_press Up")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.active.path()"', '"cube"', what="the row of the cube")
+    app.exec("key_press Up")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.active.path()"', '"%s"' % order[at - 1],
+                 what="the previous row")
+    for key in ["Left", "Right"]:
+        app.exec("key_press %s" % key)
+        app.wait_input()
+    app.wait_frames(10)
+    app.check(cam(app) == before[0], "the camera flew with a selection")
+    app.check(ev(app, "box.editor.state.selection.count()") == 1, "the selection changed")
+
+
+def test_arrows_step_through_the_hierarchy_in_a_focused_viewport(app):
+    order = ev(app, "box.editor.tree_order().map((e) -> { e.path() })")
+    at = order.index("cube")
+    s = ev(app, "box.picking.project(box.editor.vp_0.views.scene_view, {0, 0.5, 0})")
+    r = ev(app, "box.editor.state.rects[0]")
+    app.exec("mouse_click left [%d, %d]" % (s["x"] + r["x"], s["y"] + r["y"]))
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.active == cube"', lambda out: value(out) is True,
+                 what="the clicked cube")
+    app.wait_for(FOCUSED, '"%s"' % VIEWPORT, what="the focused viewport")
+    before = settle(app)
+    app.exec("key_press Down")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.active.path()"', '"%s"' % order[at + 1],
+                 what="the next row")
+    app.wait_frames(10)
+    app.check(cam(app) == before[0], "the camera flew with a selection")
+
+
+def test_focused_text_field_takes_the_arrows(app):
+    p = value(app.exec("get %s box.transform.WorldTransform.position" % SEARCH))
+    s = ev(app, "box.picking.project(box.editor.ui.view, {%g, %g, 0})" % (p["x"], p["y"]))
+    app.exec("mouse_click left [%d, %d]" % (s["x"], s["y"]))
+    app.wait_input()
+    app.wait_for(FOCUSED, '"%s"' % SEARCH, what="the focused search")
+    app.exec("key_type ce")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.filter"', '"ce"', what="the typed search")
+    before = cam(app)
+    for key in ["Up", "Down", "Right"]:
+        app.exec("key_press %s" % key)
+        app.wait_input()
+    app.exec("key_press Left")
+    app.wait_input()
+    app.exec("key_type ub")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.filter"', '"cube"', what="the search typed before e")
+    app.wait_frames(10)
+    app.check(cam(app) == before, "the camera flew while typing")
+    app.check(app.exec(FOCUSED) == '"%s"' % SEARCH, "the arrows took the focus of the search")
+    app.check(ev(app, "box.editor.state.selection.count()") == 0, "an arrow selected")
 
 
 def test_shift_flies_faster(app):

@@ -63,13 +63,14 @@ fn zoom(i: i32, steps: f32) -> f32 {
 }
 
 // Move the camera of a viewport with its pivot by x to the right of the camera, y up in the
-// world and z along the view, in world units. An orthographic view zooms by what goes along its
-// view instead, as moving along it would not change what the view shows
+// world and z ahead of it along the ground, in world units. An orthographic view moves z along
+// its view and zooms by what goes along its view instead, as moving along it would not change
+// what the view shows
 fn fly(i: i32, x: f32, y: f32, z: f32) -> bool {
   expect_view(i)
   const c = view_cam(i)
   const r = cam_right(c)
-  const f = cam_forward(c)
+  const f = cam_ortho(c) ? cam_forward(c) : cam_heading(c)
   const m: vec3 = {r.x * x + f.x * z, y + f.y * z, r.z * x + f.z * z}
   const along: f32 = cam_ortho(c) ? dot(m, f) : 0
   const p = c.pivot
