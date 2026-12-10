@@ -443,6 +443,37 @@ fn delete() -> i32 {
   count
 }
 
+// The first line of the first statement of code up to its arguments, its bases or its scope,
+// which ends with the name of the entity it declares
+fn block_head(code: string) -> string {
+  const head = code.split("\n")[0]
+  const marks: string[] = [":", "(", "\{"]
+  mut end = head.len()
+
+  for mark in marks {
+    const at = head.find(mark)
+
+    if at >= 0 && at < end {
+      end = at
+    }
+  }
+
+  head.sub(0, end)
+}
+
+// The name of the entity the first statement of code declares
+fn block_name(code: string) -> string {
+  const words = block_head(code).trim().split(" ").filter((w) -> { w != "" })
+  words.count() > 0 ? words.last() : ""
+}
+
+// The code with the entity its first statement declares renamed
+fn block_renamed(code: string, name: string) -> string {
+  const old = block_name(code)
+  const at = old != "" ? block_head(code).rfind(old) : -1
+  at >= 0 ? "{code.sub(0, at)}{name}{code.sub(at + old.len(), code.len())}" : code
+}
+
 // Duplicate the selected entities next to themselves and select the copies
 fn duplicate() -> i32 {
   const root: entity = 0
@@ -462,11 +493,7 @@ fn duplicate() -> i32 {
       if owner != 0 && where.template == 0 && !(def_of(e) != 0 && prefab_part(e)) {
         const parent = e.parent()
         const name = unique(parent, e.name())
-        const source = script_source(e)
-        const head = source.split("\n")[0]
-        const at = head.rfind(e.name())
-        const renamed = "{head.sub(0, at)}{name}{head.sub(at + e.name().len(), head.len())}"
-        const code = "{renamed}{source.sub(head.len(), source.len())}"
+        const code = block_renamed(script_source(e), name)
         const declared = parent != 0 && script_get(parent, flecs.core.Identifier).script != 0
         const path = parent != 0 ? "{parent.path()}.{name}" : name
         touch(owner)
@@ -511,19 +538,21 @@ fn rename_entity(e: entity, name: string) -> bool {
 
   if !ok {
     const parent = e.parent()
-    const source = script_source(e)
-    const head = source.split("\n")[0]
-    const at = head.rfind(e.name())
-    const renamed = "{head.sub(0, at)}{name}{head.sub(at + e.name().len(), head.len())}"
     const selected = state.selection.any((s) -> { edit_target(s) == e })
     const path = parent != 0 ? "{parent.path()}.{name}" : name
-    const parent_path = parent != 0 ? parent.path() : ""
-    const declared = parent != 0 && script_get(parent, flecs.core.Identifier).script != 0
+    mut lines = code(owner).split("\n")
+    const row = script_where(e).line - 1
+    const line = row >= 0 && row < lines.count() ? lines[row] : ""
+    const at = block_head(line).rfind(e.name())
+
+    if at < 0 {
+      fail("The statement of {e.path()} does not name it")
+    }
+
+    lines[row] = "{line.sub(0, at)}{name}{line.sub(at + e.name().len(), line.len())}"
     begin("Rename {e.name()}", "")
     touch(owner)
-    script_delete(e)
-    script_insert(declared ? root.lookup(parent_path) : owner,
-      "{renamed}{source.sub(head.len(), source.len())}")
+    script_write(owner.path(), str.join(lines, "\n"))
     commit()
     const moved = root.lookup(path)
 
@@ -650,23 +679,10 @@ fn cut() -> i32 {
   copied
 }
 
-// The name of the entity the first statement of code declares
-fn block_name(code: string) -> string {
-  const head = code.split("\n")[0]
-  const words = head.replace("\{", " ").trim().split(" ").filter((w) -> { w != "" })
-  words.count() > 0 ? words.last().split("(")[0] : ""
-}
-
 // Rename the first statement of code to a name no child of a parent has
 fn paste_rename(code: string, parent: entity) -> string {
-  const head = code.split("\n")[0]
   const old = block_name(code)
-  const name = old != "" ? unique(parent, old) : ""
-  const at = old != "" ? head.rfind(old) : -1
-  const rest = code.sub(head.len(), code.len())
-  at >= 0 && name != old ?
-    "{head.sub(0, at)}{name}{head.sub(at + old.len(), head.len())}{rest}" :
-    code
+  old != "" ? block_renamed(code, unique(parent, old)) : code
 }
 
 // Paste under the entity an edit changes, see paste_in

@@ -179,3 +179,15 @@ def test_template_asset_opens_script(app):
     click(app, [r["entity"] for r in parse_value(menu)
                 if inner(r)["item"]["label"] == "Open Script"][0])
     wait_script(app, "the script of Post from the asset browser")
+
+
+def test_paste_instance_of_template(app):
+    app.exec("edit.select gate.left")
+    app.exec("edit.copy")
+    app.exec("edit.paste")
+    children = parse_value(app.exec("ls gate")) or []
+    app.check("gate.left_2" in children, "the paste made no gate.left_2: %s" % children)
+    pasted = value(app.exec("script_source gate.left_2"))
+    app.check(pasted == "Post left_2(height: 3)", "the statement of gate.left_2 is %r" % pasted)
+    app.check(value(app.exec('eval "box.editor.state.active.path()"')) == "gate.left_2",
+              "the paste did not select gate.left_2")

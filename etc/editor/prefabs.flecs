@@ -20,13 +20,6 @@ using box.std
 export const prefab_transforms: string[] =
   ["box.transform.Position", "box.transform.Rotation", "box.transform.Scale"]
 
-// Whether a component is not part of a material, which a prefab that is only a material has
-fn prefab_own_part(c: id) -> bool {
-  const name = reflect.id(c)
-  !name.starts_with("flecs.") && !name.starts_with("(") && !name.starts_with("box.material.") &&
-    name != "Prefab"
-}
-
 // Whether an entity is an object prefab: a prefab a script outside the engine declares at the
 // root of a hierarchy of prefabs, with parts or with components that are not only a material
 fn object_prefab(p: entity) -> bool {

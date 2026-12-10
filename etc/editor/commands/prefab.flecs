@@ -3,10 +3,11 @@
 // instance overrides and turning an instance into entities of its own. Each command is one step
 // of the undo history.
 //
-// A prefab is declared "@tree ChildOf" above the statements that use it: at the top of the
-// script of the entity it is made of, or in a script in the folder of the scene that the scene
-// includes. A command that changes the statement of an instance writes the script without the
-// statement and then with its new code, so that the instance is made again from its prefab.
+// A prefab is declared "@tree ChildOf" above the statements that use it: above the first of
+// them in the script of the entity it is made of, or in a script in the folder of the scene that
+// the scene includes. A command that changes the statement of an instance writes the script
+// without the statement and then with its new code, so that the instance is made again from its
+// prefab.
 
 module box.command.commands.edit
 
@@ -23,38 +24,22 @@ fn prefab_abort(text: string) -> bool {
   fail(text)
 }
 
-// The lines a script starts with: comments, empty lines, module, include and using
-fn prefab_header_lines(code: string) -> i32 {
+// Code with text inserted above the statement at a line and the comments right above it
+fn prefab_code_above(code: string, line: i32, text: string) -> string {
   const lines = code.split("\n")
-  mut head = 0
-  mut leading = true
+  mut first = line - 1
 
-  for i in 0..lines.count() {
-    const t = lines[i].trim()
-    const top = t == "" || t.starts_with("//") || t.starts_with("using ") ||
-      t.starts_with("include ") || t.starts_with("module ")
-
-    if leading && top {
-      head = i + 1
-    } else {
-      leading = false
-    }
+  while first > 0 && lines[first - 1].trim().starts_with("//") {
+    first -= 1
   }
 
-  head
-}
-
-// Code with text inserted above its statements, below the lines it starts with
-fn prefab_code_top(code: string, text: string) -> string {
-  const lines = code.split("\n")
-  const head = prefab_header_lines(code)
   mut out: string[] = []
 
-  for i in 0..head {
+  for i in 0..first {
     out.push(lines[i])
   }
 
-  if head > 0 && lines[head - 1].trim() != "" {
+  if first > 0 && lines[first - 1].trim() != "" {
     out.push("")
   }
 
@@ -62,15 +47,24 @@ fn prefab_code_top(code: string, text: string) -> string {
     out.push(l)
   }
 
-  if head >= lines.count() || lines[head].trim() != "" {
-    out.push("")
-  }
+  out.push("")
 
-  for i in head..lines.count() {
+  for i in first..lines.count() {
     out.push(lines[i])
   }
 
   str.join(out, "\n")
+}
+
+// The line of the statement at the root of the script that declares an entity or its ancestor
+fn prefab_root_line(e: entity) -> i32 {
+  mut top = e
+
+  while top.parent() != 0 {
+    top = top.parent()
+  }
+
+  script_where(top).line
 }
 
 // Code with text after its statements
@@ -319,15 +313,16 @@ fn prefab_replace_with(e: entity, p: entity) -> bool {
 }
 
 // Declare a prefab in a file in the open transaction, returns the script of the file. In the
-// script that declares the entity the prefab is made of it goes above the statements, in
-// another script of the scene below them. A file the scene does not load yet gets the prefab
-// on disk, made with the using lines of the scene when it is new, and the scene includes it
-fn prefab_declare_in(file: string, title: string, def: string, owner: entity) -> entity {
+// script that declares the entity the prefab is made of it goes above the statement at a line,
+// in another script of the scene below the statements. A file the scene does not load yet gets
+// the prefab on disk, made with the using lines of the scene when it is new, and the scene
+// includes it
+fn prefab_declare_in(file: string, title: string, def: string, owner: entity, line: i32) -> entity {
   const s = loaded_script(file)
 
   if s != 0 {
     touch(s)
-    script_write(s.path(), s == owner ? prefab_code_top(code(s), def) :
+    script_write(s.path(), s == owner ? prefab_code_above(code(s), line, def) :
       prefab_code_end(prefab_code_using(code(s)), def))
   } else {
     if include_name(file) == "" || !reflect.alive(state.scene) {
@@ -375,7 +370,7 @@ fn prefab_make(e: entity, name: string, file: string) -> entity {
   const path = e.path()
   const source = script_source(e)
   const head = source.split("\n")[0]
-  const at = head.rfind(e.name())
+  const at = block_head(source).rfind(e.name())
   const others = state.selection.filter((s) -> { reflect.alive(s) && s != e })
     .map((s) -> { s.path() })
 
@@ -399,8 +394,18 @@ fn prefab_make(e: entity, name: string, file: string) -> entity {
 
   const def = "@tree ChildOf\nprefab {title}{head.sub(at + e.name().len(), head.len())}" +
     source.sub(head.len(), source.len())
+  mut line = prefab_root_line(e)
+
+  for o in others {
+    const other = root.lookup(o)
+
+    if declared_by(other) == owner && prefab_root_line(other) < line {
+      line = prefab_root_line(other)
+    }
+  }
+
   begin("Make prefab {title}", "")
-  const s = prefab_declare_in(place, title, def, owner)
+  const s = prefab_declare_in(place, title, def, owner, line)
   touch(s)
 
   if root.lookup(title) == 0 {
@@ -742,6 +747,7 @@ fn prefab_unlink(e: entity) -> bool {
   const owner = declared_by(e)
   const own = prefab_own_under(none, e, e)
   mut values: string[] = []
+  mut over: bool[] = []
   mut top: string[] = []
 
   for o in own {
@@ -752,21 +758,25 @@ fn prefab_unlink(e: entity) -> bool {
       for c in reflect.ids(x) {
         if reflect.id(c) == parts[2] {
           const statement = prefab_statement(x, c)
-          values.push(reflect.value_type(c) != 0 ? reflect.get(x, c, "") : statement)
+          const typed = reflect.value_type(c) != 0
+          const overrides = parts[1] == "" && typed && p.has(c)
+          values.push(typed ? reflect.get(x, c, "") : statement)
+          over.push(overrides)
 
-          if parts[1] == "" {
+          if parts[1] == "" && !overrides {
             top.push("  {statement}")
           }
         }
       }
     } else {
       values.push(script_source(x))
+      over.push(false)
     }
   }
 
   const source = script_source(p)
   const head = source.split("\n")[0]
-  const at = head.find(p.name())
+  const at = block_head(source).rfind(p.name())
   const body = source.sub(head.len(), source.len())
   const own_top = top.count() > 0 ? "\n" + str.join(top, "\n") : ""
   const gap = top.count() > 0 && body.trim() != "}" ? "\n" : ""
@@ -784,7 +794,7 @@ fn prefab_unlink(e: entity) -> bool {
     const rel = parts[1]
     const statement = values[i]
 
-    if parts[0] == "set" && rel != "" {
+    if parts[0] == "set" && (rel != "" || over[i]) {
       const target = root.lookup("{path}{rel}")
       const component = parts[2].starts_with("(") ? root : root.lookup(parts[2])
 
