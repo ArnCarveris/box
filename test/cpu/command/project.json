@@ -42,6 +42,7 @@
                     "help_lists_box_commands",
                     "history",
                     "script_call",
+                    "script_try_write",
                     "rest_endpoint",
                     "quit",
                     "console_session",

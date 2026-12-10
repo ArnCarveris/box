@@ -541,18 +541,18 @@ fn asset_include(path: string) -> bool {
   } else {
     begin("Include {fs.base(path)}", "")
     touch(state.scene)
-    script_write(state.scene.path(), with_include(script_text(state.scene), name))
+    const logged = script_try_write(state.scene, with_include(script_text(state.scene), name))
     const problem = script_error(state.scene)
     const own = script_error(loaded_script(path))
-    const reason = include_problem(path, own != "" ? own : problem)
-    ok = problem == ""
+    const reason = include_problem(path, own != "" ? own : problem != "" ? problem : logged)
+    ok = problem == "" && logged == ""
 
     if ok {
       commit()
       asset_scan()
     } else {
       cancel()
-      say("Cannot include {fs.base(path)}: {reason}")
+      fail("Cannot include {fs.base(path)}: {reason}")
     }
   }
 

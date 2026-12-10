@@ -2364,3 +2364,40 @@ void Shell_audio_chords_tracks_and_bars(void) {
     ecs_os_free(out);
     ecs_fini(world);
 }
+
+void Shell_script_try_write(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t script = ecs_script(world, { .code = "a {}\n" });
+    test_assert(script != 0);
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    char *line = flecs_asprintf(
+        "script_try_write #%u \"b { box.transform.Position: {nope} }\"", (uint32_t)script);
+    bool error = true;
+    char *out = box_command_run(world, s, line, &error);
+    test_bool(error, false);
+    test_assert(strstr(out, "nope") != NULL);
+    test_assert(strstr(out, BOX_COMMAND_ERROR) == NULL);
+    ecs_os_free(out);
+    ecs_os_free(line);
+    test_assert(ecs_get(world, script, EcsScript)->error != NULL);
+
+    line = flecs_asprintf("script_try_write #%u \"b {}\"", (uint32_t)script);
+    out = box_command_run(world, s, line, &error);
+    test_bool(error, false);
+    test_str(out, "");
+    ecs_os_free(out);
+    ecs_os_free(line);
+    test_assert(ecs_lookup(world, "b") != 0);
+    test_assert(ecs_get(world, script, EcsScript)->error == NULL);
+
+    line = flecs_asprintf("script_try_write #%u \"b {}\"", (uint32_t)ecs_new(world));
+    out = box_command_run(world, s, line, &error);
+    test_bool(error, true);
+    test_str(out, BOX_COMMAND_ERROR "not a script");
+    ecs_os_free(out);
+    ecs_os_free(line);
+
+    ecs_fini(world);
+}

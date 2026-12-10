@@ -656,15 +656,18 @@ def test_include_of_script_naming_what_it_does_not_include_says_so(app):
     before = scene_code(app)
     steps = value(app.exec('eval "box.editor.state.undo.count()"'))
 
+    message = ("Cannot include materials.flecs: stone on line 6 of %s is not declared by the "
+               "scene or by a script that materials.flecs includes" % materials)
     try:
         out = app.exec("edit.asset_include %s" % materials)
-        app.check(out == "false", "materials.flecs was included without the textures it names")
+        app.fail("materials.flecs was included without the textures it names: %s" % out)
     except Failure as e:
-        app.check("unresolved reference 'stone'" in (e.output or ""),
-                  "including materials.flecs failed with %s" % e.output)
+        app.check(message in (e.output or ""), "the include failed without saying '%s': %s" %
+                  (message, e.output))
+        app.check("unresolved reference" not in (e.output or ""),
+                  "the include failed with the error of the script: %s" % e.output)
     status = value(app.exec('eval "box.editor.state.status"'))
-    app.check("stone on line 6 of %s is not declared" % materials in status,
-              "the status does not name stone and its line: %s" % status)
+    app.check(status == message, "the status bar says %s" % status)
     app.check(scene_code(app) == before, "a refused include changed the scene: %s" %
               scene_code(app))
     app.check(value(app.exec('eval "box.editor.state.undo.count()"')) == steps,

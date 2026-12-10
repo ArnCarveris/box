@@ -1,6 +1,6 @@
 /**
  * @file command/scripts.c
- * @brief The commands that load and unload script files and run a command line, and the
+ * @brief The commands that load, unload and write scripts and run a command line, and the
  * commands that scripts define: the scripts of etc/commands, loaded when box is imported.
  *
  * A script adds a command by declaring a function in the module box.command.commands. A script
@@ -164,6 +164,56 @@ done:
     return;
 }
 
+/** The script_try_write command: replace the code of a script and return the errors that
+ * evaluating it logged, instead of logging them.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The script and its code
+ * @param result Receives the errors, one per line, empty when the code evaluated
+ */
+static void box_cmd_script_try_write(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t script = *(ecs_entity_t*)argv[0].ptr;
+    const char *code = *(char**)argv[1].ptr;
+    ecs_strbuf_t buf = ECS_STRBUF_INIT;
+    ecs_vec_t errors;
+    const EcsScript *s;
+    int32_t i;
+    (void)argc;
+    s = script && ecs_is_alive(world, script) ? ecs_get(world, script, EcsScript) : NULL;
+    if (!s || s->template_) {
+        ecs_err("not a script");
+        goto done;
+    }
+
+    ecs_vec_init_t(NULL, &errors, char*, 0);
+    ecs_log_start_collect_errors(&errors);
+    ecs_script(world, { .entity = script, .code = code ? code : "" });
+    ecs_log_stop_collect_errors();
+    for (i = 0; i < ecs_vec_count(&errors); i ++) {
+        char *error = ecs_vec_get_t(&errors, char*, i)[0];
+        if (i) {
+            ecs_strbuf_appendch(&buf, '\n');
+        }
+
+        ecs_strbuf_appendstr(&buf, error);
+        ecs_os_free(error);
+    }
+
+    ecs_vec_fini_t(NULL, &errors, char*);
+done:
+    *(char**)result->ptr = ecs_strbuf_get(&buf);
+    if (!*(char**)result->ptr) {
+        *(char**)result->ptr = ecs_os_strdup("");
+    }
+}
+
 /** The run command: run a command line and return its output as text. Outside of a session
  * the line runs in a session of its own.
  *
@@ -262,6 +312,17 @@ void box_command_scripts_init(
                 { .name = "script", .type = ecs_id(ecs_entity_t), .brief = "Script to unload" }
             },
             .callback = box_cmd_script_unload
+        });
+    box_command_register(world,
+        "Replace the code of a script and return the errors it logged instead of logging them",
+        (ecs_function_desc_t){
+            .name = "script_try_write",
+            .return_type = ecs_id(ecs_string_t),
+            .params = {
+                { .name = "script", .type = ecs_id(ecs_entity_t), .brief = "Script" },
+                { .name = "code", .type = ecs_id(ecs_string_t), .brief = "Script code" }
+            },
+            .callback = box_cmd_script_try_write
         });
     box_command_register(world, "Run a command line and return its output as text",
         (ecs_function_desc_t){
