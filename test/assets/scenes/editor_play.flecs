@@ -1,7 +1,7 @@
 // Scene of the play mode e2e tests of the editor: a windmill whose sails turn, a first person
-// player that sees the scene through its own view and a lamp whose color expires. The gameplay it
-// includes has a mill whose blades turn and burns a fuse into a spark a third of a second into
-// the game.
+// player that sees the scene through its own view, a gate ahead of the player with an opening
+// 2.5 high and a lamp whose color expires. The gameplay it includes has a mill whose blades turn
+// and burns a fuse into a spark a third of a second into the game.
 
 include editor_play/gameplay
 
@@ -43,6 +43,12 @@ windmill {
     Box: {4, 0.3, 0.1}
     Rgb: {240, 240, 240}
   }
+}
+
+gate {
+  Position: {0, 1.5, -8}
+  Arch: {4, 3, 0.6, opening: 0.5}
+  Rgb: {170, 160, 150}
 }
 
 crate {

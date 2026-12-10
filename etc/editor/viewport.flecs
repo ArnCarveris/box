@@ -99,7 +99,7 @@ for k in shown_views(state.viewports, state.focus_view) {
         }
       }
 
-      if !game {
+      if !state.playing {
         gizmo_view {
           View: {
             camera: gizmo_camera, lighting: {enabled: false}, culling: {enabled: false}, order: 10
@@ -223,7 +223,8 @@ template ViewOverlay {
 // One viewport in the workspace: shows its texture, tells the editor where it is, and turns
 // the pointer into commands. The left button picks, the right button or Alt+left orbits, the
 // middle button or Shift+left pans and the wheel zooms. A double click on an instance of a
-// prefab edits the prefab
+// prefab edits the prefab. While the game plays it shows no gizmos, selection or axes and takes
+// neither the focus nor the pointer, so they go to the game
 template ViewportPanel {
   prop view: i32 = 0
 
@@ -236,11 +237,12 @@ template ViewportPanel {
   Item: {width: {mode: Grow}, height: {mode: Grow}}
   Rect: {1, 1}
   Image: {texture: root.lookup("box.editor.vp_texture_{view}")}
-  Focusable
 
   if !state.playing {
+    Focusable
     InputBlocker
   }
+
   ClipChildren
 
   if active {
@@ -249,10 +251,12 @@ template ViewportPanel {
 
   ViewOverlay overlay(view: view)
 
-  axes {
-    Float: {h: Right, v: Top, anchor_h: Right, anchor_v: Top, x: -6, y: -6, clip: true}
-    Layout: {}
-    AxisWidget gizmo(view: view)
+  if !state.playing {
+    axes {
+      Float: {h: Right, v: Top, anchor_h: Right, anchor_v: Top, x: -6, y: -6, clip: true}
+      Layout: {}
+      AxisWidget gizmo(view: view)
+    }
   }
 
   const measured = this.has(box.layout.Bounds)
@@ -272,9 +276,11 @@ template ViewportPanel {
       const e = await on.drag(this)
       moved += abs(e.delta_x) + abs(e.delta_y)
 
-      if e.buttons == 4 || (e.buttons == 1 && e.alt) {
+      const edit = !state.playing
+
+      if edit && (e.buttons == 4 || (e.buttons == 1 && e.alt)) {
         box.command.commands.edit.orbit(view, e.delta_x, e.delta_y)
-      } else if e.buttons == 2 || (e.buttons == 1 && e.shift) {
+      } else if edit && (e.buttons == 2 || (e.buttons == 1 && e.shift)) {
         box.command.commands.edit.pan(view, e.delta_x, e.delta_y)
       }
     }
@@ -283,7 +289,10 @@ template ViewportPanel {
   async {
     while true {
       const e = await on.scroll(this)
-      box.command.commands.edit.zoom(view, e.delta_y)
+
+      if !state.playing {
+        box.command.commands.edit.zoom(view, e.delta_y)
+      }
     }
   }
 
@@ -299,15 +308,16 @@ template ViewportPanel {
     while true {
       const e = await on.click(this)
       const b = this[box.layout.Bounds]
+      const edit = !state.playing && moved < 4 && e.target == this
 
-      if moved < 4 && e.button == 0 && !e.alt && e.target == this {
+      if edit && e.button == 0 && !e.alt {
         const picked = box.command.commands.edit.pick(view,
           e.local_x + b.width / 2, b.height / 2 - e.local_y, e.ctrl || e.meta || e.shift)
 
         if e.clicks == 2 && picked != 0 && state.prefab_edit == "" && instance_root(picked) != 0 {
           box.command.commands.run("edit.prefab_edit {picked.path()}")
         }
-      } else if moved < 4 && e.button == 2 && e.target == this {
+      } else if edit && e.button == 2 {
         const hit = box.command.commands.edit.pick(view,
           e.local_x + b.width / 2, b.height / 2 - e.local_y, false)
 

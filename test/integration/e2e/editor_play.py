@@ -251,6 +251,71 @@ def test_play_and_stop_again(app):
                   children(app, ""))
 
 
+def viewport_center(app):
+    out = app.exec('eval "box.editor.state.rects[0]"')
+    r = value(out)
+    return int(r["x"] + r["w"] / 2), int(r["y"] + r["h"] / 2)
+
+
+def test_keys_go_to_the_game_after_a_click_in_the_view(app):
+    x, y = viewport_center(app)
+    app.exec("edit.select crate")
+    app.check("box.editor.vp_0.views.gizmo_view" in children(app, "box.editor.vp_0.views"),
+              "the view shows no gizmos while editing")
+    app.exec("mouse_move [%d, %d]" % (x, y))
+    app.exec("key_down SuperLeft")
+    app.exec("key_press P")
+    app.exec("key_up SuperLeft")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.playing"', "true", what="Cmd+P starting the game")
+    app.wait_for("ls box.editor.vp_0.views",
+                 lambda out: "box.editor.vp_0.views.gizmo_view" not in parse_value(out),
+                 what="the gizmos and the selection hidden while playing")
+    app.exec("mouse_click left [%d, %d]" % (x, y))
+    app.wait_input()
+    app.check(state(app, "selection") == ["crate"], "a click in the view selected %s while "
+              "playing" % state(app, "selection"))
+
+    app.exec("key_down W")
+    app.wait_for("get box.controllers.first_person.Forward box.input.ActionState.down", "true",
+                 what="W holding the Forward action of the game")
+    app.wait_frames(30)
+    app.exec("key_up W")
+    app.wait_input()
+    p = position(app, "player")
+    app.check(p["z"] < -0.5 and abs(p["x"]) < 0.1, "the player did not walk forward: %s" % p)
+
+    app.exec("key_down Control")
+    app.exec("key_press P")
+    app.exec("key_up Control")
+    app.wait_input()
+    app.wait_for('eval "box.editor.state.playing"', "false", what="Ctrl+P stopping the game")
+    app.wait_for("get box.types.Play box.types.PlayStatus.playing", "false",
+                 what="the end of the play session")
+    app.wait_frames(2)
+    check_authored(app)
+    app.wait_for("ls box.editor.vp_0.views",
+                 lambda out: "box.editor.vp_0.views.gizmo_view" in parse_value(out),
+                 what="the gizmos back after Stop")
+
+
+def test_the_player_walks_through_the_gate(app):
+    x, y = viewport_center(app)
+    play(app)
+    app.exec("mouse_click left [%d, %d]" % (x, y))
+    app.wait_input()
+    app.exec("key_down W")
+    app.wait_for("get player box.transform.Position.z", lambda out: float(out) < -9.5,
+                 frames=400, what="the player past the gate")
+    app.exec("key_up W")
+    app.wait_input()
+    p = position(app, "player")
+    app.check(abs(p["x"]) < 0.2 and abs(p["y"] - 1.7) < 0.05,
+              "the gate pushed the player aside: %s" % p)
+    stop(app)
+    check_authored(app)
+
+
 def test_pause_holds_the_game(app):
     fails(app, "edit.pause", "The game is not playing")
     play(app)
