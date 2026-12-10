@@ -151,15 +151,28 @@ fn surface_color(e: entity) -> Rgb {
 }
 
 fn material_name(text: string) -> string {
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+  mut clean = ""
   mut out = ""
 
-  for w in text.replace("-", "_").replace(" ", "_").split("_") {
+  for i in 0..text.len() {
+    const c = text.sub(i, i + 1)
+    clean = allowed.contains(c) ? "{clean}{c}" : "{clean}_"
+  }
+
+  for w in clean.split("_") {
     if w != "" {
       out = "{out}{w.sub(0, 1).upper()}{w.sub(1, w.len())}"
     }
   }
 
   out != "" && "0123456789".contains(out.sub(0, 1)) ? "M{out}" : out
+}
+
+fn material_name_problem(name: string) -> string {
+  const title = material_name(name)
+  const root: entity = 0
+  title == "" ? "Name the material" : root.lookup(title) != 0 ? "{title} already exists" : ""
 }
 
 fn entity_name(text: string) -> string {

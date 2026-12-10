@@ -7,6 +7,7 @@ test/assets/scenes/editor_material.flecs (named from the repository root), which
 texture fan, the material prefab Stone with the shape linked that inherits it, the shape plain
 and the entities refs and legacy without a shape.
 """
+import json
 import os
 import shutil
 import tempfile
@@ -140,6 +141,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
     __file__)))))
 
 SCENE_VIEW = "box.editor.vp_0.views.scene_view"
+
+FOCUS = ('eval "box.ui.FocusStatus[box.ui.FocusStatus].focused != 0 ? '
+         'box.ui.FocusStatus[box.ui.FocusStatus].focused.path() : \\"\\""')
 
 PROJECT_SCENE = """using box.transform
 using box.geometry
@@ -378,6 +382,8 @@ def test_save_apply_and_edit_shared_material(app):
         app.exec("edit.texture_assign_image crate albedo %s/fan.svg" % folder)
         app.exec("edit.select crate")
         click(app, button(app, "Save as Material"))
+        find(app, "MaterialNameField", lambda v: v["e"] == "crate", "the name of the material")
+        key(app, "Enter")
         wait_source(app, "crate", "(IsA, Crate)", "crate using its material")
         mats = materials_code(app, folder)
         app.check(CRATE in mats and "fan {" in mats, "the materials script is %s" % mats)
@@ -586,3 +592,40 @@ def test_slot_list_reaches_every_image(app):
     h = parse_value(app.exec("get %s box.layout.Bounds" % area))["height"]
     app.check(abs(y - a) <= h / 2, "the last row is outside the list: %g of %g" % (y - a, h))
     app.exec("key_press Escape")
+
+
+def test_save_material_asks_for_its_name(app):
+    folder = project(app)
+    try:
+        app.exec("edit.select crate")
+        click(app, button(app, "Save as Material"))
+        field = find(app, "MaterialNameField", lambda v: v["e"] == "crate",
+                     "the name of the material")
+        app.wait_for(FOCUS, lambda out: value(out) == field + ".input", what="the focused name")
+        status = value(app.exec("get %s.input box.ui.TextEditStatus" % field))
+        app.check(status["anchor"] == 0 and status["caret"] == len("Crate"),
+                  "the name field selects %d to %d" % (status["anchor"], status["caret"]))
+        app.exec("key_type %s" % json.dumps("brick wall"))
+        key(app, "Enter")
+        wait_source(app, "crate", "(IsA, BrickWall)", "crate using BrickWall")
+        app.check("prefab BrickWall {" in materials_code(app, folder),
+                  "the materials script is %s" % materials_code(app, folder))
+        app.expect('eval "box.editor.state.material_naming"', '""')
+
+        app.exec("edit.set ball box.material.Rgb r 10")
+        app.exec("edit.select ball")
+        click(app, button(app, "Save as Material"))
+        field = find(app, "MaterialNameField", lambda v: v["e"] == "ball",
+                     "the name of the material of ball")
+        app.wait_for(FOCUS, lambda out: value(out) == field + ".input", what="the focused name")
+        app.exec("key_type BrickWall")
+        key(app, "Enter")
+        app.expect('eval "box.editor.state.status"', '"BrickWall already exists"')
+        app.check("(IsA" not in source(app, "ball"), "ball is %s" % source(app, "ball"))
+        app.expect('eval "box.editor.state.material_naming"', '"ball"')
+        key(app, "Escape")
+        app.wait_for('eval "box.editor.state.material_naming"', '""', what="the name closed")
+        app.expect('eval "box.editor.state.active.path()"', '"ball"')
+        app.check(errors(app) == [], "naming the material left errors: %s" % errors(app))
+    finally:
+        remove(app, folder)

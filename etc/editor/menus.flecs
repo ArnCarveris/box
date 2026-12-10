@@ -326,7 +326,7 @@ fn material_menu(e: entity) -> MenuItem[] {
   const prefab = is_material(e)
   mut items: MenuItem[] = [
     item_if("Edit Material", "edit.material_edit {p}", "", "material", m != 0),
-    item_if("Save as Material", "edit.material_save {p} \"\"", "", "save", !prefab),
+    item_if("Save as Material", "edit.material_name_begin {p}", "", "save", !prefab),
     item_if("Unlink Material", "edit.material_unlink {p}", "", "link", m != 0)
   ]
 

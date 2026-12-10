@@ -1220,6 +1220,58 @@ template SurfaceGroup {
   Label caption(text: text.upper(), size: skin.small, color: skin.faint)
 }
 
+template MaterialNameField {
+  prop e: entity = 0
+
+  const path = e.path()
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 4}}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: 3, color: solid(skin.accent)}
+
+  input {
+    TextEdit: {value: state.material_proposal, size: skin.font}
+    Item: {width: {mode: Grow}}
+    Rgb: skin.text
+  }
+
+  async {
+    await focus(input)
+    ui.select(input, 0, state.material_proposal.len())
+  }
+
+  async {
+    while true {
+      const event = await on.submit(this)
+
+      if event.widget.has(TextEdit) {
+        const name = event.widget[TextEdit].value.trim()
+        const problem = material_name_problem(name)
+
+        if name == "" {
+          box.command.commands.edit.material_name_end()
+        } else if problem != "" {
+          box.command.commands.edit.say(problem)
+        } else {
+          box.command.commands.run("edit.material_save {path} {str.quote(name)}")
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.blur(this)
+
+      if !within(event.related, this) {
+        box.command.commands.edit.material_name_end()
+      }
+    }
+  }
+}
+
 template MaterialSection {
   prop e: entity = 0
 
@@ -1266,10 +1318,12 @@ template MaterialSection {
               IconButton unlink(icon: "link", size: 24, tip: "Unlink from {m.name()}",
                 command: "edit.material_unlink {p}")
             }
+          } else if state.material_naming == p {
+            MaterialNameField naming(e: e)
           } else {
             Label none(text: "No material", color: skin.faint)
             Button save(label: "Save as Material", icon: "save", height: 24, flat: false,
-              command: "edit.material_save {p} \"\"")
+              command: "edit.material_name_begin {p}")
           }
         }
       }

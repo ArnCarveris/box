@@ -332,19 +332,58 @@ fn materials_with(title: string, textures: entity[]) -> entity {
   s
 }
 
+fn material_proposal(e: entity) -> string {
+  const base = material_name(e.name())
+  unique(0, base != "" ? base : "Material")
+}
+
+fn material_name_begin(e: entity) -> string {
+  surface_owner(e)
+
+  if is_material(e) {
+    fail("{e.name()} is a material")
+  }
+
+  if material_parts(e).count() == 0 {
+    fail("{e.name()} has no material to save")
+  }
+
+  if state.active != e {
+    select(e)
+  }
+
+  panel_show("inspector")
+  state.material_proposal = material_proposal(e)
+  state.material_naming = e.path()
+  state.material_proposal
+}
+
+fn material_name_end() -> bool {
+  if state.material_naming != "" {
+    state.material_naming = ""
+  }
+
+  true
+}
+
 fn material_save(e: entity, name: string) -> entity {
   const owner = surface_owner(e)
   const root: entity = 0
   const target = e.path()
   const parts = material_parts(e)
   const values = parts.map((c) -> { reflect.get(e, c, "") })
-  const base = material_name(name != "" ? name : e.name())
-  const title = unique(0, base != "" ? base : "Material")
+  const title = name != "" ? material_name(name) : material_proposal(e)
   const old = material_of(e)
 
   if parts.count() == 0 {
     fail("{e.name()} has no material to save")
   }
+
+  if name != "" && material_name_problem(name) != "" {
+    fail(material_name_problem(name))
+  }
+
+  material_name_end()
 
   begin("Save material {title}", "")
   const s = materials_with(title, scene_textures(e))
