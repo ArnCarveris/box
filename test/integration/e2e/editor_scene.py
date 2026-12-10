@@ -485,3 +485,49 @@ def test_created_entities_save_and_load(app):
         app.check(value(app.exec("logs error")) == "", "errors: %s" % app.exec("logs error"))
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_effect_added_to_view_saves_and_loads(app):
+    folder = project(app)
+    try:
+        app.exec("edit.create_kind player")
+        app.exec('edit.create player.view grade "box.effects.ColorGrading: {contrast: 1.1}"')
+        effects = [x["effect"] for x in value(app.exec("get player.view box.view.View"))["effects"]]
+        effects.append("player.view.grade")
+        listed = ", ".join("{effect: %s}" % e for e in effects)
+        app.exec('edit.set player.view box.view.View effects "[%s]"' % listed)
+        app.exec("edit.save")
+        saved = text_of(folder + "/scene.flecs")
+        app.check(saved.index("grade {") < saved.index("effect: player.view.grade"),
+                  "the saved scene uses grade before it declares it: %s" % saved)
+
+        open_scene(app, folder + "/scene.flecs")
+        app.check(code(app).strip() == saved.strip(), "the loaded scene is %s" % code(app))
+        loaded = [x["effect"] for x in value(app.exec("get player.view box.view.View"))["effects"]]
+        app.check(loaded == effects, "the loaded view has the effects %s" % loaded)
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
+
+
+def test_effect_declared_after_view_saves_and_loads(app):
+    folder = project(app)
+    try:
+        app.exec("edit.create_kind game_camera")
+        app.exec('edit.create 0 look "box.effects.ColorGrading: {saturation: 0.8}"')
+        effects = [x["effect"] for x in
+                   value(app.exec("get game_camera.view box.view.View"))["effects"]]
+        effects.insert(0, "look")
+        listed = ", ".join("{effect: %s}" % e for e in effects)
+        app.exec('edit.set game_camera.view box.view.View effects "[%s]"' % listed)
+        app.exec("edit.save")
+        saved = text_of(folder + "/scene.flecs")
+        app.check(saved.index("look {") < saved.index("effect: look"),
+                  "the saved scene uses look before it declares it: %s" % saved)
+
+        open_scene(app, folder + "/scene.flecs")
+        app.check(code(app).strip() == saved.strip(), "the loaded scene is %s" % code(app))
+        loaded = [x["effect"] for x in
+                  value(app.exec("get game_camera.view box.view.View"))["effects"]]
+        app.check(loaded == effects, "the loaded view has the effects %s" % loaded)
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)

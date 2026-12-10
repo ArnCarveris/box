@@ -74,6 +74,164 @@ fn prefab_declare(e: entity, statement: string) -> bool {
   true
 }
 
+fn declared_refs(e: entity, top: string, out: entity[]) -> entity[] {
+  mut list = out
+
+  for c in reflect.ids(e) {
+    for r in reflect.refs(e, c) {
+      const p = r.path()
+
+      if !list.contains(r) && p != top && !p.starts_with("{top}.") && !top.starts_with("{p}.") {
+        list.push(r)
+      }
+    }
+  }
+
+  for k in ls(e) {
+    if script_get(k, flecs.core.Identifier).script != 0 {
+      list = declared_refs(k, top, list)
+    }
+  }
+
+  list
+}
+
+fn indent_of(line: string) -> string {
+  mut n = 0
+
+  while n < line.len() && (line.sub(n, n + 1) == " " || line.sub(n, n + 1) == "\t") {
+    n += 1
+  }
+
+  line.sub(0, n)
+}
+
+fn code_move_up(code: string, from: i32, count: i32, to: i32) -> string {
+  const lines = code.split("\n")
+  mut first = from - 1
+  mut at = to - 1
+
+  while first > 0 && lines[first - 1].trim().starts_with("@") {
+    first -= 1
+  }
+
+  while at > 0 && lines[at - 1].trim().starts_with("@") {
+    at -= 1
+  }
+
+  const end = from - 1 + count
+  const indent = indent_of(lines[at])
+  const old = indent_of(lines[first]).len()
+  mut out: string[] = []
+
+  for i in 0..at {
+    out.push(lines[i])
+  }
+
+  for i in first..end {
+    const l = lines[i]
+    out.push(l.trim() == "" ? "" : l.len() >= old ? "{indent}{l.sub(old, l.len())}" : l)
+  }
+
+  if at > 0 && lines[at - 1].trim() == "" {
+    out.push("")
+  }
+
+  for i in at..first {
+    out.push(lines[i])
+  }
+
+  const next = end < lines.count() ? lines[end].trim() : ""
+
+  if out.last().trim() == "" && (next == "" || next.starts_with("}")) {
+    out.pop()
+  }
+
+  for i in end..lines.count() {
+    out.push(lines[i])
+  }
+
+  str.join(out, "\n")
+}
+
+fn ref_late(e: entity, component: id) -> entity {
+  const v = script_get(e, component)
+  mut late: entity = 0
+
+  for r in reflect.refs(e, component) {
+    if late == 0 && script_get(r, flecs.core.Identifier).script == v.script &&
+      script_where(r).template == 0 && script_where(r).line > v.line
+    {
+      late = r
+    }
+  }
+
+  late
+}
+
+fn ref_raise(late: entity, e: entity, line: i32, s: entity) -> bool {
+  const none: entity[] = []
+  const ep = e.path()
+  mut x = late
+
+  while x.parent() != 0 && x.parent() != e && !ep.starts_with("{x.parent().path()}.") {
+    x = x.parent()
+  }
+
+  mut y = e
+
+  while y != 0 && y.parent() != x.parent() {
+    y = y.parent()
+  }
+
+  const at = x.parent() == e ? line : script_where(y).line
+  mut blocked = script_get(x, flecs.core.Identifier).script != s ||
+    (x.parent() == e && at == script_where(e).line)
+
+  for r in declared_refs(x, x.path(), none) {
+    blocked = blocked || (script_get(r, flecs.core.Identifier).script == s &&
+      script_where(r).template == 0 && script_where(r).line >= at)
+  }
+
+  if blocked {
+    cancel()
+    fail("{late.path()} is declared after {e.path()} in {fs.base(script_file(s))}")
+  }
+
+  script_write(s.path(), code_move_up(code(s), script_where(x).line,
+    script_source(x).split("\n").count(), at))
+
+  if script_error(s) != "" {
+    cancel()
+    fail("Cannot move {x.path()} above {e.path()}: {script_error(s)}")
+  }
+
+  true
+}
+
+fn ref_order(e: entity, component: id) -> bool {
+  const v = script_get(e, component)
+  mut late: entity = 0
+  mut moves = 0
+
+  if v.script != 0 && v.declared {
+    late = ref_late(e, component)
+  }
+
+  while late != 0 {
+    if moves >= 16 {
+      cancel()
+      fail("{late.path()} is declared after {e.path()} in {fs.base(script_file(v.script))}")
+    }
+
+    ref_raise(late, e, script_get(e, component).line, v.script)
+    moves += 1
+    late = ref_late(e, component)
+  }
+
+  true
+}
+
 // Set a member of a component of the entity an edit changes, see assign
 fn assign_to(e: entity, component: id, member: string, value: string, key: string) -> bool {
   const name = reflect.id(component)
@@ -132,6 +290,7 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
       script_set_member(e, component, member, member_text(e, component, member))
     }
 
+    ref_order(e, component)
     commit()
   } else {
     const after = reflect.get(e, component, "")
@@ -392,6 +551,17 @@ fn instantiate_under(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> en
 
   if insert(parent, "{head} \{\n  box.transform.Position: \{{at}}\n}") != 0 {
     e = root.lookup(path)
+  }
+
+  if e != 0 && kind.has(flecs.core.Prefab) {
+    const s = script_get(e, flecs.core.Identifier).script
+
+    if s != 0 && script_get(kind, flecs.core.Identifier).script == s &&
+      script_where(kind).line > script_where(e).line
+    {
+      ref_raise(kind, e, script_where(e).line, s)
+      e = root.lookup(path)
+    }
   }
 
   commit()
