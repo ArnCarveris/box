@@ -1,0 +1,81 @@
+include town_textures
+include medieval_town/materials
+include medieval_town/buildings
+
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+
+sun {
+  Rotation: {0.75, 3.6, 0}
+  DirectionalLight: {intensity: 3}
+}
+
+ground {
+  Position: {0, -0.05, 0}
+  Box: {60, 0.1, 60}
+  Rgb: {255, 255, 255}
+  PbrTextures: {albedo: grass}
+}
+
+window {
+  box.surface.Surface: {1600, 1000, 1, 1, true, Default, Default, 0, 0, null}
+}
+
+sky {
+  box.atmosphere.Atmosphere: {sun: sun}
+}
+
+player {
+  box.transform.Position: {0, 1.7, -0.96}
+  box.transform.Rotation: {0, 0, 0}
+  box.camera.Camera: {fov: 70, near_: 0.05, far_: 1000}
+  box.controllers.FirstPersonController: {}
+  view {
+    gtao {
+      box.effects.Gtao: {radius: 0.5, final_value_power: 2.2}
+    }
+    bloom {
+      box.effects.Bloom: {intensity: 0.2, threshold: 1}
+    }
+    tonemap {
+      box.effects.Tonemap: {}
+    }
+    smaa {
+      box.effects.Smaa: {}
+    }
+    box.view.View: {
+      camera: player,
+      clear: {enabled: true, color: {120, 150, 190, 255}},
+      shadows: {enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]},
+      effects: [{effect: gtao}, {effect: bloom}, {effect: tonemap}, {effect: smaa}]
+    }
+  }
+}
+
+tavern : Tavern {
+  box.transform.Position: {-11, 0, 0}
+}
+
+townhouse : TownHouse {
+  box.transform.Position: {0, 0, 0}
+}
+
+forge : Forge {
+  box.transform.Position: {11, 0, 0}
+}
+
+tower : GuardTower {
+  box.transform.Position: {20, 0, 0}
+}
+
+street {
+  box.transform.Position: {4, 0.03, 7.2}
+  box.geometry.Box: {64, 0.06, 6}
+  box.material.Rgb: {255, 255, 255}
+  PbrTextures: {albedo: cobble, normal: cobble_n}
+  box.material.texture.Mapping: {mode: MappingWorld, size: 3}
+}
