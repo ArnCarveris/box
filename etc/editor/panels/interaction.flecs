@@ -244,7 +244,6 @@ template InteractionEffectRows {
 
   const rows = interaction_effect_rows(e, at, list, index)
   const base = "states[{at}].{list}[{index}]"
-  const typed = list == "set" && box.interaction.value_type(e, at, index) != 0
   const unset = list == "set" && !interaction_value_held(e, at, index)
   const file = str.quote("{base}.file")
   const sounds = state.asset_index.filter((a) -> { a.kind == "audio" }).map((a) -> { a.path })
@@ -267,15 +266,6 @@ template InteractionEffectRows {
 
   for i in 0..rows.count() {
     PropLine "row_{i}"(e: e, component: Interaction, row: rows[i], locked: locked)
-  }
-
-  if list == "set" && !typed {
-    hint {
-      Layout: {direction: Row, v: Middle, padding: {2, 2, 10 + 24, 8}}
-      Item: {width: {mode: Grow}}
-      Label text(text: "Choose a component to set its value", size: skin.small,
-        color: skin.faint)
-    }
   }
 
   if list == "sounds" && sounds.count() > 0 {

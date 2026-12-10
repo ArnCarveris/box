@@ -231,9 +231,6 @@ def test_set_value_edits_member_type(app):
     run(app, 'edit.interaction_add_effect lantern 1 "Set"')
     rows = parse_value(app.exec(SET_ROWS))
     app.check(not any(r["label"] == "value" for r in rows), "a raw value row: %s" % rows)
-    app.wait_for("query box.editor.InteractionEffectRows",
-                 lambda out: "hint" in app.exec("ls %s" % parse_value(out)[0]["entity"]),
-                 what="the hint to choose a component")
 
     run(app, 'edit.set lantern %s "states[1].set[0].component" "box.light.PointLight"' %
         INTERACTION)

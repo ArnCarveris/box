@@ -17,7 +17,7 @@ fn interaction_set(e: entity, text: string) -> bool {
   expect_alive(e)
 
   if text == "" {
-    fail("Cannot make that change to the Interaction of {e.path()}")
+    fail("Cannot edit the Interaction of {e.path()}")
   }
 
   assign(e, Interaction, "", text, "")
@@ -55,7 +55,7 @@ fn interaction_capture_effect(e: entity, state: i32, index: i32) -> bool {
   const text = box.interaction.recapture(e, state, index)
 
   if text == "" {
-    fail("The effect names no target, component or member of {e.path()} to capture")
+    fail("Nothing to capture")
   }
 
   interaction_set(e, text)
@@ -71,7 +71,7 @@ fn interaction_add_effect(e: entity, state: i32, option: string) -> bool {
   const component = kind == "" ? interaction_capture_of(e, option) : none
 
   if kind == "" && component == 0 {
-    fail("{option} is not an effect the state can have")
+    fail("Unknown effect {option}")
   }
 
   kind != "" ? interaction_append(e, kind, state) : interaction_capture(e, state, e, component)
@@ -89,7 +89,7 @@ fn interaction_go(e: entity, name: string) -> bool {
   expect_alive(e)
 
   if !state.playing {
-    fail("Enter a state while the game plays")
+    fail("The game is not playing")
   }
 
   if !box.interaction.go(e, name) {
