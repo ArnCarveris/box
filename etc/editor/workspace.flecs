@@ -96,9 +96,11 @@ template ToolBar {
   Spring gap_a()
 
   Segment run() {
-    IconButton play(icon: state.playing ? "pause" : "play",
-      tip: state.playing ? "Pause" : "Play", keys: "Ctrl+P", command: "edit.play",
+    IconButton play(icon: state.playing ? "stop" : "play",
+      tip: state.playing ? "Stop" : "Play", keys: "Ctrl+P", command: "edit.play",
       active: state.playing, color: state.playing ? skin.text : skin.ok)
+    IconButton pause(icon: "pause", tip: state.paused ? "Resume" : "Pause",
+      command: "edit.pause", active: state.paused, enabled: state.playing)
   }
 
   Spring gap_b()

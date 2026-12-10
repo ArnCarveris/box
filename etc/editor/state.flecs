@@ -75,8 +75,12 @@ state {
   // The scene file edit.open_scene loads in the next frame, empty for none
   export mut pending_scene: string = ""
 
-  // Whether the clock of the game runs
+  // Whether a play session runs the game from the scene, and whether it holds the game
   export mut playing: bool = false
+  export mut paused: bool = false
+
+  // Whether a play session stopped and the selection is found again once the scene is back
+  export mut stopped: bool = false
 
   // Selected entities, the last one is the active entity the inspector shows
   export mut selection: entity[] = []
@@ -134,6 +138,10 @@ state {
   // The view and camera of the game the viewport takes its settings from, 0 for none
   export mut game_view: entity = 0
   export mut game_camera: entity = 0
+
+  // Their paths when a play session started, to find them again when the game deleted them
+  export mut game_view_path: string = ""
+  export mut game_camera_path: string = ""
 
 
   // Panels: where each one is, the tab every dock shows, the widths of the side docks and

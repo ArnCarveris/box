@@ -42,7 +42,7 @@ export const keymap: KeyBind[] = [
   {"n", N, true, false, "edit.new_untitled", "Scene", "New scene", true},
   {"o", O, true, false, "edit.browse_scenes", "Scene", "Open scene", true},
   {"s", S, true, false, "edit.save", "Scene", "Save", true},
-  {"p", P, true, false, "edit.play", "Scene", "Play or pause", true},
+  {"p", P, true, false, "edit.play", "Scene", "Play or stop", true},
   {"p", P, true, true, "edit.palette", "View", "Command palette", true}
 ]
 

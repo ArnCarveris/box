@@ -158,8 +158,9 @@ fn ring_grab(view: i32, axis: i32) -> vec2 {
 }
 
 // Start a drag of a handle in a viewport: remember the value of every selected entity the
-// tool can change and where the pointer meets the handle. A ring of the rotate tool turns
-// each entity about the axis in the space of its parent, or in local space about its own axis
+// tool can change and where the pointer meets the handle, none while the game plays. A ring of
+// the rotate tool turns each entity about the axis in the space of its parent, or in local
+// space about its own axis
 fn grab(view: i32, axis: i32) -> i32 {
   const none: entity[] = []
   const no_values: f32[] = []
@@ -170,7 +171,9 @@ fn grab(view: i32, axis: i32) -> i32 {
   mut axes = no_values
 
   for e in state.selection {
-    if reflect.alive(e) && editable(e, component) {
+    if state.playing {
+      say("The game is playing")
+    } else if reflect.alive(e) && editable(e, component) {
       if !e.has(component) {
         shell.commands.core.add(e, component)
       }

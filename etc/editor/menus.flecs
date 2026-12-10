@@ -190,7 +190,7 @@ fn prefab_items(e: entity) -> MenuItem[] {
 }
 
 fn view_menu(tool: string, space: string, snap: bool, grid: bool, engine: bool, views: i32,
-  playing: bool) -> MenuItem[]
+  playing: bool, paused: bool) -> MenuItem[]
 {
   const items: MenuItem[] = [
     check("Select Tool", "edit.tool select", "Q", tool == "select"),
@@ -208,7 +208,8 @@ fn view_menu(tool: string, space: string, snap: bool, grid: bool, engine: bool, 
     sep(),
     check("Show Engine Entities", "edit.toggle_engine", "", engine),
     sep(),
-    item(playing ? "Pause" : "Play", "edit.play", "Ctrl+P", playing ? "pause" : "play")
+    item(playing ? "Stop" : "Play", "edit.play", "Ctrl+P", playing ? "stop" : "play"),
+    item_if(paused ? "Resume" : "Pause", "edit.pause", "", paused ? "play" : "pause", playing)
   ]
   items
 }
@@ -242,7 +243,7 @@ fn menu_items(title: string) -> MenuItem[] {
     state.clipboard != ""), prefab_items(state.active)) :
   title == "Create" ? create_menu("") :
   title == "View" ? view_menu(state.tool, state.space, state.snap, state.grid, state.show_engine,
-    state.viewports, state.playing) :
+    state.viewports, state.playing, state.paused) :
   title == "Window" ? window_menu(state.panels) :
   help_menu()
 }

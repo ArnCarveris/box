@@ -51,33 +51,102 @@ fn attach() -> entity {
   state.game_view
 }
 
-// Give the view of the game its camera back and let the game run
-fn detach() -> bool {
+// End the play session: the scene goes back to how it was when Play started at the start of
+// the next frame, after which the selection is found again. Returns whether a session ran
+fn stop() -> bool {
+  const was = state.playing
+
+  if was {
+    remember()
+    box.types.Play[box.types.Play] = {playing: false, scene: state.scene}
+    reflect.set(box.types.GameClock, box.types.GameClock, "paused", "true")
+    state.playing = false
+    state.paused = false
+    state.stopped = true
+    say("Stopped")
+  }
+
+  was
+}
+
+// Stop the game and give the view of the game its camera back, the game stays paused
+fn release() -> bool {
+  stop()
+
   if reflect.alive(state.game_view) && reflect.alive(state.game_camera) {
     reflect.set(state.game_view, box.view.View, "camera", state.game_camera.path())
   }
 
-  reflect.set(box.types.GameClock, box.types.GameClock, "paused", "false")
   const nil: entity = 0
   state.game_view = nil
   state.game_camera = nil
   true
 }
 
-// Pause the game or let it run, returns whether it runs
+// Find the selection and the view and camera of the game again once a play session that stopped
+// put the scene back, also when the game deleted them and the stop made them again
+fn stopped() -> bool {
+  const root: entity = 0
+
+  if !reflect.alive(state.game_view) && state.game_view_path != "" {
+    state.game_view = root.lookup(state.game_view_path)
+  }
+
+  if !reflect.alive(state.game_camera) && state.game_camera_path != "" {
+    state.game_camera = root.lookup(state.game_camera_path)
+  }
+
+  state.stopped = false
+  changed()
+}
+
+// Give the view of the game its camera back and let the game run
+fn detach() -> bool {
+  release()
+  reflect.set(box.types.GameClock, box.types.GameClock, "paused", "false")
+  true
+}
+
+// Run the game from the scene as it is, or stop it and put the scene back, returns whether
+// it runs. While it runs the scene cannot be changed
 fn play() -> bool {
-  state.playing = !state.playing
-  reflect.set(box.types.GameClock, box.types.GameClock, "paused", state.playing ? "false" : "true")
-  say(state.playing ? "Playing" : "Paused")
+  if state.playing {
+    stop()
+  } else {
+    if state.scene == 0 {
+      fail("No scene to play")
+    }
+
+    state.game_view_path = reflect.alive(state.game_view) ? state.game_view.path() : ""
+    state.game_camera_path = reflect.alive(state.game_camera) ? state.game_camera.path() : ""
+    box.types.Play[box.types.Play] = {playing: true, scene: state.scene}
+    reflect.set(box.types.GameClock, box.types.GameClock, "paused", "false")
+    state.playing = true
+    state.paused = false
+    say("Playing")
+  }
+
   state.playing
+}
+
+// Hold the game that plays or let it run again, returns whether it is held
+fn pause() -> bool {
+  if !state.playing {
+    fail("The game is not playing")
+  }
+
+  state.paused = !state.paused
+  reflect.set(box.types.GameClock, box.types.GameClock, "paused", state.paused ? "true" : "false")
+  say(state.paused ? "Paused" : "Playing")
+  state.paused
 }
 
 // Edit the scene that is loaded: take over the view of the game, pause the game, put the
 // editor cameras where the camera of the game is and find the templates of the scene again
 fn take_over() -> bool {
+  stop()
   attach()
   reflect.set(box.types.GameClock, box.types.GameClock, "paused", "true")
-  state.playing = false
   const cam = state.game_camera
 
   if cam != 0 && cam.has(box.transform.WorldTransform) {
@@ -155,7 +224,7 @@ fn open_scene(file: string) -> bool {
   }
 
   const none: Step[] = []
-  detach()
+  release()
 
   if reflect.alive(state.scene) {
     script_unload(state.scene)
@@ -166,6 +235,7 @@ fn open_scene(file: string) -> bool {
   state.undo = none
   state.redo = none
   deselect()
+  state.stopped = false
   state.pending_scene = file
   say("Opening {file}")
   true

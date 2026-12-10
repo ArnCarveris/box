@@ -1,0 +1,69 @@
+// Scene of the play mode e2e tests of the editor: a windmill whose sails turn, a first person
+// player that sees the scene through its own view and a lamp whose color expires. The gameplay it
+// includes has a mill whose blades turn and burns a fuse into a spark a third of a second into
+// the game.
+
+include editor_play/gameplay
+
+using box.transform
+using box.geometry
+using box.material
+using box.movement
+using box.camera
+using box.view
+using box.controllers
+using box.light
+using box.surface
+using box.types
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+sun {
+  Rotation: {0.8, 0.5, 0}
+  DirectionalLight: {intensity: 3}
+}
+
+ground {
+  Position: {0, -0.05, 0}
+  Box: {40, 0.1, 40}
+  Rgb: {60, 64, 70}
+}
+
+windmill {
+  Position: {4, 0, -6}
+  Box: {1, 4, 1}
+  Rgb: {200, 190, 170}
+
+  sails {
+    Position: {0, 3, 0.6}
+    Rotation: {0, 0, 0.785398}
+    AngularVelocity: {0, 0, 2}
+    Box: {4, 0.3, 0.1}
+    Rgb: {240, 240, 240}
+  }
+}
+
+crate {
+  Position: {-3, 0.5, -4}
+  Box: {1, 1, 1}
+  Rgb: {150, 110, 70}
+}
+
+lamp {
+  Position: {2, 0.25, -3}
+  Box: {0.5, 0.5, 0.5}
+  Rgb: {250, 220, 120}
+  (Expires, Rgb): {time_left: 0.2}
+}
+
+player {
+  Position: {0, 0, 0}
+  Camera: {fov: 70, near_: 0.05, far_: 1000}
+  FirstPersonController: {}
+
+  view {
+    View: {camera: player, clear: {enabled: true, color: {120, 150, 190, 255}}}
+  }
+}

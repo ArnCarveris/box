@@ -31,7 +31,7 @@ fn editable(e: entity, component: id) -> bool {
 // Change a member of a component in the world only, to show a change that is still being
 // made. Returns false and changes nothing when the value is computed
 fn preview(e: entity, component: id, member: string, value: string) -> bool {
-  const ok = reflect.alive(e) && editable_member(e, component, member)
+  const ok = !state.playing && reflect.alive(e) && editable_member(e, component, member)
 
   if ok {
     reflect.set(e, component, member, value)
@@ -146,6 +146,7 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
 // prefab in the statement of the instance, and while a prefab is edited a value set for the
 // instance it is edited in changes the prefab
 fn assign(e: entity, component: id, member: string, value: string, key: string) -> bool {
+  expect_editing()
   expect_alive(e)
   assign_to(edit_target(e), component, member, value, key)
 }
@@ -159,6 +160,8 @@ fn set(e: entity, component: id, member: string, value: string) -> bool {
 // back to the value the change started from, so that undo returns to it. A missing component
 // is added first
 fn set_from(e: entity, component: id, member: string, from: string, value: string) -> bool {
+  expect_editing()
+
   if from != "" && reflect.alive(e) && e.has(component) {
     reflect.set(e, component, member, from)
   }
@@ -699,6 +702,7 @@ fn paste() -> bool {
 
 // Set a component back to its default value
 fn reset(e: entity, component: id) -> bool {
+  expect_editing()
   expect_alive(e)
 
   if !e.has(component) {

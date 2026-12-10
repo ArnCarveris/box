@@ -125,8 +125,10 @@ def test_click_on_element_of_scene_reaches_it_while_playing(app):
               "the click on the button selected it")
     app.exec("edit.play")
     app.wait_for('eval "box.editor.state.playing"', lambda out: value(out) is False,
-                 what="the game paused")
+                 what="the game stopped")
+    app.wait_for("get button Clicks.mut.count", lambda out: value(out) == 0,
+                 what="Stop putting back the clicks of the button")
     click_button(app)
     app.wait_for('eval "box.editor.state.active == button"', lambda out: value(out) is True,
-                 what="the button selected after pausing")
-    app.check(button_clicks(app) == 1, "the button handled a click while paused")
+                 what="the button selected after stopping")
+    app.check(button_clicks(app) == 0, "the button handled a click after Stop")

@@ -60,6 +60,16 @@ fn expect_view(i: i32) -> bool {
   true
 }
 
+// Fail the command while a play session runs: what play changed goes back when it stops, and
+// a change of the scene made meanwhile would go with it
+fn expect_editing() -> bool {
+  if state.playing {
+    fail("The game is playing")
+  }
+
+  true
+}
+
 // Remember the selected and the expanded entities by path before a script is edited
 fn remember() -> bool {
   state.selection_paths = state.selection.filter((e) -> { reflect.alive(e) })
@@ -109,6 +119,8 @@ fn restore(path: string, text: string) -> bool {
 
 // Open a transaction, returns its depth. key merges the step with the last when both have it
 fn begin(label: string, key: string) -> i32 {
+  expect_editing()
+
   if state.txn_depth == 0 {
     state.txn = {label: label, key: key}
     remember()
@@ -222,6 +234,7 @@ fn cancel() -> bool {
 
 // Undo the last step, returns whether there was one
 fn undo() -> bool {
+  expect_editing()
   mut steps = state.undo
   const any = steps.count() > 0 && state.txn_depth == 0
 
@@ -252,6 +265,7 @@ fn undo() -> bool {
 
 // Redo the step that was undone last, returns whether there was one
 fn redo() -> bool {
+  expect_editing()
   mut steps = state.redo
   const any = steps.count() > 0 && state.txn_depth == 0
 
