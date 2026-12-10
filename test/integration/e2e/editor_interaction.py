@@ -279,9 +279,10 @@ def test_click_toggles_door_with_captured_states(app):
     run(app, 'edit.interaction_add_effect door 1 "Capture Rotation"')
     run(app, 'edit.set door box.transform.Rotation "" "{0, 0, 0}"')
     text = code(app)
-    app.check(re.search(r'name: "off", .*set: \[\{.*Rotation: \{x: 0, y: 0, z: 0\}', text),
+    app.check(re.search(r'name: "off",((?!name:).)*set: \[((?!name:).)*Rotation: \{x: 0, y: 0, '
+                        r'z: 0\}', text, re.S),
               "the script does not keep the captured closed pose: %s" % text)
-    app.check(re.search(r'name: "on", .*Rotation: \{x: 0, y: 1.5, z: 0\}', text),
+    app.check(re.search(r'name: "on",((?!name:).)*Rotation: \{x: 0, y: 1.5, z: 0\}', text, re.S),
               "the script does not keep the captured open pose: %s" % text)
 
     run(app, "edit.deselect")
