@@ -4301,9 +4301,9 @@ prefab GuardTower {
       box.geometry.Cone: {segments: 4, smooth: false, length: 4.6, radius: 4.7}
       Rotation: {0, 0.7854, 0}
       (IsA, Roof)
-      Rgb: {r: 198, g: 80, b: 50}
-      PbrTextures: {normal: tiles_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 1.6, blend: 0}
+      Rgb: {r: 255, g: 222, b: 205}
+      PbrTextures: {albedo: tiles, emissive: 0, orm: 0, normal: tiles_n}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2, blend: 0}
     }
     pole {
       box.transform.Position: {0, 17, 0}

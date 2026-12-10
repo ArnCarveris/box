@@ -3223,15 +3223,15 @@ player {
     }
     grade {
       box.effects.ColorGrading: {
-        temperature: 0.08,
-        tint: 0.01,
-        exposure: 0.06,
-        contrast: 1.06,
-        saturation: 1.12,
-        vibrance: 0.28,
-        lift: {x: 0.01, y: 0.005, z: 0},
+        temperature: 0.05,
+        tint: 0,
+        exposure: 0.12,
+        contrast: 1,
+        saturation: 1.04,
+        vibrance: 0.15,
+        lift: {x: 0, y: 0, z: 0},
         gamma: {x: 1, y: 1, z: 1},
-        gain: {x: 1.02, y: 1, z: 0.97},
+        gain: {x: 1.01, y: 1, z: 0.98},
         lut: 0,
         lut_strength: 1
       }
@@ -4335,7 +4335,7 @@ wall_stairs {
 }
 
 $ {
-  box.light.AmbientLight: {{164, 182, 212}, {150, 122, 88}, 0.62}
+  box.light.AmbientLight: {{170, 186, 214}, {156, 128, 96}, 0.8}
 }
 
 portcullis {
