@@ -322,3 +322,20 @@ def test_delete_of_a_prefab_takes_its_annotation_along(app):
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
 
+
+def test_remove_finds_the_block_that_sets_the_component(app):
+    folder = copy_scene()
+    try:
+        open_scene(app, folder + "/quarters.flecs")
+        east = script_of(app, "east")
+        app.exec("edit.edit_script %s" % east)
+        code = code_of(app, east) + "\neast {\n  Rgb: {1, 2, 3}\n}\n"
+        app.check(app.exec("edit.script_apply %s" % json.dumps(code)) == "true",
+                  "the apply of the second block failed")
+        app.exec("edit.remove east box.material.Rgb")
+        app.check(not ev(app, "east.has(box.material.Rgb)"), "east still has Rgb")
+        app.check("Rgb: {1, 2, 3}" not in code_of(app, east) and
+                  "Position: {10, 0, 0}" in code_of(app, east),
+                  "east.flecs is %s" % code_of(app, east))
+    finally:
+        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
