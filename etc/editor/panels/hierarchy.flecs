@@ -441,28 +441,9 @@ fn search_scope(engine: bool) -> string {
     "!flecs.meta.member, !(flecs.core.constant, *), !flecs.script.Script"
 }
 
-// Finds the entities of the tree whose name contains the filter, at most search_limit of them,
-// and finds them again when the named entities outside the rows change. The search is a
-// template of its own, as the list runs again each time it makes an item
-template TreeSearch {
-  prop filter: string = ""
-  prop engine: bool = false
-
-  mut hits: entity[] = []
-
-  query found {
-    (flecs.core.Identifier, flecs.core.Name), !TreeRow(self|up), ?flecs.core.Prefab,
-    ?flecs.core.Disabled
-  }
-
-  async {
-    hits = found ? reflect.find(search_scope(engine), filter, search_limit) : []
-  }
-}
-
-// The items of the tree: the entities at the root, in a search only the hits and their
-// ancestors, see TreeSearch. While a prefab is edited the tree has only the instance it is
-// edited in.
+// The items of the tree: the entities at the root, in a search only the entities whose name
+// contains the filter, at most search_limit of them, and their ancestors. While a prefab is
+// edited the tree has only the instance it is edited in.
 //
 // The list shows the entities of the engine when engine is set, and scrolls the row of the
 // entity reveal into view when it changes, once the layout has placed the row
@@ -491,9 +472,7 @@ template TreeList {
       }
     }
   } else if filter != "" {
-    TreeSearch search(filter: filter, engine: engine)
-
-    const hits = search?[TreeSearch.mut] ? search[TreeSearch.mut].hits : []
+    const hits = reflect.find(search_scope(engine), filter, search_limit)
     const above = reflect.ancestors(hits)
 
     if engine {

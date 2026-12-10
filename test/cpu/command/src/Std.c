@@ -585,6 +585,101 @@ void Std_reflect_reactive(void) {
     ecs_fini(world);
 }
 
+void Std_reflect_find_reactive(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t text = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Text" }),
+        .members = {{ "value", ecs_id(ecs_string_t) }}
+    });
+
+    ecs_entity_t tag = ecs_entity(world, { .name = "Tag" });
+    ecs_entity_t alpha = ecs_entity(world, { .name = "alpha" });
+    ecs_add_id(world, alpha, tag);
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "view" }),
+        .code =
+            "using box.std\n"
+            "template Hits {\n"
+            "  const hits = reflect.find(\"Tag\", \"al\", 10)\n"
+            "  out { Text: {\"{hits.count()}\"} }\n"
+            "}\n"
+            "h { Hits: {} }\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t out = ecs_lookup(world, "h.out");
+    test_assert(out != 0);
+    test_str(*(char**)ecs_get_id(world, out, text), "1");
+
+    ecs_entity_t pal = ecs_entity(world, { .name = "pal" });
+    test_str(*(char**)ecs_get_id(world, out, text), "1");
+
+    ecs_add_id(world, pal, tag);
+    test_str(*(char**)ecs_get_id(world, out, text), "2");
+
+    ecs_set_name(world, alpha, "beta");
+    test_str(*(char**)ecs_get_id(world, out, text), "1");
+
+    ecs_set_name(world, alpha, "alpha");
+    test_str(*(char**)ecs_get_id(world, out, text), "2");
+
+    ecs_remove_id(world, pal, tag);
+    test_str(*(char**)ecs_get_id(world, out, text), "1");
+
+    ecs_delete(world, alpha);
+    test_str(*(char**)ecs_get_id(world, out, text), "0");
+
+    ecs_fini(world);
+}
+
+void Std_reflect_ancestors_reactive(void) {
+    // std/reflect
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t text = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Text" }),
+        .members = {{ "value", ecs_id(ecs_string_t) }}
+    });
+
+    ecs_entity_t p = ecs_entity(world, { .name = "p" });
+    ecs_entity_t q = ecs_entity(world, { .name = "q" });
+    ecs_entity_t c = ecs_entity(world, { .name = "c", .parent = p });
+    ecs_entity_t g = ecs_entity(world, { .name = "g", .parent = c });
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "view" }),
+        .code =
+            "using box.std\n"
+            "template Above {\n"
+            "  prop e: entity = 0\n"
+            "  const above = reflect.ancestors([e])\n"
+            "  out { Text: {\"{above.count()} {above.last().name()}\"} }\n"
+            "}\n"
+            "a { Above: {p.c.g} }\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t out = ecs_lookup(world, "a.out");
+    test_assert(out != 0);
+    test_str(*(char**)ecs_get_id(world, out, text), "2 p");
+
+    ecs_add_pair(world, c, EcsChildOf, q);
+    test_str(*(char**)ecs_get_id(world, out, text), "2 q");
+
+    ecs_add_pair(world, g, EcsChildOf, q);
+    test_str(*(char**)ecs_get_id(world, out, text), "1 q");
+
+    ecs_add_pair(world, q, EcsChildOf, p);
+    test_str(*(char**)ecs_get_id(world, out, text), "2 p");
+
+    ecs_fini(world);
+}
+
 void Std_world_transform_reactive(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

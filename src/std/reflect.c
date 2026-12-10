@@ -473,8 +473,8 @@ static bool box_std_name_contains(
 }
 
 /** The reflect.find function: the entities a query matches whose name contains a text, ignoring
- * case, in the order of the query and at most limit of them. The call does not run again when
- * names change: a reactive script that needs it to reads a query of its own.
+ * case, in the order of the query and at most limit of them. A reactive script calls it again
+ * when the entities the query matches change or one of them is renamed.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -488,17 +488,20 @@ static void box_std_reflect_find(
     ecs_value_t *result)
 {
     ecs_world_t *world = ctx->world;
+    const char *expr = box_std_arg_str(argv, 0);
     const char *text = box_std_arg_str(argv, 1);
     int32_t limit = *(int32_t*)argv[2].ptr;
     ecs_vec_t *found = result->ptr;
     ecs_query_t *q = limit > 0 ? ecs_query(world, {
-        .expr = box_std_arg_str(argv, 0), .cache_kind = EcsQueryCacheNone }) : NULL;
+        .expr = expr, .cache_kind = EcsQueryCacheNone }) : NULL;
     (void)argc;
     if (q) {
+        ecs_function_read_query(ctx, expr);
         ecs_iter_t it = ecs_query_iter(world, q);
         while (ecs_vec_count(found) < limit && ecs_query_next(&it)) {
             int32_t i;
             for (i = 0; i < it.count && ecs_vec_count(found) < limit; i ++) {
+                ecs_function_read(ctx, it.entities[i], ecs_pair_t(EcsIdentifier, EcsName));
                 const char *name = ecs_get_name(world, it.entities[i]);
                 if (name && box_std_name_contains(name, text)) {
                     ecs_vec_append_t(NULL, found, ecs_entity_t)[0] = it.entities[i];
@@ -514,8 +517,25 @@ static void box_std_reflect_find(
     }
 }
 
+/** Get the parent of an entity and report it to a reactive script.
+ *
+ * @param ctx The call context
+ * @param e The entity
+ * @return The parent
+ */
+static ecs_entity_t box_std_read_parent(
+    const ecs_function_ctx_t *ctx,
+    ecs_entity_t e)
+{
+    ecs_function_read_has(ctx, e, ecs_childof(EcsWildcard));
+    ecs_function_read(ctx, e, ecs_id(EcsParent));
+
+    return ecs_get_parent(ctx->world, e);
+}
+
 /** The reflect.ancestors function: the parents of entities and their parents up to the root, each
- * once, in the order they are found. The call does not run again when the hierarchy changes.
+ * once, in the order they are found. A reactive script calls it again when one of the entities or
+ * ancestors gets another parent.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -537,12 +557,12 @@ static void box_std_reflect_ancestors(
     (void)argc;
     ecs_map_init(&seen, NULL);
     for (i = 0; i < count; i ++) {
-        ecs_entity_t p = list[i] && ecs_is_alive(world, list[i]) ?
-            ecs_get_parent(world, list[i]) : 0;
+        ecs_entity_t e = list[i] && ecs_is_alive(world, list[i]) ? list[i] : 0;
+        ecs_entity_t p = e ? box_std_read_parent(ctx, e) : 0;
         while (p && !ecs_map_get(&seen, p)) {
             ecs_map_insert(&seen, p, 1);
             ecs_vec_append_t(NULL, found, ecs_entity_t)[0] = p;
-            p = ecs_get_parent(world, p);
+            p = box_std_read_parent(ctx, p);
         }
     }
 
@@ -734,13 +754,15 @@ void box_std_reflect_init(
             { .name = "query", .type = string_t }, { .name = "text", .type = string_t },
             { .name = "limit", .type = ecs_id(ecs_i32_t) }
         },
-        .callback = box_std_reflect_find
+        .callback = box_std_reflect_find,
+        .reactive = true
     });
     ecs_function(world, {
         .name = "ancestors", .parent = scope,
         .return_type = flecs_script_vector_type(world, entity_t),
         .params = {{ .name = "entities", .type = flecs_script_vector_type(world, entity_t) }},
-        .callback = box_std_reflect_ancestors
+        .callback = box_std_reflect_ancestors,
+        .reactive = true
     });
     ecs_function(world, {
         .name = "owns", .parent = scope, .return_type = ecs_id(ecs_bool_t),

@@ -88,3 +88,13 @@ def test_search_with_engine_caps_hits(app):
     hits = hit_rows(app)
     app.check(len(hits) == LIMIT, "the search shows %d hits" % len(hits))
     app.check(all("a" in p.split(".")[-1].lower() for p in hits), "a hit does not match a")
+
+
+def test_search_follows_a_reparented_hit(app):
+    wait_order(app, lambda o: "group_49" in o, "the row of group_49")
+    app.exec("mv group_3.item_7 group_3.unique_hit")
+    search(app, "unique", lambda o: sorted(o) == ["group_3", "group_3.unique_hit"],
+           "the hit under group_3")
+    app.exec("mv group_3.unique_hit group_4.unique_hit")
+    wait_order(app, lambda o: sorted(o) == ["group_4", "group_4.unique_hit"],
+               "the hit under group_4")

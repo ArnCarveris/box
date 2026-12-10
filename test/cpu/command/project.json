@@ -267,6 +267,8 @@
                     "reflect_set",
                     "reflect_set_template",
                     "reflect_reactive",
+                    "reflect_find_reactive",
+                    "reflect_ancestors_reactive",
                     "fs",
                     "fs_mkdir",
                     "fs_rename",
