@@ -95,8 +95,8 @@ struct View {
     spectrum_a: vec4f,
     spectrum_b: vec4f,
     spectrum_c: vec4u,
-    // The absolute position of the local origin (WorldOrigin) as box_gpu_origin_split packs it:
-    // its whole world units (xyz) and the rest of a unit of each (w), see world_origin.wgsl
+    // The render origin as box_gpu_origin_split packs it:
+    // its whole world units (xyz) and the rest of a unit of each (w), see render_origin.wgsl
     origin: vec4i,
     // view_proj of the previous frame the view rendered, see temporal.wgsl; view_proj itself
     // when the history is not valid
@@ -111,14 +111,6 @@ struct View {
     // x: view depth of the near plane of the grid, y: of its far end, z: 1 for an orthographic
     // camera, w: unused
     fog_range: vec4f,
-    // view_proj of the positions relative to the render origin (local - render_delta), which the
-    // mesh passes place their vertices with, see place.wgsl; view_proj without a render origin
-    render_view_proj: mat4x4f,
-    // The render origin in local units (xyz)
-    render_delta: vec4f,
-    // shadow_matrix of the positions relative to the render origin, which the shadow lookups
-    // take (shadow.wgsl); shadow_matrix without a render origin
-    shadow_relative: array<mat4x4f, 4>,
     // How its 2D shapes show their colors (shape2d.wgsl): x the exposure scale of the view, y
     // its tone map operator (tonemap_curve.wgsl), z 1 when the view scales or tone maps its
     // image, so a 2D color is a display value taken back to HDR, and 0 when it is HDR as it is

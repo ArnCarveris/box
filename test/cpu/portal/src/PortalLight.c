@@ -648,7 +648,7 @@ void PortalLight_ship_door(void) {
     WorldTransform buf;
     const WorldTransform *t = box_transform_world(world, top, &buf);
     test_assert(t != NULL);
-    test_assert(fabsf(t->m[3][2] - 5) > 1.5f);
+    test_assert(fabs(t->position[2] - 5) > 1.5f);
 
     ecs_fini(world);
 }

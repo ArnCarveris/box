@@ -287,7 +287,9 @@ void Vessel_helm_throttle_and_rudder(void) {
     WorldTransform buf;
     const WorldTransform *w = box_transform_world(world, vessel_ship(world), &buf);
     vec3 eye;
-    glm_mat4_mulv3(ECS_CONST_CAST(vec4*, w->m), (vec3){ 0, 3.7f, -6 }, 1.0f, eye);
+    mat4 w_m;
+    box_transform_mat4(w, NULL, w_m);
+    glm_mat4_mulv3(w_m, (vec3){ 0, 3.7f, -6 }, 1.0f, eye);
     test_assert(fabsf(p->x - eye[0]) < 0.05f);
     test_assert(fabsf(p->y - eye[1]) < 0.05f);
     test_assert(fabsf(p->z - eye[2]) < 0.05f);
@@ -444,7 +446,9 @@ void Vessel_walker_rides(void) {
     WorldTransform buf;
     const WorldTransform *w = box_transform_world(world, vessel_ship(world), &buf);
     mat4 inverse;
-    glm_mat4_inv(ECS_CONST_CAST(vec4*, w->m), inverse);
+    mat4 w_m;
+    box_transform_mat4(w, NULL, w_m);
+    glm_mat4_inv(w_m, inverse);
 
     const Position *p = ecs_get(world, fp, Position);
     vec3 local;
@@ -471,7 +475,9 @@ static float vessel_feet(
     test_assert(w != NULL);
 
     mat4 inverse;
-    glm_mat4_inv(ECS_CONST_CAST(vec4*, w->m), inverse);
+    mat4 w_m;
+    box_transform_mat4(w, NULL, w_m);
+    glm_mat4_inv(w_m, inverse);
 
     const Position *p = ecs_get(world, fp, Position);
     const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
@@ -598,7 +604,9 @@ static void vessel_local(
     WorldTransform buf;
     const WorldTransform *w = box_transform_world(world, vessel_ship(world), &buf);
     mat4 inverse;
-    glm_mat4_inv(ECS_CONST_CAST(vec4*, w->m), inverse);
+    mat4 w_m;
+    box_transform_mat4(w, NULL, w_m);
+    glm_mat4_inv(w_m, inverse);
 
     const Position *p = ecs_get(world, fp, Position);
     glm_mat4_mulv3(inverse, (vec3){ p->x, p->y, p->z }, 1.0f, out);

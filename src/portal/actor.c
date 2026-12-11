@@ -36,8 +36,12 @@ static void box_portal_actor_place(
         goto done;
     }
 
+    vec3 at = {
+        (float)transform->position[0], (float)transform->position[1],
+        (float)transform->position[2]
+    };
     area = ecs_vec_get_t(&index->areas, box_portal_area_t,
-        box_portal_index_area_at(index, scene, transform->m[3]))->entity;
+        box_portal_index_area_at(index, scene, at))->entity;
 
     if (area != current) {
         *ecs_vec_append_t(NULL, moves, box_portal_actor_move_t) =

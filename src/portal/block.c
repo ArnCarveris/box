@@ -64,6 +64,7 @@ static void box_portal_block_collect(
  *
  * @param vis The traversal
  * @param seen The entries of the area
+ * @param origin Origin the planes are made relative to, NULL for world space
  * @param out The block, appended to
  * @param first Index of the first vec4 of the block in out
  * @param slot Receives the first vec4 of the entries in x and their number in y
@@ -71,6 +72,7 @@ static void box_portal_block_collect(
 static void box_portal_block_entries(
     const box_portal_vis_t *vis,
     const box_portal_seen_t *seen,
+    const double *origin,
     ecs_vec_t *out,
     int32_t first,
     float *slot)
@@ -87,7 +89,14 @@ static void box_portal_block_entries(
 
         for (k = 0; k < BOX_PORTAL_BLOCK_PLANES; k ++) {
             if (k <= e->hull_count) {
-                glm_vec4_copy(ECS_CONST_CAST(float*, e->planes[k]), planes[k]);
+                const float *n = e->planes[k];
+                double w = (double)n[3];
+                if (origin) {
+                    w += (double)n[0] * origin[0] + (double)n[1] * origin[1] +
+                        (double)n[2] * origin[2];
+                }
+
+                glm_vec4(ECS_CONST_CAST(float*, n), (float)w, planes[k]);
             } else {
                 glm_vec4_copy((vec4){0, 0, 0, 1}, planes[k]);
             }
@@ -98,6 +107,7 @@ static void box_portal_block_entries(
 bool box_portal_block_pack(
     const box_portal_index_t *index,
     const box_portal_vis_t *vis,
+    const double *origin,
     ecs_vec_t *out,
     int32_t max)
 {
@@ -128,13 +138,13 @@ bool box_portal_block_pack(
         }
 
         box_portal_block_collect(vis, i, BOX_PORTAL_BLOCK_AREA_ENTRIES, &seen);
-        box_portal_block_entries(vis, &seen, out, first, slot);
+        box_portal_block_entries(vis, &seen, origin, out, first, slot);
         glm_vec4_copy(slot, *ecs_vec_get_t(out, vec4, first + i));
     }
 
     header[0] = (float)area_count;
     box_portal_block_collect(vis, 0, BOX_PORTAL_BLOCK_OUTDOOR_ENTRIES, &seen);
-    box_portal_block_entries(vis, &seen, out, first, &header[2]);
+    box_portal_block_entries(vis, &seen, origin, out, first, &header[2]);
     glm_vec4_copy(header, *ecs_vec_get_t(out, vec4, first));
 
     result = ecs_vec_count(out) - first <= max;

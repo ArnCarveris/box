@@ -531,8 +531,8 @@ typedef struct box_render_wind_t {
     float sway;             /**< Phase of the sway, 0..1 */
     double time;            /**< Seconds the wind was advanced */
     double clock;           /**< WindStatus.clock, the clock of the flutter and branches */
-    double origin_y;        /**< Absolute Y of the local origin, which the WindSway.base of a
-                             *   record is made local by */
+    double origin_y;        /**< Y of the render origin, which the WindSway.base of a record
+                             *   is made relative to */
 } box_render_wind_t;
 
 /** Axis the phase of the flutter of a vertex runs along, WIND_FLUTTER_AXIS of wind.wgsl */
@@ -612,7 +612,7 @@ void box_render_wind_advance(
 /** Get the Wind of a world as the WindSway records pack it: the singleton Wind, resolved, with
  * the state of its WindStatus; a calm wind without one.
  *
- * The gust offset moves back by the absolute position of the local origin (WorldOrigin), the
+ * The gust offset moves back by the render origin, the
  * sway phase by the wave across it along the wind, and the flutter offset is the origin along
  * the flutter axis, all wrapped in double precision, so the patterns hold across a shift.
  *
@@ -684,11 +684,17 @@ void box_render_fog_offset(
     double time,
     float *out);
 
-/** Get the absolute world position of the local origin, the WorldOrigin singleton; 0 without
- * one or when it is not finite.
+/** Size of a cell of the grid the render origin and the instances are placed on, in meters */
+#define BOX_RENDER_ORIGIN_CELL (1024.0)
+
+/** Get the origin the renderer draws relative to in this frame (render/origin.c): a multiple
+ * of BOX_RENDER_ORIGIN_CELL near the first focus of the world (box_world_focus), which moves to
+ * the cell nearest to the focus when the focus is more than a cell away along an axis. The
+ * first call of a frame updates it; 0 until a focus leaves the first cell.
  *
- * The world space patterns of the shaders sample the local position plus this origin, which
- * the CPU splits per use in double precision and wraps to the period of each pattern.
+ * The GPU data of a frame is relative to it. The world space patterns of the shaders sample
+ * the relative position plus this origin, which the CPU splits per use in double precision and
+ * wraps to the period of each pattern.
  *
  * @param world The world
  * @param out Receives X, Y and Z
@@ -697,47 +703,79 @@ void box_render_origin(
     const ecs_world_t *world,
     double out[3]);
 
-/** Set a frame to the identity: the local origin at the absolute origin, not turned or scaled,
- * and no render origin.
+/** Place a world record at a world position: its cell, the corner of the cell nearest to the
+ * position, and its translation relative to that corner, marking it a world record. The rows of
+ * the axes are kept.
  *
- * @param frame The frame
+ * @param out The record
+ * @param position World position of the record
  */
-void box_render_frame_identity(
-    box_render_frame_t *frame);
+void box_render_transform_place(
+    box_render_transform_t *out,
+    const dvec3 position);
 
-/** Fill the frame of a packet: the frame of the WorldOrigin singleton and the render origin in
- * it, the local position of WorldOrigin.render_follow (the exact cell of a WorldCell root) or of
- * the camera of the first View by order, computed in f64; 0 when WorldOrigin.render is off.
+/** Write the world record of a world transform with an instance scale.
  *
- * @param world The world
- * @param p The packet, its views extracted
+ * @param out The record
+ * @param t The world transform
+ * @param scale Scale of the axes, NULL for none
  */
-void box_render_origin_frame(
-    const ecs_world_t *world,
-    box_render_packet_t *p);
+void box_render_transform_world(
+    box_render_transform_t *out,
+    const WorldTransform *t,
+    const vec3 scale);
 
-/** Get the matrix that takes the local positions of one frame to those of another, computed in
- * f64: the same absolute position in both, to.R^T (from.origin - to.origin + from.s * from.R *
- * local) / to.s.
+/** Get the world position of the translation of a record: its cell plus its translation for a
+ * world record, its translation for another one.
  *
- * @param from The frame of the positions
- * @param to The frame they are taken to
+ * @param t The record
+ * @param out Receives the position
+ */
+void box_render_transform_position(
+    const box_render_transform_t *t,
+    dvec3 out);
+
+/** Get the translation of a record relative to an origin: that of a world record minus the
+ * origin, subtracted in f64, that of another record as it is.
+ *
+ * @param t The record
+ * @param origin The origin, NULL for the origin of the world
+ * @param out Receives the translation
+ */
+void box_render_transform_offset(
+    const box_render_transform_t *t,
+    const double *origin,
+    vec3 out);
+
+/** Get the matrix of a record relative to an origin: the translation of a world record minus
+ * the origin, the matrix of another record as it is.
+ *
+ * @param t The record
+ * @param origin The origin, NULL for the origin of the world
  * @param out Receives the matrix
  */
-void box_render_frame_map(
-    const box_render_frame_t *from,
-    const box_render_frame_t *to,
+void box_render_transform_mat4(
+    const box_render_transform_t *t,
+    const double *origin,
     mat4 out);
 
-/** Check whether two frames place the local positions at the same absolute positions.
+/** Write the world record of a matrix relative to an origin.
  *
- * @param a The first frame
- * @param b The second frame
- * @return Whether their origin, rotation and scale are the same
+ * @param out The record
+ * @param m The matrix, its last row 0 0 0 1
+ * @param origin The origin the matrix is relative to, NULL for the origin of the world
  */
-bool box_render_frame_same(
-    const box_render_frame_t *a,
-    const box_render_frame_t *b);
+void box_render_transform_from_mat4(
+    box_render_transform_t *out,
+    const mat4 m,
+    const double *origin);
+
+/** Register the singleton of the render origin.
+ *
+ * @param world The world
+ */
+void box_render_origin_import(
+    ecs_world_t *world);
 
 /** Wrap a value to [0, period) in double precision, 0 when it or the period is not finite or
  * the period not above 0.
@@ -766,7 +804,7 @@ float box_render_origin_wrap_float(
  * The origin over the size times the TextureTransform scale, as mapping_object of material.wgsl
  * makes it, (x * su, y * sv, z * su, x * sv), each wrapped to [0, 1). 0 at an origin of 0.
  *
- * @param origin The absolute position of the local origin
+ * @param origin The render origin
  * @param size TextureMapping.size, 1 when it is not above 0 and finite
  * @param scale_u TextureTransform.scale_x
  * @param scale_v TextureTransform.scale_y
@@ -783,7 +821,7 @@ void box_render_origin_mapping(
  * pattern that repeats over that many repeats of the texture: the four components in eight
  * bits each, the first in the lowest.
  *
- * @param origin The absolute position of the local origin
+ * @param origin The render origin
  * @param size TextureMapping.size, 1 when it is not above 0 and finite
  * @param scale_u TextureTransform.scale_x
  * @param scale_v TextureTransform.scale_y
@@ -797,7 +835,7 @@ uint32_t box_render_origin_repeats(
     float scale_v,
     int32_t period);
 
-/** Repeats the projection of the absolute position of the local origin of a Water record wraps
+/** Repeats the projection of the render origin of a Water record wraps
  * to in the shaders (WATER_ORIGIN_PERIOD of material.wgsl): its foam samples scale the UVs by
  * Water.foam_scale and by a second, rotated scale of 1.63 (0.8, 0.6), which stay whole repeats
  * over this many for foam scales of a few binary decimals */
@@ -1695,14 +1733,6 @@ uint32_t box_render_shadow_rendered(
     const ecs_world_t *world,
     ecs_entity_t view);
 
-/** Render every shadow cascade of every view in the next extract, as when the views are new:
- * after a shift of the world origin the cascades kept from earlier frames show the old place.
- *
- * @param world The world
- */
-void box_render_shadows_reset(
-    ecs_world_t *world);
-
 /** Resolve shadow settings: every field is clamped to its valid range and an even
  * filter_size rounds up to the next odd one, other values apply as set.
  *
@@ -1747,9 +1777,6 @@ typedef struct box_render_cascade_t {
     mat4 matrix;            /**< World to shadow clip space, reversed Z: 1 nearest the light */
     float texel;            /**< World size of a texel of the cascade */
     float depth_range;      /**< World distance the depth of the cascade spans */
-    float extent;           /**< World half extent of the cascade across the light */
-    double center[3];       /**< Light space x and y of the center and depth of the far plane,
-                             *   in f64, which box_render_cascade_relative moves the matrix by */
 } box_render_cascade_t;
 
 /** Fit a cascade around the bounding sphere of a slice of the view frustum.
@@ -1779,20 +1806,6 @@ void box_render_shadow_cascade(
     int32_t resolution,
     float distance,
     box_render_cascade_t *out);
-
-/** Get the matrix of a cascade for positions relative to a render origin: the matrix times a
- * translation by the render origin, whose translation is computed in f64 from the center of the
- * cascade, so it keeps its precision near the render origin. The center stays snapped in the
- * local frame, so the shadow edges do not move while the render origin follows the camera.
- *
- * @param cascade The cascade
- * @param delta The render origin in local units
- * @param out Receives the matrix, the matrix of the cascade bit for bit at a render origin of 0
- */
-void box_render_cascade_relative(
-    const box_render_cascade_t *cascade,
-    const double delta[3],
-    mat4 out);
 
 /** Resolve the settings of a shadow atlas: resolution rounds down to a power of two within
  * BOX_RENDER_SHADOW_ATLAS_MIN and BOX_RENDER_SHADOW_ATLAS_MAX, min_tile to a power of two
@@ -2149,19 +2162,6 @@ typedef struct box_render_reflection_probe_t {
  */
 void box_render_reflect_init(
     ecs_world_t *world);
-
-/** Move the reflection probes of a scene, its scene probe and its static bounds by the offset
- * of a shift of the world origin, and take the moves of the probes in this frame by the offset
- * alone as no change, so a shift captures nothing again.
- *
- * @param world The world
- * @param scene The scene, 0 for the default scene
- * @param offset Added to the world positions
- */
-void box_render_reflect_shift(
-    ecs_world_t *world,
-    ecs_entity_t scene,
-    const vec3 offset);
 
 /** Get the resident reflection probes of a scene.
  *
@@ -3030,7 +3030,8 @@ bool box_render_load(
 /** Kind of a field of a transitionable component */
 typedef enum box_render_transition_kind_t {
     BOX_RENDER_TRANSITION_F32 = 0,  /**< float, interpolated linearly */
-    BOX_RENDER_TRANSITION_U8        /**< uint8_t, interpolated in float and rounded */
+    BOX_RENDER_TRANSITION_U8,       /**< uint8_t, interpolated in float and rounded */
+    BOX_RENDER_TRANSITION_F64       /**< double, interpolated linearly in double */
 } box_render_transition_kind_t;
 
 /** A field of a transitionable component */

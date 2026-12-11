@@ -6,12 +6,6 @@
 // rows turning around the vertical as the blade curls. A blade seen edge on widens in view space
 // so it keeps covering about as many pixels.
 //
-// A blade bends, shades and is placed in the local frame of the packet, and its clip position is
-// render_view_proj of its root relative to the render origin plus its shape around the root, so
-// it keeps its precision near the render origin. The blades that cast into the cascades are
-// placed relative to the render origin too (GrassParams.place); those of the light tiles stay in
-// the local frame. The sun shadows are looked up at the position relative to the render origin.
-//
 // A blade shorter than the fold height of its Grass folds into a V: the first half of its strip
 // runs from the tip of one half down to the root and the second half from the root up to the tip
 // of the other, the two sharing the stem up to the fold between their first and second segment
@@ -146,8 +140,6 @@ struct VertexOut {
     // Angle the gust where the blade stands bends it over beyond the steady wind at this height,
     // below 0 in a lull
     @location(7) gust: f32,
-    // Position relative to the render origin, which the shadows are looked up at
-    @location(8) relative: vec3f,
 };
 
 // Point of a cubic bezier that starts at 0.
@@ -206,7 +198,6 @@ fn grass_to_eye(world: vec3f) -> vec3f {
 // The shape of a vertex of a blade: where it is and how it turns.
 struct GrassShape {
     world: vec3f,       // Local world position
-    relative: vec3f,    // Position relative to the origin grass_shape was given
     normal: vec3f,      // Normal of the blade without its rounding, on its front
     across: vec3f,      // Direction across the blade at its row
     side: f32,          // -1 and 1 on its edges, 0 at its tip
@@ -221,12 +212,9 @@ fn grass_blade_of(vertex: u32, instance: u32) -> GrassBlade {
     return blades[lod * params.config.w + instance];
 }
 
-// The shape of a vertex of a blade of a level, with the index of the vertex within its level, the
-// direction toward the eye the blade widens across when seen edge on and the local position its
-// relative position is taken from: the root of the blade minus it, plus the shape around the
-// root, so the shape keeps its precision near that origin. An origin of 0 gives the world
-// position bit for bit.
-fn grass_shape(b: GrassBlade, lod: u32, v: u32, eye: vec3f, origin: vec3f) -> GrassShape {
+// The shape of a vertex of a blade of a level, with the index of the vertex within its level and
+// the direction toward the eye the blade widens across when seen edge on.
+fn grass_shape(b: GrassBlade, lod: u32, v: u32, eye: vec3f) -> GrassShape {
     var out: GrassShape;
     let segments = grass_segments(lod);
     let row = min(v / 2u, segments);
@@ -301,7 +289,6 @@ fn grass_shape(b: GrassBlade, lod: u32, v: u32, eye: vec3f, origin: vec3f) -> Gr
     }
 
     let spine = b.position + local;
-    let relative_spine = (b.position - origin) + local;
 
     // Wider toward the base, narrowing faster toward the tip, a half of a folded blade from its
     // fold as a whole blade from its root; seen edge on the blade widens across the eye
@@ -315,10 +302,8 @@ fn grass_shape(b: GrassBlade, lod: u32, v: u32, eye: vec3f, origin: vec3f) -> Gr
     let edge = abs(dot(across_xz, eye_xz));
     let screen = vec3f(-eye_xz.y, 0.0, eye_xz.x);
     let order = select(-1.0, 1.0, dot(across, screen) >= 0.0);
-    let width_side = across * (side * half_width);
-    let width_eye = screen * (order * side * half_width * EDGE_WIDEN * edge * edge);
-    out.world = spine + width_side + width_eye;
-    out.relative = relative_spine + width_side + width_eye;
+    out.world = spine + across * (side * half_width) +
+        screen * (order * side * half_width * EDGE_WIDEN * edge * edge);
     out.normal = normalize(cross(across, tangent));
     out.across = across;
     out.side = side;
@@ -331,8 +316,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     var out: VertexOut;
     let lod = min(vertex / GRASS_LOD_VERTICES, GRASS_LODS - 1u);
     let b = grass_blade_of(vertex, instance);
-    let s = grass_shape(b, lod, vertex % GRASS_LOD_VERTICES, grass_to_eye(b.position),
-        view.render_delta.xyz);
+    let s = grass_shape(b, lod, vertex % GRASS_LOD_VERTICES, grass_to_eye(b.position));
 
     // Normals flatten with distance and where the blade is only a few pixels wide
     let d = length(view.camera.xyz - b.position);
@@ -342,8 +326,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     out.normal = s.normal;
     out.rounding = s.across * (s.side * ROUND * (1.0 - out.flatten));
     out.world = s.world;
-    out.relative = s.relative;
-    out.clip = view.render_view_proj * vec4f(s.relative, 1.0);
+    out.clip = view.view_proj * vec4f(s.world, 1.0);
     out.along = s.along;
     out.up = s.up;
     out.gust = s.gust;
@@ -360,23 +343,22 @@ fn grass_to_light(world: vec3f) -> vec3f {
     return normalize(params.light.xyz - world + vec3f(0.0, 1e-6, 0.0));
 }
 
-// The position of a vertex of a blade that casts a shadow relative to a local position, which
-// widens across the light when the light sees it edge on; its world position at an origin of 0.
-fn grass_caster(vertex: u32, instance: u32, origin: vec3f) -> vec3f {
+// The world position of a vertex of a blade that casts a shadow, which widens across the light
+// when the light sees it edge on.
+fn grass_caster(vertex: u32, instance: u32) -> vec3f {
     let lod = min(vertex / GRASS_LOD_VERTICES, GRASS_LODS - 1u);
     let b = grass_blade_of(vertex, instance);
-    return grass_shape(b, lod, vertex % GRASS_LOD_VERTICES, grass_to_light(b.position),
-        origin).relative;
+    return grass_shape(b, lod, vertex % GRASS_LOD_VERTICES, grass_to_light(b.position)).world;
 }
 
 // A blade that casts a shadow into a cascade of the directional light or a spot light tile, the
-// view projection of its params that of the cascade or the tile, of the positions relative to
-// GrassParams.place, depth only. Does not read the view, the shadow pass binds none.
+// view projection of its params that of the cascade or the tile, depth only. Does not read the
+// view, the shadow pass binds none.
 @vertex
 fn vs_shadow(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32)
     -> @builtin(position) vec4f
 {
-    return params.view_proj * vec4f(grass_caster(vertex, instance, params.place.xyz), 1.0);
+    return params.view_proj * vec4f(grass_caster(vertex, instance), 1.0);
 }
 
 // A blade that casts a shadow into an octant of a point light tile, with its distances to the 3
@@ -401,7 +383,7 @@ fn grass_octant_signs(octant: u32) -> vec3f {
 fn vs_shadow_point(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32)
     -> GrassPointOut
 {
-    let world = grass_caster(vertex, instance, vec3f(0.0));
+    let world = grass_caster(vertex, instance);
     let signs = grass_octant_signs(u32(max(params.light.w - 2.0, 0.0)));
     let v = world - params.light.xyz;
     let fold = select(0.0, 1.0, signs.z < 0.0);
@@ -443,10 +425,9 @@ fn grass_base_shadow(world: vec3f) -> f32 {
 
 // Light a blade reflects toward the eye: the ambient light, occluded toward its base, and the
 // directional lights, the first through its shadows and cookie, on its front with a specular
-// lobe and through it, the light through it tinted by the color of the blade. relative is the
-// position relative to the render origin, which the shadows are looked up at.
-fn grass_light(world: vec3f, relative: vec3f, front: vec3f, n: vec3f, up: vec3f, along: f32,
-    flatten: f32, albedo: vec3f) -> vec3f
+// lobe and through it, the light through it tinted by the color of the blade.
+fn grass_light(world: vec3f, front: vec3f, n: vec3f, up: vec3f, along: f32, flatten: f32,
+    albedo: vec3f) -> vec3f
 {
     let lit = normalize(mix(n, up, mix(NORMAL_UP, NORMAL_UP_FAR, flatten)));
     let v = grass_to_eye(world);
@@ -460,7 +441,7 @@ fn grass_light(world: vec3f, relative: vec3f, front: vec3f, n: vec3f, up: vec3f,
         let l = normalize(light.position);
         var visible = shadow;
         if (i == 0u) {
-            visible *= shadow_factor(world, relative, lit) * light_cookie(world, l, lit);
+            visible *= shadow_factor(world, lit) * light_cookie(world, l, lit);
         }
 
         let diffuse = albedo * saturate(dot(lit, l));
@@ -487,8 +468,7 @@ fn fs(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let gradient = mix(params.base.rgb, params.tip.rgb, smoothstep(0.0, 1.0, along));
     let up = normalize(in.up);
     let albedo = gradient * in.color * max(1.0 + WIND_SHEEN * in.gust, 0.5);
-    var color = grass_light(in.world, in.relative, flat_normal, n, up, along, in.flatten,
-        albedo);
+    var color = grass_light(in.world, flat_normal, n, up, along, in.flatten, albedo);
     if (view.aerial.w > 0.0) {
         let ap = aerial_sample(in.clip, in.world);
         color = color * ap.a + ap.rgb;

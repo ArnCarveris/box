@@ -79,7 +79,7 @@ fn hard_layers(f: VertexOut, geometric: vec3f) -> Layers {
         o.orm = textureSample(orm_map, material_sampler, uv).rgb;
     }
     let m = textureSample(normal_map, material_sampler, normal_uv(f, uv)).xyz * 2.0 - 1.0;
-    o.frame = cotangent_frame(geometric, vo_world(f), uv);
+    o.frame = cotangent_frame(geometric, f.world, uv);
     o.normal = perturb(geometric, o.frame, m);
     return o;
 }

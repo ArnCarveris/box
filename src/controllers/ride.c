@@ -76,7 +76,11 @@ void box_controller_board(
         const WorldTransform *colliders = placed ? box_transform_world(world, mover, &buf) : NULL;
         *carrier = placed ? mover : 0;
         if (placed) {
-            ecs_os_memcpy(pose, colliders ? colliders->m : now, ECS_SIZEOF(mat4));
+            if (colliders) {
+                box_transform_mat4(colliders, NULL, (vec4*)pose);
+            } else {
+                ecs_os_memcpy(pose, now, ECS_SIZEOF(mat4));
+            }
         }
     }
 }

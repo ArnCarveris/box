@@ -559,6 +559,7 @@ static void box_gpu_bake_jobs(
         box_gpu_bake_run_uniforms_t *u = (box_gpu_bake_run_uniforms_t*)ecs_vec_get_t(
             &b->run_data, uint8_t, r * BOX_GPU_BAKE_RUN_STRIDE);
         ecs_os_memset_t(u, 0, box_gpu_bake_run_uniforms_t);
+        box_gpu_origin_split(gpu->origin, u->origin);
         u->first = written;
         u->first_block = (uint32_t)ecs_vec_count(&b->block_data);
         run->first = written;
@@ -915,7 +916,6 @@ static void box_gpu_bake_face(
     glm_mat4_mul(proj, rv->view_matrix, u->view_proj);
     glm_mat4_inv(u->view_proj, u->inv_view_proj);
     glm_mat4_copy(u->view_proj, u->prev_view_proj);
-    box_gpu_view_relative(gpu->render_delta, u);
     glm_vec3_copy(eye, u->camera);
     u->camera[3] = 1;
     u->reflection[1] = 1;
@@ -930,9 +930,8 @@ static void box_gpu_bake_face(
     u->grid[1] = 1;
     u->grid[2] = 1;
     if (cascade) {
-        box_gpu_shadow_cascade_uniforms(u, 0, cascade, gpu->render_delta,
-            BOX_GPU_BAKE_SHADOW_BIAS, BOX_GPU_BAKE_SHADOW_OFFSET,
-            BOX_GPU_CAPTURE_SHADOW_RESOLUTION);
+        box_gpu_shadow_cascade_uniforms(u, 0, cascade, BOX_GPU_BAKE_SHADOW_BIAS,
+            BOX_GPU_BAKE_SHADOW_OFFSET, BOX_GPU_CAPTURE_SHADOW_RESOLUTION);
         u->shadow_params[0] = BOX_GPU_BAKE_FAR;
         u->shadow_params[1] = BOX_GPU_BAKE_FAR;
         box_gpu_shadow_filter_uniforms(u, 1, BOX_GPU_BAKE_SHADOW_FILTER,

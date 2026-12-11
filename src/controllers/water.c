@@ -85,7 +85,8 @@ static bool box_water_filter(
     vec3 up = { 0, 1, 0 };
 
     return !box_water_under(r->world, e, r->body->entity) && box_collider_solid(r->world, e) &&
-        box_collider_cast(r->world, e, r->origin, up, FLT_MAX, distance, NULL);
+        box_collider_cast(r->world, e, (double[3]){ 0, 0, 0 }, r->origin, up, FLT_MAX,
+            distance, NULL);
 }
 
 /** Find the highest water surface a ray down onto a body's feet enters, of the Water shapes
@@ -120,7 +121,8 @@ static bool box_water_surface(
         ecs_entity_t e = *ecs_vec_get_t(&shapes, ecs_entity_t, i);
         float t = 0;
         if (box_collider_solid(world, e) ||
-            !box_collider_cast(world, e, origin, down, reach + below, &t, NULL) ||
+            !box_collider_cast(world, e, (double[3]){ 0, 0, 0 }, origin, down, reach + below,
+                &t, NULL) ||
             box_water_shut_out(world, body, e, feet))
         {
             continue;

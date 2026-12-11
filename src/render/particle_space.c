@@ -34,20 +34,21 @@ void box_render_particles_ride(
     box_render_particle_block_t *out)
 {
     WorldTransform buf;
-    mat4 turn, inverse, emitter, place;
+    mat4 turn, inverse, emitter, place, model;
+    double origin[3];
     const WorldTransform *m = box_transform_world(world, mover, &buf);
     if (!m) {
         goto done;
     }
 
-    glm_mat4_copy(ECS_CONST_CAST(vec4*, m->m), turn);
-    glm_mat4_copy(ECS_CONST_CAST(vec4*, transform->m), emitter);
-    glm_vec3_sub(emitter[3], turn[3], emitter[3]);
-    glm_vec3_zero(turn[3]);
+    box_transform_mat4(m, m->position, turn);
+    box_transform_mat4(transform, m->position, emitter);
     glm_mat4_inv(turn, inverse);
     glm_mat4_mul(inverse, emitter, place);
     ecs_os_memcpy_t(out->place, place, mat4);
-    ecs_os_memcpy_t(out->model, m->m, mat4);
+    box_render_origin(world, origin);
+    box_transform_mat4(m, origin, model);
+    ecs_os_memcpy_t(out->model, model, mat4);
 done:
     return;
 }

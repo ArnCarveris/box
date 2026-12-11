@@ -178,8 +178,10 @@ void AreaGrid_grid_from_area(void) {
 
     const WorldTransform *t = ecs_get(world, ship, WorldTransform);
     vec3 grid = {-2.5f, 0.5f, -1.5f}, placed, expect, back;
+    mat4 tm;
+    box_transform_mat4(t, NULL, tm);
     glm_mat4_mulv3(ECS_CONST_CAST(vec4*, v->frame), grid, 1.0f, placed);
-    glm_mat4_mulv3(ECS_CONST_CAST(vec4*, t->m), grid, 1.0f, expect);
+    glm_mat4_mulv3(tm, grid, 1.0f, expect);
     glm_mat4_mulv3(ECS_CONST_CAST(vec4*, v->rows), placed, 1.0f, back);
     test_assert(glm_vec3_distance(placed, expect) < 1e-4f);
     test_assert(glm_vec3_distance(back, grid) < 1e-4f);
@@ -219,9 +221,10 @@ void AreaGrid_mover_moves_grid_kept(void) {
         test_int(frames, 1);
 
         const WorldTransform *t = ecs_get(world, ship, WorldTransform);
-        vec3 origin;
-        glm_mat4_mulv3(ECS_CONST_CAST(vec4*, v->rows), ECS_CONST_CAST(float*, t->m[3]), 1.0f,
-            origin);
+        vec3 origin, at = {
+            (float)t->position[0], (float)t->position[1], (float)t->position[2]
+        };
+        glm_mat4_mulv3(ECS_CONST_CAST(vec4*, v->rows), at, 1.0f, origin);
         test_assert(glm_vec3_norm(origin) < 1e-3f);
     }
 

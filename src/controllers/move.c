@@ -85,6 +85,8 @@ typedef struct box_move_shape_t {
 typedef struct box_move_t {
     ecs_world_t *world;                /**< The world */
     const box_controller_body_t *body; /**< The body */
+    dvec3 origin;                      /**< World position the positions of the move are
+                                        *   relative to, the feet where it started */
     ecs_vec_t shapes;                  /**< box_move_shape_t of the region */
     vec3 region_min;                   /**< Minimum corner of the box the shapes were read for */
     vec3 region_max;                   /**< Maximum corner of the box the shapes were read for */
@@ -108,6 +110,8 @@ typedef struct box_move_t {
 typedef struct box_move_ray_t {
     const ecs_world_t *world;          /**< The world */
     const box_controller_body_t *body; /**< The body */
+    dvec3 feet;                        /**< World position of the feet, the origin of the ray
+                                        *   is relative to it */
     vec3 origin;                       /**< Origin of the ray */
     box_move_area_t area;              /**< Area of the body, which owns what the ray hits */
 } box_move_ray_t;
@@ -240,12 +244,20 @@ static bool box_move_gather(
     int32_t i, j, count, shapes;
     bool result = false;
     ecs_vec_init_t(NULL, &triangles, box_collider_t, 0);
+    vec3 world_min, world_max;
     ecs_vec_init_t(NULL, &hits, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &found, ecs_entity_t, 0);
-    count = box_spatial_overlap_box(m->world, m->body->scene, min, max, &hits);
+    for (i = 0; i < 3; i ++) {
+        world_min[i] = (float)(m->origin[i] + (double)min[i]);
+        world_max[i] = (float)(m->origin[i] + (double)max[i]);
+        world_min[i] = nextafterf(world_min[i], -INFINITY);
+        world_max[i] = nextafterf(world_max[i], INFINITY);
+    }
+
+    count = box_spatial_overlap_box(m->world, m->body->scene, world_min, world_max, &hits);
     for (i = 0; i < count; i ++) {
-        box_spatial_expand_box(m->world, *ecs_vec_get_t(&hits, ecs_entity_t, i), min, max,
-            &found);
+        box_spatial_expand_box(m->world, *ecs_vec_get_t(&hits, ecs_entity_t, i), world_min,
+            world_max, &found);
     }
 
     shapes = ecs_vec_count(&found);
@@ -272,11 +284,11 @@ static bool box_move_gather(
 
         if (box_collider_has_triangles(m->world, e)) {
             ecs_vec_clear(&triangles);
-            count = box_collider_triangles(m->world, e, min, max, &triangles);
+            count = box_collider_triangles(m->world, e, m->origin, min, max, &triangles);
             for (j = 0; j < count; j ++) {
                 box_move_add(m, ecs_vec_get_t(&triangles, box_collider_t, j));
             }
-        } else if (box_collider_resolve(m->world, e, &c)) {
+        } else if (box_collider_resolve(m->world, e, m->origin, &c)) {
             box_move_add(m, &c);
         }
     }
@@ -405,13 +417,15 @@ static float box_move_covered(
  * @param world The world
  * @param m The move, initialized
  * @param body The body
- * @param start The feet before the move
+ * @param origin World position the positions of the move are relative to
+ * @param start The feet before the move, relative to the origin
  * @param motion The motion of the move
  */
 static void box_move_init(
     ecs_world_t *world,
     box_move_t *m,
     const box_controller_body_t *body,
+    const dvec3 origin,
     const vec3 start,
     const vec3 motion)
 {
@@ -421,8 +435,12 @@ static void box_move_init(
     ecs_os_memset_t(m, 0, box_move_t);
     m->world = world;
     m->body = body;
+    box_dvec3_copy(origin, m->origin);
     m->ahead = chunk * BOX_MOVE_AHEAD;
-    box_move_area_find(world, body, start, &m->area);
+    dvec3 feet = {
+        origin[0] + (double)start[0], origin[1] + (double)start[1], origin[2] + (double)start[2]
+    };
+    box_move_area_find(world, body, feet, &m->area);
     m->terrain_count = box_move_terrains(world, body, &m->area, m->terrains);
     ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, 0);
     glm_vec3_scale(ECS_CONST_CAST(float*, motion), len > m->ahead ? m->ahead / len : 1.0f, first);
@@ -542,6 +560,34 @@ static bool box_move_steep(
         (n[0] != 0 || n[2] != 0);
 }
 
+/** Get the ground of a terrain below a point of a move, relative to the origin of the move.
+ *
+ * @param m The move
+ * @param terrain The terrain entity
+ * @param x X relative to the origin of the move
+ * @param z Z relative to the origin of the move
+ * @param y Receives Y of the surface relative to the origin of the move, may be NULL
+ * @param normal Receives the unit normal, may be NULL
+ * @return Whether the terrain is resident there
+ */
+static bool box_move_terrain_ground(
+    const box_move_t *m,
+    ecs_entity_t terrain,
+    float x,
+    float z,
+    float *y,
+    vec3 normal)
+{
+    double world_y = 0.0;
+    bool result = box_terrain_ground(m->world, terrain, m->origin[0] + (double)x,
+        m->origin[2] + (double)z, &world_y, normal);
+    if (y) {
+        *y = (float)(world_y - m->origin[1]);
+    }
+
+    return result;
+}
+
 /** Find the signed distance between the lower cap of the capsule and the surface of a terrain.
  *
  * The nearest of a grid of points of the surface around the cap, a radius to each side, moves
@@ -569,7 +615,7 @@ static float box_move_terrain_separation(
     float r = m->body->radius, y = 0, best = FLT_MAX, result = FLT_MAX;
     vec3 n, p = { 0, 0, 0 }, pn = { 0, 1, 0 }, d;
     int32_t i, j;
-    if (!box_terrain_ground(m->world, terrain, a[0], a[2], &y, n)) {
+    if (!box_move_terrain_ground(m, terrain, a[0], a[2], &y, n)) {
         goto done;
     }
 
@@ -586,7 +632,7 @@ static float box_move_terrain_separation(
             float fz = (float)j / (float)(BOX_MOVE_TERRAIN_GRID - 1) * 2.0f - 1.0f;
             vec3 s = { a[0] + r * fx, 0, a[2] + r * fz };
             float len;
-            if (!box_terrain_ground(m->world, terrain, s[0], s[2], &s[1], NULL)) {
+            if (!box_move_terrain_ground(m, terrain, s[0], s[2], &s[1], NULL)) {
                 continue;
             }
 
@@ -600,7 +646,7 @@ static float box_move_terrain_separation(
     }
 
     if (best < FLT_MAX) {
-        box_terrain_ground(m->world, terrain, p[0], p[2], NULL, pn);
+        box_move_terrain_ground(m, terrain, p[0], p[2], NULL, pn);
     }
 
     for (i = 0; i < BOX_MOVE_TERRAIN_REFINE && best < FLT_MAX; i ++) {
@@ -609,7 +655,7 @@ static float box_move_terrain_separation(
         glm_vec3_sub(ECS_CONST_CAST(float*, a), p, d);
         glm_vec3_copy(ECS_CONST_CAST(float*, a), s);
         glm_vec3_muladds(pn, -glm_vec3_dot(d, pn), s);
-        if (!box_terrain_ground(m->world, terrain, s[0], s[2], &s[1], sn)) {
+        if (!box_move_terrain_ground(m, terrain, s[0], s[2], &s[1], sn)) {
             break;
         }
 
@@ -1216,7 +1262,7 @@ static void box_move_clip(
  * under the surface of the terrain and stay there.
  *
  * @param m The move
- * @param feet The feet
+ * @param feet The feet, relative to the origin of the move
  * @return Whether a terrain below the feet is not resident
  */
 static bool box_move_wait(
@@ -1233,8 +1279,8 @@ static bool box_move_wait(
         }
 
         box_terrain_origin(m->world, m->terrains[i], o);
-        x = (double)feet[0] - o[0];
-        z = (double)feet[2] - o[2];
+        x = m->origin[0] + (double)feet[0] - o[0];
+        z = m->origin[2] + (double)feet[2] - o[2];
         if ((t->extent > 0 && (fabs(x) >= t->extent || fabs(z) >= t->extent)) ||
             box_terrain_resident(m->world, m->terrains[i], x - r, z - r, x + r, z + r))
         {
@@ -1276,7 +1322,8 @@ bool box_controller_move(
     float dt,
     box_controller_hit_t *hit)
 {
-    vec3 start = { feet->x, feet->y, feet->z };
+    dvec3 origin = { feet->x, feet->y, feet->z };
+    vec3 start = { 0, 0, 0 };
     vec3 motion, pos;
     box_move_t m;
     bool result = false, wait = false;
@@ -1296,7 +1343,7 @@ bool box_controller_move(
         goto done;
     }
 
-    box_move_init(world, &m, body, start, motion);
+    box_move_init(world, &m, body, origin, start, motion);
     wait = motion[1] < 0 && box_move_wait(&m, start);
     if (wait) {
         motion[1] = 0;
@@ -1332,10 +1379,14 @@ bool box_controller_move(
     box_move_fini(&m);
 
 done:
-    result = pos[0] != feet->x || pos[1] != feet->y || pos[2] != feet->z;
-    feet->x = pos[0];
-    feet->y = pos[1];
-    feet->z = pos[2];
+    if (glm_vec3_norm(pos) < BOX_MOVE_EPS) {
+        glm_vec3_zero(pos);
+    }
+
+    result = pos[0] != 0 || pos[1] != 0 || pos[2] != 0;
+    feet->x = origin[0] + (double)pos[0];
+    feet->y = origin[1] + (double)pos[1];
+    feet->z = origin[2] + (double)pos[2];
 
     return result;
 }
@@ -1453,14 +1504,15 @@ bool box_controller_fits(
     const box_controller_body_t *body,
     const Position *feet)
 {
-    vec3 pos = { feet->x, feet->y, feet->z };
+    dvec3 origin = { feet->x, feet->y, feet->z };
+    vec3 pos = { 0, 0, 0 };
     vec3 still = { 0, 0, 0 };
     box_collider_contact_t contact;
     box_move_t m;
     vec3 steep;
     bool result = true;
     if (body->radius > 0) {
-        box_move_init(world, &m, body, pos, still);
+        box_move_init(world, &m, body, origin, pos, still);
         result = box_move_deepest(&m, pos, &contact, steep, NULL) <= BOX_MOVE_FIT;
         box_move_fini(&m);
     }
@@ -1485,7 +1537,7 @@ static bool box_move_ground_filter(
 
     return !box_move_own(r->world, r->body, e) && box_collider_solid(r->world, e) &&
         box_move_area_admits(r->world, &r->area, e) &&
-        box_collider_cast(r->world, e, r->origin, down, FLT_MAX, distance, NULL);
+        box_collider_cast(r->world, e, r->feet, r->origin, down, FLT_MAX, distance, NULL);
 }
 
 /** A terrain of the scene of the body has ground under its feet, no higher than the origin of
@@ -1513,7 +1565,7 @@ static bool box_move_terrain_below(
     }
 
     for (i = 0; i < count && !below; i ++) {
-        float y = 0;
+        double y = 0;
 
         below = box_terrain_ground(world, terrains[i], feet->x, feet->z, &y, NULL) &&
             y <= feet->y + body->radius;
@@ -1540,11 +1592,12 @@ ecs_entity_t box_controller_ground_shape(
     box_move_ray_t ctx = {
         .world = world,
         .body = body,
-        .origin = { feet->x, feet->y + body->radius, feet->z }
+        .feet = { feet->x, feet->y, feet->z },
+        .origin = { 0, body->radius, 0 }
     };
     box_spatial_ray_t ray = {
         .scene = body->scene,
-        .origin = { ctx.origin[0], ctx.origin[1], ctx.origin[2] },
+        .origin = { (float)feet->x, (float)(feet->y + body->radius), (float)feet->z },
         .dir = { 0, -1, 0 },
         .filter = box_move_ground_filter,
         .ctx = &ctx,

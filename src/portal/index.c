@@ -99,7 +99,7 @@ static void box_portal_frame(
         const WorldTransform *transform = box_transform_world(world, e, &buf);
 
         if (transform) {
-            glm_mat4_copy(ECS_CONST_CAST(vec4*, transform->m), out);
+            box_transform_mat4(transform, NULL, out);
             ecs_map_ensure(&index->frames, e);
             break;
         }

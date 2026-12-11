@@ -20,7 +20,7 @@
 
 // The blocks of the pools of the packet, BOX_GPU_PARTICLE_STRIDE apart
 struct EmitterBlock {
-    @size(624) emitter: Emitter,
+    @size(608) emitter: Emitter,
 };
 
 // The first work item of the batch of a dispatch
@@ -151,7 +151,7 @@ fn integrate(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_id) 
             alive = particle_collide_local(&p, emitter.model, inverse, ground, emitter.collide);
         } else {
             if ((emitter.sampled.x & SAMPLED_COLLIDE_TERRAIN) != 0u) {
-                let surface = terrain_sample_local(world_origin(emitter.origin), p.position.xz);
+                let surface = terrain_sample_local(render_origin(emitter.origin), p.position.xz);
                 if (surface.found) {
                     ground.x = surface.y;
                 }
@@ -221,7 +221,7 @@ fn spawn(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_id) lane
         p.position = (emitter.place * vec4f(local, 1.0)).xyz;
         p.velocity = particle_inverse(emitter.model) * p.velocity;
     } else if ((emitter.sampled.x & SAMPLED_SPAWN_GROUND) != 0u) {
-        let surface = terrain_sample_local(world_origin(emitter.origin), p.position.xz);
+        let surface = terrain_sample_local(render_origin(emitter.origin), p.position.xz);
         p.position.y += surface.y;
         if (!surface.found) {
             p.remaining = 0u;

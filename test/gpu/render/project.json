@@ -1386,7 +1386,6 @@
                     "recaptures_after_distance",
                     "blends_previous_capture",
                     "far_shapes_do_not_queue",
-                    "origin_shift_does_not_recapture",
                     "mover_probe_does_not_recapture"
                 ]
             },
@@ -2132,9 +2131,9 @@
                 "id": "Terrain",
                 "testcases": [
                     "levels_no_cracks",
-                    "origin_shift_same_image",
                     "area_lamp_stays_in_room",
                     "area_seen_through_window_under_terrain",
+                    "far_same_image",
                     "extract_reuses_heights"
                 ]
             },
@@ -2153,7 +2152,7 @@
                     "plane_places_blades",
                     "thins_with_distance",
                     "stays_put_as_camera_moves",
-                    "stays_put_across_origin_shift",
+                    "stays_put_across_origin_move",
                     "follows_terrain_height",
                     "mask_weighs_density",
                     "stats_show_counts_and_time",
@@ -2179,7 +2178,7 @@
                 "testcases": [
                     "matches_queries",
                     "tile_edges",
-                    "after_origin_shift",
+                    "far_from_origin",
                     "coarse_levels_further_out",
                     "beyond_windows_not_found",
                     "untagged_has_no_bindings",
@@ -2198,39 +2197,30 @@
                 ]
             },
             {
-                "id": "WorldOrigin",
+                "id": "RenderOrigin",
                 "testcases": [
-                    "shift_same_image",
-                    "rebase_same_image",
-                    "particles_same_image",
-                    "cell_same_image",
-                    "render_follow_same_image",
-                    "render_follow_cell_same_image"
+                    "follows_camera",
+                    "origin_same_image",
+                    "move_same_image",
+                    "far_same_image",
+                    "particles_same_image"
                 ]
             },
             {
-                "id": "WorldOriginShading",
+                "id": "RenderOriginShading",
                 "testcases": [
-                    "mapping_world_shift",
-                    "triplanar_shift",
-                    "mapping_frame_shift",
-                    "texture_layer_shift",
-                    "wind_sway_shift",
-                    "fog_volume_shift",
-                    "far_origin_not_blocky",
-                    "fog_volume_shift_next_frame"
+                    "mapping_world_move",
+                    "triplanar_move",
+                    "mapping_frame_move",
+                    "texture_layer_move",
+                    "wind_sway_move",
+                    "far_origin_not_blocky"
                 ]
             },
             {
                 "id": "RenderOriginFx",
                 "testcases": [
-                    "particles_render_follow_same_image",
-                    "particles_shift_same_image",
-                    "particles_ride_moves_with_mover",
-                    "grass_render_follow_same_image",
-                    "grass_shift_same_image",
-                    "grass_render_follow_moving_continuous",
-                    "particles_soft_far_same_image"
+                    "particles_ride_moves_with_mover"
                 ]
             },
             {
@@ -2241,53 +2231,6 @@
                     "no_leak_through_wall",
                     "render_origin_same_image",
                     "ship_light_no_rebake"
-                ]
-            },
-            {
-                "id": "RenderOriginShadow",
-                "testcases": [
-                    "far_same_image",
-                    "far_moving_no_swim"
-                ]
-            },
-            {
-                "id": "RenderOriginPlanar",
-                "testcases": [
-                    "far_same_image",
-                    "far_moving_no_jitter"
-                ]
-            },
-            {
-                "id": "RenderOriginFog",
-                "testcases": [
-                    "far_same_image",
-                    "far_moving_no_swim"
-                ]
-            },
-            {
-                "id": "RenderOriginImpostor",
-                "testcases": [
-                    "far_same_image",
-                    "far_moving_no_swim"
-                ]
-            },
-            {
-                "id": "RenderOriginDebug",
-                "testcases": [
-                    "grid_far_same_image",
-                    "bvh_far_same_image"
-                ]
-            },
-            {
-                "id": "RenderOriginTransmission",
-                "testcases": [
-                    "far_same_image"
-                ]
-            },
-            {
-                "id": "RenderOriginMover",
-                "testcases": [
-                    "far_same_image"
                 ]
             },
             {

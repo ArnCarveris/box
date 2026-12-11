@@ -47,7 +47,7 @@ static void portal_mover_place(
     ecs_set(world, rooms, Position, {x, 0, z});
     ecs_set(world, rooms, Rotation, {0, yaw, 0});
     ecs_progress(world, 0.1f);
-    glm_mat4_copy(ECS_CONST_CAST(vec4*, box_transform_world(world, rooms, &buf)->m), out);
+    box_transform_mat4(box_transform_world(world, rooms, &buf), NULL, out);
 }
 
 /** Get the area that holds a point of the rooms' own frame where the rooms are.

@@ -106,7 +106,7 @@ bool box_render_window_views_see(
         goto done;
     }
 
-    glm_vec3_copy(ECS_CONST_CAST(float*, transform->m[3]), center);
+    box_dvec3_rel(transform->position, p->origin, center);
     if (index) {
         owner = box_portal_owner_code(index, box_portal_owner(world, e));
     }

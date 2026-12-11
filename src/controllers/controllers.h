@@ -122,7 +122,7 @@ typedef enum box_collider_kind_t {
 typedef struct box_collider_t {
     ecs_entity_t entity;      /**< The entity of the shape */
     box_collider_kind_t kind; /**< Shape in its own frame */
-    vec3 center;              /**< Center in world space */
+    vec3 center;              /**< Center relative to the origin it was resolved for */
     vec3 axis[3];             /**< Unit axes of its frame in world space */
     vec3 half;                /**< Half extents along the axes in world units */
     vec3 corner[3];           /**< Corners of a triangle in world space, BoxColliderTriangle */
@@ -174,14 +174,19 @@ extern ECS_COMPONENT_DECLARE(ControllerRest);
  * Boxes are exact, Sphere and IcoSphere become balls, Cylinder a cylinder and Capsule a
  * capsule while their scale keeps them round; every other mesh is its oriented bounding box.
  *
+ * The collider is placed relative to an origin near the query, so that it keeps its precision
+ * anywhere in a large world.
+ *
  * @param world The world
  * @param e The shape
+ * @param origin World position its center is relative to
  * @param out The collider, written
  * @return false when the entity has no mesh
  */
 bool box_collider_resolve(
     const ecs_world_t *world,
     ecs_entity_t e,
+    const dvec3 origin,
     box_collider_t *out);
 
 /** Where a capsule touches a collider */
@@ -260,6 +265,9 @@ bool box_collider_ray(
  * Only the shapes the spatial index finds around the swept capsule are tested. A body that
  * walks into a ledge up to its step height steps onto it, and a body with a probe sticks to
  * ground below it. The velocity loses what pushes into what the body touched.
+ *
+ * The move runs relative to the feet, so it is as precise anywhere in a large world; a body
+ * that would move less than 10 micrometers stays where it is.
  *
  * @param world The world
  * @param body The body
@@ -617,14 +625,16 @@ bool box_collider_has_triangles(
  *
  * @param world The world
  * @param e The shape
- * @param min Minimum corner of the box in world space
- * @param max Maximum corner of the box in world space
+ * @param origin World position the box and the triangles are relative to
+ * @param min Minimum corner of the box
+ * @param max Maximum corner of the box
  * @param out Vector of box_collider_t the triangles are appended to
  * @return Number of triangles appended
  */
 int32_t box_collider_triangles(
     const ecs_world_t *world,
     ecs_entity_t e,
+    const dvec3 origin,
     const vec3 min,
     const vec3 max,
     ecs_vec_t *out);
@@ -633,6 +643,7 @@ int32_t box_collider_triangles(
  *
  * @param world The world
  * @param e The shape
+ * @param relative_to World position the ray is relative to
  * @param origin Origin of the ray
  * @param dir Direction of the ray, need not be normalized
  * @param max Longest distance along dir that counts, in lengths of dir
@@ -643,6 +654,7 @@ int32_t box_collider_triangles(
 bool box_collider_cast(
     const ecs_world_t *world,
     ecs_entity_t e,
+    const dvec3 relative_to,
     const vec3 origin,
     const vec3 dir,
     float max,
@@ -836,9 +848,9 @@ float box_route_waypoint(
  * @param world The world
  * @param e The vessel, whose own shapes do not count
  * @param vessel Its settings
- * @param y Height of its frame in the frame of the route, unturned (the heave)
- * @param x X of the pivot in the frame of the route
- * @param z Z of the pivot in the frame of the route
+ * @param y Height of its frame in the parent space, unturned (the heave)
+ * @param x X of the pivot in the parent space
+ * @param z Z of the pivot in the parent space
  * @param heading The heading
  * @return Samples of the keel line and the deck line that are blocked, 0 when clear
  */

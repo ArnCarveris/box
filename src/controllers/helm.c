@@ -157,7 +157,10 @@ static ecs_entity_t box_helm_nearest(
                 continue;
             }
 
-            vec3 feet = { w->m[3][0], w->m[3][1] - fp[i].height, w->m[3][2] };
+            vec3 feet = {
+                (float)w->position[0], (float)(w->position[1] - fp[i].height),
+                (float)w->position[2]
+            };
             float d = glm_vec3_distance(feet, ECS_CONST_CAST(float*, stand));
             if (d <= best_distance) {
                 best_distance = d;
@@ -327,8 +330,9 @@ static void box_helm_hold(
     WorldTransform buf;
     const WorldTransform *w = parent ? box_transform_world(world, parent, &buf) : NULL;
     if (w) {
-        mat4 inverse;
-        glm_mat4_inv(ECS_CONST_CAST(vec4*, w->m), inverse);
+        mat4 m, inverse;
+        box_transform_mat4(w, NULL, m);
+        glm_mat4_inv(m, inverse);
         glm_mat4_mulv3(inverse, at, 1.0f, at);
     }
 

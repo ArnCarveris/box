@@ -11,8 +11,8 @@
 // material the roughness and metallic constants, the world size of one repeat and the
 // triplanar blend, transform the scale and offset of the UVs, modes the LAYER_* blend of the
 // albedo, roughness, metallic and occlusion, flags.x the LAYER_HAS_* and LAYER_UV flags,
-// origin the offset of the world projection for the absolute position of the local origin
-// (WorldOrigin), the origin projected as mapping_object projects a position (x * su, y * sv,
+// origin the offset of the world projection for the render origin
+// (RenderOrigin), the origin projected as mapping_object projects a position (x * su, y * sv,
 // z * su, x * sv) and wrapped to whole repeats on the CPU, 0 at an origin of 0.
 struct TextureLayer {
     color: vec4f,
@@ -358,7 +358,7 @@ fn layer_blend3(mode: u32, v: vec3f, layer: vec3f, k: f32) -> vec3f {
 @diagnostic(off, derivative_uniformity)
 fn apply_layers(maps: texture_2d_array<f32>, first: u32, f: VertexOut, surface: LayerSurface)
     -> LayerSurface {
-    return apply_layers_at(maps, first, vo_world(f), f.uv.xy, surface);
+    return apply_layers_at(maps, first, f.world, f.uv.xy, surface);
 }
 
 var<private> layers_covered: f32;

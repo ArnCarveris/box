@@ -9,6 +9,7 @@
 // without areas binds a block with a zero header, and every fragment keeps the scene's light.
 // The includer declares the View uniform as view (lights.wgsl).
 #pragma once
+#include "render_origin.wgsl"
 
 // vec4 of the block, BOX_PORTAL_SHADE_MAX.
 const AREA_BLOCK: u32 = 4096u;
@@ -52,15 +53,23 @@ fn area_rest(p: vec3f, mover: u32, boxes: u32) -> vec3f {
         dot(area_block[rows + 2u], q));
 }
 
-// Find the area of a fragment at world with the geometric normal, for the area functions.
-fn area_fragment(world: vec3f, geometric: vec3f) {
+// A point relative to the render origin of the view in world units, as the block holds its
+// boxes and planes (box_portal_shade_pack); the point itself at a render origin of 0.
+fn area_world(relative: vec3f) -> vec3f {
+    let o = render_origin(view.origin);
+    return relative + (vec3f(o.whole) + o.rest);
+}
+
+// Find the area of a fragment at world, relative to the render origin, with the geometric
+// normal, for the area functions.
+fn area_fragment(relative: vec3f, geometric: vec3f) {
     fragment_area = -1;
     let header = area_block[0];
     if (header.w == 0.0) {
         return;
     }
 
-    let p = world + geometric * AREA_LOOKUP;
+    let p = area_world(relative) + geometric * AREA_LOOKUP;
     let boxes = min(u32(header.x), (AREA_BLOCK - 1u) / 2u);
     var area = 0;
     for (var i = 0u; i < boxes; i++) {
@@ -164,9 +173,10 @@ fn area_through_light(rec: u32) -> i32 {
     return i32(area_block[rec].x);
 }
 
-// Color the openings let through of a light through portals at l that reaches p.
+// Color the openings let through of a light through portals at l that reaches p, both relative
+// to the render origin.
 fn area_through(rec: u32, p: vec3f, l: vec3f) -> vec3f {
-    return area_through_at(rec, p, l);
+    return area_through_at(rec, area_world(p), area_world(l));
 }
 
 // Whether the sun shadow counts at the fragment: outside areas, or in an area the sun lights
@@ -195,13 +205,14 @@ fn area_sun(p: vec3f, l: vec3f, shadow: f32) -> vec3f {
         return vec3f(shadow);
     }
 
-    let lp = p + l * AREA_SUN_FAR;
+    let wp = area_world(p);
+    let lp = wp + l * AREA_SUN_FAR;
     let count = area_through_count();
     var through = vec3f(0.0);
     for (var k = 0u; k < count; k++) {
         let rec = area_through_record(k);
         if (area_through_light(rec) < 0) {
-            through += area_through_at(rec, p, lp);
+            through += area_through_at(rec, wp, lp);
         }
     }
 
@@ -211,14 +222,15 @@ fn area_sun(p: vec3f, l: vec3f, shadow: f32) -> vec3f {
 // Fog of the air between the eye and world: in scattered light in rgb and transmittance in w.
 // The view ray is split at the portals of the entry the fragment is seen through, each stretch
 // fogged by the area in front of its portal, the last by the area of the fragment.
-fn area_fog(world: vec3f) -> vec4f {
+fn area_fog(relative: vec3f) -> vec4f {
+    let world = area_world(relative);
     if (fragment_area < 0) {
         return vec4f(0.0, 0.0, 0.0, 1.0);
     }
 
     let own = area_block[fragment_record + 1u];
     let slot = area_block[fragment_record + 2u];
-    let eye = view.camera.xyz;
+    let eye = area_world(view.camera.xyz);
     let dist = length(world - eye);
     let count = u32(slot.y);
     var at = u32(slot.x);

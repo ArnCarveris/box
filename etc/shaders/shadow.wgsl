@@ -1,9 +1,5 @@
 // Shadow pass: draws the shadow casters of a view into one cascade of its shadow map, depth
-// only. The casters of a cascade or a spot light tile, the impostor cards among them, are placed
-// relative to the render origin with Cascade.relative, which keeps their precision near it; the
-// wind moves them, the projections of their materials map them, and the cards face the light,
-// from their local position. Those of a point light tile stay in the local frame; the point
-// light tiles draw no impostor cards.
+// only.
 #ifdef BOX_SHADOW_CLIP_DISTANCES
 enable clip_distances;
 #endif
@@ -33,13 +29,9 @@ struct Cascade {
     light: vec4f,
     // A point light tile: x the near plane, y the far plane
     planes: vec4f,
-    // The absolute position of the local origin (WorldOrigin) as box_gpu_origin_split packs it
-    // (world_origin.wgsl)
+    // The render origin as box_gpu_origin_split packs it
+    // (render_origin.wgsl)
     origin: vec4i,
-    // matrix of the positions relative to the render origin (BOX_GPU_SHADOW_RELATIVE), which
-    // the casters of a cascade or a spot light tile are placed with; matrix without a render
-    // origin
-    relative: mat4x4f,
 };
 
 // 1 / sqrt(3), the length of the axis of an octant of a point light tile
@@ -54,9 +46,6 @@ const OCTANT_AXIS: f32 = 0.57735026919;
 // Transforms relative to the texture frame, read by MappingFrame materials only: the frame pages
 // have the stream, the other pages bind one zero record.
 @group(1) @binding(5) var<storage, read> frames: array<InstanceTransform>;
-// The render origin of the page: the casters of a cascade or a spot light tile are placed
-// relative to it (instance_relative), the others in the local frame (instance_local).
-@group(1) @binding(6) var<uniform> instance_page: InstancePage;
 
 @group(2) @binding(0) var albedo_map: texture_2d<f32>;
 // The depth atlas of the impostor cards (fs_impostor only), at the binding of the ORM map
@@ -132,53 +121,31 @@ struct PointShadowOut {
 #endif
 };
 
-// The offset the WindSway of the material of a caster moves a vertex at a world position by with
-// material_wind, as place_wind of place.wgsl moves it; 0 otherwise.
+// A world position of a vertex of a caster moved by the WindSway of its material with
+// material_wind, as place_wind of place.wgsl moves it; the position otherwise.
 fn caster_wind(slot: u32, world: vec3f, model: mat4x4f) -> vec3f {
-    var result = vec3f(0.0);
+    var result = world;
     if (material_wind) {
         let m = material_fetch(shadings[slot].material & 0xFFFFFFu);
         if (wind_sways(m)) {
-            result = wind_move(world, model, m, world_origin(cascade.origin)).offset;
+            result = world + wind_move(world, model, m, render_origin(cascade.origin)).offset;
         }
     }
     return result;
 }
 
-// A vertex of a caster: its world position, or relative to the render origin, moved by the
-// wind of its world position.
-fn caster_placed(slot: u32, position: vec3f, relative: bool) -> vec3f {
-    let t = transforms[slot];
-    let model = instance_model(instance_local(t, instance_page));
-    let world = (model * vec4f(position, 1.0)).xyz;
-    var result = world;
-    if (relative) {
-        result = (instance_model(instance_relative(t, instance_page)) *
-            vec4f(position, 1.0)).xyz;
-    }
-    if (material_wind) {
-        result += caster_wind(slot, world, model);
-    }
-    return result;
-}
-
-// World position of a vertex of a mesh caster, which a point light tile places.
 fn caster_world_mesh(slot: u32, vertex: vec3f) -> vec3f {
-    return caster_placed(slot, vertex, false);
+    let model = instance_model(transforms[slot], cascade.origin);
+    return caster_wind(slot, (model * vec4f(vertex, 1.0)).xyz, model);
 }
 
-// Position of a vertex of a mesh caster relative to the render origin, which a cascade or a spot
-// light tile places.
-fn caster_relative_mesh(slot: u32, vertex: vec3f) -> vec3f {
-    return caster_placed(slot, vertex, true);
-}
-
-// Object position of a vertex of a caster; sets surface_data. A plain mesh page binds one zero
+// World position of a vertex of a caster; sets surface_data. A plain mesh page binds one zero
 // record as its surface stream, so a slot past it leaves surface_data zero (the plain mesh path).
-fn caster_object(slot: u32, vertex: vec3f) -> vec3f {
+fn caster_world(slot: u32, vertex: vec3f) -> vec3f {
     if (slot < arrayLength(&surfaces)) {
         surface_data = surfaces[slot];
     }
+    let model = instance_model(transforms[slot], cascade.origin);
     var position = vertex;
     if (surface_data.p[19].x != 0.0) {
         position = vertex;
@@ -189,18 +156,7 @@ fn caster_object(slot: u32, vertex: vec3f) -> vec3f {
     } else if (surface_data.p[0].x != 0.0) {
         position = surface_position(i32(position.z), position.x, position.y);
     }
-    return position;
-}
-
-// World position of a vertex of a caster, which a point light tile places; sets surface_data.
-fn caster_world(slot: u32, vertex: vec3f) -> vec3f {
-    return caster_placed(slot, caster_object(slot, vertex), false);
-}
-
-// Position of a vertex of a caster relative to the render origin, which a cascade or a spot light
-// tile places; sets surface_data.
-fn caster_relative(slot: u32, vertex: vec3f) -> vec3f {
-    return caster_placed(slot, caster_object(slot, vertex), true);
+    return caster_wind(slot, (model * vec4f(position, 1.0)).xyz, model);
 }
 
 // Object position and normal of a vertex of a parametric surface caster, as place of place.wgsl
@@ -254,12 +210,7 @@ fn caster_dither(range: u32, pos: vec4f) {
 
 // Position of a vertex of a caster in the clip space of the cascade.
 fn caster_position(slot: u32, vertex: vec3f) -> vec4f {
-    return cascade.relative * vec4f(caster_relative(slot, vertex), 1.0);
-}
-
-// Position of a vertex of a mesh caster in the clip space of the cascade.
-fn caster_position_mesh(slot: u32, vertex: vec3f) -> vec4f {
-    return cascade.relative * vec4f(caster_relative_mesh(slot, vertex), 1.0);
+    return cascade.matrix * vec4f(caster_world(slot, vertex), 1.0);
 }
 
 // Axis signs of an octant: bit 0 negates x, bit 1 y and bit 2 z.
@@ -330,13 +281,13 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
 // position and normal: the object position and normal of the vertex.
 fn cutout_mapping(v: VertexIn, material: Material, position: vec3f, normal: vec3f,
     o: ptr<function, CasterOut>) {
-    let model = instance_model(instance_local(transforms[slot_of(v.slot)], instance_page));
+    let model = instance_model(transforms[slot_of(v.slot)], cascade.origin);
     let c0 = model[0].xyz;
     let c1 = model[1].xyz;
     let c2 = model[2].xyz;
     var scaled = model;
     if (slot_of(v.slot) < arrayLength(&frames)) {
-        scaled = instance_frame(frames[slot_of(v.slot)], model);
+        scaled = instance_frame(frames[slot_of(v.slot)], model, cascade.origin);
     }
     let scale = vec3f(length(scaled[0].xyz), length(scaled[1].xyz), length(scaled[2].xyz));
     (*o).mapped = 1.0 + material_blend(material);
@@ -346,23 +297,21 @@ fn cutout_mapping(v: VertexIn, material: Material, position: vec3f, normal: vec3
     if (material_world(material)) {
         let flip = select(1.0, -1.0, dot(c0, cross(c1, c2)) < 0.0);
         (*o).object = mapping_world(material, (model * vec4f(position, 1.0)).xyz,
-            world_origin(cascade.origin));
+            render_origin(cascade.origin));
         (*o).object_normal = mat3x3f(cross(c1, c2), cross(c2, c0), cross(c0, c1)) *
             normal * flip;
     } else if (material_frame(material)) {
         var relative = model;
         var framed = false;
         if (slot_of(v.slot) < arrayLength(&frames)) {
+            relative = instance_frame(frames[slot_of(v.slot)], model, cascade.origin);
             framed = instance_framed(frames[slot_of(v.slot)], transforms[slot_of(v.slot)]);
-            if (framed) {
-                relative = instance_frame(frames[slot_of(v.slot)], model);
-            }
         }
         let f = mapping_frame(material, relative, position, normal);
         (*o).object = f.object;
         if (!framed) {
             (*o).object += mapping_origin(material,
-                world_origin(cascade.origin));
+                render_origin(cascade.origin));
         }
         (*o).object_normal = f.normal;
     }
@@ -384,7 +333,8 @@ fn cutout_attributes_mesh(v: VertexIn, o: ptr<function, CasterOut>) {
 }
 
 @vertex fn vs(v: VertexIn) -> ShadowOut {
-    return ShadowOut(caster_position_mesh(slot_of(v.slot), v.position), caster_range(v.slot));
+    return ShadowOut(cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0),
+        caster_range(v.slot));
 }
 
 @vertex fn vs_surface(v: VertexIn) -> ShadowOut {
@@ -394,7 +344,7 @@ fn cutout_attributes_mesh(v: VertexIn, o: ptr<function, CasterOut>) {
 fn caster_cutout(v: VertexIn) -> CasterOut {
     var o: CasterOut;
     o.range = caster_range(v.slot);
-    o.pos = caster_position_mesh(slot_of(v.slot), v.position);
+    o.pos = cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0);
     cutout_attributes_mesh(v, &o);
     return o;
 }
@@ -417,7 +367,8 @@ fn caster_reveal(v: VertexIn, d: VertexData) -> f32 {
 // pivots reads.
 @vertex fn vs_data(v: VertexIn, d: VertexData) -> ShadowOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
-    return ShadowOut(caster_position_mesh(slot_of(v.slot), v.position), caster_range(v.slot));
+    return ShadowOut(cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0),
+        caster_range(v.slot));
 }
 
 @vertex fn vs_surface_data(v: VertexIn, d: VertexData) -> ShadowOut {
@@ -632,15 +583,13 @@ struct ImpostorCasterOut {
     @location(2) @interpolate(flat) eye: vec4f,
     // xyz the center of the sphere in the frame of the root, w its radius over the half size
     @location(3) @interpolate(flat) center: vec4f,
-    // The rows of the transform of the card relative to the render origin
     @location(4) @interpolate(flat) row0: vec4f,
     @location(5) @interpolate(flat) row1: vec4f,
     @location(6) @interpolate(flat) row2: vec4f,
 };
 
 // Direction toward the light at a world position: the gradient of the depth of the cascade or
-// tile there, which grows toward the light. Only a direction, so it is taken in the local frame
-// (Cascade.matrix).
+// tile there, which grows toward the light.
 fn impostor_light_direction(world: vec4f) -> vec3f {
     let m = cascade.matrix;
     let c = m * world;
@@ -651,9 +600,8 @@ fn impostor_light_direction(world: vec4f) -> vec3f {
 
 @vertex fn vs_impostor(v: VertexIn, d: VertexData) -> ImpostorCasterOut {
     let slot = slot_of(v.slot);
-    let local = instance_local(transforms[slot], instance_page);
-    let relative = instance_relative(transforms[slot], instance_page);
-    let model = instance_model(local);
+    let rows = instance_rows(transforms[slot], cascade.origin);
+    let model = rows_model(rows);
     let grid = impostor_grid(d);
     let center = model * vec4f(grid.center, 1.0);
     let e = impostor_local_direction(model, impostor_light_direction(center), grid.hemisphere);
@@ -661,20 +609,18 @@ fn impostor_light_direction(world: vec4f) -> vec3f {
     let cell = impostor_nearest(grid.frames, grid.hemisphere, e);
     let dir = impostor_frame_direction(grid.frames, grid.hemisphere, impostor_unpack(cell));
     var o: ImpostorCasterOut;
-    o.pos = cascade.relative * (instance_model(relative) * vec4f(grid.center + q, 1.0));
+    o.pos = cascade.matrix * (model * vec4f(grid.center + q, 1.0));
     o.plane = impostor_plane(q, e, dir, grid.half);
     o.cell = vec4u(cell, grid.frames | select(0u, 1u << 16u, grid.hemisphere),
         caster_range(v.slot), 0u);
     o.eye = vec4f(e, grid.half);
     o.center = vec4f(grid.center, grid.ratio);
-    o.row0 = relative.rows[0];
-    o.row1 = relative.rows[1];
-    o.row2 = relative.rows[2];
+    o.row0 = rows[0];
+    o.row1 = rows[1];
+    o.row2 = rows[2];
     return o;
 }
 
-// The depth of the card where it covers: its surface relative to the render origin in the clip
-// space of the cascade (Cascade.relative), as vs_impostor places the card.
 @fragment fn fs_impostor(f: ImpostorCasterOut) -> @builtin(frag_depth) f32 {
     let frames = f.cell.y & 0xFFFFu;
     let hemisphere = (f.cell.y >> 16u) != 0u;
@@ -699,6 +645,6 @@ fn impostor_light_direction(world: vec4f) -> vec3f {
     let point = f.center.xyz + (axes[0] * a.x + axes[1] * a.y) * half +
         d * impostor_height(depth, half, f.center.w);
     let model = impostor_model(f.row0, f.row1, f.row2);
-    let clip = cascade.relative * (model * vec4f(point, 1.0));
+    let clip = cascade.matrix * (model * vec4f(point, 1.0));
     return clip.z / clip.w;
 }

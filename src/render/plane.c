@@ -100,10 +100,11 @@ void box_draws_plane_record(
     vec3 normal;
     ecs_os_zeromem(&record);
     if (t) {
-        glm_vec3_cross(ECS_CONST_CAST(float*, t->m[0]), ECS_CONST_CAST(float*, t->m[1]), normal);
-        record.point[0] = t->m[3][0];
-        record.point[1] = t->m[3][1];
-        record.point[2] = t->m[3][2];
+        glm_vec3_cross(ECS_CONST_CAST(float*, t->basis[0]), ECS_CONST_CAST(float*, t->basis[1]),
+            normal);
+        record.point[0] = (float)t->position[0];
+        record.point[1] = (float)t->position[1];
+        record.point[2] = (float)t->position[2];
         if (glm_vec3_norm2(normal) > 1e-30f) {
             glm_vec3_normalize(normal);
             record.normal[0] = normal[0];

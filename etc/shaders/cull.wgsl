@@ -17,6 +17,8 @@ struct Cull {
     // x: the half width of the crossfade around the distance of a level as a share of it, 0 for
     // none; y to w: the distance at which level i starts, for levels 1 to 3.
     lod: vec4f,
+    // The render origin as box_gpu_origin_split packs it (render_origin.wgsl)
+    origin: vec4i,
 };
 
 struct Frustum {
@@ -107,7 +109,6 @@ const LIST_WORDS: u32 = 4u;
 @group(0) @binding(14) var<uniform> portals: array<vec4f, 2048>;
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
 @group(1) @binding(1) var<storage, read> surface_assets: array<vec4f>;
-@group(1) @binding(6) var<uniform> instance_page: InstancePage;
 @group(2) @binding(0) var<storage, read_write> history: array<u32>;
 @group(2) @binding(1) var pyramid: texture_2d<f32>;
 
@@ -401,7 +402,7 @@ fn cull_instances(
     workgroupBarrier();
     if (index < job.count) {
         let slot = job_slot(job, index);
-        let m = instance_model(instance_local(transforms[slot], instance_page));
+        let m = instance_model(transforms[slot], cull.origin);
         let b = bounds(job, m);
         var drawn = 0u;
         var culled = 0u;
@@ -593,7 +594,7 @@ fn cull_write(
     let bit = local % 32u;
     let frustums = countOneBits(job.mask);
     let slot = job_slot(job, index);
-    let model = instance_model(instance_local(transforms[slot], instance_page));
+    let model = instance_model(transforms[slot], cull.origin);
     let packed = ranged_slot(slot, range_at(job, model));
     for (var k = 0u; k < frustums; k++) {
         let words = scan + (k * job_groups + part) * SCAN_WORDS;
@@ -648,7 +649,7 @@ fn cull_ordered(
                 slot = slot_lists[job.first + i];
             }
 
-            let m = instance_model(instance_local(transforms[slot], instance_page));
+            let m = instance_model(transforms[slot], cull.origin);
             let range = range_at(job, m);
             let hidden = range_hidden(range);
             let d = decide(job, slot, m, bounds(job, m), f, hidden);
@@ -733,7 +734,7 @@ fn cull_lod(
     let fade = select(0.0, cull.lod.x, range_set(job.range) && bias == 0u);
     for (var i = group.x * 64u + local; i < total; i += groups.x * 64u) {
         let slot = visible_slots[job.first + i];
-        let m = instance_model(instance_local(transforms[slot_of(slot)], instance_page));
+        let m = instance_model(transforms[slot_of(slot)], cull.origin);
         let center = (m * vec4f(job.center, 1.0)).xyz;
         let scale = max(max(length(m[0].xyz), length(m[1].xyz)), length(m[2].xyz));
         let radius = length(job.extent) * scale;

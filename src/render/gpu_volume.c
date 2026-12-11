@@ -373,6 +373,47 @@ done:
     return;
 }
 
+/** Write the uniforms of the grid of a volume, its first probe relative to the render origin.
+ * An area grid keeps its first probe in the frame of its rows, which take positions relative to
+ * the render origin.
+ *
+ * @param gpu The backend
+ * @param v The volume
+ */
+static void box_gpu_volume_grid(
+    box_gpu_t *gpu,
+    box_gpu_volume_t *v)
+{
+    box_gpu_volume_uniforms_t u = v->frame;
+    int32_t k, r;
+    for (k = 0; k < 3; k ++) {
+        u.origin[k] = (float)(v->origin[k] - (v->turned ? 0.0 : gpu->origin[k]));
+        u.size[k] = v->size[k];
+    }
+
+    u.origin[3] = v->spacing;
+    u.size[3] = v->turned ? 2u : 1u;
+    for (r = 0; v->turned && r < 3; r ++) {
+        double w = u.rows[r][3];
+        for (k = 0; k < 3; k ++) {
+            w += (double)u.rows[r][k] * gpu->origin[k];
+        }
+
+        u.rows[r][3] = (float)w;
+    }
+
+    wgpuQueueWriteBuffer(gpu->queue, v->grid, 0, &u, sizeof(u));
+}
+
+void box_gpu_volumes_origin(
+    box_gpu_t *gpu)
+{
+    ecs_map_iter_t it = ecs_map_iter(&gpu->volumes);
+    while (ecs_map_next(&it)) {
+        box_gpu_volume_grid(gpu, ecs_map_ptr(&it));
+    }
+}
+
 /** Write the grid of a volume, fill every probe of both buffers with one SH, open its
  * visibility maps and write its validity mask.
  *
@@ -385,10 +426,7 @@ static void box_gpu_volume_write(
     box_gpu_volume_t *v,
     const box_render_volume_desc_t *desc)
 {
-    box_gpu_volume_uniforms_t u = {
-        .origin = { desc->origin[0], desc->origin[1], desc->origin[2], desc->spacing },
-        .size = { desc->size[0], desc->size[1], desc->size[2], desc->turned ? 2u : 1u }
-    };
+    int32_t k;
     size_t size = (size_t)v->count * BOX_GPU_VOLUME_PROBE_SIZE;
     size_t texels = (size_t)v->count * BOX_GPU_VISIBILITY_TEXELS;
     uint8_t *probes = ecs_os_malloc((ecs_size_t)size);
@@ -405,11 +443,16 @@ static void box_gpu_volume_write(
     }
 
     v->spacing = desc->spacing;
-    ecs_os_memcpy(u.rows, desc->rows, ECS_SIZEOF(u.rows));
-    ecs_os_memcpy(u.area, desc->area, ECS_SIZEOF(u.area));
-    ecs_os_memcpy(u.portals, desc->portals, ECS_SIZEOF(u.portals));
+    v->turned = desc->turned;
+    ecs_os_memcpy(v->frame.rows, desc->rows, ECS_SIZEOF(v->frame.rows));
+    ecs_os_memcpy(v->frame.area, desc->area, ECS_SIZEOF(v->frame.area));
+    ecs_os_memcpy(v->frame.portals, desc->portals, ECS_SIZEOF(v->frame.portals));
+    for (k = 0; k < 3; k ++) {
+        v->origin[k] = desc->origin[k];
+        v->size[k] = desc->size[k];
+    }
 
-    wgpuQueueWriteBuffer(gpu->queue, v->grid, 0, &u, sizeof(u));
+    box_gpu_volume_grid(gpu, v);
     wgpuQueueWriteBuffer(gpu->queue, v->probes[0], 0, probes, size);
     wgpuQueueWriteBuffer(gpu->queue, v->probes[1], 0, probes, size);
     wgpuQueueWriteBuffer(gpu->queue, v->visibility, 0, open, texels * sizeof(uint32_t));
@@ -579,12 +622,10 @@ void box_gpu_volume_apply(
     if (v && op == BOX_RENDER_UPDATE && desc && size >= sizeof(box_render_volume_desc_t) &&
         desc->op == BOX_RENDER_VOLUME_FRAME)
     {
-        box_gpu_volume_uniforms_t u;
-        ecs_os_memcpy(u.rows, desc->rows, ECS_SIZEOF(u.rows));
-        ecs_os_memcpy(u.area, desc->area, ECS_SIZEOF(u.area));
-        ecs_os_memcpy(u.portals, desc->portals, ECS_SIZEOF(u.portals));
-        wgpuQueueWriteBuffer(gpu->queue, v->grid, offsetof(box_gpu_volume_uniforms_t, rows),
-            u.rows, sizeof(u) - offsetof(box_gpu_volume_uniforms_t, rows));
+        ecs_os_memcpy(v->frame.rows, desc->rows, ECS_SIZEOF(v->frame.rows));
+        ecs_os_memcpy(v->frame.area, desc->area, ECS_SIZEOF(v->frame.area));
+        ecs_os_memcpy(v->frame.portals, desc->portals, ECS_SIZEOF(v->frame.portals));
+        box_gpu_volume_grid(gpu, v);
         goto done;
     }
 

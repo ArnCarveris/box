@@ -110,7 +110,8 @@ bool box_controller_ladder(
         box_collider_t c;
         box_controller_ladder_t at = { .shape = e };
         if (e == body->entity || !box_climb_climbable(world, e) ||
-            !box_collider_resolve(world, e, &c) || !box_climb_reach(&c, feet, reach, &at))
+            !box_collider_resolve(world, e, (double[3]){ 0, 0, 0 }, &c) ||
+            !box_climb_reach(&c, feet, reach, &at))
         {
             continue;
         }

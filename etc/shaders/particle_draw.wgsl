@@ -1,11 +1,7 @@
 // Particle draw: one instanced draw per blend and sprite of the pools of the scene of a view,
 // every instance a slot of a chunk of CHUNK slots of a pool that the chunk buffer names. A
 // circle or sprite faces the camera; a card is a quad in world space that tumbles around its
-// axis and lies flat once it rests on the ground plane. A particle shades at its world position
-// and is placed relative to the render origin: a pool kept in the space of model through the
-// translation of model minus the render origin, which the backend takes in f64. The view depth
-// of a particle and the projection terms its soft fade reads the depth buffer with are taken
-// relative to the render origin too.
+// axis and lies flat once it rests on the ground plane.
 #include "include/lights.wgsl"
 #include "include/shadow.wgsl"
 #include "include/cookie.wgsl"
@@ -22,7 +18,7 @@ const PI: f32 = 3.141592653589793;
 
 // The blocks of the pools of the packet, BOX_GPU_PARTICLE_STRIDE apart
 struct EmitterBlock {
-    @size(624) emitter: Emitter,
+    @size(608) emitter: Emitter,
 };
 
 // Slots of a pool one entry of the chunk buffer draws, BOX_GPU_PARTICLE_CHUNK
@@ -52,8 +48,6 @@ struct VertexOut {
     @location(8) @interpolate(flat) look: vec4u,
     // x: softness, y: fraction lit
     @location(9) @interpolate(flat) params: vec2f,
-    // The position relative to the render origin, which the sun shadows are looked up at
-    @location(10) relative: vec3f,
 };
 
 // Screen width in pixels a card seen edge on keeps, so it shows as a thin line without holes.
@@ -68,46 +62,13 @@ const CORNERS = array<vec2f, 6>(
     vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
     vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
 
-// Whether the view draws relative to a render origin.
-fn view_relative() -> bool {
-    return any(view.render_delta.xyz != vec3f(0.0));
-}
-
-// The camera relative to the render origin: its stored position moved by the render origin,
-// which is exact near it where the inverse of the local view matrix is not far from the local
-// origin; without a render origin the translation of that inverse, which the terms below took
-// before, so they stay the same bit for bit.
-fn view_camera_relative() -> vec3f {
-    var result = view.camera.xyz - view.render_delta.xyz;
-    if (!view_relative()) {
-        let r = transpose(mat3x3f(view.view[0].xyz, view.view[1].xyz, view.view[2].xyz));
-        result = -(r * view.view[3].xyz);
-    }
-
-    return result;
-}
-
-// View depth of a point, from its position relative to the render origin and the camera
-// relative to it; from its local position without a render origin.
-fn view_depth(world: vec3f, relative: vec3f) -> f32 {
-    var result = -(view.view * vec4f(world, 1.0)).z;
-    if (view_relative()) {
-        let toward = vec3f(view.view[0].z, view.view[1].z, view.view[2].z);
-        result = -dot(toward, relative - view_camera_relative());
-    }
-
-    return result;
-}
-
 // P[2][2], P[3][2], P[2][3] and P[3][3] of the projection of the view, the view times the
-// inverse of its rigid view matrix, both relative to the render origin: render_view_proj times
-// the camera transform with the camera relative to it (view_camera_relative). Without a render
-// origin render_view_proj is view_proj and the terms are those of the local view.
+// inverse of its rigid view matrix.
 fn view_projection_depth() -> vec4f {
     let r = transpose(mat3x3f(view.view[0].xyz, view.view[1].xyz, view.view[2].xyz));
-    let t = view_camera_relative();
+    let t = -(r * view.view[3].xyz);
     let inv = mat4x4f(vec4f(r[0], 0.0), vec4f(r[1], 0.0), vec4f(r[2], 0.0), vec4f(t, 1.0));
-    let p = view.render_view_proj * inv;
+    let p = view.view_proj * inv;
     return vec4f(p[2].z, p[3].z, p[2].w, p[3].w);
 }
 
@@ -158,13 +119,8 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     // A local emitter draws its particles through its current model
     var center = p.position;
     var travel = p.velocity;
-    // The center relative to the render origin, which the clip position is projected from
-    var relative = p.position - view.render_delta.xyz;
     if (emitter.gradient_max.w != 0u) {
-        let placed = mat3x3f(emitter.model[0].xyz, emitter.model[1].xyz, emitter.model[2].xyz) *
-            p.position;
-        center = placed + emitter.model[3].xyz;
-        relative = placed + emitter.relative.xyz;
+        center = (emitter.model * vec4f(p.position, 1.0)).xyz;
         travel = (emitter.model * vec4f(p.velocity, 0.0)).xyz;
     }
 
@@ -183,7 +139,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     }
 
     let turned = axis_x * (corner.x * stretched) + axis_y * corner.y;
-    var spread = (right * turned.x + up * turned.y) * (0.5 * size);
+    var world = center + (right * turned.x + up * turned.y) * (0.5 * size);
     if (emitter.look.x == PARTICLE_CARD) {
         // The rotation around its axis, held at the age it came to rest once it rests
         let word = particle_card_word(emitter.gradient_max.z, emitter.life.w, slot);
@@ -231,10 +187,8 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
             lift = CARD_REST_LIFT * size * particle_card_ease(rested);
         }
 
-        spread = (offset + widen) * (0.5 * size) + vec3f(0.0, lift, 0.0);
+        world = center + (offset + widen) * (0.5 * size) + vec3f(0.0, lift, 0.0);
     }
-
-    let world = center + spread;
 
     out.uv = corner;
     if (emitter.look.x == PARTICLE_SPRITE || emitter.look.x == PARTICLE_CARD) {
@@ -244,10 +198,9 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
         out.tex = rect.xy + (corner * vec2f(0.5, -0.5) + 0.5) * rect.zw;
     }
 
-    out.clip = view.render_view_proj * vec4f(relative + spread, 1.0);
+    out.clip = view.view_proj * vec4f(world, 1.0);
     out.world = world;
-    out.relative = relative + spread;
-    out.depth = view_depth(world, relative + spread);
+    out.depth = -(view.view * vec4f(world, 1.0)).z;
     out.opacity = particle_scaled(
         particle_draw(seed, p.index, STREAM_OPACITY, emitter.opacity_radial.xy),
         emitter.curve_rows.y, emitter.curve_max.y, emitter.curve_values.y, t,
@@ -286,11 +239,10 @@ fn diffuse(n: vec3f, l: vec3f) -> f32 {
 // Light a white particle reflects toward the eye: the directional lights, the first through its
 // shadow map and light cookie, the point and spot lights of the cluster of the fragment and the
 // ambient light. A billboard has no meaningful surface, so it passes a zero normal and the cookie
-// reads an isotropic footprint. relative is the position relative to the render origin, which
-// the shadows are looked up at.
-fn particle_light(world: vec3f, relative: vec3f, n: vec3f) -> vec3f {
+// reads an isotropic footprint.
+fn particle_light(world: vec3f, n: vec3f) -> vec3f {
     var sum = ambient(n);
-    var shadow = shadow_factor(world, relative, n);
+    var shadow = shadow_factor(world, n);
     if (view.lights.x > 0u) {
         shadow *= light_cookie(world, normalize(lights[0].position), vec3f(0.0));
     }
@@ -355,7 +307,7 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
     }
 
     if (in.params.y > 0.0 && view.lights.z == 1u) {
-        let lit = particle_light(in.world, in.relative, normalize(in.normal));
+        let lit = particle_light(in.world, normalize(in.normal));
         color *= mix(vec3f(1.0), lit, in.params.y);
     }
 

@@ -41,6 +41,23 @@ void box_render_portal_lights_free(
     }
 }
 
+/** Get the world position of a point relative to the render origin of the packet.
+ *
+ * @param s The state
+ * @param relative The point
+ * @param out Receives the world position
+ */
+static void box_render_portal_lights_world(
+    const box_render_portal_lights_t *s,
+    const float *relative,
+    vec3 out)
+{
+    dvec3 world;
+
+    box_dvec3_add(s->origin, relative, world);
+    box_dvec3_rel(world, (dvec3){ 0, 0, 0 }, out);
+}
+
 /** Make room for the views of a frame, keeping the traversal results of earlier frames.
  *
  * @param s The state
@@ -86,7 +103,8 @@ static void box_render_portal_lights_walk(
     int32_t count = ecs_vec_count(&s->index->areas), i;
     const box_portal_frozen_t *kept = NULL;
     box_portal_camera_t camera;
-    mat4 proj, view_proj;
+    mat4 proj, view_matrix, view_proj;
+    vec3 eye;
 
     out->scene = v->scene;
     out->walked = view && !c->ortho && box_portal_index_has(s->index, v->scene);
@@ -101,8 +119,12 @@ static void box_render_portal_lights_walk(
     } else {
         box_camera_projection(c, glm_max(BOX_RENDER_PORTAL_LIGHTS_ASPECT, c->aspect_ratio),
             1.0f, proj);
-        glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), view_proj);
-        box_portal_camera_init(&camera, view_proj, v->camera_transform[3]);
+        glm_mat4_copy(ECS_CONST_CAST(vec4*, v->view_matrix), view_matrix);
+        glm_translate(view_matrix, (vec3){ (float)-s->origin[0], (float)-s->origin[1],
+            (float)-s->origin[2] });
+        glm_mat4_mul(proj, view_matrix, view_proj);
+        box_render_portal_lights_world(s, v->camera_transform[3], eye);
+        box_portal_camera_init(&camera, view_proj, eye);
         box_portal_traverse(s->index, v->scene, &camera, &out->vis);
     }
 
@@ -132,6 +154,7 @@ void box_render_portal_lights_begin(
 {
     int32_t i, count = ecs_vec_count(&p->views);
 
+    box_dvec3_copy(p->origin, s->origin);
     s->index = box_portal_index(world);
     if (s->index && ecs_vec_count(&s->index->areas) < 2) {
         s->index = NULL;
@@ -169,11 +192,11 @@ bool box_render_portal_lights_seen(
 
     if (!result) {
         box_portal_light_t light = {
-            .position = { center[0], center[1], center[2] },
             .range = range,
             .area = 0
         };
 
+        box_render_portal_lights_world(s, center, light.position);
         if (code != BOX_PORTAL_OWNER_OUTDOORS) {
             result = box_portal_light_owner_reaches(s->index, &s->apertures, &light, code,
                 v->seen);
@@ -197,7 +220,9 @@ void box_render_portal_lights_tag(
         box_render_light_t *l = ecs_vec_get_t(lights, box_render_light_t, i);
         l->area = 0;
         if (areas && l->range > 0) {
-            l->area = (uint32_t)box_portal_light_area(s->index, scene, l->position) + 1u;
+            vec3 at;
+            box_render_portal_lights_world(s, l->position, at);
+            l->area = (uint32_t)box_portal_light_area(s->index, scene, at) + 1u;
         }
     }
 }
@@ -218,7 +243,7 @@ static void box_render_portal_lights_fill(
         const box_render_light_t *l = ecs_vec_get_t(lights, box_render_light_t, i);
         box_portal_light_t *out = ecs_vec_get_t(&s->lights, box_portal_light_t, i);
 
-        glm_vec3_copy(ECS_CONST_CAST(float*, l->position), out->position);
+        box_render_portal_lights_world(s, l->position, out->position);
         out->range = l->range;
         out->intensity = glm_max(l->color[0], glm_max(l->color[1], l->color[2]));
         out->area = l->area ? (int32_t)l->area - 1 : -1;
@@ -274,7 +299,9 @@ void box_render_portal_lights_view(
         int32_t areas = ecs_vec_count(&s->index->areas);
         bool *sunlit = ecs_vec_grow_t(NULL, &p->sunlit, bool, areas);
         box_portal_shade_desc_t desc;
+        vec3 eye;
 
+        box_render_portal_lights_world(s, v->camera_transform[3], eye);
         ecs_os_memset_n(sunlit, 0, bool, areas);
         sunlit[0] = true;
 
@@ -287,7 +314,7 @@ void box_render_portal_lights_view(
             .lights = ecs_vec_first_t(&s->lights, box_portal_light_t),
             .light_count = ecs_vec_count(&s->lights),
             .sun = sun,
-            .eye = v->camera_transform[3],
+            .eye = eye,
             .sunlit = sunlit
         };
 

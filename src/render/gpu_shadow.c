@@ -363,17 +363,48 @@ void box_gpu_shadow_cascade_uniforms(
     box_gpu_view_uniforms_t *u,
     int32_t index,
     const box_render_cascade_t *cascade,
-    const double delta[3],
     float depth_bias,
     float normal_offset,
     int32_t resolution)
 {
     float extent = 0.5f * cascade->texel * (float)resolution;
     glm_mat4_copy(ECS_CONST_CAST(vec4*, cascade->matrix), u->shadow_matrix[index]);
-    box_render_cascade_relative(cascade, delta, u->shadow_relative[index]);
     u->shadow_depth[index] = cascade->depth_range / glm_max(extent, 1e-6f);
     u->shadow_bias[index] = depth_bias * cascade->texel / cascade->depth_range;
     u->shadow_offset[index] = normal_offset * cascade->texel;
+}
+
+void box_gpu_origin_split(
+    const double origin[3],
+    int32_t out[4])
+{
+    const double units = (double)(1 << BOX_GPU_ORIGIN_REST_BITS);
+    uint32_t rests = 0;
+    int32_t k;
+    for (k = 0; k < 3; k ++) {
+        double v = isfinite(origin[k]) ? origin[k] : 0.0;
+        v = v < -2147483648.0 ? -2147483648.0 : v > 2147483647.0 ? 2147483647.0 : v;
+        double whole = floor(v);
+        double rest = round((v - whole) * units);
+        if (rest >= units) {
+            rest = 0.0;
+            whole += whole < 2147483647.0 ? 1.0 : 0.0;
+        }
+
+        out[k] = (int32_t)whole;
+        rests |= (uint32_t)rest << (k * BOX_GPU_ORIGIN_REST_BITS);
+    }
+
+    out[3] = (int32_t)rests;
+}
+
+void box_gpu_shadow_origin(
+    const double origin[3],
+    void *block)
+{
+    int32_t split[4];
+    box_gpu_origin_split(origin, split);
+    ecs_os_memcpy((uint8_t*)block + BOX_GPU_SHADOW_ORIGIN, split, ECS_SIZEOF(split));
 }
 
 void box_gpu_shadow_filter_uniforms(
@@ -573,7 +604,6 @@ void box_gpu_shadow_uniforms(
         cs->store = box_gpu_cascade_store(gpu, v, frame);
         store = ecs_vec_get_t(&gpu->cascade_stores, box_gpu_cascade_store_t, cs->store);
         if (store->revision != gpu->shadow_revision ||
-            store->sunlit != v->sunlit_key ||
             ecs_os_memcmp(store->proj, proj, sizeof(mat4)))
         {
             store->valid = 0;
@@ -605,9 +635,10 @@ void box_gpu_shadow_uniforms(
 
         uint8_t *block = ecs_vec_get_t(&gpu->shadow_data, uint8_t,
             (slot * BOX_RENDER_SHADOW_CASCADES + i) * BOX_GPU_CASCADE_STRIDE);
-        box_gpu_shadow_cascade_block(&cascade, gpu->render_delta, gpu->origin, block);
-        box_gpu_shadow_cascade_uniforms(u, i, &cascade, gpu->render_delta, s->depth_bias,
-            s->normal_offset, s->resolution);
+        ecs_os_memcpy(block, cascade.matrix, sizeof(mat4));
+        box_gpu_shadow_origin(gpu->origin, block);
+        box_gpu_shadow_cascade_uniforms(u, i, &cascade, s->depth_bias, s->normal_offset,
+            s->resolution);
     }
 
     u->shadow_params[0] = distance - s->fade * (distance - last);
@@ -1211,8 +1242,7 @@ void box_gpu_shadow_render(
         if (cs->grass & (1u << i)) {
             wgpuCommandEncoderCopyTextureToTexture(encoder, &copy, &layer, &extent);
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-                &gpu->shadow_data, uint8_t, offset + BOX_GPU_SHADOW_RELATIVE), gpu->render_delta,
-                false);
+                &gpu->shadow_data, uint8_t, offset), false);
             box_gpu_count(gpu, BOX_GPU_STAT_CASCADE_KEPT);
             continue;
         }
@@ -1246,8 +1276,7 @@ void box_gpu_shadow_render(
         }
 
         box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-            &gpu->shadow_data, uint8_t, offset + BOX_GPU_SHADOW_RELATIVE), gpu->render_delta,
-            false);
+            &gpu->shadow_data, uint8_t, offset), false);
         box_gpu_count(gpu, BOX_GPU_STAT_CASCADE);
         if (store && complete) {
             store->valid |= 1u << i;
@@ -1288,8 +1317,7 @@ void box_gpu_shadow_grass_late(
             BOX_GPU_CASCADE_STRIDE);
         if ((cs->renders | cs->grass) & (1u << i)) {
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-                &gpu->shadow_data, uint8_t, offset + BOX_GPU_SHADOW_RELATIVE), gpu->render_delta,
-                true);
+                &gpu->shadow_data, uint8_t, offset), true);
         }
     }
 
@@ -1367,7 +1395,8 @@ WGPUTextureView box_gpu_shadow_capture(
 
     box_gpu_shadow_capture_ensure(gpu);
     uint8_t block[BOX_GPU_SHADOW_UNIFORM_SIZE] = {0};
-    box_gpu_shadow_cascade_block(cascade, gpu->render_delta, packet->origin, block);
+    ecs_os_memcpy(block, cascade->matrix, sizeof(mat4));
+    box_gpu_shadow_origin(packet->origin, block);
     wgpuQueueWriteBuffer(gpu->queue, gpu->capture_shadow_buffer, 0, block, sizeof(block));
     WGPURenderPassDepthStencilAttachment depth = {
         .view = gpu->capture_shadow_layer,
@@ -1537,7 +1566,6 @@ static void box_gpu_atlas_matrices(
             uint8_t *block = ecs_vec_get_t(&gpu->atlas_data, uint8_t,
                 first * BOX_GPU_CASCADE_STRIDE);
             ecs_os_memcpy(block, tile->matrix, sizeof(mat4));
-            box_gpu_shadow_relative(gpu->render_delta, block);
             box_gpu_shadow_origin(packet->origin, block);
             continue;
         }

@@ -408,7 +408,9 @@ void Local_turns_with_parent(void) {
     *before = *r;
     ecs_set(world, parent, Rotation, {0, 1.5707964f, 0});
     frame_replay(world, null, e, r);
-    memcpy(m, ecs_get(world, parent, WorldTransform)->m, sizeof(m));
+    mat4 parent_m;
+    box_transform_mat4(ecs_get(world, parent, WorldTransform), NULL, parent_m);
+    memcpy(m, parent_m, sizeof(m));
     test_assert(fabsf(m[0][0]) < 1e-5f);
     test_assert(check_carried(before, r, m, 1e-4f) >= 29);
 
@@ -691,14 +693,16 @@ void Local_ride_in_block(void) {
     WorldTransform mbuf, wbuf;
     const WorldTransform *m = box_transform_world(world, mover, &mbuf);
     const WorldTransform *w = box_transform_world(world, e, &wbuf);
-    mat4 place, placed;
+    mat4 place, placed, mm, wm;
     int32_t r, c;
     memcpy(place, pool->block.place, sizeof(place));
-    glm_mat4_mul(ECS_CONST_CAST(vec4*, m->m), place, placed);
+    box_transform_mat4(m, NULL, mm);
+    box_transform_mat4(w, NULL, wm);
+    glm_mat4_mul(mm, place, placed);
     for (c = 0; c < 4; c ++) {
         for (r = 0; r < 4; r ++) {
-            test_flt(pool->block.model[c][r], m->m[c][r]);
-            test_assert(fabsf(placed[c][r] - w->m[c][r]) < 1e-4f);
+            test_flt(pool->block.model[c][r], mm[c][r]);
+            test_assert(fabsf(placed[c][r] - wm[c][r]) < 1e-4f);
         }
     }
 
@@ -711,14 +715,6 @@ void Local_ride_in_block(void) {
             test_flt(pool->block.place[c][r], c == r ? 1.0f : 0.0f);
         }
     }
-
-    // A shift of the world origin moves the world space particles only
-    box_render_particles_shift(box_render_particles_get(world), 0, (vec3){10, 0, 0}, NULL,
-        NULL);
-    ecs_progress(world, DELTA);
-    box_render_sync(world);
-    test_flt(pool_of(null, e)->block.color[3], 0);
-    test_flt(pool_of(null, alone)->block.color[3], 10);
 
     // Leaving the mover empties the pool
     ecs_get_mut(world, e, ParticleEmitter)->ride = false;
@@ -750,12 +746,13 @@ void Local_ride_moves_with_mover(void) {
     ecs_set(world, mover, Position, {5, 2, -1});
     ecs_set(world, mover, Rotation, {0, 1.5707964f, 0});
     frame_replay(world, null, e, r);
-    memcpy(m, ecs_get(world, mover, WorldTransform)->m, sizeof(m));
+    box_transform_mat4(ecs_get(world, mover, WorldTransform), NULL, m);
     test_assert(check_carried(before, r, m, 1e-4f) >= 29);
 
     // A new particle spawns in the sphere around the emitter where it is in the mover
     WorldTransform buf;
-    const float *at = box_transform_world(world, e, &buf)->m[3];
+    const WorldTransform *wt = box_transform_world(world, e, &buf);
+    float at[3] = { (float)wt->position[0], (float)wt->position[1], (float)wt->position[2] };
     for (i = 0; i < SLOTS; i ++) {
         float d2 = 0;
         if (!r->slots[i].remaining || before->slots[i].remaining) {

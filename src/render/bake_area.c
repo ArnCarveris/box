@@ -156,8 +156,10 @@ bool box_bake_relative(
     while (x && x != mover) {
         const Position *pos = ecs_get(world, x, Position);
         mat4 local;
+        WorldTransform t;
         box_transform_local(pos ? pos : &origin, ecs_get(world, x, Rotation),
-            ecs_get(world, x, Scale), local);
+            ecs_get(world, x, Scale), &t);
+        box_transform_mat4(&t, NULL, local);
         glm_mat4_mul(local, out, out);
         x = ecs_get_parent(world, x);
     }
@@ -196,14 +198,16 @@ static void box_bake_area_frame(
         goto done;
     }
 
+    mat4 m;
+    box_transform_mat4(t, NULL, m);
     for (c = 0; c < 3; c ++) {
-        float len = glm_vec3_norm(ECS_CONST_CAST(float*, t->m[c]));
+        float len = glm_vec3_norm(m[c]);
         for (r = 0; r < 3; r ++) {
-            v->frame[c][r] = len > 0 ? t->m[c][r] / len : (float)(c == r);
+            v->frame[c][r] = len > 0 ? m[c][r] / len : (float)(c == r);
         }
     }
 
-    glm_vec3_copy(ECS_CONST_CAST(float*, t->m[3]), v->frame[3]);
+    glm_vec3_copy(m[3], v->frame[3]);
     for (c = 0; c < 3; c ++) {
         double d = 0;
         for (r = 0; r < 3; r ++) {
@@ -481,6 +485,28 @@ done:
     return;
 }
 
+/** Get a point relative to the render origin of a packet in the grid frame of a volume.
+ *
+ * @param v The volume
+ * @param p The packet
+ * @param relative The point
+ * @param out Receives the point in the grid frame
+ */
+static void box_bake_area_grid_point(
+    const box_bake_volume_t *v,
+    const box_render_packet_t *p,
+    const float *relative,
+    vec3 out)
+{
+    vec3 world;
+    int32_t k;
+    for (k = 0; k < 3; k ++) {
+        world[k] = (float)((double)relative[k] + p->origin[k]);
+    }
+
+    glm_mat4_mulv3(ECS_CONST_CAST(vec4*, v->rows), world, 1.0f, out);
+}
+
 /** Collect the lights an area grid is captured with from the capture lights of its scene: the
  * point and spot lights its mover carries, and the ambient of the area as an even sky.
  *
@@ -527,8 +553,7 @@ static void box_bake_area_capture_lights(
         out->entity = scene.entities[i];
         out->mode = mode;
         out->light = *light;
-        glm_mat4_mulv3(v->rows, ECS_CONST_CAST(float*, light->position), 1.0f,
-            out->light.position);
+        box_bake_area_grid_point(v, p, light->position, out->light.position);
         if (light->spot_scale > 0) {
             glm_mat4_mulv3(v->rows, ECS_CONST_CAST(float*, light->direction), 0.0f,
                 out->light.direction);
@@ -613,7 +638,7 @@ void box_bake_area_views(
                 v->viewed = true;
             }
 
-            glm_mat4_mulv3(v->rows, rv->camera_transform[3], 1.0f, camera);
+            box_bake_area_grid_point(v, p, rv->camera_transform[3], camera);
             glm_vec3_copy(camera, *ecs_vec_append_t(NULL, &v->cameras, vec3));
             float d = box_bake_area_distance(camera, v->min, v->max);
             if (v->handle && v->probes && d < nearest) {

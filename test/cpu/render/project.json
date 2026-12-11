@@ -252,7 +252,7 @@
                     "mover_probe_sailing_queues_nothing",
                     "idle_frames_resolve_no_changes",
                     "repeated_change_records_once",
-                    "look_change_in_shift_frame_queues",
+                    "origin_move_queues_nothing",
                     "table_flags_skip_records"
                 ]
             },
@@ -568,8 +568,7 @@
                     "mover_children_upload_mover",
                     "mover_child_local_change",
                     "mover_child_same_local_writes_nothing",
-                    "mover_animated_child_follows",
-                    "mover_own_shape_rides_itself"
+                    "mover_animated_child_follows"
                 ]
             },
             {
@@ -785,8 +784,7 @@
                     "sweep_drops_unrendered_view",
                     "sequence_2d_deterministic_in_range",
                     "sequence_3d_deterministic_in_range",
-                    "sequence_2d_covers_square",
-                    "shift_keeps_reprojection"
+                    "sequence_2d_covers_square"
                 ]
             },
             {
@@ -1325,15 +1323,6 @@
                 ]
             },
             {
-                "id": "RenderOrigin",
-                "testcases": [
-                    "off_by_default",
-                    "follow_camera",
-                    "follow_cell_exact",
-                    "cost_per_mover"
-                ]
-            },
-            {
                 "id": "AreaGrid",
                 "testcases": [
                     "grid_from_area",
@@ -1343,10 +1332,10 @@
                 ]
             },
             {
-                "id": "WorldOriginShading",
+                "id": "RenderOriginShading",
                 "testcases": [
                     "wrap",
-                    "origin_of_world",
+                    "origin_follows_focus",
                     "mapping_pack",
                     "mapping_record",
                     "water_ripple_pack",
@@ -1354,14 +1343,6 @@
                     "layer_pack",
                     "wind_frame",
                     "wind_pack_base"
-                ]
-            },
-            {
-                "id": "RenderOriginShadow",
-                "testcases": [
-                    "relative_zero_same_matrix",
-                    "relative_far_precise",
-                    "snap_fixed_in_local_frame"
                 ]
             }
         ]

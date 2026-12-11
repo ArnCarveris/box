@@ -293,6 +293,11 @@ static void box_render_portal_marks_add(
 
     vec4 *verts = ecs_vec_grow_t(NULL, &m->p->portal_mark_verts, vec4, mark->count);
 
+    for (i = 0; i < corners; i ++) {
+        dvec3 world = { clipped[i][0], clipped[i][1], clipped[i][2] };
+        box_dvec3_rel(world, m->p->origin, clipped[i]);
+    }
+
     for (i = 1; i + 1 < corners; i ++) {
         glm_vec4(clipped[0], 1.0f, verts[0]);
         glm_vec4(clipped[i], 1.0f, verts[1]);
@@ -374,7 +379,9 @@ static void box_render_portal_marks_water_clip(
         v->water_clip[0] = portal->normal[0] * side;
         v->water_clip[1] = portal->normal[1] * side;
         v->water_clip[2] = portal->normal[2] * side;
-        v->water_clip[3] = portal->d * side;
+        v->water_clip[3] = (float)(((double)portal->d + (double)portal->normal[0] *
+            m->p->origin[0] + (double)portal->normal[1] * m->p->origin[1] +
+            (double)portal->normal[2] * m->p->origin[2]) * side);
         break;
     }
 }

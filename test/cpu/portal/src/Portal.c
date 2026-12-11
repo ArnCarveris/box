@@ -616,7 +616,7 @@ void Portal_block_layout(void) {
     ecs_vec_init_t(NULL, &block, vec4, 0);
 
     portal_test_traverse(world, &vis, 20, 1.5f, 5, PORTAL_TEST_WEST);
-    test_bool(box_portal_block_pack(box_portal_index(world), &vis, &block,
+    test_bool(box_portal_block_pack(box_portal_index(world), &vis, NULL, &block,
         BOX_PORTAL_BLOCK_MAX), true);
 
     /* The outdoors and five areas, a slot each; only the vault is seen, whole. */
@@ -636,7 +636,7 @@ void Portal_block_layout(void) {
 
     /* A block that does not fit is not written. */
     ecs_vec_clear(&block);
-    test_bool(box_portal_block_pack(box_portal_index(world), &vis, &block, 4), false);
+    test_bool(box_portal_block_pack(box_portal_index(world), &vis, NULL, &block, 4), false);
     test_int(ecs_vec_count(&block), 0);
 
     ecs_vec_fini_t(NULL, &block, vec4);
@@ -658,7 +658,7 @@ void Portal_block_without_areas(void) {
     portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_WEST);
     test_int(ecs_vec_count(&vis.entries), 1);
     test_int(vis.root, 0);
-    test_bool(box_portal_block_pack(box_portal_index(world), &vis, &block,
+    test_bool(box_portal_block_pack(box_portal_index(world), &vis, NULL, &block,
         BOX_PORTAL_BLOCK_MAX), false);
 
     ecs_vec_fini_t(NULL, &block, vec4);

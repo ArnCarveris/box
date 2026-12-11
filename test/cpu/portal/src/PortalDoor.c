@@ -115,9 +115,9 @@ void PortalDoor_panel_slides(void) {
     test_flt(ecs_get(world, panel, Position)->x, 1.94f);
     t = box_transform_world(world, panel, &buf);
     test_assert(t != NULL);
-    test_assert(fabsf(t->m[3][0] - 15) < 1e-3f);
-    test_assert(fabsf(t->m[3][1] - 1.2f) < 1e-3f);
-    test_assert(fabsf(t->m[3][2] - (5 - 1.94f)) < 1e-3f);
+    test_assert(fabs(t->position[0] - 15) < 1e-3f);
+    test_assert(fabs(t->position[1] - 1.2f) < 1e-3f);
+    test_assert(fabs(t->position[2] - (5 - 1.94f)) < 1e-3f);
 
     ecs_fini(world);
 }

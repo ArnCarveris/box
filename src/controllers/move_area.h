@@ -26,7 +26,7 @@ typedef struct box_move_area_t {
 void box_move_area_find(
     ecs_world_t *world,
     const box_controller_body_t *body,
-    const float *feet,
+    const double *feet,
     box_move_area_t *out);
 
 /** Check whether a body in an area collides with an entity: the entity belongs to the area, to

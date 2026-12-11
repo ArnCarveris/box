@@ -11,7 +11,8 @@
  *
  * The frames compared render back to back on the render thread, each extracted while the one
  * before it renders, as a windowed run does, each into its own 96x96 image, unlit, with the
- * render origin off and following the camera (WorldOrigin.render).
+ * mover near the world origin and far from it, where the render origin (box_render_origin)
+ * follows the camera.
  */
 
 #include <box.h>
@@ -29,6 +30,9 @@ int box_surface_capture_frame(
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
 #include <stb_image.h>
+
+/** Distance of the far mover from the world origin, cells of the render origin away */
+#define RORI_FAR (5000.0f)
 
 /** Width and height in pixels of the images */
 #define RORI_SIZE (96)
@@ -89,7 +93,8 @@ static void rori_move(
 /** Create a headless world that renders on the render thread without lighting, with a mover that
  * moves every frame carrying a camera, a red box, a green rect and a white text in front of it.
  *
- * @param render Whether the render origin follows the camera (WorldOrigin.render)
+ * @param render Whether the mover starts RORI_FAR from the world origin, so the render origin
+ * follows the camera
  * @return The world
  */
 static ecs_world_t* rori_world(
@@ -101,10 +106,9 @@ static ecs_world_t* rori_world(
     app->headless = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = false});
-    ecs_singleton_set(world, WorldOrigin, {.enabled = false, .render = render});
 
     ecs_entity_t mover = ecs_entity(world, { .name = "mover" });
-    ecs_set(world, mover, Position, {10, 0, 0});
+    ecs_set(world, mover, Position, {render ? 10 + RORI_FAR : 10, 0, 0});
     ecs_set(world, mover, Rotation, {0, 0, 0});
     ecs_add(world, mover, DynamicTransform);
 
@@ -306,14 +310,14 @@ static void rori_expect_steady(
 
 void RenderOriginRide_layers_steady(void) {
     // render/world_origin
-    /* A camera rides a mover that moves and turns every frame, with the render origin off: the
+    /* A camera rides a mover that moves and turns every frame, near the world origin: the
      * 3D box, the 2D rect and the text in front of it stay put in the image. */
     rori_expect_steady(false);
 }
 
 void RenderOriginRide_layers_steady_render_origin(void) {
     // render/world_origin
-    /* The same with the render origin following the camera (WorldOrigin.render): the layers
-     * stay put. */
+    /* The same far from the world origin, where the render origin follows the camera: the
+     * layers stay put. */
     rori_expect_steady(true);
 }

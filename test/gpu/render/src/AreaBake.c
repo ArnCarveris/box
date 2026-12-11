@@ -63,6 +63,7 @@ typedef struct ab_ship_t {
     ecs_entity_t ship;      /**< The mover */
     ecs_entity_t room;      /**< The VisArea with the LightBake */
     ecs_entity_t light;     /**< The point light of the room */
+    float x;                /**< Absolute X of its dock */
 } ab_ship_t;
 
 /** Add a white box to the ship.
@@ -131,6 +132,7 @@ static ab_ship_t ab_ship(
         "  }\n"
         "}\n", NULL), 0);
     s.ship = ecs_lookup(world, "ship");
+    s.x = AB_X;
     s.room = ecs_lookup(world, "ship.room");
     test_assert(s.ship != 0 && s.room != 0);
     if (bake) {
@@ -251,6 +253,19 @@ static void ab_converge(
     test_assert(ab_status(s)->error == NULL);
 }
 
+/** Move the dock of the ship and the ship onto it.
+ *
+ * @param s The ship
+ * @param x Absolute X of the dock
+ */
+static void ab_dock(
+    ab_ship_t *s,
+    float x)
+{
+    s->x = x;
+    ecs_set(s->world, s->ship, Position, {x, 0, 0});
+}
+
 /** Place the ship on frame i of a voyage of AB_VOYAGE frames: it sails 500 units along X and
  * 120 along Z and turns by a quarter turn.
  *
@@ -262,19 +277,8 @@ static void ab_sail(
     int32_t i)
 {
     float t = (float)i / (float)AB_VOYAGE;
-    ecs_set(s->world, s->ship, Position, {AB_X + 500.0f * t, 0, 120.0f * t});
+    ecs_set(s->world, s->ship, Position, {s->x + 500.0f * t, 0, 120.0f * t});
     ecs_set(s->world, s->ship, Rotation, {0, GLM_PIf * 0.5f * t, 0});
-}
-
-/** Make the render origin follow the ship.
- *
- * @param s The ship
- */
-static void ab_follow(
-    const ab_ship_t *s)
-{
-    ecs_singleton_set(s->world, WorldOrigin, {.enabled = false, .render = true,
-        .render_follow = s->ship});
 }
 
 /** Get the largest channel difference between two images.
@@ -404,7 +408,6 @@ void AreaBake_ship_same_lighting_after_sailing(void) {
      * follows the ship while it sails 500 units and turns by a quarter turn: the room looks as
      * it did at the dock and no probe is captured again. */
     ab_ship_t s = ab_ship(true, LightBakeModeBaked, AB_INSIDE);
-    ab_follow(&s);
     ab_converge(&s);
     int32_t captures = ab_status(&s)->captures;
     test_assert(captures > 0);
@@ -426,7 +429,7 @@ void AreaBake_ship_same_lighting_after_sailing(void) {
     test_assert(ab_mean(dock, 30, 10, 66, 40) > 20);
     test_int(ab_status(&s)->captures, captures);
     test_bool(ab_status(&s)->converged, true);
-    test_assert(ecs_get(s.world, s.ship, WorldTransform)->m[3][0] > AB_X + 400);
+    test_assert(ecs_get(s.world, s.ship, WorldTransform)->position[0] > AB_X + 400);
     stbi_image_free(dock);
     ab_free(&s, px);
 }
@@ -439,7 +442,6 @@ void AreaBake_door_blend_continuous(void) {
      * The ship sails and turns and the view stays the same. */
     ab_ship_t s = ab_ship(true, LightBakeModeBaked, AB_DOOR);
     ab_ship_t plain = ab_ship(false, LightBakeModeBaked, AB_DOOR);
-    ab_follow(&s);
     ab_converge(&s);
     unsigned char *dock = ab_frame(&s, "area_door.png");
     unsigned char *flat = ab_frame(&plain, "area_door_plain.png");
@@ -490,22 +492,26 @@ void AreaBake_no_leak_through_wall(void) {
 
 void AreaBake_render_origin_same_image(void) {
     // baked_lighting/area_grid
-    /* The room drawn relative to a render origin that follows the ship matches the room drawn
-     * without one, frame by frame, while the ship sails and turns. */
+    /* The room of a ship docked at the world origin, drawn with a render origin of 0, matches
+     * the room of a ship docked at AB_X, drawn relative to a render origin far from 0, frame by
+     * frame, while both sail and turn. */
     ab_ship_t s[2] = {
         ab_ship(true, LightBakeModeBaked, AB_INSIDE), ab_ship(true, LightBakeModeBaked, AB_INSIDE)
     };
     unsigned char *px[2] = {0};
-    ab_follow(&s[1]);
+    double origin[2][3];
+    ab_dock(&s[0], 0);
     ab_converge(&s[0]);
     ab_converge(&s[1]);
     for (int32_t i = 0; i <= AB_VOYAGE; i ++) {
         for (int32_t w = 0; w < 2; w ++) {
             ab_sail(&s[w], i);
             stbi_image_free(px[w]);
-            px[w] = ab_frame(&s[w], w ? "area_follow1.png" : "area_follow0.png");
+            px[w] = ab_frame(&s[w], w ? "area_far.png" : "area_near.png");
+            box_render_origin(s[w].world, origin[w]);
         }
 
+        test_assert(origin[0][0] == 0 && origin[1][0] > 1000);
         ab_expect_edges(px[0], px[1]);
     }
 

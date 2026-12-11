@@ -8,11 +8,11 @@
 void box_move_area_find(
     ecs_world_t *world,
     const box_controller_body_t *body,
-    const float *feet,
+    const double *feet,
     box_move_area_t *out)
 {
     const box_portal_index_t *index = box_portal_index(world);
-    vec3 center = { feet[0], feet[1] + body->radius, feet[2] };
+    vec3 center = { (float)feet[0], (float)(feet[1] + body->radius), (float)feet[2] };
 
     ecs_os_zeromem(out);
 

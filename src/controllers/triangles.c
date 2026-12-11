@@ -185,12 +185,14 @@ static const box_bvh_t* box_triangle_tree(
  *
  * @param world The world
  * @param e The shape
+ * @param origin World position the pose is relative to
  * @param out The shape, written
  * @return false when the shape is not a TriangleCollider with a mesh
  */
 static bool box_triangle_shape(
     const ecs_world_t *world,
     ecs_entity_t e,
+    const dvec3 origin,
     box_triangle_shape_t *out)
 {
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
@@ -214,9 +216,12 @@ static bool box_triangle_shape(
     out->mesh = mesh;
     out->tree = box_triangle_tree(world, shape->mesh, mesh);
     if (t) {
-        glm_mat4_copy(ECS_CONST_CAST(vec4*, t->m), out->pose);
+        box_transform_mat4(t, origin, out->pose);
     } else {
         glm_mat4_identity(out->pose);
+        for (int32_t i = 0; i < 3; i ++) {
+            out->pose[3][i] = (float)-origin[i];
+        }
     }
 
     glm_vec3_copy(ECS_CONST_CAST(float*, shape->scale), scale);
@@ -320,13 +325,14 @@ bool box_collider_has_triangles(
 int32_t box_collider_triangles(
     const ecs_world_t *world,
     ecs_entity_t e,
+    const dvec3 origin,
     const vec3 min,
     const vec3 max,
     ecs_vec_t *out)
 {
     box_triangle_shape_t shape;
     box_triangle_overlap_t q = { .shape = &shape, .out = out };
-    if (box_triangle_shape(world, e, &shape)) {
+    if (box_triangle_shape(world, e, origin, &shape)) {
         box_bvh_overlap_placed(shape.tree, (const float*)shape.pose, min, max,
             box_triangle_overlap_visit, &q);
     }
@@ -337,6 +343,7 @@ int32_t box_collider_triangles(
 bool box_collider_cast(
     const ecs_world_t *world,
     ecs_entity_t e,
+    const dvec3 relative_to,
     const vec3 origin,
     const vec3 dir,
     float max,
@@ -347,8 +354,8 @@ bool box_collider_cast(
     box_triangle_cast_t q = { .shape = &shape };
     box_collider_t c;
     box_bvh_ray_t ray;
-    if (!box_triangle_shape(world, e, &shape)) {
-        q.hit = box_collider_resolve(world, e, &c) &&
+    if (!box_triangle_shape(world, e, relative_to, &shape)) {
+        q.hit = box_collider_resolve(world, e, relative_to, &c) &&
             box_collider_ray(&c, origin, dir, max, t, normal);
         goto done;
     }

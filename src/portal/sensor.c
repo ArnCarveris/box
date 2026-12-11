@@ -44,8 +44,10 @@ static void box_portal_actors_find(
             const WorldTransform *transform = box_transform_world(world, it.entities[i], &buf);
 
             if (transform) {
-                glm_vec3_copy(ECS_CONST_CAST(float*, transform->m[3]),
-                    actors->positions[actors->count]);
+                float *to = actors->positions[actors->count];
+                to[0] = (float)transform->position[0];
+                to[1] = (float)transform->position[1];
+                to[2] = (float)transform->position[2];
                 actors->scenes[actors->count ++] = ecs_get_target_for(
                     world, it.entities[i], EcsChildOf, Scene);
             }
@@ -109,8 +111,11 @@ static void BoxPortalSensors(
 
             if (transform && sensors[i].radius > 0) {
                 ecs_entity_t scene = ecs_get_target_for(it->world, e, EcsChildOf, Scene);
-                near = box_portal_actors_near(
-                    actors, scene, transform->m[3], sensors[i].radius);
+                vec3 at = {
+                    (float)transform->position[0], (float)transform->position[1],
+                    (float)transform->position[2]
+                };
+                near = box_portal_actors_near(actors, scene, at, sensors[i].radius);
             }
 
             if (near != sensors[i].near) {

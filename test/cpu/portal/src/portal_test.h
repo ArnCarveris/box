@@ -173,9 +173,11 @@ static void portal_test_camera(
     Position position = { x, y, z };
     Rotation rotation = { 0, yaw, 0 };
     vec3 eye = { x, y, z };
+    WorldTransform local;
     mat4 transform, view, proj, view_proj;
 
-    box_transform_local(&position, &rotation, NULL, transform);
+    box_transform_local(&position, &rotation, NULL, &local);
+    box_transform_mat4(&local, NULL, transform);
     glm_mat4_inv(transform, view);
     box_camera_projection(&camera, 16, 9, proj);
     glm_mat4_mul(proj, view, view_proj);
@@ -275,7 +277,7 @@ static bool portal_test_sees_owned(
     bool result = false;
 
     ecs_vec_init_t(NULL, &block, vec4, 0);
-    test_assert(box_portal_block_pack(box_portal_index(world), vis, &block,
+    test_assert(box_portal_block_pack(box_portal_index(world), vis, NULL, &block,
         BOX_PORTAL_BLOCK_MAX));
     result = box_portal_block_sees(ecs_vec_first_t(&block, vec4), owner, min, max);
     ecs_vec_fini_t(NULL, &block, vec4);

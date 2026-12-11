@@ -42,8 +42,7 @@ override material_triplanar: bool = true;
 // slot of the tile, the focus relative to its center and the morph distances in tile sizes
 // (pack2x16float); material its metallic and roughness, 1 plus its mapping blend (0 without a
 // mapping) and its emission (pack2x16float); extra the planet light slot in its second byte and
-// the dither code of the DrawRange in its high half. relative the position relative to the
-// render origin, which the sun shadows are looked up at.
+// the dither code of the DrawRange in its high half.
 struct TerrainOut {
     @builtin(position) @invariant pos: vec4f,
     @location(0) world: vec3f,
@@ -54,7 +53,6 @@ struct TerrainOut {
     @location(5) @interpolate(flat) tile: vec4u,
     @location(6) @interpolate(flat) material: vec4u,
     @location(7) @interpolate(flat) extra: u32,
-    @location(8) relative: vec3f,
 };
 
 // The TerrainTileParams of the instance of a slot, from its surface.
@@ -63,25 +61,20 @@ fn terrain_tile(slot: u32) -> TerrainTileParams {
         surfaces[slot].p[4], surfaces[slot].p[5]);
 }
 
-// Clip position of a vertex of a tile, as vs_terrain and vs_terrain_depth place it: relative to
-// the render origin, as place.wgsl places the meshes.
-fn terrain_relative(slot: u32, local: vec3f) -> vec4f {
-    return instance_model(instance_relative(transforms[slot], instance_page)) * vec4f(local, 1.0);
-}
-
+// Clip position of a vertex of a tile, as vs_terrain and vs_terrain_depth place it.
 fn terrain_clip(slot: u32, local: vec3f) -> vec4f {
-    return view.render_view_proj * terrain_relative(slot, local);
+    let world = instance_model(transforms[slot], view.origin) * vec4f(local, 1.0);
+    return view.view_proj * world;
 }
 
 fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
     let slot = slot_of(v.slot);
     let t = terrain_tile(slot);
     let placed = terrain_vertex_of(t, v.position);
-    let model = instance_model(instance_local(transforms[slot], instance_page));
+    let model = instance_model(transforms[slot], view.origin);
     let world = model * vec4f(placed.position, 1.0);
-    let relative = terrain_relative(slot, placed.position);
-    let p = Placed(model, placed.normal, world, view.render_view_proj * relative,
-        placed.position, vec3f(0.0), vec4f(0.0, 0.0, 0.0, 1.0), relative);
+    let p = Placed(model, placed.normal, world, view.view_proj * world, placed.position,
+        vec3f(0.0), vec4f(0.0, 0.0, 0.0, 1.0));
     let frame = model_frame(p);
     let shading = shadings[slot];
     let material = material_fetch(shading_material(shading));
@@ -91,7 +84,6 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
     var o: TerrainOut;
     o.pos = terrain_clip(slot, placed.position);
     o.world = world.xyz;
-    o.relative = relative.xyz;
     o.normal = frame.normal;
     o.color = vec4f(material_color(material, tint), shading.alpha);
     o.object = vec4f(0.0, 0.0, 0.0, 1.0);
@@ -101,7 +93,7 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
         mapped = 1.0 + material_blend(material);
         o.uv = vec4f(mapping_offset(material), o.uv.zw);
         if (material_world(material) || material_frame(material)) {
-            o.object = mapping_world(material, world.xyz, world_origin(view.origin));
+            o.object = mapping_world(material, world.xyz, render_origin(view.origin));
         } else {
             o.object = mapping_object(material, v.position, frame.scale);
         }
@@ -409,7 +401,7 @@ const TERRAIN_VARIATION_TINT: vec3f = vec3f(1.0, 0.85, 0.6);
 
 // What the albedo of the layers of a terrain fragment is multiplied by for the variation of the
 // blend: the height of layer 0 stretched over TERRAIN_VARIATION_PERIODS of the absolute world,
-// so it stays in place across shifts of the local origin, less its mean, the last level of its
+// so it stays in place across moves of the render origin, less its mean, the last level of its
 // mips. 1 without a variation or a height.
 @diagnostic(off, derivative_uniformity)
 fn terrain_variation(f: TerrainOut) -> vec3f {
@@ -420,7 +412,7 @@ fn terrain_variation(f: TerrainOut) -> vec3f {
         return vec3f(1.0);
     }
 
-    let o = world_origin(view.origin);
+    let o = render_origin(view.origin);
     let wide = TERRAIN_VARIATION_PERIODS.x;
     let fine = TERRAIN_VARIATION_PERIODS.y;
     let at_wide = (f.world.xz + vec2f(o.whole.xz % i32(wide)) + o.rest.xz) / wide;
@@ -475,7 +467,7 @@ fn terrain_strata(f: TerrainOut) -> TerrainStrata {
         return s;
     }
 
-    let o = world_origin(view.origin);
+    let o = render_origin(view.origin);
     let p = f.world + o.rest + vec3f(o.whole % vec3i(STRATA_SPAN));
     let broad = strata_noise(p.xz / 320.0, STRATA_SPAN / 320, 11u) * 2.0 - 1.0;
     let fine = strata_noise(p.xz / 96.0, STRATA_SPAN / 96, 12u) * 2.0 - 1.0;
@@ -713,9 +705,7 @@ fn terrain_indirect(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster
 
 // An unlit view shows the albedo as the diffuse part and the emission as the specular one, a
 // view of an impostor frame its channel (impostor_channel).
-//
-// relative is world relative to the render origin, which the sun shadows are looked up at.
-fn shade(s: Surface, v: vec3f, world: vec3f, relative: vec3f) -> Lit {
+fn shade(s: Surface, v: vec3f, world: vec3f) -> Lit {
     if (view.lights.z > 1u) {
         return impostor_channel(s.albedo, s.normal, world);
     }
@@ -738,7 +728,7 @@ fn shade(s: Surface, v: vec3f, world: vec3f, relative: vec3f) -> Lit {
         specular_occlusion(ndv, s.occlusion, a);
     let indirect_diffuse = (vec3f(1.0) - specular_albedo) * diffuse_color * e.diffuse *
         s.occlusion;
-    let direct = lights_direct(s, v, world, relative, cluster, 1u, 0.0);
+    let direct = lights_direct(s, v, world, cluster, 1u, 0.0);
     return Lit(direct.diffuse + indirect_diffuse, direct.specular + indirect_specular +
         s.emissive);
 }
@@ -853,7 +843,7 @@ fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -
     }
 
     let v = to_eye / max(d, 1e-6);
-    let o = world_origin(view.origin);
+    let o = render_origin(view.origin);
     let xz = f.world.xz + vec2f(o.whole.xz) + o.rest.xz;
     let variation = grass_field_variation(xz, blending.grass_base.w);
     let ndv = max(dot(geometric, v), TERRAIN_GRASS_GRAZING);
@@ -892,7 +882,7 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
     area_outdoors();
     s.occlusion = min(s.occlusion, view_occlusion(f.pos));
     let v = normalize(view.camera.xyz - f.world);
-    let reflected = shade(s, v, f.world, f.relative);
+    let reflected = shade(s, v, f.world);
     var color = area_fogged(reflected.diffuse + reflected.specular, 1.0, f.world);
     if (scene_aerial && view.aerial.w > 0.0) {
         color = aerial_perspective(color, 1.0, f.pos, f.world);

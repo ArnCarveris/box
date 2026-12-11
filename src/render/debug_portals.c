@@ -12,7 +12,8 @@
 /** Length the rays of a frozen camera are drawn past the corners of a portal */
 #define BOX_RENDER_DEBUG_FROZEN_PAST (6.0f)
 
-/** Add a line from a point to another to the lines of a view.
+/** Add a line from a world point to another to the lines of a view, drawn relative to the
+ * render origin.
  *
  * @param p The packet
  * @param v The view
@@ -34,7 +35,8 @@ static void box_render_debug_segment(
         mat4 pose;
         glm_mat4_identity(pose);
         glm_vec3_copy(along, pose[0]);
-        glm_vec3_copy(ECS_CONST_CAST(float*, a), pose[3]);
+        dvec3 world = { a[0], a[1], a[2] };
+        box_dvec3_rel(world, p->origin, pose[3]);
         ecs_os_memcpy(ecs_vec_append_t(NULL, &p->portal_debug_poses, mat4), pose,
             ECS_SIZEOF(mat4));
 

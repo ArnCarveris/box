@@ -56,7 +56,8 @@ static bool box_hull_filter(
     }
 
     return !own && box_collider_solid(r->world, e) &&
-        box_collider_cast(r->world, e, r->origin, down, FLT_MAX, distance, NULL);
+        box_collider_cast(r->world, e, (double[3]){ 0, 0, 0 }, r->origin, down, FLT_MAX,
+            distance, NULL);
 }
 
 /** Find the height of the highest shape below a point.
@@ -147,23 +148,19 @@ int32_t box_vessel_blocked(
     }
 
     float middle = (middle_min + middle_max) / 2;
-    float px = x + vessel->origin[0];
-    float py = y + vessel->origin[1];
-    float pz = z + vessel->origin[2];
-    float water = vessel->water + vessel->origin[1];
 
     mat4 parent = GLM_MAT4_IDENTITY_INIT;
     ecs_entity_t up = ecs_get_parent(world, e);
     WorldTransform buf;
     const WorldTransform *w = up ? box_transform_world(world, up, &buf) : NULL;
     if (w) {
-        glm_mat4_copy(ECS_CONST_CAST(vec4*, w->m), parent);
+        box_transform_mat4(w, NULL, parent);
     }
 
     ecs_entity_t scene = box_render_scene_of(world, e);
     float c = cosf(heading);
     float s = sinf(heading);
-    float top = py + vessel->deck;
+    float top = y + vessel->deck;
     float depth = vessel->deck - vessel->keel + 1;
     int32_t blocked = 0;
 
@@ -186,11 +183,11 @@ int32_t box_vessel_blocked(
             for (int32_t line = 0; line < 2; line ++) {
                 float ox = (line ? keel_x : qx) - vessel->pivot[0];
                 float oz = qz - vessel->pivot[2];
-                vec3 point = { px + c * ox + s * oz, top, pz - s * ox + c * oz };
+                vec3 point = { x + c * ox + s * oz, top, z - s * ox + c * oz };
                 float ground = box_hull_ground(world, e, scene, parent, point, depth);
                 float limit = line
-                    ? py + vessel->keel + BOX_HULL_CLEARANCE
-                    : water + BOX_HULL_CLEARANCE;
+                    ? y + vessel->keel + BOX_HULL_CLEARANCE
+                    : vessel->water + BOX_HULL_CLEARANCE;
                 blocked += ground > limit ? 1 : 0;
             }
         }
@@ -211,8 +208,9 @@ bool box_vessel_holds(
     const WorldTransform *w = count > 2 ? box_transform_world(world, e, &buf) : NULL;
     vec3 local = { 0, -FLT_MAX, 0 };
     if (w) {
-        mat4 inverse;
-        glm_mat4_inv(ECS_CONST_CAST(vec4*, w->m), inverse);
+        mat4 m, inverse;
+        box_transform_mat4(w, NULL, m);
+        glm_mat4_inv(m, inverse);
         glm_mat4_mulv3(inverse, ECS_CONST_CAST(float*, point), 1.0f, local);
     }
 

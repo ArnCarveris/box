@@ -178,24 +178,49 @@ static void box_render_portals_tree(
     }
 }
 
+/** Get the world position of the eye of a view, whose camera is relative to the render origin.
+ *
+ * @param p The packet
+ * @param v The view
+ * @param out Receives the eye
+ */
+static void box_render_portals_eye(
+    const box_render_packet_t *p,
+    const box_render_view_t *v,
+    vec3 out)
+{
+    dvec3 eye;
+
+    box_dvec3_add(p->origin, v->camera_transform[3], eye);
+    box_dvec3_rel(eye, (dvec3){ 0, 0, 0 }, out);
+}
+
 /** Build the traversal camera of a view: its frustum at an aspect ratio and its eye.
  *
+ * The view is relative to the render origin of the packet, the camera to the world.
+ *
+ * @param p The packet
  * @param v The view, with its camera data, view matrix and camera transform
  * @param aspect The aspect ratio of the frustum, widened to the one of the camera
  * @param camera Receives the traversal camera
  */
 static void box_render_portals_camera(
+    const box_render_packet_t *p,
     const box_render_view_t *v,
     float aspect,
     box_portal_camera_t *camera)
 {
     const Camera *c = &v->camera_data;
     mat4 proj, view, view_proj;
+    vec3 eye;
 
+    box_render_portals_eye(p, v, eye);
     box_camera_projection(c, glm_max(aspect, c->aspect_ratio), 1.0f, proj);
     glm_mat4_copy(ECS_CONST_CAST(vec4*, v->view_matrix), view);
+    glm_translate(view, (vec3){ (float)-p->origin[0], (float)-p->origin[1],
+        (float)-p->origin[2] });
     glm_mat4_mul(proj, view, view_proj);
-    box_portal_camera_init(camera, view_proj, v->camera_transform[3]);
+    box_portal_camera_init(camera, view_proj, eye);
 }
 
 void box_render_portals_capture(
@@ -222,10 +247,10 @@ void box_render_portals_capture(
     }
 
     box_portal_vis_init(&vis);
-    box_render_portals_camera(v, aspect, &camera);
+    box_render_portals_camera(p, v, aspect, &camera);
     box_portal_traverse(index, v->scene, &camera, &vis);
 
-    if (box_portal_block_pack(index, &vis, &p->portals, BOX_PORTAL_BLOCK_MAX)) {
+    if (box_portal_block_pack(index, &vis, p->origin, &p->portals, BOX_PORTAL_BLOCK_MAX)) {
         v->portal_count = ecs_vec_count(&p->portals) - v->portal_first;
     }
 
@@ -295,9 +320,11 @@ void box_render_portals(
 
         if (kept) {
             box_portal_frozen_placed(index, kept, &camera, &vis);
-            current = box_portal_index_area_at(index, v->scene, v->camera_transform[3]);
+            vec3 eye;
+            box_render_portals_eye(p, v, eye);
+            current = box_portal_index_area_at(index, v->scene, eye);
         } else {
-            box_render_portals_camera(v, aspect, &camera);
+            box_render_portals_camera(p, v, aspect, &camera);
             box_portal_traverse(index, v->scene, &camera, &vis);
             current = vis.root;
 
@@ -307,7 +334,9 @@ void box_render_portals(
         }
 
         if (view->culling.enabled && view->culling.portals) {
-            if (box_portal_block_pack(index, seen, &p->portals, BOX_PORTAL_BLOCK_MAX)) {
+            if (box_portal_block_pack(index, seen, p->origin, &p->portals,
+                BOX_PORTAL_BLOCK_MAX))
+            {
                 v->portal_count = ecs_vec_count(&p->portals) - v->portal_first;
             }
 

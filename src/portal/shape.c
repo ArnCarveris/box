@@ -68,12 +68,14 @@ static void box_portal_shape_local(
 {
     const Position *p = ecs_get(world, e, Position);
     const Position zero = { 0, 0, 0 };
+    WorldTransform t;
 
     box_transform_local(
         p ? p : &zero,
         ecs_get(world, e, Rotation),
         ecs_get(world, e, Scale),
-        out);
+        &t);
+    box_transform_mat4(&t, NULL, out);
 }
 
 /** Add the rectangle of a child quad that faces up.

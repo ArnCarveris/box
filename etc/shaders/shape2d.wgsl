@@ -2,10 +2,6 @@
 // rectangle (Rect, Circle) or a line segment, anti-aliased over the screen footprint of each
 // fragment so edges stay crisp at any scale, distance and angle.
 //
-// A shape is placed relative to the render origin (instance_relative, render_view_proj), which
-// keeps its precision near it; its clips map its local position. Without a render origin the
-// relative transform and render_view_proj are the local ones exactly.
-//
 // The coplanar layers of a group (a screen and the shapes and texts on it, render/plane.c) are
 // placed on the plane of its anchor (plane_position) and told apart by their rank in the draw
 // order of their tree (ranked_depth).
@@ -19,7 +15,7 @@
 // its bright strokes are bright HDR values that bloom and that the fog dims less than a lit
 // wall. A view without, such as a HUD, draws them as they are.
 #include "include/lights.wgsl"
-#include "include/instance.wgsl"
+#include "include/render_origin.wgsl"
 #include "include/areas.wgsl"
 #include "include/fog_blend.wgsl"
 #include "include/tonemap_curve.wgsl"
@@ -63,6 +59,16 @@ const clip_depth: u32 = 16u;
 @group(1) @binding(2) var distance_map: texture_2d<f32>;
 @group(1) @binding(4) var material_sampler: sampler;
 
+// The transform stream of the instance page (InstanceTransform of instance.wgsl): the rows of
+// the model matrix and the cell of a world record.
+struct Shape2DTransform {
+    rows: array<vec4f, 3>,
+    cell: vec4i,
+};
+
+// Edge of a cell of the grid the instances are placed on (ORIGIN_CELL of instance.wgsl).
+const SHAPE2D_CELL: i32 = 1024;
+
 // The shading stream of the 2D instance page (box_render_shading_t, see instance.wgsl) with the
 // material words read as integers. color is the linear color and alpha as unorm16x4: r | g << 16,
 // b | a << 16.
@@ -76,12 +82,8 @@ struct Shape2DShading {
     plane: vec4u,
 };
 
-// The transform stream of the instance page: the rows of the model matrix.
-@group(2) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
+@group(2) @binding(0) var<storage, read> transforms: array<Shape2DTransform>;
 @group(2) @binding(2) var<storage, read> shadings: array<Shape2DShading>;
-@group(2) @binding(6) var<uniform> instance_page: InstancePage;
-// The surface assets the parametric surfaces of instance.wgsl read, which no shape has
-@group(2) @binding(1) var<storage, read> surface_assets: array<vec4f>;
 
 struct VertexIn {
     @location(0) position: vec3f,
@@ -113,8 +115,8 @@ struct VertexOut {
     @location(11) @interpolate(flat) rank: u32,
     // Index of the polygon record of a polygon, 0 for any other shape
     @location(12) @interpolate(flat) record: u32,
-    // Position relative to the render origin brought back into the local frame, as the meshes
-    // rebuild it (vo_world): where the fog is looked up, alike with and without a render origin
+    // Position relative to the render origin, as the meshes
+    // rebuild it: where the fog is looked up
     @location(13) fog_world: vec3f,
     // Unit normal of the plane of the shape, zero for a degenerate model matrix
     @location(14) @interpolate(flat) normal: vec3f,
@@ -145,23 +147,23 @@ fn pixels_per_unit(mvp: mat4x4f, clip: vec4f, dir: vec2f) -> f32 {
 // than that rounding (plane_tolerance), a layer that is not coplanar, keeps its own position, as
 // does a point without a plane record.
 //
-// relative is the model matrix relative to the render origin, point the position in it and own
-// its clip position.
-fn plane_position(index: u32, relative: mat4x4f, point: vec4f, own: vec4f) -> vec4f {
+// model is the model matrix relative to the render origin, point the position in it and own its
+// clip position. The anchor of the record is a world position.
+fn plane_position(index: u32, model: mat4x4f, point: vec4f, own: vec4f) -> vec4f {
     var result = own;
     if (index != 0u && index < arrayLength(&clips)) {
         let record = clips[index];
         let normal = record.y.xyz;
-        let anchor = record.x.xyz - view.render_delta.xyz;
+        let o = render_origin(view.origin);
+        let anchor = (record.x.xyz - vec3f(o.whole)) - o.rest;
 
         // The origins are near each other and their difference exact
-        let offset = (relative[3].xyz - anchor) + (relative * vec4f(point.xy, 0.0, 0.0)).xyz;
+        let offset = (model[3].xyz - anchor) + (model * vec4f(point.xy, 0.0, 0.0)).xyz;
         let off = dot(normal, offset);
         let reach = max(max(abs(record.x.x), abs(record.x.y)), abs(record.x.z)) + length(offset);
         if (any(normal != vec3f(0.0)) && abs(off) <= plane_tolerance * reach) {
             let on = offset - normal * off;
-            result = view.render_view_proj * vec4f(anchor, 1.0) +
-                view.render_view_proj * vec4f(on, 0.0);
+            result = view.view_proj * vec4f(anchor, 1.0) + view.view_proj * vec4f(on, 0.0);
         }
     }
 
@@ -171,9 +173,16 @@ fn plane_position(index: u32, relative: mat4x4f, point: vec4f, own: vec4f) -> ve
 @vertex fn vs(v: VertexIn) -> VertexOut {
     let inst = shadings[v.slot];
     let t = transforms[v.slot];
-    let model = instance_model(instance_local(t, instance_page));
-    let relative = instance_model(instance_relative(t, instance_page));
-    let mvp = view.render_view_proj * relative;
+    let r = t.rows;
+    var offset = vec3f(0.0);
+    if (t.cell.w != 0) {
+        let o = render_origin(view.origin);
+        offset = vec3f(t.cell.xyz * SHAPE2D_CELL - o.whole) - o.rest;
+    }
+    let model = mat4x4f(vec4f(r[0].x, r[1].x, r[2].x, 0.0), vec4f(r[0].y, r[1].y, r[2].y, 0.0),
+        vec4f(r[0].z, r[1].z, r[2].z, 0.0),
+        vec4f(r[0].w + offset.x, r[1].w + offset.y, r[2].w + offset.z, 1.0));
+    let mvp = view.view_proj * model;
     var origin = vec2f(0.0);
     var axis = vec2f(1.0, 0.0);
     var to_model = vec2f(1.0);
@@ -230,10 +239,10 @@ fn plane_position(index: u32, relative: mat4x4f, point: vec4f, own: vec4f) -> ve
     let pad = select(vec2f(0.0), grow, (ppu > vec2f(0.0)) & vec2<bool>(!glyph));
     let q = edge + corner * pad;
     let point = vec4f(origin + dir_x * q.x + dir_y * q.y, 0.0, 1.0);
-    o.pos = plane_position(inst.plane.x, relative, point, mvp * point);
+    o.pos = plane_position(inst.plane.x, model, point, mvp * point);
     o.world = (model * point).xyz;
-    o.fog_world = (relative * point).xyz + view.render_delta.xyz;
-    let across = cross(relative[0].xyz, relative[1].xyz);
+    o.fog_world = o.world;
+    let across = cross(model[0].xyz, model[1].xyz);
     o.normal = select(vec3f(0.0), normalize(across), dot(across, across) > 0.0);
     o.clip = inst.ids.x;
     o.rank = inst.ids.y;

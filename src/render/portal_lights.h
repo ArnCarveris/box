@@ -36,6 +36,8 @@ typedef struct box_render_portal_lights_t {
     ecs_vec_t views;        /**< box_render_portal_view_t, one per view of the packet */
     ecs_vec_t apertures;    /**< box_portal_aperture_t, the openings of the portals */
     ecs_vec_t lights;       /**< box_portal_light_t, scratch of the shading blocks */
+    dvec3 origin;           /**< Render origin of the packet, which its lights and cameras are
+                             *   relative to while the index is in world space */
 } box_render_portal_lights_t;
 
 /** Create the state.
@@ -70,7 +72,7 @@ void box_render_portal_lights_begin(
  * @param s The state
  * @param view Index of the view in the packet
  * @param scene Scene of the light
- * @param center World position of the light
+ * @param center Position of the light, relative to the render origin
  * @param range Range of the light in world units
  * @param owner Area or portal that owns the light (box_portal_owner), 0 for the outdoors
  * @return Whether it may light what the view sees: true when the view walked no areas of the

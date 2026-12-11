@@ -96,7 +96,9 @@ void Ride_deck_turns(void) {
 
     ecs_progress(world, 0.1f);
     const WorldTransform *m = box_transform_world(world, ship, &buf);
-    glm_mat4_mulv3(ECS_CONST_CAST(vec4*, m->m), (vec3){ 2, 2.7f, 1 }, 1.0f, expect);
+    mat4 m_m;
+    box_transform_mat4(m, NULL, m_m);
+    glm_mat4_mulv3(m_m, (vec3){ 2, 2.7f, 1 }, 1.0f, expect);
     const Position *p = ecs_get(world, fp, Position);
     test_assert(fabsf(p->x - expect[0]) < 0.01f);
     test_assert(fabsf(p->y - expect[1]) < 0.01f);

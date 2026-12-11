@@ -435,7 +435,7 @@ static inline void box_gpu_api_copy_buffer(
 #define BOX_GPU_DEPTH_FORMAT (WGPUTextureFormat_Depth32FloatStencil8)
 
 /** Bytes between the uniforms of two views, a multiple of the dynamic offset alignment */
-#define BOX_GPU_VIEW_STRIDE (1792)
+#define BOX_GPU_VIEW_STRIDE (1280)
 
 /** Sampled textures per shader stage of the WebGPU default limits, which the device raises to
  * what the adapter offers */
@@ -457,18 +457,12 @@ static inline void box_gpu_api_copy_buffer(
 
 /** Bytes of the uniforms of one cascade, tile or octant of the shadow pass, Cascade of
  * etc/shaders/shadow.wgsl: the matrix, the light of a point light tile and its octant, its near
- * and far plane, the absolute position of the local origin (BOX_GPU_SHADOW_ORIGIN), then the
- * matrix of the positions relative to the render origin (BOX_GPU_SHADOW_RELATIVE) */
-#define BOX_GPU_SHADOW_UNIFORM_SIZE (2 * sizeof(mat4) + 3 * sizeof(vec4))
+ * and far plane, then the render origin (BOX_GPU_SHADOW_ORIGIN) */
+#define BOX_GPU_SHADOW_UNIFORM_SIZE (sizeof(mat4) + 3 * sizeof(vec4))
 
-/** Byte offset of the absolute position of the local origin in the uniforms of a cascade, tile
+/** Byte offset of the render origin in the uniforms of a cascade, tile
  * or octant, as box_gpu_origin_split packs it */
 #define BOX_GPU_SHADOW_ORIGIN (sizeof(mat4) + 2 * sizeof(vec4))
-
-/** Byte offset of the matrix of the positions relative to the render origin in the uniforms of
- * a cascade or a spot light tile, which the mesh, terrain and grass casters place their
- * vertices with; the matrix itself at a render origin of 0 */
-#define BOX_GPU_SHADOW_RELATIVE (sizeof(mat4) + 3 * sizeof(vec4))
 
 /** Depth format of the shadow maps, cleared to 0 and compared with greater for reversed Z */
 #define BOX_GPU_SHADOW_FORMAT (WGPUTextureFormat_Depth32Float)
@@ -1179,6 +1173,8 @@ typedef struct box_gpu_cull_uniforms_t {
                                      *   instance by its range */
     float lod[4];                   /**< LodSettings.fade, then the distance at which level i
                                      *   starts for levels 1 to 3, LodSettings.distances */
+    int32_t origin[4];              /**< The render origin, which the world positions are
+                                     *   relative to, as box_gpu_origin_split packs it */
 } box_gpu_cull_uniforms_t;
 
 /** The frustums one pass of the cull shader tests together: a view of a target and the
@@ -1464,7 +1460,7 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   detail, height scale */
     vec4 spectrum_b;                /**< 1 / world units of the tile of each cascade, unused */
     uint32_t spectrum_c[4];         /**< Cascades, 0 without a spectrum, three unused */
-    int32_t origin[4];              /**< Absolute position of the local origin (WorldOrigin)
+    int32_t origin[4];              /**< Render origin
                                      *   as box_gpu_origin_split packs it */
     mat4 prev_view_proj;            /**< view_proj of the previous frame the view rendered,
                                      *   view_proj without a valid history (temporal.c) */
@@ -1475,13 +1471,6 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   down, slices, 1 when the view has fog volumes */
     vec4 fog_range;                 /**< View depth of the near plane and of the far end of
                                      *   the grid, 1 for orthographic, unused */
-    mat4 render_view_proj;          /**< view_proj of the positions relative to the render
-                                     *   origin, local - render_delta, which the mesh passes
-                                     *   place their vertices with; view_proj without one */
-    vec4 render_delta;              /**< The render origin in local units, w unused */
-    mat4 shadow_relative[BOX_RENDER_SHADOW_CASCADES]; /**< shadow_matrix of the positions
-                                     *   relative to the render origin, which the shadow lookups
-                                     *   take; shadow_matrix without one */
     vec4 display;                   /**< How its 2D shapes show their colors: the adapted
                                      *   exposure scale of the view (copied from the exposure
                                      *   on the GPU, see box_gpu_display_copy), its
@@ -1492,27 +1481,8 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   side of, all zero for none (box_render_view_t) */
 } box_gpu_view_uniforms_t;
 
-/** The render origin of an instance page as the shaders take it (InstancePage of
- * instance.wgsl), which a page binds at 6 */
-typedef struct box_gpu_instance_page_t {
-    vec4 place;                     /**< What the records of the page move by to be relative
-                                     *   to the render origin: the render origin for a page of
-                                     *   local records, 0 for a mover page */
-    vec4 delta;                     /**< The render origin in local units, which takes the
-                                     *   records back to local */
-} box_gpu_instance_page_t;
-
 _Static_assert(sizeof(box_gpu_view_uniforms_t) <= BOX_GPU_VIEW_STRIDE,
     "the uniforms of a view fit in its stride");
-
-_Static_assert(offsetof(box_gpu_view_uniforms_t, shadow_relative) ==
-    offsetof(box_gpu_view_uniforms_t, render_delta) + sizeof(vec4),
-    "shadow_relative follows render_delta as in View of lights.wgsl");
-
-_Static_assert(offsetof(box_gpu_view_uniforms_t, display) ==
-    offsetof(box_gpu_view_uniforms_t, shadow_relative) +
-    BOX_RENDER_SHADOW_CASCADES * sizeof(mat4),
-    "display follows shadow_relative as in View of lights.wgsl");
 
 /** The shadow atlas of a scene: the depth texture its spot and point light tiles render into */
 typedef struct box_gpu_atlas_t {
@@ -1542,7 +1512,8 @@ typedef struct box_gpu_cascade_store_t {
     int32_t resolution;             /**< Edge of a layer in texels */
     int32_t cascades;               /**< Layers */
     box_render_cascade_t fits[BOX_RENDER_SHADOW_CASCADES]; /**< Cascade each layer rendered
-                                     *   with, or renders with in the packet */
+                                     *   with, or renders with in the packet, relative to the
+                                     *   render origin of the backend */
     uint32_t valid;                 /**< Mask of the layers that hold the render of their fit */
     uint32_t casters_valid;         /**< Mask of the layers whose casters the copy holds */
     mat4 proj;                      /**< Projection of the view the fits were made with */
@@ -1675,6 +1646,12 @@ typedef struct box_gpu_volume_t {
     WGPUBuffer visibility;          /**< BOX_GPU_VISIBILITY_TEXELS packed halves per probe */
     uint32_t count;                 /**< Probes of the volume */
     float spacing;                  /**< World units between neighbouring probes */
+    double origin[3];               /**< World position of the first probe, relative to the
+                                     *   origin of the world */
+    uint32_t size[3];               /**< Probes per axis */
+    bool turned;                    /**< An area grid in the frame of its rows, its origin in
+                                     *   that frame */
+    box_gpu_volume_uniforms_t frame; /**< rows, area and portals of an area grid */
     WGPUBindGroup group[2];         /**< Binds the grid, a probe buffer, the mask and the
                                      *   visibility as group 3 */
 } box_gpu_volume_t;
@@ -1724,10 +1701,11 @@ typedef struct box_gpu_terrain_sample_params_t {
     uint32_t layout[4];             /**< Floats of a row of the heights of a slot, floats of a
                                      *   slot, texels along an edge of the masks of a tile (0
                                      *   without masks), cells across the mask atlas */
-    int32_t origin_whole[4];        /**< Absolute x and z of the frame of the terrain, whole
+    int32_t origin_whole[4];        /**< World x and z of the frame of the terrain, whole
                                      *   meters, then 1 when the terrain is bounded */
     float origin[4];                /**< The rest of x and z, the extent of a bounded terrain and
-                                     *   the local y of the frame of the terrain */
+                                     *   the y of the frame of the terrain relative to the render
+                                     *   origin */
     float foci[4][4];               /**< Two foci per vec4, x and z relative to the corner of the
                                      *   window of level 0 */
     box_gpu_terrain_sample_level_t levels[BOX_RENDER_TERRAIN_LEVELS]; /**< The levels */
@@ -1921,10 +1899,8 @@ typedef struct box_gpu_t {
     int32_t shadow_capacity;        /**< Views the cascade buffer holds */
     ecs_vec_t shadow_data;          /**< Bytes of the cascade matrices of a target */
     box_gpu_written_t shadow_written; /**< Cascade matrices last written to shadow_buffer */
-    double origin[3];               /**< Absolute position of the local origin of the packet
-                                     *   the views are written for, which the cascades take */
-    double render_delta[3];         /**< Render origin of the packet in local units
-                                     *   (box_render_frame_t.delta) */
+    double origin[3];               /**< Render origin of the packet being rendered, which the
+                                     *   world data on the GPU is relative to */
     WGPUTexture capture_shadow;     /**< Shadow map of the probe captures, one cascade */
     WGPUTextureView capture_shadow_view; /**< Array view the captures sample */
     WGPUTextureView capture_shadow_layer; /**< View the casters render into */
@@ -1966,9 +1942,6 @@ typedef struct box_gpu_t {
                                      *   the pages without one, all but the frame pages */
     WGPUBuffer no_materials;        /**< One default material record, the material table of
                                      *   the draws before the main thread sent one */
-    WGPUBuffer page_still;          /**< InstancePage of the pages of local transforms */
-    WGPUBuffer page_mover;          /**< InstancePage of the mover pages, whose world records
-                                     *   are relative to the render origin */
     WGPUBuffer no_water_waves;      /**< A zero wave table, bound by the view groups before
                                      *   the main thread sent one: no waves */
     box_gpu_cull_t cull;            /**< Cull pass state */

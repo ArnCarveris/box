@@ -66,7 +66,7 @@ bool box_controller_pose(
         own = box_transform_world(world, e, &buf);
         result = own != NULL;
         if (own) {
-            glm_mat4_copy(ECS_CONST_CAST(vec4*, own->m), out);
+            box_transform_mat4(own, NULL, out);
         }
     }
 

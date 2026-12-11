@@ -21,8 +21,8 @@ using box.portal
 
 // The bunker compound: the bunker's rooms and the brick shed (<room>.flecs), the barracks
 // (barracks/) and the yard (yard.flecs), with the openings, the occluders and the power.
-// Positions are in the bunker's space; the scene places the compound (Bunker bunker), so a
-// WorldOrigin shift moves the rooms with their portals.
+// Positions are in the bunker's space; the scene places the compound (Bunker bunker), so moving
+// it moves the rooms with their portals.
 //
 // Every place is a template that the place holding it instantiates, so a place's file names only
 // what is its own or handed in. Each room is a Construction (kit/construction) with its breaker:

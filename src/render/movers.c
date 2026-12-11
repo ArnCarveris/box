@@ -3,16 +3,13 @@
  * @brief Movers: the entities that own DynamicTransform, which place the mover batches.
  *
  * A shape that inherits DynamicTransform through DynamicTransformSpread keeps its transform
- * relative to its mover in a mover page, written when that transform changes; the shape of a
- * WorldCell root rides itself, its transform relative to itself the scale of its shape.
+ * relative to its mover in a mover page, written when that transform changes.
  *
- * The mover table holds the world transform of every mover with slots relative to the render
- * origin (box_render_frame_t.delta) in f64, sent every frame a mover or the render origin moved;
- * the compose pass places the slots with it, so following the origin costs a record per mover.
+ * The mover table holds the world transform of every mover with slots, sent every frame a mover
+ * moved, and the compose pass places the slots in the world with it.
  */
 
 #include "draw.h"
-#include "../world/world.h"
 #include <math.h>
 
 /** Records the mover table on the GPU holds at least, doubling from there */
@@ -101,35 +98,6 @@ box_draw_mover_t* box_draws_mover(
     return ecs_vec_get_t(&d->movers, box_draw_mover_t, (int32_t)index);
 }
 
-/** Set the f64 translation of a mover from its pose: the exact corner of the cell of a WorldCell
- * root in the frame of the local origin, else the translation of the pose.
- *
- * @param world The world
- * @param m The mover, its pose set
- * @param frame The frame of the local origin
- */
-static void box_draws_mover_exact(
-    const ecs_world_t *world,
-    box_draw_mover_t *m,
-    const box_world_frame_t *frame)
-{
-    const WorldCell *cell = ecs_is_alive(world, m->entity)
-        ? ecs_get(world, m->entity, WorldCell) : NULL;
-    int32_t r;
-    if (cell) {
-        double corner[3] = {
-            (double)cell->x * BOX_WORLD_CELL_SIZE,
-            (double)cell->y * BOX_WORLD_CELL_SIZE,
-            (double)cell->z * BOX_WORLD_CELL_SIZE
-        };
-        box_world_frame_to_local(frame, corner, m->at);
-    } else {
-        for (r = 0; r < 3; r ++) {
-            m->at[r] = (double)m->pose.rows[r][3];
-        }
-    }
-}
-
 /** Write the world transform of a mover as the rows of a transform.
  *
  * @param out The transform
@@ -139,12 +107,7 @@ static void box_draws_mover_rows(
     box_render_transform_t *out,
     const WorldTransform *t)
 {
-    int32_t r, c;
-    for (r = 0; r < 3; r ++) {
-        for (c = 0; c < 4; c ++) {
-            out->rows[r][c] = t->m[c][r];
-        }
-    }
+    box_render_transform_world(out, t, NULL);
 }
 
 uint32_t box_draws_mover_ref(
@@ -182,10 +145,7 @@ uint32_t box_draws_mover_ref(
     WorldTransform t_buf;
     const WorldTransform *t = box_transform_world(world, mover, &t_buf);
     if (t) {
-        box_world_frame_t frame;
-        box_world_frame_get(world, &frame);
         box_draws_mover_rows(&m->pose, t);
-        box_draws_mover_exact(world, m, &frame);
         m->scale = box_transform_world_scale(t);
     }
 
@@ -224,9 +184,7 @@ void box_draws_movers_send(
     box_render_packet_t *p)
 {
     int32_t i, count = ecs_vec_count(&d->movers);
-    box_world_frame_t frame;
     (void)p;
-    box_world_frame_get(world, &frame);
     for (i = 1; i < count; i ++) {
         box_draw_mover_t *m = box_draws_mover(d, (uint32_t)i);
         box_render_transform_t pose;
@@ -251,8 +209,6 @@ void box_draws_movers_send(
             d->movers_dirty = true;
         }
 
-        box_draws_mover_exact(world, m, &frame);
-
         float scale = box_transform_world_scale(t);
         if (fabsf(scale - m->scale) > BOX_DRAWS_MOVER_SCALE_EPSILON * fabsf(m->scale)) {
             m->scale = scale;
@@ -263,28 +219,8 @@ void box_draws_movers_send(
     }
 }
 
-/** Write the record of a mover relative to the render origin: its pose with the translation
- * at - delta, computed in f64, so a mover the render origin follows is at exactly 0.
- *
- * @param out The record
- * @param m The mover
- * @param delta The render origin in the frame of the local origin
- */
-static void box_draws_mover_record(
-    box_render_transform_t *out,
-    const box_draw_mover_t *m,
-    const double delta[3])
-{
-    int32_t r;
-    *out = m->pose;
-    for (r = 0; r < 3; r ++) {
-        out->rows[r][3] = (float)(m->at[r] - delta[r]);
-    }
-}
-
-/** Send the mover table when a mover moved or joined or the render origin moved, creating it
- * larger when it outgrew its buffer. Index 0, the identity, holds minus the render origin, so
- * the slots without a mover land relative to it too.
+/** Send the mover table when a mover moved or joined, creating it larger when it outgrew its
+ * buffer.
  *
  * @param d The state
  * @param p The packet
@@ -294,14 +230,6 @@ static void box_draws_movers_upload(
     box_render_packet_t *p)
 {
     int32_t i, count = ecs_vec_count(&d->movers);
-    const double *delta = p->local.delta;
-    if (ecs_os_memcmp(delta, d->movers_delta, sizeof(d->movers_delta))) {
-        d->movers_delta[0] = delta[0];
-        d->movers_delta[1] = delta[1];
-        d->movers_delta[2] = delta[2];
-        d->movers_dirty = true;
-    }
-
     if ((uint32_t)count > d->movers_size) {
         uint32_t size = d->movers_size ? d->movers_size : BOX_DRAWS_MOVERS_MIN;
         while (size < (uint32_t)count) {
@@ -321,7 +249,7 @@ static void box_draws_movers_upload(
         box_render_transform_t *out = box_render_packet_upload(p, BOX_RENDER_BUFFER_MOVERS, 0,
             size);
         for (i = 0; i < count; i ++) {
-            box_draws_mover_record(&out[i], box_draws_mover(d, (uint32_t)i), delta);
+            out[i] = box_draws_mover(d, (uint32_t)i)->pose;
         }
 
         d->stats.upload_bytes += size;
@@ -335,6 +263,8 @@ void box_draws_compose(
     const box_render_transform_t *pose,
     const box_render_transform_t *local)
 {
+    const box_render_transform_t *placed = pose->cell[3] ? pose : local;
+    box_render_transform_t result;
     int32_t r, c, k;
     for (r = 0; r < 3; r ++) {
         for (c = 0; c < 4; c ++) {
@@ -343,9 +273,12 @@ void box_draws_compose(
                 sum += pose->rows[r][k] * local->rows[k][c];
             }
 
-            out->rows[r][c] = sum;
+            result.rows[r][c] = sum;
         }
     }
+
+    ecs_os_memcpy(result.cell, placed->cell, ECS_SIZEOF(result.cell));
+    *out = result;
 }
 
 void box_draws_relative(
@@ -354,18 +287,20 @@ void box_draws_relative(
     const box_render_transform_t *model)
 {
     double a[3][3], inv[3][3], t[3], det;
+    dvec3 position;
     int32_t r, c, k;
     if (!mover) {
         *out = *model;
         goto done;
     }
 
+    box_render_transform_position(model, position);
     for (r = 0; r < 3; r ++) {
         for (c = 0; c < 3; c ++) {
-            a[r][c] = mover->m[c][r];
+            a[r][c] = mover->basis[c][r];
         }
 
-        t[r] = mover->m[3][r];
+        t[r] = mover->position[r];
     }
 
     inv[0][0] = a[1][1] * a[2][2] - a[1][2] * a[2][1];
@@ -393,38 +328,19 @@ void box_draws_relative(
         for (c = 0; c < 4; c ++) {
             double sum = 0.0;
             for (k = 0; k < 3; k ++) {
-                sum += inv[r][k] * ((double)model->rows[k][c] - (c == 3 ? t[k] : 0.0));
+                sum += inv[r][k] * (c == 3 ? position[k] - t[k] : (double)model->rows[k][c]);
             }
 
             out->rows[r][c] = (float)sum;
         }
+
+        out->cell[r] = 0;
     }
+
+    out->cell[3] = 0;
 
 done:
     return;
-}
-
-void box_draws_mover_slot(
-    const ecs_world_t *world,
-    box_render_draws_t *d,
-    ecs_entity_t e,
-    const ShapeMesh *shape,
-    uint32_t *rec,
-    box_render_transform_t *out)
-{
-    ecs_entity_t mover = box_draws_mover_at(world, e);
-    uint32_t index = box_draws_mover_ref(world, d, mover);
-    box_draws_mover_unref(d, *rec & BOX_RENDER_MOVER_INDEX);
-    *rec = (*rec & BOX_RENDER_MOVER_FRAME) | index;
-    if (mover == e) {
-        WorldTransform identity;
-        glm_mat4_identity(identity.m);
-        box_draws_transform(out, &identity, shape);
-    } else {
-        box_render_transform_t model = *out;
-        WorldTransform mover_buf;
-        box_draws_relative(out, box_transform_world(world, mover, &mover_buf), &model);
-    }
 }
 
 uint32_t* box_draws_slot_mover(
@@ -502,16 +418,19 @@ static uint64_t box_draws_local_hash(
     const ecs_world_t *world,
     ecs_entity_t e)
 {
-    const void *parts[4] = {
+    const WorldTransform *manual = ecs_has_id(world, e, ManualTransform)
+        ? ecs_get(world, e, WorldTransform) : NULL;
+    const void *parts[5] = {
         ecs_get(world, e, Position), ecs_get(world, e, Rotation), ecs_get(world, e, Scale),
-        ecs_has_id(world, e, ManualTransform) ? ecs_get(world, e, WorldTransform) : NULL
+        manual ? (const void*)manual->position : NULL, manual ? (const void*)manual->basis : NULL
     };
-    const ecs_size_t sizes[4] = {
-        ECS_SIZEOF(Position), ECS_SIZEOF(Rotation), ECS_SIZEOF(Scale), ECS_SIZEOF(WorldTransform)
+    const ecs_size_t sizes[5] = {
+        ECS_SIZEOF(Position), ECS_SIZEOF(Rotation), ECS_SIZEOF(Scale), ECS_SIZEOF(dvec3),
+        ECS_SIZEOF(mat3)
     };
     uint64_t result = 0xCBF29CE484222325ull;
     int32_t i, b;
-    for (i = 0; i < 4; i ++) {
+    for (i = 0; i < 5; i ++) {
         const uint8_t *bytes = parts[i];
         result = (result ^ (uint64_t)(i + 1)) * 0x100000001B3ull;
         for (b = 0; bytes && b < sizes[i]; b ++) {
@@ -669,11 +588,8 @@ bool box_draws_mover_table(
     bool flat,
     ecs_id_t spread)
 {
-    bool carried = ecs_table_has_id(world, table, spread) &&
-        !ecs_table_has_id(world, table, DynamicTransform);
-    bool cell = ecs_id(WorldCell) && ecs_table_has_id(world, table, ecs_id(WorldCell));
-
-    return !flat && (carried || cell) &&
+    return !flat && ecs_table_has_id(world, table, spread) &&
+        !ecs_table_has_id(world, table, DynamicTransform) &&
         !ecs_table_has_id(world, table, TransitionTransform) &&
         !ecs_table_has_id(world, table, ecs_id(PlanarReflection));
 }

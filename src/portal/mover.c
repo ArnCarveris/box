@@ -62,7 +62,7 @@ static void box_portal_mover_pose(
     const WorldTransform *t = box_transform_world(world, e, &buf);
 
     if (t) {
-        glm_mat4_copy(ECS_CONST_CAST(vec4*, t->m), out);
+        box_transform_mat4(t, NULL, out);
     } else {
         glm_mat4_identity(out);
     }

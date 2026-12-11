@@ -105,7 +105,7 @@ static void screen_click(
     test_assert(t != NULL);
 
     ecs_set(world, screen_e(world, "camera"), Position, {
-        t->m[3][0], t->m[3][1], t->m[3][2] + distance
+        t->position[0], t->position[1], t->position[2] + distance
     });
     screen_run(world, 2);
 

@@ -15,8 +15,8 @@
  *
  * Every frame is compared with the same scene at the local origin: no pixel the band covers
  * there shows the background far out. The scenes are seen into 128x128 images, unlit, with the
- * narrow field of view that gives the pixel size of a full window, with the render origin off
- * and following the camera (WorldOrigin.render).
+ * narrow field of view that gives the pixel size of a full window, near the world origin and
+ * far from it, where the render origin (box_render_origin) follows the camera.
  */
 
 #include <box.h>
@@ -28,6 +28,9 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
 #include <stb_image.h>
+
+/** Distance of the far mover from the world origin, cells of the render origin away */
+#define ROL_FAR (5000.0f)
 
 /** Width and height in pixels of the images */
 #define ROL_SIZE (128)
@@ -101,7 +104,8 @@ typedef struct rol_scene_t {
  * carries a screen, a blue background Rect with a green band Rect over it in its plane, and a
  * camera that looks at the band from ROL_DISTANCE at ROL_GRAZE from its normal.
  *
- * @param render Whether the render origin follows the camera (WorldOrigin.render)
+ * @param render Whether the mover is moved ROL_FAR further from the world origin, so the render
+ * origin follows the camera
  * @param x Position of the mover along X
  * @param y Position of the mover along Y
  * @param z Position of the mover along Z
@@ -113,17 +117,16 @@ static rol_scene_t rol_world(
     float y,
     float z)
 {
-    rol_scene_t result = { .x = x, .y = y, .z = z };
+    rol_scene_t result = { .x = render ? x + ROL_FAR : x, .y = y, .z = z };
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
-    ecs_singleton_set(world, WorldOrigin, {.enabled = false, .render = render});
 
     ecs_entity_t mover = ecs_entity(world, { .name = "mover" });
-    ecs_set(world, mover, Position, {x, y, z});
+    ecs_set(world, mover, Position, {result.x, y, z});
     ecs_set(world, mover, Rotation, {ROL_PITCH, ROL_HEADING, ROL_ROLL});
     ecs_add(world, mover, DynamicTransform);
 
@@ -314,14 +317,14 @@ void RenderOriginLayers_coplanar_steady(void) {
     // render/world_origin
     /* A screen of a background Rect and a band Rect in its plane rides a mover 460 units from
      * the local origin, seen at a grazing angle by a camera that rides the mover and heaves
-     * against it, with the render origin off: the band stays over the background in every
+     * against it, near the world origin: the band stays over the background in every
      * frame. */
     rol_expect_steady(false);
 }
 
 void RenderOriginLayers_coplanar_steady_render_origin(void) {
     // render/world_origin
-    /* The same with the render origin following the camera (WorldOrigin.render): the band
-     * stays over the background. */
+    /* The same ROL_FAR further from the world origin, where the render origin follows the
+     * camera: the band stays over the background. */
     rol_expect_steady(true);
 }

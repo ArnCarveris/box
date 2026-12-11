@@ -55,10 +55,6 @@ void box_gpu_shadow_capture_fit(
     out->matrix[3][3] = 1.0f;
     out->texel = 2.0f * extent / res;
     out->depth_range = range;
-    out->extent = extent;
-    out->center[0] = (double)cx;
-    out->center[1] = (double)cy;
-    out->center[2] = (double)d_far;
 }
 
 #endif

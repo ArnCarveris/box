@@ -466,6 +466,7 @@ void box_portal_occluder_corners(
  *
  * @param index The index
  * @param vis The traversal
+ * @param origin Origin the planes are made relative to, NULL for world space
  * @param out Receives the block (vec4), appended
  * @param max vec4 the block may take at most
  * @return Whether a block was written: false for a truncated traversal, a scene without areas
@@ -474,10 +475,11 @@ void box_portal_occluder_corners(
 bool box_portal_block_pack(
     const box_portal_index_t *index,
     const box_portal_vis_t *vis,
+    const double *origin,
     ecs_vec_t *out,
     int32_t max);
 
-/** Check whether a traversal sees a world box of an owner, exactly as the cull pass does
+/** Check whether a traversal sees a box of an owner, in the space of the block, exactly as the cull pass does
  * (portal_visible of cull.wgsl): it is seen when it is inside the planes of an entry of one of
  * the areas of the owner code.
  *

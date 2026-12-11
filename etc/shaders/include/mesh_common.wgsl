@@ -124,9 +124,6 @@ const MIN_ROUGHNESS: f32 = 0.045;
 // Transforms relative to the texture frame, read by MappingFrame materials only: the frame
 // pages have the stream, the other pages bind one zero record.
 @group(2) @binding(5) var<storage, read> frames: array<InstanceTransform>;
-// The render origin of the page (instance.wgsl): the vertices are placed relative to it and
-// shaded in the local frame.
-@group(2) @binding(6) var<uniform> instance_page: InstancePage;
 
 // Texels per edge of the octahedral distance map of a probe.
 const VISIBILITY_SIZE: i32 = 8;
@@ -155,9 +152,7 @@ const REFLECTION_NORMALIZE_MAX: f32 = 2.0;
 
 struct VertexOut {
     @builtin(position) @invariant pos: vec4f,
-    // The position relative to the render origin (Placed.relative), which the shadows are
-    // looked up at; vo_world takes it back to the local position the shading takes
-    @location(0) relative: vec3f,
+    @location(0) world: vec3f,
     @location(1) normal: vec3f,
     @location(2) color: vec4f,
     @location(3) @interpolate(flat) flat0: vec4u,
@@ -205,12 +200,6 @@ struct VertexOut {
     // fragment stage has no inter stage variable left.
     @location(9) @interpolate(flat) planar: u32,
 };
-
-// The local position of a fragment, which the shading takes: its position relative to the render
-// origin moved back by it; the relative position bit for bit without a render origin.
-fn vo_world(f: VertexOut) -> vec3f {
-    return f.relative + view.render_delta.xyz;
-}
 
 // Slot of the material table of an instance, below the planet light slot of its shading.
 fn shading_material(s: MeshShading) -> u32 {
@@ -420,12 +409,11 @@ fn vertex_base(v: VertexIn, shading: MeshShading, material: Material) -> VertexS
 }
 
 // Transform of the instance of a slot relative to its texture frame, for a MappingFrame
-// material; the model matrix for a slot past the frame stream of its page or not under a frame,
-// whose record of a mover page is its world record relative to the render origin.
+// material; the model matrix for a slot past the frame stream of its page.
 fn frame_model(slot: u32, model: mat4x4f) -> mat4x4f {
     var result = model;
-    if (slot < arrayLength(&frames) && instance_framed(frames[slot], transforms[slot])) {
-        result = instance_frame(frames[slot], model);
+    if (slot < arrayLength(&frames)) {
+        result = instance_frame(frames[slot], model, view.origin);
     }
     return result;
 }
@@ -446,7 +434,7 @@ fn frame_placed(slot: u32) -> bool {
 fn object_scale(slot: u32, model: mat4x4f, scale: vec3f) -> vec3f {
     var result = scale;
     if (slot < arrayLength(&frames)) {
-        let relative = instance_frame(frames[slot], model);
+        let relative = instance_frame(frames[slot], model, view.origin);
         result = vec3f(length(relative[0].xyz), length(relative[1].xyz),
             length(relative[2].xyz));
     }
@@ -460,7 +448,7 @@ fn vertex_mapping(o: ptr<function, VertexShading>, v: VertexIn, material: Materi
     (*o).uv = mapping_offset(material);
     if (material_world(material)) {
         (*o).object = mapping_world(material, p.world.xyz,
-            world_origin(view.origin));
+            render_origin(view.origin));
         (*o).object_normal = normal;
     } else if (material_frame(material)) {
         let relative = frame_model(slot_of(v.slot), p.model);
@@ -468,7 +456,7 @@ fn vertex_mapping(o: ptr<function, VertexShading>, v: VertexIn, material: Materi
         (*o).object = f.object;
         if (!frame_placed(slot_of(v.slot))) {
             (*o).object += mapping_origin(material,
-                world_origin(view.origin));
+                render_origin(view.origin));
         }
         (*o).object_normal = f.normal;
         if (blend > 0.0) {
@@ -591,7 +579,7 @@ fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading
 {
     var o: VertexOut;
     o.pos = p.pos;
-    o.relative = p.relative.xyz;
+    o.world = p.world.xyz;
     o.normal = frame.normal;
     o.color = s.color;
     o.flat0 = vec4u(pack2x16float(material.emissive.xy),

@@ -270,7 +270,7 @@ void Shape2DFog_area_fog_render_origin(void) {
      * following the camera: the Rects are fogged as the meshes, and as at the local origin. */
     ecs_world_t *near = s2f_world(0, 0);
     ecs_world_t *far = s2f_world(S2F_FAR_X, S2F_FAR_Z);
-    ecs_singleton_set(far, WorldOrigin, {.enabled = false, .render = true});
+
     unsigned char *a = s2f_frame(near, "s2f_near.png");
     unsigned char *b = s2f_frame(far, "s2f_far.png");
     s2f_expect_fogged(b);
