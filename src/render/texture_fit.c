@@ -4,12 +4,10 @@
  * TextureMapping, and the TextureLengths of the shapes with a MappingObject one, up to date.
  *
  * The shapes whose bounds the shader fits (a Box and the other flat shapes) need no component.
- * A round shape gets a TextureFit with the repeats of its wall and caps, from its shape, its
- * world scale and the size of its mapping; a shape MappingFit does not support logs an error.
+ * A round shape, an Arch with an opening and an ArchPanel get a TextureFit with their repeats. A
+ * Lathe, Sweep and other shape whose UVs follow its parameters gets one that keeps its own UVs.
  *
- * An Arch with an opening and an ArchPanel get one with the sides of their bounds whose faces fit
- * the bounds and the repeats of their other faces. A Roof, whose UVs are lengths, gets
- * TextureLengths with a MappingObject.
+ * A Roof, whose UVs are lengths, gets TextureLengths with a MappingObject.
  */
 
 #include "draw.h"
@@ -21,7 +19,7 @@ typedef enum box_fit_kind_t {
     BOX_FIT_BOUNDS,     /**< The shader fits the bounds of the shape */
     BOX_FIT_ROUND,      /**< The round shape needs a TextureFit */
     BOX_FIT_FACES,      /**< The Arch or ArchPanel needs a TextureFit with bounds */
-    BOX_FIT_UNSUPPORTED /**< MappingFit does not support the shape */
+    BOX_FIT_OWN         /**< The shape keeps its own UVs */
 } box_fit_kind_t;
 
 /** Lengths of a round shape in world units */
@@ -133,6 +131,7 @@ static bool box_fit_round(
     const Tube *tube = ecs_get(world, e, Tube);
     const Capsule *capsule = ecs_get(world, e, Capsule);
     const Sphere *sphere = ecs_get(world, e, Sphere);
+    const IcoSphere *ico = ecs_get(world, e, IcoSphere);
     const HemiSphere *hemi = ecs_get(world, e, HemiSphere);
     const Torus *torus = ecs_get(world, e, Torus);
     float mean = 0.5f * (w[0] + w[2]);
@@ -172,6 +171,9 @@ static bool box_fit_round(
         radius = sphere->radius;
         out->facets = sphere->smooth ? 0 : box_fit_segments(sphere->segments);
         out->stacks = 2 * out->facets;
+        out->wall = 0.5f * box_fit_perimeter(radius * mean, radius * w[1]);
+    } else if (ico) {
+        radius = ico->radius;
         out->wall = 0.5f * box_fit_perimeter(radius * mean, radius * w[1]);
     } else if (hemi) {
         radius = hemi->radius;
@@ -305,7 +307,8 @@ static box_fit_kind_t box_fit_of(
         };
         result = BOX_FIT_ROUND;
     } else {
-        result = BOX_FIT_UNSUPPORTED;
+        *out = (TextureFit){ .wall_u = 1.0f, .wall_v = 1.0f };
+        result = BOX_FIT_OWN;
     }
 
 done:
@@ -327,7 +330,7 @@ static box_fit_kind_t box_fit_update(
     const TextureFit *old = ecs_owns(world, e, TextureFit) ? ecs_get(world, e, TextureFit) : NULL;
     TextureFit fit = {0};
     box_fit_kind_t kind = box_fit_of(world, e, &fit);
-    if (kind == BOX_FIT_ROUND || kind == BOX_FIT_FACES) {
+    if (kind == BOX_FIT_ROUND || kind == BOX_FIT_FACES || kind == BOX_FIT_OWN) {
         if (!old || old->wall_u != fit.wall_u || old->wall_v != fit.wall_v ||
             old->cap_u != fit.cap_u || old->cap_v != fit.cap_v || old->caps != fit.caps ||
             old->bounds != fit.bounds)
@@ -363,58 +366,33 @@ static void box_lengths_update(
 }
 
 /** Follow a set TextureMapping, on the entity or on a base it inherits it from, and a set
- * ShapeMesh. A shape MappingFit does not support is listed for the next frame to report, which
- * a log that is captured while a script loads would drop here.
+ * ShapeMesh.
  *
  * @param it The iterator of the observer
  */
 static void BoxFitOnChange(
     ecs_iter_t *it)
 {
-    box_render_draws_t *d = it->ctx;
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         box_lengths_update(it->world, it->stage, it->entities[i]);
-        if (box_fit_update(it->world, it->stage, it->entities[i]) == BOX_FIT_UNSUPPORTED) {
-            *ecs_vec_append_t(NULL, &d->fit_unsupported, ecs_entity_t) = it->entities[i];
-        }
+        box_fit_update(it->world, it->stage, it->entities[i]);
     }
 }
 
-/** Fit the shapes with a TextureFit again, whose world scale or shape may have changed, and
- * report the listed shapes MappingFit does not support.
+/** Fit the shapes with a TextureFit again, whose world scale or shape may have changed.
  *
  * @param it The iterator of the system
  */
 static void BoxFitRefresh(
     ecs_iter_t *it)
 {
-    box_render_draws_t *d = it->ctx;
-    ecs_world_t *world = it->world;
-    TextureFit fit;
     int32_t i;
     while (ecs_query_next(it)) {
         for (i = 0; i < it->count; i ++) {
             box_fit_update(it->world, it->stage, it->entities[i]);
         }
     }
-
-    for (i = 0; i < ecs_vec_count(&d->fit_unsupported); i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&d->fit_unsupported, ecs_entity_t, i);
-        bool repeat = i > 0 && *ecs_vec_get_t(&d->fit_unsupported, ecs_entity_t, i - 1) == e;
-        if (!repeat && ecs_is_alive(world, e) &&
-            box_fit_of(world, e, &fit) == BOX_FIT_UNSUPPORTED)
-        {
-            char *path = ecs_get_path(world, e);
-            ecs_err("MappingFit does not support the shape of %s, whose texture is not fitted: "
-                "it fits a Box, RoundedBox, Quad, Triangle, RightTriangle, the prisms, "
-                "Arch, ArchPanel, Stairs, Cylinder, Cone, Frustum, Tube, Capsule, Sphere, "
-                "HemiSphere and Torus", path);
-            ecs_os_free(path);
-        }
-    }
-
-    ecs_vec_clear(&d->fit_unsupported);
 }
 
 void box_draws_fit_init(
@@ -436,7 +414,6 @@ void box_draws_fit_init(
         .entity = ecs_entity(world, { .name = "extract.TextureFit" }),
         .phase = EcsPostUpdate,
         .query.terms = {{ .id = ecs_id(TextureFit), .src.id = EcsSelf }},
-        .run = BoxFitRefresh,
-        .ctx = d
+        .run = BoxFitRefresh
     });
 }

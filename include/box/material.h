@@ -954,7 +954,8 @@ ECS_ENUM(TextureMappingMode, {
  *
  * MappingFit fits whole repeats of about size to every face from edge to edge (under half of
  * size: the start of one), on the bounds of flat shapes and the UVs of round ones, Arch and
- * ArchPanel (see TextureFit); other shapes log an error, and blend is ignored.
+ * ArchPanel (see TextureFit); other shapes, whose UVs follow their parameters, a Lathe, Sweep
+ * or Loft, keep their own UVs, and blend is ignored.
  */
 ECS_STRUCT(TextureMapping, {
     TextureMappingMode mode; /**< Source of the texture coordinates */

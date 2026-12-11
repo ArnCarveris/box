@@ -88,6 +88,8 @@
                     "texture_mapping_fit_pack",
                     "texture_mapping_fit_shapes",
                     "unresolved_texture_keeps_last_good",
+                    "texture_mapping_fit_icosphere",
+                    "texture_mapping_fit_lathe",
                     "texture_mapping_fit_updates",
                     "texture_mapping_fit_arch",
                     "texture_mapping_lengths_pack",

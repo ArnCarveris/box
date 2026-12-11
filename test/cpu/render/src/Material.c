@@ -970,6 +970,75 @@ void Material_texture_mapping_fit_arch(void) {
     box_render_null_free(null);
 }
 
+/** An IcoSphere that inherits a MappingFit fits whole repeats to its UVs like a Sphere, which run
+ * around the axis and from pole to pole. */
+void Material_texture_mapping_fit_icosphere(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+
+    ecs_entity_t ico = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, ico, Position, {0, 0, 0});
+    ecs_set(world, ico, IcoSphere, {.segments = 2, .smooth = true, .radius = 0.5f});
+    mapping_frame(world);
+    mapping_frame(world);
+
+    const TextureFit *fit = ecs_get(world, ico, TextureFit);
+    test_assert(fit != NULL);
+    test_flt(fit->wall_u, 3);
+    test_flt(fit->wall_v, 2);
+    test_uint(fit->caps, 0);
+    test_uint(fit->bounds, 0);
+    test_uint(mapping_record(world, ico)->mapping & 0xff, BOX_RENDER_MAPPING_FIT_UV);
+    test_flt(mapping_record(world, ico)->uv[0], 3);
+    test_flt(mapping_record(world, ico)->uv[1], 2);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A Lathe, whose UVs follow its profile, that inherits a MappingFit keeps its own UVs instead of
+ * projecting the bounds of a unit mesh it does not have. */
+void Material_texture_mapping_fit_lathe(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+
+    ecs_entity_t profile = ecs_new(world);
+    Path2D path = { .start = {1, -1} };
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 1);
+    ecs_vec_set_count_t(NULL, &path.segments, PathSegment2D, 1);
+    *ecs_vec_first_t(&path.segments, PathSegment2D) =
+        (PathSegment2D){ .kind = PathLine, .end = {1, 1} };
+    ecs_set_ptr(world, profile, Path2D, &path);
+    ecs_vec_fini_t(NULL, &path.segments, PathSegment2D);
+
+    ecs_entity_t lathe = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, lathe, Position, {0, 0, 0});
+    ecs_set(world, lathe, Lathe, {.profile = profile, .cap_start = true, .cap_end = true});
+    mapping_frame(world);
+    mapping_frame(world);
+
+    const TextureFit *fit = ecs_get(world, lathe, TextureFit);
+    test_assert(fit != NULL);
+    test_flt(fit->wall_u, 1);
+    test_flt(fit->wall_v, 1);
+    test_uint(fit->caps, 0);
+    test_uint(fit->bounds, 0);
+    test_uint(mapping_record(world, lathe)->mapping & 0xff, BOX_RENDER_MAPPING_FIT_UV);
+    test_flt(mapping_record(world, lathe)->uv[0], 1);
+    test_flt(mapping_record(world, lathe)->uv[1], 1);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 /** The TextureFit follows the scale, the shape and the size of the mapping, and goes with the
  * MappingFit. */
 void Material_texture_mapping_fit_updates(void) {
