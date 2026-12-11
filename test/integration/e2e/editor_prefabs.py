@@ -607,6 +607,20 @@ def test_make_prefab_dialog_makes_the_selection_instances(app):
         app.check(prefab_of(app, h) == p, "%s is an instance of %r" % (h, prefab_of(app, h)))
 
 
+def test_create_honours_the_bases_of_its_name(app):
+    app.exec('edit.prefab_make house House ""')
+    made = value(app.exec('edit.create 0 "hut : House" "Position: {20, 0, 0}"'))
+    app.check(made == "hut", "edit.create made %s, not hut" % made)
+    app.check(prefab_of(app, "hut") == "House", "hut is an instance of %r" % prefab_of(app, "hut"))
+    app.check("hut : House {" in code(app), "the scene does not declare hut: %s" % code(app))
+    again = value(app.exec('edit.create 0 "hut : House" "Position: {30, 0, 0}"'))
+    app.check(again == "hut_2" and prefab_of(app, "hut_2") == "House",
+              "the second edit.create made %s: %r" % (again, prefab_of(app, "hut_2")))
+    child = value(app.exec('edit.create house_2 "hut : House" "Position: {0, 0, 5}"'))
+    app.check(child == "house_2.hut" and prefab_of(app, "house_2.hut") == "House",
+              "the child edit.create made %s" % child)
+
+
 def panes_project(app):
     out = os.path.join(REPO, "test", "integration", "out")
     os.makedirs(out, exist_ok=True)

@@ -193,6 +193,23 @@ def test_create_rejects_parent_no_script_declares(app):
     app.check(state(app, "txn_depth") == 0, "a failed create left a transaction open")
 
 
+def test_create_resolves_names_as_the_scene_does(app):
+    made = value(app.exec('edit.create 0 tinted "Rgb: {1, 2, 3}"'))
+    app.check(made == "tinted", "edit.create made %s" % made)
+    app.check(value(app.exec("get tinted box.material.Rgb")) == {"r": 1, "g": 2, "b": 3},
+              "tinted has %s" % app.exec("get tinted box.material.Rgb"))
+    app.check("box.material.Rgb:" in value(app.exec(
+        'eval "box.editor.script_code(box.editor.state.scene)"')), "the scene does not name Rgb")
+    app.exec('edit.create 0 plain "box.material.Rgb: {4, 5, 6}\\nPosition: {1, 0, 0}\\nkid {\\n  Rgb: {7, 8, 9}\\n}"')
+    app.check(value(app.exec("get plain.kid box.material.Rgb")) == {"r": 7, "g": 8, "b": 9},
+              "the child of plain has no Rgb")
+    try:
+        app.exec('edit.create 0 broken "NoSuchComponent: {1}"')
+        app.fail("edit.create of a component that does not exist did not fail")
+    except Failure as e:
+        app.check("NoSuchComponent" in (e.output or ""), "the error is %s" % e.output)
+
+
 def test_add_named_rejects_unknown_component(app):
     steps = undo_count(app)
     fails(app, "edit.add_named world.a NoSuchComponent", "No component named NoSuchComponent")

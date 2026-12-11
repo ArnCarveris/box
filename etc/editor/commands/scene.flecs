@@ -725,9 +725,9 @@ fn add(e: entity, component: id) -> bool {
   add_to(edit_target(e), component)
 }
 
-// Add a component, or another entity as a tag, by name: its path, or its name in one of the
-// modules of the engine or in flecs.core. A relationship is only added in a pair
-fn add_named(e: entity, name: string) -> bool {
+// The entity of a name: its path, or its name in one of the modules of the engine or in
+// flecs.core, 0 when there is none
+fn engine_named(name: string) -> entity {
   const root: entity = 0
   mut found = root.lookup(name)
 
@@ -739,9 +739,13 @@ fn add_named(e: entity, name: string) -> bool {
     }
   }
 
-  if found == 0 {
-    found = flecs.core.lookup(name)
-  }
+  found == 0 ? flecs.core.lookup(name) : found
+}
+
+// Add a component, or another entity as a tag, by name: its path, or its name in one of the
+// modules of the engine or in flecs.core. A relationship is only added in a pair
+fn add_named(e: entity, name: string) -> bool {
+  const found = engine_named(name)
 
   if found == 0 {
     fail("No component named {name}")
@@ -947,13 +951,62 @@ fn insert_made(parent: entity, name: string, code: string) -> entity {
   e
 }
 
+// A statement that sets a component with the name of the component written as the script it goes
+// into resolves it: a name the script does not resolve is written as the path of the component of
+// the engine it names
+fn qualified_statement(owner: entity, statement: string) -> string {
+  const t = statement.trim()
+  const colon = t.find(":")
+  const id = colon > 0 ? t.sub(0, colon).trim() : ""
+  const none: entity = 0
+  const found = ident_path(id) && reflect.resolve(owner, id) == 0 ? engine_named(id) : none
+  const at = statement.find(id)
+  found != 0 && reflect.kind(found) != "" ?
+    "{statement.sub(0, at)}{found.path()}{statement.sub(at + id.len(), statement.len())}" : statement
+}
+
+// The statements of the scope of a new entity with the names of their components written as the
+// script they go into resolves them, see qualified_statement
+fn qualified_body(owner: entity, body: string) -> string {
+  const lines = body.split("\n")
+  mut out: string[] = []
+  mut cur = ""
+
+  for i in 0..lines.count() {
+    cur = cur == "" ? lines[i] : "{cur}\n{lines[i]}"
+    const t = cur.trim()
+    const colon = t.find(":")
+    const rest = colon > 0 ? t.sub(colon + 1, t.len()).trim() : ""
+    const opens = t.ends_with("\{") && !t.contains("\n") && !rest.starts_with("\{")
+
+    if t == "}" || opens {
+      out.push(cur)
+      cur = ""
+    } else if prefab_balanced(cur) {
+      out.push(qualified_statement(owner, cur))
+      cur = ""
+    }
+  }
+
+  if cur != "" {
+    out.push(cur)
+  }
+
+  str.join(out, "\n")
+}
+
 // Create an entity under the entity an edit changes, see create
 fn create_under(parent: entity, base: string, body: string) -> entity {
-  scope_script(parent)
-  const name = reflect.unique_name(parent, base)
-  const scope = str.join(body.replace("@self", name).split("\n").filter((l) -> { l != "" }), "\n")
+  const owner = scope_script(parent)
+  const colon = base.find(":")
+  const stem = colon > 0 ? base.sub(0, colon).trim() : base.trim()
+  const bases = colon > 0 ? base.sub(colon + 1, base.len()).trim() : ""
+  const name = reflect.unique_name(parent, stem)
+  const lines = body.replace("@self", name).split("\n").filter((l) -> { l != "" })
+  const scope = qualified_body(owner, str.join(lines, "\n"))
+  const head = bases != "" ? "{name} : {bases}" : name
   begin("Create {name}", "")
-  const e = insert_made(parent, name, "{name} \{\n{scope}\n}")
+  const e = insert_made(parent, name, "{head} \{\n{scope}\n}")
   commit()
   e
 }
