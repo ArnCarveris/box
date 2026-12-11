@@ -745,7 +745,7 @@ prefab gate_samples_Gatehouse {
         box.transform.Rotation: {}
         box.transition.Transition: [box.transform.Rotation: {duration: 0.8}]
         leaf {
-          box.transform.Position: {x: 2.35, z: 0.8}
+          box.transform.Position: {x: 2.35, z: 0.81}
           box.geometry.ArchPanel: {x: 4.7, y: 7.4099, z: 1.6, end: 0.5}
           box.material.Rgb: {r: 150, g: 92, b: 50}
           box.material.PbrTextures: {albedo: wood, normal: wood_n}
@@ -857,7 +857,7 @@ prefab gate_samples_Gatehouse {
         box.transform.Rotation: {}
         box.transition.Transition: [box.transform.Rotation: {duration: 0.8}]
         leaf {
-          box.transform.Position: {x: -2.35, z: 0.8}
+          box.transform.Position: {x: -2.35, z: 0.81}
           box.geometry.ArchPanel: {x: 4.7, y: 7.4099, z: 1.6, start: 0.5}
           box.material.Rgb: {r: 150, g: 92, b: 50}
           box.material.PbrTextures: {albedo: wood, normal: wood_n}

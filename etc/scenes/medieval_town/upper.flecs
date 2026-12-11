@@ -1812,8 +1812,8 @@ v2_upper {
       Position: {-1.158, 0, -18.126}
       Rotation: {0, 1.36, 0}
       face : RubbleStone {
-        Position: {0, 6.06, 0}
-        Box: {2.236, 5.88, 1.2}
+        Position: {0, 6.065, 0}
+        Box: {2.236, 5.89, 1.2}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
@@ -1844,8 +1844,8 @@ v2_upper {
       Position: {-0.387, 0, -21.726}
       Rotation: {0, 1.36, 0}
       face : RubbleStone {
-        Position: {0, 6.15, 0}
-        Box: {6.327, 5.7, 1.2}
+        Position: {0, 6.16, 0}
+        Box: {6.327, 5.72, 1.2}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
@@ -1876,8 +1876,8 @@ v2_upper {
       Position: {0.813, 0, -27.326}
       Rotation: {0, 1.36, 0}
       face : RubbleStone {
-        Position: {0, 6.495, 0}
-        Box: {6.327, 5.01, 1.2}
+        Position: {0, 6.51, 0}
+        Box: {6.327, 5.04, 1.2}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
@@ -1908,8 +1908,8 @@ v2_upper {
       Position: {4.006, 0, -31.548}
       Rotation: {0, 0.418, 0}
       face : RubbleStone {
-        Position: {0, 7.04, 0}
-        Box: {5.524, 3.92, 1.2}
+        Position: {0, 7.06, 0}
+        Box: {5.524, 3.96, 1.2}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
@@ -1940,8 +1940,8 @@ v2_upper {
       Position: {8.506, 0, -33.548}
       Rotation: {0, 0.418, 0}
       face : RubbleStone {
-        Position: {0, 7.465, 0}
-        Box: {5.524, 3.07, 1.2}
+        Position: {0, 7.49, 0}
+        Box: {5.524, 3.12, 1.2}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
@@ -1972,8 +1972,8 @@ v2_upper {
       Position: {13.006, 0, -35.548}
       Rotation: {0, 0.418, 0}
       face : RubbleStone {
-        Position: {0, 7.69, 0}
-        Box: {5.524, 2.62, 1.2}
+        Position: {0, 7.72, 0}
+        Box: {5.524, 2.68, 1.2}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}

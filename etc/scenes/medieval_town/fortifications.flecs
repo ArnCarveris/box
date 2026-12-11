@@ -3471,9 +3471,9 @@ v2_river_works {
       Bevel: {radius: 0.05}
     }
     coping_2_1 : DressedStone {
-      Position: {90.55, 1.32, 83.05}
+      Position: {90.55, 1.31, 83.05}
       Rotation: {0, -1.571, 0}
-      Box: {4.04, 0.16, 1.4}
+      Box: {4.04, 0.14, 1.4}
       Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
