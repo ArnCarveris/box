@@ -100,6 +100,13 @@ def collect(scene):
                     continue
                 else:
                     missing.add("%s (in %s)" % (path, f))
+    for f in [f for f in files if f.endswith(".flecs")]:
+        cache = os.path.join(ROOT, os.path.dirname(f), "texture_cache",
+            os.path.basename(f)[:-len(".flecs")])
+        if os.path.isdir(cache):
+            for name in os.listdir(cache):
+                if not name.startswith("."):
+                    files.add(rel(os.path.join(cache, name)))
     return sorted(files), sorted(missing)
 
 
