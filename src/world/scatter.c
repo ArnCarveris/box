@@ -37,12 +37,22 @@
 #define BOX_SCATTER_THINNED (1)
 #define BOX_SCATTER_FILTERED (2)
 
+/** What the last finished evaluation of a Scatter read, to tell whether it has to run again */
+typedef struct box_scatter_track_t {
+    uint64_t ground;           /**< Fingerprint of the heights and masks it read */
+    uint64_t placed;           /**< Hash of the instances it placed */
+    double rect[4];            /**< Absolute region, empty when it had none */
+    double margin;             /**< Meters around the region whose ground it read */
+} box_scatter_track_t;
+
 /** Engine state of a Scatter, added with it */
 typedef struct ScatterState {
     Scatter config;            /**< Config of the last finished evaluation */
     bool done;                 /**< Whether config holds a finished evaluation */
     int32_t evaluations;       /**< Finished evaluations */
     uint64_t pass;             /**< Run of the system that last visited it */
+    uint64_t deps;             /**< Sum of the versions of the entities it read */
+    box_scatter_track_t track; /**< What the last evaluation read */
     ecs_vec_t instances;       /**< ecs_entity_t of the instances it placed */
 } ScatterState;
 
@@ -53,6 +63,11 @@ typedef struct box_scatter_queue_t {
     ecs_vec_t pending;         /**< ecs_entity_t added, set or enabled, or waiting */
     uint64_t pass;             /**< Number of the run of the system */
     int64_t visits;            /**< Scatters the system compared so far */
+    ecs_map_t versions;        /**< Entity to the number of times its Scatter or TileTerrain
+                                *   was added, set or removed */
+    ecs_map_t watchers;        /**< Entity to the ecs_vec_t* of the scatters whose last
+                                *   evaluation read it: its ground or an avoided scatter */
+    uint64_t revision;         /**< box_terrain_revision at the last run of the system */
 } box_scatter_queue_t;
 
 /** A Scatter prepared for sampling */
@@ -226,6 +241,103 @@ static void box_scatter_delete(
     }
 }
 
+/** Get how often the Scatter or TileTerrain of an entity changed.
+ *
+ * @param queue The queue
+ * @param e The entity
+ * @return The version, 0 for an entity that never did
+ */
+static uint64_t box_scatter_version(
+    const box_scatter_queue_t *queue,
+    ecs_entity_t e)
+{
+    const ecs_map_val_t *v = e ? ecs_map_get(&queue->versions, e) : NULL;
+
+    return v ? *v : 0;
+}
+
+/** Record that the Scatter or TileTerrain of an entity changed and queue the scatters whose last
+ * evaluation read it, so that the system compares their inputs again.
+ *
+ * @param world The world
+ * @param queue The queue
+ * @param e The entity
+ */
+static void box_scatter_notify(
+    const ecs_world_t *world,
+    box_scatter_queue_t *queue,
+    ecs_entity_t e)
+{
+    ecs_map_val_t *v = ecs_map_ensure(&queue->versions, e);
+    ecs_vec_t *list = ecs_map_get_deref(&queue->watchers, ecs_vec_t, e);
+    (*v) ++;
+    if (list) {
+        ecs_entity_t *entities = ecs_vec_first_t(list, ecs_entity_t);
+        int32_t i = 0;
+        while (i < ecs_vec_count(list)) {
+            if (ecs_is_alive(world, entities[i])) {
+                *ecs_vec_append_t(NULL, &queue->pending, ecs_entity_t) = entities[i ++];
+            } else {
+                ecs_vec_remove_t(list, ecs_entity_t, i);
+            }
+        }
+    }
+}
+
+/** Add the versions of the entities a scatter reads.
+ *
+ * @param queue The queue
+ * @param reads The entities
+ * @param count Number of them
+ * @return The sum of the versions
+ */
+static uint64_t box_scatter_versions(
+    const box_scatter_queue_t *queue,
+    const ecs_entity_t *reads,
+    int32_t count)
+{
+    uint64_t result = 0;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        result += box_scatter_version(queue, reads[i]);
+    }
+
+    return result;
+}
+
+/** Register a scatter with the entities it reads, so that a change of one queues it.
+ *
+ * @param queue The queue
+ * @param e The scatter entity
+ * @param reads The entities
+ * @param count Number of them
+ */
+static void box_scatter_watch(
+    box_scatter_queue_t *queue,
+    ecs_entity_t e,
+    const ecs_entity_t *reads,
+    int32_t count)
+{
+    int32_t i, j;
+    for (i = 0; i < count; i ++) {
+        ecs_vec_t *list = ecs_map_get_deref(&queue->watchers, ecs_vec_t, reads[i]);
+        if (!list) {
+            list = ecs_map_insert_alloc_t(&queue->watchers, ecs_vec_t, reads[i]);
+            ecs_vec_init_t(NULL, list, ecs_entity_t, 0);
+        }
+
+        const ecs_entity_t *entities = ecs_vec_first_t(list, ecs_entity_t);
+        bool found = false;
+        for (j = 0; j < ecs_vec_count(list) && !found; j ++) {
+            found = entities[j] == e;
+        }
+
+        if (!found) {
+            *ecs_vec_append_t(NULL, list, ecs_entity_t) = e;
+        }
+    }
+}
+
 /** Delete the instances of scatters whose ScatterState is removed or deleted.
  *
  * @param it The iterator
@@ -262,6 +374,7 @@ static void box_scatter_on_remove(
     }
 
     for (i = 0; i < it->count; i ++) {
+        box_scatter_notify(it->world, it->ctx, it->entities[i]);
         ScatterState *state = ecs_get_mut(it->world, it->entities[i], ScatterState);
         if (state) {
             box_scatter_delete(it->world, &state->instances);
@@ -350,6 +463,96 @@ static ecs_entity_t box_scatter_terrain(
     {
         result = config->ground;
     }
+
+    return result;
+}
+
+/** Get the entities a scatter reads: its ground, the scatters it avoids and their grounds.
+ *
+ * @param world The world
+ * @param e The scatter entity
+ * @param config The scatter
+ * @param out Receives the entities, 1 + 2 * BOX_WORLD_SCATTER_AVOID at most
+ * @return Number of entities
+ */
+static int32_t box_scatter_reads(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const Scatter *config,
+    ecs_entity_t *out)
+{
+    int32_t result = 0, i;
+    ecs_entity_t terrain = box_scatter_terrain(world, config);
+    if (terrain) {
+        out[result ++] = terrain;
+    }
+
+    for (i = 0; i < BOX_WORLD_SCATTER_AVOID && config->avoid_radius > 0; i ++) {
+        ecs_entity_t a = config->avoid[i];
+        const Scatter *other = a && a != e && ecs_is_alive(world, a) ?
+            ecs_get(world, a, Scatter) : NULL;
+        if (a && a != e) {
+            out[result ++] = a;
+        }
+
+        terrain = other ? box_scatter_terrain(world, other) : 0;
+        if (terrain) {
+            out[result ++] = terrain;
+        }
+    }
+
+    return result;
+}
+
+/** Fingerprint the heights and masks a scatter reads over a region: those of its ground and of
+ * the grounds of the scatters it avoids.
+ *
+ * @param world The world
+ * @param e The scatter entity
+ * @param config The scatter
+ * @param rect The absolute region
+ * @param margin Meters around the region that are read too
+ * @param out Receives the fingerprint
+ * @return Whether the heights are resident, always without a terrain
+ */
+static bool box_scatter_signature(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const Scatter *config,
+    const double rect[4],
+    double margin,
+    uint64_t *out)
+{
+    ecs_entity_t terrains[1 + BOX_WORLD_SCATTER_AVOID];
+    int32_t count = 0, i;
+    bool result = true;
+    ecs_entity_t terrain = box_scatter_terrain(world, config);
+    uint64_t hash = 0xcbf29ce484222325ull;
+    if (terrain) {
+        terrains[count ++] = terrain;
+    }
+
+    for (i = 0; i < BOX_WORLD_SCATTER_AVOID && config->avoid_radius > 0; i ++) {
+        ecs_entity_t a = config->avoid[i];
+        const Scatter *other = a && a != e && ecs_is_alive(world, a) ?
+            ecs_get(world, a, Scatter) : NULL;
+        terrain = other ? box_scatter_terrain(world, other) : 0;
+        if (terrain) {
+            terrains[count ++] = terrain;
+        }
+    }
+
+    for (i = 0; i < count; i ++) {
+        double frame[3];
+        uint64_t signature;
+        box_terrain_origin(world, terrains[i], frame);
+        result = box_terrain_signature(world, terrains[i],
+            rect[0] - margin - frame[0], rect[1] - margin - frame[2],
+            rect[2] + margin - frame[0], rect[3] + margin - frame[2], &signature) && result;
+        hash = (hash ^ signature) * 0x100000001b3ull;
+    }
+
+    *out = hash;
 
     return result;
 }
@@ -1079,12 +1282,63 @@ static void box_scatter_create(
     ecs_os_free(s);
 }
 
+/** Hash the instances a scatter is about to create.
+ *
+ * @param instances The box_scatter_instance_t
+ * @return The hash
+ */
+static uint64_t box_scatter_hash_instances(
+    const ecs_vec_t *instances)
+{
+    const box_scatter_instance_t *src = ecs_vec_first_t(instances, box_scatter_instance_t);
+    int32_t i, count = ecs_vec_count(instances);
+    uint64_t result = box_random_mix((uint64_t)count);
+    for (i = 0; i < count; i ++) {
+        const double v[10] = { (double)src[i].item, src[i].p.x, src[i].p.y, src[i].p.z,
+            (double)src[i].r.x, (double)src[i].r.y, (double)src[i].r.z,
+            (double)src[i].s.x, (double)src[i].s.y, (double)src[i].s.z };
+        uint64_t bits[10];
+        int32_t j;
+        ecs_os_memcpy(bits, v, ECS_SIZEOF(bits));
+        for (j = 0; j < 10; j ++) {
+            result = box_random_mix(result ^ bits[j]);
+        }
+    }
+
+    return result;
+}
+
+/** Check that the instances of a scatter are all alive.
+ *
+ * @param world The world
+ * @param owned The ecs_entity_t of the instances
+ * @param count Number of instances it has to be
+ * @return Whether they are
+ */
+static bool box_scatter_intact(
+    const ecs_world_t *world,
+    const ecs_vec_t *owned,
+    int32_t count)
+{
+    const ecs_entity_t *entities = ecs_vec_first_t(owned, ecs_entity_t);
+    bool result = ecs_vec_count(owned) == count;
+    int32_t i;
+    for (i = 0; result && i < count; i ++) {
+        result = ecs_is_alive(world, entities[i]);
+    }
+
+    return result;
+}
+
 /** Evaluate a scatter: wait for its ground, then replace its instances.
  *
  * @param world The world
  * @param e The scatter entity
  * @param config The scatter
+ * @param refresh Whether the config is the one of the last evaluation, so that the instances
+ * stay when the evaluation places the same
  * @param owned The ecs_entity_t of its instances, replaced when it finishes
+ * @param track What the last evaluation read, replaced when it finishes
  * @param status Receives the counts and times
  * @return Whether it finished, false while it waits for the ground
  */
@@ -1092,10 +1346,13 @@ static bool box_scatter_evaluate(
     ecs_world_t *world,
     ecs_entity_t e,
     const Scatter *config,
+    bool refresh,
     ecs_vec_t *owned,
+    box_scatter_track_t *track,
     ScatterStatus *status)
 {
     box_scatter_ctx_t ctx, avoid[BOX_WORLD_SCATTER_AVOID];
+    uint64_t placed = track->placed;
     double rect[4] = {0, 0, 0, 0}, anchor[3] = {0, 0, 0}, margin = 1.0;
     int32_t avoid_count = 0, a;
     bool result = true, valid;
@@ -1124,8 +1381,20 @@ static bool box_scatter_evaluate(
         goto done;
     }
 
+    *track = (box_scatter_track_t){0};
     if (valid) {
         box_scatter_place(&ctx, avoid, avoid_count, rect, &instances, status);
+        ecs_os_memcpy_n(track->rect, rect, double, 4);
+        track->margin = margin;
+        box_scatter_signature(world, e, config, rect, margin, &track->ground);
+    }
+
+    track->placed = box_scatter_hash_instances(&instances);
+    if (refresh && track->placed == placed && box_scatter_intact(world, owned,
+        ecs_vec_count(&instances)))
+    {
+        status->instances = ecs_vec_count(&instances);
+        goto done;
     }
 
     ecs_os_get_time(&t);
@@ -1161,6 +1430,21 @@ static void box_scatter_queue_add(
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         *ecs_vec_append_t(NULL, &queue->pending, ecs_entity_t) = it->entities[i];
+        box_scatter_notify(it->world, queue, it->entities[i]);
+    }
+}
+
+/** Queue the scatters that read an entity whose TileTerrain changed.
+ *
+ * @param it The iterator, its ctx the queue
+ */
+static void box_scatter_tiles_changed(
+    ecs_iter_t *it)
+{
+    box_scatter_queue_t *queue = it->ctx;
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        box_scatter_notify(it->world, queue, it->entities[i]);
     }
 }
 
@@ -1172,12 +1456,50 @@ static void box_scatter_queue_free(
     void *ptr)
 {
     box_scatter_queue_t *queue = ptr;
+    ecs_map_iter_t it = ecs_map_iter(&queue->watchers);
+    while (ecs_map_next(&it)) {
+        ecs_vec_t *list = ecs_map_ptr(&it);
+        ecs_vec_fini_t(NULL, list, ecs_entity_t);
+        ecs_os_free(list);
+    }
+
+    ecs_map_fini(&queue->watchers);
+    ecs_map_fini(&queue->versions);
     ecs_vec_fini_t(NULL, &queue->pending, ecs_entity_t);
     ecs_os_free(queue);
 }
 
+/** Queue the scatters that read a terrain, when the heights or masks of any terrain may have
+ * changed since the last run.
+ *
+ * @param world The world
+ * @param queue The queue
+ */
+static void box_scatter_terrain_changed(
+    const ecs_world_t *world,
+    box_scatter_queue_t *queue)
+{
+    uint64_t revision = ecs_id(Terrain) ? box_terrain_revision(world) : 0;
+    if (revision != queue->revision) {
+        ecs_map_iter_t it = ecs_map_iter(&queue->watchers);
+        queue->revision = revision;
+        while (ecs_map_next(&it)) {
+            ecs_entity_t terrain = ecs_map_key(&it);
+            const ecs_vec_t *list = ecs_map_ptr(&it);
+            if (ecs_is_alive(world, terrain) && ecs_has(world, terrain, Terrain)) {
+                ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &queue->pending, ecs_entity_t,
+                    ecs_vec_count(list)), ecs_vec_first_t(list, ecs_entity_t),
+                    ecs_entity_t, ecs_vec_count(list));
+            }
+        }
+    }
+}
+
 /** Evaluate the queued scatters: those added, set or enabled since the last run whose config
  * differs from their last evaluation, and those that wait for their ground, which stay queued.
+ *
+ * A scatter also evaluates again when what it read changed: an avoided scatter, a TileTerrain,
+ * or the heights and masks over its region.
  *
  * Runs after the ChunkGrid cells of the frame were created. A scatter entity without a
  * Position gets one, so that its region has an origin.
@@ -1189,8 +1511,11 @@ static void BoxWorldScatter(
 {
     ecs_world_t *world = it->world;
     box_scatter_queue_t *queue = it->ctx;
-    ecs_vec_t pending = queue->pending;
-    int32_t i, count = ecs_vec_count(&pending);
+    ecs_vec_t pending;
+    int32_t i, count;
+    box_scatter_terrain_changed(world, queue);
+    pending = queue->pending;
+    count = ecs_vec_count(&pending);
     if (!count) {
         goto done;
     }
@@ -1213,8 +1538,22 @@ static void BoxWorldScatter(
 
         state->pass = queue->pass;
         queue->visits ++;
-        if (state->done && !ecs_os_memcmp(&state->config, ptr, ECS_SIZEOF(Scatter))) {
-            continue;
+        ecs_entity_t reads[1 + 2 * BOX_WORLD_SCATTER_AVOID];
+        int32_t read_count = box_scatter_reads(world, e, ptr, reads);
+        uint64_t deps = box_scatter_versions(queue, reads, read_count);
+        bool refresh = state->done && !ecs_os_memcmp(&state->config, ptr, ECS_SIZEOF(Scatter));
+        if (refresh) {
+            const box_scatter_track_t *track = &state->track;
+            uint64_t ground;
+            bool stale = deps != state->deps;
+            if (!stale && track->rect[2] > track->rect[0] && track->rect[3] > track->rect[1]) {
+                stale = box_scatter_signature(world, e, ptr, track->rect, track->margin,
+                    &ground) && ground != track->ground;
+            }
+
+            if (!stale) {
+                continue;
+            }
         }
 
         if (!ecs_has(world, e, Position)) {
@@ -1228,10 +1567,14 @@ static void BoxWorldScatter(
         state = ecs_ensure(world, e, ScatterState);
         ecs_vec_t owned = state->instances;
         ecs_vec_init_t(NULL, &state->instances, ecs_entity_t, 0);
-        bool done = box_scatter_evaluate(world, e, &config, &owned, &status);
+        box_scatter_track_t track = state->track;
+        box_scatter_watch(queue, e, reads, read_count);
+        bool done = box_scatter_evaluate(world, e, &config, refresh, &owned, &track, &status);
         state = ecs_ensure(world, e, ScatterState);
         ecs_vec_fini_t(NULL, &state->instances, ecs_entity_t);
         state->instances = owned;
+        state->track = track;
+        state->deps = deps;
         ecs_os_memcpy_t(&state->config, &config, Scatter);
         state->done = done;
         state->evaluations += done;
@@ -1272,6 +1615,8 @@ void box_world_scatter_import(
 {
     box_scatter_queue_t *queue = ecs_os_calloc_t(box_scatter_queue_t);
     ecs_vec_init_t(NULL, &queue->pending, ecs_entity_t, 0);
+    ecs_map_init(&queue->versions, NULL);
+    ecs_map_init(&queue->watchers, NULL);
     ECS_COMPONENT_DEFINE(world, ScatterState);
 
     ecs_set_hooks(world, Scatter, {
@@ -1298,6 +1643,15 @@ void box_world_scatter_import(
         .callback = box_scatter_queue_add,
         .ctx = queue
     });
+
+    if (ecs_id(TileTerrain)) {
+        ecs_observer(world, {
+            .query.terms = {{ .id = ecs_id(TileTerrain) }},
+            .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
+            .callback = box_scatter_tiles_changed,
+            .ctx = queue
+        });
+    }
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "ScatterPlace" }),

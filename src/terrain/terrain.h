@@ -203,6 +203,30 @@ void box_terrain_counters(
 uint64_t box_terrain_revision(
     const ecs_world_t *world);
 
+/** Check whether the heights of a rectangle of a terrain are resident as box_terrain_resident
+ * does, and fingerprint the CPU copies of the heights and masks they are read from.
+ *
+ * The fingerprint differs when a copy of a tile in the rectangle was stored again, as after its
+ * image was baked again, or its tile was made again.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param x0 Minimum x in the frame of the terrain
+ * @param z0 Minimum z in the frame of the terrain
+ * @param x1 Maximum x
+ * @param z1 Maximum z
+ * @param out Receives the fingerprint
+ * @return Whether the rectangle is resident, which the fingerprint is only valid for
+ */
+bool box_terrain_signature(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x0,
+    double z0,
+    double x1,
+    double z1,
+    uint64_t *out);
+
 /** Get how often the query tiles of a terrain were updated and their status was computed, for
  * tests: a frame in which nothing they depend on changed does not count.
  *
