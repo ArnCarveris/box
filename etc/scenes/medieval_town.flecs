@@ -53,9 +53,9 @@ player {
       box.effects.Gtao: {
         radius: 0.5,
         final_value_power: 2.2,
-        quality: GtaoUltra,
-        denoise_passes: 3,
-        half_resolution: false
+        quality: GtaoHigh,
+        denoise_passes: 1,
+        half_resolution: true
       }
     }
     bloom {
