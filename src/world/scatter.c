@@ -32,6 +32,11 @@
 /** Tiles at most that the band of kind_edge reaches */
 #define BOX_SCATTER_KIND_REACH (32)
 
+/** Values of a tile of the kind filter */
+#define BOX_SCATTER_TILE_NONE (0)
+#define BOX_SCATTER_TILE_PASS (1)
+#define BOX_SCATTER_TILE_EXCLUDED (2)
+
 /** Outcomes of a candidate */
 #define BOX_SCATTER_KEPT (0)
 #define BOX_SCATTER_THINNED (1)
@@ -81,7 +86,8 @@ typedef struct box_scatter_ctx_t {
     bool masks;                /**< Filters by a mask channel of the terrain */
     bool normals;              /**< Needs the normal of the ground */
     bool kinds;                /**< Filters by the kind of the tile of the ground */
-    uint8_t *tiles;            /**< Per tile of its grid, rows from -z, 1 where the kind passes */
+    uint8_t *tiles;            /**< Per tile of its grid, rows from -z, 1 where the kind passes,
+                                *   2 where it is excluded */
     int32_t columns;           /**< Tiles along x of the grid */
     int32_t rows;              /**< Tiles along z of the grid */
     double tile;               /**< Edge of a tile */
@@ -589,7 +595,8 @@ static void box_scatter_release(
 
 /** Prepare the kind filter of a scatter: the tiles of the TileTerrain of its ground that pass.
  *
- * A tile passes when its kind is one of kinds, or kinds is empty, and none of exclude_kinds.
+ * A tile passes when its kind is one of kinds, or kinds is empty, and none of exclude_kinds. A
+ * tile of an excluded kind is marked as such, which the band of kind_edge never reaches.
  *
  * @param ctx The scatter, with its terrain
  */
@@ -608,12 +615,12 @@ static void box_scatter_prepare_kinds(
     if (t && (include || exclude)) {
         const TileKind *kinds = ecs_vec_first_t(&t->kinds, TileKind);
         int32_t count = ecs_vec_count(&t->kinds);
-        bool pass[BOX_TERRAIN_KINDS];
+        uint8_t pass[BOX_TERRAIN_KINDS];
         char unknown;
         double size = (double)box_tile_terrain_size(t);
         int32_t n = count < BOX_TERRAIN_KINDS ? count : BOX_TERRAIN_KINDS;
         for (k = 0; k < BOX_TERRAIN_KINDS; k ++) {
-            pass[k] = !include;
+            pass[k] = !include ? BOX_SCATTER_TILE_PASS : BOX_SCATTER_TILE_NONE;
         }
 
         for (k = 0; k < n; k ++) {
@@ -623,7 +630,8 @@ static void box_scatter_prepare_kinds(
                 excluded |= c->exclude_kinds[i] && c->exclude_kinds[i] == kinds[k].textures;
             }
 
-            pass[k] = (!include || listed) && !excluded;
+            pass[k] = excluded ? BOX_SCATTER_TILE_EXCLUDED :
+                (!include || listed) ? BOX_SCATTER_TILE_PASS : BOX_SCATTER_TILE_NONE;
         }
 
         box_terrain_dims(t->tiles, &ctx->columns, &ctx->rows);
@@ -757,7 +765,23 @@ static bool box_scatter_tile_passes(
     int32_t z)
 {
     return x >= 0 && z >= 0 && x < ctx->columns && z < ctx->rows ?
-        ctx->tiles[z * ctx->columns + x] != 0 : ctx->outside;
+        ctx->tiles[z * ctx->columns + x] == BOX_SCATTER_TILE_PASS : ctx->outside;
+}
+
+/** Check whether a tile is of an excluded kind.
+ *
+ * @param ctx The scatter
+ * @param x Column of the tile, from -x
+ * @param z Row of the tile, from -z
+ * @return Whether it is, never for a tile outside the grid
+ */
+static bool box_scatter_tile_excluded(
+    const box_scatter_ctx_t *ctx,
+    int32_t x,
+    int32_t z)
+{
+    return x >= 0 && z >= 0 && x < ctx->columns && z < ctx->rows &&
+        ctx->tiles[z * ctx->columns + x] == BOX_SCATTER_TILE_EXCLUDED;
 }
 
 /** Get the weight of the kind filter under a point: 1 on a tile that passes, else fading to 0
@@ -782,7 +806,9 @@ static float box_scatter_kind_weight(
     cx = (int32_t)floor(fx);
     cz = (int32_t)floor(fz);
     float result = 0.0f;
-    if (box_scatter_tile_passes(ctx, cx, cz)) {
+    if (box_scatter_tile_excluded(ctx, cx, cz)) {
+        result = 0.0f;
+    } else if (box_scatter_tile_passes(ctx, cx, cz)) {
         result = 1.0f;
     } else if (r > 0 && cx >= -r - 1 && cz >= -r - 1 && cx <= ctx->columns + r &&
         cz <= ctx->rows + r)

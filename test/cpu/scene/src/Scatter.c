@@ -845,6 +845,50 @@ void Scatter_filter_kinds_exclude(void) {
     ecs_fini(world);
 }
 
+void Scatter_filter_kinds_exclude_hard_cut(void) {
+    // scenes/scatter
+    ecs_world_t *world = sc_world();
+    ecs_entity_t tree = sc_prefab(world, "ScatterTree");
+    ecs_entity_t terrain = sc_terrain(world);
+    ecs_entity_t grass = ecs_new(world), road = ecs_new(world), bank = ecs_new(world);
+    ecs_set(world, terrain, TileTerrain, {
+        .size = 10,
+        .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}, {'b', bank}),
+        .tiles = "ggrr\nggrr\nbbgg\nbbgg"});
+    sc_height_fn = NULL;
+    sc_mask_fn = NULL;
+    sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
+    Scatter c = sc_config(tree, 0, 25, 0, 3);
+    c.ground = terrain;
+    c.extent[0] = 40;
+    c.extent[1] = 40;
+    c.kind_edge = 15;
+    c.exclude_kinds[0] = road;
+    ecs_entity_t no_road = sc_scatter(world, 0, -20, 0, -20, &c);
+    c.kinds[0] = grass;
+    ecs_entity_t grass_only = sc_scatter(world, 0, -20, 0, -20, &c);
+    sc_progress_filled(world, terrain, 6);
+
+    int32_t n = 0, banks = 0, i;
+    sc_collect(world, no_road, insts, &n);
+    test_assert(n > 50);
+    for (i = 0; i < n; i ++) {
+        test_assert(insts[i].x < 0 || insts[i].z >= 0);
+    }
+
+    sc_collect(world, grass_only, insts, &n);
+    test_assert(n > 50);
+    for (i = 0; i < n; i ++) {
+        test_assert(insts[i].x < 0 || insts[i].z >= 0);
+        banks += insts[i].x < 0 && insts[i].z >= 0 && insts[i].x >= -20 && insts[i].z < 20;
+    }
+
+    test_assert(banks > 0);
+
+    ecs_os_free(insts);
+    ecs_fini(world);
+}
+
 void Scatter_filter_kinds_missing(void) {
     // scenes/scatter
     ecs_world_t *world = sc_world();
