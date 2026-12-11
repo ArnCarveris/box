@@ -73,6 +73,9 @@ state {
   export mut scene: entity = 0
   export mut scene_file: string = ""
 
+  // The file and line the last assign wrote to, empty when it changed the world only
+  export mut written: string = ""
+
   // The scene file edit.open_scene loads in the next frame, empty for none
   export mut pending_scene: string = ""
 

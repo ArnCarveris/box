@@ -211,3 +211,20 @@ def test_nested_children_of_a_prefab_are_written_by_their_depth(app):
                 "    }\n"
                 "}\n")
     app.check(expected in text, "the prefab is written as %s" % json.dumps(text))
+
+
+def test_set_replies_where_it_wrote(app):
+    reply = value(app.exec('edit.set house_2 box.transform.Position "" "{2.5, 0, 0}"'))
+    at = re.match(r"^wrote test/assets/scenes/editor_writes\.flecs:(\d+)$", reply)
+    app.check(at is not None, "edit.set replied %r" % reply)
+    lines = code(app).split("\n")
+    app.check("Position: {2.5, 0, 0}" in lines[int(at.group(1)) - 1],
+              "line %s of the script is %r" % (at.group(1), lines[int(at.group(1)) - 1]))
+
+    reply = value(app.exec('edit.set cart.wheel.spoke box.material.Rgb "" "{100, 70, 40}"'))
+    app.check(re.match(r"^wrote test/assets/scenes/editor_writes\.flecs:\d+$", reply) is not None,
+              "edit.set of a part of an instance replied %r" % reply)
+
+    reply = value(app.exec('edit.set box.editor box.transform.Position "" "{1, 2, 3}"'))
+    app.check(reply.startswith("wrote nothing"), "edit.set of an entity no script declares "
+              "replied %r" % reply)

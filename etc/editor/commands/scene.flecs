@@ -70,8 +70,9 @@ fn prefab_declare(e: entity, statement: string) -> bool {
     text = "{names[k]} \{\n{inner}\n}"
   }
 
-  touch(script_get(at, flecs.core.Identifier).script)
-  script_insert(at, text)
+  const s = script_get(at, flecs.core.Identifier).script
+  touch(s)
+  state.written = "{script_file(s)}:{script_insert(at, text)}"
   true
 }
 
@@ -457,17 +458,20 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
     const path = e.path()
     begin("Set {title}", key)
     touch(v.script)
+    mut line = 0
 
     if !script_get(e, component).declared {
-      script_insert(e, "{reflect.ident(e, component)}: {changed_text(e, component)}")
+      line = script_insert(e, "{reflect.ident(e, component)}: {changed_text(e, component)}")
     } else if member == "" {
-      script_set_member(e, component, "", changed_text(e, component))
+      line = script_set_member(e, component, "", changed_text(e, component)).line
     } else if member.contains("[") && !v.declared {
       const top = member.split("[")[0].split(".")[0]
-      script_set_member(e, component, top, member_text(e, component, top))
+      line = script_set_member(e, component, top, member_text(e, component, top)).line
     } else {
-      script_set_member(e, component, member, member_text(e, component, member))
+      line = script_set_member(e, component, member, member_text(e, component, member)).line
     }
+
+    state.written = "{script_file(v.script)}:{line}"
 
     const root: entity = 0
     ref_order(reflect.alive(e) ? e : root.lookup(path), component)
@@ -496,9 +500,13 @@ fn assign(e: entity, component: id, member: string, value: string, key: string) 
   assign_to(edit_target(e), component, member, value, key)
 }
 
-// Set a member of a component
-fn set(e: entity, component: id, member: string, value: string) -> bool {
+// Set a member of a component. Returns where the change was written, the file and line of the
+// statement, or says that it was not written to a script
+fn set(e: entity, component: id, member: string, value: string) -> string {
+  state.written = ""
   assign(e, component, member, value, "")
+  state.written != "" ? "wrote {state.written}" :
+    "wrote nothing: {e.path()} is not declared in a script, only the world changed"
 }
 
 // Set a member of a component after a change that was shown with preview: the world goes
@@ -1239,7 +1247,7 @@ fn copy_value(e: entity, component: id) -> bool {
 
 // Set a component to the value on the clipboard
 fn paste_value(e: entity, component: id) -> bool {
-  set(e, component, "", box.command.commands.clipboard_get().trim())
+  assign(e, component, "", box.command.commands.clipboard_get().trim(), "")
 }
 
 fn settings_script(s: entity) -> bool {

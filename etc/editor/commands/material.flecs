@@ -152,7 +152,7 @@ fn texture_assign(e: entity, slot: string, tex: entity) -> bool {
     texture_place(owner, edit_target(e), tex)
   }
 
-  set(root.lookup(path), PbrTextures, slot, name)
+  assign(root.lookup(path), PbrTextures, slot, name, "")
   commit()
   true
 }
@@ -180,7 +180,7 @@ fn texture_revert(e: entity, slot: string) -> bool {
   if rest.count() == 0 {
     remove(e, PbrTextures)
   } else {
-    set(e, PbrTextures, slot, tex != 0 ? tex.path() : "0")
+    assign(e, PbrTextures, slot, tex != 0 ? tex.path() : "0", "")
   }
 
   commit()
@@ -221,7 +221,7 @@ fn texture_assign_image(e: entity, slot: string, path: string) -> bool {
     abort("Cannot declare a texture for {fs.base(path)}")
   }
 
-  set(root.lookup(target), PbrTextures, slot, name)
+  assign(root.lookup(target), PbrTextures, slot, name, "")
   commit()
   true
 }
@@ -264,7 +264,7 @@ fn texture_new_graph(e: entity, slot: string) -> entity {
   begin("New {slot} texture graph", "")
   script_prepend(owner, graph_code(name, slot))
   const tex = root.lookup(name)
-  set(root.lookup(target), PbrTextures, slot, name)
+  assign(root.lookup(target), PbrTextures, slot, name, "")
   commit()
   edit_script(owner)
   tex
