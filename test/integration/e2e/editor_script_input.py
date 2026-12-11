@@ -11,7 +11,7 @@ import shutil
 import tempfile
 import time
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/editor/scenes/scripted.flecs"]
@@ -122,5 +122,25 @@ def test_command_puts_code_that_apply_writes(app):
         app.check(text_of(path) == "old {}\n", "the file was written before apply")
         app.exec("edit.script_apply_editor")
         app.check(text_of(path) == code, "apply wrote %r" % text_of(path))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_edit_apply_puts_and_applies_code_in_one_command(app):
+    folder = tempfile.mkdtemp(prefix="box_editor_script_input.")
+    try:
+        path = open_file(app, folder, "old {}\n")
+        app.exec('edit.script_edit "half done {}"')
+        code = 'new {\n  said {"a \\"b\\""}\n}\n'
+        app.exec('edit.script_edit_apply "%s"' % code.replace("\\", "\\\\").replace('"', '\\"')
+                 .replace("\n", "\\n"))
+        app.check(text_of(path) == code, "script_edit_apply wrote %r" % text_of(path))
+        app.exec('edit.script_edit "half done {}"')
+        try:
+            app.exec('edit.script_edit_apply "unterminated \\q"; edit.script_apply_editor')
+            app.fail("script_edit_apply with an invalid escape did not fail")
+        except Failure:
+            pass
+        app.check(text_of(path) == code, "a failed batch wrote %r" % text_of(path))
     finally:
         shutil.rmtree(folder, ignore_errors=True)

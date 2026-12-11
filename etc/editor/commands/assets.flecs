@@ -292,6 +292,13 @@ fn script_reindent_editor() -> bool {
   script_edit(script_reindent(script_shown()))
 }
 
+// Put code in the script editor and apply it in one command, so that code a command failed to
+// put there is not replaced by the code the editor held before
+fn script_edit_apply(code: string) -> bool {
+  script_edit(code)
+  script_apply_editor()
+}
+
 // Show the code of the script in the script editor again, without the changes made to it
 fn script_revert() -> bool {
   const file = state.source_file
