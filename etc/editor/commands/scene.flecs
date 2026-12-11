@@ -435,6 +435,7 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
   const v = script_get(e, component, member)
   const what = member == "" ? name : member
   const part = v.script == 0 && (prefab_part(e) || path_placed(e))
+  expect_scene_script(v.script, e)
 
   if part {
     expect_named_part(e)
@@ -822,6 +823,7 @@ fn scope_script(parent: entity) -> entity {
     fail(parent != 0 ? "{parent.path()} is not declared by a script" : "No scene script")
   }
 
+  expect_scene_script(owner, parent)
   owner
 }
 

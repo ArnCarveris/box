@@ -178,6 +178,14 @@ fn script_file(s: entity) -> string {
   found.count() > 0 ? fs.relative(found[0].filename) : ""
 }
 
+// Whether a script is one of the engine or of the editor, which the editor does not edit
+fn engine_script(s: entity) -> bool {
+  const p = s.path()
+  const f = script_file(s)
+  p.starts_with("box.") || p.starts_with("flecs.") || f.starts_with("etc/editor") ||
+    f.starts_with("etc/commands")
+}
+
 // The template or prefab of a path in the asset index, the one of a file the scene includes
 // when more files declare it. An asset without a file when none does
 fn declaration(path: string, kind: string) -> Asset {

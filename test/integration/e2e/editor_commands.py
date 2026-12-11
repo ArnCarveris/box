@@ -227,6 +227,18 @@ def test_set_rejects_bad_value(app):
     app.check(app.exec("get world.b box.transform.Position.x") == "3", "edit.set failed")
 
 
+def test_set_rejects_the_state_of_the_editor(app):
+    steps = undo_count(app)
+    fails(app, "edit.set box.editor.state box.transform.Position x 1",
+          "not by a script of the scene")
+    fails(app, "edit.create box.editor.state child \"box.transform.Position: {1, 0, 0}\"",
+          "not by a script of the scene")
+    app.check(undo_count(app) == steps, "a failed edit.set added a step")
+    app.check(state(app, "txn_depth") == 0, "a failed edit.set left a transaction")
+    app.exec("edit.set world.b box.transform.Position x 3")
+    app.check(app.exec("get world.b box.transform.Position.x") == "3", "edit.set failed")
+
+
 def test_rename_rejects_bad_names(app):
     steps = undo_count(app)
     fails(app, 'edit.rename world.a "a b"', "'a b' is not a name")

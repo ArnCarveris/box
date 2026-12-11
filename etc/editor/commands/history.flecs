@@ -167,11 +167,21 @@ fn begin(label: string, key: string) -> i32 {
   state.txn_depth
 }
 
+// Fail the command when a script is one of the engine or of the editor, which no command edits
+fn expect_scene_script(s: entity, e: entity) -> bool {
+  if s != 0 && engine_script(s) {
+    fail("{e.path()} is declared by the editor script {s.path()}, not by a script of the scene")
+  }
+
+  true
+}
+
 // Record the code of a script before the transaction changes it
 fn touch(s: entity) -> bool {
   mut t = state.txn
 
   if state.txn_depth > 0 && !t.scripts.contains(s) {
+    expect_scene_script(s, s)
     t.scripts.push(s)
     t.paths.push(s.path())
     t.before.push(code(s))
