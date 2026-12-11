@@ -1565,3 +1565,205 @@ void Scatter_reevaluate_on_avoid_change(void) {
     ecs_os_free(bushes);
     ecs_fini(world);
 }
+
+void Scatter_reevaluate_on_move(void) {
+    // scenes/scatter
+    ecs_world_t *world = sc_world();
+    ecs_entity_t tree = sc_prefab(world, "ScatterTree");
+    sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
+    Scatter c = sc_config(tree, 0, 25, 0, 4);
+    c.extent[0] = 40;
+    c.extent[1] = 40;
+    ecs_entity_t e = sc_scatter(world, 0, 0, 0, 0, &c);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    int32_t n = 0, i;
+    sc_collect(world, e, insts, &n);
+    test_assert(n > 50);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, 1);
+    for (i = 0; i < n; i ++) {
+        test_assert(insts[i].x >= -1e-2 && insts[i].x <= 40 + 1e-2);
+    }
+
+    ecs_set(world, e, Rotation, {0, 1, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, 1);
+
+    ecs_set(world, e, Position, {100, 0, 50});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, 2);
+    n = 0;
+    sc_collect(world, e, insts, &n);
+    test_assert(n > 50);
+    test_int(sc_instances(world, e), n);
+    for (i = 0; i < n; i ++) {
+        test_assert(insts[i].x >= 100 - 1e-2 && insts[i].x <= 140 + 1e-2);
+        test_assert(insts[i].z >= 50 - 1e-2 && insts[i].z <= 90 + 1e-2);
+    }
+
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, 2);
+
+    ecs_os_free(insts);
+    ecs_fini(world);
+}
+
+void Scatter_reevaluate_on_parent_move(void) {
+    // scenes/scatter
+    ecs_world_t *world = sc_world();
+    ecs_entity_t tree = sc_prefab(world, "ScatterTree");
+    sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
+    Scatter c = sc_config(tree, 0, 25, 0, 4);
+    c.extent[0] = 40;
+    c.extent[1] = 40;
+    ecs_entity_t grand = ecs_new(world);
+    ecs_set(world, grand, Position, {0, 0, 0});
+    ecs_entity_t parent = ecs_new_w_pair(world, EcsChildOf, grand);
+    ecs_set(world, parent, Position, {10, 0, 0});
+    ecs_entity_t e = sc_scatter(world, parent, 5, 0, 0, &c);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    int32_t n = 0, i;
+    sc_collect(world, e, insts, &n);
+    test_assert(n > 50);
+    int32_t base = ecs_get(world, e, ScatterStatus)->evaluations;
+    for (i = 0; i < n; i ++) {
+        test_assert(insts[i].x >= 15 - 1e-2 && insts[i].x <= 55 + 1e-2);
+    }
+
+    ecs_set(world, grand, Position, {100, 0, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, base + 1);
+    n = 0;
+    sc_collect(world, e, insts, &n);
+    test_assert(n > 50);
+    test_int(sc_instances(world, e), n);
+    for (i = 0; i < n; i ++) {
+        test_assert(insts[i].x >= 115 - 1e-2 && insts[i].x <= 155 + 1e-2);
+    }
+
+    ecs_set(world, parent, Position, {20, 0, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, base + 2);
+    n = 0;
+    sc_collect(world, e, insts, &n);
+    for (i = 0; i < n; i ++) {
+        test_assert(insts[i].x >= 125 - 1e-2 && insts[i].x <= 165 + 1e-2);
+    }
+
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, base + 2);
+
+    ecs_os_free(insts);
+    ecs_fini(world);
+}
+
+void Scatter_reevaluate_on_ground_move(void) {
+    // scenes/scatter
+    ecs_world_t *world = sc_world();
+    ecs_entity_t tree = sc_prefab(world, "ScatterTree");
+    ecs_entity_t terrain = sc_terrain(world);
+    sc_height_fn = sc_ramp;
+    sc_mask_fn = NULL;
+    sc_restore = false;
+    sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
+    Scatter c = sc_config(tree, 0, 25, 0, 6);
+    c.ground = terrain;
+    c.extent[0] = 40;
+    c.extent[1] = 40;
+    ecs_entity_t e = sc_scatter(world, 0, -20, 0, -20, &c);
+    sc_progress_filled(world, terrain, 6);
+
+    int32_t n = 0, i;
+    sc_collect(world, e, insts, &n);
+    test_assert(n > 50);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, 1);
+    for (i = 0; i < n; i ++) {
+        test_assert(fabs(insts[i].y - sc_ramp(insts[i].x, insts[i].z)) < 1e-2);
+    }
+
+    ecs_set(world, terrain, Position, {10, 5, 0});
+    sc_progress_filled(world, terrain, 6);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, 2);
+    n = 0;
+    sc_collect(world, e, insts, &n);
+    test_assert(n > 50);
+    test_int(sc_instances(world, e), n);
+    for (i = 0; i < n; i ++) {
+        test_assert(fabs(insts[i].y - (sc_ramp(insts[i].x - 10, insts[i].z) + 5)) < 1e-2);
+    }
+
+    sc_progress_filled(world, terrain, 3);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, 2);
+
+    ecs_os_free(insts);
+    ecs_fini(world);
+}
+
+void Scatter_reevaluate_on_avoid_move(void) {
+    // scenes/scatter
+    ecs_world_t *world = sc_world();
+    ecs_entity_t tree = sc_prefab(world, "ScatterTree");
+    ecs_entity_t bush = sc_prefab(world, "ScatterBush");
+    sc_inst_t *trees = ecs_os_malloc_n(sc_inst_t, SC_MAX);
+    sc_inst_t *bushes = ecs_os_malloc_n(sc_inst_t, SC_MAX);
+    Scatter tc = sc_config(tree, 0, 1, 6, 1);
+    tc.extent[0] = 30;
+    tc.extent[1] = 30;
+    ecs_entity_t ts = sc_scatter(world, 0, 0, 0, 0, &tc);
+    Scatter bc = sc_config(bush, 0, 100, 0, 2);
+    bc.extent[0] = 80;
+    bc.extent[1] = 30;
+    bc.avoid_radius = 2;
+    bc.avoid[0] = ts;
+    ecs_entity_t bs = sc_scatter(world, 0, 0, 0, 0, &bc);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    int32_t nt = 0, nb = 0, i, j;
+    sc_collect(world, ts, trees, &nt);
+    sc_collect(world, bs, bushes, &nb);
+    test_assert(nt > 0 && nb > 100);
+    test_int(ecs_get(world, ts, ScatterStatus)->evaluations, 1);
+    test_int(ecs_get(world, bs, ScatterStatus)->evaluations, 1);
+
+    ecs_set(world, ts, Position, {40, 0, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, ts, ScatterStatus)->evaluations, 2);
+    test_int(ecs_get(world, bs, ScatterStatus)->evaluations, 2);
+    nt = 0;
+    nb = 0;
+    sc_collect(world, ts, trees, &nt);
+    sc_collect(world, bs, bushes, &nb);
+    test_assert(nt > 0 && nb > 100);
+    test_int(sc_instances(world, bs), nb);
+    for (i = 0; i < nb; i ++) {
+        for (j = 0; j < nt; j ++) {
+            double dx = bushes[i].x - trees[j].x, dz = bushes[i].z - trees[j].z;
+            test_assert(dx * dx + dz * dz >= 4 - 1e-3);
+        }
+    }
+
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, bs, ScatterStatus)->evaluations, 2);
+
+    ecs_os_free(trees);
+    ecs_os_free(bushes);
+    ecs_fini(world);
+}
