@@ -112,7 +112,7 @@ shaders {
     box.material.MeshShader: {vertex_data: true, wind: true}
   }
   water {
-    box.material.MeshShader: {water: true, surfaces: true}
+    box.material.MeshShader: {water: true, surfaces: true, planar_reflection: true}
   }
 }
 

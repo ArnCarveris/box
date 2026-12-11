@@ -4,11 +4,20 @@ using box.texture
 using box.terrain
 using box.geometry
 
+moat_wave_h {
+  Gen: {width: 256, height: 256, seed: 7, layers: [{kind: GenNoise, frequency: 5, octaves: 4, amount: 1}]}
+}
+
+moat_wave_n { Gen: {source: moat_wave_h, output: GenNormal, strength: 2.5} }
+
 prefab v2_ground_MoatWater {
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.05}
   Water: {shallow_color: {78, 140, 120}, deep_color: {30, 62, 58}, depth: 2, visibility: 1.8,
     refraction: 0.015, foam_width: 0.1, ripple_scale: 2.3, ripple_velocity: {0.01, 0.006}}
+  PbrTextures: {normal: moat_wave_n}
+  box.material.texture.Mapping: {mode: MappingWorld, size: 3}
+  box.material.texture.Scroll: {velocity: {0.015, 0.004}}
 }
 
 prefab v2_ground_RiverWater {
@@ -158,6 +167,7 @@ v2_water {
   moat_profile { Profile2D: {outer: moat_outline} }
   moat : v2_ground_MoatWater {
     Position: {0, -1.20, 0}
+    box.light.PlanarReflection: {resolution: 0.5, distortion: 0.04}
     ProfileExtrusion: {profile: moat_profile, depth: 0.02, cap_end: true}
   }
   river_outline {
