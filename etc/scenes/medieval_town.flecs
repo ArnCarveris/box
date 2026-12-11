@@ -44,8 +44,8 @@ sky {
 }
 
 player {
-  box.transform.Position: {-56, 0.8, 168}
-  box.transform.Rotation: {0, -0.3376, 0}
+  box.transform.Position: {-53, 0.8, 146}
+  box.transform.Rotation: {0, -0.37, 0}
   box.camera.Camera: {fov: 70, near_: 0.05, far_: 1000}
   box.controllers.FirstPersonController: {}
   view {
