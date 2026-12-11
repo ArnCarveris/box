@@ -256,6 +256,24 @@ def test_set_rejects_the_state_of_the_editor(app):
     app.check(app.exec("get world.b box.transform.Position.x") == "3", "edit.set failed")
 
 
+def test_set_takes_array_literals(app):
+    app.exec('edit.create 0 field "box.world.Scatter: {extent: [10, 20]}"')
+    app.check(value(app.exec("get field box.world.Scatter.extent")) == [10, 20],
+              "the field has %s" % app.exec("get field box.world.Scatter.extent"))
+    app.exec('edit.set field box.world.Scatter extent "[52, 150]"')
+    app.check(value(app.exec("get field box.world.Scatter.extent")) == [52, 150],
+              "the field has %s" % app.exec("get field box.world.Scatter.extent"))
+    app.check("extent: [52, 150]" in value(app.exec(
+        'eval "box.editor.script_code(box.editor.state.scene)"')), "the scene does not say [52, 150]")
+    app.exec('edit.set field box.world.Scatter extent "[7]"')
+    app.check(value(app.exec("get field box.world.Scatter.extent")) == [7, 0],
+              "the field has %s" % app.exec("get field box.world.Scatter.extent"))
+    app.exec('edit.set field box.world.Scatter extent "[]"')
+    app.check(value(app.exec("get field box.world.Scatter.extent")) == [0, 0],
+              "the field has %s" % app.exec("get field box.world.Scatter.extent"))
+    fails(app, 'edit.set field box.world.Scatter extent "[1, 2, 3]"', "[1, 2, 3]")
+
+
 def test_rename_rejects_bad_names(app):
     steps = undo_count(app)
     fails(app, 'edit.rename world.a "a b"', "'a b' is not a name")

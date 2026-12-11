@@ -884,6 +884,73 @@ static void box_std_reflect_changed(
     }
 }
 
+/** Set the elements of an array a member holds inline, as float extent[2], from a text of
+ * elements in brackets: each is an expression, elements the text leaves out become 0.
+ *
+ * @param world The world
+ * @param component The type of the component
+ * @param value The value of the component
+ * @param path The member path
+ * @param text The text, [a, b]
+ * @param desc The description of the evaluation, without the expression
+ * @return Whether the elements were set, false when the member is no inline array or the text
+ * has more elements than it
+ */
+static bool box_std_set_elements(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    void *value,
+    const char *path,
+    const char *text,
+    ecs_expr_eval_desc_t *desc)
+{
+    ecs_meta_cursor_t cur = ecs_meta_cursor(world, component, value);
+    box_std_walk_t walk = { .write = true };
+    int32_t end = (int32_t)strlen(text) - 1, depth = 0, start = 1, i, n = 0;
+    bool result = true, quoted = false;
+    int level = ecs_log_set_level(-4);
+    while (end > 0 && isspace((unsigned char)text[end])) {
+        end --;
+    }
+
+    result = end > 0 && text[end] == ']' && !box_std_walk(&cur, path, &walk) &&
+        !ecs_meta_push(&cur);
+    for (i = 1; result && i <= end; i ++) {
+        char ch = text[i];
+        quoted ^= ch == '"';
+        if (!quoted && depth == 0 && (ch == ',' || i == end)) {
+            char *elem = flecs_asprintf("%.*s", i - start, &text[start]);
+            if (elem[strspn(elem, " \t\r\n")]) {
+                ecs_expr_eval_desc_t d = *desc;
+                d.expr = elem;
+                result = !ecs_meta_elem(&cur, n) && ecs_expr_run(world, elem, &(ecs_value_t){
+                    .type = ecs_meta_get_type(&cur), .ptr = ecs_meta_get_ptr(&cur) }, &d);
+                n ++;
+            }
+
+            ecs_os_free(elem);
+            start = i + 1;
+        } else if (!quoted) {
+            depth += ch == '{' || ch == '[' || ch == '(';
+            depth -= ch == '}' || ch == ']' || ch == ')';
+            result = depth >= 0;
+        }
+    }
+
+    while (result && !ecs_meta_elem(&cur, n)) {
+        ecs_value_t zero = ecs_value_new(world, ecs_meta_get_type(&cur));
+        ecs_value_t dst = { .type = zero.type, .ptr = ecs_meta_get_ptr(&cur) };
+        ecs_value_copy(world, &dst, &zero);
+        ecs_value_fini(world, &zero);
+        n ++;
+    }
+
+    ecs_log_set_level(level);
+    ecs_value_fini(world, &walk.tmp);
+
+    return result;
+}
+
 /** The reflect.set function: assign a member of a component of an entity from text. The
  * component is set as a whole, so that its hooks and observers see the change. A string takes
  * the text as it is, any other member parses it as a script expression.
@@ -929,7 +996,12 @@ static void box_std_reflect_set(
             .name = "reflect.set", .expr = text,
             .lookup_action = at.script ? box_std_lookup_at : NULL, .lookup_ctx = &at
         };
-        ok = ecs_expr_run(world, text, &(ecs_value_t){ .type = type, .ptr = ptr }, &desc) != NULL;
+        const EcsType *kind = ecs_get(world, type, EcsType);
+        bool inline_list = text[strspn(text, " \t\n")] == '[' &&
+            (!kind || (kind->kind != EcsArrayType && kind->kind != EcsVectorType));
+        ok = inline_list ? box_std_set_elements(world, component, value,
+                box_std_arg_str(argv, 2), text + strspn(text, " \t\n"), &desc) :
+            ecs_expr_run(world, text, &(ecs_value_t){ .type = type, .ptr = ptr }, &desc) != NULL;
     }
 
     if (ok) {
