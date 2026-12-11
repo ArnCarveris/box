@@ -573,6 +573,19 @@ float box_surface_profile_length(const box_surface_data_t *data, int inner);
 float box_surface_profile_parameter(const box_surface_data_t *data, float s, int inner);
 void box_surface_sample(const box_surface_data_t *data, int region,
     float u, float v, box_surface_sample_t *sample);
+
+/** Position and unit normal of a point on a parametric surface, box_surface_sample without the
+ * tangent.
+ *
+ * @param data The surface data
+ * @param region The region of the surface
+ * @param u The first surface parameter
+ * @param v The second surface parameter
+ * @param position Receives the position
+ * @param normal Receives the unit normal
+ */
+void box_surface_point(const box_surface_data_t *data, int region,
+    float u, float v, vec3 position, vec3 normal);
 void box_surface_vertex(const ShapeSurface *shape, const box_vertex_t *vertex, vec3 position);
 void box_surface_materials_apply(const ecs_world_t *world, ecs_entity_t e, ShapeSurface *shape);
 void box_surface_materials_init(ecs_world_t *world);

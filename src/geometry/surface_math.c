@@ -880,37 +880,64 @@ static box_sv surface_normal(
     return result;
 }
 
+/** Evaluate the position and the unit normal of a surface region, and its unit tangent along u
+ * when asked for.
+ *
+ * @param data The surface data
+ * @param region The region, see surface_position()
+ * @param u The first surface parameter
+ * @param v The second surface parameter
+ * @param position Receives the position
+ * @param normal Receives the unit normal
+ * @param tangent Receives the unit tangent, NULL to not compute it
+ */
+static void surface_evaluate(
+    const box_surface_data_t *data,
+    int region,
+    float u,
+    float v,
+    vec3 position,
+    vec3 normal,
+    vec3 tangent)
+{
+    box_sv p, n, t = sv(0.0f, 0.0f, 0.0f);
+    if (sf(data, 0, 0) == 1.0f && region < 2) {
+        box_sweep_sample value = surface_sweep_sample(data, region, u, v);
+        p = value.position;
+        n = sv_dot(value.normal, value.normal) >= 0.000000000001f ?
+            sv_unit(value.normal) : surface_normal(data, region, u, v);
+        t = value.tangent;
+    } else {
+        p = surface_position(data, region, u, v);
+        n = surface_normal(data, region, u, v);
+        if (tangent) {
+            t = sv_sub(surface_position(data, region, fminf(u + 0.0001f, 1.0f), v),
+                surface_position(data, region, fmaxf(u - 0.0001f, 0.0f), v));
+        }
+    }
+
+    glm_vec3_copy((vec3){p.x, p.y, p.z}, position);
+    glm_vec3_copy((vec3){n.x, n.y, n.z}, normal);
+    if (tangent) {
+        if (sv_dot(t, t) < 0.000000001f) {
+            t = surface_axis(n);
+        }
+
+        t = sv_unit(t);
+        glm_vec3_copy((vec3){t.x, t.y, t.z}, tangent);
+    }
+}
+
 void box_surface_sample(const box_surface_data_t *data, int region,
     float u, float v, box_surface_sample_t *sample)
 {
-    if (sf(data, 0, 0) == 1.0f && region < 2) {
-        box_sweep_sample value = surface_sweep_sample(data, region, u, v);
-        box_sv normal = sv_dot(value.normal, value.normal) >= 0.000000000001f ?
-            sv_unit(value.normal) : surface_normal(data, region, u, v);
-        box_sv tangent = value.tangent;
-        if (sv_dot(tangent, tangent) < 0.000000001f) {
-            tangent = surface_axis(normal);
-        }
+    surface_evaluate(data, region, u, v, sample->position, sample->normal, sample->tangent);
+}
 
-        tangent = sv_unit(tangent);
-        glm_vec3_copy((vec3){value.position.x, value.position.y, value.position.z},
-            sample->position);
-        glm_vec3_copy((vec3){normal.x, normal.y, normal.z}, sample->normal);
-        glm_vec3_copy((vec3){tangent.x, tangent.y, tangent.z}, sample->tangent);
-        return;
-    }
-
-    box_sv p = surface_position(data, region, u, v);
-    box_sv n = surface_normal(data, region, u, v);
-    box_sv tangent = sv_sub(surface_position(data, region, fminf(u + 0.0001f, 1.0f), v),
-        surface_position(data, region, fmaxf(u - 0.0001f, 0.0f), v));
-    if (sv_dot(tangent, tangent) < 0.000000001f) {
-        tangent = surface_axis(n);
-    }
-    tangent = sv_unit(tangent);
-    glm_vec3_copy((vec3){p.x, p.y, p.z}, sample->position);
-    glm_vec3_copy((vec3){n.x, n.y, n.z}, sample->normal);
-    glm_vec3_copy((vec3){tangent.x, tangent.y, tangent.z}, sample->tangent);
+void box_surface_point(const box_surface_data_t *data, int region,
+    float u, float v, vec3 position, vec3 normal)
+{
+    surface_evaluate(data, region, u, v, position, normal, NULL);
 }
 
 void box_surface_build_lengths(

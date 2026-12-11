@@ -217,10 +217,7 @@ static void box_mesh_cache_bake(
         box_vertex_t *v = &mesh->vertices[i];
         int region = (int)v->position[2];
         int material = 2;
-        box_surface_sample_t sample;
-        box_surface_sample(&s, region, v->position[0], v->position[1], &sample);
-        glm_vec3_copy(sample.position, v->position);
-        glm_vec3_copy(sample.normal, v->normal);
+        box_surface_point(&s, region, v->position[0], v->position[1], v->position, v->normal);
         if (region == 0 || region == 1) {
             material = region;
         } else if (region == 2 || region == 3 || region == 8 || region == 9) {
