@@ -1,0 +1,41 @@
+using box.transform
+using box.camera
+using box.view
+using box.geometry
+using box.material
+using box.layout
+using box.picking
+
+window {}
+
+hud {
+  box.view.Scene: {}
+
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+
+  screen {
+    Fill: {surface: window}
+    Layout: {}
+
+    crosshair {
+      PointerIgnore
+      Item: {
+        h: Center,
+        v: Middle,
+        width: {mode: Fixed, value: 6},
+        height: {mode: Fixed, value: 6}
+      }
+      Rect: {1, 1}
+      Rgb: {255, 255, 255}
+      Opacity: {0.9}
+      Border: {width: 1, radius: 3, color: {20, 20, 20, 160}}
+    }
+  }
+
+  view {
+    View: {camera: hud.camera, order: 1, lighting: {enabled: false}, culling: {enabled: false}}
+  }
+}

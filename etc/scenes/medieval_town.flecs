@@ -23,6 +23,7 @@ include medieval_town/lower_houses
 include medieval_town/upper_houses
 include medieval_town/riverside_houses
 include medieval_town/fill
+include medieval_town/hud
 
 using box.surface
 
@@ -127,6 +128,7 @@ $ {
   box.light.AmbientLight: {{170, 186, 214}, {156, 128, 96}, 0.8}
   box.atmosphere.Wind: {{1, 0.3}, 2, 0.5, 20}
   box.view.Scene: {cookies: true, terrain: {texture_blend: true}}
+  box.app.FpsTarget: {60}
 }
 
 shaders {
