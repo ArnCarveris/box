@@ -163,3 +163,51 @@ def test_replaced_values_keep_their_style(app):
     app.exec('edit.set turner box.transform.Rotation "" "{0, 0, -1.5708}"')
     text = source(app, "turner")
     app.check("Rotation: {0, 0, -1.5708}" in text, "the rotation is written as %r" % text)
+
+
+def test_nested_children_of_an_instance_are_written_by_their_depth(app):
+    app.exec('edit.set cart.wheel.spoke box.material.Rgb "" "{100, 70, 40}"')
+    app.exec('edit.set cart.wheel box.transform.Position "" "{0.5, 0.35, 0}"')
+    app.exec('edit.set cart.bed box.geometry.Box "" "{1.4, 0.1, 0.8}"')
+    text = source(app, "cart")
+    expected = ("cart : Cart {\n"
+                "    Position: {3, 0, 0}\n"
+                "    wheel {\n"
+                "        spoke {\n"
+                "            Rgb: {r: 100, g: 70, b: 40}\n"
+                "        }\n"
+                "        Position: {x: 0.5, y: 0.35}\n"
+                "    }\n"
+                "    bed {\n"
+                "        box.geometry.Box: {x: 1.4, y: 0.1, z: 0.8}\n"
+                "    }\n"
+                "}")
+    app.check(text == expected, "the instance is written as %s" % json.dumps(text))
+
+
+def test_nested_children_of_a_prefab_are_written_by_their_depth(app):
+    app.exec("edit.prefab_edit cart")
+    app.exec('edit.set cart.wheel.spoke box.material.Rgb "" "{100, 70, 40}"')
+    app.exec('edit.set cart.wheel box.transform.Position "" "{0.5, 0.35, 0}"')
+    app.exec('edit.set cart.wheel.spoke box.geometry.Bevel "" "{radius: 0.01}"')
+    app.exec('edit.set cart.bed box.material.Rgb "" "{60, 40, 20}"')
+    text = code(app)
+    expected = ("@tree ChildOf\n"
+                "prefab Cart {\n"
+                "    Position: {0, 0, 0}\n"
+                "    wheel {\n"
+                "        Position: {0.5, 0.35, 0}\n"
+                "        box.geometry.Cylinder: {length: 0.1, radius: 0.3}\n"
+                "        spoke {\n"
+                "            Position: {0, 0.1, 0}\n"
+                "            Rgb: {100, 70, 40}\n"
+                "            box.geometry.Bevel: {radius: 0.01}\n"
+                "        }\n"
+                "    }\n"
+                "    bed {\n"
+                "        Position: {0, 0.6, 0}\n"
+                "        box.geometry.Box: {1.2, 0.1, 0.8}\n"
+                "        Rgb: {r: 60, g: 40, b: 20}\n"
+                "    }\n"
+                "}\n")
+    app.check(expected in text, "the prefab is written as %s" % json.dumps(text))
