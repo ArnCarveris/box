@@ -352,6 +352,9 @@ box_texture_graph_t* box_texture_gen_lower(
 void box_texture_generate(
     box_texture_job_t *job)
 {
-    job->error = box_texture_graph_cpu_eval(job->graph, job->steps, job->outputs,
-        job->output_count);
+    job->cached = box_texture_cache_gen_read(job);
+    if (!job->cached) {
+        job->error = box_texture_graph_cpu_eval(job->graph, job->steps, job->outputs,
+            job->output_count);
+    }
 }

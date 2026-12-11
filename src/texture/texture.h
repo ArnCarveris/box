@@ -385,6 +385,10 @@ typedef struct box_texture_job_t {
     int32_t height;             /**< Height of the result */
     char *error;                /**< Why the decode or the evaluation failed, NULL on
                                  *   success */
+    char **cache;               /**< The file that keeps each image of graph
+                                 *   (TextureGraphFiles), NULL when they are not kept; owned */
+    uint64_t cache_source;      /**< Hash of the code of the script file of the files */
+    bool cached;                /**< The images of graph were read from their files */
 } box_texture_job_t;
 
 /** Create what the decodes of every world share, once per process on the main thread.
@@ -443,8 +447,9 @@ float* box_texture_decode_float(
     char **file,
     box_file_stamp_t *stamp);
 
-/** Evaluate the graph of a job that TextureGens lowered to on a worker thread: RGBA8 pixels
- * for GenAlbedo and GenNormal, R8 pixels for GenHeight.
+/** Evaluate the graph of a job that TextureGens lowered to on a worker thread, or read its
+ * images from their files when they are kept: RGBA8 pixels for GenAlbedo and GenNormal, R8
+ * pixels for GenHeight.
  *
  * @param job The job, its outputs receive the pixels, or it receives the error
  */
@@ -1139,6 +1144,40 @@ bool box_texture_cache_load(
     ecs_world_t *world,
     box_textures_t *t,
     box_texture_t *tex);
+
+/** Find the files that keep the images of a generation, when the images of the script file
+ * that declares its field are kept: the job gets a file per image, named by the hash of the graph
+ * and the node and format of the image.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param field The entity with the layers of the generation
+ * @param job The job of the generation, with its graph and outputs
+ */
+void box_texture_cache_gen_files(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t field,
+    box_texture_job_t *job);
+
+/** Read the images of a generation from their files on a worker, all or none.
+ *
+ * @param job The job of the generation, with its files
+ * @return Whether every image was read; the outputs of the job hold their pixels then
+ */
+bool box_texture_cache_gen_read(
+    box_texture_job_t *job);
+
+/** Write the images of a generation that were evaluated to their files, on a worker.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param job The job of the generation, with its files and the pixels of its outputs
+ */
+void box_texture_cache_gen_store(
+    ecs_world_t *world,
+    box_textures_t *t,
+    const box_texture_job_t *job);
 
 /** Write an image of a graph the backend read back for its file to the file, on a worker.
  *

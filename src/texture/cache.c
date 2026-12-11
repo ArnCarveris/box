@@ -52,6 +52,10 @@
 /** Compression level of the texels of an image file */
 #define BOX_TEXTURE_CACHE_LEVEL (5)
 
+/** Version of the CPU functions of the nodes of the graphs TextureGens are lowered to, whose
+ * code the key of their images does not hash: an image of another version is not read */
+#define BOX_TEXTURE_CACHE_CPU_VERSION (1u)
+
 /** Shared code of the graph stages, BOX_RENDER_SHADER_TEXTURE_GRAPH */
 #define BOX_TEXTURE_CACHE_PRELUDE "etc/shaders/texture_graph.wgsl"
 
@@ -219,8 +223,8 @@ done:
     return t->cache_prelude;
 }
 
-/** Hash what a node kind contributes to the code of a graph: its function, its WGSL and the
- * layout of its parameters.
+/** Hash what a node kind contributes to the code of a graph: its function, its WGSL, none for a
+ * kind with only a CPU function, and the layout of its parameters.
  *
  * @param world The world or a stage
  * @param t The registry
@@ -235,7 +239,8 @@ static uint64_t box_texture_cache_hash_kind(
     box_texture_node_kind_t *kind)
 {
     h = box_texture_cache_hash_str(h, kind->function);
-    h = box_texture_cache_hash_str(h, box_texture_node_kind_source(world, t, kind));
+    h = box_texture_cache_hash_str(h, kind->source || kind->file
+        ? box_texture_node_kind_source(world, t, kind) : NULL);
     h = box_hash_bytes(h, &kind->output, ECS_SIZEOF(kind->output));
     h = box_hash_bytes(h, &kind->flags, ECS_SIZEOF(kind->flags));
     h = box_hash_bytes(h, &kind->passes, ECS_SIZEOF(kind->passes));
@@ -900,6 +905,121 @@ void box_texture_cache_store(
 
 done:
     return;
+}
+
+void box_texture_cache_gen_files(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t field,
+    box_texture_job_t *job)
+{
+    const ecs_world_t *real = ecs_get_world(world);
+    ecs_entity_t script = 0;
+    const EcsScript *s = NULL;
+    const char *dir;
+    uint32_t version = BOX_TEXTURE_CACHE_CPU_VERSION;
+    uint64_t key, source;
+    int32_t i;
+    if (!box_texture_cache_enabled(world) || !box_texture_cache_static(t, job->graph)) {
+        goto done;
+    }
+
+    script = ecs_script_entity_owner(real, field);
+    s = script ? ecs_get(real, script, EcsScript) : NULL;
+    if (!s || !s->filename || !s->code) {
+        goto done;
+    }
+
+    key = box_texture_cache_key(world, t, job->graph);
+    if (!key) {
+        goto done;
+    }
+
+    key = box_hash_bytes(key, &version, ECS_SIZEOF(version));
+    source = box_texture_cache_hash_str(BOX_HASH_SEED, s->code);
+    dir = box_texture_cache_dir(t, script, s->filename, source);
+    job->cache = ecs_os_calloc_n(char*, job->output_count);
+    job->cache_source = source;
+    for (i = 0; i < job->output_count; i ++) {
+        const box_texture_cpu_output_t *output = &job->outputs[i];
+        uint64_t h = box_hash_bytes(key, &output->node, ECS_SIZEOF(output->node));
+        h = box_hash_bytes(h, &output->format, ECS_SIZEOF(output->format));
+        job->cache[i] = flecs_asprintf("%s/%016llx%s", dir, (unsigned long long)h,
+            box_texture_cache_ext(output->format));
+    }
+
+done:
+    return;
+}
+
+bool box_texture_cache_gen_read(
+    box_texture_job_t *job)
+{
+    int32_t i, j;
+    bool result = job->cache != NULL;
+    for (i = 0; result && i < job->output_count; i ++) {
+        box_texture_cache_job_t read = {
+            .path = job->cache[i],
+            .header = {
+                .format = (uint32_t)job->outputs[i].format,
+                .width = (uint32_t)job->graph->width,
+                .height = (uint32_t)job->graph->height
+            }
+        };
+        box_texture_cache_read(&read);
+        job->outputs[i].pixels = read.texels;
+        result = read.texels != NULL;
+    }
+
+    if (!result) {
+        for (j = 0; j < i; j ++) {
+            ecs_os_free(job->outputs[j].pixels);
+            job->outputs[j].pixels = NULL;
+        }
+    }
+
+    return result;
+}
+
+void box_texture_cache_gen_store(
+    ecs_world_t *world,
+    box_textures_t *t,
+    const box_texture_job_t *job)
+{
+    int32_t i;
+    for (i = 0; job->cache && !job->cached && !job->error && i < job->output_count; i ++) {
+        const box_texture_cpu_output_t *output = &job->outputs[i];
+        int32_t width = job->graph->width, height = job->graph->height;
+        uint64_t size = (uint64_t)width * (uint64_t)height *
+            (uint64_t)box_texture_graph_texel_size(output->format);
+        uint64_t written = box_hash_bytes(box_texture_cache_hash_str(BOX_HASH_SEED,
+            job->cache[i]), &job->cache_source, ECS_SIZEOF(job->cache_source));
+        if (!output->pixels || ecs_map_get(&t->cache_written, written)) {
+            continue;
+        }
+
+        ecs_map_insert(&t->cache_written, written, 1);
+        box_texture_cache_job_t *write = ecs_os_calloc_t(box_texture_cache_job_t);
+        write->path = ecs_os_strdup(job->cache[i]);
+        write->texels = ecs_os_memdup(output->pixels, (ecs_size_t)size);
+        write->header = (box_texture_cache_header_t){
+            .magic = BOX_TEXTURE_CACHE_MAGIC,
+            .version = BOX_TEXTURE_CACHE_VERSION,
+            .format = (uint32_t)output->format,
+            .width = (uint32_t)width,
+            .height = (uint32_t)height,
+            .source = job->cache_source,
+            .size = size
+        };
+        if (box_job_submit(world, &(box_job_desc_t){
+            .work = box_texture_cache_write,
+            .ctx_free = box_texture_cache_job_free,
+            .ctx = write,
+            .group = t->cache_writes
+        })) {
+            box_texture_cache_job_free(write);
+        }
+    }
 }
 
 void box_texture_cache_free(

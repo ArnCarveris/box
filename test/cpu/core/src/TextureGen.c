@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <string.h>
+#include <dirent.h>
+#include <unistd.h>
 #include "texture.h"
 #include "render.h"
 #include <box_render_null.h>
@@ -1338,4 +1341,115 @@ void TextureGen_normal_zero_strength_flat(void) {
     ecs_add(world, tex, TextureGen);
     test_flt(ecs_get(world, tex, TextureGen)->strength, 1);
     ecs_fini(world);
+}
+
+void TextureGen_files_write_and_read(void) {
+    // materials/textures
+    char dir[] = "/tmp/box_gen_files_XXXXXX", script[256], parent[256], cache[256];
+    char files[3][512], rgba[2][512];
+    const char *names[3] = { "noise_height", "noise_albedo", "noise_normal" };
+    uint8_t *first[3], *again[3];
+    int32_t sizes[3], size, i, f, count = 0, rgba_count = 0;
+    test_assert(mkdtemp(dir) != NULL);
+    snprintf(script, sizeof(script), "%s/noise.flecs", dir);
+    snprintf(parent, sizeof(parent), "%s/texture_cache", dir);
+    snprintf(cache, sizeof(cache), "%s/noise", parent);
+
+    /* The first load evaluates the generation and writes an image per texture */
+    ecs_world_t *world = world_new();
+    ecs_singleton_set(world, TextureGraphFiles, {.enabled = true});
+    char *asset = box_app_locate(GEN_NOISE);
+    char code[4096];
+    FILE *in = fopen(asset, "rb");
+    FILE *out = fopen(script, "wb");
+    test_assert(in != NULL && out != NULL);
+    size_t code_size = fread(code, 1, sizeof(code), in);
+    fwrite(code, 1, code_size, out);
+    fclose(in);
+    fclose(out);
+    ecs_os_free(asset);
+
+    test_assert(ecs_script(world, {.entity = ecs_new(world), .filename = script}) != 0);
+    for (i = 0; i < 3; i ++) {
+        first[i] = gen_bytes(world, ecs_lookup(world, names[i]), &sizes[i]);
+    }
+
+    for (f = 0; f < 5000 && count < 3; f ++) {
+        ecs_progress(world, 0);
+        ecs_os_sleep(0, 1000000);
+        count = 0;
+        DIR *d = opendir(cache);
+        struct dirent *entry;
+        while (d && (entry = readdir(d))) {
+            if (strstr(entry->d_name, ".png") && !strstr(entry->d_name, ".tmp")) {
+                snprintf(files[count < 3 ? count : 2], sizeof(files[0]), "%s/%s", cache,
+                    entry->d_name);
+                count ++;
+            }
+        }
+
+        if (d) {
+            closedir(d);
+        }
+    }
+
+    test_int(count, 3);
+    ecs_fini(world);
+
+    /* A later load reads the images and gets the bytes of the evaluation */
+    world = world_new();
+    ecs_singleton_set(world, TextureGraphFiles, {.enabled = true});
+    test_assert(ecs_script(world, {.entity = ecs_new(world), .filename = script}) != 0);
+    for (i = 0; i < 3; i ++) {
+        again[i] = gen_bytes(world, ecs_lookup(world, names[i]), &size);
+        test_int(size, sizes[i]);
+        test_assert(!memcmp(again[i], first[i], size));
+        ecs_os_free(again[i]);
+    }
+
+    ecs_fini(world);
+
+    /* The images come from the files: swapped files swap the albedo and the normal map */
+    for (i = 0; i < 3; i ++) {
+        unsigned char header[26] = {0};
+        in = fopen(files[i], "rb");
+        test_assert(in != NULL);
+        test_int((int32_t)fread(header, 1, sizeof(header), in), 26);
+        fclose(in);
+        if (header[25] == 6) {
+            test_assert(rgba_count < 2);
+            snprintf(rgba[rgba_count ++], sizeof(rgba[0]), "%s", files[i]);
+        }
+    }
+
+    test_int(rgba_count, 2);
+    snprintf(parent + strlen(parent), sizeof(parent) - strlen(parent), "/swap.png");
+    test_int(rename(rgba[0], parent), 0);
+    test_int(rename(rgba[1], rgba[0]), 0);
+    test_int(rename(parent, rgba[1]), 0);
+    parent[strlen(parent) - strlen("/swap.png")] = '\0';
+
+    world = world_new();
+    ecs_singleton_set(world, TextureGraphFiles, {.enabled = true});
+    test_assert(ecs_script(world, {.entity = ecs_new(world), .filename = script}) != 0);
+    again[1] = gen_bytes(world, ecs_lookup(world, names[1]), &size);
+    again[2] = gen_bytes(world, ecs_lookup(world, names[2]), &size);
+    test_assert(!memcmp(again[1], first[2], size));
+    test_assert(!memcmp(again[2], first[1], size));
+    ecs_os_free(again[1]);
+    ecs_os_free(again[2]);
+    ecs_fini(world);
+
+    for (i = 0; i < 3; i ++) {
+        ecs_os_free(first[i]);
+        remove(files[i]);
+    }
+
+    char hash[512];
+    snprintf(hash, sizeof(hash), "%s/hash", cache);
+    remove(hash);
+    rmdir(cache);
+    rmdir(parent);
+    remove(script);
+    rmdir(dir);
 }

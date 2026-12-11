@@ -368,6 +368,7 @@ ECS_STRUCT(TextureGraphCache, {
  * The folder keeps the hash of the code of the file, whose change removes its images. An image is
  * named by the hash of what the graph computes it from, so instances of a template share it.
  * Graphs that depend on time or sample a texture, and those of the CPU backend, are not kept.
+ * The images of the TextureGens of a script file are kept the same way.
  */
 ECS_STRUCT(TextureGraphFiles, {
     bool enabled; /**< Keep the images in any world, such as one that tests it; a run of

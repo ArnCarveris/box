@@ -241,6 +241,7 @@ static void box_texture_gen_complete(
         ecs_err("%s", job->error);
     }
 
+    box_texture_cache_gen_store(world, t, job);
     for (i = 0; i < job->output_count; i ++) {
         ecs_entity_t e = job->entities[i];
         box_texture_t *tex = box_texture_entry(t, e);
@@ -316,6 +317,11 @@ static void box_texture_job_free(
         ecs_os_free(job->outputs[i].pixels);
     }
 
+    for (i = 0; job->cache && i < job->output_count; i ++) {
+        ecs_os_free(job->cache[i]);
+    }
+
+    ecs_os_free(job->cache);
     ecs_os_free(job->outputs);
     ecs_os_free(job->entities);
     ecs_os_free(job->requests);
@@ -748,7 +754,11 @@ static void box_texture_gen_submit(
 
         ecs_os_free(error);
         box_texture_job_free(job);
-    } else if (box_job_submit(world, &(box_job_desc_t){
+        goto done;
+    }
+
+    box_texture_cache_gen_files(world, t, field, job);
+    if (box_job_submit(world, &(box_job_desc_t){
         .work = box_texture_work,
         .complete = box_texture_complete,
         .ctx_free = box_texture_job_free,
@@ -764,6 +774,9 @@ static void box_texture_gen_submit(
 
         box_texture_job_free(job);
     }
+
+done:
+    return;
 }
 
 /** Order texture entities by the entity with their layers.
