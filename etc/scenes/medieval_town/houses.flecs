@@ -75,6 +75,8 @@ prefab House {
       box.geometry.Bevel: {radius: 0.08}
     }
     pot {
+      box.material.PbrTextures: {albedo: tiles, normal: tiles_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     box.transform.Position: {0, 9.42, 0}
     box.geometry.Frustum: {
       segments: 12,
@@ -135,50 +137,50 @@ prefab House {
   timber_front {
     box.transform.Position: {0, 0, 2.94}
     plate_bottom {
-    box.transform.Position: {0, 2.58, 0}
-    box.geometry.Box: {6.12, 0.26, 0.14}
+    box.transform.Position: {x: 0, y: 2.58, z: 0}
+    box.geometry.Box: {x: 6.12, y: 0.26, z: 0.06}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     plate_top {
-    box.transform.Position: {0, 4.32, 0}
-    box.geometry.Box: {6.12, 0.26, 0.14}
+    box.transform.Position: {x: 0, y: 4.32, z: 0}
+    box.geometry.Box: {x: 6.12, y: 0.26, z: 0.1}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     post_1 {
-    box.transform.Position: {-2.92, 3.45, 0}
-    box.geometry.Box: {0.26, 1.9, 0.14}
+    box.transform.Position: {x: -2.92, y: 3.45, z: -0.02}
+    box.geometry.Box: {x: 0.26, y: 1.9, z: 0.1}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     post_2 {
-    box.transform.Position: {0, 3.45, 0}
-    box.geometry.Box: {0.26, 1.9, 0.14}
+    box.transform.Position: {x: 0, y: 3.45, z: -0.01}
+    box.geometry.Box: {x: 0.26, y: 1.9, z: 0.12}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     post_3 {
-    box.transform.Position: {2.92, 3.45, 0}
-    box.geometry.Box: {0.26, 1.9, 0.14}
+    box.transform.Position: {x: 2.92, y: 3.45, z: 0}
+    box.geometry.Box: {x: 0.26, y: 1.9, z: 0.06}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     king_post {
-    box.transform.Position: {0, 6.15, 0}
-    box.geometry.Box: {0.24, 3.5, 0.12}
+    box.transform.Position: {x: 0, y: 6.15, z: 0.02}
+    box.geometry.Box: {x: 0.24, y: 3.5, z: 0.08}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     collar {
-    box.transform.Position: {0, 5.9, 0}
-    box.geometry.Box: {3.4, 0.24, 0.12}
+    box.transform.Position: {x: 0, y: 5.9, z: 0.01}
+    box.geometry.Box: {x: 3.4, y: 0.24, z: 0.1}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
@@ -254,15 +256,15 @@ prefab House {
     box.transform.Rotation: {0, 0, -0.519926}
     }
     king_post {
-    box.transform.Position: {0, 6.15, 0}
-    box.geometry.Box: {0.24, 3.5, 0.12}
+    box.transform.Position: {x: 0, y: 6.15, z: 0.02}
+    box.geometry.Box: {x: 0.24, y: 3.5, z: 0.08}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     collar {
-    box.transform.Position: {0, 5.9, 0}
-    box.geometry.Box: {3.4, 0.24, 0.12}
+    box.transform.Position: {x: 0, y: 5.9, z: 0.01}
+    box.geometry.Box: {x: 3.4, y: 0.24, z: 0.1}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
@@ -271,15 +273,15 @@ prefab House {
   timber_right {
     box.transform.Position: {3.04, 0, 0.2}
     plate_bottom {
-    box.transform.Position: {0, 2.58, 0}
-    box.geometry.Box: {0.14, 0.26, 5.52}
+    box.transform.Position: {x: 0, y: 2.58, z: 0}
+    box.geometry.Box: {x: 0.1, y: 0.26, z: 5.52}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     plate_top {
-    box.transform.Position: {0, 4.32, 0}
-    box.geometry.Box: {0.14, 0.26, 5.52}
+    box.transform.Position: {x: 0, y: 4.32, z: 0}
+    box.geometry.Box: {x: 0.1, y: 0.26, z: 5.52}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
@@ -299,23 +301,23 @@ prefab House {
     box.material.texture.Mapping: {mode: MappingFit}
     }
     post_3 {
-    box.transform.Position: {0, 3.45, 2.66}
-    box.geometry.Box: {0.14, 1.9, 0.26}
+    box.transform.Position: {x: -0.01, y: 3.45, z: 2.66}
+    box.geometry.Box: {x: 0.12, y: 1.9, z: 0.26}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     }
     brace_a {
-    box.transform.Position: {0, 3.45, -1.33}
-    box.geometry.Box: {0.12, 0.2, 2.957}
+    box.transform.Position: {x: 0.01, y: 3.45, z: -1.33}
+    box.geometry.Box: {x: 0.1, y: 0.2, z: 2.957}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     box.transform.Rotation: {0.563617, 0, 0}
     }
     brace_b {
-    box.transform.Position: {0, 3.45, -1.33}
-    box.geometry.Box: {0.12, 0.2, 2.957}
+    box.transform.Position: {x: -0.01, y: 3.45, z: -1.33}
+    box.geometry.Box: {x: 0.1, y: 0.2, z: 2.957}
     box.material.Rgb: {86, 60, 42}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}

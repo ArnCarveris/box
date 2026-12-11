@@ -457,7 +457,7 @@ prefab Wheel {
   }
   spokes_2 {
     box.transform.Position: {0, 0, 0}
-    box.geometry.Box: {0.06, 0.78, 0.07}
+    box.geometry.Box: {0.066, 0.78, 0.07}
     box.material.Rgb: {255, 255, 255}
     Rotation: {x: 0.7854}
     PbrTextures: {albedo: prop_grain, emissive: 0, orm: 0, normal: prop_grain_n}
@@ -466,7 +466,7 @@ prefab Wheel {
   }
   spokes_3 {
     box.transform.Position: {0, 0, 0}
-    box.geometry.Box: {0.06, 0.78, 0.07}
+    box.geometry.Box: {0.072, 0.78, 0.07}
     box.material.Rgb: {255, 255, 255}
     Rotation: {x: 1.5708}
     PbrTextures: {albedo: prop_grain, emissive: 0, orm: 0, normal: prop_grain_n}
@@ -475,7 +475,7 @@ prefab Wheel {
   }
   spokes_4 {
     box.transform.Position: {0, 0, 0}
-    box.geometry.Box: {0.06, 0.78, 0.07}
+    box.geometry.Box: {0.078, 0.78, 0.07}
     box.material.Rgb: {255, 255, 255}
     Rotation: {x: 2.3562}
     PbrTextures: {albedo: prop_grain, emissive: 0, orm: 0, normal: prop_grain_n}
@@ -839,16 +839,16 @@ prefab Wagon {
 @tree ChildOf
 prefab FencePicket {
   post_l {
-    box.transform.Position: {-0.955, 0.525, -0.02}
-    box.geometry.Box: {0.09, 1.05, 0.09}
+    box.transform.Position: {x: -0.945, y: 0.525, z: -0.02}
+    box.geometry.Box: {x: 0.07, y: 1.05, z: 0.09}
     box.material.Rgb: {210, 196, 180}
     PbrTextures: {albedo: prop_grain_v, emissive: 0, orm: 0, normal: prop_grain_v_n}
     box.material.texture.Mapping: {mode: MappingFit}
     Bevel: {radius: 0.027}
   }
   post_r {
-    box.transform.Position: {0.955, 0.525, -0.02}
-    box.geometry.Box: {0.09, 1.05, 0.09}
+    box.transform.Position: {x: 0.945, y: 0.525, z: -0.02}
+    box.geometry.Box: {x: 0.07, y: 1.05, z: 0.09}
     box.material.Rgb: {210, 196, 180}
     PbrTextures: {albedo: prop_grain_v, emissive: 0, orm: 0, normal: prop_grain_v_n}
     box.material.texture.Mapping: {mode: MappingFit}
@@ -1954,12 +1954,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -1974,12 +1978,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -1994,12 +2002,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -2014,12 +2026,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -2034,12 +2050,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -2054,12 +2074,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -2074,12 +2098,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -2094,12 +2122,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -2114,12 +2146,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -2134,12 +2170,16 @@ prefab Woodpile {
     PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
     box.material.texture.Mapping: {mode: MappingFit, size: 0.35}
     end_a {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, 0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
       PbrMaterial: {roughness: 0.9}
     }
     end_b {
+      box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
       box.transform.Position: {0, -0.5, 0}
       box.geometry.Cylinder: {segments: 12, smooth: false, length: 0.01, radius: 0.08}
       box.material.Rgb: {196, 158, 110}
@@ -2166,132 +2206,176 @@ prefab BasketFruit {
     box.material.texture.Mapping: {mode: MappingFit, size: 0.1}
   }
   apple_1 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0, 0.075, 0}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {160, 40, 22}
     PbrMaterial: {roughness: 0.45}
   }
   apple_2 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.1, 0.075, 0.002}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {196, 120, 40}
     PbrMaterial: {roughness: 0.45}
   }
   apple_3 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.046, 0.075, 0.089}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {184, 52, 30}
     PbrMaterial: {roughness: 0.45}
   }
   apple_4 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.055, 0.075, 0.084}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {184, 52, 30}
     PbrMaterial: {roughness: 0.45}
   }
   apple_5 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.1, 0.075, -0.009}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {150, 24, 20}
     PbrMaterial: {roughness: 0.45}
   }
   apple_6 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.046, 0.075, -0.089}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {150, 24, 20}
     PbrMaterial: {roughness: 0.45}
   }
   apple_7 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.057, 0.075, -0.082}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {130, 160, 52}
     PbrMaterial: {roughness: 0.45}
   }
   apple_8 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.185, 0.11, -0.009}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {168, 30, 24}
     PbrMaterial: {roughness: 0.45}
   }
   apple_9 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.142, 0.11, 0.118}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {184, 52, 30}
     PbrMaterial: {roughness: 0.45}
   }
   apple_10 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.024, 0.11, 0.183}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {196, 120, 40}
     PbrMaterial: {roughness: 0.45}
   }
   apple_11 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.095, 0.11, 0.159}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {160, 40, 22}
     PbrMaterial: {roughness: 0.45}
   }
   apple_12 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.176, 0.11, 0.056}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {196, 120, 40}
     PbrMaterial: {roughness: 0.45}
   }
   apple_13 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.176, 0.11, -0.057}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {168, 30, 24}
     PbrMaterial: {roughness: 0.45}
   }
   apple_14 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.093, 0.11, -0.16}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {130, 160, 52}
     PbrMaterial: {roughness: 0.45}
   }
   apple_15 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.027, 0.11, -0.183}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {184, 52, 30}
     PbrMaterial: {roughness: 0.45}
   }
   apple_16 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.142, 0.11, -0.118}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {196, 120, 40}
     PbrMaterial: {roughness: 0.45}
   }
   apple_17 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.09, 0.15, 0.003}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {196, 120, 40}
     PbrMaterial: {roughness: 0.45}
   }
   apple_18 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.044, 0.15, 0.079}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {168, 30, 24}
     PbrMaterial: {roughness: 0.45}
   }
   apple_19 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.066, 0.15, 0.061}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {160, 40, 22}
     PbrMaterial: {roughness: 0.45}
   }
   apple_20 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.077, 0.15, -0.046}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {150, 24, 20}
     PbrMaterial: {roughness: 0.45}
   }
   apple_21 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.042, 0.15, -0.08}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {130, 160, 52}
     PbrMaterial: {roughness: 0.45}
   }
   apple_22 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0, 0.19, 0}
     box.geometry.Sphere: {segments: 16, smooth: true, radius: 0.042}
     box.material.Rgb: {160, 40, 22}
@@ -2347,6 +2431,8 @@ prefab BasketVegetables {
     PbrMaterial: {roughness: 0.6}
   }
   carrot_1 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.12, 0.17, 0.08}
     box.geometry.Cone: {segments: 10, smooth: true, length: 0.16, radius: 0.022}
     box.material.Rgb: {226, 110, 30}
@@ -2354,6 +2440,8 @@ prefab BasketVegetables {
     PbrMaterial: {roughness: 0.6}
   }
   carrot_2 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.13, 0.17, 0.08}
     box.geometry.Cone: {segments: 10, smooth: true, length: 0.16, radius: 0.022}
     box.material.Rgb: {226, 110, 30}
@@ -2361,6 +2449,8 @@ prefab BasketVegetables {
     PbrMaterial: {roughness: 0.6}
   }
   carrot_3 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.02, 0.17, -0.17}
     box.geometry.Cone: {segments: 10, smooth: true, length: 0.16, radius: 0.022}
     box.material.Rgb: {226, 110, 30}
@@ -2368,6 +2458,8 @@ prefab BasketVegetables {
     PbrMaterial: {roughness: 0.6}
   }
   carrot_4 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.15, 0.17, -0.12}
     box.geometry.Cone: {segments: 10, smooth: true, length: 0.16, radius: 0.022}
     box.material.Rgb: {226, 110, 30}
@@ -2375,12 +2467,16 @@ prefab BasketVegetables {
     PbrMaterial: {roughness: 0.6}
   }
   turnip_1 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {-0.17, 0.16, -0.06}
     box.geometry.Sphere: {segments: 14, smooth: true, radius: 0.045}
     box.material.Rgb: {206, 168, 196}
     PbrMaterial: {roughness: 0.5}
   }
   turnip_2 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
     box.transform.Position: {0.18, 0.16, 0}
     box.geometry.Sphere: {segments: 14, smooth: true, radius: 0.045}
     box.material.Rgb: {206, 168, 196}

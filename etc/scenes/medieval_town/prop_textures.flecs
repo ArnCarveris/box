@@ -23,3 +23,9 @@ prop_grain_n { Gen: {source: prop_grain_h, output: GenNormal, strength: 0.8} }
 prop_grain_v_h { Gen: {width: 512, seed: 73, layers: [{kind: GenCells, count: 60, squash: 0.1, distance: GenNearest, amount: 0.45, id_amount: 0.45}, {kind: GenNoise, frequency: 4, octaves: 2, amount: 0.15}]} }
 prop_grain_v { Gen: {source: prop_grain_v_h, output: GenAlbedo, colors: [{0, {74, 44, 22}}, {0.5, {128, 84, 46}}, {1, {178, 126, 76}}]} }
 prop_grain_v_n { Gen: {source: prop_grain_v_h, output: GenNormal, strength: 0.8} }
+prop_cloth_h { Gen: {width: 512, seed: 31, layers: [{kind: GenBlocks, courses: 96, per_course: 96, gap: 0.22, softness: 0.5, tones: 2, tone_order: GenToneChecker, tone_amount: 0.06, amount: 0.3}, {kind: GenNoise, frequency: 5, octaves: 2, amount: 0.25}]} }
+prop_cloth { Gen: {source: prop_cloth_h, output: GenAlbedo, colors: [{0, {196, 190, 182}}, {0.5, {232, 228, 220}}, {1, {255, 252, 246}}]} }
+prop_cloth_n { Gen: {source: prop_cloth_h, output: GenNormal, strength: 0.9} }
+prop_organic_h { Gen: {width: 512, seed: 47, layers: [{kind: GenNoise, frequency: 9, octaves: 3, amount: 1}, {kind: GenCells, count: 70, distance: GenNearest, amount: 0.2, id_amount: 0.1}]} }
+prop_organic { Gen: {source: prop_organic_h, output: GenAlbedo, colors: [{0, {170, 160, 150}}, {0.5, {222, 214, 204}}, {1, {255, 250, 244}}]} }
+prop_organic_n { Gen: {source: prop_organic_h, output: GenNormal, strength: 0.7} }

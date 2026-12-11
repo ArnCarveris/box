@@ -203,6 +203,8 @@ prefab townv2_Well {
     PbrMaterial: {metallic: 0.6, roughness: 0.5}
   }
   rope {
+    box.material.PbrTextures: {albedo: prop_weave, normal: prop_weave_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
     Position: {0, 1.8, 0}
     Box: {0.025, 0.9, 0.025}
     Rgb: {176, 150, 102}
@@ -244,12 +246,16 @@ prefab townv2_WashLine {
     box.material.texture.Mapping: {mode: MappingFit}
   }
   line {
+    box.material.PbrTextures: {albedo: prop_weave, normal: prop_weave_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
     Position: {0, 2.25, 0}
     Box: {4.8, 0.012, 0.012}
     Rgb: {176, 150, 102}
     PbrMaterial: {roughness: 1}
   }
   cloth_0 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {-1.8, 1.8, 0}
     Rotation: {0, 0, -0.06}
     Box: {0.55, 0.9, 0.02}
@@ -257,6 +263,8 @@ prefab townv2_WashLine {
     PbrMaterial: {roughness: 0.95}
   }
   cloth_1 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {-1, 1.8, 0}
     Rotation: {0, 0, -0.03}
     Box: {0.65, 0.8, 0.02}
@@ -264,6 +272,8 @@ prefab townv2_WashLine {
     PbrMaterial: {roughness: 0.95}
   }
   cloth_2 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {-0.15, 1.8, 0}
     Rotation: {0, 0, 0}
     Box: {0.75, 0.9, 0.02}
@@ -271,6 +281,8 @@ prefab townv2_WashLine {
     PbrMaterial: {roughness: 0.95}
   }
   cloth_3 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {0.7, 1.8, 0}
     Rotation: {0, 0, 0.03}
     Box: {0.55, 0.8, 0.02}
@@ -278,6 +290,8 @@ prefab townv2_WashLine {
     PbrMaterial: {roughness: 0.95}
   }
   cloth_4 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {1.5, 1.8, 0}
     Rotation: {0, 0, 0.06}
     Box: {0.65, 0.9, 0.02}
@@ -288,32 +302,32 @@ prefab townv2_WashLine {
 
 prefab townv2_DryingRack {
   leg_00 {
-    Position: {-1.4, 1.1, -0.4}
-    Box: {0.1, 2.2, 0.1}
+    Position: {x: -1.39, y: 1.1, z: -0.4}
+    Box: {x: 0.08, y: 2.2, z: 0.1}
     Rgb: {88, 62, 42}
     PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     Bevel: {radius: 0.02}
   }
   leg_01 {
-    Position: {-1.4, 1.1, 0.4}
-    Box: {0.1, 2.2, 0.1}
+    Position: {x: -1.39, y: 1.1, z: 0.4}
+    Box: {x: 0.08, y: 2.2, z: 0.1}
     Rgb: {88, 62, 42}
     PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     Bevel: {radius: 0.02}
   }
   leg_10 {
-    Position: {1.4, 1.1, -0.4}
-    Box: {0.1, 2.2, 0.1}
+    Position: {x: 1.39, y: 1.1, z: -0.4}
+    Box: {x: 0.08, y: 2.2, z: 0.1}
     Rgb: {88, 62, 42}
     PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
     Bevel: {radius: 0.02}
   }
   leg_11 {
-    Position: {1.4, 1.1, 0.4}
-    Box: {0.1, 2.2, 0.1}
+    Position: {x: 1.39, y: 1.1, z: 0.4}
+    Box: {x: 0.08, y: 2.2, z: 0.1}
     Rgb: {88, 62, 42}
     PbrTextures: {albedo: wood, normal: wood_n}
     box.material.texture.Mapping: {mode: MappingFit}
@@ -352,6 +366,8 @@ prefab townv2_DryingRack {
     Bevel: {radius: 0.01}
   }
   cloth_0 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {-0.8, 1.55, 0}
     Rotation: {0, 0, 0}
     Box: {0.85, 1.05, 0.04}
@@ -359,6 +375,8 @@ prefab townv2_DryingRack {
     PbrMaterial: {roughness: 0.95}
   }
   cloth_1 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {0.1, 1.55, 0}
     Rotation: {0, 0.12, 0}
     Box: {0.85, 1.05, 0.04}
@@ -366,13 +384,17 @@ prefab townv2_DryingRack {
     PbrMaterial: {roughness: 0.95}
   }
   cloth_2 {
-    Position: {0.95, 1.55, 0}
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+    Position: {x: 0.95, y: 1.55, z: 0}
     Rotation: {0, 0, 0}
-    Box: {0.85, 1.05, 0.04}
+    Box: {x: 0.85, y: 1.05, z: 0.08}
     Rgb: {214, 176, 62}
     PbrMaterial: {roughness: 0.95}
   }
   cloth_3 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {-0.4, 0.65, 0}
     Rotation: {0, 0.12, 0}
     Box: {0.85, 1.05, 0.04}
@@ -380,6 +402,8 @@ prefab townv2_DryingRack {
     PbrMaterial: {roughness: 0.95}
   }
   cloth_4 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
     Position: {0.6, 0.65, 0}
     Rotation: {0, 0, 0}
     Box: {0.85, 1.05, 0.04}
@@ -409,8 +433,8 @@ prefab townv2_DyeVat {
     PbrMaterial: {metallic: 0.6, roughness: 0.5}
   }
   dye {
-    Position: {0, 0.76, 0}
-    Cylinder: {segments: 16, length: 0.03, radius: 0.54}
+    Position: {x: 0, y: 0.77, z: 0}
+    Cylinder: {segments: 16, length: 0.05, radius: 0.54}
     Rgb: {38, 70, 150}
     PbrMaterial: {roughness: 0.15}
   }

@@ -12,43 +12,43 @@ prefab townv2_Guildhall {
     Bevel: {radius: 0.06}
   }
   floor : RubbleStone {
-    Position: {0, 0.42, 0.6}
-    Box: {15.8, 0.12, 7.6}
+    Position: {x: 0, y: 0.42, z: 0.6}
+    Box: {x: 15.76, y: 0.12, z: 7.6}
     Rgb: {211, 202, 187}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.02}
   }
   arcade_0 : DressedStone {
-    Position: {-6.4, 2.6, 4.1}
-    Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
+    Position: {x: -6.4, y: 2.6, z: 4.11}
+    Arch: {x: 3.22, y: 4.6, z: 0.74, opening: 0.68, spring: 0.58}
     Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
   arcade_1 : DressedStone {
-    Position: {-3.2, 2.6, 4.1}
-    Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
+    Position: {x: -3.2, y: 2.6, z: 4.12}
+    Arch: {x: 3.22, y: 4.6, z: 0.76, opening: 0.68, spring: 0.58}
     Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
   arcade_2 : DressedStone {
-    Position: {0, 2.6, 4.1}
-    Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
+    Position: {x: 0, y: 2.6, z: 4.12}
+    Arch: {x: 3.22, y: 4.6, z: 0.76, opening: 0.68, spring: 0.58}
     Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
   arcade_3 : DressedStone {
-    Position: {3.2, 2.6, 4.1}
-    Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
+    Position: {x: 3.2, y: 2.6, z: 4.11}
+    Arch: {x: 3.22, y: 4.6, z: 0.78, opening: 0.68, spring: 0.58}
     Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
   arcade_4 : DressedStone {
-    Position: {6.4, 2.6, 4.1}
-    Arch: {3.22, 4.6, 0.8, opening: 0.68, spring: 0.58}
+    Position: {x: 6.4, y: 2.6, z: 4.09}
+    Arch: {x: 3.22, y: 4.6, z: 0.78, opening: 0.68, spring: 0.58}
     Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
@@ -109,8 +109,8 @@ prefab townv2_Guildhall {
     Position: {0, 5.16, 4.65}
     Rotation: {0, 3.142, 0}
     plaster {
-      Position: {0, 2.1, 0}
-      Box: {16.4, 4.2, 0.3}
+      Position: {x: 0, y: 2.09, z: 0}
+      Box: {x: 16.4, y: 4.18, z: 0.3}
       Rgb: {240, 230, 206}
       PbrTextures: {albedo: plaster, normal: plaster_n}
       box.material.texture.Mapping: {mode: MappingObject, size: 2}
@@ -310,8 +310,8 @@ prefab townv2_Guildhall {
   upper_back {
     Position: {0, 5.16, -4.65}
     plaster {
-      Position: {0, 2.1, 0}
-      Box: {16.4, 4.2, 0.3}
+      Position: {x: 0, y: 2.09, z: 0}
+      Box: {x: 16.4, y: 4.18, z: 0.3}
       Rgb: {240, 230, 206}
       PbrTextures: {albedo: plaster, normal: plaster_n}
       box.material.texture.Mapping: {mode: MappingObject, size: 2}
@@ -792,8 +792,8 @@ prefab townv2_Guildhall {
     box.material.texture.Mapping: {mode: MappingObject, size: 2}
   }
   clock_bay {
-    Position: {0, 7.86, 4.95}
-    Box: {5.2, 5.4, 1.3}
+    Position: {x: 0, y: 7.85, z: 4.95}
+    Box: {x: 5.2, y: 5.38, z: 1.3}
     Rgb: {240, 230, 206}
     PbrTextures: {albedo: plaster, normal: plaster_n}
     box.material.texture.Mapping: {mode: MappingObject, size: 2}
@@ -807,8 +807,8 @@ prefab townv2_Guildhall {
     box.material.texture.Mapping: {mode: MappingObject, size: 2}
   }
   clock_gable {
-    Position: {0, 11.667, 5.45}
-    TrianglePrism: {5.2, 3.414, 0.3}
+    Position: {x: 0, y: 11.667, z: 5.44}
+    TrianglePrism: {x: 5.2, y: 3.414, z: 0.28}
     Rgb: {240, 230, 206}
     PbrTextures: {albedo: plaster, normal: plaster_n}
     box.material.texture.Mapping: {mode: MappingObject, size: 2}
@@ -824,6 +824,8 @@ prefab townv2_Guildhall {
       PbrMaterial: {metallic: 0.7, roughness: 0.35}
     }
     face {
+      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
       Position: {0, 0, -0.04}
       Rotation: {1.571, 0, 0}
       Cylinder: {segments: 24, length: 0.2, radius: 1.05}
@@ -915,9 +917,9 @@ prefab townv2_Guildhall {
       PbrMaterial: {metallic: 0.5, roughness: 0.5}
     }
     hour_hand {
-      Position: {-0.204, -0.204, -0.2}
+      Position: {x: -0.204, y: -0.204, z: -0.2}
       Rotation: {0, 0, 2.356}
-      Box: {0.12, 0.578, 0.04}
+      Box: {x: 0.12, y: 0.578, z: 0.08}
       Rgb: {28, 26, 24}
       PbrMaterial: {metallic: 0.5, roughness: 0.5}
     }
@@ -1191,6 +1193,8 @@ prefab townv2_ClockTower {
           PbrMaterial: {metallic: 0.7, roughness: 0.35}
         }
         face {
+          box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
+          box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
           Position: {0, 0, -0.04}
           Rotation: {1.571, 0, 0}
           Cylinder: {segments: 24, length: 0.2, radius: 1.35}
@@ -1289,9 +1293,9 @@ prefab townv2_ClockTower {
           PbrMaterial: {metallic: 0.5, roughness: 0.5}
         }
         minute_hand {
-          Position: {0.554, 0.148, -0.2}
+          Position: {x: 0.554, y: 0.148, z: -0.2}
           Rotation: {0, 0, 4.974}
-          Box: {0.08, 1.147, 0.04}
+          Box: {x: 0.08, y: 1.147, z: 0.08}
           Rgb: {28, 26, 24}
           PbrMaterial: {metallic: 0.5, roughness: 0.5}
         }
@@ -1313,6 +1317,8 @@ prefab townv2_ClockTower {
           PbrMaterial: {metallic: 0.7, roughness: 0.35}
         }
         face {
+          box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
+          box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
           Position: {0, 0, -0.04}
           Rotation: {1.571, 0, 0}
           Cylinder: {segments: 24, length: 0.2, radius: 1.35}
@@ -1411,9 +1417,9 @@ prefab townv2_ClockTower {
           PbrMaterial: {metallic: 0.5, roughness: 0.5}
         }
         minute_hand {
-          Position: {-0.119, 0.561, -0.2}
+          Position: {x: -0.119, y: 0.561, z: -0.2}
           Rotation: {0, 0, 0.209}
-          Box: {0.08, 1.147, 0.04}
+          Box: {x: 0.08, y: 1.147, z: 0.08}
           Rgb: {28, 26, 24}
           PbrMaterial: {metallic: 0.5, roughness: 0.5}
         }
@@ -1435,6 +1441,8 @@ prefab townv2_ClockTower {
           PbrMaterial: {metallic: 0.7, roughness: 0.35}
         }
         face {
+          box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
+          box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
           Position: {0, 0, -0.04}
           Rotation: {1.571, 0, 0}
           Cylinder: {segments: 24, length: 0.2, radius: 1.35}
@@ -1526,9 +1534,9 @@ prefab townv2_ClockTower {
           PbrMaterial: {metallic: 0.5, roughness: 0.5}
         }
         hour_hand {
-          Position: {0.3, 0.218, -0.2}
+          Position: {x: 0.3, y: 0.218, z: -0.2}
           Rotation: {0, 0, 5.341}
-          Box: {0.12, 0.743, 0.04}
+          Box: {x: 0.12, y: 0.743, z: 0.08}
           Rgb: {28, 26, 24}
           PbrMaterial: {metallic: 0.5, roughness: 0.5}
         }
@@ -1557,6 +1565,8 @@ prefab townv2_ClockTower {
           PbrMaterial: {metallic: 0.7, roughness: 0.35}
         }
         face {
+          box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
+          box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
           Position: {0, 0, -0.04}
           Rotation: {1.571, 0, 0}
           Cylinder: {segments: 24, length: 0.2, radius: 1.35}
@@ -1655,9 +1665,9 @@ prefab townv2_ClockTower {
           PbrMaterial: {metallic: 0.5, roughness: 0.5}
         }
         minute_hand {
-          Position: {0.287, 0.497, -0.2}
+          Position: {x: 0.287, y: 0.497, z: -0.2}
           Rotation: {0, 0, 5.76}
-          Box: {0.08, 1.147, 0.04}
+          Box: {x: 0.08, y: 1.147, z: 0.08}
           Rgb: {28, 26, 24}
           PbrMaterial: {metallic: 0.5, roughness: 0.5}
         }
@@ -1687,29 +1697,29 @@ prefab townv2_ClockTower {
           Bevel: {radius: 0.08}
         }
         pier_0 : RubbleStone {
-          Position: {-2.05, 1.3, -2.05}
-          Box: {0.7, 2.6, 0.7}
+          Position: {x: -2.04, y: 1.3, z: -2.04}
+          Box: {x: 0.68, y: 2.6, z: 0.68}
           Rgb: {237, 227, 208}
           box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.05}
         }
         pier_1 : RubbleStone {
-          Position: {2.05, 1.3, -2.05}
-          Box: {0.7, 2.6, 0.7}
+          Position: {x: 2.04, y: 1.3, z: -2.04}
+          Box: {x: 0.68, y: 2.6, z: 0.68}
           Rgb: {237, 227, 208}
           box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.05}
         }
         pier_2 : RubbleStone {
-          Position: {2.05, 1.3, 2.05}
-          Box: {0.7, 2.6, 0.7}
+          Position: {x: 2.04, y: 1.3, z: 2.04}
+          Box: {x: 0.68, y: 2.6, z: 0.68}
           Rgb: {237, 227, 208}
           box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.05}
         }
         pier_3 : RubbleStone {
-          Position: {-2.05, 1.3, 2.05}
-          Box: {0.7, 2.6, 0.7}
+          Position: {x: -2.04, y: 1.3, z: 2.04}
+          Box: {x: 0.68, y: 2.6, z: 0.68}
           Rgb: {237, 227, 208}
           box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
           Bevel: {radius: 0.05}
@@ -1777,8 +1787,8 @@ prefab townv2_Watermill {
   upper_w {
     Position: {0, 4.18, -4.12}
     plaster {
-      Position: {0, 1.6, 0}
-      Box: {10.24, 3.2, 0.3}
+      Position: {x: 0, y: 1.59, z: 0}
+      Box: {x: 10.24, y: 3.18, z: 0.3}
       Rgb: {240, 230, 206}
       PbrTextures: {albedo: plaster, normal: plaster_n}
       box.material.texture.Mapping: {mode: MappingObject, size: 2}
@@ -1919,8 +1929,8 @@ prefab townv2_Watermill {
     Position: {0, 4.18, 4.12}
     Rotation: {0, 3.142, 0}
     plaster {
-      Position: {0, 1.6, 0}
-      Box: {10.24, 3.2, 0.3}
+      Position: {x: 0, y: 1.59, z: 0}
+      Box: {x: 10.24, y: 3.18, z: 0.3}
       Rgb: {240, 230, 206}
       PbrTextures: {albedo: plaster, normal: plaster_n}
       box.material.texture.Mapping: {mode: MappingObject, size: 2}
@@ -2594,9 +2604,9 @@ prefab townv2_Watermill {
     }
   }
   axle {
-    Position: {0, -1.6, 4.3}
+    Position: {x: 0, y: -1.6, z: 4.29}
     Rotation: {1.571, 0, 0}
-    Cylinder: {segments: 8, length: 1.6, radius: 0.18}
+    Cylinder: {segments: 8, length: 1.58, radius: 0.18}
     Rgb: {46, 42, 40}
     PbrMaterial: {metallic: 0.6, roughness: 0.5}
   }

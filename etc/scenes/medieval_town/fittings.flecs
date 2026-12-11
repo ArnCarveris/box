@@ -64,8 +64,8 @@ prefab Door {
 @tree ChildOf
 prefab Window {
   glass {
-  box.transform.Position: {0, 0, 0.015}
-  box.geometry.Box: {0.8, 1.0, 0.03}
+  box.transform.Position: {x: -0.01, y: -0.01, z: 0.015}
+  box.geometry.Box: {x: 0.78, y: 0.98, z: 0.03}
   box.material.Rgb: {44, 62, 92}
   box.material.PbrMaterial: {metallic: 0, roughness: 0.12}
   }
@@ -102,15 +102,15 @@ prefab Window {
     box.geometry.Bevel: {radius: 0.04}
   }
   mullion_v {
-  box.transform.Position: {0, 0, 0.04}
-  box.geometry.Box: {0.08, 1, 0.07}
+  box.transform.Position: {x: 0, y: 0, z: 0.04}
+  box.geometry.Box: {x: 0.08, y: 1, z: 0.11}
   box.material.Rgb: {92, 66, 46}
   box.material.PbrTextures: {albedo: wood, normal: wood_n}
   box.material.texture.Mapping: {mode: MappingFit}
   }
   mullion_h {
-  box.transform.Position: {0, 0.05, 0.04}
-  box.geometry.Box: {0.8, 0.08, 0.07}
+  box.transform.Position: {x: -0.01, y: 0.05, z: 0.03}
+  box.geometry.Box: {x: 0.78, y: 0.08, z: 0.09}
   box.material.Rgb: {92, 66, 46}
   box.material.PbrTextures: {albedo: wood, normal: wood_n}
   box.material.texture.Mapping: {mode: MappingFit}

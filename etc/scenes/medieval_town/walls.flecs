@@ -448,8 +448,8 @@ prefab wall_kit_TowerSquare {
     box.geometry.Bevel: {radius: 0.18}
   }
   body : RubbleStone {
-    box.transform.Position: {y: 3.75}
-    box.geometry.Box: {x: 3.2, y: 7.5, z: 3.2}
+    box.transform.Position: {y: 3.7}
+    box.geometry.Box: {x: 3.2, y: 7.4, z: 3.2}
     box.material.Rgb: {r: 246, g: 230, b: 206}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
@@ -560,8 +560,8 @@ prefab wall_kit_TowerSquare {
 @tree ChildOf
 prefab wall_kit_Joint {
   pier : RubbleStone {
-    box.transform.Position: {y: 2}
-    box.geometry.Cylinder: {segments: 20, smooth: true, length: 4, radius: 1}
+    box.transform.Position: {y: 2.02}
+    box.geometry.Cylinder: {segments: 20, smooth: true, length: 4.04, radius: 1}
     box.material.Rgb: {r: 246, g: 230, b: 206}
     box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
@@ -572,8 +572,8 @@ prefab wall_kit_Joint {
     box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
   band : DressedStone {
-    box.transform.Position: {y: 3.83}
-    box.geometry.Cylinder: {segments: 20, smooth: true, length: 0.34, radius: 1.24}
+    box.transform.Position: {y: 3.84}
+    box.geometry.Cylinder: {segments: 20, smooth: true, length: 0.36, radius: 1.24}
     box.material.Rgb: {r: 222, g: 206, b: 184}
     box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
   }
@@ -612,6 +612,8 @@ prefab wall_kit_TowerRound {
     (IsA, Roof)
   }
   finial_pole {
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
     box.transform.Position: {y: 11.5}
     box.geometry.Cylinder: {segments: 8, smooth: true, length: 0.9, radius: 0.06}
     box.material.Rgb: {r: 70, g: 56, b: 44}
@@ -670,8 +672,8 @@ prefab wall_kit_TowerSquareTall {
     box.geometry.Bevel: {radius: 0.18}
   }
   body : RubbleStone {
-    box.transform.Position: {y: 5.25}
-    box.geometry.Box: {x: 3.2, y: 10.5, z: 3.2}
+    box.transform.Position: {y: 5.2}
+    box.geometry.Box: {x: 3.2, y: 10.4, z: 3.2}
     box.material.Rgb: {r: 246, g: 230, b: 206}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
@@ -984,15 +986,15 @@ prefab gate_samples_Gatehouse {
     }
   }
   ring_front : DressedStone {
-    box.transform.Position: {y: 4.6, z: 4.12}
-    box.geometry.Arch: {x: 6.2, y: 8, z: 0.36, opening: 0.74, spring: 0.62}
+    box.transform.Position: {y: 4.6, z: 4.1082}
+    box.geometry.Arch: {x: 6.2, y: 8, z: 0.3365, opening: 0.74, spring: 0.62}
     box.material.Rgb: {r: 214, g: 196, b: 166}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
   }
   ring_back : DressedStone {
-    box.transform.Position: {y: 4.6, z: -4.12}
-    box.geometry.Arch: {x: 6.2, y: 8, z: 0.36, opening: 0.74, spring: 0.62}
+    box.transform.Position: {y: 4.6, z: -4.1082}
+    box.geometry.Arch: {x: 6.2, y: 8, z: 0.3365, opening: 0.74, spring: 0.62}
     box.material.Rgb: {r: 214, g: 196, b: 166}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.1}
@@ -1076,8 +1078,8 @@ prefab gate_samples_Gatehouse {
     box.transform.Rotation: {y: 0.015, z: -0.032}
   }
   crest_plate {
-    box.transform.Position: {y: 8.65, z: 4.32}
-    box.geometry.Box: {x: 1.5, y: 1.5, z: 0.16}
+    box.transform.Position: {y: 8.65, z: 4.31}
+    box.geometry.Box: {x: 1.5, y: 1.5, z: 0.14}
     box.material.Rgb: {r: 214, g: 196, b: 166}
     box.material.PbrTextures: {albedo: stone, normal: stone_n}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
@@ -1506,6 +1508,8 @@ prefab gate_samples_Gatehouse {
       box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
     }
     pennant {
+      box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
       box.transform.Position: {x: 0.5, y: 22.35}
       box.geometry.TrianglePrism: {x: 0.7, y: 0.9, z: 0.03}
       box.material.Rgb: {r: 150, g: 34, b: 32}
@@ -1581,6 +1585,8 @@ prefab gate_samples_Gatehouse {
       box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
     }
     pennant {
+      box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
       box.transform.Position: {x: 0.5, y: 22.35}
       box.geometry.TrianglePrism: {x: 0.7, y: 0.9, z: 0.03}
       box.material.Rgb: {r: 150, g: 34, b: 32}
@@ -1623,14 +1629,18 @@ prefab gate_samples_Gatehouse {
       box.transform.Rotation: {z: 1.571}
     }
     cloth {
-      box.transform.Position: {y: 6.7, z: 0.04}
-      box.geometry.Box: {x: 1.3, y: 3.1, z: 0.04}
+      box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+      box.transform.Position: {y: 6.7, z: 0.05}
+      box.geometry.Box: {x: 1.3, y: 3.1, z: 0.06}
       box.material.Rgb: {r: 150, g: 34, b: 32}
       box.material.PbrMaterial: {}
     }
     tail {
-      box.transform.Position: {y: 4.9, z: 0.04}
-      box.geometry.TrianglePrism: {x: 1.3, y: 0.55, z: 0.04}
+      box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+      box.transform.Position: {y: 4.9, z: 0.0543}
+      box.geometry.TrianglePrism: {x: 1.3, y: 0.55, z: 0.0686}
       box.material.Rgb: {r: 150, g: 34, b: 32}
       box.material.PbrMaterial: {}
       box.transform.Rotation: {z: 3.142}
@@ -1654,14 +1664,18 @@ prefab gate_samples_Gatehouse {
       box.transform.Rotation: {z: 1.571}
     }
     cloth {
-      box.transform.Position: {y: 6.7, z: 0.04}
-      box.geometry.Box: {x: 1.3, y: 3.1, z: 0.04}
+      box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+      box.transform.Position: {y: 6.7, z: 0.05}
+      box.geometry.Box: {x: 1.3, y: 3.1, z: 0.06}
       box.material.Rgb: {r: 150, g: 34, b: 32}
       box.material.PbrMaterial: {}
     }
     tail {
-      box.transform.Position: {y: 4.9, z: 0.04}
-      box.geometry.TrianglePrism: {x: 1.3, y: 0.55, z: 0.04}
+      box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+      box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+      box.transform.Position: {y: 4.9, z: 0.0543}
+      box.geometry.TrianglePrism: {x: 1.3, y: 0.55, z: 0.0686}
       box.material.Rgb: {r: 150, g: 34, b: 32}
       box.material.PbrMaterial: {}
       box.transform.Rotation: {z: 3.142}
@@ -1859,8 +1873,8 @@ prefab gate_samples_MoatBridge {
     box.geometry.Bevel: {radius: 0.12}
   }
   abutment : RubbleStone {
-    box.transform.Position: {y: -1.6, z: 14.4}
-    box.geometry.Box: {x: 5.6, y: 3.6, z: 1.6}
+    box.transform.Position: {y: -1.6, z: 14.39}
+    box.geometry.Box: {x: 5.6, y: 3.6, z: 1.58}
     box.material.Rgb: {r: 244, g: 226, b: 196}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.12}
@@ -1926,8 +1940,8 @@ prefab gate_samples_MoatBridge {
     box.transform.Rotation: {}
   }
   deck {
-    box.transform.Position: {y: 0.12, z: 9.7}
-    box.geometry.Box: {x: 5, y: 0.36, z: 11}
+    box.transform.Position: {y: 0.12, z: 9.7, x: 0.01}
+    box.geometry.Box: {x: 4.98, y: 0.36, z: 11}
     box.material.Rgb: {r: 226, g: 214, b: 196}
     box.material.PbrTextures: {albedo: cobble, normal: cobble_n}
     box.material.texture.Mapping: {mode: MappingWorld, size: 3}
@@ -1977,8 +1991,8 @@ prefab gate_samples_MoatBridge {
   drawbridge {
     box.transform.Position: {y: 0.15, z: 0.1}
     planks {
-      box.transform.Position: {z: 2.1}
-      box.geometry.Box: {x: 4.4, y: 0.3, z: 4.2}
+      box.transform.Position: {z: 2.1, y: -0.01}
+      box.geometry.Box: {x: 4.4, y: 0.28, z: 4.2}
       box.material.Rgb: {r: 140, g: 96, b: 60}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}

@@ -328,8 +328,8 @@ prefab townv2_Minster {
         PbrMaterial: {metallic: 0.7, roughness: 0.35}
       }
       cross_v {
-        Position: {0, 19.463, 0}
-        Box: {0.18, 1.8, 0.18}
+        Position: {x: 0, y: 19.463, z: 0}
+        Box: {x: 0.18, y: 1.8, z: 0.14}
         Rgb: {222, 176, 64}
         PbrMaterial: {metallic: 0.7, roughness: 0.35}
         Bevel: {radius: 0.03}
@@ -423,7 +423,7 @@ prefab townv2_Minster {
       spoke_0 : DressedStone {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 0}
-        Box: {0.14, 4.6, 0.4}
+        Box: {x: 0.14, y: 4.6, z: 0.4}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
@@ -431,7 +431,7 @@ prefab townv2_Minster {
       spoke_1 : DressedStone {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 0.785}
-        Box: {0.14, 4.6, 0.4}
+        Box: {x: 0.14, y: 4.6, z: 0.412}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
@@ -439,7 +439,7 @@ prefab townv2_Minster {
       spoke_2 : DressedStone {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 1.571}
-        Box: {0.14, 4.6, 0.4}
+        Box: {x: 0.14, y: 4.6, z: 0.424}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
@@ -447,7 +447,7 @@ prefab townv2_Minster {
       spoke_3 : DressedStone {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 2.356}
-        Box: {0.14, 4.6, 0.4}
+        Box: {x: 0.14, y: 4.6, z: 0.436}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
@@ -478,8 +478,8 @@ prefab townv2_Minster {
       box.material.texture.Mapping: {mode: MappingObject, size: 2}
     }
     aisle_n : DressedStone {
-      Position: {-6.9, 3.75, 11.05}
-      Box: {4.6, 7.5, 13.5}
+      Position: {x: -6.9, y: 3.75, z: 11.06}
+      Box: {x: 4.6, y: 7.5, z: 13.48}
       Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.1}
@@ -603,8 +603,8 @@ prefab townv2_Minster {
     buttress_n_0 {
       Position: {-9.75, 0, 4.9}
       stage_0 : DressedStone {
-        Position: {0, 2.58, 0}
-        Box: {1.1, 5.16, 1.2}
+        Position: {x: 0, y: 2.58, z: 0.01}
+        Box: {x: 1.1, y: 5.16, z: 1.18}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
@@ -725,8 +725,8 @@ prefab townv2_Minster {
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     aisle_s : DressedStone {
-      Position: {6.9, 3.75, 11.05}
-      Box: {4.6, 7.5, 13.5}
+      Position: {x: 6.9, y: 3.75, z: 11.06}
+      Box: {x: 4.6, y: 7.5, z: 13.48}
       Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.1}
@@ -850,8 +850,8 @@ prefab townv2_Minster {
     buttress_s_0 {
       Position: {9.75, 0, 4.9}
       stage_0 : DressedStone {
-        Position: {0, 2.58, 0}
-        Box: {1.1, 5.16, 1.2}
+        Position: {x: 0, y: 2.58, z: 0.01}
+        Box: {x: 1.1, y: 5.16, z: 1.18}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
@@ -1018,33 +1018,33 @@ prefab townv2_Minster {
         box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       }
       spoke_0 : DressedStone {
-        Position: {0, 0, -0.12}
+        Position: {x: 0, y: 0, z: -0.12}
         Rotation: {0, 0, 0}
-        Box: {0.14, 3.2, 0.4}
+        Box: {x: 0.14, y: 3.2, z: 0.36}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
       spoke_1 : DressedStone {
-        Position: {0, 0, -0.12}
+        Position: {x: 0, y: 0, z: -0.12}
         Rotation: {0, 0, 0.785}
-        Box: {0.14, 3.2, 0.4}
+        Box: {x: 0.14, y: 3.2, z: 0.372}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
       spoke_2 : DressedStone {
-        Position: {0, 0, -0.12}
+        Position: {x: 0, y: 0, z: -0.12}
         Rotation: {0, 0, 1.571}
-        Box: {0.14, 3.2, 0.4}
+        Box: {x: 0.14, y: 3.2, z: 0.384}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
       spoke_3 : DressedStone {
-        Position: {0, 0, -0.12}
+        Position: {x: 0, y: 0, z: -0.11}
         Rotation: {0, 0, 2.356}
-        Box: {0.14, 3.2, 0.4}
+        Box: {x: 0.14, y: 3.2, z: 0.416}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
@@ -1197,33 +1197,33 @@ prefab townv2_Minster {
         box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       }
       spoke_0 : DressedStone {
-        Position: {0, 0, -0.12}
+        Position: {x: 0, y: 0, z: -0.12}
         Rotation: {0, 0, 0}
-        Box: {0.14, 3.2, 0.4}
+        Box: {x: 0.14, y: 3.2, z: 0.36}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
       spoke_1 : DressedStone {
-        Position: {0, 0, -0.12}
+        Position: {x: 0, y: 0, z: -0.12}
         Rotation: {0, 0, 0.785}
-        Box: {0.14, 3.2, 0.4}
+        Box: {x: 0.14, y: 3.2, z: 0.372}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
       spoke_2 : DressedStone {
-        Position: {0, 0, -0.12}
+        Position: {x: 0, y: 0, z: -0.12}
         Rotation: {0, 0, 1.571}
-        Box: {0.14, 3.2, 0.4}
+        Box: {x: 0.14, y: 3.2, z: 0.384}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
       spoke_3 : DressedStone {
-        Position: {0, 0, -0.12}
+        Position: {x: 0, y: 0, z: -0.13}
         Rotation: {0, 0, 2.356}
-        Box: {0.14, 3.2, 0.4}
+        Box: {x: 0.14, y: 3.2, z: 0.416}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
@@ -1499,8 +1499,8 @@ prefab townv2_Minster {
       box.material.texture.Mapping: {mode: MappingObject, size: 2}
     }
     choir : DressedStone {
-      Position: {0, 7, 29.4}
-      Box: {9.2, 14, 6}
+      Position: {x: 0, y: 7, z: 29.39}
+      Box: {x: 9.2, y: 14, z: 5.98}
       Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.12}
@@ -1780,8 +1780,8 @@ v2_upper {
       Position: {-2.83, 0, -10.326}
       Rotation: {0, 1.36, 0}
       face : RubbleStone {
-        Position: {0, 5.8, 0}
-        Box: {5.918, 6.4, 1.2}
+        Position: {x: 0, y: 5.79, z: 0}
+        Box: {x: 5.918, y: 6.38, z: 1.2}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}

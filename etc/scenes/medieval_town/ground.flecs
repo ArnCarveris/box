@@ -203,6 +203,8 @@ prefab townv2_Windmill {
     box.material.texture.Mapping: {mode: MappingObject, size: 2}
   }
   cap {
+    box.material.PbrTextures: {albedo: prop_thatch, normal: prop_thatch_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
     box.transform.Position: {0, 10.4, 0}
     box.geometry.Cone: {length: 2.8, radius: 2.1, smooth: false, segments: 8}
     box.material.Rgb: {74, 58, 44}
@@ -211,8 +213,8 @@ prefab townv2_Windmill {
     box.transform.Position: {0, 8.6, 2.3}
     box.transform.Rotation: {z: 0.785398}
     blade_a {
-      box.transform.Position: {0, 0, 0}
-      box.geometry.Box: {0.22, 14, 0.22}
+      box.transform.Position: {x: 0, y: 0, z: 0}
+      box.geometry.Box: {x: 0.22, y: 14, z: 0.1892}
       box.material.Rgb: {150, 116, 84}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingObject}
@@ -231,42 +233,44 @@ prefab townv2_Windmill {
       box.transform.Position: {0.62, 4.1, -0.06}
       box.transform.Rotation: {0, 0, 0}
       cloth {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
       box.transform.Position: {0, 0, 0}
       box.geometry.Box: {1, 5.4, 0.03}
       box.material.Rgb: {226, 214, 188}
       box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       bar_1 {
-      box.transform.Position: {0, -2, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: -2, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_2 {
-      box.transform.Position: {0, -0.7, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_3 {
-      box.transform.Position: {0, 0.6, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: 0.6, z: 0.0323}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_4 {
-      box.transform.Position: {0, 1.9, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: 1.9, z: 0.0323}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       edge {
-      box.transform.Position: {0.5, 0, 0.04}
-      box.geometry.Box: {0.06, 5.4, 0.05}
+      box.transform.Position: {x: 0.5, y: 0.0077, z: 0.04}
+      box.geometry.Box: {x: 0.06, y: 5.3846, z: 0.05}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
@@ -276,42 +280,44 @@ prefab townv2_Windmill {
       box.transform.Position: {-4.1, 0.62, -0.06}
       box.transform.Rotation: {0, 0, 1.5708}
       cloth {
-      box.transform.Position: {0, 0, 0}
-      box.geometry.Box: {1, 5.4, 0.03}
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+      box.transform.Position: {x: 0, y: -0.0077, z: 0}
+      box.geometry.Box: {x: 1, y: 5.3846, z: 0.03}
       box.material.Rgb: {226, 214, 188}
       box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       bar_1 {
-      box.transform.Position: {0, -2, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: -2, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_2 {
-      box.transform.Position: {0, -0.7, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_3 {
-      box.transform.Position: {0, 0.6, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: 0.6, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_4 {
-      box.transform.Position: {0, 1.9, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: 1.9, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       edge {
-      box.transform.Position: {0.5, 0, 0.04}
-      box.geometry.Box: {0.06, 5.4, 0.05}
+      box.transform.Position: {x: 0.5077, y: 0, z: 0.0323}
+      box.geometry.Box: {x: 0.0754, y: 5.4, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
@@ -321,42 +327,44 @@ prefab townv2_Windmill {
       box.transform.Position: {-0.62, -4.1, -0.06}
       box.transform.Rotation: {0, 0, 3.1416}
       cloth {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
       box.transform.Position: {0, 0, 0}
       box.geometry.Box: {1, 5.4, 0.03}
       box.material.Rgb: {226, 214, 188}
       box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       bar_1 {
-      box.transform.Position: {0, -2, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: -2, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_2 {
-      box.transform.Position: {0, -0.7, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_3 {
-      box.transform.Position: {0, 0.6, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: 0.6, z: 0.0323}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_4 {
-      box.transform.Position: {0, 1.9, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: 1.9, z: 0.0323}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       edge {
-      box.transform.Position: {0.5, 0, 0.04}
-      box.geometry.Box: {0.06, 5.4, 0.05}
+      box.transform.Position: {x: 0.5, y: -0.0077, z: 0.04}
+      box.geometry.Box: {x: 0.06, y: 5.3846, z: 0.05}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
@@ -366,42 +374,44 @@ prefab townv2_Windmill {
       box.transform.Position: {4.1, -0.62, -0.06}
       box.transform.Rotation: {0, 0, -1.5708}
       cloth {
-      box.transform.Position: {0, 0, 0}
-      box.geometry.Box: {1, 5.4, 0.03}
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+      box.transform.Position: {x: 0, y: 0.0077, z: 0}
+      box.geometry.Box: {x: 1, y: 5.3846, z: 0.03}
       box.material.Rgb: {226, 214, 188}
       box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       bar_1 {
-      box.transform.Position: {0, -2, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: -2, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_2 {
-      box.transform.Position: {0, -0.7, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_3 {
-      box.transform.Position: {0, 0.6, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: 0.6, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       bar_4 {
-      box.transform.Position: {0, 1.9, 0.04}
-      box.geometry.Box: {1.06, 0.06, 0.05}
+      box.transform.Position: {x: 0, y: 1.9, z: 0.0477}
+      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
       }
       edge {
-      box.transform.Position: {0.5, 0, 0.04}
-      box.geometry.Box: {0.06, 5.4, 0.05}
+      box.transform.Position: {x: 0.5077, y: 0, z: 0.0323}
+      box.geometry.Box: {x: 0.0754, y: 5.4, z: 0.0654}
       box.material.Rgb: {120, 92, 66}
       box.material.PbrTextures: {albedo: wood, normal: wood_n}
       box.material.texture.Mapping: {mode: MappingFit}
@@ -751,8 +761,8 @@ v2_farmland {
         box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
       }
       body {
-        box.transform.Position: {0, 2.75, 0}
-        box.geometry.Box: {12, 4.5, 8}
+        box.transform.Position: {x: 0, y: 2.75, z: 0}
+        box.geometry.Box: {x: 11.96, y: 4.5, z: 8}
         box.material.Rgb: {150, 92, 70}
         box.material.PbrTextures: {albedo: wood, normal: wood_n}
         box.material.texture.Mapping: {mode: MappingFit}
@@ -766,8 +776,8 @@ v2_farmland {
         box.transform.Rotation: {0, 1.5708, 0}
       }
       roof_s {
-        box.transform.Position: {0, 6.45, 2.15}
-        box.geometry.Box: {13, 0.2, 5.6}
+        box.transform.Position: {x: 0, y: 6.45, z: 2.15}
+        box.geometry.Box: {x: 12.96, y: 0.2, z: 5.6}
         (IsA, Roof)
         box.transform.Rotation: {0.6, 0, 0}
       }
@@ -859,8 +869,8 @@ v2_farmland {
         box.material.texture.Mapping: {mode: MappingFit}
       }
       roof_a {
-        box.transform.Position: {0, 2.35, 0.34}
-        box.geometry.Box: {2, 0.08, 0.9}
+        box.transform.Position: {x: 0, y: 2.35, z: 0.34}
+        box.geometry.Box: {x: 1.96, y: 0.08, z: 0.9}
         (IsA, Roof)
         box.transform.Rotation: {0.7, 0, 0}
       }
@@ -1012,11 +1022,15 @@ v2_farmland {
     tree_1 {
       box.transform.Position: {-15.93, 0, -10.27}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.011, 0}
         box.geometry.Cylinder: {length: 2.02176, radius: 0.157248, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 3.257, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.404, smooth: false}
         box.material.Rgb: {80, 124, 53}
@@ -1027,11 +1041,15 @@ v2_farmland {
     tree_2 {
       box.transform.Position: {-16.83, 0, -5.16}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.077, 0}
         box.geometry.Cylinder: {length: 2.15328, radius: 0.167477, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 3.469, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.49533, smooth: false}
         box.material.Rgb: {81, 125, 53}
@@ -1042,11 +1060,15 @@ v2_farmland {
     tree_3 {
       box.transform.Position: {-15.35, 0, -0.75}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.07, 0}
         box.geometry.Cylinder: {length: 2.14073, radius: 0.166501, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 3.449, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.48662, smooth: false}
         box.material.Rgb: {84, 128, 55}
@@ -1057,11 +1079,15 @@ v2_farmland {
     tree_4 {
       box.transform.Position: {-16.88, 0, 5.17}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.008, 0}
         box.geometry.Cylinder: {length: 2.0157, radius: 0.156777, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 3.248, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.39979, smooth: false}
         box.material.Rgb: {71, 115, 48}
@@ -1072,11 +1098,15 @@ v2_farmland {
     tree_5 {
       box.transform.Position: {-15.28, 0, 9.58}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.042, 0}
         box.geometry.Cylinder: {length: 2.08386, radius: 0.162078, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 3.357, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.44713, smooth: false}
         box.material.Rgb: {67, 111, 46}
@@ -1109,8 +1139,8 @@ v2_farmland {
         box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
       }
       body {
-        box.transform.Position: {0, 2.75, 0}
-        box.geometry.Box: {12, 4.5, 8}
+        box.transform.Position: {x: 0, y: 2.75, z: 0}
+        box.geometry.Box: {x: 11.96, y: 4.5, z: 8}
         box.material.Rgb: {150, 92, 70}
         box.material.PbrTextures: {albedo: wood, normal: wood_n}
         box.material.texture.Mapping: {mode: MappingFit}
@@ -1217,8 +1247,8 @@ v2_farmland {
         box.material.texture.Mapping: {mode: MappingFit}
       }
       roof_a {
-        box.transform.Position: {0, 2.35, 0.34}
-        box.geometry.Box: {2, 0.08, 0.9}
+        box.transform.Position: {x: 0, y: 2.35, z: 0.34}
+        box.geometry.Box: {x: 1.96, y: 0.08, z: 0.9}
         (IsA, Roof)
         box.transform.Rotation: {0.7, 0, 0}
       }
@@ -1370,11 +1400,15 @@ v2_farmland {
     tree_1 {
       box.transform.Position: {-16.83, 0, -10.51}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.35, 0}
         box.geometry.Cylinder: {length: 2.69937, radius: 0.209951, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 4.349, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.87456, smooth: false}
         box.material.Rgb: {70, 114, 48}
@@ -1385,11 +1419,15 @@ v2_farmland {
     tree_2 {
       box.transform.Position: {-16.94, 0, -5.03}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.131, 0}
         box.geometry.Cylinder: {length: 2.26114, radius: 0.175867, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 3.643, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.57024, smooth: false}
         box.material.Rgb: {82, 126, 54}
@@ -1400,11 +1438,15 @@ v2_farmland {
     tree_3 {
       box.transform.Position: {-15.34, 0, -0.82}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.074, 0}
         box.geometry.Cylinder: {length: 2.14861, radius: 0.167114, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 3.462, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.49209, smooth: false}
         box.material.Rgb: {64, 108, 45}
@@ -1415,11 +1457,15 @@ v2_farmland {
     tree_4 {
       box.transform.Position: {-15.96, 0, 4.95}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.318, 0}
         box.geometry.Cylinder: {length: 2.63603, radius: 0.205025, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 4.247, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.83058, smooth: false}
         box.material.Rgb: {87, 131, 56}
@@ -1430,11 +1476,15 @@ v2_farmland {
     tree_5 {
       box.transform.Position: {-16.48, 0, 10.98}
       trunk {
+        box.material.PbrTextures: {albedo: vegetation.bark, normal: vegetation.bark_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.0}
         box.transform.Position: {0, 1.013, 0}
         box.geometry.Cylinder: {length: 2.02542, radius: 0.157533, smooth: true}
         box.material.Rgb: {91, 64, 41}
       }
       crown {
+        box.material.PbrTextures: {albedo: vegetation.leaf, normal: vegetation.leaf_n}
+        box.material.texture.Mapping: {mode: MappingObject, size: 1.0}
         box.transform.Position: {0, 3.263, 0}
         box.geometry.IcoSphere: {segments: 1, radius: 1.40654, smooth: false}
         box.material.Rgb: {83, 127, 54}

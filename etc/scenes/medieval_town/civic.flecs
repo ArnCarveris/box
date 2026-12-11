@@ -5,32 +5,32 @@ using box.surface
 @tree ChildOf
 prefab Stall {
   post_fl {
-  box.transform.Position: {1.25, 1.21, 0.85}
-  box.geometry.Box: {x: 0.22, y: 2.42, z: 0.22}
+  box.transform.Position: {x: 1.24, y: 1.21, z: 0.85}
+  box.geometry.Box: {x: 0.2, y: 2.42, z: 0.22}
   box.material.Rgb: {r: 104, g: 66, b: 40}
   box.material.PbrTextures: {albedo: wood, normal: wood_n}
   box.material.texture.Mapping: {mode: MappingFit}
     box.geometry.Bevel: {radius: 0.05}
   }
   post_fr {
-  box.transform.Position: {-1.25, 1.21, 0.85}
-  box.geometry.Box: {x: 0.22, y: 2.42, z: 0.22}
+  box.transform.Position: {x: -1.24, y: 1.21, z: 0.84}
+  box.geometry.Box: {x: 0.2, y: 2.42, z: 0.2}
   box.material.Rgb: {r: 104, g: 66, b: 40}
   box.material.PbrTextures: {albedo: wood, normal: wood_n}
   box.material.texture.Mapping: {mode: MappingFit}
     box.geometry.Bevel: {radius: 0.05}
   }
   post_bl {
-  box.transform.Position: {1.25, 1.37, -0.85}
-  box.geometry.Box: {x: 0.22, y: 2.74, z: 0.22}
+  box.transform.Position: {x: 1.24, y: 1.37, z: -0.85}
+  box.geometry.Box: {x: 0.2, y: 2.74, z: 0.22}
   box.material.Rgb: {r: 104, g: 66, b: 40}
   box.material.PbrTextures: {albedo: wood, normal: wood_n}
   box.material.texture.Mapping: {mode: MappingFit}
     box.geometry.Bevel: {radius: 0.05}
   }
   post_br {
-  box.transform.Position: {-1.25, 1.37, -0.85}
-  box.geometry.Box: {x: 0.22, y: 2.74, z: 0.22}
+  box.transform.Position: {x: -1.24, y: 1.37, z: -0.85}
+  box.geometry.Box: {x: 0.2, y: 2.74, z: 0.22}
   box.material.Rgb: {r: 104, g: 66, b: 40}
   box.material.PbrTextures: {albedo: wood, normal: wood_n}
   box.material.texture.Mapping: {mode: MappingFit}
@@ -89,6 +89,8 @@ prefab Stall {
     box.geometry.Bevel: {radius: 0.04}
   }
   sack {
+    box.material.PbrTextures: {albedo: prop_weave, normal: prop_weave_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
   box.transform.Position: {0.75, 0.32, -0.55}
   box.geometry.Capsule: {length: 0.2, radius: 0.24, smooth: true}
   box.material.Rgb: {176, 150, 108}
@@ -99,6 +101,8 @@ prefab Stall {
   box.transform.Position: {0, 2.56, 0.1}
   box.transform.Rotation: {x: 0.19}
   cloth {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
   box.transform.Position: {z: 0.05}
   box.geometry.Box: {x: 2.84, y: 0.07, z: 2.4}
   box.material.Rgb: {170, 48, 40}
@@ -106,30 +110,40 @@ prefab Stall {
     box.geometry.Bevel: {radius: 0.03}
   }
   stripe_1 {
+    box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
   box.transform.Position: {x: -1.0327, z: 0.05}
   box.geometry.Box: {x: 0.2582, y: 0.078, z: 2.36}
   box.material.Rgb: {236, 226, 200}
   box.material.PbrMaterial: {metallic: 0, roughness: 1}
   }
   stripe_2 {
+  box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
   box.transform.Position: {x: -0.5164, z: 0.05}
   box.geometry.Box: {x: 0.2582, y: 0.078, z: 2.36}
   box.material.Rgb: {236, 226, 200}
   box.material.PbrMaterial: {metallic: 0, roughness: 1}
   }
   stripe_3 {
+  box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
   box.transform.Position: {z: 0.05}
   box.geometry.Box: {x: 0.2582, y: 0.078, z: 2.36}
   box.material.Rgb: {236, 226, 200}
   box.material.PbrMaterial: {metallic: 0, roughness: 1}
   }
   stripe_4 {
+  box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
   box.transform.Position: {x: 0.5164, z: 0.05}
   box.geometry.Box: {x: 0.2582, y: 0.078, z: 2.36}
   box.material.Rgb: {236, 226, 200}
   box.material.PbrMaterial: {metallic: 0, roughness: 1}
   }
   stripe_5 {
+  box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
   box.transform.Position: {x: 1.0327, z: 0.05}
   box.geometry.Box: {x: 0.2582, y: 0.078, z: 2.36}
   box.material.Rgb: {236, 226, 200}
@@ -139,66 +153,88 @@ prefab Stall {
       box.transform.Position: {y: -0.17, z: 1.25}
       box.transform.Rotation: {x: -0.19}
       piece_1 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {-1.2909, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {170, 48, 40}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_2 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {-1.0327, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {236, 226, 200}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_3 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {-0.7745, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {170, 48, 40}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_4 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {-0.5164, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {236, 226, 200}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_5 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {-0.2582, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {170, 48, 40}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_6 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {0.0000, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {236, 226, 200}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_7 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {0.2582, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {170, 48, 40}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_8 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {0.5164, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {236, 226, 200}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_9 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {0.7745, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {170, 48, 40}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_10 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {1.0327, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {236, 226, 200}
         box.material.PbrMaterial: {metallic: 0, roughness: 1}
       }
       piece_11 {
+        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
         box.transform.Position: {1.2909, 0, 0}
         box.geometry.RoundedBox: {x: 0.2542, y: 0.36, z: 0.05, radius: 0.125}
         box.material.Rgb: {170, 48, 40}
@@ -219,41 +255,57 @@ prefab Stall {
     box.geometry.Bevel: {radius: 0.03}
   }
   apple_1 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {-0.18, 0.17, -0.1}
   box.geometry.Sphere: {segments: 12, smooth: true, radius: 0.085}
   box.material.Rgb: {196, 120, 40}
   }
   apple_2 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {0, 0.17, -0.1}
   box.geometry.Sphere: {segments: 12, smooth: true, radius: 0.085}
   box.material.Rgb: {172, 32, 28}
   }
   apple_3 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {0.18, 0.17, -0.1}
   box.geometry.Sphere: {segments: 12, smooth: true, radius: 0.085}
   box.material.Rgb: {172, 32, 28}
   }
   apple_4 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {-0.18, 0.17, 0.1}
   box.geometry.Sphere: {segments: 12, smooth: true, radius: 0.085}
   box.material.Rgb: {196, 120, 40}
   }
   apple_5 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {0, 0.17, 0.1}
   box.geometry.Sphere: {segments: 12, smooth: true, radius: 0.085}
   box.material.Rgb: {172, 32, 28}
   }
   apple_6 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {0.18, 0.17, 0.1}
   box.geometry.Sphere: {segments: 12, smooth: true, radius: 0.085}
   box.material.Rgb: {172, 32, 28}
   }
   apple_7 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {-0.09, 0.27, 0}
   box.geometry.Sphere: {segments: 12, smooth: true, radius: 0.085}
   box.material.Rgb: {196, 120, 40}
   }
   apple_8 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {0.09, 0.27, 0}
   box.geometry.Sphere: {segments: 12, smooth: true, radius: 0.085}
   box.material.Rgb: {172, 32, 28}
@@ -262,26 +314,36 @@ prefab Stall {
   basket {
   box.transform.Position: {0.05, 0, 0.02}
   weave {
+    box.material.PbrTextures: {albedo: prop_weave, normal: prop_weave_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
   box.transform.Position: {0, 0.1, 0}
   box.geometry.Tube: {segments: 16, smooth: true, length: 0.2, radius: 0.24, thickness: 0.03}
   box.material.Rgb: {184, 146, 92}
   }
   bottom {
+    box.material.PbrTextures: {albedo: prop_weave, normal: prop_weave_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
   box.transform.Position: {0, 0.015, 0}
   box.geometry.Cylinder: {segments: 16, smooth: true, length: 0.03, radius: 0.22}
   box.material.Rgb: {160, 124, 76}
   }
   cabbage_1 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 0.3}
   box.transform.Position: {-0.1, 0.17, -0.06}
   box.geometry.IcoSphere: {segments: 2, smooth: true, radius: 0.12}
   box.material.Rgb: {112, 156, 64}
   }
   cabbage_2 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingObject, size: 0.2}
   box.transform.Position: {0.1, 0.17, -0.05}
   box.geometry.IcoSphere: {segments: 2, smooth: true, radius: 0.12}
   box.material.Rgb: {112, 156, 64}
   }
   cabbage_3 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingObject, size: 0.2}
   box.transform.Position: {0, 0.17, 0.1}
   box.geometry.IcoSphere: {segments: 2, smooth: true, radius: 0.12}
   box.material.Rgb: {112, 156, 64}
@@ -290,14 +352,16 @@ prefab Stall {
   bread {
   box.transform.Position: {0.78, 0, 0.02}
   board {
-  box.transform.Position: {0, 0.02, 0}
-  box.geometry.Box: {0.6, 0.04, 0.4}
+  box.transform.Position: {x: 0, y: 0.02, z: 0.01}
+  box.geometry.Box: {x: 0.6, y: 0.04, z: 0.38}
   box.material.Rgb: {120, 88, 62}
   box.material.PbrTextures: {albedo: wood, normal: wood_n}
   box.material.texture.Mapping: {mode: MappingFit}
     box.geometry.Bevel: {radius: 0.015}
   }
   loaf_1 {
+    box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {-0.15, 0.1, -0.08}
   box.geometry.Capsule: {segments: 16, smooth: true, length: 0.14, radius: 0.07}
   box.material.Rgb: {196, 140, 72}
@@ -305,6 +369,8 @@ prefab Stall {
   box.transform.Scale: {0.75, 1, 1}
   }
   loaf_2 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {0.12, 0.1, -0.1}
   box.geometry.Capsule: {segments: 16, smooth: true, length: 0.14, radius: 0.07}
   box.material.Rgb: {196, 140, 72}
@@ -312,6 +378,8 @@ prefab Stall {
   box.transform.Scale: {0.75, 1, 1}
   }
   loaf_3 {
+  box.material.PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
   box.transform.Position: {0, 0.1, 0.1}
   box.geometry.Capsule: {segments: 16, smooth: true, length: 0.14, radius: 0.07}
   box.material.Rgb: {196, 140, 72}
@@ -321,8 +389,8 @@ prefab Stall {
   }
   }
   beam_front {
-    box.transform.Position: {y: 2.27, z: 0.85}
-    box.geometry.Box: {x: 2.72, y: 0.2, z: 0.22}
+    box.transform.Position: {y: 2.27, z: 0.84}
+    box.geometry.Box: {x: 2.72, y: 0.2, z: 0.2}
     box.material.Rgb: {r: 104, g: 66, b: 40}
     box.geometry.Bevel: {radius: 0.04}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
