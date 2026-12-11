@@ -8,7 +8,9 @@ test/assets/scenes/editor_view.flecs (named from the repository root): a camera 
 40 over a 20 by 20 ground, a unit cube on it at the origin, a pole 6 high at (4, 3, 0) and a
 unit button at (-3, 0.5, 0) that counts its clicks.
 """
-from box_client import parse_value
+import math
+
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/scenes/editor_view.flecs"]
@@ -132,3 +134,32 @@ def test_click_on_element_of_scene_reaches_it_while_playing(app):
     app.wait_for('eval "box.editor.state.active == button"', lambda out: value(out) is True,
                  what="the button selected after stopping")
     app.check(button_clicks(app) == 0, "the button handled a click after Stop")
+
+
+def test_cam_look_aims_the_camera_from_the_eye_at_the_target(app):
+    eye, target = (10.0, 5.0, 10.0), (0.0, 1.0, -2.0)
+    app.exec("edit.cam_look 0 %g %g %g %g %g %g" % (eye + target))
+    c = ev(app, "box.editor.state.cams[0]")
+    d = [t - e for t, e in zip(target, eye)]
+    flat = math.hypot(d[0], d[2])
+    near = lambda a, b: abs(a - b) < 1e-3
+    app.check(c["mode"] == "perspective", "the camera is a %s view" % c["mode"])
+    app.check(near(c["yaw"], math.atan2(-d[0], -d[2])), "the yaw is %s" % c["yaw"])
+    app.check(near(c["pitch"], math.atan2(d[1], flat)), "the pitch is %s" % c["pitch"])
+    app.check(near(c["distance"], math.sqrt(sum(x * x for x in d))), "the distance is %s" %
+              c["distance"])
+    app.check(all(near(c["pivot"][k], target[i]) for i, k in enumerate("xyz")),
+              "the pivot is %s" % c["pivot"])
+    got = ev(app, "box.editor.cam_position(box.editor.state.cams[0])")
+    app.check(all(near(got[k], eye[i]) for i, k in enumerate("xyz")), "the eye is %s" % got)
+
+    app.exec("edit.cam_look 0 0 5 0 0 0 0")
+    c = ev(app, "box.editor.state.cams[0]")
+    app.check(near(c["pitch"], -(math.pi / 2 - 0.05)), "the pitch looking down is %s" % c["pitch"])
+    app.check(near(c["yaw"], math.atan2(-d[0], -d[2])), "looking down changed the yaw")
+
+    try:
+        app.exec("edit.cam_look 0 1 2 3 1 2 3")
+        app.fail("edit.cam_look with the eye at the target did not fail")
+    except Failure as e:
+        app.check("same position" in (e.output or ""), "it failed with %s" % e.output)

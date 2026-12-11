@@ -17,6 +17,30 @@ fn cam_put(i: i32, c: ViewCam) -> bool {
   true
 }
 
+// Put the camera of a viewport at an eye position looking at a target position, as a
+// perspective view. Looking straight up or down keeps the yaw and stops short of the target
+// along the view, as the pitch stops short of straight up or down
+fn cam_look(i: i32, ex: f32, ey: f32, ez: f32, tx: f32, ty: f32, tz: f32) -> bool {
+  expect_view(i)
+  const dx: f32 = tx - ex
+  const dy: f32 = ty - ey
+  const dz: f32 = tz - ez
+  const d: f32 = sqrt(dx * dx + dy * dy + dz * dz)
+
+  if d < 0.0001 {
+    fail("The eye and the target are at the same position")
+  }
+
+  const flat: f32 = sqrt(dx * dx + dz * dz)
+  const yaw: f32 = flat < 0.0001 * d ? view_cam(i).yaw : flecs.script.math.atan2(-dx, -dz)
+  const pitch: f32 = flecs.script.math.clamp(flecs.script.math.atan2(dy, flat),
+    -look_pitch_max, look_pitch_max)
+  const f = cam_forward({mode: "perspective", pivot: {ex, ey, ez}, yaw: yaw, pitch: pitch,
+    distance: d})
+  cam_put(i, {mode: "perspective", pivot: {ex + f.x * d, ey + f.y * d, ez + f.z * d},
+    yaw: yaw, pitch: pitch, distance: d})
+}
+
 // Make a viewport the one the editor follows, the one that was used last
 fn view_use(i: i32) -> i32 {
   expect_view(i)
