@@ -85,6 +85,19 @@ def check_reach(app, entities):
     app.check(0.75 <= reach <= 0.9, "framed %s reaches %.2f of the viewport" % (entities, reach))
 
 
+def test_frame_fits_the_region_of_a_scatter(app):
+    app.exec('edit.create 0 field "box.world.Scatter: {extent: [100, 160]}\\n'
+             'box.transform.Position: {200, 0, -40}"')
+    app.exec("edit.select field")
+    app.exec("edit.frame")
+    app.wait_for('eval "box.editor.state.cams[0].pivot"', lambda out: abs(value(out)["x"] - 250) < 1,
+                 what="the pivot at the middle of the region")
+    pivot = ev(app, "box.editor.state.cams[0].pivot")
+    app.check(abs(pivot["z"] - 40) < 1, "the pivot is %s, not at the middle of the region" % pivot)
+    distance = ev(app, "box.editor.state.cams[0].distance")
+    app.check(distance > 100, "the camera is %.1f from a region of 100 by 160" % distance)
+
+
 def test_frame_cube(app):
     check_reach(app, ["cube"])
 

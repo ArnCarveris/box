@@ -179,6 +179,41 @@ fn frame_distance(i: i32, c: ViewCam, center: vec3, lo: vec3, hi: vec3) -> f32 {
   d
 }
 
+// The box around an entity to frame, the lowest and the highest corner, none for an entity with
+// no place: its bounds with the region of a Scatter and the extent of a bounded Terrain, which
+// have no shape of their own, and a point for the rest
+fn frame_box(e: entity) -> vec3[] {
+  const b = box.spatial.bounds(e)
+  const placed = reflect.alive(e) && e.has(box.transform.WorldTransform)
+  const w = placed ? e[box.transform.WorldTransform].position.x : 0
+  const p: vec3 = placed ? {w, e[box.transform.WorldTransform].position.y,
+    e[box.transform.WorldTransform].position.z} : {0, 0, 0}
+  mut lo: vec3 = b.valid ? b.min : {p.x - 0.5, p.y - 0.5, p.z - 0.5}
+  mut hi: vec3 = b.valid ? b.max : {p.x + 0.5, p.y + 0.5, p.z + 0.5}
+
+  if placed && e.has(box.world.Scatter) {
+    const extent = e[box.world.Scatter].extent
+
+    if extent[0] > 0 && extent[1] > 0 {
+      lo = {min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)}
+      hi = {max(hi.x, p.x + extent[0]), max(hi.y, p.y), max(hi.z, p.z + extent[1])}
+    }
+  }
+
+  if placed && e.has(box.terrain.Terrain) {
+    const t = e[box.terrain.Terrain]
+
+    if t.extent > 0 {
+      const low: f32 = t.max_height > t.min_height ? t.min_height : 0
+      const high: f32 = t.max_height > t.min_height ? t.max_height : 0
+      lo = {min(lo.x, p.x - t.extent), min(lo.y, p.y + low), min(lo.z, p.z - t.extent)}
+      hi = {max(hi.x, p.x + t.extent), max(hi.y, p.y + high), max(hi.z, p.z + t.extent)}
+    }
+  }
+
+  b.valid || placed ? [lo, hi] : []
+}
+
 // Put the selection in the middle of every viewport, at a distance that shows all of it
 fn frame() -> bool {
   mut any = false
@@ -186,18 +221,11 @@ fn frame() -> bool {
   mut hi: vec3 = {0, 0, 0}
 
   for e in state.selection {
-    const b = box.spatial.bounds(e)
+    const area = frame_box(e)
 
-    if b.valid {
-      lo = any ? {min(lo.x, b.min.x), min(lo.y, b.min.y), min(lo.z, b.min.z)} : b.min
-      hi = any ? {max(hi.x, b.max.x), max(hi.y, b.max.y), max(hi.z, b.max.z)} : b.max
-      any = true
-    } else if reflect.alive(e) && e.has(box.transform.WorldTransform) {
-      const p = e[box.transform.WorldTransform].position
-      lo = any ? {min(lo.x, p.x - 0.5), min(lo.y, p.y - 0.5), min(lo.z, p.z - 0.5)} :
-        {p.x - 0.5, p.y - 0.5, p.z - 0.5}
-      hi = any ? {max(hi.x, p.x + 0.5), max(hi.y, p.y + 0.5), max(hi.z, p.z + 0.5)} :
-        {p.x + 0.5, p.y + 0.5, p.z + 0.5}
+    if area.count() == 2 {
+      lo = any ? {min(lo.x, area[0].x), min(lo.y, area[0].y), min(lo.z, area[0].z)} : area[0]
+      hi = any ? {max(hi.x, area[1].x), max(hi.y, area[1].y), max(hi.z, area[1].z)} : area[1]
       any = true
     }
   }
