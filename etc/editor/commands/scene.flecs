@@ -50,10 +50,28 @@ fn changed_text(e: entity, component: id) -> string {
   reflect.changed(e, component, "")
 }
 
+// Fail the command when a part of an instance of a prefab has no name, which a statement of the
+// instance needs to name the part: the parts of an instance have the names of the parts of the
+// prefab only when the prefab is declared with @tree ChildOf
+fn expect_named_part(e: entity) -> bool {
+  mut at = e
+
+  while at != 0 && script_get(at, flecs.core.Identifier).script == 0 {
+    if at.name() == "" {
+      fail("{e.path()} is a part of a prefab without names: declare the prefab with @tree ChildOf")
+    }
+
+    at = at.parent()
+  }
+
+  true
+}
+
 // Set a component of a part of an instance of a prefab in the statement of the instance, in
 // the open transaction: a statement in blocks with the names of the parts down to it, which go
 // into the statement of the instance or of the nearest part it declares
 fn prefab_declare(e: entity, statement: string) -> bool {
+  expect_named_part(e)
   mut at = e
   mut names: string[] = []
 
@@ -417,6 +435,10 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
   const v = script_get(e, component, member)
   const what = member == "" ? name : member
   const part = v.script == 0 && (prefab_part(e) || path_placed(e))
+
+  if part {
+    expect_named_part(e)
+  }
 
   if runtime_state(component) {
     fail("{title} of {e.path()} is written by the engine")

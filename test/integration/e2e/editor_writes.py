@@ -271,3 +271,32 @@ def test_loaded_tells_when_the_scene_is_loaded(app):
     app.wait_loaded()
     app.expect("edit.loaded", "true")
     app.expect('eval "house[box.transform.Position].x"', "0")
+
+
+def test_parts_are_addressed_through_a_chain_of_bases(app):
+    app.expect('eval "cart5.wheel.spoke.path()"', '"cart5.wheel.spoke"')
+    app.exec('edit.set cart5.wheel.spoke box.transform.Position "" "{0, 0.2, 0}"')
+    text = source(app, "cart5")
+    expected = ("cart5 : Cart5 {\n"
+                "    Position: {5, 0, 0}\n"
+                "    wheel {\n"
+                "        spoke {\n"
+                "            Position: {y: 0.2}\n"
+                "        }\n"
+                "    }\n"
+                "}")
+    app.check(text == expected, "the instance is written as %s" % json.dumps(text))
+
+
+def test_a_part_without_a_name_is_not_written_as_a_block_without_one(app):
+    status, body = app.request("query", {"expr": "(IsA, Cart2.wheel)", "entity_id": "true"})
+    part = json.loads(body)["results"][0]["name"]
+    app.check(part.startswith("#"), "the part of an instance of Cart2 is named %s" % part)
+    try:
+        app.exec('edit.set %s box.transform.Position "" "{0.8, 0.3, 0}"' % part)
+        app.fail("edit.set of a part without a name did not fail")
+    except Failure as e:
+        app.check("@tree ChildOf" in (e.output or ""), "it failed with %s" % e.output)
+    text = source(app, "cart2")
+    app.check(text == "cart2 : Cart2 {\n    Position: {3, 0, 0}\n}",
+              "the instance is written as %s" % json.dumps(text))

@@ -105,3 +105,34 @@ turner {
     Position: {0, 0, 0}
     Rotation: {0, 0, 0}
 }
+
+@tree ChildOf
+prefab Cart4 {
+    Position: {0, 0, 0}
+    wheel {
+        Position: {0.5, 0.3, 0}
+        spoke {
+            Position: {0, 0.1, 0}
+        }
+    }
+}
+
+@tree ChildOf
+prefab Cart5 : Cart4 {
+    Position: {1, 0, 0}
+}
+
+cart5 : Cart5 {
+    Position: {5, 0, 0}
+}
+
+prefab Cart2 {
+    Position: {0, 0, 0}
+    wheel {
+        Position: {0.5, 0.3, 0}
+    }
+}
+
+cart2 : Cart2 {
+    Position: {3, 0, 0}
+}
