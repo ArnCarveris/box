@@ -47,17 +47,12 @@ townv2_glass {
   streak_k { box.texture.nodes.Remap: {input: streak_n, from_min: 0, from_max: 1, to_min: 0.72, to_max: 1.1} }
   edge_k { box.texture.nodes.Remap: {input: dline, from_min: 0.03, from_max: 0.4, to_min: 0.5, to_max: 1, clamp: true} }
   tint_k { box.texture.nodes.Mix: {a: lift_k, b: tone, factor_value: {0.25, 0, 0, 0}} }
-  glass0 { box.texture.nodes.Multiply: {a: pane, b: tint_k} }
-  glass1 { box.texture.nodes.Multiply: {a: glass0, b: streak_k} }
-  glass { box.texture.nodes.Multiply: {a: glass1, b: edge_k} }
-  albedo_out { box.texture.nodes.Mix: {a: glass, b_value: {0.08, 0.085, 0.095, 1}, factor: cames} }
   bubbles { box.texture.nodes.Noise: {coords: wuv, frequency: 40, octaves: 2, seed: 33} }
   rolled { box.texture.nodes.Remap: {input: bubbles, from_min: 0, from_max: 1, to_min: 0.3, to_max: 0.38} }
   dome { box.texture.nodes.Remap: {input: dline, from_min: 0, from_max: 0.5, to_min: 0, to_max: 0.1, clamp: true} }
   glass_h { box.texture.nodes.Add: {a: rolled, b: dome} }
   relief { box.texture.nodes.Mix: {a: glass_h, b_value: {0.8, 0, 0, 0}, factor: cames} }
   normal_out { box.texture.nodes.Normal: {height: relief, strength: 2} }
-  albedo { box.texture.Graph: {output: albedo_out, width: 1024} }
   normal { box.texture.Graph: {output: normal_out, width: 1024, format: GraphLinear} }
   alt_h {
     nodes.Split: {input: dice, channel: ChannelB}
@@ -84,10 +79,41 @@ townv2_glass {
     }
   }
   swap {
-    nodes.Step: {input: tone, edge_value: {x: 0.78}}
+    nodes.Step: {input: tone, edge_value: {x: 0.9}}
   }
   pane_mix {
     nodes.Mix: {a: pane, b: alt_pane, factor: swap}
+  }
+  glass0b {
+    nodes.Multiply: {a: pane_mix, b: tint_k}
+  }
+  glass1b {
+    nodes.Multiply: {a: glass0b, b: streak_k}
+  }
+  glassb {
+    nodes.Multiply: {a: glass1b, b: edge_k}
+  }
+  albedo_outb {
+    nodes.Mix: {a: glassb, factor: cames, b_value: {x: 0.08, y: 0.085, z: 0.095, w: 1}}
+  }
+  albedo_stained {
+    Graph: {output: albedo_outb, width: 1024}
+  }
+  clear_ramp {
+    nodes.Ramp: {
+      input: tint_k,
+      keys: [
+        {color: {r: 30, g: 44, b: 48}},
+        {position: 0.5, color: {r: 52, g: 74, b: 76}},
+        {position: 1, color: {r: 96, g: 122, b: 118}}
+      ]
+    }
+  }
+  clear_o {
+    nodes.Mix: {a: clear_ramp, factor: cames, b_value: {x: 0.08, y: 0.085, z: 0.095, w: 1}}
+  }
+  albedo_clear {
+    Graph: {output: clear_o, width: 1024}
   }
 }
 
@@ -445,7 +471,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -464,7 +490,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -504,7 +530,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
       hub : DressedStone {
@@ -679,7 +705,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -698,7 +724,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -717,7 +743,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -736,7 +762,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -755,7 +781,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -774,7 +800,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -938,7 +964,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -957,7 +983,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -976,7 +1002,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -995,7 +1021,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1014,7 +1040,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1033,7 +1059,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1199,7 +1225,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
       hub : DressedStone {
@@ -1257,7 +1283,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1276,7 +1302,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1295,7 +1321,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1386,7 +1412,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
       hub : DressedStone {
@@ -1444,7 +1470,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1463,7 +1489,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1482,7 +1508,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1577,7 +1603,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1595,7 +1621,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1614,7 +1640,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1633,7 +1659,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1652,7 +1678,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1671,7 +1697,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1690,7 +1716,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1709,7 +1735,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1755,7 +1781,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1774,7 +1800,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1817,7 +1843,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1860,7 +1886,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1879,7 +1905,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1922,7 +1948,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
@@ -1965,7 +1991,7 @@ prefab townv2_Minster {
         Rgb: {255, 255, 255}
         PbrMaterial: {roughness: 0.3}
         Emissive: {strength: 0.03, color: {150, 120, 200}}
-        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        PbrTextures: {albedo: townv2_glass.albedo_stained, normal: townv2_glass.normal}
         texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }

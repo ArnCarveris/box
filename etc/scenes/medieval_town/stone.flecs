@@ -248,7 +248,11 @@ dressed_face {
   grain_h { nodes.Remap: {input: grain, from_min: 0, from_max: 1, to_min: -0.025, to_max: 0.025} }
   speck { nodes.Noise: {coords: stone_uv, frequency: 150, octaves: 2, seed: 57} }
   speck_h { nodes.Remap: {input: speck, from_min: 0, from_max: 1, to_min: -0.018, to_max: 0.018} }
-  detail1 { nodes.Add: {a: pits_h, b: grain_h} }
+  tool_uv { nodes.Multiply: {a: stone_uv, b_value: {7, 110, 0, 0}} }
+  tool { nodes.Noise: {coords: tool_uv, frequency: 1, octaves: 2, seed: 71} }
+  tool_h { nodes.Remap: {input: tool, from_min: 0, from_max: 1, to_min: -0.03, to_max: 0.03} }
+  pits_t { nodes.Add: {a: pits_h, b: tool_h} }
+  detail1 { nodes.Add: {a: pits_t, b: grain_h} }
   detail0 { nodes.Add: {a: detail1, b: speck_h} }
   detail { nodes.Multiply: {a: detail0, b: dome} }
   stone_h0 { nodes.Multiply: {a: face, b_value: {0.9, 0, 0, 0}} }
@@ -271,7 +275,9 @@ dressed_face {
     {1, {244, 246, 248}}]} }
   grain_col0 { nodes.Remap: {input: grain, from_min: 0, from_max: 1, to_min: 0.84, to_max: 1.08} }
   speck_col { nodes.Remap: {input: speck, from_min: 0.2, from_max: 0.8, to_min: 0.88, to_max: 1.06} }
-  grain_col { nodes.Multiply: {a: grain_col0, b: speck_col} }
+  tool_col { nodes.Remap: {input: tool, from_min: 0, from_max: 1, to_min: 0.9, to_max: 1.06} }
+  grain_col1 { nodes.Multiply: {a: grain_col0, b: speck_col} }
+  grain_col { nodes.Multiply: {a: grain_col1, b: tool_col} }
   pit_col { nodes.Remap: {input: pits, from_min: 0, from_max: 1, to_min: 1, to_max: 0.82} }
   stone_c0 { nodes.Multiply: {a: stone_col, b: tint_col} }
   stone_c1 { nodes.Multiply: {a: stone_c0, b: grain_col} }

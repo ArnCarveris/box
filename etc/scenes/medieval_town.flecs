@@ -10,6 +10,7 @@ include medieval_town/buildings
 include medieval_town/effects
 include medieval_town/ground_textures
 include medieval_town/fittings
+include medieval_town/bailey
 include medieval_town/houses
 include medieval_town/civic
 include medieval_town/walls
@@ -120,5 +121,91 @@ v2_hay_market {
   tavern : Tavern {
     box.transform.Position: {x: -44.5, y: 0.8, z: 61.5}
     box.transform.Rotation: {y: 1.5708}
+  }
+  market {
+    bench_a : Bench {
+      box.transform.Position: {-41.15, 0.80, 59.30}
+      box.transform.Rotation: {0, 1.571, 0}
+    }
+    bench_b : Bench {
+      box.transform.Position: {-41.15, 0.80, 64.20}
+      box.transform.Rotation: {0, 1.571, 0}
+    }
+    trough : Trough {
+      box.transform.Position: {-39.00, 0.80, 61.80}
+      box.transform.Rotation: {0, 1.571, 0}
+    }
+    barrel_a : BarrelClosed {
+      box.transform.Position: {-41.30, 0.80, 66.10}
+      box.transform.Rotation: {0, 0.300, 0}
+    }
+    barrel_b : BarrelClosed {
+      box.transform.Position: {-40.60, 0.80, 66.40}
+      box.transform.Rotation: {0, 1.100, 0}
+    }
+    barrel_c : BarrelOpen {
+      box.transform.Position: {-41.10, 0.80, 57.00}
+      box.transform.Rotation: {0, 0.000, 0}
+    }
+    lamp_a : LampPost {
+      box.transform.Position: {-38.30, 0.80, 57.20}
+      box.transform.Rotation: {0, 0.000, 0}
+    }
+    lamp_b : LampPost {
+      box.transform.Position: {-38.30, 0.80, 66.60}
+      box.transform.Rotation: {0, 0.000, 0}
+    }
+    yard_tree : townv2_FruitA {
+      box.transform.Position: {-44.60, 0.80, 55.90}
+      box.transform.Rotation: {0, 2.000, 0}
+    }
+    yard_wood : Woodpile {
+      box.transform.Position: {-46.90, 0.80, 56.40}
+      box.transform.Rotation: {0, 0.000, 0}
+    }
+    yard_bucket : Bucket {
+      box.transform.Position: {-45.60, 0.80, 56.90}
+      box.transform.Rotation: {0, 0.000, 0}
+    }
+    yard_stack : Haystack {
+      box.transform.Position: {-42.40, 0.80, 55.60}
+      box.transform.Rotation: {0, 0.700, 0}
+    }
+    well : townv2_Well {
+      box.transform.Position: {-34.60, 0.80, 63.60}
+      box.transform.Rotation: {0, 0.400, 0}
+    }
+    wagon_a : Wagon {
+      box.transform.Position: {-33.20, 0.80, 69.60}
+      box.transform.Rotation: {0, 1.720, 0}
+    }
+    hay_1 : HayBale {
+      box.transform.Position: {-37.00, 0.80, 66.60}
+      box.transform.Rotation: {0, 0.100, 0}
+    }
+    hay_2 : HayBale {
+      box.transform.Position: {-36.20, 0.80, 66.80}
+      box.transform.Rotation: {0, -0.050, 0}
+    }
+    hay_3 : HayBale {
+      box.transform.Position: {-36.60, 0.80, 66.70}
+      box.transform.Rotation: {0, 0.000, 0}
+    }
+    stack_e : Haystack {
+      box.transform.Position: {-22.60, 0.80, 69.80}
+      box.transform.Rotation: {0, 2.100, 0}
+    }
+    cart_b : HandCart {
+      box.transform.Position: {-36.40, 0.80, 59.80}
+      box.transform.Rotation: {0, 1.400, 0}
+    }
+    sack_a : Sack {
+      box.transform.Position: {-37.00, 0.80, 64.20}
+      box.transform.Rotation: {0, 0.000, 0}
+    }
+    sack_b : SackLying {
+      box.transform.Position: {-36.40, 0.80, 64.60}
+      box.transform.Rotation: {0, 0.600, 0}
+    }
   }
 }

@@ -249,23 +249,29 @@ prefab townv2_Guildhall {
     win_1 {
       Position: {-5.74, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_2 {
       Position: {-4.1, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_3 {
       Position: {-2.46, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     brace_4_0 {
       Position: {-0.82, 0.882, -0.18}
@@ -288,23 +294,29 @@ prefab townv2_Guildhall {
     win_6 {
       Position: {2.46, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_7 {
       Position: {4.1, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_8 {
       Position: {5.74, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
   }
   upper_back {
@@ -450,30 +462,38 @@ prefab townv2_Guildhall {
     win_2 {
       Position: {-4.1, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_4 {
       Position: {-0.82, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_6 {
       Position: {2.46, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_8 {
       Position: {5.74, 2.604, -0.16}
       Box: {1.017, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
   }
   upper_w {
@@ -588,16 +608,20 @@ prefab townv2_Guildhall {
     win_2 {
       Position: {-0.783, 2.604, -0.16}
       Box: {0.971, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_3 {
       Position: {0.783, 2.604, -0.16}
       Box: {0.971, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     brace_4_0 {
       Position: {2.35, 0.882, -0.18}
@@ -730,16 +754,20 @@ prefab townv2_Guildhall {
     win_2 {
       Position: {-0.783, 2.604, -0.16}
       Box: {0.971, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_3 {
       Position: {0.783, 2.604, -0.16}
       Box: {0.971, 1.428, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     brace_4_0 {
       Position: {2.35, 0.882, -0.18}
@@ -1895,9 +1923,11 @@ prefab townv2_Watermill {
     win_1 {
       Position: {-2.56, 1.984, -0.16}
       Box: {1.058, 1.088, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     brace_2_0 {
       Position: {-0.853, 0.672, -0.18}
@@ -1920,9 +1950,11 @@ prefab townv2_Watermill {
     win_4 {
       Position: {2.56, 1.984, -0.16}
       Box: {1.058, 1.088, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
   }
   upper_e {
@@ -2037,16 +2069,20 @@ prefab townv2_Watermill {
     win_2 {
       Position: {-0.853, 1.984, -0.16}
       Box: {1.058, 1.088, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     win_4 {
       Position: {2.56, 1.984, -0.16}
       Box: {1.058, 1.088, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
   }
   upper_n {
@@ -2153,9 +2189,11 @@ prefab townv2_Watermill {
     win_2 {
       Position: {0, 1.984, -0.16}
       Box: {1.022, 1.088, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     brace_4_0 {
       Position: {3.296, 0.672, -0.18}
@@ -2280,9 +2318,11 @@ prefab townv2_Watermill {
     win_2 {
       Position: {0, 1.984, -0.16}
       Box: {1.022, 1.088, 0.06}
-      Rgb: {58, 72, 128}
-      PbrMaterial: {roughness: 0.1}
-      Emissive: {strength: 0.12, color: {150, 120, 200}}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 0.2}
+      Emissive: {strength: 0.02, color: {150, 120, 200}}
+      PbrTextures: {albedo: townv2_glass.albedo_clear, normal: townv2_glass.normal}
+      texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     brace_4_0 {
       Position: {3.296, 0.672, -0.18}

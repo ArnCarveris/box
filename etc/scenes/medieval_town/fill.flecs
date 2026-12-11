@@ -4,6 +4,7 @@ using box.material
 using box.texture
 using box.world
 using box.mesh
+using box.surface
 
 prefab townv2_FruitA {
   vegetation.FruitTree tree(seed: 41, height: 3.9) { Position: {0, 0, 0} }
@@ -2749,5 +2750,18 @@ v2_hedges {
   hedge_9 : townv2_RoundHedge6 {
     Position: {201.19, 0.75, 30.37}
     Rotation: {0, 0.175, 0}
+  }
+}
+
+v2_bailey_trees {
+  fruit_a : townv2_FruitA {
+    box.transform.Position: {53.80, 16.00, -63.00}
+  }
+  lime_a : townv2_Lime {
+    box.transform.Position: {61.20, 16.00, -63.40}
+  }
+  birch_a : townv2_BirchB {
+    box.transform.Position: {61.00, 16.00, -80.50}
+    box.transform.Rotation: {0, 1.2, 0}
   }
 }

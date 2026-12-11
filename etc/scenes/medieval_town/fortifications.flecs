@@ -152,22 +152,6 @@ prefab townv2_RiverGate {
     Rgb: {196, 180, 160}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
   }
-  leaf_l {
-    Position: {-1.32, 1.9, -2.6}
-    Rotation: {0, 1.2, 0}
-    Box: {1.2, 3.8, 0.14}
-    Rgb: {150, 104, 66}
-    PbrTextures: {albedo: wood, normal: wood_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
-  }
-  leaf_r {
-    Position: {1.32, 1.9, -2.6}
-    Rotation: {0, -1.2, 0}
-    Box: {1.2, 3.8, 0.14}
-    Rgb: {150, 104, 66}
-    PbrTextures: {albedo: wood, normal: wood_n}
-    box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
-  }
   floor : RubbleStone {
     Position: {x: 0, y: 0.06, z: 0}
     Box: {x: 4, y: 0.12, z: 5.96}
@@ -178,6 +162,306 @@ prefab townv2_RiverGate {
     Position: {0, 5.6, 3.15}
     Box: {0.3, 0.45, 0.3}
     Rgb: {255, 214, 150}
+  }
+  gate_l {
+    Position: {x: -1.86, z: 2.4}
+    leaf {
+      Position: {x: 1.855, y: 2.79}
+      ArchPanel: {x: 3.96, y: 5.58, z: 0.1, end: 0.5}
+      Rgb: {r: 206, g: 172, b: 140}
+      PbrTextures: {albedo: prop_staves, normal: prop_staves_n}
+      texture.Mapping: {mode: MappingObject, size: 1.6}
+      hardware {
+        ledge_1 {
+          Position: {x: -0.98, y: -2.24, z: -0.06}
+          Box: {x: 1.88, y: 0.2, z: 0.03}
+          Rgb: {r: 112, g: 74, b: 46}
+          PbrTextures: {albedo: wood, normal: wood_n}
+          texture.Mapping: {mode: MappingFit}
+        }
+        ledge_2 {
+          Position: {x: -0.98, y: -0.99, z: -0.06}
+          Box: {x: 1.88, y: 0.2, z: 0.03}
+          Rgb: {r: 112, g: 74, b: 46}
+          PbrTextures: {albedo: wood, normal: wood_n}
+          texture.Mapping: {mode: MappingFit}
+        }
+        ledge_3 {
+          Position: {x: -0.98, y: 0.26, z: -0.06}
+          Box: {x: 1.88, y: 0.2, z: 0.03}
+          Rgb: {r: 112, g: 74, b: 46}
+          PbrTextures: {albedo: wood, normal: wood_n}
+          texture.Mapping: {mode: MappingFit}
+        }
+        brace {
+          Position: {x: -0.965, y: -0.99, z: -0.088}
+          Rotation: {z: 0.5492}
+          Box: {x: 0.16, y: 2.931, z: 0.03}
+          Rgb: {r: 112, g: 74, b: 46}
+          PbrTextures: {albedo: wood, normal: wood_n}
+          texture.Mapping: {mode: MappingFit}
+        }
+        strap_1 {
+          Position: {x: -1.08, y: -2.24, z: 0.0625}
+          Box: {x: 1.8, y: 0.14, z: 0.025}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        knuckle_1 {
+          Position: {x: -1.855, y: -2.24}
+          Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_1_1 {
+          Position: {x: -1.63, y: -2.24, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_1_2 {
+          Position: {x: -1.23, y: -2.24, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_1_3 {
+          Position: {x: -0.83, y: -2.24, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_1_4 {
+          Position: {x: -0.43, y: -2.24, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        strap_2 {
+          Position: {x: -1.08, y: -0.99, z: 0.0625}
+          Box: {x: 1.8, y: 0.14, z: 0.025}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        knuckle_2 {
+          Position: {x: -1.855, y: -0.99}
+          Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_2_1 {
+          Position: {x: -1.63, y: -0.99, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_2_2 {
+          Position: {x: -1.23, y: -0.99, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_2_3 {
+          Position: {x: -0.83, y: -0.99, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_2_4 {
+          Position: {x: -0.43, y: -0.99, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        strap_3 {
+          Position: {x: -1.08, y: 0.26, z: 0.0625}
+          Box: {x: 1.8, y: 0.14, z: 0.025}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        knuckle_3 {
+          Position: {x: -1.855, y: 0.26}
+          Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_3_1 {
+          Position: {x: -1.63, y: 0.26, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_3_2 {
+          Position: {x: -1.23, y: 0.26, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_3_3 {
+          Position: {x: -0.83, y: 0.26, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_3_4 {
+          Position: {x: -0.43, y: 0.26, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+      }
+    }
+    Rotation: {y: 1.5708}
+  }
+  gate_r {
+    Position: {x: 1.86, z: 2.4}
+    leaf {
+      Position: {x: -1.855, y: 2.79}
+      ArchPanel: {x: 3.96, y: 5.58, z: 0.1, start: 0.5}
+      Rgb: {r: 206, g: 172, b: 140}
+      PbrTextures: {albedo: prop_staves, normal: prop_staves_n}
+      texture.Mapping: {mode: MappingObject, size: 1.6}
+      hardware {
+        ledge_1 {
+          Position: {x: 0.98, y: -2.24, z: -0.06}
+          Box: {x: 1.88, y: 0.2, z: 0.03}
+          Rgb: {r: 112, g: 74, b: 46}
+          PbrTextures: {albedo: wood, normal: wood_n}
+          texture.Mapping: {mode: MappingFit}
+        }
+        ledge_2 {
+          Position: {x: 0.98, y: -0.99, z: -0.06}
+          Box: {x: 1.88, y: 0.2, z: 0.03}
+          Rgb: {r: 112, g: 74, b: 46}
+          PbrTextures: {albedo: wood, normal: wood_n}
+          texture.Mapping: {mode: MappingFit}
+        }
+        ledge_3 {
+          Position: {x: 0.98, y: 0.26, z: -0.06}
+          Box: {x: 1.88, y: 0.2, z: 0.03}
+          Rgb: {r: 112, g: 74, b: 46}
+          PbrTextures: {albedo: wood, normal: wood_n}
+          texture.Mapping: {mode: MappingFit}
+        }
+        brace {
+          Position: {x: 0.965, y: -0.99, z: -0.088}
+          Rotation: {z: -0.5492}
+          Box: {x: 0.16, y: 2.931, z: 0.03}
+          Rgb: {r: 112, g: 74, b: 46}
+          PbrTextures: {albedo: wood, normal: wood_n}
+          texture.Mapping: {mode: MappingFit}
+        }
+        strap_1 {
+          Position: {x: 1.08, y: -2.24, z: 0.0625}
+          Box: {x: 1.8, y: 0.14, z: 0.025}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        knuckle_1 {
+          Position: {x: 1.855, y: -2.24}
+          Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_1_1 {
+          Position: {x: 1.63, y: -2.24, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_1_2 {
+          Position: {x: 1.23, y: -2.24, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_1_3 {
+          Position: {x: 0.83, y: -2.24, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_1_4 {
+          Position: {x: 0.43, y: -2.24, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        strap_2 {
+          Position: {x: 1.08, y: -0.99, z: 0.0625}
+          Box: {x: 1.8, y: 0.14, z: 0.025}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        knuckle_2 {
+          Position: {x: 1.855, y: -0.99}
+          Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_2_1 {
+          Position: {x: 1.63, y: -0.99, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_2_2 {
+          Position: {x: 1.23, y: -0.99, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_2_3 {
+          Position: {x: 0.83, y: -0.99, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_2_4 {
+          Position: {x: 0.43, y: -0.99, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        strap_3 {
+          Position: {x: 1.08, y: 0.26, z: 0.0625}
+          Box: {x: 1.8, y: 0.14, z: 0.025}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        knuckle_3 {
+          Position: {x: 1.855, y: 0.26}
+          Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_3_1 {
+          Position: {x: 1.63, y: 0.26, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_3_2 {
+          Position: {x: 1.23, y: 0.26, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_3_3 {
+          Position: {x: 0.83, y: 0.26, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+        stud_3_4 {
+          Position: {x: 0.43, y: 0.26, z: 0.078}
+          Sphere: {segments: 6, smooth: true, radius: 0.022}
+          Rgb: {r: 46, g: 42, b: 40}
+          PbrMaterial: {metallic: 0.6, roughness: 0.5}
+        }
+      }
+    }
+    Rotation: {y: -1.5708}
   }
 }
 
@@ -1638,9 +1922,10 @@ prefab townv2_Keep {
     cap {
       Position: {0, 39, 0}
       Cone: {segments: 16, length: 7.6, radius: 3.7}
-      Rgb: {255, 255, 255}
-      PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-      box.material.texture.Mapping: {mode: MappingObject, size: 2}
+      Rgb: {236, 236, 244}
+      PbrTextures: {albedo: townv2_rooftiles.albedo_slate, normal: townv2_rooftiles.normal}
+      box.material.texture.Mapping: {}
+      texture.Transform: {scale_x: 11, scale_y: 3.9}
     }
     slit_0 {
       Position: {2.135, 12, 2.135}
@@ -1793,6 +2078,189 @@ v2_castle {
   keep : townv2_Keep {
     Position: {72.00, 15.80, -66.00}
     Rotation: {0, 0.1700, 0}
+  }
+  chapel : townv2_Chapel {
+    Position: {x: 55.5, y: 16, z: -79}
+    Rotation: {y: 0.55}
+  }
+  stable : townv2_Stable {
+    Position: {x: 78.84, y: 16, z: -38.32}
+    Rotation: {y: -3.0509}
+  }
+  bakehouse : townv2_Bakehouse {
+    Position: {x: 59.81, y: 16, z: -39.91}
+    Rotation: {y: 2.7367}
+  }
+  barracks : townv2_Barracks {
+    Position: {x: 67.96, y: 16, z: -86.54}
+    Rotation: {y: -0.5984}
+  }
+  storehouse : townv2_Storehouse {
+    Position: {x: 90.86, y: 16, z: -57.12}
+    Rotation: {y: -1.1839}
+  }
+  smithy : townv2_Smithy {
+    Position: {x: 47.54, y: 16, z: -70.67}
+    Rotation: {y: 1.4288}
+  }
+  hitch_rail : townv2_HitchRail {
+    Position: {x: 77, y: 16, z: -45.7}
+    Rotation: {y: 0.09}
+  }
+  trough_a : Trough {
+    Position: {x: 72.5, y: 16, z: -44.6}
+    Rotation: {y: 0.09}
+  }
+  trough_b : Trough {
+    Position: {x: 83.5, y: 16, z: -44.8}
+    Rotation: {y: 0.09}
+  }
+  bale_a : HayBale {
+    Position: {x: 70.4, y: 16, z: -43.9}
+    Rotation: {y: 0.3}
+  }
+  bale_b : HayBale {
+    Position: {x: 71.5, y: 16, z: -43.6}
+    Rotation: {y: 0.15}
+  }
+  bale_c : HayBale {
+    Position: {x: 70.9, y: 16.45, z: -43.8}
+    Rotation: {y: 0.2}
+  }
+  haystack : Haystack {
+    Position: {x: 86.3, y: 16, z: -42.4}
+  }
+  wagon : Wagon {
+    Position: {x: 68.4, y: 16, z: -46.8}
+    Rotation: {y: 1.35}
+  }
+  barrel_a : BarrelClosed {
+    Position: {x: 65.6, y: 16, z: -43.3}
+  }
+  barrel_b : BarrelClosed {
+    Position: {x: 66.5, y: 16, z: -43}
+  }
+  crate_a : CrateLarge {
+    Position: {x: 64.6, y: 16, z: -43.9}
+    Rotation: {y: 0.3}
+  }
+  dummy_a : townv2_StrawDummy {
+    Position: {x: 82, y: 16, z: -49.5}
+    Rotation: {y: 2.2}
+  }
+  dummy_b : townv2_StrawDummy {
+    Position: {x: 85.2, y: 16, z: -52}
+    Rotation: {y: 2.4}
+  }
+  dummy_c : townv2_StrawDummy {
+    Position: {x: 84, y: 16, z: -46.5}
+    Rotation: {y: 2}
+  }
+  rack_a : townv2_WeaponRack {
+    Position: {x: 89, y: 16, z: -50}
+    Rotation: {y: -1.2}
+  }
+  butt_a : townv2_ArcheryButt {
+    Position: {x: 88.4, y: 16, z: -42.4}
+    Rotation: {y: -2.1}
+  }
+  butt_b : townv2_ArcheryButt {
+    Position: {x: 89.9, y: 16, z: -45}
+    Rotation: {y: -2.1}
+  }
+  butt_c : townv2_ArcheryButt {
+    Position: {x: 91.5, y: 16, z: -47.5}
+    Rotation: {y: -2.1}
+  }
+  brazier_a : townv2_Brazier {
+    Position: {x: 71.2, y: 16, z: -56}
+  }
+  brazier_b : townv2_Brazier {
+    Position: {x: 76.1, y: 16, z: -56.8}
+  }
+  banner_a : townv2_WallBanner {
+    Position: {x: 68.02, y: 12.5, z: -56.69}
+    Rotation: {y: 0.17}
+  }
+  banner_b : townv2_WallBanner {
+    Position: {x: 78.86, y: 12.5, z: -58.55}
+    Rotation: {y: 0.17}
+  }
+  woodpile_a : Woodpile {
+    Position: {x: 50.2, y: 16, z: -77.5}
+    Rotation: {y: 1.43}
+  }
+  bench_a : Bench {
+    Position: {x: 59.3, y: 16, z: -74.2}
+    Rotation: {y: 0.55}
+  }
+  stair_west : wall_kit_Stair {
+    Position: {47.46, 15.88, -78.25}
+    Rotation: {0, -1.7129, 0}
+  }
+  wallbanner_ne_a : townv2_WallBanner {
+    Position: {76.81, 19.90, -80.88}
+    Rotation: {0, -0.5984, 0}
+    Scale: {0.9, 0.9, 0.9}
+  }
+  wallbanner_ne_b : townv2_WallBanner {
+    Position: {79.95, 19.90, -78.74}
+    Rotation: {0, -0.5984, 0}
+    Scale: {0.9, 0.9, 0.9}
+  }
+  wallbanner_east_a : townv2_WallBanner {
+    Position: {87.36, 19.90, -66.49}
+    Rotation: {0, -1.1839, 0}
+    Scale: {0.9, 0.9, 0.9}
+  }
+  wallbanner_nw_a : townv2_WallBanner {
+    Position: {56.63, 19.90, -87.12}
+    Rotation: {0, 0.6202, 0}
+    Scale: {0.9, 0.9, 0.9}
+  }
+  herbbed_a : townv2_HerbBed {
+    Position: {56.00, 16.00, -69.40}
+    Rotation: {0, 0.0800, 0}
+  }
+  herbbed_b : townv2_HerbBed {
+    Position: {56.00, 16.00, -66.40}
+    Rotation: {0, 0.0800, 0}
+  }
+  herbbed_c : townv2_HerbBed {
+    Position: {59.60, 16.00, -69.40}
+    Rotation: {0, 0.0800, 0}
+  }
+  herbbed_d : townv2_HerbBed {
+    Position: {59.60, 16.00, -66.40}
+    Rotation: {0, 0.0800, 0}
+  }
+  woodpile_b : Woodpile {
+    Position: {76.74, 16.00, -79.89}
+    Rotation: {0, -0.5984, 0}
+  }
+  handcart : HandCart {
+    Position: {77.92, 16.00, -76.30}
+    Rotation: {0, -0.1984, 0}
+  }
+  crate_b : CrateLarge {
+    Position: {88.06, 16.00, -52.20}
+    Rotation: {0, -1.1839, 0}
+  }
+  crate_c : CrateSmall {
+    Position: {88.66, 16.90, -51.25}
+    Rotation: {0, -0.8839, 0}
+  }
+  barrel_c : BarrelClosed {
+    Position: {85.42, 16.00, -58.14}
+    Rotation: {0, -1.1839, 0}
+  }
+  barrel_d : BarrelOpen {
+    Position: {86.11, 16.00, -57.24}
+    Rotation: {0, -1.1839, 0}
+  }
+  sack_a : Sack {
+    Position: {84.94, 16.00, -60.11}
+    Rotation: {0, -1.1839, 0}
   }
 }
 

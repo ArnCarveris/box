@@ -190,7 +190,7 @@ prefab townv2_Step : DressedBlock {
   texture.Mapping: {mode: MappingObject, size: 2.4}
 }
 
-prefab townv2_ArchStone : DressedBlock {
+prefab townv2_ArchStone : DressedStone {
   Rgb: {240, 236, 230}
   texture.Mapping: {mode: MappingObject, size: 2.4}
 }
@@ -1667,7 +1667,7 @@ template PlotMass {
             "b{k}" : townv2_Dressing {
               Position: {0 - (lb / 2 - 0.027) * cos(pyaw), base + q0 + 0.16 + k * 0.34, (lb / 2 - 0.027) * sin(pyaw)}
               Rotation: {0, pyaw, 0}
-              Box: {lb, 0.32, 0.04}
+              Box: {lb, 0.3, 0.04}
             }
           }
         }
@@ -1690,25 +1690,28 @@ template PlotMass {
             "b{k}" : townv2_Dressing {
               Position: {0 - (lb / 2 - 0.027) * cos(pyaw), 0.25 + k * 0.34, (lb / 2 - 0.027) * sin(pyaw)}
               Rotation: {0, pyaw, 0}
-              Box: {lb, 0.32, 0.04}
+              Box: {lb, 0.3, 0.04}
             }
           }
         }
       }
     }
+    const tv: i32 = e == n - 1 && n % 2 == 1 ? 2 : e % 2
+    const bh: f32 = tv == 0 ? 0.18 : (tv == 1 ? 0.165 : 0.15)
+    const by: f32 = tv == 0 ? 0 : (tv == 1 ? 0.005 : 0.015)
     if sill {
       "sb{e}" : townv2_BeamH {
-        Position: {(ax0 + ax1) / 2, sd + 0.09, (az0 + az1) / 2}
+        Position: {(ax0 + ax1) / 2, sd + by + bh / 2, (az0 + az1) / 2}
         Rotation: {0, yaw, 0}
-        Box: {ew + 0.04, 0.18, 0.06}
+        Box: {ew + 0.04, bh, 0.06}
         Rgb: timber
       }
     }
-    if stone_ground && storeys > 1 && (r > 1 || jettied == false || uw <= 2.4) {
+    if stone_ground && storeys > 1 && r != 4 && (r > 1 || jettied == false || uw <= 2.4) {
       "tb{e}" : townv2_BeamH {
-        Position: {(ax0 + ax1) / 2, gh, (az0 + az1) / 2}
+        Position: {(ax0 + ax1) / 2, gh - 0.09 + by + bh / 2, (az0 + az1) / 2}
         Rotation: {0, yaw, 0}
-        Box: {ew + 0.04, 0.18, 0.06}
+        Box: {ew + 0.04, bh, 0.06}
         Rgb: timber
       }
     }

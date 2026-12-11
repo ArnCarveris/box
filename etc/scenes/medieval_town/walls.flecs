@@ -83,6 +83,10 @@ prefab outer_wall_Tower {
     box.transform.Position: {0, 15.9, 0}
     box.geometry.Cone: {segments: 24, smooth: true, length: 7.2, radius: 4.5}
     (IsA, Roof)
+    box.material.PbrTextures: {albedo: townv2_rooftiles.albedo_red, normal: townv2_rooftiles.normal}
+    box.material.Rgb: {r: 226, g: 212, b: 200}
+    box.material.texture.Mapping: {}
+    box.material.texture.Transform: {scale_x: 13, scale_y: 3.9}
   }
   finial {
     box.transform.Position: {0, 19.55, 0}
@@ -610,6 +614,10 @@ prefab wall_kit_TowerRound {
     box.transform.Position: {y: 9}
     box.geometry.Cone: {smooth: true, length: 4.4, radius: 2.95}
     (IsA, Roof)
+    box.material.PbrTextures: {albedo: townv2_rooftiles.albedo_red, normal: townv2_rooftiles.normal}
+    box.material.Rgb: {r: 226, g: 212, b: 200}
+    box.material.texture.Mapping: {}
+    box.material.texture.Transform: {scale_x: 9, scale_y: 2.45}
   }
   finial_pole {
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
@@ -714,6 +722,10 @@ prefab wall_kit_TowerSquareTall {
     box.geometry.Cone: {segments: 4, length: 3.6, radius: 2.7}
     box.transform.Rotation: {y: 0.7854}
     (IsA, Roof)
+    box.material.PbrTextures: {albedo: townv2_rooftiles.albedo_red, normal: townv2_rooftiles.normal}
+    box.material.Rgb: {r: 226, g: 212, b: 200}
+    box.material.texture.Mapping: {}
+    box.material.texture.Transform: {scale_x: 8, scale_y: 1.9}
   }
   finial_ball {
     box.transform.Position: {y: 14.25}
@@ -739,227 +751,305 @@ prefab gate_samples_Gatehouse {
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     box.geometry.Bevel: {radius: 0.14}
     door {
-      box.transform.Position: {y: -0.8951, z: -4}
+      box.transform.Position: {y: -0.8951, z: 3.6}
       left {
-        box.transform.Position: {x: -2.35}
+        box.transform.Position: {x: -2.23}
         box.transform.Rotation: {}
         box.transition.Transition: [box.transform.Rotation: {duration: 0.8}]
         leaf {
-          box.transform.Position: {x: 2.35, z: 0.81}
-          box.geometry.ArchPanel: {x: 4.7, y: 7.4099, z: 1.6, end: 0.5}
-          box.material.Rgb: {r: 150, g: 92, b: 50}
-          box.material.PbrTextures: {albedo: wood, normal: wood_n}
-          box.material.texture.Mapping: {mode: MappingFit}
-          iron {
-            box.transform.Position: {}
+          box.transform.Position: {x: 2.225}
+          box.geometry.ArchPanel: {x: 4.7, y: 7.4099, z: 0.1, end: 0.5}
+          box.material.Rgb: {r: 206, g: 172, b: 140}
+          box.material.PbrTextures: {albedo: prop_staves, normal: prop_staves_n}
+          box.material.texture.Mapping: {mode: MappingObject, size: 1.6}
+          hardware {
+            ledge_1 {
+              box.transform.Position: {x: -1.165, y: -3.155, z: -0.06}
+              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.03}
+              box.material.Rgb: {r: 112, g: 74, b: 46}
+              box.material.PbrTextures: {albedo: wood, normal: wood_n}
+              box.material.texture.Mapping: {mode: MappingFit}
+            }
+            ledge_2 {
+              box.transform.Position: {x: -1.165, y: -1.175, z: -0.06}
+              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.03}
+              box.material.Rgb: {r: 112, g: 74, b: 46}
+              box.material.PbrTextures: {albedo: wood, normal: wood_n}
+              box.material.texture.Mapping: {mode: MappingFit}
+            }
+            ledge_3 {
+              box.transform.Position: {x: -1.165, y: 0.805, z: -0.06}
+              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.03}
+              box.material.Rgb: {r: 112, g: 74, b: 46}
+              box.material.PbrTextures: {albedo: wood, normal: wood_n}
+              box.material.texture.Mapping: {mode: MappingFit}
+            }
+            brace {
+              box.transform.Position: {x: -1.15, y: -1.175, z: -0.088}
+              box.transform.Rotation: {z: 0.4474}
+              box.geometry.Box: {x: 0.16, y: 4.392, z: 0.03}
+              box.material.Rgb: {r: 112, g: 74, b: 46}
+              box.material.PbrTextures: {albedo: wood, normal: wood_n}
+              box.material.texture.Mapping: {mode: MappingFit}
+            }
             strap_1 {
-              box.transform.Position: {x: -1.35, y: -2.6, z: -0.82}
-              box.geometry.Box: {x: 2, y: 0.18, z: 0.05}
+              box.transform.Position: {x: -1.45, y: -3.155, z: 0.0625}
+              box.geometry.Box: {x: 1.8, y: 0.14, z: 0.025}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             knuckle_1 {
-              box.transform.Position: {x: -2.3, y: -2.6, z: -0.8}
-              box.geometry.Cylinder: {segments: 8, smooth: true, length: 0.4, radius: 0.08}
+              box.transform.Position: {x: -2.225, y: -3.155}
+              box.geometry.Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_1_1 {
+              box.transform.Position: {x: -2, y: -3.155, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_1_2 {
+              box.transform.Position: {x: -1.6, y: -3.155, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_1_3 {
+              box.transform.Position: {x: -1.2, y: -3.155, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_1_4 {
+              box.transform.Position: {x: -0.8, y: -3.155, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             strap_2 {
-              box.transform.Position: {x: -1.35, y: -0.6, z: -0.82}
-              box.geometry.Box: {x: 2, y: 0.18, z: 0.05}
+              box.transform.Position: {x: -1.45, y: -1.175, z: 0.0625}
+              box.geometry.Box: {x: 1.8, y: 0.14, z: 0.025}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             knuckle_2 {
-              box.transform.Position: {x: -2.3, y: -0.6, z: -0.8}
-              box.geometry.Cylinder: {segments: 8, smooth: true, length: 0.4, radius: 0.08}
+              box.transform.Position: {x: -2.225, y: -1.175}
+              box.geometry.Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_2_1 {
+              box.transform.Position: {x: -2, y: -1.175, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_2_2 {
+              box.transform.Position: {x: -1.6, y: -1.175, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_2_3 {
+              box.transform.Position: {x: -1.2, y: -1.175, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_2_4 {
+              box.transform.Position: {x: -0.8, y: -1.175, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             strap_3 {
-              box.transform.Position: {x: -1.35, y: 1.1, z: -0.82}
-              box.geometry.Box: {x: 2, y: 0.18, z: 0.05}
+              box.transform.Position: {x: -1.45, y: 0.805, z: 0.0625}
+              box.geometry.Box: {x: 1.8, y: 0.14, z: 0.025}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             knuckle_3 {
-              box.transform.Position: {x: -2.3, y: 1.1, z: -0.8}
-              box.geometry.Cylinder: {segments: 8, smooth: true, length: 0.4, radius: 0.08}
+              box.transform.Position: {x: -2.225, y: 0.805}
+              box.geometry.Cylinder: {segments: 8, length: 0.22, radius: 0.055}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
-            band_1 {
-              box.transform.Position: {x: -1.2, y: -2, z: 0.82}
-              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.05}
+            stud_3_1 {
+              box.transform.Position: {x: -2, y: 0.805, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
-            stud_11 {
-              box.transform.Position: {x: -1.9, y: -2, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
+            stud_3_2 {
+              box.transform.Position: {x: -1.6, y: 0.805, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
-            stud_12 {
-              box.transform.Position: {x: -1.2, y: -2, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
+            stud_3_3 {
+              box.transform.Position: {x: -1.2, y: 0.805, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
-            stud_13 {
-              box.transform.Position: {x: -0.5, y: -2, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
+            stud_3_4 {
+              box.transform.Position: {x: -0.8, y: 0.805, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            band_2 {
-              box.transform.Position: {x: -1.2, y: 0.4, z: 0.82}
-              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.05}
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            stud_21 {
-              box.transform.Position: {x: -1.9, y: 0.4, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            stud_22 {
-              box.transform.Position: {x: -1.2, y: 0.4, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            stud_23 {
-              box.transform.Position: {x: -0.5, y: 0.4, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            knocker {
-              box.transform.Position: {x: 0.35, y: -0.7, z: 0.88}
-              box.geometry.Torus: {
-                segments: 16,
-                rings: 6,
-                smooth: true,
-                radius: 0.16,
-                tube: 0.03
-              }
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-              box.transform.Rotation: {x: 1.571}
             }
           }
         }
       }
       right {
-        box.transform.Position: {x: 2.35}
+        box.transform.Position: {x: 2.23}
         box.transform.Rotation: {}
         box.transition.Transition: [box.transform.Rotation: {duration: 0.8}]
         leaf {
-          box.transform.Position: {x: -2.35, z: 0.81}
-          box.geometry.ArchPanel: {x: 4.7, y: 7.4099, z: 1.6, start: 0.5}
-          box.material.Rgb: {r: 150, g: 92, b: 50}
-          box.material.PbrTextures: {albedo: wood, normal: wood_n}
-          box.material.texture.Mapping: {mode: MappingFit}
-          iron {
-            box.transform.Position: {}
+          box.transform.Position: {x: -2.225}
+          box.geometry.ArchPanel: {x: 4.7, y: 7.4099, z: 0.1, start: 0.5}
+          box.material.Rgb: {r: 206, g: 172, b: 140}
+          box.material.PbrTextures: {albedo: prop_staves, normal: prop_staves_n}
+          box.material.texture.Mapping: {mode: MappingObject, size: 1.6}
+          hardware {
+            ledge_1 {
+              box.transform.Position: {x: 1.165, y: -3.155, z: -0.06}
+              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.03}
+              box.material.Rgb: {r: 112, g: 74, b: 46}
+              box.material.PbrTextures: {albedo: wood, normal: wood_n}
+              box.material.texture.Mapping: {mode: MappingFit}
+            }
+            ledge_2 {
+              box.transform.Position: {x: 1.165, y: -1.175, z: -0.06}
+              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.03}
+              box.material.Rgb: {r: 112, g: 74, b: 46}
+              box.material.PbrTextures: {albedo: wood, normal: wood_n}
+              box.material.texture.Mapping: {mode: MappingFit}
+            }
+            ledge_3 {
+              box.transform.Position: {x: 1.165, y: 0.805, z: -0.06}
+              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.03}
+              box.material.Rgb: {r: 112, g: 74, b: 46}
+              box.material.PbrTextures: {albedo: wood, normal: wood_n}
+              box.material.texture.Mapping: {mode: MappingFit}
+            }
+            brace {
+              box.transform.Position: {x: 1.15, y: -1.175, z: -0.088}
+              box.transform.Rotation: {z: -0.4474}
+              box.geometry.Box: {x: 0.16, y: 4.392, z: 0.03}
+              box.material.Rgb: {r: 112, g: 74, b: 46}
+              box.material.PbrTextures: {albedo: wood, normal: wood_n}
+              box.material.texture.Mapping: {mode: MappingFit}
+            }
             strap_1 {
-              box.transform.Position: {x: 1.35, y: -2.6, z: -0.82}
-              box.geometry.Box: {x: 2, y: 0.18, z: 0.05}
+              box.transform.Position: {x: 1.45, y: -3.155, z: 0.0625}
+              box.geometry.Box: {x: 1.8, y: 0.14, z: 0.025}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             knuckle_1 {
-              box.transform.Position: {x: 2.3, y: -2.6, z: -0.8}
-              box.geometry.Cylinder: {segments: 8, smooth: true, length: 0.4, radius: 0.08}
+              box.transform.Position: {x: 2.225, y: -3.155}
+              box.geometry.Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_1_1 {
+              box.transform.Position: {x: 2, y: -3.155, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_1_2 {
+              box.transform.Position: {x: 1.6, y: -3.155, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_1_3 {
+              box.transform.Position: {x: 1.2, y: -3.155, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_1_4 {
+              box.transform.Position: {x: 0.8, y: -3.155, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             strap_2 {
-              box.transform.Position: {x: 1.35, y: -0.6, z: -0.82}
-              box.geometry.Box: {x: 2, y: 0.18, z: 0.05}
+              box.transform.Position: {x: 1.45, y: -1.175, z: 0.0625}
+              box.geometry.Box: {x: 1.8, y: 0.14, z: 0.025}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             knuckle_2 {
-              box.transform.Position: {x: 2.3, y: -0.6, z: -0.8}
-              box.geometry.Cylinder: {segments: 8, smooth: true, length: 0.4, radius: 0.08}
+              box.transform.Position: {x: 2.225, y: -1.175}
+              box.geometry.Cylinder: {segments: 8, length: 0.22, radius: 0.055}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_2_1 {
+              box.transform.Position: {x: 2, y: -1.175, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_2_2 {
+              box.transform.Position: {x: 1.6, y: -1.175, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_2_3 {
+              box.transform.Position: {x: 1.2, y: -1.175, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
+              box.material.Rgb: {r: 46, g: 42, b: 40}
+              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
+            }
+            stud_2_4 {
+              box.transform.Position: {x: 0.8, y: -1.175, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             strap_3 {
-              box.transform.Position: {x: 1.35, y: 1.1, z: -0.82}
-              box.geometry.Box: {x: 2, y: 0.18, z: 0.05}
+              box.transform.Position: {x: 1.45, y: 0.805, z: 0.0625}
+              box.geometry.Box: {x: 1.8, y: 0.14, z: 0.025}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
             knuckle_3 {
-              box.transform.Position: {x: 2.3, y: 1.1, z: -0.8}
-              box.geometry.Cylinder: {segments: 8, smooth: true, length: 0.4, radius: 0.08}
+              box.transform.Position: {x: 2.225, y: 0.805}
+              box.geometry.Cylinder: {segments: 8, length: 0.22, radius: 0.055}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
-            band_1 {
-              box.transform.Position: {x: 1.2, y: -2, z: 0.82}
-              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.05}
+            stud_3_1 {
+              box.transform.Position: {x: 2, y: 0.805, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
-            stud_11 {
-              box.transform.Position: {x: 1.9, y: -2, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
+            stud_3_2 {
+              box.transform.Position: {x: 1.6, y: 0.805, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
-            stud_12 {
-              box.transform.Position: {x: 1.2, y: -2, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
+            stud_3_3 {
+              box.transform.Position: {x: 1.2, y: 0.805, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
             }
-            stud_13 {
-              box.transform.Position: {x: 0.5, y: -2, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
+            stud_3_4 {
+              box.transform.Position: {x: 0.8, y: 0.805, z: 0.078}
+              box.geometry.Sphere: {segments: 6, smooth: true, radius: 0.022}
               box.material.Rgb: {r: 46, g: 42, b: 40}
               box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            band_2 {
-              box.transform.Position: {x: 1.2, y: 0.4, z: 0.82}
-              box.geometry.Box: {x: 2.25, y: 0.2, z: 0.05}
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            stud_21 {
-              box.transform.Position: {x: 1.9, y: 0.4, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            stud_22 {
-              box.transform.Position: {x: 1.2, y: 0.4, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            stud_23 {
-              box.transform.Position: {x: 0.5, y: 0.4, z: 0.86}
-              box.geometry.Sphere: {segments: 8, smooth: true, radius: 0.06}
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-            }
-            knocker {
-              box.transform.Position: {x: -0.35, y: -0.7, z: 0.88}
-              box.geometry.Torus: {
-                segments: 16,
-                rings: 6,
-                smooth: true,
-                radius: 0.16,
-                tube: 0.03
-              }
-              box.material.Rgb: {r: 46, g: 42, b: 40}
-              box.material.PbrMaterial: {metallic: 0.6, roughness: 0.5}
-              box.transform.Rotation: {x: 1.571}
             }
           }
         }
@@ -1494,6 +1584,13 @@ prefab gate_samples_Gatehouse {
       box.transform.Position: {y: 17.4}
       box.geometry.Cone: {smooth: true, length: 7, radius: 3.9}
       (IsA, Roof)
+      box.material.PbrTextures: {
+        albedo: townv2_rooftiles.albedo_red,
+        normal: townv2_rooftiles.normal
+      }
+      box.material.Rgb: {r: 226, g: 212, b: 200}
+      box.material.texture.Mapping: {}
+      box.material.texture.Transform: {scale_x: 11, scale_y: 3.7}
     }
     finial {
       box.transform.Position: {y: 21.1}
@@ -1571,6 +1668,13 @@ prefab gate_samples_Gatehouse {
       box.transform.Position: {y: 17.4}
       box.geometry.Cone: {smooth: true, length: 7, radius: 3.9}
       (IsA, Roof)
+      box.material.PbrTextures: {
+        albedo: townv2_rooftiles.albedo_red,
+        normal: townv2_rooftiles.normal
+      }
+      box.material.Rgb: {r: 226, g: 212, b: 200}
+      box.material.texture.Mapping: {}
+      box.material.texture.Transform: {scale_x: 11, scale_y: 3.7}
     }
     finial {
       box.transform.Position: {y: 21.1}
