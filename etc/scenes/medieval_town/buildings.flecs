@@ -3215,8 +3215,8 @@ prefab Forge {
   base {
     box.transform.Position: {0, 0, 0}
     floor {
-      box.transform.Position: {x: 0.01, y: 0.06, z: 0.2}
-      box.geometry.Box: {x: 7.18, y: 0.12, z: 5.4}
+      box.transform.Position: {x: 0.01, y: 0.05, z: 0.2}
+      box.geometry.Box: {x: 7.18, y: 0.14, z: 5.4}
       box.material.Rgb: {255, 255, 255}
       PbrTextures: {albedo: cobble, normal: cobble_n}
       box.material.texture.Mapping: {mode: MappingFit, size: 1.5}

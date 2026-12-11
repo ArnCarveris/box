@@ -19,7 +19,7 @@ prefab townv2_Guildhall {
     Bevel: {radius: 0.02}
   }
   arcade_0 : DressedStone {
-    Position: {x: -6.4, y: 2.6, z: 4.11}
+    Position: {x: -6.4, y: 2.6, z: 4.1}
     Arch: {x: 3.22, y: 4.6, z: 0.74, opening: 0.68, spring: 0.58}
     Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
@@ -33,14 +33,14 @@ prefab townv2_Guildhall {
     Bevel: {radius: 0.06}
   }
   arcade_2 : DressedStone {
-    Position: {x: 0, y: 2.6, z: 4.12}
-    Arch: {x: 3.22, y: 4.6, z: 0.76, opening: 0.68, spring: 0.58}
+    Position: {x: 0, y: 2.6, z: 4.13}
+    Arch: {x: 3.22, y: 4.6, z: 0.8, opening: 0.68, spring: 0.58}
     Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.06}
   }
   arcade_3 : DressedStone {
-    Position: {x: 3.2, y: 2.6, z: 4.11}
+    Position: {x: 3.2, y: 2.6, z: 4.105}
     Arch: {x: 3.22, y: 4.6, z: 0.78, opening: 0.68, spring: 0.58}
     Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}

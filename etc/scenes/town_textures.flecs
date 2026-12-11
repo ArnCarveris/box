@@ -3,7 +3,7 @@ cobble_h { Gen: {width: 512, seed: 111, layers: [{kind: GenCells, count: 42, dis
 cobble { Gen: {source: cobble_h, output: GenAlbedo, palette: [{255, 246, 236}, {236, 226, 214}, {255, 234, 206}], colors: [{0, {72, 58, 46}}, {0.28, {128, 112, 94}}, {0.75, {184, 168, 144}}, {1, {226, 212, 184}}]} }
 cobble_n { Gen: {source: cobble_h, output: GenNormal, strength: 2.4} }
 plaster_h { Gen: {width: 512, seed: 7, layers: [{kind: GenNoise, frequency: 3, octaves: 3, amount: 1}, {kind: GenNoise, frequency: 12, octaves: 1, amount: 0.08}]} }
-plaster { Gen: {source: plaster_h, output: GenAlbedo, colors: [{0, {232, 210, 172}}, {0.5, {244, 228, 196}}, {1, {252, 242, 218}}]} }
+plaster { Gen: {source: plaster_h, output: GenAlbedo, colors: [{0, {226, 222, 216}}, {0.5, {238, 235, 229}}, {1, {248, 246, 241}}]} }
 plaster_n { Gen: {source: plaster_h, output: GenNormal, strength: 0.4} }
 tiles_h { Gen: {width: 512, seed: 21, layers: [{kind: GenBlocks, courses: 7, per_course: 5, gap: 0.016, softness: 0.05, jitter: 0.05, stagger: 0.5, tones: 3, amount: 1, id_amount: 0.12}, {kind: GenNoise, frequency: 6, octaves: 1, amount: 0.05}]} }
 tiles { Gen: {source: tiles_h, output: GenAlbedo, palette: [{255, 255, 255}, {240, 222, 214}, {255, 238, 210}], colors: [{0, {112, 40, 22}}, {0.35, {176, 70, 40}}, {0.85, {214, 102, 58}}, {1, {240, 146, 96}}]} }

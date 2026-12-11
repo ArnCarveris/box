@@ -1762,8 +1762,8 @@ v2_upper {
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {6.327, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {6.327, 1.12, 0.55}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
@@ -1780,29 +1780,29 @@ v2_upper {
       Position: {-2.83, 0, -10.326}
       Rotation: {0, 1.36, 0}
       face : RubbleStone {
-        Position: {x: 0, y: 5.79, z: 0}
-        Box: {x: 5.918, y: 6.38, z: 1.2}
+        Position: {x: 0, y: 5.788, z: 0}
+        Box: {x: 5.918, y: 6.376, z: 1.205}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.5, -0.35}
-        Box: {5.938, 1.8, 1.4}
+        Box: {5.938, 1.8, 1.405}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.918, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.918, 1.12, 0.555}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.958, 0.14, 0.75}
+        Box: {5.958, 0.145, 0.755}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -1812,29 +1812,29 @@ v2_upper {
       Position: {-1.158, 0, -18.126}
       Rotation: {0, 1.36, 0}
       face : RubbleStone {
-        Position: {0, 6.065, 0}
-        Box: {2.236, 5.89, 1.2}
+        Position: {0, 6.061, 0}
+        Box: {2.236, 5.882, 1.21}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.02, -0.35}
-        Box: {2.256, 1.8, 1.4}
+        Box: {2.256, 1.8, 1.41}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {2.236, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {2.236, 1.12, 0.56}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {2.276, 0.14, 0.75}
+        Box: {2.276, 0.15, 0.76}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -1844,29 +1844,29 @@ v2_upper {
       Position: {-0.387, 0, -21.726}
       Rotation: {0, 1.36, 0}
       face : RubbleStone {
-        Position: {0, 6.16, 0}
-        Box: {6.327, 5.72, 1.2}
+        Position: {0, 6.154, 0}
+        Box: {6.327, 5.708, 1.215}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.2, -0.35}
-        Box: {6.347, 1.8, 1.4}
+        Box: {6.347, 1.8, 1.415}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {6.327, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {6.327, 1.12, 0.565}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {6.367, 0.14, 0.75}
+        Box: {6.367, 0.155, 0.765}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -1876,8 +1876,8 @@ v2_upper {
       Position: {0.813, 0, -27.326}
       Rotation: {0, 1.36, 0}
       face : RubbleStone {
-        Position: {0, 6.51, 0}
-        Box: {6.327, 5.04, 1.2}
+        Position: {0, 6.502, 0}
+        Box: {6.327, 5.024, 1.2}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
@@ -1890,8 +1890,8 @@ v2_upper {
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {6.327, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {6.327, 1.12, 0.55}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
@@ -1909,28 +1909,28 @@ v2_upper {
       Rotation: {0, 0.418, 0}
       face : RubbleStone {
         Position: {0, 7.06, 0}
-        Box: {5.524, 3.96, 1.2}
+        Box: {5.524, 3.96, 1.205}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 5.98, -0.35}
-        Box: {5.544, 1.8, 1.4}
+        Box: {5.544, 1.8, 1.405}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.524, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.524, 1.12, 0.555}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.564, 0.14, 0.75}
+        Box: {5.564, 0.145, 0.755}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -1940,29 +1940,29 @@ v2_upper {
       Position: {8.506, 0, -33.548}
       Rotation: {0, 0.418, 0}
       face : RubbleStone {
-        Position: {0, 7.49, 0}
-        Box: {5.524, 3.12, 1.2}
+        Position: {0, 7.488, 0}
+        Box: {5.524, 3.116, 1.21}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 6.83, -0.35}
-        Box: {5.544, 1.8, 1.4}
+        Box: {5.544, 1.8, 1.41}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.524, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.524, 1.12, 0.56}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.564, 0.14, 0.75}
+        Box: {5.564, 0.15, 0.76}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -1972,29 +1972,29 @@ v2_upper {
       Position: {13.006, 0, -35.548}
       Rotation: {0, 0.418, 0}
       face : RubbleStone {
-        Position: {0, 7.72, 0}
-        Box: {5.524, 2.68, 1.2}
+        Position: {0, 7.716, 0}
+        Box: {5.524, 2.672, 1.215}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 7.28, -0.35}
-        Box: {5.544, 1.8, 1.4}
+        Box: {5.544, 1.8, 1.415}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.524, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.524, 1.12, 0.565}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.564, 0.14, 0.75}
+        Box: {5.564, 0.155, 0.765}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2005,14 +2005,14 @@ v2_upper {
       Rotation: {0, -0.133, 0}
       face : RubbleStone {
         Position: {0, 10.365, 0}
-        Box: {5.644, 3.93, 1.2}
+        Box: {5.644, 3.93, 1.215}
         Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 12.4, 0}
-        Box: {5.684, 0.14, 1.4}
+        Box: {5.684, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2023,14 +2023,14 @@ v2_upper {
       Rotation: {0, -0.133, 0}
       face : RubbleStone {
         Position: {0, 10.645, 0}
-        Box: {5.644, 4.49, 1.2}
+        Box: {5.644, 4.49, 1.215}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 12.96, 0}
-        Box: {5.684, 0.14, 1.4}
+        Box: {5.684, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2041,14 +2041,14 @@ v2_upper {
       Rotation: {0, -0.133, 0}
       face : RubbleStone {
         Position: {0, 10.8, 0}
-        Box: {5.644, 4.8, 1.2}
+        Box: {5.644, 4.8, 1.215}
         Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 13.27, 0}
-        Box: {5.684, 0.14, 1.4}
+        Box: {5.684, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2059,14 +2059,14 @@ v2_upper {
       Rotation: {0, -0.133, 0}
       face : RubbleStone {
         Position: {0, 11.205, 0}
-        Box: {5.644, 5.61, 1.2}
+        Box: {5.644, 5.61, 1.215}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 14.08, 0}
-        Box: {5.684, 0.14, 1.4}
+        Box: {5.684, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2077,14 +2077,14 @@ v2_upper {
       Rotation: {0, -0.133, 0}
       face : RubbleStone {
         Position: {0, 11.625, 0}
-        Box: {5.644, 6.45, 1.2}
+        Box: {5.644, 6.45, 1.215}
         Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 14.92, 0}
-        Box: {5.684, 0.14, 1.4}
+        Box: {5.684, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2095,14 +2095,14 @@ v2_upper {
       Rotation: {0, -1.153, 0}
       face : RubbleStone {
         Position: {0, 11.595, 0}
-        Box: {5.524, 6.39, 1.2}
+        Box: {5.524, 6.39, 1.215}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 14.86, 0}
-        Box: {5.564, 0.14, 1.4}
+        Box: {5.564, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2113,14 +2113,14 @@ v2_upper {
       Rotation: {0, -1.153, 0}
       face : RubbleStone {
         Position: {0, 11.1, 0}
-        Box: {5.524, 5.4, 1.2}
+        Box: {5.524, 5.4, 1.215}
         Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 13.87, 0}
-        Box: {5.564, 0.14, 1.4}
+        Box: {5.564, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2131,14 +2131,14 @@ v2_upper {
       Rotation: {0, -1.153, 0}
       face : RubbleStone {
         Position: {0, 10.71, 0}
-        Box: {5.524, 4.62, 1.2}
+        Box: {5.524, 4.62, 1.215}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 13.09, 0}
-        Box: {5.564, 0.14, 1.4}
+        Box: {5.564, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2149,14 +2149,14 @@ v2_upper {
       Rotation: {0, -1.153, 0}
       face : RubbleStone {
         Position: {0, 10.585, 0}
-        Box: {5.524, 4.37, 1.2}
+        Box: {5.524, 4.37, 1.215}
         Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 12.84, 0}
-        Box: {5.564, 0.14, 1.4}
+        Box: {5.564, 0.155, 1.415}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2166,29 +2166,29 @@ v2_upper {
       Position: {53.548, 0, -4.506}
       Rotation: {0, -1.989, 0}
       face : RubbleStone {
-        Position: {0, 7.7, 0}
-        Box: {5.524, 2.6, 1.2}
+        Position: {0, 7.696, 0}
+        Box: {5.524, 2.592, 1.205}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 7.3, -0.35}
-        Box: {5.544, 1.8, 1.4}
+        Box: {5.544, 1.8, 1.405}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.524, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.524, 1.12, 0.555}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.564, 0.14, 0.75}
+        Box: {5.564, 0.145, 0.755}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2198,29 +2198,29 @@ v2_upper {
       Position: {51.548, 0, -0.006}
       Rotation: {0, -1.989, 0}
       face : RubbleStone {
-        Position: {0, 7.56, 0}
-        Box: {5.524, 2.88, 1.2}
+        Position: {0, 7.554, 0}
+        Box: {5.524, 2.868, 1.21}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 7.02, -0.35}
-        Box: {5.544, 1.8, 1.4}
+        Box: {5.544, 1.8, 1.41}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.524, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.524, 1.12, 0.56}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.564, 0.14, 0.75}
+        Box: {5.564, 0.15, 0.76}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2230,29 +2230,29 @@ v2_upper {
       Position: {47.699, 0, 2.992}
       Rotation: {0, -2.976, 0}
       face : RubbleStone {
-        Position: {0, 7.28, 0}
-        Box: {5.466, 3.44, 1.2}
+        Position: {0, 7.272, 0}
+        Box: {5.466, 3.424, 1.215}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 6.46, -0.35}
-        Box: {5.486, 1.8, 1.4}
+        Box: {5.486, 1.8, 1.415}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.466, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.466, 1.12, 0.565}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.506, 0.14, 0.75}
+        Box: {5.506, 0.155, 0.765}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2276,8 +2276,8 @@ v2_upper {
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.466, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.466, 1.12, 0.55}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
@@ -2294,29 +2294,29 @@ v2_upper {
       Position: {38.099, 0, 4.592}
       Rotation: {0, -2.976, 0}
       face : RubbleStone {
-        Position: {0, 6.795, 0}
-        Box: {5.466, 4.41, 1.2}
+        Position: {0, 6.793, 0}
+        Box: {5.466, 4.406, 1.205}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 5.49, -0.35}
-        Box: {5.486, 1.8, 1.4}
+        Box: {5.486, 1.8, 1.405}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.466, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.466, 1.12, 0.555}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.506, 0.14, 0.75}
+        Box: {5.506, 0.145, 0.755}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2326,29 +2326,29 @@ v2_upper {
       Position: {33.299, 0, 5.392}
       Rotation: {0, -2.976, 0}
       face : RubbleStone {
-        Position: {0, 6.505, 0}
-        Box: {5.466, 4.99, 1.2}
+        Position: {0, 6.501, 0}
+        Box: {5.466, 4.982, 1.21}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.91, -0.35}
-        Box: {5.486, 1.8, 1.4}
+        Box: {5.486, 1.8, 1.41}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.466, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.466, 1.12, 0.56}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.506, 0.14, 0.75}
+        Box: {5.506, 0.15, 0.76}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2358,29 +2358,29 @@ v2_upper {
       Position: {28.499, 0, 6.192}
       Rotation: {0, -2.976, 0}
       face : RubbleStone {
-        Position: {0, 6.22, 0}
-        Box: {5.466, 5.56, 1.2}
+        Position: {0, 6.214, 0}
+        Box: {5.466, 5.548, 1.215}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.34, -0.35}
-        Box: {5.486, 1.8, 1.4}
+        Box: {5.486, 1.8, 1.415}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.466, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.466, 1.12, 0.565}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.506, 0.14, 0.75}
+        Box: {5.506, 0.155, 0.765}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2390,8 +2390,8 @@ v2_upper {
       Position: {23.684, 0, 6.346}
       Rotation: {0, 3.031, 0}
       face : RubbleStone {
-        Position: {0, 6.035, 0}
-        Box: {5.128, 5.93, 1.2}
+        Position: {0, 6.027, 0}
+        Box: {5.128, 5.914, 1.2}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
@@ -2404,8 +2404,8 @@ v2_upper {
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.128, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.128, 1.12, 0.55}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
@@ -2423,28 +2423,28 @@ v2_upper {
       Rotation: {0, 3.031, 0}
       face : RubbleStone {
         Position: {0, 5.905, 0}
-        Box: {5.128, 6.19, 1.2}
+        Box: {5.128, 6.19, 1.205}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.71, -0.35}
-        Box: {5.148, 1.8, 1.4}
+        Box: {5.148, 1.8, 1.405}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.128, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.128, 1.12, 0.555}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.168, 0.14, 0.75}
+        Box: {5.168, 0.145, 0.755}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2454,29 +2454,29 @@ v2_upper {
       Position: {15.734, 0, 5.463}
       Rotation: {0, 3.031, 0}
       face : RubbleStone {
-        Position: {0, 5.85, 0}
-        Box: {3.015, 6.3, 1.2}
+        Position: {0, 5.848, 0}
+        Box: {3.015, 6.296, 1.21}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.6, -0.35}
-        Box: {3.035, 1.8, 1.4}
+        Box: {3.035, 1.8, 1.41}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {3.015, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {3.015, 1.12, 0.56}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {3.055, 0.14, 0.75}
+        Box: {3.055, 0.15, 0.76}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2486,29 +2486,29 @@ v2_upper {
       Position: {9.134, 0, 4.73}
       Rotation: {0, 3.031, 0}
       face : RubbleStone {
-        Position: {0, 5.8, 0}
-        Box: {3.015, 6.4, 1.2}
+        Position: {0, 5.796, 0}
+        Box: {3.015, 6.392, 1.215}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.5, -0.35}
-        Box: {3.035, 1.8, 1.4}
+        Box: {3.035, 1.8, 1.415}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {3.015, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {3.015, 1.12, 0.565}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {3.055, 0.14, 0.75}
+        Box: {3.055, 0.155, 0.765}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2518,8 +2518,8 @@ v2_upper {
       Position: {5.732, 0, 3.537}
       Rotation: {0, 2.678, 0}
       face : RubbleStone {
-        Position: {0, 5.785, 0}
-        Box: {5.072, 6.43, 1.2}
+        Position: {0, 5.779, 0}
+        Box: {5.072, 6.418, 1.2}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
@@ -2532,8 +2532,8 @@ v2_upper {
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.072, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.072, 1.12, 0.55}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
@@ -2550,29 +2550,29 @@ v2_upper {
       Position: {1.732, 0, 1.537}
       Rotation: {0, 2.678, 0}
       face : RubbleStone {
-        Position: {0, 5.765, 0}
-        Box: {5.072, 6.47, 1.2}
+        Position: {0, 5.757, 0}
+        Box: {5.072, 6.454, 1.205}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.43, -0.35}
-        Box: {5.092, 1.8, 1.4}
+        Box: {5.092, 1.8, 1.405}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.072, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.072, 1.12, 0.555}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.112, 0.14, 0.75}
+        Box: {5.112, 0.145, 0.755}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
@@ -2583,28 +2583,28 @@ v2_upper {
       Rotation: {0, 2.678, 0}
       face : RubbleStone {
         Position: {0, 5.73, 0}
-        Box: {5.072, 6.54, 1.2}
+        Box: {5.072, 6.54, 1.21}
         Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.36, -0.35}
-        Box: {5.092, 1.8, 1.4}
+        Box: {5.092, 1.8, 1.41}
         Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
-        Position: {0, 9.55, -0.2}
-        Box: {5.072, 1.1, 0.55}
+        Position: {0, 9.54, -0.2}
+        Box: {5.072, 1.12, 0.56}
         Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
-        Box: {5.112, 0.14, 0.75}
+        Box: {5.112, 0.15, 0.76}
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}

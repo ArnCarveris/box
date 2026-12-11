@@ -37,10 +37,10 @@ v2_terrain {
     top { nodes.Mix: {a: top_left, b: top_right, factor: fx} }
     bottom { nodes.Mix: {a: bottom_left, b: bottom_right, factor: fx} }
     corners { nodes.Mix: {a: top, b: bottom, factor: fy} }
-    ragged { nodes.Noise: {coords: grid, frequency: 3, octaves: 4, seed: 81} }
+    ragged { nodes.Noise: {coords: grid, frequency: 12, octaves: 4, seed: 81} }
     shift {
       nodes.Remap: {
-        input: ragged, from_min: 0, from_max: 1, to_min: -0.4, to_max: 0.4
+        input: ragged, from_min: 0, from_max: 1, to_min: -0.44, to_max: 0.44
       }
     }
 
@@ -51,10 +51,10 @@ v2_terrain {
       }
     }
 
-    mud { nodes.Noise: {coords: grid, frequency: 3, octaves: 5, seed: 82} }
-    ooze { nodes.Noise: {coords: grid, frequency: 9, octaves: 4, seed: 83} }
+    mud { nodes.Noise: {coords: grid, frequency: 14, octaves: 5, seed: 82} }
+    ooze { nodes.Noise: {coords: grid, frequency: 40, octaves: 4, seed: 83} }
     wet { nodes.Noise: {coords: uv, frequency: 3, octaves: 3, seed: 84} }
-    pool { nodes.Smoothstep: {input: wet, edge0_value: {0.66, 0, 0, 0}, edge1_value: {0.7, 0, 0, 0}} }
+    pool { nodes.Smoothstep: {input: wet, edge0_value: {0.8, 0, 0, 0}, edge1_value: {0.86, 0, 0, 0}} }
     moss { nodes.Smoothstep: {
       input: mud,
       edge0_value: {x: 0.56},
@@ -78,7 +78,7 @@ v2_terrain {
     dry { nodes.Remap: {input: pool, from_min: 0, from_max: 1, to_min: 1, to_max: 0} }
     relief { nodes.Multiply: {a: ground, b: dry} }
     height { nodes.Multiply: {a: relief, b_value: {0.8, 0, 0, 0}} }
-    bumps { nodes.Normal: {height: height, strength: 4} }
+    bumps { nodes.Normal: {height: height, strength: 9} }
 
     opaque { nodes.Multiply: {a: color, b_value: {1, 1, 1, 0}} }
     alpha { nodes.Combine: {a: cover} }

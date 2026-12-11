@@ -749,6 +749,7 @@ template TownDoor {
   prop h: f32 = 2.1
   prop drop: f32 = 0
   prop style: i32 = 0
+  prop along: bool = false
   prop leaf: Rgb = {196, 150, 116}
   const two: bool = w > 1.5
   const th = 0.27
@@ -858,14 +859,38 @@ template TownDoor {
   }
   const sh = th + min(drop, 0.62)
   const ns: i32 = max(2, floor(sh / 0.17 + 0.5))
-  steps : townv2_Step {
-    Position: {0, th - sh / 2, 0.28 + ns * 0.14}
-    Stairs: {x: w + 0.36, y: sh, z: ns * 0.28, steps: ns}
-  }
-  if drop > 0.64 {
-    foot : townv2_Step {
-      Position: {0, th - sh - (drop - 0.62) / 2 + 0.01, 0.28 + ns * 0.14}
-      Box: {w + 0.36, drop - 0.64, ns * 0.28 - 0.02}
+  if along {
+    const lw = (w + 0.36) / 2
+    const run = ns * 0.26
+    landing : townv2_Step {
+      Position: {0, th - sh / 2, 0.45}
+      Box: {w + 0.36, sh, 0.34}
+    }
+    flight : townv2_Step {
+      Position: {lw + run / 2, th - sh / 2, 0.33}
+      Rotation: {0, 1.5708, 0}
+      Stairs: {x: 0.54, y: sh, z: run, steps: ns}
+    }
+    if drop > 0.64 {
+      landing_foot : townv2_Step {
+        Position: {0, th - sh - (drop - 0.62) / 2 + 0.01, 0.45}
+        Box: {w + 0.36, drop - 0.64, 0.32}
+      }
+      flight_foot : townv2_Step {
+        Position: {lw + run / 2, th - sh - (drop - 0.62) / 2 + 0.01, 0.33}
+        Box: {run - 0.02, drop - 0.64, 0.52}
+      }
+    }
+  } else {
+    steps : townv2_Step {
+      Position: {0, th - sh / 2, 0.28 + ns * 0.14}
+      Stairs: {x: w + 0.36, y: sh, z: ns * 0.28, steps: ns}
+    }
+    if drop > 0.64 {
+      foot : townv2_Step {
+        Position: {0, th - sh - (drop - 0.62) / 2 + 0.01, 0.28 + ns * 0.14}
+        Box: {w + 0.36, drop - 0.64, ns * 0.28 - 0.02}
+      }
     }
   }
 }
@@ -879,6 +904,7 @@ template WindowUpper : EdgeFacade {
   const n: i32 = max(1, floor(width / bay))
   const np: i32 = n + 1
   const step = width / n
+  const jt: f32 = ((seed * 5) % 6) * 0.003
   for s in 0..storeys {
     for i in 0..n {
       if (i + s + seed) % 2 == 0 && s < 2 {
@@ -895,34 +921,34 @@ template WindowUpper : EdgeFacade {
     }
     if s > 0 && frame == 0 {
       "band{s}" : townv2_Dressing {
-        Position: {0, s * storey_h + (seed % 2) * 0.004, 0.065}
+        Position: {0, s * storey_h + jt, 0.065}
         Box: {width + 0.02, 0.14, 0.05}
       }
     }
   }
   if jetty > 0 {
     beam : townv2_BeamH {
-      Position: {0, 0.1 + (seed % 2) * 0.006, 0.1}
+      Position: {0, 0.1 - jt, 0.1}
       Box: {width - 0.05, 0.24, 0.28}
       Rgb: timber
     }
     soffit : townv2_Planks {
-      Position: {0, -0.012 - (seed % 2) * 0.004, 0.04 - jetty / 2}
+      Position: {0, -0.012 - jt, 0.04 - jetty / 2}
       Box: {width - 0.04, 0.03, jetty - 0.02}
       Rgb: {150, 130, 116}
     }
     const jl = sqrt((jetty + 0.06) * (jetty + 0.06) + 0.25)
     for i in 0..np {
       "j{i}" : townv2_BeamH {
-        Position: {min(width / 2 - 0.1, max(0.1 - width / 2, i * step - width / 2)), -0.11 - (seed % 2) * 0.006, (0.28 - jetty) / 2}
-        Box: {0.16, 0.16, jetty + 0.28}
+        Position: {min(width / 2 - 0.105, max(0.105 - width / 2, i * step - width / 2)), -0.11 - jt, (0.295 - jetty) / 2}
+        Box: {0.16, 0.16, jetty + 0.295}
         Rgb: timber
       }
       const kx = min(width / 2 - 0.1, max(0.1 - width / 2, i * step - width / 2))
       const kclash: bool = dw > 0 && (kx - dx) * (kx - dx) < (dw / 2 + 0.6) * (dw / 2 + 0.6) && gh - dh - 0.5 < 0.6
       if jetty > 0.25 && kclash == false {
         "k{i}" : townv2_BeamH {
-          Position: {kx, -0.45 - (seed % 2) * 0.006, (0.1 - jetty) / 2 + 0.02}
+          Position: {kx, -0.45 - jt, (0.1 - jetty) / 2 + 0.02}
           Rotation: {0 - atan2(0.5, jetty + 0.06), 0, 0}
           Box: {0.13, 0.13, jl}
           Rgb: timber
@@ -1142,12 +1168,12 @@ template ShopFront : EdgeFacade {
       Rgb: timber
     }
     post_l : townv2_BeamV {
-      Position: {xl - 0.09, (yt + 0.2) / 2, 0.13}
+      Position: {xl - 0.095, (yt + 0.2) / 2, 0.13}
       Box: {0.18, yt + 0.2, 0.2}
       Rgb: timber
     }
     post_r : townv2_BeamV {
-      Position: {xr + 0.09, (yt + 0.2) / 2, 0.13}
+      Position: {xr + 0.095, (yt + 0.2) / 2, 0.13}
       Box: {0.18, yt + 0.2, 0.2}
       Rgb: timber
     }
@@ -1181,7 +1207,7 @@ template ShopFront : EdgeFacade {
       "aw1" {
         Position: {ox, (y1 + y2) / 2, (z1 + z2) / 2}
         Rotation: {a1, 0, 0}
-        Box: {ow + 0.5, 0.024, sg + 0.03}
+        Box: {ow + 0.488, 0.024, sg + 0.03}
         Rgb: {255, 255, 255}
         PbrTextures: {albedo: cl, normal: townv2_cloth_n}
         texture.Mapping: {mode: MappingFit, size: 0.5}
@@ -1190,7 +1216,7 @@ template ShopFront : EdgeFacade {
       "aw2" {
         Position: {ox, (y2 + y3) / 2, (z2 + z3) / 2}
         Rotation: {a2, 0, 0}
-        Box: {ow + 0.5, 0.023, sg + 0.03}
+        Box: {ow + 0.476, 0.023, sg + 0.03}
         Rgb: {255, 255, 255}
         PbrTextures: {albedo: cl, normal: townv2_cloth_n}
         texture.Mapping: {mode: MappingFit, size: 0.5}
@@ -1198,7 +1224,7 @@ template ShopFront : EdgeFacade {
       }
       valance {
         Position: {ox, y3 - 0.11, z3 + 0.01}
-        Box: {ow + 0.5, 0.22, 0.02}
+        Box: {ow + 0.464, 0.22, 0.02}
         Rgb: {255, 255, 255}
         PbrTextures: {albedo: cl, normal: townv2_cloth_n}
         texture.Mapping: {mode: MappingFit, size: 0.5}
@@ -1216,7 +1242,7 @@ template ShopFront : EdgeFacade {
       }
       bar : townv2_Iron {
         Position: {ox, y3 - 0.02, z3 - 0.01}
-        Box: {ow + 0.46, 0.03, 0.03}
+        Box: {ow + 0.44, 0.03, 0.03}
       }
     } else if aw == 1 {
       const pd = 1.05
@@ -1380,7 +1406,7 @@ template SideFront : EdgeFacade {
 template BackDoor : EdgeFacade {
   door {
     Position: {0, 0, 0.04}
-    TownDoor: {w: 0.95, h: 1.9, drop: drop, style: 1, leaf: leaf}
+    TownDoor: {w: 0.95, h: 1.9, drop: drop, style: 1, leaf: leaf, along: true}
   }
   for s in 0..storeys {
     "win_{s}" : townv2_Win_small {
@@ -1715,7 +1741,7 @@ template PlotMass {
         "gab{e}" { BeveledPrism: {footprint: [{0 - uw / 2, 0}, {uw / 2, 0}, {g.peak_from - uw / 2, g.peak}], depth: 0.3, bevel: 0} }
       }
       "gab{e}" {
-        Position: {(bx0 + bx1) / 2 - 0.15 * sin(yaw), top, (bz0 + bz1) / 2 - 0.15 * cos(yaw)}
+        Position: {(bx0 + bx1) / 2 - 0.15 * sin(yaw), top - ((seed + e) % 5) * 0.005, (bz0 + bz1) / 2 - 0.15 * cos(yaw)}
         Rotation: {-1.5708, yaw, 0}
         Rgb: color
         PbrTextures: {albedo: plaster, normal: plaster_n}
@@ -1742,12 +1768,12 @@ template PlotMass {
               Rgb: timber
             }
             king : townv2_BeamV {
-              Position: {pk, g.peak * 0.45, 0.055}
+              Position: {pk, g.peak * 0.45, 0.062}
               Box: {0.18, g.peak * 0.8, 0.06}
               Rgb: timber
             }
             collar : townv2_BeamH {
-              Position: {pk, g.peak * 0.45, 0.065}
+              Position: {pk, g.peak * 0.45, 0.071}
               Box: {uw * 0.5, 0.16, 0.06}
               Rgb: timber
             }

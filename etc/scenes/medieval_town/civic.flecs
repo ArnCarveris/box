@@ -389,8 +389,8 @@ prefab Stall {
   }
   }
   beam_front {
-    box.transform.Position: {y: 2.27, z: 0.84}
-    box.geometry.Box: {x: 2.72, y: 0.2, z: 0.2}
+    box.transform.Position: {y: 2.27, z: 0.85}
+    box.geometry.Box: {x: 2.72, y: 0.2, z: 0.24}
     box.material.Rgb: {r: 104, g: 66, b: 40}
     box.geometry.Bevel: {radius: 0.04}
     box.material.PbrTextures: {albedo: wood, normal: wood_n}
