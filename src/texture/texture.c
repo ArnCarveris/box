@@ -1341,6 +1341,7 @@ static void BoxTextureUpdate(
     if (t) {
         box_textures_quality_update(it->world, t);
         box_textures_gen_update(it->world, t);
+        box_texture_caches_update(t);
     }
 }
 

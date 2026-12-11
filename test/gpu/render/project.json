@@ -1715,6 +1715,8 @@
                     "writes_images",
                     "reads_images",
                     "script_change_removes_images",
+                    "unrelated_edit_keeps_images",
+                    "graph_edit_keeps_other_images",
                     "disabled_writes_nothing",
                     "animated_not_written",
                     "preview_evaluates_read_image"

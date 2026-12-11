@@ -261,10 +261,10 @@ typedef struct box_textures_t {
                                  *   TextureReadback or image changed or its readback is in
                                  *   flight */
     int32_t previews;           /**< Entities with a TextureNodePreview */
-    ecs_map_t cache_dirs;       /**< Hash of the path of a cache folder to its
-                                 *   box_texture_cache_dir_t */
-    ecs_map_t cache_written;    /**< Hash of the path and the script code of the image files
-                                 *   written or being written */
+    ecs_map_t cache_dirs;       /**< Script entity to the box_texture_cache_dir_t of its
+                                 *   cache folder */
+    ecs_map_t cache_written;    /**< Hash of the path of the image files written or being
+                                 *   written */
     box_job_group_t cache_writes; /**< Job group of the writes of the image files */
     uint64_t cache_prelude;     /**< Hash of the shared code of the graph stages, 0 before it
                                  *   was read */
@@ -387,7 +387,6 @@ typedef struct box_texture_job_t {
                                  *   success */
     char **cache;               /**< The file that keeps each image of graph
                                  *   (TextureGraphFiles), NULL when they are not kept; owned */
-    uint64_t cache_source;      /**< Hash of the code of the script file of the files */
     bool cached;                /**< The images of graph were read from their files */
 } box_texture_job_t;
 
@@ -1069,7 +1068,6 @@ uint32_t box_textures_anisotropy(
 typedef struct box_texture_cache_entry_t {
     char *path;                 /**< The image file */
     uint64_t key;               /**< Hash of what the graph computes its image from */
-    uint64_t source;            /**< Hash of the code of the script file that declares it */
     uint32_t ticket;            /**< Ticket of the readback of the image to write, 0 for none */
     bool write;                 /**< The file did not have the image: it is written once the
                                  *   backend evaluated the graph */
@@ -1219,6 +1217,15 @@ void box_texture_caches_init(
  * @param t The registry
  */
 void box_texture_caches_fini(
+    box_textures_t *t);
+
+/** Remove the image files that no graph asked for from the folders of the scripts whose code
+ * changed, once no graph asked for another file since the last call and no generation is
+ * waiting. Called every frame.
+ *
+ * @param t The registry
+ */
+void box_texture_caches_update(
     box_textures_t *t);
 
 /** Decode an image file in memory: a PNG into bytes, or a Radiance .hdr into floats.

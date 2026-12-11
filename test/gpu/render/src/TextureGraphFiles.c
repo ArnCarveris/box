@@ -375,6 +375,231 @@ void TextureGraphFiles_script_change_removes_images(void)
     rmdir(dir);
 }
 
+void TextureGraphFiles_unrelated_edit_keeps_images(void)
+{
+    char dir[] = "/tmp/box_tgf_XXXXXX", script[256], cache[256], parent[256];
+    test_assert(mkdtemp(dir) != NULL);
+    snprintf(script, sizeof(script), "%s/files.flecs", dir);
+    snprintf(parent, sizeof(parent), "%s/texture_cache", dir);
+    snprintf(cache, sizeof(cache), "%s/files", parent);
+
+    char first[TGF_IMAGES][64];
+    int32_t pass, f, i, images = 0, kept = 0, stale = 0, evaluations = 0;
+    for (pass = 0; pass < 2; pass ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        App *app = ecs_singleton_get_mut(world, App);
+        app->headless = true;
+        app->unpaced = true;
+        ecs_singleton_modified(world, App);
+        ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+        ecs_singleton_set(world, TextureGraphFiles, {.enabled = true});
+        ecs_set(world, ecs_new(world), Surface, {
+            .width = 16, .height = 16, .resolution_scale = 1});
+
+        char *asset = box_app_locate("test/assets/textures/graph/files.flecs");
+        FILE *in = fopen(asset, "rb");
+        FILE *out = fopen(script, "wb");
+        char buf[4096];
+        test_assert(in != NULL && out != NULL);
+        size_t n = fread(buf, 1, sizeof(buf) - 64, in);
+        buf[n] = '\0';
+        if (pass == 1) {
+            strcat(buf, "\nunrelated {}\n");
+        }
+
+        fwrite(buf, 1, strlen(buf), out);
+        fclose(in);
+        fclose(out);
+        ecs_os_free(asset);
+        test_assert(ecs_script(world, {.entity = ecs_new(world), .filename = script}) != 0);
+
+        for (f = 0; f < TGF_FRAMES; f ++) {
+            ecs_progress(world, 1.0f / 60);
+            box_render_sync(world);
+            images = 0;
+            kept = 0;
+            stale = 0;
+            DIR *d = opendir(cache);
+            struct dirent *entry;
+            while (d && (entry = readdir(d))) {
+                if (strstr(entry->d_name, ".tmp") || !(strstr(entry->d_name, ".png") ||
+                    strstr(entry->d_name, ".hdr") || strstr(entry->d_name, ".tex")))
+                {
+                    continue;
+                }
+
+                if (pass == 0 && images < TGF_IMAGES) {
+                    snprintf(first[images], sizeof(first[images]), "%s", entry->d_name);
+                }
+
+                for (i = 0; pass == 1 && i < TGF_IMAGES; i ++) {
+                    kept += !strcmp(entry->d_name, first[i]);
+                }
+
+                images ++;
+            }
+
+            if (d) {
+                closedir(d);
+            }
+
+            stale = pass == 1 ? TGF_IMAGES - kept : 0;
+            if (pass == 0 ? images == TGF_IMAGES : images == TGF_IMAGES && f > 120) {
+                break;
+            }
+        }
+
+        for (f = 0; f < 10; f ++) {
+            ecs_progress(world, 1.0f / 60);
+            box_render_sync(world);
+        }
+
+        const TextureGraphStats *stats = ecs_singleton_get(world, TextureGraphStats);
+        test_assert(stats != NULL);
+        evaluations = stats->evaluations;
+        if (pass == 0) {
+            test_assert(evaluations > 0);
+        }
+
+        ecs_fini(world);
+    }
+
+    test_int(images, TGF_IMAGES);
+    test_int(kept, TGF_IMAGES);
+    test_int(evaluations, 0);
+
+    DIR *d = opendir(cache);
+    struct dirent *entry;
+    while ((entry = readdir(d))) {
+        char file[512];
+        snprintf(file, sizeof(file), "%s/%s", cache, entry->d_name);
+        if (entry->d_name[0] != '.') {
+            remove(file);
+        }
+    }
+
+    closedir(d);
+    rmdir(cache);
+    rmdir(parent);
+    remove(script);
+    rmdir(dir);
+}
+
+void TextureGraphFiles_graph_edit_keeps_other_images(void)
+{
+    char dir[] = "/tmp/box_tgf_XXXXXX", script[256], cache[256], parent[256];
+    test_assert(mkdtemp(dir) != NULL);
+    snprintf(script, sizeof(script), "%s/files.flecs", dir);
+    snprintf(parent, sizeof(parent), "%s/texture_cache", dir);
+    snprintf(cache, sizeof(cache), "%s/files", parent);
+
+    char first[TGF_IMAGES][64];
+    int32_t pass, f, i, images = 0, kept = 0, stale = 0, evaluations = 0;
+    for (pass = 0; pass < 2; pass ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        App *app = ecs_singleton_get_mut(world, App);
+        app->headless = true;
+        app->unpaced = true;
+        ecs_singleton_modified(world, App);
+        ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+        ecs_singleton_set(world, TextureGraphFiles, {.enabled = true});
+        ecs_set(world, ecs_new(world), Surface, {
+            .width = 16, .height = 16, .resolution_scale = 1});
+
+        char *asset = box_app_locate("test/assets/textures/graph/files.flecs");
+        FILE *in = fopen(asset, "rb");
+        FILE *out = fopen(script, "wb");
+        char buf[4096];
+        test_assert(in != NULL && out != NULL);
+        size_t n = fread(buf, 1, sizeof(buf) - 64, in);
+        buf[n] = '\0';
+        char *scale = strstr(buf, "scale: 3");
+        test_assert(scale != NULL);
+        if (pass == 1) {
+            scale[7] = '4';
+        }
+
+        fwrite(buf, 1, strlen(buf), out);
+        fclose(in);
+        fclose(out);
+        ecs_os_free(asset);
+        test_assert(ecs_script(world, {.entity = ecs_new(world), .filename = script}) != 0);
+
+        for (f = 0; f < TGF_FRAMES; f ++) {
+            ecs_progress(world, 1.0f / 60);
+            box_render_sync(world);
+            images = 0;
+            kept = 0;
+            stale = 0;
+            DIR *d = opendir(cache);
+            struct dirent *entry;
+            while (d && (entry = readdir(d))) {
+                if (strstr(entry->d_name, ".tmp") || !(strstr(entry->d_name, ".png") ||
+                    strstr(entry->d_name, ".hdr") || strstr(entry->d_name, ".tex")))
+                {
+                    continue;
+                }
+
+                if (pass == 0 && images < TGF_IMAGES) {
+                    snprintf(first[images], sizeof(first[images]), "%s", entry->d_name);
+                }
+
+                for (i = 0; pass == 1 && i < TGF_IMAGES; i ++) {
+                    kept += !strcmp(entry->d_name, first[i]);
+                }
+
+                images ++;
+            }
+
+            if (d) {
+                closedir(d);
+            }
+
+            stale = pass == 1 ? TGF_IMAGES - kept : 0;
+            if (pass == 0 ? images == TGF_IMAGES : images == TGF_IMAGES && stale == 4) {
+                break;
+            }
+        }
+
+        for (f = 0; f < 10; f ++) {
+            ecs_progress(world, 1.0f / 60);
+            box_render_sync(world);
+        }
+
+        const TextureGraphStats *stats = ecs_singleton_get(world, TextureGraphStats);
+        test_assert(stats != NULL);
+        evaluations = stats->evaluations;
+        if (pass == 0) {
+            test_assert(evaluations > 0);
+        }
+
+        ecs_fini(world);
+    }
+
+    test_int(images, TGF_IMAGES);
+    test_int(kept, 2);
+    test_int(stale, 4);
+    test_assert(evaluations > 0);
+
+    DIR *d = opendir(cache);
+    struct dirent *entry;
+    while ((entry = readdir(d))) {
+        char file[512];
+        snprintf(file, sizeof(file), "%s/%s", cache, entry->d_name);
+        if (entry->d_name[0] != '.') {
+            remove(file);
+        }
+    }
+
+    closedir(d);
+    rmdir(cache);
+    rmdir(parent);
+    remove(script);
+    rmdir(dir);
+}
+
 void TextureGraphFiles_disabled_writes_nothing(void)
 {
     char dir[] = "/tmp/box_tgf_XXXXXX", script[256], parent[256];

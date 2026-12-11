@@ -22,6 +22,20 @@
 #define GEN_CELLS "test/assets/textures/gen/cells.flecs"
 #define GEN_BLOCKS_TONES "test/assets/textures/gen/blocks_tones.flecs"
 
+/** Script of two independent height fields, with the seed of each and a tail of the script */
+#define GEN_PAIR \
+    "using box.texture\n\n" \
+    "first {Gen: {width: 32, height: 32, seed: %d, " \
+        "layers: [{kind: GenNoise, frequency: 4, octaves: 2, amount: 1}]}}\n\n" \
+    "second {Gen: {width: 32, height: 32, seed: %d, " \
+        "layers: [{kind: GenNoise, frequency: 4, octaves: 2, amount: 1}]}}\n%s"
+
+/** Script of one of the height fields of GEN_PAIR */
+#define GEN_SINGLE \
+    "using box.texture\n\n" \
+    "second {Gen: {width: 32, height: 32, seed: 2, " \
+        "layers: [{kind: GenNoise, frequency: 4, octaves: 2, amount: 1}]}}\n"
+
 /** Create a headless world, which waits for its texture loads.
  *
  * @return The world
@@ -1448,6 +1462,352 @@ void TextureGen_files_write_and_read(void) {
     char hash[512];
     snprintf(hash, sizeof(hash), "%s/hash", cache);
     remove(hash);
+    rmdir(cache);
+    rmdir(parent);
+    remove(script);
+    rmdir(dir);
+}
+
+void TextureGen_files_unrelated_edit_keeps_images(void) {
+    // materials/textures
+    char dir[] = "/tmp/box_gen_keep_XXXXXX", script[256], parent[256], cache[256], file[512];
+    char names[2][64], code[1024], swap[512], other[512];
+    uint8_t *first[2] = {0}, *again[2] = {0};
+    int32_t sizes[2] = {0}, size, i, f, count, fresh, pass;
+    test_assert(mkdtemp(dir) != NULL);
+    snprintf(script, sizeof(script), "%s/graphs.flecs", dir);
+    snprintf(parent, sizeof(parent), "%s/texture_cache", dir);
+    snprintf(cache, sizeof(cache), "%s/graphs", parent);
+
+    for (pass = 0; pass < 2; pass ++) {
+        snprintf(code, sizeof(code), GEN_PAIR, 1, 2, pass ? "\nunrelated {}\n" : "");
+        FILE *out = fopen(script, "wb");
+        test_assert(out != NULL);
+        fwrite(code, 1, strlen(code), out);
+        fclose(out);
+
+        ecs_world_t *world = world_new();
+        ecs_singleton_set(world, TextureGraphFiles, {.enabled = true});
+        test_assert(ecs_script(world, {.entity = ecs_new(world), .filename = script}) != 0);
+        const char *gen_names[2] = { "first", "second" };
+        for (i = 0; i < 2; i ++) {
+            ecs_entity_t gen = ecs_lookup(world, gen_names[i]);
+            if (!gen) {
+                continue;
+            }
+
+            uint8_t *bytes = gen_bytes(world, gen, &size);
+            if (pass == 0) {
+                first[i] = bytes;
+                sizes[i] = size;
+            } else {
+                again[i] = bytes;
+            }
+        }
+
+        for (f = 0; f < 5000; f ++) {
+            ecs_progress(world, 0);
+            ecs_os_sleep(0, 1000000);
+            count = 0;
+            fresh = 0;
+            DIR *d = opendir(cache);
+            struct dirent *entry;
+            while (d && (entry = readdir(d))) {
+                if (!strstr(entry->d_name, ".png") || strstr(entry->d_name, ".tmp")) {
+                    continue;
+                }
+
+                bool known = false;
+                for (i = 0; i < 2; i ++) {
+                    known |= pass == 1 && !strcmp(entry->d_name, names[i]);
+                }
+
+                if (pass == 0 && count < 2) {
+                    snprintf(names[count], sizeof(names[0]), "%s", entry->d_name);
+                }
+
+                count ++;
+                fresh += pass == 1 && !known;
+            }
+
+            if (d) {
+                closedir(d);
+            }
+
+            if (pass == 0 ? count == 2 : count == 2 && f > 100) {
+                break;
+            }
+        }
+
+        if (pass == 1) {
+            test_int(count, 2);
+            test_int(fresh, 0);
+            for (i = 0; i < 2; i ++) {
+                test_int(sizes[i], size);
+                test_assert(!memcmp(again[i], first[1 - i], (size_t)size));
+            }
+        }
+
+        ecs_fini(world);
+        if (pass == 0) {
+            snprintf(file, sizeof(file), "%s/%s", cache, names[0]);
+            snprintf(swap, sizeof(swap), "%s/swap.png", cache);
+            snprintf(other, sizeof(other), "%s/%s", cache, names[1]);
+            test_int(rename(file, swap), 0);
+            test_int(rename(other, file), 0);
+            test_int(rename(swap, other), 0);
+        }
+    }
+
+    DIR *d = opendir(cache);
+    struct dirent *entry;
+    while (d && (entry = readdir(d))) {
+        if (entry->d_name[0] != '.') {
+            snprintf(file, sizeof(file), "%s/%s", cache, entry->d_name);
+            remove(file);
+        }
+    }
+
+    if (d) {
+        closedir(d);
+    }
+
+    for (i = 0; i < 2; i ++) {
+        ecs_os_free(first[i]);
+        ecs_os_free(again[i]);
+    }
+
+    rmdir(cache);
+    rmdir(parent);
+    remove(script);
+    rmdir(dir);
+}
+
+void TextureGen_files_graph_edit_recomputes_only_it(void) {
+    // materials/textures
+    char dir[] = "/tmp/box_gen_edit_XXXXXX", script[256], parent[256], cache[256], file[512];
+    char names[2][64], code[1024], swap[512], other[512];
+    uint8_t *first[2] = {0}, *again[2] = {0};
+    int32_t sizes[2] = {0}, size, i, f, count, fresh, pass;
+    test_assert(mkdtemp(dir) != NULL);
+    snprintf(script, sizeof(script), "%s/graphs.flecs", dir);
+    snprintf(parent, sizeof(parent), "%s/texture_cache", dir);
+    snprintf(cache, sizeof(cache), "%s/graphs", parent);
+
+    for (pass = 0; pass < 2; pass ++) {
+        snprintf(code, sizeof(code), GEN_PAIR, pass ? 3 : 1, 2, "");
+        FILE *out = fopen(script, "wb");
+        test_assert(out != NULL);
+        fwrite(code, 1, strlen(code), out);
+        fclose(out);
+
+        ecs_world_t *world = world_new();
+        ecs_singleton_set(world, TextureGraphFiles, {.enabled = true});
+        test_assert(ecs_script(world, {.entity = ecs_new(world), .filename = script}) != 0);
+        const char *gen_names[2] = { "first", "second" };
+        for (i = 0; i < 2; i ++) {
+            ecs_entity_t gen = ecs_lookup(world, gen_names[i]);
+            if (!gen) {
+                continue;
+            }
+
+            uint8_t *bytes = gen_bytes(world, gen, &size);
+            if (pass == 0) {
+                first[i] = bytes;
+                sizes[i] = size;
+            } else {
+                again[i] = bytes;
+            }
+        }
+
+        for (f = 0; f < 5000; f ++) {
+            ecs_progress(world, 0);
+            ecs_os_sleep(0, 1000000);
+            count = 0;
+            fresh = 0;
+            DIR *d = opendir(cache);
+            struct dirent *entry;
+            while (d && (entry = readdir(d))) {
+                if (!strstr(entry->d_name, ".png") || strstr(entry->d_name, ".tmp")) {
+                    continue;
+                }
+
+                bool known = false;
+                for (i = 0; i < 2; i ++) {
+                    known |= pass == 1 && !strcmp(entry->d_name, names[i]);
+                }
+
+                if (pass == 0 && count < 2) {
+                    snprintf(names[count], sizeof(names[0]), "%s", entry->d_name);
+                }
+
+                count ++;
+                fresh += pass == 1 && !known;
+            }
+
+            if (d) {
+                closedir(d);
+            }
+
+            if (pass == 0 ? count == 2 : count == 2 && fresh == 1) {
+                break;
+            }
+        }
+
+        if (pass == 1) {
+            test_int(count, 2);
+            test_int(fresh, 1);
+            test_assert(memcmp(again[0], first[0], (size_t)size));
+            test_assert(memcmp(again[0], first[1], (size_t)size));
+            test_assert(!memcmp(again[1], first[0], (size_t)size));
+        }
+
+        ecs_fini(world);
+        if (pass == 0) {
+            snprintf(file, sizeof(file), "%s/%s", cache, names[0]);
+            snprintf(swap, sizeof(swap), "%s/swap.png", cache);
+            snprintf(other, sizeof(other), "%s/%s", cache, names[1]);
+            test_int(rename(file, swap), 0);
+            test_int(rename(other, file), 0);
+            test_int(rename(swap, other), 0);
+        }
+    }
+
+    DIR *d = opendir(cache);
+    struct dirent *entry;
+    while (d && (entry = readdir(d))) {
+        if (entry->d_name[0] != '.') {
+            snprintf(file, sizeof(file), "%s/%s", cache, entry->d_name);
+            remove(file);
+        }
+    }
+
+    if (d) {
+        closedir(d);
+    }
+
+    for (i = 0; i < 2; i ++) {
+        ecs_os_free(first[i]);
+        ecs_os_free(again[i]);
+    }
+
+    rmdir(cache);
+    rmdir(parent);
+    remove(script);
+    rmdir(dir);
+}
+
+void TextureGen_files_removed_graph_prunes_its_image(void) {
+    // materials/textures
+    char dir[] = "/tmp/box_gen_prune_XXXXXX", script[256], parent[256], cache[256], file[512];
+    char names[2][64], code[1024], swap[512], other[512];
+    uint8_t *first[2] = {0}, *again[2] = {0};
+    int32_t sizes[2] = {0}, size, i, f, count, fresh, pass;
+    test_assert(mkdtemp(dir) != NULL);
+    snprintf(script, sizeof(script), "%s/graphs.flecs", dir);
+    snprintf(parent, sizeof(parent), "%s/texture_cache", dir);
+    snprintf(cache, sizeof(cache), "%s/graphs", parent);
+
+    for (pass = 0; pass < 2; pass ++) {
+        if (pass) {
+            snprintf(code, sizeof(code), "%s", GEN_SINGLE);
+        } else {
+            snprintf(code, sizeof(code), GEN_PAIR, 1, 2, "");
+        }
+        FILE *out = fopen(script, "wb");
+        test_assert(out != NULL);
+        fwrite(code, 1, strlen(code), out);
+        fclose(out);
+
+        ecs_world_t *world = world_new();
+        ecs_singleton_set(world, TextureGraphFiles, {.enabled = true});
+        test_assert(ecs_script(world, {.entity = ecs_new(world), .filename = script}) != 0);
+        const char *gen_names[2] = { "first", "second" };
+        for (i = 0; i < 2; i ++) {
+            ecs_entity_t gen = ecs_lookup(world, gen_names[i]);
+            if (!gen) {
+                continue;
+            }
+
+            uint8_t *bytes = gen_bytes(world, gen, &size);
+            if (pass == 0) {
+                first[i] = bytes;
+                sizes[i] = size;
+            } else {
+                again[i] = bytes;
+            }
+        }
+
+        for (f = 0; f < 5000; f ++) {
+            ecs_progress(world, 0);
+            ecs_os_sleep(0, 1000000);
+            count = 0;
+            fresh = 0;
+            DIR *d = opendir(cache);
+            struct dirent *entry;
+            while (d && (entry = readdir(d))) {
+                if (!strstr(entry->d_name, ".png") || strstr(entry->d_name, ".tmp")) {
+                    continue;
+                }
+
+                bool known = false;
+                for (i = 0; i < 2; i ++) {
+                    known |= pass == 1 && !strcmp(entry->d_name, names[i]);
+                }
+
+                if (pass == 0 && count < 2) {
+                    snprintf(names[count], sizeof(names[0]), "%s", entry->d_name);
+                }
+
+                count ++;
+                fresh += pass == 1 && !known;
+            }
+
+            if (d) {
+                closedir(d);
+            }
+
+            if (pass == 0 ? count == 2 : count == 1 && f > 100) {
+                break;
+            }
+        }
+
+        if (pass == 1) {
+            test_int(count, 1);
+            test_int(fresh, 0);
+            test_assert(ecs_lookup(world, "first") == 0);
+            test_assert(!memcmp(again[1], first[0], (size_t)size));
+        }
+
+        ecs_fini(world);
+        if (pass == 0) {
+            snprintf(file, sizeof(file), "%s/%s", cache, names[0]);
+            snprintf(swap, sizeof(swap), "%s/swap.png", cache);
+            snprintf(other, sizeof(other), "%s/%s", cache, names[1]);
+            test_int(rename(file, swap), 0);
+            test_int(rename(other, file), 0);
+            test_int(rename(swap, other), 0);
+        }
+    }
+
+    DIR *d = opendir(cache);
+    struct dirent *entry;
+    while (d && (entry = readdir(d))) {
+        if (entry->d_name[0] != '.') {
+            snprintf(file, sizeof(file), "%s/%s", cache, entry->d_name);
+            remove(file);
+        }
+    }
+
+    if (d) {
+        closedir(d);
+    }
+
+    for (i = 0; i < 2; i ++) {
+        ecs_os_free(first[i]);
+        ecs_os_free(again[i]);
+    }
+
     rmdir(cache);
     rmdir(parent);
     remove(script);
