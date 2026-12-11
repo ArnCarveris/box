@@ -6,6 +6,7 @@
 #include "include/instance.wgsl"
 #include "include/draw_range.wgsl"
 #include "include/cull_instance.wgsl"
+#include "include/surface_data.wgsl"
 #include "include/hiz_test.wgsl"
 
 struct Cull {
@@ -27,6 +28,8 @@ struct Frustum {
     planes: array<vec4f, 6>,
     clip_w: vec4f,
     size: vec4f,
+    // x: first word of the counters of its view in args (drawn, frustum culled, range culled),
+    // y: its flags.
     flags: vec4u,
     // World position of the light of a shadow tile, w 1, w 0 for a frustum without a light.
     light: vec4f,
@@ -56,6 +59,10 @@ struct Job {
     // job of cull_lod adds to the level of an instance, without a crossfade, 1 for the casters
     // of a shadow, whose texels do not resolve the finer level.
     range: vec4f,
+    // 1 for a batch whose bounds hold the local bounds of the parametric surfaces of its
+    // instances: an instance with a surface is tested with its own bounds (p[22] and p[23] of
+    // its surface), the others with those of the job.
+    surfaces: u32,
 };
 
 // Words of the arguments of a draw: its indexed indirect draw arguments, the instance count the
@@ -69,9 +76,6 @@ struct Visible {
     asset_base: u32,
     base_vertex: u32,
 };
-
-// Words of the counters of a cull view: drawn, frustum culled, range culled and one unused.
-const COUNTERS: u32 = 4u;
 
 // Job without history: a blended draw, or a draw of a view without occlusion.
 const NONE: u32 = 0xffffffffu;
@@ -92,8 +96,9 @@ const LOD_LEVELS: u32 = 4u;
 const FRUSTUM_HISTORY: u32 = 4u;
 
 // Words of a table entry: job, first scan word, workgroups, draw arguments, first visible entry,
-// counters, then for a late entry with a history its early draw arguments plus one and first
-// early visible entry, which it appends what it keeps to, else two zeros.
+// first word of its counters in args, then for a late entry with a history its early draw
+// arguments plus one and first early visible entry, which it appends what it keeps to, else two
+// zeros.
 const ENTRY_WORDS: u32 = 8u;
 
 // Words of a workgroup of the cull_instances list: job, first scan word of the job, first table
@@ -104,11 +109,11 @@ const LIST_WORDS: u32 = 4u;
 @group(0) @binding(1) var<storage, read> jobs: array<Job>;
 @group(0) @binding(2) var<storage, read_write> visible_slots: array<Visible>;
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
-@group(0) @binding(4) var<storage, read_write> counters: array<atomic<u32>>;
 @group(0) @binding(5) var<storage, read> slot_lists: array<u32>;
 @group(0) @binding(6) var<storage, read_write> scan_words: array<u32>;
 @group(0) @binding(7) var<uniform> frustums: array<Frustum, 32>;
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
+@group(1) @binding(3) var<storage, read> surfaces: array<SurfaceData>;
 @group(2) @binding(0) var<storage, read_write> history: array<u32>;
 @group(2) @binding(1) var pyramid: texture_2d<f32>;
 
@@ -130,10 +135,21 @@ var<workgroup> group_ranged: array<atomic<u32>, 32>;
 var<workgroup> scan_sums: array<u32, 256>;
 var<workgroup> hiz_tile: array<f32, 64>;
 
-// The box around the bounds of a job moved into world space by a model matrix, grown by the
-// reach of a swaying batch.
-fn bounds(job: Job, m: mat4x4f) -> InstanceBox {
-    var result = instance_box(m, job.center, job.extent);
+// The local bounds an instance of a job is tested with: those of its surface for a job with
+// surfaces and an instance with one, else those of the job.
+fn local_bounds(job: Job, slot: u32) -> InstanceBox {
+    var result = InstanceBox(job.center, job.extent);
+    if (job.surfaces != 0u && surfaces[slot].p[0].x != 0.0) {
+        result = InstanceBox(surfaces[slot].p[22].xyz, surfaces[slot].p[23].xyz);
+    }
+
+    return result;
+}
+
+// The box around the local bounds of an instance moved into world space by its model matrix,
+// grown by the reach of a swaying batch.
+fn bounds(job: Job, own_box: InstanceBox, m: mat4x4f) -> InstanceBox {
+    var result = instance_box(m, own_box.center, own_box.extent);
     if (job.reach != 0u) {
         result.extent += vec3f(bitcast<f32>(job.reach));
     }
@@ -170,9 +186,9 @@ fn visible(b: InstanceBox, f: u32) -> bool {
 // level whose texels are a third of the rectangle covers it with at most four by four texels,
 // and the instance is hidden when its nearest depth is farther than the farthest depth they
 // hold. A box that reaches behind the camera or in front of the near plane is never hidden.
-fn occluded(job: Job, m: mat4x4f) -> bool {
-    let local_center = job.center;
-    let local_extent = job.extent;
+fn occluded(job: Job, own_box: InstanceBox, m: mat4x4f) -> bool {
+    let local_center = own_box.center;
+    let local_extent = own_box.extent;
     var center = m[0].xyz * local_center.x + m[1].xyz * local_center.y + m[2].xyz * local_center.z +
         m[3].xyz;
     var ax = m[0].xyz * local_extent.x;
@@ -180,7 +196,7 @@ fn occluded(job: Job, m: mat4x4f) -> bool {
     var az = m[2].xyz * local_extent.z;
     // A swaying instance tests the world box around its moved vertices.
     if (job.reach != 0u) {
-        let b = bounds(job, m);
+        let b = bounds(job, own_box, m);
         center = b.center;
         ax = vec3f(b.extent.x, 0.0, 0.0);
         ay = vec3f(0.0, b.extent.y, 0.0);
@@ -253,7 +269,9 @@ fn phase_of(f: u32) -> u32 {
 // Whether a frustum draws an instance in its phase, and whether it is outside the frustum. An
 // instance out of its draw range (ranged) is never drawn, the callers count it as range culled.
 // The late phase writes the history of a job that has one.
-fn decide(job: Job, slot: u32, m: mat4x4f, b: InstanceBox, f: u32, ranged: bool) -> vec2<bool> {
+fn decide(job: Job, slot: u32, m: mat4x4f, own_box: InstanceBox, b: InstanceBox, f: u32,
+    ranged: bool) -> vec2<bool>
+{
     let phase = phase_of(f);
     let framed = visible(b, f) && slot + 1u != job.exclude;
     let inside = framed && !ranged;
@@ -261,7 +279,7 @@ fn decide(job: Job, slot: u32, m: mat4x4f, b: InstanceBox, f: u32, ranged: bool)
     if (phase == PHASE_EARLY) {
         draw = inside && (job.history == NONE || history[job.history + slot] == 0u);
     } else if (phase == PHASE_LATE) {
-        let now = inside && !occluded(job, m);
+        let now = inside && !occluded(job, own_box, m);
         draw = now;
         if (job.history != NONE) {
             draw = now && history[job.history + slot] != 0u;
@@ -304,7 +322,8 @@ fn cull_instances(
     if (index < job.count) {
         let slot = listed_slot(job.first, job.list, index);
         let m = instance_model(transforms[slot], cull.origin);
-        let b = bounds(job, m);
+        let own_box = local_bounds(job, slot);
+        let b = bounds(job, own_box, m);
         var drawn = 0u;
         var culled = 0u;
         var ranged = 0u;
@@ -317,7 +336,7 @@ fn cull_instances(
             bits &= bits - 1u;
             var d = vec2<bool>(false, true);
             if (!fixture || !holds(b, f)) {
-                d = decide(job, slot, m, b, f, hidden);
+                d = decide(job, slot, m, own_box, b, f, hidden);
             }
             if (d.x) {
                 drawn |= 1u << f;
@@ -384,7 +403,7 @@ fn cull_instances(
             let e = entry + k * ENTRY_WORDS;
             atomicStore(&args[scan_words[e + 3u] * ARGS + 1u], total);
             if (total > 0u) {
-                atomicAdd(&counters[scan_words[e + 5u] * COUNTERS], total);
+                atomicAdd(&args[scan_words[e + 5u]], total);
             }
 
             let early = scan_words[e + 6u];
@@ -400,12 +419,12 @@ fn cull_instances(
 
         let culled = atomicLoad(&group_culled[local]);
         if (culled > 0u) {
-            atomicAdd(&counters[frustums[local].flags.x * COUNTERS + 1u], culled);
+            atomicAdd(&args[frustums[local].flags.x + 1u], culled);
         }
 
         let ranged = atomicLoad(&group_ranged[local]);
         if (ranged > 0u) {
-            atomicAdd(&counters[frustums[local].flags.x * COUNTERS + 2u], ranged);
+            atomicAdd(&args[frustums[local].flags.x + 2u], ranged);
         }
     }
 }
@@ -460,7 +479,7 @@ fn cull_scan(
     if (local == 255u) {
         let total = scan_sums[255];
         atomicStore(&args[scan_words[entry + 3u] * ARGS + 1u], total);
-        atomicAdd(&counters[scan_words[entry + 5u] * COUNTERS], total);
+        atomicAdd(&args[scan_words[entry + 5u]], total);
         let early = scan_words[entry + 6u];
         if (early != 0u && total > 0u) {
             atomicAdd(&args[(early - 1u) * ARGS + 1u], total);
@@ -552,7 +571,8 @@ fn cull_ordered(
             let m = instance_model(transforms[slot], cull.origin);
             let range = range_at(job, m);
             let hidden = range_hidden(range);
-            let d = decide(job, slot, m, bounds(job, m), f, hidden);
+            let own_box = local_bounds(job, slot);
+            let d = decide(job, slot, m, own_box, bounds(job, own_box, m), f, hidden);
             draw = d.x;
             packed = ranged_slot(slot, range);
             if (draw) {
@@ -581,11 +601,11 @@ fn cull_ordered(
     }
 
     if (local == 0u) {
-        let counter = frustums[f].flags.x * COUNTERS;
+        let counter = frustums[f].flags.x;
         atomicStore(&args[job.args * ARGS + 1u], count);
-        atomicAdd(&counters[counter], count);
-        atomicAdd(&counters[counter + 1u], atomicLoad(&group_culled[0]));
-        atomicAdd(&counters[counter + 2u], atomicLoad(&group_ranged[0]));
+        atomicAdd(&args[counter], count);
+        atomicAdd(&args[counter + 1u], atomicLoad(&group_culled[0]));
+        atomicAdd(&args[counter + 2u], atomicLoad(&group_ranged[0]));
     }
 }
 

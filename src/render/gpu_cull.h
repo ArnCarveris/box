@@ -238,6 +238,10 @@ typedef struct box_gpu_cull_job_t {
     float range[4];                 /**< DrawRange near, far and fade, all 0 for none: instances out
                                      *   of range of the uniforms' camera are culled; w: levels a
                                      *   level job adds to the camera's level, without crossfade */
+    uint32_t surfaces;              /**< 1 for a batch whose bounds hold those of the parametric
+                                     *   surfaces of its instances: an instance with a surface is
+                                     *   tested with its own local bounds, 0 for the others */
+    uint32_t pad[3];                /**< Zero, the size of Job in cull.wgsl */
 } box_gpu_cull_job_t;
 
 /** Workgroups along x of a cull_lod dispatch at most; each one strides over the instances */
@@ -283,7 +287,8 @@ typedef struct box_gpu_cull_frustum_t {
     vec4 planes[6];                 /**< World space planes, inside where non negative */
     vec4 clip_w;                    /**< Row of the view projection that gives clip w */
     vec4 size;                      /**< Pixels per unit at w 1, smallest size, w guard, unused */
-    uint32_t flags[4];              /**< Index of its counters, its flags, two unused */
+    uint32_t flags[4];              /**< First word of its counters in the argument buffer,
+                                     *   set by the upload, its flags, two unused */
     vec4 light;                     /**< World position of the light of a shadow tile, w 1, w 0
                                      *   for a frustum without a light */
 } box_gpu_cull_frustum_t;
@@ -425,12 +430,14 @@ typedef struct box_gpu_cull_t {
     WGPUPipelineLayout hiz_reduce_pipeline_layout; /**< Pipeline layout of the other levels */
     WGPUBuffer uniforms;            /**< box_gpu_cull_uniforms_t per dispatch */
     WGPUBuffer jobs;                /**< box_gpu_cull_job_t */
-    WGPUBuffer args;                /**< Indexed indirect draw arguments, per draw */
-    WGPUBuffer counters;            /**< Drawn and frustum culled instances per cull view */
+    WGPUBuffer args;                /**< Indexed indirect draw arguments, per draw, then the
+                                     *   counters of the cull views from counter_base */
     uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
     uint64_t jobs_size;             /**< Bytes of the job buffer */
     uint64_t args_size;             /**< Bytes of the argument buffer */
-    uint64_t counters_size;         /**< Bytes of the counter buffer */
+    uint32_t counter_base;          /**< Word of the argument buffer where the counters of the
+                                     *   cull views start, after the draw arguments: drawn,
+                                     *   frustum culled and range culled instances per view */
     box_gpu_written_t uniforms_written; /**< Uniforms last written to the uniform buffer */
     box_gpu_written_t jobs_written; /**< Jobs last written to the job buffer */
     ecs_vec_t pages;                /**< box_gpu_cull_page_t, kept between targets */

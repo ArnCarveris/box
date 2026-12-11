@@ -1,10 +1,7 @@
 #pragma once
 
 #include "terrain.wgsl"
-
-struct SurfaceData {
-    p: array<vec4f, 24>,
-};
+#include "surface_data.wgsl"
 
 var<private> surface_data: SurfaceData;
 

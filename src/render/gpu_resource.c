@@ -78,7 +78,7 @@ void box_gpu_instance_layouts_init(
     WGPUBindGroupLayoutEntry entries[6] = {
         box_gpu_entry_readonly(0, WGPUShaderStage_Vertex | WGPUShaderStage_Compute, 0),
         box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
-        box_gpu_entry_readonly(3, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(3, WGPUShaderStage_Vertex | WGPUShaderStage_Compute, 0),
         box_gpu_entry_readonly(2, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_readonly(4, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_readonly(5, WGPUShaderStage_Vertex, 0)

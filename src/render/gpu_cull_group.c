@@ -428,6 +428,7 @@ static uint32_t box_gpu_cull_job(
     }
 
     box_gpu_batch_bounds(gpu, b, job->center, job->extent);
+    job->surfaces = b->bounded ? 1u : 0u;
 
     return result;
 }
@@ -1099,7 +1100,7 @@ static void box_gpu_cull_group_add(
         }
 
         block[f] = fd->frustum;
-        block[f].flags[0] = cv->counter;
+        block[f].flags[0] = 0;
         block[f].flags[1] = cv->flags;
         block[f].flags[2] = 0;
         block[f].flags[3] = 0;

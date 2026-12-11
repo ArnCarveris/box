@@ -51,12 +51,11 @@ void box_gpu_cull_init(
     ecs_os_mutex_lock(gpu->lock);
     gpu->cull = c;
     ecs_os_mutex_unlock(gpu->lock);
-    WGPUBindGroupLayoutEntry entries[8] = {
+    WGPUBindGroupLayoutEntry entries[7] = {
         box_gpu_entry_dynamic(0, WGPUShaderStage_Compute, sizeof(box_gpu_cull_uniforms_t)),
         box_gpu_entry_readonly(1, WGPUShaderStage_Compute, 0),
         box_gpu_entry_storage(2, WGPUShaderStage_Compute),
         box_gpu_entry_storage(3, WGPUShaderStage_Compute),
-        box_gpu_entry_storage(4, WGPUShaderStage_Compute),
         box_gpu_entry_readonly(5, WGPUShaderStage_Compute, 0),
         box_gpu_entry_storage(6, WGPUShaderStage_Compute),
         box_gpu_entry_dynamic(7, WGPUShaderStage_Compute, BOX_GPU_CULL_FRUSTUMS_SIZE)
@@ -76,7 +75,7 @@ void box_gpu_cull_init(
         .size = sizeof(box_render_transform_t)
     });
     c->layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = entries });
     box_gpu_hiz_init(gpu);
     WGPUBindGroupLayout groups[3] = { c->layout, gpu->transform_layout, c->history_layout };
     c->pipeline_layout = box_gpu_pipeline_layout_create(gpu,
@@ -176,7 +175,6 @@ void box_gpu_cull_fini(
     box_gpu_written_free(&c->uniforms_written);
     box_gpu_written_free(&c->jobs_written);
     BOX_GPU_RELEASE(c->args, wgpuBufferRelease);
-    BOX_GPU_RELEASE(c->counters, wgpuBufferRelease);
     box_gpu_compute_set_release(&c->pipelines);
     BOX_GPU_RELEASE(c->pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(c->layout, wgpuBindGroupLayoutRelease);
@@ -390,17 +388,16 @@ static void box_gpu_cull_page_upload(
         (uint64_t)lists * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
     scan_new = box_gpu_buffer_reserve(gpu, &pg->scan, &pg->scan_size,
         (uint64_t)pg->scan_used * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
-    WGPUBindGroupEntry entries[8] = {
+    WGPUBindGroupEntry entries[7] = {
         { .binding = 0, .buffer = c->uniforms, .size = sizeof(box_gpu_cull_uniforms_t) },
         { .binding = 1, .buffer = c->jobs, .size = c->jobs_size },
         { .binding = 2, .buffer = pg->visible, .size = pg->visible_size },
         { .binding = 3, .buffer = c->args, .size = c->args_size },
-        { .binding = 4, .buffer = c->counters, .size = c->counters_size },
         { .binding = 5, .buffer = pg->lists, .size = pg->lists_size },
         { .binding = 6, .buffer = pg->scan, .size = pg->scan_size },
         { .binding = 7, .buffer = c->uniforms, .size = BOX_GPU_CULL_FRUSTUMS_SIZE }
     };
-    box_gpu_group_get(gpu, &pg->group, c->layout, entries, 8);
+    box_gpu_group_get(gpu, &pg->group, c->layout, entries, 7);
 
     if (lists) {
         box_gpu_write_changed(gpu, &pg->list_written, lists_new, pg->lists, 0,
@@ -512,7 +509,8 @@ static void box_gpu_cull_table(
                 e[2] = dp->groups;
                 e[3] = second ? draw->late : draw->args;
                 e[4] = second ? draw->base + draw->count : draw->base;
-                e[5] = ecs_vec_get_t(&c->views, box_gpu_cull_view_t, grp->first_view + f)->counter;
+                e[5] = c->counter_base + ecs_vec_get_t(&c->views, box_gpu_cull_view_t,
+                    grp->first_view + f)->counter * BOX_GPU_CULL_COUNTERS;
                 e[6] = merged ? draw->args + 1 : 0;
                 e[7] = merged ? draw->base : 0;
                 table.entries += pass ? 0 : 1;
@@ -654,18 +652,40 @@ done:
     return;
 }
 
+/** Place the counters of the cull views after the draw arguments, zeroed, and give each
+ * frustum of a cull group the first word of the counters of its view (flags.x of Frustum in
+ * cull.wgsl).
+ *
+ * @param c The cull state
+ */
+static void box_gpu_cull_counters(
+    box_gpu_cull_t *c)
+{
+    int32_t g, f, words = ecs_vec_count(&c->views) * BOX_GPU_CULL_COUNTERS;
+    c->counter_base = (uint32_t)ecs_vec_count(&c->arg_data);
+    ecs_os_memset(ecs_vec_grow_t(NULL, &c->arg_data, uint32_t, words), 0,
+        words * ECS_SIZEOF(uint32_t));
+    for (g = 0; g < ecs_vec_count(&c->groups); g ++) {
+        const box_gpu_cull_group_t *grp = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, g);
+        box_gpu_cull_frustum_t *block = ECS_OFFSET(ecs_vec_first(&c->uniform_data),
+            grp->frustums);
+        for (f = 0; f < grp->view_count; f ++) {
+            block[f].flags[0] = c->counter_base + ecs_vec_get_t(&c->views,
+                box_gpu_cull_view_t, grp->first_view + f)->counter * BOX_GPU_CULL_COUNTERS;
+        }
+    }
+}
+
 void box_gpu_cull_upload(
     box_gpu_t *gpu)
 {
     box_gpu_cull_t *c = gpu->cull;
-    static const uint8_t zeros[BOX_GPU_CULL_MIN_SIZE] = {0};
-    uint64_t counters = (uint64_t)ecs_vec_count(&c->views) * BOX_GPU_CULL_COUNTERS *
-        sizeof(uint32_t), offset;
     int32_t i;
     if (!ecs_vec_count(&c->views)) {
         goto done;
     }
 
+    box_gpu_cull_counters(c);
     box_gpu_cull_tables(gpu);
     box_gpu_cull_lod_upload(gpu);
     uint64_t uniforms = (uint64_t)ecs_vec_count(&c->uniform_data);
@@ -679,8 +699,6 @@ void box_gpu_cull_upload(
         (uint64_t)ecs_vec_count(&c->arg_data) * sizeof(uint32_t),
         WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect | WGPUBufferUsage_CopySrc,
         BOX_GPU_CULL_MIN_SIZE);
-    box_gpu_buffer_reserve(gpu, &c->counters, &c->counters_size, counters,
-        WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc, BOX_GPU_CULL_MIN_SIZE);
     for (i = 0; i < c->page_count; i ++) {
         box_gpu_cull_page_upload(gpu, ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, i));
     }
@@ -692,15 +710,10 @@ void box_gpu_cull_upload(
         box_gpu_write_changed(gpu, &c->jobs_written, jobs_new, c->jobs, 0,
             ecs_vec_first(&c->job_data),
             (size_t)ecs_vec_count(&c->job_data) * sizeof(box_gpu_cull_job_t));
-        box_gpu_queue_write_buffer(gpu->queue, c->args, 0, ecs_vec_first(&c->arg_data),
-            (size_t)ecs_vec_count(&c->arg_data) * sizeof(uint32_t));
     }
 
-    for (offset = 0; offset < counters; offset += sizeof(zeros)) {
-        uint64_t size = counters - offset;
-        box_gpu_queue_write_buffer(gpu->queue, c->counters, offset, zeros,
-            (size_t)(size < sizeof(zeros) ? size : sizeof(zeros)));
-    }
+    box_gpu_queue_write_buffer(gpu->queue, c->args, 0, ecs_vec_first(&c->arg_data),
+        (size_t)ecs_vec_count(&c->arg_data) * sizeof(uint32_t));
 
 done:
     return;
@@ -1203,7 +1216,8 @@ void box_gpu_cull_finish(
     }
 
     uint64_t used = size;
-    box_gpu_encoder_copy_buffer(encoder, c->counters, 0, r->copy.buffer, 0, size);
+    box_gpu_encoder_copy_buffer(encoder, c->args, (uint64_t)c->counter_base * sizeof(uint32_t),
+        r->copy.buffer, 0, size);
 
     if (args_words && (ecs_vec_count(&r->view_args) || ecs_vec_count(&r->shadow_args) ||
         ecs_vec_count(&r->glass_args)))
