@@ -2765,3 +2765,406 @@ v2_bailey_trees {
     box.transform.Rotation: {0, 1.2, 0}
   }
 }
+
+@tree ChildOf
+prefab townv2_Beehive {
+  bench {
+    box.transform.Position: {y: 0.42}
+    box.geometry.Box: {x: 0.7, y: 0.06, z: 0.5}
+    box.material.Rgb: {r: 190, g: 160, b: 130}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+  }
+  leg_0 {
+    box.transform.Position: {x: -0.3, y: 0.2, z: -0.2}
+    box.geometry.Box: {x: 0.06, y: 0.4, z: 0.06}
+    box.material.Rgb: {r: 170, g: 140, b: 110}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  leg_1 {
+    box.transform.Position: {x: 0.3, y: 0.2, z: -0.2}
+    box.geometry.Box: {x: 0.06, y: 0.4, z: 0.06}
+    box.material.Rgb: {r: 170, g: 140, b: 110}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  leg_2 {
+    box.transform.Position: {x: -0.3, y: 0.2, z: 0.2}
+    box.geometry.Box: {x: 0.06, y: 0.4, z: 0.06}
+    box.material.Rgb: {r: 170, g: 140, b: 110}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  leg_3 {
+    box.transform.Position: {x: 0.3, y: 0.2, z: 0.2}
+    box.geometry.Box: {x: 0.06, y: 0.4, z: 0.06}
+    box.material.Rgb: {r: 170, g: 140, b: 110}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  skep_0 {
+    box.transform.Position: {y: 0.52}
+    box.geometry.Frustum: {
+      segments: 14,
+      smooth: true,
+      length: 0.14,
+      radius_bottom: 0.27,
+      radius_top: 0.25
+    }
+    box.material.Rgb: {r: 240, g: 225, b: 170}
+    box.material.PbrTextures: {albedo: prop_straw, normal: prop_straw_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  skep_1 {
+    box.transform.Position: {y: 0.65}
+    box.geometry.Frustum: {
+      segments: 14,
+      smooth: true,
+      length: 0.13,
+      radius_bottom: 0.25,
+      radius_top: 0.21
+    }
+    box.material.Rgb: {r: 240, g: 225, b: 170}
+    box.material.PbrTextures: {albedo: prop_straw, normal: prop_straw_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  skep_2 {
+    box.transform.Position: {y: 0.77}
+    box.geometry.Frustum: {
+      segments: 14,
+      smooth: true,
+      length: 0.12,
+      radius_bottom: 0.21,
+      radius_top: 0.14
+    }
+    box.material.Rgb: {r: 240, g: 225, b: 170}
+    box.material.PbrTextures: {albedo: prop_straw, normal: prop_straw_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  skep_3 {
+    box.transform.Position: {y: 0.86}
+    box.geometry.Frustum: {
+      segments: 14,
+      smooth: true,
+      length: 0.07,
+      radius_bottom: 0.14,
+      radius_top: 0.04
+    }
+    box.material.Rgb: {r: 240, g: 225, b: 170}
+    box.material.PbrTextures: {albedo: prop_straw, normal: prop_straw_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  door {
+    box.transform.Position: {y: 0.54, z: 0.255}
+    box.geometry.Box: {x: 0.07, y: 0.025, z: 0.02}
+    box.material.Rgb: {r: 60, g: 40, b: 30}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.2}
+  }
+}
+
+@tree ChildOf
+prefab townv2_GardenBed {
+  soil {
+    box.transform.Position: {y: 0.08}
+    box.geometry.Box: {x: 2.3, y: 0.16, z: 0.98}
+    box.material.Rgb: {r: 90, g: 64, b: 44}
+    box.material.PbrTextures: {albedo: prop_grain, normal: prop_grain_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.8}
+  }
+  edge_0 {
+    box.transform.Position: {y: 0.12, z: -0.52}
+    box.geometry.Box: {x: 2.46, y: 0.24, z: 0.05}
+    box.material.Rgb: {r: 180, g: 150, b: 120}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
+  }
+  edge_1 {
+    box.transform.Position: {y: 0.12, z: 0.52}
+    box.geometry.Box: {x: 2.46, y: 0.24, z: 0.05}
+    box.material.Rgb: {r: 180, g: 150, b: 120}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
+  }
+  end_0 {
+    box.transform.Position: {x: -1.2, y: 0.12}
+    box.geometry.Box: {x: 0.05, y: 0.24, z: 1.1}
+    box.material.Rgb: {r: 180, g: 150, b: 120}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
+  }
+  end_1 {
+    box.transform.Position: {x: 1.2, y: 0.12}
+    box.geometry.Box: {x: 0.05, y: 0.24, z: 1.1}
+    box.material.Rgb: {r: 180, g: 150, b: 120}
+    box.material.PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.6}
+  }
+  c_0_0 {
+    box.transform.Position: {x: -1, y: 0.2, z: -0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 94, g: 142, b: 58}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_0_1 {
+    box.transform.Position: {x: -0.6, y: 0.2, z: -0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 94, g: 142, b: 58}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_0_2 {
+    box.transform.Position: {x: -0.2, y: 0.2, z: -0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 94, g: 142, b: 58}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_0_3 {
+    box.transform.Position: {x: 0.2, y: 0.2, z: -0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 94, g: 142, b: 58}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_0_4 {
+    box.transform.Position: {x: 0.6, y: 0.2, z: -0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 94, g: 142, b: 58}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_0_5 {
+    box.transform.Position: {x: 1, y: 0.2, z: -0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 94, g: 142, b: 58}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_1_0 {
+    box.transform.Position: {x: -1, y: 0.2}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.1}
+    box.material.Rgb: {r: 124, g: 164, b: 72}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_1_1 {
+    box.transform.Position: {x: -0.6, y: 0.2}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.1}
+    box.material.Rgb: {r: 124, g: 164, b: 72}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_1_2 {
+    box.transform.Position: {x: -0.2, y: 0.2}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.1}
+    box.material.Rgb: {r: 124, g: 164, b: 72}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_1_3 {
+    box.transform.Position: {x: 0.2, y: 0.2}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.1}
+    box.material.Rgb: {r: 124, g: 164, b: 72}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_1_4 {
+    box.transform.Position: {x: 0.6, y: 0.2}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.1}
+    box.material.Rgb: {r: 124, g: 164, b: 72}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_1_5 {
+    box.transform.Position: {x: 1, y: 0.2}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.1}
+    box.material.Rgb: {r: 124, g: 164, b: 72}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_2_0 {
+    box.transform.Position: {x: -1, y: 0.2, z: 0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 116, g: 70, b: 104}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_2_1 {
+    box.transform.Position: {x: -0.6, y: 0.2, z: 0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 116, g: 70, b: 104}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_2_2 {
+    box.transform.Position: {x: -0.2, y: 0.2, z: 0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 116, g: 70, b: 104}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_2_3 {
+    box.transform.Position: {x: 0.2, y: 0.2, z: 0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 116, g: 70, b: 104}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_2_4 {
+    box.transform.Position: {x: 0.6, y: 0.2, z: 0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 116, g: 70, b: 104}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+  c_2_5 {
+    box.transform.Position: {x: 1, y: 0.2, z: 0.3}
+    box.geometry.IcoSphere: {segments: 1, radius: 0.12}
+    box.material.Rgb: {r: 116, g: 70, b: 104}
+    box.transform.Scale: {y: 0.8}
+    PbrTextures: {albedo: prop_organic, normal: prop_organic_n}
+  }
+}
+
+@tree ChildOf
+prefab townv2_StrawTarget {
+  post_l {
+    box.transform.Position: {x: -0.5, y: 0.6}
+    box.geometry.Box: {x: 0.08, y: 1.2, z: 0.08}
+    box.material.Rgb: {r: 200, g: 170, b: 140}
+    box.material.PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  post_r {
+    box.transform.Position: {x: 0.5, y: 0.6}
+    box.geometry.Box: {x: 0.08, y: 1.2, z: 0.08}
+    box.material.Rgb: {r: 200, g: 170, b: 140}
+    box.material.PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  brace {
+    box.transform.Position: {y: 0.35}
+    box.geometry.Box: {x: 1, y: 0.06, z: 0.06}
+    box.material.Rgb: {r: 200, g: 170, b: 140}
+    box.material.PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.4}
+  }
+  straw {
+    box.transform.Position: {y: 0.95, z: 0.12}
+    box.transform.Rotation: {x: 1.5708}
+    box.geometry.Cylinder: {smooth: true, length: 0.24, radius: 0.5}
+    box.material.Rgb: {r: 240, g: 220, b: 170}
+    box.material.PbrTextures: {albedo: prop_straw, normal: prop_straw_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+  }
+  ring_0 {
+    box.transform.Position: {y: 0.95, z: 0.245}
+    box.transform.Rotation: {x: 1.5708}
+    box.geometry.Cylinder: {smooth: true, length: 0.01, radius: 0.36}
+    box.material.Rgb: {r: 190, g: 60, b: 50}
+    PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+  }
+  ring_1 {
+    box.transform.Position: {y: 0.95, z: 0.249}
+    box.transform.Rotation: {x: 1.5708}
+    box.geometry.Cylinder: {smooth: true, length: 0.01, radius: 0.24}
+    box.material.Rgb: {r: 236, g: 226, b: 200}
+    PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+  }
+  ring_2 {
+    box.transform.Position: {y: 0.95, z: 0.253}
+    box.transform.Rotation: {x: 1.5708}
+    box.geometry.Cylinder: {smooth: true, length: 0.01, radius: 0.12}
+    box.material.Rgb: {r: 190, g: 60, b: 50}
+    PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+  }
+}
+
+@tree ChildOf
+prefab townv2_Anvil {
+  stump {
+    box.transform.Position: {y: 0.28}
+    box.geometry.Cylinder: {segments: 12, smooth: true, length: 0.56, radius: 0.3}
+    box.material.Rgb: {r: 210, g: 180, b: 150}
+    box.material.PbrTextures: {albedo: prop_bark, normal: prop_bark_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+  }
+  foot {
+    box.transform.Position: {y: 0.6}
+    box.geometry.Box: {x: 0.34, y: 0.08, z: 0.22}
+    box.material.Rgb: {r: 255, g: 255, b: 255}
+    box.material.PbrTextures: {albedo: prop_iron, normal: prop_iron_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
+  }
+  waist {
+    box.transform.Position: {y: 0.68}
+    box.geometry.Box: {x: 0.18, y: 0.1, z: 0.14}
+    box.material.Rgb: {r: 255, g: 255, b: 255}
+    box.material.PbrTextures: {albedo: prop_iron, normal: prop_iron_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
+  }
+  face {
+    box.transform.Position: {y: 0.77}
+    box.geometry.Box: {x: 0.6, y: 0.1, z: 0.2}
+    box.material.Rgb: {r: 255, g: 255, b: 255}
+    box.material.PbrTextures: {albedo: prop_iron, normal: prop_iron_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
+  }
+  horn {
+    box.transform.Position: {x: 0.38, y: 0.77}
+    box.transform.Rotation: {z: -1.5708}
+    box.geometry.Cone: {segments: 8, smooth: true, length: 0.22, radius: 0.1}
+    box.material.Rgb: {r: 255, g: 255, b: 255}
+    box.material.PbrTextures: {albedo: prop_iron, normal: prop_iron_n}
+    box.material.texture.Mapping: {mode: MappingFit, size: 0.3}
+  }
+}
+
+@tree ChildOf
+prefab townv2_Cross {
+  step_0 {
+    box.transform.Position: {y: 0.11}
+    box.geometry.Box: {x: 1.8, y: 0.22, z: 1.8}
+    box.material.Rgb: {r: 225, g: 215, b: 200}
+    box.material.PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  step_1 {
+    box.transform.Position: {y: 0.33}
+    box.geometry.Box: {x: 1.3, y: 0.22, z: 1.3}
+    box.material.Rgb: {r: 225, g: 215, b: 200}
+    box.material.PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  step_2 {
+    box.transform.Position: {y: 0.55}
+    box.geometry.Box: {x: 0.9, y: 0.22, z: 0.9}
+    box.material.Rgb: {r: 225, g: 215, b: 200}
+    box.material.PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  shaft {
+    box.transform.Position: {y: 1.75}
+    box.geometry.Box: {x: 0.34, y: 2.4, z: 0.34}
+    box.material.Rgb: {r: 225, g: 215, b: 200}
+    box.material.PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  bar {
+    box.transform.Position: {y: 2.55}
+    box.geometry.Box: {x: 1.2, y: 0.3, z: 0.3}
+    box.material.Rgb: {r: 225, g: 215, b: 200}
+    box.material.PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  cap {
+    box.transform.Position: {y: 2.2}
+    box.geometry.Box: {x: 0.5, y: 0.12, z: 0.5}
+    box.material.Rgb: {r: 235, g: 225, b: 210}
+    box.material.PbrTextures: {albedo: stone, normal: stone_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+}
