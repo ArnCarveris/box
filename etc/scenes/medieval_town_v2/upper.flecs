@@ -9,14 +9,14 @@ prefab townv2_Minster {
     plinth : RubbleStone {
       Position: {0, 0.1, 0}
       Box: {9.6, 1.2, 9.6}
-      Rgb: {176, 162, 146}
+      Rgb: {176, 167, 157}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.08}
     }
     lower : DressedStone {
       Position: {0, 10, 0}
       Box: {8.6, 20, 8.6}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.15}
     }
@@ -25,14 +25,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 6.3, 0}
         Box: {1.8, 12.6, 1.8}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 16.8, 0}
         Box: {1.44, 8.4, 1.35}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -42,14 +42,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 6.3, 0}
         Box: {1.8, 12.6, 1.8}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 16.8, 0}
         Box: {1.44, 8.4, 1.35}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -59,14 +59,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 6.3, 0}
         Box: {1.8, 12.6, 1.8}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 16.8, 0}
         Box: {1.44, 8.4, 1.35}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -76,14 +76,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 6.3, 0}
         Box: {1.8, 12.6, 1.8}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 16.8, 0}
         Box: {1.44, 8.4, 1.35}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -91,21 +91,21 @@ prefab townv2_Minster {
     course_1 : DressedStone {
       Position: {0, 7.2, 0}
       Box: {9.1, 0.35, 9.1}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.08}
     }
     course_2 : DressedStone {
       Position: {0, 20, 0}
       Box: {9.2, 0.45, 9.2}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.08}
     }
     belfry : DressedStone {
       Position: {0, 24.5, 0}
       Box: {7.6, 9, 7.6}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.15}
     }
@@ -115,7 +115,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 5.4, 0.14, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       dark {
@@ -131,7 +131,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 5.4, 0.14, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       dark {
@@ -147,7 +147,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 5.4, 0.14, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       dark {
@@ -163,7 +163,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 5.4, 0.14, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       dark {
@@ -179,7 +179,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 5.4, 0.14, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       dark {
@@ -195,7 +195,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 5.4, 0.14, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       dark {
@@ -211,7 +211,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 5.4, 0.14, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       dark {
@@ -227,7 +227,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 5.4, 0.14, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       dark {
@@ -240,7 +240,7 @@ prefab townv2_Minster {
     parapet : DressedStone {
       Position: {0, 29.5, 0}
       Box: {8.2, 1, 8.2}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.08}
     }
@@ -249,7 +249,7 @@ prefab townv2_Minster {
       shaft : DressedStone {
         Position: {0, 1, 0}
         Box: {1, 2, 1}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -258,7 +258,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5}], form: RoofHip, pitch: 1.38, ridge_edge: 0, overhang: 0.08, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     pinnacle_1 {
@@ -266,7 +266,7 @@ prefab townv2_Minster {
       shaft : DressedStone {
         Position: {0, 1, 0}
         Box: {1, 2, 1}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -275,7 +275,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5}], form: RoofHip, pitch: 1.38, ridge_edge: 0, overhang: 0.08, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     pinnacle_2 {
@@ -283,7 +283,7 @@ prefab townv2_Minster {
       shaft : DressedStone {
         Position: {0, 1, 0}
         Box: {1, 2, 1}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -292,7 +292,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5}], form: RoofHip, pitch: 1.38, ridge_edge: 0, overhang: 0.08, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     pinnacle_3 {
@@ -300,7 +300,7 @@ prefab townv2_Minster {
       shaft : DressedStone {
         Position: {0, 1, 0}
         Box: {1, 2, 1}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -309,7 +309,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5}], form: RoofHip, pitch: 1.38, ridge_edge: 0, overhang: 0.08, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     spire {
@@ -319,7 +319,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-3.15, -3.15}, {3.15, -3.15}, {3.15, 3.15}, {-3.15, 3.15}], form: RoofHip, pitch: 1.4, ridge_edge: 0, overhang: 0.15, thickness: 0.12}
         Rgb: {255, 255, 255}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
       finial {
         Position: {0, 18.563, 0}
@@ -348,7 +348,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.7, 4.9, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -365,7 +365,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.7, 4.9, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -379,7 +379,7 @@ prefab townv2_Minster {
     portal : DressedStone {
       Position: {0, 4, -4.85}
       Arch: {6.2, 8, 1.3, opening: 0.5, spring: 0.5, style: ArchPointed}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.1}
     }
@@ -393,7 +393,7 @@ prefab townv2_Minster {
     gable : DressedStone {
       Position: {0, 8.9, -4.85}
       TrianglePrism: {6.6, 2.2, 1.3}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     rose {
@@ -402,7 +402,7 @@ prefab townv2_Minster {
         Position: {0, 0, 0}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 24, length: 0.35, radius: 2.65}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       }
       glass {
@@ -417,14 +417,14 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 12, length: 0.4, radius: 0.506}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       }
       spoke_0 : DressedStone {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 0}
         Box: {0.14, 4.6, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -432,7 +432,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 0.785}
         Box: {0.14, 4.6, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -440,7 +440,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 1.571}
         Box: {0.14, 4.6, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -448,7 +448,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 2.356}
         Box: {0.14, 4.6, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -459,14 +459,14 @@ prefab townv2_Minster {
     plinth : RubbleStone {
       Position: {0, 0.1, 18.35}
       Box: {19.4, 1.2, 28.1}
-      Rgb: {176, 162, 146}
+      Rgb: {176, 167, 157}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.08}
     }
     nave : DressedStone {
       Position: {0, 7.5, 11.05}
       Box: {9.2, 15, 13.5}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.12}
     }
@@ -475,12 +475,12 @@ prefab townv2_Minster {
       box.geometry.Roof: {footprint: [{-4.6, 4.3}, {4.6, 4.3}, {4.6, 17.8}, {-4.6, 17.8}], form: RoofGable, pitch: 0.95, ridge_edge: 1, overhang: 0.5, thickness: 0.2}
       Rgb: {255, 255, 255}
       PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-      box.material.texture.Transform: {0.5, 0.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2}
     }
     aisle_n : DressedStone {
       Position: {-6.9, 3.75, 11.05}
       Box: {4.6, 7.5, 13.5}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.1}
     }
@@ -489,13 +489,13 @@ prefab townv2_Minster {
       box.geometry.Roof: {footprint: [{-4.6, 4.3}, {-9.2, 4.3}, {-9.2, 17.8}, {-4.6, 17.8}], form: RoofShed, pitch: 0.62, ridge_edge: 1, overhang: 0.45, thickness: 0.2}
       Rgb: {255, 255, 255}
       PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-      box.material.texture.Transform: {0.5, 0.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2}
     }
     aisle_gable_n : DressedStone {
       Position: {-6.9, 9.142, 4.45}
       Rotation: {0, 3.142, 0}
       RightTrianglePrism: {4.6, 3.284, 0.3}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     aisle_win_n_0_0 {
@@ -504,7 +504,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -521,7 +521,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -538,7 +538,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -555,7 +555,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 3.5, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -572,7 +572,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 3.5, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -589,7 +589,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 3.5, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -605,14 +605,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 2.58, 0}
         Box: {1.1, 5.16, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 6.88, 0}
         Box: {0.88, 3.44, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -621,14 +621,14 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.352, -0.337}, {0.352, -0.337}, {0.352, 0.337}, {-0.352, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     flyer_n_0 : DressedStone {
       Position: {-7.2, 11, 4.9}
       Rotation: {0, 0, 0.5}
       Box: {5.5, 0.55, 0.55}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     buttress_n_1 {
@@ -636,14 +636,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 2.58, 0}
         Box: {1.1, 5.16, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 6.88, 0}
         Box: {0.88, 3.44, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -652,14 +652,14 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.352, -0.337}, {0.352, -0.337}, {0.352, 0.337}, {-0.352, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     flyer_n_1 : DressedStone {
       Position: {-7.2, 11, 9}
       Rotation: {0, 0, 0.5}
       Box: {5.5, 0.55, 0.55}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     buttress_n_2 {
@@ -667,14 +667,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 2.58, 0}
         Box: {1.1, 5.16, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 6.88, 0}
         Box: {0.88, 3.44, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -683,14 +683,14 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.352, -0.337}, {0.352, -0.337}, {0.352, 0.337}, {-0.352, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     flyer_n_2 : DressedStone {
       Position: {-7.2, 11, 13.1}
       Rotation: {0, 0, 0.5}
       Box: {5.5, 0.55, 0.55}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     buttress_n_3 {
@@ -698,14 +698,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 2.58, 0}
         Box: {1.1, 5.16, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 6.88, 0}
         Box: {0.88, 3.44, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -714,20 +714,20 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.352, -0.337}, {0.352, -0.337}, {0.352, 0.337}, {-0.352, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     flyer_n_3 : DressedStone {
       Position: {-7.2, 11, 17.2}
       Rotation: {0, 0, 0.5}
       Box: {5.5, 0.55, 0.55}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     aisle_s : DressedStone {
       Position: {6.9, 3.75, 11.05}
       Box: {4.6, 7.5, 13.5}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.1}
     }
@@ -736,13 +736,13 @@ prefab townv2_Minster {
       box.geometry.Roof: {footprint: [{4.6, 4.3}, {9.2, 4.3}, {9.2, 17.8}, {4.6, 17.8}], form: RoofShed, pitch: 0.62, ridge_edge: 1, overhang: 0.45, thickness: 0.2}
       Rgb: {255, 255, 255}
       PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-      box.material.texture.Transform: {0.5, 0.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2}
     }
     aisle_gable_s : DressedStone {
       Position: {6.9, 9.142, 4.45}
       Rotation: {0, 0, 0}
       RightTrianglePrism: {4.6, 3.284, 0.3}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     aisle_win_s_0_0 {
@@ -751,7 +751,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -768,7 +768,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -785,7 +785,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -802,7 +802,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 3.5, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -819,7 +819,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 3.5, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -836,7 +836,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.9, 3.5, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -852,14 +852,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 2.58, 0}
         Box: {1.1, 5.16, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 6.88, 0}
         Box: {0.88, 3.44, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -868,14 +868,14 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.352, -0.337}, {0.352, -0.337}, {0.352, 0.337}, {-0.352, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     flyer_s_0 : DressedStone {
       Position: {7.2, 11, 4.9}
       Rotation: {0, 0, -0.5}
       Box: {5.5, 0.55, 0.55}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     buttress_s_1 {
@@ -883,14 +883,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 2.58, 0}
         Box: {1.1, 5.16, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 6.88, 0}
         Box: {0.88, 3.44, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -899,14 +899,14 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.352, -0.337}, {0.352, -0.337}, {0.352, 0.337}, {-0.352, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     flyer_s_1 : DressedStone {
       Position: {7.2, 11, 9}
       Rotation: {0, 0, -0.5}
       Box: {5.5, 0.55, 0.55}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     buttress_s_2 {
@@ -914,14 +914,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 2.58, 0}
         Box: {1.1, 5.16, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 6.88, 0}
         Box: {0.88, 3.44, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -930,14 +930,14 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.352, -0.337}, {0.352, -0.337}, {0.352, 0.337}, {-0.352, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     flyer_s_2 : DressedStone {
       Position: {7.2, 11, 13.1}
       Rotation: {0, 0, -0.5}
       Box: {5.5, 0.55, 0.55}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     buttress_s_3 {
@@ -945,14 +945,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 2.58, 0}
         Box: {1.1, 5.16, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 6.88, 0}
         Box: {0.88, 3.44, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -961,20 +961,20 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.352, -0.337}, {0.352, -0.337}, {0.352, 0.337}, {-0.352, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     flyer_s_3 : DressedStone {
       Position: {7.2, 11, 17.2}
       Rotation: {0, 0, -0.5}
       Box: {5.5, 0.55, 0.55}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     transept : DressedStone {
       Position: {0, 7.5, 22.1}
       Box: {26.4, 15, 8.6}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.12}
     }
@@ -983,13 +983,13 @@ prefab townv2_Minster {
       box.geometry.Roof: {footprint: [{-13.2, 17.8}, {13.2, 17.8}, {13.2, 26.4}, {-13.2, 26.4}], form: RoofGable, pitch: 0.95, ridge_edge: 0, overhang: 0.5, thickness: 0.2}
       Rgb: {255, 255, 255}
       PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-      box.material.texture.Transform: {0.5, 0.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2}
     }
     transept_gable_n : DressedStone {
       Position: {-13.2, 18.017, 22.1}
       Rotation: {0, 1.571, 0}
       TrianglePrism: {8.6, 6.013, 0.5}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     transept_rose_n {
@@ -999,7 +999,7 @@ prefab townv2_Minster {
         Position: {0, 0, 0}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 24, length: 0.35, radius: 1.95}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       }
       glass {
@@ -1014,14 +1014,14 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 12, length: 0.4, radius: 0.352}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       }
       spoke_0 : DressedStone {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 0}
         Box: {0.14, 3.2, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -1029,7 +1029,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 0.785}
         Box: {0.14, 3.2, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -1037,7 +1037,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 1.571}
         Box: {0.14, 3.2, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -1045,7 +1045,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 2.356}
         Box: {0.14, 3.2, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -1056,7 +1056,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.6, 5.9, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1073,7 +1073,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.6, 5.9, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1090,7 +1090,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.6, 5.9, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1106,14 +1106,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 3.9, 0}
         Box: {1, 7.8, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 10.4, 0}
         Box: {0.8, 5.2, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -1122,7 +1122,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.32, -0.337}, {0.32, -0.337}, {0.32, 0.337}, {-0.32, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     transept_buttress_n_1 {
@@ -1130,14 +1130,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 3.9, 0}
         Box: {1, 7.8, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 10.4, 0}
         Box: {0.8, 5.2, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -1146,14 +1146,14 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.32, -0.337}, {0.32, -0.337}, {0.32, 0.337}, {-0.32, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     transept_door_n : DressedStone {
       Position: {-13.5, 2.4, 22.1}
       Rotation: {0, 1.571, 0}
       Arch: {3.4, 4.8, 0.8, opening: 0.62, spring: 0.55, style: ArchPointed}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     transept_doors_n {
@@ -1168,7 +1168,7 @@ prefab townv2_Minster {
       Position: {13.2, 18.017, 22.1}
       Rotation: {0, 1.571, 0}
       TrianglePrism: {8.6, 6.013, 0.5}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     transept_rose_s {
@@ -1178,7 +1178,7 @@ prefab townv2_Minster {
         Position: {0, 0, 0}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 24, length: 0.35, radius: 1.95}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       }
       glass {
@@ -1193,14 +1193,14 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 12, length: 0.4, radius: 0.352}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
       }
       spoke_0 : DressedStone {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 0}
         Box: {0.14, 3.2, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -1208,7 +1208,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 0.785}
         Box: {0.14, 3.2, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -1216,7 +1216,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 1.571}
         Box: {0.14, 3.2, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -1224,7 +1224,7 @@ prefab townv2_Minster {
         Position: {0, 0, -0.12}
         Rotation: {0, 0, 2.356}
         Box: {0.14, 3.2, 0.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
       }
@@ -1235,7 +1235,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.6, 5.9, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1252,7 +1252,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.6, 5.9, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1269,7 +1269,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.6, 5.9, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1285,14 +1285,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 3.9, 0}
         Box: {1, 7.8, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 10.4, 0}
         Box: {0.8, 5.2, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -1301,7 +1301,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.32, -0.337}, {0.32, -0.337}, {0.32, 0.337}, {-0.32, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     transept_buttress_s_1 {
@@ -1309,14 +1309,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 3.9, 0}
         Box: {1, 7.8, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 10.4, 0}
         Box: {0.8, 5.2, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -1325,14 +1325,14 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.32, -0.337}, {0.32, -0.337}, {0.32, 0.337}, {-0.32, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     transept_door_s : DressedStone {
       Position: {13.5, 2.4, 22.1}
       Rotation: {0, 1.571, 0}
       Arch: {3.4, 4.8, 0.8, opening: 0.62, spring: 0.55, style: ArchPointed}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     transept_doors_s {
@@ -1346,14 +1346,14 @@ prefab townv2_Minster {
     crossing_tower : DressedStone {
       Position: {0, 18.5, 22.1}
       Box: {10.2, 7, 10.2}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.15}
     }
     crossing_course : DressedStone {
       Position: {0, 22.2, 22.1}
       Box: {10.7, 0.5, 10.7}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.08}
     }
@@ -1362,7 +1362,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1378,7 +1378,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1395,7 +1395,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1412,7 +1412,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1429,7 +1429,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1446,7 +1446,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1463,7 +1463,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1480,7 +1480,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 4.1, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1496,19 +1496,19 @@ prefab townv2_Minster {
       box.geometry.Roof: {footprint: [{-5.1, -5.1}, {5.1, -5.1}, {5.1, 5.1}, {-5.1, 5.1}], form: RoofHip, pitch: 0.85, ridge_edge: 0, overhang: 0.4, thickness: 0.2}
       Rgb: {170, 180, 190}
       PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-      box.material.texture.Transform: {0.5, 0.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2}
     }
     choir : DressedStone {
       Position: {0, 7, 29.4}
       Box: {9.2, 14, 6}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.12}
     }
     apse : DressedStone {
       Position: {0, 7, 0}
       BeveledPrism: {footprint: [{-4.6, 32.4}, {4.6, 32.4}, {2.3, 35.6}, {-2.3, 35.6}], depth: 14, bevel: 0.1}
-      Rgb: {236, 220, 190}
+      Rgb: {237, 227, 208}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     choir_roof {
@@ -1516,7 +1516,7 @@ prefab townv2_Minster {
       box.geometry.Roof: {footprint: [{-4.6, 26.4}, {4.6, 26.4}, {4.6, 32.4}, {2.3, 35.6}, {-2.3, 35.6}, {-4.6, 32.4}], form: RoofHip, pitch: 0.95, ridge_edge: 0, overhang: 0.5, thickness: 0.2}
       Rgb: {255, 255, 255}
       PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-      box.material.texture.Transform: {0.5, 0.5}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2}
     }
     choir_win_n_0_0 {
       Position: {-4.64, 7.5, 28}
@@ -1524,7 +1524,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 7.3, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1541,7 +1541,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 7.3, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1557,14 +1557,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 3.75, 0}
         Box: {1, 7.5, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 10, 0}
         Box: {0.8, 5, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -1573,7 +1573,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.32, -0.337}, {0.32, -0.337}, {0.32, 0.337}, {-0.32, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     apse_win_n {
@@ -1582,7 +1582,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.6, 7.3, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1598,14 +1598,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 3.75, 0}
         Box: {1, 7.5, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 10, 0}
         Box: {0.8, 5, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -1614,7 +1614,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.32, -0.337}, {0.32, -0.337}, {0.32, 0.337}, {-0.32, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     choir_win_s_0_0 {
@@ -1623,7 +1623,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 7.3, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1640,7 +1640,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 7.3, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1656,14 +1656,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 3.75, 0}
         Box: {1, 7.5, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 10, 0}
         Box: {0.8, 5, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -1672,7 +1672,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.32, -0.337}, {0.32, -0.337}, {0.32, 0.337}, {-0.32, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     apse_win_s {
@@ -1681,7 +1681,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.6, 7.3, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1697,14 +1697,14 @@ prefab townv2_Minster {
       stage_0 : DressedStone {
         Position: {0, 3.75, 0}
         Box: {1, 7.5, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
       stage_1 : DressedStone {
         Position: {0, 10, 0}
         Box: {0.8, 5, 0.9}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -1713,7 +1713,7 @@ prefab townv2_Minster {
         box.geometry.Roof: {footprint: [{-0.32, -0.337}, {0.32, -0.337}, {0.32, 0.337}, {-0.32, 0.337}], form: RoofHip, pitch: 1.35, ridge_edge: 0, overhang: 0.05, thickness: 0.06}
         Rgb: {170, 180, 190}
         PbrTextures: {albedo: tiles_slate, normal: tiles_n}
-        box.material.texture.Transform: {0.5, 0.5}
+        box.material.texture.Mapping: {mode: MappingObject, size: 2}
       }
     }
     apse_win_e {
@@ -1722,7 +1722,7 @@ prefab townv2_Minster {
       surround : DressedStone {
         Position: {0, 0, 0}
         ArchPanel: {1.8, 7.3, 0.12, style: ArchPointed}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       }
       glass {
@@ -1750,28 +1750,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 5.745, 0}
         Box: {6.327, 6.51, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.39, -0.35}
         Box: {6.347, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {6.327, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {6.367, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -1782,28 +1782,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 5.8, 0}
         Box: {5.918, 6.4, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.5, -0.35}
         Box: {5.938, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.918, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.958, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -1814,28 +1814,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 6.06, 0}
         Box: {2.236, 5.88, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.02, -0.35}
         Box: {2.256, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {2.236, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {2.276, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -1846,28 +1846,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 6.15, 0}
         Box: {6.327, 5.7, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.2, -0.35}
         Box: {6.347, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {6.327, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {6.367, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -1878,28 +1878,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 6.495, 0}
         Box: {6.327, 5.01, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.89, -0.35}
         Box: {6.347, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {6.327, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {6.367, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -1910,28 +1910,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 7.04, 0}
         Box: {5.524, 3.92, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 5.98, -0.35}
         Box: {5.544, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.524, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.564, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -1942,28 +1942,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 7.465, 0}
         Box: {5.524, 3.07, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 6.83, -0.35}
         Box: {5.544, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.524, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.564, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -1974,28 +1974,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 7.69, 0}
         Box: {5.524, 2.62, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 7.28, -0.35}
         Box: {5.544, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.524, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.564, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2006,14 +2006,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 10.365, 0}
         Box: {5.644, 3.93, 1.2}
-        Rgb: {190, 176, 158}
+        Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 12.4, 0}
         Box: {5.684, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2024,14 +2024,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 10.645, 0}
         Box: {5.644, 4.49, 1.2}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 12.96, 0}
         Box: {5.684, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2042,14 +2042,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 10.8, 0}
         Box: {5.644, 4.8, 1.2}
-        Rgb: {190, 176, 158}
+        Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 13.27, 0}
         Box: {5.684, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2060,14 +2060,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 11.205, 0}
         Box: {5.644, 5.61, 1.2}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 14.08, 0}
         Box: {5.684, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2078,14 +2078,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 11.625, 0}
         Box: {5.644, 6.45, 1.2}
-        Rgb: {190, 176, 158}
+        Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 14.92, 0}
         Box: {5.684, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2096,14 +2096,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 11.595, 0}
         Box: {5.524, 6.39, 1.2}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 14.86, 0}
         Box: {5.564, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2114,14 +2114,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 11.1, 0}
         Box: {5.524, 5.4, 1.2}
-        Rgb: {190, 176, 158}
+        Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 13.87, 0}
         Box: {5.564, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2132,14 +2132,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 10.71, 0}
         Box: {5.524, 4.62, 1.2}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 13.09, 0}
         Box: {5.564, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2150,14 +2150,14 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 10.585, 0}
         Box: {5.524, 4.37, 1.2}
-        Rgb: {190, 176, 158}
+        Rgb: {190, 182, 171}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       coping : DressedStone {
         Position: {0, 12.84, 0}
         Box: {5.564, 0.14, 1.4}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2168,28 +2168,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 7.7, 0}
         Box: {5.524, 2.6, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 7.3, -0.35}
         Box: {5.544, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.524, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.564, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2200,28 +2200,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 7.56, 0}
         Box: {5.524, 2.88, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 7.02, -0.35}
         Box: {5.544, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.524, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.564, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2232,28 +2232,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 7.28, 0}
         Box: {5.466, 3.44, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 6.46, -0.35}
         Box: {5.486, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.466, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.506, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2264,28 +2264,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 7.055, 0}
         Box: {5.466, 3.89, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 6.01, -0.35}
         Box: {5.486, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.466, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.506, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2296,28 +2296,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 6.795, 0}
         Box: {5.466, 4.41, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 5.49, -0.35}
         Box: {5.486, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.466, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.506, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2328,28 +2328,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 6.505, 0}
         Box: {5.466, 4.99, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.91, -0.35}
         Box: {5.486, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.466, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.506, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2360,28 +2360,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 6.22, 0}
         Box: {5.466, 5.56, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 4.34, -0.35}
         Box: {5.486, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.466, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.506, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2392,28 +2392,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 6.035, 0}
         Box: {5.128, 5.93, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.97, -0.35}
         Box: {5.148, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.128, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.168, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2424,28 +2424,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 5.905, 0}
         Box: {5.128, 6.19, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.71, -0.35}
         Box: {5.148, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.128, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.168, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2456,28 +2456,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 5.85, 0}
         Box: {3.015, 6.3, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.6, -0.35}
         Box: {3.035, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {3.015, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {3.055, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2488,28 +2488,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 5.8, 0}
         Box: {3.015, 6.4, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.5, -0.35}
         Box: {3.035, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {3.015, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {3.055, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2520,28 +2520,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 5.785, 0}
         Box: {5.072, 6.43, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.47, -0.35}
         Box: {5.092, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.072, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.112, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2552,28 +2552,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 5.765, 0}
         Box: {5.072, 6.47, 1.2}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.43, -0.35}
         Box: {5.092, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.072, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.112, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2584,28 +2584,28 @@ v2_upper {
       face : RubbleStone {
         Position: {0, 5.73, 0}
         Box: {5.072, 6.54, 1.2}
-        Rgb: {228, 212, 184}
+        Rgb: {228, 219, 201}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       batter : RubbleStone {
         Position: {0, 3.36, -0.35}
         Box: {5.092, 1.8, 1.4}
-        Rgb: {176, 162, 146}
+        Rgb: {176, 167, 157}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.1}
       }
       parapet : RubbleStone {
         Position: {0, 9.55, -0.2}
         Box: {5.072, 1.1, 0.55}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.06}
       }
       coping : DressedStone {
         Position: {0, 10.15, -0.2}
         Box: {5.112, 0.14, 0.75}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.04}
       }
@@ -2617,294 +2617,294 @@ v2_upper {
     step_00 : RubbleStone {
       Position: {0, 2.55, -0.162}
       Box: {4, 1.179, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_01 : RubbleStone {
       Position: {0, 2.679, -0.486}
       Box: {4, 1.339, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_02 : RubbleStone {
       Position: {0, 2.809, -0.81}
       Box: {4, 1.498, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_03 : RubbleStone {
       Position: {0, 2.939, -1.134}
       Box: {4, 1.657, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_04 : RubbleStone {
       Position: {0, 3.068, -1.459}
       Box: {4, 1.817, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_05 : RubbleStone {
       Position: {0, 3.213, -1.783}
       Box: {4, 1.946, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_06 : RubbleStone {
       Position: {0, 3.363, -2.107}
       Box: {4, 2.065, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_07 : RubbleStone {
       Position: {0, 3.507, -2.431}
       Box: {4, 2.194, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_08 : RubbleStone {
       Position: {0, 3.647, -2.755}
       Box: {4, 2.334, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_09 : RubbleStone {
       Position: {0, 3.782, -3.079}
       Box: {4, 2.483, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_10 : RubbleStone {
       Position: {0, 3.911, -3.403}
       Box: {4, 2.642, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_11 : RubbleStone {
       Position: {0, 4.036, -3.728}
       Box: {4, 2.812, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_12 : RubbleStone {
       Position: {0, 4.146, -4.052}
       Box: {4, 3.011, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_13 : RubbleStone {
       Position: {0, 4.255, -4.376}
       Box: {4, 3.21, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     landing : RubbleStone {
       Position: {0, 4.27, -5.638}
       Box: {5, 3.18, 2.2}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     step_14 : RubbleStone {
       Position: {0, 4.38, -6.9}
       Box: {4, 3.38, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_15 : RubbleStone {
       Position: {0, 4.484, -7.224}
       Box: {4, 3.589, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_16 : RubbleStone {
       Position: {0, 4.594, -7.548}
       Box: {4, 3.788, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_17 : RubbleStone {
       Position: {0, 4.699, -7.872}
       Box: {4, 3.998, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_18 : RubbleStone {
       Position: {0, 4.803, -8.197}
       Box: {4, 4.207, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_19 : RubbleStone {
       Position: {0, 4.908, -8.521}
       Box: {4, 4.416, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_20 : RubbleStone {
       Position: {0, 5.013, -8.845}
       Box: {4, 4.626, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_21 : RubbleStone {
       Position: {0, 5.117, -9.169}
       Box: {4, 4.835, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_22 : RubbleStone {
       Position: {0, 5.227, -9.493}
       Box: {4, 5.034, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_23 : RubbleStone {
       Position: {0, 5.332, -9.817}
       Box: {4, 5.243, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_24 : RubbleStone {
       Position: {0, 5.686, -10.141}
       Box: {4, 4.953, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_25 : RubbleStone {
       Position: {0, 6.416, -10.466}
       Box: {4, 3.912, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_26 : RubbleStone {
       Position: {0, 7.141, -10.79}
       Box: {4, 2.881, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_27 : RubbleStone {
       Position: {0, 7.865, -11.114}
       Box: {4, 1.851, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_28 : RubbleStone {
       Position: {0, 8.59, -11.438}
       Box: {4, 0.82, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     cheek_l_0 : RubbleStone {
       Position: {-2.3, 3.52, -0.967}
       Box: {0.6, 1.96, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_1 : RubbleStone {
       Position: {-2.3, 4.05, -2.9}
       Box: {0.6, 2.94, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_2 : RubbleStone {
       Position: {-2.3, 4.57, -4.833}
       Box: {0.6, 3.94, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_3 : RubbleStone {
       Position: {-2.3, 5.09, -6.767}
       Box: {0.6, 4.94, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_4 : RubbleStone {
       Position: {-2.3, 5.635, -8.7}
       Box: {0.6, 5.89, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_5 : RubbleStone {
       Position: {-2.3, 8.18, -10.633}
       Box: {0.6, 2.84, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_0 : RubbleStone {
       Position: {2.3, 3.24, -0.967}
       Box: {0.6, 2.52, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_1 : RubbleStone {
       Position: {2.3, 3.965, -2.9}
       Box: {0.6, 3.11, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_2 : RubbleStone {
       Position: {2.3, 4.55, -4.833}
       Box: {0.6, 3.98, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_3 : RubbleStone {
       Position: {2.3, 5.075, -6.767}
       Box: {0.6, 4.97, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_4 : RubbleStone {
       Position: {2.3, 5.59, -8.7}
       Box: {0.6, 5.98, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_5 : RubbleStone {
       Position: {2.3, 7.3, -10.633}
       Box: {0.6, 4.6, 1.953}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
@@ -2913,7 +2913,7 @@ v2_upper {
       niche : DressedStone {
         Position: {0, 7.16, 0}
         Box: {0.6, 2.6, 1.6}
-        Rgb: {236, 220, 190}
+        Rgb: {237, 227, 208}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.08}
       }
@@ -2927,7 +2927,7 @@ v2_upper {
       saint {
         Position: {0.25, 6.81, 0}
         Capsule: {radius: 0.17, length: 0.5}
-        Rgb: {214, 196, 166}
+        Rgb: {213, 202, 184}
         PbrTextures: {albedo: stone, normal: stone_n}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
       }
@@ -2945,273 +2945,273 @@ v2_upper {
     step_00 : RubbleStone {
       Position: {0, 3.081, -0.162}
       Box: {2.2, 0.763, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_01 : RubbleStone {
       Position: {0, 3.188, -0.485}
       Box: {2.2, 0.976, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_02 : RubbleStone {
       Position: {0, 3.294, -0.809}
       Box: {2.2, 1.189, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_03 : RubbleStone {
       Position: {0, 3.401, -1.133}
       Box: {2.2, 1.402, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_04 : RubbleStone {
       Position: {0, 3.507, -1.456}
       Box: {2.2, 1.615, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_05 : RubbleStone {
       Position: {0, 3.619, -1.78}
       Box: {2.2, 1.818, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_06 : RubbleStone {
       Position: {0, 3.73, -2.103}
       Box: {2.2, 2.021, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_07 : RubbleStone {
       Position: {0, 3.842, -2.427}
       Box: {2.2, 2.224, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_08 : RubbleStone {
       Position: {0, 3.953, -2.75}
       Box: {2.2, 2.427, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_09 : RubbleStone {
       Position: {0, 4.07, -3.074}
       Box: {2.2, 2.62, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_10 : RubbleStone {
       Position: {0, 4.181, -3.398}
       Box: {2.2, 2.823, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_11 : RubbleStone {
       Position: {0, 4.298, -3.721}
       Box: {2.2, 3.016, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_12 : RubbleStone {
       Position: {0, 4.414, -4.045}
       Box: {2.2, 3.209, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_13 : RubbleStone {
       Position: {0, 4.531, -4.368}
       Box: {2.2, 3.401, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_14 : RubbleStone {
       Position: {0, 4.652, -4.692}
       Box: {2.2, 3.584, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_15 : RubbleStone {
       Position: {0, 4.769, -5.016}
       Box: {2.2, 3.777, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_16 : RubbleStone {
       Position: {0, 4.89, -5.339}
       Box: {2.2, 3.96, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_17 : RubbleStone {
       Position: {0, 5.042, -5.663}
       Box: {2.2, 4.083, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_18 : RubbleStone {
       Position: {0, 5.198, -5.986}
       Box: {2.2, 4.196, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_19 : RubbleStone {
       Position: {0, 5.75, -6.31}
       Box: {2.2, 3.519, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_20 : RubbleStone {
       Position: {0, 6.421, -6.633}
       Box: {2.2, 2.602, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_21 : RubbleStone {
       Position: {0, 7.083, -6.957}
       Box: {2.2, 1.705, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_22 : RubbleStone {
       Position: {0, 7.739, -7.281}
       Box: {2.2, 0.818, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_23 : RubbleStone {
       Position: {0, 8.386, -7.604}
       Box: {2.2, -0.049, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_24 : RubbleStone {
       Position: {0, 8.537, -7.928}
       Box: {2.2, 0.074, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_25 : RubbleStone {
       Position: {0, 8.644, -8.251}
       Box: {2.2, 0.287, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     step_26 : RubbleStone {
       Position: {0, 8.75, -8.575}
       Box: {2.2, 0.5, 0.344}
-      Rgb: {222, 206, 180}
+      Rgb: {222, 212, 196}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.03}
     }
     cheek_l_0 : RubbleStone {
       Position: {-1.4, 3.683, -0.728}
       Box: {0.6, 2.167, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_1 : RubbleStone {
       Position: {-1.4, 4.177, -2.184}
       Box: {0.6, 3.113, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_2 : RubbleStone {
       Position: {-1.4, 4.695, -3.64}
       Box: {0.6, 4.01, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_3 : RubbleStone {
       Position: {-1.4, 5.228, -5.096}
       Box: {0.6, 4.877, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_4 : RubbleStone {
       Position: {-1.4, 7.837, -6.553}
       Box: {0.6, 1.593, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_l_5 : RubbleStone {
       Position: {-1.4, 9, -8.009}
       Box: {0.6, 1.2, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_0 : RubbleStone {
       Position: {1.4, 3.688, -0.728}
       Box: {0.6, 2.157, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_1 : RubbleStone {
       Position: {1.4, 4.202, -2.184}
       Box: {0.6, 3.063, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_2 : RubbleStone {
       Position: {1.4, 4.735, -3.64}
       Box: {0.6, 3.93, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_3 : RubbleStone {
       Position: {1.4, 5.283, -5.096}
       Box: {0.6, 4.767, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_4 : RubbleStone {
       Position: {1.4, 6.687, -6.553}
       Box: {0.6, 3.893, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
     cheek_r_5 : RubbleStone {
       Position: {1.4, 9, -8.009}
       Box: {0.6, 1.2, 1.476}
-      Rgb: {214, 196, 166}
+      Rgb: {213, 202, 184}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
       Bevel: {radius: 0.05}
     }
@@ -3220,7 +3220,7 @@ v2_upper {
     Position: {-2, 8, -14.9}
     Rotation: {0, -1.479, 0}
     Arch: {5.2, 8.8, 2.4, opening: 0.48, spring: 0.72, style: ArchRound}
-    Rgb: {236, 220, 190}
+    Rgb: {237, 227, 208}
     box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
     Bevel: {radius: 0.1}
   }

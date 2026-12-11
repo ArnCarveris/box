@@ -29,7 +29,7 @@ prefab townv2_Socle {
 }
 
 prefab townv2_Chimney : RubbleStone {
-  Rgb: {200, 168, 150}
+  Rgb: {210, 196, 182}
   texture.Mapping: {mode: MappingObject, size: 1.6}
 }
 
@@ -252,16 +252,9 @@ template TownDoor {
   }
 }
 
-struct EdgeFacade(width: f32, height: f32, drop: f32, storey_h: f32, storeys: i32, seed: i32, timber: Rgb, color: Rgb, tex: entity, tex_n: entity, tex_size: f32, jetty: f32, win: entity, frame: i32, bay: f32)
+struct EdgeFacade(width: f32, height: f32, drop: f32, storey_h: f32, storeys: i32, seed: i32, timber: Rgb, color: Rgb, tex: entity, tex_n: entity, tex_size: f32, jetty: f32, win: entity, frame: i32, bay: f32, dx: f32, dw: f32, dh: f32, gh: f32)
 
 template WindowUpper : EdgeFacade {
-  wall {
-    Position: {0, height / 2, -0.02}
-    Box: {width, height, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
   const n: i32 = max(1, floor(width / bay))
   const np: i32 = n + 1
   const step = width / n
@@ -288,7 +281,9 @@ template WindowUpper : EdgeFacade {
         Box: {0.16, 0.16, jetty + 0.28}
         Rgb: timber
       }
-      if jetty > 0.25 {
+      const kx = i * step - width / 2
+      const kclash: bool = dw > 0 && (kx - dx) * (kx - dx) < (dw / 2 + 0.4) * (dw / 2 + 0.4) && gh - dh - 0.27 < 0.6
+      if jetty > 0.25 && kclash == false {
         "k{i}" {
           Position: {i * step - width / 2, -0.43, (0.1 - jetty) / 2 + 0.02}
           Rotation: {0 - atan2(0.5, jetty + 0.06), 0, 0}
@@ -393,13 +388,6 @@ template WindowUpper : EdgeFacade {
 }
 
 template ShopFront : EdgeFacade {
-  wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
   plinth : townv2_Socle {
     Position: {0, (0.16 - drop) / 2, 0.03}
     Box: {width + 0.04, drop + 0.16, 0.1}
@@ -468,13 +456,6 @@ template ShopFront : EdgeFacade {
 }
 
 template DoorFront : EdgeFacade {
-  wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
   plinth : townv2_Socle {
     Position: {0, (0.16 - drop) / 2, 0.03}
     Box: {width + 0.04, drop + 0.16, 0.1}
@@ -509,13 +490,6 @@ template DoorFront : EdgeFacade {
 }
 
 template WorkshopFront : EdgeFacade {
-  wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
   plinth : townv2_Socle {
     Position: {0, (0.16 - drop) / 2, 0.03}
     Box: {width + 0.04, drop + 0.16, 0.1}
@@ -535,10 +509,9 @@ template WorkshopFront : EdgeFacade {
     }
   }
   const side: f32 = (seed % 2) * 2 - 1
-  const dw = min(2.6, width - 1.8)
   doors {
     Position: {side * (width / 2 - dw / 2 - 0.4), 0, 0.04}
-    TownDoor: {w: dw, h: 2.4, drop: drop}
+    TownDoor: {w: dw, h: dh, drop: drop}
   }
   if width - dw > 3.0 {
     window {
@@ -549,13 +522,6 @@ template WorkshopFront : EdgeFacade {
 }
 
 template InnFront : EdgeFacade {
-  wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
   plinth : townv2_Socle {
     Position: {0, (0.16 - drop) / 2, 0.03}
     Box: {width + 0.04, drop + 0.16, 0.1}
@@ -593,13 +559,6 @@ template InnFront : EdgeFacade {
 }
 
 template SideFront : EdgeFacade {
-  wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
   plinth : townv2_Socle {
     Position: {0, (0.16 - drop) / 2, 0.03}
     Box: {width + 0.04, drop + 0.16, 0.1}
@@ -634,13 +593,6 @@ template SideFront : EdgeFacade {
 }
 
 template BackDoor : EdgeFacade {
-  wall {
-    Position: {0, (height - drop) / 2, -0.02}
-    Box: {width, height + drop, 0.12}
-    Rgb: color
-    PbrTextures: {albedo: tex, normal: tex_n}
-    texture.Mapping: {mode: MappingObject, size: tex_size}
-  }
   door {
     Position: {0, 0, 0.04}
     TownDoor: {w: 0.95, h: 1.9, drop: drop}
@@ -689,41 +641,44 @@ template PlotMass {
   prop roof_size: f32 = 2.2
   prop seed: i32 = 0
   prop jettied: bool = true
+  prop gk: i32 = 0
+  prop big_door: bool = false
 
   const n: i32 = corners.count()
   const gh = base + ground_h
   const uh = (storeys - 1) * storey_h
   const top = gh + uh
-  const lh = jettied ? gh : top
-  const gcolor: Rgb = stone_ground ? {244, 236, 224} : color
+  const gcolor: Rgb = stone_ground ? {226, 232, 238} : color
   const gtex: entity = rubble ? rubble_stone.albedo : (stone_ground ? ashlar_stone.albedo : plaster)
   const gtex_n: entity = rubble ? rubble_stone.normal : (stone_ground ? ashlar_stone.normal : plaster_n)
   const gsize: f32 = stone_ground ? 2.4 : 2.5
 
   if n == 3 {
-    lo { BeveledPrism: {footprint: [{corners[0].x, corners[0].z}, {corners[1].x, corners[1].z}, {corners[2].x, corners[2].z}], depth: lh, bevel: 0.05} }
+    lo { BeveledPrism: {footprint: [{corners[0].x, corners[0].z}, {corners[1].x, corners[1].z}, {corners[2].x, corners[2].z}], depth: gh, bevel: 0.05} }
   } else {
-    lo { BeveledPrism: {footprint: [{corners[0].x, corners[0].z}, {corners[1].x, corners[1].z}, {corners[2].x, corners[2].z}, {corners[3].x, corners[3].z}], depth: lh, bevel: 0.05} }
+    lo { BeveledPrism: {footprint: [{corners[0].x, corners[0].z}, {corners[1].x, corners[1].z}, {corners[2].x, corners[2].z}, {corners[3].x, corners[3].z}], depth: gh, bevel: 0.05} }
   }
   if n == 5 {
-    lo2 { BeveledPrism: {footprint: [{corners[3].x, corners[3].z}, {corners[4].x, corners[4].z}, {corners[0].x, corners[0].z}], depth: lh, bevel: 0.05} }
+    lo2 { BeveledPrism: {footprint: [{corners[3].x, corners[3].z}, {corners[4].x, corners[4].z}, {corners[0].x, corners[0].z}], depth: gh, bevel: 0.05} }
   } else if n == 6 {
-    lo2 { BeveledPrism: {footprint: [{corners[3].x, corners[3].z}, {corners[4].x, corners[4].z}, {corners[5].x, corners[5].z}, {corners[0].x, corners[0].z}], depth: lh, bevel: 0.05} }
+    lo2 { BeveledPrism: {footprint: [{corners[3].x, corners[3].z}, {corners[4].x, corners[4].z}, {corners[5].x, corners[5].z}, {corners[0].x, corners[0].z}], depth: gh, bevel: 0.05} }
   }
-  lo { Position: {0, lh / 2, 0} }
+  lo {
+    Position: {0, gh / 2, 0}
+    Rgb: gcolor
+    PbrTextures: {albedo: gtex, normal: gtex_n}
+    texture.Mapping: {mode: MappingObject, size: gsize}
+  }
   if n > 4 {
-    lo2 { Position: {0, lh / 2, 0} }
+    lo2 {
+      Position: {0, gh / 2, 0}
+      Rgb: gcolor
+      PbrTextures: {albedo: gtex, normal: gtex_n}
+      texture.Mapping: {mode: MappingObject, size: gsize}
+    }
   }
-  if stone_ground && jettied {
-    lo { Rgb: {196, 182, 158} }
-    if n > 4 {
-      lo2 { Rgb: {196, 182, 158} }
-    }
-  } else {
-    lo { Rgb: color }
-    if n > 4 {
-      lo2 { Rgb: color }
-    }
+  const hide_socle: bool = stone_ground && jettied
+  if hide_socle == false {
     if base > 0.6 && n == 3 {
       socle : townv2_Socle { BeveledPrism: {footprint: [{plinth[0].x, plinth[0].z}, {plinth[1].x, plinth[1].z}, {plinth[2].x, plinth[2].z}], depth: base + 0.3, bevel: 0.05} }
     } else if base > 0.6 {
@@ -734,7 +689,7 @@ template PlotMass {
     }
   }
 
-  if storeys > 1 && jettied {
+  if storeys > 1 {
     if n == 3 {
       hi { BeveledPrism: {footprint: [{upper[0].x, upper[0].z}, {upper[1].x, upper[1].z}, {upper[2].x, upper[2].z}], depth: uh, bevel: 0.05} }
     } else {
@@ -745,9 +700,19 @@ template PlotMass {
     } else if n == 6 {
       hi2 { BeveledPrism: {footprint: [{upper[3].x, upper[3].z}, {upper[4].x, upper[4].z}, {upper[5].x, upper[5].z}, {upper[0].x, upper[0].z}], depth: uh, bevel: 0.05} }
     }
-    hi { Position: {0, gh + uh / 2, 0}; Rgb: color }
+    hi {
+      Position: {0, gh + uh / 2, 0}
+      Rgb: color
+      PbrTextures: {albedo: plaster, normal: plaster_n}
+      texture.Mapping: {mode: MappingObject, size: 2.5}
+    }
     if n > 4 {
-      hi2 { Position: {0, gh + uh / 2, 0}; Rgb: color }
+      hi2 {
+        Position: {0, gh + uh / 2, 0}
+        Rgb: color
+        PbrTextures: {albedo: plaster, normal: plaster_n}
+        texture.Mapping: {mode: MappingObject, size: 2.5}
+      }
     }
   }
 
@@ -756,8 +721,7 @@ template PlotMass {
     box.geometry.Roof: {footprint: upper, form: form, ridge_edge: ridge_edge, pitch: pitch, overhang: overhang, thickness: 0.16, sag: sag, half_hip: half_hip}
     Rgb: roof_rgb
     PbrTextures: {albedo: roof_tex, normal: roof_n}
-    texture.Mapping: {mode: MappingUv}
-    texture.Transform: {1 / roof_size, 1 / roof_size}
+    texture.Mapping: {mode: MappingObject, size: roof_size}
   }
 
   for e in 0..n {
@@ -774,48 +738,50 @@ template PlotMass {
     const bz1 = upper[(e + 1) % n].z
     const uw = sqrt((bx1 - bx0) * (bx1 - bx0) + (bz1 - bz0) * (bz1 - bz0))
     const g = roof_edge(roof, e)
+    const fx = (ax0 + ax1) / 2 - 0.04 * sin(yaw)
+    const fz = (az0 + az1) / 2 - 0.04 * cos(yaw)
+    const gkk: i32 = r == 1 ? 4 : gk
+    const gside: f32 = ((seed + e) % 2) * 2 - 1
+    const wdw: f32 = big_door ? min(2.6, ew - 1.8) : min(1.8 + ((seed + e) % 3) * 0.2, ew - 1.8)
+    const wdh: f32 = big_door ? 2.4 : max(2.0, min(2.4, wdw * 1.1 + 0.2))
+    const gdw: f32 = ew > 2.4 ? (gkk == 2 ? wdw : (gkk == 3 ? 1.2 : (gkk == 4 ? 0.95 : 1.0))) : 0
+    const gdh: f32 = gkk == 2 ? wdh : (gkk == 3 ? 2.2 : (gkk == 4 ? 1.9 : (gkk == 0 ? 2.1 : 2.0)))
+    const gdx: f32 = gkk == 2 ? gside * (ew / 2 - wdw / 2 - 0.4) : (gkk == 3 ? 0.85 - ew / 2 : (gkk == 4 ? gside * (ew / 2 - 0.8) : gside * (ew / 2 - 0.85)))
+    const udx: f32 = gdx + ((ax0 + ax1) / 2 - (bx0 + bx1) / 2) * cos(yaw) - ((az0 + az1) / 2 - (bz0 + bz1) / 2) * sin(yaw)
     if r == 0 && ew > 2.4 {
       "f{e}" {
-        Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
+        Position: {fx, base, fz}
         Rotation: {0, yaw, 0}
-        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win, frame: stone_ground ? 1 : 0}
+        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win, frame: stone_ground ? 1 : 0, dw: wdw, dh: wdh}
       }
     }
     if r == 1 && ew > 2.4 {
       "s{e}" {
-        Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
+        Position: {fx, base, fz}
         Rotation: {0, yaw, 0}
         side: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win, frame: stone_ground ? 1 : 0}
       }
     }
     if r == 4 && ew > 2.4 {
       "b{e}" {
-        Position: {(ax0 + ax1) / 2, base, (az0 + az1) / 2}
+        Position: {fx, base, fz}
         Rotation: {0, yaw, 0}
         rear: {width: ew, height: ground_h + uh, drop: base, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: plaster, tex_n: plaster_n, tex_size: 2.5, win: ground_win}
       }
     }
     if r < 2 && storeys > 1 && uw > 2.4 {
       "u{e}" {
-        Position: {(bx0 + bx1) / 2, gh, (bz0 + bz1) / 2}
+        Position: {(bx0 + bx1) / 2 - 0.04 * sin(yaw), gh, (bz0 + bz1) / 2 - 0.04 * cos(yaw)}
         Rotation: {0, yaw, 0}
-        facade: {width: uw, height: uh, drop: 0, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: plaster, tex_n: plaster_n, tex_size: 2.5, jetty: jettied ? jetty_d : 0, win: win_up, frame: frame, bay: bay}
+        facade: {width: uw, height: uh, drop: 0, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: plaster, tex_n: plaster_n, tex_size: 2.5, jetty: jettied ? jetty_d : 0, win: win_up, frame: frame, bay: bay, dx: udx, dw: gdw, dh: gdh, gh: ground_h}
       }
     }
     if r == 2 && expose[e] > 1.2 && uw > 2.4 {
-      "x{e}" {
-        Position: {(bx0 + bx1) / 2 + 0.04 * sin(yaw), top - expose[e] / 2, (bz0 + bz1) / 2 + 0.04 * cos(yaw)}
-        Rotation: {0, yaw, 0}
-        Box: {uw, expose[e], 0.12}
-        Rgb: color
-        PbrTextures: {albedo: plaster, normal: plaster_n}
-        texture.Mapping: {mode: MappingObject, size: 2.5}
-      }
       if expose[e] > 2.2 {
         const xn: i32 = max(1, floor(uw / 3.2))
         for i in 0..xn {
           "xw{e}_{i}" : townv2_Win_small {
-            Position: {(bx0 + bx1) / 2 + 0.1 * sin(yaw) + ((i + 0.5) * uw / xn - uw / 2) * cos(yaw), top - expose[e] / 2, (bz0 + bz1) / 2 + 0.1 * cos(yaw) - ((i + 0.5) * uw / xn - uw / 2) * sin(yaw)}
+            Position: {(bx0 + bx1) / 2 + ((i + 0.5) * uw / xn - uw / 2) * cos(yaw), top - expose[e] / 2, (bz0 + bz1) / 2 - ((i + 0.5) * uw / xn - uw / 2) * sin(yaw)}
             Rotation: {0, yaw, 0}
           }
         }
@@ -848,8 +814,7 @@ template PlotMass {
           box.geometry.Roof: {footprint: [{-0.75, 1.0}, {0.75, 1.0}, {0.75, -1.0}, {-0.75, -1.0}], form: RoofHip, ridge_edge: 1, pitch: 0.7, overhang: 0.2, thickness: 0.12}
           Rgb: roof_rgb
           PbrTextures: {albedo: roof_tex, normal: roof_n}
-          texture.Mapping: {mode: MappingUv}
-          texture.Transform: {1 / roof_size, 1 / roof_size}
+          texture.Mapping: {mode: MappingObject, size: roof_size}
         }
       }
     }
@@ -863,6 +828,8 @@ template PlotMass {
         Position: {(bx0 + bx1) / 2, top, (bz0 + bz1) / 2}
         Rotation: {-1.5708, yaw, 0}
         Rgb: color
+        PbrTextures: {albedo: plaster, normal: plaster_n}
+        texture.Mapping: {mode: MappingObject, size: 2.5}
       }
       if r != 2 && r != 3 && g.peak > 1.9 {
         "gw{e}" : townv2_Win_small {
