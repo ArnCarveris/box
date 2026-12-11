@@ -87,6 +87,50 @@ fn prefab_part(e: entity) -> bool {
   inst != 0 && inst != e
 }
 
+fn slot_of(e: entity) -> entity {
+  const none: entity = 0
+  const base = e != 0 ? e.target(flecs.core.IsA) : none
+  const parent = base != 0 ? base.parent() : none
+  base != 0 && base.has(flecs.core.Prefab) && parent != 0 && parent.has(flecs.core.Prefab) ?
+    base : none
+}
+
+fn part_name(e: entity) -> string {
+  const own = e != 0 ? e.name() : ""
+  const slot = slot_of(e)
+  own != "" ? own : slot != 0 ? slot.name() : ""
+}
+
+fn part_child(inst: entity, name: string) -> entity {
+  mut found: entity = inst.lookup(name)
+  mut base = inst.target(flecs.core.IsA)
+
+  while found == 0 && base != 0 {
+    const d = base.lookup(name)
+
+    if d != 0 {
+      found = inst.target(d)
+    }
+
+    base = base.target(flecs.core.IsA)
+  }
+
+  found
+}
+
+fn part_at(inst: entity, path: string) -> entity {
+  mut at = inst
+  const names = path.split(".")
+
+  for i in 0..names.count() {
+    if at != 0 {
+      at = part_child(at, names[i])
+    }
+  }
+
+  at
+}
+
 // The entity of a prefab an instance or a part of an instance is made from: the prefab for the
 // instance, the part of the prefab with the same path for a part. 0 for an entity that is
 // neither, and for a part the instance has that its prefab does not have

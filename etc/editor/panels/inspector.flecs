@@ -756,7 +756,8 @@ template EntityHeader {
       KindIcon glyph(e: e, size: 17)
     }
 
-    box.toolkit.Field name(value: reflect.name_of(e), placeholder: "Unnamed",
+    box.toolkit.Field name(value: reflect.name_of(e),
+      placeholder: part_name(e) != "" ? part_name(e) : "Unnamed",
       target: reflect.path_of(e))
     box.toolkit.IconButton more(icon: "more", size: 26, tip: "Entity options",
       command: "edit.entity_popup_here {reflect.path_of(e)}")

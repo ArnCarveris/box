@@ -1,0 +1,81 @@
+// Scene of the e2e tests of how the editor addresses the parts of instances through the slots of
+// their prefabs: prefabs with the default tree whose parts have no names in the instances, prefabs
+// with the ChildOf tree whose parts have, and prefabs that are made from other prefabs.
+
+using box.transform
+using box.camera
+using box.view
+using box.surface
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 2, 6}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+prefab Cart2 {
+  Position: {0, 0, 0}
+  wheel {
+    Position: {0.5, 0.3, 0}
+    spoke {
+      Position: {0, 0.1, 0}
+    }
+  }
+  bed {
+    Position: {0, 0.6, 0}
+  }
+}
+
+prefab Cart3 : Cart2 {
+  Position: {1, 0, 0}
+}
+
+prefab Cart6 : Cart3 {
+  Position: {2, 0, 0}
+}
+
+@tree ChildOf
+prefab Cart4 {
+  Position: {0, 0, 0}
+  wheel {
+    Position: {0.5, 0.3, 0}
+    spoke {
+      Position: {0, 0.1, 0}
+    }
+  }
+}
+
+@tree ChildOf
+prefab Cart5 : Cart4 {
+  Position: {1, 0, 0}
+}
+
+cart2 : Cart2 {
+  Position: {3, 0, 0}
+}
+
+cart3 : Cart3 {
+  Position: {4, 0, 0}
+}
+
+cart6 : Cart6 {
+  Position: {5, 0, 0}
+}
+
+cart4 : Cart4 {
+  Position: {6, 0, 0}
+}
+
+cart5 : Cart5 {
+  Position: {7, 0, 0}
+}

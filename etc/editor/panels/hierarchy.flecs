@@ -184,7 +184,8 @@ template TreeRow : box.toolkit.Hot {
   const source_template = !alive ? none : instance_of(e) != 0 ? instance_of(e) : prefab_of(e)
   const generated = alive ? e.target(flecs.script.ScriptTemplate) != 0 : false
   const number = reflect.path_of(e).split("#").last()
-  const shown_name = named ? label : "#{number}"
+  const part = alive && !named ? part_name(e) : ""
+  const shown_name = named ? label : part != "" ? part : "#{number}"
 
   Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 8}, spacing: 0}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row}}
