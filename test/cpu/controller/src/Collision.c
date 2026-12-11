@@ -1148,6 +1148,38 @@ void Collision_steep_slope_wall_crease_holds(void) {
     ecs_fini(world);
 }
 
+void Collision_steep_slope_tilted_wall_crease_holds(void) {
+    // controller_fixes/steep_slopes
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    float a = 60 * (float)GLM_PI / 180, s = sinf(a), c = cosf(a);
+    ecs_entity_t slope = ecs_new(world);
+    ecs_set(world, slope, Position, { 0, 3 - 0.5f * c + 5 * s, -2 - 0.5f * s - 5 * c });
+    ecs_set(world, slope, Rotation, { a, 0, 0 });
+    ecs_set(world, slope, Box, { 10, 1, 10 });
+    ecs_entity_t wall = ecs_new(world);
+    ecs_set(world, wall, Position, { 0, 4, -1.5f });
+    ecs_set(world, wall, Rotation, { 1e-6f, 0, 0 });
+    ecs_set(world, wall, Box, { 10, 8, 1 });
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { 0, 7, -2.4f });
+    ecs_add(world, fp, FirstPersonController);
+
+    for (int32_t i = 0; i < 120; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        test_assert(ecs_get(world, fp, Position)->y > 5.3f);
+        test_assert(ecs_get(world, fp, Position)->y < 7.1f);
+    }
+
+    const Position *p = ecs_get(world, fp, Position);
+    test_assert(p->y < 5.6f);
+    test_assert(fabsf(p->z + 2.3f) < 0.01f);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
+
+    ecs_fini(world);
+}
+
 void Collision_steep_crease_walk_along(void) {
     // controller_fixes/steep_slopes
     ecs_world_t *world = ecs_init();

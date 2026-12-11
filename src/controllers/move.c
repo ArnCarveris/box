@@ -700,9 +700,9 @@ static float box_move_deepest(
  * An upright body is pushed off a surface too steep to stand on horizontally, like off a wall,
  * so walking or jumping into a steep slope does not climb it.
  *
- * Steep surfaces the body touches at once that together face up enough to stand on, a valley
- * of two slopes or a slope against a wall, form a crease that holds it like ground, as Jolt's
- * CharacterVirtual supports a character by the average normal of its steep contacts.
+ * Steep surfaces touched at once that together face up enough to stand on (a valley, a slope
+ * against a wall) hold the body like ground, as Jolt's CharacterVirtual does; only those facing
+ * up by BOX_CONTROLLER_SUPPORT lift it, as lifting it off a wall a hair from vertical launches it.
  *
  * @param m The move
  * @param pos The feet, written in place
@@ -737,7 +737,7 @@ static void box_move_push(
 
         if (n[1] >= (m->support ? BOX_CONTROLLER_SUPPORT : BOX_MOVE_WALKABLE)) {
             pos[1] += depth / n[1];
-        } else if (crease && n[1] > 0) {
+        } else if (crease && n[1] >= BOX_CONTROLLER_SUPPORT) {
             pos[1] += depth / n[1];
             glm_vec3_copy(steep, contact.normal);
             glm_vec3_copy(steep, contact.surface);

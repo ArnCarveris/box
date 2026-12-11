@@ -166,6 +166,7 @@
                     "camera_infinite_velocity",
                     "steep_crease_holds",
                     "steep_slope_wall_crease_holds",
+                    "steep_slope_tilted_wall_crease_holds",
                     "steep_crease_walk_along",
                     "ball_through_axis",
                     "walk_into_balls",
