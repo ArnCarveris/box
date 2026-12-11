@@ -49,7 +49,13 @@ player {
   box.controllers.FirstPersonController: {}
   view {
     gtao {
-      box.effects.Gtao: {radius: 0.5, final_value_power: 2.2}
+      box.effects.Gtao: {
+        radius: 0.5,
+        final_value_power: 2.2,
+        quality: GtaoUltra,
+        denoise_passes: 3,
+        half_resolution: false
+      }
     }
     bloom {
       box.effects.Bloom: {intensity: 0.2, threshold: 1}
