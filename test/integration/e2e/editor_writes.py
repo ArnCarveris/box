@@ -265,3 +265,9 @@ def test_set_all_sets_a_member_of_every_match_in_one_step(app):
         app.fail("edit.set_all with a value that is not a number did not fail")
     except Failure as e:
         app.check(e.output is not None, "no output")
+
+
+def test_loaded_tells_when_the_scene_is_loaded(app):
+    app.wait_loaded()
+    app.expect("edit.loaded", "true")
+    app.expect('eval "house[box.transform.Position].x"', "0")

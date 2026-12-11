@@ -394,6 +394,15 @@ class App:
                 self.fail("expected %s within %d frames and %g s, got %r" %
                           (expected, frames, seconds, out), cmd, out)
 
+    def wait_loaded(self, seconds=WAIT_SECONDS):
+        """Return once the editor has loaded its scene: its script is open and no work the scene
+        is shown with is in flight, see edit.loaded. Fail when it takes longer than seconds."""
+        deadline = time.time() + seconds
+        while self.exec("edit.loaded") != "true":
+            if time.time() > deadline:
+                self.fail("the scene was not loaded within %g s" % seconds, "edit.loaded", "")
+            time.sleep(0.05)
+
     def expect(self, cmd, expected):
         """Run cmd once and fail unless its output equals expected."""
         out = self.exec(cmd)

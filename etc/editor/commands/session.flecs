@@ -15,6 +15,15 @@ using box.command.commands
 using box.std
 using box.editor
 
+// Whether the scene is loaded: its script is open in the editor, no scene is waiting to be
+// opened and no work the scene is shown with, such as a texture or a shader, is in flight. A
+// command cannot wait for it without stopping the frames that finish the work, so a caller asks
+// again, see App.wait_loaded of tools/box_client.py
+fn loaded() -> bool {
+  state.scene != 0 && state.pending_scene == "" &&
+    box.task.InProgressTask[box.task.InProgressTask].blocking == 0
+}
+
 // Take over the view of the game: the first view outside the engine that has a camera
 fn attach() -> entity {
   if !reflect.alive(state.game_view) || !reflect.alive(state.game_camera) {
