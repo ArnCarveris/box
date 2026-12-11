@@ -2667,3 +2667,100 @@ void Material_water_shore_wrap(void) {
         }
     }
 }
+
+static char material_error[1024];
+
+static void material_capture_error(
+    int32_t level,
+    const char *file,
+    int32_t line,
+    const char *msg)
+{
+    (void)file;
+    (void)line;
+    int32_t n = 0;
+    if (level > -3 || material_error[0]) {
+        return;
+    }
+
+    for (; *msg && n < ECS_SIZEOF(material_error) - 1; msg ++) {
+        if (*msg == '\033') {
+            while (*msg && *msg != 'm') {
+                msg ++;
+            }
+        } else {
+            material_error[n ++] = *msg;
+        }
+    }
+
+    material_error[n] = '\0';
+}
+
+/** A texture name that does not resolve in a PbrTextures of a prefab child fails the update of
+ * its script with an error at its line, and the child and its instances keep the PbrTextures and
+ * the texture Mapping of the last good evaluation. */
+void Material_unresolved_texture_keeps_last_good(void) {
+    // materials/textures
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "textures" }),
+        .code = "wood {}\n"
+    });
+    ecs_entity_t lib = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "lib" }),
+        .code =
+            "using box.material\n"
+            "@tree ChildOf\n"
+            "prefab Thing {\n"
+            "  child {\n"
+            "    PbrTextures: {albedo: wood}\n"
+            "    box.material.texture.Mapping: {mode: MappingFit, size: 2}\n"
+            "  }\n"
+            "}\n"
+    });
+    ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "scene" }),
+        .code = "thing : Thing {}\n"
+    });
+    ecs_entity_t wood = ecs_lookup(world, "wood");
+    ecs_entity_t child = ecs_lookup(world, "Thing.child");
+    ecs_entity_t inst = ecs_lookup(world, "thing.child");
+    test_assert(wood != 0);
+    test_assert(child != 0);
+    test_assert(inst != 0);
+
+    material_error[0] = '\0';
+    ecs_os_api_log_t log = ecs_os_api.log_;
+    ecs_os_api.log_ = material_capture_error;
+    int r = ecs_script_update(world, lib, 0,
+        "using box.material\n"
+        "@tree ChildOf\n"
+        "prefab Thing {\n"
+        "  child {\n"
+        "    PbrTextures: {albedo: undeclared_tex}\n"
+        "    box.material.texture.Mapping: {mode: MappingFit, size: 3}\n"
+        "  }\n"
+        "}\n");
+    ecs_os_api.log_ = log;
+    test_assert(r != 0);
+    test_assert(strstr(material_error, "lib: 5: unresolved reference 'undeclared_tex'") != NULL);
+    const EcsScript *s = ecs_get(world, lib, EcsScript);
+    test_assert(s->error != NULL);
+
+    ecs_progress(world, 0);
+    test_uint(ecs_lookup(world, "Thing.child"), child);
+    test_uint(ecs_lookup(world, "thing.child"), inst);
+    ecs_entity_t e[2] = {child, inst};
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        const PbrTextures *t = ecs_get(world, e[i], PbrTextures);
+        test_assert(t != NULL);
+        test_uint(t->albedo, wood);
+        const TextureMapping *m = ecs_get(world, e[i], TextureMapping);
+        test_assert(m != NULL);
+        test_flt(m->size, 2);
+    }
+
+    ecs_fini(world);
+}
