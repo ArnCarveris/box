@@ -550,6 +550,111 @@ done:
     return result;
 }
 
+/** Run a compute shader of a WGSL file over an input buffer and read back its output: group 0
+ * binds the input read only at binding 0 and the output at binding 1, entry point main.
+ *
+ * Only call this when the main thread renders, after box_render_sync.
+ *
+ * @param world The world
+ * @param path The WGSL file
+ * @param in The input
+ * @param in_size Bytes of the input, a multiple of 4, not 0
+ * @param out Receives the output
+ * @param out_size Bytes of the output, a multiple of 4
+ * @param groups Workgroups dispatched along x
+ * @return Whether the output was copied
+ */
+static inline bool box_render_gpu_compute(
+    ecs_world_t *world,
+    const char *path,
+    const void *in,
+    uint32_t in_size,
+    void *out,
+    uint32_t out_size,
+    uint32_t groups)
+{
+    bool result = false;
+    box_shader_output_t code = {0};
+    WGPUShaderModule module = NULL;
+    WGPUBindGroupLayout layout = NULL;
+    WGPUPipelineLayout pipeline_layout = NULL;
+    WGPUComputePipeline pipeline = NULL;
+    WGPUBuffer input = NULL, output = NULL;
+    WGPUBindGroup group = NULL;
+    box_gpu_t *gpu = !in_size || !out_size || (out_size & 3) || (in_size & 3) || !groups
+        ? NULL : box_gpu_inspect(world, "box_render_gpu_compute");
+    if (!gpu) {
+        goto done;
+    }
+
+    if (box_shader_preprocess(&(box_shader_desc_t){ .path = path }, &code)) {
+        ecs_err("%s", code.error ? code.error : path);
+        goto done;
+    }
+
+    WGPUShaderSourceWGSL wgsl = {
+        .chain = { .sType = WGPUSType_ShaderSourceWGSL },
+        .code = { .data = code.code, .length = WGPU_STRLEN }
+    };
+    module = wgpuDeviceCreateShaderModule(gpu->device, &(WGPUShaderModuleDescriptor){
+        .nextInChain = &wgsl.chain,
+        .label = { .data = path, .length = WGPU_STRLEN }
+    });
+    WGPUBindGroupLayoutEntry entries[2] = {
+        box_gpu_entry_readonly(0, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(1, WGPUShaderStage_Compute)
+    };
+    layout = box_gpu_bind_layout_create(gpu, &(WGPUBindGroupLayoutDescriptor){
+        .entryCount = 2,
+        .entries = entries
+    });
+    pipeline_layout = box_gpu_pipeline_layout1(gpu, layout);
+    pipeline = wgpuDeviceCreateComputePipeline(gpu->device, &(WGPUComputePipelineDescriptor){
+        .layout = pipeline_layout,
+        .compute = {
+            .module = module,
+            .entryPoint = { .data = "main", .length = WGPU_STRLEN }
+        }
+    });
+    input = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
+        .size = in_size
+    });
+    box_gpu_queue_write_buffer(gpu->queue, input, 0, in, in_size);
+    output = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc,
+        .size = out_size
+    });
+    WGPUBindGroupEntry bindings[2] = {
+        { .binding = 0, .buffer = input, .size = in_size },
+        { .binding = 1, .buffer = output, .size = out_size }
+    };
+    group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = layout,
+        .entryCount = 2,
+        .entries = bindings
+    });
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "probe");
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups, 1, 1);
+    box_gpu_compute_pass_end(pass);
+    box_gpu_submit(gpu, encoder);
+    result = box_gpu_read(gpu, output, 0, out_size, out);
+done:
+    BOX_GPU_RELEASE(group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(output, wgpuBufferRelease);
+    BOX_GPU_RELEASE(input, wgpuBufferRelease);
+    BOX_GPU_RELEASE(pipeline, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(module, wgpuShaderModuleRelease);
+    box_shader_output_fini(&code);
+
+    return result;
+}
+
 /** Read back the blades of a level of a Grass.
  *
  * @param gpu The backend

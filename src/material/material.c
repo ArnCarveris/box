@@ -399,6 +399,11 @@ static void box_material_hooks(
     box_types_default(world, MaterialId, {
         .value = UINT32_MAX
     });
+    box_types_default(world, TextureVariation, {
+        .tiling = BOX_MATERIAL_VARIATION_TILING,
+        .rotation = BOX_MATERIAL_VARIATION_ROTATION,
+        .macro = BOX_MATERIAL_VARIATION_MACRO,
+        .macro_scale = BOX_MATERIAL_VARIATION_MACRO_SCALE });
 }
 
 void BoxMaterialImport(
@@ -454,6 +459,7 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, TextureFit);
     ecs_add_id(world, ecs_id(TextureFit), RuntimeState);
     ECS_META_COMPONENT(world, TextureBlend);
+    ECS_META_COMPONENT(world, TextureVariation);
     ECS_META_COMPONENT(world, TextureLayerBlend);
     ECS_META_COMPONENT(world, TextureLayer);
     ECS_META_COMPONENT(world, TextureLayers);
@@ -474,6 +480,7 @@ void BoxMaterialImport(
     ecs_add_pair(world, ecs_id(MaterialId), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(PbrTextures), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(TextureBlend), EcsOnInstantiate, EcsInherit);
+    ecs_add_pair(world, ecs_id(TextureVariation), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(TextureLayers), EcsOnInstantiate, EcsInherit);
 
     ecs_entity_t materials[19] = {

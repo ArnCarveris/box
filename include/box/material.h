@@ -1089,6 +1089,42 @@ ECS_STRUCT(TextureBlend, {
                              *   layer vary over the height, 0 for none, clamped to 0..1 */
 });
 
+/** Tiling of a constructed TextureVariation: the patches move and turn in full */
+#define BOX_MATERIAL_VARIATION_TILING (1.0f)
+
+/** Rotation of a constructed TextureVariation: the patches turn by any angle */
+#define BOX_MATERIAL_VARIATION_ROTATION (1.0f)
+
+/** Macro variation of a constructed TextureVariation */
+#define BOX_MATERIAL_VARIATION_MACRO (0.5f)
+
+/** Meters across the patches of the macro variation of a constructed TextureVariation */
+#define BOX_MATERIAL_VARIATION_MACRO_SCALE (40.0f)
+
+/** Breaks up the repeats of the kinds of a TileTerrain on a Terrain: stochastic tiling moves and
+ * turns the whole tile of a kind in patches half a tile across, its normals with it, keeping its
+ * contrast, and the macro variation varies brightness, hue and roughness over macro_scale meters.
+ *
+ * On the PbrTextures entity of a kind it sets the tiling and rotation of the kind, on the terrain
+ * those of the other kinds and the macro variation; without one the defaults apply. A kind with
+ * slabs or bricks on its tile grid takes tiling 0, one with rows rotation 0. Inherited like Rgb.
+ *
+ * @code
+ * paving { PbrTextures: {albedo: slabs_atlas}, texture.Variation: {tiling: 0} }
+ * @endcode
+ */
+ECS_STRUCT(TextureVariation, {
+    float tiling;           /**< How far the stochastic tiling moves and turns the patches, 0
+                             *   for the plain repeat, clamped to 0..1, default 1 */
+    float rotation;         /**< Largest turn of a patch as a share of half a turn, 0 for a
+                             *   texture with a direction such as rows or planks, clamped to
+                             *   0..1, default 1 */
+    float macro;            /**< How far the brightness, hue and roughness vary over the world,
+                             *   0 for none, clamped to 0..1, default 0.5 */
+    float macro_scale;      /**< Meters across the patches of the macro variation, not positive
+                             *   or not finite for the default, 40 */
+});
+
 /** How a TextureLayer changes one property of the surface beneath it where it covers it */
 ECS_ENUM(TextureLayerBlend, {
     LayerKeep = 0,      /**< The property is left as it is */

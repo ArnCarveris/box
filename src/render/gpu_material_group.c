@@ -26,6 +26,7 @@
 #ifdef BOX_RENDER_WGPU
 
 _Static_assert(sizeof(box_render_texture_layer_t) == 144, "TextureLayer of mesh_layers.wgsl");
+_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 416, "BlendUniforms of blend.wgsl");
 
 /** Make the bind group layouts and pipeline layouts of the layers variants, once. A scene
  * without a TextureLayers batch never makes them.
@@ -991,6 +992,17 @@ static void box_gpu_blend_group_bind(
         ((uint32_t)(glm_clamp(g->blend.strata_tint, 0.0f, 1.0f) * 255.0f + 0.5f) << 8);
     u.strata_fold = g->blend.strata_fold;
     u.grass = g->grass;
+    for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
+        uint32_t orm = g->blend.layers[m][BOX_RENDER_BLEND_ORM];
+        uint32_t normal = g->blend.layers[m][BOX_RENDER_BLEND_NORMAL];
+        u.tiling[m] = (uint32_t)(glm_clamp(g->blend.tiling[m][0], 0.0f, 1.0f) * 255.0f + 0.5f) |
+            ((uint32_t)(glm_clamp(g->blend.tiling[m][1], 0.0f, 1.0f) * 255.0f + 0.5f) << 8) |
+            (orm && !(orm & BOX_RENDER_TEXTURE_TARGET) ? 0xFFu << 16 : 0u) |
+            (normal && !(normal & BOX_RENDER_TEXTURE_TARGET) ? 0xFFu << 24 : 0u);
+    }
+
+    u.macro[0] = g->blend.macro[0];
+    u.macro[1] = g->blend.macro[1];
     u.terrain = terrain
         ? terrain->terrain->masks.texels | (terrain->terrain->masks.columns << 16) : 0;
     box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);

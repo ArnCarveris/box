@@ -1168,6 +1168,51 @@ uint32_t box_draws_texture_handle(
     return result;
 }
 
+/** Clamp a float to a range, a value that is not finite to a fallback.
+ *
+ * @param v The value
+ * @param lo Lower bound
+ * @param hi Upper bound
+ * @param fallback Value of a v that is not finite
+ * @return The clamped value
+ */
+static float box_draws_layer_clamp(
+    float v,
+    float lo,
+    float hi,
+    float fallback)
+{
+    return isfinite(v) ? glm_clamp(v, lo, hi) : fallback;
+}
+
+/** The TextureVariation of an entity, the defaults without one.
+ *
+ * @param world The world
+ * @param e The entity, 0 for the defaults
+ * @param fallback What an entity without one takes, NULL for the defaults
+ * @return The variation
+ */
+static TextureVariation box_draws_variation(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const TextureVariation *fallback)
+{
+    const TextureVariation *v = e ? ecs_get(world, e, TextureVariation) : NULL;
+    TextureVariation result = {
+        .tiling = BOX_MATERIAL_VARIATION_TILING,
+        .rotation = BOX_MATERIAL_VARIATION_ROTATION,
+        .macro = BOX_MATERIAL_VARIATION_MACRO,
+        .macro_scale = BOX_MATERIAL_VARIATION_MACRO_SCALE
+    };
+    if (v) {
+        result = *v;
+    } else if (fallback) {
+        result = *fallback;
+    }
+
+    return result;
+}
+
 void box_draws_batch_tiles(
     const box_render_draws_t *d,
     ecs_entity_t e,
@@ -1177,14 +1222,31 @@ void box_draws_batch_tiles(
     const TileTerrainGrid *grid = ecs_get(d->world, e, TileTerrainGrid);
     const TileKind *kinds = ecs_vec_first(&terrain->kinds);
     int32_t k, count = ecs_vec_count(&terrain->kinds);
+    bool varied = box_draws_terrain(d->world, e);
+    TextureVariation own = box_draws_variation(d->world, e, NULL);
     count = count < BOX_RENDER_BLEND_SLICES ? count : BOX_RENDER_BLEND_SLICES;
     r->tiles = 1;
     r->mask = grid ? box_draws_texture_handle(d, grid->texture) : 0;
     r->count = count > 0 ? (uint32_t)count : 1;
+    if (varied) {
+        float size = isfinite(terrain->size) && terrain->size > 0.0f ? terrain->size : 1.0f;
+        float scale = isfinite(own.macro_scale) && own.macro_scale > 0.0f
+            ? own.macro_scale : BOX_MATERIAL_VARIATION_MACRO_SCALE;
+        r->macro[0] = box_draws_layer_clamp(own.macro, 0.0f, 1.0f, 0.0f);
+        r->macro[1] = r->macro[0] > 0.0f ? size / scale : 0.0f;
+    }
+
     for (k = 0; k < count; k ++) {
         ecs_entity_t kind = kinds[k].textures;
-        const PbrTextures *textures = kind && ecs_is_alive(d->world, kind)
-            ? ecs_get(d->world, kind, PbrTextures) : NULL;
+        bool alive = kind && ecs_is_alive(d->world, kind);
+        const PbrTextures *textures = alive ? ecs_get(d->world, kind, PbrTextures) : NULL;
+        if (varied) {
+            TextureVariation v = box_draws_variation(d->world, alive ? kind : 0, &own);
+            r->tiling[k][0] = box_draws_layer_clamp(v.tiling, 0.0f, 1.0f, 0.0f);
+            r->tiling[k][1] = r->tiling[k][0] > 0.0f
+                ? box_draws_layer_clamp(v.rotation, 0.0f, 1.0f, 0.0f) : 0.0f;
+        }
+
         if (textures) {
             r->layers[k][BOX_RENDER_BLEND_ALBEDO] = box_draws_texture_handle(d, textures->albedo);
             r->layers[k][BOX_RENDER_BLEND_ORM] = box_draws_texture_handle(d, textures->orm);
@@ -1266,23 +1328,6 @@ bool box_draws_terrain(
     ecs_entity_t e)
 {
     return ecs_id(Terrain) && ecs_has(world, e, Terrain);
-}
-
-/** Clamp a float to a range, a value that is not finite to a fallback.
- *
- * @param v The value
- * @param lo Lower bound
- * @param hi Upper bound
- * @param fallback Value of a v that is not finite
- * @return The clamped value
- */
-static float box_draws_layer_clamp(
-    float v,
-    float lo,
-    float hi,
-    float fallback)
-{
-    return isfinite(v) ? glm_clamp(v, lo, hi) : fallback;
 }
 
 void box_draws_blend_world(

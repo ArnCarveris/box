@@ -91,6 +91,11 @@ typedef struct box_gpu_blend_uniforms_t {
     box_render_grass_far_t grass; /**< BOX_GPU_BLEND_TERRAIN: the far field of the Grass on the
                          *   terrain (box_render_grass_far_of), written every packet, all zero
                          *   without one */
+    uint32_t tiling[BOX_RENDER_BLEND_SLICES]; /**< BOX_GPU_BLEND_TILES on a Terrain: the tiling
+                         *   and rotation of each kind and whether it has an ORM and a normal
+                         *   image, a byte each as unorm */
+    float macro[4];     /**< BOX_GPU_BLEND_TILES on a Terrain: the macro variation and its
+                         *   patches per tile, then 0, 0 */
 } box_gpu_blend_uniforms_t;
 
 /** Binding of the texture array of the layer maps in the layers group of the plain variant

@@ -1897,6 +1897,15 @@
                 ]
             },
             {
+                "id": "TerrainVariation",
+                "testcases": [
+                    "hex_weights_sum_to_one",
+                    "hex_normals_turn_with_texture",
+                    "breaks_repeats",
+                    "macro_varies_flat_kind"
+                ]
+            },
+            {
                 "id": "TerrainMaterial",
                 "testcases": [
                     "mask_matches_graph",

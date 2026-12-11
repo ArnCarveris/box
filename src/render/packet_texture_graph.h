@@ -235,6 +235,10 @@ typedef struct box_render_texture_blend_t {
     float strata_fold;  /**< TextureBlend.strata_fold, 0 for none */
     float strata_tint;  /**< TextureBlend.strata_tint, 0..1 */
     uint32_t tiles;    /**< 1 for a TileTerrain, whose mask is its grid of kind indices */
+    float tiling[BOX_RENDER_BLEND_SLICES][2]; /**< TextureVariation tiling and rotation of each
+                         *   kind of a TileTerrain on a Terrain, 0..1, else 0 */
+    float macro[2];     /**< TextureVariation macro of a TileTerrain on a Terrain, 0..1, and its
+                         *   patches per tile of the TileTerrain, else 0 */
     uint32_t terrain;   /**< Handle of the grid mesh of the tiles of a Terrain with masks, whose
                          *   mask is the mask atlas of the mesh, else 0 */
 } box_render_texture_blend_t;

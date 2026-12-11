@@ -13,7 +13,8 @@
 // atlas the texels along an edge of the masks of a tile | the cells across the atlas << 16, and
 // the same of its bake atlas, 0 without one, and how far its albedo varies over the world
 // (TextureBlend.variation). The grass_* of a BLEND_TERRAIN blend are the far
-// field of the Grass on the terrain (box_render_grass_far_t), all zero without one.
+// field of the Grass on the terrain (box_render_grass_far_t), all zero without one; tiling and
+// macro_variation the TextureVariation of the kinds of a TileTerrain on a Terrain, zero otherwise.
 struct BlendUniforms {
     transforms: array<vec4f, 4>,
     count: u32,
@@ -33,6 +34,10 @@ struct BlendUniforms {
     grass_wind_strength: vec4f, // GrassWind.strength
     grass_wind_time: vec4f,     // GrassWind.time
     grass_config: vec4u,        // Mask channel plus one, 0 for none; 1 with a Grass
+    tiling: array<vec4u, 12>,   // Tiling and rotation of each kind of a TileTerrain on a
+                                // Terrain and 1 where it has an ORM and a normal image
+                                // (pack4x8unorm), four kinds a vector
+    macro_variation: vec4f,     // Its macro variation and patches per tile
 };
 
 // The mask is loaded; without it layer 0 shows alone.

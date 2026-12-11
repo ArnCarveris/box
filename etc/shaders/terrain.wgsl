@@ -20,6 +20,7 @@
 #include "include/terrain_bake.wgsl"
 #include "include/grass_field.wgsl"
 #include "include/grass_wind.wgsl"
+#include "include/hex_tiling.wgsl"
 #ifdef BOX_TEXTURE_LAYERS
 #include "include/mesh_layers.wgsl"
 #endif
@@ -490,9 +491,72 @@ struct TerrainLayers {
     low: f32,
 };
 
+// The tiling and rotation of the kind of a slice of a TileTerrain (TextureVariation), then 1
+// where it has an ORM image and 1 where it has a normal image.
+fn terrain_kind(s: u32) -> vec4f {
+    return unpack4x8unorm(blending.tiling[s / 4u][s % 4u]);
+}
+
+// The ORM of the kind of slice s at at, white without an ORM image.
+fn terrain_kind_orm(kind: vec4f, s: u32, at: vec2f, lx: vec2f, ly: vec2f) -> vec3f {
+    if (kind.z < 0.5) {
+        return vec3f(1.0);
+    }
+    return textureSampleGrad(blend_orm, material_sampler, at, s, lx, ly).rgb;
+}
+
+// The tangent space normal of the kind of slice s at at, flat without a normal image.
+fn terrain_kind_normal(kind: vec4f, s: u32, at: vec2f, lx: vec2f, ly: vec2f) -> vec3f {
+    if (kind.w < 0.5) {
+        return vec3f(0.0, 0.0, 1.0);
+    }
+    return textureSampleGrad(blend_normal, material_sampler, at, s, lx, ly).xyz * 2.0 - 1.0;
+}
+
+// Where variant v of an atlas of cols columns holds the place f of its cell.
+fn terrain_tile_cell(v: u32, f: vec2f, cols: f32) -> vec2f {
+    let cell = vec2f(f32((v % 4u) + 4u * (v / 16u)), f32((v / 4u) % 4u));
+    return (cell + f) / vec2f(cols, 4.0);
+}
+
+// The whole tile of the kind of slice s hex tiled at the corners t (hex_tiling.wgsl), with the
+// derivatives gx and gy of the place in repeats, kept from the edges of a cell by edge. A corner
+// of an atlas with whole variants 16..31 takes one of the whole variants at random. The normal
+// turns with its corner.
+fn terrain_tile_hex(kind: vec4f, s: u32, t: HexTiles, gx: vec2f, gy: vec2f, edge: f32,
+    cols: f32) -> BlendSample {
+    let unit = vec2f(cols, 4.0);
+    var albedo: array<vec4f, 3>;
+    var orm: array<vec3f, 3>;
+    var normal: array<vec3f, 3>;
+    var l = vec3f(0.0);
+    for (var k = 0u; k < 3u; k++) {
+        if (t.w[k] <= 0.0) {
+            continue;
+        }
+        let id = t.id[k];
+        let v = select(15u, 16u + ((id >> 1u) & 15u), cols > 4.0 && (id & 1u) != 0u);
+        let at = terrain_tile_cell(v, clamp(fract(t.at[k]), vec2f(edge), vec2f(1.0 - edge)),
+            cols);
+        let lx = hex_turn(gx, t.turn[k]) / unit;
+        let ly = hex_turn(gy, t.turn[k]) / unit;
+        albedo[k] = textureSampleGrad(blend_albedo, material_sampler, at, s, lx, ly);
+        orm[k] = terrain_kind_orm(kind, s, at, lx, ly);
+        normal[k] = hex_normal(terrain_kind_normal(kind, s, at, lx, ly), t.turn[k]);
+        l[k] = dot(albedo[k].rgb, HEX_LUMA);
+    }
+    let w = hex_weights(t, l);
+    var o: BlendSample;
+    o.albedo = w.x * albedo[0] + w.y * albedo[1] + w.z * albedo[2];
+    o.orm = w.x * orm[0] + w.y * orm[1] + w.z * orm[2];
+    o.normal = w.x * normal[0] + w.y * normal[1] + w.z * normal[2];
+    return o;
+}
+
 // The whole tile of the kinds of a fragment of a TileTerrain at p in repeats, the variant 15 of
-// their atlases, weighed as the cell of the fragment weighs them, with the screen derivatives of
-// p, kept from the edges of the cell as blend_tiles keeps them.
+// their atlases or hex tiled by the TextureVariation of a kind, weighed as the cell of the
+// fragment weighs them, with the screen derivatives of p, kept from the edges of the cell as
+// blend_tiles keeps them.
 fn terrain_tile_whole(b: BlendFragment, p: vec2f, gx: vec2f, gy: vec2f, cols: f32)
     -> BlendSample {
     let cell = f32(textureDimensions(blend_albedo).y) * 0.25;
@@ -512,20 +576,67 @@ fn terrain_tile_whole(b: BlendFragment, p: vec2f, gx: vec2f, gy: vec2f, cols: f3
             continue;
         }
         let s = b.slice[k];
+        let kind = terrain_kind(s);
+        if (kind.x > 0.0) {
+            let h = terrain_tile_hex(kind, s, hex_tiles(p, kind.x, kind.y), gx * squeeze,
+                gy * squeeze, edge, cols);
+            o.albedo += b.w[k] * h.albedo;
+            o.orm += b.w[k] * h.orm;
+            m += b.w[k] * h.normal;
+            continue;
+        }
         o.albedo += b.w[k] * textureSampleGrad(blend_albedo, material_sampler, at, s, lx, ly);
-        o.orm += b.w[k] * textureSampleGrad(blend_orm, material_sampler, at, s, lx, ly).rgb;
-        m += b.w[k] * (textureSampleGrad(blend_normal, material_sampler, at, s, lx, ly).xyz *
-            2.0 - 1.0);
+        o.orm += b.w[k] * terrain_kind_orm(kind, s, at, lx, ly);
+        m += b.w[k] * terrain_kind_normal(kind, s, at, lx, ly);
     }
     o.normal = select(vec3f(0.0, 0.0, 1.0), normalize(m), dot(m, m) > 1e-12);
     return o;
 }
 
+// Value noise of the macro variation at p, -1..1, smooth across the lattice of a seed.
+fn terrain_macro_noise(p: vec2f, seed: u32) -> f32 {
+    let i = vec2i(floor(p));
+    let f = p - floor(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let k = seed * 0x9e3779b9u;
+    let a = f32(hash_lowbias32(tile_hash(i) ^ k) >> 8u);
+    let b = f32(hash_lowbias32(tile_hash(i + vec2i(1, 0)) ^ k) >> 8u);
+    let c = f32(hash_lowbias32(tile_hash(i + vec2i(0, 1)) ^ k) >> 8u);
+    let d = f32(hash_lowbias32(tile_hash(i + vec2i(1, 1)) ^ k) >> 8u);
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) / 8388608.0 - 1.0;
+}
+
+// How the brightness of red, green and blue follows the brightness of the macro variation, and
+// its hue, and how far the roughness follows the brightness.
+const TERRAIN_MACRO_BRIGHT: vec3f = vec3f(0.85, 0.8, 0.7);
+const TERRAIN_MACRO_HUE: vec3f = vec3f(0.3, 0.08, -0.35);
+const TERRAIN_MACRO_ROUGH: f32 = 0.3;
+
+// How the macro variation of a TileTerrain on a Terrain changes the brightness, hue and
+// roughness of its kinds at the place g on its grid in tiles: the factor of the albedo and of
+// the roughness. Brighter patches are drier, warmer and rougher.
+fn terrain_macro(g: vec2f) -> vec4f {
+    let amount = blending.macro_variation.x;
+    if (!(amount > 0.0)) {
+        return vec4f(1.0);
+    }
+    let q = g * blending.macro_variation.y;
+    let bright = 0.7 * terrain_macro_noise(q, 1u) + 0.3 * terrain_macro_noise(q * 2.7 + 13.1, 2u);
+    let hue = terrain_macro_noise(q * 0.8 + 41.7, 3u);
+    let tint = vec3f(1.0) + amount * (TERRAIN_MACRO_BRIGHT * bright +
+        TERRAIN_MACRO_HUE * hue);
+    return vec4f(max(tint, vec3f(0.0)), max(1.0 + amount * TERRAIN_MACRO_ROUGH * bright, 0.0));
+}
+
 // The kinds of a fragment of a terrain with a TileTerrain (BLEND_TILES), from above as the
 // TileTerrain draws them on the cell of the dual grid of its kind grid the fragment is in, which
-// weighs the at most four kinds of the cell, with u along +x and v along +z. With a triplanar
-// mapping the steep faces take the whole tiles of the same kinds by the same weights on the x and
-// z projections of the mapping, a tile per repeat.
+// weighs the at most four kinds of the cell, with u along +x and v along +z. The lowest kind of
+// the cell, whole, is hex tiled by its TextureVariation; a kind over it keeps the shape and the
+// detail of its variant and takes the difference of the hex tiled whole tile from the whole tile
+// at the place, so it meets the whole cells of the kind without a seam. With a triplanar mapping
+// the steep faces take the whole tiles of the same kinds by the same weights on the x and z
+// projections of the mapping, a tile per repeat. The macro variation of the TileTerrain applies
+// to both.
 @diagnostic(off, derivative_uniformity)
 fn terrain_tile_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
     let size = vec2f(textureDimensions(blend_mask));
@@ -536,22 +647,56 @@ fn terrain_tile_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
     b.px = dpdx(f.world);
     b.py = dpdy(f.world);
     b.tiled = BLEND_TILES;
-    blend_tiles(&b);
+    let n = blend_tiles_cell(&b);
     let cols = tile_cols();
+    let unit = vec2f(cols, 4.0);
+    let p = b.uv * size - 0.5;
     var top: BlendSample;
-    top.albedo = b.albedo;
+    top.albedo = vec4f(0.0, 0.0, 0.0, 1.0);
     top.orm = vec3f(0.0);
     var m = vec3f(0.0);
-    for (var k = 0u; k < 4u; k++) {
-        if (b.w[k] <= 0.0) {
+    var w = vec4f(0.0);
+    for (var j = 0u; j < n; j++) {
+        let s = b.slice[j];
+        let at = tile_at(b, b.cell[j], cols);
+        let kind = terrain_kind(s);
+        var a = vec4f(1.0);
+        if (j > 0u || !(kind.x > 0.0)) {
+            a = textureSampleGrad(blend_albedo, material_sampler, at, s, b.tx, b.ty);
+        }
+        let alpha = select(a.a, 1.0, j == 0u);
+        w = w * (1.0 - alpha);
+        w[j] = alpha;
+        if (alpha <= 0.0) {
             continue;
         }
-        let at = tile_at(b, b.cell[k], cols);
-        let s = b.slice[k];
-        top.orm += b.w[k] * textureSampleGrad(blend_orm, material_sampler, at, s, b.tx, b.ty).rgb;
-        m += b.w[k] * (textureSampleGrad(blend_normal, material_sampler, at, s, b.tx, b.ty).xyz *
-            2.0 - 1.0);
+        var orm = vec3f(1.0);
+        var normal = vec3f(0.0, 0.0, 1.0);
+        if (kind.x > 0.0 && j == 0u) {
+            let h = terrain_tile_hex(kind, s, hex_tiles(p, kind.x, kind.y), b.tx * unit,
+                b.ty * unit, b.edge, cols);
+            a = vec4f(h.albedo.rgb, 1.0);
+            orm = h.orm;
+            normal = h.normal;
+        } else {
+            orm = terrain_kind_orm(kind, s, at, b.tx, b.ty);
+            normal = terrain_kind_normal(kind, s, at, b.tx, b.ty);
+        }
+        if (kind.x > 0.0 && j > 0u) {
+            let h = terrain_tile_hex(kind, s, hex_tiles(p, kind.x, kind.y), b.tx * unit,
+                b.ty * unit, b.edge, cols);
+            let whole = terrain_tile_cell(15u, b.f, cols);
+            a = vec4f(clamp(a.rgb + h.albedo.rgb - textureSampleGrad(blend_albedo,
+                material_sampler, whole, s, b.tx, b.ty).rgb, vec3f(0.0), vec3f(1.0)), a.a);
+            orm = clamp(orm + h.orm - terrain_kind_orm(kind, s, whole, b.tx, b.ty), vec3f(0.0),
+                vec3f(1.0));
+            normal += h.normal - terrain_kind_normal(kind, s, whole, b.tx, b.ty);
+        }
+        top.albedo = vec4f(mix(top.albedo.rgb, a.rgb, alpha), 1.0);
+        top.orm = mix(top.orm, orm, alpha);
+        m = mix(m, normal, alpha);
     }
+    b.w = w;
     top.normal = select(vec3f(0.0, 0.0, 1.0), normalize(m), dot(m, m) > 1e-12);
     let tangent = tangent_along(vec3f(1.0, 0.0, 0.0), geometric);
     let bitangent = tangent_along(vec3f(0.0, 0.0, -1.0), geometric);
@@ -593,6 +738,9 @@ fn terrain_tile_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
         }
     }
 #endif
+    let variation = terrain_macro(f.ground);
+    o.layers.albedo = vec4f(o.layers.albedo.rgb * variation.rgb, o.layers.albedo.a);
+    o.layers.orm.g *= variation.a;
     o.layers.normal = select(geometric, normalize(normal), dot(normal, normal) > 1e-12);
     return o;
 }

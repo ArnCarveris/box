@@ -250,6 +250,7 @@ square_paving {
   square_paving_normal { Graph: {output: normal_out, width: 1024, format: GraphLinear} }
   square_paving_orm { Graph: {output: orm_out, width: 1024, format: GraphLinear} }
   PbrTextures: {albedo: square_paving_albedo, normal: square_paving_normal, orm: square_paving_orm}
+  texture.Variation: {tiling: 0}
 }
 
 dirt_lane {

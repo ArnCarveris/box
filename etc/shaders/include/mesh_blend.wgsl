@@ -27,6 +27,7 @@ struct BlendFragment {
     f: vec2f,
     tx: vec2f,
     ty: vec2f,
+    edge: f32,
     albedo: vec4f,
 };
 
@@ -64,7 +65,11 @@ fn tile_cols() -> f32 {
     return select(4.0, 8.0, dims.x >= dims.y * 1.5);
 }
 
-fn blend_tiles(o: ptr<function, BlendFragment>) {
+// The cell of the dual grid of the kind grid a fragment of a TileTerrain is in: the slices and
+// variants of its at most four kinds, lowest first, the place of the fragment in the cell kept
+// from its edges by half the footprint of a pixel, and the gradients of the atlases, their mip
+// levels capped so each stays within its cell. Returns the kinds.
+fn blend_tiles_cell(o: ptr<function, BlendFragment>) -> u32 {
     let size = vec2i(textureDimensions(blend_mask));
     let p = (*o).uv * vec2f(size) - 0.5;
     let c = vec2i(floor(p));
@@ -81,25 +86,33 @@ fn blend_tiles(o: ptr<function, BlendFragment>) {
     (*o).f = clamp(p - floor(p), vec2f(edge), vec2f(1.0 - edge));
     (*o).tx = gx * squeeze / vec2f(cols, 4.0);
     (*o).ty = gy * squeeze / vec2f(cols, 4.0);
+    (*o).edge = edge;
     let s = tile_sort(k);
     let h = tile_hash(c);
     var n = 0u;
-    var color = vec3f(0.0);
-    var w = vec4f(0.0);
     for (var j = 0u; j < 4u; j++) {
         if (j > 0u && s[j] == s[j - 1u]) {
             continue;
         }
-        let v = tile_variant(k, s[j], h, cols > 4.0);
         (*o).slice[n] = s[j];
-        (*o).cell[n] = v;
-        let a = textureSampleGrad(blend_albedo, material_sampler, tile_at(*o, v, cols), s[j],
-            (*o).tx, (*o).ty);
-        let alpha = select(a.a, 1.0, n == 0u);
+        (*o).cell[n] = tile_variant(k, s[j], h, cols > 4.0);
+        n++;
+    }
+    return n;
+}
+
+fn blend_tiles(o: ptr<function, BlendFragment>) {
+    let n = blend_tiles_cell(o);
+    let cols = tile_cols();
+    var color = vec3f(0.0);
+    var w = vec4f(0.0);
+    for (var j = 0u; j < n; j++) {
+        let a = textureSampleGrad(blend_albedo, material_sampler, tile_at(*o, (*o).cell[j], cols),
+            (*o).slice[j], (*o).tx, (*o).ty);
+        let alpha = select(a.a, 1.0, j == 0u);
         color = mix(color, a.rgb, alpha);
         w = w * (1.0 - alpha);
-        w[n] = alpha;
-        n++;
+        w[j] = alpha;
     }
     (*o).w = w;
     (*o).albedo = vec4f(color, 1.0);
