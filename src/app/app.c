@@ -260,7 +260,10 @@ done:
  * request turns them on, and they stay on until no request arrived for BOX_APP_STATS_IDLE
  * seconds, so the explorer, which polls, sees them while it is connected.
  *
- * @param world The world or a stage
+ * It runs in an immediate system: enabling FlecsStats is a structural change the readonly world
+ * refuses.
+ *
+ * @param world The world
  * @param clock The clock of the frame systems
  * @param wall Wall seconds of the frame
  */
@@ -313,7 +316,6 @@ static void BoxAppFrame(
     double cpu = paced ? box_app_cpu_time() : 0;
     double wall = box_app_wall_time();
     double pace = wall;
-    box_app_stats(it->world, clock, wall);
     if (!app || !status) {
         goto done;
     }
@@ -1002,6 +1004,7 @@ static void BoxAppTiming(
     double target = fps > 0 ? 1000.0 / (double)fps : 0;
     bool late, dropped;
     clock->begin = now;
+    box_app_stats(it->world, clock, now);
     if (!timing || interval <= 0) {
         goto done;
     }
