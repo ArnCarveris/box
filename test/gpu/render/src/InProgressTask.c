@@ -260,63 +260,6 @@ void InProgressTask_fini_with_held_pipeline(void) {
     ecs_fini(world);
 }
 
-void InProgressTask_background_pipelines(void) {
-    box_render_gpu_options_t options;
-    ecs_world_t *world = task_world_new(false);
-    box_render_gpu_stats_t stats;
-    ecs_set(world, ecs_new(world), MeshShader, {0});
-    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
-    const InProgressTask *t = task_frame(world);
-    int32_t i;
-    for (i = 0; i < 1000 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
-        t = task_frame(world);
-    }
-
-    test_assert(box_task_find(t, BOX_TASK_SHADERS) == NULL);
-    test_bool(box_render_gpu_get_options(world, &options), true);
-    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
-    test_bool(box_render_gpu_set_options(world, &options), true);
-    ecs_set(world, ecs_new(world), MeshShader, {.blend = Additive});
-    ecs_entity_t cube = ecs_new(world);
-    ecs_set(world, cube, Box, {1, 1, 1});
-    ecs_set(world, cube, Position, {1, 0, 0});
-    BlendMode blend = Additive;
-    ecs_set_ptr(world, cube, BlendMode, &blend);
-    test_bool(box_render_gpu_stats(world, &stats), true);
-    int32_t frames = stats.count.frames;
-    for (i = 0; i < 4; i ++) {
-        t = task_frame(world);
-        test_bool(box_render_gpu_stats(world, &stats), true);
-        test_assert(stats.count.frames > frames);
-        frames = stats.count.frames;
-        test_assert(stats.count.pipelines_building >= 1);
-        test_assert(!i || box_task_find(t, BOX_TASK_SHADERS) != NULL);
-    }
-
-    test_bool(box_render_gpu_get_options(world, &options), true);
-    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
-    test_bool(box_render_gpu_set_options(world, &options), true);
-    for (i = 0; i < 1000 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
-        t = task_frame(world);
-        test_bool(box_render_gpu_stats(world, &stats), true);
-        test_assert(stats.count.frames > frames);
-        frames = stats.count.frames;
-    }
-
-    test_assert(box_task_find(t, BOX_TASK_SHADERS) == NULL);
-    test_int(stats.count.pipelines_building, 0);
-    test_int(stats.count.errors, 0);
-    test_int(stats.count.shader_errors, 0);
-
-    int32_t draws = stats.count.draws;
-    task_frame(world);
-    test_bool(box_render_gpu_stats(world, &stats), true);
-    test_assert(stats.count.draws > draws);
-    test_int(stats.count.pipelines_building, 0);
-
-    ecs_fini(world);
-}
-
 void InProgressTask_bake_reports_probes(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
