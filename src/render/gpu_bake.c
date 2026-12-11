@@ -1859,6 +1859,11 @@ void box_gpu_bake_fini(
 {
     if (gpu->bake) {
         box_gpu_bake_t *b = gpu->bake;
+#ifndef __EMSCRIPTEN__
+        if (gpu->device) {
+            wgpuDevicePoll(gpu->device, true, NULL);
+        }
+#endif
         ecs_os_mutex_lock(gpu->lock);
         gpu->bake = NULL;
         ecs_os_mutex_unlock(gpu->lock);

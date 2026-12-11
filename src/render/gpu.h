@@ -1028,6 +1028,9 @@ bool box_gpu_reflect_store(
 
 /** Release the state of the probe captures.
  *
+ * Natively it first waits for the queue, so the timestamp callbacks, which write into the
+ * state, run before it is freed rather than when the device is released.
+ *
  * @param gpu The backend
  */
 void box_gpu_bake_fini(
