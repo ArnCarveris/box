@@ -250,6 +250,7 @@ square_paving {
   square_paving_normal { Graph: {output: normal_out, width: 1024, format: GraphLinear} }
   square_paving_orm { Graph: {output: orm_out, width: 1024, format: GraphLinear} }
   PbrTextures: {albedo: square_paving_albedo, normal: square_paving_normal, orm: square_paving_orm}
+  texture.Variation: {tiling: 0}
 }
 
 dirt_lane {
@@ -349,8 +350,8 @@ dirt_lane {
 
   mottle { nodes.Noise: {coords: stone_uv, frequency: 7, octaves: 3, seed: 47} }
   tone_n { nodes.Mix: {a: tone, b: mottle, factor_value: {0.5, 0, 0, 0}} }
-  stone_col { nodes.Ramp: {input: tone_n, keys: [{0, {80, 72, 62}}, {0.25, {110, 100, 86}}, {0.5, {138, 126, 108}}, {0.75, {162, 148, 126}}, {1, {184, 170, 146}}]} }
-  tint_col { nodes.Ramp: {input: tint, keys: [{0, {255, 222, 196}}, {0.5, {255, 255, 255}}, {1, {232, 234, 238}}]} }
+  stone_col { nodes.Ramp: {input: tone_n, keys: [{0, {92, 82, 70}}, {0.25, {124, 112, 96}}, {0.5, {152, 139, 118}}, {0.75, {176, 162, 138}}, {1, {198, 183, 158}}]} }
+  tint_col { nodes.Ramp: {input: tint, keys: [{0, {255, 222, 196}}, {0.5, {255, 255, 255}}, {1, {240, 238, 238}}]} }
   grain_col0 { nodes.Remap: {input: grain, from_min: 0, from_max: 1, to_min: 0.86, to_max: 1.08} }
   speck_col { nodes.Remap: {input: speck, from_min: 0.2, from_max: 0.8, to_min: 0.9, to_max: 1.06} }
   grain_col { nodes.Multiply: {a: grain_col0, b: speck_col} }
@@ -363,7 +364,7 @@ dirt_lane {
   damp_k { nodes.Remap: {input: dome, from_min: 0, from_max: 0.6, to_min: 0.7, to_max: 1, clamp: true} }
   stone_d { nodes.Multiply: {a: worn, b: damp_k} }
 
-  dirt_col { nodes.Ramp: {input: soil, keys: [{0, {72, 60, 44}}, {0.5, {108, 90, 66}}, {1, {150, 130, 100}}]} }
+  dirt_col { nodes.Ramp: {input: soil, keys: [{0, {84, 70, 52}}, {0.5, {122, 104, 78}}, {1, {166, 144, 112}}]} }
   is_stone { nodes.Smoothstep: {input: face, edge0_value: {0.05, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
   base_col { nodes.Mix: {a: dirt_col, b: stone_d, factor: is_stone} }
 

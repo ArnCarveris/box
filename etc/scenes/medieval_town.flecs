@@ -172,7 +172,7 @@ v2_hay_market {
       box.transform.Rotation: {0, 0.700, 0}
     }
     well : townv2_Well {
-      box.transform.Position: {-34.60, 0.80, 63.60}
+      box.transform.Position: {-32.6, 0.80, 62.2}
       box.transform.Rotation: {0, 0.400, 0}
     }
     wagon_a : Wagon {
@@ -207,5 +207,64 @@ v2_hay_market {
       box.transform.Position: {-36.40, 0.80, 64.60}
       box.transform.Rotation: {0, 0.600, 0}
     }
+  }
+}
+
+v2_dye_hole {
+  rack_a : townv2_DryingRack {
+    box.transform.Position: {14.50, 0.80, 89.60}
+  }
+  rack_b : townv2_DryingRack {
+    box.transform.Position: {21.30, 0.80, 89.60}
+  }
+  dyevat_3 : townv2_DyeVat {
+    box.transform.Position: {17.20, 0.80, 92.30}
+    box.transform.Rotation: {0, 0.400, 0}
+  }
+  dyevat_4 : townv2_DyeVat {
+    box.transform.Position: {18.40, 0.80, 92.60}
+    box.transform.Rotation: {0, 1.200, 0}
+  }
+  bench : Bench {
+    box.transform.Position: {23.60, 0.80, 91.60}
+    box.transform.Rotation: {0, 3.142, 0}
+  }
+  fruitb_6 : townv2_FruitB {
+    box.transform.Position: {24.60, 0.81, 88.40}
+    box.transform.Rotation: {0, 1.000, 0}
+  }
+  planter_7 : Planter {
+    box.transform.Position: {11.20, 0.80, 91.80}
+  }
+  barrelopen_8 : BarrelOpen {
+    box.transform.Position: {12.40, 0.80, 92.80}
+  }
+  bucket_9 : Bucket {
+    box.transform.Position: {16.20, 0.80, 93.00}
+  }
+  hedge_a : townv2_Hedge4 {
+    box.transform.Position: {11.50, 0.80, 86.30}
+  }
+  hedge_b : townv2_Hedge4 {
+    box.transform.Position: {16.00, 0.81, 86.20}
+  }
+}
+
+v2_special_buildings {
+  last_lantern : Tavern {
+    box.transform.Position: {-50.00, 0.80, 136.00}
+    box.transform.Rotation: {0, 0.610, 0}
+  }
+  bridgefoot_stable : lower_north_Workshop {
+    box.transform.Position: {-62.00, 0.80, 128.00}
+    box.transform.Rotation: {0, 0.610, 0}
+  }
+  smiths_chapel : lower_north_Chapel {
+    box.transform.Position: {-96.00, 0.84, 12.00}
+    box.transform.Rotation: {0, 1.571, 0}
+  }
+  canons_chapel : lower_north_Chapel {
+    box.transform.Position: {52.00, 9.00, -24.00}
+    box.transform.Rotation: {0, -1.571, 0}
   }
 }
