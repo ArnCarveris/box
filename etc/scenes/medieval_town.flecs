@@ -47,7 +47,7 @@ player {
   box.transform.Position: {-53, 0.8, 146}
   box.transform.Rotation: {0, -0.37, 0}
   box.camera.Camera: {fov: 70, near_: 0.05, far_: 1000}
-  box.controllers.FirstPersonController: {}
+  box.controllers.FirstPersonController: {speed: 4, run_speed: 9, turn: {capture: true}}
   view {
     gtao {
       box.effects.Gtao: {
