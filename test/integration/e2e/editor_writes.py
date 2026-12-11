@@ -146,7 +146,7 @@ def test_replaced_values_keep_their_style(app):
                 "    Position: {1.25, 1.21, 0.85}\n"
                 "    box.geometry.Box: {0.22, 2.42, 0.22}\n"
                 "    Rgb: {104, 66, 40}\n"
-                "    box.geometry.Bevel: {radius: 0.05}\n"
+                "        box.geometry.Bevel: {radius: 0.05}\n"
                 "    }\n"
                 "    top {\n"
                 "    Position: {0, 0.9, 0}\n"
@@ -163,6 +163,21 @@ def test_replaced_values_keep_their_style(app):
     app.exec('edit.set turner box.transform.Rotation "" "{0, 0, -1.5708}"')
     text = source(app, "turner")
     app.check("Rotation: {0, 0, -1.5708}" in text, "the rotation is written as %r" % text)
+
+
+def test_reindent_sets_the_indentation_of_a_script_to_the_depth_of_its_scopes(app):
+    before = code(app)
+    app.exec("edit.edit_script %s" % value(app.exec('eval "box.editor.state.scene.path()"')))
+    app.exec("edit.script_reindent_editor")
+    shown = value(app.exec('eval "box.editor.script_shown()"'))
+    app.check("    post_fl {\n        Position: {1.25, 1.21, 0.85}\n        box.geometry.Box: "
+              "{0.12, 2.42, 0.12}\n        Rgb: {150, 112, 78}\n    }\n" in shown,
+              "the reindented script is %s" % json.dumps(shown))
+    app.exec("edit.script_apply_editor")
+    text = code(app)
+    app.check(text == shown, "the applied script is %s" % json.dumps(text))
+    app.check(re.sub(r"\s+", "", text) == re.sub(r"\s+", "", before), "the script changed: %s" %
+              json.dumps(text))
 
 
 def test_nested_children_of_an_instance_are_written_by_their_depth(app):

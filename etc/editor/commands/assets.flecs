@@ -286,6 +286,12 @@ fn script_apply_editor() -> bool {
   ok
 }
 
+// Put the code of the script editor in the script editor with the indentation of its lines set to
+// the depth of their scope, which apply applies to the script or writes to the file
+fn script_reindent_editor() -> bool {
+  script_edit(script_reindent(script_shown()))
+}
+
 // Show the code of the script in the script editor again, without the changes made to it
 fn script_revert() -> bool {
   const file = state.source_file
