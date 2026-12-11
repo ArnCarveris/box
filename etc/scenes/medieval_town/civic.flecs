@@ -735,10 +735,12 @@ prefab Church {
     rose_glass {
       box.transform.Position: {y: 8.7, z: -0.39}
       box.geometry.Cylinder: {segments: 32, smooth: true, length: 0.06, radius: 1.08}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {x: 1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     tracery_1 : DressedStone {
       box.transform.Position: {y: 8.7, z: -0.4}
@@ -1201,10 +1203,12 @@ prefab Church {
     glass_1 {
       box.transform.Position: {x: 0.1, y: 3.35, z: -4.5}
       box.geometry.ArchPanel: {x: 1.04, y: 2.95, z: 0.06, style: ArchPointed}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: 1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     sill_1 : DressedStone {
       box.transform.Position: {x: 0.18, y: 1.66, z: -4.5}
@@ -1224,10 +1228,12 @@ prefab Church {
     glass_2 {
       box.transform.Position: {x: 0.1, y: 3.35, z: -1.5}
       box.geometry.ArchPanel: {x: 1.04, y: 2.95, z: 0.06, style: ArchPointed}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: 1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     sill_2 : DressedStone {
       box.transform.Position: {x: 0.18, y: 1.66, z: -1.5}
@@ -1247,10 +1253,12 @@ prefab Church {
     glass_3 {
       box.transform.Position: {x: 0.1, y: 3.35, z: 1.5}
       box.geometry.ArchPanel: {x: 1.04, y: 2.95, z: 0.06, style: ArchPointed}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: 1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     sill_3 : DressedStone {
       box.transform.Position: {x: 0.18, y: 1.66, z: 1.5}
@@ -1270,10 +1278,12 @@ prefab Church {
     glass_4 {
       box.transform.Position: {x: 0.1, y: 3.35, z: 4.5}
       box.geometry.ArchPanel: {x: 1.04, y: 2.95, z: 0.06, style: ArchPointed}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: 1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     sill_4 : DressedStone {
       box.transform.Position: {x: 0.18, y: 1.66, z: 4.5}
@@ -1428,10 +1438,12 @@ prefab Church {
     glass_1 {
       box.transform.Position: {x: -0.1, y: 3.35, z: -4.5}
       box.geometry.ArchPanel: {x: 1.04, y: 2.95, z: 0.06, style: ArchPointed}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: -1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     sill_1 : DressedStone {
       box.transform.Position: {x: -0.18, y: 1.66, z: -4.5}
@@ -1451,10 +1463,12 @@ prefab Church {
     glass_2 {
       box.transform.Position: {x: -0.1, y: 3.35, z: -1.5}
       box.geometry.ArchPanel: {x: 1.04, y: 2.95, z: 0.06, style: ArchPointed}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: -1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     sill_2 : DressedStone {
       box.transform.Position: {x: -0.18, y: 1.66, z: -1.5}
@@ -1474,10 +1488,12 @@ prefab Church {
     glass_3 {
       box.transform.Position: {x: -0.1, y: 3.35, z: 1.5}
       box.geometry.ArchPanel: {x: 1.04, y: 2.95, z: 0.06, style: ArchPointed}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: -1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     sill_3 : DressedStone {
       box.transform.Position: {x: -0.18, y: 1.66, z: 1.5}
@@ -1497,10 +1513,12 @@ prefab Church {
     glass_4 {
       box.transform.Position: {x: -0.1, y: 3.35, z: 4.5}
       box.geometry.ArchPanel: {x: 1.04, y: 2.95, z: 0.06, style: ArchPointed}
-      box.material.Rgb: {r: 58, g: 72, b: 128}
-      box.material.PbrMaterial: {roughness: 0.1}
-      box.material.Emissive: {strength: 0.12, color: {r: 150, g: 120, b: 200}}
+      box.material.Rgb: {r: 255, g: 255, b: 255}
+      box.material.PbrMaterial: {roughness: 0.3}
+      box.material.Emissive: {strength: 0.03, color: {r: 150, g: 120, b: 200}}
       box.transform.Rotation: {y: -1.571}
+      box.material.PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+      box.material.texture.Mapping: {mode: MappingObject, size: 1.5}
     }
     sill_4 : DressedStone {
       box.transform.Position: {x: -0.18, y: 1.66, z: 4.5}

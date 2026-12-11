@@ -2,6 +2,94 @@ using box.transform
 using box.geometry
 using box.material
 using box.texture
+using box.surface
+
+townv2_glass {
+  uv { box.texture.nodes.Coords: {} }
+  wob { box.texture.nodes.Noise: {frequency: 6, octaves: 3, seed: 7, channels: 3} }
+  wuv { box.texture.nodes.Warp: {coords: uv, offset: wob, amount_value: 0.004} }
+  u { box.texture.nodes.Split: {input: wuv, channel: ChannelR} }
+  v { box.texture.nodes.Split: {input: wuv, channel: ChannelG} }
+  au { box.texture.nodes.Multiply: {a: u, b_value: {12, 0, 0, 0}} }
+  av { box.texture.nodes.Multiply: {a: v, b_value: {9, 0, 0, 0}} }
+  da { box.texture.nodes.Add: {a: au, b: av} }
+  db { box.texture.nodes.Subtract: {a: au, b: av} }
+  ia { box.texture.nodes.Floor: {input: da} }
+  ib { box.texture.nodes.Floor: {input: db} }
+  fa { box.texture.nodes.Fract: {input: da} }
+  fb { box.texture.nodes.Fract: {input: db} }
+  ra { box.texture.nodes.Subtract: {a_value: {1, 0, 0, 0}, b: fa} }
+  rb { box.texture.nodes.Subtract: {a_value: {1, 0, 0, 0}, b: fb} }
+  ma { box.texture.nodes.Min: {a: fa, b: ra} }
+  mb { box.texture.nodes.Min: {a: fb, b: rb} }
+  dline { box.texture.nodes.Min: {a: ma, b: mb} }
+  lead_s { box.texture.nodes.Smoothstep: {input: dline, edge0_value: {0.05, 0, 0, 0}, edge1_value: {0.085, 0, 0, 0}} }
+  lead { box.texture.nodes.Subtract: {a_value: {1, 0, 0, 0}, b: lead_s} }
+  vb0 { box.texture.nodes.Multiply: {a: v, b_value: {3, 0, 0, 0}} }
+  vb { box.texture.nodes.Fract: {input: vb0} }
+  vr { box.texture.nodes.Subtract: {a_value: {1, 0, 0, 0}, b: vb} }
+  vd { box.texture.nodes.Min: {a: vb, b: vr} }
+  bar_s { box.texture.nodes.Smoothstep: {input: vd, edge0_value: {0.01, 0, 0, 0}, edge1_value: {0.016, 0, 0, 0}} }
+  bar { box.texture.nodes.Subtract: {a_value: {1, 0, 0, 0}, b: bar_s} }
+  cames { box.texture.nodes.Max: {a: lead} }
+  cid { box.texture.nodes.Combine: {r: ia, g: ib, b_value: 0, a_value: 0} }
+  dice { box.texture.nodes.Hash: {input: cid, seed: 5} }
+  lift { box.texture.nodes.Split: {input: dice, channel: ChannelR} }
+  tone { box.texture.nodes.Split: {input: dice, channel: ChannelG} }
+  regions { box.texture.nodes.Cells: {coords: wuv, distance: CellsNearest, count: 12, jitter: 1, seed: 13} }
+  rid { box.texture.nodes.Split: {input: regions, channel: ChannelB} }
+  rid5 { box.texture.nodes.Multiply: {a: rid, b_value: {5, 0, 0, 0}} }
+  rflo { box.texture.nodes.Floor: {input: rid5} }
+  rq { box.texture.nodes.Multiply: {a: rflo, b_value: {0.25, 0, 0, 0}} }
+  pane { box.texture.nodes.Ramp: {input: rq, keys: [{0, {150, 22, 36}}, {0.25, {26, 56, 158}}, {0.5, {24, 112, 62}}, {0.75, {206, 142, 34}}, {1, {92, 38, 132}}]} }
+  lift_k { box.texture.nodes.Remap: {input: lift, from_min: 0, from_max: 1, to_min: 0.62, to_max: 1.18} }
+  streak_n { box.texture.nodes.Noise: {coords: wuv, frequency: 9, octaves: 3, seed: 21} }
+  streak_k { box.texture.nodes.Remap: {input: streak_n, from_min: 0, from_max: 1, to_min: 0.72, to_max: 1.1} }
+  edge_k { box.texture.nodes.Remap: {input: dline, from_min: 0.03, from_max: 0.4, to_min: 0.5, to_max: 1, clamp: true} }
+  tint_k { box.texture.nodes.Mix: {a: lift_k, b: tone, factor_value: {0.25, 0, 0, 0}} }
+  glass0 { box.texture.nodes.Multiply: {a: pane, b: tint_k} }
+  glass1 { box.texture.nodes.Multiply: {a: glass0, b: streak_k} }
+  glass { box.texture.nodes.Multiply: {a: glass1, b: edge_k} }
+  albedo_out { box.texture.nodes.Mix: {a: glass, b_value: {0.08, 0.085, 0.095, 1}, factor: cames} }
+  bubbles { box.texture.nodes.Noise: {coords: wuv, frequency: 40, octaves: 2, seed: 33} }
+  rolled { box.texture.nodes.Remap: {input: bubbles, from_min: 0, from_max: 1, to_min: 0.3, to_max: 0.38} }
+  dome { box.texture.nodes.Remap: {input: dline, from_min: 0, from_max: 0.5, to_min: 0, to_max: 0.1, clamp: true} }
+  glass_h { box.texture.nodes.Add: {a: rolled, b: dome} }
+  relief { box.texture.nodes.Mix: {a: glass_h, b_value: {0.8, 0, 0, 0}, factor: cames} }
+  normal_out { box.texture.nodes.Normal: {height: relief, strength: 2} }
+  albedo { box.texture.Graph: {output: albedo_out, width: 1024} }
+  normal { box.texture.Graph: {output: normal_out, width: 1024, format: GraphLinear} }
+  alt_h {
+    nodes.Split: {input: dice, channel: ChannelB}
+  }
+  alt_5 {
+    nodes.Multiply: {a: alt_h, b_value: {x: 5}}
+  }
+  alt_f {
+    nodes.Floor: {input: alt_5}
+  }
+  alt_q {
+    nodes.Multiply: {a: alt_f, b_value: {x: 0.25}}
+  }
+  alt_pane {
+    nodes.Ramp: {
+      input: alt_q,
+      keys: [
+        {color: {r: 150, g: 22, b: 36}},
+        {position: 0.25, color: {r: 26, g: 56, b: 158}},
+        {position: 0.5, color: {r: 24, g: 112, b: 62}},
+        {position: 0.75, color: {r: 206, g: 142, b: 34}},
+        {position: 1, color: {r: 92, g: 38, b: 132}}
+      ]
+    }
+  }
+  swap {
+    nodes.Step: {input: tone, edge_value: {x: 0.78}}
+  }
+  pane_mix {
+    nodes.Mix: {a: pane, b: alt_pane, factor: swap}
+  }
+}
 
 prefab townv2_Minster {
   tower {
@@ -354,9 +442,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.3, 4.6, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     lancet_e {
@@ -371,9 +461,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.3, 4.6, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     portal : DressedStone {
@@ -409,9 +501,11 @@ prefab townv2_Minster {
         Position: {0, 0, -0.05}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 24, length: 0.4, radius: 2.3}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
       hub : DressedStone {
         Position: {0, 0, -0.12}
@@ -451,6 +545,78 @@ prefab townv2_Minster {
         Rgb: {213, 202, 184}
         box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
         Bevel: {radius: 0.02}
+      }
+      mid_ring {
+        (IsA, DressedStone)
+        Position: {z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 32, length: 0.4, radius: 1.12, thickness: 0.1}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
+      }
+      petal {
+        (IsA, DressedStone)
+        Position: {x: 0.674, y: 1.626, z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 20, length: 0.4, radius: 0.46, thickness: 0.09}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
+      }
+      petal_2 {
+        (IsA, DressedStone)
+        Position: {x: 1.626, y: 0.674, z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 20, length: 0.4, radius: 0.46, thickness: 0.09}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
+      }
+      petal_3 {
+        (IsA, DressedStone)
+        Position: {x: 1.626, y: -0.674, z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 20, length: 0.4, radius: 0.46, thickness: 0.09}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
+      }
+      petal_4 {
+        (IsA, DressedStone)
+        Position: {x: 0.674, y: -1.626, z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 20, length: 0.4, radius: 0.46, thickness: 0.09}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
+      }
+      petal_5 {
+        (IsA, DressedStone)
+        Position: {x: -0.674, y: -1.626, z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 20, length: 0.4, radius: 0.46, thickness: 0.09}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
+      }
+      petal_6 {
+        (IsA, DressedStone)
+        Position: {x: -1.626, y: -0.674, z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 20, length: 0.4, radius: 0.46, thickness: 0.09}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
+      }
+      petal_7 {
+        (IsA, DressedStone)
+        Position: {x: -1.626, y: 0.674, z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 20, length: 0.4, radius: 0.46, thickness: 0.09}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
+      }
+      petal_8 {
+        (IsA, DressedStone)
+        Position: {x: -0.674, y: 1.626, z: -0.18}
+        Rotation: {x: 1.571}
+        Tube: {segments: 20, length: 0.4, radius: 0.46, thickness: 0.09}
+        Rgb: {r: 213, g: 202, b: 184}
+        texture.Mapping: {mode: MappingObject, size: 2.4}
       }
     }
   }
@@ -510,9 +676,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     aisle_win_n_1_0 {
@@ -527,9 +695,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     aisle_win_n_2_0 {
@@ -544,9 +714,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     clere_win_n_0_0 {
@@ -561,9 +733,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.5, 3.2, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     clere_win_n_1_0 {
@@ -578,9 +752,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.5, 3.2, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     clere_win_n_2_0 {
@@ -595,9 +771,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.5, 3.2, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     buttress_n_0 {
@@ -757,9 +935,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     aisle_win_s_1_0 {
@@ -774,9 +954,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     aisle_win_s_2_0 {
@@ -791,9 +973,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     clere_win_s_0_0 {
@@ -808,9 +992,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.5, 3.2, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     clere_win_s_1_0 {
@@ -825,9 +1011,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.5, 3.2, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     clere_win_s_2_0 {
@@ -842,9 +1030,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.5, 3.2, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     buttress_s_0 {
@@ -1006,9 +1196,11 @@ prefab townv2_Minster {
         Position: {0, 0, -0.05}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 24, length: 0.4, radius: 1.6}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
       hub : DressedStone {
         Position: {0, 0, -0.12}
@@ -1062,9 +1254,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.2, 5.6, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     transept_win_n_1_0 {
@@ -1079,9 +1273,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.2, 5.6, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     transept_win_n_2_0 {
@@ -1096,9 +1292,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.2, 5.6, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     transept_buttress_n_0 {
@@ -1185,9 +1383,11 @@ prefab townv2_Minster {
         Position: {0, 0, -0.05}
         Rotation: {1.571, 0, 0}
         Cylinder: {segments: 24, length: 0.4, radius: 1.6}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
       hub : DressedStone {
         Position: {0, 0, -0.12}
@@ -1241,9 +1441,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.2, 5.6, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     transept_win_s_1_0 {
@@ -1258,9 +1460,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.2, 5.6, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     transept_win_s_2_0 {
@@ -1275,9 +1479,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.2, 5.6, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     transept_buttress_s_0 {
@@ -1368,9 +1574,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     crossing_win_w_1_0 {
@@ -1384,9 +1592,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     crossing_win_e_0_0 {
@@ -1401,9 +1611,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     crossing_win_e_1_0 {
@@ -1418,9 +1630,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     crossing_win_n_0_0 {
@@ -1435,9 +1649,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     crossing_win_n_1_0 {
@@ -1452,9 +1668,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     crossing_win_s_0_0 {
@@ -1469,9 +1687,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     crossing_win_s_1_0 {
@@ -1486,9 +1706,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 3.8, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     crossing_roof {
@@ -1530,9 +1752,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 7, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     choir_win_n_1_0 {
@@ -1547,9 +1771,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 7, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     choir_buttress_n {
@@ -1588,9 +1814,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.2, 7, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     apse_buttress_n {
@@ -1629,9 +1857,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 7, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     choir_win_s_1_0 {
@@ -1646,9 +1876,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 7, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     choir_buttress_s {
@@ -1687,9 +1919,11 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.2, 7, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
     apse_buttress_s {
@@ -1728,12 +1962,15 @@ prefab townv2_Minster {
       glass {
         Position: {0, -0.05, -0.05}
         ArchPanel: {1.4, 7, 0.06, style: ArchPointed}
-        Rgb: {58, 72, 128}
-        PbrMaterial: {roughness: 0.1}
-        Emissive: {strength: 0.12, color: {150, 120, 200}}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: 0.3}
+        Emissive: {strength: 0.03, color: {150, 120, 200}}
+        PbrTextures: {albedo: townv2_glass.albedo, normal: townv2_glass.normal}
+        texture.Mapping: {mode: MappingObject, size: 1.5}
       }
     }
   }
+  Position: {x: 20.5, y: 14.0907, z: -16}
 }
 
 v2_upper {

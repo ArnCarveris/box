@@ -118,7 +118,7 @@ prefab townv2_Dark {
 }
 
 prefab townv2_Socle : DressedStone {
-  Rgb: {226, 220, 210}
+  Rgb: {236, 232, 226}
   texture.Mapping: {mode: MappingFrame, size: 2.4}
 }
 
@@ -180,18 +180,19 @@ prefab townv2_Free {
   PbrMaterial: {roughness: 0.92}
 }
 
-prefab townv2_Dressing : townv2_Free {
-  Rgb: {232, 222, 204}
+prefab townv2_Dressing : DressedBlock {
+  Rgb: {238, 234, 228}
+  texture.Mapping: {mode: MappingObject, size: 2.4}
 }
 
-prefab townv2_Step : DressedStone {
-  Rgb: {214, 206, 194}
-  texture.Mapping: {mode: MappingObject, size: 1.4}
+prefab townv2_Step : DressedBlock {
+  Rgb: {226, 222, 216}
+  texture.Mapping: {mode: MappingObject, size: 2.4}
 }
 
-prefab townv2_ArchStone : DressedStone {
-  Rgb: {246, 240, 230}
-  texture.Mapping: {mode: MappingFit, size: 1.6}
+prefab townv2_ArchStone : DressedBlock {
+  Rgb: {240, 236, 230}
+  texture.Mapping: {mode: MappingObject, size: 2.4}
 }
 
 prefab townv2_Terracotta {
@@ -764,8 +765,8 @@ template TownDoor {
       Position: {0, h + 0.13, 0.14}
       Box: {0.24, 0.3, 0.26}
       Bevel: {radius: 0.025}
-      Rgb: {232, 226, 214}
-      texture.Mapping: {mode: MappingObject, size: 0.7}
+      Rgb: {240, 236, 230}
+      texture.Mapping: {mode: MappingObject, size: 2.4}
     }
     if two {
       leaf_l : townv2_Staves {
@@ -898,7 +899,7 @@ template TownDoor {
 prefab townv2_Wood : townv2_Planks {
 }
 
-struct EdgeFacade(width: f32, height: f32, drop: f32, storey_h: f32, storeys: i32, seed: i32, timber: Rgb, color: Rgb, tex: entity, tex_n: entity, tex_size: f32, jetty: f32, win: entity, wfb: entity, frame: i32, bay: f32, dx: f32, dw: f32, dh: f32, gh: f32, rec: f32, sl: f32, sr: f32, ds: i32, rtex: entity, rn: entity, rrgb: Rgb, leaf: Rgb)
+struct EdgeFacade(width: f32, height: f32, drop: f32, storey_h: f32, storeys: i32, seed: i32, timber: Rgb, color: Rgb, tex: entity, tex_n: entity, tex_size: f32, jetty: f32, win: entity, wfb: entity, frame: i32, bay: f32, dx: f32, dw: f32, dh: f32, gh: f32, rec: f32, sl: f32, sr: f32, ds: i32, rtex: entity, rn: entity, rrgb: Rgb, leaf: Rgb, dd: f32)
 
 template WindowUpper : EdgeFacade {
   const n: i32 = max(1, floor(width / bay))
@@ -1054,9 +1055,11 @@ template ShopFront : EdgeFacade {
   const ox = (0 - side) * 0.75
   const kind: i32 = (seed * 7 + 3) % 5
   const aw: i32 = (seed * 5 + 1) % 3
-  door {
-    Position: {side * (width / 2 - 1.1), 0, 0.04}
-    TownDoor: {w: 1.0, h: 2.1, drop: drop, style: ds, leaf: leaf}
+  if dd > -1 {
+    door {
+      Position: {side * (width / 2 - 1.1), 0, 0.04}
+      TownDoor: {w: 1.0, h: 2.1, drop: dd, style: ds, leaf: leaf}
+    }
   }
   if ow > 1.2 && rec > 0 {
     const zb = 0.04 - rec
@@ -1325,9 +1328,11 @@ template DoorFront : EdgeFacade {
   const a1 = side * (width / 2 - 2.9)
   const sp = (a1 - a0) * side
   const n: i32 = sp >= 0 ? floor(sp / 2.2) + 1 : 0
-  door {
-    Position: {side * (width / 2 - 1.1), 0, 0.04}
-    TownDoor: {w: 1.0, h: 2.1, drop: drop, style: ds, leaf: leaf}
+  if dd > -1 {
+    door {
+      Position: {side * (width / 2 - 1.1), 0, 0.04}
+      TownDoor: {w: 1.0, h: 2.1, drop: dd, style: ds, leaf: leaf}
+    }
   }
   for i in 0..n {
     const t = n > 1 ? i / (n - 1) : 0.5
@@ -1347,9 +1352,11 @@ template DoorFront : EdgeFacade {
 
 template WorkshopFront : EdgeFacade {
   const side: f32 = (seed % 2) * 2 - 1
-  doors {
-    Position: {side * (width / 2 - dw / 2 - 0.75), 0, 0.04}
-    TownDoor: {w: dw, h: dh, drop: drop, style: ds == 0 ? 0 : 1, leaf: leaf}
+  if dd > -1 {
+    doors {
+      Position: {side * (width / 2 - dw / 2 - 0.75), 0, 0.04}
+      TownDoor: {w: dw, h: dh, drop: dd, style: ds == 0 ? 0 : 1, leaf: leaf}
+    }
   }
   if width - dw > 3.6 {
     window {
@@ -1368,9 +1375,11 @@ template InnFront : EdgeFacade {
   const a0 = 0 - width / 2 + 2.9
   const a1 = width / 2 - 1.2
   const n: i32 = a1 >= a0 ? floor((a1 - a0) / 2.2) + 1 : 0
-  door {
-    Position: {0 - width / 2 + 1.2, 0, 0.04}
-    TownDoor: {w: 1.2, h: 2.2, drop: drop, style: 0, leaf: leaf}
+  if dd > -1 {
+    door {
+      Position: {0 - width / 2 + 1.2, 0, 0.04}
+      TownDoor: {w: 1.2, h: 2.2, drop: dd, style: 0, leaf: leaf}
+    }
   }
   for i in 0..n {
     const t = n > 1 ? i / (n - 1) : 0.5
@@ -1390,9 +1399,11 @@ template SideFront : EdgeFacade {
   const a1 = side * (width / 2 - 2.9)
   const sp = (a1 - a0) * side
   const n: i32 = sp >= 0 ? floor(sp / 2.6) + 1 : 0
-  door {
-    Position: {side * (width / 2 - 1.1), 0, 0.04}
-    TownDoor: {w: 0.95, h: 1.95, drop: drop, style: ds, leaf: leaf}
+  if dd > -1 {
+    door {
+      Position: {side * (width / 2 - 1.1), 0, 0.04}
+      TownDoor: {w: 0.95, h: 1.95, drop: dd, style: ds, leaf: leaf}
+    }
   }
   for i in 0..n {
     const t = n > 1 ? i / (n - 1) : 0.5
@@ -1404,9 +1415,11 @@ template SideFront : EdgeFacade {
 }
 
 template BackDoor : EdgeFacade {
-  door {
-    Position: {0, 0, 0.04}
-    TownDoor: {w: 0.95, h: 1.9, drop: drop, style: 1, leaf: leaf, along: true}
+  if dd > -1 {
+    door {
+      Position: {0, 0, 0.04}
+      TownDoor: {w: 0.95, h: 1.9, drop: dd, style: 1, leaf: leaf, along: true}
+    }
   }
   for s in 0..storeys {
     "win_{s}" : townv2_Win_small {
@@ -1460,6 +1473,7 @@ template PlotMass {
   prop door_style: i32 = 0
   prop shop_edge: i32 = -1
   prop rec: f32 = 1.1
+  prop drops: f32[] = [-1, -1, -1, -1, -1, -1]
 
   texture.Frame
 
@@ -1467,7 +1481,7 @@ template PlotMass {
   const gh = base + ground_h
   const uh = (storeys - 1) * storey_h
   const top = gh + uh
-  const gcolor: Rgb = stone_ground ? {226, 232, 238} : color
+  const gcolor: Rgb = stone_ground ? {236, 232, 226} : color
   const gtex: entity = rubble ? rubble_stone.albedo : (stone_ground ? ashlar_stone.albedo : plaster)
   const gtex_n: entity = rubble ? rubble_stone.normal : (stone_ground ? ashlar_stone.normal : plaster_n)
   const gsize: f32 = stone_ground ? 2.4 : 2.5
@@ -1570,8 +1584,10 @@ template PlotMass {
     texture.Mapping: {mode: MappingObject, size: roof_size}
   }
 
-  const nq: i32 = floor((ground_h - 0.35) / 0.34)
-  const nqu: i32 = floor((uh - 0.1) / 0.34)
+  const sill: bool = stone_ground == false
+  const q0: f32 = sill ? 0.43 : 0.25
+  const nq: i32 = floor((ground_h - q0 - 0.05) / 0.34)
+  const nqu: i32 = floor((uh - 0.3) / 0.34)
   for e in 0..n {
     const r = roles[e]
     const ax0 = corners[e].x
@@ -1598,25 +1614,26 @@ template PlotMass {
     const gdx: f32 = gkk == 2 ? gside * (ew / 2 - wdw / 2 - 0.75) : (gkk == 3 ? 1.2 - ew / 2 : gside * (ew / 2 - 1.1))
     const udx: f32 = gdx + ((ax0 + ax1) / 2 - (bx0 + bx1) / 2) * cos(yaw) - ((az0 + az1) / 2 - (bz0 + bz1) / 2) * sin(yaw)
     const ds: i32 = door_style
+    const dd: f32 = drops[e] > -0.5 ? drops[e] : (drops[e] > -1.5 ? base : -9)
     if r == 0 && ew > 2.4 {
       "f{e}" {
         Position: {fx, base, fz}
         Rotation: {0, yaw, 0}
-        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win, wfb: ground_fb, dw: wdw, dh: wdh, rec: e == se ? rec : 0, sl: skl, sr: skr, ds: ds, rtex: roof_tex, rn: roof_n, rrgb: roof_rgb, leaf: leaf}
+        ground: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win, wfb: ground_fb, dw: wdw, dh: wdh, rec: e == se ? rec : 0, sl: skl, sr: skr, ds: ds, rtex: roof_tex, rn: roof_n, rrgb: roof_rgb, leaf: leaf, dd: dd}
       }
     }
     if r == 1 && ew > 2.4 {
       "s{e}" {
         Position: {fx, base, fz}
         Rotation: {0, yaw, 0}
-        side: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win, wfb: ground_fb, ds: ds, leaf: leaf}
+        side: {width: ew, height: ground_h, drop: base, storey_h: ground_h, storeys: 1, seed: seed + e, timber: timber, color: gcolor, tex: gtex, tex_n: gtex_n, tex_size: gsize, win: ground_win, wfb: ground_fb, ds: ds, leaf: leaf, dd: dd}
       }
     }
     if r == 4 && ew > 2.4 {
       "b{e}" {
         Position: {fx, base, fz}
         Rotation: {0, yaw, 0}
-        rear: {width: ew, height: ground_h + uh, drop: base, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: plaster, tex_n: plaster_n, tex_size: 2.5, win: ground_win, wfb: ground_fb, ds: 1, leaf: leaf}
+        rear: {width: ew, height: ground_h + uh, drop: base, storey_h: storey_h, storeys: storeys - 1, seed: seed + e, timber: timber, color: color, tex: plaster, tex_n: plaster_n, tex_size: 2.5, win: ground_win, wfb: ground_fb, ds: 1, leaf: leaf, dd: dd}
       }
     }
     if r < 2 && storeys > 1 && uw > 2.4 {
@@ -1641,16 +1658,16 @@ template PlotMass {
           const lb = 0.62 - ((k + e) % 2) * 0.24
           if qa {
             "a{k}" : townv2_Dressing {
-              Position: {(la / 2 - 0.04) * cos(yaw), base + 0.42 + k * 0.34, 0 - (la / 2 - 0.04) * sin(yaw)}
+              Position: {(la / 2 - 0.022) * cos(yaw), base + q0 + 0.16 + k * 0.34, 0 - (la / 2 - 0.022) * sin(yaw)}
               Rotation: {0, yaw, 0}
-              Box: {la, 0.32, 0.083}
+              Box: {la, 0.32, 0.05}
             }
           }
           if qb {
             "b{k}" : townv2_Dressing {
-              Position: {0 - (lb / 2 - 0.03) * cos(pyaw), base + 0.42 + k * 0.34, (lb / 2 - 0.03) * sin(pyaw)}
+              Position: {0 - (lb / 2 - 0.027) * cos(pyaw), base + q0 + 0.16 + k * 0.34, (lb / 2 - 0.027) * sin(pyaw)}
               Rotation: {0, pyaw, 0}
-              Box: {lb, 0.3, 0.073}
+              Box: {lb, 0.32, 0.04}
             }
           }
         }
@@ -1664,19 +1681,35 @@ template PlotMass {
           const lb = 0.62 - ((k + e) % 2) * 0.24
           if qa {
             "a{k}" : townv2_Dressing {
-              Position: {(la / 2 - 0.04) * cos(yaw), 0.22 + k * 0.34, 0 - (la / 2 - 0.04) * sin(yaw)}
+              Position: {(la / 2 - 0.022) * cos(yaw), 0.25 + k * 0.34, 0 - (la / 2 - 0.022) * sin(yaw)}
               Rotation: {0, yaw, 0}
-              Box: {la, 0.32, 0.083}
+              Box: {la, 0.32, 0.05}
             }
           }
           if qb {
             "b{k}" : townv2_Dressing {
-              Position: {0 - (lb / 2 - 0.03) * cos(pyaw), 0.22 + k * 0.34, (lb / 2 - 0.03) * sin(pyaw)}
+              Position: {0 - (lb / 2 - 0.027) * cos(pyaw), 0.25 + k * 0.34, (lb / 2 - 0.027) * sin(pyaw)}
               Rotation: {0, pyaw, 0}
-              Box: {lb, 0.3, 0.073}
+              Box: {lb, 0.32, 0.04}
             }
           }
         }
+      }
+    }
+    if sill {
+      "sb{e}" : townv2_BeamH {
+        Position: {(ax0 + ax1) / 2, sd + 0.09, (az0 + az1) / 2}
+        Rotation: {0, yaw, 0}
+        Box: {ew + 0.04, 0.18, 0.06}
+        Rgb: timber
+      }
+    }
+    if stone_ground && storeys > 1 && (r > 1 || jettied == false || uw <= 2.4) {
+      "tb{e}" : townv2_BeamH {
+        Position: {(ax0 + ax1) / 2, gh, (az0 + az1) / 2}
+        Rotation: {0, yaw, 0}
+        Box: {ew + 0.04, 0.18, 0.06}
+        Rgb: timber
       }
     }
     if r == 2 && expose[e] > 1.2 && uw > 2.4 {
@@ -1779,16 +1812,37 @@ template PlotMass {
             }
           }
           if g.peak_to - g.peak_from < 0.05 && form != RoofHip {
+            const cy = cos(yaw)
+            const sy = sin(yaw)
+            const mx = (bx0 + bx1) / 2
+            const mz = (bz0 + bz1) / 2
+            const lux = bx0 - upper[(e + n - 1) % n].x
+            const luz = bz0 - upper[(e + n - 1) % n].z
+            const lul = sqrt(lux * lux + luz * luz)
+            const lpa = (lux * cy - luz * sy) / lul
+            const lpb = (lux * sy + luz * cy) / lul
+            const rux = upper[(e + 2) % n].x - bx1
+            const ruz = upper[(e + 2) % n].z - bz1
+            const rul = sqrt(rux * rux + ruz * ruz)
+            const rqa = (rux * cy - ruz * sy) / rul
+            const rqb = (rux * sy + ruz * cy) / rul
+            const xl = 0 - uw / 2 + overhang * (1 - lpa) / (0 - lpb)
+            const xr = uw / 2 + overhang * (1 - rqa) / (0 - rqb)
+            const hl = roof_height(roof, mx + xl * cy + overhang * sy, mz - xl * sy + overhang * cy)
+            const hp = roof_height(roof, mx + pk * cy + overhang * sy, mz - pk * sy + overhang * cy)
+            const hr = roof_height(roof, mx + xr * cy + overhang * sy, mz - xr * sy + overhang * cy)
+            const al = atan2(hp - hl, pk - xl)
+            const ar = atan2(hr - hp, xr - pk)
             barge_l : townv2_BeamH {
-              Position: {(pk - uw / 2 - overhang) / 2, g.peak / 2 - overhang * tp / 2 + 0.06, overhang - 0.01}
-              Rotation: {0, 0, atan2(tp, 1)}
-              Box: {vll, 0.24, 0.05}
+              Position: {(xl + pk) / 2 + 0.12 * sin(al), (hl + hp) / 2 - 0.12 * cos(al), overhang - 0.035}
+              Rotation: {0, 0, al}
+              Box: {sqrt((pk - xl) * (pk - xl) + (hp - hl) * (hp - hl)), 0.24, 0.05}
               Rgb: timber
             }
             barge_r : townv2_BeamH {
-              Position: {(pk + uw / 2 + overhang) / 2, g.peak / 2 - overhang * tp / 2 + 0.06, overhang - 0.014}
-              Rotation: {0, 0, 0 - atan2(tp, 1)}
-              Box: {vlr, 0.24, 0.05}
+              Position: {(xr + pk) / 2 + 0.12 * sin(ar), (hr + hp) / 2 - 0.12 * cos(ar), overhang - 0.047}
+              Rotation: {0, 0, ar}
+              Box: {sqrt((xr - pk) * (xr - pk) + (hr - hp) * (hr - hp)), 0.24, 0.05}
               Rgb: timber
             }
           }

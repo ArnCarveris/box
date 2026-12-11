@@ -114,3 +114,11 @@ shaders {
     box.material.MeshShader: {water: true, surfaces: true}
   }
 }
+
+v2_hay_market {
+  box.transform.Position: {}
+  tavern : Tavern {
+    box.transform.Position: {x: -44.5, y: 0.8, z: 61.5}
+    box.transform.Rotation: {y: 1.5708}
+  }
+}

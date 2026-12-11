@@ -873,12 +873,18 @@ v2_farmland {
         box.geometry.Box: {x: 1.96, y: 0.08, z: 0.9}
         (IsA, Roof)
         box.transform.Rotation: {0.7, 0, 0}
+        PbrTextures: {albedo: townv2_rooftiles.albedo_red, normal: townv2_rooftiles.normal}
+        Rgb: {r: 214, g: 200, b: 190}
+        texture.Mapping: {mode: MappingObject, size: 2.16}
       }
       roof_b {
         box.transform.Position: {0, 2.35, -0.34}
         box.geometry.Box: {2, 0.08, 0.9}
         (IsA, Roof)
         box.transform.Rotation: {-0.7, 0, 0}
+        PbrTextures: {albedo: townv2_rooftiles.albedo_red, normal: townv2_rooftiles.normal}
+        Rgb: {r: 214, g: 200, b: 190}
+        texture.Mapping: {mode: MappingObject, size: 2.16}
       }
     }
     bucket : Bucket {
@@ -1251,12 +1257,18 @@ v2_farmland {
         box.geometry.Box: {x: 1.96, y: 0.08, z: 0.9}
         (IsA, Roof)
         box.transform.Rotation: {0.7, 0, 0}
+        PbrTextures: {albedo: townv2_rooftiles.albedo_red, normal: townv2_rooftiles.normal}
+        Rgb: {r: 214, g: 200, b: 190}
+        texture.Mapping: {mode: MappingObject, size: 2.16}
       }
       roof_b {
         box.transform.Position: {0, 2.35, -0.34}
         box.geometry.Box: {2, 0.08, 0.9}
         (IsA, Roof)
         box.transform.Rotation: {-0.7, 0, 0}
+        PbrTextures: {albedo: townv2_rooftiles.albedo_red, normal: townv2_rooftiles.normal}
+        Rgb: {r: 214, g: 200, b: 190}
+        texture.Mapping: {mode: MappingObject, size: 2.16}
       }
     }
     bucket : Bucket {

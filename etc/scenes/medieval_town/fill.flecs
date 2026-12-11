@@ -267,7 +267,7 @@ prefab townv2_Well {
       Position: {0, 0.387, 0}
       Rotation: {0, 1.571, 0}
       TrianglePrism: {2.14, 0.997, 2.9}
-      Rgb: {236, 222, 210}
+      Rgb: {214, 200, 190}
       PbrTextures: {albedo: townv2_rooftiles.albedo_red, normal: townv2_rooftiles.normal}
       box.material.texture.Mapping: {mode: MappingObject, size: 2.16}
     }
