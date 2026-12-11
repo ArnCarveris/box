@@ -12,7 +12,7 @@ import os
 import shutil
 import tempfile
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/editor/scenes/scripted.flecs"]
@@ -215,6 +215,26 @@ def test_switching_shows_other_script(app):
     wait_shown(app, text_of(UNUSED), "the code of unused.flecs again")
     app.check(value(app.exec('eval "box.editor.state.source == 0"')) is True,
               "the script of lamp.flecs is still open")
+
+
+def test_using_in_a_scope_names_file_and_line(app):
+    app.exec("edit.edit_line %s 1" % LAMP)
+    wait_shown(app, text_of(LAMP), "the code of lamp.flecs")
+    code = text_of(LAMP) + "\nspot {\n  using box.material\n}\n"
+    line = code.split("\n").index("  using box.material") + 1
+    try:
+        app.exec('edit.script_edit_apply "%s"' % code.replace("\\", "\\\\")
+                 .replace('"', '\\"').replace("\n", "\\n"))
+        app.fail("applying a 'using' in a scope did not fail")
+    except Failure as e:
+        app.check("lamp.flecs: %d:" % line in (e.output or ""), "the error is %s" % e.output)
+    rejected = state(app, "script_rejected")
+    app.check(rejected.startswith("lamp.flecs: %d:" % line) and "root scope" in rejected,
+              "the error is %r, not the 'using' on line %d of lamp.flecs" % (rejected, line))
+    app.check(value(app.exec('eval "box.editor.error_line(box.editor.state.script_rejected)"'))
+              == line, "the editor shows the error on another line than %d" % line)
+    app.check(text_of(LAMP).count("using") == 2, "lamp.flecs was written")
+    wait_shown(app, code, "the code that was rejected")
 
 
 def test_save_writes_file(app):

@@ -210,7 +210,9 @@ fn script_apply(code: string) -> bool {
     script_write(s.path(), code)
     const errors = script_errors().filter((e) -> { e.script == s })
     ok = errors.count() == 0
-    const error = ok ? "" : errors[0].error.split("\n")[0]
+    const first = ok ? "" : errors[0].error.split("\n")[0]
+    const file = fs.base(script_file(s))
+    const error = ok || file == "" ? first : "{file}: {first}"
 
     if !ok {
       restore(s.path(), before)
