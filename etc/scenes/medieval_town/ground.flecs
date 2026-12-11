@@ -56,10 +56,10 @@ v2_terrain {
     wet { nodes.Noise: {coords: uv, frequency: 3, octaves: 3, seed: 84} }
     pool { nodes.Smoothstep: {input: wet, edge0_value: {0.8, 0, 0, 0}, edge1_value: {0.86, 0, 0, 0}} }
     moss { nodes.Smoothstep: {
-      input: mud,
-      edge0_value: {x: 0.56},
-      edge1_value: {x: 0.7}
-    } }
+        input: mud,
+        edge0_value: {x: 0.56},
+        edge1_value: {x: 0.7}
+      } }
     ground { nodes.Mix: {a: mud, b: ooze, factor_value: {0.35, 0, 0, 0}} }
     dark { nodes.Remap: {input: ground, from_min: 0, from_max: 1, to_min: 0.15, to_max: 0.6} }
     green { nodes.Mix: {a: dark, b_value: {0.75, 0, 0, 0}, factor: moss} }
@@ -114,45 +114,45 @@ v2_terrain {
 v2_water {
   moat_outline {
     Path2D: {start: {99.39, 79.48}, closed: true, segments: [
-      {kind: Line, end: {72.20, 76.00}},
-      {kind: Line, end: {47.42, 91.18}},
-      {kind: Line, end: {18.57, 98.42}},
-      {kind: Line, end: {-4.28, 100.51}},
-      {kind: Line, end: {-30.55, 95.50}},
-      {kind: Line, end: {-58.91, 91.33}},
-      {kind: Line, end: {-86.00, 78.86}},
-      {kind: Line, end: {-106.88, 57.91}},
-      {kind: Line, end: {-118.48, 30.68}},
-      {kind: Line, end: {-120.51, -5.80}},
-      {kind: Line, end: {-121.45, -24.30}},
-      {kind: Line, end: {-115.20, -51.37}},
-      {kind: Line, end: {-99.53, -76.46}},
-      {kind: Line, end: {-75.36, -92.19}},
-      {kind: Line, end: {-46.77, -100.40}},
-      {kind: Line, end: {-14.54, -106.47}},
-      {kind: Line, end: {16.22, -109.52}},
-      {kind: Line, end: {40.63, -102.03}},
-      {kind: Line, end: {53.45, -107.34}},
-      {kind: Line, end: {46.55, -120.66}},
-      {kind: Line, end: {41.97, -116.97}},
-      {kind: Line, end: {17.38, -124.48}},
-      {kind: Line, end: {-16.66, -121.33}},
-      {kind: Line, end: {-50.23, -115.00}},
-      {kind: Line, end: {-81.64, -105.81}},
-      {kind: Line, end: {-110.27, -86.94}},
-      {kind: Line, end: {-129.00, -57.23}},
-      {kind: Line, end: {-136.35, -26.10}},
-      {kind: Line, end: {-135.49, -5.00}},
-      {kind: Line, end: {-133.12, 33.92}},
-      {kind: Line, end: {-119.32, 66.29}},
-      {kind: Line, end: {-94.60, 91.14}},
-      {kind: Line, end: {-63.29, 105.67}},
-      {kind: Line, end: {-33.05, 110.30}},
-      {kind: Line, end: {-5.12, 115.49}},
-      {kind: Line, end: {21.23, 113.18}},
-      {kind: Line, end: {53.18, 105.02}},
-      {kind: Line, end: {75.60, 90.60}},
-      {kind: Line, end: {97.21, 94.32}}
+        {kind: Line, end: {72.20, 76.00}},
+        {kind: Line, end: {47.42, 91.18}},
+        {kind: Line, end: {18.57, 98.42}},
+        {kind: Line, end: {-4.28, 100.51}},
+        {kind: Line, end: {-30.55, 95.50}},
+        {kind: Line, end: {-58.91, 91.33}},
+        {kind: Line, end: {-86.00, 78.86}},
+        {kind: Line, end: {-106.88, 57.91}},
+        {kind: Line, end: {-118.48, 30.68}},
+        {kind: Line, end: {-120.51, -5.80}},
+        {kind: Line, end: {-121.45, -24.30}},
+        {kind: Line, end: {-115.20, -51.37}},
+        {kind: Line, end: {-99.53, -76.46}},
+        {kind: Line, end: {-75.36, -92.19}},
+        {kind: Line, end: {-46.77, -100.40}},
+        {kind: Line, end: {-14.54, -106.47}},
+        {kind: Line, end: {16.22, -109.52}},
+        {kind: Line, end: {40.63, -102.03}},
+        {kind: Line, end: {53.45, -107.34}},
+        {kind: Line, end: {46.55, -120.66}},
+        {kind: Line, end: {41.97, -116.97}},
+        {kind: Line, end: {17.38, -124.48}},
+        {kind: Line, end: {-16.66, -121.33}},
+        {kind: Line, end: {-50.23, -115.00}},
+        {kind: Line, end: {-81.64, -105.81}},
+        {kind: Line, end: {-110.27, -86.94}},
+        {kind: Line, end: {-129.00, -57.23}},
+        {kind: Line, end: {-136.35, -26.10}},
+        {kind: Line, end: {-135.49, -5.00}},
+        {kind: Line, end: {-133.12, 33.92}},
+        {kind: Line, end: {-119.32, 66.29}},
+        {kind: Line, end: {-94.60, 91.14}},
+        {kind: Line, end: {-63.29, 105.67}},
+        {kind: Line, end: {-33.05, 110.30}},
+        {kind: Line, end: {-5.12, 115.49}},
+        {kind: Line, end: {21.23, 113.18}},
+        {kind: Line, end: {53.18, 105.02}},
+        {kind: Line, end: {75.60, 90.60}},
+        {kind: Line, end: {97.21, 94.32}}
     ]}
   }
   moat_profile { Profile2D: {outer: moat_outline} }
@@ -162,29 +162,29 @@ v2_water {
   }
   river_outline {
     Path2D: {start: {139.18, -226.00}, closed: true, segments: [
-      {kind: Line, end: {129.22, -172.18}},
-      {kind: Line, end: {119.17, -126.93}},
-      {kind: Line, end: {113.05, -81.03}},
-      {kind: Line, end: {111.00, -40.27}},
-      {kind: Line, end: {111.01, -0.55}},
-      {kind: Line, end: {107.11, 38.42}},
-      {kind: Line, end: {100.25, 73.65}},
-      {kind: Line, end: {93.03, 103.14}},
-      {kind: Line, end: {95.18, 141.99}},
-      {kind: Line, end: {107.36, 182.79}},
-      {kind: Line, end: {117.27, 226.44}},
-      {kind: Line, end: {138.73, 221.56}},
-      {kind: Line, end: {128.64, 177.21}},
-      {kind: Line, end: {116.82, 138.01}},
-      {kind: Line, end: {114.97, 104.86}},
-      {kind: Line, end: {121.75, 78.35}},
-      {kind: Line, end: {128.89, 41.58}},
-      {kind: Line, end: {132.99, 0.55}},
-      {kind: Line, end: {133.00, -39.73}},
-      {kind: Line, end: {134.95, -78.97}},
-      {kind: Line, end: {140.83, -123.07}},
-      {kind: Line, end: {150.78, -167.82}},
-      {kind: Line, end: {160.82, -222.00}}
+        {kind: Line, end: {129.22, -172.18}},
+        {kind: Line, end: {119.17, -126.93}},
+        {kind: Line, end: {113.05, -81.03}},
+        {kind: Line, end: {111.00, -40.27}},
+        {kind: Line, end: {111.01, -0.55}},
+        {kind: Line, end: {107.11, 38.42}},
+        {kind: Line, end: {100.25, 73.65}},
+        {kind: Line, end: {93.03, 103.14}},
+        {kind: Line, end: {95.18, 141.99}},
+        {kind: Line, end: {107.36, 182.79}},
+        {kind: Line, end: {117.27, 226.44}},
+        {kind: Line, end: {138.73, 221.56}},
+        {kind: Line, end: {128.64, 177.21}},
+        {kind: Line, end: {116.82, 138.01}},
+        {kind: Line, end: {114.97, 104.86}},
+        {kind: Line, end: {121.75, 78.35}},
+        {kind: Line, end: {128.89, 41.58}},
+        {kind: Line, end: {132.99, 0.55}},
+        {kind: Line, end: {133.00, -39.73}},
+        {kind: Line, end: {134.95, -78.97}},
+        {kind: Line, end: {140.83, -123.07}},
+        {kind: Line, end: {150.78, -167.82}},
+        {kind: Line, end: {160.82, -222.00}}
     ]}
   }
   river_profile { Profile2D: {outer: river_outline} }
@@ -230,200 +230,200 @@ prefab townv2_Windmill {
     sail_cloth {
       box.transform.Position: {0, 0, 0}
       up {
-      box.transform.Position: {0.62, 4.1, -0.06}
-      box.transform.Rotation: {0, 0, 0}
-      cloth {
-        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
-        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
-      box.transform.Position: {0, 0, 0}
-      box.geometry.Box: {1, 5.4, 0.03}
-      box.material.Rgb: {226, 214, 188}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      }
-      bar_1 {
-      box.transform.Position: {x: 0, y: -2, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_2 {
-      box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_3 {
-      box.transform.Position: {x: 0, y: 0.6, z: 0.0323}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_4 {
-      box.transform.Position: {x: 0, y: 1.9, z: 0.0323}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      edge {
-      box.transform.Position: {x: 0.5, y: 0.0077, z: 0.04}
-      box.geometry.Box: {x: 0.06, y: 5.3846, z: 0.05}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
+        box.transform.Position: {0.62, 4.1, -0.06}
+        box.transform.Rotation: {0, 0, 0}
+        cloth {
+          box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+          box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+          box.transform.Position: {0, 0, 0}
+          box.geometry.Box: {1, 5.4, 0.03}
+          box.material.Rgb: {226, 214, 188}
+          box.material.PbrMaterial: {metallic: 0, roughness: 1}
+        }
+        bar_1 {
+          box.transform.Position: {x: 0, y: -2, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_2 {
+          box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_3 {
+          box.transform.Position: {x: 0, y: 0.6, z: 0.0323}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_4 {
+          box.transform.Position: {x: 0, y: 1.9, z: 0.0323}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        edge {
+          box.transform.Position: {x: 0.5, y: 0.0077, z: 0.04}
+          box.geometry.Box: {x: 0.06, y: 5.3846, z: 0.05}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
       }
       left {
-      box.transform.Position: {-4.1, 0.62, -0.06}
-      box.transform.Rotation: {0, 0, 1.5708}
-      cloth {
-        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
-        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
-      box.transform.Position: {x: 0, y: -0.0077, z: 0}
-      box.geometry.Box: {x: 1, y: 5.3846, z: 0.03}
-      box.material.Rgb: {226, 214, 188}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      }
-      bar_1 {
-      box.transform.Position: {x: 0, y: -2, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_2 {
-      box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_3 {
-      box.transform.Position: {x: 0, y: 0.6, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_4 {
-      box.transform.Position: {x: 0, y: 1.9, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      edge {
-      box.transform.Position: {x: 0.5077, y: 0, z: 0.0323}
-      box.geometry.Box: {x: 0.0754, y: 5.4, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
+        box.transform.Position: {-4.1, 0.62, -0.06}
+        box.transform.Rotation: {0, 0, 1.5708}
+        cloth {
+          box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+          box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+          box.transform.Position: {x: 0, y: -0.0077, z: 0}
+          box.geometry.Box: {x: 1, y: 5.3846, z: 0.03}
+          box.material.Rgb: {226, 214, 188}
+          box.material.PbrMaterial: {metallic: 0, roughness: 1}
+        }
+        bar_1 {
+          box.transform.Position: {x: 0, y: -2, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_2 {
+          box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_3 {
+          box.transform.Position: {x: 0, y: 0.6, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_4 {
+          box.transform.Position: {x: 0, y: 1.9, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        edge {
+          box.transform.Position: {x: 0.5077, y: 0, z: 0.0323}
+          box.geometry.Box: {x: 0.0754, y: 5.4, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
       }
       down {
-      box.transform.Position: {-0.62, -4.1, -0.06}
-      box.transform.Rotation: {0, 0, 3.1416}
-      cloth {
-        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
-        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
-      box.transform.Position: {0, 0, 0}
-      box.geometry.Box: {1, 5.4, 0.03}
-      box.material.Rgb: {226, 214, 188}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      }
-      bar_1 {
-      box.transform.Position: {x: 0, y: -2, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_2 {
-      box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_3 {
-      box.transform.Position: {x: 0, y: 0.6, z: 0.0323}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_4 {
-      box.transform.Position: {x: 0, y: 1.9, z: 0.0323}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      edge {
-      box.transform.Position: {x: 0.5, y: -0.0077, z: 0.04}
-      box.geometry.Box: {x: 0.06, y: 5.3846, z: 0.05}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
+        box.transform.Position: {-0.62, -4.1, -0.06}
+        box.transform.Rotation: {0, 0, 3.1416}
+        cloth {
+          box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+          box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+          box.transform.Position: {0, 0, 0}
+          box.geometry.Box: {1, 5.4, 0.03}
+          box.material.Rgb: {226, 214, 188}
+          box.material.PbrMaterial: {metallic: 0, roughness: 1}
+        }
+        bar_1 {
+          box.transform.Position: {x: 0, y: -2, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_2 {
+          box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_3 {
+          box.transform.Position: {x: 0, y: 0.6, z: 0.0323}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_4 {
+          box.transform.Position: {x: 0, y: 1.9, z: 0.0323}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        edge {
+          box.transform.Position: {x: 0.5, y: -0.0077, z: 0.04}
+          box.geometry.Box: {x: 0.06, y: 5.3846, z: 0.05}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
       }
       right {
-      box.transform.Position: {4.1, -0.62, -0.06}
-      box.transform.Rotation: {0, 0, -1.5708}
-      cloth {
-        box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
-        box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
-      box.transform.Position: {x: 0, y: 0.0077, z: 0}
-      box.geometry.Box: {x: 1, y: 5.3846, z: 0.03}
-      box.material.Rgb: {226, 214, 188}
-      box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      }
-      bar_1 {
-      box.transform.Position: {x: 0, y: -2, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_2 {
-      box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_3 {
-      box.transform.Position: {x: 0, y: 0.6, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      bar_4 {
-      box.transform.Position: {x: 0, y: 1.9, z: 0.0477}
-      box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
-      edge {
-      box.transform.Position: {x: 0.5077, y: 0, z: 0.0323}
-      box.geometry.Box: {x: 0.0754, y: 5.4, z: 0.0654}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      }
+        box.transform.Position: {4.1, -0.62, -0.06}
+        box.transform.Rotation: {0, 0, -1.5708}
+        cloth {
+          box.material.PbrTextures: {albedo: prop_cloth, normal: prop_cloth_n}
+          box.material.texture.Mapping: {mode: MappingFit, size: 0.5}
+          box.transform.Position: {x: 0, y: 0.0077, z: 0}
+          box.geometry.Box: {x: 1, y: 5.3846, z: 0.03}
+          box.material.Rgb: {226, 214, 188}
+          box.material.PbrMaterial: {metallic: 0, roughness: 1}
+        }
+        bar_1 {
+          box.transform.Position: {x: 0, y: -2, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_2 {
+          box.transform.Position: {x: 0, y: -0.7, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_3 {
+          box.transform.Position: {x: 0, y: 0.6, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        bar_4 {
+          box.transform.Position: {x: 0, y: 1.9, z: 0.0477}
+          box.geometry.Box: {x: 1.06, y: 0.06, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
+        edge {
+          box.transform.Position: {x: 0.5077, y: 0, z: 0.0323}
+          box.geometry.Box: {x: 0.0754, y: 5.4, z: 0.0654}
+          box.material.Rgb: {120, 92, 66}
+          box.material.PbrTextures: {albedo: wood, normal: wood_n}
+          box.material.texture.Mapping: {mode: MappingFit}
+        }
       }
       hub {
-      box.transform.Position: {0, 0, 0.1}
-      box.geometry.Cylinder: {segments: 12, smooth: true, length: 0.5, radius: 0.3}
-      box.material.Rgb: {120, 92, 66}
-      box.material.PbrTextures: {albedo: wood, normal: wood_n}
-      box.material.texture.Mapping: {mode: MappingFit}
-      box.transform.Rotation: {1.5708, 0, 0}
+        box.transform.Position: {0, 0, 0.1}
+        box.geometry.Cylinder: {segments: 12, smooth: true, length: 0.5, radius: 0.3}
+        box.material.Rgb: {120, 92, 66}
+        box.material.PbrTextures: {albedo: wood, normal: wood_n}
+        box.material.texture.Mapping: {mode: MappingFit}
+        box.transform.Rotation: {1.5708, 0, 0}
       }
     }
   }
