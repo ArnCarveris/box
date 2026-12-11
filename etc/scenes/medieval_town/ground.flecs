@@ -88,7 +88,7 @@ v2_terrain {
     PbrTextures: {albedo: cliff_rock_albedo, normal: cliff_rock_normal}
   }
 
-  height_image { Path: {path: "etc/scenes/medieval_town_v2/terrain_height.png"} }
+  height_image { Path: {path: "etc/scenes/medieval_town/terrain_height.png"} }
   center { nodes.Center: {x: -224, z: -224} }
   uv { nodes.Multiply: {a: center, b_value: {0.00223214, 0.00223214, 1, 1}} }
   sampled { nodes.Image: {texture: height_image, coords: uv, address: AddressClamp, linear: true} }
@@ -107,7 +107,7 @@ v2_terrain {
     size: 2,
     kinds: [{".", grass_2}, {":", dirt_path}, {"#", cobble_2}, {",", dirt_lane},
       {";", square_paving}, {"~", moat_mud}, {"^", cliff_rock}],
-    tiles: image_tiles("etc/scenes/medieval_town_v2/ground_index.png", ".:#,;~^")
+    tiles: image_tiles("etc/scenes/medieval_town/ground_index.png", ".:#,;~^")
   }
 }
 
