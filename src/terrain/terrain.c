@@ -93,6 +93,41 @@ static void box_terrain_scale(
     glm_vec3_copy((vec3){ (float)columns * size, 1.0f, (float)rows * size }, scale);
 }
 
+uint8_t* box_tile_terrain_indices(
+    const TileTerrain *t,
+    int32_t columns,
+    int32_t rows,
+    char *unknown)
+{
+    int16_t index[256];
+    const TileKind *kinds = ecs_vec_first(&t->kinds);
+    int32_t i, count = ecs_vec_count(&t->kinds), x = 0, z = 0;
+    uint8_t *result = ecs_os_calloc((ecs_size_t)columns * rows);
+    const char *ch;
+    *unknown = 0;
+    for (i = 0; i < 256; i ++) {
+        index[i] = -1;
+    }
+
+    for (i = count < BOX_TERRAIN_KINDS ? count : BOX_TERRAIN_KINDS; i > 0; i --) {
+        index[(uint8_t)kinds[i - 1].symbol] = (int16_t)(i - 1);
+    }
+
+    for (ch = t->tiles; ch && *ch; ch ++) {
+        if (*ch == '\n') {
+            z += x > 0;
+            x = 0;
+        } else if (!box_terrain_space(*ch) && z < rows && x < columns) {
+            int16_t k = index[(uint8_t)*ch];
+            *unknown = k < 0 && !*unknown ? *ch : *unknown;
+            result[z * columns + x] = (uint8_t)(k < 0 ? 0 : k);
+            x ++;
+        }
+    }
+
+    return result;
+}
+
 /** Write the kind index of every tile of a TileTerrain, reporting the first unknown symbol.
  *
  * @param world The world
@@ -109,32 +144,9 @@ static uint8_t* box_terrain_pixels(
     int32_t columns,
     int32_t rows)
 {
-    int16_t index[256];
-    const TileKind *kinds = ecs_vec_first(&t->kinds);
-    int32_t i, count = ecs_vec_count(&t->kinds), x = 0, z = 0;
-    uint8_t *result = ecs_os_calloc((ecs_size_t)columns * rows);
-    char unknown = 0;
-    const char *ch;
-    for (i = 0; i < 256; i ++) {
-        index[i] = -1;
-    }
-
-    for (i = count < BOX_TERRAIN_KINDS ? count : BOX_TERRAIN_KINDS; i > 0; i --) {
-        index[(uint8_t)kinds[i - 1].symbol] = (int16_t)(i - 1);
-    }
-
-    for (ch = t->tiles; ch && *ch; ch ++) {
-        if (*ch == '\n') {
-            z += x > 0;
-            x = 0;
-        } else if (!box_terrain_space(*ch) && z < rows && x < columns) {
-            int16_t k = index[(uint8_t)*ch];
-            unknown = k < 0 && !unknown ? *ch : unknown;
-            result[z * columns + x] = (uint8_t)(k < 0 ? 0 : k);
-            x ++;
-        }
-    }
-
+    int32_t count = ecs_vec_count(&t->kinds);
+    char unknown;
+    uint8_t *result = box_tile_terrain_indices(t, columns, rows, &unknown);
     if (unknown) {
         char *name = ecs_get_path(world, e);
         ecs_err("TileTerrain '%s': unknown tile symbol '%c'", name, unknown);

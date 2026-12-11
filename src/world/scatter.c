@@ -9,6 +9,7 @@
  */
 
 #include "world.h"
+#include "../terrain/terrain.h"
 #include <math.h>
 
 /** Candidates an evaluation visits at most, beyond which a Scatter places nothing */
@@ -26,6 +27,10 @@
 #define BOX_SCATTER_SALT_ITEM (6u)
 #define BOX_SCATTER_SALT_YAW (7u)
 #define BOX_SCATTER_SALT_SCALE (8u)
+#define BOX_SCATTER_SALT_KIND (9u)
+
+/** Tiles at most that the band of kind_edge reaches */
+#define BOX_SCATTER_KIND_REACH (32)
 
 /** Outcomes of a candidate */
 #define BOX_SCATTER_KEPT (0)
@@ -57,6 +62,14 @@ typedef struct box_scatter_ctx_t {
     ecs_entity_t terrain;      /**< Ground Terrain, 0 for the plane */
     bool masks;                /**< Filters by a mask channel of the terrain */
     bool normals;              /**< Needs the normal of the ground */
+    bool kinds;                /**< Filters by the kind of the tile of the ground */
+    uint8_t *tiles;            /**< Per tile of its grid, rows from -z, 1 where the kind passes */
+    int32_t columns;           /**< Tiles along x of the grid */
+    int32_t rows;              /**< Tiles along z of the grid */
+    double tile;               /**< Edge of a tile */
+    bool outside;              /**< Whether a point outside the grid passes the kind filter */
+    int32_t reach;             /**< Tiles that the band of kind_edge reaches */
+    double edge;               /**< Width of the band, at most reach tiles */
     double frame[3];           /**< World position of the origin of the frame of the terrain */
     double plane;              /**< Absolute Y of the plane without a terrain */
     double lattice;            /**< Edge of a cell of the lattice of candidates */
@@ -75,6 +88,7 @@ typedef struct box_scatter_ground_t {
     vec3 normal;               /**< Unit normal */
     float slope;               /**< Slope in degrees */
     float mask;                /**< Value of the filtering mask channel, 1 without */
+    float kind;                /**< Weight of the kind filter, 1 without */
 } box_scatter_ground_t;
 
 /** An instance waiting for creation */
@@ -340,6 +354,72 @@ static ecs_entity_t box_scatter_terrain(
     return result;
 }
 
+/** Free what a prepared scatter holds.
+ *
+ * @param ctx The prepared scatter
+ */
+static void box_scatter_release(
+    box_scatter_ctx_t *ctx)
+{
+    ecs_os_free(ctx->tiles);
+    ctx->tiles = NULL;
+    ctx->kinds = false;
+}
+
+/** Prepare the kind filter of a scatter: the tiles of the TileTerrain of its ground that pass.
+ *
+ * A tile passes when its kind is one of kinds, or kinds is empty, and none of exclude_kinds.
+ *
+ * @param ctx The scatter, with its terrain
+ */
+static void box_scatter_prepare_kinds(
+    box_scatter_ctx_t *ctx)
+{
+    const Scatter *c = ctx->config;
+    const TileTerrain *t = ecs_get(ctx->world, ctx->terrain, TileTerrain);
+    bool include = false, exclude = false;
+    int32_t i, k;
+    for (i = 0; i < BOX_WORLD_SCATTER_KINDS; i ++) {
+        include |= c->kinds[i] != 0;
+        exclude |= c->exclude_kinds[i] != 0;
+    }
+
+    if (t && (include || exclude)) {
+        const TileKind *kinds = ecs_vec_first_t(&t->kinds, TileKind);
+        int32_t count = ecs_vec_count(&t->kinds);
+        bool pass[BOX_TERRAIN_KINDS];
+        char unknown;
+        double size = (double)box_tile_terrain_size(t);
+        int32_t n = count < BOX_TERRAIN_KINDS ? count : BOX_TERRAIN_KINDS;
+        for (k = 0; k < BOX_TERRAIN_KINDS; k ++) {
+            pass[k] = !include;
+        }
+
+        for (k = 0; k < n; k ++) {
+            bool listed = false, excluded = false;
+            for (i = 0; i < BOX_WORLD_SCATTER_KINDS; i ++) {
+                listed |= c->kinds[i] && c->kinds[i] == kinds[k].textures;
+                excluded |= c->exclude_kinds[i] && c->exclude_kinds[i] == kinds[k].textures;
+            }
+
+            pass[k] = (!include || listed) && !excluded;
+        }
+
+        box_terrain_dims(t->tiles, &ctx->columns, &ctx->rows);
+        ctx->tiles = box_tile_terrain_indices(t, ctx->columns, ctx->rows, &unknown);
+        for (i = 0; i < ctx->columns * ctx->rows; i ++) {
+            ctx->tiles[i] = pass[ctx->tiles[i]];
+        }
+
+        ctx->kinds = true;
+        ctx->tile = size;
+        ctx->outside = !include;
+        ctx->reach = c->kind_edge > 0 && isfinite(c->kind_edge) ?
+            (int32_t)fmin(ceil((double)c->kind_edge / size), BOX_SCATTER_KIND_REACH) : 0;
+        ctx->edge = fmin((double)c->kind_edge, (double)ctx->reach * size);
+    }
+}
+
 /** Prepare a scatter for sampling: its lattice, spacing, chance to keep and ground.
  *
  * @param world The world
@@ -385,11 +465,16 @@ static bool box_scatter_prepare(
         box_terrain_origin(world, ctx->terrain, ctx->frame);
 
         ctx->masks = t->masks && config->mask_channel >= 0 && config->mask_channel < 4;
+        box_scatter_prepare_kinds(ctx);
     }
 
     ctx->normals = config->align > 0 || config->slope_min > 0 || config->slope_max < 90;
+    result = result && ctx->lattice > 0;
+    if (!result) {
+        box_scatter_release(ctx);
+    }
 
-    return result && ctx->lattice > 0;
+    return result;
 }
 
 /** Check that the candidate of a lattice cell is spaced from its neighbors and survives the
@@ -438,6 +523,67 @@ static bool box_scatter_spaced(
     return result;
 }
 
+/** Check whether a tile passes the kind filter.
+ *
+ * @param ctx The scatter
+ * @param x Column of the tile, from -x
+ * @param z Row of the tile, from -z
+ * @return Whether it does, for a tile outside the grid whether a point there does
+ */
+static bool box_scatter_tile_passes(
+    const box_scatter_ctx_t *ctx,
+    int32_t x,
+    int32_t z)
+{
+    return x >= 0 && z >= 0 && x < ctx->columns && z < ctx->rows ?
+        ctx->tiles[z * ctx->columns + x] != 0 : ctx->outside;
+}
+
+/** Get the weight of the kind filter under a point: 1 on a tile that passes, else fading to 0
+ * over the band of kind_edge around the tiles that do.
+ *
+ * @param ctx The scatter
+ * @param x X in the frame of the terrain
+ * @param z Z in the frame of the terrain
+ * @return The weight
+ */
+static float box_scatter_kind_weight(
+    const box_scatter_ctx_t *ctx,
+    double x,
+    double z)
+{
+    double fx = x / ctx->tile + (double)ctx->columns * 0.5;
+    double fz = z / ctx->tile + (double)ctx->rows * 0.5;
+    int32_t cx, cz, dx, dz, r = ctx->reach;
+    double best = ctx->edge;
+    fx = fmax(fmin(fx, 1e9), -1e9);
+    fz = fmax(fmin(fz, 1e9), -1e9);
+    cx = (int32_t)floor(fx);
+    cz = (int32_t)floor(fz);
+    float result = 0.0f;
+    if (box_scatter_tile_passes(ctx, cx, cz)) {
+        result = 1.0f;
+    } else if (r > 0 && cx >= -r - 1 && cz >= -r - 1 && cx <= ctx->columns + r &&
+        cz <= ctx->rows + r)
+    {
+        for (dz = -r; dz <= r; dz ++) {
+            for (dx = -r; dx <= r; dx ++) {
+                int32_t tx = cx + dx, tz = cz + dz;
+                double ox = fx < tx ? tx - fx : fx > tx + 1 ? fx - tx - 1 : 0;
+                double oz = fz < tz ? tz - fz : fz > tz + 1 ? fz - tz - 1 : 0;
+                double d = sqrt(ox * ox + oz * oz) * ctx->tile;
+                if (d < best && box_scatter_tile_passes(ctx, tx, tz)) {
+                    best = d;
+                }
+            }
+        }
+
+        result = (float)(1.0 - best / ctx->edge);
+    }
+
+    return result;
+}
+
 /** Sample the ground of a scatter under a point.
  *
  * @param ctx The scatter
@@ -451,7 +597,7 @@ static bool box_scatter_ground(
     box_scatter_ground_t *out)
 {
     bool result = true;
-    *out = (box_scatter_ground_t){ .y = ctx->plane, .normal = {0, 1, 0}, .mask = 1 };
+    *out = (box_scatter_ground_t){ .y = ctx->plane, .normal = {0, 1, 0}, .mask = 1, .kind = 1 };
     if (ctx->terrain) {
         double x = p[0] - ctx->frame[0], z = p[1] - ctx->frame[2];
         float h = 0;
@@ -468,6 +614,10 @@ static bool box_scatter_ground(
             vec4 m = {0, 0, 0, 0};
             result = box_terrain_mask(ctx->world, ctx->terrain, x, z, m);
             out->mask = m[ctx->config->mask_channel];
+        }
+
+        if (result && ctx->kinds) {
+            out->kind = box_scatter_kind_weight(ctx, x, z);
         }
     }
 
@@ -519,6 +669,12 @@ static bool box_scatter_filter(
         float w = box_scatter_mask_weight(c, g->mask);
         result = w >= 1.0f ||
             (w > 0 && box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_MASK) < (double)w);
+    }
+
+    if (result && ctx->kinds) {
+        float w = g->kind;
+        result = w >= 1.0f ||
+            (w > 0 && box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_KIND) < (double)w);
     }
 
     return result;
@@ -982,6 +1138,11 @@ static bool box_scatter_evaluate(
     status->instances = ecs_vec_count(&instances);
 
 done:
+    box_scatter_release(&ctx);
+    for (a = 0; a < avoid_count; a ++) {
+        box_scatter_release(&avoid[a]);
+    }
+
     status->time_ms = (float)(ecs_time_measure(&start) * 1000.0);
     status->per_ms = status->time_ms > 0 ? (float)status->instances / status->time_ms : 0;
     ecs_vec_fini_t(NULL, &instances, box_scatter_instance_t);

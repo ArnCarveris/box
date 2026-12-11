@@ -119,6 +119,9 @@ extern ECS_COMPONENT_DECLARE(ChunkGridGate);
 /** Scatter entities a Scatter keeps clear of at most */
 #define BOX_WORLD_SCATTER_AVOID (4)
 
+/** Kinds a Scatter includes and excludes at most, each */
+#define BOX_WORLD_SCATTER_KINDS (8)
+
 /** How a Scatter spreads its candidates */
 ECS_ENUM(ScatterMode, {
     ScatterJittered,     /**< One candidate per cell of a grid as large as the density asks,
@@ -141,8 +144,9 @@ ECS_STRUCT(ScatterItem, {
  * adjacent cells join without seams or duplicates and a revisited cell is the same.
  *
  * Candidates are thinned by density, then filtered by a mask channel of the ground (its soft
- * edge thins them gradually), height and slope, and kept clear of the instances the avoid
- * entities would place. Instances get Position, Rotation and Scale and are created in bulk.
+ * edge thins them gradually), the kind of the tile of its TileTerrain they stand on (likewise),
+ * height and slope, and kept clear of the instances the avoid entities would place. Instances
+ * get Position, Rotation and Scale and are created in bulk.
  *
  * @par Ground
  * A ground Terrain places them on its heights through its CPU queries and holds the scatter
@@ -150,9 +154,19 @@ ECS_STRUCT(ScatterItem, {
  * stand on the plane Y 0 of the parent of the entity, flat. Positions assume that the entity
  * and its ancestors up to the cell are neither rotated nor scaled.
  *
+ * @par Kinds
+ * When the ground Terrain has a TileTerrain, kinds and exclude_kinds filter by the kind of the
+ * tile under a candidate, named by the textures entity of its TileKind. A candidate stays when
+ * its tile is of one of kinds, or kinds is empty, and of none of exclude_kinds. Outside the grid
+ * there is no kind: such a candidate stays unless kinds names some. A named entity that no kind
+ * of the TileTerrain has matches no tile. The kinds are read from the TileTerrain itself, not
+ * from the GPU, so they need no resident heights. Without a TileTerrain the filter is ignored.
+ *
  * @code
  * Scatter: {items: [{oak, 2}, {birch, 1}], density: 2, spacing: 4, ground: hills,
  *           mask_channel: 1, mask_min: 0.5, mask_max: 1, mask_edge: 0.2, slope_max: 30}
+ * Scatter: {items: [{reed, 1}], density: 4, ground: hills, kinds: [bank, mud],
+ *           exclude_kinds: [road], kind_edge: 1.5}
  * @endcode
  */
 ECS_STRUCT(Scatter, {
@@ -170,6 +184,12 @@ ECS_STRUCT(Scatter, {
     float mask_max;      /**< Greatest value of the mask channel, default 1 */
     float mask_edge;     /**< Width of the band outside min and max over which the density
                           *   fades to 0, default 0 */
+    ecs_entity_t kinds[8]; /**< Textures entities of the TileKinds of the ground a candidate
+                          *   must stand on, unused slots 0, none to allow every kind */
+    ecs_entity_t exclude_kinds[8]; /**< Textures entities of the TileKinds it must not stand on */
+    float kind_edge;     /**< Width in meters of the band outside the tiles that pass the kind
+                          *   filter over which the density fades to 0, at most 32 tiles,
+                          *   default 0 */
     float height_min;    /**< Least height of the ground, applies when below height_max */
     float height_max;    /**< Greatest height of the ground, default 0 for no height filter */
     float slope_min;     /**< Least slope of the ground in degrees, default 0 */
@@ -190,7 +210,7 @@ ECS_STRUCT(ScatterStatus, {
     int32_t instances;   /**< Instances placed */
     int32_t candidates;  /**< Candidates in the region */
     int32_t thinned;     /**< Candidates removed by the density or the Poisson spacing */
-    int32_t filtered;    /**< Candidates removed by the mask, height or slope filters, or
+    int32_t filtered;    /**< Candidates removed by the mask, kind, height or slope filters, or
                           *   where the ground is not known */
     int32_t avoided;     /**< Candidates removed by avoid */
     int32_t evaluations; /**< Evaluations since the Scatter was added */

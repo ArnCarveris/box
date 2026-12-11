@@ -38,6 +38,21 @@ void box_terrain_dims(
 bool box_terrain_space(
     char ch);
 
+/** Make the grid of the kinds of a TileTerrain: the index in kinds of the symbol of every tile,
+ * rows from -z and tiles from -x. Short rows and unknown symbols are the first kind.
+ *
+ * @param t The terrain
+ * @param columns Tiles along x, from box_terrain_dims
+ * @param rows Tiles along z, from box_terrain_dims
+ * @param unknown Receives the first symbol of the grid that is no kind, 0 when all are
+ * @return The grid of columns * rows indices, owned by the caller
+ */
+uint8_t* box_tile_terrain_indices(
+    const TileTerrain *t,
+    int32_t columns,
+    int32_t rows,
+    char *unknown);
+
 /** Get the edge of a tile of a TileTerrain.
  *
  * @param t The terrain
