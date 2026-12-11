@@ -1643,14 +1643,14 @@ template PlotMass {
             "a{k}" : townv2_Dressing {
               Position: {(la / 2 - 0.04) * cos(yaw), base + 0.42 + k * 0.34, 0 - (la / 2 - 0.04) * sin(yaw)}
               Rotation: {0, yaw, 0}
-              Box: {la, 0.32, 0.08}
+              Box: {la, 0.32, 0.083}
             }
           }
           if qb {
             "b{k}" : townv2_Dressing {
               Position: {0 - (lb / 2 - 0.03) * cos(pyaw), base + 0.42 + k * 0.34, (lb / 2 - 0.03) * sin(pyaw)}
               Rotation: {0, pyaw, 0}
-              Box: {lb, 0.3, 0.07}
+              Box: {lb, 0.3, 0.073}
             }
           }
         }
@@ -1666,14 +1666,14 @@ template PlotMass {
             "a{k}" : townv2_Dressing {
               Position: {(la / 2 - 0.04) * cos(yaw), 0.22 + k * 0.34, 0 - (la / 2 - 0.04) * sin(yaw)}
               Rotation: {0, yaw, 0}
-              Box: {la, 0.32, 0.08}
+              Box: {la, 0.32, 0.083}
             }
           }
           if qb {
             "b{k}" : townv2_Dressing {
               Position: {0 - (lb / 2 - 0.03) * cos(pyaw), 0.22 + k * 0.34, (lb / 2 - 0.03) * sin(pyaw)}
               Rotation: {0, pyaw, 0}
-              Box: {lb, 0.3, 0.07}
+              Box: {lb, 0.3, 0.073}
             }
           }
         }
@@ -1741,7 +1741,7 @@ template PlotMass {
         "gab{e}" { BeveledPrism: {footprint: [{0 - uw / 2, 0}, {uw / 2, 0}, {g.peak_from - uw / 2, g.peak}], depth: 0.3, bevel: 0} }
       }
       "gab{e}" {
-        Position: {(bx0 + bx1) / 2 - 0.15 * sin(yaw), top - ((seed + e) % 5) * 0.005, (bz0 + bz1) / 2 - 0.15 * cos(yaw)}
+        Position: {(bx0 + bx1) / 2 - 0.15 * sin(yaw), top, (bz0 + bz1) / 2 - 0.15 * cos(yaw)}
         Rotation: {-1.5708, yaw, 0}
         Rgb: color
         PbrTextures: {albedo: plaster, normal: plaster_n}
