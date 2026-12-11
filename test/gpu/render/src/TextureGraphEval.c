@@ -693,6 +693,46 @@ void TextureGraphEval_neighbourhood_materialized(void) {
     ecs_fini(world);
 }
 
+void TextureGraphEval_vector_node_full_precision(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    int32_t x, y, w = 64, h = 4;
+    float expect[4];
+    ecs_entity_t shift_c = tg_register(world, "TgShift", ECS_SIZEOF(TgShift),
+        &(box_texture_node_desc_t){
+            .output = TexVector,
+            .inputs = {{ "in", offsetof(TgShift, in), TexVector, "in_value",
+                offsetof(TgShift, in_value) }},
+            .function = "tg_shift",
+            .source = tg_shift_wgsl,
+            .flags = BOX_TEXTURE_NODE_NEIGHBOURHOOD
+        });
+    ecs_entity_t tex = ecs_new(world);
+    ecs_entity_t uv = ecs_new(world);
+    ecs_entity_t add = ecs_new(world);
+    ecs_entity_t shift = ecs_new(world);
+    TgShift s = {.in = add};
+    ecs_set(world, uv, TexCoords, {.scale = 1});
+    ecs_set(world, add, TexAdd, {.a = uv, .b_value = {37, 19, 0, 0}});
+    ecs_set_id(world, shift, shift_c, ECS_SIZEOF(TgShift), &s);
+    ecs_set(world, tex, TextureGraph, {.output = shift, .width = w, .height = h,
+        .format = GraphFloat4});
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
+
+    float *texels = tg_read(world, tex, 0, w, h);
+    for (y = 0; y < h; y ++) {
+        for (x = 0; x < w; x ++) {
+            tg_plane((x + 1) % w, y, w, h, expect);
+            expect[0] += 37;
+            expect[1] += 19;
+            tg_expect(texels, w, x, y, expect, 1e-4f);
+        }
+    }
+
+    ecs_os_free(texels);
+    ecs_fini(world);
+}
+
 /** An edit of a parameter writes the parameter buffer: no module compiles, the image changes
  * and the revision increments once. */
 void TextureGraphEval_param_edit_no_recompile(void) {

@@ -513,16 +513,15 @@ done:
  *
  * @param graph The graph
  * @param node The node
- * @return R32Float for a scalar, RGBA16Float for a vector, RGBA32Float on DomainWorld whose
- * coordinates and heights are in meters
+ * @return R32Float for a scalar, RGBA32Float for a vector, whose channels hold coordinates that
+ * half floats would quantize to steps of texels
  */
 static WGPUTextureFormat box_gpu_tg_node_format(
     const box_gpu_tg_graph_t *graph,
     int32_t node)
 {
     return graph->nodes[node].output == TexScalar ? WGPUTextureFormat_R32Float
-        : graph->desc.domain == DomainWorld ? WGPUTextureFormat_RGBA32Float
-        : WGPUTextureFormat_RGBA16Float;
+        : WGPUTextureFormat_RGBA32Float;
 }
 
 /** Make the stages of a program from a graph of its key and compile them.

@@ -47,7 +47,7 @@
 
 /** Version of the image files and of the code generation of the graph stages: an image of
  * another version is not read */
-#define BOX_TEXTURE_CACHE_VERSION (2u)
+#define BOX_TEXTURE_CACHE_VERSION (3u)
 
 /** Compression level of the texels of an image file */
 #define BOX_TEXTURE_CACHE_LEVEL (5)

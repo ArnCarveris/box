@@ -24,8 +24,8 @@
 /** Difference a half float channel of a value up to 8 may have from its value */
 #define TG_TOLERANCE_TIME (1e-2f)
 
-/** Bytes of a cached 8x8 RGBA16Float value */
-#define TG_ENTRY_BYTES (8 * 8 * 8)
+/** Bytes of a cached 8x8 RGBA32Float value */
+#define TG_ENTRY_BYTES (8 * 8 * 16)
 
 /** Node of a neighbourhood kind whose value is its input at the texel to the right */
 typedef struct TgShift {
