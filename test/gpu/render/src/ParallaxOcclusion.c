@@ -642,3 +642,94 @@ void ParallaxOcclusion_no_offset_at_full_height(void) {
     ecs_fini(world);
 }
 
+
+void ParallaxOcclusion_steps_converge_at_grazing(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    ecs_set(world, ecs_new(world), MeshShader, {.parallax = true});
+
+    char *checker = box_file_locate("test/integration/visual/assets/checker.png");
+    test_assert(checker != NULL);
+    ecs_entity_t tex = ecs_new(world);
+    ecs_set(world, tex, TexturePath, {.path = checker});
+    ecs_entity_t bumps = ecs_new(world), height = ecs_new(world);
+    ecs_set(world, bumps, TexNoise, {.frequency = 3, .octaves = 1, .seed = 7});
+    ecs_set(world, height, TextureGraph, {.output = bumps, .width = 256,
+        .format = GraphSingle});
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 4, .near_ = 0.1f,
+        .far_ = 100});
+    ecs_set(world, ecs_new(world), View, {
+        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+
+    ecs_entity_t planes[2];
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        planes[i] = ecs_new(world);
+        ecs_set(world, planes[i], Position, {i ? 3.0f : -3.0f, 0, 0});
+        ecs_set(world, planes[i], Box, {4, 4, 0.1f});
+        ecs_set(world, planes[i], Rgb, {0, 0, 0});
+        ecs_set(world, planes[i], PbrMaterial, {.metallic = 1, .roughness = 1});
+        ecs_set(world, planes[i], Emissive, {.strength = 1, .color = {255, 255, 255}});
+        ecs_set(world, planes[i], PbrTextures, {.emissive = tex, .height = height});
+        ecs_set(world, planes[i], TextureMapping, {.mode = MappingObject, .size = 4});
+    }
+
+    ecs_set(world, planes[0], ParallaxOcclusion, {.depth = 0.3f, .steps = 4});
+    ecs_set(world, planes[1], ParallaxOcclusion, {.depth = 0.3f, .steps = 64});
+
+    ecs_set(world, ecs_new(world), Surface, {.width = 256, .height = 128,
+        .write_to_file = "parallax_steps_converge_at_grazing.png", .resolution_scale = 1});
+
+    const float angle = acosf(0.3125f);
+    ecs_set(world, camera, Position, {10 * sinf(angle), 0, 10 * cosf(angle)});
+    ecs_set(world, camera, Rotation, {0, angle, 0});
+    int32_t frames = 0;
+    ecs_progress(world, 0);
+    while ((ecs_get(world, tex, TextureStatus)->state == LoadPending ||
+        !ecs_get(world, height, TextureStatus) ||
+        ecs_get(world, height, TextureStatus)->state == LoadPending) && frames < 100)
+    {
+        ecs_progress(world, 0);
+        frames ++;
+    }
+
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
+    test_int(ecs_get(world, height, TextureStatus)->state, LoadReady);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    box_render_sync(world);
+
+    char *path = flecs_asprintf("%s/parallax_steps_converge_at_grazing.png", tmp);
+    int w = 0, h = 0, n = 0;
+    unsigned char *img = stbi_load(path, &w, &h, &n, 4);
+    test_assert(img != NULL);
+    test_int(w, 256);
+    test_int(h, 128);
+
+    int64_t sad = 0, lo = 255, hi = 0;
+    int32_t x, y;
+    for (y = 30; y < 98; y ++) {
+        for (x = 82; x < 114; x ++) {
+            int32_t a = img[(y * 256 + x) * 4 + 1];
+            int32_t b = img[(y * 256 + x + 60) * 4 + 1];
+            sad += abs(a - b);
+            lo = a < lo ? a : lo;
+            hi = a > hi ? a : hi;
+        }
+    }
+
+    test_assert(hi - lo > 100);
+    test_assert(sad < 4 * 32 * 68);
+
+    stbi_image_free(img);
+    ecs_os_free(path);
+    ecs_os_free(checker);
+    ecs_fini(world);
+}

@@ -61,19 +61,23 @@ fn orm_grad(uv: vec2f, gx: vec2f, gy: vec2f) -> vec3f {
 // Fewest steps of the march (BOX_RENDER_PARALLAX_STEPS_MIN).
 const PARALLAX_STEPS_MIN: f32 = 4.0;
 
-// Pixels or texels the ray crosses per step of the march.
+// Texels of the sampled level of the height map the ray crosses per step of the march.
 const PARALLAX_STEP_REACH: f32 = 2.0;
 
 // Most halvings of the step in which the ray meets the height field, which stop once the step
-// is below half a pixel or texel.
-const PARALLAX_REFINE: f32 = 4.0;
+// is below half a texel of the sampled level.
+const PARALLAX_REFINE: f32 = 6.0;
+
+// Anisotropic samples of the material samplers by default (AnisotropyDefault): the level of the
+// height map is that of the layers, the longer axis of the footprint over this many samples.
+const PARALLAX_ANISOTROPY: f32 = 4.0;
 
 // Cosine between the view and the normal at which the parallax has faded out, and from which it
 // is full.
 const PARALLAX_GRAZING_START: f32 = 0.05;
-const PARALLAX_GRAZING_END: f32 = 0.25;
+const PARALLAX_GRAZING_END: f32 = 0.15;
 
-// Pixels or texels the ray crosses below which the fragment does not march.
+// Texels of the sampled level the ray crosses below which the fragment does not march.
 const PARALLAX_MIN_REACH: f32 = 0.5;
 
 // Gradients of u and v over the plane of the surface with normal n, from the screen derivatives
@@ -117,17 +121,24 @@ fn parallax_height(uv: vec2f, lod: f32) -> f32 {
     return textureSampleLevel(height_map, material_sampler, uv, lod).r;
 }
 
-// Fraction of travel, the UVs the ray moves by down to height 0, at which the ray from uv meets
-// the height field: steps of PARALLAX_STEP_REACH pixels or texels it crosses, whichever are
-// fewer, between PARALLAX_STEPS_MIN and steps, sampled four at a time so their fetches overlap
-// at the level of detail of the gradients gx and gy of uv, then halvings of the step it crossed
-// in down to half a pixel or texel and the secant of the last one; it meets height 0 at
-// the end at the latest. 0 for a ray that crosses less than PARALLAX_MIN_REACH.
-fn parallax_march(uv: vec2f, travel: vec2f, gx: vec2f, gy: vec2f, steps: f32) -> f32 {
+// Level of detail of the height map for a footprint with the UV gradients gx and gy, that at
+// which the layers sample it: the shorter axis, or the longer over PARALLAX_ANISOTROPY samples.
+fn parallax_lod(gx: vec2f, gy: vec2f) -> f32 {
     let size = vec2f(textureDimensions(height_map));
-    let footprint = max(length(gx * size), length(gy * size));
-    let lod = log2(max(footprint, 1e-6));
-    let reach = length(travel * size) / max(footprint, 1.0);
+    let a = length(gx * size);
+    let b = length(gy * size);
+    return max(log2(max(max(min(a, b), max(a, b) / PARALLAX_ANISOTROPY), 1e-6)), 0.0);
+}
+
+// Fraction of travel, the UVs the ray moves by down to height 0, at which the ray from uv meets
+// the height field, sampled at the level of parallax_lod: steps of PARALLAX_STEP_REACH texels of
+// that level, between PARALLAX_STEPS_MIN and steps, sampled four at a time so their fetches
+// overlap, then halvings of the step it crossed in down to half a texel and the secant of the
+// last one; it meets height 0 at the end at the latest. 0 for a ray that crosses less than
+// PARALLAX_MIN_REACH texels.
+fn parallax_march(uv: vec2f, travel: vec2f, gx: vec2f, gy: vec2f, steps: f32) -> f32 {
+    let lod = parallax_lod(gx, gy);
+    let reach = length(travel * vec2f(textureDimensions(height_map))) * exp2(-lod);
     var gap_lo = 1.0 - parallax_height(uv, lod);
     if (reach < PARALLAX_MIN_REACH || gap_lo <= 0.0) {
         return 0.0;
