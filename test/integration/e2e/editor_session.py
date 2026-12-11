@@ -89,3 +89,16 @@ def test_open_when_open_keeps_scripts(app):
     app.check(app.edit("on"), "opening an open editor closed it")
     app.wait_frames(3)
     app.check(scripts(app) == loaded, "opening an open editor changed the scripts")
+
+
+def test_wait_loaded_waits_for_the_editor_to_load(app):
+    app.check(app.exec("edit.wait_loaded 0.2", wait=True) == "false",
+              "edit.wait_loaded reports a scene loaded while the editor is closed")
+    for i in range(2):
+        app.check(app.edit("on"), "the editor did not open the %d time" % i)
+        app.check(app.exec("edit.wait_loaded 30", wait=True) == "true",
+                  "edit.wait_loaded did not see the scene load the %d time" % i)
+        app.check(app.exec("edit.loaded") == "true",
+                  "edit.loaded disagrees with edit.wait_loaded the %d time" % i)
+        app.check(not app.edit("off"), "the editor did not close the %d time" % i)
+

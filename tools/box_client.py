@@ -6,7 +6,7 @@ library only.
   app.start()                      # --headless --delta-time 1/60 --timeout <s> --enable-rest --port <port> <args>
                                    # App(..., headless=False) leaves out --headless and opens windows
   app.exec("mouse_move [166, 298]")
-  app.wait_input()                 # input_wait until 0
+  app.wait_input()                 # input_wait, which replies once the input queue is drained
   app.wait_for("get showcase Showcase.mut.clicks", "3")
   app.get("box.picking.PickStatus", "PickStatus")["handler"]
   app.edit("on")                   # edit on, True while the editor is open
@@ -232,12 +232,13 @@ class App:
             if params else ""
         return "http://127.0.0.1:%d/%s%s" % (self.port, path, query)
 
-    def request(self, path, params=None, binary=False, method="GET", data=None):
+    def request(self, path, params=None, binary=False, method="GET", data=None,
+                timeout=REQUEST_TIMEOUT):
         """Send a request to the REST port: the status code and the body."""
         req = urllib.request.Request(self.url(path, params), method=method,
                                      data=data.encode() if data is not None else None)
         try:
-            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 status, body = r.status, r.read()
         except urllib.error.HTTPError as e:
             status, body = e.code, e.read()
@@ -246,16 +247,21 @@ class App:
     def running(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def run(self, cmd):
+    def run(self, cmd, wait=False):
         """Run a command line in the session as the shell gets it and return the result of its
-        last command as a Python value, None when it returned none; raise Failure when it fails."""
-        if time.time() > self.deadline:
+        last command as a Python value, None when it returned none; raise Failure when it fails.
+        With wait, the line has a command that waits for frames, such as edit.wait_loaded, and
+        the reply may take as long as the case has left."""
+        left = self.deadline - time.time()
+        if left < 0:
             self.fail("the case ran out of its %d s" % self.timeout, cmd, "")
         if not self.running():
             self.fail("the app is not running (exit %s)" % self.proc.poll(), cmd, "")
+        timeout = max(left, REQUEST_TIMEOUT) if wait else REQUEST_TIMEOUT
         try:
-            status, body = self.request("shell/session/%s" % self.session, method="PUT",
-                                        data=cmd)
+            status, body = self.request("shell/session/%s" % self.session,
+                                        params={"timeout": "%g" % timeout} if wait else None,
+                                        method="PUT", data=cmd, timeout=timeout + EXIT_WAIT)
         except (urllib.error.URLError, ConnectionError, socket.timeout) as e:
             try:
                 code = self.proc.wait(EXIT_WAIT)
@@ -313,9 +319,9 @@ class App:
                 first = first or e
         raise first
 
-    def exec(self, cmd):
+    def exec(self, cmd, wait=False):
         """Run a command line in the session and return its result as JSON text, see text. get
-        and set take member paths, see the module documentation."""
+        and set take member paths, see the module documentation. wait is passed to run."""
         self.last_command = cmd
         self.last_output = None
         get = GET_MEMBER.match(cmd)
@@ -332,7 +338,7 @@ class App:
                 splits.append(("%s %s" % (component, expr), []))
             value = self.component("set %s %%s" % put.group(1), splits)[2]
         else:
-            value = self.run(cmd)
+            value = self.run(cmd, wait=True) if wait else self.run(cmd)
         out = text(value)
         self.last_output = out
         return out
@@ -351,9 +357,7 @@ class App:
 
     def wait_frames(self, frames):
         """Let a number of frames pass, to check that something does not happen."""
-        end = self.frame() + frames
-        while self.frame() < end:
-            pass
+        self.exec("frame_wait %d" % frames, wait=True)
 
     def spent(self, start, frames, seconds):
         frame, now = self.frame(), time.monotonic()
@@ -362,16 +366,13 @@ class App:
         return start, frame - start[0] > frames and now - start[1] > seconds
 
     def wait_input(self, frames=INPUT_FRAMES, seconds=WAIT_SECONDS):
-        """Poll input_wait until the input queue is drained."""
-        start = None
-        while True:
-            out = self.exec("input_wait")
-            if out.strip() == "0":
-                return
-            start, spent = self.spent(start, frames, seconds)
-            if spent:
-                self.fail("the input queue is not drained after %d frames and %g s" %
-                          (frames, seconds), "input_wait", out)
+        """Return once the input queue is drained, see input_wait. Fail once the wait spent both
+        its frames and its seconds."""
+        line = "input_wait %g %d" % (seconds, frames)
+        out = self.exec(line, wait=True)
+        if out.strip() != "0":
+            self.fail("the input queue is not drained after %d frames and %g s" %
+                      (frames, seconds), line, out)
 
     def wait_for(self, cmd, predicate, frames=WAIT_FRAMES, what=None, seconds=WAIT_SECONDS):
         """Run cmd until predicate(output) holds, or until the output equals predicate when it is
@@ -396,12 +397,12 @@ class App:
 
     def wait_loaded(self, seconds=WAIT_SECONDS):
         """Return once the editor has loaded its scene: its script is open and no work the scene
-        is shown with is in flight, see edit.loaded. Fail when it takes longer than seconds."""
-        deadline = time.time() + seconds
-        while self.exec("edit.loaded") != "true":
-            if time.time() > deadline:
-                self.fail("the scene was not loaded within %g s" % seconds, "edit.loaded", "")
-            time.sleep(0.05)
+        is shown with is in flight, see edit.wait_loaded. Fail when it takes longer than
+        seconds."""
+        line = "edit.wait_loaded %g" % seconds
+        out = self.exec(line, wait=True)
+        if out != "true":
+            self.fail("the scene was not loaded within %g s" % seconds, line, out)
 
     def expect(self, cmd, expected):
         """Run cmd once and fail unless its output equals expected."""

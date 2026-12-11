@@ -129,6 +129,22 @@ ecs_entity_t box_command_register(
     return result;
 }
 
+ecs_entity_t box_command_register_async(
+    ecs_world_t *world,
+    const char *brief,
+    ecs_async_function_desc_t desc)
+{
+    if (!desc.parent) {
+        desc.parent = ecs_lookup(world, BOX_COMMAND_SCOPE);
+    }
+
+    ecs_entity_t result = ecs_async_function_init(world, &desc);
+    ecs_assert(result != 0, ECS_INVALID_OPERATION, "failed to register command");
+    ecs_doc_set_brief(world, result, brief);
+
+    return result;
+}
+
 ecs_entity_t box_command_scope(
     const ecs_world_t *world)
 {
@@ -388,6 +404,7 @@ void BoxCommandImport(
     });
 
     box_logs_init(world);
+    box_command_waits_init(world);
     box_command_scripts_init(world);
 #ifdef __EMSCRIPTEN__
     if (!box_command_web_world) {

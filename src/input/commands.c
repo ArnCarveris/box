@@ -616,24 +616,55 @@ static void box_cmd_input_focus(
     box_cmd_input_pending(ctx, result);
 }
 
-/** The input_wait command: return the frames until the queue is drained, 0 when it is.
+/** Check of input_wait: whether the input queue is drained.
  *
- * Replies are synchronous, so the command does not block; an agent repeats it until 0.
+ * @param world The world
+ * @param ctx Unused
+ * @param frames Unused
+ * @param result Receives the frames until the input queue is drained
+ * @return Whether the input queue is drained
+ */
+static bool box_cmd_input_drained(
+    ecs_world_t *world,
+    void *ctx,
+    int32_t frames,
+    ecs_value_t *result)
+{
+    int32_t pending = box_input_pending_frames(world);
+    (void)ctx;
+    (void)frames;
+    *(ecs_i32_t*)result->ptr = pending;
+
+    return pending == 0;
+}
+
+/** The input_wait command: without a timeout, return the frames until the queue is drained, 0
+ * when it is. With a timeout, wait until the queue is drained and return 0, or return the frames
+ * that are left once the wait spent both its timeout seconds and its frames.
  *
  * @param ctx The call context
  * @param argc Number of arguments
- * @param argv No arguments
- * @param result Receives the frames until the input queue is drained
+ * @param argv The timeout in seconds and the frames the wait lasts at least
+ * @param future Receives the frames until the input queue is drained
  */
 static void box_cmd_input_wait(
     const ecs_function_ctx_t *ctx,
     int32_t argc,
     const ecs_value_t *argv,
-    ecs_value_t *result)
+    ecs_script_future_t *future)
 {
-    (void)argc;
-    (void)argv;
-    box_cmd_input_pending(ctx, result);
+    if (argc) {
+        box_command_wait(ctx->world, future, &(box_command_wait_desc_t){
+            .check = box_cmd_input_drained,
+            .type = ecs_id(ecs_i32_t),
+            .seconds = box_cmd_arg_f64(argc, argv, 0, 0),
+            .frames = box_cmd_arg_i32(argc, argv, 1, 0)
+        });
+    } else {
+        ecs_i32_t frames = box_input_pending_frames(ctx->world);
+        ecs_script_future_resolve(future, &(ecs_value_t){ ecs_id(ecs_i32_t), &frames });
+        ecs_script_future_release(future);
+    }
 }
 
 /** The clipboard_set command: put text on the clipboard.
@@ -1062,11 +1093,19 @@ void box_input_commands_init(
             .callback = box_cmd_input_focus
         });
 
-    box_cmd_input_register(world,
-        "Return the frames until the input queue is drained, 0 when it is; repeat until 0",
-        (ecs_function_desc_t){
+    box_command_register_async(world,
+        "Return the frames until the input queue is drained; with a timeout, wait until it is",
+        (ecs_async_function_desc_t){
             .name = "input_wait",
-            .callback = box_cmd_input_wait
+            .params = {
+                { .name = "timeout", .type = ecs_id(ecs_f64_t), .optional = true,
+                  .brief = "Seconds to wait at most, also see frames" },
+                { .name = "frames", .type = ecs_id(ecs_i32_t), .optional = true,
+                  .brief = "Frames to wait at least before the timeout ends the wait" }
+            },
+            .return_type = ecs_id(ecs_i32_t),
+            .callback = box_cmd_input_wait,
+            .cancel = box_command_wait_cancel
         });
 
     box_command_register(world,

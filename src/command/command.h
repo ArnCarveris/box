@@ -219,6 +219,18 @@ ecs_entity_t box_command_register(
     const char *brief,
     ecs_function_desc_t desc);
 
+/** Register an async command as a script function in box.command.commands.
+ *
+ * @param world The world
+ * @param brief One line description, stored as the doc brief that help lists
+ * @param desc The function, its parent box.command.commands when it has none
+ * @return The function entity
+ */
+ecs_entity_t box_command_register_async(
+    ecs_world_t *world,
+    const char *brief,
+    ecs_async_function_desc_t desc);
+
 /** Get the scope of the session that runs the current command.
  *
  * @param world The world
@@ -239,6 +251,61 @@ void box_command_scripts_init(
  * @param world The world
  */
 void box_logs_init(
+    ecs_world_t *world);
+
+/** Check of a wait: whether the condition an async command waits for holds.
+ *
+ * @param world The world
+ * @param ctx The context of the wait
+ * @param frames Frames that ran since the wait started
+ * @param result Receives the value the command resolves with, of its return type
+ * @return Whether the condition holds, which ends the wait
+ */
+typedef bool (*box_command_wait_check_t)(
+    ecs_world_t *world,
+    void *ctx,
+    int32_t frames,
+    ecs_value_t *result);
+
+/** What an async command waits for and how long */
+typedef struct box_command_wait_desc_t {
+    box_command_wait_check_t check; /**< Whether the condition holds */
+    ecs_entity_t type;              /**< Return type of the command, the type of the result */
+    void *ctx;                      /**< Context passed to check */
+    ecs_ctx_free_t ctx_free;        /**< Frees ctx when the wait ends, NULL to keep it */
+    double seconds;                 /**< Seconds the wait lasts at most, 0 for no limit */
+    int32_t frames;                 /**< Frames the wait lasts at least before seconds end it */
+} box_command_wait_desc_t;
+
+/** Wait for a condition in the callback of an async command. The condition is checked now and
+ * after every frame; the future resolves with the result of the check that held, or of the last
+ * check once the wait spent both its seconds and its frames.
+ *
+ * @param world The world
+ * @param future The future of the command, released by the wait
+ * @param desc The condition and the limits of the wait
+ */
+void box_command_wait(
+    ecs_world_t *world,
+    ecs_script_future_t *future,
+    const box_command_wait_desc_t *desc);
+
+/** Cancel callback of the async commands that wait with box_command_wait: end the wait of a
+ * cancelled future.
+ *
+ * @param ctx The call context
+ * @param future The cancelled future
+ */
+void box_command_wait_cancel(
+    const ecs_function_ctx_t *ctx,
+    ecs_script_future_t *future);
+
+/** Register the system that checks the waits of async commands, and the frame_wait and
+ * edit.wait_loaded commands.
+ *
+ * @param world The world
+ */
+void box_command_waits_init(
     ecs_world_t *world);
 
 /** Folder of the files of resources in the file system of the page */

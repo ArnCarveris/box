@@ -339,11 +339,12 @@ static void box_console_syntax_call(
     int32_t i, argc;
     if (args) {
         *ecs_vec_append_t(NULL, args, box_console_arg_t) = (box_console_arg_t){
-            .text = name, .entity = cmd, .found = f && f->callback, .command = true };
+            .text = name, .entity = cmd, .found = f && (f->callback || f->async_callback),
+            .command = true };
         name = NULL;
     }
 
-    if (!f || !f->callback) {
+    if (!f || (!f->callback && !f->async_callback)) {
         box_console_syntax_add(spans, tokens[0].start, tokens[0].end, BoxSyntaxUnknown);
         goto done;
     }
@@ -467,7 +468,7 @@ bool box_console_syntax_stale(
             const EcsScriptFunction *f;
             e = box_console_syntax_command(world, a[i].text);
             f = e ? ecs_get(world, e, EcsScriptFunction) : NULL;
-            found = f && f->callback;
+            found = f && (f->callback || f->async_callback);
         } else {
             e = box_console_syntax_resolve(world, scope, a[i].text, &found);
         }

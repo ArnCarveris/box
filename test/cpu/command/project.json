@@ -301,6 +301,17 @@
                     "spatial_bounds_reactive_descendants",
                     "spatial_bounds_reactive_reads"
                 ]
+            }, {
+                "id": "Wait",
+                "testcases": [
+                    "frame_wait",
+                    "frame_wait_cancel",
+                    "frame_wait_in_line",
+                    "wait_loaded",
+                    "wait_loaded_timeout",
+                    "input_wait_drained",
+                    "input_wait_spent"
+                ]
             }
         ]
     }
