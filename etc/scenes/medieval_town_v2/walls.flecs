@@ -1789,3 +1789,2618 @@ v2_castle {
     Rotation: {0, 0.1700, 0}
   }
 }
+
+prefab townv2_OldBridge {
+  arch_c : DressedStone {
+    Position: {0, -3.925, 0}
+    Arch: {11.2, 6.95, 5.2, opening: 0.804, spring: 0.273}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  arch_w : DressedStone {
+    Position: {-9.9, -3.925, 0}
+    Arch: {8.6, 6.95, 5.2, opening: 0.744, spring: 0.46}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  abutment_w : RubbleStone {
+    Position: {-16.267, -4.125, 0}
+    Box: {4.535, 6.55, 5.2}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  arch_e : DressedStone {
+    Position: {9.9, -3.925, 0}
+    Arch: {8.6, 6.95, 5.2, opening: 0.744, spring: 0.46}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  abutment_e : RubbleStone {
+    Position: {16.267, -4.125, 0}
+    Box: {4.535, 6.55, 5.2}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  deck_c : RubbleStone {
+    Position: {0, 0.25, 0}
+    Box: {11.4, 1.5, 5.2}
+    Rgb: {198, 193, 185}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  deck_w : RubbleStone {
+    Position: {-11.968, -0.23, 0}
+    Rotation: {0, 0, 0.078}
+    Box: {12.874, 1.5, 5.2}
+    Rgb: {198, 193, 185}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  deck_e : RubbleStone {
+    Position: {11.968, -0.23, 0}
+    Rotation: {0, 0, -0.078}
+    Box: {12.874, 1.5, 5.2}
+    Rgb: {198, 193, 185}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  parapet_cn : RubbleStone {
+    Position: {0, 1.52, -2.3}
+    Box: {11.4, 1.04, 0.56}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  coping_cn : DressedStone {
+    Position: {0, 2.1, -2.3}
+    Box: {11.6, 0.16, 0.8}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  parapet_wn : RubbleStone {
+    Position: {-11.968, 1.02, -2.3}
+    Rotation: {0, 0, 0.078}
+    Box: {12.874, 1.04, 0.56}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  coping_wn : DressedStone {
+    Position: {-11.968, 1.6, -2.3}
+    Rotation: {0, 0, 0.078}
+    Box: {12.974, 0.16, 0.8}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  endpost_wn : RubbleStone {
+    Position: {-18.235, 0.9, -2.3}
+    Box: {0.8, 1.9, 0.8}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  endcap_wn : RubbleStone {
+    Position: {-18.235, 1.9, -2.3}
+    Box: {1, 0.2, 1}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  parapet_en : RubbleStone {
+    Position: {11.968, 1.02, -2.3}
+    Rotation: {0, 0, -0.078}
+    Box: {12.874, 1.04, 0.56}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  coping_en : DressedStone {
+    Position: {11.968, 1.6, -2.3}
+    Rotation: {0, 0, -0.078}
+    Box: {12.974, 0.16, 0.8}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  endpost_en : RubbleStone {
+    Position: {18.235, 0.9, -2.3}
+    Box: {0.8, 1.9, 0.8}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  endcap_en : RubbleStone {
+    Position: {18.235, 1.9, -2.3}
+    Box: {1, 0.2, 1}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  parapet_cs : RubbleStone {
+    Position: {0, 1.52, 2.3}
+    Box: {11.4, 1.04, 0.56}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  coping_cs : DressedStone {
+    Position: {0, 2.1, 2.3}
+    Box: {11.6, 0.16, 0.8}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  parapet_ws : RubbleStone {
+    Position: {-11.968, 1.02, 2.3}
+    Rotation: {0, 0, 0.078}
+    Box: {12.874, 1.04, 0.56}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  coping_ws : DressedStone {
+    Position: {-11.968, 1.6, 2.3}
+    Rotation: {0, 0, 0.078}
+    Box: {12.974, 0.16, 0.8}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  endpost_ws : RubbleStone {
+    Position: {-18.235, 0.9, 2.3}
+    Box: {0.8, 1.9, 0.8}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  endcap_ws : RubbleStone {
+    Position: {-18.235, 1.9, 2.3}
+    Box: {1, 0.2, 1}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  parapet_es : RubbleStone {
+    Position: {11.968, 1.02, 2.3}
+    Rotation: {0, 0, -0.078}
+    Box: {12.874, 1.04, 0.56}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  coping_es : DressedStone {
+    Position: {11.968, 1.6, 2.3}
+    Rotation: {0, 0, -0.078}
+    Box: {12.974, 0.16, 0.8}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  endpost_es : RubbleStone {
+    Position: {18.235, 0.9, 2.3}
+    Box: {0.8, 1.9, 0.8}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  endcap_es : RubbleStone {
+    Position: {18.235, 1.9, 2.3}
+    Box: {1, 0.2, 1}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  cutwater_wn : RubbleStone {
+    Position: {-5.6, -4, -3.15}
+    Rotation: {0, 0.785, 0}
+    Box: {1.5, 6.8, 1.5}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  cutcap_wn : DressedStone {
+    Position: {-5.6, -0.2, -3.15}
+    Rotation: {0, 0, 0}
+    Cone: {segments: 4, length: 0.9, radius: 1.12}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
+  }
+  cutwater_ws : RubbleStone {
+    Position: {-5.6, -4, 3.15}
+    Rotation: {0, 0.785, 0}
+    Box: {1.5, 6.8, 1.5}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  cutcap_ws : DressedStone {
+    Position: {-5.6, -0.2, 3.15}
+    Rotation: {0, 0, 0}
+    Cone: {segments: 4, length: 0.9, radius: 1.12}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
+  }
+  cutwater_en : RubbleStone {
+    Position: {5.6, -4, -3.15}
+    Rotation: {0, 0.785, 0}
+    Box: {1.5, 6.8, 1.5}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  cutcap_en : DressedStone {
+    Position: {5.6, -0.2, -3.15}
+    Rotation: {0, 0, 0}
+    Cone: {segments: 4, length: 0.9, radius: 1.12}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
+  }
+  cutwater_es : RubbleStone {
+    Position: {5.6, -4, 3.15}
+    Rotation: {0, 0.785, 0}
+    Box: {1.5, 6.8, 1.5}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  cutcap_es : DressedStone {
+    Position: {5.6, -0.2, 3.15}
+    Rotation: {0, 0, 0}
+    Cone: {segments: 4, length: 0.9, radius: 1.12}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingFit, size: 2.4}
+  }
+  corbel : DressedStone {
+    Position: {0, 0.25, 3.15}
+    Box: {2.6, 0.5, 1.3}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  shrine_base : RubbleStone {
+    Position: {0, 1.7, 3.05}
+    Box: {2.2, 1.5, 1}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  niche {
+    Position: {0, 1.35, 3.57}
+    ArchPanel: {0.9, 1.5, 0.12}
+    Rgb: {34, 30, 28}
+    PbrMaterial: {roughness: 0.9}
+  }
+  saint {
+    Position: {0, 1.2, 3.48}
+    Capsule: {segments: 8, smooth: true, length: 0.55, radius: 0.16}
+    Rgb: {232, 226, 212}
+    PbrMaterial: {roughness: 0.8}
+  }
+  saint_head {
+    Position: {0, 1.82, 3.48}
+    Sphere: {segments: 8, smooth: true, radius: 0.14}
+    Rgb: {232, 226, 212}
+    PbrMaterial: {roughness: 0.8}
+  }
+  shrine_roof {
+    Position: {0, 2.45, 3.05}
+    box.geometry.Roof: {footprint: [{-1.25, -0.65}, {1.25, -0.65}, {1.25, 0.65}, {-1.25, 0.65}], form: RoofGable, pitch: 0.8, ridge_edge: 0, overhang: 0.12, thickness: 0.1}
+    Rgb: {255, 255, 255}
+    PbrTextures: {albedo: tiles_slate, normal: tiles_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2}
+  }
+  lamp {
+    Position: {0, 2.25, 3.6}
+    Box: {0.14, 0.2, 0.14}
+    Rgb: {255, 214, 150}
+    Emissive: {strength: 0.8, color: {255, 200, 120}}
+  }
+}
+
+prefab townv2_Weir {
+  foot : RubbleStone {
+    Position: {0, -1.3, 0}
+    Box: {17, 2.8, 2.2}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  coping : DressedStone {
+    Position: {0, 0.43, 0}
+    Box: {17.2, 0.3, 2.5}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  apron : RubbleStone {
+    Position: {0, -0.95, 3.4}
+    Rotation: {0.4, 0, 0}
+    Box: {16.4, 0.7, 5.6}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  toe : RubbleStone {
+    Position: {0, -2.35, 6.1}
+    Box: {16.4, 0.9, 1}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  spill {
+    Position: {0, -0.95, 3.43}
+    Rotation: {0.4, 0, 0}
+    Box: {15.6, 0.04, 5.2}
+    Rgb: {226, 238, 240}
+    PbrMaterial: {roughness: 0.3}
+  }
+  wing_w : RubbleStone {
+    Position: {-8.1, -0.7, 3}
+    Box: {1.1, 4, 8.6}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  wing_cap_w : RubbleStone {
+    Position: {-8.1, 1.32, 3}
+    Box: {1.3, 0.2, 8.8}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  wing_e : RubbleStone {
+    Position: {8.1, -0.7, 3}
+    Box: {1.1, 4, 8.6}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  wing_cap_e : RubbleStone {
+    Position: {8.1, 1.32, 3}
+    Box: {1.3, 0.2, 8.8}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  deck {
+    Position: {0, 1.65, -0.2}
+    Box: {16.6, 0.1, 1.1}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.01}
+  }
+  pile_0 {
+    Position: {-7.5, 0.6, -0.55}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_0b {
+    Position: {-7.5, 0.6, 0.15}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_1 {
+    Position: {-5, 0.6, -0.55}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_1b {
+    Position: {-5, 0.6, 0.15}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_2 {
+    Position: {-2.5, 0.6, -0.55}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_2b {
+    Position: {-2.5, 0.6, 0.15}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_3 {
+    Position: {0, 0.6, -0.55}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_3b {
+    Position: {0, 0.6, 0.15}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_4 {
+    Position: {2.5, 0.6, -0.55}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_4b {
+    Position: {2.5, 0.6, 0.15}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_5 {
+    Position: {5, 0.6, -0.55}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_5b {
+    Position: {5, 0.6, 0.15}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_6 {
+    Position: {7.5, 0.6, -0.55}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_6b {
+    Position: {7.5, 0.6, 0.15}
+    Cylinder: {segments: 8, length: 2.4, radius: 0.1}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rail {
+    Position: {0, 2.5, -0.55}
+    Box: {16.6, 0.07, 0.07}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rail_low {
+    Position: {0, 2.1, -0.55}
+    Box: {16.6, 0.05, 0.05}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  paddle_0 {
+    Position: {-7, 0, -1.15}
+    Box: {1.7, 1.6, 0.08}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  paddle_1 {
+    Position: {-5, 0, -1.15}
+    Box: {1.7, 1.6, 0.08}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  paddle_2 {
+    Position: {-3, 0, -1.15}
+    Box: {1.7, 1.6, 0.08}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  paddle_3 {
+    Position: {-1, 0, -1.15}
+    Box: {1.7, 1.6, 0.08}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  paddle_4 {
+    Position: {1, 0, -1.15}
+    Box: {1.7, 1.6, 0.08}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  paddle_5 {
+    Position: {3, 0, -1.15}
+    Box: {1.7, 1.6, 0.08}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  paddle_6 {
+    Position: {5, 0, -1.15}
+    Box: {1.7, 1.6, 0.08}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  paddle_7 {
+    Position: {7, 0, -1.15}
+    Box: {1.7, 1.6, 0.08}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+}
+
+prefab townv2_Sluice {
+  dam_w : RubbleStone {
+    Position: {-6.5, -0.275, 0}
+    Box: {9.6, 4.85, 2.6}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  dam_e : RubbleStone {
+    Position: {6.5, -0.275, 0}
+    Box: {9.6, 4.85, 2.6}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  culvert : RubbleStone {
+    Position: {0, -0.275, 0}
+    Arch: {4.8, 4.85, 2.6, opening: 0.5, spring: 0.567}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  coping : DressedStone {
+    Position: {-6.4, 2.25, 0}
+    Box: {9.8, 0.2, 2.9}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  coping_e : DressedStone {
+    Position: {6.4, 2.25, 0}
+    Box: {9.8, 0.2, 2.9}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  coping_c : DressedStone {
+    Position: {0, 2.25, 0}
+    Box: {4.8, 0.2, 2.9}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  apron : RubbleStone {
+    Position: {0, -2.4, 3}
+    Box: {6, 0.6, 3.6}
+    Rgb: {209, 202, 190}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  gate {
+    Position: {0, -0.7, -1.2}
+    ArchPanel: {2.4, 2.6, 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  guide_w {
+    Position: {-1.45, 1.4, -1.25}
+    Box: {0.22, 4, 0.3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  tower_post_w {
+    Position: {-2, 3.55, -0.9}
+    Box: {0.28, 2.6, 0.28}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  tower_post_bw {
+    Position: {-2, 3.55, 0.9}
+    Box: {0.28, 2.6, 0.28}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  guide_e {
+    Position: {1.45, 1.4, -1.25}
+    Box: {0.22, 4, 0.3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  tower_post_e {
+    Position: {2, 3.55, -0.9}
+    Box: {0.28, 2.6, 0.28}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  tower_post_be {
+    Position: {2, 3.55, 0.9}
+    Box: {0.28, 2.6, 0.28}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  beam {
+    Position: {0, 4.8, -0.9}
+    Box: {4.4, 0.3, 0.3}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  beam_b {
+    Position: {0, 4.8, 0.9}
+    Box: {4.4, 0.3, 0.3}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  tie_a {
+    Position: {-2, 4.8, 0}
+    Box: {0.3, 0.3, 1.9}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  tie_b {
+    Position: {2, 4.8, 0}
+    Box: {0.3, 0.3, 1.9}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  shelter {
+    Position: {0, 4.95, 0}
+    box.geometry.Roof: {footprint: [{-2.5, -1.3}, {2.5, -1.3}, {2.5, 1.3}, {-2.5, 1.3}], form: RoofGable, pitch: 0.7, ridge_edge: 0, overhang: 0.25, thickness: 0.12}
+    Rgb: {255, 255, 255}
+    PbrTextures: {albedo: tiles_slate, normal: tiles_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2}
+  }
+  windlass {
+    Position: {0, 4, -0.9}
+    Rotation: {0, 0, 1.571}
+    Cylinder: {segments: 10, length: 3.2, radius: 0.18}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  crank {
+    Position: {1.7, 3.8, -1.2}
+    Box: {0.1, 0.9, 0.1}
+    Rgb: {46, 42, 40}
+    PbrMaterial: {metallic: 0.6, roughness: 0.5}
+  }
+  chain {
+    Position: {0, 2.6, -1}
+    Box: {0.05, 2.7, 0.05}
+    Rgb: {46, 42, 40}
+    PbrMaterial: {metallic: 0.6, roughness: 0.5}
+  }
+  parapet_up : RubbleStone {
+    Position: {0, 2.8, -1.15}
+    Box: {4.8, 1, 0.3}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+  step : RubbleStone {
+    Position: {0, 2.4, 2.1}
+    Box: {2.4, 0.5, 1.6}
+    Rgb: {213, 202, 184}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.04}
+  }
+}
+
+prefab townv2_Bollard {
+  post {
+    Position: {0, 0.42, 0}
+    Cylinder: {segments: 8, length: 0.84, radius: 0.15}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  cap {
+    Position: {0, 0.9, 0}
+    Cylinder: {segments: 8, length: 0.1, radius: 0.19}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  ring {
+    Position: {0, 0.62, 0.17}
+    Rotation: {1.571, 0, 0}
+    Torus: {segments: 12, rings: 6, radius: 0.11, tube: 0.025}
+    Rgb: {46, 42, 40}
+    PbrMaterial: {metallic: 0.6, roughness: 0.5}
+  }
+}
+
+prefab townv2_QuayCrane {
+  plinth : RubbleStone {
+    Position: {0, 0.3, 0}
+    Box: {2.6, 0.6, 2.6}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.06}
+  }
+  mast {
+    Position: {0, 3.6, 0}
+    Box: {0.7, 6, 0.7}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.03}
+  }
+  mast_cap {
+    Position: {0, 6.7, 0}
+    Box: {0.9, 0.3, 0.9}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.03}
+  }
+  strut_a {
+    Position: {-0.55, 1.9, -0.8}
+    Rotation: {-0.28, 0, -0.3}
+    Box: {0.3, 2.6, 0.3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  jib_a {
+    Position: {2.8, 6.5, -0.3}
+    Box: {5.6, 0.34, 0.34}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  brace_a {
+    Position: {1.9, 5.2, -0.3}
+    Rotation: {0, 0, 0.62}
+    Box: {3.8, 0.24, 0.24}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  strut_b {
+    Position: {-0.55, 1.9, 0.8}
+    Rotation: {0.28, 0, -0.3}
+    Box: {0.3, 2.6, 0.3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  jib_b {
+    Position: {2.8, 6.5, 0.3}
+    Box: {5.6, 0.34, 0.34}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  brace_b {
+    Position: {1.9, 5.2, 0.3}
+    Rotation: {0, 0, 0.62}
+    Box: {3.8, 0.24, 0.24}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  rim_a {
+    Position: {-1.6, 2.9, 0.7}
+    Rotation: {1.571, 0, 0}
+    Torus: {segments: 24, rings: 6, radius: 1.6, tube: 0.09}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_a0 {
+    Position: {-1.6, 2.9, 0.7}
+    Rotation: {0, 0, 0}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_a1 {
+    Position: {-1.6, 2.9, 0.7}
+    Rotation: {0, 0, 0.524}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_a2 {
+    Position: {-1.6, 2.9, 0.7}
+    Rotation: {0, 0, 1.047}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_a3 {
+    Position: {-1.6, 2.9, 0.7}
+    Rotation: {0, 0, 1.571}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_a4 {
+    Position: {-1.6, 2.9, 0.7}
+    Rotation: {0, 0, 2.094}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_a5 {
+    Position: {-1.6, 2.9, 0.7}
+    Rotation: {0, 0, 2.618}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rim_b {
+    Position: {-1.6, 2.9, -0.7}
+    Rotation: {1.571, 0, 0}
+    Torus: {segments: 24, rings: 6, radius: 1.6, tube: 0.09}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_b0 {
+    Position: {-1.6, 2.9, -0.7}
+    Rotation: {0, 0, 0}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_b1 {
+    Position: {-1.6, 2.9, -0.7}
+    Rotation: {0, 0, 0.524}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_b2 {
+    Position: {-1.6, 2.9, -0.7}
+    Rotation: {0, 0, 1.047}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_b3 {
+    Position: {-1.6, 2.9, -0.7}
+    Rotation: {0, 0, 1.571}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_b4 {
+    Position: {-1.6, 2.9, -0.7}
+    Rotation: {0, 0, 2.094}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  spoke_b5 {
+    Position: {-1.6, 2.9, -0.7}
+    Rotation: {0, 0, 2.618}
+    Box: {3.2, 0.1, 0.12}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_0 {
+    Position: {0, 2.9, 0}
+    Rotation: {0, 0, 0}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_1 {
+    Position: {-0.158, 3.594, 0}
+    Rotation: {0, 0, 0.449}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_2 {
+    Position: {-0.602, 4.151, 0}
+    Rotation: {0, 0, 0.898}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_3 {
+    Position: {-1.244, 4.46, 0}
+    Rotation: {0, 0, 1.346}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_4 {
+    Position: {-1.956, 4.46, 0}
+    Rotation: {0, 0, 1.795}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_5 {
+    Position: {-2.598, 4.151, 0}
+    Rotation: {0, 0, 2.244}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_6 {
+    Position: {-3.042, 3.594, 0}
+    Rotation: {0, 0, 2.693}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_7 {
+    Position: {-3.2, 2.9, 0}
+    Rotation: {0, 0, 3.142}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_8 {
+    Position: {-3.042, 2.206, 0}
+    Rotation: {0, 0, 3.59}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_9 {
+    Position: {-2.598, 1.649, 0}
+    Rotation: {0, 0, 4.039}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_10 {
+    Position: {-1.956, 1.34, 0}
+    Rotation: {0, 0, 4.488}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_11 {
+    Position: {-1.244, 1.34, 0}
+    Rotation: {0, 0, 4.937}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_12 {
+    Position: {-0.602, 1.649, 0}
+    Rotation: {0, 0, 5.386}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  tread_13 {
+    Position: {-0.158, 2.206, 0}
+    Rotation: {0, 0, 5.834}
+    Box: {0.34, 0.1, 1.5}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  axle {
+    Position: {-1.6, 2.9, 0}
+    Rotation: {1.571, 0, 0}
+    Cylinder: {segments: 8, length: 2.2, radius: 0.16}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  trestle_a {
+    Position: {-1.6, 1.4, 1.15}
+    Box: {0.3, 2.8, 0.3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  trestle_b {
+    Position: {-1.6, 1.4, -1.15}
+    Box: {0.3, 2.8, 0.3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  rope {
+    Position: {2.2, 4.1, 0}
+    Box: {0.05, 4.8, 0.05}
+    Rgb: {176, 150, 102}
+    PbrMaterial: {roughness: 1}
+  }
+  rope_in {
+    Position: {5.6, 5.2, 0}
+    Box: {0.05, 2.6, 0.05}
+    Rgb: {176, 150, 102}
+    PbrMaterial: {roughness: 1}
+  }
+  hook {
+    Position: {5.6, 3.8, 0}
+    Box: {0.18, 0.2, 0.18}
+    Rgb: {46, 42, 40}
+    PbrMaterial: {metallic: 0.6, roughness: 0.5}
+  }
+  load {
+    Position: {5.6, 3.3, 0}
+    Cylinder: {segments: 12, length: 0.8, radius: 0.34}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  load_band {
+    Position: {5.6, 3.5, 0}
+    Box: {0.7, 0.05, 0.7}
+    Rgb: {46, 42, 40}
+    PbrMaterial: {metallic: 0.6, roughness: 0.5}
+  }
+}
+
+prefab townv2_RowingBoat {
+  bottom {
+    Position: {0, 0.1, 0}
+    Box: {0.7, 0.08, 2.8}
+    Rgb: {52, 40, 34}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  side_l {
+    Position: {-0.46, 0.38, -0.1}
+    Rotation: {0, 0, 0.3}
+    Box: {0.07, 0.5, 3.1}
+    Rgb: {52, 40, 34}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  bow_l {
+    Position: {-0.2, 0.38, 1.82}
+    Rotation: {0, -0.42, 0.2}
+    Box: {0.07, 0.5, 0.95}
+    Rgb: {52, 40, 34}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rail_l {
+    Position: {-0.54, 0.64, -0.1}
+    Rotation: {0, 0, 0}
+    Box: {0.05, 0.05, 3}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  side_r {
+    Position: {0.46, 0.38, -0.1}
+    Rotation: {0, 0, -0.3}
+    Box: {0.07, 0.5, 3.1}
+    Rgb: {52, 40, 34}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  bow_r {
+    Position: {0.2, 0.38, 1.82}
+    Rotation: {0, 0.42, -0.2}
+    Box: {0.07, 0.5, 0.95}
+    Rgb: {52, 40, 34}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rail_r {
+    Position: {0.54, 0.64, -0.1}
+    Rotation: {0, 0, 0}
+    Box: {0.05, 0.05, 3}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  transom {
+    Position: {0, 0.4, -1.58}
+    Box: {0.95, 0.5, 0.07}
+    Rgb: {52, 40, 34}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  stem {
+    Position: {0, 0.4, 2.2}
+    Box: {0.08, 0.55, 0.12}
+    Rgb: {52, 40, 34}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  thwart_0 {
+    Position: {0, 0.42, -0.6}
+    Box: {1, 0.07, 0.3}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  thwart_1 {
+    Position: {0, 0.42, 0.5}
+    Box: {1, 0.07, 0.3}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  oar_a {
+    Position: {0.2, 0.55, 0}
+    Rotation: {0, 0.18, 0.1}
+    Box: {0.05, 0.05, 2.4}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  oar_b {
+    Position: {-0.2, 0.55, 0.2}
+    Rotation: {0, -0.12, -0.1}
+    Box: {0.05, 0.05, 2.4}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  floor_boards {
+    Position: {0, 0.16, -0.1}
+    Box: {0.6, 0.04, 2.4}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+}
+
+prefab townv2_PlankLanding {
+  bank {
+    Position: {0, -0.1, 1.3}
+    Box: {2.8, 0.2, 2.6}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  steps {
+    Position: {0, -0.8, 4}
+    Stairs: {2.4, 1.6, 3.0}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  crib {
+    Position: {0, -3, 4}
+    Box: {2.4, 2.8, 3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  stringer_l {
+    Position: {-1.25, -0.8, 4}
+    Box: {0.12, 1.6, 3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  stringer_r {
+    Position: {1.25, -0.8, 4}
+    Box: {0.12, 1.6, 3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  deck {
+    Position: {0, -1.7, 8.8}
+    Box: {2.8, 0.14, 6.6}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.01}
+  }
+  plank_0 {
+    Position: {0, -1.62, 5.9}
+    Box: {2.8, 0.03, 0.04}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  plank_1 {
+    Position: {0, -1.62, 6.85}
+    Box: {2.8, 0.03, 0.04}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  plank_2 {
+    Position: {0, -1.62, 7.8}
+    Box: {2.8, 0.03, 0.04}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  plank_3 {
+    Position: {0, -1.62, 8.75}
+    Box: {2.8, 0.03, 0.04}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  plank_4 {
+    Position: {0, -1.62, 9.7}
+    Box: {2.8, 0.03, 0.04}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  plank_5 {
+    Position: {0, -1.62, 10.65}
+    Box: {2.8, 0.03, 0.04}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  plank_6 {
+    Position: {0, -1.62, 11.6}
+    Box: {2.8, 0.03, 0.04}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_0l {
+    Position: {-1.3, -2.95, 5.8}
+    Cylinder: {segments: 8, length: 4.4, radius: 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_0r {
+    Position: {1.3, -2.95, 5.8}
+    Cylinder: {segments: 8, length: 4.4, radius: 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_1l {
+    Position: {-1.3, -2.95, 8.8}
+    Cylinder: {segments: 8, length: 4.4, radius: 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_1r {
+    Position: {1.3, -2.95, 8.8}
+    Cylinder: {segments: 8, length: 4.4, radius: 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_2l {
+    Position: {-1.3, -2.95, 11.8}
+    Cylinder: {segments: 8, length: 4.4, radius: 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  pile_2r {
+    Position: {1.3, -2.95, 11.8}
+    Cylinder: {segments: 8, length: 4.4, radius: 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rail_l {
+    Position: {-1.3, -1, 8.8}
+    Box: {0.07, 0.07, 6.2}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rail_low_l {
+    Position: {-1.3, -1.35, 8.8}
+    Box: {0.05, 0.05, 6.2}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rail_r {
+    Position: {1.3, -1, 8.8}
+    Box: {0.07, 0.07, 6.2}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  rail_low_r {
+    Position: {1.3, -1.35, 8.8}
+    Box: {0.05, 0.05, 6.2}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  bollard {
+    Position: {1, -1.35, 11.8}
+    Cylinder: {segments: 8, length: 0.7, radius: 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  bollard_b {
+    Position: {-1, -1.35, 11.8}
+    Cylinder: {segments: 8, length: 0.7, radius: 0.14}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  boat : townv2_RowingBoat {
+    Position: {2.6, -2, 9}
+    Rotation: {0, 0.06, 0}
+  }
+  bucket : Bucket {
+    Position: {-0.8, -1.63, 10.6}
+  }
+  rod {
+    Position: {-0.9, -1, 12.4}
+    Rotation: {1.05, 0, 0.1}
+    Cylinder: {segments: 6, length: 3.2, radius: 0.02}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  line {
+    Position: {-0.82, -2, 13.95}
+    Box: {0.008, 3.2, 0.008}
+    Rgb: {220, 220, 210}
+  }
+  rope_boat {
+    Position: {1.9, -1.8, 9.9}
+    Rotation: {0, 0.5, 0}
+    Box: {1.3, 0.04, 0.04}
+    Rgb: {176, 150, 102}
+    PbrMaterial: {roughness: 1}
+  }
+}
+
+prefab townv2_Boathouse {
+  floor : RubbleStone {
+    Position: {0, 0.1, 0}
+    Box: {6, 0.3, 5}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  wall_back : RubbleStone {
+    Position: {0, 1.7, -2}
+    Box: {5.4, 3, 0.5}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  wall_l : RubbleStone {
+    Position: {-2.45, 1.7, 0}
+    Box: {0.5, 3, 4.4}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  post_l {
+    Position: {-2.5, 1.7, 2.1}
+    Box: {0.4, 3.2, 0.4}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.03}
+  }
+  wall_r : RubbleStone {
+    Position: {2.45, 1.7, 0}
+    Box: {0.5, 3, 4.4}
+    Rgb: {201, 194, 181}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+    Bevel: {radius: 0.05}
+  }
+  post_r {
+    Position: {2.5, 1.7, 2.1}
+    Box: {0.4, 3.2, 0.4}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.03}
+  }
+  beam_front {
+    Position: {0, 3.25, 2.1}
+    Box: {5.4, 0.4, 0.4}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.03}
+  }
+  gable_fill {
+    Position: {0, 3.8, 2.05}
+    Box: {5.2, 0.9, 0.3}
+    Rgb: {84, 56, 36}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  roof {
+    Position: {0, 3.4, 0}
+    box.geometry.Roof: {footprint: [{-3, -2.5}, {3, -2.5}, {3, 2.5}, {-3, 2.5}], form: RoofGable, pitch: 0.65, ridge_edge: 1, overhang: 0.15, thickness: 0.14}
+    Rgb: {255, 255, 255}
+    PbrTextures: {albedo: tiles_slate, normal: tiles_n}
+    box.material.texture.Mapping: {mode: MappingObject, size: 2}
+  }
+  slip {
+    Position: {0, 0.1, 3.7}
+    Rotation: {0.12, 0, 0}
+    Box: {3, 0.2, 3}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.02}
+  }
+  hidden_door {
+    Position: {-2.15, 1, -1}
+    Rotation: {0, 1.571, 0}
+    ArchPanel: {0.9, 2.0, 0.1}
+    Rgb: {110, 66, 38}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  chest_body {
+    Position: {1.2, 0.45, -1.3}
+    Box: {0.95, 0.55, 0.6}
+    Rgb: {88, 62, 42}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+    Bevel: {radius: 0.03}
+  }
+  chest_lid {
+    Position: {1.2, 0.8, -1.3}
+    Rotation: {0, 0, 1.571}
+    Scale: {1, 1, 1}
+    Cylinder: {segments: 10, length: 0.95, radius: 0.3}
+    Rgb: {128, 92, 60}
+    PbrTextures: {albedo: wood, normal: wood_n}
+    box.material.texture.Mapping: {mode: MappingFit}
+  }
+  chest_band {
+    Position: {1.2, 0.55, -0.99}
+    Box: {0.18, 0.3, 0.04}
+    Rgb: {46, 42, 40}
+    PbrMaterial: {metallic: 0.6, roughness: 0.5}
+  }
+  barrel : BarrelClosed {
+    Position: {-1.7, 0.25, -1.4}
+  }
+  coil {
+    Position: {-1.5, 0.4, 0.4}
+    Rotation: {1.571, 0, 0}
+    Torus: {segments: 14, rings: 6, radius: 0.35, tube: 0.07}
+    Rgb: {176, 150, 102}
+    PbrMaterial: {roughness: 1}
+  }
+}
+
+v2_river_works {
+  old_bridge : townv2_OldBridge {
+    Position: {118.00, 1.40, 53.50}
+    Rotation: {0, 0.1920, 0}
+  }
+
+  moat_weir : townv2_Weir {
+    Position: {98.30, -1.20, 86.90}
+    Rotation: {0, 1.4254, 0}
+  }
+
+  moat_sluice : townv2_Sluice {
+    Position: {50.00, -1.20, -114.00}
+    Rotation: {0, 2.0481, 0}
+  }
+
+  quay {
+    wall_0_0 : RubbleStone {
+      Position: {105.925, -1.325, 45.95}
+      Rotation: {0, -1.761, 0}
+      Box: {4.091, 5.15, 1.1}
+      Rgb: {201, 194, 181}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.05}
+    }
+    coping_0_0 : DressedStone {
+      Position: {105.925, 1.32, 45.95}
+      Rotation: {0, -1.761, 0}
+      Box: {4.111, 0.16, 1.4}
+      Rgb: {213, 202, 184}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.03}
+    }
+    wall_0_1 : RubbleStone {
+      Position: {105.175, -1.325, 49.85}
+      Rotation: {0, -1.761, 0}
+      Box: {4.091, 5.15, 1.1}
+      Rgb: {201, 194, 181}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.05}
+    }
+    coping_0_1 : DressedStone {
+      Position: {105.175, 1.32, 49.85}
+      Rotation: {0, -1.761, 0}
+      Box: {4.111, 0.16, 1.4}
+      Rgb: {213, 202, 184}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.03}
+    }
+    wall_1_0 : RubbleStone {
+      Position: {103.175, -1.325, 60.2}
+      Rotation: {0, -1.801, 0}
+      Box: {3.407, 5.15, 1.1}
+      Rgb: {201, 194, 181}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.05}
+    }
+    coping_1_0 : DressedStone {
+      Position: {103.175, 1.32, 60.2}
+      Rotation: {0, -1.801, 0}
+      Box: {3.427, 0.16, 1.4}
+      Rgb: {213, 202, 184}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.03}
+    }
+    wall_1_1 : RubbleStone {
+      Position: {102.55, -1.325, 63.4}
+      Rotation: {0, -1.726, 0}
+      Box: {3.359, 5.15, 1.1}
+      Rgb: {201, 194, 181}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.05}
+    }
+    coping_1_1 : DressedStone {
+      Position: {102.55, 1.32, 63.4}
+      Rotation: {0, -1.726, 0}
+      Box: {3.379, 0.16, 1.4}
+      Rgb: {213, 202, 184}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.03}
+    }
+    wall_2_0 : RubbleStone {
+      Position: {95.05, -1.325, 79.15}
+      Rotation: {0, -2.733, 0}
+      Box: {9.929, 5.15, 1.1}
+      Rgb: {201, 194, 181}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.05}
+    }
+    coping_2_0 : DressedStone {
+      Position: {95.05, 1.32, 79.15}
+      Rotation: {0, -2.733, 0}
+      Box: {9.949, 0.16, 1.4}
+      Rgb: {213, 202, 184}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.03}
+    }
+    wall_2_1 : RubbleStone {
+      Position: {90.55, -1.325, 83.05}
+      Rotation: {0, -1.571, 0}
+      Box: {4.02, 5.15, 1.1}
+      Rgb: {201, 194, 181}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.05}
+    }
+    coping_2_1 : DressedStone {
+      Position: {90.55, 1.32, 83.05}
+      Rotation: {0, -1.571, 0}
+      Box: {4.04, 0.16, 1.4}
+      Rgb: {213, 202, 184}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.03}
+    }
+  }
+
+  bollard_0 : townv2_Bollard {
+    Position: {105.05, 1.25, 47.00}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  bollard_1 : townv2_Bollard {
+    Position: {104.30, 1.25, 51.00}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  bollard_2 : townv2_Bollard {
+    Position: {102.30, 1.25, 61.30}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  bollard_3 : townv2_Bollard {
+    Position: {101.80, 1.25, 63.90}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  bollard_4 : townv2_Bollard {
+    Position: {98.80, 1.25, 78.00}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  bollard_5 : townv2_Bollard {
+    Position: {98.30, 1.25, 79.60}
+    Rotation: {0, 1.5708, 0}
+  }
+
+  quay_crane : townv2_QuayCrane {
+    Position: {101.55, 1.20, 61.00}
+  }
+
+  garden_landing : townv2_PlankLanding {
+    Position: {-91.21, 0.80, 70.48}
+    Rotation: {0, -0.7854, 0}
+  }
+
+  sally_postern : wall_kit_Postern {
+    Position: {89.36, 15.87, -63.85}
+    Rotation: {0, 1.9577, 0}
+  }
+
+  sally_stair {
+    step_1 : RubbleStone {
+      Position: {91.83, 15.425, -64.87}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_2 : RubbleStone {
+      Position: {92.33, 15.42, -65.099}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.26, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_3 : RubbleStone {
+      Position: {92.83, 15.405, -65.329}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.29, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_4 : RubbleStone {
+      Position: {93.33, 15.375, -65.558}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.35, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_5 : RubbleStone {
+      Position: {93.829, 15.255, -65.788}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_6 : RubbleStone {
+      Position: {94.329, 15.215, -66.018}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.33, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_7 : RubbleStone {
+      Position: {94.829, 15.065, -66.247}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_8 : RubbleStone {
+      Position: {95.329, 15.01, -66.477}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.36, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_9 : RubbleStone {
+      Position: {95.829, 14.825, -66.706}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_10 : RubbleStone {
+      Position: {96.328, 14.685, -66.936}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_11 : RubbleStone {
+      Position: {96.828, 14.535, -67.165}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_12 : RubbleStone {
+      Position: {97.328, 14.375, -67.395}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_13 : RubbleStone {
+      Position: {97.828, 14.205, -67.624}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_14 : RubbleStone {
+      Position: {98.328, 14.035, -67.854}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_15 : RubbleStone {
+      Position: {98.827, 13.865, -68.084}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_16 : RubbleStone {
+      Position: {99.327, 13.685, -68.313}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_17 : RubbleStone {
+      Position: {99.827, 13.515, -68.543}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_18 : RubbleStone {
+      Position: {100.327, 13.335, -68.772}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_19 : RubbleStone {
+      Position: {100.827, 13.165, -69.002}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_20 : RubbleStone {
+      Position: {101.326, 13.005, -69.231}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_21 : RubbleStone {
+      Position: {101.826, 12.845, -69.461}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_22 : RubbleStone {
+      Position: {102.326, 12.685, -69.69}
+      Rotation: {0, 0.431, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_23 : RubbleStone {
+      Position: {103.067, 12.12, -70.267}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.58, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_24 : RubbleStone {
+      Position: {103.2, 11.85, -70.8}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.32, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_25 : RubbleStone {
+      Position: {103.333, 11.685, -71.334}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_26 : RubbleStone {
+      Position: {103.467, 11.62, -71.868}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.38, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_27 : RubbleStone {
+      Position: {103.6, 11.415, -72.401}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_28 : RubbleStone {
+      Position: {103.734, 11.35, -72.935}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.38, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_29 : RubbleStone {
+      Position: {103.867, 11.155, -73.468}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_30 : RubbleStone {
+      Position: {104, 11.015, -74.002}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_31 : RubbleStone {
+      Position: {104.134, 10.95, -74.535}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.38, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_32 : RubbleStone {
+      Position: {104.267, 10.755, -75.069}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_33 : RubbleStone {
+      Position: {104.401, 10.615, -75.603}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_34 : RubbleStone {
+      Position: {104.534, 10.55, -76.136}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.38, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_35 : RubbleStone {
+      Position: {104.667, 10.355, -76.67}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_36 : RubbleStone {
+      Position: {104.801, 10.215, -77.203}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_37 : RubbleStone {
+      Position: {104.934, 10.15, -77.737}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.38, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_38 : RubbleStone {
+      Position: {105.068, 9.955, -78.27}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_39 : RubbleStone {
+      Position: {105.201, 9.885, -78.804}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.39, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_40 : RubbleStone {
+      Position: {105.334, 9.685, -79.338}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_41 : RubbleStone {
+      Position: {105.468, 9.62, -79.871}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.38, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_42 : RubbleStone {
+      Position: {105.601, 9.425, -80.405}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_43 : RubbleStone {
+      Position: {105.735, 9.285, -80.938}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_44 : RubbleStone {
+      Position: {105.868, 9.225, -81.472}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.37, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_45 : RubbleStone {
+      Position: {106.001, 9.065, -82.006}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_46 : RubbleStone {
+      Position: {106.135, 9.025, -82.539}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.33, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_47 : RubbleStone {
+      Position: {106.268, 8.905, -83.073}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_48 : RubbleStone {
+      Position: {106.402, 8.865, -83.606}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.33, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_49 : RubbleStone {
+      Position: {106.535, 8.745, -84.14}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_50 : RubbleStone {
+      Position: {106.668, 8.71, -84.673}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.32, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_51 : RubbleStone {
+      Position: {106.802, 8.595, -85.207}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_52 : RubbleStone {
+      Position: {106.935, 8.555, -85.741}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.33, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_53 : RubbleStone {
+      Position: {107.069, 8.445, -86.274}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_54 : RubbleStone {
+      Position: {107.202, 8.405, -86.808}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.33, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_55 : RubbleStone {
+      Position: {107.335, 8.285, -87.341}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_56 : RubbleStone {
+      Position: {107.469, 8.245, -87.875}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.33, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_57 : RubbleStone {
+      Position: {107.602, 8.135, -88.408}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_58 : RubbleStone {
+      Position: {107.736, 8.095, -88.942}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.33, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_59 : RubbleStone {
+      Position: {107.869, 7.975, -89.476}
+      Rotation: {0, 1.326, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_60 : RubbleStone {
+      Position: {108.123, 7.785, -90.246}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_61 : RubbleStone {
+      Position: {108.369, 7.565, -90.738}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_62 : RubbleStone {
+      Position: {108.615, 7.345, -91.23}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_63 : RubbleStone {
+      Position: {108.861, 7.115, -91.722}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_64 : RubbleStone {
+      Position: {109.107, 6.895, -92.214}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_65 : RubbleStone {
+      Position: {109.353, 6.675, -92.706}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_66 : RubbleStone {
+      Position: {109.599, 6.445, -93.198}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_67 : RubbleStone {
+      Position: {109.845, 6.225, -93.69}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_68 : RubbleStone {
+      Position: {110.091, 6.005, -94.181}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_69 : RubbleStone {
+      Position: {110.337, 5.775, -94.673}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_70 : RubbleStone {
+      Position: {110.583, 5.555, -95.165}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_71 : RubbleStone {
+      Position: {110.829, 5.335, -95.657}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_72 : RubbleStone {
+      Position: {111.075, 5.105, -96.149}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_73 : RubbleStone {
+      Position: {111.321, 4.885, -96.641}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_74 : RubbleStone {
+      Position: {111.567, 4.665, -97.133}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_75 : RubbleStone {
+      Position: {111.812, 4.435, -97.625}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_76 : RubbleStone {
+      Position: {112.058, 4.215, -98.117}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_77 : RubbleStone {
+      Position: {112.304, 3.995, -98.609}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_78 : RubbleStone {
+      Position: {112.55, 3.765, -99.101}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_79 : RubbleStone {
+      Position: {112.796, 3.545, -99.593}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_80 : RubbleStone {
+      Position: {113.042, 3.325, -100.085}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_81 : RubbleStone {
+      Position: {113.288, 3.095, -100.577}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_82 : RubbleStone {
+      Position: {113.534, 2.875, -101.069}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_83 : RubbleStone {
+      Position: {113.78, 2.645, -101.56}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_84 : RubbleStone {
+      Position: {114.026, 2.425, -102.052}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_85 : RubbleStone {
+      Position: {114.272, 2.205, -102.544}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_86 : RubbleStone {
+      Position: {114.518, 1.975, -103.036}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_87 : RubbleStone {
+      Position: {114.764, 1.755, -103.528}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_88 : RubbleStone {
+      Position: {115.01, 1.535, -104.02}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_89 : RubbleStone {
+      Position: {115.256, 1.305, -104.512}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_90 : RubbleStone {
+      Position: {115.502, 1.085, -105.004}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_91 : RubbleStone {
+      Position: {115.748, 0.865, -105.496}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_92 : RubbleStone {
+      Position: {115.994, 0.635, -105.988}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_93 : RubbleStone {
+      Position: {116.24, 0.415, -106.48}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_94 : RubbleStone {
+      Position: {116.486, 0.195, -106.972}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_95 : RubbleStone {
+      Position: {116.732, -0.035, -107.464}
+      Rotation: {0, 1.107, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_96 : RubbleStone {
+      Position: {117.102, -0.365, -108.255}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_97 : RubbleStone {
+      Position: {117.306, -0.525, -108.766}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_98 : RubbleStone {
+      Position: {117.511, -0.695, -109.277}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_99 : RubbleStone {
+      Position: {117.715, -0.865, -109.787}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_100 : RubbleStone {
+      Position: {117.919, -1.035, -110.298}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_101 : RubbleStone {
+      Position: {118.123, -1.205, -110.809}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_102 : RubbleStone {
+      Position: {118.328, -1.375, -111.319}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_103 : RubbleStone {
+      Position: {118.532, -1.545, -111.83}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_104 : RubbleStone {
+      Position: {118.736, -1.715, -112.341}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_105 : RubbleStone {
+      Position: {118.941, -1.875, -112.851}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_106 : RubbleStone {
+      Position: {119.145, -2.045, -113.362}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_107 : RubbleStone {
+      Position: {119.349, -2.215, -113.873}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_108 : RubbleStone {
+      Position: {119.553, -2.385, -114.383}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_109 : RubbleStone {
+      Position: {119.758, -2.555, -114.894}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+    step_110 : RubbleStone {
+      Position: {119.962, -2.725, -115.405}
+      Rotation: {0, 1.19, 0}
+      Box: {0.59, 1.25, 2.4}
+      Rgb: {198, 193, 185}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.02}
+    }
+  }
+
+  ledge {
+    Position: {120.4, -2.85, -117.0}
+    slab : RubbleStone {
+      Position: {0, 0, 0}
+      Box: {6, 0.7, 8}
+      Rgb: {201, 194, 181}
+      box.material.texture.Mapping: {mode: MappingObject, size: 2.4}
+      Bevel: {radius: 0.04}
+    }
+  }
+
+  boathouse : townv2_Boathouse {
+    Position: {118.30, -2.55, -124.00}
+    Rotation: {0, 1.5708, 0}
+  }
+
+}

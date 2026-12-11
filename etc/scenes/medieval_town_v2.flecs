@@ -21,6 +21,7 @@ include medieval_town_v2/plot_house
 include medieval_town_v2/lower_houses
 include medieval_town_v2/upper_houses
 include medieval_town_v2/riverside_houses
+include medieval_town_v2/fill
 
 using box.surface
 
