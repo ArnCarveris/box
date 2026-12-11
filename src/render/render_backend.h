@@ -227,8 +227,9 @@ typedef struct box_render_gpu_gauges_t {
     int64_t cluster_entries;    /**< Light and probe index entries the cluster buffers of the
                                  *   views hold together now */
     int32_t texture_graphs;     /**< Texture graphs alive */
-    int32_t texture_graph_programs; /**< Generated stage programs alive, shared by the graphs
-                                 *   of one structure */
+    int32_t texture_graph_programs; /**< Generated stage programs graphs use, shared by the
+                                 *   graphs of one structure; idle programs kept for a graph of
+                                 *   their structure are not counted */
     int64_t texture_graph_pool_bytes; /**< Bytes of the pooled intermediate textures now */
     int64_t texture_graph_key_bytes; /**< Bytes of the key images of the interpolated texture
                                  *   graphs now */

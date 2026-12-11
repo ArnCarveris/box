@@ -808,6 +808,53 @@ void TextureGraphEval_shared_structure(void) {
     ecs_fini(world);
 }
 
+/** A graph deleted and created again with the same structure, as a script that is applied
+ * again creates it, uses the program the first one compiled. */
+void TextureGraphEval_recreated_structure_compiles_nothing(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    const float value[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    box_render_gpu_stats_t first, gone, second;
+    ecs_entity_t constant, math;
+    ecs_entity_t a = tg_scaled(world, &constant, &math, value, GraphHdr);
+    test_int(tg_wait(world, a, 1)->state, LoadReady);
+    test_bool(box_render_gpu_stats(world, &first), true);
+    test_int(first.gauge.texture_graph_programs, 1);
+
+    ecs_delete(world, a);
+    ecs_delete(world, constant);
+    ecs_delete(world, math);
+    int32_t i;
+    for (i = 0; i < 100; i ++) {
+        ecs_progress(world, 0);
+        test_bool(box_render_gpu_stats(world, &gone), true);
+        if (!gone.gauge.texture_graphs) {
+            break;
+        }
+    }
+
+    test_int(gone.gauge.texture_graphs, 0);
+    test_int(gone.gauge.texture_graph_programs, 0);
+
+    ecs_entity_t b = tg_scaled(world, &constant, &math, value, GraphHdr);
+    test_int(tg_wait(world, b, 1)->state, LoadReady);
+    test_bool(box_render_gpu_stats(world, &second), true);
+    test_int(second.count.compiles, first.count.compiles);
+    test_int(second.gauge.texture_graph_programs, 1);
+
+    float *texels = tg_read(world, b, 0, 8, 8);
+    float coords[4], expect[4];
+    int32_t c;
+    tg_plane(6, 1, 8, 8, coords);
+    for (c = 0; c < 4; c ++) {
+        expect[c] = coords[c] * value[c];
+    }
+
+    tg_expect(texels, 8, 6, 1, expect, TG_TOLERANCE_16);
+    ecs_os_free(texels);
+    ecs_fini(world);
+}
+
 /** A node whose WGSL does not compile fails the texture with the error and the node, and the
  * texture keeps the image it had. */
 void TextureGraphEval_compile_failure_reports_node(void) {

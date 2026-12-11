@@ -58,6 +58,10 @@
 /** Timestamp readbacks of the evaluations in flight */
 #define BOX_GPU_TG_STAMPS (4)
 
+/** Programs no graph uses that are kept for a graph of their structure, so that a graph that
+ * is deleted and created again does not compile its stages again */
+#define BOX_GPU_TG_IDLE_PROGRAMS (64)
+
 /** Bytes between the resolved timestamps of two readbacks, the alignment of a resolve */
 #define BOX_GPU_TG_STAMP_STRIDE (256)
 
@@ -267,7 +271,9 @@ typedef struct box_gpu_tg_eval_t {
 typedef struct box_gpu_texgraphs_t {
     ecs_map_t kinds;            /**< Kind id to box_gpu_tg_kind_t* */
     ecs_map_t graphs;           /**< Texture handle to box_gpu_tg_graph_t* */
-    ecs_map_t programs;         /**< Key to box_gpu_tg_program_t* */
+    ecs_map_t programs;         /**< Key to box_gpu_tg_program_t*, also of the idle programs */
+    ecs_vec_t idle;             /**< box_gpu_tg_program_t* no graph uses, kept for a graph of
+                                 *   their key, the least recently released first */
     ecs_map_t stages;           /**< Shader handle of a stage to its box_gpu_tg_program_t* */
     ecs_vec_t layouts;          /**< box_gpu_tg_layout_t* */
     ecs_vec_t pool;             /**< box_gpu_tg_pooled_t* */

@@ -35,6 +35,7 @@ static box_gpu_texgraphs_t* box_gpu_tg_get(
     ecs_map_init(&tg->kinds, NULL);
     ecs_map_init(&tg->graphs, NULL);
     ecs_map_init(&tg->programs, NULL);
+    ecs_vec_init_t(NULL, &tg->idle, box_gpu_tg_program_t*, 0);
     ecs_map_init(&tg->stages, NULL);
     ecs_vec_init_t(NULL, &tg->layouts, box_gpu_tg_layout_t*, 0);
     ecs_vec_init_t(NULL, &tg->pool, box_gpu_tg_pooled_t*, 0);
@@ -676,7 +677,8 @@ done:
     ecs_os_free(mat);
 }
 
-/** Get the program of a key, creating and compiling it from a graph when it does not exist.
+/** Get the program of a key, creating and compiling it from a graph when it does not exist. An
+ * idle program of the key is used again without compiling.
  *
  * @param gpu The backend
  * @param tg The graph state
@@ -691,7 +693,15 @@ static box_gpu_tg_program_t* box_gpu_tg_program_get(
     uint64_t key)
 {
     box_gpu_tg_program_t *result = ecs_map_get_deref(&tg->programs, box_gpu_tg_program_t, key);
+    int32_t i;
     if (result) {
+        if (!result->refs) {
+            box_gpu_tg_program_t **idle = ecs_vec_first_t(&tg->idle, box_gpu_tg_program_t*);
+            for (i = 0; idle[i] != result; i ++) { }
+            ecs_vec_remove_ordered_t(&tg->idle, box_gpu_tg_program_t*, i);
+            gpu->gauge.texture_graph_programs ++;
+        }
+
         result->refs ++;
         goto done;
     }
@@ -712,22 +722,18 @@ done:
     return result;
 }
 
-/** Drop a reference to a program, releasing its modules and pipelines with the last one.
+/** Free a program: its modules and pipelines.
  *
  * @param gpu The backend
  * @param tg The graph state
- * @param program The program, may be NULL
+ * @param program The program, no graph uses it
  */
-static void box_gpu_tg_program_release(
+static void box_gpu_tg_program_free(
     box_gpu_t *gpu,
     box_gpu_texgraphs_t *tg,
     box_gpu_tg_program_t *program)
 {
     int32_t s;
-    if (!program || -- program->refs > 0) {
-        goto done;
-    }
-
     for (s = 0; s < program->stage_count; s ++) {
         box_gpu_tg_stage_t *stage = &program->stages[s];
         box_gpu_pipelines_release(&stage->pipeline, 1);
@@ -741,10 +747,34 @@ static void box_gpu_tg_program_release(
     }
 
     ecs_map_remove(&tg->programs, program->key);
-    gpu->gauge.texture_graph_programs --;
     ecs_os_free(program->stages);
     ecs_os_free(program->error);
     ecs_os_free(program);
+}
+
+/** Drop a reference to a program. The last one makes it idle, kept for a graph of its key that
+ * is created again; past BOX_GPU_TG_IDLE_PROGRAMS idle programs the oldest one is freed.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ * @param program The program, may be NULL
+ */
+static void box_gpu_tg_program_release(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg,
+    box_gpu_tg_program_t *program)
+{
+    if (!program || -- program->refs > 0) {
+        goto done;
+    }
+
+    gpu->gauge.texture_graph_programs --;
+    ecs_vec_append_t(NULL, &tg->idle, box_gpu_tg_program_t*)[0] = program;
+    if (ecs_vec_count(&tg->idle) > BOX_GPU_TG_IDLE_PROGRAMS) {
+        box_gpu_tg_program_t *oldest = ecs_vec_first_t(&tg->idle, box_gpu_tg_program_t*)[0];
+        ecs_vec_remove_ordered_t(&tg->idle, box_gpu_tg_program_t*, 0);
+        box_gpu_tg_program_free(gpu, tg, oldest);
+    }
 done:
     return;
 }
@@ -1691,6 +1721,10 @@ void box_gpu_texture_graphs_fini(
         box_gpu_tg_entry_free(gpu, tg, e);
     }
 
+    for (i = 0; i < ecs_vec_count(&tg->idle); i ++) {
+        box_gpu_tg_program_free(gpu, tg, *ecs_vec_get_t(&tg->idle, box_gpu_tg_program_t*, i));
+    }
+
     for (i = 0; i < ecs_vec_count(&tg->reads); i ++) {
         box_gpu_tg_read_t *r = *ecs_vec_get_t(&tg->reads, box_gpu_tg_read_t*, i);
         BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
@@ -1729,6 +1763,7 @@ void box_gpu_texture_graphs_fini(
     ecs_map_fini(&tg->kinds);
     ecs_map_fini(&tg->graphs);
     ecs_map_fini(&tg->programs);
+    ecs_vec_fini_t(NULL, &tg->idle, box_gpu_tg_program_t*);
     ecs_map_fini(&tg->stages);
     ecs_map_fini(&tg->cache);
     ecs_vec_fini_t(NULL, &tg->layouts, box_gpu_tg_layout_t*);
