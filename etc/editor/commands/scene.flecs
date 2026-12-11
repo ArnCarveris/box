@@ -509,6 +509,93 @@ fn set(e: entity, component: id, member: string, value: string) -> string {
     "wrote nothing: {e.path()} is not declared in a script, only the world changed"
 }
 
+// The operator of a relative value: +=, -=, *= or /=, or + for a value that starts with a plus
+// and a number, empty for an absolute value
+fn relative_op(value: string) -> string {
+  const t = value.trim()
+  const two = t.len() > 2 ? t.sub(0, 2) : ""
+  const ops: string[] = ["+=", "-=", "*=", "/="]
+  const plus = t.len() > 1 && t.starts_with("+") && t.sub(1, t.len()).trim().is_number()
+  const result = ops.contains(two) ? two : plus ? "+" : ""
+  result
+}
+
+// The value a relative value gives a member that has a number now, see set_all
+fn relative_text(current: string, value: string) -> string {
+  const op = relative_op(value)
+  const t = value.trim()
+  const rest = t.sub(op.len(), t.len()).trim()
+  const a = current.to_number()
+  const b = rest.to_number()
+  const r: f64 = op == "-=" ? a - b : op == "*=" ? a * b : op == "/=" ? a / b : a + b
+  "{flecs.script.math.floor(r * 1000000 + 0.5) / 1000000}"
+}
+
+// Set a member of a component of every entity a query matches, in one step of the history. A
+// value that starts with += , -= , *= or /= , or with + and a number, changes the number a
+// member has now by it. Every entity is written like edit.set writes it, so each change goes
+// to the script that declares the entity. Nothing changes when an entity cannot be set. A
+// query does not match prefabs unless it has a term for flecs.core.Prefab, as ?flecs.core.Prefab
+fn set_all(expr: string, component: id, member: string, value: string) -> string {
+  expect_editing()
+  const op = relative_op(value)
+  const root: entity = 0
+  const title = short(component)
+  const what = member == "" ? title : member
+  mut paths: string[] = []
+  mut values: string[] = []
+
+  for row in shell.commands.core.query(expr) {
+    const e = row.entity
+
+    if e != 0 && !paths.contains(e.path()) {
+      if !editable_member(e, component, member) {
+        fail("{what} of {e.path()} cannot be set")
+      }
+
+      if op == "" {
+        paths.push(e.path())
+        values.push(value)
+      } else if e.has(component) {
+        const current = reflect.get(e, component, member)
+
+        if !current.trim().is_number() {
+          fail("{what} of {e.path()} is {current}, not a number")
+        }
+
+        paths.push(e.path())
+        values.push(relative_text(current, value))
+      }
+    }
+  }
+
+  mut files: string[] = []
+  mut unscripted = 0
+
+  begin("Set {title} of {paths.count()} entities", "")
+
+  for i in 0..paths.count() {
+    state.written = ""
+    assign(root.lookup(paths[i]), component, member, values[i], "")
+
+    if state.written == "" {
+      unscripted += 1
+    } else {
+      const file = state.written.sub(0, state.written.rfind(":"))
+
+      if !files.contains(file) {
+        files.push(file)
+      }
+    }
+  }
+
+  commit()
+  const joined = str.join(files, ", ")
+  const into = files.count() > 0 ? " in {joined}" : ""
+  const others = unscripted > 0 ? ", {unscripted} not declared in a script, changed in the world only" : ""
+  "set {paths.count()} entities{into}{others}"
+}
+
 // Set a member of a component after a change that was shown with preview: the world goes
 // back to the value the change started from, so that undo returns to it. A missing component
 // is added first

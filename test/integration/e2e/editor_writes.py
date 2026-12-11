@@ -16,7 +16,7 @@ ramp is positional on a line longer than the edit width and turner with a Rotati
 import json
 import re
 
-from box_client import parse_value
+from box_client import Failure, parse_value
 
 APP = "apps/boxrun"
 ARGS = ["--edit", "test/assets/scenes/editor_writes.flecs"]
@@ -228,3 +228,40 @@ def test_set_replies_where_it_wrote(app):
     reply = value(app.exec('edit.set box.editor box.transform.Position "" "{1, 2, 3}"'))
     app.check(reply.startswith("wrote nothing"), "edit.set of an entity no script declares "
               "replied %r" % reply)
+
+
+def test_set_all_sets_a_member_of_every_match_in_one_step(app):
+    query = '"box.transform.Position, !(flecs.core.ChildOf, *)"'
+    steps = value(app.exec('eval "box.editor.state.undo.count()"'))
+    reply = value(app.exec("edit.set_all %s box.transform.Position y +0.5" % query))
+    app.check(reply.startswith("set ") and "test/assets/scenes/editor_writes.flecs" in reply,
+              "edit.set_all replied %r" % reply)
+    for name, x in [("house", 0), ("house_2", 2), ("house_3", 6)]:
+        app.expect('eval "%s[box.transform.Position].y"' % name, "0.5")
+        text = source(app, name)
+        app.check("Position: {%d, 0.5, 0}" % x in text, "%s is written as %r" % (name, text))
+    app.check(value(app.exec('eval "box.editor.state.undo.count()"')) == steps + 1,
+              "edit.set_all took more than one step")
+
+    app.exec("edit.set_all %s box.transform.Position y *=3" % query)
+    app.expect('eval "house[box.transform.Position].y"', "1.5")
+    app.exec("edit.set_all %s box.transform.Position y -=0.25" % query)
+    app.expect('eval "house[box.transform.Position].y"', "1.25")
+    app.exec("edit.set_all %s box.transform.Position y 2" % query)
+    app.expect('eval "house_3[box.transform.Position].y"', "2")
+
+    app.exec("edit.undo")
+    app.expect('eval "house_3[box.transform.Position].y"', "1.25")
+    app.exec("edit.undo")
+    app.exec("edit.undo")
+    app.exec("edit.undo")
+    app.expect('eval "house[box.transform.Position].y"', "0")
+    text = source(app, "house_2")
+    app.check("0.5" not in text, "undo left %r" % text)
+
+    try:
+        app.exec('edit.set_all "box.transform.Position, !(flecs.core.ChildOf, *)" '
+                 'box.transform.Position y +=abc')
+        app.fail("edit.set_all with a value that is not a number did not fail")
+    except Failure as e:
+        app.check(e.output is not None, "no output")
