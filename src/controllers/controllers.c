@@ -38,6 +38,11 @@ const box_controller_action_t box_controller_actions[BoxControllerActionCount] =
         { "Turn the camera up while held", "Look up while held" }, KeyUp, KeyNone },
     [BoxControllerTurnDown] = { "TurnDown",
         { "Turn the camera down while held", "Look down while held" }, KeyDown, KeyNone },
+    [BoxControllerCapture] = { "Capture",
+        { "Capture the cursor to turn the camera with it, with turn.capture",
+          "Capture the cursor to turn with it, with turn.capture" }, KeyMouseLeft, KeyNone },
+    [BoxControllerRelease] = { "Release",
+        { "Release the captured cursor", "Release the captured cursor" }, KeyEscape, KeyNone },
     [BoxControllerJump] = { "Jump",
         { NULL, "Jump from the ground" }, KeySpace, KeyNone },
     [BoxControllerCrouch] = { "Crouch",
@@ -51,14 +56,17 @@ typedef struct box_controller_component_t {
     box_controller_kind_t kind; /**< The kind */
     ecs_size_t size;            /**< Size of the component */
     int32_t actions;            /**< Offset of the scope of the actions in the component */
+    int32_t turn;               /**< Offset of the ControllerTurn in the component */
 } box_controller_component_t;
 
 /** The components of the kinds of controller, indexed by box_controller_kind_t */
 static const box_controller_component_t box_controller_components[BoxControllerKindCount] = {
     [BoxControllerCamera] = { BoxControllerCamera, ECS_SIZEOF(CameraController),
-        (int32_t)offsetof(CameraController, actions) },
+        (int32_t)offsetof(CameraController, actions),
+        (int32_t)offsetof(CameraController, turn) },
     [BoxControllerFirstPerson] = { BoxControllerFirstPerson, ECS_SIZEOF(FirstPersonController),
-        (int32_t)offsetof(FirstPersonController, actions) }
+        (int32_t)offsetof(FirstPersonController, actions),
+        (int32_t)offsetof(FirstPersonController, turn) }
 };
 
 void box_controller_actions_create(
@@ -120,6 +128,27 @@ static void box_controller_actions_enable(
     }
 }
 
+/** Find the state of an action of a controller.
+ *
+ * @param world The world
+ * @param map The default actions of the kind of controller
+ * @param scope Scope of the actions of the controller
+ * @param id The action
+ * @return The state of the action, NULL when the scope has no such action
+ */
+static const ActionState* box_controller_action_state(
+    ecs_world_t *world,
+    const box_controller_map_t *map,
+    ecs_entity_t scope,
+    box_controller_action_id_t id)
+{
+    ecs_entity_t action = scope == map->scope
+        ? map->actions[id]
+        : (scope ? ecs_lookup_child(world, scope, box_controller_actions[id].name) : 0);
+
+    return action && ecs_is_alive(world, action) ? ecs_get(world, action, ActionState) : NULL;
+}
+
 void box_controller_read(
     ecs_world_t *world,
     const box_controller_map_t *map,
@@ -131,13 +160,14 @@ void box_controller_read(
     ecs_os_zeromem(out);
     out->scope = scope;
     out->wheel = input ? input->mouse.scroll[1] : 0;
+    if (input) {
+        out->motion[0] = input->mouse.delta[0];
+        out->motion[1] = input->mouse.delta[1];
+        out->captured = input->mouse.captured;
+    }
+
     for (i = 0; i < map->count; i ++) {
-        ecs_entity_t action = scope == map->scope
-            ? map->actions[i]
-            : (scope ? ecs_lookup_child(world, scope, box_controller_actions[i].name) : 0);
-        const ActionState *state = action && ecs_is_alive(world, action)
-            ? ecs_get(world, action, ActionState)
-            : NULL;
+        const ActionState *state = box_controller_action_state(world, map, scope, i);
         if (!state) {
             continue;
         }
@@ -154,6 +184,9 @@ void box_controller_read(
 /** Enable the default actions of a kind of controller while a controller of the kind uses them,
  * else disable them.
  *
+ * Capture of a controller with turn.capture captures the cursor and Release releases it, as does
+ * the last such controller of the kind going away.
+ *
  * @param it Iterator over the controller component, whose context is its
  * box_controller_component_t
  */
@@ -163,13 +196,26 @@ static void BoxControllerActionsActivate(
     const box_controller_component_t *c = it->ctx;
     ControllerActionMap *maps = ecs_singleton_get_mut(it->world, ControllerActionMap);
     box_controller_map_t *map = &maps->maps[c->kind];
-    bool used = false;
+    Input *input = ecs_singleton_get_mut(it->world, Input);
+    bool used = false, capture = false, release = false, capturing = false;
     int32_t i;
     while (ecs_iter_next(it)) {
         const void *values = ecs_field_w_size(it, (size_t)c->size, 0);
-        for (i = 0; i < it->count && !used; i ++) {
-            const ecs_entity_t *scope = ECS_OFFSET(ECS_ELEM(values, c->size, i), c->actions);
-            used = *scope == map->scope;
+        for (i = 0; i < it->count; i ++) {
+            const void *value = ECS_ELEM(values, c->size, i);
+            const ecs_entity_t *scope = ECS_OFFSET(value, c->actions);
+            const ControllerTurn *turn = ECS_OFFSET(value, c->turn);
+            const ActionState *state;
+            used = used || *scope == map->scope;
+            if (!turn->capture) {
+                continue;
+            }
+
+            capturing = true;
+            state = box_controller_action_state(it->world, map, *scope, BoxControllerCapture);
+            capture = capture || (state && state->pressed);
+            state = box_controller_action_state(it->world, map, *scope, BoxControllerRelease);
+            release = release || (state && state->pressed);
         }
     }
 
@@ -178,6 +224,15 @@ static void BoxControllerActionsActivate(
     }
 
     map->active = used;
+    if (input && (capturing || map->capturing)) {
+        if (!capturing || release) {
+            input->capture = false;
+        } else if (capture) {
+            input->capture = true;
+        }
+    }
+
+    map->capturing = capturing;
 }
 
 /** Construct controller scratch with initialized vectors.

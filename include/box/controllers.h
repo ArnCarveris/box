@@ -31,6 +31,8 @@ ECS_STRUCT(ControllerTurn, {
     float deceleration; /**< Rate the turn follows a stop, 15 per second */
     float sensitivity;  /**< Radians turned per point of cursor movement, 0.003 by default */
     bool invert_y;      /**< Moving the cursor down looks up */
+    bool capture;       /**< Capture captures the cursor and Release lets go of it, and every
+                         *   movement of a captured cursor turns, Look held or not */
 });
 
 /** Fly controller of a camera that moves and turns like the flecs-engine camera controller.
@@ -101,8 +103,9 @@ ECS_STRUCT(FirstPersonController, {
 /** Register the box.controllers module and the default controller actions.
  *
  * Under box.controllers.camera: Forward (W), Back (S), Left (A), Right (D), Up (E), Down (Q),
- * Fast (ShiftLeft, ShiftRight as a child binding), Look (MouseRight) and TurnLeft, TurnRight,
- * TurnUp and TurnDown (the arrow keys). Under box.controllers.first_person the same.
+ * Fast (ShiftLeft, ShiftRight as a child binding), Look (MouseRight), TurnLeft, TurnRight,
+ * TurnUp and TurnDown (the arrow keys), Capture (MouseLeft) and Release (Escape). Under
+ * box.controllers.first_person the same.
  *
  * The first person scope adds Jump (Space), Crouch (CtrlLeft) and Fly (F). The actions of a
  * scope stay disabled while no controller uses them, so they only bind in worlds that do.

@@ -118,7 +118,12 @@
                     "game_clock_paused",
                     "game_clock_scale",
                     "unscaled_time",
-                    "walk_through_gate"
+                    "walk_through_gate",
+                    "capture_click",
+                    "capture_look",
+                    "capture_release",
+                    "capture_off_ignores_click",
+                    "capture_removed_releases"
                 ]
             },
             {

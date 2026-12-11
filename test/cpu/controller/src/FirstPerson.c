@@ -7,6 +7,18 @@
 #include <bake_test.h>
 #include <math.h>
 
+static void CapturePoll(ecs_world_t *world, void *ctx) {
+    (void)world;
+    (void)ctx;
+}
+
+static bool CaptureGrant(ecs_world_t *world, ecs_entity_t surface, bool captured, void *ctx) {
+    (void)world;
+    (void)surface;
+    (void)ctx;
+    return captured;
+}
+
 void FirstPerson_default_bindings(void) {
     // controllers/first_person
     ecs_world_t *world = ecs_init();
@@ -1272,6 +1284,161 @@ void FirstPerson_walk_through_gate(void) {
     test_assert(p->z < 18);
     test_assert(fabs(p->x) < 0.001f);
     test_assert(fabs(p->y - 1.7f) < 0.001f);
+
+    ecs_fini(world);
+}
+
+void FirstPerson_capture_click(void) {
+    // controllers/first_person
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_input_platform_set(world, &(box_input_platform_t){
+        .poll = CapturePoll, .capture = CaptureGrant });
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_get_mut(world, fp, FirstPersonController)->turn.capture = true;
+
+    ecs_progress(world, 0.1f);
+    test_bool(ecs_singleton_get(world, Input)->capture, false);
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, false);
+
+    box_input_mouse_click(world, KeyMouseLeft, NULL, false, 1);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_bool(ecs_singleton_get(world, Input)->capture, true);
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, true);
+
+    ecs_fini(world);
+}
+
+void FirstPerson_capture_look(void) {
+    // controllers/first_person
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_input_platform_set(world, &(box_input_platform_t){
+        .poll = CapturePoll, .capture = CaptureGrant });
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_get_mut(world, fp, FirstPersonController)->turn.capture = true;
+
+    box_input_mouse_move(world, 100, 100, false);
+    box_input_mouse_click(world, KeyMouseLeft, NULL, false, 1);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, true);
+    const Rotation *r = ecs_get(world, fp, Rotation);
+    test_flt(r->x, 0);
+    test_flt(r->y, 0);
+
+    box_input_mouse_move(world, 200, 150, false);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+
+    r = ecs_get(world, fp, Rotation);
+    test_assert(fabsf(r->y + 0.3f) < 0.0001f);
+    test_assert(fabsf(r->x + 0.15f) < 0.0001f);
+
+    ecs_fini(world);
+}
+
+void FirstPerson_capture_release(void) {
+    // controllers/first_person
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_input_platform_set(world, &(box_input_platform_t){
+        .poll = CapturePoll, .capture = CaptureGrant });
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_get_mut(world, fp, FirstPersonController)->turn.capture = true;
+
+    box_input_mouse_move(world, 100, 100, false);
+    box_input_mouse_click(world, KeyMouseLeft, NULL, false, 1);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, true);
+
+    box_input_key_press(world, KeyEscape, 1);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_bool(ecs_singleton_get(world, Input)->capture, false);
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, false);
+
+    box_input_mouse_move(world, 200, 150, false);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+
+    const Rotation *r = ecs_get(world, fp, Rotation);
+    test_flt(r->x, 0);
+    test_flt(r->y, 0);
+
+    ecs_fini(world);
+}
+
+void FirstPerson_capture_off_ignores_click(void) {
+    // controllers/first_person
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_input_platform_set(world, &(box_input_platform_t){
+        .poll = CapturePoll, .capture = CaptureGrant });
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+
+    box_input_mouse_move(world, 100, 100, false);
+    box_input_mouse_click(world, KeyMouseLeft, NULL, false, 1);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_bool(ecs_singleton_get(world, Input)->capture, false);
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, false);
+
+    box_input_mouse_move(world, 200, 150, false);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+
+    const Rotation *r = ecs_get(world, fp, Rotation);
+    test_flt(r->x, 0);
+    test_flt(r->y, 0);
+
+    ecs_fini(world);
+}
+
+void FirstPerson_capture_removed_releases(void) {
+    // controllers/first_person
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_input_platform_set(world, &(box_input_platform_t){
+        .poll = CapturePoll, .capture = CaptureGrant });
+
+    ecs_entity_t fp = ecs_new(world);
+    ecs_add(world, fp, FirstPersonController);
+    ecs_get_mut(world, fp, FirstPersonController)->turn.capture = true;
+
+    box_input_mouse_click(world, KeyMouseLeft, NULL, false, 1);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, true);
+
+    ecs_delete(world, fp);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+
+    test_bool(ecs_singleton_get(world, Input)->capture, false);
+    test_bool(ecs_singleton_get(world, Input)->mouse.captured, false);
 
     ecs_fini(world);
 }
