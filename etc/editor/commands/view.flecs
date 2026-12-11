@@ -82,6 +82,22 @@ fn fly(i: i32, x: f32, y: f32, z: f32) -> bool {
     yaw: c.yaw, pitch: c.pitch, distance: d})
 }
 
+// Turn the camera of a viewport on the spot by dyaw to the left and dpitch up in radians, which
+// moves the pivot with the view. The pitch stops short of looking straight up or down. An
+// orthographic view turns into a perspective view
+fn look(i: i32, dyaw: f32, dpitch: f32) -> bool {
+  expect_view(i)
+  const c = view_cam(i)
+  const eye = cam_position(c)
+  const yaw = c.yaw + dyaw
+  const pitch = flecs.script.math.clamp(c.pitch + dpitch, -look_pitch_max, look_pitch_max)
+  const f = cam_forward({mode: "perspective", pivot: c.pivot, yaw: yaw, pitch: pitch,
+    distance: c.distance})
+  cam_put(i, {mode: "perspective",
+    pivot: {eye.x + f.x * c.distance, eye.y + f.y * c.distance, eye.z + f.z * c.distance},
+    yaw: yaw, pitch: pitch, distance: c.distance})
+}
+
 // Look at the pivot of a viewport from a view: perspective, top, bottom, front, back, right
 // or left
 fn view_mode(i: i32, mode: string) -> string {

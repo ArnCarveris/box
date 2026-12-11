@@ -169,13 +169,17 @@ state {
   export mut rects: ViewRect[] = [{0, 0, 640, 360}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}]
   export mut view: i32 = 0
 
-  // The keys of fly_keys and Shift that are held while a widget of the editor has the focus,
-  // which keeps them from Input
+  // The keys of fly_keys, look_keys and Shift that are held while a widget of the editor has the
+  // focus, which keeps them from Input
   export mut fly_held: string[] = []
 
   // How fast the keys of fly_keys fly the camera of a viewport, x to the right of the camera, y
-  // up in the world and z along the view, and the viewport
+  // up in the world and z ahead of it along the ground, and the viewport
   export mut fly_velocity: vec3 = {0, 0, 0}
+
+  // How fast the keys of look_keys turn the camera of that viewport, the yaw to the left and the
+  // pitch up in radians per second
+  export mut look_velocity: vec2 = {0, 0}
   export mut fly_view: i32 = 0
 
   // The view and camera of the game the viewport takes its settings from, 0 for none

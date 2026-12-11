@@ -168,8 +168,8 @@ template Workspace {
   KeyCapture
 
   // A key runs the command line the keymap has for it, a text field keeps the keys that do not
-  // run while typing. The keys of fly_keys are held for flying until they come up or the
-  // focus leaves the widget
+  // run while typing. The keys of fly_keys and look_keys are held for flying until they come up
+  // or the focus leaves the widget
   async {
     while true {
       const e = await on.key_down(this)
