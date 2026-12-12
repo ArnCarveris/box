@@ -587,18 +587,7 @@ static void box_gpu_cluster_poll(
     }
 }
 
-/** Get the cluster buffer of a view in a target, holding at least the budget of the view's
- * lights and probes.
- *
- * A list larger than the view's lights need is kept: it shrinks only in box_gpu_cluster_fit,
- * after it stayed too large for a while, so a light that comes and goes doesn't recreate it.
- *
- * @param gpu The backend
- * @param t The target that renders the view
- * @param v The view
- * @return The buffer
- */
-static WGPUBuffer box_gpu_cluster_buffer(
+WGPUBuffer box_gpu_cluster_buffer(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
     const box_render_view_t *v)
@@ -908,11 +897,17 @@ WGPUBindGroupLayout box_gpu_light_layout(
             .visibility = WGPUShaderStage_Fragment,
             .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
         },
-        box_gpu_light_texture_entry(
-            3, WGPUTextureSampleType_Depth, WGPUTextureViewDimension_2DArray),
+        {
+            .binding = 3,
+            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            .texture = {
+                .sampleType = WGPUTextureSampleType_Depth,
+                .viewDimension = WGPUTextureViewDimension_2DArray
+            }
+        },
         {
             .binding = 4,
-            .visibility = WGPUShaderStage_Fragment,
+            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
             .sampler = { .type = WGPUSamplerBindingType_Comparison }
         },
         {
@@ -966,11 +961,17 @@ WGPUBindGroupLayout box_gpu_light_layout(
                 .minBindingSize = BOX_GPU_ATLAS_TILES_SIZE
             }
         },
-        box_gpu_light_texture_entry(
-            17, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        {
+            .binding = 17,
+            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            .texture = {
+                .sampleType = WGPUTextureSampleType_Float,
+                .viewDimension = WGPUTextureViewDimension_2D
+            }
+        },
         {
             .binding = 18,
-            .visibility = WGPUShaderStage_Fragment,
+            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
             .sampler = { .type = WGPUSamplerBindingType_Filtering }
         },
         box_gpu_light_texture_entry(

@@ -61,6 +61,27 @@ bool box_world_position(
     return result;
 }
 
+bool box_world_frozen(
+    const ecs_world_t *world,
+    ecs_entity_t camera,
+    dvec3 out)
+{
+    bool result = false;
+    int32_t i;
+    ecs_iter_t it = ecs_each(ECS_CONST_CAST(ecs_world_t*, world), ViewFreeze);
+    while (ecs_each_next(&it)) {
+        const ViewFreeze *f = ecs_field(&it, ViewFreeze, 0);
+        for (i = 0; i < it.count && !result; i ++) {
+            if (f[i].captured && f[i].camera == camera) {
+                box_dvec3_copy(f[i].transform.position, out);
+                result = true;
+            }
+        }
+    }
+
+    return result;
+}
+
 /** Find the camera of the first View by order that has one.
  *
  * @param world The world
@@ -106,7 +127,7 @@ static void box_world_focus_add(
     int32_t *count)
 {
     dvec3 position;
-    if (!box_world_position(world, e, position)) {
+    if (!box_world_frozen(world, e, position) && !box_world_position(world, e, position)) {
         goto done;
     }
 

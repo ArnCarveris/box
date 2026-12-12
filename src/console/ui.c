@@ -172,7 +172,6 @@ static rgb box_console_syntax_color(
     case BoxOutputParam: result = o->param; break;
     case BoxOutputType: result = o->type; break;
     case BoxOutputBrief: result = o->brief; break;
-    case BoxOutputGroup: result = o->group; break;
     case BoxOutputMatch: result = o->match; break;
     case BoxOutputAdded: result = o->added; break;
     case BoxOutputRemoved: result = o->removed; break;

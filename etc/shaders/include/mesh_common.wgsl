@@ -353,6 +353,16 @@ fn vo_scalars(f: VertexOut) -> vec4f {
     return vec4f(unpack2x16float(f.flat1.x), unpack2x16float(f.flat1.y));
 }
 
+// The mapped scalar of the triangles that show the constants of their material without its
+// textures, as back faces do: the shapes without textures of the rig of a Skin
+// (vertex_skin_shade).
+const MAPPED_PLAIN: f32 = -1.0;
+
+// Whether a fragment shows the textures of its material.
+fn vo_textured(f: VertexOut) -> bool {
+    return vo_scalars(f).w >= 0.0;
+}
+
 // The occlusion of the indirect light by the per vertex data of a VertexOcclusion material, in
 // object.w of a material with the UVs of the mesh (vertex_occlusion_out); 1 for a mapped one.
 fn vo_occlusion(f: VertexOut) -> f32 {
@@ -772,6 +782,31 @@ fn vertex_occlusion_out(o: ptr<function, VertexOut>, material: Material, d: Vert
     }
 }
 
+// Make the bones and weights of a vertex with per vertex data and the clock of the frame
+// available to skin_vertex, for the instances of a Skin, whose pipelines are those of
+// material_wind and so bind the material table.
+fn vertex_skin_data(d: VertexData) {
+    if (material_wind) {
+        skin_vertex_data(d.data0, d.data1, materials[0].motion[2].zw);
+    }
+}
+
+// The material of a vertex of a Skin, from its per vertex data: its linear color (data2.rgb)
+// and roughness (data2.a) multiply those of the instance, its metallic (data3.x) adds to it.
+// A vertex of a shape of the rig without textures (data3.y 0) shows none of the instance: its
+// mapped scalar is MAPPED_PLAIN, which is flat, so it holds for its triangle (vo_textured).
+fn vertex_skin_shade(o: ptr<function, VertexOut>, d: VertexData) {
+    if (surface_data.p[0].x == SKIN_SURFACE) {
+        (*o).color = vec4f((*o).color.rgb * d.data2.rgb, (*o).color.a);
+        (*o).uv = vec4f((*o).uv.xy, clamp((*o).uv.z + d.data3.x, 0.0, 1.0),
+            (*o).uv.w * d.data2.a);
+        if (d.data3.y == 0.0) {
+            let scalars = unpack2x16float((*o).flat1.y);
+            (*o).flat1.y = pack2x16float(vec2f(scalars.x, MAPPED_PLAIN));
+        }
+    }
+}
+
 // The vertex stages of the meshes with per vertex data (box_gpu_vertex_data): the reveal edge
 // of the data is passed on in VertexOut.object_normal.w, the occlusion in object.w.
 @vertex fn vs_data(v: VertexIn, d: VertexData) -> VertexOut {
@@ -785,7 +820,9 @@ fn vertex_occlusion_out(o: ptr<function, VertexOut>, material: Material, d: Vert
 
 @vertex fn vs_surface_data(v: VertexIn, d: VertexData) -> VertexOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
+    vertex_skin_data(d);
     var o = mesh_vertex_surface(v);
+    vertex_skin_shade(&o, d);
     let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
     o.object_normal.w = reveal_edge(material, d.data0, d.data1);
     vertex_occlusion_out(&o, material, d);
@@ -809,6 +846,7 @@ fn vertex_occlusion_out(o: ptr<function, VertexOut>, material: Material, d: Vert
 
 @vertex fn vs_depth_surface_data(v: VertexIn, d: VertexData) -> DepthOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
+    vertex_skin_data(d);
     return depth_out(v.slot, placed_wind(v, place(v)));
 }
 
@@ -851,6 +889,7 @@ fn cutout_vertex_surface(v: VertexIn) -> CutoutOut {
 
 @vertex fn vs_cutout_surface_data(v: VertexIn, d: VertexData) -> CutoutOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
+    vertex_skin_data(d);
     var o = cutout_vertex_surface(v);
     let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
     o.reveal = reveal_edge(material, d.data0, d.data1);

@@ -212,6 +212,19 @@
                 ]
             },
             {
+                "id": "Freeze",
+                "testcases": [
+                    "toggle",
+                    "on_off",
+                    "named_camera",
+                    "every_view_of_camera",
+                    "invalid_state",
+                    "camera_without_view",
+                    "captures_camera",
+                    "keeps_focus"
+                ]
+            },
+            {
                 "id": "Fit",
                 "testcases": [
                     "frames_scene",

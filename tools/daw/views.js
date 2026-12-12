@@ -60,7 +60,7 @@ V.renderView = () => {
   el.textContent = "";
   if (!DAW.conn) {
     el.appendChild(UI.el("div", { class: "placeholder" }, "Looking for flecs apps on localhost:27750 and up.", UI.el("br"),
-      "Start one with ", UI.el("code", {}, "bake3 run apps/boxrun --local-env -- --port 27750 etc/scenes/jukebox.flecs")));
+      "Start one with ", UI.el("code", {}, "bake3 run apps/boxrun --local-env -- --enable-rest etc/scenes/jukebox.flecs")));
     return;
   }
   if (!DAW.connected) {

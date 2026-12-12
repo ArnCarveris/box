@@ -7,6 +7,8 @@
 #define BOX_VIEW_H
 
 #include "types.h"
+#include "transform.h"
+#include "camera.h"
 
 #ifdef BOX_VIEW_IMPL
 #define ECS_META_IMPL IMPL
@@ -221,7 +223,8 @@ ECS_STRUCT(PortalDebug, {
 });
 
 /** Debug drawing of a view, in a pass after its effects into the color of its target, with the
- * depth of the view read only. All zero (a C literal View) draws nothing and records no pass.
+ * depth of the view read only. All zero (a C literal View) draws nothing and records no pass,
+ * unless the view is frozen (ViewFreeze), which draws the frozen camera.
  *
  * A screenshot (capture) of a camera that a view renders includes its debug drawing, as on
  * screen. The probe and reflection captures, the bakes and a screenshot of a camera that no
@@ -324,6 +327,20 @@ ECS_STRUCT(View, {
  * and the renderer removes the tag. A moving camera is not a cut: effects reproject instead.
  */
 extern ECS_TAG_DECLARE(HistoryReset);
+
+/** Freezes what a view culls, sheds detail and renders shadows for, added to a View entity. The
+ * next frame captures the camera of the view, which from then on only draws: the frozen camera
+ * picks the instances, the levels of detail, the shadow cascades and the streamed content.
+ *
+ * Removing it returns them to the camera of the view. The members are written by the engine.
+ */
+ECS_STRUCT(ViewFreeze, {
+    bool captured;            /**< The camera was captured */
+    ecs_entity_t camera;      /**< The camera that was captured */
+    int64_t frame;            /**< Frame of the capture */
+    Camera settings;          /**< Its Camera, with the aspect ratio of the surface of the view */
+    WorldTransform transform; /**< Its WorldTransform */
+});
 
 /** Material features of a mesh shader of a scene (SceneShaderFeatures), all false by default
  * for the smallest shaders. A shape that needs a feature that is off draws as if it did not have

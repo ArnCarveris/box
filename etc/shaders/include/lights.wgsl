@@ -118,6 +118,9 @@ struct View {
     // World plane the water of the view draws on the non negative side of, all zero for none:
     // the opening between an indoor area and the outdoors the eye stands in, facing the outdoors
     water_clip: vec4f,
+    // Dot with a world position gives the view depth the shadows fade and end by (shadow_params),
+    // in the camera the view culls with
+    shadow_plane: vec4f,
 };
 
 // shadow is the index of the tile record of a spot or point light in the shadow atlas of the

@@ -1,0 +1,122 @@
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+using box.animation
+using box.curve
+
+camera {
+  Position: {0, 2.6, 9}
+  Rotation: {-0.2, 0, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {24, 28, 36, 255}},
+    shadows: {enabled: true}
+  }
+}
+
+sun {
+  Rotation: {0.8, 2.3, 0}
+  DirectionalLight: {intensity: 2 * flecs.script.math.PI}
+  Rgb: {255, 250, 240}
+}
+
+$ {
+  AmbientLight: {intensity: 0.3}
+}
+
+floor {
+  Position: {0, -0.1, 0}
+  Box: {16, 0.2, 8}
+  Rgb: {90, 94, 100}
+}
+
+wave {
+  Clip: {duration: 2}
+  swing {
+    Track: {component: Rotation, member: "z", target: "arm", curve: {
+      keys: [{0, -1.2}, {1, 1.2}, {2, -1.2}]
+    }}
+  }
+
+  bend {
+    Track: {component: Rotation, member: "z", target: "arm.fore", curve: {
+      keys: [{0, 0}, {1, 1.2}, {2, 0}]
+    }}
+  }
+
+  hop {
+    Track: {component: Position, member: "y", curve: {keys: [{0, 0}, {1, 0.5}, {2, 0}]}}
+  }
+}
+
+prefab Rig {
+  body {
+    Position: {0, 0.75, 0}
+    Capsule: {radius: 0.3, length: 0.9, segments: 16, smooth: true}
+    Rgb: {200, 60, 40}
+  }
+
+  head {
+    Position: {0, 1.75, 0}
+    Sphere: {radius: 0.25, segments: 16, smooth: true}
+    Rgb: {230, 180, 140}
+    PbrMaterial: {roughness: 0.4}
+  }
+
+  arm {
+    Position: {0, 1.4, 0}
+    Rotation: {0, 0, 0}
+    upper {
+      Position: {0.45, 0, 0}
+      Rotation: {0, 0, flecs.script.math.PI / 2}
+      Capsule: {radius: 0.1, length: 0.5, segments: 12, smooth: true}
+      Rgb: {60, 90, 200}
+    }
+
+    fore {
+      Position: {0.8, 0, 0}
+      Rotation: {0, 0, 0}
+      lower {
+        Position: {0.35, 0, 0}
+        Rotation: {0, 0, flecs.script.math.PI / 2}
+        Capsule: {radius: 0.08, length: 0.5, segments: 12, smooth: true}
+        Rgb: {60, 200, 90}
+      }
+    }
+  }
+}
+
+prefab Hero {
+  Skin: {rig: Rig, clips: [wave], blend: 0.15}
+  Rgb: {255, 255, 255}
+}
+
+for i in 0..7 {
+  {
+    (IsA, Hero)
+    Position: {(i - 3) * 2.2, 0, 0}
+    Animator: {clip: wave, time: i * 0.25}
+  }
+}
+
+still : Hero {
+  Position: {0, 0, -3}
+  Scale: {1.5, 1.5, 1.5}
+}
+
+paused : Hero {
+  Position: {-4.4, 0, -3}
+  Animator: {clip: wave, time: 1, paused: true}
+}
+
+once : Hero {
+  Position: {4.4, 0, -3}
+  Animator: {clip: wave, time: 1.99, mode: Once}
+}

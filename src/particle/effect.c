@@ -504,6 +504,7 @@ static bool box_particle_view_sees(
     const dvec3 position,
     float distance)
 {
+    const ViewFreeze *frozen = ecs_get(world, view, ViewFreeze);
     const Camera *c = v->camera && ecs_is_alive(world, v->camera)
         ? ecs_get(world, v->camera, Camera)
         : NULL;
@@ -513,6 +514,11 @@ static bool box_particle_view_sees(
     vec4 point = { 0, 0, 0, 1.0f }, clip;
     float width, height;
     bool result = false;
+    if (frozen && frozen->captured) {
+        c = &frozen->settings;
+        t = &frozen->transform;
+    }
+
     if (!c) {
         goto done;
     }

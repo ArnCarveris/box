@@ -1122,7 +1122,7 @@ void box_surface_vertex(
     if (shape->surface.p[0][0] == 7) {
         glm_vec3_copy(ECS_CONST_CAST(float*, vertex->position), position);
         position[1] *= shape->surface.p[1][1];
-    } else if (shape->surface.p[0][0] != 0) {
+    } else if (shape->surface.p[0][0] >= 1 && shape->surface.p[0][0] <= 6) {
         box_sv p = surface_position(&shape->surface, (int)vertex->position[2],
             vertex->position[0], vertex->position[1]);
         glm_vec3_copy((vec3){p.x, p.y, p.z}, position);

@@ -757,3 +757,50 @@ void Particle_pool_grows_with_point_shadow(void) {
     stbi_image_free(px);
     ecs_fini(world);
 }
+
+void Particle_culled_matches_unculled(void) {
+    unsigned char *images[2];
+    int32_t i, j;
+    for (i = 0; i < 2; i ++) {
+        const char *file = i ? "culled.png" : "unculled.png";
+        ecs_world_t *world = world_new(file);
+        ecs_iter_t it = ecs_each(world, View);
+        ecs_entity_t view = ecs_each_next(&it) ? it.entities[0] : 0;
+        ecs_iter_fini(&it);
+        test_assert(view != 0);
+        ecs_get_mut(world, view, View)->culling.enabled = i == 1;
+        ecs_modified(world, view, View);
+        for (j = 0; j < 4; j ++) {
+            ecs_entity_t e = emitter_new(world, 0, 6000, 1000 + j * 100);
+            ecs_set(world, e, Position, {(float)j - 1.5f, 0, (float)(j % 3)});
+            ParticleEmitter *p = ecs_get_mut(world, e, ParticleEmitter);
+            p->shape = EmitterBox;
+            p->extents[0] = 8;
+            p->extents[1] = 8;
+            p->extents[2] = 1;
+            p->speed = (ParticleRange){0, 3};
+            p->lifetime = (ParticleRange){0.2f, 1};
+            p->size = (ParticleRange){0.2f, 3};
+            p->opacity = (ParticleRange){0.3f, 0.9f};
+            p->color = (rgb){40, 120, 200};
+            p->color_variance = (rgb){40, 80, 50};
+            p->seed = j + 1;
+            ecs_modified(world, e, ParticleEmitter);
+            if (j == 3) {
+                ecs_set(world, e, ParticleAppearance, {.blend = ParticleAdditive,
+                    .stretch = 0.5f});
+            }
+        }
+
+        images[i] = run(world, file, 40);
+        test_assert(ecs_singleton_get(world, ParticleStats)->particles > 1000);
+        ecs_fini(world);
+    }
+
+    for (i = 0; i < SIZE * SIZE * 4; i ++) {
+        test_int(images[1][i], images[0][i]);
+    }
+
+    stbi_image_free(images[0]);
+    stbi_image_free(images[1]);
+}

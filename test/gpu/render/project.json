@@ -75,6 +75,30 @@
                 ]
             },
             {
+                "id": "Freeze",
+                "testcases": [
+                    "occlusion",
+                    "occlusion_thaw",
+                    "occlusion_refreeze",
+                    "occlusion_moving_object",
+                    "frustum",
+                    "camera_moves_before_capture_frame",
+                    "occlusion_moved_away",
+                    "lod",
+                    "shadow",
+                    "camera_drawn",
+                    "camera_hidden",
+                    "camera_drawn_orthographic",
+                    "camera_drawn_no_far_plane",
+                    "camera_unmoved",
+                    "camera_thaw",
+                    "particles_frustum",
+                    "particles_straddle",
+                    "particles_culling_disabled",
+                    "particles_thaw"
+                ]
+            },
+            {
                 "id": "MeshLod",
                 "testcases": [
                     "far_sphere_level_2",
@@ -485,6 +509,13 @@
                     "opacity_ignored_when_opaque",
                     "scene_off_unchanged",
                     "ignored_by_2d"
+                ]
+            },
+            {
+                "id": "Skin",
+                "testcases": [
+                    "clip_moves_vertices_and_shadow",
+                    "plays_without_uploads"
                 ]
             },
             {
@@ -1510,7 +1541,8 @@
                     "radial_burst_scaled",
                     "motion_velocity_curve_moves",
                     "motion_force_curve_moves",
-                    "pool_grows_with_point_shadow"
+                    "pool_grows_with_point_shadow",
+                    "culled_matches_unculled"
                 ]
             },
             {

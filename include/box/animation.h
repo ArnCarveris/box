@@ -11,6 +11,7 @@
 #define BOX_ANIMATION_H
 
 #include "curve.h"
+#include "geometry.h"
 
 #ifdef BOX_ANIMATION_IMPL
 #define ECS_META_IMPL IMPL
@@ -61,6 +62,40 @@ ECS_STRUCT(Animator, {
     bool finished;      /**< A clip in AnimationOnce reached its end, written by the system */
 });
 
+/** Surface kind of a skinned mesh (box_surface_data_t.p[0][0]), placed by the vertex stages */
+#define BOX_SKIN_SURFACE (17)
+
+/** Bones that move one vertex of a skinned mesh at most */
+#define BOX_SKIN_INFLUENCES (4)
+
+/** Skinned mesh: the shapes below a rig merged into one mesh that the vertex stages deform.
+ *
+ * A shape, inherited by prefab instances. The bones are the root of the rig and the entities
+ * the tracks of the clips write Position, Rotation or Scale of. The Animator of an instance
+ * selects one of the clips and holds its time: no component is written while it plays.
+ *
+ * The Rgb and PbrMaterial of each shape of the rig become per vertex values that multiply those
+ * of the instance. The PbrTextures of the instance show on the shapes of the rig that have
+ * PbrTextures of their own; the other material components of the rig are not kept.
+ */
+ECS_STRUCT(Skin, {
+    ecs_entity_t rig;               /**< Prefab whose hierarchy of shapes is the mesh */
+    ecs_vec(ecs_entity_t) clips;    /**< Clips an Animator of an instance can play */
+    float rate;                     /**< Poses baked per second of a clip, 0 for 30 */
+    float blend;                    /**< Distance from a joint within which the vertices blend
+                                     *   between its two bones, default 0 for rigid parts */
+});
+
+/** Index of a clip in the clips of a Skin.
+ *
+ * @param skin The skin
+ * @param clip The clip
+ * @return The index, -1 when the skin does not have the clip
+ */
+int32_t box_skin_clip(
+    const Skin *skin,
+    ecs_entity_t clip);
+
 /** Value of a track at a time, from the evaluator of box.curve. Allocates nothing.
  *
  * Before the first key and after the last the curve holds its first or last value.
@@ -86,6 +121,29 @@ bool box_animation_sample(
 float box_animation_clip_duration(
     const ecs_world_t *world,
     ecs_entity_t clip);
+
+/** How an Animator plays from the end of the frame on, as a function of the seconds since */
+typedef struct box_animator_playback_t {
+    ecs_entity_t clip;  /**< Its clip */
+    AnimationMode mode; /**< Its mode */
+    float duration;     /**< Duration of the clip */
+    float phase;        /**< Its time now; in AnimationPingPong on its way back, twice the
+                         *   duration minus its time */
+    float rate;         /**< Seconds of the clip per second, 0 while paused */
+} box_animator_playback_t;
+
+/** Get how the Animator of an entity plays from now on, for a renderer that plays a clip
+ * without the components being written, as for a Skin.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out Receives the playback, untouched without a valid clip
+ * @return False when the entity has no Animator with a clip
+ */
+bool box_animator_playback(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    box_animator_playback_t *out);
 
 /** Register the box.animation module.
  *

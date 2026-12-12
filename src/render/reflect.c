@@ -1047,7 +1047,8 @@ static void box_reflect_views(
             float *camera = *ecs_vec_append_t(NULL, &s->cameras, vec3);
             int32_t k;
             for (k = 0; k < 3; k ++) {
-                camera[k] = (float)((double)rv->camera_transform[3][k] + p->origin[k]);
+                camera[k] = (float)((double)box_render_view_cull_transform(rv)[3][k] +
+                    p->origin[k]);
             }
 
             if (!s->viewed) {

@@ -1763,6 +1763,22 @@ void box_gpu_light_cluster_with(
     uint32_t offset,
     WGPUBuffer clusters);
 
+/** Get the cluster buffer of a view in a target, holding at least the budget of the view's
+ * lights and probes.
+ *
+ * A list larger than the view's lights need is kept: it shrinks only in box_gpu_cluster_fit,
+ * after it stayed too large for a while, so a light that comes and goes doesn't recreate it.
+ *
+ * @param gpu The backend
+ * @param t The target that renders the view
+ * @param v The view
+ * @return The buffer
+ */
+WGPUBuffer box_gpu_cluster_buffer(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v);
+
 /** Get the light buffer a view binds.
  *
  * @param gpu The backend
@@ -1873,6 +1889,39 @@ void box_gpu_shadow_begin(
     box_gpu_t *gpu,
     int64_t frame);
 
+/** Write the camera a view culls with in a target.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @return The camera, valid until the next one is written
+ */
+box_gpu_lens_t* box_gpu_lens_write(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v,
+    int32_t slot);
+
+/** Get the camera a view of the target being rendered culls with.
+ *
+ * @param gpu The backend
+ * @param slot Slot of the view in the view buffer
+ * @return The camera, valid until the next one is written
+ */
+const box_gpu_lens_t* box_gpu_lens(
+    const box_gpu_t *gpu,
+    int32_t slot);
+
+/** Get the plane whose dot with a world position is its depth in a view.
+ *
+ * @param view The view matrix
+ * @param out Receives the plane
+ */
+void box_gpu_lens_shadow_plane(
+    mat4 view,
+    vec4 out);
+
 /** Fit the cascades of a view to its projection and write the shadow members of its uniforms.
  *
  * A view that keeps cascades between frames (box_render_view_shadows_t.reuse) fits only the
@@ -1882,7 +1931,7 @@ void box_gpu_shadow_begin(
  *
  * @param gpu The backend
  * @param v The view
- * @param proj Projection of the view for its target
+ * @param proj Projection of the camera the view culls with (box_gpu_lens_t)
  * @param slot Slot of the view in the view buffer
  * @param frame Frame of the packet
  * @param live Mask of the cascades that render even when the view keeps them, those the grass
@@ -2499,22 +2548,67 @@ bool box_gpu_particles_soft(
     const box_gpu_t *gpu,
     const box_render_view_t *v);
 
-/** Record the draws of the particle pools of the scene of a view into its forward pass, one
- * instanced draw per blend and sprite: the alpha ones first, their emitters back to front, then
- * the additive ones. Replaces the pipeline and the bind groups at 1 and 2.
+/** Forget the particle culls of the previous target, before the views of a target are written.
  *
  * @param gpu The backend
+ */
+void box_gpu_particles_cull_begin(
+    box_gpu_t *gpu);
+
+/** Add the cull of the particles of the scene of a view, or of a planar reflection of one, by
+ * the camera it culls with. A view without CullSettings.enabled keeps every particle.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param slot Slot of the view or the reflection in the view buffer
+ * @param view_proj World to clip space of the camera it culls with
+ * @param pixels Pixels of a world unit at a clip space w of 1, or of an orthographic camera
+ */
+void box_gpu_particles_cull_add(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    int32_t slot,
+    mat4 view_proj,
+    float pixels);
+
+/** Upload the particle culls of a target, after they were added.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_particles_cull_upload(
+    box_gpu_t *gpu);
+
+/** Record the cull of the particles of a view or of a planar reflection, before its draws.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param slot Slot of the view or the reflection in the view buffer
+ */
+void box_gpu_particles_cull_record(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    int32_t slot);
+
+/** Record the draws of the particles the cull of a view kept into its forward pass, one indirect
+ * draw per blend and sprite: the alpha ones first, their emitters back to front, then the
+ * additive ones. Replaces the pipeline, the bind groups at 1 and 2 and the vertex buffer at 0.
+ *
+ * @param gpu The backend
+ * @param t The target that renders the view
  * @param pass The render pass of the view, with the bind group of the view at 0
  * @param format The format of the color target
  * @param v The view
+ * @param slot Slot of the view or of its planar reflection in the view buffer
  * @param depth The depth of the view, read only in the pass, NULL when it is written
  * @return Whether a pool was drawn
  */
 bool box_gpu_particles_draw(
     box_gpu_t *gpu,
+    const box_gpu_target_t *t,
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
     const box_render_view_t *v,
+    int32_t slot,
     WGPUTextureView depth);
 
 /** Get the LUTs of an atmosphere that are built, for a pass that samples them.
@@ -2925,9 +3019,66 @@ void box_gpu_debug_mesh_adjacency(
 void box_gpu_debug_mesh_free(
     box_gpu_mesh_t *m);
 
+/** Create the layouts of the frozen cameras of the debug passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_frustum_init(
+    box_gpu_t *gpu);
+
+/** Release the pipelines, layouts and buffer of the frozen cameras.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_frustum_fini(
+    box_gpu_t *gpu);
+
+/** Start the frozen cameras of a packet, which fill the uniform buffer from its start.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_frustum_begin(
+    box_gpu_t *gpu);
+
+/** Check whether a view draws its frozen camera: it is frozen and the camera has a depth range.
+ *
+ * @param v The view
+ * @return Whether the view draws its frozen camera
+ */
+bool box_gpu_frustum_enabled(
+    const box_render_view_t *v);
+
+/** Get the pipeline that draws frozen cameras into a color format, created on first use and
+ * again when the shader was recompiled.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @return The pipeline, NULL until the shader and the pipeline exist
+ */
+WGPURenderPipeline box_gpu_frustum_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format);
+
+/** Draw the frozen camera of a view in its debug pass, replacing the group 0 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass
+ * @param t The target
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @param pipeline The pipeline (box_gpu_frustum_pipeline)
+ */
+void box_gpu_frustum_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v,
+    int32_t slot,
+    WGPURenderPipeline pipeline);
+
 /** Record the debug pass of a view after its effects: a render pass that loads the color of the
  * target and reads the depth of the view, drawing the grid, the wireframe of the mesh draws of
- * its cull view, then the probes and their boxes. A view without any records nothing.
+ * its cull view, the probes and their boxes, then its frozen camera, if it has any.
  *
  * A debug item whose shader is not compiled yet draws nothing.
  *

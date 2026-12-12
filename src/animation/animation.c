@@ -5,7 +5,7 @@
  */
 
 #define BOX_ANIMATION_IMPL
-#include "animation.h"
+#include "skin.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -594,6 +594,8 @@ void BoxAnimationImport(
     ECS_MODULE(world, BoxAnimation);
     ECS_IMPORT(world, BoxCurve);
     ECS_IMPORT(world, BoxTransform);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxMaterial);
 
     ecs_set_name_prefix(world, "Animation");
     ECS_META_COMPONENT(world, AnimationTrack);
@@ -606,6 +608,8 @@ void BoxAnimationImport(
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, Animator);
     box_animator_import(world);
+    ECS_META_COMPONENT(world, Skin);
+    box_skin_import(world);
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "TrackResolve" }),

@@ -11,6 +11,32 @@
 
 int box_app_views(ecs_world_t *world);
 
+/** Get the size of a surface, the default size for a side it does not set.
+ *
+ * @param world The world
+ * @param surface The surface
+ * @param width Receives the width in points
+ * @param height Receives the height in points
+ */
+void box_app_surface_size(
+    ecs_world_t *world,
+    ecs_entity_t surface,
+    float *width,
+    float *height);
+
+/** Place a camera so it looks at the entity of App.camera_at, 20 degrees above it, from its
+ * distance and angle. Raises a far plane that does not reach the entity.
+ *
+ * @param world The world
+ * @param surface The surface that shows the camera
+ * @param camera The camera, 0 for none
+ * @return 0 when the camera was placed, nonzero with an error logged when it was not
+ */
+int box_app_camera_at(
+    ecs_world_t *world,
+    ecs_entity_t surface,
+    ecs_entity_t camera);
+
 /** Read the CPU time the process has used on all of its threads.
  *
  * @return User plus system seconds, 0 in the browser, which has no process CPU time

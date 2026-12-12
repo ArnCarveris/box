@@ -1,7 +1,0 @@
-include jungle_city
-using flecs.script
-
-async {
-  state.hud_hour = 17.45
-  state.hud_fog = 0.0035
-}

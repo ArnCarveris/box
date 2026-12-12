@@ -16,15 +16,7 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Write the frustum planes of a clip space matrix, normalized and in world space.
- *
- * Clip space keeps -w <= x, y <= w and 0 <= z <= w; a plane without a direction, the far
- * plane of an infinite projection, becomes one that keeps everything.
- *
- * @param m World to clip space
- * @param out Receives the six planes
- */
-static void box_gpu_cull_planes(
+void box_gpu_cull_planes(
     mat4 m,
     vec4 *out)
 {
@@ -1361,7 +1353,7 @@ void box_gpu_cull_add(
     const box_render_packet_t *packet,
     int32_t index,
     int32_t slot,
-    mat4 proj,
+    const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u)
 {
     box_gpu_cull_t *c = &gpu->cull;
@@ -1386,14 +1378,14 @@ void box_gpu_cull_add(
     view.report = !v->target && v->view;
     box_gpu_cull_frustum_all(&view.frustum);
     if (v->cull.enabled) {
-        box_gpu_cull_planes(ECS_CONST_CAST(vec4*, u->view_proj), view.frustum.planes);
+        box_gpu_cull_planes(ECS_CONST_CAST(vec4*, lens->view_proj), view.frustum.planes);
         for (j = 0; j < 4; j ++) {
-            view.frustum.clip_w[j] = u->view_proj[j][3];
+            view.frustum.clip_w[j] = lens->view_proj[j][3];
         }
 
-        view.frustum.size[0] = proj[1][1] * (float)t->desc.render_height * 0.5f;
+        view.frustum.size[0] = lens->proj[1][1] * (float)t->desc.render_height * 0.5f;
         view.frustum.size[1] = v->cull.min_dimension > 0 ? v->cull.min_dimension : 0.0f;
-        view.frustum.size[2] = v->camera_data.ortho ? 0.0f : 1.0f;
+        view.frustum.size[2] = box_render_view_cull_camera(v)->ortho ? 0.0f : 1.0f;
         view.flags |= view.frustum.size[1] > 0 ? BOX_GPU_CULL_SIZE : 0;
         view.flags |= v->cull.bounds && draws ? BOX_GPU_CULL_BOUNDS : 0;
     }
@@ -1406,10 +1398,16 @@ void box_gpu_cull_add(
     }
 
     if (v->cull.enabled && v->cull.occlusion) {
-        hiz = box_gpu_hiz_get(gpu, t->desc.render_width, t->desc.render_height);
+        hiz = v->freeze.enabled
+            ? box_gpu_hiz_frozen(gpu, v, packet->frame, t->desc.render_width,
+                t->desc.render_height)
+            : box_gpu_hiz_get(gpu, t->desc.render_width, t->desc.render_height);
+    }
+
+    if (hiz) {
         history = box_gpu_hiz_history(gpu, v->view, t->handle);
         box_gpu_hiz_ranges(gpu, history, packet, index);
-        glm_mat4_copy(ECS_CONST_CAST(vec4*, u->view_proj), base.view_proj);
+        glm_mat4_copy(ECS_CONST_CAST(vec4*, lens->view_proj), base.view_proj);
         base.hiz[0] = hiz->width;
         base.hiz[1] = hiz->height;
         base.hiz[2] = hiz->levels;
@@ -1453,7 +1451,7 @@ void box_gpu_cull_add(
         }
     }
 
-    box_gpu_cull_lod_begin(c, v, u->camera, &base);
+    box_gpu_cull_lod_begin(c, v, lens->camera, &base);
     box_gpu_cull_groups_add(gpu, packet, v->scene, ecs_vec_first(&c->frustums),
         ecs_vec_count(&c->frustums), &base, history, hiz);
     box_gpu_cull_lod_end(c);

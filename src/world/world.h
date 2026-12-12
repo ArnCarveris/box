@@ -42,6 +42,18 @@ bool box_world_position(
     ecs_entity_t e,
     dvec3 out);
 
+/** Get the position a frozen view (ViewFreeze) captured of a camera.
+ *
+ * @param world The world
+ * @param camera The camera
+ * @param out Receives the position
+ * @return Whether a view froze the camera
+ */
+bool box_world_frozen(
+    const ecs_world_t *world,
+    ecs_entity_t camera,
+    dvec3 out);
+
 /** Register the hooks of ChunkGrid, which the module registers, its gate and the system
  * that streams its cells.
  *

@@ -11,7 +11,7 @@ that `tools/publish` ships.
 bake3 run apps/boxrun --local-env -- etc/scenes/town.flecs                        # window
 bake3 run apps/boxrun --local-env -- --headless --frames 10 etc/scenes/town.flecs  # no window
 bake3 run apps/boxrun --local-env -- --headless --frames 3 --delta-time 1/60 --out /tmp/town.png etc/scenes/town.flecs
-bake3 run apps/boxrun --local-env -- --headless --timeout 60 --port 27760 etc/scenes/town.flecs  # REST shell
+bake3 run apps/boxrun --local-env -- --headless --timeout 60 --enable-rest --port 27760 etc/scenes/town.flecs  # REST shell
 bake3 run apps/boxrun --local-env=agent_a -- etc/scenes/town.flecs                # per-agent build env
 ```
 
@@ -33,7 +33,7 @@ exits 1 when parsing, starting or the run fails.
 | `--out <file>` | `out` | Writes the surface to a PNG (`.png` appended when no extension) |
 | `--camera <name>` | `camera` | Surface shows this Camera; must exist after the scene loads |
 | `--design` | `design` | Gallery of 6 ortho + 2 perspective views; not with `--camera` |
-| `--port <n>` | `port` | REST command port, default 27750, 0 disables |
+| `--port <n>` | `port` | REST port, default 27750 |
 | `--cpu-budget <pct>` | `cpu_budget` | `50` or `50%` of one core, default 100 (headless only) |
 | `--unguarded` | `unguarded` | Start headless even on an oversubscribed machine |
 | `--async-loads` | `async_loads` | Headless frames don't wait for loads (timing like a window) |
@@ -117,7 +117,7 @@ world still runs.
 | Function | Use |
 |----------|-----|
 | `box_app_parse(world, argc, argv)` | Fill `App` from the command line |
-| `box_app_run(world)` | Load scene, create views, open REST and audio, loop `ecs_progress(world, App.delta_time)` |
+| `box_app_run(world)` | Load scene, create views, open audio, enable REST and stats when asked, loop `ecs_progress(world, App.delta_time)` |
 | `box_app_fps(world)` | Effective cap: `App.fps` if > 0, else `FpsTarget` |
 | `box_app_locate(path)` | Find a relative path in cwd or an ancestor (so `etc/...` resolves from subfolders); caller frees |
 | `box_frame_samples_add` / `box_frame_sample(samples, age)` | Write/read `FrameSamples` (age 0 = newest) |
@@ -128,10 +128,10 @@ then `box_app_run` unless it failed or `App.help` is set, then `ecs_fini`.
 
 ## Gotchas
 
-- No window and no render without a `Surface`: only the scene, `--surface`, `--out`, `--camera`
-  or `--design` create one (true in the browser too).
+- No window and no render without a `Surface`: only the scene, `--surface`, `--out`, `--camera`,
+  `--camera-at` or `--design` create one (true in the browser too).
 - Audio output opens only in `box_app_run`; a world that just imports `Box` opens no device.
-- REST is on by default (port 27750): give concurrent runs distinct `--port`s or `--port 0`.
+- REST is off by default: pass `--enable-rest`, and give concurrent runs distinct `--port`s.
 - `--out` is resolved against the working directory; with `--design` each view also writes
   `<out>-top.png`, `-bottom`, `-left`, `-right`, `-front`, `-back`, `-perspective`,
   `-perspective-back`. Design mode replaces the scene's lights with a dim ambient light.

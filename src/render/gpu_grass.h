@@ -315,10 +315,14 @@ bool box_gpu_grass_dispatch(
 /** Fill the size of a pixel of the params of a Grass in a view: per meter of distance with a
  * perspective projection, at any distance with an orthographic one.
  *
+ * @param v The view
+ * @param lens The camera the view culls with
  * @param u The uniforms of the view
  * @param out The pixel of the params, the other of its first two values left as it is
  */
 void box_gpu_grass_pixel(
+    const box_render_view_t *v,
+    const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u,
     float out[4]);
 
@@ -354,6 +358,7 @@ void box_gpu_grass_entity_shadows(
  * @param packet The packet
  * @param e The Grass
  * @param v The view
+ * @param lens The camera the view culls with
  * @param u The uniforms of the view
  */
 void box_gpu_grass_place_shadows(
@@ -363,6 +368,7 @@ void box_gpu_grass_place_shadows(
     const box_render_packet_t *packet,
     box_gpu_grass_entity_t *e,
     const box_render_view_t *v,
+    const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u);
 
 #endif

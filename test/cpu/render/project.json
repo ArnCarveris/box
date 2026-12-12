@@ -12,7 +12,8 @@
             "../../../src/render",
             "../../../src/texture",
             "../../../src/geometry",
-            "../../../src/spatial"
+            "../../../src/spatial",
+            "../../../src/terrain"
         ]
     },
     "test": {
@@ -579,6 +580,15 @@
                     "box_not_reduced",
                     "surface_levels",
                     "released_with_shape"
+                ]
+            },
+            {
+                "id": "TerrainDraw",
+                "testcases": [
+                    "tiles_one_batch",
+                    "key_and_material_of_terrain",
+                    "remove_empties_batch",
+                    "instances_follow_tiles"
                 ]
             },
             {
@@ -1247,6 +1257,16 @@
                     "instances_share",
                     "removed",
                     "material_flag"
+                ]
+            },
+            {
+                "id": "Skin",
+                "testcases": [
+                    "batch_key",
+                    "record_holds_playback",
+                    "playing_uploads_nothing",
+                    "seek_uploads_record",
+                    "clock_splits_time"
                 ]
             },
             {

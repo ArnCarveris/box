@@ -587,7 +587,7 @@ def render_scene(scene, png, args):
         f.write("%s\n\nvisual_capture {\n  box.surface.Surface: {width: %d, height: %d, "
                 "write_to_file: \"%s\"}\n}\n" % (source.rstrip(), width, height, png))
     cmd = [args.binary, "--headless", "--frames", str(frames), "--delta-time", DELTA_TIME,
-           "--timeout", str(RENDER_TIMEOUT), "--port", "0", harness]
+           "--timeout", str(RENDER_TIMEOUT), harness]
     code, log, run = run_guarded(cmd, args, png, RENDER_TIMEOUT * 2,
                                  lambda log: "cpu oversubscribed" in log)
     with open(os.path.join(os.path.dirname(png), scene_name(scene) + ".log"), "w") as f:
@@ -907,7 +907,7 @@ def perf_script(scene, report, args):
 
 
 def perf_command(harness, args):
-    cmd = [args.binary, "--headless", "--timeout", str(PERF_TIMEOUT), "--port", "0"]
+    cmd = [args.binary, "--headless", "--timeout", str(PERF_TIMEOUT)]
     if args.cpu_budget is not None:
         cmd += ["--cpu-budget", str(args.cpu_budget)]
     return cmd + [harness]

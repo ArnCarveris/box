@@ -781,98 +781,6 @@ static void box_console_fmt_info(
     }
 }
 
-/** Get the help group of a command: the scope of command_paths it is in.
- *
- * @param fmt The formatting state
- * @param info The command
- * @return The scope, 0 when it is in none of them
- */
-static ecs_entity_t box_console_fmt_group(
-    box_console_fmt_t *fmt,
-    const ecs_shell_info_t *info)
-{
-    ecs_entity_t f = info->name ? box_console_syntax_command(fmt->world, info->name) : 0;
-
-    return f ? ecs_get_parent(fmt->world, f) : 0;
-}
-
-/** Append the header of a help group: the name of its scope, box for the box commands.
- *
- * @param fmt The formatting state
- * @param group The scope, 0 for commands outside of the command paths
- */
-static void box_console_fmt_group_header(
-    box_console_fmt_t *fmt,
-    ecs_entity_t group)
-{
-    const char *name = "other";
-    if (group && group == ecs_lookup(fmt->world, BOX_COMMAND_SCOPE)) {
-        name = "box";
-    } else if (group && ecs_get_name(fmt->world, group)) {
-        name = ecs_get_name(fmt->world, group);
-    }
-
-    box_console_out_add(fmt->out, BoxOutputGroup, name, -1);
-}
-
-/** Append the commands help returned, grouped by the scope they are in in the order of
- * EcsScriptShell.command_paths, a blank line between the groups. A single command has no
- * group header.
- *
- * @param fmt The formatting state
- * @param infos The commands
- * @param count Number of commands
- */
-static void box_console_fmt_help(
-    box_console_fmt_t *fmt,
-    const ecs_shell_info_t *infos,
-    int32_t count)
-{
-    const EcsScriptShell *shell = ecs_singleton_get(fmt->world, EcsScriptShell);
-    const ecs_entity_t *paths = shell ? ecs_vec_first(&shell->command_paths) : NULL;
-    int32_t p, i, path_count = shell ? ecs_vec_count(&shell->command_paths) : 0;
-    ecs_entity_t *groups;
-    bool *done;
-    if (count == 1) {
-        box_console_fmt_info(fmt, &infos[0]);
-        goto end;
-    }
-
-    groups = ecs_os_malloc_n(ecs_entity_t, count ? count : 1);
-    done = ecs_os_calloc_n(bool, count ? count : 1);
-    for (i = 0; i < count; i ++) {
-        groups[i] = box_console_fmt_group(fmt, &infos[i]);
-    }
-
-    for (p = 0; p <= path_count; p ++) {
-        bool header = false;
-        for (i = 0; i < count; i ++) {
-            bool in = p < path_count ? groups[i] == paths[p] : !done[i];
-            if (done[i] || !in) {
-                continue;
-            }
-
-            if (!header) {
-                if (box_console_out_len(fmt->out)) {
-                    box_console_out_add(fmt->out, BoxSpanNone, "\n\n", 2);
-                }
-
-                box_console_fmt_group_header(fmt, p < path_count ? paths[p] : 0);
-                header = true;
-            }
-
-            box_console_out_add(fmt->out, BoxSpanNone, "\n", 1);
-            box_console_fmt_info(fmt, &infos[i]);
-            done[i] = true;
-        }
-    }
-
-    ecs_os_free(groups);
-    ecs_os_free(done);
-end:
-    return;
-}
-
 /** Find for every node of a tree and every depth from 1 to its own whether the ancestor of the
  * node at that depth, or the node itself, has a next sibling.
  *
@@ -1321,7 +1229,7 @@ static void box_console_fmt_value(
     ecs_entity_t type,
     const void *ptr);
 
-/** Append the elements of a vector or array, one per line, a tree and help as a whole.
+/** Append the elements of a vector or array, one per line, a tree as a whole.
  *
  * @param fmt The formatting state
  * @param type The element type
@@ -1343,11 +1251,6 @@ static void box_console_fmt_elements(
 
     if (t == BoxTypeTreeNode) {
         box_console_fmt_tree(fmt, elems, count);
-        goto done;
-    }
-
-    if (t == BoxTypeCommandInfo) {
-        box_console_fmt_help(fmt, elems, count);
         goto done;
     }
 

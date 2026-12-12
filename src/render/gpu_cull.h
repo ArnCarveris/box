@@ -84,6 +84,18 @@ WGPUBindGroup box_gpu_instance_group_material(
     uint32_t handle,
     const box_gpu_mesh_t *m);
 
+/** Write the frustum planes of a clip space matrix, normalized and in world space.
+ *
+ * Clip space keeps -w <= x, y <= w and 0 <= z <= w; a plane without a direction, the far
+ * plane of an infinite projection, becomes one that keeps everything.
+ *
+ * @param m World to clip space
+ * @param out Receives the six planes
+ */
+void box_gpu_cull_planes(
+    mat4 m,
+    vec4 *out);
+
 /** Forget the cull views of the previous target, before the views of a target are written.
  *
  * Also maps the counter copies of earlier targets, which have been submitted by now, publishes
@@ -108,8 +120,8 @@ void box_gpu_cull_begin(
  * @param packet The packet
  * @param index Index of the view in the packet
  * @param slot Slot of the view in the view buffer
- * @param proj Projection of the view for the target
- * @param u Uniforms of the view, with its view projection and cascade matrices
+ * @param lens Camera the view culls with
+ * @param u Uniforms of the view, with its cascade matrices
  */
 void box_gpu_cull_add(
     box_gpu_t *gpu,
@@ -117,7 +129,7 @@ void box_gpu_cull_add(
     const box_render_packet_t *packet,
     int32_t index,
     int32_t slot,
-    mat4 proj,
+    const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u);
 
 /** Add the cull view of a planar reflection of a view, a group of its own: the 3D meshes of the
@@ -396,6 +408,23 @@ void box_gpu_hiz_pipelines(
  */
 box_gpu_hiz_t* box_gpu_hiz_get(
     box_gpu_t *gpu,
+    int32_t width,
+    int32_t height);
+
+/** Get the pyramid a frozen view culls by: one of its own, built in the frame that captured its
+ * camera and kept since, as the depth of later frames is that of another camera.
+ *
+ * @param gpu The backend
+ * @param v The frozen view
+ * @param frame Frame of the packet
+ * @param width Render width in pixels
+ * @param height Render height in pixels
+ * @return The pyramid, NULL when the frame that captured the camera did not build it
+ */
+box_gpu_hiz_t* box_gpu_hiz_frozen(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    int64_t frame,
     int32_t width,
     int32_t height);
 

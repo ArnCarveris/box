@@ -262,6 +262,7 @@ void box_gpu_grass_place_shadows(
     const box_render_packet_t *packet,
     box_gpu_grass_entity_t *e,
     const box_render_view_t *v,
+    const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u)
 {
     box_gpu_grass_params_t params;
@@ -272,10 +273,10 @@ void box_gpu_grass_place_shadows(
 
     const float *light = v->shadows.direction;
     float reach = box_render_grass_shadow_reach(&e->grass, light);
-    uint32_t n = box_gpu_grass_params(packet, e, u->camera, e->grass.shadow,
+    uint32_t n = box_gpu_grass_params(packet, e, lens->camera, e->grass.shadow,
         e->shadow_capacity, &params);
-    ecs_os_memcpy_n(params.view_proj, u->view_proj, float, 16);
-    box_gpu_grass_pixel(u, params.pixel);
+    ecs_os_memcpy_n(params.view_proj, lens->view_proj, float, 16);
+    box_gpu_grass_pixel(v, lens, u, params.pixel);
     box_gpu_grass_cast_params(e, light, reach, &params);
     if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group, &offset)) {
         e->shadow_recorded = s->recording;
@@ -379,9 +380,9 @@ static bool box_gpu_grass_atlas_camera(
         if (v->scene == scene && v->lights.enabled && !v->impostor &&
             box_camera_has_depth(&v->camera_data))
         {
-            out[0] = v->camera_transform[3][0];
-            out[1] = v->camera_transform[3][1];
-            out[2] = v->camera_transform[3][2];
+            out[0] = box_render_view_cull_transform(v)[3][0];
+            out[1] = box_render_view_cull_transform(v)[3][1];
+            out[2] = box_render_view_cull_transform(v)[3][2];
             result = true;
         }
     }

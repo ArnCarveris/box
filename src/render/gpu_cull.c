@@ -1336,7 +1336,10 @@ void box_gpu_cull_record_late(
 
     WGPUPassTimestampWrites writes;
     int32_t d;
-    box_gpu_hiz_build(gpu, encoder, cv->hiz, depth);
+    if (!cv->hiz->freeze || !cv->hiz->built) {
+        box_gpu_hiz_build(gpu, encoder, cv->hiz, depth);
+    }
+
     box_gpu_cull_dispatches(gpu, encoder, slot, true,
         box_gpu_cull_timed(gpu, slot, true, &writes));
     for (d = cv->first_draw; d < cv->first_draw + cv->draw_count; d ++) {

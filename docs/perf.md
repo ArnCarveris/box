@@ -119,11 +119,11 @@ python3 tools/integration.py perf --env <name> --json tests.json    # bake3 test
 ```
 
 Builds `apps/boxrun` in release (`--cfg` overrides), copies the binary once and runs each scene
-headless (`--port 0`) through a harness `<scene>.run.flecs` that sets `box.perf.Run` again with
+headless through a harness `<scene>.run.flecs` that sets `box.perf.Run` again with
 the scene's members plus `quit: true, report: "<out>/perf/<scene>.json"`.
 
 By hand: a scene whose `Run` sets `quit` and `report`, then
-`bake3 run apps/boxrun --local-env -- --headless --timeout 240 --port 0 <scene>` (the runner
+`bake3 run apps/boxrun --local-env -- --headless --timeout 240 <scene>` (the runner
 builds with `bake3 build apps/boxrun --local-env --cfg release`). Unit tests of the module:
 `bake3 run test/cpu/perf --local-env`.
 

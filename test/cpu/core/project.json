@@ -286,6 +286,28 @@
                 ]
             },
             {
+                "id": "CameraAt",
+                "testcases": [
+                    "parse_name",
+                    "parse_distance",
+                    "parse_angle",
+                    "parse_default_distance",
+                    "parse_invalid",
+                    "distance",
+                    "angle",
+                    "default_distance",
+                    "child_bounds",
+                    "no_mesh",
+                    "camera_with_parent",
+                    "raises_far",
+                    "named_camera",
+                    "first_person_flies",
+                    "large_world",
+                    "unknown_entity",
+                    "no_camera"
+                ]
+            },
+            {
                 "id": "Design",
                 "testcases": [
                     "parse",
@@ -350,7 +372,7 @@
                     "drawn_kept_past_budget",
                     "drops_within_budget",
                     "far_tiles",
-                    "materials_copied",
+                    "material_of_terrain",
                     "bounded_extent",
                     "remove_deletes_tiles",
                     "script",
@@ -780,6 +802,16 @@
                     "disabled_not_played",
                     "no_clip_no_op",
                     "no_animators_no_cost"
+                ]
+            },
+            {
+                "id": "Skin",
+                "testcases": [
+                    "bakes_one_mesh",
+                    "vertices_bound_to_bones",
+                    "material_per_vertex",
+                    "poses_sampled",
+                    "animator_writes_no_components"
                 ]
             },
             {

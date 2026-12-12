@@ -4,7 +4,7 @@
  * tracks of its clip and writes the sampled values into their components.
  */
 
-#include "animation.h"
+#include "skin.h"
 #include <math.h>
 
 ECS_COMPONENT_DECLARE(AnimatorWorld);
@@ -27,6 +27,11 @@ typedef struct AnimatorState {
     bool built;             /**< The bindings were built at least once */
     bool started;           /**< The clip played at least one frame */
     bool dirty;             /**< The hierarchy under the entity changed */
+    bool skinned;           /**< The entity draws a Skin: the clip plays in the vertex stages and
+                             *   no track is bound */
+    bool paused;            /**< Animator.paused of the previous frame */
+    float speed;            /**< Animator.speed of the previous frame */
+    AnimationMode mode;     /**< Animator.mode of the previous frame */
     ecs_vec_t bindings;     /**< animator_binding_t, the valid tracks with a target */
     ecs_vec_t previous;     /**< animator_binding_t, the bindings before the last build */
     ecs_vec_t warned;       /**< ecs_entity_t, tracks whose missing target was reported */
@@ -288,8 +293,9 @@ static bool box_animator_build(
     s->built = true;
     s->duration = duration;
 
+    s->skinned = box_skin_has(world, e);
     ecs_iter_t it = ecs_children(world, a->clip);
-    while (ecs_children_next(&it)) {
+    while (!s->skinned && ecs_children_next(&it)) {
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             box_animator_bind(world, e, s, it.entities[i]);
@@ -448,6 +454,15 @@ static void box_animator_play(
             time = s->duration;
         }
 
+        if (s->skinned && (write || a->speed != s->speed || a->mode != s->mode ||
+            a->paused != s->paused))
+        {
+            ecs_modified(stage, e, Animator);
+        }
+
+        s->speed = a->speed;
+        s->mode = a->mode;
+        s->paused = a->paused;
         if (!a->paused) {
             time = box_animator_advance(a, s, time, dt * a->speed);
         }
@@ -462,6 +477,29 @@ static void box_animator_play(
         s->time = time;
         s->started = true;
     }
+}
+
+bool box_animator_playback(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    box_animator_playback_t *out)
+{
+    const Animator *a = ecs_get(world, e, Animator);
+    const AnimatorState *s = a ? ecs_get(world, e, AnimatorState) : NULL;
+    bool result = a && a->clip && ecs_is_alive(world, a->clip) &&
+        ecs_has(world, a->clip, AnimationClip);
+    if (result) {
+        float d = box_animation_clip_duration(world, a->clip);
+        float t = box_animator_clamp(a->time, 0.0f, d);
+        bool back = s && s->clip == a->clip && s->back;
+        out->clip = a->clip;
+        out->mode = a->mode;
+        out->duration = d;
+        out->phase = a->mode == AnimationPingPong && back ? 2.0f * d - t : t;
+        out->rate = a->paused ? 0.0f : a->speed;
+    }
+
+    return result;
 }
 
 /** Play every animator for one frame.

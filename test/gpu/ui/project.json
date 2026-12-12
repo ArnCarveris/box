@@ -187,9 +187,7 @@
                     "cls_with_args_error",
                     "cls_not_in_session",
                     "cls_from_run",
-                    "cls_unknown_over_session",
-                    "help_lists_console_commands",
-                    "help_over_session_no_console"
+                    "cls_unknown_over_session"
                 ]
             },
             {

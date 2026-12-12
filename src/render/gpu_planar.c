@@ -61,6 +61,7 @@ typedef struct box_gpu_planar_pass_t {
     bool clips;                     /**< The plane crosses the frustum, so it draws */
     box_gpu_view_uniforms_t uniforms; /**< Uniforms of the slot its meshes draw with */
     mat4 view_matrix;               /**< View matrix of the mirrored camera */
+    vec4 shadow_plane;              /**< Shadow plane of the mirrored camera that culls */
     mat4 sky_inv_view_proj;         /**< Inverse view projection of the mirrored camera without
                                      *   the oblique near plane, whose rays the sky casts */
     uint32_t array_width;           /**< Width of the reflection array of its view */
@@ -371,6 +372,47 @@ static uint32_t box_gpu_planar_mips(
     return result > BOX_GPU_PLANAR_MIPS ? BOX_GPU_PLANAR_MIPS : result;
 }
 
+/** Add the cull of a planar reflection, by the mirrored camera its view culls with.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param index Index of the view in the packet
+ * @param rec The planar reflection
+ * @param pass Its pass, which receives the shadow plane
+ */
+static void box_gpu_planar_cull(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    int32_t index,
+    const box_render_planar_t *rec,
+    box_gpu_planar_pass_t *pass)
+{
+    const box_gpu_lens_t *lens = box_gpu_lens(gpu, pass->view_slot);
+    mat4 view, inv, oblique, view_proj;
+    vec4 clip, camera;
+    int32_t i, j;
+    glm_mat4_mul(ECS_CONST_CAST(vec4*, lens->view), ECS_CONST_CAST(vec4*, rec->reflection), view);
+    glm_mat4_inv(view, inv);
+    for (j = 0; j < 4; j ++) {
+        clip[j] = 0;
+        for (i = 0; i < 4; i ++) {
+            clip[j] += inv[j][i] * rec->clip[i];
+        }
+    }
+
+    box_render_planar_oblique(ECS_CONST_CAST(vec4*, lens->proj), clip, oblique);
+    glm_mat4_mul(oblique, view, view_proj);
+    glm_mat4_mulv(ECS_CONST_CAST(vec4*, rec->reflection), ECS_CONST_CAST(float*, lens->camera),
+        camera);
+    box_gpu_lens_shadow_plane(view, pass->shadow_plane);
+    box_gpu_cull_reflect_add(gpu, packet, index, pass->slot, view_proj, camera,
+        oblique[1][1] * (float)pass->height * 0.5f, rec->exclude_page, rec->exclude_slot);
+    if (pass->clips) {
+        box_gpu_particles_cull_add(gpu, ecs_vec_get_t(&packet->views, box_render_view_t, index),
+            pass->slot, view_proj, oblique[1][1] * (float)pass->height * 0.5f);
+    }
+}
+
 int32_t box_gpu_planar_add(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
@@ -442,8 +484,7 @@ int32_t box_gpu_planar_add(
         glm_vec4_zero(r->fog_grid);
         glm_mat4_copy(r->view_proj, r->prev_view_proj);
         ecs_os_memset_n(r->temporal, 0, uint32_t, 4);
-        box_gpu_cull_reflect_add(gpu, packet, index, pass->slot, r->view_proj, rec->camera,
-            oblique[1][1] * (float)pass->height * 0.5f, rec->exclude_page, rec->exclude_slot);
+        box_gpu_planar_cull(gpu, packet, index, rec, pass);
         result += 2;
     }
 
@@ -478,6 +519,7 @@ void box_gpu_planar_uniforms(
         *lit = pass->uniforms;
         *mirror = pass->uniforms;
         glm_mat4_copy(ECS_CONST_CAST(vec4*, pass->view_matrix), mirror->view);
+        glm_vec4_copy(ECS_CONST_CAST(float*, pass->shadow_plane), mirror->shadow_plane);
     }
 
     for (i = 0; gpu->planar && i < ecs_vec_count(&gpu->planar->passes); i ++) {
@@ -792,7 +834,7 @@ static void box_gpu_planar_sky(
         inv_view_proj);
     wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &mirrored);
     wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
-    box_gpu_particles_draw(gpu, rp, BOX_GPU_HDR_FORMAT, v, NULL);
+    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL);
     wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &lit);
     wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }
@@ -899,6 +941,7 @@ void box_gpu_planar_render(
         }
 
         box_gpu_cull_record(gpu, encoder, pass->slot);
+        box_gpu_particles_cull_record(gpu, encoder, pass->slot);
         WGPURenderPassColorAttachment attachment = {
             .view = img->color_view,
             .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,

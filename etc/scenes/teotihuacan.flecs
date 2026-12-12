@@ -1,0 +1,55 @@
+include ui/widgets
+include trees/generator
+include teotihuacan/state
+include teotihuacan/ground
+include teotihuacan/materials
+include teotihuacan/plants
+include teotihuacan/flora
+include teotihuacan/terrain
+include teotihuacan/sky
+include teotihuacan/smoke
+include teotihuacan/objects
+include teotihuacan/props
+include teotihuacan/people
+include teotihuacan/bustle
+include teotihuacan/kit
+include teotihuacan/pyramids
+include teotihuacan/compound
+include teotihuacan/city
+include teotihuacan/wild
+include teotihuacan/complexes
+include teotihuacan/monuments
+include teotihuacan/life
+include teotihuacan/player
+include teotihuacan/view
+include teotihuacan/window
+include teotihuacan/hud
+include teotihuacan/audio
+
+using box.light
+using box.view
+
+$ {
+  box.app.FpsTarget: {60}
+  Scene: {
+    reflections: true,
+    environment: true,
+    aerial_perspective: true,
+    cookies: true,
+    shader_features: {
+      Extended: {
+        alpha_cutout: true,
+        diffuse_transmission: true,
+        triplanar: true,
+        blend_modes: true,
+        water: true,
+        texture_scroll: true,
+        wind: true
+      },
+      Terrain: {
+        texture_blend: true,
+        triplanar: true
+      }
+    }
+  }
+}

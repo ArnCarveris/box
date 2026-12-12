@@ -1,0 +1,42 @@
+/**
+ * @file render/skin.c
+ * @brief Animation state of the instances of a Skin: the clip and the playback of its Animator
+ * in the surface record of an instance, and the clock the vertex stages play it by.
+ *
+ * A record holds how the clip plays as a function of the world time, so it is written only
+ * when the Animator is set or seeked, not while it plays.
+ */
+
+#include "draw.h"
+#include <math.h>
+
+void box_render_skin_clock(
+    double time,
+    float out[2])
+{
+    double t = isfinite(time) && time > 0.0 ? time : 0.0;
+    double whole = floor(t / BOX_RENDER_SKIN_CLOCK);
+    out[0] = (float)whole;
+    out[1] = (float)(t - whole * BOX_RENDER_SKIN_CLOCK);
+}
+
+void box_draws_skin(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    box_render_surface_t *out)
+{
+    const Skin *skin = ecs_get(world, e, Skin);
+    box_animator_playback_t playback = {0};
+    int32_t clip = -1;
+    if (skin && box_animator_playback(world, e, &playback)) {
+        clip = box_skin_clip(skin, playback.clip);
+    }
+
+    out->p[1][0] = playback.phase;
+    out->p[1][1] = playback.rate;
+    box_render_skin_clock(ecs_get_world_info(world)->world_time_total, &out->p[1][2]);
+    out->p[2][0] = (float)clip;
+    out->p[2][1] = (float)playback.mode;
+    out->p[2][2] = 0.0f;
+    out->p[2][3] = 0.0f;
+}

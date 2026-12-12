@@ -97,6 +97,7 @@ void box_gpu_draw_init(
     ecs_map_init(&gpu->forward, NULL);
     ecs_map_init(&gpu->forward_previous, NULL);
     ecs_vec_init_t(NULL, &gpu->view_data, uint8_t, 0);
+    ecs_vec_init_t(NULL, &gpu->lenses, box_gpu_lens_t, 0);
     ecs_vec_init_t(NULL, &gpu->view_unfogged, int32_t, 0);
     box_gpu_copy_init(gpu);
     box_gpu_light_init(gpu);
@@ -574,6 +575,7 @@ void box_gpu_draw_fini(
     ecs_map_fini(&gpu->buffers);
     box_gpu_copy_fini(gpu);
     ecs_vec_fini_t(NULL, &gpu->view_data, uint8_t);
+    ecs_vec_fini_t(NULL, &gpu->lenses, box_gpu_lens_t);
     ecs_vec_fini_t(NULL, &gpu->view_unfogged, int32_t);
     box_gpu_forward_reset(gpu, false);
     ecs_map_fini(&gpu->forward);
@@ -957,6 +959,7 @@ static int32_t box_gpu_view_write(
     ecs_vec_set_count_t(NULL, &gpu->view_data, uint8_t, count * BOX_GPU_VIEW_STRIDE);
     ecs_vec_clear(&gpu->area_views);
     box_gpu_cull_begin(gpu, packet);
+    box_gpu_particles_cull_begin(gpu);
     box_gpu_planar_begin(gpu);
     box_gpu_shadow_begin(gpu, packet->frame);
     for (i = 0; i < count; i ++) {
@@ -981,7 +984,9 @@ static int32_t box_gpu_view_write(
         u->viewport[3] = 1.0f / (float)(t->desc.render_height > 0 ? t->desc.render_height : 1);
         box_gpu_history_uniforms(gpu, t, packet, v, proj, u);
         box_gpu_light_uniforms(gpu, v, proj, u);
-        box_gpu_shadow_uniforms(gpu, v, proj, result, packet->frame,
+        box_gpu_lens_t *lens = box_gpu_lens_write(gpu, t, v, result);
+        box_gpu_lens_shadow_plane(lens->view, u->shadow_plane);
+        box_gpu_shadow_uniforms(gpu, v, lens->proj, result, packet->frame,
             box_gpu_grass_cascades(gpu, packet, v), u);
         box_gpu_atlas_uniforms(gpu, v, u);
         box_gpu_atmosphere_uniforms(gpu, v, u);
@@ -992,8 +997,10 @@ static int32_t box_gpu_view_write(
         box_gpu_display_uniforms(gpu, packet, v, u);
         glm_vec4_copy(ECS_CONST_CAST(float*, v->water_clip), u->water_clip);
         box_gpu_origin_split(packet->origin, u->origin);
-        box_gpu_cull_add(gpu, t, packet, i, result, proj, u);
+        box_gpu_cull_add(gpu, t, packet, i, result, lens, u);
         *ecs_vec_append_t(NULL, &gpu->area_views, const box_render_view_t*) = v;
+        box_gpu_particles_cull_add(gpu, v, result, lens->view_proj,
+            lens->proj[1][1] * (float)t->desc.render_height * 0.5f);
         result ++;
     }
 
@@ -1019,6 +1026,7 @@ static int32_t box_gpu_view_write(
     unfogged = box_gpu_fog_volumes_unfogged_write(gpu, result, result + extra);
     if (result) {
         box_gpu_cull_upload(gpu);
+        box_gpu_particles_cull_upload(gpu);
         box_gpu_shadow_upload(gpu, result);
         box_gpu_view_reserve(gpu, result + extra + unfogged);
         wgpuQueueWriteBuffer(gpu->queue, gpu->view_buffer, 0,
@@ -1291,7 +1299,7 @@ static bool box_gpu_draw_particles(
 {
     bool result = true, rebind = true;
     if (!vp->soft && !vp->fog && !vp->planets) {
-        result = box_gpu_particles_draw(gpu, vp->pass, format, v, NULL);
+        result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, NULL);
         rebind = result;
     } else {
         wgpuRenderPassEncoderEnd(vp->pass);
@@ -1312,7 +1320,7 @@ static bool box_gpu_draw_particles(
                 vp->glass, BOX_GPU_FOG_SEGMENT_BEHIND);
         }
 
-        box_gpu_particles_draw(gpu, vp->pass, format, v, vp->depth_sample);
+        box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->depth_sample);
         rebind = !last;
         if (!last) {
             wgpuRenderPassEncoderEnd(vp->pass);
@@ -1830,6 +1838,7 @@ void box_gpu_draw_views(
         box_gpu_light_cluster(gpu, t, encoder, v, slot);
         bool prepasses = box_gpu_draw_prepasses(gpu, packet, v, slot);
         box_gpu_cull_record(gpu, encoder, slot);
+        box_gpu_particles_cull_record(gpu, encoder, slot);
         box_gpu_grass_record(gpu, encoder, packet, v, slot, prepasses);
         box_gpu_shadow_render(gpu, encoder, packet, i, slot);
         box_gpu_planar_render(gpu, t, encoder, packet, v, slot);

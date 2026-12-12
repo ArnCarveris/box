@@ -1216,7 +1216,7 @@ static void box_draws_send_batch(
     out->bake = b->key.bake;
     out->carried = b->key.carried;
     out->surface = b->key.surface;
-    out->wind = b->key.wind;
+    out->wind = b->key.wind || b->key.skin;
     out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
     ecs_os_memcpy_n(out->range, b->key.range, float, 3);
     out->impostor = b->key.impostor != 0;
@@ -1367,7 +1367,7 @@ static void box_draws_send_blended(
             out->fixture = b->key.fixture;
             out->owner = b->key.owner;
             out->surface = b->key.surface;
-            out->wind = b->key.wind;
+            out->wind = b->key.wind || b->key.skin;
             out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
             ecs_os_memcpy_n(out->range, b->key.range, float, 3);
             out->mesh = b->key.mesh;

@@ -503,15 +503,12 @@ typedef char* (*box_console_command_cb)(
     int32_t args,
     bool *error);
 
-/** A console command, listed by help in the console group */
+/** A console command */
 typedef struct box_console_command_t {
     const char *name;               /**< Command name */
     const char *brief;              /**< One line description */
     box_console_command_cb run;     /**< Runs after the line is in the scrollback */
 } box_console_command_t;
-
-/** Spaces between the name column and the brief, as help lists the session commands */
-#define BOX_CONSOLE_HELP_GAP (2)
 
 /** The cls command: empty the scrollback, including the line of cls itself.
  *
@@ -608,46 +605,16 @@ const char* box_console_command_at(
     return cmd ? cmd->name : NULL;
 }
 
-/** Append the console group of help: a header and the console commands with their briefs, in
- * the colors of the groups and commands of the session help.
- *
- * @param out The output
- * @param only The command to list, NULL for all of them
- */
-static void box_console_help(
-    box_console_out_t *out,
-    const box_console_command_t *only)
-{
-    int32_t i, len, width = 0;
-    box_console_out_add(out, BoxOutputGroup, BOX_CONSOLE_HELP_GROUP, -1);
-    box_console_out_add(out, BoxOutputDim, " (console only)", -1);
-    for (i = 0; i < BOX_CONSOLE_COMMAND_COUNT; i ++) {
-        len = (int32_t)strlen(box_console_commands[i].name);
-        width = len > width ? len : width;
-    }
-
-    for (i = 0; i < BOX_CONSOLE_COMMAND_COUNT; i ++) {
-        const box_console_command_t *cmd = &box_console_commands[i];
-        if (!only || only == cmd) {
-            len = (int32_t)strlen(cmd->name);
-            box_console_out_add(out, BoxSpanNone, "\n", 1);
-            box_console_out_add(out, BoxOutputCommand, cmd->name, len);
-            ecs_strbuf_append(&out->buf, "%*s", width + BOX_CONSOLE_HELP_GAP - len, "");
-            box_console_out_add(out, BoxOutputBrief, cmd->brief, -1);
-        }
-    }
-}
-
 char* box_console_exec(
     ecs_world_t *world,
     box_console_t *con,
     const char *line,
     bool *error)
 {
-    const char *p = line, *word, *topic;
-    int32_t len, topic_len, skip, args;
-    const box_console_command_t *cmd, *help_cmd = NULL;
-    bool failed = false, help, help_group;
+    const char *p = line, *word;
+    int32_t len, skip, args = 0;
+    const box_console_command_t *cmd;
+    bool failed = false;
     char *result = NULL, *prompt;
     box_console_out_t out;
     ecs_vec_t spans, prompt_spans;
@@ -658,25 +625,10 @@ char* box_console_exec(
     box_console_syntax(world, con, line, &spans, NULL);
     prompt = box_console_prompt(world, con, &prompt_spans);
     word = box_console_word(&p, &len);
-    topic = box_console_word(&p, &topic_len);
-    for (args = topic != NULL; box_console_word(&p, &skip); args ++) { }
+    for (; box_console_word(&p, &skip); args ++) { }
     cmd = box_console_command(word, len);
-    help = word && len == 4 && !strncmp(word, "help", 4) && args <= 1;
-    help_cmd = help ? box_console_command(topic, topic_len) : NULL;
-    help_group = help && topic && topic_len == (int32_t)strlen(BOX_CONSOLE_HELP_GROUP) &&
-        !strncmp(topic, BOX_CONSOLE_HELP_GROUP, (size_t)topic_len);
-    if (help_cmd || help_group) {
-        box_console_help(&out, help_cmd);
-    } else if (!cmd) {
+    if (!cmd) {
         box_console_out_run(world, con, box_console_session(world, con), line, &out, &failed);
-    }
-
-    if (help && !topic && !failed) {
-        if (box_console_out_len(&out)) {
-            box_console_out_add(&out, BoxSpanNone, "\n\n", 2);
-        }
-
-        box_console_help(&out, NULL);
     }
 
     box_console_history_add(con, line);

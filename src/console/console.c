@@ -74,7 +74,6 @@ static void box_console_ctor(
                 .param = {255, 166, 87},
                 .type = {126, 231, 135},
                 .brief = {175, 184, 198},
-                .group = {240, 246, 252},
                 .match = {255, 214, 10},
                 .added = {86, 211, 100},
                 .removed = {248, 81, 73},

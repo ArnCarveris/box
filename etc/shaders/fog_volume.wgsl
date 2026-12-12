@@ -253,7 +253,7 @@ fn light_cell(p: vec3f) {
 fn fog_shadow(p: vec3f) -> f32 {
     let end = view.shadow_params.y;
     let start = min(view.shadow_params.x, end * (1.0 - FOG_SHADOW_FADE));
-    let depth = -(view.view * vec4f(p, 1.0)).z;
+    let depth = dot(view.shadow_plane, vec4f(p, 1.0));
     let fade = clamp((depth - start) / max(end - start, 1e-4), 0.0, 1.0);
     if (fade >= 1.0) {
         return 1.0;

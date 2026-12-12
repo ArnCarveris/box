@@ -191,6 +191,7 @@ static int box_render_capture_camera(
     if (source) {
         v->view = source->view;
         v->cull = source->cull;
+        v->freeze = source->freeze;
         v->debug = source->debug;
         v->debug_box_first = source->debug_box_first;
         v->debug_box_count = source->debug_box_count;

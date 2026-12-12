@@ -300,7 +300,10 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
     s.coat_roughness = clamp(vo_layers(f).y, MIN_ROUGHNESS, 1.0);
     s.sheen = max(vo_sheen(f).rgb, vec3f(0.0));
     s.sheen_roughness = clamp(vo_sheen(f).w, SHEEN_MIN_ROUGHNESS, 1.0);
-    if (front) {
+    if (front && !vo_textured(f)) {
+        s.normal = geometric;
+        s.geometric = geometric;
+    } else if (front) {
         s.albedo *= albedo.rgb;
         s.alpha *= albedo.a;
         s.metallic = clamp(f.uv.z * orm.b, 0.0, 1.0);

@@ -11,6 +11,7 @@
  */
 
 #include "render.h"
+#include "../world/world.h"
 #include <math.h>
 
 /** The origin the renderer draws relative to, a singleton of the world */
@@ -54,8 +55,13 @@ void box_render_origin(
     if (o && o->frame != frame) {
         o->frame = frame;
         if (box_world_focus(real, &focus, 1)) {
+            dvec3 position;
+            if (!box_world_position(real, focus.entity, position)) {
+                box_dvec3_copy(focus.position, position);
+            }
+
             for (i = 0; i < 3; i ++) {
-                o->origin[i] = box_render_origin_follow(o->origin[i], focus.position[i]);
+                o->origin[i] = box_render_origin_follow(o->origin[i], position[i]);
             }
         }
     }

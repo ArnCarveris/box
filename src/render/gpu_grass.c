@@ -980,14 +980,13 @@ uint32_t box_gpu_grass_params(
 }
 
 void box_gpu_grass_pixel(
+    const box_render_view_t *v,
+    const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u,
     float out[4])
 {
-    if (u->lights[3]) {
-        out[1] = 2.0f * u->cluster[1] * u->viewport[3];
-    } else {
-        out[0] = 2.0f * u->cluster[1] * u->viewport[3];
-    }
+    float scale = lens->proj[1][1] != 0 ? 1.0f / lens->proj[1][1] : 1.0f;
+    out[box_render_view_cull_camera(v)->ortho ? 1 : 0] = 2.0f * scale * u->viewport[3];
 }
 
 /** Fill the params of a Grass in a view: its blades out to where they end, culled by the
@@ -996,6 +995,7 @@ void box_gpu_grass_pixel(
  * @param packet The packet
  * @param e The Grass
  * @param v The view
+ * @param lens The camera the view culls with
  * @param u The uniforms of the view
  * @param out Receives the params
  * @return The patches along an edge of the grid
@@ -1004,12 +1004,14 @@ static uint32_t box_gpu_grass_view_params(
     const box_render_packet_t *packet,
     const box_gpu_grass_entity_t *e,
     const box_render_view_t *v,
+    const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u,
     box_gpu_grass_params_t *out)
 {
-    uint32_t n = box_gpu_grass_params(packet, e, u->camera, e->grass.lod[2], e->capacity, out);
-    ecs_os_memcpy_n(out->view_proj, u->view_proj, float, 16);
-    box_gpu_grass_pixel(u, out->pixel);
+    uint32_t n = box_gpu_grass_params(packet, e, lens->camera, e->grass.lod[2], e->capacity,
+        out);
+    ecs_os_memcpy_n(out->view_proj, lens->view_proj, float, 16);
+    box_gpu_grass_pixel(v, lens, u, out->pixel);
 
     if (box_render_grass_cascades(&e->grass, &v->shadows)) {
         out->caster[0] = e->grass.shadow;
@@ -1094,6 +1096,7 @@ done:
  * @param packet The packet
  * @param e The Grass
  * @param v The view
+ * @param lens The camera the view culls with
  * @param u The uniforms of the view
  * @param hiz The pyramid, NULL to cull by none
  */
@@ -1104,11 +1107,12 @@ static void box_gpu_grass_place_blades(
     const box_render_packet_t *packet,
     box_gpu_grass_entity_t *e,
     const box_render_view_t *v,
+    const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u,
     const box_gpu_hiz_t *hiz)
 {
     box_gpu_grass_params_t params;
-    uint32_t n = box_gpu_grass_view_params(packet, e, v, u, &params), offset = 0;
+    uint32_t n = box_gpu_grass_view_params(packet, e, v, lens, u, &params), offset = 0;
     if (hiz) {
         params.hiz[0] = hiz->width;
         params.hiz[1] = hiz->height;
@@ -1156,6 +1160,7 @@ void box_gpu_grass_record(
     }
 
     const box_gpu_view_uniforms_t *u = box_gpu_grass_uniforms(gpu, slot);
+    const box_gpu_lens_t *lens = box_gpu_lens(gpu, slot);
     bool late = box_gpu_cull_occludes(gpu, slot);
     s->recording ++;
     s->view = v;
@@ -1178,10 +1183,10 @@ void box_gpu_grass_record(
         }
 
         if (!late) {
-            box_gpu_grass_place_blades(gpu, s, pass, packet, e, v, u, NULL);
+            box_gpu_grass_place_blades(gpu, s, pass, packet, e, v, lens, u, NULL);
         }
 
-        box_gpu_grass_place_shadows(gpu, s, pass, packet, e, v, u);
+        box_gpu_grass_place_shadows(gpu, s, pass, packet, e, v, lens, u);
     }
 
     if (pass) {
@@ -1208,6 +1213,7 @@ void box_gpu_grass_record_late(
     }
 
     const box_gpu_view_uniforms_t *u = box_gpu_grass_uniforms(gpu, slot);
+    const box_gpu_lens_t *lens = box_gpu_lens(gpu, slot);
     s->hiz = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = s->hiz_layout,
         .entryCount = 1,
@@ -1224,9 +1230,9 @@ void box_gpu_grass_record_late(
             pass = box_gpu_grass_pass(gpu, s, encoder);
         }
 
-        box_gpu_grass_place_blades(gpu, s, pass, packet, e, v, u, cv->hiz);
+        box_gpu_grass_place_blades(gpu, s, pass, packet, e, v, lens, u, cv->hiz);
         if (s->shadows_late) {
-            box_gpu_grass_place_shadows(gpu, s, pass, packet, e, v, u);
+            box_gpu_grass_place_shadows(gpu, s, pass, packet, e, v, lens, u);
         }
     }
 

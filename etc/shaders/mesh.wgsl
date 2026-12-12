@@ -42,7 +42,10 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
     s.emissive = vo_emissive(f);
     s.normal = -geometric;
     s.geometric = -geometric;
-    if (front) {
+    if (front && !vo_textured(f)) {
+        s.normal = geometric;
+        s.geometric = geometric;
+    } else if (front) {
         s.albedo *= layers.albedo.rgb;
         s.alpha *= layers.albedo.a;
         s.metallic = clamp(f.uv.z * layers.orm.b, 0.0, 1.0);

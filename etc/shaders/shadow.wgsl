@@ -8,6 +8,7 @@ enable clip_distances;
 #include "include/material.wgsl"
 #include "include/blend.wgsl"
 #include "include/wind.wgsl"
+#include "include/skin.wgsl"
 #include "include/draw_range.wgsl"
 #include "include/impostor_card.wgsl"
 
@@ -153,6 +154,8 @@ fn caster_world(slot: u32, vertex: vec3f) -> vec3f {
         position.y *= surface_data.p[1].y;
     } else if (surface_data.p[0].x == TERRAIN_SURFACE) {
         position = terrain_vertex(vertex).position;
+    } else if (surface_data.p[0].x == SKIN_SURFACE) {
+        position = skin_vertex(vertex, vec3f(0.0, 1.0, 0.0)).position;
     } else if (surface_data.p[0].x != 0.0) {
         position = surface_position(i32(position.z), position.x, position.y);
     }
@@ -179,6 +182,10 @@ fn caster_local(v: VertexIn) -> CasterLocal {
         let t = terrain_vertex(v.position);
         position = t.position;
         normal = t.normal;
+    } else if (surface_data.p[0].x == SKIN_SURFACE) {
+        let s = skin_vertex(v.position, v.normal);
+        position = s.position;
+        normal = s.normal;
     } else if (surface_data.p[0].x == 1.0 && v.position.z < 2.0) {
         let sample = surface_sweep_sample(i32(v.position.z), v.position.x, v.position.y);
         position = sample.position;
@@ -363,6 +370,12 @@ fn caster_reveal(v: VertexIn, d: VertexData) -> f32 {
         d.data1);
 }
 
+// Make the bones and weights of a vertex of a caster with per vertex data and the clock of the
+// frame available to skin_vertex, for the casters of a Skin.
+fn caster_skin_data(d: VertexData) {
+    skin_vertex_data(d.data0, d.data1, materials[0].motion[2].zw);
+}
+
 // The plain swaying casters with per vertex data (box_gpu_vertex_data), which a WindSway with
 // pivots reads.
 @vertex fn vs_data(v: VertexIn, d: VertexData) -> ShadowOut {
@@ -373,6 +386,7 @@ fn caster_reveal(v: VertexIn, d: VertexData) -> f32 {
 
 @vertex fn vs_surface_data(v: VertexIn, d: VertexData) -> ShadowOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
+    caster_skin_data(d);
     return ShadowOut(caster_position(slot_of(v.slot), v.position), caster_range(v.slot));
 }
 
@@ -395,6 +409,7 @@ fn caster_reveal(v: VertexIn, d: VertexData) -> f32 {
 
 @vertex fn vs_cutout_surface_data(v: VertexIn, d: VertexData) -> CasterOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
+    caster_skin_data(d);
     var o = caster_cutout_surface(v);
     o.reveal = caster_reveal(v, d);
     return o;
@@ -507,6 +522,7 @@ fn point_cutout_surface(v: VertexIn) -> PointOut {
 
 @vertex fn vs_point_surface_data(v: VertexIn, d: VertexData) -> PointShadowOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
+    caster_skin_data(d);
     let world = caster_world(slot_of(v.slot), v.position);
     return PointShadowOut(octant_position(world), octant_clip(world));
 }
@@ -528,6 +544,7 @@ fn point_cutout_surface(v: VertexIn) -> PointOut {
 
 @vertex fn vs_point_cutout_surface_data(v: VertexIn, d: VertexData) -> PointOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
+    caster_skin_data(d);
     var o = point_cutout_surface(v);
     o.reveal = caster_reveal(v, d);
     return o;

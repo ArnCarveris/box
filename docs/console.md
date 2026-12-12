@@ -11,7 +11,7 @@ coloring, typed output, history, Tab completion and readline keys. Module `box.c
 |---|---|
 | `Console` (singleton, `box.console.Console`) | `open`, `width` (0.5 of surface, from the left), `height` (1, from the top), `font_size` (16 pt), `line_height` (20), `padding` (10), `scrollback` (1000 rows), `background` (rgba), `border`, `text`, `command`, `error`, `input` (rgb), `syntax`, `output` |
 | `Syntax` (`ConsoleSyntax`) | Input line colors: `name`, `unknown`, `entity`, `missing`, `number`, `string`, `boolean`, `value`, `extra`, `scope`, `symbol`, `ghost` |
-| `Output` (`ConsoleOutput`) | Output colors by result type: `dim`, `entity`, `component`, `key`, `number`, `string`, `boolean`, `keyword`, `command`, `param`, `type`, `brief`, `group`, `match`, `added`, `removed` and the ANSI colors `red green yellow blue magenta cyan white grey` |
+| `Output` (`ConsoleOutput`) | Output colors by result type: `dim`, `entity`, `component`, `key`, `number`, `string`, `boolean`, `keyword`, `command`, `param`, `type`, `brief`, `match`, `added`, `removed` and the ANSI colors `red green yellow blue magenta cyan white grey` |
 | `box.console.toggle` | `Action` bound to the grave key; enabled only while the world has a `Surface` |
 | `console.session` | Shell session the lines run in (created on first open) |
 | `console.ui`, `console.view` | Scene root and view of the content, drawn at `BOX_VIEW_ORDER_CONSOLE` (after every other view, over the fps panel and editor) |

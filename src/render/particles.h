@@ -322,7 +322,7 @@ void box_render_particles_ride(
  * @param p The packet
  * @param handle Handle of the shader
  * @return Whether it simulates a pool for the simulation shader, or a pool has particles a
- *         view may draw for the draw shader
+ *         view may draw for the cull and the draw shader
  */
 bool box_render_particles_use(
     const box_render_packet_t *p,
