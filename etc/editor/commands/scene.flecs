@@ -446,7 +446,7 @@ fn assign_to(e: entity, component: id, member: string, value: string, key: strin
   }
 
   if path_placed_transform(e, component) {
-    fail("{title} of {e.path()} is placed by the PathPlace of {e.parent().path()}")
+    fail("{title} of {e.path()} is placed by {e.parent().path()}")
   }
 
   if v.declared && !v.constant {

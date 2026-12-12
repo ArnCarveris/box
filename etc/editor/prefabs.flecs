@@ -68,13 +68,13 @@ fn instance_root(e: entity) -> entity {
   found
 }
 
-// Whether an entity is an instance a PathPlace placed: what is set on it goes into the statement
-// of the PathPlace entity, in a block named after its slot
+// Whether an entity is an instance a PathPlace or a pcg.Area placed: what is set on it goes into
+// the statement of the entity that placed it, in a block named after its slot
 fn path_placed(e: entity) -> bool {
-  e != 0 && e.has(box.world.PathPlaced)
+  e != 0 && (e.has(box.world.PathPlaced) || e.has(box.world.pcg.Placed))
 }
 
-// Whether a component of an entity is the place a PathPlace gives it
+// Whether a component of an entity is the place a PathPlace or a pcg.Area gives it
 fn path_placed_transform(e: entity, component: id) -> bool {
   const name = reflect.id(component)
   path_placed(e) && (name == "box.transform.Position" || name == "box.transform.Rotation" ||

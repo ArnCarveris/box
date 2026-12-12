@@ -308,6 +308,11 @@
                     "brush_and_overlay"
                 ]
             }, {
+                "id": "PcgEdit",
+                "testcases": [
+                    "placed_instance_edits_its_slot"
+                ]
+            }, {
                 "id": "Wait",
                 "testcases": [
                     "frame_wait",
