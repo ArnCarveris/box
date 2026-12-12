@@ -1,8 +1,8 @@
 /**
  * @file terrain/biome.c
  * @brief The biome of a Terrain: its materials get stable slices of the palette of the terrain,
- * and the weights of its layers are lowered to texture graph nodes that the tiles of the
- * terrain evaluate as their masks.
+ * the weights of its layers are lowered to texture graph nodes, four to a rule node that the
+ * tiles evaluate as an image, and the layers become the ops of the stack the resolve composites.
  */
 
 #include "tileset.h"
@@ -11,23 +11,23 @@
 
 ECS_COMPONENT_DECLARE(TerrainPalette);
 
-/** Node indices of the lowered weights */
-typedef enum box_terrain_biome_node_t {
-    BoxBiomeRaw,        /**< The weight of each layer */
-    BoxBiomeClamped,    /**< Limited to 0..1 */
-    BoxBiomeOpen,       /**< One minus each */
-    BoxBiomeOpen0,      /**< What layer 0 leaves open */
-    BoxBiomeOpen1,      /**< What layer 1 leaves open */
-    BoxBiomeOpen2,      /**< What layer 2 leaves open */
-    BoxBiomeOpen3,      /**< What layer 3 leaves open */
-    BoxBiomeAbove1,     /**< What the layers above layer 1 leave open */
-    BoxBiomeAbove0,     /**< What the layers above layer 0 leave open */
-    BoxBiomeAbove,      /**< What the layers above each leave open */
-    BoxBiomeComposite,  /**< Each layer over the ones before it */
-    BoxBiomeCovered,    /**< What no layer covers */
-    BoxBiomeSum,        /**< Sum of the composite */
-    BoxBiomeWeights     /**< The composite normalized */
-} box_terrain_biome_node_t;
+/** Radius of the ring of the curvature of a layer in meters */
+#define BOX_TERRAIN_CURVATURE_RADIUS (4.0f)
+
+/** Octaves of the noise of a layer */
+#define BOX_TERRAIN_NOISE_OCTAVES (3)
+
+/** Steepest slope a range of a layer resolves in degrees, below the vertical */
+#define BOX_TERRAIN_SLOPE_MAX (89.9f)
+
+/** The nodes a lowering shares between the layers of a biome */
+typedef struct box_terrain_lowering_t {
+    ecs_world_t *world;     /**< The world */
+    ecs_entity_t parent;    /**< Parent of the nodes made */
+    ecs_entity_t height;    /**< Height node of the terrain */
+    ecs_entity_t slope;     /**< TexSlope of the height, 0 until a layer needs it */
+    ecs_entity_t ridges;    /**< Curvature of the height positive on ridges, 0 until needed */
+} box_terrain_lowering_t;
 
 void box_terrain_palette_assign(
     TerrainPalette *palette,
@@ -99,8 +99,7 @@ static void box_terrain_biome_report(
     }
 
     if (t->masks) {
-        ecs_err("Terrain '%s': masks and biome cannot be combined, the layer weights of the "
-            "biome are the masks", name);
+        ecs_err("Terrain '%s': masks and biome cannot be combined", name);
     }
 
     if (layers > BOX_TERRAIN_BIOME_LAYERS) {
@@ -113,59 +112,306 @@ done:
     return;
 }
 
-/** Make the nodes of the weights of a palette, children of its container in a scene.
+/** Make a node of a lowering.
  *
- * @param world The world
- * @param p The palette
- * @param scene The scene of the terrain
+ * @param l The lowering
+ * @return The node entity
  */
-static void box_terrain_biome_nodes(
-    ecs_world_t *world,
-    TerrainPalette *p,
-    ecs_entity_t scene)
+static ecs_entity_t box_terrain_lower_node(
+    box_terrain_lowering_t *l)
 {
-    int32_t i;
-    if (p->container && ecs_is_alive(world, p->container)) {
+    return ecs_new_w_pair(l->world, EcsChildOf, l->parent);
+}
+
+/** Multiply two optional scalar nodes of a lowering.
+ *
+ * @param l The lowering
+ * @param a A node, 0 for 1
+ * @param b A node, 0 for 1
+ * @return Their product, 0 for 1
+ */
+static ecs_entity_t box_terrain_lower_product(
+    box_terrain_lowering_t *l,
+    ecs_entity_t a,
+    ecs_entity_t b)
+{
+    ecs_entity_t result = a ? a : b;
+    if (a && b) {
+        result = box_terrain_lower_node(l);
+        ecs_set(l->world, result, TexMultiply, { .a = a, .b = b });
+    }
+
+    return result;
+}
+
+/** Check whether a range of a layer is set.
+ *
+ * @param r The range
+ * @return Whether one of its values is not 0
+ */
+static bool box_terrain_range_set(
+    const BiomeRange *r)
+{
+    return r->min != 0.0f || r->max != 0.0f || r->fade != 0.0f;
+}
+
+/** Lower a range of a value to the weight that is 1 between its ends and fades beyond them.
+ *
+ * @param l The lowering
+ * @param input Scalar node of the value
+ * @param lo0 Value where the weight starts to rise
+ * @param lo1 Value where it reaches 1
+ * @param hi0 Value where it starts to fall
+ * @param hi1 Value where it reaches 0
+ * @return The node of the weight
+ */
+static ecs_entity_t box_terrain_lower_band(
+    box_terrain_lowering_t *l,
+    ecs_entity_t input,
+    float lo0,
+    float lo1,
+    float hi0,
+    float hi1)
+{
+    ecs_entity_t rise = box_terrain_lower_node(l);
+    ecs_entity_t fall = box_terrain_lower_node(l);
+    ecs_entity_t below = box_terrain_lower_node(l);
+    ecs_set(l->world, rise, TexSmoothstep, { .input = input,
+        .edge0_value = { lo0, lo0, lo0, lo0 }, .edge1_value = { lo1, lo1, lo1, lo1 } });
+    ecs_set(l->world, fall, TexSmoothstep, { .input = input,
+        .edge0_value = { hi0, hi0, hi0, hi0 }, .edge1_value = { hi1, hi1, hi1, hi1 } });
+    ecs_set(l->world, below, TexSubtract, { .a_value = { 1, 1, 1, 1 }, .b = fall });
+
+    return box_terrain_lower_product(l, rise, below);
+}
+
+/** Lower a range of a layer over a value.
+ *
+ * @param l The lowering
+ * @param input Scalar node of the value
+ * @param r The range
+ * @return The node of the weight
+ */
+static ecs_entity_t box_terrain_lower_range(
+    box_terrain_lowering_t *l,
+    ecs_entity_t input,
+    const BiomeRange *r)
+{
+    float fade = isfinite(r->fade) && r->fade > 0.0f ? r->fade : 0.0f;
+
+    return box_terrain_lower_band(l, input, r->min - fade, r->min, r->max, r->max + fade);
+}
+
+/** Get the tangent of a slope in degrees, limited to the slopes a range resolves.
+ *
+ * @param degrees The slope
+ * @return Its tangent
+ */
+static float box_terrain_slope_tangent(
+    float degrees)
+{
+    float d = isfinite(degrees) ? degrees : 0.0f;
+    d = d < 0.0f ? 0.0f : d > BOX_TERRAIN_SLOPE_MAX ? BOX_TERRAIN_SLOPE_MAX : d;
+
+    return tanf(d * (float)GLM_PI / 180.0f);
+}
+
+/** Lower the slope range of a layer: a band of the tangent of the slope of the height.
+ *
+ * @param l The lowering
+ * @param r The range in degrees
+ * @return The node of the weight
+ */
+static ecs_entity_t box_terrain_lower_slope(
+    box_terrain_lowering_t *l,
+    const BiomeRange *r)
+{
+    float fade = isfinite(r->fade) && r->fade > 0.0f ? r->fade : 0.0f;
+    if (!l->slope) {
+        l->slope = box_terrain_lower_node(l);
+        ecs_set(l->world, l->slope, TexSlope, { .height = l->height, .strength = 1.0f });
+    }
+
+    return box_terrain_lower_band(l, l->slope, box_terrain_slope_tangent(r->min - fade),
+        box_terrain_slope_tangent(r->min), box_terrain_slope_tangent(r->max),
+        box_terrain_slope_tangent(r->max + fade));
+}
+
+/** Lower the curvature range of a layer: a band of the laplacian of the height, clamped to -1..1
+ * and negated so ridges are positive.
+ *
+ * @param l The lowering
+ * @param r The range
+ * @return The node of the weight
+ */
+static ecs_entity_t box_terrain_lower_curvature(
+    box_terrain_lowering_t *l,
+    const BiomeRange *r)
+{
+    if (!l->ridges) {
+        ecs_entity_t curvature = box_terrain_lower_node(l);
+        ecs_entity_t pits = box_terrain_lower_node(l);
+        ecs_entity_t twice = box_terrain_lower_node(l);
+        l->ridges = box_terrain_lower_node(l);
+        ecs_set(l->world, curvature, TexCurvature, { .height = l->height, .strength = 1.0f,
+            .radius = BOX_TERRAIN_CURVATURE_RADIUS });
+        ecs_set(l->world, pits, TexSplit, { .input = curvature, .channel = ChannelB });
+        ecs_set(l->world, twice, TexMultiply, { .a = pits, .b_value = { 2, 2, 2, 2 } });
+        ecs_set(l->world, l->ridges, TexSubtract, { .a_value = { 1, 1, 1, 1 }, .b = twice });
+    }
+
+    return box_terrain_lower_range(l, l->ridges, r);
+}
+
+/** Lower the noise of a layer: a smoothstep of a noise of the ground around its threshold.
+ *
+ * @param l The lowering
+ * @param n The noise
+ * @return The node of the weight, 0 without noise
+ */
+static ecs_entity_t box_terrain_lower_noise(
+    box_terrain_lowering_t *l,
+    const BiomeNoise *n)
+{
+    ecs_entity_t result = 0;
+    if (!(isfinite(n->scale) && n->scale > 0.0f)) {
         goto done;
     }
 
-    p->container = scene ? ecs_new_w_pair(world, EcsChildOf, scene) : ecs_new(world);
-    for (i = 0; i < BOX_TERRAIN_BIOME_NODES; i ++) {
-        p->nodes[i] = ecs_new_w_pair(world, EcsChildOf, p->container);
+    float fade = isfinite(n->fade) && n->fade > 0.0f ? n->fade : 0.0f;
+    float threshold = isfinite(n->threshold) ? n->threshold : 0.5f;
+    ecs_entity_t noise = box_terrain_lower_node(l);
+    ecs_set(l->world, noise, TexNoise, { .frequency = 1.0f / n->scale,
+        .octaves = BOX_TERRAIN_NOISE_OCTAVES, .lacunarity = 2.0f, .gain = 0.5f, .seed = n->seed,
+        .offset = 1.0f, .channels = 1 });
+    result = box_terrain_lower_node(l);
+    ecs_set(l->world, result, TexSmoothstep, { .input = noise,
+        .edge0_value = { threshold - fade, 0, 0, 0 },
+        .edge1_value = { threshold + fade, 0, 0, 0 } });
+done:
+    return result;
+}
+
+/** Lower the weight of a layer: the product of its weight node, its ranges, its noise and its
+ * amount.
+ *
+ * @param l The lowering
+ * @param layer The layer
+ * @param constant Receives the weight of a layer without a node
+ * @return The node of the weight, 0 for the constant
+ */
+static ecs_entity_t box_terrain_lower_layer(
+    box_terrain_lowering_t *l,
+    const BiomeLayer *layer,
+    float *constant)
+{
+    ecs_entity_t result = layer->weight && ecs_is_alive(l->world, layer->weight)
+        ? layer->weight : 0;
+    float amount = isfinite(layer->amount) && layer->amount != 0.0f ? layer->amount : 1.0f;
+    if (box_terrain_range_set(&layer->slope) && l->height) {
+        result = box_terrain_lower_product(l, result, box_terrain_lower_slope(l, &layer->slope));
     }
 
-    ecs_entity_t *n = p->nodes;
-    ecs_set(world, n[BoxBiomeClamped], TexClamp, { .input = n[BoxBiomeRaw],
-        .min_value = { 0, 0, 0, 0 }, .max_value = { 1, 1, 1, 1 } });
-    ecs_set(world, n[BoxBiomeOpen], TexSubtract, { .a_value = { 1, 1, 1, 1 },
-        .b = n[BoxBiomeClamped] });
-    ecs_set(world, n[BoxBiomeOpen0], TexSplit, { .input = n[BoxBiomeOpen],
-        .channel = ChannelR });
-    ecs_set(world, n[BoxBiomeOpen1], TexSplit, { .input = n[BoxBiomeOpen],
-        .channel = ChannelG });
-    ecs_set(world, n[BoxBiomeOpen2], TexSplit, { .input = n[BoxBiomeOpen],
-        .channel = ChannelB });
-    ecs_set(world, n[BoxBiomeOpen3], TexSplit, { .input = n[BoxBiomeOpen],
-        .channel = ChannelA });
-    ecs_set(world, n[BoxBiomeAbove1], TexMultiply, { .a = n[BoxBiomeOpen2],
-        .b = n[BoxBiomeOpen3] });
-    ecs_set(world, n[BoxBiomeAbove0], TexMultiply, { .a = n[BoxBiomeOpen1],
-        .b = n[BoxBiomeAbove1] });
-    ecs_set(world, n[BoxBiomeAbove], TexCombine, { .r = n[BoxBiomeAbove0],
-        .g = n[BoxBiomeAbove1], .b = n[BoxBiomeOpen3], .a_value = 1.0f });
-    ecs_set(world, n[BoxBiomeComposite], TexMultiply, { .a = n[BoxBiomeClamped],
-        .b = n[BoxBiomeAbove] });
-    ecs_set(world, n[BoxBiomeCovered], TexMultiply, { .a = n[BoxBiomeOpen0],
-        .b = n[BoxBiomeAbove0] });
-    ecs_set(world, n[BoxBiomeSum], TexSubtract, { .a_value = { 1, 1, 1, 1 },
-        .b = n[BoxBiomeCovered] });
-    ecs_set(world, n[BoxBiomeWeights], TexDivide, { .a = n[BoxBiomeComposite],
-        .b = n[BoxBiomeSum] });
-    p->weights = n[BoxBiomeWeights];
-    ecs_os_memset_n(p->inputs, 0xFF, ecs_entity_t, BOX_TERRAIN_BIOME_LAYERS);
-    p->layers = -1;
-done:
-    return;
+    if (box_terrain_range_set(&layer->height) && l->height) {
+        result = box_terrain_lower_product(l, result,
+            box_terrain_lower_range(l, l->height, &layer->height));
+    }
+
+    if (box_terrain_range_set(&layer->curvature) && l->height) {
+        result = box_terrain_lower_product(l, result,
+            box_terrain_lower_curvature(l, &layer->curvature));
+    }
+
+    result = box_terrain_lower_product(l, result, box_terrain_lower_noise(l, &layer->noise));
+    *constant = result ? 1.0f : amount;
+    if (result && amount != 1.0f) {
+        ecs_entity_t scaled = box_terrain_lower_node(l);
+        ecs_set(l->world, scaled, TexMultiply, { .a = result,
+            .b_value = { amount, amount, amount, amount } });
+        result = scaled;
+    }
+
+    return result;
+}
+
+/** Hash what the nodes of a biome are lowered from: the height node and every field of the
+ * layers drawn.
+ *
+ * @param height Height node of the terrain
+ * @param layers The layers
+ * @param count Layers
+ * @return The hash
+ */
+static uint64_t box_terrain_biome_hash(
+    ecs_entity_t height,
+    const BiomeLayer *layers,
+    int32_t count)
+{
+    uint64_t h = box_hash_bytes(BOX_HASH_SEED, &height, ECS_SIZEOF(height));
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        const BiomeLayer *l = &layers[i];
+        const BiomeRange *ranges[3] = { &l->slope, &l->height, &l->curvature };
+        int32_t k;
+        h = box_hash_bytes(h, &l->material, ECS_SIZEOF(ecs_entity_t));
+        h = box_hash_bytes(h, &l->weight, ECS_SIZEOF(ecs_entity_t));
+        for (k = 0; k < 3; k ++) {
+            h = box_hash_bytes(h, &ranges[k]->min, ECS_SIZEOF(float));
+            h = box_hash_bytes(h, &ranges[k]->max, ECS_SIZEOF(float));
+            h = box_hash_bytes(h, &ranges[k]->fade, ECS_SIZEOF(float));
+        }
+
+        h = box_hash_bytes(h, &l->noise.scale, ECS_SIZEOF(float));
+        h = box_hash_bytes(h, &l->noise.threshold, ECS_SIZEOF(float));
+        h = box_hash_bytes(h, &l->noise.fade, ECS_SIZEOF(float));
+        h = box_hash_bytes(h, &l->noise.seed, ECS_SIZEOF(int32_t));
+        h = box_hash_bytes(h, &l->amount, ECS_SIZEOF(float));
+        h = box_hash_bytes(h, &l->blend, ECS_SIZEOF(BiomeBlend));
+    }
+
+    return h;
+}
+
+/** Lower the layers drawn into the rule nodes of a palette: the nodes of the layers again
+ * under a new parent, and each rule node the combine of the weights of four layers.
+ *
+ * @param world The world
+ * @param p The palette, with its container
+ * @param height Height node of the terrain
+ * @param layers The layers drawn
+ * @param count Layers drawn
+ */
+static void box_terrain_biome_lower(
+    ecs_world_t *world,
+    TerrainPalette *p,
+    ecs_entity_t height,
+    const BiomeLayer *layers,
+    int32_t count)
+{
+    int32_t i;
+    if (p->lowered && ecs_is_alive(world, p->lowered)) {
+        ecs_delete(world, p->lowered);
+    }
+
+    p->lowered = ecs_new_w_pair(world, EcsChildOf, p->container);
+    box_terrain_lowering_t l = { .world = world, .parent = p->lowered, .height = height };
+    ecs_entity_t nodes[BOX_TERRAIN_BIOME_LAYERS] = {0};
+    float values[BOX_TERRAIN_BIOME_LAYERS] = {0};
+    for (i = 0; i < count; i ++) {
+        nodes[i] = box_terrain_lower_layer(&l, &layers[i], &values[i]);
+    }
+
+    p->rules = (count + 3) / 4;
+    for (i = 0; i < p->rules; i ++) {
+        if (!p->outputs[i] || !ecs_is_alive(world, p->outputs[i])) {
+            p->outputs[i] = ecs_new_w_pair(world, EcsChildOf, p->container);
+        }
+
+        ecs_set(world, p->outputs[i], TexCombine, {
+            .r = nodes[4 * i], .g = nodes[4 * i + 1], .b = nodes[4 * i + 2],
+            .a = nodes[4 * i + 3], .r_value = values[4 * i], .g_value = values[4 * i + 1],
+            .b_value = values[4 * i + 2], .a_value = values[4 * i + 3] });
+    }
 }
 
 /** Delete the nodes of a palette.
@@ -182,8 +428,91 @@ static void box_terrain_biome_clear(
     }
 
     p->container = 0;
-    p->weights = 0;
-    ecs_os_memset_n(p->nodes, 0, ecs_entity_t, BOX_TERRAIN_BIOME_NODES);
+    p->lowered = 0;
+    p->rules = 0;
+    p->hash = 0;
+    ecs_os_memset_n(p->outputs, 0, ecs_entity_t, BOX_TERRAIN_RULES);
+}
+
+/** Collect the layers of a biome a terrain draws, those with a material that exists, and give
+ * their materials the slices of the palette.
+ *
+ * @param world The world
+ * @param p The palette
+ * @param b The biome, NULL for none
+ * @param out Receives the layers drawn
+ * @param slices Receives the slice of the material of each layer drawn
+ * @return Layers drawn
+ */
+static int32_t box_terrain_biome_layers(
+    const ecs_world_t *world,
+    TerrainPalette *p,
+    const Biome *b,
+    BiomeLayer *out,
+    uint8_t *slices)
+{
+    ecs_entity_t materials[BOX_TERRAIN_BIOME_LAYERS];
+    uint8_t unique_slices[BOX_TERRAIN_BIOME_LAYERS] = {0};
+    int32_t i, j, layers = 0, unique = 0, total = b ? ecs_vec_count(&b->layers) : 0;
+    const BiomeLayer *list = b ? ecs_vec_first(&b->layers) : NULL;
+    for (i = 0; i < total && layers < BOX_TERRAIN_BIOME_LAYERS; i ++) {
+        ecs_entity_t m = list[i].material;
+        if (!m || !ecs_is_alive(world, m)) {
+            continue;
+        }
+
+        out[layers] = list[i];
+        out[layers].weight = list[i].weight && ecs_is_alive(world, list[i].weight)
+            ? list[i].weight : 0;
+        layers ++;
+        bool seen = false;
+        for (j = 0; j < unique; j ++) {
+            seen |= materials[j] == m;
+        }
+
+        if (!seen && unique < BOX_TERRAIN_MATERIALS) {
+            materials[unique ++] = m;
+        }
+    }
+
+    box_terrain_palette_assign(p, materials, unique, unique_slices);
+    for (i = 0; i < layers; i ++) {
+        slices[i] = 0;
+        for (j = 0; j < unique; j ++) {
+            slices[i] = materials[j] == out[i].material ? unique_slices[j] : slices[i];
+        }
+    }
+
+    return layers;
+}
+
+/** Write the ops of the stack of a palette, an op per layer drawn, and the hash of the stack.
+ *
+ * @param p The palette
+ * @param layers The layers drawn
+ * @param slices Slice of the material of each
+ * @param count Layers drawn
+ */
+static void box_terrain_biome_ops(
+    TerrainPalette *p,
+    const BiomeLayer *layers,
+    const uint8_t *slices,
+    int32_t count)
+{
+    int32_t i;
+    ecs_os_memset_n(p->ops, 0, uint32_t, BOX_TERRAIN_BIOME_LAYERS);
+    for (i = 0; i < count; i ++) {
+        uint32_t blend = layers[i].blend >= BlendOver && layers[i].blend <= BlendMax
+            ? (uint32_t)layers[i].blend : (uint32_t)BlendOver;
+        p->ops[i] = box_terrain_op((uint32_t)i, slices[i], blend);
+    }
+
+    p->layers = count;
+    p->fallback = count ? slices[0] : 0;
+    uint64_t h = box_hash_bytes(BOX_HASH_SEED, p->ops, ECS_SIZEOF(uint32_t) * count);
+    h = box_hash_bytes(h, &p->fallback, ECS_SIZEOF(uint32_t));
+    h = box_hash_bytes(h, &p->count, ECS_SIZEOF(int32_t));
+    p->stack = (uint32_t)(h ^ (h >> 32)) | 1u;
 }
 
 void box_terrain_biome_update(
@@ -194,83 +523,88 @@ void box_terrain_biome_update(
     const Biome *b = biome && ecs_is_alive(world, biome) ? ecs_get(world, biome, Biome) : NULL;
     TerrainPalette *p = (biome || ecs_has(world, e, TerrainPalette))
         ? ecs_ensure(world, e, TerrainPalette) : NULL;
-    ecs_entity_t materials[BOX_TERRAIN_BIOME_LAYERS], inputs[BOX_TERRAIN_BIOME_LAYERS] = {0};
-    ecs_entity_t layer_materials[BOX_TERRAIN_BIOME_LAYERS] = {0};
+    BiomeLayer layers[BOX_TERRAIN_BIOME_LAYERS];
     uint8_t slices[BOX_TERRAIN_BIOME_LAYERS] = {0};
-    int32_t i, j, layers = 0, unique = 0, total = b ? ecs_vec_count(&b->layers) : 0;
-    uint64_t problems = 0;
+    int32_t count, total = b ? ecs_vec_count(&b->layers) : 0;
     if (!p) {
         goto done;
     }
 
     p->biome = biome;
-    problems = (biome && !b ? 1u : 0u) | (biome && frame->value.masks ? 2u : 0u) |
+    uint64_t problems = (biome && !b ? 1u : 0u) | (biome && frame->value.masks ? 2u : 0u) |
         (total > BOX_TERRAIN_BIOME_LAYERS ? 4u : 0u);
     box_terrain_biome_report(world, e, p, problems ? problems ^ biome : 0, total);
-    const BiomeLayer *list = b ? ecs_vec_first(&b->layers) : NULL;
-    for (i = 0; i < total && layers < BOX_TERRAIN_BIOME_LAYERS; i ++) {
-        ecs_entity_t m = list[i].material, w = list[i].weight;
-        if (!m || !ecs_is_alive(world, m)) {
-            continue;
-        }
-
-        layer_materials[layers] = m;
-        inputs[layers] = w && ecs_is_alive(world, w) ? w : 0;
-        layers ++;
-        bool seen = false;
-        for (j = 0; j < unique; j ++) {
-            seen |= materials[j] == m;
-        }
-
-        if (!seen) {
-            materials[unique ++] = m;
-        }
-    }
-
-    box_terrain_palette_assign(p, materials, unique, slices);
-    p->ids = 0;
-    for (i = 0; i < BOX_TERRAIN_BIOME_LAYERS; i ++) {
-        ecs_entity_t m = layer_materials[i < layers ? i : 0];
-        uint32_t slice = 0;
-        for (j = 0; j < unique; j ++) {
-            slice = materials[j] == m ? slices[j] : slice;
-        }
-
-        p->ids |= slice << (8 * i);
-    }
-
-    if (!layers) {
+    count = box_terrain_biome_layers(world, p, b, layers, slices);
+    box_terrain_biome_ops(p, layers, slices, count);
+    if (!count) {
         box_terrain_biome_clear(world, p);
-        p->layers = 0;
         goto done;
     }
 
-    box_terrain_biome_nodes(world, p, frame->scene);
-    if (layers != p->layers || ecs_os_memcmp(inputs, p->inputs,
-        ECS_SIZEOF(ecs_entity_t) * BOX_TERRAIN_BIOME_LAYERS))
-    {
-        float values[BOX_TERRAIN_BIOME_LAYERS];
-        for (i = 0; i < BOX_TERRAIN_BIOME_LAYERS; i ++) {
-            values[i] = i < layers && !inputs[i] ? 1.0f : 0.0f;
-        }
-
-        ecs_set(world, p->nodes[BoxBiomeRaw], TexCombine, {
-            .r = inputs[0], .g = inputs[1], .b = inputs[2], .a = inputs[3],
-            .r_value = values[0], .g_value = values[1], .b_value = values[2],
-            .a_value = values[3] });
-        ecs_os_memcpy_n(p->inputs, inputs, ecs_entity_t, BOX_TERRAIN_BIOME_LAYERS);
-        p->layers = layers;
+    if (!p->container || !ecs_is_alive(world, p->container)) {
+        p->container = frame->scene
+            ? ecs_new_w_pair(world, EcsChildOf, frame->scene) : ecs_new(world);
+        p->hash = 0;
+        ecs_os_memset_n(p->outputs, 0, ecs_entity_t, BOX_TERRAIN_RULES);
     }
 
-    frame->value.masks = p->weights;
-    frame->ids = p->ids;
+    uint64_t hash = box_terrain_biome_hash(frame->value.height, layers, count);
+    if (hash != p->hash) {
+        box_terrain_biome_lower(world, p, frame->value.height, layers, count);
+        p->hash = hash;
+    }
+
+    frame->rules = p->rules;
+    frame->stack = p->stack;
     frame->palette = true;
 done:
     if (p && !frame->palette) {
         frame->value.masks = biome ? 0 : frame->value.masks;
     }
 
+    if (frame->palette) {
+        frame->value.masks = 0;
+    }
+
     return;
+}
+
+void box_terrain_rule_graphs(
+    ecs_world_t *world,
+    const box_terrain_rule_desc_t *desc,
+    TerrainTile *shape)
+{
+    double cell = desc->size / (double)(desc->resolution - 1);
+    int32_t intervals = box_terrain_cell_intervals(desc->resolution), i, k;
+    int32_t cells = (desc->resolution - 1) / intervals;
+    shape->rule_count = desc->count;
+    for (i = 0; i < desc->count; i ++) {
+        for (k = 0; k < 2; k ++) {
+            double spacing = cell * (double)(k + 1);
+            int32_t texels = box_terrain_resolve_texels(cells >> k, intervals);
+            double margin = spacing * (double)(intervals + 1);
+            ecs_entity_t g = ecs_new_w_pair(world, EcsChildOf, desc->container);
+            ecs_set(world, g, TextureGraph, {
+                .output = k ? desc->coarse[i] : desc->fine[i],
+                .width = texels,
+                .height = texels,
+                .domain = DomainWorld,
+                .window = {
+                    .x = (double)desc->ix * desc->size - margin,
+                    .z = (double)desc->iz * desc->size - margin,
+                    .width = (float)(spacing * (double)(texels - 1)),
+                    .depth = (float)(spacing * (double)(texels - 1))
+                },
+                .format = GraphLinear,
+                .priority = desc->priority
+            });
+            if (k) {
+                shape->coarse_rules[i] = g;
+            } else {
+                shape->rules[i] = g;
+            }
+        }
+    }
 }
 
 void box_terrain_biome_release(
@@ -301,5 +635,6 @@ void box_terrain_biome_import(
     });
     box_owned_hooks(world, Biome, BOX_OWNED_VEC(Biome, layers, BiomeLayer));
     ECS_COMPONENT_DEFINE(world, TerrainPalette);
+    ecs_set_hooks(world, TerrainPalette, { .ctor = flecs_default_ctor });
     ecs_add_pair(world, ecs_id(TerrainPalette), EcsOnInstantiate, EcsDontInherit);
 }

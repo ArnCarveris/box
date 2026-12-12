@@ -80,8 +80,9 @@ typedef struct box_gpu_blend_uniforms_t {
     uint32_t count;     /**< Slices of the arrays */
     uint32_t flags;     /**< BOX_GPU_BLEND_MASKED, BOX_GPU_BLEND_SINGLE, BOX_GPU_BLEND_HEIGHT */
     float contrast;     /**< TextureBlend.contrast, 0 samples no heights */
-    uint32_t terrain;   /**< BOX_GPU_BLEND_TERRAIN: texels along an edge of the masks of a tile
-                         *   | cells across the mask atlas << 16, else 0 */
+    uint32_t terrain;   /**< BOX_GPU_BLEND_TERRAIN: mask texels of a tile | atlas cells
+                         *   across << 16; a palette: tile cells | cell intervals << 9 |
+                         *   atlas cells across << 16; else 0 */
     uint32_t bake;      /**< BOX_GPU_BLEND_TERRAIN: texels along an edge of the bake of a tile
                          *   | cells across the bake atlas << 16, 0 without a bake atlas */
     float variation;    /**< TextureBlend.variation, 0 for none */

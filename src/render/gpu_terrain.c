@@ -28,9 +28,6 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Most cells across the mask atlas of a grid mesh */
-#define BOX_GPU_TERRAIN_MASK_COLUMNS (16u)
-
 /** Make a mesh hold the slots and atlases of a grid mesh of terrain tiles, on its first tile.
  *
  * @param m The mesh
@@ -55,21 +52,7 @@ static uint32_t box_gpu_terrain_bake_width(
     return texels + (texels + 1u) / 2u;
 }
 
-/** Get the size of an atlas of cells, a cell per slot, grown to hold the cell of a slot: as
- * many columns as the device fits, up to a most, and twice the rows, at least the row of the
- * slot.
- *
- * @param gpu The backend
- * @param slot The slot
- * @param width Texels across a cell
- * @param height Texels down a cell
- * @param most_columns Most columns
- * @param what What the cells hold, for the error of an atlas the device does not fit
- * @param columns Receives the columns
- * @param rows Rows of the atlas, 0 for none, receives the rows of the grown atlas
- * @return Whether the device fits the grown atlas
- */
-static bool box_gpu_terrain_atlas_grow(
+bool box_gpu_terrain_atlas_grow(
     box_gpu_t *gpu,
     uint32_t slot,
     uint32_t width,
@@ -162,57 +145,8 @@ static bool box_gpu_terrain_masks_grow(
     m->terrain->masks.version = ++ gpu->texture_generation;
     ecs_os_free(m->terrain->mask_serials);
     m->terrain->mask_serials = ecs_os_calloc_n(uint32_t, (int32_t)(columns * rows * 2u));
-    ecs_os_free(m->terrain->mask_ids);
-    m->terrain->mask_ids = ecs_os_calloc_n(uint64_t, (int32_t)(columns * rows));
 done:
     return result;
-}
-
-/** Write the palette slices of a tile into its cell of the mask atlas, a grid of cells below
- * its coarse masks, when they changed since the last write.
- *
- * @param gpu The backend
- * @param m The mesh, whose atlas holds the cell of the slot of the tile
- * @param h The tile
- * @param x Column of the grid in the atlas
- * @param y Row of the grid in the atlas
- * @param cells Cells along an edge of the grid
- */
-static void box_gpu_terrain_ids(
-    box_gpu_t *gpu,
-    box_gpu_mesh_t *m,
-    const box_render_terrain_height_t *h,
-    uint32_t x,
-    uint32_t y,
-    uint32_t cells)
-{
-    uint64_t *written = &m->terrain->mask_ids[h->slot];
-    uint64_t want = (uint64_t)h->ids | ((uint64_t)1 << 32);
-    uint32_t i;
-    if (!h->palette || !cells || *written == want ||
-        m->terrain->mask_format != WGPUTextureFormat_RGBA8Unorm)
-    {
-        goto done;
-    }
-
-    uint32_t *texels = ecs_os_malloc_n(uint32_t, (int32_t)(cells * cells));
-    for (i = 0; i < cells * cells; i ++) {
-        texels[i] = h->ids;
-    }
-
-    box_gpu_queue_write_texture(gpu->queue,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = m->terrain->masks.texture,
-            .origin = { x, y, 0 },
-            .aspect = WGPUTextureAspect_All
-        },
-        texels, (size_t)cells * cells * 4u,
-        &(WGPUTexelCopyBufferLayout){ .bytesPerRow = cells * 4u, .rowsPerImage = cells },
-        &(WGPUExtent3D){ cells, cells, 1 });
-    ecs_os_free(texels);
-    *written = want;
-done:
-    return;
 }
 
 /** Copy the masks of a tile into its cell of the mask atlas of its grid mesh when an image
@@ -287,7 +221,6 @@ static void box_gpu_terrain_masks(
         *copied = serial;
     }
 
-    box_gpu_terrain_ids(gpu, m, h, x + texels, y + (texels + 1u) / 2u, texels / 2u);
 done:
     return;
 }
@@ -411,6 +344,24 @@ done:
     return;
 }
 
+/** Get the hash of the stacks of the terrain tiles of a packet.
+ *
+ * @param packet The packet
+ * @return The hash
+ */
+static uint64_t box_gpu_terrain_stacks_hash(
+    const box_render_packet_t *packet)
+{
+    const box_render_terrain_stack_t *stacks = ecs_vec_first(&packet->terrain_stacks);
+    int32_t i, count = ecs_vec_count(&packet->terrain_stacks);
+    uint64_t result = (uint64_t)count;
+    for (i = 0; i < count; i ++) {
+        result = result * 1099511628211ull ^ stacks[i].hash;
+    }
+
+    return result;
+}
+
 void box_gpu_terrain_heights(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
@@ -418,9 +369,12 @@ void box_gpu_terrain_heights(
     const box_render_terrain_height_t *heights = ecs_vec_first(&packet->terrain_heights);
     int32_t i, count = ecs_vec_count(&packet->terrain_heights), pass;
     WGPUCommandEncoder encoder = NULL;
+    uint64_t stacks = box_gpu_terrain_stacks_hash(packet);
+    bool pending = false;
+    box_gpu_terrain_resolve_begin(gpu);
     if (count == gpu->terrain->tile_count && gpu->terrain->tile_textures == gpu->texture_serial &&
-        gpu->terrain->tile_meshes == gpu->mesh_serial && (!count ||
-        !ecs_os_memcmp(heights, gpu->terrain->tiles,
+        gpu->terrain->tile_meshes == gpu->mesh_serial && gpu->terrain->tile_stacks == stacks &&
+        (!count || !ecs_os_memcmp(heights, gpu->terrain->tiles,
             count * ECS_SIZEOF(box_render_terrain_height_t))))
     {
         goto done;
@@ -465,10 +419,19 @@ void box_gpu_terrain_heights(
             if (pass == 0) {
                 box_gpu_terrain_grow(gpu, m, h->slot, slot_size);
                 box_gpu_terrain_masks(gpu, m, h, true, &encoder);
+                if (h->stack && m->terrain) {
+                    m->terrain->texels = width;
+                    box_gpu_terrain_resolve_tile(gpu, packet, m, h, true);
+                }
+
                 continue;
             }
 
             box_gpu_terrain_masks(gpu, m, h, false, &encoder);
+            if (h->stack && !box_gpu_terrain_resolve_tile(gpu, packet, m, h, false)) {
+                pending = true;
+            }
+
             if (!m->terrain || m->terrain->slot_size != slot_size ||
                 (int64_t)h->slot >= m->terrain->slots)
             {
@@ -485,8 +448,13 @@ void box_gpu_terrain_heights(
 
     gpu->terrain->tile_textures = gpu->texture_serial;
     gpu->terrain->tile_meshes = gpu->mesh_serial;
+    gpu->terrain->tile_stacks = stacks;
+    if (pending) {
+        gpu->terrain->tile_count = -1;
+    }
+
 done:
-    return;
+    box_gpu_terrain_resolve_end(gpu);
 }
 
 /** Bindings of the bind group of a sampled terrain (terrain_sample.wgsl) */
@@ -520,6 +488,7 @@ void box_gpu_terrain_init(
         });
     ecs_map_init(&t->samples, NULL);
     t->tile_count = -1;
+    box_gpu_terrain_resolve_init(gpu);
     t->bake_empty_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_TERRAIN_BAKE_FORMAT,
         .dimension = WGPUTextureViewDimension_2DArray,
@@ -559,6 +528,7 @@ void box_gpu_terrain_fini(
     }
 
     ecs_map_fini(&t->samples);
+    box_gpu_terrain_resolve_fini(gpu);
     ecs_os_free(t->tiles);
     BOX_GPU_RELEASE(t->sample_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(t->none, wgpuBindGroupRelease);
@@ -901,9 +871,12 @@ void box_gpu_terrain_mesh_free(
 
     ecs_os_free(m->terrain->serials);
     ecs_os_free(m->terrain->mask_serials);
-    ecs_os_free(m->terrain->mask_ids);
+    ecs_os_free(m->terrain->control_keys);
+    ecs_os_free(m->terrain->control_serials);
     BOX_GPU_RELEASE(m->terrain->masks.view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(m->terrain->masks.texture, wgpuTextureRelease);
+    BOX_GPU_RELEASE(m->terrain->control.view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(m->terrain->control.texture, wgpuTextureRelease);
     box_gpu_terrain_bake_free(m);
     ecs_os_free(m->terrain);
     m->terrain = NULL;
@@ -911,16 +884,35 @@ done:
     return;
 }
 
+/** Get the texels along an edge of the heights of a tile of a grid mesh with a mask or control
+ * atlas, those of its masks or of its heights.
+ *
+ * @param m The mesh
+ * @return Texels, 0 without an atlas
+ */
+static uint32_t box_gpu_terrain_tile_texels(
+    const box_gpu_mesh_t *m)
+{
+    uint32_t result = 0;
+    if (m->terrain && m->terrain->masks.texture) {
+        result = m->terrain->masks.texels;
+    } else if (m->terrain && m->terrain->control.texture) {
+        result = m->terrain->texels;
+    }
+
+    return result;
+}
+
 /** Get the texels along the edge of the bake of a tile of a grid mesh,
  * BOX_GPU_TERRAIN_BAKE_DENSITY per interval of its heights, from the texels of its masks.
  *
  * @param m The mesh
- * @return Texels, 0 without a mask atlas
+ * @return Texels, 0 without a mask or control atlas
  */
 static uint32_t box_gpu_terrain_bake_texels(
     const box_gpu_mesh_t *m)
 {
-    uint32_t texels = m->terrain && m->terrain->masks.texture ? m->terrain->masks.texels : 0u;
+    uint32_t texels = box_gpu_terrain_tile_texels(m);
     uint32_t steps = texels > 2u * BOX_TERRAIN_BORDER + 1u
         ? texels - 1u - 2u * BOX_TERRAIN_BORDER : 0u;
 
@@ -1184,7 +1176,8 @@ static int32_t box_gpu_terrain_bake_collect(
             m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, k->mesh);
         }
 
-        if (!m || !m->terrain || !m->terrain->serials || !m->terrain->mask_serials ||
+        if (!m || !m->terrain || !m->terrain->serials ||
+            (!m->terrain->mask_serials && !m->terrain->control_serials) ||
             (int64_t)k->slot >= m->terrain->slots ||
             !box_gpu_terrain_bake_grow(gpu, m, k->slot))
         {
@@ -1197,16 +1190,22 @@ static int32_t box_gpu_terrain_bake_collect(
             content = box_gpu_forward_content(gpu, packet, b);
         }
 
+        const uint32_t *control = m->terrain->control_serials;
+        bool resolved = control && k->slot < m->terrain->control.columns *
+            m->terrain->control.rows;
+        if (!resolved && !m->terrain->mask_serials) {
+            continue;
+        }
+
         box_gpu_terrain_bake_key_t key = {
             .serials = {
                 m->terrain->serials[k->slot * 2u], m->terrain->serials[k->slot * 2u + 1u],
-                m->terrain->mask_serials[k->slot * 2u],
-                m->terrain->mask_serials[k->slot * 2u + 1u]
+                resolved ? control[k->slot] : m->terrain->mask_serials[k->slot * 2u],
+                resolved ? control[k->slot] : m->terrain->mask_serials[k->slot * 2u + 1u]
             },
             .material = content,
             .sun = sun,
-            .baked = 1,
-            .ids = m->terrain->mask_ids ? (uint32_t)m->terrain->mask_ids[k->slot] : 0u
+            .baked = 1
         };
         const box_gpu_terrain_bake_key_t *old = &m->terrain->bake_keys[k->slot];
         if (!key.serials[0] || !key.serials[1] || !key.serials[2] || !key.serials[3] ||
@@ -1215,7 +1214,7 @@ static int32_t box_gpu_terrain_bake_collect(
             continue;
         }
 
-        bool renew = !old->baked || old->ids != key.ids ||
+        bool renew = !old->baked ||
             ecs_os_memcmp(old->serials, key.serials, ECS_SIZEOF(key.serials));
         int32_t index;
         if (renew && fresh == tiles) {
@@ -1362,7 +1361,7 @@ static void box_gpu_terrain_bake_params(
         uint32_t texels = m->terrain->bake.texels, coarse = (texels + 1u) / 2u, x, y;
         uint32_t bake = list[i].coarse ? coarse : texels;
         float span = ldexpf(1.0f, k->level);
-        uint32_t w = m->terrain->masks.texels;
+        uint32_t w = box_gpu_terrain_tile_texels(m);
         float steps = (float)(w - 1u - 2u * BOX_TERRAIN_BORDER);
         box_gpu_terrain_bake_cell(gpu, (uint32_t)i / 2u, &x, &y);
         p->cell[0] = (float)(x + (list[i].coarse ? texels : 0u));

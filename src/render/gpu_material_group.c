@@ -897,7 +897,21 @@ uint32_t box_gpu_blend_generation(
     return tex ? tex->generation : 0;
 }
 
-/** Get the grid mesh whose mask atlas a terrain blend binds.
+/** Get the atlas of a grid mesh a terrain blend binds: the control atlas for a palette, else
+ * the mask atlas.
+ *
+ * @param m The mesh
+ * @param blend The blend record
+ * @return The atlas
+ */
+static box_gpu_terrain_atlas_t* box_gpu_blend_atlas(
+    box_gpu_mesh_t *m,
+    const box_render_texture_blend_t *blend)
+{
+    return blend->palette ? &m->terrain->control : &m->terrain->masks;
+}
+
+/** Get the grid mesh whose mask or control atlas a terrain blend binds.
  *
  * @param gpu The backend
  * @param blend The blend record
@@ -910,7 +924,8 @@ static box_gpu_mesh_t* box_gpu_blend_terrain(
     box_gpu_mesh_t *result = blend->terrain
         ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, blend->terrain) : NULL;
 
-    return result && result->terrain && result->terrain->masks.view ? result : NULL;
+    return result && result->terrain && box_gpu_blend_atlas(result, blend)->view
+        ? result : NULL;
 }
 
 /** Get the generation of the mask a blend group binds: the version of the mask atlas of a
@@ -926,7 +941,7 @@ static uint32_t box_gpu_blend_mask_generation(
 {
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
 
-    return blend->terrain ? (m ? m->terrain->masks.version : 0)
+    return blend->terrain ? (m ? box_gpu_blend_atlas(m, blend)->version : 0)
         : box_gpu_blend_generation(gpu, blend->mask);
 }
 
@@ -937,7 +952,7 @@ WGPUTextureView box_gpu_blend_mask_view(
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
     box_gpu_texture_t *mask = blend->terrain ? NULL : box_gpu_blend_source(gpu, blend->mask);
 
-    return m ? m->terrain->masks.view : mask ? mask->linear : gpu->white->linear;
+    return m ? box_gpu_blend_atlas(m, blend)->view : mask ? mask->linear : gpu->white->linear;
 }
 
 /** Release the bind group, the uniforms and the references to the arrays of a blend group.
@@ -1004,8 +1019,13 @@ static void box_gpu_blend_group_bind(
     u.macro[0] = g->blend.macro[0];
     u.macro[1] = g->blend.macro[1];
     ecs_os_memcpy(u.materials, g->blend.materials, ECS_SIZEOF(u.materials));
-    u.terrain = terrain
-        ? terrain->terrain->masks.texels | (terrain->terrain->masks.columns << 16) : 0;
+    if (terrain && g->blend.palette) {
+        u.terrain = terrain->terrain->control_cells | (terrain->terrain->control_cell << 9) |
+            (terrain->terrain->control.columns << 16);
+    } else if (terrain) {
+        u.terrain = terrain->terrain->masks.texels | (terrain->terrain->masks.columns << 16);
+    }
+
     box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);
     for (m = 0; g->arrays[BOX_RENDER_BLEND_HEIGHT] && m < (int32_t)u.count; m ++) {
         uint32_t serial = g->arrays[BOX_RENDER_BLEND_HEIGHT]->serials[m];

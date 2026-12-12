@@ -59,6 +59,7 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(impostor_blits, box_render_impostor_blit_t),
     BOX_RENDER_PACKET_VEC(impostor_reads, box_render_impostor_read_t),
     BOX_RENDER_PACKET_VEC(terrain_heights, box_render_terrain_height_t),
+    BOX_RENDER_PACKET_VEC(terrain_stacks, box_render_terrain_stack_t),
     BOX_RENDER_PACKET_VEC(terrain_bakes, box_render_terrain_bake_t),
     BOX_RENDER_PACKET_VEC(terrain_indices, box_render_terrain_index_t),
     BOX_RENDER_PACKET_VEC(terrain_samples, box_render_terrain_sample_t),

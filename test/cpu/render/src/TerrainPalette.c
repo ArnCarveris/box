@@ -82,15 +82,24 @@ void TerrainPalette_biome_ids(void) {
     test_int(p->layers, 3);
     test_uint(p->materials[0], grass);
     test_uint(p->materials[1], rock);
-    test_uint(p->ids, 0x00000100u);
-    test_assert(p->weights != 0);
+    test_int(p->rules, 1);
+    test_uint(p->fallback, 0);
+    test_assert(p->stack != 0);
+    test_uint(p->ops[0], box_terrain_op(0, 0, BlendOver));
+    test_uint(p->ops[1], box_terrain_op(1, 1, BlendOver));
+    test_uint(p->ops[2], box_terrain_op(2, 0, BlendOver));
+    uint32_t stack = p->stack;
 
     int32_t count, i;
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     test_assert(count > 0);
     for (i = 0; i < count; i ++) {
-        test_assert(tiles[i]->shape.masks != 0);
-        test_uint(tiles[i]->shape.ids, 0x00000100u);
+        test_assert(tiles[i]->shape.masks == 0);
+        test_bool(tiles[i]->shape.palette, true);
+        test_int(tiles[i]->shape.rule_count, 1);
+        test_uint(tiles[i]->shape.stack, stack);
+        test_assert(tiles[i]->shape.rules[0] != 0);
+        test_assert(tiles[i]->shape.coarse_rules[0] != 0);
     }
 
     b = ecs_ensure(world, biome, Biome);
@@ -102,10 +111,12 @@ void TerrainPalette_biome_ids(void) {
     test_uint(p->materials[1], rock);
     test_uint(p->materials[2], dirt);
     test_int(p->count, 3);
-    test_uint(p->ids, 0x02000102u);
+    test_uint(p->fallback, 2);
+    test_uint(p->ops[0], box_terrain_op(0, 2, BlendOver));
+    test_assert(p->stack != stack);
     tiles = box_terrain_tiles(world, terrain, &count);
     for (i = 0; i < count; i ++) {
-        test_uint(tiles[i]->shape.ids, 0x02000102u);
+        test_uint(tiles[i]->shape.stack, p->stack);
     }
 
     ecs_remove(world, terrain, Terrain);

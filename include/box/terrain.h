@@ -188,8 +188,8 @@ void box_tile_terrain_point(
 /** Materials the palette of a Terrain holds at most */
 #define BOX_TERRAIN_MATERIALS (64)
 
-/** Layers of a Biome a Terrain draws, until the resolve of the layers lands */
-#define BOX_TERRAIN_BIOME_LAYERS (4)
+/** Layers of a Biome a Terrain draws at most */
+#define BOX_TERRAIN_BIOME_LAYERS (64)
 
 /** A material of the palette of a Terrain, on an entity with PbrTextures: the albedo, orm,
  * normal and height (red, stored) images of the ground it draws, and how it tiles and blends.
@@ -210,21 +210,65 @@ ECS_STRUCT(TerrainMaterial, {
     TextureVariation variation; /**< Hex tiling and macro variation, default as TextureVariation */
 });
 
-/** A layer of a Biome: a material and the weight it has at every point of the ground. Layers
- * composite bottom up, each over the layers before it. */
+/** A range of a value a layer of a Biome covers: a weight of 1 from min to max, fading to 0 over
+ * fade beyond each end; a step at each end without fade. All zero for no range. */
+ECS_STRUCT(BiomeRange, {
+    float min;              /**< Lowest value of full weight */
+    float max;              /**< Highest value of full weight */
+    float fade;             /**< Distance beyond each end over which the weight fades to 0 */
+});
+
+/** Patches of a layer of a Biome: a weight of 1 where a noise of the ground is above threshold,
+ * fading over fade around it. A scale of 0 for no patches. */
+ECS_STRUCT(BiomeNoise, {
+    float scale;            /**< Meters across a patch, 0 for none */
+    float threshold;        /**< Noise above which the layer shows, 0..1, 0.5 for half the
+                             *   ground */
+    float fade;             /**< Width of the fade around the threshold in noise units */
+    int32_t seed;           /**< Seed of the noise */
+});
+
+/** How a layer of a Biome composites with the layers before it */
+ECS_ENUM(BiomeBlend, {
+    BlendOver = 0,          /**< Covers the layers before it by its weight, the default */
+    BlendAdd = 1,           /**< Adds its weight to its material, the others keep theirs */
+    BlendMultiply = 2,      /**< Multiplies the weight its material had by its weight */
+    BlendMax = 3            /**< Raises the weight of its material to its weight */
+});
+
+/** A layer of a Biome: a material and the weight it has at every point of the ground, the
+ * product of the weight node, of each range that is set, of the noise and of amount.
+ *
+ * Slope is in degrees, height in meters, curvature a laplacian in meters clamped to -1..1,
+ * negative in gullies. The engine lowers them to texture graph nodes on the height node of the
+ * terrain, which a tile evaluates once however many layers share them.
+ *
+ * Layers composite bottom up by their blend; the weights are normalized after the last. */
 ECS_STRUCT(BiomeLayer, {
     ecs_entity_t material;  /**< Entity with PbrTextures and TerrainMaterial */
     ecs_entity_t weight;    /**< Scalar texture graph node of the weight, 0..1, 0 for 1 */
+    BiomeRange slope;       /**< Degrees of the slope of the ground */
+    BiomeRange height;      /**< Meters of the height of the ground */
+    BiomeRange curvature;   /**< Curvature of the ground, negative in gullies */
+    BiomeNoise noise;       /**< Patches */
+    float amount;           /**< Factor of the weight, 0 for 1 */
+    BiomeBlend blend;       /**< How it composites, default BlendOver */
 });
 
 /** The layers that choose the materials of the ground of a Terrain, a reusable entity named by
  * Terrain.biome. A Terrain draws the first BOX_TERRAIN_BIOME_LAYERS layers.
  *
+ * A 4 m cell of the ground (8 height intervals, doubling with each level) draws the four
+ * materials that weigh the most around it. Where more meet, the lightest fade out over the cell,
+ * counted in TerrainStatus.over_budget.
+ *
  * @code
  * meadow {
- *   flat { nodes.Slope: {input: height} }
- *   steep { nodes.Smoothstep: {input: flat, edge0: 0.5, edge1: 0.7} }
- *   Biome: {layers: [{material: grass}, {material: rock, weight: steep}]}
+ *   Biome: {layers: [
+ *     {material: grass},
+ *     {material: rock, slope: {min: 35, max: 90, fade: 5}},
+ *     {material: snow, height: {min: 400, max: 10000, fade: 40}, noise: {scale: 20}}
+ *   ]}
  * }
  * @endcode
  */
@@ -298,8 +342,7 @@ ECS_STRUCT(Terrain, {
                              *   query_radius stay after the last request, 0 for 0.25; longer
                              *   keeps what neighboring requests share instead of remaking it */
     ecs_entity_t biome;     /**< Biome whose layers choose the materials of the ground, 0 for
-                             *   none; its layer weights are then the mask channels of the
-                             *   terrain, and masks must be 0 */
+                             *   none; masks must then be 0 */
 });
 
 /** Makes the height, normal and mask channels of a Terrain readable by world position from the
@@ -327,6 +370,8 @@ ECS_STRUCT(TerrainStatus, {
     int32_t count;          /**< Tiles that exist, drawn, pending or kept until replaced */
     int32_t created;        /**< Tiles made since the terrain was set */
     int32_t dropped;        /**< Tiles deleted since the terrain was set */
+    int32_t over_budget;    /**< Cells of the tiles drawn where more than four materials of the
+                             *   biome meet, so the lightest fade out over the cell */
     int64_t gpu_bytes;      /**< Bytes of the height and mask images of the tiles and of their
                              *   copies the shaders read */
 });

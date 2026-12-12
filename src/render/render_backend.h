@@ -382,6 +382,55 @@ typedef struct box_render_texture_read_t {
                                  *   NULL when failed, freed by the caller */
 } box_render_texture_read_t;
 
+/** Cells over budget of a terrain tile the GPU backend resolved */
+typedef struct box_render_terrain_budget_t {
+    ecs_entity_t tile;          /**< Texture entity of the heights of the tile */
+    int32_t cells;              /**< Its cells whose deficit is above BOX_TERRAIN_DEFICIT */
+} box_render_terrain_budget_t;
+
+/** Take the cells over budget of the terrain tiles the GPU backend of a world resolved since the
+ * last call.
+ *
+ * @param world The world
+ * @param out Receives box_render_terrain_budget_t
+ * @return Whether the world renders with the GPU backend
+ */
+bool box_render_gpu_terrain_budgets(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
+/** The control of a terrain tile with a biome read back from the GPU backend, for tests: its
+ * cell of the control atlas of its grid mesh (gpu_terrain_resolve.c) */
+typedef struct box_render_terrain_control_read_t {
+    uint32_t slot;              /**< Slot of the tile */
+    int32_t cells;              /**< Cells along an edge of the tile */
+    int32_t cell;               /**< Intervals along an edge of a cell */
+    int32_t width;              /**< Texels across the region read */
+    int32_t height;             /**< Texels down the region read */
+    uint8_t *texels;            /**< RGBA8 texels, rows first, freed by the caller */
+} box_render_terrain_control_read_t;
+
+/** Request a readback of the control of the terrain tile of a slot from the GPU backend of a
+ * world, delivered once the tile was resolved and the copy mapped.
+ *
+ * @param world The world
+ * @param slot The slot (TerrainTile.slot)
+ * @return Whether the world renders with the GPU backend
+ */
+bool box_render_gpu_terrain_control_read(
+    ecs_world_t *world,
+    uint32_t slot);
+
+/** Take the control readbacks the GPU backend of a world delivered since the last call.
+ *
+ * @param world The world
+ * @param out Receives box_render_terrain_control_read_t
+ * @return Whether the world renders with the GPU backend
+ */
+bool box_render_gpu_terrain_control_reads(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
 /** Request a readback of the image of a texture graph of the GPU backend of a world, or of the
  * value of one of its nodes, which the graph then keeps materialized in a texture.
  *

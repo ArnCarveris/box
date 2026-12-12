@@ -520,6 +520,15 @@
                 ]
             },
             {
+                "id": "TerrainResolve",
+                "testcases": [
+                    "weights_sum_to_one",
+                    "cell_edges_match",
+                    "exact_within_budget",
+                    "tile_edges_match"
+                ]
+            },
+            {
                 "id": "Architecture",
                 "testcases": [
                     "draws",

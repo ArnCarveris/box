@@ -85,26 +85,60 @@ bool box_terrain_entity_ray(
 void box_tile_terrain_edit_import(
     ecs_world_t *world);
 
-/** Nodes the layers of a biome are lowered to */
-#define BOX_TERRAIN_BIOME_NODES (14)
+/** Images of the layer weights of a biome a tile evaluates at most, four weights an image */
+#define BOX_TERRAIN_RULES (BOX_TERRAIN_BIOME_LAYERS / 4)
+
+/** Bits of the weight index of an op of the stack of a terrain (box_terrain_op) */
+#define BOX_TERRAIN_OP_INPUT (0xFFu)
+
+/** Shift of the palette slice of an op of the stack of a terrain */
+#define BOX_TERRAIN_OP_SLICE (8u)
+
+/** Shift of the BiomeBlend of an op of the stack of a terrain */
+#define BOX_TERRAIN_OP_BLEND (16u)
+
+/** Rule images a pass of the stack of a resolve reads at most, besides the weights it continues */
+#define BOX_TERRAIN_STACK_IMAGES (14)
+
+/** Pack an op of the stack of a terrain: composite the weight of index input (image input / 4,
+ * channel input % 4) onto the material of a palette slice by a BiomeBlend.
+ *
+ * @param input Index of the weight
+ * @param slice Palette slice of the material
+ * @param blend The BiomeBlend
+ * @return The op
+ */
+static inline uint32_t box_terrain_op(
+    uint32_t input,
+    uint32_t slice,
+    uint32_t blend)
+{
+    return (input & BOX_TERRAIN_OP_INPUT) | ((slice & 0xFFu) << BOX_TERRAIN_OP_SLICE) |
+        ((blend & 0xFu) << BOX_TERRAIN_OP_BLEND);
+}
 
 /** The palette of a Terrain with a biome and the nodes its layers are lowered to, on the
  * terrain entity, set by the engine.
  *
  * Every material of the biome has a slice of the palette arrays, kept while it stays in the
- * biome; a new material takes the lowest free slice. The weights node composites the layer
- * weights bottom up, each layer over the ones before it, normalized. */
+ * biome; a new material takes the lowest free slice. The weights of four layers are the
+ * channels of a rule node, which each tile evaluates as an image and the stack ops composite. */
 typedef struct TerrainPalette {
     ecs_entity_t biome;     /**< The biome lowered, 0 for none */
     ecs_entity_t materials[BOX_TERRAIN_MATERIALS]; /**< Material of each slice, 0 for free */
     int32_t count;          /**< Slices up to the last one with a material */
-    uint32_t ids;           /**< Slice of the material of each layer drawn, a byte each, the
-                             *   slice of the first layer for a channel without one */
     int32_t layers;         /**< Layers drawn */
-    ecs_entity_t inputs[BOX_TERRAIN_BIOME_LAYERS]; /**< Weight node of each layer drawn */
+    int32_t rules;          /**< Rule nodes in use, a fourth of the layers rounded up */
     ecs_entity_t container; /**< Parent of the nodes, in the scene of the terrain */
-    ecs_entity_t nodes[BOX_TERRAIN_BIOME_NODES]; /**< The nodes of the weights */
-    ecs_entity_t weights;   /**< Vector node of the weight of each layer, 0 without layers */
+    ecs_entity_t lowered;   /**< Parent of the nodes of the layers, made again when they
+                             *   change */
+    ecs_entity_t outputs[BOX_TERRAIN_RULES]; /**< Vector node of the weights of four layers
+                             *   each, kept while the palette exists */
+    uint32_t ops[BOX_TERRAIN_BIOME_LAYERS]; /**< The stack: an op per layer (box_terrain_op) */
+    uint32_t fallback;      /**< Slice of the first layer, where no layer weighs anything */
+    uint64_t hash;          /**< Hash of what the nodes and ops were lowered from */
+    uint32_t stack;         /**< Hash of the ops, the slices and the count, never 0 with
+                             *   layers */
     uint64_t reported;      /**< Hash of the problems last reported */
 } TerrainPalette;
 
@@ -173,10 +207,15 @@ typedef struct TerrainTile {
     bool bounded;           /**< The terrain is bounded: clip is the extent */
     bool masked;            /**< The masks weigh the layers of the TextureBlend of the terrain:
                              *   it has both, and the tile draws with masks */
-    bool palette;           /**< The masks weigh the palette slices of ids, the materials of
-                             *   the biome of the terrain */
-    uint32_t ids;           /**< Palette slices of the four mask channels, a byte each, the
-                             *   same in every cell of the tile */
+    bool palette;           /**< The tile draws the palette of the biome of the terrain, the
+                             *   materials and weights its rules resolve to per cell */
+    int32_t rule_count;     /**< Rule images of the tile and of its coarse level */
+    uint32_t stack;         /**< TerrainPalette.stack the rules are composited by */
+    ecs_entity_t rules[BOX_TERRAIN_RULES]; /**< Entities with the TextureGraph of the rule
+                             *   images over the window of the tile grown by a cell and a
+                             *   texel (box_terrain_cells), 0 past rule_count */
+    ecs_entity_t coarse_rules[BOX_TERRAIN_RULES]; /**< The rule images of the next coarser level
+                             *   over its cells around the tile */
     float clip[4];          /**< Extent of a bounded terrain relative to the center of the tile:
                              *   min x, min z, max x, max z */
 } TerrainTile;
@@ -199,6 +238,7 @@ typedef struct box_terrain_tile_t {
     bool keep;              /**< It stands in for a wanted tile that is not ready */
     bool fresh;             /**< It was made in the update that runs */
     bool enabled;           /**< The renderer draws it */
+    int32_t over_budget;    /**< Cells of its control over budget, as the GPU resolved it */
     uint8_t before;         /**< Its wanted, drawn and keep before the update that runs */
 } box_terrain_tile_t;
 
@@ -323,6 +363,109 @@ void box_terrain_tiles_import(
  */
 int32_t box_terrain_coarse_texels(
     int32_t resolution);
+
+/** Height intervals along the edge of a cell of the control of the tiles of a resolution: 8,
+ * or the largest power of two under it that divides half the intervals of a tile, so the cells
+ * of the next coarser level cover whole cells of a tile.
+ *
+ * @param resolution Vertices along an edge of a tile
+ * @return Intervals of a cell
+ */
+int32_t box_terrain_cell_intervals(
+    int32_t resolution);
+
+/** Texels along an edge of the window a resolve reads: the cells of a tile grown by a cell and a
+ * texel on each side, so the cells along its edges know the palettes of their neighbors.
+ *
+ * @param cells Cells along an edge of the tile
+ * @param cell Intervals along an edge of a cell
+ * @return Texels
+ */
+int32_t box_terrain_resolve_texels(
+    int32_t cells,
+    int32_t cell);
+
+/** Empty slot of the ids of a cell of the control of a terrain */
+#define BOX_TERRAIN_NO_ID (255u)
+
+/** Deficit of a texel above which its cell counts in TerrainStatus.over_budget */
+#define BOX_TERRAIN_DEFICIT (1.0f / 16.0f)
+
+/** Composite rule images by the ops of a stack into the weights of the palette slices at each
+ * texel, normalized and stored as bytes, as Resolve A of the GPU computes them: a pass per
+ * BOX_TERRAIN_STACK_IMAGES images, each normalizing what it stores.
+ *
+ * @param ops The ops (box_terrain_op), images in rising order
+ * @param count Ops
+ * @param fallback Slice of the whole weight where no op weighs anything
+ * @param rules RGBA8 texels of each image, texels * texels each, rows first
+ * @param images Images in rules
+ * @param texels Texels along an edge of each image
+ * @param raw Receives BOX_TERRAIN_MATERIALS bytes per texel
+ */
+void box_terrain_stack(
+    const uint32_t *ops,
+    int32_t count,
+    uint32_t fallback,
+    const uint8_t *rules,
+    int32_t images,
+    int32_t texels,
+    uint8_t *raw);
+
+/** The control of the cells of a tile as the GPU resolves it, the reference of the resolve.
+ *
+ * ids, weights and deficits hold cells * cells cells, rows first. The weights of a cell are
+ * (cell + 1)^2 texels, its edges shared with its neighbors, four floats each that sum to 1, in the
+ * order of the ids of the cell; the deficit of a cell is the largest of its texels. */
+typedef struct box_terrain_control_t {
+    int32_t cells;          /**< Cells along an edge of the tile */
+    int32_t cell;           /**< Intervals along an edge of a cell */
+    uint8_t *ids;           /**< Four palette slices per cell, rising, BOX_TERRAIN_NO_ID for an
+                             *   empty slot */
+    float *weights;         /**< Weights of the texels of each cell */
+    float *deficits;        /**< Largest deficit of each cell */
+} box_terrain_control_t;
+
+/** Resolve the weights of the palette slices over the window of a tile into the control of its
+ * cells: vertex pins, four ids per cell, then weights continuous across every cell edge.
+ *
+ * @param raw BOX_TERRAIN_MATERIALS bytes per texel over the window (box_terrain_resolve_texels)
+ * @param fallback Slice of a corner where no slice weighs anything
+ * @param out The control, with cells and cell set; its arrays are allocated, freed with
+ * box_terrain_control_fini
+ */
+void box_terrain_control_resolve(
+    const uint8_t *raw,
+    uint32_t fallback,
+    box_terrain_control_t *out);
+
+/** Free the arrays of a control.
+ *
+ * @param control The control
+ */
+void box_terrain_control_fini(
+    box_terrain_control_t *control);
+
+/** Quantize the weights of a texel of a control as the control atlas stores them: the first
+ * three in bytes whose sum is at most 255, the fourth one minus their sum.
+ *
+ * @param w The four weights
+ * @param out Receives the three bytes
+ */
+void box_terrain_control_quantize(
+    const float *w,
+    uint8_t *out);
+
+/** Record the cells over budget of a tile of a terrain, as the GPU resolved them.
+ *
+ * @param world The world
+ * @param texture The texture entity of the heights of the tile (TerrainTile.texture)
+ * @param cells Cells of the tile whose deficit is above BOX_TERRAIN_DEFICIT
+ */
+void box_terrain_tile_budget(
+    ecs_world_t *world,
+    ecs_entity_t texture,
+    int32_t cells);
 
 /** Get the texture graph node the tiles of a level of a terrain read their masks from: the
  * masks node at level 0, a TexBlur of it of about a texel of the level above, made on first use.

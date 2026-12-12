@@ -160,7 +160,8 @@ fn terrain_fragment_morph(f: TerrainOut, uv: vec2f) -> f32 {
 // the cells keep the bilinear filter of the sampler within a cell; the coarse masks are only read
 // where the tile morphs.
 fn terrain_mask(f: TerrainOut) -> vec4f {
-    if ((blending.flags & BLEND_MASKED) == 0u || (blending.flags & BLEND_TILES) != 0u) {
+    if (TERRAIN_PALETTE || (blending.flags & BLEND_MASKED) == 0u ||
+        (blending.flags & BLEND_TILES) != 0u) {
         return vec4f(1.0, 0.0, 0.0, 0.0);
     }
     let texels = f32(blending.terrain & 0xFFFFu);
@@ -759,19 +760,115 @@ struct PaletteTexel {
     normal: vec3f,
 };
 
-fn terrain_palette_ids(f: TerrainOut) -> vec4u {
+// The palette slices of a fragment of a tile of a Terrain with a biome and their weights.
+struct PaletteControl {
+    ids: vec4u,
+    w: vec4f,
+};
+
+// The control of a fragment at one level from the cell of its slot in the control atlas
+// (gpu_terrain_resolve.c): the four ids of the cell it is in and the weights of the cell, sampled
+// between the texel centers of the cell so the filter never reaches another cell. Weights of
+// the empty slots of a cell are 0.
+fn terrain_control_level(origin: vec2f, ids: vec2f, cells: u32, cell: f32, uv: vec2f)
+    -> PaletteControl {
+    let q = uv * f32(cells);
+    let c = min(vec2u(max(q, vec2f(0.0))), vec2u(cells - 1u));
+    let local = clamp(q - vec2f(c), vec2f(0.0), vec2f(1.0));
+    let dims = vec2f(textureDimensions(blend_mask));
+    let at = origin + vec2f(c) * (cell + 1.0) + vec2f(0.5) + local * cell;
+    let t = textureSampleLevel(blend_mask, material_sampler, at / dims, 0.0).rgb;
+    var o: PaletteControl;
+    o.ids = vec4u(round(textureLoad(blend_mask, vec2u(ids) + c, 0) * 255.0));
+    o.w = vec4f(t, max(1.0 - t.x - t.y - t.z, 0.0));
+    o.w = select(o.w, vec4f(0.0), o.ids == vec4u(255u));
+    return o;
+}
+
+// The control of a fragment of a tile of a Terrain with a biome: that of its tile, merged by id
+// with that of the next coarser level by the morph factor of the fragment, as the vertex stage
+// morphs the grid. Of the merged slices the four that weigh the most are kept less the weight of
+// the fifth, so a slice fades out continuously as it leaves the four.
+fn terrain_control(f: TerrainOut) -> PaletteControl {
+    var o: PaletteControl;
+    o.ids = vec4u(0u);
+    o.w = vec4f(1.0, 0.0, 0.0, 0.0);
     if ((blending.flags & BLEND_MASKED) == 0u) {
-        return vec4u(0u);
+        return o;
     }
-    let texels = blending.terrain & 0xFFFFu;
+    let cells = max(blending.terrain & 0x1FFu, 2u);
+    let cell = f32((blending.terrain >> 9u) & 0x7Fu);
     let columns = max(blending.terrain >> 16u, 1u);
-    let cells = max(texels / 2u, 1u);
+    let coarse = cells / 2u;
+    let side = u32(cell) + 1u;
+    let ids = cells + coarse;
+    let width = side * cells + max(side * coarse, ids);
+    let height = max(side * cells, side * coarse + cells);
     let slot = f.tile.x;
-    let origin = vec2u((slot % columns) * 2u * texels + texels,
-        (slot / columns) * texels + (texels + 1u) / 2u);
-    let c = min(vec2u(clamp(f.uv.zw, vec2f(0.0), vec2f(1.0)) * f32(cells)), vec2u(cells - 1u));
-    let v = textureLoad(blend_mask, origin + c, 0);
-    return min(vec4u(round(v * 255.0)), vec4u(63u));
+    let origin = vec2f(f32((slot % columns) * width), f32((slot / columns) * height));
+    let uv = clamp(f.uv.zw, vec2f(0.0), vec2f(1.0));
+    let k = terrain_fragment_morph(f, uv);
+    let fine_at = origin + vec2f(f32(side * cells), f32(side * coarse));
+    let coarse_at = origin + vec2f(f32(side * cells), 0.0);
+    if (k <= 0.0) {
+        o = terrain_control_level(origin, fine_at, cells, cell, uv);
+    } else {
+        o = terrain_control_level(coarse_at, fine_at + vec2f(f32(cells), 0.0), coarse, cell,
+            uv);
+    }
+    if (k <= 0.0 || k >= 1.0) {
+        o.ids = min(o.ids, vec4u(63u));
+        return o;
+    }
+    let fine = terrain_control_level(origin, fine_at, cells, cell, uv);
+    var mids: array<u32, 8>;
+    var mw: array<f32, 8>;
+    var n = 0u;
+    for (var i = 0u; i < 8u; i++) {
+        let id = select(o.ids[i & 3u], fine.ids[i & 3u], i < 4u);
+        let w = select(o.w[i & 3u] * k, fine.w[i & 3u] * (1.0 - k), i < 4u);
+        if (w <= 0.0) {
+            continue;
+        }
+        var j = 0u;
+        while (j < n && mids[j] != id) {
+            j++;
+        }
+        if (j == n) {
+            mids[n] = id;
+            mw[n] = 0.0;
+            n++;
+        }
+        mw[j] += w;
+    }
+    var fifth = 0.0;
+    var r: PaletteControl;
+    r.ids = vec4u(0u);
+    r.w = vec4f(0.0);
+    for (var s = 0u; s < 5u; s++) {
+        var best = 0u;
+        var top = -1.0;
+        for (var j = 0u; j < n; j++) {
+            if (mw[j] > top) {
+                top = mw[j];
+                best = j;
+            }
+        }
+        if (top <= 0.0) {
+            break;
+        }
+        if (s < 4u) {
+            r.ids[s] = min(mids[best], 63u);
+            r.w[s] = top;
+        } else {
+            fifth = top;
+        }
+        mw[best] = -1.0;
+    }
+    r.w = max(r.w - vec4f(fifth), vec4f(0.0));
+    let sum = r.w.x + r.w.y + r.w.z + r.w.w;
+    r.w = select(vec4f(1.0, 0.0, 0.0, 0.0), r.w / sum, sum > 0.0);
+    return r;
 }
 
 fn terrain_palette_drop(w: vec4f) -> vec4f {
@@ -839,8 +936,9 @@ fn terrain_palette_side(s: u32, p: vec3f, dx: vec3f, dy: vec3f, t: vec3f, geomet
 
 @diagnostic(off, derivative_uniformity)
 fn terrain_palette_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
-    let ids = terrain_palette_ids(f);
-    var w = max(terrain_mask(f), vec4f(0.0));
+    let control = terrain_control(f);
+    let ids = control.ids;
+    var w = max(control.w, vec4f(0.0));
     for (var k = 1u; k < 4u; k++) {
         for (var j = 0u; j < k; j++) {
             if (ids[j] == ids[k] && w[k] > 0.0) {

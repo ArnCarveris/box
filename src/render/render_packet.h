@@ -120,6 +120,9 @@
     /** The engine compute shader that samples the ground of a scene around the render \
      * origin into its ground map (gpu_ground.c) */ \
     X(GROUND_MAP, "ground_map", "ground_map", NULL) \
+    /** The engine shader of the passes that resolve the biome of the terrain tiles into \
+     * their control (gpu_terrain_resolve.c) */ \
+    X(TERRAIN_RESOLVE, "terrain_resolve", "terrain_resolve", NULL) \
     /** The shared code of the texture graph stages, which the GPU backend puts in \
      * front of the stages it generates instead of compiling it alone */ \
     X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL)
@@ -1291,7 +1294,7 @@ typedef enum box_render_redraw_mode_t {
 } box_render_redraw_mode_t;
 
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (39)
+#define BOX_RENDER_PACKET_VECS (40)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -1369,6 +1372,8 @@ typedef struct box_render_packet_t {
             ecs_vec_t terrain_heights; /**< box_render_terrain_height_t, the heights of the
                                      *   terrain tiles that draw, copied after the texture graphs
                                      *   evaluated */
+            ecs_vec_t terrain_stacks; /**< box_render_terrain_stack_t, the stacks of the terrain
+                                     *   tiles with a biome (box_render_terrain_height_t.stack) */
             ecs_vec_t terrain_bakes; /**< box_render_terrain_bake_t, the terrain tiles that draw
                                      *   with a bake atlas */
             ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */

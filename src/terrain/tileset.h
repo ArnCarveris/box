@@ -62,9 +62,10 @@ typedef struct box_terrain_frame_t {
     double foci[BOX_TERRAIN_FOCI][2]; /**< X and z of its foci in its frame (box_terrain_foci) */
     double heights[BOX_TERRAIN_FOCI]; /**< Y of its foci in its frame */
     int32_t count;          /**< Foci */
-    uint32_t ids;           /**< Palette slices of the layers of its biome, a byte each */
+    int32_t rules;          /**< Rule nodes of the palette of its biome */
+    uint32_t stack;         /**< TerrainPalette.stack of its biome */
     bool palette;           /**< It draws the palette of its biome, whose layer weights are
-                             *   value.masks */
+                             *   the rule nodes of its TerrainPalette */
 } box_terrain_frame_t;
 
 /** The drawn tiles of a terrain, on the terrain entity, set by the engine */
@@ -249,15 +250,42 @@ void box_terrain_query_update(
     ecs_world_t *world,
     const box_terrain_frame_t *frame);
 
-/** Lower the biome of a terrain into its palette and the node of its layer weights, which
- * become the masks of the terrain in this frame (biome.c).
+/** Lower the biome of a terrain into its palette, the rule nodes of its layer weights and the
+ * ops of its stack, which the tiles of the terrain resolve in this frame (biome.c).
  *
  * @param world The world
- * @param frame The terrain in this frame, whose value.masks, ids and palette are written
+ * @param frame The terrain in this frame, whose value.masks, rules, stack and palette are
+ * written
  */
 void box_terrain_biome_update(
     ecs_world_t *world,
     box_terrain_frame_t *frame);
+
+/** What the rule images of a tile are made of (box_terrain_rule_graphs) */
+typedef struct box_terrain_rule_desc_t {
+    ecs_entity_t container; /**< Parent of the texture entities */
+    const ecs_entity_t *fine; /**< Rule node of each image at the level of the tile */
+    const ecs_entity_t *coarse; /**< Rule node of each image at the next coarser level */
+    int32_t count;          /**< Rule images */
+    int32_t resolution;     /**< Vertices along an edge of the tile */
+    double size;            /**< Edge of the tile in meters */
+    int32_t ix;             /**< Column of the tile in the grid of its level */
+    int32_t iz;             /**< Row of the tile in the grid of its level */
+    float priority;         /**< Priority of the graphs */
+} box_terrain_rule_desc_t;
+
+/** Make the TextureGraph of the rule images of a tile and of its coarse level: the rule nodes
+ * of its level over its window grown by a cell and a texel, and those of the next coarser level
+ * over its cells grown the same, at every second texel (biome.c).
+ *
+ * @param world The world
+ * @param desc The rule images
+ * @param shape The tile, whose rule_count, rules and coarse_rules are written
+ */
+void box_terrain_rule_graphs(
+    ecs_world_t *world,
+    const box_terrain_rule_desc_t *desc,
+    TerrainTile *shape);
 
 /** Delete the nodes of the biome of a terrain, as the terrain loses its Terrain (biome.c).
  *

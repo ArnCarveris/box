@@ -40,7 +40,6 @@ typedef struct box_gpu_terrain_bake_key_t {
     uint64_t material;              /**< Hash of the material group and the layer values */
     uint32_t sun;                   /**< Quantized direction of the sun, 0 for none */
     uint32_t baked;                 /**< 1 once the cell holds a bake */
-    uint32_t ids;                   /**< Palette slices of the slot, 0 without a palette */
 } box_gpu_terrain_bake_key_t;
 
 /** The slots and atlases of a grid mesh of terrain tiles */
@@ -55,8 +54,15 @@ typedef struct box_gpu_terrain_mesh_t {
     uint32_t *mask_serials;         /**< Serials of the masks and the coarse masks copied into
                                      *   each cell, two per slot, 0 for none */
     WGPUTextureFormat mask_format;  /**< Format of the mask atlas, that of the masks */
-    uint64_t *mask_ids;             /**< Palette slices written into each cell, with bit 32
-                                     *   set once written, one per slot */
+    box_gpu_terrain_atlas_t control; /**< Control of the tiles with a biome, a cell per slot
+                                     *   (box_gpu_terrain_control_layout), RGBA8 */
+    uint32_t control_cells;         /**< Cells along an edge of a tile of the control atlas */
+    uint32_t control_cell;          /**< Intervals along an edge of a cell of the control atlas */
+    uint64_t *control_keys;         /**< Hash of what each cell of the control atlas was resolved
+                                     *   from, 0 for none, one per slot */
+    uint32_t *control_serials;      /**< Serial of the resolve of each cell, 0 for none */
+    uint32_t texels;                /**< Texels along an edge of the heights of a tile, 0 before
+                                     *   its first heights */
     box_gpu_terrain_atlas_t bake;   /**< Bakes of the tiles, BOX_GPU_TERRAIN_BAKE_LAYERS layers,
                                      *   a cell per slot (box_render_terrain_bake_t); the coarse
                                      *   bake right of a bake has half as many intervals */
@@ -119,6 +125,7 @@ typedef struct box_gpu_terrain_t {
     int32_t tile_count;             /**< Tiles in tiles, -1 before the first walk */
     uint32_t tile_textures;         /**< Texture serial of the backend after that walk */
     uint32_t tile_meshes;           /**< Mesh serial of the backend at that walk */
+    uint64_t tile_stacks;           /**< Hash of the stacks of the packet of that walk */
     WGPUBindGroupLayout bake_layout; /**< Group 3 of the terrain bake pipelines: the
                                      *   terrain indices and the parameters of a bake, made on
                                      *   first use */
@@ -139,7 +146,104 @@ typedef struct box_gpu_terrain_t {
     uint32_t scratch_columns;       /**< Cells across the scratch */
     WGPUTextureView bake_empty_view; /**< One texel array the terrain blends without a
                                      *   bake atlas bind */
+    struct box_gpu_terrain_resolve_t *resolve; /**< The resolve of the tiles with a biome, made
+                                     *   on first use */
 } box_gpu_terrain_t;
+
+/** Where a cell of the control atlas of a terrain grid mesh keeps the control of a tile, in
+ * texels from the corner of the cell: the weights of its cells and of the cells of the next
+ * coarser level, cell + 1 texels a cell, and the ids of both. */
+typedef struct box_gpu_terrain_control_layout_t {
+    uint32_t width;                 /**< Texels across the cell */
+    uint32_t height;                /**< Texels down the cell */
+    uint32_t coarse[2];             /**< Corner of the weights of the coarse cells */
+    uint32_t ids[2];                /**< Corner of the ids of the cells of the tile */
+    uint32_t coarse_ids[2];         /**< Corner of the ids of the coarse cells */
+} box_gpu_terrain_control_layout_t;
+
+/** Get the layout of a cell of a control atlas, which terrain.wgsl follows.
+ *
+ * @param cells Cells along an edge of a tile
+ * @param cell Intervals along an edge of a cell
+ * @param out Receives the layout
+ */
+void box_gpu_terrain_control_layout(
+    uint32_t cells,
+    uint32_t cell,
+    box_gpu_terrain_control_layout_t *out);
+
+/** Resolve the rule images of a tile with a biome into its cell of the control atlas of its
+ * grid mesh when they or its stack changed, or grow the atlas to hold the cell.
+ *
+ * @param gpu The backend
+ * @param packet The packet, with the stacks
+ * @param m The grid mesh of the tile
+ * @param h The tile, with a stack
+ * @param grow Make the atlas hold the cell instead of resolving
+ * @return Whether the tile is resolved, false while a pipeline or an image is missing
+ */
+bool box_gpu_terrain_resolve_tile(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    box_gpu_mesh_t *m,
+    const box_render_terrain_height_t *h,
+    bool grow);
+
+/** Create the resolve state of the backend, without its device objects.
+ *
+ * @param gpu The backend, with its terrain state
+ */
+void box_gpu_terrain_resolve_init(
+    box_gpu_t *gpu);
+
+/** Get the size of an atlas of cells, a cell per slot, grown to hold the cell of a slot: as
+ * many columns as the device fits, up to a most, and twice the rows, at least the row of the
+ * slot.
+ *
+ * @param gpu The backend
+ * @param slot The slot
+ * @param width Texels across a cell
+ * @param height Texels down a cell
+ * @param most_columns Most columns
+ * @param what What the cells hold, for the error of an atlas the device does not fit
+ * @param columns Receives the columns
+ * @param rows Rows of the atlas, 0 for none, receives the rows of the grown atlas
+ * @return Whether the device fits the grown atlas
+ */
+bool box_gpu_terrain_atlas_grow(
+    box_gpu_t *gpu,
+    uint32_t slot,
+    uint32_t width,
+    uint32_t height,
+    uint32_t most_columns,
+    const char *what,
+    uint32_t *columns,
+    uint32_t *rows);
+
+/** Most cells across the mask and control atlases of a grid mesh */
+#define BOX_GPU_TERRAIN_MASK_COLUMNS (16u)
+
+/** Start the resolves of a packet: deliver the readbacks of the resolves before and copy the
+ * controls the tests requested.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_terrain_resolve_begin(
+    box_gpu_t *gpu);
+
+/** End the resolves of a packet: submit them and copy the deficits of the tiles resolved.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_terrain_resolve_end(
+    box_gpu_t *gpu);
+
+/** Release the resolve state of the backend.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_terrain_resolve_fini(
+    box_gpu_t *gpu);
 
 /** Copy the heights of the terrain tiles of a packet into the surface assets of their grid
  * meshes (box_render_terrain_height_t): the assets of a mesh grow to hold its highest slot, and

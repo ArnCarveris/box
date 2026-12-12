@@ -1919,7 +1919,8 @@
                 "id": "TerrainBiome",
                 "testcases": [
                     "two_materials",
-                    "bake_matches_near"
+                    "bake_matches_near",
+                    "resolve_matches_reference"
                 ]
             },
             {

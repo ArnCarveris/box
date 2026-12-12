@@ -8,6 +8,23 @@
 
 #include "render_packet.h"
 
+/** Rule images of a tile of a Terrain with a biome the backend resolves at most, at the level of
+ * the tile and at the next coarser one (BOX_TERRAIN_RULES) */
+#define BOX_RENDER_TERRAIN_RULES (16)
+
+/** Ops of the stack of a resolve at most (BOX_TERRAIN_BIOME_LAYERS) */
+#define BOX_RENDER_TERRAIN_OPS (64)
+
+/** The stack the backend composites the rule images of the tiles of a Terrain with a biome by:
+ * an op per layer (box_terrain_op), over the slices of its palette. */
+typedef struct box_render_terrain_stack_t {
+    uint32_t ops[BOX_RENDER_TERRAIN_OPS]; /**< The ops, images in rising order */
+    uint32_t count;         /**< Ops */
+    uint32_t materials;     /**< Slices of the palette up to the last one with a material */
+    uint32_t fallback;      /**< Slice of the whole weight where no op weighs anything */
+    uint32_t hash;          /**< Hash of the ops, the fallback and the materials */
+} box_render_terrain_stack_t;
+
 /** Copy of the heights of a tile of a Terrain into its slot of the surface assets of its grid
  * mesh, which the vertex stages of the tile read (terrain.wgsl), and of its masks into the mask
  * atlas of the grid mesh, which the fragment stages of a terrain TextureBlend read.
@@ -16,10 +33,9 @@
  * and the views. A slot holds the image rows, each aligned to 256 bytes (box_terrain_row_bytes),
  * then the rough height rows; the assets grow to the highest slot, recopying all slots.
  *
- * The RGBA8 masks of slot s go to the cell s of the atlas, s % columns across and s / columns
- * down, a cell twice as wide as the masks image: the masks at its left, the coarse masks in the
- * top left corner of its right half. The atlas grows by rows as the assets do.
- */
+ * The RGBA8 masks of slot s go to cell s of the atlas, s % columns across, s / columns down,
+ * twice as wide as the masks: masks left, coarse masks top left of the right half. A tile with a
+ * stack resolves its rules into the control atlas instead (gpu_terrain_resolve.c). */
 typedef struct box_render_terrain_height_t {
     uint32_t mesh;          /**< Handle of the grid mesh of the tile */
     uint32_t slot;          /**< Slot of the tile */
@@ -29,9 +45,14 @@ typedef struct box_render_terrain_height_t {
     uint32_t masks;         /**< Handle of the texture with the masks of the tile, 0 for none */
     uint32_t coarse;        /**< Handle of the texture with the masks of the next coarser level
                              *   at every second texel, 0 for none */
-    uint32_t palette;       /**< 1 when the masks weigh the palette slices of ids */
-    uint32_t ids;           /**< Palette slices of the mask channels in every cell, a byte each,
-                             *   written next to the coarse masks in the cell of the slot */
+    uint32_t stack;         /**< Index plus one of the stack of the tile in terrain_stacks, 0
+                             *   without a biome */
+    uint32_t rule_count;    /**< Rule images of the tile and of its coarse level */
+    ecs_entity_t tile;      /**< Texture entity of the heights of the tile, which the cells over
+                             *   budget are reported for (box_terrain_tile_budget) */
+    uint32_t rules[BOX_RENDER_TERRAIN_RULES]; /**< Handle of each rule image of the tile */
+    uint32_t coarse_rules[BOX_RENDER_TERRAIN_RULES]; /**< Handle of each rule image of the next
+                             *   coarser level */
 } box_render_terrain_height_t;
 
 /** A tile of a Terrain whose material the backend bakes into the bake atlas of its grid mesh.

@@ -90,7 +90,7 @@ void TerrainBiome_two_materials(void) {
     const TerrainPalette *palette = ecs_get(world, terrain, TerrainPalette);
     test_assert(palette != NULL);
     test_int(palette->count, 2);
-    test_uint(palette->ids, 0x00000100u);
+    test_assert(palette->stack != 0);
 
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
@@ -184,6 +184,165 @@ void TerrainBiome_bake_matches_near(void) {
         colors[2][1][0], colors[2][1][1], colors[2][1][2]);
     test_assert(worst <= 12);
     test_assert(abs((int32_t)colors[0][0][0] - (int32_t)colors[1][0][0]) > 30);
+
+    box_render_gpu_stats_t stats;
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainBiome_resolve_matches_reference(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome_resolve.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_resolve.land");
+    test_assert(terrain != 0);
+
+    const TerrainStatus *status = NULL;
+    int32_t i, k, count = 0;
+    for (i = 0; i < 300; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        status = ecs_get(world, terrain, TerrainStatus);
+        if (i > 3 && status && !status->pending && status->drawn) {
+            break;
+        }
+    }
+
+    test_assert(status != NULL);
+    test_int(status->pending, 0);
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    ecs_entity_t picked[2] = {0};
+    int32_t found = 0;
+    for (i = 0; i < count && found < 2; i ++) {
+        if (tiles[i]->shape.level == 0 && tiles[i]->shape.palette && tiles[i]->drawn) {
+            picked[found ++] = tiles[i]->shape.texture;
+        }
+    }
+
+    test_int(found, 2);
+    for (k = 0; k < 2; k ++) {
+        tiles = box_terrain_tiles(world, terrain, &count);
+        for (i = 0; i < count && tiles[i]->shape.texture != picked[k]; i ++) { }
+        test_assert(i < count);
+        int32_t j;
+        for (j = 0; j < tiles[i]->shape.rule_count; j ++) {
+            ecs_set(world, tiles[i]->shape.rules[j], TextureReadback, {.keep = true});
+            ecs_set(world, tiles[i]->shape.coarse_rules[j], TextureReadback, {.keep = true});
+        }
+    }
+
+    for (i = 0; i < 120; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    const TerrainPalette *palette = ecs_get(world, terrain, TerrainPalette);
+    test_assert(palette != NULL);
+    test_assert(palette->count >= 5);
+    status = ecs_get(world, terrain, TerrainStatus);
+    printf("over budget %d of %d drawn\n", status->over_budget, status->drawn);
+    test_assert(status->over_budget > 0);
+    int32_t ids_same = 0, ids_total = 0, weights_checked = 0, worst = 0;
+    for (k = 0; k < 2; k ++) {
+        tiles = box_terrain_tiles(world, terrain, &count);
+        for (i = 0; i < count && tiles[i]->shape.texture != picked[k]; i ++) { }
+        test_assert(i < count);
+        const TerrainTile *shape = &tiles[i]->shape;
+        int32_t res = 33, cell = box_terrain_cell_intervals(res), j, level;
+        test_int(cell, 8);
+        ecs_vec_t reads = {0};
+        box_render_terrain_control_read_t got = {0};
+        test_bool(box_render_gpu_terrain_control_read(world, (uint32_t)shape->slot), true);
+        for (j = 0; j < 60 && !got.texels; j ++) {
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+            box_render_gpu_terrain_control_reads(world, &reads);
+            int32_t r;
+            for (r = 0; r < ecs_vec_count(&reads); r ++) {
+                box_render_terrain_control_read_t *c = ecs_vec_get_t(&reads,
+                    box_render_terrain_control_read_t, r);
+                if (c->slot == (uint32_t)shape->slot && !got.texels) {
+                    got = *c;
+                } else {
+                    ecs_os_free(c->texels);
+                }
+            }
+        }
+
+        ecs_vec_fini_t(NULL, &reads, box_render_terrain_control_read_t);
+        test_assert(got.texels != NULL);
+        test_int(got.cell, cell);
+        int32_t n = (res - 1) / cell, side = cell + 1, coarse = n / 2;
+        test_int(got.cells, n);
+        for (level = 0; level < 2; level ++) {
+            int32_t cells = level ? coarse : n;
+            int32_t texels = box_terrain_resolve_texels(cells, cell);
+            const ecs_entity_t *rules = level ? shape->coarse_rules : shape->rules;
+            uint8_t *images = ecs_os_calloc_n(uint8_t, shape->rule_count * texels * texels * 4);
+            for (j = 0; j < shape->rule_count; j ++) {
+                box_texture_copy_t copy;
+                test_bool(box_texture_readback(world, rules[j], &copy), true);
+                test_int(copy.width, texels);
+                test_int(copy.height, texels);
+                test_int(copy.format, ReadbackRGBA8);
+                ecs_os_memcpy(&images[j * texels * texels * 4], copy.data, texels * texels * 4);
+            }
+
+            uint8_t *raw = ecs_os_calloc_n(uint8_t, texels * texels * BOX_TERRAIN_MATERIALS);
+            box_terrain_stack(palette->ops, palette->layers, palette->fallback, images,
+                shape->rule_count, texels, raw);
+            box_terrain_control_t c = { .cells = cells, .cell = cell };
+            box_terrain_control_resolve(raw, palette->fallback, &c);
+            int32_t wx = level ? side * n : 0;
+            int32_t ix = level ? side * n + n : side * n, iy = side * coarse;
+            int32_t kx, kz, t, q;
+            for (kz = 0; kz < cells; kz ++) {
+                for (kx = 0; kx < cells; kx ++) {
+                    const uint8_t *gpu_ids = &got.texels[((iy + kz) * got.width + ix + kx) * 4];
+                    const uint8_t *ref_ids = &c.ids[(kz * cells + kx) * 4];
+                    bool same = !memcmp(gpu_ids, ref_ids, 4);
+                    ids_same += same;
+                    ids_total ++;
+                    for (t = 0; same && t < side * side; t ++) {
+                        const float *w = &c.weights[((size_t)(kz * cells + kx) *
+                            (size_t)(side * side) + (size_t)t) * 4];
+                        uint8_t bytes[3];
+                        box_terrain_control_quantize(w, bytes);
+                        int32_t x = wx + kx * side + t % side, y = kz * side + t / side;
+                        const uint8_t *px = &got.texels[(y * got.width + x) * 4];
+                        for (q = 0; q < 3; q ++) {
+                            int32_t d = abs((int32_t)px[q] - (int32_t)bytes[q]);
+                            worst = d > worst ? d : worst;
+                        }
+
+                        weights_checked ++;
+                    }
+                }
+            }
+
+            box_terrain_control_fini(&c);
+            ecs_os_free(raw);
+            ecs_os_free(images);
+        }
+
+        ecs_os_free(got.texels);
+    }
+
+    printf("ids %d / %d, weights %d, worst %d\n", ids_same, ids_total, weights_checked, worst);
+    test_assert(ids_same * 100 >= ids_total * 97);
+    test_assert(weights_checked > 0);
+    test_assert(worst <= 3);
 
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
