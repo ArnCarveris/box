@@ -417,6 +417,7 @@
                     "far_cover",
                     "far_values",
                     "far_of_terrain",
+                    "fars_of_terrain",
                     "shadow_cascades",
                     "shadow_fade",
                     "shadow_thin",

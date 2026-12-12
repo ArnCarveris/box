@@ -223,8 +223,8 @@ typedef struct box_render_terrain_material_t {
     float macro;        /**< Patches of the macro variation per meter */
     uint32_t flags;     /**< BOX_RENDER_MATERIAL_* */
     uint32_t variation; /**< Tiling, rotation and macro of its TextureVariation, unorm8 each */
-    uint32_t grass;     /**< Zero; the backend puts the bits of the share of the density of the
-                         *   far field of the Grass on the terrain in it */
+    uint32_t grass;     /**< Zero; the backend puts the shares of the density of the far
+                         *   fields of the Grasses on the terrain in it, unorm8 each */
     uint32_t strata;    /**< Fold of its strata in meters and their tint, two halves */
 } box_render_terrain_material_t;
 

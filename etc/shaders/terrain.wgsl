@@ -838,9 +838,8 @@ const TERRAIN_GRASS_GRAZING: f32 = 0.05;
 // wind (grass_wind_wave), the wave the blades bend with: brighter where a gust bends the blades
 // further than the mean lean of the wind, more so where they lean away from the eye, darker in
 // the lull behind it. 1 in a calm.
-fn terrain_grass_wind(xz: vec2f, v: vec3f) -> f32 {
-    let w = GrassWind(blending.grass_wind_field, blending.grass_wind_strength,
-        blending.grass_wind_time);
+fn terrain_grass_wind(g: BlendGrass, xz: vec2f, v: vec3f) -> f32 {
+    let w = GrassWind(g.wind_field, g.wind_strength, g.wind_time);
     if (w.strength.x <= 0.0) {
         return 1.0;
     }
@@ -854,22 +853,22 @@ fn terrain_grass_wind(xz: vec2f, v: vec3f) -> f32 {
         TERRAIN_GRASS_SHEEN_MIN);
 }
 
-// The share of the density of the far field of the Grass on the materials of a control
-// (BlendMaterial.grass).
-fn terrain_control_grass(c: PaletteControl) -> f32 {
-    var share = 0.0;
+// The shares of the density of the far fields of the Grasses on the materials of a control
+// (BlendMaterial.grass), Grass k in component k.
+fn terrain_control_grass(c: PaletteControl) -> vec4f {
+    var share = vec4f(0.0);
     for (var k = 0u; k < 4u; k++) {
-        share += c.w[k] * blending.materials[min(c.ids[k], 63u)].grass;
+        share += c.w[k] * unpack4x8unorm(blending.materials[min(c.ids[k], 63u)].grass);
     }
     return share;
 }
 
-// The share of the density of the far field of the Grass on the materials of a fragment of a
-// tile of a Terrain with a biome, that of its tile blended to that of the next coarser level by
-// its morph factor.
-fn terrain_grass_share(f: TerrainOut) -> f32 {
+// The shares of the density of the far fields of the Grasses on the materials of a fragment of
+// a tile of a Terrain with a biome, those of its tile blended to those of the next coarser level
+// by its morph factor.
+fn terrain_grass_share(f: TerrainOut) -> vec4f {
     if ((blending.flags & BLEND_MASKED) == 0u) {
-        return blending.materials[0].grass;
+        return unpack4x8unorm(blending.materials[0].grass);
     }
     let p = terrain_control_place(f);
     var share = terrain_control_grass(terrain_control_fine(p));
@@ -879,62 +878,79 @@ fn terrain_grass_share(f: TerrainOut) -> f32 {
     return share;
 }
 
-// The surface of a fragment of a terrain tile under the far field of the Grass on the terrain
-// (BlendUniforms.grass_*): where the shares of the materials of the Grass (BlendMaterial.grass)
-// have density, everywhere for a Grass without materials, it fades in over the
-// distances where the blades thin out and shrink away, by the distance to the eye as the blades
-// fade, so the edge of the blades never shows as a ring. The canopy covers the share of the
-// ground the blades cover from above, more of it at grazing angles, where the eye sees more
-// blade and less soil, and less where the density and the height of the variation are lower.
-// It takes the colors of the blades with the variation over the world (grass_field.wgsl) at the
-// absolute place of the fragment, a filtered normal, a rough specular that roughens with
-// distance, the occlusion between the blades and the brightness of the waves of the wind.
-fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -> Surface {
-    var s = near;
-    if (blending.grass_config.y == 0u || view.lights.z > 1u) {
-        return s;
-    }
-    let span = blending.grass_range;
-    let to_eye = view.camera.xyz - f.world;
-    let d = length(to_eye);
+// The surface of a fragment of a terrain tile under the far field of one Grass on the terrain
+// (BlendUniforms.grass): it fades in over the distances where the blades thin out and shrink
+// away, by the distance to the eye as the blades fade, so the edge of the blades never shows as a
+// ring. Where its blades grow at the full density of their Grass, the canopy covers the share of
+// the ground they cover from above, more of it at grazing angles, where the eye sees more blade
+// and less soil, and less where the height of the variation is lower; elsewhere it covers that
+// in proportion to the share of the density the materials give the Grass (BlendMaterial.grass),
+// everywhere in full for a Grass without materials, so the ground between sparse blades keeps
+// the colors and variation of its materials as it shows between the blades. It takes the colors
+// of the blades with the variation over the world (grass_field.wgsl) at the absolute place of
+// the fragment, a filtered normal, a rough specular that roughens with distance, the occlusion
+// between the blades and the brightness of the waves of the wind.
+fn terrain_grass_one(s: Surface, g: BlendGrass, density: f32, f: TerrainOut, xz: vec2f,
+    v: vec3f, d: f32, geometric: vec3f, covered: f32) -> Surface
+{
+    var out = s;
+    let span = g.range;
     let fade = smoothstep(span.x, max(span.y, span.x + 1e-3), d);
-    if (fade <= 0.0) {
-        return s;
-    }
-    var density = 1.0;
-    if (blending.grass_config.z != 0u) {
-        density = saturate(terrain_grass_share(f));
-    }
-    if (density <= 0.0) {
-        return s;
+    if (fade <= 0.0 || density <= 0.0) {
+        return out;
     }
 
-    let v = to_eye / max(d, 1e-6);
-    let o = render_origin(view.origin);
-    let xz = f.world.xz + vec2f(o.whole.xz) + o.rest.xz;
-    let variation = grass_field_variation(xz, blending.grass_base.w);
+    let variation = grass_field_variation(xz, g.base.w);
     let ndv = max(dot(geometric, v), TERRAIN_GRASS_GRAZING);
-    let gaps = 1.0 - blending.grass_tip.w;
-    let top = 1.0 - pow(gaps, density * variation.w * mix(0.7, 1.0, density));
-    let cover = 1.0 - pow(1.0 - top, 1.0 / ndv);
-    let k = fade * cover * (1.0 - saturate(covered));
+    let gaps = 1.0 - g.tip.w;
+    let cover = 1.0 - pow(gaps, variation.w / ndv);
+    let k = fade * density * cover * (1.0 - saturate(covered));
     let grazing = 1.0 - ndv;
     let tips = mix(TERRAIN_GRASS_TIPS_TOP, TERRAIN_GRASS_TIPS_GRAZING, grazing);
-    let color = mix(blending.grass_base.rgb, blending.grass_tip.rgb, tips) * variation.rgb *
-        terrain_grass_wind(f.world.xz, v);
+    let color = mix(g.base.rgb, g.tip.rgb, tips) * variation.rgb *
+        terrain_grass_wind(g, f.world.xz, v);
     let upright = normalize(mix(geometric, vec3f(0.0, 1.0, 0.0), TERRAIN_GRASS_UPRIGHT));
     let facing = normalize(mix(upright, v, TERRAIN_GRASS_FACING * grazing * grazing));
     let rough = mix(TERRAIN_GRASS_ROUGH_NEAR, TERRAIN_GRASS_ROUGH_FAR,
         saturate(d / max(span.z * TERRAIN_GRASS_ROUGH_REACH, 1e-3)));
-    s.albedo = mix(s.albedo, color, k);
-    s.metallic = mix(s.metallic, 0.0, k);
-    s.roughness = mix(s.roughness, rough, k);
+    out.albedo = mix(out.albedo, color, k);
+    out.metallic = mix(out.metallic, 0.0, k);
+    out.roughness = mix(out.roughness, rough, k);
     let occlusion = mix(TERRAIN_GRASS_OCCLUSION.x, TERRAIN_GRASS_OCCLUSION.y, grazing);
     let sun = mix(TERRAIN_GRASS_SUN.x, TERRAIN_GRASS_SUN.y, grazing);
-    s.occlusion *= mix(1.0, occlusion, k);
-    s.shade = 1.0 - (1.0 - s.shade) * mix(1.0, sun, k);
-    s.emissive *= 1.0 - k;
-    s.normal = normalize(mix(s.normal, facing, k));
+    out.occlusion *= mix(1.0, occlusion, k);
+    out.shade = 1.0 - (1.0 - out.shade) * mix(1.0, sun, k);
+    out.emissive *= 1.0 - k;
+    out.normal = normalize(mix(out.normal, facing, k));
+    return out;
+}
+
+// The surface of a fragment of a terrain tile under the far fields of the Grasses on the terrain,
+// each over what the ones before it left (terrain_grass_one).
+fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -> Surface {
+    var s = near;
+    if (blending.grass[0].config.y == 0u || view.lights.z > 1u) {
+        return s;
+    }
+    let to_eye = view.camera.xyz - f.world;
+    let d = length(to_eye);
+    let v = to_eye / max(d, 1e-6);
+    let o = render_origin(view.origin);
+    let xz = f.world.xz + vec2f(o.whole.xz) + o.rest.xz;
+    var shares = vec4f(1.0);
+    if ((blending.grass[0].config.z | blending.grass[1].config.z | blending.grass[2].config.z |
+        blending.grass[3].config.z) != 0u)
+    {
+        shares = terrain_grass_share(f);
+    }
+    for (var i = 0u; i < 4u; i++) {
+        let g = blending.grass[i];
+        if (g.config.y == 0u) {
+            break;
+        }
+        let density = select(1.0, saturate(shares[i]), g.config.z != 0u);
+        s = terrain_grass_one(s, g, density, f, xz, v, d, geometric, covered);
+    }
     return s;
 }
 

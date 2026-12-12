@@ -93,9 +93,9 @@ typedef struct box_gpu_blend_uniforms_t {
     uint32_t bake;      /**< BOX_GPU_BLEND_TERRAIN: texels along an edge of the bake of a tile
                          *   | cells across the bake atlas << 16, 0 without a bake atlas */
     uint32_t pad[3];    /**< Zero, aligns grass to 16 bytes */
-    box_render_grass_far_t grass; /**< BOX_GPU_BLEND_TERRAIN: the far field of the Grass on the
-                         *   terrain (box_render_grass_far_of), written every packet, all zero
-                         *   without one */
+    box_render_grass_far_t grass[BOX_RENDER_GRASS_FAR_MAX]; /**< BOX_GPU_BLEND_TERRAIN: the far
+                         *   fields of the Grasses on the terrain (box_render_grass_far_of),
+                         *   written every packet, zero past the last */
     box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES]; /**< The material of
                          *   each slice of the palette of a Terrain with a biome */
 } box_gpu_blend_uniforms_t;

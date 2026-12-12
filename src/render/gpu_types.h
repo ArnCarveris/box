@@ -533,11 +533,11 @@ typedef struct box_gpu_blend_group_t {
     uint32_t mask_generation;       /**< Generation of the mask it binds */
     uint32_t emissive_generation;   /**< Generation of the emissive layer it binds */
     uint32_t bake_serial;           /**< Version of the bake atlas of a terrain blend it binds */
-    box_render_grass_far_t grass;   /**< Far field of the Grass on a terrain blend its uniforms
-                                     *   hold, all zero without one */
-    float shares[BOX_RENDER_BLEND_SLICES]; /**< Share of the density of that Grass on each
-                                     *   slice of the palette, which the material records of
-                                     *   its uniforms hold (pad[0]) */
+    box_render_grass_far_t grass[BOX_RENDER_GRASS_FAR_MAX]; /**< Far fields of the Grasses on
+                                     *   a terrain blend its uniforms hold, zero past the last */
+    uint32_t shares[BOX_RENDER_BLEND_SLICES]; /**< Shares of the density of those Grasses on
+                                     *   each slice of the palette, unorm8 each, which the
+                                     *   material records of its uniforms hold */
     WGPUBuffer uniforms;            /**< BlendUniforms of mesh.wgsl */
     WGPUBindGroup group;            /**< The bind group, NULL until made */
     int64_t checked;                /**< Frame its arrays and images were last checked */

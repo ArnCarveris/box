@@ -276,6 +276,42 @@ bool box_render_grass_far_of(
     return result;
 }
 
+bool box_render_grass_fars_of(
+    const box_render_packet_t *p,
+    uint32_t mesh,
+    box_render_grass_far_t out[BOX_RENDER_GRASS_FAR_MAX],
+    uint32_t shares[BOX_RENDER_GRASS_SLICES])
+{
+    ecs_entity_t terrain = 0;
+    int32_t i, s, found = 0, count = ecs_vec_count(&p->terrain_samples);
+    ecs_os_memset_n(out, 0, box_render_grass_far_t, BOX_RENDER_GRASS_FAR_MAX);
+    ecs_os_memset_n(shares, 0, uint32_t, BOX_RENDER_GRASS_SLICES);
+    for (i = 0; mesh && i < count && !terrain; i ++) {
+        const box_render_terrain_sample_t *t = ecs_vec_get_t(&p->terrain_samples,
+            box_render_terrain_sample_t, i);
+        terrain = t->mesh == mesh ? t->terrain : 0;
+    }
+
+    count = terrain ? ecs_vec_count(&p->grasses) : 0;
+    for (i = 0; i < count && found < BOX_RENDER_GRASS_FAR_MAX; i ++) {
+        const box_render_grass_t *g = ecs_vec_get_t(&p->grasses, box_render_grass_t, i);
+        if (g->terrain != terrain) {
+            continue;
+        }
+
+        box_render_grass_far(g, &p->wind, &out[found]);
+        for (s = 0; g->materials && s < BOX_RENDER_GRASS_SLICES; s ++) {
+            float share = g->table[s][0];
+            share = isfinite(share) ? glm_clamp(share, 0.0f, 1.0f) : 0.0f;
+            shares[s] |= (uint32_t)lroundf(share * 255.0f) << (8 * found);
+        }
+
+        found ++;
+    }
+
+    return found > 0;
+}
+
 uint32_t box_render_grass_cascades(
     const box_render_grass_t *g,
     const box_render_view_shadows_t *s)

@@ -726,3 +726,57 @@ void Grass_shadow_reach(void) {
     g.shadow = 0;
     test_flt(box_render_grass_shadow_reach(&g, high), 0);
 }
+
+void Grass_fars_of_terrain(void) {
+    ecs_os_set_api_defaults();
+    box_render_packet_t p;
+    ecs_os_memset_t(&p, 0, box_render_packet_t);
+    ecs_vec_init_t(NULL, &p.terrain_samples, box_render_terrain_sample_t, 0);
+    ecs_vec_init_t(NULL, &p.grasses, box_render_grass_t, 0);
+    box_render_terrain_sample_t *s = ecs_vec_append_t(NULL, &p.terrain_samples,
+        box_render_terrain_sample_t);
+    ecs_os_memset_t(s, 0, box_render_terrain_sample_t);
+    s->terrain = 1000;
+    s->mesh = 7;
+    box_render_grass_t g = grass_record();
+    g.terrain = 1000;
+    g.materials = true;
+    g.grass = 10;
+    g.table[0][0] = 1.0f;
+    g.table[1][0] = 0.5f;
+    *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
+    g.grass = 11;
+    g.terrain = 2000;
+    *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
+    g.grass = 12;
+    g.terrain = 1000;
+    g.table[0][0] = 0.0f;
+    g.table[1][0] = 1.0f;
+    g.tip[0] = 0.9f;
+    *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
+    g.grass = 13;
+    g.materials = false;
+    *ecs_vec_append_t(NULL, &p.grasses, box_render_grass_t) = g;
+    box_render_grass_far_t far[BOX_RENDER_GRASS_FAR_MAX];
+    uint32_t shares[BOX_RENDER_GRASS_SLICES];
+
+    test_bool(box_render_grass_fars_of(&p, 7, far, shares), true);
+    test_uint(far[0].config[1], 1);
+    test_uint(far[0].config[2], 1);
+    test_uint(far[1].config[1], 1);
+    test_flt(far[1].tip[0], 0.9f);
+    test_uint(far[2].config[1], 1);
+    test_uint(far[2].config[2], 0);
+    test_uint(far[3].config[1], 0);
+
+    test_uint(shares[0], 255u);
+    test_uint(shares[1], 128u | (255u << 8));
+    test_uint(shares[2], 0u);
+
+    test_bool(box_render_grass_fars_of(&p, 9, far, shares), false);
+    test_uint(far[0].config[1], 0);
+    test_uint(shares[1], 0u);
+
+    ecs_vec_fini_t(NULL, &p.terrain_samples, box_render_terrain_sample_t);
+    ecs_vec_fini_t(NULL, &p.grasses, box_render_grass_t);
+}

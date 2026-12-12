@@ -26,7 +26,7 @@
 #ifdef BOX_RENDER_WGPU
 
 _Static_assert(sizeof(box_render_texture_layer_t) == 144, "TextureLayer of mesh_layers.wgsl");
-_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 2256, "BlendUniforms of blend.wgsl");
+_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 2592, "BlendUniforms of blend.wgsl");
 
 /** Make the bind group layouts and pipeline layouts of the layers variants, once. A scene
  * without a TextureLayers batch never makes them.
@@ -1002,10 +1002,10 @@ static void box_gpu_blend_group_bind(
             g->arrays[BOX_RENDER_BLEND_NORMAL]->key.codec == BOX_RENDER_CODEC_ASTC
             ? BOX_GPU_BLEND_NORMAL_LA : 0);
     u.contrast = g->blend.contrast;
-    u.grass = g->grass;
+    ecs_os_memcpy(u.grass, g->grass, ECS_SIZEOF(u.grass));
     ecs_os_memcpy(u.materials, g->blend.materials, ECS_SIZEOF(u.materials));
     for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
-        ecs_os_memcpy(&u.materials[m].grass, &g->shares[m], ECS_SIZEOF(float));
+        u.materials[m].grass = g->shares[m];
     }
 
     if (terrain) {
@@ -1071,8 +1071,8 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
         ? 0 : e->desc.textures[1];
     box_gpu_blend_group_t *g = &e->blend;
     int32_t m;
-    box_render_grass_far_t grass;
-    float shares[BOX_RENDER_BLEND_SLICES];
+    box_render_grass_far_t grass[BOX_RENDER_GRASS_FAR_MAX];
+    uint32_t shares[BOX_RENDER_BLEND_SLICES];
     const uint32_t palette_maps[BOX_RENDER_BLEND_MAPS] = { BOX_RENDER_BLEND_ALBEDO,
         BOX_GPU_PALETTE_ORMH, BOX_GPU_PALETTE_NORMAL };
     bool heights = false;
@@ -1082,10 +1082,10 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     }
 
     g->checked = gpu->blends->frame;
-    box_render_grass_far_of(packet, r->terrain, &grass, shares);
-    moved = ecs_os_memcmp(&grass, &g->grass, ECS_SIZEOF(box_render_grass_far_t)) != 0;
+    box_render_grass_fars_of(packet, r->terrain, grass, shares);
+    moved = ecs_os_memcmp(grass, g->grass, ECS_SIZEOF(grass)) != 0;
     bool reshared = ecs_os_memcmp(shares, g->shares, ECS_SIZEOF(shares)) != 0;
-    g->grass = grass;
+    ecs_os_memcpy(g->grass, grass, ECS_SIZEOF(grass));
     ecs_os_memcpy(g->shares, shares, ECS_SIZEOF(shares));
     if (g->group && g->seen_textures == gpu->texture_generation &&
         g->seen_meshes == gpu->mesh_serial && g->anisotropy == packet->anisotropy)
@@ -1146,15 +1146,14 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
 grass:
     if (moved && g->uniforms) {
         box_gpu_queue_write_buffer(gpu->queue, g->uniforms,
-            offsetof(box_gpu_blend_uniforms_t, grass), &g->grass,
-            sizeof(box_render_grass_far_t));
+            offsetof(box_gpu_blend_uniforms_t, grass), g->grass, sizeof(g->grass));
     }
 
     if (reshared && g->uniforms) {
         box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES];
         ecs_os_memcpy(materials, g->blend.materials, ECS_SIZEOF(materials));
         for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
-            ecs_os_memcpy(&materials[m].grass, &g->shares[m], ECS_SIZEOF(float));
+            materials[m].grass = g->shares[m];
         }
 
         box_gpu_queue_write_buffer(gpu->queue, g->uniforms,

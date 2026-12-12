@@ -176,11 +176,15 @@ typedef struct box_render_grass_t {
     bool shadow_lights;     /**< The blades cast into the spot and point light tiles too */
 } box_render_grass_t;
 
-/** The far field of a Grass as the fragments of the tiles of its Terrain shade it (the grass_*
- * of BlendUniforms in blend.wgsl, terrain_grass of terrain.wgsl), 112 bytes.
+/** Grasses of a Terrain whose far fields the fragments of its tiles shade, the first ones in
+ * the packet */
+#define BOX_RENDER_GRASS_FAR_MAX (4)
+
+/** The far field of a Grass as the fragments of the tiles of its Terrain shade it (an entry of
+ * the grass of BlendUniforms in blend.wgsl, terrain_grass of terrain.wgsl), 112 bytes.
  *
  * Beyond its blades the terrain takes the colors, the variation and the waves of the wind of the
- * grass where its mask channel has density. All zero for a terrain without a Grass. */
+ * grass where its mask channel has density. All zero for no Grass. */
 typedef struct box_render_grass_far_t {
     float base[4];          /**< Linear color at the base of the blades, then the variation over
                              *   the world */
@@ -194,9 +198,9 @@ typedef struct box_render_grass_far_t {
     float wind_strength[4]; /**< Speed, gust, 1 over the gust scale and phase of the sway of the
                              *   Wind (GrassWind.strength) */
     float wind_time[4];     /**< Phase of the swing of the blades, then 0 (GrassWind.time) */
-    uint32_t config[4];     /**< Mask channel plus one, 0 for none; 1 when the terrain has a
-                             *   Grass; 1 when its density follows the materials, whose shares
-                             *   are in the material records of the blend (pad[0]); then 0 */
+    uint32_t config[4];     /**< Mask channel plus one, 0 for none; 1 for a Grass; 1 when its
+                             *   density follows the materials, whose shares are in the material
+                             *   records of the blend (BlendMaterial.grass); then 0 */
 } box_render_grass_far_t;
 
 /** Share of the distance where the blades of a Grass end at which its far field is full, where

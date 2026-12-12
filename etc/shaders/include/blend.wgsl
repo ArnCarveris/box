@@ -12,9 +12,9 @@
 // the height based transitions, 0 for the linear blend, and of a BLEND_TERRAIN blend, the palette
 // of a Terrain with a biome, the cells of a tile, the texels of a cell and the cells across its
 // control atlas (terrain_control_place of terrain.wgsl), and the texels along an edge of the bake
-// of a tile | the cells across its bake atlas << 16, 0 without one. The grass_* of a
-// BLEND_TERRAIN blend are the far field of the Grass on the terrain (box_render_grass_far_t), all
-// zero without one, and materials the material of each slice of its palette.
+// of a tile | the cells across its bake atlas << 16, 0 without one. The grass of a BLEND_TERRAIN
+// blend are the far fields of the Grasses on the terrain (box_render_grass_far_t), zero past the
+// last, and materials the material of each slice of its palette.
 struct BlendMaterial {
     scale: f32,
     sharpness: f32,
@@ -22,8 +22,20 @@ struct BlendMaterial {
     macro_scale: f32,
     flags: u32,
     variation: u32,
-    grass: f32,             // Share of the density of the far field of the Grass on the slice
+    grass: u32,             // Share of the density of each Grass on the slice, unorm8 each
     strata: u32,            // Fold of the strata in meters and their tint (pack2x16float)
+};
+
+struct BlendGrass {
+    base: vec4f,            // Linear color at the base of the blades, variation
+    tip: vec4f,             // Linear color at the tip, share of the ground covered from above
+    range: vec4f,           // Distances the far field starts to fade in and is full, the blades
+                            // end, tallest blade
+    wind_field: vec4f,      // GrassWind.field (grass_wind.wgsl)
+    wind_strength: vec4f,   // GrassWind.strength
+    wind_time: vec4f,       // GrassWind.time
+    config: vec4u,          // Mask channel + 1; 1 for a Grass; 1 when its density follows the
+                            // materials (BlendMaterial.grass); 0
 };
 
 struct BlendUniforms {
@@ -33,16 +45,7 @@ struct BlendUniforms {
     contrast: f32,
     terrain: u32,
     bake: u32,
-    grass_base: vec4f,          // Linear color at the base of the blades, variation
-    grass_tip: vec4f,           // Linear color at the tip, share of the ground covered from
-                                // above
-    grass_range: vec4f,         // Distances the far field starts to fade in and is full, the
-                                // blades end, tallest blade
-    grass_wind_field: vec4f,    // GrassWind.field (grass_wind.wgsl)
-    grass_wind_strength: vec4f, // GrassWind.strength
-    grass_wind_time: vec4f,     // GrassWind.time
-    grass_config: vec4u,        // 0; 1 with a Grass; 1 when its density follows the
-                                // materials (BlendMaterial.grass); 0
+    grass: array<BlendGrass, 4>,
     materials: array<BlendMaterial, 64>,
 };
 
