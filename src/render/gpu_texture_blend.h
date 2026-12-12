@@ -96,6 +96,8 @@ typedef struct box_gpu_blend_uniforms_t {
                          *   image, a byte each as unorm */
     float macro[4];     /**< BOX_GPU_BLEND_TILES on a Terrain: the macro variation and its
                          *   patches per tile, then 0, 0 */
+    box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES]; /**< The material of
+                         *   each slice of the palette of a Terrain with a biome */
 } box_gpu_blend_uniforms_t;
 
 /** Binding of the texture array of the layer maps in the layers group of the plain variant
@@ -373,6 +375,19 @@ void box_gpu_blends_prepare(
 void box_gpu_blend_array_release(
     box_gpu_t *gpu,
     box_gpu_blend_array_t *a);
+
+/** Get the array of one map of the palette of a terrain blend, created on first use and built
+ * again when an image of one of its sources changed.
+ *
+ * @param gpu The backend
+ * @param r The blend, with palette set
+ * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
+ * @return The array
+ */
+box_gpu_blend_array_t* box_gpu_palette_array(
+    box_gpu_t *gpu,
+    const box_render_texture_blend_t *r,
+    uint32_t map);
 
 /** Get the array of one map of the layers of a blend, created on first use and built again
  * when an image of one of its sources changed.

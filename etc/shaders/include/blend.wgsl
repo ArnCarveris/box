@@ -15,6 +15,17 @@
 // (TextureBlend.variation). The grass_* of a BLEND_TERRAIN blend are the far
 // field of the Grass on the terrain (box_render_grass_far_t), all zero without one; tiling and
 // macro_variation the TextureVariation of the kinds of a TileTerrain on a Terrain, zero otherwise.
+struct BlendMaterial {
+    scale: f32,
+    sharpness: f32,
+    height_bias: f32,
+    macro_scale: f32,
+    flags: u32,
+    variation: u32,
+    pad0: u32,
+    pad1: u32,
+};
+
 struct BlendUniforms {
     transforms: array<vec4f, 4>,
     count: u32,
@@ -34,10 +45,11 @@ struct BlendUniforms {
     grass_wind_strength: vec4f, // GrassWind.strength
     grass_wind_time: vec4f,     // GrassWind.time
     grass_config: vec4u,        // Mask channel plus one, 0 for none; 1 with a Grass
-    tiling: array<vec4u, 12>,   // Tiling and rotation of each kind of a TileTerrain on a
+    tiling: array<vec4u, 16>,   // Tiling and rotation of each kind of a TileTerrain on a
                                 // Terrain and 1 where it has an ORM and a normal image
                                 // (pack4x8unorm), four kinds a vector
     macro_variation: vec4f,     // Its macro variation and patches per tile
+    materials: array<BlendMaterial, 64>,
 };
 
 // The mask is loaded; without it layer 0 shows alone.
@@ -55,6 +67,11 @@ const BLEND_TILES: u32 = 256u;
 // grid mesh, read at the cell of the tile of a fragment (terrain_mask of mesh_blend.wgsl); the
 // fragment carries its grid uv in uv.xy and its mapping offset in flat4.w.
 const BLEND_TERRAIN: u32 = 512u;
+
+const MATERIAL_TRIPLANAR: u32 = 1u;
+const MATERIAL_ORM: u32 = 2u;
+const MATERIAL_NORMAL: u32 = 4u;
+const MATERIAL_HEIGHT: u32 = 8u;
 
 // Share of the shaped weights below which a layer of a blend with a contrast is dropped, under a
 // step of an 8 bit channel, so the fragments past a border sample the maps of one layer only.

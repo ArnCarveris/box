@@ -7,3 +7,7 @@
 @fragment fn fs(v: FullscreenOut) -> @location(0) vec4f {
     return textureSample(scene, scene_sampler, v.uv);
 }
+
+@fragment fn fs_alpha(v: FullscreenOut) -> @location(0) vec4f {
+    return vec4f(0.0, 0.0, 0.0, textureSample(scene, scene_sampler, v.uv).r);
+}

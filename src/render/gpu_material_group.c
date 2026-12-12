@@ -26,7 +26,7 @@
 #ifdef BOX_RENDER_WGPU
 
 _Static_assert(sizeof(box_render_texture_layer_t) == 144, "TextureLayer of mesh_layers.wgsl");
-_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 416, "BlendUniforms of blend.wgsl");
+_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 2528, "BlendUniforms of blend.wgsl");
 
 /** Make the bind group layouts and pipeline layouts of the layers variants, once. A scene
  * without a TextureLayers batch never makes them.
@@ -343,7 +343,7 @@ WGPUBindGroup box_gpu_layer_group(
     box_gpu_binding_sampled(gpu, packet, e);
     if (box_gpu_texture_blends(b)) {
         bg = box_gpu_blend_group_get(gpu, packet, b);
-        base = bg->arrays[0]->key.count;
+        base = bg->blend.palette ? 0 : bg->arrays[0]->key.count;
         for (k = 0; k < base; k ++) {
             sources[k] = bg->blend.contrast > 0.0f ? bg->blend.layers[k][BOX_RENDER_BLEND_HEIGHT]
                 : 0;
@@ -1003,6 +1003,7 @@ static void box_gpu_blend_group_bind(
 
     u.macro[0] = g->blend.macro[0];
     u.macro[1] = g->blend.macro[1];
+    ecs_os_memcpy(u.materials, g->blend.materials, ECS_SIZEOF(u.materials));
     u.terrain = terrain
         ? terrain->terrain->masks.texels | (terrain->terrain->masks.columns << 16) : 0;
     box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);
@@ -1064,6 +1065,8 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     box_gpu_blend_group_t *g = &e->blend;
     int32_t m;
     box_render_grass_far_t grass;
+    const uint32_t palette_maps[BOX_RENDER_BLEND_MAPS] = { BOX_RENDER_BLEND_ALBEDO,
+        BOX_GPU_PALETTE_ORMH, BOX_GPU_PALETTE_NORMAL };
     bool heights = false;
     bool stale, moved;
     if (g->checked == gpu->blends->frame && g->group) {
@@ -1080,7 +1083,7 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
         goto grass;
     }
 
-    for (m = 0; r->contrast > 0.0f && m < (int32_t)r->count; m ++) {
+    for (m = 0; !r->palette && r->contrast > 0.0f && m < (int32_t)r->count; m ++) {
         heights |= r->layers[m][BOX_RENDER_BLEND_HEIGHT] != 0;
     }
 
@@ -1099,6 +1102,11 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     for (m = 0; m < BOX_RENDER_BLEND_SOURCES; m ++) {
         box_gpu_blend_array_t *a = m < BOX_RENDER_BLEND_MAPS || heights
             ? box_gpu_blend_array(gpu, r, (uint32_t)m) : NULL;
+        if (r->palette) {
+            a = m < BOX_RENDER_BLEND_MAPS ? box_gpu_palette_array(gpu, r,
+                palette_maps[m]) : NULL;
+        }
+
         if (a != g->arrays[m]) {
             if (g->arrays[m]) {
                 g->arrays[m]->refs --;

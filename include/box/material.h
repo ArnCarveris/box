@@ -1023,7 +1023,7 @@ ECS_STRUCT(PbrTextures, {
     ecs_entity_t normal;    /**< Tangent space normal map, green points up the image */
     ecs_entity_t height;    /**< Height map whose red is the height, stored, 1 at the surface
                              *   and 0 ParallaxOcclusion.depth below it; only a
-                             *   ParallaxOcclusion samples it */
+                             *   ParallaxOcclusion and a TerrainMaterial sample it */
 });
 
 /** Depth of a constructed ParallaxOcclusion: world units between heights 1 and 0 */

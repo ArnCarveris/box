@@ -1224,7 +1224,7 @@ void box_draws_batch_tiles(
     int32_t k, count = ecs_vec_count(&terrain->kinds);
     bool varied = box_draws_terrain(d->world, e);
     TextureVariation own = box_draws_variation(d->world, e, NULL);
-    count = count < BOX_RENDER_BLEND_SLICES ? count : BOX_RENDER_BLEND_SLICES;
+    count = count < BOX_TERRAIN_KINDS ? count : BOX_TERRAIN_KINDS;
     r->tiles = 1;
     r->mask = grid ? box_draws_texture_handle(d, grid->texture) : 0;
     r->count = count > 0 ? (uint32_t)count : 1;
@@ -1251,6 +1251,89 @@ void box_draws_batch_tiles(
             r->layers[k][BOX_RENDER_BLEND_ALBEDO] = box_draws_texture_handle(d, textures->albedo);
             r->layers[k][BOX_RENDER_BLEND_ORM] = box_draws_texture_handle(d, textures->orm);
             r->layers[k][BOX_RENDER_BLEND_NORMAL] = box_draws_texture_handle(d, textures->normal);
+        }
+    }
+}
+
+/** Clamp a value of a material to a range, a value that is not finite to a fallback.
+ *
+ * @param v The value
+ * @param lo The lowest value
+ * @param hi The highest value
+ * @param fallback The value of a value that is not finite
+ * @return The value
+ */
+static float box_render_material_clamp(
+    float v,
+    float lo,
+    float hi,
+    float fallback)
+{
+    float result = isfinite(v) ? v : fallback;
+    result = result < lo ? lo : result > hi ? hi : result;
+
+    return result;
+}
+
+void box_render_terrain_material_pack(
+    const TerrainMaterial *material,
+    const PbrTextures *textures,
+    box_render_terrain_material_t *out)
+{
+    TerrainMaterial m = {
+        .size = 2.0f,
+        .sharpness = 4.0f,
+        .variation = {
+            .tiling = BOX_MATERIAL_VARIATION_TILING,
+            .rotation = BOX_MATERIAL_VARIATION_ROTATION,
+            .macro = BOX_MATERIAL_VARIATION_MACRO,
+            .macro_scale = BOX_MATERIAL_VARIATION_MACRO_SCALE
+        }
+    };
+    if (material) {
+        m = *material;
+    }
+
+    float size = isfinite(m.size) && m.size > 0.0f ? m.size : 2.0f;
+    float scale = isfinite(m.variation.macro_scale) && m.variation.macro_scale > 0.0f
+        ? m.variation.macro_scale : BOX_MATERIAL_VARIATION_MACRO_SCALE;
+    float tiling = box_render_material_clamp(m.variation.tiling, 0.0f, 1.0f, 0.0f);
+    float rotation = box_render_material_clamp(m.variation.rotation, 0.0f, 1.0f, 0.0f);
+    float macro = box_render_material_clamp(m.variation.macro, 0.0f, 1.0f, 0.0f);
+    ecs_os_memset_t(out, 0, box_render_terrain_material_t);
+    out->scale = 1.0f / size;
+    out->sharpness = box_render_material_clamp(m.sharpness, 0.0f, FLT_MAX, 0.0f);
+    out->height_bias = box_render_material_clamp(m.height_bias, -1.0f, 1.0f, 0.0f);
+    out->macro = 1.0f / scale;
+    out->flags = (m.triplanar ? BOX_RENDER_MATERIAL_TRIPLANAR : 0u) |
+        (textures && textures->orm ? BOX_RENDER_MATERIAL_ORM : 0u) |
+        (textures && textures->normal ? BOX_RENDER_MATERIAL_NORMAL : 0u) |
+        (textures && textures->height ? BOX_RENDER_MATERIAL_HEIGHT : 0u);
+    out->variation = (uint32_t)(tiling * 255.0f + 0.5f) |
+        ((uint32_t)(rotation * 255.0f + 0.5f) << 8) |
+        ((uint32_t)(macro * 255.0f + 0.5f) << 16);
+}
+
+void box_draws_batch_palette(
+    const box_render_draws_t *d,
+    ecs_entity_t e,
+    box_render_texture_blend_t *r)
+{
+    const TerrainPalette *palette = ecs_get(d->world, e, TerrainPalette);
+    int32_t s, count = palette ? palette->count : 0;
+    r->palette = 1;
+    r->count = count > 0 ? (uint32_t)count : 1;
+    for (s = 0; s < count; s ++) {
+        ecs_entity_t m = palette->materials[s];
+        bool alive = m && ecs_is_alive(d->world, m);
+        const PbrTextures *textures = alive ? ecs_get(d->world, m, PbrTextures) : NULL;
+        box_render_terrain_material_pack(alive ? ecs_get(d->world, m, TerrainMaterial) : NULL,
+            textures, &r->materials[s]);
+        if (textures) {
+            r->layers[s][BOX_RENDER_BLEND_ALBEDO] = box_draws_texture_handle(d, textures->albedo);
+            r->layers[s][BOX_RENDER_BLEND_ORM] = box_draws_texture_handle(d, textures->orm);
+            r->layers[s][BOX_RENDER_BLEND_NORMAL] = box_draws_texture_handle(d, textures->normal);
+            r->layers[s][BOX_RENDER_BLEND_HEIGHT] = box_draws_texture_handle(d, textures->height);
         }
     }
 }

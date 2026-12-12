@@ -40,6 +40,7 @@ typedef struct box_gpu_terrain_bake_key_t {
     uint64_t material;              /**< Hash of the material group and the layer values */
     uint32_t sun;                   /**< Quantized direction of the sun, 0 for none */
     uint32_t baked;                 /**< 1 once the cell holds a bake */
+    uint32_t ids;                   /**< Palette slices of the slot, 0 without a palette */
 } box_gpu_terrain_bake_key_t;
 
 /** The slots and atlases of a grid mesh of terrain tiles */
@@ -54,6 +55,8 @@ typedef struct box_gpu_terrain_mesh_t {
     uint32_t *mask_serials;         /**< Serials of the masks and the coarse masks copied into
                                      *   each cell, two per slot, 0 for none */
     WGPUTextureFormat mask_format;  /**< Format of the mask atlas, that of the masks */
+    uint64_t *mask_ids;             /**< Palette slices written into each cell, with bit 32
+                                     *   set once written, one per slot */
     box_gpu_terrain_atlas_t bake;   /**< Bakes of the tiles, BOX_GPU_TERRAIN_BAKE_LAYERS layers,
                                      *   a cell per slot (box_render_terrain_bake_t); the coarse
                                      *   bake right of a bake has half as many intervals */

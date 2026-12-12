@@ -29,6 +29,9 @@ typedef struct box_render_terrain_height_t {
     uint32_t masks;         /**< Handle of the texture with the masks of the tile, 0 for none */
     uint32_t coarse;        /**< Handle of the texture with the masks of the next coarser level
                              *   at every second texel, 0 for none */
+    uint32_t palette;       /**< 1 when the masks weigh the palette slices of ids */
+    uint32_t ids;           /**< Palette slices of the mask channels in every cell, a byte each,
+                             *   written next to the coarse masks in the cell of the slot */
 } box_render_terrain_height_t;
 
 /** A tile of a Terrain whose material the backend bakes into the bake atlas of its grid mesh.

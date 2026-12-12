@@ -36,6 +36,26 @@ WGPURenderPipeline box_gpu_blit_pipeline(
     });
 }
 
+WGPURenderPipeline box_gpu_blit_alpha_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format)
+{
+    static const WGPUBlendState keep_color = {
+        .color = { .operation = WGPUBlendOperation_Add, .srcFactor = WGPUBlendFactor_Zero,
+            .dstFactor = WGPUBlendFactor_One },
+        .alpha = { .operation = WGPUBlendOperation_Add, .srcFactor = WGPUBlendFactor_One,
+            .dstFactor = WGPUBlendFactor_Zero }
+    };
+
+    return box_gpu_pipeline_set_get(gpu, &gpu->blits, 1, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_BLIT,
+        .layout = gpu->blit_pipeline_layout,
+        .fragment = "fs_alpha",
+        .format = format,
+        .blend = &keep_color
+    });
+}
+
 /** Create a 2D color texture.
  *
  * @param gpu The backend

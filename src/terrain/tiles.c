@@ -92,6 +92,8 @@ typedef struct box_terrain_tiles_t {
     double placed[3];       /**< Position of the terrain the tiles were placed for */
     bool positioned;        /**< placed holds a position */
     bool blended;           /**< The terrain had a TextureBlend when the tiles were written */
+    bool palette;           /**< The tiles were written with the palette of a biome */
+    uint32_t ids;           /**< Palette slices the tiles were written with */
     int32_t created;        /**< Tiles made */
     int32_t dropped;        /**< Tiles deleted */
     ecs_vec_t nodes;        /**< box_terrain_node_t, the nodes the foci want, nearest first */
@@ -571,7 +573,9 @@ static void box_terrain_tile_write(
     v.min_height = t->measured ? t->low : s->min_height;
     v.max_height = t->measured ? t->high : s->max_height;
     v.bounded = s->extent > 0.0;
-    v.masked = v.masks && v.coarse && ecs_has(world, e, TextureBlend);
+    v.palette = tiles->palette && v.masks && v.coarse;
+    v.ids = v.palette ? tiles->ids : 0;
+    v.masked = v.masks && v.coarse && (v.palette || ecs_has(world, e, TextureBlend));
     v.clip[0] = (float)(-s->extent - cx);
     v.clip[1] = (float)(-s->extent - cz);
     v.clip[2] = (float)(s->extent - cx);
@@ -1363,13 +1367,16 @@ static void box_terrain_update(
     bool moved = !tiles->positioned || local[0] != tiles->placed[0] ||
         local[1] != tiles->placed[1] || local[2] != tiles->placed[2];
     bool news = revision != tiles->revision;
+    bool repalette = f->palette != tiles->palette || f->ids != tiles->ids;
     if (!reset && !walked && !moved && !news && !tiles->dirty && !tiles->style &&
-        !tiles->active)
+        !tiles->active && !repalette)
     {
         goto done;
     }
 
     ecs_os_memcpy_n(tiles->seen, seen, double, 3 * BOX_TERRAIN_FOCI);
+    tiles->palette = f->palette;
+    tiles->ids = f->ids;
     tiles->seen_count = count;
     tiles->revision = revision;
     tiles->radius = radius;
@@ -1404,15 +1411,15 @@ static void box_terrain_update(
 
     bool refocus = count && box_terrain_refocus(tiles, around, count);
     if (!reset && !moved && !news && !refocus && !tiles->dirty && !tiles->style &&
-        !tiles->active)
+        !tiles->active && !repalette)
     {
         goto done;
     }
 
-    bool restyle = false;
+    bool restyle = repalette;
     if (tiles->style) {
         bool blended = ecs_has(world, e, TextureBlend);
-        restyle = blended != tiles->blended;
+        restyle |= blended != tiles->blended;
         tiles->blended = blended;
         tiles->style = false;
     }
@@ -1530,6 +1537,7 @@ static void BoxTerrainUpdate(
     box_terrain_frame_t *frames = ecs_vec_first(&ctx->frames);
     count = ecs_vec_count(&ctx->frames);
     for (i = 0; i < count; i ++) {
+        box_terrain_biome_update(it->world, &frames[i]);
         box_terrain_update(it->world, ctx, &frames[i]);
     }
 
@@ -1651,6 +1659,7 @@ static void BoxTerrainOnRemoveTerrain(
         }
 
         box_terrain_query_release(it->stage, e);
+        box_terrain_biome_release(it->stage, e);
         ecs_remove(it->stage, e, TerrainTiles);
         ecs_remove(it->stage, e, TerrainQueryTiles);
         ecs_remove(it->stage, e, TerrainStatus);

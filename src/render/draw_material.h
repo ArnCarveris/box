@@ -619,6 +619,29 @@ void box_draws_batch_tiles(
     const TileTerrain *terrain,
     box_render_texture_blend_t *r);
 
+/** Pack a TerrainMaterial as the terrain shader reads it.
+ *
+ * @param material The material, NULL for the defaults
+ * @param textures The PbrTextures of the material entity, NULL for none
+ * @param out Receives the record
+ */
+void box_render_terrain_material_pack(
+    const TerrainMaterial *material,
+    const PbrTextures *textures,
+    box_render_terrain_material_t *out);
+
+/** Write the palette of a Terrain with a biome into the blend record of its batch: the albedo,
+ * ORM, normal and height of the material of each slice and its record.
+ *
+ * @param d The state
+ * @param e The terrain entity
+ * @param r The record, zeroed with default transforms
+ */
+void box_draws_batch_palette(
+    const box_render_draws_t *d,
+    ecs_entity_t e,
+    box_render_texture_blend_t *r);
+
 /** Check whether a batch key has TextureLayers: a layer entity in some slot.
  *
  * @param key The key

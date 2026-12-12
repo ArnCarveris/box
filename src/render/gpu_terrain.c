@@ -162,8 +162,57 @@ static bool box_gpu_terrain_masks_grow(
     m->terrain->masks.version = ++ gpu->texture_generation;
     ecs_os_free(m->terrain->mask_serials);
     m->terrain->mask_serials = ecs_os_calloc_n(uint32_t, (int32_t)(columns * rows * 2u));
+    ecs_os_free(m->terrain->mask_ids);
+    m->terrain->mask_ids = ecs_os_calloc_n(uint64_t, (int32_t)(columns * rows));
 done:
     return result;
+}
+
+/** Write the palette slices of a tile into its cell of the mask atlas, a grid of cells below
+ * its coarse masks, when they changed since the last write.
+ *
+ * @param gpu The backend
+ * @param m The mesh, whose atlas holds the cell of the slot of the tile
+ * @param h The tile
+ * @param x Column of the grid in the atlas
+ * @param y Row of the grid in the atlas
+ * @param cells Cells along an edge of the grid
+ */
+static void box_gpu_terrain_ids(
+    box_gpu_t *gpu,
+    box_gpu_mesh_t *m,
+    const box_render_terrain_height_t *h,
+    uint32_t x,
+    uint32_t y,
+    uint32_t cells)
+{
+    uint64_t *written = &m->terrain->mask_ids[h->slot];
+    uint64_t want = (uint64_t)h->ids | ((uint64_t)1 << 32);
+    uint32_t i;
+    if (!h->palette || !cells || *written == want ||
+        m->terrain->mask_format != WGPUTextureFormat_RGBA8Unorm)
+    {
+        goto done;
+    }
+
+    uint32_t *texels = ecs_os_malloc_n(uint32_t, (int32_t)(cells * cells));
+    for (i = 0; i < cells * cells; i ++) {
+        texels[i] = h->ids;
+    }
+
+    box_gpu_queue_write_texture(gpu->queue,
+        &(WGPUTexelCopyTextureInfo){
+            .texture = m->terrain->masks.texture,
+            .origin = { x, y, 0 },
+            .aspect = WGPUTextureAspect_All
+        },
+        texels, (size_t)cells * cells * 4u,
+        &(WGPUTexelCopyBufferLayout){ .bytesPerRow = cells * 4u, .rowsPerImage = cells },
+        &(WGPUExtent3D){ cells, cells, 1 });
+    ecs_os_free(texels);
+    *written = want;
+done:
+    return;
 }
 
 /** Copy the masks of a tile into its cell of the mask atlas of its grid mesh when an image
@@ -238,6 +287,7 @@ static void box_gpu_terrain_masks(
         *copied = serial;
     }
 
+    box_gpu_terrain_ids(gpu, m, h, x + texels, y + (texels + 1u) / 2u, texels / 2u);
 done:
     return;
 }
@@ -851,6 +901,7 @@ void box_gpu_terrain_mesh_free(
 
     ecs_os_free(m->terrain->serials);
     ecs_os_free(m->terrain->mask_serials);
+    ecs_os_free(m->terrain->mask_ids);
     BOX_GPU_RELEASE(m->terrain->masks.view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(m->terrain->masks.texture, wgpuTextureRelease);
     box_gpu_terrain_bake_free(m);
@@ -1154,7 +1205,8 @@ static int32_t box_gpu_terrain_bake_collect(
             },
             .material = content,
             .sun = sun,
-            .baked = 1
+            .baked = 1,
+            .ids = m->terrain->mask_ids ? (uint32_t)m->terrain->mask_ids[k->slot] : 0u
         };
         const box_gpu_terrain_bake_key_t *old = &m->terrain->bake_keys[k->slot];
         if (!key.serials[0] || !key.serials[1] || !key.serials[2] || !key.serials[3] ||
@@ -1163,7 +1215,7 @@ static int32_t box_gpu_terrain_bake_collect(
             continue;
         }
 
-        bool renew = !old->baked ||
+        bool renew = !old->baked || old->ids != key.ids ||
             ecs_os_memcmp(old->serials, key.serials, ECS_SIZEOF(key.serials));
         int32_t index;
         if (renew && fresh == tiles) {

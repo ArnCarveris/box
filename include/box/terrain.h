@@ -185,6 +185,53 @@ void box_tile_terrain_point(
 /** Levels of detail a Terrain has at most */
 #define BOX_TERRAIN_LEVELS (16)
 
+/** Materials the palette of a Terrain holds at most */
+#define BOX_TERRAIN_MATERIALS (64)
+
+/** Layers of a Biome a Terrain draws, until the resolve of the layers lands */
+#define BOX_TERRAIN_BIOME_LAYERS (4)
+
+/** A material of the palette of a Terrain, on an entity with PbrTextures: the albedo, orm,
+ * normal and height (red, stored) images of the ground it draws, and how it tiles and blends.
+ *
+ * @code
+ * rock {
+ *   PbrTextures: {albedo: rock_albedo, normal: rock_normal, orm: rock_orm, height: rock_height}
+ *   TerrainMaterial: {size: 4, sharpness: 8, triplanar: true}
+ * }
+ * @endcode
+ */
+ECS_STRUCT(TerrainMaterial, {
+    float size;             /**< Meters a repeat of the images covers, default 2 */
+    float sharpness;        /**< Contrast of the height blend against the materials it meets, 0
+                             *   cross fades, default 4 */
+    float height_bias;      /**< -1..1 added to its height where it meets other materials */
+    bool triplanar;         /**< Project on the steep axes too, for rock */
+    TextureVariation variation; /**< Hex tiling and macro variation, default as TextureVariation */
+});
+
+/** A layer of a Biome: a material and the weight it has at every point of the ground. Layers
+ * composite bottom up, each over the layers before it. */
+ECS_STRUCT(BiomeLayer, {
+    ecs_entity_t material;  /**< Entity with PbrTextures and TerrainMaterial */
+    ecs_entity_t weight;    /**< Scalar texture graph node of the weight, 0..1, 0 for 1 */
+});
+
+/** The layers that choose the materials of the ground of a Terrain, a reusable entity named by
+ * Terrain.biome. A Terrain draws the first BOX_TERRAIN_BIOME_LAYERS layers.
+ *
+ * @code
+ * meadow {
+ *   flat { nodes.Slope: {input: height} }
+ *   steep { nodes.Smoothstep: {input: flat, edge0: 0.5, edge1: 0.7} }
+ *   Biome: {layers: [{material: grass}, {material: rock, weight: steep}]}
+ * }
+ * @endcode
+ */
+ECS_STRUCT(Biome, {
+    ecs_vec(BiomeLayer) layers; /**< Layers, bottom first */
+});
+
 /** Height field drawn as tiles around the WorldFocus entities (or the camera of the first View)
  * with levels of detail, its heights from a node of a texture graph over the world. Height fields
  * cannot overhang: cliffs are steep slopes, best textured triplanar.
@@ -250,6 +297,9 @@ ECS_STRUCT(Terrain, {
     float query_hold;       /**< Seconds the heights box_terrain_request asked for beyond
                              *   query_radius stay after the last request, 0 for 0.25; longer
                              *   keeps what neighboring requests share instead of remaking it */
+    ecs_entity_t biome;     /**< Biome whose layers choose the materials of the ground, 0 for
+                             *   none; its layer weights are then the mask channels of the
+                             *   terrain, and masks must be 0 */
 });
 
 /** Makes the height, normal and mask channels of a Terrain readable by world position from the

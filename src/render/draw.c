@@ -790,8 +790,8 @@ done:
 }
 
 /** Get the entity whose TextureBlend a 3D shape draws with: the shape itself when it owns a
- * TileTerrain, a Terrain with a TextureBlend itself, else the owner of the TextureBlend it has
- * or inherits, 0 when it has neither or is no mesh shape.
+ * TileTerrain or is a Terrain with a biome, a Terrain with a TextureBlend itself, else the owner
+ * of the TextureBlend it has or inherits, 0 when it has neither or is no mesh shape.
  *
  * Alpha tested, blended, transmissive and triplanar shapes blend alike.
  *
@@ -806,8 +806,9 @@ static ecs_entity_t box_draws_blend_owner(
     const box_draw_key_t *key)
 {
     ecs_entity_t result = 0;
-    if (box_render_is_mesh(key->pipeline) && ecs_id_in_use(world, ecs_id(TileTerrain)) &&
-        ecs_owns(world, e, TileTerrain))
+    const Terrain *terrain = box_draws_terrain(world, e) ? ecs_get(world, e, Terrain) : NULL;
+    if (box_render_is_mesh(key->pipeline) && ((terrain && terrain->biome) ||
+        (ecs_id_in_use(world, ecs_id(TileTerrain)) && ecs_owns(world, e, TileTerrain))))
     {
         result = e;
         goto done;

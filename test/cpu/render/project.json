@@ -512,6 +512,14 @@
                 ]
             },
             {
+                "id": "TerrainPalette",
+                "testcases": [
+                    "slices_stable",
+                    "biome_ids",
+                    "material_record"
+                ]
+            },
+            {
                 "id": "Architecture",
                 "testcases": [
                     "draws",

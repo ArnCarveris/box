@@ -819,6 +819,17 @@ WGPURenderPipeline box_gpu_blit_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format);
 
+/** Get the pipeline of a color format that writes the red of the image it samples into the
+ * alpha of its target and keeps the color of the target, creating it on first use.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @return The pipeline, NULL without a blit shader or when too many formats are in use
+ */
+WGPURenderPipeline box_gpu_blit_alpha_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format);
+
 /** Bytes of the SH of one probe */
 #define BOX_GPU_PROBE_SIZE (BOX_RENDER_SH_COEFFICIENTS * 4 * sizeof(float))
 

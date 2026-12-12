@@ -339,8 +339,8 @@ static void box_render_terrain_draw_clear(
     td->vertices = 0;
 }
 
-/** Check whether the material of a terrain takes the world mapping of a terrain with masks and a
- * TextureBlend that has no TextureMapping (box_draws_material_of).
+/** Check whether the material of a terrain takes the world mapping of a terrain with a biome, or
+ * with masks and a TextureBlend, that has no TextureMapping (box_draws_material_of).
  *
  * @param world The world
  * @param e The terrain
@@ -352,7 +352,8 @@ static bool box_render_terrain_masked(
 {
     const Terrain *t = ecs_get(world, e, Terrain);
 
-    return t && t->masks && ecs_has(world, e, TextureBlend) && !ecs_has(world, e, TextureMapping);
+    return t && (t->biome || (t->masks && ecs_has(world, e, TextureBlend))) &&
+        !ecs_has(world, e, TextureMapping);
 }
 
 /** Write the instance of a tile into a slot of the batch of its terrain: the tile at its world
@@ -507,7 +508,8 @@ static void box_render_terrain_draw(
     box_draws_mesh_shading(&shading, box_draws_planet_material(
         box_draws_material_id(world, d, e, true, key.dynamic_material), key.planet), &material);
     const TileTerrain *kinds = ecs_get(world, e, TileTerrain);
-    float ground = kinds ? box_tile_terrain_size(kinds) : 0.0f;
+    const Terrain *value = ecs_get(world, e, Terrain);
+    float ground = kinds ? box_tile_terrain_size(kinds) : value && value->biome ? 1.0f : 0.0f;
     if (ground != td->ground) {
         td->ground = ground;
         td->version = -1;
@@ -649,7 +651,9 @@ static void box_render_terrain_heights(
                 .texture = texture,
                 .rough = rough,
                 .masks = masks,
-                .coarse = coarse
+                .coarse = coarse,
+                .palette = tiles[i].palette ? 1u : 0u,
+                .ids = tiles[i].ids
             };
     }
 }
@@ -962,7 +966,7 @@ static void box_render_terrain_sample_build(
     s->cells = w.cells;
     s->resolution = w.resolution;
     s->focus_count = w.focus_count;
-    s->masks = value && value->masks;
+    s->masks = value && (value->masks || value->biome);
     s->tile_size = w.tile_size;
     s->extent = w.extent;
     ecs_os_memcpy_n(s->foci, w.foci, double, BOX_RENDER_TERRAIN_FOCI * 2);

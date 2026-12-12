@@ -23,7 +23,7 @@ static box_draw_binding_t* box_draws_binding(
     return ecs_vec_get_t(&d->bindings, box_draw_binding_t, (int32_t)handle - 1);
 }
 
-/** Pack the TextureBlend or TileTerrain of an owner as the batches draw it.
+/** Pack the TextureBlend, TileTerrain or biome palette of an owner as the batches draw it.
  *
  * Writes the texture handles of the mask, layers and heights, the TextureTransform of each layer
  * and the contrast, so a change of a layer reaches the draw without a change of the key.
@@ -31,7 +31,7 @@ static box_draw_binding_t* box_draws_binding(
  * Without a contrast the heights stay 0. A deleted layer counts as one without PbrTextures.
  *
  * @param d The state
- * @param owner Entity with the TextureBlend or TileTerrain
+ * @param owner Entity with the TextureBlend, TileTerrain or Terrain with a biome
  * @param mesh Mesh of the batches, the grid mesh of a Terrain with masks
  * @param r Receives the record
  */
@@ -55,6 +55,13 @@ static void box_draws_blend_pack(
 
     if (terrain) {
         box_draws_batch_tiles(d, owner, terrain, r);
+        goto done;
+    }
+
+    const Terrain *ground = ecs_id(Terrain) ? ecs_get(d->world, owner, Terrain) : NULL;
+    if (ground && ground->biome) {
+        r->terrain = mesh;
+        box_draws_batch_palette(d, owner, r);
         goto done;
     }
 

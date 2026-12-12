@@ -85,6 +85,53 @@ bool box_terrain_entity_ray(
 void box_tile_terrain_edit_import(
     ecs_world_t *world);
 
+/** Nodes the layers of a biome are lowered to */
+#define BOX_TERRAIN_BIOME_NODES (14)
+
+/** The palette of a Terrain with a biome and the nodes its layers are lowered to, on the
+ * terrain entity, set by the engine.
+ *
+ * Every material of the biome has a slice of the palette arrays, kept while it stays in the
+ * biome; a new material takes the lowest free slice. The weights node composites the layer
+ * weights bottom up, each layer over the ones before it, normalized. */
+typedef struct TerrainPalette {
+    ecs_entity_t biome;     /**< The biome lowered, 0 for none */
+    ecs_entity_t materials[BOX_TERRAIN_MATERIALS]; /**< Material of each slice, 0 for free */
+    int32_t count;          /**< Slices up to the last one with a material */
+    uint32_t ids;           /**< Slice of the material of each layer drawn, a byte each, the
+                             *   slice of the first layer for a channel without one */
+    int32_t layers;         /**< Layers drawn */
+    ecs_entity_t inputs[BOX_TERRAIN_BIOME_LAYERS]; /**< Weight node of each layer drawn */
+    ecs_entity_t container; /**< Parent of the nodes, in the scene of the terrain */
+    ecs_entity_t nodes[BOX_TERRAIN_BIOME_NODES]; /**< The nodes of the weights */
+    ecs_entity_t weights;   /**< Vector node of the weight of each layer, 0 without layers */
+    uint64_t reported;      /**< Hash of the problems last reported */
+} TerrainPalette;
+
+/** Component id of TerrainPalette */
+extern ECS_COMPONENT_DECLARE(TerrainPalette);
+
+/** Give the materials of a biome their slices of a palette: those already in it keep their
+ * slice, the slices of materials no longer listed are freed, a new one takes the lowest free.
+ *
+ * @param palette The palette
+ * @param materials The materials, without 0 and without repeats
+ * @param count Number of materials, at most BOX_TERRAIN_MATERIALS
+ * @param slices Receives the slice of each material
+ */
+void box_terrain_palette_assign(
+    TerrainPalette *palette,
+    const ecs_entity_t *materials,
+    int32_t count,
+    uint8_t *slices);
+
+/** Install the defaults of TerrainMaterial, the hooks of Biome and TerrainPalette (biome.c).
+ *
+ * @param world The world
+ */
+void box_terrain_biome_import(
+    ecs_world_t *world);
+
 /** Surface kind of a tile of a Terrain in box_surface_data_t.p[0][0], which the vertex stages
  * place with terrain_vertex (terrain.wgsl) */
 #define BOX_TERRAIN_SURFACE (16)
@@ -126,6 +173,10 @@ typedef struct TerrainTile {
     bool bounded;           /**< The terrain is bounded: clip is the extent */
     bool masked;            /**< The masks weigh the layers of the TextureBlend of the terrain:
                              *   it has both, and the tile draws with masks */
+    bool palette;           /**< The masks weigh the palette slices of ids, the materials of
+                             *   the biome of the terrain */
+    uint32_t ids;           /**< Palette slices of the four mask channels, a byte each, the
+                             *   same in every cell of the tile */
     float clip[4];          /**< Extent of a bounded terrain relative to the center of the tile:
                              *   min x, min z, max x, max z */
 } TerrainTile;

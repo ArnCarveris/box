@@ -460,15 +460,25 @@ typedef struct box_gpu_texture_t {
  * and the height map of a parallax batch */
 #define BOX_GPU_MATERIAL_TEXTURES (BOX_RENDER_TEXTURE_SLOTS + 2)
 
-/** Slices a texture array of the blends and layers holds at most: the heights of the kinds of
- * a TileTerrain followed by the maps of the layers of a TextureLayers */
-#define BOX_GPU_ARRAY_SLICES (BOX_RENDER_BLEND_SLICES + BOX_RENDER_LAYERS * BOX_RENDER_LAYER_MAPS)
+/** Slices a texture array of the blends and layers holds at most: the materials of a palette,
+ * or the heights of the kinds of a TileTerrain followed by the maps of the layers of a
+ * TextureLayers */
+#define BOX_GPU_ARRAY_SLICES (64)
 
-_Static_assert(BOX_GPU_ARRAY_SLICES <= 64, "slices of an array are bits of a uint64_t");
+_Static_assert(BOX_RENDER_BLEND_SLICES <= BOX_GPU_ARRAY_SLICES, "a palette fits an array");
+_Static_assert(BOX_TERRAIN_KINDS + BOX_RENDER_LAYERS * BOX_RENDER_LAYER_MAPS <=
+    BOX_GPU_ARRAY_SLICES, "the kinds of a TileTerrain and the layer maps fit an array");
 
 /** Map of a texture array of the layers of a TextureLayers, the maps of each layer (and the
  * heights of a TextureBlend before them) as stored, a slice default of white or a flat normal */
 #define BOX_GPU_LAYER_MAP (BOX_RENDER_BLEND_SOURCES)
+
+/** Map of a texture array of a palette: the ORM of each material with its height in alpha */
+#define BOX_GPU_PALETTE_ORMH (BOX_RENDER_BLEND_SOURCES + 1)
+
+/** Map of a texture array of a palette: x and y of the tangent space normal of each material
+ * in two channels */
+#define BOX_GPU_PALETTE_NORMAL (BOX_RENDER_BLEND_SOURCES + 2)
 
 /** What a texture array of the blends and layers is made of, which the arrays are looked up
  * by. Zeroed before it is filled, so it compares as bytes */
@@ -481,6 +491,8 @@ typedef struct box_gpu_blend_array_key_t {
                                      *   else white */
     uint32_t sources[BOX_GPU_ARRAY_SLICES]; /**< Texture handle of each slice, 0 for the
                                      *   default of the slice */
+    uint32_t heights[BOX_GPU_ARRAY_SLICES]; /**< Texture handle of the height of each slice of
+                                     *   BOX_GPU_PALETTE_ORMH, 0 for none, else 0 */
 } box_gpu_blend_array_key_t;
 
 /** A texture array of one map of the layers of TextureBlend batches, a slice per layer, shared
@@ -490,6 +502,8 @@ typedef struct box_gpu_blend_array_t {
     uint64_t hash;                  /**< Hash of key */
     uint32_t serials[BOX_GPU_ARRAY_SLICES]; /**< Serial of the image of each source it was
                                      *   built from, 0 for none: another serial rebuilds it */
+    uint32_t height_serials[BOX_GPU_ARRAY_SLICES]; /**< Serial of the image of each height
+                                     *   it was built from, 0 for none */
     uint32_t version;               /**< Builds of the array, which the bind groups compare */
     WGPUTexture texture;            /**< The array, BOX_GPU_TEXTURE_FORMAT */
     WGPUTextureView view;           /**< 2D array view of every level, decoded from sRGB for the

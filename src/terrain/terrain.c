@@ -259,6 +259,10 @@ void BoxTerrainImport(
     ECS_META_COMPONENT(world, TileCell);
     box_tile_terrain_edit_import(world);
 
+    ECS_META_COMPONENT(world, TerrainMaterial);
+    ECS_META_COMPONENT(world, BiomeLayer);
+    ECS_META_COMPONENT(world, Biome);
+    box_terrain_biome_import(world);
     ECS_META_COMPONENT(world, Terrain);
     ECS_META_COMPONENT(world, TerrainStatus);
     ecs_add_id(world, ecs_id(TerrainStatus), RuntimeState);

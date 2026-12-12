@@ -1916,6 +1916,13 @@
                 ]
             },
             {
+                "id": "TerrainBiome",
+                "testcases": [
+                    "two_materials",
+                    "bake_matches_near"
+                ]
+            },
+            {
                 "id": "RenderOrigin",
                 "testcases": [
                     "follows_camera",

@@ -62,6 +62,9 @@ typedef struct box_terrain_frame_t {
     double foci[BOX_TERRAIN_FOCI][2]; /**< X and z of its foci in its frame (box_terrain_foci) */
     double heights[BOX_TERRAIN_FOCI]; /**< Y of its foci in its frame */
     int32_t count;          /**< Foci */
+    uint32_t ids;           /**< Palette slices of the layers of its biome, a byte each */
+    bool palette;           /**< It draws the palette of its biome, whose layer weights are
+                             *   value.masks */
 } box_terrain_frame_t;
 
 /** The drawn tiles of a terrain, on the terrain entity, set by the engine */
@@ -245,6 +248,25 @@ void box_terrain_query_release(
 void box_terrain_query_update(
     ecs_world_t *world,
     const box_terrain_frame_t *frame);
+
+/** Lower the biome of a terrain into its palette and the node of its layer weights, which
+ * become the masks of the terrain in this frame (biome.c).
+ *
+ * @param world The world
+ * @param frame The terrain in this frame, whose value.masks, ids and palette are written
+ */
+void box_terrain_biome_update(
+    ecs_world_t *world,
+    box_terrain_frame_t *frame);
+
+/** Delete the nodes of the biome of a terrain, as the terrain loses its Terrain (biome.c).
+ *
+ * @param world The world or a stage
+ * @param e The terrain
+ */
+void box_terrain_biome_release(
+    ecs_world_t *world,
+    ecs_entity_t e);
 
 /** An await of box.terrain.ready or box.terrain.scene_ready (query_script.c) */
 typedef struct box_terrain_future_t {
