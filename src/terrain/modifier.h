@@ -1,6 +1,6 @@
 /**
  * @file terrain/modifier.h
- * @brief The height modifiers of the terrains: their stack, the chains of nodes a window of the
+ * @brief The height modifiers of the terrains: their stack, the final heights a window of the
  * heights reads, the sculpt tiles of the brushes and the windows an edit dirties.
  */
 
@@ -92,15 +92,55 @@ typedef struct TerrainStampNode {
 /** Component id of TerrainStampNode */
 extern ECS_COMPONENT_DECLARE(TerrainStampNode);
 
-/** Register the components of the nodes of the sculpt and stamp images (modifier_nodes.c).
+/** A step of the list of a TerrainModifiersNode: one vec4 of 32 bit words */
+typedef struct box_terrain_step_word_t {
+    uint32_t v[4];          /**< The words */
+} box_terrain_step_word_t;
+
+/** Steps a TerrainModifiersNode holds at most, in vec4 words */
+#define BOX_TERRAIN_STEP_WORDS (BOX_TEXTURE_NODE_ARRAY_MAX)
+
+/** The node of a texture graph that changes the heights below it by a list of height modifiers
+ * in order: one fixed node however many modifiers it applies, whose list is in its parameters */
+typedef struct TerrainModifiersNode {
+    ecs_entity_t height;    /**< Node of the heights below */
+    ecs_entity_t source;    /**< Node the smooth, image or sculpt step of the list reads: the
+                             *   blurred heights below, the image or the deltas; 0 for none */
+    double x;               /**< X in the frame of the terrain the positions of the steps are
+                             *   relative to */
+    double z;               /**< Z the positions of the steps are relative to */
+    ecs_vec_t steps;        /**< box_terrain_step_word_t, the words of each step */
+} TerrainModifiersNode;
+
+/** Component id of TerrainModifiersNode */
+extern ECS_COMPONENT_DECLARE(TerrainModifiersNode);
+
+/** The node of a texture graph that reads the final heights of a terrain from the texture they
+ * were evaluated into: on DomainWorld bilinear at the texel, the edge texels beyond it */
+typedef struct TerrainHeightsNode {
+    ecs_entity_t texture;   /**< Texture entity of the heights, a GraphFloat TextureGraph */
+    double x;               /**< X of the first texel of the texture */
+    double z;               /**< Z of the first texel of the texture */
+    vec2 extent;            /**< Meters from its first to its last texel along x and z */
+    uint32_t serial[2];     /**< Key of the chain of the heights, so the graphs that read them
+                             *   make a new image, and a new revision, whenever it changes */
+    bool linear;            /**< Read the pixels as stored, always true */
+} TerrainHeightsNode;
+
+/** Component id of TerrainHeightsNode */
+extern ECS_COMPONENT_DECLARE(TerrainHeightsNode);
+
+/** Register the components of the nodes of the sculpt and stamp images, of the modifier lists
+ * and of the final heights (modifier_nodes.c).
  *
  * @param world The world
  */
 void box_terrain_nodes_import(
     ecs_world_t *world);
 
-/** Register the node kinds of the sculpt and stamp images, once the texture registry exists: the
- * texture module imports box.terrain before it makes the registry (modifier_nodes.c).
+/** Register the node kinds of the sculpt and stamp images, of the modifier lists and of the final
+ * heights, once the texture registry exists: the texture module imports box.terrain before it
+ * makes the registry (modifier_nodes.c).
  *
  * @param world The world
  */
@@ -115,6 +155,8 @@ typedef struct box_terrain_probe_t {
     ecs_entity_t texture;   /**< Texture entity of the graph, 0 before it is made */
     struct box_terrain_chain_t *chain; /**< Chain it reads, NULL for the height node */
     uint64_t key;           /**< Key of that chain, 0 for the height node */
+    int32_t revision;       /**< Revision of the image of its graph when its chain last changed:
+                             *   its value is read from a later one */
     float value;            /**< Ground at the point, once read */
     bool known;             /**< value holds the ground of the current graph */
 } box_terrain_probe_t;
@@ -154,16 +196,31 @@ typedef struct box_terrain_modifier_t {
     uint64_t status;        /**< Hash of the TerrainModifierStatus last written */
 } box_terrain_modifier_t;
 
-/** A chain of nodes from the height node of a terrain through the steps of the modifiers that
- * reach a window, whose last node is the height of the window */
+/** The final heights of a window: the modifiers of the stack that reach it evaluated over the
+ * height node into a texture once, and the node every graph of the window reads them through,
+ * so no graph but that of the texture holds a step of a modifier */
 typedef struct box_terrain_chain_t {
-    uint64_t key;           /**< Hash of the modifiers and what their steps are made from */
-    ecs_entity_t container; /**< Parent of its nodes */
-    ecs_entity_t output;    /**< Its last node */
-    int32_t refs;           /**< Windows that read it */
+    uint64_t key;           /**< Hash of the modifiers, what their steps are made from and the
+                             *   window */
+    ecs_entity_t container; /**< Parent of its texture, its heights node and its nodes */
+    ecs_entity_t nodes;     /**< Parent of the nodes of its steps, made again when they change */
+    ecs_entity_t texture;   /**< Texture of the final heights over its window, GraphFloat */
+    ecs_entity_t output;    /**< Node that reads them (TerrainHeightsNode) */
     int32_t count;          /**< Modifiers of its steps */
     ecs_entity_t modifiers[BOX_TERRAIN_TILE_MODIFIERS]; /**< The modifiers, bottom first */
 } box_terrain_chain_t;
+
+/** The window of a chain: where its modifiers are found and the texture of its final heights */
+typedef struct box_terrain_chain_desc_t {
+    double rect[4];         /**< Least x and z and greatest x and z the modifiers are found for */
+    double spacing;         /**< Meters between the texels that read the heights */
+    int32_t below;          /**< Modifiers of the stack to take from the bottom, -1 for all */
+    double origin[2];       /**< X and z of the first texel of the texture */
+    int32_t width;          /**< Texels of the texture along x */
+    int32_t height;         /**< Texels of the texture along z */
+    double step[2];         /**< Meters between its texels along x and z */
+    float priority;         /**< Priority of its graph (TextureGraph.priority) */
+} box_terrain_chain_desc_t;
 
 /** The modifiers of a terrain */
 typedef struct box_terrain_modifiers_t {
@@ -176,7 +233,7 @@ typedef struct box_terrain_modifiers_t {
     ecs_vec_t sources;      /**< The modifiers found in this frame with their keys */
     ecs_vec_t dirty;        /**< double[4] per rectangle the last update dirtied */
     ecs_vec_t emitted;      /**< ecs_entity_t, modifiers a layout emitted, in their order */
-    ecs_map_t chains;       /**< Key of a chain to its box_terrain_chain_t */
+    ecs_map_t chains;       /**< Address of a chain to its box_terrain_chain_t */
     int32_t updates;        /**< Updates that went over the modifiers */
 } box_terrain_modifiers_t;
 
@@ -228,24 +285,22 @@ bool box_terrain_modifiers_touch(
     const box_terrain_modifiers_t *mods,
     const double window[4]);
 
-/** Get the chain of the modifiers that reach a window, made on first use, with a reference the
- * caller releases (modifier_chain.c).
+/** Bring a chain up to date with the modifiers that reach its window: made when one does,
+ * its nodes made again when they changed, given back when none does (modifier_chain.c).
  *
  * @param world The world
  * @param mods The modifiers
- * @param window Least x and z and greatest x and z of what reads the heights
- * @param spacing Meters between the texels that read them
- * @param below Modifiers of the stack to take from the bottom, -1 for all
- * @return The chain, NULL when no modifier reaches the window
+ * @param chain The chain, NULL for none, receives the chain or NULL
+ * @param desc The window
+ * @return Whether the chain was made or given back, so its readers point at it again
  */
-box_terrain_chain_t* box_terrain_chain_acquire(
+bool box_terrain_chain_update(
     ecs_world_t *world,
     box_terrain_modifiers_t *mods,
-    const double window[4],
-    double spacing,
-    int32_t below);
+    box_terrain_chain_t **chain,
+    const box_terrain_chain_desc_t *desc);
 
-/** Give back a reference to a chain, deleting its nodes with the last one (modifier_chain.c).
+/** Give back a chain, deleting its texture and nodes (modifier_chain.c).
  *
  * @param world The world or a stage
  * @param mods The modifiers, NULL when they are gone
@@ -256,7 +311,7 @@ void box_terrain_chain_release(
     box_terrain_modifiers_t *mods,
     box_terrain_chain_t *chain);
 
-/** Get the height node a chain ends in (modifier_chain.c).
+/** Get the node a chain reads its final heights through (modifier_chain.c).
  *
  * @param mods The modifiers
  * @param chain The chain, NULL for the height node of the terrain

@@ -203,7 +203,7 @@ static double box_texture_area_measure(
  * @param count Receives the number of elements written
  * @return Why the shape is invalid, NULL when it is valid
  */
-static char* box_texture_area_pack(
+char* box_texture_area_pack(
     const void *node,
     const double *origin,
     const double *area,

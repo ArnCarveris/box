@@ -486,8 +486,8 @@ static uint64_t box_terrain_modifier_version(
         ecs_vec_count(&m->profile) * ECS_SIZEOF(vec3));
 }
 
-/** Read the ground at a probe from the copy of its graph once the graph of its current chain
- * was evaluated.
+/** Read the ground at a probe from the copy of its graph once it was evaluated after its chain
+ * last changed.
  *
  * @param world The world
  * @param p The probe
@@ -500,7 +500,7 @@ static bool box_terrain_probe_read(
     const TextureStatus *status = ecs_get(world, p->texture, TextureStatus);
     box_texture_copy_t copy;
     bool result = false;
-    if (!status || status->state != LoadReady || !status->revision) {
+    if (!status || status->state != LoadReady || status->revision <= p->revision) {
         goto done;
     }
 
@@ -534,12 +534,19 @@ static void box_terrain_probe_aim(
     int32_t below)
 {
     double h = 0.5 * BOX_TERRAIN_SCULPT_SPACING * (BOX_TERRAIN_PROBE_TEXELS - 1);
-    double window[4] = { p->x - h, p->z - h, p->x + h, p->z + h };
-    box_terrain_chain_t *chain = box_terrain_chain_acquire(world, mods, window,
-        BOX_TERRAIN_SCULPT_SPACING, below);
-    uint64_t key = chain ? chain->key : 0;
+    box_terrain_chain_desc_t desc = {
+        .rect = { p->x - h, p->z - h, p->x + h, p->z + h },
+        .spacing = BOX_TERRAIN_SCULPT_SPACING,
+        .below = below,
+        .origin = { p->x - h, p->z - h },
+        .width = BOX_TERRAIN_PROBE_TEXELS,
+        .height = BOX_TERRAIN_PROBE_TEXELS,
+        .step = { BOX_TERRAIN_SCULPT_SPACING, BOX_TERRAIN_SCULPT_SPACING },
+        .priority = 1e6f
+    };
+    box_terrain_chain_update(world, mods, &p->chain, &desc);
+    uint64_t key = p->chain ? p->chain->key : 0;
     if (p->texture && ecs_is_alive(world, p->texture) && key == p->key) {
-        box_terrain_chain_release(world, mods, chain);
         goto done;
     }
 
@@ -548,18 +555,18 @@ static void box_terrain_probe_aim(
     }
 
     ecs_set(world, p->texture, TextureGraph, {
-        .output = box_terrain_chain_output(mods, chain),
+        .output = box_terrain_chain_output(mods, p->chain),
         .width = BOX_TERRAIN_PROBE_TEXELS,
         .height = BOX_TERRAIN_PROBE_TEXELS,
         .domain = DomainWorld,
-        .window = { .x = window[0], .z = window[1], .width = (float)(2.0 * h),
+        .window = { .x = desc.origin[0], .z = desc.origin[1], .width = (float)(2.0 * h),
             .depth = (float)(2.0 * h) },
         .format = GraphFloat,
         .priority = 1e6f
     });
     ecs_set(world, p->texture, TextureReadback, { .keep = true });
-    box_terrain_chain_release(world, mods, p->chain);
-    p->chain = chain;
+    const TextureStatus *status = ecs_get(world, p->texture, TextureStatus);
+    p->revision = status ? status->revision : 0;
     p->key = key;
     p->known = false;
 done:

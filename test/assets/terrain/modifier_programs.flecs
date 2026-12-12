@@ -1,0 +1,76 @@
+using box.transform
+using box.material
+using box.texture
+using box.geometry
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+
+terrain_programs {
+  Scene: {terrain: {texture_blend: true}}
+
+  camera {
+    Position: {0, 40, 0}
+    Rotation: {-1.2, 0, 0}
+    Camera: {fov: 60, near_: 0.1, far_: 2000}
+    WorldFocus
+  }
+
+  view {
+    View: {camera: camera, clear: {enabled: true, color: {20, 30, 60, 255}}}
+  }
+
+  sun {
+    Rotation: {1.0, 0.6, 0}
+    DirectionalLight: {intensity: 3.14}
+  }
+
+  grass_color { nodes.Constant: {value: {0.3, 0.5, 0.2, 1}} }
+  rock_color { nodes.Constant: {value: {0.5, 0.5, 0.5, 1}} }
+  grass_albedo { Graph: {output: grass_color, width: 4} }
+  rock_albedo { Graph: {output: rock_color, width: 4} }
+
+  grass {
+    PbrTextures: {albedo: grass_albedo}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+
+  rock {
+    PbrTextures: {albedo: rock_albedo}
+    TerrainMaterial: {size: 2, variation: {tiling: 0, macro: 0}}
+  }
+
+  land {
+    hills { nodes.Noise: {frequency: 0.02, octaves: 3, seed: 5} }
+    height { nodes.Multiply: {a: hills, b_value: {12, 12, 12, 12}} }
+
+    meadow {
+      Biome: {layers: [{material: grass}, {material: rock, slope: {min: 20, max: 90, fade: 4}}]}
+    }
+
+    Terrain: {height: height, biome: meadow, tile_size: 16, resolution: 17, levels: 3,
+      lod_distance: 48, extent: 96, min_height: -20, max_height: 30, budget: 512,
+      query_radius: 100}
+    Rgb: {255, 255, 255}
+    PbrMaterial: {roughness: 1}
+
+    pad {
+      Position: {-40, 4, -40}
+      Rectangle: {size: {8, 8}}
+      TerrainModifier: {target: TargetFixed, falloff: 2}
+    }
+
+    mound {
+      Position: {40, 0, -40}
+      Ellipse: {radius: {6, 6}}
+      TerrainModifier: {op: ModifierAdd, height: 3, falloff: 3}
+    }
+
+    ramp {
+      Path3D: {start: {-40, 2, 40}, segments: [{kind: Line, end: {-20, 6, 40}}]}
+      TerrainModifier: {width: 6, target: TargetPath, falloff: 2, bank: 30}
+    }
+  }
+}

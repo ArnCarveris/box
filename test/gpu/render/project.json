@@ -1868,7 +1868,8 @@
                     "analytic_heights",
                     "shared_edges",
                     "query_matches_drawn",
-                    "sculpt_raise"
+                    "sculpt_raise",
+                    "programs_independent_of_count"
                 ]
             },
             {

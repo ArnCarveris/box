@@ -386,3 +386,92 @@ void TerrainModifier_sculpt_raise(void) {
     test_int(stats.count.errors, 0);
     ecs_fini(world);
 }
+
+void TerrainModifier_programs_independent_of_count(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/modifier_programs.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_programs.land");
+    test_assert(terrain != 0);
+
+    int32_t frame, i;
+    bool ready = false;
+    for (frame = 0; frame < 900 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        ready = box_terrain_resident(world, terrain, -64, -64, 64, 64);
+    }
+
+    test_bool(ready, true);
+    for (frame = 0; frame < 120; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    box_render_gpu_stats_t before;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    test_assert(before.gauge.texture_graph_programs > 0);
+
+    for (i = 0; i < 32; i ++) {
+        ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, terrain);
+        float x = -60.0f + (float)(i % 6) * 22.0f, z = -60.0f + (float)(i / 6) * 22.0f;
+        TerrainModifier m = { .falloff = 2.0f + (float)(i % 3), .strength = 1.0f };
+        ecs_set(world, e, Position, {x, 1.0f + (float)(i % 5), z});
+        if (i % 4 == 3) {
+            Path3D *line = ecs_ensure(world, e, Path3D);
+            line->start[0] = x - 10.0f;
+            line->start[1] = 1.0f;
+            line->start[2] = z;
+            PathSegment3D *seg = ecs_vec_append_t(NULL, &line->segments, PathSegment3D);
+            ecs_os_memset_t(seg, 0, PathSegment3D);
+            seg->kind = PathLine;
+            seg->end[0] = x + 10.0f;
+            seg->end[1] = 5.0f;
+            seg->end[2] = z + 8.0f;
+            ecs_modified(world, e, Path3D);
+            m.width = 5.0f;
+            m.target = TargetPath;
+            m.bank = i % 8 == 3 ? 35.0f : 0.0f;
+        } else if (i % 4 == 1) {
+            ecs_set(world, e, Ellipse, {.radius = {9, 7}});
+            m.op = ModifierAdd;
+            m.height = i % 8 == 1 ? 2.5f : -1.5f;
+            m.bank = i % 8 == 1 ? 30.0f : 0.0f;
+        } else {
+            ecs_set(world, e, Rectangle, {.size = {16, 12}});
+            m.limit = (TerrainModifierLimit)(i % 3);
+            m.edge_noise.amplitude = i % 4 == 2 ? 1.5f : 0.0f;
+            m.edge_noise.scale = 6.0f;
+            m.edge_noise.seed = i;
+        }
+
+        ecs_set_ptr(world, e, TerrainModifier, &m);
+    }
+
+    for (frame = 0; frame < 240; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    test_bool(box_terrain_resident(world, terrain, -64, -64, 64, 64), true);
+    box_render_gpu_stats_t after;
+    test_bool(box_render_gpu_stats(world, &after), true);
+    if (after.gauge.texture_graph_programs > before.gauge.texture_graph_programs) {
+        printf("programs: %d with 3 modifiers, %d with 35\n",
+            before.gauge.texture_graph_programs, after.gauge.texture_graph_programs);
+    }
+
+    test_assert(after.gauge.texture_graph_programs <= before.gauge.texture_graph_programs);
+    test_int(after.count.errors, 0);
+    ecs_fini(world);
+}

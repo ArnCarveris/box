@@ -438,6 +438,8 @@ typedef struct box_pcg_area_t {
     ecs_entity_t heights;      /**< Texture of the authored heights its layout reads, 0 for none */
     struct box_terrain_chain_t *chain; /**< Chain of the authored modifiers those read */
     uint64_t chain_key;        /**< Key of that chain, 0 for the height node */
+    int32_t heights_revision;  /**< Revision of the image of the heights when the chain or the
+                                *   window last changed: the copy is read from a later one */
     double heights_rect[4];    /**< Window of the heights in the frame of the terrain */
     int32_t heights_size[2];   /**< Texels of the heights along X and Z */
     float *grid;               /**< Copy of the heights, NULL before it arrived */

@@ -1469,7 +1469,7 @@ ECS_STRUCT(TexWindShadow, {
 #define BOX_TEXTURE_NODE_PARAM_BYTES (64)
 
 /** Most vec4s of the array parameter of a node kind */
-#define BOX_TEXTURE_NODE_ARRAY_MAX (256)
+#define BOX_TEXTURE_NODE_ARRAY_MAX (1024)
 
 /** Flag of a node kind that reads its inputs at other texels, so they are materialized */
 #define BOX_TEXTURE_NODE_NEIGHBOURHOOD (1u << 0)

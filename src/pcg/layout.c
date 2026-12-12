@@ -296,15 +296,24 @@ static bool box_pcg_layout_heights(
         step[i] = extent / (double)(size[i] - 1);
     }
 
-    double spacing = step[0] > step[1] ? step[0] : step[1];
-    box_terrain_chain_t *chain = mods ? box_terrain_chain_acquire(world, mods, w, spacing,
-        box_terrain_modifiers_authored(mods)) : NULL;
-    uint64_t key = chain ? chain->key : 0;
+    box_terrain_chain_desc_t desc = {
+        .rect = { w[0], w[1], w[2], w[3] },
+        .spacing = step[0] > step[1] ? step[0] : step[1],
+        .below = box_terrain_modifiers_authored(mods),
+        .origin = { w[0], w[1] },
+        .width = size[0],
+        .height = size[1],
+        .step = { step[0], step[1] },
+        .priority = 1e5f
+    };
+    if (mods) {
+        box_terrain_chain_update(world, mods, &a->chain, &desc);
+    }
+
+    uint64_t key = a->chain ? a->chain->key : 0;
     bool moved = ecs_os_memcmp(w, a->heights_rect, ECS_SIZEOF(w)) ||
         size[0] != a->heights_size[0] || size[1] != a->heights_size[1];
-    if (a->heights && ecs_is_alive(world, a->heights) && key == a->chain_key && !moved) {
-        box_terrain_chain_release(world, mods, chain);
-    } else {
+    if (!(a->heights && ecs_is_alive(world, a->heights) && key == a->chain_key && !moved)) {
         ecs_entity_t parent = mods && mods->container && ecs_is_alive(world, mods->container) ?
             mods->container : 0;
         if (!a->heights || !ecs_is_alive(world, a->heights)) {
@@ -312,7 +321,7 @@ static bool box_pcg_layout_heights(
         }
 
         ecs_set(world, a->heights, TextureGraph, {
-            .output = chain ? chain->output : mods ? mods->height : t->height,
+            .output = a->chain ? a->chain->output : mods ? mods->height : t->height,
             .width = size[0],
             .height = size[1],
             .domain = DomainWorld,
@@ -322,8 +331,8 @@ static bool box_pcg_layout_heights(
             .priority = 1e5f
         });
         ecs_set(world, a->heights, TextureReadback, { .keep = true });
-        box_terrain_chain_release(world, mods, a->chain);
-        a->chain = chain;
+        const TextureStatus *prev = ecs_get(world, a->heights, TextureStatus);
+        a->heights_revision = prev ? prev->revision : 0;
         a->chain_key = key;
         ecs_os_memcpy_n(a->heights_rect, w, double, 4);
         a->heights_size[0] = size[0];
@@ -332,7 +341,7 @@ static bool box_pcg_layout_heights(
 
     const TextureStatus *status = ecs_get(world, a->heights, TextureStatus);
     box_texture_copy_t copy;
-    if (!status || status->state != LoadReady || !status->revision ||
+    if (!status || status->state != LoadReady || status->revision <= a->heights_revision ||
         !box_texture_readback(world, a->heights, &copy) || copy.revision < status->revision ||
         copy.format != ReadbackR32Float || copy.width != size[0] || copy.height != size[1])
     {

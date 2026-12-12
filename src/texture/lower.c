@@ -260,9 +260,9 @@ char* box_texture_gen_check(
     } else if (ecs_vec_get_t(&field->layers, TextureGenLayer, index)->kind == GenNoise) {
         result = flecs_asprintf("palette_layer %d is a GenNoise layer, which has no tones",
             index);
-    } else if (ecs_vec_count(&gen->palette) > BOX_TEXTURE_NODE_ARRAY_MAX) {
+    } else if (ecs_vec_count(&gen->palette) > BOX_TEXTURE_PALETTE_COLORS) {
         result = flecs_asprintf("has %d palette colors, more than %d",
-            ecs_vec_count(&gen->palette), BOX_TEXTURE_NODE_ARRAY_MAX);
+            ecs_vec_count(&gen->palette), BOX_TEXTURE_PALETTE_COLORS);
     }
 
 done:

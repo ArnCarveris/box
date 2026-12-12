@@ -36,6 +36,9 @@ struct box_texture_graph_build_t {
                                  *   for the area of the graph once its apron is known */
 };
 
+/** Graphs between a graph and the CPU copies that depend on its image that are searched */
+#define BOX_TEXTURE_GRAPH_COPY_DEPTH (8)
+
 /** Result of a node that was not compiled */
 static const int32_t box_texture_graph_incomplete = -1;
 
@@ -853,7 +856,7 @@ static int32_t box_texture_graph_sample(
     bool linear = kind->linear && *(const bool*)(ptr + kind->linear_offset);
     char *texture_name = NULL;
     const TextureStatus *status;
-    int32_t result = -1, width, height;
+    int32_t result = -1, width, height, revision = 0;
     ecs_map_t textures, nodes;
     bool cycle;
     if (!texture) {
@@ -915,10 +918,12 @@ static int32_t box_texture_graph_sample(
         box_graph_walk_hold(&b->walk);
     }
 
+    revision = status ? status->revision : 0;
 bind:
     result = ecs_vec_count(&b->textures);
     *ecs_vec_append_t(NULL, &b->textures, box_texture_graph_texture_t) =
-        (box_texture_graph_texture_t){ .entity = texture, .linear = linear };
+        (box_texture_graph_texture_t){ .entity = texture, .revision = revision,
+            .linear = linear };
 done:
     ecs_os_free(texture_name);
 
@@ -1239,16 +1244,20 @@ box_texture_graph_t* box_texture_graph_make_end(
     return result;
 }
 
-/** Check whether two compiled graphs make the same image.
+/** Check whether two compiled graphs make the same image. The backend evaluates a graph again
+ * when an image it samples changes, without a new revision; a graph whose image a CPU copy
+ * depends on (box_texture_graph_copied) makes a new revision instead, as the copy is of one.
  *
  * @param a The first graph
  * @param b The second graph
+ * @param copied A CPU copy depends on the graph, so the revisions of the images it samples count
  * @return Whether their size, domain, range, format, rate, interpolation, structure,
  * parameters and sampled textures are the same
  */
 static bool box_texture_graph_same(
     const box_texture_graph_t *a,
-    const box_texture_graph_t *b)
+    const box_texture_graph_t *b,
+    bool copied)
 {
     bool result = a->width == b->width && a->height == b->height && a->domain == b->domain &&
         !ecs_os_memcmp(a->region, b->region, ECS_SIZEOF(a->region)) &&
@@ -1264,7 +1273,35 @@ static bool box_texture_graph_same(
     int32_t i;
     for (i = 0; result && i < a->texture_count; i ++) {
         result = a->textures[i].entity == b->textures[i].entity &&
+            (!copied || a->textures[i].revision == b->textures[i].revision) &&
             a->textures[i].linear == b->textures[i].linear;
+    }
+
+    return result;
+}
+
+/** Check whether the CPU copy of a graph, or of a graph that samples its image directly or
+ * through others, wants a new revision of the graph whenever an image it samples changes.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param e The texture entity
+ * @param depth Graphs sampled on the way, which ends the search past
+ * BOX_TEXTURE_GRAPH_COPY_DEPTH
+ * @return Whether one does
+ */
+static bool box_texture_graph_copied(
+    const ecs_world_t *world,
+    const box_textures_t *t,
+    ecs_entity_t e,
+    int32_t depth)
+{
+    int32_t i, count;
+    bool result = ecs_has(world, e, TextureReadback);
+    const ecs_entity_t *readers = result || depth >= BOX_TEXTURE_GRAPH_COPY_DEPTH ? NULL
+        : box_graph_reach_graphs(&t->reach, e, &count);
+    for (i = 0; readers && !result && i < count; i ++) {
+        result = readers[i] != e && box_texture_graph_copied(world, t, readers[i], depth + 1);
     }
 
     return result;
@@ -1356,7 +1393,9 @@ static void box_texture_graph_accept(
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t revision = box_texture_revision(world, e);
     bool deferred = box_texture_graph_deferred(world);
-    if (tex->graph && box_texture_graph_same(tex->graph, graph)) {
+    if (tex->graph && box_texture_graph_same(tex->graph, graph,
+        box_texture_graph_copied(world, t, e, 0)))
+    {
         box_texture_graph_free(graph);
         box_texture_status(world, e, tex->graph_pending ? LoadPending : LoadReady,
             revision, NULL);

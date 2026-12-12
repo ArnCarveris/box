@@ -19,6 +19,9 @@
 /** Seconds a headless frame waits at most for the texture loads in flight */
 #define BOX_TEXTURE_HEADLESS_WAIT (10.0)
 
+/** Most colors of a TexPalette and of the palette of a TextureGen */
+#define BOX_TEXTURE_PALETTE_COLORS (256)
+
 /** A texture entity with a TexturePath, a TextureGen or a TextureGraph */
 typedef struct box_texture_t {
     ecs_entity_t entity;    /**< The texture entity */
@@ -150,6 +153,8 @@ typedef struct box_texture_graph_node_t {
 /** A texture a compiled graph samples, one per node of a sampling kind */
 typedef struct box_texture_graph_texture_t {
     ecs_entity_t entity;        /**< The texture entity */
+    int32_t revision;           /**< Revision of its image when the graph was built, so a new
+                                 *   image makes a new revision of a graph a CPU copy depends on */
     bool linear;                /**< Its color channels read as stored */
     uint32_t handle;            /**< Backend handle the graph was last sent with, 0 before */
 } box_texture_graph_texture_t;
@@ -837,6 +842,26 @@ void box_texture_flow_register(
  */
 void box_texture_erosion_register(
     ecs_world_t *world);
+
+/** Pack the outline of a TexAreaDistance: the reference point a texel counts the crossings of
+ * the polygon to and whether it is inside, the center of an ellipse or rectangle, then (start,
+ * end) of each segment, relative to an origin (graph_ground.c).
+ *
+ * @param node The TexAreaDistance
+ * @param origin The origin the elements are relative to, NULL for none
+ * @param area The area the elements are for, only the segments within range of it, NULL for all
+ * @param max Most elements
+ * @param out Receives a vec4 per element
+ * @param count Receives the number of elements written
+ * @return Why the shape is invalid, freed with ecs_os_free, NULL when it is valid
+ */
+char* box_texture_area_pack(
+    const void *node,
+    const double *origin,
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count);
 
 /** Register the TexFootprint and TexWindShadow node kinds.
  *

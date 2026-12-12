@@ -21,9 +21,6 @@
 #pragma fp_contract(off)
 #endif
 
-/** Most colors of a TexPalette */
-#define BOX_TEXTURE_PALETTE_COLORS (BOX_TEXTURE_NODE_ARRAY_MAX)
-
 /** Largest number of courses, blocks per course or cells along an axis */
 #define BOX_GEN_MAX_COUNT (4096)
 
