@@ -530,7 +530,7 @@ void TerrainMaterial_levels_seamless(void) {
     // terrain/terrain_material
     ecs_entity_t camera;
     ecs_world_t *world = tm_world(&camera);
-    ecs_set(world, camera, Position, {0, 150, 0});
+    ecs_set(world, camera, Position, {0, 70, 0});
     ecs_set(world, camera, Rotation, {-(float)GLM_PI_2, 0, 0});
     ecs_set(world, camera, Camera, {.fov = 90, .near_ = 0.5f, .far_ = 4000});
 

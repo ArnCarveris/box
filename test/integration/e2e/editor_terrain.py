@@ -131,7 +131,7 @@ def test_create_sets_up_scene(app):
         for part in ("grass {", "dirt_path {", "cobble {", "box.texture.Graph:",
                      "MeshShader: {surfaces: true}", "MeshShader: {texture_blend: true}",
                      "box.tiles.TileTerrain: {",
-                     'kinds: [{".", grass}, {":", dirt_path}, {"#", cobble}]', "tiles: `"):
+                     'kinds: [{symbol: ".", textures: grass}, {symbol: ":", textures: dirt_path}, {symbol: "#", textures: cobble}]', "tiles: `"):
             app.check(part in text, "the script has no %s: %s" % (part, text))
         rows = tiles(app, "terrain")
         app.check(len(rows) == 32 and all(r == "." * 32 for r in rows),
