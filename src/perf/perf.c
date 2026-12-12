@@ -847,31 +847,6 @@ done:
     return;
 }
 
-/** Construct PerfRun values with the documented defaults.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_perf_run_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    PerfRun *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (PerfRun){
-            .fps = BOX_PERF_FPS,
-            .frames = (int32_t)(BOX_PERF_FPS * BOX_PERF_SECONDS),
-            .warmup = (int32_t)BOX_PERF_FPS,
-            .period = BOX_PERF_PERIOD,
-            .elevation = BOX_PERF_ELEVATION
-        };
-    }
-}
-
 void BoxPerfImport(
     ecs_world_t *world)
 {
@@ -888,7 +863,13 @@ void BoxPerfImport(
     ECS_META_COMPONENT(world, PerfStatus);
     ecs_set_name_prefix(world, NULL);
     box_owned_hooks(world, PerfRun, BOX_OWNED_STR(PerfRun, report));
-    ecs_set_hooks(world, PerfRun, { .ctor = box_perf_run_ctor });
+    box_types_default(world, PerfRun, {
+        .fps = BOX_PERF_FPS,
+        .frames = (int32_t)(BOX_PERF_FPS * BOX_PERF_SECONDS),
+        .warmup = (int32_t)BOX_PERF_FPS,
+        .period = BOX_PERF_PERIOD,
+        .elevation = BOX_PERF_ELEVATION
+    });
 
     ecs_singleton_set(world, PerfStatus, { .state = PerfIdle });
 

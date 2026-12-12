@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio_diff.c
+ * @file audio/commands/audio_diff.c
  * @brief The audio.diff action: a text report of how two WAVs differ, resources of the
  * session or files: bit identity, length, loudness, true peak, bands, stereo, the residual of
  * a null test after aligning by cross-correlation, its loudest spans and, for a capture of a
@@ -10,9 +10,9 @@
  * WAV are compared as mono sums. The same WAVs and span give the same text.
  */
 
-#include "command.h"
-#include "../audio/analyze.h"
-#include "../audio/diff.h"
+#include "commands.h"
+#include "../analyze.h"
+#include "../diff.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

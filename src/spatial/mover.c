@@ -73,6 +73,7 @@ void box_spatial_movers_fini(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&index->movers); i ++) {
         ecs_vec_fini_t(NULL, &box_spatial_mover(index, i)->members, box_spatial_member_t);
+        ecs_vec_fini_t(NULL, &box_spatial_mover(index, i)->touched, ecs_entity_t);
         box_bvh_fini(&box_spatial_mover(index, i)->tree);
     }
 
@@ -123,6 +124,7 @@ static int32_t box_spatial_mover_ensure(
         m = ecs_vec_append_t(NULL, &index->movers, box_spatial_mover_t);
         ecs_os_memset_t(m, 0, box_spatial_mover_t);
         ecs_vec_init_t(NULL, &m->members, box_spatial_member_t, 0);
+        ecs_vec_init_t(NULL, &m->touched, ecs_entity_t, 0);
     }
 
     m->entity = e;
@@ -132,8 +134,11 @@ static int32_t box_spatial_mover_ensure(
     m->live = 0;
     m->dirty = false;
     m->built = false;
+    m->full = true;
+    m->left = false;
     box_bvh_init(&m->tree);
     ecs_vec_clear(&m->members);
+    ecs_vec_clear(&m->touched);
     ecs_map_insert(&index->mover_of, e, (ecs_map_val_t)result);
 done:
     return result;
@@ -165,6 +170,7 @@ void box_spatial_mover_join(
     glm_vec3_copy(ECS_CONST_CAST(float*, shape_min), member->shape_min);
     glm_vec3_copy(ECS_CONST_CAST(float*, shape_max), member->shape_max);
     member->disabled = disabled;
+    *ecs_vec_append_t(NULL, &m->touched, ecs_entity_t) = e;
     box_spatial_mover_mark(index, slot);
 }
 
@@ -227,6 +233,7 @@ void box_spatial_mover_leave(
         if (member->entity) {
             member->entity = 0;
             m->live --;
+            m->left = true;
         }
 
         if (m->live) {
@@ -258,6 +265,8 @@ void box_spatial_mover_touch(
 {
     int32_t slot = box_spatial_mover_slot(index, box_transform_mover_of(world, e));
     if (slot >= 0) {
+        box_spatial_mover_t *m = box_spatial_mover(index, slot);
+        *ecs_vec_append_t(NULL, &m->touched, ecs_entity_t) = e;
         box_spatial_mover_mark(index, slot);
     }
 }
@@ -338,8 +347,8 @@ static void box_spatial_member_frame(
     }
 
     WorldTransform t_buf;
-    const WorldTransform *t = box_transform_world(world, e, &t_buf);
-    if ((manual || a != frame) && t) {
+    const WorldTransform *t = manual || a != frame ? box_transform_world(world, e, &t_buf) : NULL;
+    if (t) {
         mat4 world_rel;
         box_transform_mat4(t, pose->position, world_rel);
         glm_mat4_mul(ECS_CONST_CAST(vec4*, inv), world_rel, out);
@@ -458,7 +467,80 @@ static bool box_spatial_mover_leaf(
     return result;
 }
 
-/** Bound the members of a mover in its frame and give it its leaf.
+/** Bound a member of a mover in the frame of the mover.
+ *
+ * @param world The world
+ * @param m The mover
+ * @param pose The world transform of the frame
+ * @param inv The inverse of the world transform of the frame relative to its position
+ * @param member The index of the member
+ * @param changed Members that changed in this refit so far, counted here
+ */
+static void box_spatial_member_bound(
+    const ecs_world_t *world,
+    box_spatial_mover_t *m,
+    const WorldTransform *pose,
+    const mat4 inv,
+    int32_t member,
+    int32_t *changed)
+{
+    const box_spatial_member_t *mb = ecs_vec_get_t(&m->members, box_spatial_member_t, member);
+    mat4 rel;
+    vec3 min, max;
+    box_spatial_member_frame(world, m->frame, pose, inv, mb->entity, rel);
+    box_spatial_bounds_of(mb->shape_min, mb->shape_max, &rel[0][0], min, max);
+    box_spatial_member_fit(m, member, min, max, changed);
+}
+
+/** Bound the members of a mover in the subtrees whose local transforms or shapes changed.
+ *
+ * @param world The world
+ * @param index The index, its walk stack empty
+ * @param m The mover
+ * @param mover The slot of the mover
+ * @param pose The world transform of the frame
+ * @param inv The inverse of the world transform of the frame relative to its position
+ * @param changed Members that changed in this refit so far, counted here
+ */
+static void box_spatial_mover_touched(
+    const ecs_world_t *world,
+    box_spatial_t *index,
+    box_spatial_mover_t *m,
+    int32_t mover,
+    const WorldTransform *pose,
+    const mat4 inv,
+    int32_t *changed)
+{
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&m->touched); i ++) {
+        ecs_entity_t root = *ecs_vec_get_t(&m->touched, ecs_entity_t, i);
+        if (ecs_is_alive(world, root)) {
+            *ecs_vec_append_t(NULL, &index->walk, ecs_entity_t) = root;
+        }
+
+        while (ecs_vec_count(&index->walk)) {
+            ecs_entity_t e = *ecs_vec_last_t(&index->walk, ecs_entity_t);
+            ecs_vec_remove_last(&index->walk);
+            const SpatialProxy *p = ecs_get(world, e, SpatialProxy);
+            if (p && p->mover == mover && p->member >= 0 && p->member < m->live &&
+                ecs_vec_get_t(&m->members, box_spatial_member_t, p->member)->entity == e)
+            {
+                box_spatial_member_bound(world, m, pose, inv, p->member, changed);
+            }
+
+            ecs_iter_t it = ecs_children(world, e);
+            while (ecs_children_next(&it)) {
+                int32_t c;
+                for (c = 0; c < it.count; c ++) {
+                    *ecs_vec_append_t(NULL, &index->walk, ecs_entity_t) = it.entities[c];
+                }
+            }
+        }
+    }
+}
+
+/** Bound the members of a mover in its frame that changed, or all of them when the frame or
+ * the mover changed, and give the mover its leaf over the bounds of its members.
  *
  * @param world The world
  * @param index The index
@@ -477,13 +559,19 @@ static void box_spatial_mover_refit(
         goto done;
     }
 
-    box_spatial_mover_compact(world, m, mover);
+    if (m->left || m->full) {
+        box_spatial_mover_compact(world, m, mover);
+        m->left = false;
+    }
+
     if (!m->live || !ecs_is_alive(world, m->entity)) {
         box_spatial_mover_free(index, mover);
         goto done;
     }
 
-    m->frame = box_spatial_mover_frame(world, m->entity);
+    ecs_entity_t frame = box_spatial_mover_frame(world, m->entity);
+    m->full |= frame != m->frame;
+    m->frame = frame;
     if (m->frame) {
         m->pose_ref = ecs_ref_init(ecs_get_world(world), m->frame, WorldTransform);
     }
@@ -499,18 +587,22 @@ static void box_spatial_mover_refit(
     box_transform_mat4(pose, NULL, m->pose);
     box_transform_mat4(pose, pose->position, pose_rel);
     glm_mat4_inv(pose_rel, inv);
+    if (m->full) {
+        for (i = 0; i < m->live; i ++) {
+            box_spatial_member_bound(world, m, pose, inv, i, &changed);
+        }
+    } else {
+        box_spatial_mover_touched(world, index, m, mover, pose, inv, &changed);
+    }
+
+    m->full = false;
+    ecs_vec_clear(&m->touched);
     glm_vec3_fill(m->min, FLT_MAX);
     glm_vec3_fill(m->max, -FLT_MAX);
-    box_spatial_member_t *members = ecs_vec_first(&m->members);
+    const box_spatial_member_t *members = ecs_vec_first(&m->members);
     for (i = 0; i < m->live; i ++) {
-        mat4 rel;
-        vec3 min, max;
-        box_spatial_member_frame(world, m->frame, pose, inv, members[i].entity, rel);
-        box_spatial_bounds_of(members[i].shape_min, members[i].shape_max, &rel[0][0],
-            min, max);
-        box_spatial_member_fit(m, i, min, max, &changed);
-        glm_vec3_minv(m->min, members[i].min, m->min);
-        glm_vec3_maxv(m->max, members[i].max, m->max);
+        glm_vec3_minv(m->min, ECS_CONST_CAST(float*, members[i].min), m->min);
+        glm_vec3_maxv(m->max, ECS_CONST_CAST(float*, members[i].max), m->max);
         enabled += !members[i].disabled;
     }
 

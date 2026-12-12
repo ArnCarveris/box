@@ -223,7 +223,7 @@ static void bench_texture_frame(
         box_render_sync(world);
         const TextureStatus *a = ecs_get(world, tex, TextureStatus);
         const TextureStatus *m = ecs_get(world, mask, TextureStatus);
-        if (frame >= 3 && a && a->state != TextureLoading && m && m->state != TextureLoading) {
+        if (frame >= 3 && a && a->state != LoadPending && m && m->state != LoadPending) {
             break;
         }
     }

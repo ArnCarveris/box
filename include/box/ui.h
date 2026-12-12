@@ -1,7 +1,7 @@
 /**
  * @file box/ui.h
- * @brief UI: the keyboard focus, Tab navigation, keys kept from the bindings, widget events and
- * the text field.
+ * @brief UI: the keyboard focus, Tab navigation, keys kept from the bindings, widget events, the
+ * text field and the overlays on the main surface.
  *
  * One Focusable entity holds the keyboard focus, the focus of flecs.script.input: Focused is
  * ecs_script_get_focus at all times. A press or Tab moves it, KeyCapture keeps the keys from the
@@ -13,6 +13,7 @@
 
 #include "types.h"
 #include "input.h"
+#include "layout.h"
 #include "material.h"
 #include "picking.h"
 
@@ -147,6 +148,49 @@ ECS_STRUCT(TextEditStatus, {
     int32_t anchor; /**< Byte offset of the other end of the selection, caret when none */
     float scroll;   /**< Logical pixels the text is shifted left to keep the caret in view */
     bool focused;   /**< The entity has the focus, so the caret and the selection show */
+});
+
+/** A UI on the main surface: a scene of its own, drawn over the game by a view of its own.
+ *
+ * While open, box.ui keeps the scene scope.ui with a camera and the layout root scope.ui.screen,
+ * the view scope.view and the managed script "script" below this entity. Deleted content is built
+ * again; the module of the overlay builds the rest of its content in the screen.
+ */
+ECS_STRUCT(Overlay, {
+    char *scope;        /**< Name of the root entity of the content and the view, at the root */
+    char *script;       /**< Script relative to the working directory or an ancestor, NULL for
+                         *   none. Loads when the overlay opens without it and when it changes;
+                         *   a missing file is looked for again the next time the overlay opens */
+    char *panel;        /**< Path of the template that scope.ui.screen.panel instantiates, NULL
+                         *   for no panel */
+    Layout layout;      /**< Layout of the screen, which fills the first Surface that does not
+                         *   render into a texture, BOX_SURFACE_WIDTH by BOX_SURFACE_HEIGHT points
+                         *   without one */
+    int32_t order;      /**< Order of the view, which has no clear, lighting, culling or effects */
+    bool open;          /**< The overlay is shown; closing clears a keyboard focus inside it */
+    bool keep;          /**< Closing deletes the view only, so the overlay opens again quickly;
+                         *   without keep it deletes the scene too */
+    bool pass_through;  /**< The scene has SpatialIgnore: picks pass through and it costs no
+                         *   spatial update */
+});
+
+/** What box.ui made of an Overlay, written by the engine and read only for applications.
+ *
+ * Every change is written with ecs_modified: the content was built, the view created or deleted,
+ * the screen moved to another surface or resized, the script loaded or loaded again.
+ */
+ECS_STRUCT(OverlayStatus, {
+    ecs_entity_t view;      /**< View of the content while the overlay is open, else 0 */
+    ecs_entity_t root;      /**< Scene root of the content, 0 while there is none */
+    ecs_entity_t camera;    /**< Camera of the view */
+    ecs_entity_t screen;    /**< Layout root that fills the surface */
+    ecs_entity_t panel;     /**< Instance of the panel template, 0 without one */
+    ecs_entity_t script;    /**< Managed script of the content, 0 before it loads */
+    ecs_entity_t surface;   /**< Surface the screen fills, 0 while the world has none */
+    float width;            /**< Width in points of the screen */
+    float height;           /**< Height in points of the screen */
+    int32_t loads;          /**< Times the script loaded, loading again included */
+    bool missing;           /**< The script was not found since the overlay opened */
 });
 
 /** Register the box.ui module.

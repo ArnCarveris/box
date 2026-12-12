@@ -48,6 +48,20 @@ typedef struct Shape2D {
 /** Component id of Shape2D */
 extern ECS_COMPONENT_DECLARE(Shape2D);
 
+/** Edges of the outline and holes of a Polygon2D, written when the polygon resolves.
+ *
+ * Every edge is a vec4 of its start x, y and end x, y. A closed outline or hole ends with the
+ * edge back to its start; an open path is a stroke, its edges the segments of the polyline. A
+ * Path3D is seen from above, its x and z as x and y. Empty when the path is not valid.
+ */
+typedef struct Polygon2DEdges {
+    ecs_vec_t edges; /**< vec4 edges */
+    bool open;       /**< Whether the path is open, a stroke */
+} Polygon2DEdges;
+
+/** Component id of Polygon2DEdges */
+extern ECS_COMPONENT_DECLARE(Polygon2DEdges);
+
 /** Resolve a Border into a shape: its width and color, and the corner radius of a rectangle
  * that has none of its own (a Rect, not a Circle). A negative width or radius resolves to 0.
  *
@@ -61,30 +75,12 @@ void box_shape2d_border(
     Shape2D *shape,
     const Border *border);
 
-/** Sample the edges of a Polygon2D: its outline and holes, scaled and offset.
- *
- * Every edge is a vec4 of its start x, y and end x, y. A closed outline or hole ends with the
- * edge back to its start; an open path is a stroke, its edges the segments of the polyline. A
- * Path3D is seen from above, its x and z as x and y.
- *
- * @param world The world
- * @param polygon The polygon
- * @param edges Receives the edges, appended as vec4
- * @param open Receives whether the path is open, a stroke
- * @return Whether the polygon has a valid path, false leaves edges as they were
- */
-bool box_shape2d_polygon_edges(
-    const ecs_world_t *world,
-    const Polygon2D *polygon,
-    ecs_vec_t *edges,
-    bool *open);
-
 /** Get the signed distance of a point to a polygon, negative inside, as shape2d.wgsl does.
  *
  * A filled polygon is inside where a ray from the point crosses its edges an odd number of times
  * (the even-odd rule); a stroke within half its width of an edge.
  *
- * @param edges The edges, box_shape2d_polygon_edges
+ * @param edges The edges, Polygon2DEdges.edges
  * @param count Number of edges
  * @param stroke Half the width of a stroke, 0 for a filled polygon
  * @param x X of the point

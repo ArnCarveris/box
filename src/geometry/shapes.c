@@ -88,63 +88,6 @@ static void box_shape_count_ctor(
     }
 }
 
-/** Construct Torus values with the documented subdivisions.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_torus_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Torus *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Torus){ .segments = BOX_SEGMENTS, .rings = BOX_TORUS_RINGS };
-    }
-}
-
-/** Construct RoundedBox values with the documented corner subdivisions.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_rounded_box_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    RoundedBox *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (RoundedBox){ .segments = BOX_ROUNDED_BOX_SEGMENTS };
-    }
-}
-
-/** Construct Bevel values with the documented subdivisions per edge.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_bevel_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Bevel *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Bevel){ .segments = BOX_ROUNDED_BOX_SEGMENTS };
-    }
-}
-
 /** Give a shape whose first member is a count a constructor that sets it.
  *
  * @param world The world
@@ -175,6 +118,35 @@ static float box_ratio(
     float fallback)
 {
     return den > 0.0f ? num / den : fallback;
+}
+
+/** Clamp the subdivisions per rounded edge to 1..64.
+ *
+ * @param segments The requested subdivisions
+ * @return The subdivisions
+ */
+static int32_t box_round_segments(
+    int32_t segments)
+{
+    return segments < 1 ? 1 : (segments > 64 ? 64 : segments);
+}
+
+/** Quantize the proportions of a size relative to its largest dimension, at least 1 / 4096.
+ *
+ * @param size The size
+ * @param out Receives the proportions
+ * @return The largest dimension
+ */
+static float box_proportions(
+    const vec3 size,
+    vec3 out)
+{
+    float max = glm_max(glm_max(size[0], size[1]), size[2]);
+    for (int32_t i = 0; i < 3; i ++) {
+        out[i] = glm_max(box_shape_quantize(box_ratio(size[i], max, 1.0f)), 1.0f / 4096.0f);
+    }
+
+    return max;
 }
 
 /** Key of a shape without mesh parameters.
@@ -804,18 +776,17 @@ static void box_key_rounded_box(
     box_shape_key_t *key)
 {
     const RoundedBox *v = value;
-    float max = glm_max(glm_max(v->x, v->y), v->z);
     float smallest = 1.0f;
-    vec3 size = { v->x, v->y, v->z };
+    vec3 proportions;
+    float max = box_proportions((vec3){ v->x, v->y, v->z }, proportions);
     for (int32_t i = 0; i < 3; i ++) {
-        float f = box_shape_quantize(box_ratio(size[i], max, 1.0f));
-        key->f[i] = glm_max(f, 1.0f / 4096.0f);
+        key->f[i] = proportions[i];
         smallest = glm_min(smallest, key->f[i]);
     }
 
     float radius = glm_clamp(box_ratio(v->radius, max, 0.0f), 0.0f, 0.5f * smallest);
     key->f[3] = glm_min(box_shape_quantize(radius), 0.5f * smallest);
-    key->i[0] = v->segments < 1 ? 1 : (v->segments > 64 ? 64 : v->segments);
+    key->i[0] = box_round_segments(v->segments);
 }
 
 /** Key of a level of detail of a RoundedBox.
@@ -830,8 +801,7 @@ static void box_lod_rounded_box(
     box_shape_key_t *key)
 {
     RoundedBox v = *(const RoundedBox*)value;
-    v.segments = box_shape_lod_even(v.segments < 1 ? 1 : (v.segments > 64 ? 64 : v.segments),
-        level);
+    v.segments = box_shape_lod_even(box_round_segments(v.segments), level);
     box_key_rounded_box(&v, key);
 }
 
@@ -951,12 +921,7 @@ static void box_bevel_quantize(
     float radii[BOX_BEVEL_EDGES])
 {
     const Box *box = &value->box;
-    float max = glm_max(glm_max(box->x, box->y), box->z);
-    vec3 sizes = { box->x, box->y, box->z };
-    for (int32_t i = 0; i < 3; i ++) {
-        float f = box_shape_quantize(box_ratio(sizes[i], max, 1.0f));
-        size[i] = glm_max(f, 1.0f / 4096.0f);
-    }
+    float max = box_proportions((vec3){ box->x, box->y, box->z }, size);
 
     box_bevel_edges(&value->bevel, radii);
     for (int32_t i = 0; i < BOX_BEVEL_EDGES; i ++) {
@@ -967,7 +932,7 @@ static void box_bevel_quantize(
 int32_t box_bevel_segments(
     const Bevel *bevel)
 {
-    return bevel->segments < 1 ? 1 : (bevel->segments > 64 ? 64 : bevel->segments);
+    return box_round_segments(bevel->segments);
 }
 
 float box_bevel_rim(
@@ -1518,12 +1483,9 @@ static void box_key_bevel_prism(
 {
     const box_bevel_prism_t *v = value;
     const TrianglePrism *prism = &v->host;
-    float max = glm_max(glm_max(prism->x, prism->y), prism->z);
-    vec3 sizes = { prism->x, prism->y, prism->z };
-    for (int32_t i = 0; i < 3; i ++) {
-        float f = box_shape_quantize(box_ratio(sizes[i], max, 1.0f));
-        key->f[i] = glm_max(f, 1.0f / 4096.0f);
-    }
+    vec3 proportions;
+    float max = box_proportions((vec3){ prism->x, prism->y, prism->z }, proportions);
+    glm_vec3_copy(proportions, key->f);
 
     key->f[3] = glm_max(box_shape_quantize(box_ratio(box_bevel_radius(v->bevel.radius),
         max, 0.0f)), 0.0f);
@@ -1671,7 +1633,6 @@ static void box_gen_mesh3(
  * @param key The key function
  * @param generate The generator
  * @param scale The scale function
- * @param exclude Component of entities another resolver owns, Bevel for a host, 0 for none
  * @param lod The key function of the levels of detail, NULL for none
  */
 static void box_shape_builtin(
@@ -1680,7 +1641,6 @@ static void box_shape_builtin(
     box_shape_key_fn key,
     box_shape_generate_fn generate,
     box_shape_scale_fn scale,
-    ecs_entity_t exclude,
     box_shape_lod_fn lod)
 {
     box_shape_register(world, &(box_shape_desc_t){
@@ -1688,7 +1648,6 @@ static void box_shape_builtin(
         .key = key,
         .generate = generate,
         .scale = scale,
-        .exclude = exclude,
         .lod = lod
     });
 }
@@ -1696,39 +1655,38 @@ static void box_shape_builtin(
 void box_geometry_shapes_init(
     ecs_world_t *world)
 {
-    ecs_entity_t bevel = ecs_id(Bevel);
-    box_shape_builtin(world, ecs_id(Mesh3), box_key_mesh3, box_gen_mesh3, NULL, 0, NULL);
-    box_shape_builtin(world, ecs_id(Box), box_key_none, box_gen_box, box_scale_xyz, bevel, NULL);
-    box_shape_builtin(world, ecs_id(Quad), box_key_none, box_gen_quad, box_scale_xy, 0, NULL);
-    box_shape_builtin(world, ecs_id(Triangle), box_key_none, box_gen_triangle, box_scale_xy, 0,
+    box_shape_builtin(world, ecs_id(Mesh3), box_key_mesh3, box_gen_mesh3, NULL, NULL);
+    box_shape_builtin(world, ecs_id(Box), box_key_none, box_gen_box, box_scale_xyz, NULL);
+    box_shape_builtin(world, ecs_id(Quad), box_key_none, box_gen_quad, box_scale_xy, NULL);
+    box_shape_builtin(world, ecs_id(Triangle), box_key_none, box_gen_triangle, box_scale_xy,
         NULL);
     box_shape_builtin(world, ecs_id(RightTriangle), box_key_none,
-        box_gen_right_triangle, box_scale_xy, 0, NULL);
+        box_gen_right_triangle, box_scale_xy, NULL);
     box_shape_builtin(world, ecs_id(TrianglePrism), box_key_none,
-        box_gen_triangle_prism, box_scale_xyz, bevel, NULL);
+        box_gen_triangle_prism, box_scale_xyz, NULL);
     box_shape_builtin(world, ecs_id(RightTrianglePrism), box_key_none,
-        box_gen_right_triangle_prism, box_scale_xyz, bevel, NULL);
-    box_shape_builtin(world, ecs_id(NGon), box_key_ngon, box_gen_ngon, box_scale_ngon, 0, NULL);
+        box_gen_right_triangle_prism, box_scale_xyz, NULL);
+    box_shape_builtin(world, ecs_id(NGon), box_key_ngon, box_gen_ngon, box_scale_ngon, NULL);
     box_shape_builtin(world, ecs_id(Sphere), box_key_sphere, box_gen_sphere,
-        box_scale_sphere, 0, box_lod_sphere);
+        box_scale_sphere, box_lod_sphere);
     box_shape_builtin(world, ecs_id(HemiSphere), box_key_sphere,
-        box_gen_hemisphere, box_scale_sphere, 0, box_lod_sphere);
+        box_gen_hemisphere, box_scale_sphere, box_lod_sphere);
     box_shape_builtin(world, ecs_id(IcoSphere), box_key_icosphere,
-        box_gen_icosphere, box_scale_sphere, 0, box_lod_icosphere);
+        box_gen_icosphere, box_scale_sphere, box_lod_icosphere);
     box_shape_builtin(world, ecs_id(Cone), box_key_cylinder, box_gen_cone,
-        box_scale_cylinder, bevel, box_lod_cylinder);
+        box_scale_cylinder, box_lod_cylinder);
     box_shape_builtin(world, ecs_id(Cylinder), box_key_cylinder,
-        box_gen_cylinder, box_scale_cylinder, bevel, box_lod_cylinder);
-    box_shape_builtin(world, ecs_id(Torus), box_key_torus, box_gen_torus, box_scale_torus, 0,
+        box_gen_cylinder, box_scale_cylinder, box_lod_cylinder);
+    box_shape_builtin(world, ecs_id(Torus), box_key_torus, box_gen_torus, box_scale_torus,
         box_lod_torus);
     box_shape_builtin(world, ecs_id(Capsule), box_key_capsule,
-        box_gen_capsule, box_scale_capsule, 0, box_lod_capsule);
+        box_gen_capsule, box_scale_capsule, box_lod_capsule);
     box_shape_builtin(world, ecs_id(Tube), box_key_tube, box_gen_tube,
-        box_scale_cylinder, bevel, box_lod_tube);
+        box_scale_cylinder, box_lod_tube);
     box_shape_builtin(world, ecs_id(Frustum), box_key_frustum,
-        box_gen_frustum, box_scale_frustum, bevel, box_lod_frustum);
+        box_gen_frustum, box_scale_frustum, box_lod_frustum);
     box_shape_builtin(world, ecs_id(RoundedBox), box_key_rounded_box,
-        box_gen_rounded_box, box_scale_rounded_box, 0, box_lod_rounded_box);
+        box_gen_rounded_box, box_scale_rounded_box, box_lod_rounded_box);
 
     box_shape_count_hooks(world, ecs_id(NGon), BOX_NGON_SIDES);
     box_shape_count_hooks(world, ecs_id(Sphere), BOX_SEGMENTS);
@@ -1738,9 +1696,9 @@ void box_geometry_shapes_init(
     box_shape_count_hooks(world, ecs_id(Capsule), BOX_SEGMENTS);
     box_shape_count_hooks(world, ecs_id(Tube), BOX_SEGMENTS);
     box_shape_count_hooks(world, ecs_id(Frustum), BOX_SEGMENTS);
-    ecs_set_hooks(world, Torus, { .ctor = box_torus_ctor });
-    ecs_set_hooks(world, RoundedBox, { .ctor = box_rounded_box_ctor });
-    ecs_set_hooks(world, Bevel, { .ctor = box_bevel_ctor });
+    box_types_default(world, Torus, { .segments = BOX_SEGMENTS, .rings = BOX_TORUS_RINGS });
+    box_types_default(world, RoundedBox, { .segments = BOX_ROUNDED_BOX_SEGMENTS });
+    box_types_default(world, Bevel, { .segments = BOX_ROUNDED_BOX_SEGMENTS });
 
     box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel, .generate = box_gen_bevel, .scale = box_scale_bevel,

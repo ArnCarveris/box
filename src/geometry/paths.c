@@ -7,19 +7,27 @@
 #include <limits.h>
 #include <math.h>
 
-/** Test whether all coordinates of a point are finite.
- *
- * @param p The point coordinates.
- * @param dimensions The number of coordinates.
- * @return True if all coordinates are finite.
- */
-static bool box_path_point(
-    const float *p,
-    int dimensions)
+bool box_path_finite(
+    const float *values,
+    int count)
 {
     bool result = true;
-    for (int i = 0; result && i < dimensions; i ++) {
-        result = isfinite(p[i]);
+    for (int i = 0; result && i < count; i ++) {
+        result = isfinite(values[i]);
+    }
+
+    return result;
+}
+
+double box_path_signed_area(
+    const float *points,
+    int32_t count)
+{
+    double result = 0;
+    for (int32_t i = 0; i < count; i ++) {
+        int32_t next = (i + 1) % count;
+        result += (double)points[2 * i] * points[2 * next + 1] -
+            (double)points[2 * next] * points[2 * i + 1];
     }
 
     return result;
@@ -91,7 +99,7 @@ int box_path_steps(
 #define BOX_PATH_IMPLEMENT(D, POINT, SEGMENT, PATH) \
 bool box_path##D##_valid(const PATH *path) \
 { \
-    if (!path || !box_path_point(path->start, D)) { \
+    if (!path || !box_path_finite(path->start, D)) { \
         return false; \
     } \
     int count = ecs_vec_count(&path->segments); \
@@ -110,9 +118,9 @@ bool box_path##D##_valid(const PATH *path) \
         const SEGMENT *s = &segments[i]; \
         if ((s->kind != PathLine && s->kind != PathCubicBezier && \
                 s->kind != PathCatmullRom) || \
-            !box_path_point(s->end, D) || \
-            (s->kind == PathCubicBezier && (!box_path_point(s->control1, D) || \
-                !box_path_point(s->control2, D)))) { \
+            !box_path_finite(s->end, D) || \
+            (s->kind == PathCubicBezier && (!box_path_finite(s->control1, D) || \
+                !box_path_finite(s->control2, D)))) { \
             return false; \
         } \
     } \
@@ -164,7 +172,7 @@ bool box_path##D##_evaluate(const PATH *path, float t, POINT out) \
     box_path##D##_cubic(path, index, cubic); \
     box_curve_cubic3(cubic[0], cubic[1], cubic[2], cubic[3], (float)(parameter - index), point); \
     ecs_os_memcpy(out, point, sizeof(POINT)); \
-    return box_path_point(out, D); \
+    return box_path_finite(out, D); \
 } \
 bool box_path##D##_sample_steps(const ecs_world_t *world, ecs_entity_t entity, int steps, \
     ecs_vec_t *points) \

@@ -20,10 +20,7 @@
 /** Cubemap faces of a slot, each a layer of the array */
 #define BOX_GPU_REFLECT_FACES (6)
 
-/** Bytes of a texel of BOX_GPU_REFLECT_FORMAT */
-#define BOX_GPU_REFLECT_TEXEL (8)
-
-void box_gpu_reflect_free(
+void box_gpu_reflect_release(
     box_gpu_reflect_t *c)
 {
     uint32_t i;
@@ -31,38 +28,43 @@ void box_gpu_reflect_free(
         wgpuTextureViewRelease(c->levels[i]);
     }
 
-    if (c->sh) {
-        wgpuBufferRelease(c->sh);
-        wgpuBufferRelease(c->visibility);
-    }
-
-    wgpuTextureViewRelease(c->cube);
-    wgpuTextureRelease(c->texture);
+    BOX_GPU_RELEASE(c->sh, wgpuBufferRelease);
+    BOX_GPU_RELEASE(c->visibility, wgpuBufferRelease);
+    BOX_GPU_RELEASE(c->cube, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(c->texture, wgpuTextureRelease);
     ecs_os_free(c->levels);
+    c->levels = NULL;
+    c->mips = 0;
+}
+
+void box_gpu_reflect_free(
+    box_gpu_reflect_t *c)
+{
+    box_gpu_reflect_release(c);
     ecs_os_free(c);
 }
 
-box_gpu_reflect_t* box_gpu_reflect_new(
+void box_gpu_reflect_create(
     box_gpu_t *gpu,
-    uint32_t resolution,
-    uint32_t cubes,
-    bool source)
+    box_gpu_reflect_t *c,
+    const box_gpu_reflect_desc_t *desc)
 {
-    box_gpu_reflect_t *c = ecs_os_calloc_t(box_gpu_reflect_t);
-    uint32_t i, layers = cubes * BOX_GPU_REFLECT_FACES;
-    uint32_t smallest = source ? 1 : BOX_GPU_REFLECT_MIN_MIP;
+    uint32_t i, resolution = desc->resolution, layers = desc->cubes * BOX_GPU_REFLECT_FACES;
+    uint32_t smallest = desc->source ? 1 : BOX_GPU_REFLECT_MIN_MIP;
     c->resolution = resolution;
-    c->cubes = cubes;
+    c->cubes = desc->cubes;
     for (c->mips = 1; (resolution >> c->mips) >= smallest; c->mips ++) { }
-    if (!source) {
+    if (desc->sh_size) {
         c->sh = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc |
-                WGPUBufferUsage_CopyDst,
-            .size = (uint64_t)cubes * BOX_GPU_PROBE_SIZE
+            .usage = desc->sh_usage,
+            .size = desc->sh_size
         });
+    }
+
+    if (desc->visibility_size) {
         c->visibility = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Storage,
-            .size = (uint64_t)cubes * BOX_GPU_VISIBILITY_SIZE
+            .size = desc->visibility_size
         });
     }
 
@@ -93,6 +95,24 @@ box_gpu_reflect_t* box_gpu_reflect_new(
             .aspect = WGPUTextureAspect_All
         });
     }
+}
+
+box_gpu_reflect_t* box_gpu_reflect_new(
+    box_gpu_t *gpu,
+    uint32_t resolution,
+    uint32_t cubes,
+    bool source)
+{
+    box_gpu_reflect_t *c = ecs_os_calloc_t(box_gpu_reflect_t);
+    box_gpu_reflect_create(gpu, c, &(box_gpu_reflect_desc_t){
+        .resolution = resolution,
+        .cubes = cubes,
+        .source = source,
+        .sh_size = source ? 0 : (uint64_t)cubes * BOX_GPU_PROBE_SIZE,
+        .sh_usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc |
+            WGPUBufferUsage_CopyDst,
+        .visibility_size = source ? 0 : (uint64_t)cubes * BOX_GPU_VISIBILITY_SIZE
+    });
 
     return c;
 }
@@ -124,10 +144,7 @@ static void box_gpu_reflect_carry(
 
     wgpuCommandEncoderCopyBufferToBuffer(encoder, from->sh, 0, to->sh, 0,
         (uint64_t)cubes * BOX_GPU_PROBE_SIZE);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 }
 
 void box_gpu_reflect_init(
@@ -220,7 +237,7 @@ void box_gpu_reflect_init(
             .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &gpu->reflect_prefilter_layout
         });
-    gpu->reflect_sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+    gpu->reflect_sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
@@ -253,9 +270,6 @@ void box_gpu_reflect_fini(
         box_gpu_reflect_free(gpu->no_reflection);
     }
 
-    if (gpu->reflect_sampler) {
-        wgpuSamplerRelease(gpu->reflect_sampler);
-    }
 
     WGPUComputePipeline pipelines[3] = {
         gpu->reflect_store, gpu->reflect_mip, gpu->reflect_prefilter
@@ -269,17 +283,9 @@ void box_gpu_reflect_fini(
     };
     int32_t i;
     for (i = 0; i < 3; i ++) {
-        if (pipelines[i]) {
-            wgpuComputePipelineRelease(pipelines[i]);
-        }
-
-        if (layouts[i]) {
-            wgpuPipelineLayoutRelease(layouts[i]);
-        }
-
-        if (groups[i]) {
-            wgpuBindGroupLayoutRelease(groups[i]);
-        }
+        BOX_GPU_RELEASE(pipelines[i], wgpuComputePipelineRelease);
+        BOX_GPU_RELEASE(layouts[i], wgpuPipelineLayoutRelease);
+        BOX_GPU_RELEASE(groups[i], wgpuBindGroupLayoutRelease);
     }
 
     gpu->reflect_source = NULL;
@@ -550,57 +556,20 @@ bool box_render_gpu_read_reflection(
     int32_t count)
 {
     bool result = false;
-    box_render_gpu_stats_t stats;
-    uint16_t *texels = NULL;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready || face >= BOX_GPU_REFLECT_FACES) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_reflection");
+    if (!gpu || face >= BOX_GPU_REFLECT_FACES) {
         goto done;
     }
 
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_read_reflection needs RenderSettings.main_thread and box_render_sync");
-    const box_gpu_reflect_t *c = renders
-        ? ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, texture)
-        : NULL;
+    const box_gpu_reflect_t *c = ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, texture);
     if (!c || slot >= c->cubes || (int64_t)c->resolution * c->resolution * 4 > count) {
         goto done;
     }
 
-    uint32_t x, y, size = c->resolution, row = size * BOX_GPU_REFLECT_TEXEL;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * size
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = c->texture,
-            .origin = { 0, 0, slot * BOX_GPU_REFLECT_FACES + face },
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = size },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ size, size, 1 });
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
-    texels = ecs_os_malloc((ecs_size_t)(stride * size));
-    result = box_gpu_read(gpu, buffer, 0, stride * size, texels);
-    wgpuBufferRelease(buffer);
-    for (y = 0; result && y < size; y ++) {
-        const uint16_t *line = texels + (size_t)y * (stride / 2);
-        for (x = 0; x < size * 4; x ++) {
-            out[(size_t)y * size * 4 + x] = box_gpu_half_to_float(line[x]);
-        }
-    }
-
+    result = box_gpu_read_rgba16f(gpu, c->texture,
+        (WGPUOrigin3D){ 0, 0, slot * BOX_GPU_REFLECT_FACES + face }, c->resolution,
+        c->resolution, out);
 done:
-    ecs_os_free(texels);
 
     return result;
 }
@@ -612,18 +581,12 @@ bool box_render_gpu_read_reflection_sh(
     float out[BOX_RENDER_SH_COEFFICIENTS][4])
 {
     bool result = false;
-    box_render_gpu_stats_t stats;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_reflection_sh");
+    if (!gpu) {
         goto done;
     }
 
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_read_reflection_sh needs RenderSettings.main_thread and box_render_sync");
-    const box_gpu_reflect_t *c = renders
-        ? ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, texture)
-        : NULL;
+    const box_gpu_reflect_t *c = ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, texture);
     if (!c || slot >= c->cubes) {
         goto done;
     }

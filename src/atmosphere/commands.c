@@ -1,12 +1,13 @@
 /**
- * @file command/cmd_time.c
+ * @file atmosphere/commands.c
  * @brief The time command: read and set the time of day of the scene.
  *
  * It only writes the hour and time_scale of the first TimeOfDay, box.atmosphere moves the sun and
  * moon from that change in the next frame, as it does for a change from a script or the REST API.
  */
 
-#include "command.h"
+#include "atmosphere.h"
+#include "../command/command.h"
 #include <math.h>
 
 /** Hours in a day */
@@ -153,7 +154,7 @@ done:
     return;
 }
 
-void box_cmd_time_init(
+void box_atmosphere_commands_init(
     ecs_world_t *world)
 {
     box_command_register(world,

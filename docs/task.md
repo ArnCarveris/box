@@ -9,7 +9,7 @@ which the startup overlay ([startup.md](startup.md)) and scripts read.
 | Component | Fields | What it does |
 |-----------|--------|--------------|
 | `InProgressTask` | `count`, `blocking`, `tasks[16]` | Singleton aggregate, read only. Blocking tasks first, each group in start order; entries from `count` on are zero |
-| `InProgressTaskItem` | `name`, `blocking`, `done`, `total` | One task: all reports of the same `name` combined. `blocking` if any report blocks; `total` 0 when unknown |
+| `InProgressTaskItem` | `name`, `blocking`, `done`, `total` | One task, by `name`; `total` 0 when unknown |
 
 At most `BOX_TASK_MAX` (16) entries; more tasks are dropped. The singleton is only written when
 it changes.
@@ -41,31 +41,17 @@ const tasks = InProgressTask[InProgressTask]
 
 ## C API
 
-All report functions take the world or a stage, may be called from any thread (registry behind
-a lock) and do nothing without box.task / with a 0 handle.
+Reports are made on the main thread and do nothing without box.task.
 
 | Function | Use |
 |----------|-----|
-| `box_task_id_t box_task_start(world, name, blocking, total)` | Start a report (name copied; `total` 0 = unknown). Returns 0 without box.task |
-| `box_task_set(world, id, done, total)` | Set progress |
-| `box_task_end(world, id)` | Finished or dropped; ending twice is a no-op |
-| `box_task_remaining(world, &track, name, blocking, remaining)` | Once per frame from a count of remaining work: starts/ends the report itself |
+| `box_task_report(world, name, blocking, done, total)` | Write the entry of a task when it changed (name kept, a literal; `total` 0 = unknown, `BOX_TASK_END` = finished or dropped) |
 | `box_task_find(tasks, name)` | Entry of `InProgressTask` by name, NULL if none |
-| `box_task_publish(world)` | Write `InProgressTask` now (main thread, outside a frame or in an immediate system) |
 
-Typical per-frame reporter (as texture/text/audio do):
-
-```c
-static box_task_track_t track; /* zero before the first call; usually module state */
-box_task_remaining(world, &track, BOX_TASK_TEXTURES, true, loads_in_flight);
-```
-
-`box_task_remaining` grows `total` by every increase of `remaining`; `done = total - remaining`.
+The job groups of box.jobs ([jobs.md](jobs.md)) with a task report their jobs in flight: `total`
+counts the jobs submitted since the group was last idle, `done` those completed.
 
 ## Timing
 
-- `InProgressTask` is written by `box.task.PublishTasks` in the `TaskPublish` phase
-  (`box.task.Publish`), which depends on `EcsPostFrame`: the last of the frame.
-- A module that reports in a later phase must make `TaskPublish` depend on it; box.render does
-  `ecs_add_pair(world, TaskPublish, EcsDependsOn, RenderSubmit)`.
-- Values seen by systems during a frame are those of the previous frame's publish.
+- `InProgressTask` is written by the report itself, so a system sees the reports made earlier in
+  the frame.

@@ -2,8 +2,8 @@
  * @file audio/native.c
  * @brief The native output: the core on the audio thread of a miniaudio device.
  *
- * Only the device API of miniaudio is used: its engine, node graph, decoders and resampling
- * for playback are compiled out or not called. The main thread and the device callback talk
+ * Only the device API of miniaudio is used (miniaudio_config.h); its decoders serve decode.c
+ * and its resampling for playback is not called. The main thread and the device callback talk
  * over two lock-free rings (ring.h), commands and sounds one way, events the other.
  *
  * The web does not compile this file's device part; see docs/audio.md for the link flags of
@@ -17,59 +17,7 @@
 
 #ifndef __EMSCRIPTEN__
 
-#define MA_NO_ENGINE
-#define MA_NO_NODE_GRAPH
-#define MA_NO_RESOURCE_MANAGER
-#define MA_NO_DECODING
-#define MA_NO_ENCODING
-#define MA_NO_GENERATION
-#define MA_NO_NULL
-#define MINIAUDIO_IMPLEMENTATION
-#if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-function"
-#pragma clang diagnostic ignored "-Wunused-parameter"
-#pragma clang diagnostic ignored "-Wunused-variable"
-#pragma clang diagnostic ignored "-Wunused-but-set-variable"
-#pragma clang diagnostic ignored "-Wsign-compare"
-#pragma clang diagnostic ignored "-Wmissing-field-initializers"
-#pragma clang diagnostic ignored "-Wcast-qual"
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-#pragma clang diagnostic ignored "-Wconversion"
-#pragma clang diagnostic ignored "-Wshorten-64-to-32"
-#pragma clang diagnostic ignored "-Wdouble-promotion"
-#pragma clang diagnostic ignored "-Wbad-function-cast"
-#pragma clang diagnostic ignored "-Wcomma"
-#pragma clang diagnostic ignored "-Wfloat-equal"
-#pragma clang diagnostic ignored "-Wimplicit-fallthrough"
-#elif defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-function"
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-#pragma GCC diagnostic ignored "-Wunused-variable"
-#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
-#pragma GCC diagnostic ignored "-Wsign-compare"
-#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#pragma GCC diagnostic ignored "-Wconversion"
-#pragma GCC diagnostic ignored "-Wdouble-promotion"
-#pragma GCC diagnostic ignored "-Wbad-function-cast"
-#pragma GCC diagnostic ignored "-Wfloat-equal"
-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-#endif
-#ifdef _WIN32
-#define AlphaBlend box_win32_AlphaBlend
-#endif
-#include <miniaudio.h>
-#ifdef _WIN32
-#undef AlphaBlend
-#endif
-#if defined(__clang__)
-#pragma clang diagnostic pop
-#elif defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
+#include "miniaudio_config.h"
 
 /** Seconds between two attempts to reopen a lost device */
 #define BOX_AUDIO_NATIVE_RETRY 2.0f
@@ -618,11 +566,12 @@ static bool box_audio_native_commands(
     return result;
 }
 
-/** Copy a sound and hand the copy to the audio thread; it stays with the main thread.
+/** Keep a reference to a sound and hand its frames to the audio thread; they stay with the
+ * main thread.
  *
  * @param t The transport
  * @param id Id of the sound
- * @param data Frames, interleaved when stereo
+ * @param buffer Frames, interleaved when stereo
  * @param frames Number of frames
  * @param channels 1 or 2
  * @param sample_rate Frames per second of the sound
@@ -631,19 +580,18 @@ static bool box_audio_native_commands(
 static bool box_audio_native_sound(
     box_audio_transport_t *t,
     uint32_t id,
-    const float *data,
+    box_audio_buffer_t *buffer,
     int32_t frames,
     int32_t channels,
     float sample_rate)
 {
     box_audio_native_t *n = (box_audio_native_t*)t;
-    float *copy = box_audio_host_sound(&n->host, id, data, frames, channels);
     bool result = false;
-    if (!copy) {
+    if (!box_audio_host_sound(&n->host, id, buffer, frames, channels)) {
         goto done;
     }
 
-    box_audio_msg_sound_t sound = { copy, id, frames, channels, sample_rate };
+    box_audio_msg_sound_t sound = { buffer->data, id, frames, channels, sample_rate };
     result = box_audio_native_queue(n, BOX_AUDIO_MSG_SOUND, &sound, (int32_t)sizeof(sound));
     if (!result) {
         box_audio_host_sound_free(&n->host, id);
@@ -655,13 +603,13 @@ done:
     return result;
 }
 
-/** Copy a chunk of a stream and hand the copy to the audio thread; it stays with the main
- * thread until the status of the stream says the core is done with it.
+/** Keep a chunk of a stream and hand it to the audio thread; it stays with the main thread
+ * until the status of the stream says the core is done with it.
  *
  * @param t The transport
  * @param stream Index of the stream
  * @param voice Voice that reads the stream
- * @param data Frames, interleaved when stereo
+ * @param data Frames, interleaved when stereo, owned by the host when it keeps them
  * @param frames Number of frames
  * @param channels 1 or 2
  * @param last Whether the stream ends with it
@@ -671,19 +619,18 @@ static bool box_audio_native_stream_chunk(
     box_audio_transport_t *t,
     uint32_t stream,
     uint32_t voice,
-    const float *data,
+    float *data,
     int32_t frames,
     int32_t channels,
     bool last)
 {
     box_audio_native_t *n = (box_audio_native_t*)t;
-    float *copy = box_audio_host_chunk(&n->host, stream, voice, data, frames * channels);
     bool result = false;
-    if (!copy) {
+    if (!box_audio_host_chunk(&n->host, stream, voice, data, frames * channels)) {
         goto done;
     }
 
-    box_audio_msg_chunk_t chunk = { copy, stream, frames, last ? 1 : 0 };
+    box_audio_msg_chunk_t chunk = { data, stream, frames, last ? 1 : 0 };
     result = box_audio_native_queue(n, BOX_AUDIO_MSG_CHUNK, &chunk, (int32_t)sizeof(chunk));
     if (!result) {
         box_audio_host_chunk_drop(&n->host, stream);

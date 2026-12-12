@@ -98,8 +98,8 @@ static bool startup_blue(
 void StartupOverlay_draws_panel(void) {
     const char *file = "startup_panel.png";
     ecs_world_t *world = startup_world(file);
-    box_task_id_t block = box_task_start(world, "Blocking work", true, 2);
-    box_task_set(world, block, 1, 2);
+    box_task_report(world, "Blocking work", true, 0, 2);
+    box_task_report(world, "Blocking work", true, 1, 2);
     int32_t i;
     for (i = 0; i < 10; i ++) {
         ecs_progress(world, 0);
@@ -112,7 +112,7 @@ void StartupOverlay_draws_panel(void) {
     test_bool(startup_blue(px, STARTUP_W / 2, STARTUP_H / 2), false);
     stbi_image_free(px);
 
-    box_task_end(world, block);
+    box_task_report(world, "Blocking work", true, 0, BOX_TASK_END);
     for (i = 0; i < STARTUP_WAIT && ecs_singleton_get(world, StartupOverlay)->open; i ++) {
         ecs_progress(world, 0);
     }

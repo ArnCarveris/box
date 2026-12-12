@@ -14,7 +14,6 @@
 
 #include "module.h"
 #include "../app/watch.h"
-#include "../render/preprocess.h"
 #include <ctype.h>
 #include <string.h>
 
@@ -77,34 +76,14 @@ static bool box_audio_song_owns(
     return result;
 }
 
-/** Construct Song values: no title, 120 quarter notes per minute in 4/4, of unknown length,
- * looping, without lanes.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_audio_song_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Song *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Song){ .tempo = 120.0f, .beats_per_bar = 4, .beat_unit = 4,
-            .loop = true };
-    }
-}
-
 void box_audio_song_hooks(
     ecs_world_t *world)
 {
     box_owned_hooks(world, SongLane, BOX_OWNED_STR(SongLane, name));
     box_owned_hooks(world, Song, BOX_OWNED_STR(Song, title),
         BOX_OWNED_VEC_OF(Song, lanes, SongLane));
-    ecs_set_hooks(world, Song, { .ctor = box_audio_song_ctor });
+    box_types_default(world, Song, { .tempo = 120.0f, .beats_per_bar = 4, .beat_unit = 4,
+        .loop = true });
     box_owned_hooks(world, AudioSong, BOX_OWNED_STR(AudioSong, file));
     box_owned_hooks(world, AudioSongStatus, BOX_OWNED_STR(AudioSongStatus, file),
         BOX_OWNED_STR(AudioSongStatus, error));
@@ -344,8 +323,7 @@ static void box_audio_song_silence(
             box_audio_write_stop(&state->writer, shot->handle, 0);
         }
 
-        box_audio_oneshot_forget(world, state, shot);
-        ecs_vec_remove_ordered_t(&state->oneshots, box_audio_oneshot_t, i);
+        box_audio_oneshot_remove(world, state, i);
     }
 
     ecs_vec_fini_t(NULL, &sounds, uint32_t);
@@ -709,7 +687,7 @@ static char* box_audio_song_allocated(
     while (ecs_query_next(&it)) {
         const AudioSample *s = ecs_field(&it, AudioSample, 0);
         for (i = 0; i < it.count; i ++) {
-            if (s[i].sample && s[i].sample->state == SoundReady &&
+            if (s[i].sample && s[i].sample->state == LoadReady &&
                 box_audio_song_owns(world, song, it.entities[i]))
             {
                 sounds ++;
@@ -743,7 +721,7 @@ static bool box_audio_song_decoding(
     while (ecs_query_next(&it)) {
         const AudioSample *s = ecs_field(&it, AudioSample, 0);
         for (i = 0; i < it.count && !result; i ++) {
-            result = s[i].sample && s[i].sample->state == SoundLoading &&
+            result = s[i].sample && s[i].sample->state == LoadPending &&
                 box_audio_song_owns(world, &state->song, it.entities[i]);
         }
 
@@ -1035,7 +1013,7 @@ static void box_audio_song_load_script(
     box_audio_module_t *state)
 {
     box_audio_song_t *song = &state->song;
-    char *path = box_shader_locate(song->target), *name = NULL, *error = NULL;
+    char *path = box_file_locate(song->target), *name = NULL, *error = NULL;
     ecs_entity_t scope, e;
     const EcsScript *loaded;
     int32_t i;

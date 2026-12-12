@@ -42,15 +42,8 @@ static void box_gpu_history_pair_release(
 {
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        if (p->views[i]) {
-            wgpuTextureViewRelease(p->views[i]);
-            p->views[i] = NULL;
-        }
-
-        if (p->textures[i]) {
-            wgpuTextureRelease(p->textures[i]);
-            p->textures[i] = NULL;
-        }
+        BOX_GPU_RELEASE(p->views[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(p->textures[i], wgpuTextureRelease);
 
         p->written[i] = -1;
     }

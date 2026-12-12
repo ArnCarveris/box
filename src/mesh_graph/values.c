@@ -57,25 +57,29 @@ void box_mg_value_clear(
     box_mg_mesh_t *m = &value->mesh;
     box_mg_curves_t *c = &value->curves;
     box_mg_points_t *p = &value->points;
-    ecs_os_free(m->positions);
-    ecs_os_free(m->normals);
-    ecs_os_free(m->uvs);
-    ecs_os_free(m->indices);
-    box_mg_attrs_fini(m->attrs, &m->attr_count);
-    ecs_os_free(c->offsets);
-    ecs_os_free(c->parents);
-    ecs_os_free(c->positions);
-    ecs_os_free(c->radii);
-    ecs_os_free(c->tangents);
-    ecs_os_free(c->normals);
-    box_mg_attrs_fini(c->attrs, &c->attr_count);
-    ecs_os_free(p->positions);
-    ecs_os_free(p->rotations);
-    ecs_os_free(p->scales);
-    box_mg_attrs_fini(p->attrs, &p->attr_count);
-    ecs_os_memset_t(m, 0, box_mg_mesh_t);
-    ecs_os_memset_t(c, 0, box_mg_curves_t);
-    ecs_os_memset_t(p, 0, box_mg_points_t);
+    if (value->type == MeshValueMesh) {
+        ecs_os_free(m->positions);
+        ecs_os_free(m->normals);
+        ecs_os_free(m->uvs);
+        ecs_os_free(m->indices);
+        box_mg_attrs_fini(m->attrs, &m->attr_count);
+        ecs_os_memset_t(m, 0, box_mg_mesh_t);
+    } else if (value->type == MeshValueCurves) {
+        ecs_os_free(c->offsets);
+        ecs_os_free(c->parents);
+        ecs_os_free(c->positions);
+        ecs_os_free(c->radii);
+        ecs_os_free(c->tangents);
+        ecs_os_free(c->normals);
+        box_mg_attrs_fini(c->attrs, &c->attr_count);
+        ecs_os_memset_t(c, 0, box_mg_curves_t);
+    } else if (value->type == MeshValuePoints) {
+        ecs_os_free(p->positions);
+        ecs_os_free(p->rotations);
+        ecs_os_free(p->scales);
+        box_mg_attrs_fini(p->attrs, &p->attr_count);
+        ecs_os_memset_t(p, 0, box_mg_points_t);
+    }
 }
 
 void box_mg_value_release(
@@ -223,6 +227,54 @@ float* box_mg_attr_add(
     return result;
 }
 
+/** Names of the data channels */
+static const char *box_mg_data_names[16] = {
+    BOX_MESH_DATA_ATTR "0", BOX_MESH_DATA_ATTR "1", BOX_MESH_DATA_ATTR "2",
+    BOX_MESH_DATA_ATTR "3", BOX_MESH_DATA_ATTR "4", BOX_MESH_DATA_ATTR "5",
+    BOX_MESH_DATA_ATTR "6", BOX_MESH_DATA_ATTR "7", BOX_MESH_DATA_ATTR "8",
+    BOX_MESH_DATA_ATTR "9", BOX_MESH_DATA_ATTR "10", BOX_MESH_DATA_ATTR "11",
+    BOX_MESH_DATA_ATTR "12", BOX_MESH_DATA_ATTR "13", BOX_MESH_DATA_ATTR "14",
+    BOX_MESH_DATA_ATTR "15"
+};
+
+void box_mg_attrs_map(
+    const box_mg_attr_t *dst,
+    int32_t dst_count,
+    const box_mg_attr_t *src,
+    int32_t src_count,
+    float **out)
+{
+    int32_t a;
+    for (a = 0; a < src_count; a ++) {
+        out[a] = box_mg_attr_find(dst, dst_count, src[a].name);
+    }
+}
+
+void box_mg_data_find(
+    const box_mg_attr_t *attrs,
+    int32_t count,
+    float **data)
+{
+    int32_t k;
+    for (k = 0; k < 16; k ++) {
+        data[k] = box_mg_attr_find(attrs, count, box_mg_data_names[k]);
+    }
+}
+
+void box_mg_mesh_data_add(
+    box_mg_mesh_t *m,
+    int32_t first,
+    int32_t count,
+    float **data)
+{
+    int32_t k;
+    for (k = first; k < first + count && k < 16; k ++) {
+        box_mg_attr_add(m->attrs, &m->attr_count, box_mg_data_names[k], m->vertex_count);
+    }
+
+    box_mg_data_find(m->attrs, m->attr_count, data);
+}
+
 uint64_t box_mg_hash(
     uint64_t hash,
     const void *data,
@@ -314,12 +366,16 @@ int64_t box_mg_value_bytes(
     const box_mg_curves_t *c = &value->curves;
     const box_mg_points_t *p = &value->points;
     int64_t result = ECS_SIZEOF(box_mg_value_t);
-    result += (int64_t)m->vertex_count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(vec2) +
-        m->attr_count * ECS_SIZEOF(float)) + (int64_t)m->index_count * ECS_SIZEOF(uint32_t);
-    result += (int64_t)c->curve_count * ECS_SIZEOF(int32_t) * 2 + (int64_t)c->point_count *
-        (ECS_SIZEOF(vec3) * 3 + ECS_SIZEOF(float) * (1 + c->attr_count));
-    result += (int64_t)p->count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(versor) +
-        p->attr_count * ECS_SIZEOF(float));
+    if (value->type == MeshValueMesh) {
+        result += (int64_t)m->vertex_count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(vec2) +
+            m->attr_count * ECS_SIZEOF(float)) + (int64_t)m->index_count * ECS_SIZEOF(uint32_t);
+    } else if (value->type == MeshValueCurves) {
+        result += (int64_t)c->curve_count * ECS_SIZEOF(int32_t) * 2 + (int64_t)c->point_count *
+            (ECS_SIZEOF(vec3) * 3 + ECS_SIZEOF(float) * (1 + c->attr_count));
+    } else if (value->type == MeshValuePoints) {
+        result += (int64_t)p->count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(versor) +
+            p->attr_count * ECS_SIZEOF(float));
+    }
 
     return result;
 }
@@ -429,6 +485,26 @@ float box_mg_lod_factor(
     return result;
 }
 
+void box_mg_lod_rule_apply(
+    const box_mesh_lod_rule_t *rule,
+    void *node,
+    int32_t level)
+{
+    float *value = ECS_OFFSET(node, rule->value);
+    float rate = *(const float*)ECS_OFFSET(node, rule->rate);
+    if (rule->kind == BOX_MESH_LOD_DROP) {
+        float grow = rate > 0.0f ? rate : (rate < 0.0f ? 0.0f : 0.08f);
+        if (grow > 0.0f) {
+            *value = glm_max(*value, 0.0f) + grow * (float)level;
+        }
+    } else if (rule->kind == BOX_MESH_LOD_KEEP) {
+        float f = box_mg_lod_factor(rate, 0.5f, level);
+        if (f < 1.0f) {
+            *value = (*value > 0.0f ? glm_min(*value, 1.0f) : 1.0f) * f;
+        }
+    }
+}
+
 /** Mix the bits of a 64 bit number, the SplitMix64 finalizer.
  *
  * @param x The number
@@ -481,6 +557,12 @@ void box_mg_sincos(
     *cosine = q == 0 ? c : (q == 1 ? -s : (q == 2 ? -c : s));
 }
 
+float box_mg_rand_signed(
+    box_mg_rand_t *rand)
+{
+    return box_mg_rand_float(rand) * 2.0f - 1.0f;
+}
+
 void box_mg_euler(
     const vec3 angles,
     mat3 out)
@@ -522,7 +604,7 @@ static float box_mg_grad(
         ((uint64_t)(uint32_t)z * 0xCB1AB31Full << 32) ^ (uint64_t)(uint32_t)seed);
     int32_t g = (int32_t)(h % 12);
     float u = g < 8 ? d[0] : d[1];
-    float v = g < 4 ? d[1] : (g == 12 || g == 14 ? d[0] : d[2]);
+    float v = g < 4 ? d[1] : d[2];
 
     return ((g & 1) ? -u : u) + ((g & 2) ? -v : v);
 }
@@ -590,7 +672,7 @@ float box_mg_noise(
  * @param tangent The tangent
  * @param out Receives the normal
  */
-static void box_mg_perpendicular(
+static void box_mg_pick_normal(
     const vec3 tangent,
     vec3 out)
 {
@@ -647,7 +729,7 @@ void box_mg_curves_frames_range(
         }
 
         box_mg_curve_tangents(curves, first, count);
-        box_mg_perpendicular(curves->tangents[first], curves->normals[first]);
+        box_mg_pick_normal(curves->tangents[first], curves->normals[first]);
         for (i = 1; i < count; i ++) {
             float *x0 = curves->positions[first + i - 1], *x1 = curves->positions[first + i];
             float *t0 = curves->tangents[first + i - 1], *t1 = curves->tangents[first + i];
@@ -674,7 +756,7 @@ void box_mg_curves_frames_range(
             glm_vec3_scale(t1, glm_vec3_dot(rl, t1), v2);
             glm_vec3_sub(rl, v2, rl);
             if (glm_vec3_norm2(rl) < 1e-12f) {
-                box_mg_perpendicular(t1, r1);
+                box_mg_pick_normal(t1, r1);
             } else {
                 glm_vec3_normalize_to(rl, r1);
             }
@@ -722,4 +804,31 @@ void box_mg_curves_tips(
     }
 
     ecs_os_free(parent);
+}
+
+void box_mg_scale(
+    const vec3 in,
+    vec3 out)
+{
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        out[i] = in[i] != 0.0f ? in[i] : 1.0f;
+    }
+}
+
+void box_mg_turn(
+    vec3 v,
+    const vec3 axis,
+    float angle)
+{
+    float s = 0.0f, c = 1.0f, d = glm_vec3_dot((float*)axis, v);
+    vec3 cross, out;
+    if (angle != 0.0f) {
+        box_mg_sincos(angle, &s, &c);
+        glm_vec3_cross((float*)axis, v, cross);
+        glm_vec3_scale(v, c, out);
+        glm_vec3_muladds(cross, s, out);
+        glm_vec3_muladds((float*)axis, d * (1.0f - c), out);
+        glm_vec3_copy(out, v);
+    }
 }

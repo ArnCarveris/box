@@ -40,6 +40,44 @@ void box_audio_timeline_update(
     box_audio_transport_t *t,
     bool waiting);
 
+/** Largest beat of the position, the loop and a placement, so beats times frames per beat
+ * stays well inside int64 and below 2^53, where doubles still count whole beats */
+#define BOX_AUDIO_BEAT_MAX 2147483648.0
+
+/** Beats two segments may differ by at their seam and still follow each other */
+#define BOX_AUDIO_SEAM 1e-9
+
+/** Get a beat of a component as a finite value in -2^31..2^31.
+ *
+ * @param beat The beat
+ * @return The clamped beat, 0 when it is NaN
+ */
+double box_audio_beat_finite(
+    double beat);
+
+/** Check whether a segment jumps: it does not start where the one before ended.
+ *
+ * @param expect Beat the segment before ended at, NAN after a reset
+ * @param start Beat the segment starts at
+ * @return Whether it jumps
+ */
+bool box_audio_seam_jump(
+    double expect,
+    double start);
+
+/** Get the beat of the timeline at which the first pass of a looping placement starts its
+ * clip, at or before the start of the placement; pass k starts length * k later.
+ *
+ * @param start First beat of the placement
+ * @param offset Beats into the clip at which the placement starts, at least 0
+ * @param length Beats of a pass, more than 0
+ * @return The beat
+ */
+double box_audio_pass_origin(
+    double start,
+    double offset,
+    double length);
+
 /** Add a user of the timeline.
  *
  * @param state The state
@@ -253,6 +291,63 @@ bool box_audio_legato_of(
     ecs_entity_t sound,
     int32_t *channel);
 
+/** An Instrument resolved once for the notes it plays within a frame */
+typedef struct box_audio_player_t {
+    ecs_entity_t entity;    /**< The entity with Instrument */
+    const Instrument *inst; /**< Its Instrument */
+    AudioInstrumentState *state; /**< Its AudioInstrumentState, NULL for none */
+    uint32_t sound;         /**< Id of its sound on the output, 0 when it is not ready */
+    int32_t channel;        /**< SynthGlide.channel of a legato synth */
+    bool synth;             /**< Its sound is a SynthSound */
+    bool legato;            /**< Its sound is a synth with a SynthGlide with legato */
+} box_audio_player_t;
+
+/** Resolve an instrument for box_audio_player_note, in instrument.c.
+ *
+ * @param world The world
+ * @param state The state
+ * @param instrument The entity with Instrument
+ * @param out Receives the resolved instrument
+ * @return Whether it can play: it has an Instrument whose sound the output has
+ */
+bool box_audio_player_init(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    ecs_entity_t instrument,
+    box_audio_player_t *out);
+
+/** Write a note of a resolved instrument, as box_audio_instrument_voice does.
+ *
+ * @param world The world
+ * @param state The state
+ * @param player The instrument, from box_audio_player_init
+ * @param pitch MIDI note number, fractions for microtones
+ * @param velocity Velocity, 0..1
+ * @param gain Linear gain times the gain of the velocity
+ * @param pan Pan of the voice, -1..1
+ * @param start Frame of the core clock the note starts at
+ * @param end Frame its release starts at, ignored without a gate or a release
+ * @param bus Bus index of the voice
+ * @param handle Handle of the voice, 0 to pick a new one
+ * @param release Whether a gated note writes its RELEASE at end
+ * @param priority Priority of the voice
+ * @return The handle, 0 when the note did not go out
+ */
+uint32_t box_audio_player_note(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    const box_audio_player_t *player,
+    float pitch,
+    float velocity,
+    float gain,
+    float pan,
+    uint64_t start,
+    uint64_t end,
+    uint8_t bus,
+    uint32_t handle,
+    bool release,
+    uint8_t priority);
+
 /** Write a note of an Instrument, in instrument.c: the PLAY of its sound at the pitch ratio
  * 2^((pitch - root) / 12) and the gain velocity^velocity_curve times gain from the start
  * frame, and with a gate and release its RELEASE at the end frame. When release is false the
@@ -344,6 +439,62 @@ void box_audio_oneshot_forget(
     ecs_world_t *world,
     const box_audio_module_t *state,
     const box_audio_oneshot_t *shot);
+
+/** Find the one shot of a voice.
+ *
+ * @param state The state
+ * @param handle Handle of the voice
+ * @return Index of the one shot in oneshots, -1 when it has none
+ */
+int32_t box_audio_oneshot_find(
+    const box_audio_module_t *state,
+    uint32_t handle);
+
+/** Find the newest legato one shot of a channel.
+ *
+ * @param state The state
+ * @param channel SynthGlide.channel
+ * @return Index of the one shot in oneshots, -1 when it has none
+ */
+int32_t box_audio_oneshot_legato(
+    const box_audio_module_t *state,
+    int32_t channel);
+
+/** Track a new one shot, forgetting the oldest one when BOX_AUDIO_ONESHOT_MAX are tracked.
+ *
+ * @param world The world
+ * @param state The state
+ * @param shot The one shot
+ * @return The tracked one shot, valid until the next add or remove
+ */
+box_audio_oneshot_t* box_audio_oneshot_add(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    const box_audio_oneshot_t *shot);
+
+/** Put a one shot in the place of another, as the newest: the voice of a legato note that
+ * takes over the held voice.
+ *
+ * @param state The state
+ * @param index Index of the one shot it replaces
+ * @param shot The one shot
+ */
+void box_audio_oneshot_replace(
+    box_audio_module_t *state,
+    int32_t index,
+    const box_audio_oneshot_t *shot);
+
+/** Forget a one shot and stop tracking it. The last one shot moves into its index, so a loop
+ * that removes while it iterates goes from the last index down.
+ *
+ * @param world The world
+ * @param state The state
+ * @param index Index of the one shot
+ */
+void box_audio_oneshot_remove(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    int32_t index);
 
 /** Point of an emitter shape in the space of the emitter, from three uniform numbers in [0, 1):
  * uniform over the area of a disc and the volume of the other shapes.
@@ -444,6 +595,29 @@ typedef struct box_audio_placed_note_t {
     ecs_entity_t clip;      /**< Its clip */
     int32_t index;          /**< Index of the note in its clip */
 } box_audio_placed_note_t;
+
+/** Rebuild the index of the placements when a placement, a track or a clip changed: every
+ * ClipPlacement on a child of a Track whose clip plays something, disabled ones included,
+ * sorted by start, each with the largest end up to it and the beat up to which it was scanned
+ * before the rebuild. The sequencer and the automation both read it, in sequencer.c.
+ *
+ * @param world The world
+ * @param state The state
+ * @return Whether the index was rebuilt
+ */
+bool box_audio_placements_update(
+    ecs_world_t *world,
+    box_audio_module_t *state);
+
+/** Find the first placement of the index that may cover a beat or come after it.
+ *
+ * @param state The state
+ * @param beat The beat
+ * @return Index of the first placement whose reach is past the beat
+ */
+int32_t box_audio_placements_first(
+    const box_audio_module_t *state,
+    double beat);
 
 /** Get the beats a placement covers: from its start for its duration, or with 0 for the
  * length of its clip minus its offset, as the sequencer plays it.

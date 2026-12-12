@@ -169,9 +169,7 @@ static void box_gpu_cluster_free(
         gpu->cluster_entries -= c->entries;
     }
 
-    if (c->readback) {
-        wgpuBufferRelease(c->readback);
-    }
+    BOX_GPU_RELEASE(c->readback, wgpuBufferRelease);
 
     ecs_os_free(c);
 }
@@ -243,48 +241,16 @@ void box_gpu_light_fini(
     }
 
     ecs_map_fini(&gpu->clusters);
-    if (gpu->cluster) {
-        wgpuComputePipelineRelease(gpu->cluster);
-        gpu->cluster = NULL;
-    }
-
-    if (gpu->no_lights) {
-        wgpuBufferRelease(gpu->no_lights);
-        gpu->no_lights = NULL;
-    }
-
-    if (gpu->no_clips) {
-        wgpuBufferRelease(gpu->no_clips);
-        gpu->no_clips = NULL;
-    }
-
-    if (gpu->no_areas) {
-        wgpuBufferRelease(gpu->no_areas);
-        gpu->no_areas = NULL;
-    }
-
-    if (gpu->area_buffer) {
-        wgpuBufferRelease(gpu->area_buffer);
-        gpu->area_buffer = NULL;
-        gpu->area_capacity = 0;
-    }
-
+    BOX_GPU_RELEASE(gpu->cluster, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(gpu->no_lights, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_clips, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_areas, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->area_buffer, wgpuBufferRelease);
+    gpu->area_capacity = 0;
     ecs_vec_fini_t(NULL, &gpu->area_views, const box_render_view_t*);
-
-    if (gpu->no_probes) {
-        wgpuBufferRelease(gpu->no_probes);
-        gpu->no_probes = NULL;
-    }
-
-    if (gpu->cluster_pipeline_layout) {
-        wgpuPipelineLayoutRelease(gpu->cluster_pipeline_layout);
-        gpu->cluster_pipeline_layout = NULL;
-    }
-
-    if (gpu->cluster_layout) {
-        wgpuBindGroupLayoutRelease(gpu->cluster_layout);
-        gpu->cluster_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->no_probes, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->cluster_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->cluster_layout, wgpuBindGroupLayoutRelease);
 }
 
 /** Get the light buffer of a view.
@@ -1118,8 +1084,7 @@ WGPUBindGroup box_gpu_light_group_with(
     box_gpu_atmosphere_bindings(gpu, t, v, &entries[9]);
     box_gpu_environment_bindings(gpu, t ? v : NULL, &entries[12]);
     box_gpu_planet_lights_bindings(gpu, &entries[BOX_GPU_PLANET_LIGHTS_BINDING]);
-    box_gpu_ripples_bindings(gpu, v, entries);
-    box_gpu_spectra_bindings(gpu, v, entries);
+    box_gpu_water_fields_bindings(gpu, v, entries);
     entries[BOX_GPU_FOG_GRID_BINDING] = (WGPUBindGroupEntry){
         .binding = BOX_GPU_FOG_GRID_BINDING,
         .textureView = box_gpu_fog_volumes_grid_view(gpu, t, v)

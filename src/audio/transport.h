@@ -32,6 +32,49 @@
  * The transport frees its frames and does not report it */
 #define BOX_AUDIO_EVENT_SOUND_REFUSED 100
 
+/** Frames of a sound shared by the main thread and the transports that hold it, freed with the
+ * last reference. References are taken and released on the main thread only */
+typedef struct box_audio_buffer_t {
+    float *data;    /**< Frames, interleaved when stereo */
+    int32_t count;  /**< Number of floats, frames times channels */
+    int32_t refs;   /**< References */
+} box_audio_buffer_t;
+
+/** Create a buffer that owns frames allocated with ecs_os_malloc, with one reference.
+ *
+ * @param data The frames, freed by the buffer; freed here when the buffer cannot be created
+ * @param count Number of floats
+ * @return The buffer, NULL when data is NULL or the allocation failed
+ */
+box_audio_buffer_t* box_audio_buffer_take(
+    float *data,
+    int32_t count);
+
+/** Create a buffer with a copy of frames, with one reference.
+ *
+ * @param data The frames
+ * @param count Number of floats
+ * @return The buffer, NULL when data is NULL, count is not positive or the allocation failed
+ */
+box_audio_buffer_t* box_audio_buffer_copy(
+    const float *data,
+    int32_t count);
+
+/** Take a reference to a buffer.
+ *
+ * @param buffer The buffer
+ * @return The buffer
+ */
+box_audio_buffer_t* box_audio_buffer_keep(
+    box_audio_buffer_t *buffer);
+
+/** Release a reference to a buffer, which frees it with the last one.
+ *
+ * @param buffer The buffer, may be NULL
+ */
+void box_audio_buffer_release(
+    box_audio_buffer_t *buffer);
+
 /** State of the audio output */
 typedef enum box_audio_state_t {
     BOX_AUDIO_STATE_OFF = 0,        /**< No output: a world that runs no app, or --no-audio */
@@ -82,16 +125,18 @@ struct box_audio_transport_t {
      * @return Whether the transport took the batch */
     bool (*commands)(box_audio_transport_t *t, const void *data, int32_t size);
 
-    /** Hand over a sound; the frames are copied and freed after its release.
+    /** Hand over a sound. A transport whose core reads the main thread memory takes a
+     * reference to the buffer until the core frees the sound, the web one copies the frames.
      * @return Whether the transport took the sound */
-    bool (*sound)(box_audio_transport_t *t, uint32_t id, const float *data, int32_t frames,
-        int32_t channels, float sample_rate);
+    bool (*sound)(box_audio_transport_t *t, uint32_t id, box_audio_buffer_t *buffer,
+        int32_t frames, int32_t channels, float sample_rate);
 
-    /** Hand over a chunk of a stream that a STREAM command opened for a voice; the frames are
-     * copied and freed once the core consumed them or the stream closed.
+    /** Hand over a chunk of a stream that a STREAM command opened for a voice. When the
+     * transport takes it, it owns the frames, allocated with ecs_os_malloc, and frees them once
+     * the core consumed them or the stream closed; otherwise the caller keeps them.
      * @return Whether the transport took the chunk */
     bool (*stream_chunk)(box_audio_transport_t *t, uint32_t stream, uint32_t voice,
-        const float *data, int32_t frames, int32_t channels, bool last);
+        float *data, int32_t frames, int32_t channels, bool last);
 
     /** Report what a stream does as far as the main thread knows, and free the chunks the
      * core is done with. A status of another voice than the last one opened is not current */

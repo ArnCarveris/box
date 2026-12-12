@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio_plot.c
+ * @file audio/commands/audio_plot.c
  * @brief The audio.plot action: a PNG of a WAV, a resource of the session or a file, as a
  * spectrogram, waveform, average spectrum or loudness over time, with labeled axes and the
  * bars of a capture of a song.
@@ -8,8 +8,8 @@
  * The same WAV and options give the same PNG bytes.
  */
 
-#include "command.h"
-#include "../audio/plot.h"
+#include "commands.h"
+#include "../plot.h"
 #include <stb_image_write.h>
 #include <math.h>
 #include <stdio.h>
@@ -191,7 +191,7 @@ static char* box_cmd_plot_store(
     (void)resource;
     path = flecs_asprintf("%s/audio_plot_%d.png", BOX_CMD_PLOT_WEB_DIR, ++ box_cmd_audio_plots);
 #else
-    path = box_cmd_render_resource(world, "image/png", resource);
+    path = box_command_resource(world, "image/png", resource);
 #endif
     if (!path) {
         goto done;

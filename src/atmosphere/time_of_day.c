@@ -275,29 +275,6 @@ static void box_tod_wrap(
     out->day_of_year = (int32_t)(((day - 1) % BOX_TOD_DAYS + BOX_TOD_DAYS) % BOX_TOD_DAYS + 1);
 }
 
-/** Construct TimeOfDay values with noon at the March equinox at latitude 45.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_tod_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TimeOfDay *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (TimeOfDay){
-            .hour = 12.0f,
-            .day_of_year = 80,
-            .latitude = 45.0f
-        };
-    }
-}
-
 /** Restart the TimeOfDayStatus of an entity whose TimeOfDay was added or set.
  *
  * @param it The observer iterator
@@ -501,7 +478,11 @@ void box_tod_init(
     state->lights = box_tod_scene_query(world, ecs_id(DirectionalLight), "TimeOfDayLights");
     state->atmospheres = box_tod_scene_query(world, ecs_id(Atmosphere), "TimeOfDayAtmospheres");
 
-    ecs_set_hooks(world, TimeOfDay, { .ctor = box_tod_ctor });
+    box_types_default(world, TimeOfDay, {
+        .hour = 12.0f,
+        .day_of_year = 80,
+        .latitude = 45.0f
+    });
 
     ecs_observer(world, {
         .query.terms = {{ .id = ecs_id(TimeOfDay) }},

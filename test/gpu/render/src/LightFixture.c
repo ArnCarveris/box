@@ -613,6 +613,9 @@ void LightFixture_tile_counts(void) {
     fixture_sphere(world, (vec3){0, FIXTURE_HEIGHT, 0}, FIXTURE_RADIUS, true);
     fixture_sphere(world, (vec3){1.5f, 1, 0}, FIXTURE_RADIUS, false);
     stbi_image_free(fixture_render(world, "fixture_counts.png"));
+    test_bool(box_render_gpu_stats_detail(world, true), true);
+    ecs_progress(world, 0);
+    box_render_sync(world);
 
     box_render_cull_stats_t tile;
     test_bool(box_render_gpu_cull_tile(world, 0, &tile), true);
@@ -635,6 +638,7 @@ static void fixture_renders_one(
     box_render_gpu_stats_t before, after;
     box_render_cull_stats_t cull;
     int32_t i;
+    test_bool(box_render_gpu_stats_detail(world, true), true);
     test_assert(box_render_gpu_stats(world, &before));
     ecs_progress(world, 0);
     box_render_sync(world);

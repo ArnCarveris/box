@@ -25,18 +25,16 @@
                 "id": "InProgressTask",
                 "testcases": [
                     "empty_by_default",
-                    "start_lists_task",
-                    "advance_and_set",
+                    "report_lists_task",
+                    "report_sets_progress",
                     "end_removes_task",
-                    "same_name_combines",
-                    "combined_unknown_total",
                     "blocking_first",
+                    "blocking_change_moves",
                     "limit",
-                    "remaining",
                     "find",
-                    "publish_now",
                     "unchanged_not_set",
                     "reflected",
+                    "job_group",
                     "without_world"
                 ]
             },
@@ -169,7 +167,10 @@
                     "inline_runs_at_end_of_frame",
                     "shutdown_with_finished",
                     "shutdown_idle_workers",
-                    "worker_count"
+                    "worker_count",
+                    "group_completes_past_other_group",
+                    "newer_request_skips_completion",
+                    "cancel_skips_completion"
                 ]
             },
             {
@@ -243,7 +244,7 @@
                     "text_wait_timeout_warns",
                     "ready_frame_does_not_warn",
                     "many_stuck_textures_counted",
-                    "decoded_texture_not_named",
+                    "decoded_texture_completes_past_held_job",
                     "async_loads_texture_frame_does_not_wait",
                     "async_loads_text_frame_does_not_wait",
                     "texture_frame_waits_without_async_loads"

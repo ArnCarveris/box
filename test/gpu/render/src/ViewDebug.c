@@ -3105,13 +3105,13 @@ void ViewDebug_overdraw_cutout_discard(void) {
     ecs_set(world, front, PbrTextures, {.albedo = tex});
     ecs_set(world, front, AlphaCutoff, {0.5f});
     int32_t frames = 0;
-    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == TextureLoading) {
+    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == LoadPending) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
     }
 
-    test_assert(ecs_get(world, tex, TextureStatus)->state == TextureReady);
+    test_assert(ecs_get(world, tex, TextureStatus)->state == LoadReady);
     unsigned char *px = dg_render(world, "overdraw_cutout_discard.png");
 
     const unsigned char *center = dg_px(px, 64, 64);

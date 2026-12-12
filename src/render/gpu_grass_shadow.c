@@ -47,10 +47,10 @@ void box_gpu_grass_entity_shadows(
         goto done;
     }
 
-    BOX_GPU_GRASS_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_blades, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_counters, wgpuBufferRelease);
+    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->shadow_blades, wgpuBufferRelease);
+    BOX_GPU_RELEASE(e->shadow_counters, wgpuBufferRelease);
     e->shadow_capacity = capacity;
     e->shadow_recorded = 0;
     if (!capacity) {

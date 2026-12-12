@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio_notes.c
+ * @file audio/commands/audio_notes.c
  * @brief The audio.notes and audio.chords commands: the notes of a track per bar or as a text
  * piano roll, and the chords and the key of a section, from the note data of the timeline.
  *
@@ -8,9 +8,9 @@
  * Positions are the programmed ones, before swing and humanize.
  */
 
-#include "command.h"
-#include "../audio/module.h"
-#include "../audio/harmony.h"
+#include "commands.h"
+#include "../module.h"
+#include "../harmony.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>

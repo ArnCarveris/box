@@ -551,7 +551,7 @@ static bool box_terrain_texture_ready(
 {
     const TextureStatus *status = texture ? ecs_get(world, texture, TextureStatus) : NULL;
 
-    return !texture || (status && status->state == TextureReady && status->revision > 0);
+    return !texture || (status && status->state == LoadReady && status->revision > 0);
 }
 
 /** Check whether a texture of a tile failed to load, so that its heights never come.
@@ -571,7 +571,7 @@ static bool box_terrain_tile_failed(
     for (i = 0; i < 4; i ++) {
         const TextureStatus *status = textures[i]
             ? ecs_get(world, textures[i], TextureStatus) : NULL;
-        result = result || (status && status->state == TextureFailed);
+        result = result || (status && status->state == LoadFailed);
     }
 
     return result;

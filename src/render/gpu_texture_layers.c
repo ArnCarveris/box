@@ -657,30 +657,11 @@ void box_gpu_layer_layouts_fini(
     box_gpu_t *gpu)
 {
     box_gpu_layers_clear(gpu);
-    if (gpu->layer_mesh_layout) {
-        wgpuPipelineLayoutRelease(gpu->layer_mesh_layout);
-        gpu->layer_mesh_layout = NULL;
-    }
-
-    if (gpu->blend_layer_mesh_layout) {
-        wgpuPipelineLayoutRelease(gpu->blend_layer_mesh_layout);
-        gpu->blend_layer_mesh_layout = NULL;
-    }
-
-    if (gpu->layer_layout) {
-        wgpuBindGroupLayoutRelease(gpu->layer_layout);
-        gpu->layer_layout = NULL;
-    }
-
-    if (gpu->blend_layer_layout) {
-        wgpuBindGroupLayoutRelease(gpu->blend_layer_layout);
-        gpu->blend_layer_layout = NULL;
-    }
-
-    if (gpu->layer_none) {
-        wgpuBufferRelease(gpu->layer_none);
-        gpu->layer_none = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->layer_mesh_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->blend_layer_mesh_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->layer_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->blend_layer_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->layer_none, wgpuBufferRelease);
 }
 
 #endif

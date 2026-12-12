@@ -66,17 +66,17 @@ static void te_wait(
     for (i = 0; i < TE_FRAMES; i ++) {
         te_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && (status->state == TextureFailed || status->state == TextureReady)) {
+        if (status && (status->state == LoadFailed || status->state == LoadReady)) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state != TextureReady) {
+    if (status->state != LoadReady) {
         printf("error: %s\n", status->error ? status->error : "(none)");
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
 }
 
 /** Read back the image of a texture graph.

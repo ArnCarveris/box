@@ -12,6 +12,48 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Release a webgpu object when it exists and clear the handle.
+ *
+ * @param obj The object
+ * @param release The release function of its type
+ */
+#define BOX_GPU_RELEASE(obj, release) \
+    do { \
+        if (obj) { \
+            release(obj); \
+            (obj) = NULL; \
+        } \
+    } while (0)
+
+/** Release a texture and its view when they exist.
+ *
+ * @param texture The texture
+ * @param view The view
+ */
+void box_gpu_texture_release(
+    WGPUTexture *texture,
+    WGPUTextureView *view);
+
+/** Frees a value a backend structure owns.
+ *
+ * @param ptr The value
+ */
+typedef void (*box_gpu_free_t)(
+    void *ptr);
+
+/** Free and remove the values of a map of pointers that a packet did not mark as used.
+ *
+ * @param map The map, of pointers to values with an int64_t frame member
+ * @param frame Frame of the packet: values marked with another frame are removed
+ * @param frame_offset Offset of the frame member in a value
+ * @param free_value Frees a removed value
+ */
+void box_gpu_map_sweep(
+    ecs_map_t *map,
+    int64_t frame,
+    size_t frame_offset,
+    box_gpu_free_t free_value);
+
 /** Queue the outcome of a shader compilation for the main thread.
  *
  * @param gpu The backend
@@ -50,6 +92,15 @@ void box_gpu_count(
  */
 WGPUCommandEncoder box_gpu_frame_encoder(
     box_gpu_t *gpu);
+
+/** Finish an encoder, submit it and release it.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder
+ */
+void box_gpu_submit(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder);
 
 /** Submit the commands recorded into the shared encoder of the packet, if any.
  *
@@ -592,6 +643,17 @@ WGPUTextureView box_gpu_texture_color(
     box_gpu_t *gpu,
     uint32_t handle);
 
+/** Get the sampler of a descriptor, created on first use. Every sampler of the backend comes
+ * from here: callers share samplers of equal state and never release them.
+ *
+ * @param gpu The backend
+ * @param desc The descriptor of the sampler, its label and chain are ignored
+ * @return The sampler
+ */
+WGPUSampler box_gpu_sampler(
+    box_gpu_t *gpu,
+    const WGPUSamplerDescriptor *desc);
+
 /** Get the sampler of a wrap mode and an anisotropy, created on first use.
  *
  * @param gpu The backend
@@ -954,6 +1016,24 @@ box_gpu_reflect_t* box_gpu_reflect_new(
  * @param c The cube array
  */
 void box_gpu_reflect_free(
+    box_gpu_reflect_t *c);
+
+/** Create the texture, views and buffers of a cube array in place.
+ *
+ * @param gpu The backend
+ * @param c The cube array, zeroed
+ * @param desc What to create
+ */
+void box_gpu_reflect_create(
+    box_gpu_t *gpu,
+    box_gpu_reflect_t *c,
+    const box_gpu_reflect_desc_t *desc);
+
+/** Release the texture, views and buffers of a cube array without freeing it.
+ *
+ * @param c The cube array
+ */
+void box_gpu_reflect_release(
     box_gpu_reflect_t *c);
 
 /** Check whether the store, mip and prefilter pipelines exist.
@@ -1448,7 +1528,7 @@ void box_gpu_terrain_samples(
  * with terrain_sample.wgsl at the group of terrain_sample_layout.
  *
  * @param gpu The backend
- * @param terrain The terrain entity
+ * @param terrain The terrain entity, 0 for no terrain: zero params and an empty grid
  * @return The group, valid until the next packet, NULL when the last packet did not sample it
  */
 WGPUBindGroup box_gpu_terrain_sample_group(
@@ -2331,6 +2411,18 @@ bool box_gpu_atmosphere_draw_sky(
     WGPUTextureFormat format,
     const box_render_view_t *v);
 
+/** Get the transmittance or multiple scattering LUT of an atmosphere.
+ *
+ * @param gpu The backend
+ * @param handle Handle of the atmosphere
+ * @param lut BOX_RENDER_ATMOS_TRANSMITTANCE or BOX_RENDER_ATMOS_MULTI
+ * @return The texture of the LUT, NULL until it is built
+ */
+WGPUTexture box_gpu_atmosphere_lut(
+    box_gpu_t *gpu,
+    uint32_t handle,
+    box_render_atmos_pass_t lut);
+
 /** Release the sky view and aerial perspective of the views the targets of a packet did not
  * render with an atmosphere.
  *
@@ -2366,62 +2458,6 @@ void box_gpu_particles_simulate(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
-/** Create the layouts and placeholder of the spectra of WaterSpectrum.
- *
- * @param gpu The backend
- */
-void box_gpu_spectra_init(
-    box_gpu_t *gpu);
-
-/** Release the spectra of WaterSpectrum, their pipelines and placeholder.
- *
- * @param gpu The backend
- */
-void box_gpu_spectra_fini(
-    box_gpu_t *gpu);
-
-/** Evolve the spectra of WaterSpectrum of a packet to its time and inverse FFT them into their
- * texture arrays with mips, after its scatters and before its targets; a spectrum whose
- * parameters changed generates its initial spectrum first.
- *
- * @param gpu The backend
- * @param packet The packet
- */
-void box_gpu_spectra_evolve(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet);
-
-/** Fill the view layout entry of the slopes of the spectrum of WaterSpectrum.
- *
- * @param entries The entries of the view layout, of which BOX_GPU_SPECTRUM_BINDING is filled
- */
-void box_gpu_spectra_layout(
-    WGPUBindGroupLayoutEntry *entries);
-
-/** Fill the view group entry of the slopes of the spectrum of WaterSpectrum of the scene of a
- * view, the placeholder without one.
- *
- * @param gpu The backend
- * @param v The view, NULL for none
- * @param entries The entries of the view group, of which BOX_GPU_SPECTRUM_BINDING is filled
- */
-void box_gpu_spectra_bindings(
-    box_gpu_t *gpu,
-    const box_render_view_t *v,
-    WGPUBindGroupEntry *entries);
-
-/** Write the record of the spectrum of WaterSpectrum of the scene of a view into its uniforms,
- * a zero record without one.
- *
- * @param gpu The backend
- * @param v The view
- * @param u The uniforms
- */
-void box_gpu_spectra_uniforms(
-    const box_gpu_t *gpu,
-    const box_render_view_t *v,
-    box_gpu_view_uniforms_t *u);
-
 /** Create the layouts and placeholders of the fields of WaterRipples and the spectra of
  * WaterSpectrum.
  *
@@ -2444,6 +2480,28 @@ void box_gpu_water_fields_fini(
 void box_gpu_water_fields_layout(
     WGPUBindGroupLayoutEntry *entries);
 
+/** Step the fields of WaterRipples and evolve the spectra of WaterSpectrum of a packet, after
+ * its scatters and before its targets.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_water_fields_simulate(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Fill the view group entries of the field of WaterRipples and the spectrum of WaterSpectrum
+ * of the scene of a view, placeholders without them.
+ *
+ * @param gpu The backend
+ * @param v The view, NULL for none
+ * @param entries The entries of the view group
+ */
+void box_gpu_water_fields_bindings(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    WGPUBindGroupEntry *entries);
+
 /** Write the records of the field of WaterRipples and the spectrum of WaterSpectrum of the
  * scene of a view into its uniforms.
  *
@@ -2452,64 +2510,6 @@ void box_gpu_water_fields_layout(
  * @param u The uniforms
  */
 void box_gpu_water_fields_uniforms(
-    const box_gpu_t *gpu,
-    const box_render_view_t *v,
-    box_gpu_view_uniforms_t *u);
-
-/** Create the layouts and placeholders of the fields of WaterRipples.
- *
- * @param gpu The backend
- */
-void box_gpu_ripples_init(
-    box_gpu_t *gpu);
-
-/** Release the fields of WaterRipples, their pipelines and placeholders.
- *
- * @param gpu The backend
- */
-void box_gpu_ripples_fini(
-    box_gpu_t *gpu);
-
-/** Step the fields of WaterRipples of a packet, after its scatters and before its targets:
- * create the fields that are new, free the ones the packet no longer has, clear the cells that
- * entered their windows and run their steps.
- *
- * @param gpu The backend
- * @param packet The packet
- */
-void box_gpu_ripples_simulate(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet);
-
-/** Fill the view layout entries of the heights and the foam of the field of WaterRipples.
- *
- * @param entries The entries of the view layout, of which BOX_GPU_RIPPLES_HEIGHTS_BINDING,
- * BOX_GPU_RIPPLES_FOAM_BINDING and BOX_GPU_RIPPLES_FLOW_BINDING are filled
- */
-void box_gpu_ripples_layout(
-    WGPUBindGroupLayoutEntry *entries);
-
-/** Fill the view group entries of the heights and the foam of the field of WaterRipples of the
- * scene of a view, the 1x1 zero texture without one.
- *
- * @param gpu The backend
- * @param v The view, NULL for none
- * @param entries The entries of the view group, of which BOX_GPU_RIPPLES_HEIGHTS_BINDING,
- * BOX_GPU_RIPPLES_FOAM_BINDING and BOX_GPU_RIPPLES_FLOW_BINDING are filled
- */
-void box_gpu_ripples_bindings(
-    box_gpu_t *gpu,
-    const box_render_view_t *v,
-    WGPUBindGroupEntry *entries);
-
-/** Write the record of the field of WaterRipples of the scene of a view into its uniforms, a
- * zero record without one.
- *
- * @param gpu The backend
- * @param v The view
- * @param u The uniforms of the view
- */
-void box_gpu_ripples_uniforms(
     const box_gpu_t *gpu,
     const box_render_view_t *v,
     box_gpu_view_uniforms_t *u);
@@ -2702,7 +2702,6 @@ bool box_gpu_planets_ready(
  * @param gpu The backend
  * @param pass The render pass of the view, which reads its depth, with the bind group of the
  * view at 0
- * @param t The target, whose size the projection follows
  * @param format The format of the color target
  * @param packet The packet, which holds the records
  * @param v The view
@@ -2712,7 +2711,6 @@ bool box_gpu_planets_ready(
 bool box_gpu_planets_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
@@ -2733,12 +2731,15 @@ void box_gpu_fog_volumes_fini(
     box_gpu_t *gpu);
 
 /** Start the fog volume passes of a packet, which fill the buffer of the passes from its start,
- * and release the grids of views that drew no fog volumes for a while.
+ * write the fog volume records of the packet once, and release the grids of views that drew
+ * no fog volumes for a while.
  *
  * @param gpu The backend
+ * @param packet The packet
  */
 void box_gpu_fog_volumes_begin(
-    box_gpu_t *gpu);
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
 
 /** Check whether a view draws fog volumes: it has records and the shader and its compute
  * pipelines exist, so it injects its grid and its forward pass splits around the apply draw.
@@ -2842,7 +2843,6 @@ typedef enum box_gpu_fog_segment_t {
 
 /** Uniforms of the height fog, matching HeightFog in etc/shaders/include/height_fog.wgsl */
 typedef struct box_gpu_height_fog_t {
-    mat4 inv_view_proj;             /**< Inverse of the projection times the view matrix */
     float color[4];                 /**< Linear fog color, density */
     float params[4];                /**< Falloff, base height, max opacity, 1 when lit */
     float sun[4];                   /**< Direction toward the sun, 1 when there is one */
@@ -2860,7 +2860,6 @@ typedef struct box_gpu_height_fog_t {
  * @param gpu The backend
  * @param pass The render pass of the view, which reads its depth, with the bind group of the
  * view at 0
- * @param t The target, whose size the projection follows
  * @param format The format of the color target
  * @param packet The packet, which holds the records
  * @param v The view
@@ -2930,7 +2929,6 @@ bool box_gpu_star_fields_ready(
  *
  * @param gpu The backend
  * @param pass The render pass of the view, with the bind group of the view at 0
- * @param t The target, whose size the projection and the pixels of the stars follow
  * @param format The format of the color target
  * @param packet The packet, which holds the records
  * @param v The view
@@ -2940,7 +2938,6 @@ bool box_gpu_star_fields_ready(
 bool box_gpu_star_fields_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v);
@@ -3274,6 +3271,7 @@ bool box_gpu_effects_height_fog(
  * @param encoder The encoder of the frame
  * @param packet The packet
  * @param v The view, whose forward pass rendered into the image box_gpu_effects_begin returned
+ * @param slot Slot of the uniforms of the view in the view buffer
  * @param color The texture view of the target the views render into
  */
 void box_gpu_effects_run(
@@ -3282,6 +3280,7 @@ void box_gpu_effects_run(
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
+    int32_t slot,
     WGPUTextureView color);
 
 /** Release the HDR targets and effect state that the targets of a packet did not use, and the
@@ -3699,6 +3698,38 @@ bool box_gpu_read(
     uint32_t offset,
     uint32_t size,
     void *out);
+
+/** Get the backend of a world for a readback from the main thread, the preamble of every
+ * box_render_gpu_read_* and test readback.
+ *
+ * Asserts that the main thread renders, with RenderSettings.main_thread and box_render_sync.
+ *
+ * @param world The world
+ * @param fn Name of the readback, for the assert
+ * @return The backend, NULL when the world renders without a ready GPU backend or on another
+ * thread
+ */
+box_gpu_t* box_gpu_inspect(
+    ecs_world_t *world,
+    const char *fn);
+
+/** Copy a region of one layer of an RGBA16Float texture into floats, waiting for the copy.
+ *
+ * @param gpu The backend
+ * @param texture The texture, with CopySrc usage
+ * @param origin Texel and layer of the region
+ * @param width Width of the region
+ * @param height Height of the region
+ * @param out Receives width * height * 4 floats, row by row
+ * @return Whether the texels were copied
+ */
+bool box_gpu_read_rgba16f(
+    box_gpu_t *gpu,
+    WGPUTexture texture,
+    WGPUOrigin3D origin,
+    uint32_t width,
+    uint32_t height,
+    float *out);
 
 /** Record a copy of a presented image into the readback buffer of its target.
  *

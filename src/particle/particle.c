@@ -9,100 +9,6 @@
 #include "effect.h"
 #include "curves.h"
 
-/** Construct ParticleEmitter values: a white stream of 1000 particles that rise at 1 unit per
- * second for 1 to 2 seconds.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_particle_emitter_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ParticleEmitter *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (ParticleEmitter){
-            .max = 1000,
-            .direction = {0, 1, 0},
-            .speed = { 1.0f, 1.0f },
-            .lifetime = { 1.0f, 2.0f },
-            .size = { 0.1f, 0.1f },
-            .opacity = { 1.0f, 1.0f },
-            .color = {255, 255, 255}
-        };
-    }
-}
-
-/** Construct ParticleForces values: earth gravity, no wind, drag, turbulence or drift.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_particle_forces_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ParticleForces *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (ParticleForces){
-            .gravity = {0, -9.81f, 0},
-            .turbulence_scale = 1.0f
-        };
-    }
-}
-
-/** Construct ParticleCollision values: a ground plane at height 0 that keeps half the speed
- * into it and a fifth of the speed along it.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_particle_collision_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ParticleCollision *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (ParticleCollision){
-            .ground = true,
-            .bounce = 0.5f,
-            .friction = 0.2f
-        };
-    }
-}
-
-/** Construct ParticleLight values: a light at intensity 1 while the emitter plays, with a curve
- * without keys, that goes dark at once when it stops.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_particle_light_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ParticleLight *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (ParticleLight){ .intensity = 1.0f };
-    }
-}
-
 void BoxParticleImport(
     ecs_world_t *world)
 {
@@ -120,11 +26,26 @@ void BoxParticleImport(
     ECS_META_COMPONENT(world, EmitterShape);
     ECS_META_COMPONENT(world, ParticleRange);
     ECS_META_COMPONENT(world, ParticleForces);
-    ecs_set_hooks(world, ParticleForces, { .ctor = box_particle_forces_ctor });
+    box_types_default(world, ParticleForces, {
+        .gravity = {0, -9.81f, 0},
+        .turbulence_scale = 1.0f
+    });
     ECS_META_COMPONENT(world, ParticleCollision);
-    ecs_set_hooks(world, ParticleCollision, { .ctor = box_particle_collision_ctor });
+    box_types_default(world, ParticleCollision, {
+        .ground = true,
+        .bounce = 0.5f,
+        .friction = 0.2f
+    });
     ECS_META_COMPONENT(world, ParticleEmitter);
-    ecs_set_hooks(world, ParticleEmitter, { .ctor = box_particle_emitter_ctor });
+    box_types_default(world, ParticleEmitter, {
+        .max = 1000,
+        .direction = {0, 1, 0},
+        .speed = { 1.0f, 1.0f },
+        .lifetime = { 1.0f, 2.0f },
+        .size = { 0.1f, 0.1f },
+        .opacity = { 1.0f, 1.0f },
+        .color = {255, 255, 255}
+    });
     ECS_META_COMPONENT(world, PlaybackState);
     ECS_META_COMPONENT(world, ParticlePlayback);
     ECS_META_COMPONENT(world, ParticleBurst);
@@ -136,7 +57,7 @@ void BoxParticleImport(
     box_owned_hooks(world, ParticleLight,
         BOX_OWNED_CURVE(ParticleLight, curve),
         BOX_OWNED_VEC(ParticleLight, curve.max_keys, CurveKey));
-    ecs_set_hooks(world, ParticleLight, { .ctor = box_particle_light_ctor });
+    box_types_default(world, ParticleLight, { .intensity = 1.0f });
     ECS_META_COMPONENT(world, ParticleTimeline);
     box_owned_hooks(world, ParticleTimeline,
         BOX_OWNED_CURVE(ParticleTimeline, rate),

@@ -6,17 +6,11 @@
 #include "mesh_cache.h"
 #include <math.h>
 
-/** Clamp a tessellation step count, using a fallback for non-positive values.
- *
- * @param value The requested step count.
- * @param fallback The step count used when value is not positive.
- * @return The step count to use.
- */
-static int box_surface_steps(
+int box_shape_steps(
     int value,
     int fallback)
 {
-    return value <= 0 ? fallback : glm_clamp(value, 3, 256);
+    return value <= 0 ? fallback : (int)glm_clamp(value, 3, 256);
 }
 
 /** Generate a grid of (u, v, region) vertices for each enabled surface region.
@@ -65,8 +59,8 @@ static void box_surface_grid(
 static void box_surface_key(box_shape_key_t *key, int segments, int rings,
     bool hollow, bool start, bool end)
 {
-    key->i[0] = box_surface_steps(segments, 32);
-    key->i[1] = box_surface_steps(rings, 24);
+    key->i[0] = box_shape_steps(segments, 32);
+    key->i[1] = box_shape_steps(rings, 24);
     key->i[2] = 1 | (hollow ? 2 : 0) | (start ? 4 : 0) | (end ? 8 : 0);
 }
 
@@ -212,34 +206,30 @@ static void box_torus_shell_data(
     glm_vec3_negate_to(max, min);
 }
 
-/** Test whether a prism footprint is a strictly convex triangle or quad.
- *
- * @param s The BeveledPrism component.
- * @return True if the footprint is valid.
- */
-static bool box_prism_valid(
-    const BeveledPrism *s)
+const char* box_prism_footprint_error(
+    const BeveledPrism *prism)
 {
-    int count = ecs_vec_count(&s->footprint);
+    int count = ecs_vec_count(&prism->footprint);
+    const char *result = NULL;
     if (count != 3 && count != 4) {
-        goto error;
+        result = "footprint needs 3 or 4 vertices";
+        goto done;
     }
 
-    const vec2 *points = ecs_vec_first(&s->footprint);
+    const vec2 *points = ecs_vec_first(&prism->footprint);
     float sign = 0;
-    for (int i = 0; i < count; i ++) {
+    for (int i = 0; i < count && !result; i ++) {
         const float *a = points[i], *b = points[(i + 1) % count], *c = points[(i + 2) % count];
         float cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
         if (!isfinite(cross) || fabsf(cross) < 0.000001f || (i && sign * cross < 0)) {
-            goto error;
+            result = "footprint must be finite, convex, and nondegenerate";
         }
 
         sign = cross;
     }
 
-    return true;
-error:
-    return false;
+done:
+    return result;
 }
 
 /** Compute the mesh cache key for a beveled prism.
@@ -254,7 +244,7 @@ static void box_prism_key(
     const BeveledPrism *s = value;
     int count = ecs_vec_count(&s->footprint);
     box_surface_key(key, count * 8, 12, false, true, true);
-    if (!box_prism_valid(s)) {
+    if (box_prism_footprint_error(s)) {
         key->i[2] = 0;
     }
 }
@@ -274,7 +264,7 @@ static void box_prism_data(
 {
     const BeveledPrism *s = value;
     int count = ecs_vec_count(&s->footprint);
-    if (!box_prism_valid(s)) {
+    if (box_prism_footprint_error(s)) {
         goto done;
     }
 

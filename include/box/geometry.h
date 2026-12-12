@@ -430,8 +430,10 @@ ECS_STRUCT(SurfaceMaterials, {
 
 /** Places the entity on the parametric surface of the shape of another entity.
  *
- * The entity gets a ManualTransform and the engine writes its WorldTransform each frame: its Z
- * axis is the surface normal and its X axis the u tangent, followed by rotation and its Scale.
+ * The entity gets a ManualTransform and the engine writes its WorldTransform when the
+ * attachment, its Scale, the target's shape or the target's transform change, and every frame
+ * for a dynamic target: its Z axis is the surface normal and its X axis the u tangent, followed
+ * by rotation and its Scale.
  */
 ECS_STRUCT(SurfaceAttachment, {
     ecs_entity_t target;   /**< Entity with the parametric shape */
@@ -864,8 +866,6 @@ typedef struct box_shape_desc_t {
     box_shape_surface_world_fn surface_world;   /**< Surface function that reads other
                                                  *   entities, NULL for none */
     box_shape_surface_fn surface;   /**< Parametric surface function, NULL for none */
-    ecs_entity_t exclude;           /**< Component of entities whose shape another resolver
-                                     *   sets, 0 for none */
     box_shape_lod_fn lod;           /**< Key function of the levels of detail, NULL for a shape
                                      *   without levels of detail */
     box_shape_lod_world_fn lod_world; /**< Key function of the levels of detail that reads

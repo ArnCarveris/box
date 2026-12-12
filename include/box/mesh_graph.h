@@ -24,9 +24,6 @@ extern "C" {
 /** Most input ports of a node kind */
 #define BOX_MESH_NODE_INPUTS (4)
 
-/** Most parameters of a node kind */
-#define BOX_MESH_NODE_PARAMS (32)
-
 /** Most float attributes of a value */
 #define BOX_MESH_ATTRS (32)
 
@@ -82,7 +79,7 @@ extern "C" {
 #define BOX_MESH_DATA_HUE (5)
 
 /** Data channel of foliage: the occlusion of the indirect light of the vertex by the crown, 1
- * open and 0 fully occluded, which CrownOcclusion writes and a VertexOcclusion material applies;
+ * open and 0 fully occluded, which Crown writes and a VertexOcclusion material applies;
  * Cards writes 1 */
 #define BOX_MESH_DATA_OCCLUSION (7)
 
@@ -110,13 +107,6 @@ ECS_ENUM(MeshValueType, {
     MeshValuePoints = 2, /**< Points with a rotation and a scale */
     MeshValueAny = 3     /**< An input that takes every type, or the output of a kind whose
                           *   type is the type of its inputs */
-});
-
-/** Progress of the evaluation of a MeshGraph */
-ECS_ENUM(MeshGraphState, {
-    MeshGraphLoading = 0, /**< An evaluation is in flight */
-    MeshGraphReady = 1,   /**< The last evaluation succeeded and the shape has its mesh */
-    MeshGraphFailed = 2   /**< The last evaluation failed, error says why */
 });
 
 /** Shape whose mesh is the value of a node of a graph of node entities.
@@ -162,10 +152,8 @@ ECS_STRUCT(MeshGraph, {
  * the wrong type or an output that is not a Mesh fails the graph; the shape keeps its mesh.
  */
 ECS_STRUCT(MeshGraphStatus, {
-    MeshGraphState state; /**< Progress of the last requested evaluation */
-    int32_t revision;     /**< Meshes the shape got, the mesh changed when it increments */
-    char *error;          /**< Why the last evaluation failed, NULL unless state is
-                           *   MeshGraphFailed */
+    LoadStatus load;      /**< Outcome of the last requested evaluation: LoadReady when the
+                           *   shape has its mesh, revision counts the meshes it got */
     int32_t vertices;     /**< Vertices of the current mesh */
     int32_t triangles;    /**< Triangles of the current mesh */
     float time;           /**< Seconds the evaluation of the current mesh took on its worker,
@@ -199,13 +187,6 @@ ECS_STRUCT(MeshNodePort, {
     bool optional;      /**< The input may have no node */
 });
 
-/** A parameter of a node kind, as MeshNodeKind lists it */
-ECS_STRUCT(MeshNodeParam, {
-    const char *name; /**< Member of the node component */
-    int32_t offset;   /**< Byte offset of the member */
-    int32_t size;     /**< Bytes of the member */
-});
-
 /** Description of a node kind, set by the engine on the component entity of each registered
  * kind so tools can list kinds and check connections from the world */
 ECS_STRUCT(MeshNodeKind, {
@@ -214,8 +195,6 @@ ECS_STRUCT(MeshNodeKind, {
                              *   type of its inputs */
     int32_t input_count;    /**< Inputs in inputs */
     MeshNodePort inputs[4]; /**< The BOX_MESH_NODE_INPUTS inputs, in order */
-    int32_t param_count;    /**< Parameters in params */
-    MeshNodeParam params[32]; /**< The BOX_MESH_NODE_PARAMS parameters, in order */
     bool source;            /**< The node reads entities of the world on the main thread */
     bool random;            /**< The node has a seed, see BOX_MESH_NODE_RANDOM */
     bool detail;            /**< The node reduces with the level of detail */
@@ -620,7 +599,7 @@ ECS_ENUM(MeshCardShape, {
     MeshCardCross = 2  /**< Two quads crossing along the Y axis */
 });
 
-/** Envelope of a crown for CrownNormals and CrownOcclusion */
+/** Envelope of a crown for Crown */
 ECS_ENUM(MeshCrownShape, {
     MeshCrownEllipsoid = 0, /**< Ellipsoid around center with the half extents of size; a
                              *   size of zero fits it to the bounds of the mesh */
@@ -753,42 +732,30 @@ ECS_STRUCT(MeshCards, {
                             *   with a shared back, 0 for none */
 });
 
-/** Node of a MeshGraph that bends the normals of foliage toward the normals of the envelope of
- * its crown, so the crown shades as one volume instead of a stack of cards: each normal turns
- * toward the outward normal of the envelope at the vertex by strength, 1 for the normal of the
- * envelope itself. Both sides of a double sided card face out. Defaults are set when the
- * component is added.
- */
-ECS_STRUCT(MeshCrownNormals, {
-    ecs_entity_t mesh;     /**< Mesh input node */
-    MeshCrownShape shape;  /**< Envelope */
-    vec3 center;           /**< Center of the ellipsoid */
-    vec3 size;             /**< Half extents of the ellipsoid, all 0 to fit it to the bounds
-                            *   of the mesh; a single 0 is 1 */
-    float strength;        /**< Share of the normal of the envelope, 0..1, 0.75 when added */
-    int32_t resolution;    /**< Cells of the density grid along its longest side, 0 for 16, 4
-                            *   to 64 */
-    int32_t smoothing;     /**< Blur passes of the density grid, 0 for 2 */
-});
-
-/** Node of a MeshGraph that writes the occlusion of the indirect light of foliage by the depth
- * of each vertex in its crown into the data channel BOX_MESH_DATA_OCCLUSION, which a
- * VertexOcclusion material applies (1 open, 0 fully occluded).
+/** Node of a MeshGraph that shades foliage by the envelope of its crown, so the crown shades as
+ * one volume instead of a stack of cards. It bends each normal toward the outward normal of the
+ * envelope at the vertex by normals, 1 for the normal of the envelope itself; both sides of a
+ * double sided card face out. With an occlusion other than 0 it writes the occlusion of the
+ * indirect light by the depth of each vertex in the crown into the data channel
+ * BOX_MESH_DATA_OCCLUSION, which a VertexOcclusion material applies (1 open, 0 fully occluded).
+ * Both share one envelope.
  *
  * With an ellipsoid the depth is 1 - the ellipsoid distance of the vertex from the center (1
- * at the center, 0 on and outside the surface), and the occlusion is 1 - strength * depth. With
- * the density shape the leaves between a vertex and the outside occlude it: the density summed
- * along the outward normal of the envelope, in cells, gives 1 - strength * (1 - exp(-absorption
- * * sum)). Either increases toward the center of the crown. Defaults are set when the component
- * is added.
+ * at the center, 0 on and outside the surface), and the occlusion is 1 - occlusion * depth.
+ * With the density shape the leaves between a vertex and the outside occlude it: the density
+ * summed along the outward normal of the envelope, in cells, gives 1 - occlusion * (1 -
+ * exp(-absorption * sum)). Either increases toward the center of the crown. Defaults are set
+ * when the component is added.
  */
-ECS_STRUCT(MeshCrownOcclusion, {
+ECS_STRUCT(MeshCrown, {
     ecs_entity_t mesh;     /**< Mesh input node */
     MeshCrownShape shape;  /**< Envelope */
     vec3 center;           /**< Center of the ellipsoid */
     vec3 size;             /**< Half extents of the ellipsoid, all 0 to fit it to the bounds
                             *   of the mesh; a single 0 is 1 */
-    float strength;        /**< Occlusion at full depth, 0..1, 0.8 when added */
+    float normals;         /**< Share of the normal of the envelope, 0..1, 0.75 when added */
+    float occlusion;       /**< Occlusion at full depth, 0..1, 0 to write no occlusion, 0.8 when
+                            *   added */
     float absorption;      /**< Occlusion per cell of full density of MeshCrownDensity, 0 for
                             *   0.5 */
     int32_t resolution;    /**< Cells of the density grid along its longest side, 0 for 16, 4
@@ -842,26 +809,19 @@ typedef struct box_mg_points_t {
 typedef struct box_mg_value_t {
     MeshValueType type;      /**< Which of mesh, curves and points holds the value */
     int32_t refs;            /**< References, changed on the main thread only */
-    box_mg_mesh_t mesh;      /**< The Mesh of a MeshValueMesh */
-    box_mg_curves_t curves;  /**< The Curves of a MeshValueCurves */
-    box_mg_points_t points;  /**< The Points of a MeshValuePoints */
+    union {
+        box_mg_mesh_t mesh;     /**< The Mesh of a MeshValueMesh */
+        box_mg_curves_t curves; /**< The Curves of a MeshValueCurves */
+        box_mg_points_t points; /**< The Points of a MeshValuePoints */
+    };
 } box_mg_value_t;
 
 /** An input of a node kind: an ecs_entity_t member, or an ecs_vec(ecs_entity_t) for a list */
 typedef struct box_mesh_node_input_t {
     const char *name;    /**< Name of the member, NULL ends the list */
-    ecs_size_t offset;   /**< Offset of the member */
     MeshValueType type;  /**< Type the input node must output */
-    bool list;           /**< The member is an ecs_vec(ecs_entity_t) of input nodes */
     bool optional;       /**< The input may have no node */
 } box_mesh_node_input_t;
-
-/** A parameter of a node kind: a member copied into the snapshot of a node */
-typedef struct box_mesh_node_param_t {
-    const char *name;    /**< Name of the member, NULL ends the list */
-    ecs_size_t offset;   /**< Offset of the member */
-    ecs_size_t size;     /**< Bytes of the member, without pointers */
-} box_mesh_node_param_t;
 
 /** Read the value of a source node from the world, on the main thread.
  *
@@ -910,17 +870,37 @@ typedef void (*box_mesh_node_lod_t)(
     void *node,
     int32_t level);
 
-/** Description of a node kind for box_mesh_node_register, with capture or eval */
+/** Kind of a rule that reduces a float member of a node per level of detail */
+typedef enum box_mesh_lod_rule_kind_t {
+    BOX_MESH_LOD_NONE = 0, /**< No rule */
+    BOX_MESH_LOD_DROP = 1, /**< The member, a drop, grows by the rate per level: 0.08 for a
+                            *   rate of 0, none for a negative rate */
+    BOX_MESH_LOD_KEEP = 2  /**< The member, a keep, is multiplied by the rate to the power of the
+                            *   level: 0.5 for a rate of 0, 1 for a negative rate */
+} box_mesh_lod_rule_kind_t;
+
+/** A rule that reduces a float member of a node per level of detail, by a rate member */
+typedef struct box_mesh_lod_rule_t {
+    box_mesh_lod_rule_kind_t kind; /**< Kind of the rule */
+    ecs_size_t value;              /**< Offset of the float member the rule reduces */
+    ecs_size_t rate;               /**< Offset of the float member of its rate per level */
+} box_mesh_lod_rule_t;
+
+/** Description of a node kind for box_mesh_node_register, with capture or eval, or neither
+ * for a BOX_MESH_NODE_DETAIL kind */
 typedef struct box_mesh_node_desc_t {
-    ecs_entity_t component;       /**< Component of the nodes of the kind */
+    ecs_entity_t component;       /**< Component of the nodes of the kind, a reflected struct:
+                                   *   its members other than ecs_entity_t and
+                                   *   ecs_vec(ecs_entity_t) are the parameters */
     MeshValueType output;         /**< Type of the value, MeshValueAny for the type of the
                                    *   inputs of type MeshValueAny, which must be one type */
     box_mesh_node_input_t inputs[BOX_MESH_NODE_INPUTS]; /**< Inputs in order */
-    box_mesh_node_param_t params[BOX_MESH_NODE_PARAMS]; /**< Parameters in order */
     box_mesh_node_capture_t capture; /**< Reads a source node, NULL for a computed kind */
     box_mesh_node_eval_t eval;    /**< Computes the value, NULL for a source kind */
     box_mesh_node_lod_t lod;      /**< Reduces the node for a level of detail, NULL for a kind
                                    *   that is the same at every level */
+    box_mesh_lod_rule_t lod_rule; /**< Reduces a member of the node for a level of detail after
+                                   *   lod, BOX_MESH_LOD_NONE for none */
     uint32_t flags;               /**< BOX_MESH_NODE_RANDOM, BOX_MESH_NODE_DETAIL */
 } box_mesh_node_desc_t;
 

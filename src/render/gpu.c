@@ -8,6 +8,7 @@
 
 #include "gpu_environment.h"
 #include "../app/load.h"
+#include <math.h>
 
 #ifdef BOX_RENDER_WGPU
 
@@ -197,7 +198,7 @@ static void box_gpu_blit_init(
             .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &gpu->blit_layout
         });
-    gpu->sampler = wgpuDeviceCreateSampler(gpu->device, &sampler);
+    gpu->sampler = box_gpu_sampler(gpu, &sampler);
 }
 
 #ifdef __EMSCRIPTEN__
@@ -417,15 +418,12 @@ done:
  * @return maxTextureArrayLayers of the device, the WebGPU default when it does not tell
  */
 static int32_t box_gpu_texture_layers(
-    box_gpu_t *gpu)
+    const box_gpu_t *gpu)
 {
-    WGPULimits limits = WGPU_LIMITS_INIT;
+    uint32_t layers = gpu->limits.maxTextureArrayLayers;
     int32_t result = BOX_RENDER_REFLECT_LAYERS;
-    if (wgpuDeviceGetLimits(gpu->device, &limits) == WGPUStatus_Success &&
-        limits.maxTextureArrayLayers != WGPU_LIMIT_U32_UNDEFINED &&
-        limits.maxTextureArrayLayers <= (uint32_t)INT32_MAX)
-    {
-        result = (int32_t)limits.maxTextureArrayLayers;
+    if (layers != WGPU_LIMIT_U32_UNDEFINED && layers <= (uint32_t)INT32_MAX) {
+        result = (int32_t)layers;
     }
 
     return result;
@@ -443,8 +441,13 @@ static int box_gpu_init(
     int result = box_gpu_create(gpu);
     gpu->lost = false;
     gpu->thread = ecs_os_thread_self();
+    gpu->limits = WGPU_LIMITS_INIT;
     if (result) {
         goto done;
+    }
+
+    if (wgpuDeviceGetLimits(gpu->device, &gpu->limits) != WGPUStatus_Success) {
+        gpu->limits = WGPU_LIMITS_INIT;
     }
 
     box_gpu_blit_init(gpu);
@@ -668,9 +671,8 @@ static void box_gpu_render(
     box_gpu_atmosphere_environment(gpu, packet);
     box_gpu_environment_process(gpu, packet);
     box_gpu_particles_simulate(gpu, packet);
-    box_gpu_ripples_simulate(gpu, packet);
-    box_gpu_spectra_evolve(gpu, packet);
-    box_gpu_fog_volumes_begin(gpu);
+    box_gpu_water_fields_simulate(gpu, packet);
+    box_gpu_fog_volumes_begin(gpu, packet);
     box_gpu_star_fields_begin(gpu);
     box_gpu_planets_begin(gpu);
     box_gpu_debug_begin(gpu);
@@ -719,16 +721,38 @@ static bool box_gpu_lost(
     return gpu->lost;
 }
 
-/** Release a webgpu object when it exists.
- *
- * @param obj The object
- * @param release The release function of its type
- */
-#define BOX_GPU_RELEASE(obj, release) \
-    if (obj) { \
-        release(obj); \
-        obj = NULL; \
-    }
+void box_gpu_map_sweep(
+    ecs_map_t *map,
+    int64_t frame,
+    size_t frame_offset,
+    box_gpu_free_t free_value)
+{
+    ecs_map_key_t stale[16];
+    int32_t i, count;
+    do {
+        ecs_map_iter_t it = ecs_map_iter(map);
+        count = 0;
+        while (ecs_map_next(&it) && count < 16) {
+            void *value = ecs_map_ptr(&it);
+            if (*(int64_t*)ECS_OFFSET(value, frame_offset) != frame) {
+                stale[count ++] = ecs_map_key(&it);
+            }
+        }
+
+        for (i = 0; i < count; i ++) {
+            free_value(ecs_map_get_ptr(map, stale[i]));
+            ecs_map_remove(map, stale[i]);
+        }
+    } while (count);
+}
+
+void box_gpu_texture_release(
+    WGPUTexture *texture,
+    WGPUTextureView *view)
+{
+    BOX_GPU_RELEASE(*view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(*texture, wgpuTextureRelease);
+}
 
 /** Release everything init created. Forget the submissions box_gpu_pace waits on, as a
  * restarted device may get the address of this one.
@@ -758,7 +782,6 @@ static void box_gpu_fini(
     }
 
     box_gpu_blit_reset(gpu);
-    BOX_GPU_RELEASE(gpu->sampler, wgpuSamplerRelease);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
@@ -817,6 +840,16 @@ WGPUCommandEncoder box_gpu_frame_encoder(
     return box_gpu_frame_shared;
 }
 
+void box_gpu_submit(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder)
+{
+    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
+    wgpuQueueSubmit(gpu->queue, 1, &commands);
+    wgpuCommandBufferRelease(commands);
+    wgpuCommandEncoderRelease(encoder);
+}
+
 void box_gpu_frame_submit(
     box_gpu_t *gpu)
 {
@@ -827,10 +860,7 @@ void box_gpu_frame_submit(
 
 void box_gpu_frame_drop(void)
 {
-    if (box_gpu_frame_shared) {
-        wgpuCommandEncoderRelease(box_gpu_frame_shared);
-        box_gpu_frame_shared = NULL;
-    }
+    BOX_GPU_RELEASE(box_gpu_frame_shared, wgpuCommandEncoderRelease);
 }
 
 void box_gpu_poll(
@@ -912,6 +942,30 @@ float box_gpu_half_to_float(
     ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
 done:
     return result;
+}
+
+void box_gpu_origin_split(
+    const double origin[3],
+    int32_t out[4])
+{
+    const double units = (double)(1 << BOX_GPU_ORIGIN_REST_BITS);
+    uint32_t rests = 0;
+    int32_t k;
+    for (k = 0; k < 3; k ++) {
+        double v = isfinite(origin[k]) ? origin[k] : 0.0;
+        v = v < -2147483648.0 ? -2147483648.0 : v > 2147483647.0 ? 2147483647.0 : v;
+        double whole = floor(v);
+        double rest = round((v - whole) * units);
+        if (rest >= units) {
+            rest = 0.0;
+            whole += whole < 2147483647.0 ? 1.0 : 0.0;
+        }
+
+        out[k] = (int32_t)whole;
+        rests |= (uint32_t)rest << (k * BOX_GPU_ORIGIN_REST_BITS);
+    }
+
+    out[3] = (int32_t)rests;
 }
 
 void box_gpu_count(

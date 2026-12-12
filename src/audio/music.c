@@ -13,7 +13,7 @@
 #include "module.h"
 #include "platform.h"
 #include "../jobs/jobs.h"
-#include "../render/preprocess.h"
+#include "../app/watch.h"
 
 /** Free a decoder, its file and the chunk it fills.
  *
@@ -160,24 +160,29 @@ static void box_audio_music_work(
         box_audio_vorbis_t *v;
         job->bytes = NULL;
         if (!bytes) {
-            char *file = job->path ? box_shader_locate(job->path) : NULL;
+            char *file = job->path ? box_file_locate(job->path) : NULL;
             if (!file) {
                 job->error = flecs_asprintf("cannot find music file '%s'",
                     job->path ? job->path : "");
                 goto done;
             }
 
-            bytes = box_audio_music_read_file(file, &size);
+            int64_t len = 0;
+            bytes = box_file_read(file, BOX_AUDIO_MUSIC_MAX_FILE, &len);
             ecs_os_free(file);
-            if (!bytes) {
-                job->error = size == 0
+            if (!bytes || !len) {
+                ecs_os_free(bytes);
+                bytes = NULL;
+                job->error = len == 0
                     ? flecs_asprintf("music file '%s' is empty", job->path)
-                    : size > BOX_AUDIO_MUSIC_MAX_FILE
+                    : len > BOX_AUDIO_MUSIC_MAX_FILE
                     ? flecs_asprintf("music file '%s' is larger than %d MB", job->path,
                         BOX_AUDIO_MUSIC_MAX_FILE / (1024 * 1024))
                     : flecs_asprintf("cannot read music file '%s'", job->path);
                 goto done;
             }
+
+            size = (int32_t)len;
         }
 
         v = box_audio_vorbis_open(bytes, size, &error);
@@ -250,9 +255,6 @@ static void box_audio_music_work(
 
 done:
     job->seconds = ecs_time_measure(&start);
-    ecs_os_mutex_lock(job->sync->lock);
-    job->sync->working --;
-    ecs_os_mutex_unlock(job->sync->lock);
 }
 
 /** Hand the decoder and the chunks of a job back to its stream, unless the stream was freed
@@ -317,7 +319,6 @@ static void box_audio_music_job_free(
     ecs_os_free(job->path);
     ecs_os_free(job->bytes);
     ecs_os_free(job->error);
-    box_audio_sample_sync_release(job->sync);
     ecs_os_free(job);
 }
 
@@ -336,7 +337,6 @@ static void box_audio_music_submit(
     uint8_t *bytes,
     int32_t size)
 {
-    box_audio_sample_sync_t *sync = state->sample_sync;
     box_audio_music_job_t *job = ecs_os_calloc_t(box_audio_music_job_t);
     const AudioStream *stream = m->entity && ecs_is_alive(world, m->entity) ?
         ecs_get(world, m->entity, AudioStream) : NULL;
@@ -346,7 +346,6 @@ static void box_audio_music_submit(
     job->bytes = bytes;
     job->size = size;
     job->decoder = m->decoder;
-    job->sync = sync;
     job->loop = stream ? stream->loop : false;
     job->seek = m->seek;
     job->want = m->decoder ?
@@ -358,19 +357,13 @@ static void box_audio_music_submit(
     m->decoder = NULL;
     m->seek = -1;
     m->job = true;
-    sync->refs ++;
-    ecs_os_mutex_lock(sync->lock);
-    sync->working ++;
-    ecs_os_mutex_unlock(sync->lock);
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_audio_music_work,
         .complete = box_audio_music_complete,
         .ctx_free = box_audio_music_job_free,
-        .ctx = job
+        .ctx = job,
+        .group = state->decodes
     })) {
-        ecs_os_mutex_lock(sync->lock);
-        sync->working --;
-        ecs_os_mutex_unlock(sync->lock);
         m->job = false;
         m->decoder = job->decoder;
         job->decoder = NULL;
@@ -404,7 +397,7 @@ static box_audio_music_t* box_audio_music_new(
     m->slot = -1;
     ecs_vec_append_t(NULL, &state->music, box_audio_music_t*)[0] = m;
 #ifdef __EMSCRIPTEN__
-    char *file = box_shader_locate(path);
+    char *file = box_file_locate(path);
     if (!file) {
         m->fetch = box_audio_web_fetch(path);
     }
@@ -801,7 +794,6 @@ void box_audio_music_send(
                 break;
             }
 
-            ecs_os_free(c.data);
             c.data = NULL;
             m->sent[(m->sent_first + m->sent_count) % BOX_AUDIO_STREAM_CHUNKS] = c;
             m->sent_count ++;

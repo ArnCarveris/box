@@ -1003,7 +1003,7 @@ ECS_ENUM(TextureAddress, {
  * equirectangular uv of the direction of coords, so a graph of the size of an equirectangular
  * image reads it back texel by texel. A single channel image reads as (r, 0, 0, 1).
  *
- * The graph waits in TextureLoading until the texture has an image, fails when it fails or
+ * The graph waits in LoadPending until the texture has an image, fails when it fails or
  * samples the graph back, and evaluates after a graph it samples and again when its image
  * changes. Rebinding the node to another texture compiles nothing.
  *
@@ -1473,20 +1473,11 @@ int32_t box_texture_node_register(
     ecs_world_t *world,
     const box_texture_node_desc_t *desc);
 
-/** Progress of the load of a TexturePath, a TextureGen or a TextureGraph */
-ECS_ENUM(TextureState, {
-    TextureLoading = 0, /**< A load is in flight */
-    TextureReady = 1,   /**< The last load succeeded and Texture holds its size */
-    TextureFailed = 2   /**< The last load failed, error says why */
-});
-
 /** Outcome of the loads of a TexturePath, a TextureGen or a TextureGraph, written by the
- * engine and read only for applications */
-ECS_STRUCT(TextureStatus, {
-    TextureState state; /**< Progress of the last requested load */
-    int32_t revision;   /**< Loads that succeeded, the image changed when it increments */
-    char *error;        /**< Why the last load failed, NULL unless state is TextureFailed */
-});
+ * engine and read only for applications. LoadReady means Texture holds the size of the image
+ * of the last load, and revision increments when the image changed. */
+typedef LoadStatus TextureStatus;
+extern ECS_COMPONENT_DECLARE(TextureStatus);
 
 /** Layout of the texels of the CPU copy of a texture image, see TextureReadback */
 ECS_ENUM(TextureReadbackFormat, {

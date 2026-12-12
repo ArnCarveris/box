@@ -81,6 +81,9 @@ typedef struct box_spatial_mover_t {
     box_bvh_t tree;      /**< Members by index over their bounds in the frame, when built */
     bool built;          /**< The tree holds the members as of the last refit */
     bool dirty;          /**< The members or their place in the frame changed */
+    bool full;           /**< Every member is bounded again in the next refit */
+    bool left;           /**< A member left since the last refit */
+    ecs_vec_t touched;   /**< ecs_entity_t, roots of subtrees whose members are bounded again */
     int32_t next;        /**< Next free slot when the slot is free */
 } box_spatial_mover_t;
 

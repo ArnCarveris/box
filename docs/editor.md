@@ -13,7 +13,7 @@ view, material, layout, text, input, picking, ui).
 | `width` | 0.25 | Panel width as a share of the surface width, clamped to [0, 1] |
 | `side` | `EditorSideRight` | `Right` or `Left` in script (`Left` sits under the console) |
 
-Changes apply in the next frame (`box.editor.Update`, `EcsOnLoad`). The panel is full surface
+Changes apply in the next frame (`box.editor.Update`, `EcsPostLoad`). The panel is full surface
 height and follows surface resizes.
 
 ## Open / close
@@ -48,7 +48,7 @@ ecs_singleton_modified(world, Editor);
 | `BOX_EDITOR_SCREEN` | `editor.ui.screen` (layout root, `LayoutFill` of the surface) |
 | `BOX_EDITOR_PANEL` | `editor.ui.screen.panel` (instance of the template, `InputBlocker`) |
 | `BOX_EDITOR_SCRIPT_PATH` | `etc/editor/editor.flecs` (found in cwd or an ancestor) |
-| `BOX_EDITOR_SCRIPT` | `box.editor.script` (managed script entity) |
+| `BOX_EDITOR_SCRIPT` | `box.editor.overlay.script` (managed script entity) |
 | `BOX_EDITOR_TEMPLATE` | `box.editor.EditorPanel` |
 
 The view renders at `BOX_VIEW_ORDER_EDITOR`: over the game views, under the console; no clear,

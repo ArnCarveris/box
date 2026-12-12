@@ -954,7 +954,7 @@ ECS_STRUCT(VertexReveal, {
  *
  * channel picks one of the 8 floats of the per vertex data of the mesh (Mesh3.data0 channels 0
  * to 3, data1 channels 4 to 7, box_mesh_vertex_data), the occlusion of the vertex in 0..1: 1 is
- * open, 0 fully occluded, as the CrownOcclusion node of a mesh graph writes it for the depth of
+ * open, 0 fully occluded, as the Crown node of a mesh graph writes it for the depth of
  * a leaf in its crown. Across a triangle it is interpolated between the vertices. The forward
  * pass multiplies the occlusion of the material (its PbrTextures and the view's ambient
  * occlusion) by 1 - strength (1 - value), on front and back faces, so it darkens the indirect

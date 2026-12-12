@@ -429,6 +429,9 @@ static inline void box_gpu_api_copy_buffer(
 /** Bytes a row of a texture to buffer copy is aligned to */
 #define BOX_GPU_ROW_ALIGN (256)
 
+/** Bytes of the grid of a sampled terrain without cells */
+#define BOX_GPU_TERRAIN_SAMPLE_EMPTY (16u)
+
 /** Depth format of the views, cleared to 0 and compared with greater for reversed Z. Its
  * stencil holds the portal regions of a view (BOX_RENDER_STENCIL_REGION). Views of it that
  * are sampled take the depth aspect only (box_gpu_depth_sample_view) */
@@ -675,6 +678,19 @@ typedef struct box_gpu_mesh_page_t {
     uint64_t size;                  /**< Bytes of the buffer */
     ecs_vec_t free;                 /**< box_gpu_mesh_range_t, the free ranges by offset */
 } box_gpu_mesh_page_t;
+
+/** A sampler of the backend with the state it was created with */
+typedef struct box_gpu_sampler_t {
+    WGPUAddressMode address[3];     /**< Address modes along u, v and w */
+    WGPUFilterMode mag;             /**< Magnification filter */
+    WGPUFilterMode min;             /**< Minification filter */
+    WGPUMipmapFilterMode mip;       /**< Filter between mip levels */
+    float lod_min;                  /**< Lowest level of detail */
+    float lod_max;                  /**< Highest level of detail */
+    WGPUCompareFunction compare;    /**< Comparison of a comparison sampler */
+    uint32_t anisotropy;            /**< Maximum anisotropic samples */
+    WGPUSampler sampler;            /**< The sampler */
+} box_gpu_sampler_t;
 
 /** A sampled texture with its mip chain and the two views the layers bind */
 typedef struct box_gpu_texture_t {
@@ -998,6 +1014,10 @@ typedef struct box_gpu_cull_view_t {
                                      *   and frustum culled; the job of the frustum with a
                                      *   history still runs, so the GPU counts those */
 } box_gpu_cull_view_t;
+
+/** Key of a cull view in box_gpu_cull_t::view_index, by its slot and cascade */
+#define BOX_GPU_CULL_VIEW_KEY(slot, cascade) \
+    (((uint64_t)(uint32_t)(slot) << 32) | (uint64_t)(uint32_t)(cascade))
 
 /** A batch a cull view draws: where its visible instances and its draw arguments are */
 typedef struct box_gpu_cull_draw_t {
@@ -1356,6 +1376,8 @@ typedef struct box_gpu_cull_t {
                                      *   view with transmissive draws (box_gpu_cull_glass_hidden) */
     int64_t frame;                  /**< Frame of the packet of the target being rendered */
     ecs_vec_t views;                /**< box_gpu_cull_view_t of the target */
+    ecs_map_t view_index;           /**< Index plus one in views of the first view of each
+                                     *   slot and cascade, by BOX_GPU_CULL_VIEW_KEY */
     ecs_vec_t draws;                /**< box_gpu_cull_draw_t of the target */
     ecs_vec_t dispatches;           /**< box_gpu_cull_dispatch_t of the target */
     ecs_vec_t uniform_data;         /**< Bytes of the uniforms of the dispatches */
@@ -1400,7 +1422,7 @@ typedef struct box_gpu_cull_t {
 
 /** Uniforms of a view, written per target because the projection follows its size.
  *
- * The layout matches View in etc/shaders/include/lights.wgsl.
+ * The layout matches View in etc/shaders/include/view.wgsl.
  */
 typedef struct box_gpu_view_uniforms_t {
     mat4 view_proj;                 /**< Projection times view matrix */
@@ -1517,15 +1539,21 @@ typedef struct box_gpu_atlas_t {
 
 /** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
  * its own, so no other view renders into it, with the cascade each layer was rendered with */
+/** A shadow map: a BOX_GPU_SHADOW_FORMAT texture with a layer per cascade */
+typedef struct box_gpu_shadow_map_t {
+    WGPUTexture texture;            /**< The texture, NULL before it exists */
+    WGPUTextureView array;          /**< Array view, which the shadow lookups sample */
+    WGPUTextureView layers[BOX_RENDER_SHADOW_CASCADES]; /**< View of each layer, which the
+                                     *   casters render into */
+    int32_t resolution;             /**< Edge of a layer in texels, 0 before it exists */
+    int32_t cascades;               /**< Layers */
+} box_gpu_shadow_map_t;
+
 typedef struct box_gpu_cascade_store_t {
     ecs_entity_t view;              /**< The view entity */
-    WGPUTexture texture;            /**< BOX_GPU_SHADOW_FORMAT, a layer per cascade */
-    WGPUTextureView array;          /**< Array view, sampled by the forward pass */
-    WGPUTextureView layers[BOX_RENDER_SHADOW_CASCADES]; /**< View of each cascade */
+    box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
     WGPUTexture casters;            /**< Copy of the layers the grass casts into with only the
                                      *   casters, restored before the grass draws again */
-    int32_t resolution;             /**< Edge of a layer in texels */
-    int32_t cascades;               /**< Layers */
     box_render_cascade_t fits[BOX_RENDER_SHADOW_CASCADES]; /**< Cascade each layer rendered
                                      *   with, or renders with in the packet, relative to the
                                      *   render origin of the backend */
@@ -1678,6 +1706,17 @@ typedef struct box_gpu_volume_t {
 /** Face edge in texels of the last prefiltered mip level of a reflection cubemap at least */
 #define BOX_GPU_REFLECT_MIN_MIP (4)
 
+/** What a cube array is created with */
+typedef struct box_gpu_reflect_desc_t {
+    uint32_t resolution;            /**< Face edge of mip 0 in texels */
+    uint32_t cubes;                 /**< Cubemap slots */
+    bool source;                    /**< A full mip chain down to 1 texel, else down to
+                                     *   BOX_GPU_REFLECT_MIN_MIP texels */
+    uint64_t sh_size;               /**< Bytes of the SH buffer, 0 for none */
+    WGPUBufferUsage sh_usage;       /**< Usage of the SH buffer */
+    uint64_t visibility_size;       /**< Bytes of the visibility buffer, 0 for none */
+} box_gpu_reflect_desc_t;
+
 /** Cubemap array of the reflection probes of a scene: 6 layers per slot, mip 0 the mirror and
  * each higher mip level down to BOX_GPU_REFLECT_MIN_MIP texels the GGX prefiltered radiance of
  * a rougher surface, with the L2 SH irradiance of each slot.
@@ -1746,6 +1785,8 @@ typedef struct box_gpu_t {
     WGPUInstance instance;          /**< The instance */
     WGPUAdapter adapter;            /**< The adapter */
     WGPUDevice device;              /**< The device */
+    WGPULimits limits;              /**< Limits of the device, read once when it is created;
+                                     *   undefined when the device does not tell */
     WGPUQueue queue;                /**< Queue of the device */
     WGPUBindGroupLayout blit_layout; /**< Bind group layout of the blit */
     WGPUPipelineLayout blit_pipeline_layout; /**< Pipeline layout of the blit */
@@ -1756,7 +1797,7 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout material_layout; /**< Bind group layout of the texture layers */
     WGPUBuffer draw_kinds;          /**< DrawKind of mesh.wgsl of every kind, a
                                      *   BOX_GPU_DRAW_KIND_STRIDE apart (box_gpu_draw_kind) */
-    WGPUSampler samplers[BOX_GPU_WRAPS][BOX_GPU_ANISOTROPY_LEVELS]; /**< Created on use */
+    ecs_vec_t samplers;             /**< box_gpu_sampler_t, created on use */
     box_gpu_texture_t *white;       /**< Default of the albedo, emissive and ORM layers */
     box_gpu_texture_t *flat;        /**< Default of the normal layer, an unperturbed normal */
     box_gpu_texture_t *no_cookie;   /**< 1x1 white R8 texture bound as the light cookie of the
@@ -1901,11 +1942,7 @@ typedef struct box_gpu_t {
     WGPUSampler shadow_sampler;     /**< Comparison sampler of the shadow lookups */
     WGPUTexture shadow_empty;       /**< Shadow map bound by views without shadows */
     WGPUTextureView shadow_empty_view; /**< Array view of the empty shadow map */
-    WGPUTexture shadow_map;         /**< Shadow map the views render their cascades into */
-    WGPUTextureView shadow_map_view; /**< Array view of the shadow map */
-    WGPUTextureView shadow_layers[BOX_RENDER_SHADOW_CASCADES]; /**< View of each cascade */
-    int32_t shadow_resolution;      /**< Edge of the shadow map, 0 before it exists */
-    int32_t shadow_cascades;        /**< Layers of the shadow map */
+    box_gpu_shadow_map_t shadow_map; /**< Shadow map the views render their cascades into */
     ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the shadow maps of the views
                                      *   that keep cascades between frames */
     ecs_vec_t cascade_slots;        /**< box_gpu_cascade_slot_t of each view slot of a target */
@@ -1917,9 +1954,7 @@ typedef struct box_gpu_t {
     box_gpu_written_t shadow_written; /**< Cascade matrices last written to shadow_buffer */
     double origin[3];               /**< Render origin of the packet being rendered, which the
                                      *   world data on the GPU is relative to */
-    WGPUTexture capture_shadow;     /**< Shadow map of the probe captures, one cascade */
-    WGPUTextureView capture_shadow_view; /**< Array view the captures sample */
-    WGPUTextureView capture_shadow_layer; /**< View the casters render into */
+    box_gpu_shadow_map_t capture_shadow; /**< Shadow map of the probe captures, one cascade */
     WGPUBuffer capture_shadow_buffer; /**< Matrix of the cascade of the captures */
     WGPUBindGroup capture_shadow_group; /**< Binds the matrix to the shadow pipeline */
     ecs_map_t atlases;              /**< Handle to box_gpu_atlas_t, the shadow atlases */
@@ -2084,6 +2119,9 @@ typedef struct box_gpu_t {
                                      *   (terrain_sample.wgsl), compute, vertex and fragment */
     ecs_map_t terrain_samples;      /**< Terrain entity to its box_gpu_terrain_sample_t, the
                                      *   terrains the last packet sampled */
+    WGPUBuffer terrain_none_params; /**< Zero params of the sampled terrain of no terrain */
+    WGPUBuffer terrain_none_grid;   /**< Empty grid of the sampled terrain of no terrain */
+    WGPUBindGroup terrain_none;     /**< Binds them, the sampled terrain of terrain 0 */
     bool lost;                      /**< The device was lost, the ring recreates it */
     bool lose;                      /**< box_render_gpu_lose_device asked to destroy it */
 } box_gpu_t;

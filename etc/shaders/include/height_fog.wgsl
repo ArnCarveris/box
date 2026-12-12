@@ -10,11 +10,13 @@
 // whichever is larger.
 //
 // The fog pass (fog.wgsl) applies it to the image, and the apply draw of the fog volumes
-// (fog_volume.wgsl) after the volumes when the view's first effect is the fog.
+// (fog_volume.wgsl) after the volumes when the view's first effect is the fog. The includer
+// declares the View uniform as view.
 #pragma once
 
+#include "view.wgsl"
+
 struct HeightFog {
-    inv_view_proj: mat4x4f,
     // rgb: linear fog color, a: density
     color: vec4f,
     // falloff, base height, max opacity, 1 when lit
@@ -30,11 +32,6 @@ struct HeightFog {
 };
 
 const HEIGHT_FOG_ANISOTROPY: f32 = 0.3;
-
-fn height_fog_world(hf: HeightFog, uv: vec2f, depth: f32) -> vec3f {
-    let p = hf.inv_view_proj * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
-    return p.xyz / p.w;
-}
 
 // Henyey-Greenstein phase times 4 pi, so isotropic scattering is 1.
 fn height_fog_phase(cos_theta: f32) -> f32 {
@@ -72,9 +69,9 @@ fn height_fog_optical_depth(hf: HeightFog, origin: vec3f, dir: vec3f, dist: f32,
 // depth of a uv of the image, no depth for the sky. sky_texture holds the ambient of the sky in
 // texel 0 and the glow toward the main light in texel 1.
 fn height_fog(hf: HeightFog, uv: vec2f, depth: f32, sky_texture: texture_2d<f32>) -> vec4f {
-    let origin = height_fog_world(hf, uv, 1.0);
+    let origin = view_world(uv, 1.0);
     let sky = depth <= 0.0;
-    let target_pos = height_fog_world(hf, uv, max(depth, 1e-7));
+    let target_pos = view_world(uv, max(depth, 1e-7));
     let ray = target_pos - origin;
     let dist = length(ray);
     let dir = ray / max(dist, 1e-6);

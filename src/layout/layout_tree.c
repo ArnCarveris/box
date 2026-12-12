@@ -1017,4 +1017,5 @@ void box_layout_tree(
     }
 
     state->writing = false;
+    state->floats_moved = true;
 }

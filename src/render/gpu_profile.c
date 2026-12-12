@@ -478,10 +478,7 @@ static void box_gpu_profile_submit(
         }
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     s->state = BOX_GPU_PROFILE_MAPPING;
     wgpuBufferMapAsync(s->readback, WGPUMapMode_Read, 0, BOX_GPU_PROFILE_SLOT_BYTES,
         (WGPUBufferMapCallbackInfo){

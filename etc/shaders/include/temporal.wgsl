@@ -4,7 +4,7 @@
 // that includes it binds the View as `view`.
 #pragma once
 
-#include "lights.wgsl"
+#include "view.wgsl"
 
 // Frames the sequences cycle over
 const TEMPORAL_SEQUENCE_LENGTH: u32 = 16u;
@@ -39,12 +39,6 @@ fn reproject(world: vec3f) -> vec3f {
 // Whether a reprojected position is inside the previous image and its depth range.
 fn reproject_inside(p: vec3f) -> bool {
     return all(p.xy >= vec2f(0.0)) && all(p.xy <= vec2f(1.0)) && p.z >= 0.0 && p.z <= 1.0;
-}
-
-// The world position of a uv (0..1, y down) and clip depth of the current frame.
-fn temporal_world(uv: vec2f, depth: f32) -> vec3f {
-    let p = view.inv_view_proj * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
-    return p.xyz / p.w;
 }
 
 // Radical inverse of an index in a base: its digits mirrored around the radix point.

@@ -1,11 +1,11 @@
 /**
- * @file command/cmd_audio_effects.c
+ * @file audio/commands/audio_effects.c
  * @brief The parameters of the effects in the insert slots of a bus, as the audio command
  * prints them.
  */
 
-#include "command.h"
-#include "../audio/module.h"
+#include "commands.h"
+#include "../module.h"
 
 /** Name a kind of a band of an equalizer.
  *

@@ -229,18 +229,28 @@ static void box_layout_on_parent(
  * any tree has no root, and neither has a tree whose root is a prefab: only instances are laid
  * out. flecs tags every descendant of a prefab with Prefab, so checking the root is enough.
  *
+ * With boundary, the walk stops at the first ancestor whose LayoutItem is fixed on both axes:
+ * its parent always gives it the same size, so a change below it is solved from there.
+ *
  * @param world The world
  * @param e The element
+ * @param boundary Stop at the first fixed size ancestor
  * @return The root, 0 when the element is not laid out
  */
 ecs_entity_t box_layout_root(
     const ecs_world_t *world,
-    ecs_entity_t e)
+    ecs_entity_t e,
+    bool boundary)
 {
     ecs_entity_t result = e;
     ecs_entity_t parent = ecs_get_parent(world, result);
     while (parent && ecs_has(world, parent, Layout)) {
+        const LayoutItem *item = boundary ? ecs_get(world, parent, LayoutItem) : NULL;
         result = parent;
+        if (item && item->width.mode == SizeModeFixed && item->height.mode == SizeModeFixed) {
+            break;
+        }
+
         parent = ecs_get_parent(world, result);
     }
 
@@ -282,7 +292,7 @@ done:
     return;
 }
 
-/** LayoutFloat observer: keep the floating elements and lay out the tree of a changed one.
+/** LayoutFloat observer: lay out the tree of a changed floating element and place the floats.
  *
  * @param it Iterator over the elements
  */
@@ -290,21 +300,13 @@ static void box_layout_on_float(
     ecs_iter_t *it)
 {
     box_layout_state_t *state = it->ctx;
-    int32_t i, f;
+    int32_t i;
+    state->floats_moved = true;
     for (i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        if (it->event == EcsOnAdd) {
-            *ecs_vec_append_t(NULL, &state->floats, ecs_entity_t) = e;
-        } else if (it->event == EcsOnRemove) {
-            ecs_entity_t *floats = ecs_vec_first_t(&state->floats, ecs_entity_t);
-            for (f = 0; f < ecs_vec_count(&state->floats); f ++) {
-                if (floats[f] == e) {
-                    ecs_vec_remove_t(&state->floats, ecs_entity_t, f);
-                    break;
-                }
-            }
-
+        if (it->event == EcsOnRemove) {
             ecs_map_remove(&state->anchor_sizes, (ecs_map_key_t)e);
+            ecs_map_remove(&state->floats_loose, (ecs_map_key_t)e);
         }
 
         if (!state->writing) {
@@ -698,7 +700,7 @@ static void box_layout_marked(
         }
 
         bool alive = ecs_is_alive(world, marks[i]);
-        ecs_entity_t root = alive ? box_layout_root(world, marks[i]) : 0;
+        ecs_entity_t root = alive ? box_layout_root(world, marks[i], true) : 0;
         if (alive) {
             box_layout_check_marked(world, state, marks[i]);
         } else if (ecs_map_count(&state->warned)) {
@@ -808,13 +810,13 @@ static void box_layout_registry_dtor(
             ecs_vec_fini_t(NULL, &state->floating, box_layout_node_t);
             ecs_vec_fini_t(NULL, &state->scrolls, ecs_entity_t);
             ecs_vec_fini_t(NULL, &state->shifts, ecs_entity_t);
-            ecs_vec_fini_t(NULL, &state->floats, ecs_entity_t);
             ecs_vec_fini_t(NULL, &state->ordered, ecs_entity_t);
             ecs_vec_fini_t(NULL, &state->placing, box_layout_placing_t);
             ecs_map_fini(&state->parents);
             ecs_map_fini(&state->warned);
             ecs_map_fini(&state->scrolled);
             ecs_map_fini(&state->anchor_sizes);
+            ecs_map_fini(&state->floats_loose);
             ecs_os_free(state);
         }
     }
@@ -835,28 +837,6 @@ static void box_layout_registry_move(
 {
     ecs_os_memcpy(dst, src, ti->size * count);
     ecs_os_memset(src, 0, ti->size * count);
-}
-
-/** Construct LayoutItem values whose sizes have a weight of one and keep their content.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_layout_item_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    LayoutItem *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (LayoutItem){
-            .width = { .value = 1, .content_min = true },
-            .height = { .value = 1, .content_min = true }
-        };
-    }
 }
 
 void BoxLayoutImport(
@@ -880,7 +860,10 @@ void BoxLayoutImport(
     ECS_META_COMPONENT(world, LayoutContent);
     ECS_META_COMPONENT(world, LayoutFloat);
     ECS_TAG_DEFINE(world, ClipChildren);
-    ecs_set_hooks(world, LayoutItem, { .ctor = box_layout_item_ctor });
+    box_types_default(world, LayoutItem, {
+        .width = { .value = 1, .content_min = true },
+        .height = { .value = 1, .content_min = true }
+    });
 
     ecs_add_pair(world, ecs_id(Layout), EcsWith, ecs_id(LayoutBounds));
     ecs_add_pair(world, ecs_id(Layout), EcsWith, EcsOrderedChildren);
@@ -903,11 +886,16 @@ void BoxLayoutImport(
     ecs_vec_init_t(NULL, &state->floating, box_layout_node_t, 0);
     ecs_vec_init_t(NULL, &state->scrolls, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &state->shifts, ecs_entity_t, 0);
-    ecs_vec_init_t(NULL, &state->floats, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &state->ordered, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &state->placing, box_layout_placing_t, 0);
     ecs_map_init(&state->scrolled, NULL);
     ecs_map_init(&state->anchor_sizes, NULL);
+    ecs_map_init(&state->floats_loose, NULL);
+    state->floats = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "Floats" }),
+        .terms = {{ .id = ecs_id(LayoutFloat), .inout = EcsIn }},
+        .cache_kind = EcsQueryCacheAuto
+    });
     state->child_tag = ecs_entity(world, { .name = "Child" });
     ecs_map_init(&state->parents, NULL);
     ecs_map_init(&state->warned, NULL);

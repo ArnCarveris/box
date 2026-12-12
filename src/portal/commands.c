@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_portal.c
+ * @file portal/commands.c
  * @brief The portal commands: the options of the portal visibility of a view, and what its
  * camera sees through the portals.
  *
@@ -8,7 +8,9 @@
  * the PortalStatus the renderer sets on the view.
  */
 
-#include "command.h"
+#include "portal.h"
+#include "../command/command.h"
+#include "../surface/commands.h"
 
 /** Entries portal.tree prints at most */
 #define BOX_CMD_PORTAL_TREE_ROWS (32)
@@ -393,11 +395,9 @@ static void box_cmd_portal_register_option(
     });
 }
 
-void box_cmd_portal_init(
+void box_portal_commands_init(
     ecs_world_t *world)
 {
-    ECS_IMPORT(world, BoxPortal);
-
     ecs_entity_t sw = ecs_lookup(world, "box.command.Switch");
     ecs_entity_t portal = box_command_register(world,
         "Print the portal options and the last traversal of a view; the portal.* commands "

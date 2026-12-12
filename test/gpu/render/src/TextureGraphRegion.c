@@ -97,17 +97,17 @@ static const TextureStatus* tr_wait(
     for (i = 0; i < TR_FRAMES; i ++) {
         tr_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("error: %s\n", status->error ? status->error : "(none)");
     }
 
@@ -382,9 +382,9 @@ void TextureGraphRegion_noise_matches_whole(void) {
     tr_graph_t whole = tr_graph(world, ww, wh, NULL, 4, 3);
     tr_graph_t crop = tr_graph(world, cw, ch, &r, 4, 3);
     tr_graph_t fine = tr_graph(world, cw * 4, ch * 4, &r, 4, 3);
-    test_int(tr_wait(world, whole.tex, 1)->state, TextureReady);
-    test_int(tr_wait(world, crop.tex, 1)->state, TextureReady);
-    test_int(tr_wait(world, fine.tex, 1)->state, TextureReady);
+    test_int(tr_wait(world, whole.tex, 1)->state, LoadReady);
+    test_int(tr_wait(world, crop.tex, 1)->state, LoadReady);
+    test_int(tr_wait(world, fine.tex, 1)->state, LoadReady);
 
     float *w_noise = tr_read(world, &whole, whole.noise);
     float *c_noise = tr_read(world, &crop, crop.noise);
@@ -424,8 +424,8 @@ void TextureGraphRegion_neighbourhood_matches_whole(void) {
     tr_region_t r = tr_crop(ww, wh, x0, y0, cw, ch);
     tr_graph_t whole = tr_graph(world, ww, wh, NULL, 4, 3);
     tr_graph_t crop = tr_graph(world, cw, ch, &r, 4, 3);
-    test_int(tr_wait(world, whole.tex, 1)->state, TextureReady);
-    test_int(tr_wait(world, crop.tex, 1)->state, TextureReady);
+    test_int(tr_wait(world, whole.tex, 1)->state, LoadReady);
+    test_int(tr_wait(world, crop.tex, 1)->state, LoadReady);
 
     float *w_blur = tr_read(world, &whole, whole.blur);
     float *c_blur = tr_read(world, &crop, crop.blur);
@@ -487,7 +487,7 @@ void TextureGraphRegion_edges(void) {
     };
     int32_t i, y;
     for (i = 0; i < 3; i ++) {
-        test_int(tr_wait(world, g[i].tex, 1)->state, TextureReady);
+        test_int(tr_wait(world, g[i].tex, 1)->state, LoadReady);
     }
 
     for (i = 0; i < 3; i ++) {
@@ -546,8 +546,8 @@ void TextureGraphRegion_full_range_equals_default(void) {
     tr_region_t full = {0, (float)(2 * TR_PI), (float)(-TR_PI / 2), (float)(TR_PI / 2)};
     tr_graph_t a = tr_graph(world, 128, 64, NULL, 4, 3);
     tr_graph_t b = tr_graph(world, 128, 64, &full, 4, 3);
-    test_int(tr_wait(world, a.tex, 1)->state, TextureReady);
-    test_int(tr_wait(world, b.tex, 1)->state, TextureReady);
+    test_int(tr_wait(world, a.tex, 1)->state, LoadReady);
+    test_int(tr_wait(world, b.tex, 1)->state, LoadReady);
 
     ecs_entity_t na[] = {a.noise, a.blur, a.gradient, a.flow, a.normal, a.distance};
     ecs_entity_t nb[] = {b.noise, b.blur, b.gradient, b.flow, b.normal, b.distance};
@@ -580,9 +580,9 @@ void TextureGraphRegion_range_edit(void) {
     tr_region_t r = tr_crop(ww, wh, x0, y0, cw, ch);
     tr_graph_t whole = tr_graph(world, ww, wh, NULL, 4, 3);
     tr_graph_t g = tr_graph(world, cw, ch, NULL, 4, 3);
-    test_int(tr_wait(world, whole.tex, 1)->state, TextureReady);
+    test_int(tr_wait(world, whole.tex, 1)->state, LoadReady);
     const TextureStatus *status = tr_wait(world, g.tex, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     int32_t revision = status->revision;
 
     float *w_noise = tr_read(world, &whole, whole.noise);
@@ -595,7 +595,7 @@ void TextureGraphRegion_range_edit(void) {
     desc->latitude_end = r.lat1;
     ecs_modified(world, g.tex, TextureGraph);
     g.region = r;
-    test_int(tr_wait(world, g.tex, revision + 1)->state, TextureReady);
+    test_int(tr_wait(world, g.tex, revision + 1)->state, LoadReady);
 
     float *after = tr_read(world, &g, g.noise);
     tr_expect_crop(after, w_noise, cw, ch, ww, x0, y0, 0, 1, 1e-3f);
@@ -624,8 +624,8 @@ void TextureGraphRegion_shell_lines_up(void) {
     tr_region_t r = {0.7f, 1.9f, -0.2f, 0.6f};
     tr_graph_t whole = tr_graph(world, 512, 256, NULL, 3, 2);
     tr_graph_t crop = tr_graph(world, 128, 96, &r, 3, 2);
-    test_int(tr_wait(world, whole.tex, 1)->state, TextureReady);
-    test_int(tr_wait(world, crop.tex, 1)->state, TextureReady);
+    test_int(tr_wait(world, whole.tex, 1)->state, LoadReady);
+    test_int(tr_wait(world, crop.tex, 1)->state, LoadReady);
 
     float *w_noise = tr_read(world, &whole, whole.noise);
     float *c_noise = tr_read(world, &crop, crop.noise);

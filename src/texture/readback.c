@@ -184,7 +184,6 @@ box_texture_readback_t* box_texture_readback_ensure(
     if (!*ptr) {
         *ptr = ecs_os_calloc_t(box_texture_readback_t);
         (*ptr)->entity = e;
-        (*ptr)->serial = &t->readback_serial;
     }
 
     return *ptr;
@@ -202,6 +201,7 @@ void box_texture_readback_touch(
 }
 
 void box_texture_readback_clear(
+    box_textures_t *t,
     box_texture_readback_t *rb)
 {
     ecs_os_free(rb->data);
@@ -211,9 +211,7 @@ void box_texture_readback_clear(
     rb->format = ReadbackNone;
     rb->revision = 0;
     rb->level = 0;
-    if (rb->serial) {
-        (*rb->serial) ++;
-    }
+    t->readback_serial ++;
 }
 
 /** Halve the size of texels, averaging 2 x 2 texels; an odd last row or column is averaged
@@ -263,6 +261,7 @@ static void* box_texture_readback_halve(
 }
 
 void box_texture_readback_store(
+    box_textures_t *t,
     box_texture_readback_t *rb,
     void *data,
     int32_t width,
@@ -285,9 +284,7 @@ void box_texture_readback_store(
     rb->format = format;
     rb->revision = revision;
     rb->level = level;
-    if (rb->serial) {
-        (*rb->serial) ++;
-    }
+    t->readback_serial ++;
 }
 
 /** Get the copy of a texture entity that is ready.
@@ -413,25 +410,6 @@ done:
     return;
 }
 
-/** Default TextureReadback: the full image, keeping the previous copy.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_readback_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TextureReadback *r = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        r[i] = (TextureReadback){ .keep = true };
-    }
-}
-
 /** Sample the copy of a texture from script, one channel.
  *
  * @param world The world
@@ -530,7 +508,7 @@ void box_texture_readbacks_init(
 {
     ecs_entity_t module = ecs_get_scope(world);
     ecs_map_init(&t->readbacks, NULL);
-    ecs_set_hooks(world, TextureReadback, { .ctor = box_texture_readback_ctor });
+    box_types_default(world, TextureReadback, { .keep = true });
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "ReadbackOnSet" }),
         .query.terms = {{ .id = ecs_id(TextureReadback), .src.id = EcsSelf }},

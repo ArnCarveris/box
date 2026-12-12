@@ -125,8 +125,8 @@ static void lod_frames(
         box_render_sync(world);
     }
 
-    test_int(ecs_get(world, bark, MeshGraphStatus)->state, MeshGraphReady);
-    test_int(ecs_get(world, crown, MeshGraphStatus)->state, MeshGraphReady);
+    test_int(ecs_get(world, bark, MeshGraphStatus)->load.state, LoadReady);
+    test_int(ecs_get(world, crown, MeshGraphStatus)->load.state, LoadReady);
     test_int(ecs_get(world, bark, MeshGraphStatus)->levels, 4);
     test_int(ecs_get(world, crown, MeshGraphStatus)->levels, 4);
     box_render_gpu_stats_t stats;

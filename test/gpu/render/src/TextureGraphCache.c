@@ -109,21 +109,21 @@ static const TextureStatus* tg_wait(
     for (i = 0; i < TG_FRAMES; i ++) {
         tg_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("error: %s\n", status->error);
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, revision);
 
     return status;
@@ -704,7 +704,7 @@ void TextureGraphCache_animated_static_part(void) {
     test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, updates);
     test_int(after.texture_graph_misses - before.texture_graph_misses, 0);
     test_int(after.texture_graph_hits - before.texture_graph_hits, 0);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 2);
 
     ecs_set_time_scale(world, 0);

@@ -117,13 +117,8 @@ static void box_gpu_mesh_free(
     wgpuBufferRelease(m->surface_assets);
     ecs_os_free(m->terrain_serials);
     ecs_os_free(m->terrain_mask_serials);
-    if (m->terrain_mask_view) {
-        wgpuTextureViewRelease(m->terrain_mask_view);
-    }
-
-    if (m->terrain_masks) {
-        wgpuTextureRelease(m->terrain_masks);
-    }
+    BOX_GPU_RELEASE(m->terrain_mask_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(m->terrain_masks, wgpuTextureRelease);
 
     box_gpu_terrain_bake_free(m);
     if (m->buffer) {
@@ -189,30 +184,11 @@ void box_gpu_instance_layouts_init(
 void box_gpu_instance_layouts_fini(
     box_gpu_t *gpu)
 {
-    if (gpu->instance_layout) {
-        wgpuBindGroupLayoutRelease(gpu->instance_layout);
-        gpu->instance_layout = NULL;
-    }
-
-    if (gpu->transform_layout) {
-        wgpuBindGroupLayoutRelease(gpu->transform_layout);
-        gpu->transform_layout = NULL;
-    }
-
-    if (gpu->material_instance_layout) {
-        wgpuBindGroupLayoutRelease(gpu->material_instance_layout);
-        gpu->material_instance_layout = NULL;
-    }
-
-    if (gpu->no_materials) {
-        wgpuBufferRelease(gpu->no_materials);
-        gpu->no_materials = NULL;
-    }
-
-    if (gpu->no_water_waves) {
-        wgpuBufferRelease(gpu->no_water_waves);
-        gpu->no_water_waves = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->instance_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->transform_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->material_instance_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->no_materials, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_water_waves, wgpuBufferRelease);
 }
 
 /** Create a bind group of the streams of an instance page and surface assets.
@@ -385,20 +361,9 @@ void box_gpu_instance_groups_release(
     box_gpu_buffer_t *b)
 {
     int32_t i;
-    if (b->instances) {
-        wgpuBindGroupRelease(b->instances);
-        b->instances = NULL;
-    }
-
-    if (b->transforms) {
-        wgpuBindGroupRelease(b->transforms);
-        b->transforms = NULL;
-    }
-
-    if (b->materials) {
-        wgpuBindGroupRelease(b->materials);
-        b->materials = NULL;
-    }
+    BOX_GPU_RELEASE(b->instances, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(b->transforms, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(b->materials, wgpuBindGroupRelease);
 
     for (i = 0; i < ecs_vec_count(&b->mesh_groups); i ++) {
         box_gpu_instance_group_t *g = ecs_vec_get_t(
@@ -482,9 +447,7 @@ static void box_gpu_buffer_free(
 {
     box_gpu_instance_groups_release(b);
     ecs_vec_fini_t(NULL, &b->mesh_groups, box_gpu_instance_group_t);
-    if (b->composed) {
-        wgpuBufferRelease(b->composed);
-    }
+    BOX_GPU_RELEASE(b->composed, wgpuBufferRelease);
 
     wgpuBufferRelease(b->buffer);
     ecs_os_free(b->mirror);
@@ -503,9 +466,7 @@ static void box_gpu_forward_release(
     ecs_map_iter_t it = ecs_map_iter(map);
     while (ecs_map_next(&it)) {
         WGPURenderPipeline pipeline = ecs_map_ptr(&it);
-        if (pipeline) {
-            wgpuRenderPipelineRelease(pipeline);
-        }
+        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_map_clear(map);
@@ -587,35 +548,12 @@ void box_gpu_draw_fini(
     box_gpu_planets_fini(gpu);
     box_gpu_debug_fini(gpu);
     box_gpu_planar_fini(gpu);
-    if (gpu->view_buffer) {
-        wgpuBufferRelease(gpu->view_buffer);
-        gpu->view_buffer = NULL;
-    }
-
-    if (gpu->mesh_layout) {
-        wgpuPipelineLayoutRelease(gpu->mesh_layout);
-        gpu->mesh_layout = NULL;
-    }
-
-    if (gpu->blend_mesh_layout) {
-        wgpuPipelineLayoutRelease(gpu->blend_mesh_layout);
-        gpu->blend_mesh_layout = NULL;
-    }
-
-    if (gpu->prepass_empty) {
-        wgpuBindGroupRelease(gpu->prepass_empty);
-        gpu->prepass_empty = NULL;
-    }
-
-    if (gpu->prepass_empty_layout) {
-        wgpuBindGroupLayoutRelease(gpu->prepass_empty_layout);
-        gpu->prepass_empty_layout = NULL;
-    }
-
-    if (gpu->view_layout) {
-        wgpuBindGroupLayoutRelease(gpu->view_layout);
-        gpu->view_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->view_buffer, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->mesh_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->blend_mesh_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->prepass_empty, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(gpu->prepass_empty_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->view_layout, wgpuBindGroupLayoutRelease);
 }
 
 void box_gpu_mesh_apply(
@@ -642,11 +580,10 @@ void box_gpu_mesh_apply(
     uint64_t index_size = (uint64_t)desc->index_count * sizeof(uint32_t);
     uint64_t asset_size = desc->surface_asset_count ?
         (uint64_t)desc->surface_asset_count * sizeof(vec4) : sizeof(vec4);
-    WGPULimits limits = WGPU_LIMITS_INIT;
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success ||
-        vertex_size > limits.maxBufferSize || index_size > limits.maxBufferSize ||
-        index_size > limits.maxStorageBufferBindingSize ||
-        asset_size > limits.maxBufferSize || asset_size > limits.maxStorageBufferBindingSize)
+    const WGPULimits *limits = &gpu->limits;
+    if (vertex_size > limits->maxBufferSize || index_size > limits->maxBufferSize ||
+        index_size > limits->maxStorageBufferBindingSize ||
+        asset_size > limits->maxBufferSize || asset_size > limits->maxStorageBufferBindingSize)
     {
         ecs_err("surface mesh exceeds device buffer capacity");
         goto done;
@@ -660,7 +597,7 @@ void box_gpu_mesh_apply(
     uint64_t data_span = (data_size + BOX_GPU_MESH_ALIGN - 1) &
         ~(uint64_t)(BOX_GPU_MESH_ALIGN - 1);
     uint64_t alloc_size = vertex_span + data_span + index_size;
-    if (alloc_size > limits.maxBufferSize) {
+    if (alloc_size > limits->maxBufferSize) {
         ecs_err("surface mesh exceeds device buffer capacity");
         goto done;
     }
@@ -680,9 +617,9 @@ void box_gpu_mesh_apply(
     m->index_offset = m->offset + vertex_span + data_span;
     m->index_size = index_size;
     m->id = ++ gpu->mesh_ids;
-    m->wireable = vertex_size <= limits.maxStorageBufferBindingSize &&
-        index_size * 2 <= limits.maxStorageBufferBindingSize &&
-        data_size <= limits.maxStorageBufferBindingSize;
+    m->wireable = vertex_size <= limits->maxStorageBufferBindingSize &&
+        index_size * 2 <= limits->maxStorageBufferBindingSize &&
+        data_size <= limits->maxStorageBufferBindingSize;
     m->surface_asset_size = desc->surface_asset_count ?
         (uint64_t)desc->surface_asset_count * sizeof(vec4) : sizeof(vec4);
     m->assets = desc->surface_asset_count != 0;
@@ -744,10 +681,7 @@ static void box_gpu_buffer_keep(
 
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     wgpuCommandEncoderCopyBufferToBuffer(encoder, from->buffer, 0, to->buffer, 0, size);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 done:
     return;
 }
@@ -896,9 +830,7 @@ static void box_gpu_view_reserve(
         capacity *= 2;
     }
 
-    if (gpu->view_buffer) {
-        wgpuBufferRelease(gpu->view_buffer);
-    }
+    BOX_GPU_RELEASE(gpu->view_buffer, wgpuBufferRelease);
 
     gpu->view_capacity = capacity;
     gpu->view_buffer = box_gpu_buffer_new(gpu,
@@ -1029,7 +961,6 @@ static int32_t box_gpu_view_write(
  *
  * @param gpu The backend
  * @param pass The pass
- * @param t The target
  * @param format The format of the color target
  * @param packet The packet
  * @param v The view
@@ -1038,7 +969,6 @@ static int32_t box_gpu_view_write(
 static bool box_gpu_draw_stars(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v)
@@ -1047,7 +977,7 @@ static bool box_gpu_draw_stars(
     int32_t region = -1;
 
     while (box_gpu_portal_stencil_next(pass, v, &region)) {
-        result = box_gpu_star_fields_draw(gpu, pass, t, format, packet, v) || result;
+        result = box_gpu_star_fields_draw(gpu, pass, format, packet, v) || result;
     }
 
     return result;
@@ -1299,7 +1229,7 @@ static bool box_gpu_draw_particles(
         wgpuRenderPassEncoderSetBindGroup(vp->pass, 0, group, 1, &offset);
         int32_t region = -1;
         while (vp->planets && box_gpu_portal_stencil_next(vp->pass, v, &region)) {
-            box_gpu_planets_draw(gpu, vp->pass, t, format, packet, v, vp->depth_sample);
+            box_gpu_planets_draw(gpu, vp->pass, format, packet, v, vp->depth_sample);
         }
 
         if (vp->fog) {
@@ -1603,7 +1533,7 @@ static void box_gpu_draw_batches(
 
         if (!stars && !mesh) {
             stars = true;
-            if (box_gpu_draw_stars(gpu, vp->pass, t, format, packet, v)) {
+            if (box_gpu_draw_stars(gpu, vp->pass, format, packet, v)) {
                 bound = NULL;
                 material = NULL;
                 instances = NULL;
@@ -1673,7 +1603,7 @@ static void box_gpu_draw_batches(
     }
 
     if (!stars) {
-        box_gpu_draw_stars(gpu, vp->pass, t, format, packet, v);
+        box_gpu_draw_stars(gpu, vp->pass, format, packet, v);
     }
 
     if (!particles) {
@@ -1866,7 +1796,7 @@ void box_gpu_draw_views(
         }
 
         if (hdr) {
-            box_gpu_effects_run(gpu, t, encoder, packet, v, color);
+            box_gpu_effects_run(gpu, t, encoder, packet, v, slot, color);
         }
 
         if (box_gpu_debug_enabled(v)) {

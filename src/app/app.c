@@ -958,28 +958,8 @@ static void box_app_addons(
 char* box_app_locate(
     const char *path)
 {
-    char dir[4096];
-    char *result = NULL;
-    if (BOX_POSIX_ABSOLUTE(path) || !access(path, R_OK) || !getcwd(dir, sizeof(dir))) {
-        goto done;
-    }
+    char *result = box_file_locate_cwd(path);
 
-    char *slash = NULL;
-    do {
-        result = flecs_asprintf("%s/%s", dir, path);
-        if (!access(result, R_OK)) {
-            goto done;
-        }
-
-        ecs_os_free(result);
-        result = NULL;
-        slash = strrchr(dir, '/');
-        if (slash) {
-            *slash = '\0';
-        }
-    } while (slash && dir[0]);
-
-done:
     return result ? result : ecs_os_strdup(path);
 }
 

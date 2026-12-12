@@ -43,18 +43,18 @@ void Texture_load_png(void) {
     ecs_set(world, tex, TexturePath, {.path = file});
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
     test_assert(status != NULL);
-    test_int(status->state, TextureLoading);
+    test_int(status->state, LoadPending);
     test_int(status->revision, 0);
     test_assert(!ecs_has(world, tex, Texture));
 
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
 
     status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_assert(status->error == NULL);
     const Texture *t = ecs_get(world, tex, Texture);
@@ -85,9 +85,9 @@ void Texture_requested_size(void) {
     ecs_entity_t height = ecs_new(world);
     ecs_set(world, height, TexturePath, {.path = file, .height = 2});
     int32_t frames = 0;
-    while ((ecs_get(world, both, TextureStatus)->state == TextureLoading ||
-        ecs_get(world, width, TextureStatus)->state == TextureLoading ||
-        ecs_get(world, height, TextureStatus)->state == TextureLoading) && frames < 100)
+    while ((ecs_get(world, both, TextureStatus)->state == LoadPending ||
+        ecs_get(world, width, TextureStatus)->state == LoadPending ||
+        ecs_get(world, height, TextureStatus)->state == LoadPending) && frames < 100)
     {
         ecs_progress(world, 0);
         frames ++;
@@ -123,17 +123,17 @@ void Texture_load_svg(void) {
     ecs_entity_t scaled = ecs_new(world);
     ecs_set(world, scaled, TexturePath, {.path = file, .width = 200});
     int32_t frames = 0;
-    while ((ecs_get(world, native, TextureStatus)->state == TextureLoading ||
-        ecs_get(world, scaled, TextureStatus)->state == TextureLoading) && frames < 100)
+    while ((ecs_get(world, native, TextureStatus)->state == LoadPending ||
+        ecs_get(world, scaled, TextureStatus)->state == LoadPending) && frames < 100)
     {
         ecs_progress(world, 0);
         frames ++;
     }
 
-    test_int(ecs_get(world, native, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, native, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, native, Texture)->width, 40);
     test_int(ecs_get(world, native, Texture)->height, 20);
-    test_int(ecs_get(world, scaled, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, scaled, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, scaled, Texture)->width, 200);
     test_int(ecs_get(world, scaled, Texture)->height, 100);
 
@@ -153,13 +153,13 @@ void Texture_missing_file_fails(void) {
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = "no/such/texture.png"});
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
 
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_int(status->revision, 0);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "no/such/texture.png") != NULL);
@@ -193,19 +193,19 @@ void Texture_invalid_image_fails(void) {
     ecs_entity_t vector = ecs_new(world);
     ecs_set(world, vector, TexturePath, {.path = svg});
     int32_t frames = 0;
-    while ((ecs_get(world, raster, TextureStatus)->state == TextureLoading ||
-        ecs_get(world, vector, TextureStatus)->state == TextureLoading) && frames < 100)
+    while ((ecs_get(world, raster, TextureStatus)->state == LoadPending ||
+        ecs_get(world, vector, TextureStatus)->state == LoadPending) && frames < 100)
     {
         ecs_progress(world, 0);
         frames ++;
     }
 
     const TextureStatus *status = ecs_get(world, raster, TextureStatus);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "broken.png") != NULL);
     status = ecs_get(world, vector, TextureStatus);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "broken.svg") != NULL);
     test_assert(!ecs_has(world, raster, Texture));
@@ -234,7 +234,7 @@ void Texture_reload_on_path_change(void) {
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = first});
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -243,16 +243,16 @@ void Texture_reload_on_path_change(void) {
     test_int(ecs_get(world, tex, Texture)->width, 8);
 
     ecs_set(world, tex, TexturePath, {.path = second});
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureLoading);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadPending);
     test_int(ecs_get(world, tex, Texture)->width, 8);
     frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
 
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_int(ecs_get(world, tex, Texture)->width, 2);
     test_int(ecs_get(world, tex, Texture)->height, 2);
@@ -277,23 +277,23 @@ void Texture_failed_reload_keeps_image(void) {
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = file});
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
 
     ecs_log_set_level(-4);
     ecs_set(world, tex, TexturePath, {.path = "no/such/file.png"});
     frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
 
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_int(status->revision, 1);
     test_assert(strstr(status->error, "no/such/file.png") != NULL);
     test_int(ecs_get(world, tex, Texture)->width, 8);
@@ -301,13 +301,13 @@ void Texture_failed_reload_keeps_image(void) {
 
     ecs_set(world, tex, TexturePath, {.path = file});
     frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
 
     status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_assert(status->error == NULL);
 
@@ -332,7 +332,7 @@ void Texture_remove_path(void) {
     ecs_entity_t pending = ecs_new(world);
     ecs_set(world, pending, TexturePath, {.path = file});
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -373,8 +373,8 @@ void Texture_texture_quality_caps_size(void) {
     ecs_entity_t small = ecs_new(world);
     ecs_set(world, small, TexturePath, {.path = file, .width = 128});
     int32_t frames = 0;
-    while ((ecs_get(world, tex, TextureStatus)->state == TextureLoading ||
-        ecs_get(world, small, TextureStatus)->state == TextureLoading) && frames < 100)
+    while ((ecs_get(world, tex, TextureStatus)->state == LoadPending ||
+        ecs_get(world, small, TextureStatus)->state == LoadPending) && frames < 100)
     {
         ecs_progress(world, 0);
         frames ++;
@@ -391,7 +391,7 @@ void Texture_texture_quality_caps_size(void) {
     ecs_modified(world, s, Surface);
     ecs_progress(world, 0);
     frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -441,7 +441,7 @@ static const TextureStatus* texture_wait(
     int32_t width)
 {
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         if (width) {
             test_int(ecs_get(world, tex, Texture)->width, width);
         }
@@ -474,14 +474,14 @@ void Texture_file_change_reloads(void) {
     test_int(ecs_get(world, tex, Texture)->width, 8);
     ecs_progress(world, 0);
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_assert(status->state == TextureLoading || status->revision == 2);
-    if (status->state == TextureLoading) {
+    test_assert(status->state == LoadPending || status->revision == 2);
+    if (status->state == LoadPending) {
         test_int(ecs_get(world, tex, Texture)->width, 8);
         test_int(ecs_get(world, tex, Texture)->height, 4);
     }
 
     status = texture_wait(world, tex, 8);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_assert(status->error == NULL);
     test_int(ecs_get(world, tex, Texture)->width, 2);
@@ -489,7 +489,7 @@ void Texture_file_change_reloads(void) {
 
     ecs_progress(world, 0);
     ecs_progress(world, 0);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 2);
 
     ecs_os_free(file);
@@ -517,7 +517,7 @@ void Texture_file_touch_reloads(void) {
     test_int(utimensat(AT_FDCWD, file, times, 0), 0);
     ecs_progress(world, 0);
     const TextureStatus *status = texture_wait(world, tex, 8);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_int(ecs_get(world, tex, Texture)->width, 8);
     test_int(ecs_get(world, tex, Texture)->height, 4);
@@ -547,7 +547,7 @@ void Texture_file_removed_keeps_image(void) {
     ecs_log_set_level(-4);
     ecs_progress(world, 0);
     const TextureStatus *status = texture_wait(world, tex, 8);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_int(status->revision, 1);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "removed.png") != NULL);
@@ -556,12 +556,12 @@ void Texture_file_removed_keeps_image(void) {
     test_int(ecs_singleton_get(world, FileWatchStatus)->files, 1);
 
     ecs_progress(world, 0);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureFailed);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadFailed);
 
     texture_write(file, 4, 4, 1000000100);
     ecs_progress(world, 0);
     status = texture_wait(world, tex, 8);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_assert(status->error == NULL);
     test_int(ecs_get(world, tex, Texture)->width, 4);
@@ -596,16 +596,16 @@ void Texture_file_change_while_loading(void) {
 
     texture_write(file, 2, 2, 1000000100);
     ecs_progress(world, 0);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureLoading);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadPending);
     texture_write(file, 6, 2, 1000000200);
     ecs_progress(world, 0);
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureLoading);
+    test_int(status->state, LoadPending);
     test_int(status->revision, 2);
     test_int(ecs_get(world, tex, Texture)->width, 2);
 
     status = texture_wait(world, tex, 2);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 3);
     test_int(ecs_get(world, tex, Texture)->width, 6);
     test_int(ecs_get(world, tex, Texture)->height, 2);
@@ -1306,7 +1306,7 @@ void Texture_gpu_reload_changes_image(void) {
 
     ecs_set(world, tex, TexturePath, {.path = green});
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -1897,7 +1897,7 @@ void Texture_gpu_mip_reload_keeps_color(void) {
     test_assert(stbi_write_png(inverted_file, 16, 16, 4, checker, 16 * 4) != 0);
     ecs_set(world, checker_tex, TexturePath, {.path = inverted_file});
     int32_t frames = 0;
-    while (ecs_get(world, checker_tex, TextureStatus)->state == TextureLoading &&
+    while (ecs_get(world, checker_tex, TextureStatus)->state == LoadPending &&
         frames < 100)
     {
         ecs_progress(world, 0);

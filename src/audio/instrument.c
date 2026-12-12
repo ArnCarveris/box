@@ -122,6 +122,101 @@ done:
     return result;
 }
 
+bool box_audio_player_init(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    ecs_entity_t instrument,
+    box_audio_player_t *out)
+{
+    const Instrument *inst = instrument && ecs_is_alive(world, instrument) ?
+        ecs_get(world, instrument, Instrument) : NULL;
+    ecs_os_zeromem(out);
+    out->entity = instrument;
+    out->inst = inst;
+    out->sound = inst ? box_audio_sound_of(world, state, inst->sound) : 0;
+    if (out->sound) {
+        out->state = ecs_get_mut(world, instrument, AudioInstrumentState);
+        out->synth = ecs_has(world, inst->sound, SynthSound);
+        out->legato = out->synth && box_audio_legato_of(world, inst->sound, &out->channel);
+    }
+
+    return out->sound != 0;
+}
+
+uint32_t box_audio_player_note(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    const box_audio_player_t *player,
+    float pitch,
+    float velocity,
+    float gain_scale,
+    float pan,
+    uint64_t start,
+    uint64_t end,
+    uint8_t bus,
+    uint32_t handle,
+    bool release,
+    uint8_t priority)
+{
+    const Instrument *inst = player->inst;
+    AudioInstrumentState *s = player->state;
+    box_audio_oneshot_t next;
+    uint32_t sound = player->sound, flags, result = 0, held;
+    float ratio, gain, v, spread, beat, tempo;
+    int32_t k = -1;
+    if (!sound || !box_audio_reserve(state)) {
+        goto done;
+    }
+
+    ratio = box_audio_note_ratio(world, player->entity, inst, s, pitch);
+    gain_scale = gain_scale > 0 ? (gain_scale < BOX_AUDIO_VOLUME_MAX ? gain_scale :
+        BOX_AUDIO_VOLUME_MAX) : 0.0f;
+    gain = box_audio_note_gain(inst, velocity) * gain_scale;
+    v = velocity > 0 ? (velocity < 1 ? velocity : 1.0f) : 0.0f;
+    spread = box_audio_note_spread(player->entity, inst, s, pitch);
+    pan = spread != 0 ? pan + spread : pan;
+
+    pan = pan > -1 ? (pan < 1 ? pan : 1.0f) : (pan <= -1 ? -1.0f : 0.0f);
+    flags = player->synth ? (inst->gate ? BOX_AUDIO_PLAY_GATE : 0) : BOX_AUDIO_PLAY_ATTACK;
+    handle = handle ? handle : box_audio_new_voice(state);
+    box_audio_timeline_grid(world, state, start, &beat, &tempo);
+    if (player->legato) {
+        k = box_audio_oneshot_legato(state, player->channel);
+    }
+
+    next = (box_audio_oneshot_t){
+        .legato = player->legato,
+        .channel = player->channel,
+        .handle = handle,
+        .sound = sound,
+        .bus = bus,
+        .distances = { .min_distance = 1.0f, .max_distance = 50.0f, .rolloff = 1.0f },
+        .volume = gain,
+        .sent_volume = gain,
+        .sent_pan = pan
+    };
+
+    if (k >= 0) {
+        held = ecs_vec_get_t(&state->oneshots, box_audio_oneshot_t, k)->handle;
+        box_audio_oneshot_replace(state, k, &next);
+        box_audio_write_legato_note(&state->writer, handle, held, sound, bus, gain, pan,
+            ratio, v, beat, tempo, flags, priority, start);
+    } else {
+        box_audio_oneshot_add(world, state, &next);
+        box_audio_write_play_note(&state->writer, handle, sound, bus, gain, pan, ratio, v,
+            beat, tempo, flags, priority, start);
+    }
+
+    if (inst->gate && release && box_audio_reserve(state)) {
+        box_audio_write_voice_release(&state->writer, handle, inst->release,
+            end > start ? end : start);
+    }
+
+    result = handle;
+done:
+    return result;
+}
+
 uint32_t box_audio_instrument_voice(
     ecs_world_t *world,
     box_audio_module_t *state,
@@ -137,80 +232,13 @@ uint32_t box_audio_instrument_voice(
     bool release,
     uint8_t priority)
 {
-    const Instrument *inst = instrument && ecs_is_alive(world, instrument) ?
-        ecs_get(world, instrument, Instrument) : NULL;
-    AudioInstrumentState *s;
-    box_audio_oneshot_t *shots, *shot, next;
-    uint32_t sound = 0, flags, result = 0, held;
-    float ratio, gain, v, spread, beat, tempo;
-    int32_t k = -1, channel = 0;
-    bool synth, legato;
-    if (inst) {
-        sound = box_audio_sound_of(world, state, inst->sound);
+    box_audio_player_t player;
+    uint32_t result = 0;
+    if (box_audio_player_init(world, state, instrument, &player)) {
+        result = box_audio_player_note(world, state, &player, pitch, velocity, gain_scale, pan,
+            start, end, bus, handle, release, priority);
     }
 
-    if (!sound || !box_audio_reserve(state)) {
-        goto done;
-    }
-
-    s = ecs_get_mut(world, instrument, AudioInstrumentState);
-    ratio = box_audio_note_ratio(world, instrument, inst, s, pitch);
-    gain_scale = gain_scale > 0 ? (gain_scale < BOX_AUDIO_VOLUME_MAX ? gain_scale :
-        BOX_AUDIO_VOLUME_MAX) : 0.0f;
-    gain = box_audio_note_gain(inst, velocity) * gain_scale;
-    v = velocity > 0 ? (velocity < 1 ? velocity : 1.0f) : 0.0f;
-    spread = box_audio_note_spread(instrument, inst, s, pitch);
-    pan = spread != 0 ? pan + spread : pan;
-
-    pan = pan > -1 ? (pan < 1 ? pan : 1.0f) : (pan <= -1 ? -1.0f : 0.0f);
-    synth = ecs_has(world, inst->sound, SynthSound);
-    flags = synth ? (inst->gate ? BOX_AUDIO_PLAY_GATE : 0) : BOX_AUDIO_PLAY_ATTACK;
-    legato = synth && box_audio_legato_of(world, inst->sound, &channel);
-    handle = handle ? handle : box_audio_new_voice(state);
-    box_audio_timeline_grid(world, state, start, &beat, &tempo);
-    shots = ecs_vec_first(&state->oneshots);
-    for (k = ecs_vec_count(&state->oneshots) - 1; legato && k >= 0; k --) {
-        if (shots[k].legato && shots[k].channel == channel) {
-            break;
-        }
-    }
-
-    next = (box_audio_oneshot_t){
-        .legato = legato,
-        .channel = channel,
-        .handle = handle,
-        .sound = sound,
-        .bus = bus,
-        .distances = { .min_distance = 1.0f, .max_distance = 50.0f, .rolloff = 1.0f },
-        .volume = gain,
-        .sent_volume = gain,
-        .sent_pan = pan
-    };
-
-    if (legato && k >= 0) {
-        held = shots[k].handle;
-        shots[k] = next;
-        box_audio_write_legato_note(&state->writer, handle, held, sound, bus, gain, pan,
-            ratio, v, beat, tempo, flags, priority, start);
-    } else {
-        if (ecs_vec_count(&state->oneshots) >= BOX_AUDIO_ONESHOT_MAX) {
-            box_audio_oneshot_forget(world, state, ecs_vec_first(&state->oneshots));
-            ecs_vec_remove_ordered_t(&state->oneshots, box_audio_oneshot_t, 0);
-        }
-
-        shot = ecs_vec_append_t(NULL, &state->oneshots, box_audio_oneshot_t);
-        *shot = next;
-        box_audio_write_play_note(&state->writer, handle, sound, bus, gain, pan, ratio, v,
-            beat, tempo, flags, priority, start);
-    }
-
-    if (inst->gate && release && box_audio_reserve(state)) {
-        box_audio_write_voice_release(&state->writer, handle, inst->release,
-            end > start ? end : start);
-    }
-
-    result = handle;
-done:
     return result;
 }
 

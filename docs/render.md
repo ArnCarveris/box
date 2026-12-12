@@ -11,7 +11,7 @@ materials (material.md), effects (effects.md), atmosphere, textures, surfaces.
 | Step | Where | Notes |
 |---|---|---|
 | `box.render.Extract` phase | main thread, after `OnStore` | systems `box.render.extract.*` (Views, Draws, Lights, Shadows, Bake, Reflect, ...) fill the packet |
-| `box.render.Submit` phase | main thread | hands the packet to the ring; `TaskPublish` (box.task) runs after it |
+| `box.render.Submit` phase | main thread | hands the packet to the ring; `box.fps.LoadEnd` runs after it |
 | backend `render` | render thread, or main thread when `Settings.main_thread` | gpu backend (`box_render_gpu_backend`) or null backend |
 
 - A world uses an empty backend that drops every packet until a `Surface` is set or a capture is requested

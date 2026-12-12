@@ -56,7 +56,11 @@ typedef struct {
     ecs_vec_t floating;           /**< Floating children of the element being collected */
     ecs_vec_t scrolls;            /**< Elements whose LayoutScroll was set since the last layout */
     ecs_vec_t shifts;             /**< Of those, the ones whose children only move */
-    ecs_vec_t floats;             /**< Elements with LayoutFloat */
+    ecs_query_t *floats;          /**< Elements with LayoutFloat */
+    ecs_map_t floats_loose;       /**< Floats placed every frame: their anchor or parent is
+                                   *   moved by a Position the layout does not track */
+    bool floats_moved;            /**< A tree was laid out, a scroll moved or a float changed
+                                   *   since the floats were last placed */
     ecs_vec_t ordered;            /**< Parents that got OrderedChildren since the last layout,
                                    *   with their children */
     ecs_vec_t placing;            /**< Floats being placed, sorted by depth */
@@ -95,8 +99,10 @@ void box_layout_observe_children(
 
 /** Place the floating elements against their anchors, outer floats first.
  *
- * Runs after the trees are laid out, every frame, so a float follows an anchor that moved,
- * scrolled or resized. A float whose anchor in another tree changed size is laid out again.
+ * Every float is placed after a tree was laid out, a scroll moved or a float changed, so a float
+ * follows an anchor that moved, scrolled or resized. A float whose anchor is placed by a Position
+ * the layout does not track, such as one in another tree, is placed every frame. A float whose
+ * anchor in another tree changed size is laid out again.
  *
  * @param world The world
  * @param state The state of the layout module
@@ -120,11 +126,13 @@ void box_layout_scroll_shift(
  *
  * @param world The world
  * @param e The element
+ * @param boundary Stop at the first ancestor whose LayoutItem is fixed on both axes
  * @return The root, 0 when the element is not laid out
  */
 ecs_entity_t box_layout_root(
     const ecs_world_t *world,
-    ecs_entity_t e);
+    ecs_entity_t e,
+    bool boundary);
 
 /** Lay out the tree under a root and write the results to its elements.
  *

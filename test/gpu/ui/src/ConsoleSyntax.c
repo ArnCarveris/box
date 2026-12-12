@@ -181,20 +181,9 @@ static ecs_entity_t syntax_log_line(
     ecs_world_t *world,
     int32_t from_bottom)
 {
-    int32_t count = 0;
-    char name[64];
-    while (true) {
-        ecs_os_snprintf(name, sizeof(name), SYNTAX_LOG ".line_%d", count);
-        if (!ecs_lookup(world, name)) {
-            break;
-        }
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, SYNTAX_LOG));
 
-        count ++;
-    }
-
-    ecs_os_snprintf(name, sizeof(name), SYNTAX_LOG ".line_%d", count - 1 - from_bottom);
-
-    return ecs_lookup(world, name);
+    return children.ids[children.count - 1 - from_bottom];
 }
 
 /** Find the line element of the console log that shows a text.
@@ -646,6 +635,7 @@ void ConsoleSyntax_output_lines_by_type(void) {
 
     ecs_os_free(box_console_run(world, "ls two", NULL));
     ecs_progress(world, 0);
+    line = syntax_log_line(world, 1);
     test_str(ecs_get(world, line, Text)->value, "two.a");
     test_int(syntax_count(world, line), 2);
     syntax_span(world, line, 0, 0, 4, con->output.dim);

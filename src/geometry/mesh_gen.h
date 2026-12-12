@@ -24,6 +24,21 @@ typedef struct box_lathe_point_t {
     float v;  /**< V texture coordinate */
 } box_lathe_point_t;
 
+/** Get the normal of a triangle of a mesh, with the length of twice its area.
+ *
+ * @param mesh The mesh
+ * @param a First vertex index
+ * @param b Second vertex index
+ * @param c Third vertex index
+ * @param out The normal
+ */
+void box_mesh_face_normal(
+    const box_mesh_t *mesh,
+    int32_t a,
+    int32_t b,
+    int32_t c,
+    vec3 out);
+
 /** Revolve a profile around the Y axis; rows on the axis become triangle fans.
  *
  * @param mesh The mesh

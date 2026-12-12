@@ -654,6 +654,14 @@ void box_portal_sensors_import(
 void box_portal_shapes_import(
     ecs_world_t *world);
 
+/** Register the portal command that prints the portal options and the traversal of a view, and
+ * its subcommands portal.cull, freeze, lines, areas, occluders, tree and status.
+ *
+ * @param world The world
+ */
+void box_portal_commands_init(
+    ecs_world_t *world);
+
 #ifdef __cplusplus
 }
 #endif

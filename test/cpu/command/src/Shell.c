@@ -12,7 +12,7 @@
 #include "../../../../src/posix.h"
 #include <math.h>
 #include <output.h>
-#include "command.h"
+#include "commands.h"
 
 /** Delta time of a frame of the audio tests, 800 frames at 48000 Hz */
 #define SHELL_AUDIO_DT (1.0f / 60.0f)

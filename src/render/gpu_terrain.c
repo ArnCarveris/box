@@ -27,6 +27,66 @@
 /** Most cells across the mask atlas of a grid mesh */
 #define BOX_GPU_TERRAIN_MASK_COLUMNS (16u)
 
+/** Get the texels across a cell of the bake atlas of a grid mesh: the bake of a tile and the
+ * coarse bake right of it, which has half as many intervals.
+ *
+ * @param texels Texels along an edge of the bake of a tile
+ * @return Texels across the cell
+ */
+static uint32_t box_gpu_terrain_bake_width(
+    uint32_t texels)
+{
+    return texels + (texels + 1u) / 2u;
+}
+
+/** Get the size of an atlas of cells, a cell per slot, grown to hold the cell of a slot: as
+ * many columns as the device fits, up to a most, and twice the rows, at least the row of the
+ * slot.
+ *
+ * @param gpu The backend
+ * @param slot The slot
+ * @param width Texels across a cell
+ * @param height Texels down a cell
+ * @param most_columns Most columns
+ * @param what What the cells hold, for the error of an atlas the device does not fit
+ * @param columns Receives the columns
+ * @param rows Rows of the atlas, 0 for none, receives the rows of the grown atlas
+ * @return Whether the device fits the grown atlas
+ */
+static bool box_gpu_terrain_atlas_grow(
+    box_gpu_t *gpu,
+    uint32_t slot,
+    uint32_t width,
+    uint32_t height,
+    uint32_t most_columns,
+    const char *what,
+    uint32_t *columns,
+    uint32_t *rows)
+{
+    uint32_t limit = gpu->limits.maxTextureDimension2D;
+    bool result = false;
+    *columns = width ? limit / width : 0u;
+    *columns = *columns > most_columns ? most_columns : *columns;
+    if (!*columns || !height) {
+        goto done;
+    }
+
+    uint32_t need = slot / *columns + 1u, most = limit / height;
+    uint32_t grown = *rows * 2u > need ? *rows * 2u : need;
+    grown = grown < 2u ? 2u : grown;
+    grown = grown > most ? most : grown;
+    if (grown < need) {
+        ecs_err("terrain %s exceed device texture capacity", what);
+        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        goto done;
+    }
+
+    *rows = grown;
+    result = true;
+done:
+    return result;
+}
+
 /** Make the mask atlas of a terrain grid mesh hold the cell of a slot: an atlas of twice the
  * rows, at least the row of the slot, whose cells are all copied again, of a new version that
  * the blend groups bind again. An atlas of other masks is made again from the first row.
@@ -46,8 +106,7 @@ static bool box_gpu_terrain_masks_grow(
     WGPUTextureFormat format)
 {
     bool result = true;
-    WGPULimits limits = WGPU_LIMITS_INIT;
-    uint32_t rows = 0, columns, limit;
+    uint32_t rows = 0, columns;
     if (m->terrain_masks && (m->terrain_mask_texels != texels ||
         m->terrain_mask_format != format))
     {
@@ -60,37 +119,15 @@ static bool box_gpu_terrain_masks_grow(
         goto done;
     }
 
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
+    if (!box_gpu_terrain_atlas_grow(gpu, slot, 2u * texels, texels,
+        BOX_GPU_TERRAIN_MASK_COLUMNS, "masks", &columns, &rows))
+    {
         result = false;
         goto done;
     }
 
-    limit = limits.maxTextureDimension2D;
-    columns = texels ? limit / (2u * texels) : 0;
-    columns = columns > BOX_GPU_TERRAIN_MASK_COLUMNS ? BOX_GPU_TERRAIN_MASK_COLUMNS : columns;
-    if (!columns) {
-        result = false;
-        goto done;
-    }
-
-    uint32_t need = slot / columns + 1u, most = limit / texels;
-    rows = rows * 2u > need ? rows * 2u : need;
-    rows = rows < 2u ? 2u : rows;
-    rows = rows > most ? most : rows;
-    if (rows < need) {
-        ecs_err("terrain masks exceed device texture capacity");
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
-        result = false;
-        goto done;
-    }
-
-    if (m->terrain_mask_view) {
-        wgpuTextureViewRelease(m->terrain_mask_view);
-    }
-
-    if (m->terrain_masks) {
-        wgpuTextureRelease(m->terrain_masks);
-    }
+    BOX_GPU_RELEASE(m->terrain_mask_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(m->terrain_masks, wgpuTextureRelease);
 
     m->terrain_masks = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst,
@@ -209,7 +246,6 @@ static bool box_gpu_terrain_grow(
     uint64_t slot_size)
 {
     bool result = true;
-    WGPULimits limits = WGPU_LIMITS_INIT;
     if (m->terrain_slot_size != slot_size) {
         ecs_os_free(m->terrain_serials);
         m->terrain_serials = NULL;
@@ -224,13 +260,9 @@ static bool box_gpu_terrain_grow(
     int64_t slots = m->terrain_slots * 2 > (int64_t)slot + 1
         ? m->terrain_slots * 2 : (int64_t)slot + 1;
     slots = slots < 16 ? 16 : slots;
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
-        result = false;
-        goto done;
-    }
-
-    uint64_t limit = limits.maxStorageBufferBindingSize < limits.maxBufferSize
-        ? limits.maxStorageBufferBindingSize : limits.maxBufferSize;
+    const WGPULimits *limits = &gpu->limits;
+    uint64_t limit = limits->maxStorageBufferBindingSize < limits->maxBufferSize
+        ? limits->maxStorageBufferBindingSize : limits->maxBufferSize;
     if ((uint64_t)slots * slot_size > limit) {
         slots = (int64_t)(limit / slot_size);
     }
@@ -390,9 +422,6 @@ done:
 /** Bindings of the bind group of a sampled terrain (terrain_sample.wgsl) */
 #define BOX_GPU_TERRAIN_SAMPLE_BINDINGS (4)
 
-/** Bytes of the grid of a sampled terrain without cells */
-#define BOX_GPU_TERRAIN_SAMPLE_EMPTY (16u)
-
 _Static_assert(sizeof(box_gpu_terrain_sample_level_t) == 32,
     "TerrainSampleLevel of terrain_sample.wgsl");
 _Static_assert(sizeof(box_gpu_terrain_sample_params_t) == 640,
@@ -442,22 +471,15 @@ void box_gpu_terrain_init(
 
 /** Release the bindings of a sampled terrain.
  *
- * @param ts The bindings, freed
+ * @param ptr The box_gpu_terrain_sample_t, freed
  */
 static void box_gpu_terrain_sample_free(
-    box_gpu_terrain_sample_t *ts)
+    void *ptr)
 {
-    if (ts->group) {
-        wgpuBindGroupRelease(ts->group);
-    }
-
-    if (ts->params) {
-        wgpuBufferRelease(ts->params);
-    }
-
-    if (ts->grid) {
-        wgpuBufferRelease(ts->grid);
-    }
+    box_gpu_terrain_sample_t *ts = ptr;
+    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(ts->params, wgpuBufferRelease);
+    BOX_GPU_RELEASE(ts->grid, wgpuBufferRelease);
 
     ecs_os_free(ts->cells);
     ecs_os_free(ts);
@@ -479,51 +501,28 @@ void box_gpu_terrain_fini(
     ecs_os_free(gpu->terrain_tiles);
     gpu->terrain_tiles = NULL;
     gpu->terrain_tile_count = -1;
-    if (gpu->terrain_sample_layout) {
-        wgpuBindGroupLayoutRelease(gpu->terrain_sample_layout);
-        gpu->terrain_sample_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->terrain_sample_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->terrain_none, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(gpu->terrain_none_params, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->terrain_none_grid, wgpuBufferRelease);
 
     for (i = 0; i < 2; i ++) {
-        if (gpu->terrain_bake_layouts[i]) {
-            wgpuPipelineLayoutRelease(gpu->terrain_bake_layouts[i]);
-            gpu->terrain_bake_layouts[i] = NULL;
-        }
+        BOX_GPU_RELEASE(gpu->terrain_bake_layouts[i], wgpuPipelineLayoutRelease);
     }
 
-    if (gpu->terrain_bake_layout) {
-        wgpuBindGroupLayoutRelease(gpu->terrain_bake_layout);
-        gpu->terrain_bake_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->terrain_bake_layout, wgpuBindGroupLayoutRelease);
 
     for (i = 0; i < 3; i ++) {
-        if (*buffers[i]) {
-            wgpuBufferRelease(*buffers[i]);
-            *buffers[i] = NULL;
-        }
+        BOX_GPU_RELEASE(*buffers[i], wgpuBufferRelease);
     }
 
     for (i = 0; i < BOX_GPU_TERRAIN_BAKE_LAYERS; i ++) {
-        if (gpu->terrain_bake_scratch_layers[i]) {
-            wgpuTextureViewRelease(gpu->terrain_bake_scratch_layers[i]);
-            gpu->terrain_bake_scratch_layers[i] = NULL;
-        }
+        BOX_GPU_RELEASE(gpu->terrain_bake_scratch_layers[i], wgpuTextureViewRelease);
     }
 
-    if (gpu->terrain_bake_scratch) {
-        wgpuTextureRelease(gpu->terrain_bake_scratch);
-        gpu->terrain_bake_scratch = NULL;
-    }
-
-    if (gpu->terrain_bake_empty_view) {
-        wgpuTextureViewRelease(gpu->terrain_bake_empty_view);
-        gpu->terrain_bake_empty_view = NULL;
-    }
-
-    if (gpu->terrain_bake_empty) {
-        wgpuTextureRelease(gpu->terrain_bake_empty);
-        gpu->terrain_bake_empty = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->terrain_bake_scratch, wgpuTextureRelease);
+    BOX_GPU_RELEASE(gpu->terrain_bake_empty_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->terrain_bake_empty, wgpuTextureRelease);
 }
 
 /** Split an absolute coordinate into whole meters and the rest of a meter.
@@ -571,7 +570,7 @@ static void box_gpu_terrain_params(
     out->counts[3] = (uint32_t)foci;
     if (levels) {
         out->layout[0] = (uint32_t)(m->terrain_slot_size /
-            (texels + (texels + 1u) / 2u) / 4u);
+            box_gpu_terrain_bake_width(texels) / 4u);
         out->layout[1] = (uint32_t)(m->terrain_slot_size / 4u);
         if (s->masks && m->terrain_mask_view && m->terrain_mask_texels == texels) {
             out->layout[2] = m->terrain_mask_texels;
@@ -649,9 +648,7 @@ static void box_gpu_terrain_sample(
     }
 
     if (!ts->grid || ts->grid_size < bytes) {
-        if (ts->grid) {
-            wgpuBufferRelease(ts->grid);
-        }
+        BOX_GPU_RELEASE(ts->grid, wgpuBufferRelease);
 
         ts->grid = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
@@ -699,9 +696,7 @@ static void box_gpu_terrain_sample(
         goto done;
     }
 
-    if (ts->group) {
-        wgpuBindGroupRelease(ts->group);
-    }
+    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
 
     WGPUBindGroupEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
         {
@@ -730,183 +725,66 @@ void box_gpu_terrain_samples(
     const box_render_packet_t *packet)
 {
     int32_t i, count = ecs_vec_count(&packet->terrain_samples);
-    ecs_entity_t stale[16];
-    int32_t stale_count;
     for (i = 0; i < count; i ++) {
         box_gpu_terrain_sample(gpu, packet, ecs_vec_get_t(&packet->terrain_samples,
             box_render_terrain_sample_t, i));
     }
 
-    do {
-        ecs_map_iter_t it = ecs_map_iter(&gpu->terrain_samples);
-        stale_count = 0;
-        while (ecs_map_next(&it) && stale_count < 16) {
-            box_gpu_terrain_sample_t *ts = ecs_map_ptr(&it);
-            if (ts->frame != packet->frame) {
-                stale[stale_count ++] = ecs_map_key(&it);
-            }
-        }
+    box_gpu_map_sweep(&gpu->terrain_samples, packet->frame,
+        offsetof(box_gpu_terrain_sample_t, frame), box_gpu_terrain_sample_free);
+}
 
-        for (i = 0; i < stale_count; i ++) {
-            box_gpu_terrain_sample_free(ecs_map_get_deref(&gpu->terrain_samples,
-                box_gpu_terrain_sample_t, stale[i]));
-            ecs_map_remove(&gpu->terrain_samples, stale[i]);
-        }
-    } while (stale_count);
+/** Get the bind group of no sampled terrain, created on first use: zero params and an empty
+ * grid, so terrain_sample.wgsl samples a plane.
+ *
+ * @param gpu The backend
+ * @return The group
+ */
+static WGPUBindGroup box_gpu_terrain_none(
+    box_gpu_t *gpu)
+{
+    if (gpu->terrain_none) {
+        goto done;
+    }
+
+    gpu->terrain_none_params = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Uniform,
+        .size = (sizeof(box_gpu_terrain_sample_params_t) + 15) & ~(uint64_t)15
+    });
+    gpu->terrain_none_grid = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage,
+        .size = 16
+    });
+    WGPUBindGroupEntry entries[4] = {
+        {
+            .binding = 0,
+            .buffer = gpu->terrain_none_params,
+            .size = sizeof(box_gpu_terrain_sample_params_t)
+        },
+        { .binding = 1, .buffer = gpu->terrain_none_grid, .size = 16 },
+        { .binding = 2, .buffer = gpu->no_assets, .size = WGPU_WHOLE_SIZE },
+        { .binding = 3, .textureView = gpu->white->linear }
+    };
+    gpu->terrain_none = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = gpu->terrain_sample_layout,
+        .entryCount = 4,
+        .entries = entries
+    });
+done:
+    return gpu->terrain_none;
 }
 
 WGPUBindGroup box_gpu_terrain_sample_group(
     box_gpu_t *gpu,
     ecs_entity_t terrain)
 {
-    box_gpu_terrain_sample_t *ts = ecs_map_get_deref(&gpu->terrain_samples,
-        box_gpu_terrain_sample_t, terrain);
-
-    return ts ? ts->group : NULL;
-}
-
-bool box_render_gpu_terrain_compute(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    const char *path,
-    const void *in,
-    uint32_t in_size,
-    void *out,
-    uint32_t out_size,
-    uint32_t groups)
-{
-    bool result = false;
-    box_render_gpu_stats_t stats;
-    box_shader_output_t code = {0};
-    WGPUShaderModule module = NULL;
-    WGPUBindGroupLayout layout = NULL;
-    WGPUPipelineLayout pipeline_layout = NULL;
-    WGPUComputePipeline pipeline = NULL;
-    WGPUBuffer input = NULL, output = NULL;
-    WGPUBindGroup group = NULL;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready || !out_size || (out_size & 3) ||
-        (in_size & 3) || !groups)
-    {
-        goto done;
+    box_gpu_terrain_sample_t *ts = terrain
+        ? ecs_map_get_deref(&gpu->terrain_samples, box_gpu_terrain_sample_t, terrain)
+        : NULL;
+    WGPUBindGroup result = ts ? ts->group : NULL;
+    if (!terrain) {
+        result = box_gpu_terrain_none(gpu);
     }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_terrain_compute needs RenderSettings.main_thread and box_render_sync");
-    WGPUBindGroup sampled = renders ? box_gpu_terrain_sample_group(gpu, terrain) : NULL;
-    if (!sampled) {
-        goto done;
-    }
-
-    if (box_shader_preprocess(&(box_shader_desc_t){ .path = path }, &code)) {
-        ecs_err("%s", code.error ? code.error : path);
-        goto done;
-    }
-
-    WGPUShaderSourceWGSL wgsl = {
-        .chain = { .sType = WGPUSType_ShaderSourceWGSL },
-        .code = { .data = code.code, .length = WGPU_STRLEN }
-    };
-    module = wgpuDeviceCreateShaderModule(gpu->device, &(WGPUShaderModuleDescriptor){
-        .nextInChain = &wgsl.chain,
-        .label = { .data = path, .length = WGPU_STRLEN }
-    });
-    WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        }
-    };
-    layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &(WGPUBindGroupLayoutDescriptor){
-        .entryCount = 2,
-        .entries = entries
-    });
-    WGPUBindGroupLayout layouts[2] = { gpu->terrain_sample_layout, layout };
-    pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = layouts
-        });
-    pipeline = wgpuDeviceCreateComputePipeline(gpu->device, &(WGPUComputePipelineDescriptor){
-        .layout = pipeline_layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = "main", .length = WGPU_STRLEN }
-        }
-    });
-    uint64_t in_bytes = in_size ? in_size : BOX_GPU_TERRAIN_SAMPLE_EMPTY;
-    input = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
-        .size = in_bytes
-    });
-    if (in_size) {
-        wgpuQueueWriteBuffer(gpu->queue, input, 0, in, in_size);
-    }
-
-    output = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc,
-        .size = out_size
-    });
-    WGPUBindGroupEntry bindings[2] = {
-        { .binding = 0, .buffer = input, .size = in_bytes },
-        { .binding = 1, .buffer = output, .size = out_size }
-    };
-    group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = layout,
-        .entryCount = 2,
-        .entries = bindings
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL,
-        "terrain");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, sampled, 0, NULL);
-    wgpuComputePassEncoderSetBindGroup(pass, 1, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
-    result = box_gpu_read(gpu, output, 0, out_size, out);
-done:
-    if (group) {
-        wgpuBindGroupRelease(group);
-    }
-
-    if (output) {
-        wgpuBufferRelease(output);
-    }
-
-    if (input) {
-        wgpuBufferRelease(input);
-    }
-
-    if (pipeline) {
-        wgpuComputePipelineRelease(pipeline);
-    }
-
-    if (pipeline_layout) {
-        wgpuPipelineLayoutRelease(pipeline_layout);
-    }
-
-    if (layout) {
-        wgpuBindGroupLayoutRelease(layout);
-    }
-
-    if (module) {
-        wgpuShaderModuleRelease(module);
-    }
-
-    box_shader_output_fini(&code);
 
     return result;
 }
@@ -980,15 +858,8 @@ typedef struct box_gpu_terrain_bake_draw_t {
 void box_gpu_terrain_bake_free(
     box_gpu_mesh_t *m)
 {
-    if (m->terrain_bake_view) {
-        wgpuTextureViewRelease(m->terrain_bake_view);
-        m->terrain_bake_view = NULL;
-    }
-
-    if (m->terrain_bake) {
-        wgpuTextureRelease(m->terrain_bake);
-        m->terrain_bake = NULL;
-    }
+    BOX_GPU_RELEASE(m->terrain_bake_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(m->terrain_bake, wgpuTextureRelease);
 
     ecs_os_free(m->terrain_bake_keys);
     m->terrain_bake_keys = NULL;
@@ -1024,8 +895,8 @@ static bool box_gpu_terrain_bake_grow(
     uint32_t slot)
 {
     bool result = true;
-    WGPULimits limits = WGPU_LIMITS_INIT;
-    uint32_t texels = box_gpu_terrain_bake_texels(m), rows = 0, columns, width;
+    uint32_t texels = box_gpu_terrain_bake_texels(m), rows = 0, columns;
+    uint32_t width = box_gpu_terrain_bake_width(texels);
     if (!texels) {
         result = false;
         goto done;
@@ -1038,26 +909,9 @@ static bool box_gpu_terrain_bake_grow(
         }
     }
 
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
-        result = false;
-        goto done;
-    }
-
-    width = texels + (texels + 1u) / 2u;
-    columns = limits.maxTextureDimension2D / width;
-    columns = columns > BOX_GPU_TERRAIN_BAKE_COLUMNS ? BOX_GPU_TERRAIN_BAKE_COLUMNS : columns;
-    if (!columns) {
-        result = false;
-        goto done;
-    }
-
-    uint32_t need = slot / columns + 1u, most = limits.maxTextureDimension2D / texels;
-    rows = rows * 2u > need ? rows * 2u : need;
-    rows = rows < 2u ? 2u : rows;
-    rows = rows > most ? most : rows;
-    if (rows < need) {
-        ecs_err("terrain bakes exceed device texture capacity");
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+    if (!box_gpu_terrain_atlas_grow(gpu, slot, width, texels, BOX_GPU_TERRAIN_BAKE_COLUMNS,
+        "bakes", &columns, &rows))
+    {
         result = false;
         goto done;
     }
@@ -1092,10 +946,7 @@ static bool box_gpu_terrain_bake_grow(
             &(WGPUTexelCopyTextureInfo){
                 .texture = m->terrain_bake, .aspect = WGPUTextureAspect_All },
             &(WGPUExtent3D){ columns * width, kept * texels, BOX_GPU_TERRAIN_BAKE_LAYERS });
-        WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-        wgpuQueueSubmit(gpu->queue, 1, &commands);
-        wgpuCommandBufferRelease(commands);
-        wgpuCommandEncoderRelease(encoder);
+        box_gpu_submit(gpu, encoder);
         wgpuTextureRelease(old);
     }
 
@@ -1251,9 +1102,7 @@ static void box_gpu_terrain_bake_buffer(
         goto done;
     }
 
-    if (*buffer) {
-        wgpuBufferRelease(*buffer);
-    }
+    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
 
     *size = bytes > *size * 2u ? bytes : *size * 2u;
     *size = (*size + 255u) & ~(uint64_t)255u;
@@ -1354,7 +1203,7 @@ static void box_gpu_terrain_bake_clear(
     box_gpu_mesh_t *m,
     uint32_t slot)
 {
-    uint32_t texels = m->terrain_bake_texels, width = texels + (texels + 1u) / 2u;
+    uint32_t texels = m->terrain_bake_texels, width = box_gpu_terrain_bake_width(texels);
     box_gpu_terrain_bake_key_t *key = &m->terrain_bake_keys[slot];
     if (!key->baked) {
         goto done;
@@ -1517,35 +1366,26 @@ static bool box_gpu_terrain_bake_scratch(
     uint32_t texels,
     uint32_t tiles)
 {
-    WGPULimits limits = WGPU_LIMITS_INIT;
-    uint32_t width = texels + (texels + 1u) / 2u, columns, rows, i;
+    uint32_t limit = gpu->limits.maxTextureDimension2D;
+    uint32_t width = box_gpu_terrain_bake_width(texels), columns, rows, i;
     bool result = true;
     if (gpu->terrain_bake_scratch && gpu->terrain_bake_scratch_texels == texels) {
         goto done;
     }
 
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
-        result = false;
-        goto done;
-    }
-
-    columns = limits.maxTextureDimension2D / width;
+    columns = limit / width;
     columns = columns > tiles ? tiles : columns;
     rows = columns ? (tiles + columns - 1u) / columns : 0u;
-    if (!columns || rows * texels > limits.maxTextureDimension2D) {
+    if (!columns || rows * texels > limit) {
         result = false;
         goto done;
     }
 
     for (i = 0; i < BOX_GPU_TERRAIN_BAKE_LAYERS; i ++) {
-        if (gpu->terrain_bake_scratch_layers[i]) {
-            wgpuTextureViewRelease(gpu->terrain_bake_scratch_layers[i]);
-        }
+        BOX_GPU_RELEASE(gpu->terrain_bake_scratch_layers[i], wgpuTextureViewRelease);
     }
 
-    if (gpu->terrain_bake_scratch) {
-        wgpuTextureRelease(gpu->terrain_bake_scratch);
-    }
+    BOX_GPU_RELEASE(gpu->terrain_bake_scratch, wgpuTextureRelease);
 
     gpu->terrain_bake_scratch = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc,
@@ -1588,7 +1428,7 @@ static void box_gpu_terrain_bake_cell(
     uint32_t *y)
 {
     uint32_t texels = gpu->terrain_bake_scratch_texels;
-    *x = (tile % gpu->terrain_bake_scratch_columns) * (texels + (texels + 1u) / 2u);
+    *x = (tile % gpu->terrain_bake_scratch_columns) * box_gpu_terrain_bake_width(texels);
     *y = (tile / gpu->terrain_bake_scratch_columns) * texels;
 }
 
@@ -1757,7 +1597,7 @@ static void box_gpu_terrain_bake_pass(
     wgpuRenderPassEncoderRelease(pass);
     wgpuBindGroupRelease(bake_group);
 
-    uint32_t texels = m->terrain_bake_texels, width = texels + (texels + 1u) / 2u;
+    uint32_t texels = m->terrain_bake_texels, width = box_gpu_terrain_bake_width(texels);
     for (i = start; i + 1 < end; i += 2) {
         uint32_t slot = list[i].bake->slot, x, y;
         if (!baked[i - start] || !baked[i + 1 - start]) {
@@ -1858,30 +1698,6 @@ done:
     ecs_os_free(keys);
     ecs_os_free(params);
     ecs_os_free(slots);
-}
-
-#else
-
-bool box_render_gpu_terrain_compute(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    const char *path,
-    const void *in,
-    uint32_t in_size,
-    void *out,
-    uint32_t out_size,
-    uint32_t groups)
-{
-    (void)world;
-    (void)terrain;
-    (void)path;
-    (void)in;
-    (void)in_size;
-    (void)out;
-    (void)out_size;
-    (void)groups;
-
-    return false;
 }
 
 #endif

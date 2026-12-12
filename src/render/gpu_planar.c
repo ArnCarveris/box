@@ -115,7 +115,7 @@ void box_gpu_planar_init(
     result->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &result->layout });
-    result->sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+    result->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
@@ -156,22 +156,12 @@ static void box_gpu_planar_array_release(
     uint32_t m;
     for (k = 0; k < BOX_PLANAR_REFLECTION_MAX; k ++) {
         for (m = 0; m < BOX_GPU_PLANAR_MIPS; m ++) {
-            if (a->mips[k][m]) {
-                wgpuTextureViewRelease(a->mips[k][m]);
-                a->mips[k][m] = NULL;
-            }
+            BOX_GPU_RELEASE(a->mips[k][m], wgpuTextureViewRelease);
         }
     }
 
-    if (a->all) {
-        wgpuTextureViewRelease(a->all);
-        a->all = NULL;
-    }
-
-    if (a->texture) {
-        wgpuTextureRelease(a->texture);
-        a->texture = NULL;
-    }
+    BOX_GPU_RELEASE(a->all, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(a->texture, wgpuTextureRelease);
 }
 
 /** Release the pyramid pipelines.
@@ -181,15 +171,8 @@ static void box_gpu_planar_array_release(
 static void box_gpu_planar_pipelines_free(
     box_gpu_planar_t *p)
 {
-    if (p->copy) {
-        wgpuRenderPipelineRelease(p->copy);
-        p->copy = NULL;
-    }
-
-    if (p->down) {
-        wgpuRenderPipelineRelease(p->down);
-        p->down = NULL;
-    }
+    BOX_GPU_RELEASE(p->copy, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(p->down, wgpuRenderPipelineRelease);
 }
 
 /** Create a pyramid pipeline of the planar shader into the HDR format.
@@ -269,25 +252,10 @@ done:
 static void box_gpu_planar_image_release(
     box_gpu_planar_image_t *img)
 {
-    if (img->color_view) {
-        wgpuTextureViewRelease(img->color_view);
-        img->color_view = NULL;
-    }
-
-    if (img->color) {
-        wgpuTextureRelease(img->color);
-        img->color = NULL;
-    }
-
-    if (img->depth_view) {
-        wgpuTextureViewRelease(img->depth_view);
-        img->depth_view = NULL;
-    }
-
-    if (img->depth) {
-        wgpuTextureRelease(img->depth);
-        img->depth = NULL;
-    }
+    BOX_GPU_RELEASE(img->color_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(img->color, wgpuTextureRelease);
+    BOX_GPU_RELEASE(img->depth_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(img->depth, wgpuTextureRelease);
 }
 
 void box_gpu_planar_fini(
@@ -314,7 +282,6 @@ void box_gpu_planar_fini(
     box_gpu_planar_pipelines_free(p);
     wgpuPipelineLayoutRelease(p->pipeline_layout);
     wgpuBindGroupLayoutRelease(p->layout);
-    wgpuSamplerRelease(p->sampler);
     wgpuTextureViewRelease(p->none_view);
     wgpuTextureRelease(p->none);
     ecs_vec_fini_t(NULL, &p->images, box_gpu_planar_image_t*);
@@ -978,9 +945,7 @@ void box_gpu_planar_render(
         box_gpu_planar_pyramid(gpu, encoder, array, img, pass->mirror);
     }
 
-    if (group) {
-        wgpuBindGroupRelease(group);
-    }
+    BOX_GPU_RELEASE(group, wgpuBindGroupRelease);
 }
 
 void box_gpu_planar_sweep(
@@ -1018,21 +983,14 @@ bool box_render_gpu_read_planar(
     int32_t count)
 {
     bool result = false;
-    box_render_gpu_stats_t stats;
-    uint16_t *texels = NULL;
     const box_gpu_planar_image_t *img = NULL;
     int32_t i;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_planar");
+    if (!gpu) {
         goto done;
     }
 
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_read_planar needs RenderSettings.main_thread and box_render_sync");
-    for (i = 0; renders && gpu->planar && i < ecs_vec_count(&gpu->planar->images) && !img;
-        i ++)
-    {
+    for (i = 0; gpu->planar && i < ecs_vec_count(&gpu->planar->images) && !img; i ++) {
         const box_gpu_planar_image_t *candidate = *ecs_vec_get_t(
             &gpu->planar->images, box_gpu_planar_image_t*, i);
         if (candidate->view == view && candidate->slot == slot) {
@@ -1061,39 +1019,9 @@ bool box_render_gpu_read_planar(
         goto done;
     }
 
-    uint32_t x, y, w = img->width, h = img->height, row = w * 8;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * h
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = img->color,
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = h },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ w, h, 1 });
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
-    texels = ecs_os_malloc((ecs_size_t)(stride * h));
-    result = box_gpu_read(gpu, buffer, 0, stride * h, texels);
-    wgpuBufferRelease(buffer);
-    for (y = 0; result && y < h; y ++) {
-        const uint16_t *line = texels + (size_t)y * (stride / 2);
-        for (x = 0; x < w * 4; x ++) {
-            out[(size_t)y * w * 4 + x] = box_gpu_half_to_float(line[x]);
-        }
-    }
-
+    result = box_gpu_read_rgba16f(gpu, img->color, (WGPUOrigin3D){0}, img->width, img->height,
+        out);
 done:
-    ecs_os_free(texels);
 
     return result;
 }

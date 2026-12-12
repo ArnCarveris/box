@@ -144,9 +144,6 @@ struct box_gpu_particles_t {
     WGPUPipelineLayout sim_pipeline_layout; /**< Pipeline layout of the compute passes: the
                                      *   simulation and the sampled terrain, created with the
                                      *   first compute pipelines */
-    WGPUBuffer no_terrain_params;   /**< Params of no sampled terrain, zero */
-    WGPUBuffer no_terrain_grid;     /**< Grid of no sampled terrain */
-    WGPUBindGroup no_terrain;       /**< The sampled terrain of pools without one */
     WGPUComputePipeline integrate;  /**< Ages and moves the used slots of the pools */
     WGPUComputePipeline spawn;      /**< Writes the spawned particles into their slots */
     int32_t sim_revision;           /**< Revision of the shader the compute pipelines use */
@@ -254,15 +251,8 @@ static void box_gpu_particle_groups_clear(
     }
 
     ecs_vec_clear(&s->groups);
-    if (s->sim_group) {
-        wgpuBindGroupRelease(s->sim_group);
-        s->sim_group = NULL;
-    }
-
-    if (s->cull_group) {
-        wgpuBindGroupRelease(s->cull_group);
-        s->cull_group = NULL;
-    }
+    BOX_GPU_RELEASE(s->sim_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(s->cull_group, wgpuBindGroupRelease);
 }
 
 /** Make a buffer hold a number of bytes, growing it in powers of two and forgetting the bind
@@ -291,9 +281,7 @@ static void box_gpu_particle_reserve(
         capacity *= 2;
     }
 
-    if (*buffer) {
-        wgpuBufferRelease(*buffer);
-    }
+    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
 
     *buffer = box_gpu_particle_buffer(gpu, capacity, usage);
     *size = capacity;
@@ -432,7 +420,7 @@ void box_gpu_particles_init(
     box_gpu_t *gpu)
 {
     box_gpu_particles_t *s = ecs_os_calloc_t(box_gpu_particles_t);
-    WGPULimits limits = WGPU_LIMITS_INIT;
+    uint32_t storage = gpu->limits.maxStorageBuffersPerShaderStage;
     int32_t i;
     WGPUBindGroupLayoutEntry sim[7] = {
         {
@@ -475,14 +463,11 @@ void box_gpu_particles_init(
             }
         }
     };
-    if (wgpuDeviceGetLimits(gpu->device, &limits) == WGPUStatus_Success &&
-        limits.maxStorageBuffersPerShaderStage != WGPU_LIMIT_U32_UNDEFINED &&
-        (limits.maxStorageBuffersPerShaderStage < BOX_GPU_PARTICLE_VERTEX_STORAGE ||
-            limits.maxStorageBuffersPerShaderStage < BOX_GPU_PARTICLE_SIM_STORAGE ||
-            limits.maxStorageBuffersPerShaderStage < BOX_GPU_PARTICLE_CULL_STORAGE))
+    if (storage != WGPU_LIMIT_U32_UNDEFINED && (storage < BOX_GPU_PARTICLE_VERTEX_STORAGE ||
+        storage < BOX_GPU_PARTICLE_SIM_STORAGE || storage < BOX_GPU_PARTICLE_CULL_STORAGE))
     {
         ecs_warn("particles need %u storage buffers per shader stage, the device has %u",
-            BOX_GPU_PARTICLE_SIM_STORAGE, limits.maxStorageBuffersPerShaderStage);
+            BOX_GPU_PARTICLE_SIM_STORAGE, storage);
     }
 
     s->sim_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
@@ -521,17 +506,6 @@ static void box_gpu_particle_draw_reset(
     s->draw_count = 0;
 }
 
-/** Release a webgpu object when it exists.
- *
- * @param obj The object
- * @param release The release function of its type
- */
-#define BOX_GPU_PARTICLE_RELEASE(obj, release) \
-    if (obj) { \
-        release(obj); \
-        obj = NULL; \
-    }
-
 /** Release the compute pipelines, which are created again with the current simulation shader.
  *
  * @param s The particle state
@@ -539,8 +513,8 @@ static void box_gpu_particle_draw_reset(
 static void box_gpu_particle_sim_reset(
     box_gpu_particles_t *s)
 {
-    BOX_GPU_PARTICLE_RELEASE(s->integrate, wgpuComputePipelineRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->spawn, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->integrate, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->spawn, wgpuComputePipelineRelease);
 }
 
 /** Release the pipelines, layouts, buffers and lists of the cull.
@@ -552,16 +526,16 @@ static void box_gpu_particle_cull_fini(
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_PARTICLE_CULLS; i ++) {
-        BOX_GPU_PARTICLE_RELEASE(s->culls[i], wgpuComputePipelineRelease);
+        BOX_GPU_RELEASE(s->culls[i], wgpuComputePipelineRelease);
     }
 
-    BOX_GPU_PARTICLE_RELEASE(s->cull_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->cull_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->cull_uniforms, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->runs, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->scan, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->args, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->visible, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->cull_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->cull_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->cull_uniforms, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->runs, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->scan, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->args, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->visible, wgpuBufferRelease);
     ecs_vec_fini_t(NULL, &s->cull_views, box_gpu_particle_view_t);
     ecs_vec_fini_t(NULL, &s->cull_runs, box_gpu_particle_run_t);
     ecs_vec_fini_t(NULL, &s->cull_data, uint8_t);
@@ -582,22 +556,19 @@ void box_gpu_particles_fini(
     box_gpu_particle_draw_reset(s);
     box_gpu_particle_sim_reset(s);
     box_gpu_particle_cull_fini(s);
-    BOX_GPU_PARTICLE_RELEASE(s->sim_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->sim_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->no_terrain, wgpuBindGroupRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->no_terrain_params, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->no_terrain_grid, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->draw_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->no_depth_view, wgpuTextureViewRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->depth_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->no_depth, wgpuTextureRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->blocks, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->slots, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->work, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->batches, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->chunks, wgpuBufferRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->no_table, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->sim_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->sim_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->draw_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->no_depth_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(s->depth_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->no_depth, wgpuTextureRelease);
+    BOX_GPU_RELEASE(s->blocks, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->slots, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->work, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->batches, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->chunks, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->no_table, wgpuBufferRelease);
     ecs_vec_fini_t(NULL, &s->groups, box_gpu_particle_group_t);
     ecs_vec_fini_t(NULL, &s->block_data, uint8_t);
     ecs_vec_fini_t(NULL, &s->slot_data, uint32_t);
@@ -661,24 +632,6 @@ static void box_gpu_particle_sim_layout(
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = layouts
         });
-    s->no_terrain_params = box_gpu_particle_buffer(gpu, sizeof(box_gpu_terrain_sample_params_t),
-        WGPUBufferUsage_Uniform);
-    s->no_terrain_grid = box_gpu_particle_buffer(gpu, 16, WGPUBufferUsage_Storage);
-    WGPUBindGroupEntry entries[4] = {
-        {
-            .binding = 0,
-            .buffer = s->no_terrain_params,
-            .size = sizeof(box_gpu_terrain_sample_params_t)
-        },
-        { .binding = 1, .buffer = s->no_terrain_grid, .size = 16 },
-        { .binding = 2, .buffer = gpu->no_assets, .size = WGPU_WHOLE_SIZE },
-        { .binding = 3, .textureView = gpu->white->linear }
-    };
-    s->no_terrain = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = gpu->terrain_sample_layout,
-        .entryCount = 4,
-        .entries = entries
-    });
 done:
     return;
 }
@@ -1247,11 +1200,13 @@ void box_gpu_particles_simulate(
         const box_gpu_particle_dispatch_t *d = ecs_vec_get_t(
             &s->dispatches, box_gpu_particle_dispatch_t, i);
         uint32_t offset = d->batch * BOX_GPU_PARTICLE_BATCH_STRIDE;
-        WGPUBindGroup terrain = d->terrain
-            ? box_gpu_terrain_sample_group(gpu, d->terrain)
-            : NULL;
+        WGPUBindGroup terrain = box_gpu_terrain_sample_group(gpu, d->terrain);
+        if (!terrain) {
+            terrain = box_gpu_terrain_sample_group(gpu, 0);
+        }
+
         wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-        wgpuComputePassEncoderSetBindGroup(pass, 1, terrain ? terrain : s->no_terrain, 0, NULL);
+        wgpuComputePassEncoderSetBindGroup(pass, 1, terrain, 0, NULL);
         wgpuComputePassEncoderSetPipeline(pass, d->spawn ? s->spawn : s->integrate);
         wgpuComputePassEncoderDispatchWorkgroups(pass, d->groups, 1, 1);
     }
@@ -1683,9 +1638,7 @@ bool box_gpu_particles_draw(
         result = true;
     }
 
-    if (depth_group) {
-        wgpuBindGroupRelease(depth_group);
-    }
+    BOX_GPU_RELEASE(depth_group, wgpuBindGroupRelease);
 
     return result;
 }

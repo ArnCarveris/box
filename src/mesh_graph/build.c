@@ -7,16 +7,25 @@
 #include "mesh_graph.h"
 #include "../jobs/jobs.h"
 
+/** A job that evaluates one connected component of a plan */
+typedef struct box_mg_job_t {
+    box_mg_plan_t *plan;         /**< The plan, shared by the jobs of its components */
+    int32_t component;           /**< The component the job evaluates */
+    double time;                 /**< Seconds the evaluation took */
+} box_mg_job_t;
+
 void box_mesh_graph_status(
     ecs_world_t *world,
     const box_mg_record_t *r,
-    MeshGraphState state,
+    LoadState state,
     const char *error)
 {
     MeshGraphStatus status = {
-        .state = state,
-        .revision = r->revision,
-        .error = state == MeshGraphFailed ? ECS_CONST_CAST(char*, error) : NULL,
+        .load = {
+            .state = state,
+            .revision = r->revision,
+            .error = state == LoadFailed ? ECS_CONST_CAST(char*, error) : NULL
+        },
         .vertices = r->vertices,
         .triangles = r->triangles,
         .time = r->time,
@@ -110,7 +119,7 @@ box_mg_output_t* box_mesh_graph_output(
     if (!result) {
         result = ecs_map_insert_alloc_t(&g->outputs, box_mg_output_t, node);
         ecs_os_memset_t(result, 0, box_mg_output_t);
-        result->node = node;
+        ecs_vec_init_t(NULL, &result->users, ecs_entity_t, 0);
     }
 
     return result;
@@ -121,11 +130,22 @@ void box_mesh_graph_unreach(
     box_mg_record_t *r)
 {
     const ecs_entity_t *reached = ecs_vec_first_t(&r->reached, ecs_entity_t);
-    int32_t i, count = ecs_vec_count(&r->reached);
+    int32_t i, j, count = ecs_vec_count(&r->reached);
     for (i = 0; i < count; i ++) {
-        ecs_map_val_t *users = ecs_map_get(&g->reached, reached[i]);
-        if (users && !-- *users) {
-            ecs_map_remove(&g->reached, reached[i]);
+        ecs_vec_t *records = ecs_map_get_deref(&g->reached, ecs_vec_t, reached[i]);
+        ecs_entity_t *entities = records ? ecs_vec_first_t(records, ecs_entity_t) : NULL;
+        int32_t users = records ? ecs_vec_count(records) : 0;
+        for (j = 0; j < users; j ++) {
+            if (entities[j] == r->entity) {
+                entities[j] = entities[-- users];
+                ecs_vec_remove_last(records);
+                break;
+            }
+        }
+
+        if (records && !users) {
+            ecs_vec_fini_t(NULL, records, ecs_entity_t);
+            ecs_map_remove_free(&g->reached, reached[i]);
         }
     }
 
@@ -144,7 +164,13 @@ static void box_mesh_graph_reach(
     const ecs_entity_t *reached = ecs_vec_first_t(&r->reached, ecs_entity_t);
     int32_t i, count = ecs_vec_count(&r->reached);
     for (i = 0; i < count; i ++) {
-        ecs_map_ensure(&g->reached, reached[i])[0] ++;
+        ecs_vec_t *records = ecs_map_get_deref(&g->reached, ecs_vec_t, reached[i]);
+        if (!records) {
+            records = ecs_map_insert_alloc_t(&g->reached, ecs_vec_t, reached[i]);
+            ecs_vec_init_t(NULL, records, ecs_entity_t, 1);
+        }
+
+        *ecs_vec_append_t(NULL, records, ecs_entity_t) = r->entity;
     }
 }
 
@@ -178,14 +204,7 @@ void box_mesh_graph_deliver(
     }
 
     box_mg_cache_trim(world, g);
-    ecs_vec_init_t(NULL, &shapes, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&g->records);
-    while (ecs_map_next(&it)) {
-        box_mg_record_t *r = ecs_map_ptr(&it);
-        if (r->output == output) {
-            *ecs_vec_append_t(NULL, &shapes, ecs_entity_t) = r->entity;
-        }
-    }
+    shapes = ecs_vec_copy_t(NULL, &out->users, ecs_entity_t);
 
     count = ecs_vec_count(&shapes);
     for (i = 0; i < count; i ++) {
@@ -252,8 +271,8 @@ static void box_mesh_graph_accept(
         r->level_triangles[l] = l < levels ? values[l]->mesh.index_count / 3 : 0;
     }
 
-    if (r->output == output && generation == r->submitted) {
-        box_mesh_graph_status(world, r, MeshGraphReady, NULL);
+    if (r->output == output && generation == r->submitted && !r->dirty) {
+        box_mesh_graph_status(world, r, LoadReady, NULL);
     }
 }
 
@@ -286,48 +305,51 @@ static void box_mesh_graph_accept_delivered(
     }
 
     if (generation == r->submitted) {
-        box_mesh_graph_status(world, r, MeshGraphReady, NULL);
+        box_mesh_graph_status(world, r, LoadReady, NULL);
     }
 }
 
-/** Run the plan of a job on a worker.
+/** Evaluate the component of a plan of a job on a worker.
  *
- * @param ctx The plan
+ * @param ctx The job
  */
 static void box_mesh_graph_work(
     void *ctx)
 {
-    box_mg_plan_t *plan = ctx;
+    box_mg_job_t *job = ctx;
     ecs_time_t start = {0};
     ecs_time_measure(&start);
-    box_mg_plan_eval(plan);
-    plan->time = ecs_time_measure(&start);
-    ecs_os_mutex_lock(plan->sync->lock);
-    plan->sync->working --;
-    ecs_os_mutex_unlock(plan->sync->lock);
+    box_mg_plan_eval(job->plan, job->component);
+    job->time = ecs_time_measure(&start);
 }
 
-/** Cache the values of a plan and deliver the meshes of its targets on the main thread.
+/** Cache the values of the component of a job and deliver the meshes of its targets on the
+ * main thread; a record changed while it was in flight builds again.
  *
  * @param world The world
- * @param ctx The plan
+ * @param ctx The job
  */
 static void box_mesh_graph_complete(
     ecs_world_t *world,
     void *ctx)
 {
-    box_mg_plan_t *plan = ctx;
+    box_mg_job_t *job = ctx;
+    box_mg_plan_t *plan = job->plan;
     box_mesh_graphs_t *g = box_mesh_graphs_get(world);
     int32_t i, count = ecs_vec_count(&plan->targets);
     if (!g) {
         goto done;
     }
 
-    box_mg_plan_cache(world, g, plan);
+    box_mg_plan_cache(world, g, plan, job->component);
     for (i = 0; i < count; i ++) {
         const box_mg_target_t *t = ecs_vec_get_t(&plan->targets, box_mg_target_t, i);
         const box_mg_node_t *failed = NULL;
         int32_t l;
+        if (t->component != job->component || t->dropped) {
+            continue;
+        }
+
         for (l = 0; l < t->levels && !failed; l ++) {
             const box_mg_node_t *node = ecs_vec_get_t(&plan->nodes, box_mg_node_t,
                 t->nodes[l]);
@@ -335,17 +357,24 @@ static void box_mesh_graph_complete(
         }
 
         box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, t->entity);
+        if (r && r->flight == plan && r->flight_target == i) {
+            r->flight = NULL;
+            if (r->dirty) {
+                box_mesh_graph_queue(g, r);
+            }
+        }
+
         if (!r || !ecs_is_alive(world, t->entity) || t->generation <= r->delivered) {
             continue;
         }
 
         if (!failed) {
             box_mesh_graph_accept(world, g, r, t->output, plan, t->nodes, t->levels,
-                t->generation, (float)plan->time);
-        } else if (t->generation == r->submitted) {
+                t->generation, (float)job->time);
+        } else if (t->generation == r->submitted && !r->dirty) {
             const char *error = failed->error ? failed->error : "an output has no value";
             ecs_err("%s", error);
-            box_mesh_graph_status(world, r, MeshGraphFailed, error);
+            box_mesh_graph_status(world, r, LoadFailed, error);
         }
     }
 
@@ -353,15 +382,29 @@ done:
     return;
 }
 
-/** Free the plan of a job.
+/** Drop a reference to a plan of a frame, freeing it with the last.
  *
- * @param ctx The plan
+ * @param plan The plan
+ */
+static void box_mesh_graph_plan_release(
+    box_mg_plan_t *plan)
+{
+    if (!-- plan->jobs) {
+        box_mg_plan_fini(plan);
+        ecs_os_free(plan);
+    }
+}
+
+/** Free a job, and its plan with the last job of the plan.
+ *
+ * @param ctx The job
  */
 static void box_mesh_graph_free(
     void *ctx)
 {
-    box_mg_plan_fini(ctx);
-    ecs_os_free(ctx);
+    box_mg_job_t *job = ctx;
+    box_mesh_graph_plan_release(job->plan);
+    ecs_os_free(job);
 }
 
 /** Fail the build of a record.
@@ -377,7 +420,7 @@ static void box_mesh_graph_fail(
 {
     r->submitted ++;
     ecs_err("%s", error);
-    box_mesh_graph_status(world, r, MeshGraphFailed, error);
+    box_mesh_graph_status(world, r, LoadFailed, error);
 }
 
 /** Build the plan of a record into the shared plan of the frame.
@@ -407,18 +450,19 @@ static void box_mesh_graph_build_record(
     if (!graph->output) {
         error = flecs_asprintf("mesh graph '%s': no output node", name);
     } else {
-        rc = BOX_MG_WALK_OK;
-        for (l = 0; l < levels && rc == BOX_MG_WALK_OK; l ++) {
-            rc = box_mg_plan_walk(world, g, plan, name, graph->output, wait, l, &r->reached,
-                &nodes[l], &error);
-        }
+        rc = box_mg_plan_walk(world, g, plan, name, graph->output, wait, 0, levels,
+            &r->reached, nodes, &error);
     }
 
     box_mesh_graph_reach(g, r);
     if (rc == BOX_MG_WALK_WAIT || rc == BOX_MG_WALK_HOLD) {
         r->waiting = rc == BOX_MG_WALK_WAIT;
         r->held = rc == BOX_MG_WALK_HOLD;
-        box_mesh_graph_status(world, r, MeshGraphLoading, NULL);
+        if (r->waiting) {
+            box_mesh_graph_queue(g, r);
+        }
+
+        box_mesh_graph_status(world, r, LoadPending, NULL);
         goto done;
     }
 
@@ -466,8 +510,10 @@ static void box_mesh_graph_build_record(
             box_mg_plan_need(plan, nodes[l]);
         }
 
+        r->flight = plan;
+        r->flight_target = ecs_vec_count(&plan->targets);
         *ecs_vec_append_t(NULL, &plan->targets, box_mg_target_t) = target;
-        box_mesh_graph_status(world, r, MeshGraphLoading, NULL);
+        box_mesh_graph_status(world, r, LoadPending, NULL);
     }
 
 done:
@@ -475,60 +521,72 @@ done:
     ecs_os_free(name);
 }
 
-/** Submit the plan of a frame as a job, or free it when no target needs an evaluation.
+/** Forget the plan in flight of the records of a component of a plan that was not submitted.
+ *
+ * @param g The state
+ * @param plan The plan
+ * @param component The component
+ */
+static void box_mesh_graph_unsubmit(
+    box_mesh_graphs_t *g,
+    box_mg_plan_t *plan,
+    int32_t component)
+{
+    int32_t i, count = ecs_vec_count(&plan->targets);
+    for (i = 0; i < count; i ++) {
+        const box_mg_target_t *t = ecs_vec_get_t(&plan->targets, box_mg_target_t, i);
+        box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, t->entity);
+        if (t->component == component && r && r->flight == plan) {
+            r->flight = NULL;
+        }
+    }
+}
+
+/** Submit a job for each connected component of the plan of a frame, so independent graphs
+ * evaluate on separate workers, or free the plan when no target needs an evaluation.
  *
  * @param world The world or a stage
  * @param g The state
- * @param plan The plan, the job takes it
+ * @param plan The plan, the jobs take it
  */
 static void box_mesh_graph_submit(
     ecs_world_t *world,
     box_mesh_graphs_t *g,
     box_mg_plan_t *plan)
 {
-    if (!ecs_vec_count(&plan->targets)) {
-        box_mesh_graph_free(plan);
-        goto done;
+    int32_t c, components = 0;
+    if (ecs_vec_count(&plan->targets)) {
+        components = box_mg_plan_partition(plan);
     }
 
-    plan->sync = g->sync;
-    g->sync->refs ++;
-    ecs_os_mutex_lock(g->sync->lock);
-    g->sync->working ++;
-    ecs_os_mutex_unlock(g->sync->lock);
-    g->stats.jobs ++;
-    if (box_job_submit(world, &(box_job_desc_t){
-        .work = box_mesh_graph_work,
-        .complete = box_mesh_graph_complete,
-        .ctx_free = box_mesh_graph_free,
-        .ctx = plan
-    })) {
-        ecs_os_mutex_lock(g->sync->lock);
-        g->sync->working --;
-        ecs_os_mutex_unlock(g->sync->lock);
-        box_mesh_graph_free(plan);
+    plan->jobs = components + 1;
+    for (c = 0; c < components; c ++) {
+        box_mg_job_t *job = ecs_os_calloc_t(box_mg_job_t);
+        job->plan = plan;
+        job->component = c;
+        g->stats.jobs ++;
+        if (box_job_submit(world, &(box_job_desc_t){
+            .work = box_mesh_graph_work,
+            .complete = box_mesh_graph_complete,
+            .ctx_free = box_mesh_graph_free,
+            .ctx = job,
+            .group = g->jobs
+        })) {
+            box_mesh_graph_unsubmit(g, plan, c);
+            box_mesh_graph_free(job);
+        }
     }
 
-done:
-    return;
+    box_mesh_graph_plan_release(plan);
 }
 
 void box_mesh_graphs_build(
     ecs_world_t *world,
     box_mesh_graphs_t *g)
 {
-    ecs_vec_t build;
-    int32_t i, count;
-    ecs_vec_init_t(NULL, &build, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&g->records);
-    while (ecs_map_next(&it)) {
-        box_mg_record_t *r = ecs_map_ptr(&it);
-        if (r->dirty || r->waiting || r->held) {
-            *ecs_vec_append_t(NULL, &build, ecs_entity_t) = r->entity;
-        }
-    }
-
-    count = ecs_vec_count(&build);
+    ecs_vec_t build = g->dirty;
+    int32_t i, count = ecs_vec_count(&build);
+    ecs_vec_init_t(NULL, &g->dirty, ecs_entity_t, 0);
     if (!count) {
         goto done;
     }
@@ -539,6 +597,11 @@ void box_mesh_graphs_build(
         ecs_entity_t e = *ecs_vec_get_t(&build, ecs_entity_t, i);
         box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, e);
         if (!r) {
+            continue;
+        }
+
+        r->queued = false;
+        if (r->flight || !(r->dirty || r->waiting)) {
             continue;
         }
 
@@ -583,13 +646,13 @@ box_mg_value_t* box_mesh_graph_evaluate_level(
     char *name = ecs_is_alive(world, node) ? ecs_get_path(world, node) : ecs_os_strdup("0");
     box_mg_plan_init(&plan);
     box_mg_walk_t rc = box_mg_plan_walk(world, g, &plan, name, node, false,
-        level > 0 ? level : 0, NULL, &index, &problem);
+        level > 0 ? level : 0, 1, NULL, &index, &problem);
     if (rc == BOX_MG_WALK_HOLD) {
         problem = flecs_asprintf("mesh graph '%s': a source is loading", name);
     } else if (rc == BOX_MG_WALK_OK) {
         box_mg_plan_need(&plan, index);
-        box_mg_plan_eval(&plan);
-        box_mg_plan_cache(world, g, &plan);
+        box_mg_plan_eval(&plan, -1);
+        box_mg_plan_cache(world, g, &plan, -1);
         const box_mg_node_t *n = ecs_vec_get_t(&plan.nodes, box_mg_node_t, index);
         result = box_mg_value_keep(n->value);
         problem = result ? NULL : ecs_os_strdup(n->error);

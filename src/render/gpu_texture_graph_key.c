@@ -31,16 +31,10 @@ void box_gpu_tg_keyframes_free(
         }
 
         ecs_os_memset_t(p, 0, box_gpu_tg_pooled_t);
-        if (graph->key_uniforms[i]) {
-            wgpuBufferRelease(graph->key_uniforms[i]);
-            graph->key_uniforms[i] = NULL;
-        }
+        BOX_GPU_RELEASE(graph->key_uniforms[i], wgpuBufferRelease);
     }
 
-    if (graph->blend_uniforms) {
-        wgpuBufferRelease(graph->blend_uniforms);
-        graph->blend_uniforms = NULL;
-    }
+    BOX_GPU_RELEASE(graph->blend_uniforms, wgpuBufferRelease);
 
     graph->keys_valid = false;
 }
@@ -103,10 +97,7 @@ void box_gpu_tg_blend_release(
 {
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        if (tg->blend_pipelines[i]) {
-            wgpuComputePipelineRelease(tg->blend_pipelines[i]);
-            tg->blend_pipelines[i] = NULL;
-        }
+        BOX_GPU_RELEASE(tg->blend_pipelines[i], wgpuComputePipelineRelease);
 
         if (tg->blend_shaders[i]) {
             box_gpu_shader_apply(gpu, BOX_RENDER_DESTROY, tg->blend_shaders[i], NULL);

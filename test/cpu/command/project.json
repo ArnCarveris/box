@@ -12,7 +12,8 @@
             "../../../src/command",
             "../../../src/render",
             "../../../src/geometry",
-            "../../../src/audio"
+            "../../../src/audio",
+            "../../../src/audio/commands"
         ]
     },
     "test": {

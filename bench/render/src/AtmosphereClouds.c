@@ -92,7 +92,7 @@ static void bench_clouds(
         ecs_progress(world, 1.0f / 60);
         box_render_sync(world);
         const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-        if (i >= 3 && status && status->state != TextureLoading) {
+        if (i >= 3 && status && status->state != LoadPending) {
             break;
         }
     }

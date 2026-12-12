@@ -66,7 +66,7 @@ function world() {
     "scene.tiles": {
       path: "scene.tiles", name: "tiles", parent: "scene",
       graph: { output: "scene.tiles.dimmed", width: 256, height: 0, domain: "DomainPlane", format: "GraphColor" },
-      status: { state: "Ready", revision: 1, error: null }
+      status: { state: "LoadReady", revision: 1, error: null }
     }
   };
   return { kinds, types, nodes, textures };

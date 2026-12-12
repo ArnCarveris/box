@@ -230,7 +230,8 @@ char* box_audio_member_cursor(
  * @param target The entity with the AudioBus or the effect component
  * @param component AudioBus or the effect component
  * @param member Path of the member
- * @param out Receives the kind, entity, component, parameter and send of the target
+ * @param out Receives the kind, entity, component, parameter, send and member offset of the
+ *            target
  * @return NULL when the member can be moved, else the reason, to free with ecs_os_free
  */
 char* box_audio_target_resolve(
@@ -592,6 +593,16 @@ float* box_audio_wavetable_of(
     int32_t *frames,
     int32_t *floats,
     bool *loading);
+
+/** Forget the table of a Wavetable so the next sync builds it again, and release what the
+ * output has of it.
+ *
+ * @param state The state
+ * @param w The table
+ */
+void box_audio_wavetable_reset(
+    box_audio_module_t *state,
+    AudioWavetable *w);
 
 /** Register the observers that build the Wavetables of a sound again when it becomes ready,
  * changes or is removed. Needs the query of the wavetables of the state.

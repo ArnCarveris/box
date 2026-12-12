@@ -164,8 +164,33 @@ static uint32_t* box_gpu_debug_weld(
     return weld;
 }
 
-/** Compute the edge adjacency of a mesh by matching the edges of its welded vertices with a
- * map of their sorted pairs.
+/** An edge of a triangle of a mesh, by the welded vertices it joins */
+typedef struct box_gpu_debug_edge_t {
+    uint64_t key;                   /**< The two welded vertices, the lower in the high bits */
+    uint32_t index;                 /**< Index of the corner opposite the edge */
+} box_gpu_debug_edge_t;
+
+/** Order edges by their vertices, then by the corner opposite them.
+ *
+ * @param a The first edge
+ * @param b The second edge
+ * @return Negative, zero or positive as a sorts before, with or after b
+ */
+static int box_gpu_debug_edge_compare(
+    const void *a,
+    const void *b)
+{
+    const box_gpu_debug_edge_t *ea = a, *eb = b;
+    int result = (ea->key > eb->key) - (ea->key < eb->key);
+    if (!result) {
+        result = (ea->index > eb->index) - (ea->index < eb->index);
+    }
+
+    return result;
+}
+
+/** Compute the edge adjacency of a mesh by matching the edges of its welded vertices, sorted by
+ * the pairs of vertices they join.
  *
  * The edge opposite corner k of a triangle is the one between its corners k + 1 and k + 2, so
  * the neighbor across the edge e gets the vertex indices[e]. An edge of more than two triangles
@@ -188,9 +213,9 @@ static uint32_t* box_gpu_debug_adjacency(
 {
     uint32_t *result = ecs_os_malloc_n(uint32_t, index_count);
     uint32_t *weld = box_gpu_debug_weld(vertices, vertex_count);
-    uint32_t i, k;
-    ecs_map_t edges;
-    ecs_map_init(&edges, NULL);
+    box_gpu_debug_edge_t *edges = ecs_os_malloc_n(box_gpu_debug_edge_t,
+        index_count ? index_count : 1);
+    uint32_t i, k, count = 0;
     for (i = 0; i < index_count; i ++) {
         result[i] = BOX_GPU_WIRE_NONE;
     }
@@ -210,15 +235,18 @@ static uint32_t* box_gpu_debug_adjacency(
         for (k = 0; k < 3; k ++) {
             uint32_t a = w[(k + 1) % 3];
             uint32_t b = w[(k + 2) % 3];
-            uint64_t key = a < b ? ((uint64_t)a << 32) | b : ((uint64_t)b << 32) | a;
-            uint32_t e = i + k;
-            ecs_map_val_t *other = ecs_map_get(&edges, key);
-            if (!other) {
-                ecs_map_insert(&edges, key, e);
-                continue;
-            }
+            edges[count ++] = (box_gpu_debug_edge_t){
+                .key = a < b ? ((uint64_t)a << 32) | b : ((uint64_t)b << 32) | a,
+                .index = i + k
+            };
+        }
+    }
 
-            uint32_t o = (uint32_t)*other;
+    qsort(edges, count, sizeof(box_gpu_debug_edge_t), box_gpu_debug_edge_compare);
+    for (i = 0; i < count; i = k) {
+        uint32_t o = edges[i].index;
+        for (k = i + 1; k < count && edges[k].key == edges[i].key; k ++) {
+            uint32_t e = edges[k].index;
             result[e] = indices[o];
             if (result[o] == BOX_GPU_WIRE_NONE) {
                 result[o] = indices[e];
@@ -226,7 +254,7 @@ static uint32_t* box_gpu_debug_adjacency(
         }
     }
 
-    ecs_map_fini(&edges);
+    ecs_os_free(edges);
     ecs_os_free(weld);
 
     return result;

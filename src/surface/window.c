@@ -194,26 +194,20 @@ void box_window_poll(void)
     }
 }
 
-void box_window_size(
+void box_window_measure(
     box_window_t *window,
     int32_t *width,
-    int32_t *height)
+    int32_t *height,
+    int32_t *point_width,
+    int32_t *point_height)
 {
-    int w = 0, h = 0;
+    int w = 0, h = 0, pw = 0, ph = 0;
     glfwGetFramebufferSize(window->window, &w, &h);
+    glfwGetWindowSize(window->window, &pw, &ph);
     *width = w;
     *height = h;
-}
-
-void box_window_points(
-    box_window_t *window,
-    int32_t *width,
-    int32_t *height)
-{
-    int w = 0, h = 0;
-    glfwGetWindowSize(window->window, &w, &h);
-    *width = w;
-    *height = h;
+    *point_width = pw;
+    *point_height = ph;
 }
 
 void box_window_resize(
@@ -283,7 +277,9 @@ bool box_window_closed(
     return glfwWindowShouldClose(window->window) != 0;
 }
 
-#elif defined(__EMSCRIPTEN__)
+#else
+
+#ifdef __EMSCRIPTEN__
 
 #include <emscripten/emscripten.h>
 
@@ -333,66 +329,20 @@ void box_window_free(
     ecs_os_free(window);
 }
 
-void box_window_poll(void)
-{
-}
-
-void box_window_size(
+void box_window_measure(
     box_window_t *window,
     int32_t *width,
-    int32_t *height)
+    int32_t *height,
+    int32_t *point_width,
+    int32_t *point_height)
 {
     int32_t size[4] = {0};
     (void)window;
     box_window_canvas(size);
     *width = size[2];
     *height = size[3];
-}
-
-void box_window_points(
-    box_window_t *window,
-    int32_t *width,
-    int32_t *height)
-{
-    int32_t size[4] = {0};
-    (void)window;
-    box_window_canvas(size);
-    *width = size[0];
-    *height = size[1];
-}
-
-void box_window_resize(
-    box_window_t *window,
-    int32_t width,
-    int32_t height)
-{
-    (void)window;
-    (void)width;
-    (void)height;
-}
-
-void* box_window_layer(
-    box_window_t *window)
-{
-    (void)window;
-
-    return NULL;
-}
-
-float box_window_refresh(
-    box_window_t *window)
-{
-    (void)window;
-
-    return 0;
-}
-
-bool box_window_closed(
-    box_window_t *window)
-{
-    (void)window;
-
-    return false;
+    *point_width = size[0];
+    *point_height = size[1];
 }
 
 #else
@@ -418,28 +368,24 @@ void box_window_free(
     (void)window;
 }
 
+void box_window_measure(
+    box_window_t *window,
+    int32_t *width,
+    int32_t *height,
+    int32_t *point_width,
+    int32_t *point_height)
+{
+    (void)window;
+    *width = 0;
+    *height = 0;
+    *point_width = 0;
+    *point_height = 0;
+}
+
+#endif
+
 void box_window_poll(void)
 {
-}
-
-void box_window_size(
-    box_window_t *window,
-    int32_t *width,
-    int32_t *height)
-{
-    (void)window;
-    *width = 0;
-    *height = 0;
-}
-
-void box_window_points(
-    box_window_t *window,
-    int32_t *width,
-    int32_t *height)
-{
-    (void)window;
-    *width = 0;
-    *height = 0;
 }
 
 void box_window_resize(

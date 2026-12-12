@@ -14,7 +14,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "render.h"
-#include "preprocess.h"
+#include "../app/watch.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -86,13 +86,13 @@ static void mapping_frame_wait(
 {
     int32_t frames = 0;
     while (ecs_get(world, tex, TextureStatus) &&
-        ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100)
+        ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100)
     {
         ecs_progress(world, 0);
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
 }
 
 /** Render a scene script and load the render.
@@ -122,8 +122,8 @@ static unsigned char* mapping_frame_render(
     ecs_singleton_modified(world, App);
     const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
 
-    char *checker = box_shader_locate("test/integration/visual/assets/checker.png");
-    char *fence = box_shader_locate("test/integration/visual/assets/fence.png");
+    char *checker = box_file_locate("test/integration/visual/assets/checker.png");
+    char *fence = box_file_locate("test/integration/visual/assets/fence.png");
     test_assert(checker != NULL);
     test_assert(fence != NULL);
     ecs_entity_t checker_tex = ecs_entity(world, { .name = "checker_tex" });

@@ -70,7 +70,7 @@ static void tc_frames(
  * @param tex The texture entity
  * @return The state
  */
-static TextureState tc_wait(
+static LoadState tc_wait(
     ecs_world_t *world,
     ecs_entity_t tex)
 {
@@ -79,15 +79,15 @@ static TextureState tc_wait(
     for (i = 0; i < TC_FRAMES; i ++) {
         tc_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && (status->state == TextureFailed ||
-            (status->state == TextureReady && status->revision >= 1)))
+        if (status && (status->state == LoadFailed ||
+            (status->state == LoadReady && status->revision >= 1)))
         {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("texture failed: %s\n", status->error ? status->error : "");
     }
 
@@ -312,7 +312,7 @@ static float* tc_eval(
     TextureGraphDomain domain)
 {
     ecs_entity_t tex = tc_graph(world, cells, width, height, domain, NULL);
-    test_int(tc_wait(world, tex), TextureReady);
+    test_int(tc_wait(world, tex), LoadReady);
 
     return tc_read(world, tex, width, height);
 }
@@ -759,7 +759,7 @@ void TextureCells_script_defaults(void) {
     test_int(cells->count, 25);
     test_int(cells->seed, 7);
     test_int(cells->distance, CellsEdge);
-    test_int(tc_wait(world, tex), TextureReady);
+    test_int(tc_wait(world, tex), LoadReady);
 
     float *texels = tc_read(world, tex, 64, 64);
     for (i = 0; i < n; i ++) {

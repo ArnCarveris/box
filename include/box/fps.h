@@ -70,7 +70,7 @@ extern "C" {
 #define BOX_FPS_SCRIPT_PATH "etc/fps/fps.flecs"
 
 /** Path of the managed script entity of BOX_FPS_SCRIPT_PATH */
-#define BOX_FPS_SCRIPT "box.fps.script"
+#define BOX_FPS_SCRIPT "box.fps.overlay.script"
 
 /** Path of the template of the script that the panel instantiates */
 #define BOX_FPS_TEMPLATE "box.fps.FpsWidget"
@@ -177,7 +177,7 @@ extern "C" {
 #define BOX_LOAD_JOBS BOX_LOAD_PANEL ".jobs"
 
 /** Name of the phase of box.fps that ends the frame of the main thread for LoadSamples, after
- * TaskPublish */
+ * EcsPostFrame and box.render.Submit */
 #define BOX_LOAD_END_PHASE "box.fps.LoadEnd"
 
 /** Path of the GPU stats panel, below the load panel in the column at the top right of the

@@ -5,10 +5,12 @@
  */
 
 #include "ui.h"
+#include "../text/text.h"
 #include <math.h>
 #include <string.h>
 
 ECS_COMPONENT_DECLARE(TextEditState);
+ECS_TAG_DECLARE(TextEditPart);
 
 /** Seconds between two presses that count as one double or triple click */
 #define BOX_UI_EDIT_CLICK_TIME (0.5)
@@ -303,7 +305,7 @@ static TextEditState* box_ui_edit_setup(
 {
     TextEditState *result = ecs_get_mut(world, e, TextEditState);
     const TextEdit *te = ecs_get(world, e, TextEdit);
-    TextEditState s = {0};
+    TextEditState s = { .dirty = true };
     float size;
     ecs_entity_t font;
     if (result || !te) {
@@ -323,6 +325,7 @@ static TextEditState* box_ui_edit_setup(
     }
 
     s.content = ecs_new_w_pair(world, EcsChildOf, e);
+    ecs_add_id(world, s.content, TextEditPart);
     ecs_add_id(world, s.content, PickThrough);
     ecs_add_id(world, s.content, ClipChildren);
     ecs_set(world, s.content, Position, {0, 0, 0});
@@ -334,6 +337,7 @@ static TextEditState* box_ui_edit_setup(
     s.selection = box_ui_edit_part(world, s.content, BOX_UI_EDIT_Z_SELECTION);
     ecs_set(world, s.selection, Rect, {0, 0});
     s.text = box_ui_edit_part(world, s.content, BOX_UI_EDIT_Z_TEXT);
+    ecs_add_id(world, s.text, TextEditPart);
     ecs_set(world, s.text, Text, { .value = "", .size = size, .font = font });
     s.caret = box_ui_edit_part(world, s.content, BOX_UI_EDIT_Z_CARET);
     ecs_set(world, s.caret, Rect, {0, 0});
@@ -601,7 +605,8 @@ static void box_ui_edit_sync(
     ecs_entity_t e = ed->e;
     bool focused = st->focused == e, placeholder = !ed->length, on;
     double now = box_ui_edit_now(world);
-    TextCaret c0, cc, ca, ce;
+    TextCaret carets[4];
+    int32_t offsets[4];
     const LayoutBounds *lb;
     const LayoutItem *li;
     const TextEditStatus *cur;
@@ -609,6 +614,7 @@ static void box_ui_edit_sync(
     status.caret = box_utf8_floor(ed->value, ed->length, status.caret);
     status.anchor = box_utf8_floor(ed->value, ed->length, status.anchor);
     ed->status = status;
+    s->dirty = false;
     if (focused != s->focused) {
         s->focused = focused;
         s->blink = now;
@@ -627,7 +633,11 @@ static void box_ui_edit_sync(
         status = ed->status;
     }
 
-    if (!box_text_caret(world, s->text, 0, &c0)) {
+    offsets[0] = 0;
+    offsets[1] = box_ui_edit_shown(ed, status.caret);
+    offsets[2] = box_ui_edit_shown(ed, status.anchor);
+    offsets[3] = box_ui_edit_shown(ed, ed->length);
+    if (!box_text_carets(world, s->text, offsets, 4, carets)) {
         box_ui_edit_place(world, s->caret, 0, 0, BOX_UI_EDIT_Z_CARET, &(Rect){0, 0});
         box_ui_edit_place(world, s->selection, 0, 0, BOX_UI_EDIT_Z_SELECTION, &(Rect){0, 0});
         status.scroll = 0;
@@ -635,18 +645,15 @@ static void box_ui_edit_sync(
     }
 
     li = ecs_get(world, s->content, LayoutItem);
-    if (li && li->height.value != c0.height) {
+    if (li && li->height.value != carets[0].height) {
         LayoutItem item = *li;
-        item.height.value = c0.height;
+        item.height.value = carets[0].height;
         ecs_set_ptr(world, s->content, LayoutItem, &item);
     }
 
-    box_text_caret(world, s->text, box_ui_edit_shown(ed, status.caret), &cc);
-    box_text_caret(world, s->text, box_ui_edit_shown(ed, status.anchor), &ca);
-    box_text_caret(world, s->text, box_ui_edit_shown(ed, ed->length), &ce);
-    xc = cc.x - c0.x;
-    xa = ca.x - c0.x;
-    xe = ce.x - c0.x;
+    xc = carets[1].x - carets[0].x;
+    xa = carets[2].x - carets[0].x;
+    xe = carets[3].x - carets[0].x;
     scroll = status.scroll;
     margin = fminf(size * 0.5f, w * 0.25f);
     if (w > 0) {
@@ -665,16 +672,16 @@ static void box_ui_edit_sync(
     }
 
     left = -w * 0.5f - scroll;
-    y = cc.y + cc.height * 0.5f;
+    y = carets[1].y + carets[1].height * 0.5f;
     on = focused && (theme.caret_blink <= 0 ||
         fmod(now - s->blink, 2.0 * (double)theme.caret_blink) < (double)theme.caret_blink);
     x0 = fminf(xc, xa);
     x1 = fmaxf(xc, xa);
-    box_ui_edit_place(world, s->text, left - c0.x, 0, BOX_UI_EDIT_Z_TEXT, NULL);
+    box_ui_edit_place(world, s->text, left - carets[0].x, 0, BOX_UI_EDIT_Z_TEXT, NULL);
     box_ui_edit_place(world, s->caret, left + xc, y, BOX_UI_EDIT_Z_CARET,
-        &(Rect){ on ? BOX_UI_EDIT_CARET_WIDTH : 0, on ? cc.height : 0 });
+        &(Rect){ on ? BOX_UI_EDIT_CARET_WIDTH : 0, on ? carets[1].height : 0 });
     box_ui_edit_place(world, s->selection, left + (x0 + x1) * 0.5f, y, BOX_UI_EDIT_Z_SELECTION,
-        focused && x1 > x0 ? &(Rect){ x1 - x0, cc.height } : &(Rect){0, 0});
+        focused && x1 > x0 ? &(Rect){ x1 - x0, carets[1].height } : &(Rect){0, 0});
     status.scroll = scroll;
 publish:
     status.focused = focused;
@@ -1076,8 +1083,88 @@ done:
     return;
 }
 
-/** Build the parts of new TextEdits and draw every TextEdit after the layout ran: values set
- * from outside, the caret blink, the drag past an edge, the theme and the width of the layout.
+/** Queue a TextEdit for the next update, once.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param e The entity
+ */
+static void box_ui_edit_mark(
+    ecs_world_t *world,
+    box_ui_state_t *st,
+    ecs_entity_t e)
+{
+    TextEditState *s = ecs_get_mut(world, e, TextEditState);
+    if (!s || !s->dirty) {
+        if (s) {
+            s->dirty = true;
+        }
+
+        ecs_vec_append_t(NULL, &st->edit_dirty, ecs_entity_t)[0] = e;
+    }
+}
+
+/** Queue the TextEdits whose value or parameters were set.
+ *
+ * @param it Iterator of the observer
+ */
+static void box_ui_text_edit_on_set(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        box_ui_edit_mark(world, it->ctx, it->entities[i]);
+    }
+}
+
+/** Queue the TextEdit of a content part whose layout or a text part whose glyphs changed.
+ *
+ * @param it Iterator of the observer
+ */
+static void box_ui_text_edit_on_part(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        ecs_entity_t e = ecs_get_parent(world, it->entities[i]);
+        e = e && ecs_has_id(world, e, TextEditPart) ? ecs_get_parent(world, e) : e;
+        if (e && ecs_has(world, e, TextEditState)) {
+            box_ui_edit_mark(world, it->ctx, e);
+        }
+    }
+}
+
+/** Queue every TextEdit when the theme of the UI was set.
+ *
+ * @param it Iterator of the observer
+ */
+static void box_ui_text_edit_on_theme(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
+    box_ui_state_t *st = it->ctx;
+    int32_t i;
+    for (i = 0; i < it->count && it->entities[i] != st->theme; i ++) { }
+    if (i == it->count) {
+        goto done;
+    }
+
+    ecs_iter_t qit = ecs_query_iter(world, st->edits);
+    while (ecs_query_next(&qit)) {
+        for (i = 0; i < qit.count; i ++) {
+            box_ui_edit_mark(world, st, qit.entities[i]);
+        }
+    }
+
+done:
+    return;
+}
+
+/** Build the parts of new TextEdits and draw the TextEdits that changed after the layout ran:
+ * values set from outside, the theme, the width of the layout, the glyphs of the text and the
+ * focus. The focused TextEdit draws every frame, for the caret blink and the drag past an edge.
  *
  * @param it Iterator of the system, which has no terms
  */
@@ -1086,18 +1173,28 @@ static void BoxUiTextEditUpdate(
 {
     ecs_world_t *world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world));
     box_ui_state_t *st = it->ctx;
-    ecs_iter_t qit = ecs_query_iter(world, st->edits);
+    ecs_vec_t list = st->edit_list;
     box_ui_edit_t ed;
     int32_t i;
-    ecs_vec_clear(&st->edit_list);
-    while (ecs_query_next(&qit)) {
-        for (i = 0; i < qit.count; i ++) {
-            ecs_vec_append_t(NULL, &st->edit_list, ecs_entity_t)[0] = qit.entities[i];
+    if (st->edit_focus != st->focused) {
+        if (st->edit_focus && ecs_is_alive(world, st->edit_focus)) {
+            box_ui_edit_mark(world, st, st->edit_focus);
         }
+
+        st->edit_focus = st->focused;
     }
 
+    if (st->focused && ecs_is_alive(world, st->focused)) {
+        box_ui_edit_mark(world, st, st->focused);
+    }
+
+    st->edit_list = st->edit_dirty;
+    st->edit_dirty = list;
+    ecs_vec_clear(&st->edit_dirty);
     for (i = 0; i < ecs_vec_count(&st->edit_list); i ++) {
-        if (box_ui_edit_begin(world, ecs_vec_get_t(&st->edit_list, ecs_entity_t, i)[0], &ed)) {
+        if (box_ui_edit_begin(world, ecs_vec_get_t(&st->edit_list, ecs_entity_t, i)[0], &ed) &&
+            ed.s->dirty)
+        {
             box_ui_edit_sync(world, st, &ed);
         }
     }
@@ -1118,6 +1215,7 @@ void box_ui_text_edit_import(
     });
     ecs_set_hooks(world, TextEditStatus, { .ctor = flecs_default_ctor });
     ECS_COMPONENT_DEFINE(world, TextEditState);
+    ECS_TAG_DEFINE(world, TextEditPart);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, Focusable);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, KeyCapture);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, ecs_id(TextEditStatus));
@@ -1128,6 +1226,41 @@ void box_ui_text_edit_import(
         .cache_kind = EcsQueryCacheAuto
     });
     ecs_vec_init_t(NULL, &st->edit_list, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &st->edit_dirty, ecs_entity_t, 0);
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "TextEditSet" }),
+        .query.terms = {{ .id = ecs_id(TextEdit) }},
+        .events = { EcsOnAdd, EcsOnSet },
+        .callback = box_ui_text_edit_on_set,
+        .ctx = st
+    });
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "TextEditBounds" }),
+        .query.terms = {
+            { .id = ecs_id(LayoutBounds) },
+            { .id = TextEditPart, .inout = EcsInOutFilter }
+        },
+        .events = { EcsOnSet },
+        .callback = box_ui_text_edit_on_part,
+        .ctx = st
+    });
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "TextEditGlyphs" }),
+        .query.terms = {
+            { .id = ecs_id(TextGlyphs) },
+            { .id = TextEditPart, .inout = EcsInOutFilter }
+        },
+        .events = { EcsOnSet },
+        .callback = box_ui_text_edit_on_part,
+        .ctx = st
+    });
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "TextEditTheme" }),
+        .query.terms = {{ .id = ecs_id(UiTheme) }},
+        .events = { EcsOnSet },
+        .callback = box_ui_text_edit_on_theme,
+        .ctx = st
+    });
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "TextEditRemove" }),
         .query.terms = {{ .id = ecs_id(TextEdit) }},

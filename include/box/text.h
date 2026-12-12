@@ -59,19 +59,10 @@ ECS_STRUCT(FontVariants, {
     ecs_entity_t bold_italic; /**< Font of bold italic glyphs, 0 for none */
 });
 
-/** Progress of the load of a Font */
-ECS_ENUM(FontState, {
-    FontLoading = 0, /**< A load is in flight */
-    FontReady = 1,   /**< The last load succeeded */
-    FontFailed = 2   /**< The last load failed, error says why */
-});
-
-/** Outcome of the loads of a Font, written by the engine and read only for applications */
-ECS_STRUCT(FontStatus, {
-    FontState state;  /**< Progress of the last requested load */
-    int32_t revision; /**< Loads that succeeded, the font changed when it increments */
-    char *error;      /**< Why the last load failed, NULL unless state is FontFailed */
-});
+/** Outcome of the loads of a Font, written by the engine and read only for applications;
+ * revision increments when the font changed */
+typedef LoadStatus FontStatus;
+extern ECS_COMPONENT_DECLARE(FontStatus);
 
 /** How the lines of a Text in a layout follow the width the layout gives it */
 ECS_ENUM(TextWrap, {
@@ -168,6 +159,23 @@ bool box_text_caret(
     ecs_entity_t text,
     int32_t offset,
     TextCaret *caret);
+
+/** Get the caret lines at several byte offsets of a Text from one lookup of its layout, as
+ * box_text_caret gets each.
+ *
+ * @param world The world
+ * @param text The entity with the Text
+ * @param offsets Byte offsets in Text.value
+ * @param count Number of offsets
+ * @param carets Receives the caret line of every offset
+ * @return False while the font is not loaded or when the entity has no Text
+ */
+bool box_text_carets(
+    ecs_world_t *world,
+    ecs_entity_t text,
+    const int32_t *offsets,
+    int32_t count,
+    TextCaret *carets);
 
 /** Get the caret offset of a Text closest to a point in the local space of the entity.
  *

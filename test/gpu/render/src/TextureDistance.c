@@ -115,17 +115,17 @@ static const TextureStatus* td_wait(
     for (i = 0; i < TD_FRAMES; i ++) {
         td_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("error: %s\n", status->error ? status->error : "(none)");
     }
 
@@ -421,7 +421,7 @@ static void td_wave_in(
     ecs_entity_t dist;
     ecs_entity_t tex = td_graph(world, td_wave(world), 0, range, w, h, DomainPlane, &dist);
     int32_t x, y;
-    test_int(td_wait(world, tex, 1)->state, TextureReady);
+    test_int(td_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = td_read(world, tex, dist, w, h);
     for (y = 0; y < h; y ++) {
@@ -451,7 +451,7 @@ static void td_cap_in(
     ecs_entity_t dist;
     ecs_entity_t tex = td_graph(world, td_cap(world, axis, angle), 0, range, w, h,
         DomainSphere, &dist);
-    test_int(td_wait(world, tex, 1)->state, TextureReady);
+    test_int(td_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = td_read(world, tex, dist, w, h);
     for (y = 0; y < h; y ++) {
@@ -473,7 +473,7 @@ void TextureDistance_hard_edges(void) {
     int32_t w = 64, h = 16, x, y;
     ecs_entity_t dist;
     ecs_entity_t tex = td_graph(world, td_band(world), 0, 200, w, h, DomainPlane, &dist);
-    test_int(td_wait(world, tex, 1)->state, TextureReady);
+    test_int(td_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = td_read(world, tex, dist, w, h);
     for (y = 0; y < h; y ++) {
@@ -515,7 +515,7 @@ void TextureDistance_zero_range(void) {
     int32_t w = 32, h = 16, i;
     ecs_entity_t dist;
     ecs_entity_t tex = td_graph(world, td_wave(world), 0, 0, w, h, DomainPlane, &dist);
-    test_int(td_wait(world, tex, 1)->state, TextureReady);
+    test_int(td_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = td_read(world, tex, dist, w, h);
     for (i = 0; i < w * h; i ++) {
@@ -535,8 +535,8 @@ void TextureDistance_without_input(void) {
     ecs_entity_t inside, outside;
     ecs_entity_t tex_in = td_graph(world, 0, 0.75f, 7, w, h, DomainSphere, &inside);
     ecs_entity_t tex_out = td_graph(world, 0, 0.25f, 7, w, h, DomainPlane, &outside);
-    test_int(td_wait(world, tex_in, 1)->state, TextureReady);
-    test_int(td_wait(world, tex_out, 1)->state, TextureReady);
+    test_int(td_wait(world, tex_in, 1)->state, LoadReady);
+    test_int(td_wait(world, tex_out, 1)->state, LoadReady);
 
     float *in = td_read(world, tex_in, inside, w, h);
     float *out = td_read(world, tex_out, outside, w, h);
@@ -583,7 +583,7 @@ void TextureDistance_range_edit_no_recompile(void) {
     td_frames(world, 1);
     ecs_entity_t tex = td_graph(world, wave, 0, 10, w, h, DomainPlane, &dist);
     const TextureStatus *status = td_wait(world, tex, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
 
     float *texels = td_read(world, tex, dist, w, h);
@@ -599,7 +599,7 @@ void TextureDistance_range_edit_no_recompile(void) {
 
     ecs_set(world, dist, TexDistance, {.input = wave, .range = 100});
     status = td_wait(world, tex, 2);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.compiles, before.compiles);
@@ -632,7 +632,7 @@ void TextureDistance_scalar_input(void) {
     ecs_log_set_level(-4);
     const TextureStatus *status = td_wait(world, tex, 1);
     ecs_log_set_level(-1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "Scalar") != NULL);
 

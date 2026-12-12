@@ -1081,7 +1081,8 @@ bool box_render_gpu_cull_frustum(
  * the last packet the GPU backend rendered.
  *
  * Only call this when the main thread renders, after box_render_sync, as
- * box_render_gpu_cull_stats.
+ * box_render_gpu_cull_stats. The backend copies the counts of the tiles only while the detail
+ * stats are on (box_render_gpu_stats_detail).
  *
  * @param world The world
  * @param tile Index of the tile in the shadow tiles of the packet
@@ -1104,15 +1105,8 @@ bool box_render_gpu_cull_status(
     ecs_world_t *world,
     ecs_vec_t *out);
 
-/** Register the system that writes the CullStatus of the views.
- *
- * @param world The world
- */
-void box_render_cull_status_init(
-    ecs_world_t *world);
-
 /** What a view renders a frame with about the frame before it, the temporal members of View in
- * etc/shaders/include/lights.wgsl */
+ * etc/shaders/include/view.wgsl */
 typedef struct box_render_temporal_t {
     mat4 prev_view_proj;        /**< View projection of the previous frame the view rendered,
                                  *   the one of this frame when the history is not valid */

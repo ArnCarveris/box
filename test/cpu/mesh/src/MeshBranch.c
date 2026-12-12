@@ -969,7 +969,7 @@ void MeshBranch_no_data_without_level(void) {
     test_int(v->mesh.attr_count, 0);
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, MeshGraph, { .output = r.tube });
-    test_int(test_wait(world, e)->state, MeshGraphReady);
+    test_int(test_wait(world, e)->load.state, LoadReady);
     const box_mesh_t *mesh = test_shape_mesh(world, e);
     test_assert(mesh != NULL);
     test_assert(mesh->data == NULL);
@@ -988,7 +988,7 @@ void MeshBranch_shape_data(void) {
         .input = tube, .position = {1, 2, 3}, .scale = {1, 1, 1} });
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, MeshGraph, { .output = moved });
-    test_int(test_wait(world, e)->state, MeshGraphReady);
+    test_int(test_wait(world, e)->load.state, LoadReady);
     const box_mesh_t *mesh = test_shape_mesh(world, e);
     box_mg_value_t *v = test_eval(world, moved), *c = test_eval(world, limbs);
     const box_mg_mesh_t *m = &v->mesh;
@@ -1091,7 +1091,7 @@ void MeshBranch_sway_chain(void) {
     /* The shape gives the channels 8 to 15 to its mesh as the upper data */
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, MeshGraph, { .output = tube });
-    test_int(test_wait(world, e)->state, MeshGraphReady);
+    test_int(test_wait(world, e)->load.state, LoadReady);
     const box_mesh_t *mesh = test_shape_mesh(world, e);
     test_assert(mesh != NULL);
     test_assert(mesh->data != NULL);
@@ -1241,11 +1241,11 @@ void MeshBranch_script_tree(void) {
     ecs_entity_t tree = ecs_lookup(world, "tree");
     test_assert(tree != 0);
     const MeshGraphStatus *status = test_wait(world, tree);
-    if (status->error) {
-        printf("%s\n", status->error);
+    if (status->load.error) {
+        printf("%s\n", status->load.error);
     }
 
-    test_int(status->state, MeshGraphReady);
+    test_int(status->load.state, LoadReady);
     test_assert(status->triangles > 500);
     const box_mesh_t *mesh = test_shape_mesh(world, tree);
     test_assert(mesh != NULL);

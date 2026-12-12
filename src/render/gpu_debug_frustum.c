@@ -93,9 +93,7 @@ static void box_gpu_frustum_pipelines_free(
     ecs_map_iter_t it = ecs_map_iter(&f->pipelines);
     while (ecs_map_next(&it)) {
         WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        if (pipeline) {
-            wgpuRenderPipelineRelease(pipeline);
-        }
+        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_map_clear(&f->pipelines);
@@ -111,13 +109,8 @@ void box_gpu_frustum_fini(
 
     box_gpu_frustum_pipelines_free(f);
     ecs_map_fini(&f->pipelines);
-    if (f->group) {
-        wgpuBindGroupRelease(f->group);
-    }
-
-    if (f->buffer) {
-        wgpuBufferRelease(f->buffer);
-    }
+    BOX_GPU_RELEASE(f->group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(f->pipeline_layout);
     wgpuBindGroupLayoutRelease(f->layout);
@@ -349,13 +342,8 @@ static uint32_t box_gpu_frustum_reserve(
     uint64_t offset = f->used;
     if (!f->buffer || offset + BOX_GPU_FRUSTUM_STRIDE > f->size) {
         uint64_t size = f->size ? f->size * 2 : BOX_GPU_FRUSTUM_DRAWS * BOX_GPU_FRUSTUM_STRIDE;
-        if (f->group) {
-            wgpuBindGroupRelease(f->group);
-        }
-
-        if (f->buffer) {
-            wgpuBufferRelease(f->buffer);
-        }
+        BOX_GPU_RELEASE(f->group, wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
         f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,

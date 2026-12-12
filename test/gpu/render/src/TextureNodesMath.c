@@ -147,11 +147,11 @@ static void tm_wait(
     int32_t i;
     for (i = 0; i < TM_FRAMES; i ++) {
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state != TextureLoading && status->revision >= 1) {
+        if (status && status->state != LoadPending && status->revision >= 1) {
             break;
         }
 
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
@@ -159,11 +159,11 @@ static void tm_wait(
     }
 
     test_assert(status != NULL);
-    if (status->state != TextureReady) {
+    if (status->state != LoadReady) {
         printf("graph failed: %s\n", status->error ? status->error : "(no error)");
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
 }
 
 /** Read back the image of a texture graph or the value of one of its nodes. The value of the

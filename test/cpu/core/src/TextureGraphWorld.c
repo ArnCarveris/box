@@ -82,7 +82,7 @@ static void tw_failed(
     ecs_progress(world, 0);
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
     test_assert(status != NULL);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     if (!strstr(status->error, a) || !strstr(status->error, b)) {
         printf("error: %s\n", status->error);

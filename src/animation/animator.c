@@ -116,25 +116,6 @@ static void box_animator_state_copy(
     ecs_os_memset(dst, 0, ti->size * count);
 }
 
-/** Construct animators with speed 1 and AnimationLoop.
- *
- * @param ptr The animators
- * @param count Number of animators
- * @param ti Type info
- */
-static void box_animator_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Animator *a = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        a[i] = (Animator){ .speed = 1.0f, .mode = AnimationLoop };
-    }
-}
-
 /** Report once that the target of a track of the clip of an animator is missing.
  *
  * @param world The world
@@ -624,7 +605,7 @@ static void BoxAnimatorOnAnimator(
 void box_animator_import(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, Animator, { .ctor = box_animator_ctor });
+    box_types_default(world, Animator, { .speed = 1.0f, .mode = AnimationLoop });
     ecs_add_pair(world, ecs_id(Animator), EcsOnInstantiate, EcsCopy);
 
     ECS_COMPONENT_DEFINE(world, AnimatorState);

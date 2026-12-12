@@ -16,7 +16,7 @@
  * in scatter color the atmosphere wrote for the view, toward its main light.
  *
  * @param gpu The backend
- * @param t The target, whose size the projection follows
+ * @param t The target
  * @param packet The packet
  * @param v The view
  * @param f The fog
@@ -32,13 +32,8 @@ static WGPUTextureView box_gpu_fx_fog_uniforms(
     box_gpu_height_fog_t *u)
 {
     const box_render_view_lights_t *l = &v->lights;
-    mat4 proj, view_proj;
     int32_t c;
     ecs_os_memset_t(u, 0, box_gpu_height_fog_t);
-    box_camera_projection(&v->camera_data,
-        (float)t->desc.point_width, (float)t->desc.point_height, proj);
-    glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), view_proj);
-    glm_mat4_inv(view_proj, u->inv_view_proj);
     u->color[0] = box_srgb8_to_linear(f->color.r);
     u->color[1] = box_srgb8_to_linear(f->color.g);
     u->color[2] = box_srgb8_to_linear(f->color.b);

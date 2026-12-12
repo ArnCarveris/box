@@ -1,4 +1,4 @@
-#include "include/lights.wgsl"
+#include "include/view.wgsl"
 #include "include/fullscreen.wgsl"
 
 const OVERDRAW_STOPS: u32 = 9u;

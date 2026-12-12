@@ -86,17 +86,17 @@ static void tc_wait(
     for (i = 0; i < TC_FRAMES; i ++) {
         tc_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state != TextureLoading) {
+        if (status && status->state != LoadPending) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("texture graph failed: %s\n", status->error);
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
 }
 
 /** Read back the value of a node of a texture graph.

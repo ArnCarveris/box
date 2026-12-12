@@ -7,6 +7,7 @@
 #define BOX_AUDIO_MODULE_H
 
 #include <box.h>
+#include "../jobs/jobs.h"
 #include "output.h"
 #include "analyze.h"
 #include "meter_span.h"
@@ -116,10 +117,14 @@ typedef struct AudioSynth {
                                      *   layer, 0 for none */
 } AudioSynth;
 
-/** What box.audio sent for a Wavetable */
+/** The table box.audio built for a Wavetable and what it sent of it */
 typedef struct AudioWavetable {
+    box_audio_buffer_t *table; /**< The built table, kept for the next output, NULL until
+                             *   built or when its sound makes none */
+    int32_t table_frames;   /**< Frames of the built table */
+    bool built;             /**< The table was built, also when it makes none */
     uint32_t id;            /**< Sound id of the table in the core, 0 when not sent */
-    uint32_t serial;        /**< Serial of the output the table was built for, 0 to build it
+    uint32_t serial;        /**< Serial of the output the table was sent to, 0 to send it
                              *   again */
     int32_t frames;         /**< Frames of the table sent, 0 while it has none */
     bool logged;            /**< The error or the warning of its sound was logged */
@@ -145,6 +150,7 @@ typedef struct AudioTrackState {
 
 extern ECS_COMPONENT_DECLARE(AudioSoundId);
 extern ECS_COMPONENT_DECLARE(AudioTrackState);
+extern ECS_COMPONENT_DECLARE(AudioClipState);
 extern ECS_COMPONENT_DECLARE(AudioSynth);
 extern ECS_COMPONENT_DECLARE(AudioWavetable);
 extern ECS_COMPONENT_DECLARE(AudioInstrumentState);
@@ -161,20 +167,14 @@ extern ECS_COMPONENT_DECLARE(AudioEffectState);
 /** Seconds a headless frame waits at most for the sounds that decode */
 #define BOX_AUDIO_SAMPLE_HEADLESS_WAIT (10.0)
 
-/** Decodes in flight, shared by the module and its jobs, freed by the last of them */
-typedef struct box_audio_sample_sync_t {
-    ecs_os_mutex_t lock;    /**< Protects working */
-    int32_t working;        /**< Jobs whose decode did not finish */
-    int32_t refs;           /**< The module and every job, main thread only */
-} box_audio_sample_sync_t;
-
 /** One decoded copy of a sound file, shared by every SoundFile with the same path */
 typedef struct box_audio_sample_t {
     uint64_t key;           /**< Serial of the sample, which its decode job finds it by */
     char *path;             /**< SoundFile.path as written */
-    SoundState state;       /**< Progress of the decode */
+    LoadState state;        /**< Progress of the decode */
     char *error;            /**< Why the decode failed, NULL unless it failed */
-    float *data;            /**< Frames, interleaved when stereo, NULL until ready */
+    box_audio_buffer_t *buffer; /**< Frames, interleaved when stereo, shared with the output,
+                             *   NULL until ready */
     int32_t frames;         /**< Number of frames */
     int32_t channels;       /**< 1 or 2 */
     float sample_rate;      /**< Frames per second of the file */
@@ -183,18 +183,10 @@ typedef struct box_audio_sample_t {
     uint32_t serial;        /**< Serial of the output it was sent to */
 } box_audio_sample_t;
 
-/** Drop a reference to the counter of decodes, freeing it with the last one.
- *
- * @param sync The counter
- */
-void box_audio_sample_sync_release(
-    box_audio_sample_sync_t *sync);
-
 /** The decode of a sound file on the job system */
 typedef struct box_audio_sample_job_t {
     uint64_t key;           /**< Key of the sample */
     char *path;             /**< The file as written */
-    box_audio_sample_sync_t *sync; /**< Decodes in flight */
     float *data;            /**< Decoded frames, NULL on failure */
     int32_t frames;         /**< Number of frames */
     int32_t channels;       /**< 1 or 2, after the mix down */
@@ -296,7 +288,6 @@ typedef struct box_audio_music_job_t {
     uint8_t *bytes;         /**< The file the web fetched, NULL to read path */
     int32_t size;           /**< Bytes of bytes */
     box_audio_music_decoder_t *decoder; /**< The decoder, NULL until the file opened */
-    box_audio_sample_sync_t *sync; /**< Decodes in flight */
     bool loop;              /**< Whether the end goes on with the start */
     int64_t seek;           /**< Frame to seek to first, -1 for none */
     int64_t want;           /**< Frames to decode at most */
@@ -333,6 +324,7 @@ typedef struct box_audio_oneshot_t {
     ecs_entity_t emitter;   /**< AudioEmitter that played it, 0 for none */
     float pitch;            /**< Pitch ratio of the play */
     uint64_t when;          /**< Frame of the core clock it starts at, 0 for at once */
+    uint64_t age;           /**< Stamp of when it was added, larger is newer */
 } box_audio_oneshot_t;
 
 /** A play of box_audio_play, sent with the next batch */
@@ -556,27 +548,47 @@ typedef struct box_audio_meter_job_t {
 /** Shortest pass of a looping placement in beats; a shorter clip loops at this length */
 #define BOX_AUDIO_CLIP_LENGTH_MIN (1.0 / 64.0)
 
-/** The notes of a NoteClip sorted by start, or the sound of an AudioClip, rebuilt when the
- * clip changes */
-typedef struct box_audio_clip_t {
-    ecs_entity_t entity;    /**< The clip */
-    uint32_t generation;    /**< Generation of the clips it was built at */
-    double length;          /**< NoteClip.length, else AudioClip.length, 0 when not finite or
-                             *   not positive */
-    ecs_vec_t notes;        /**< Note, sorted by start, with finite values */
+/** A note of a NoteClip in the order the sequencer plays them */
+typedef struct box_audio_clip_note_t {
+    float start;            /**< Its start */
+    int32_t index;          /**< Its index in NoteClip.notes */
+} box_audio_clip_note_t;
+
+/** What the sequencer plays of a clip: the order of the notes of its NoteClip and the sound of
+ * its AudioClip, built when one of them is set or removed */
+typedef struct AudioClipState {
+    double length;          /**< NoteClip.length, else AudioClip.length, else
+                             *   AutomationClip.length, 0 when not finite or not positive */
+    ecs_vec_t order;        /**< box_audio_clip_note_t, the notes of NoteClip with a finite
+                             *   start of at least 0 and a finite pitch, by start, then index */
     ecs_entity_t sound;     /**< AudioClip.sound, 0 for a clip without AudioClip */
     double offset;          /**< AudioClip.offset in seconds, at least 0 */
-} box_audio_clip_t;
+    bool automation;        /**< It has an AutomationClip */
+} AudioClipState;
 
-/** A placement in the index of the sequencer */
+/** What the clip of a placement plays */
+typedef enum box_audio_placement_kind_t {
+    BOX_AUDIO_PLACEMENT_NOTES = 1,      /**< Notes of a NoteClip */
+    BOX_AUDIO_PLACEMENT_AUDIO = 2,      /**< The sound of an AudioClip */
+    BOX_AUDIO_PLACEMENT_AUTOMATION = 4  /**< The curve of an AutomationClip */
+} box_audio_placement_kind_t;
+
+/** A placement in the index of the timeline, which the sequencer and the automation share */
 typedef struct box_audio_placement_t {
     ecs_entity_t entity;    /**< The entity with ClipPlacement */
     ecs_entity_t track;     /**< Its parent with Track */
+    ecs_entity_t clip;      /**< Its clip */
     double start;           /**< First beat on the timeline */
     double end;             /**< Beat after its last one */
     double reach;           /**< Largest end of this and the placements before it */
+    double offset;          /**< Beats into the clip at which it starts, at least 0 */
+    double length;          /**< Beats of a pass when it loops, 0 when it does not */
     double scanned;         /**< Beat of the timeline up to which its notes were picked,
                              *   -INFINITY when none since the last jump */
+    double timing;          /**< Seconds a note start of its track moves at most either way */
+    int32_t lane;           /**< Its automation lane, -1 for none */
+    uint8_t kind;           /**< box_audio_placement_kind_t flags of its clip */
+    bool on;                /**< Its track and it are not disabled */
 } box_audio_placement_t;
 
 /** A note that the sequencer scheduled and that has not ended */
@@ -654,11 +666,10 @@ typedef struct box_audio_sequencer_stats_t {
 typedef struct box_audio_sequencer_t {
     ecs_query_t *placements; /**< ClipPlacement, disabled ones included, uncached */
     ecs_vec_t index;        /**< box_audio_placement_t, sorted by start */
+    int32_t revision;       /**< Rebuilds of the index */
     ecs_vec_t scans;        /**< box_audio_placement_t, the index before a rebuild sorted by
                              *   entity, which carries scanned over */
     bool dirty;             /**< The index needs a rebuild */
-    ecs_map_t clips;        /**< Clip entity to box_audio_clip_t* */
-    uint32_t generation;    /**< Changes with every change of a NoteClip */
     ecs_vec_t sounding;     /**< box_audio_sounding_t */
     ecs_vec_t voices;       /**< box_audio_clip_voice_t, the voices of audio clips */
     ecs_vec_t ramps;        /**< box_audio_seq_ramp_t, the ramps of the expression of notes
@@ -689,10 +700,22 @@ typedef struct box_audio_target_t {
     ecs_entity_t component; /**< AudioBus, the effect component or AudioMacro */
     uint32_t param;         /**< The box_audio_param_t of a bus */
     int32_t send;           /**< Index of the send of a send level, -1 for another parameter */
+    int32_t member;         /**< Byte offset of the float member in an effect component */
     uint32_t index;         /**< Bus index, effect slot or macro slot the last value went to */
     uint32_t effect;        /**< Kind of effect the last value went to */
     uint32_t serial;        /**< Serial of the output the last value went to, 0 for none */
     uint64_t ahead;         /**< Frame of the last value scheduled, 0 for none */
+    int32_t lane;           /**< First of its lanes, which are sorted by target */
+    int32_t lanes;          /**< Number of its lanes */
+    int32_t size;           /**< Size of its effect component */
+    float scale;            /**< Factor of its values, the master volume for the one of the
+                             *   master bus */
+    float value;            /**< Value of its bus parameter or macro in the component, as of the
+                             *   last refresh */
+    uint64_t base[BOX_AUDIO_AUTOMATION_COMPONENT / 8]; /**< Its effect component, as of the
+                             *   last refresh */
+    bool ready;             /**< Its output and component exist, as of the last refresh */
+    bool stale;             /**< Its component changed since its values were scheduled */
     bool held;              /**< The last value sent is the value of its component */
     bool live;              /**< Some lane of this rebuild moves it */
     bool busy;              /**< A lane of the segment moves it, or it is not held */
@@ -703,14 +726,18 @@ typedef struct box_audio_lane_t {
     ecs_entity_t placement; /**< The placement */
     ecs_entity_t track;     /**< Its track */
     ecs_entity_t clip;      /**< The entity with AutomationClip */
+    int32_t entry;          /**< Its placement in the index of the timeline */
+    const Curve *curve;     /**< The curve of its clip, as of the window */
     double start;           /**< First beat on the timeline */
     double end;             /**< Beat after the last one */
     double offset;          /**< Beats into the clip at which the placement starts */
     double length;          /**< Beats of a pass of a placement that loops, 0 when it does
                              *   not */
     int32_t target;         /**< Index of its target */
-    bool on;                /**< Its track and placement play and its clip exists, as of the
-                             *   window */
+    int32_t member;         /**< Byte offset of the float member it moves in an effect
+                             *   component */
+    bool on;                /**< Its track and placement are not disabled, as of the
+                             *   rebuild */
 } box_audio_lane_t;
 
 /** A frame a segment samples its automation at, with the beat it samples */
@@ -732,7 +759,7 @@ typedef struct box_audio_automation_stats_t {
 
 /** The automation lanes of the timeline, in automation.c */
 typedef struct box_audio_automation_t {
-    ecs_vec_t lanes;        /**< box_audio_lane_t, in the order of the placements */
+    ecs_vec_t lanes;        /**< box_audio_lane_t, by target, then start, then placement */
     ecs_vec_t targets;      /**< box_audio_target_t */
     ecs_vec_t past;         /**< box_audio_segment_t of the earlier windows that did not
                              *   play yet, which a change schedules again */
@@ -740,6 +767,9 @@ typedef struct box_audio_automation_t {
     ecs_map_t logged;       /**< Clips whose error was logged, until they change */
     bool dirty;             /**< The lanes need a rebuild and what they scheduled ahead a
                              *   new schedule */
+    bool stale;             /**< Some target is stale */
+    int32_t revision;       /**< Revision of the index of the placements the lanes were built
+                             *   from */
     double expect;          /**< Beat the next segment starts at, NAN after a reset */
     box_audio_automation_stats_t stats; /**< Counters */
 } box_audio_automation_t;
@@ -935,8 +965,7 @@ typedef struct box_audio_macros_t {
 /** The state of the module in a world */
 typedef struct box_audio_module_t {
     ecs_query_t *buses;           /**< AudioBus, disabled ones included */
-    ecs_query_t *sources;         /**< AudioSource without AudioSpatial, disabled ones included */
-    ecs_query_t *spatial;         /**< AudioSource with AudioSpatial, change detected */
+    ecs_query_t *sources;         /**< AudioSource, disabled ones included, change detected */
     ecs_query_t *listeners;       /**< AudioListener with WorldTransform */
     ecs_query_t *views;           /**< Enabled views, for a camera that listens */
     ecs_query_t *sounds;          /**< AudioPcm */
@@ -982,7 +1011,9 @@ typedef struct box_audio_module_t {
     uint8_t order[BOX_AUDIO_BUS_MAX]; /**< Bus indices of the last valid order, master last */
     int32_t order_count;          /**< Buses in order */
     ecs_map_t voices;             /**< Voice handle to source entity */
-    ecs_vec_t oneshots;           /**< box_audio_oneshot_t */
+    ecs_vec_t oneshots;           /**< box_audio_oneshot_t, in no order */
+    ecs_map_t oneshot_index;      /**< Voice handle to the index of its one shot */
+    uint64_t oneshot_age;         /**< Stamp of the last one shot added */
     ecs_vec_t plays;              /**< box_audio_play_t */
     ecs_vec_t notes;              /**< box_audio_note_t */
     ecs_vec_t stops;              /**< uint32_t voice handles of deleted sources */
@@ -991,8 +1022,7 @@ typedef struct box_audio_module_t {
     ecs_vec_t fades;              /**< uint32_t ids of deleted sounds whose one shots fade */
     ecs_vec_t samples;            /**< box_audio_sample_t*, the decoded sound files */
     uint64_t next_sample;         /**< Key of the next sample */
-    box_audio_sample_sync_t *sample_sync; /**< Decodes in flight */
-    box_task_track_t sample_task; /**< Report of the decodes in flight */
+    box_job_group_t decodes;      /**< Job group of the sound and stream decodes */
     ecs_query_t *sample_users;    /**< AudioSample, to update the status of its entities */
     ecs_vec_t music;              /**< box_audio_music_t*, the streams, retired ones included */
     uint64_t next_music;          /**< Key of the next stream */
@@ -1013,7 +1043,7 @@ typedef struct box_audio_module_t {
     box_audio_macros_t macros;    /**< The macros and their maps */
     box_audio_song_t song;           /**< The song of AudioSong */
     bool listener_warned;         /**< The warning of several listeners was logged */
-    bool spatial_dirty;           /**< Update every spatial source, not only changed ones */
+    bool sources_dirty;           /**< Update every source, not only changed ones */
     bool waiting;                 /**< The page waited for a gesture in the last frame */
     double time;                  /**< Seconds of output since the module started */
     float rate;                   /**< Frames per second of the output */

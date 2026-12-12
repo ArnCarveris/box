@@ -441,7 +441,7 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
     }
 
     for (var i = 0u; i < froxel.grid.w; i++) {
-        let fog = volumes[i];
+        let fog = volumes[froxel.segment.z + i];
         // The box bounds every shape but the unbounded one, which reaches every cell.
         occupied = occupied || fog.shape == FOG_SHAPE_UNBOUNDED ||
             inside(fog, volume_local(fog, center)) > -reach;
@@ -583,7 +583,7 @@ fn slice_share(uv: vec2f, s: f32, f: f32) -> f32 {
     var before = 0.0;
     var total = 0.0;
     for (var i = 0u; i < froxel.grid.w; i++) {
-        let fog = volumes[i];
+        let fog = volumes[froxel.segment.z + i];
         let qa = volume_local(fog, a);
         let qb = volume_local(fog, b);
         // A volume that covers the slice whole: its density thins exponentially with height
@@ -634,7 +634,7 @@ fn slice_share(uv: vec2f, s: f32, f: f32) -> f32 {
 fn lookup(uv: vec2f, depth: f32) -> vec4f {
     var d = froxel.range.z;
     if (depth > 0.0) {
-        d = froxel_view_depth(froxel_world(uv, depth));
+        d = froxel_view_depth(view_world(uv, depth));
     }
 
     let slices = f32(froxel.grid.z);

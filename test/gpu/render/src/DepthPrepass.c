@@ -435,13 +435,13 @@ void DepthPrepass_cutout_prepass_holes(void) {
     prepass_surface(world, 0, 64, 32, "prepass_cutout.png");
 
     int32_t frames = 0;
-    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == TextureLoading) {
+    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == LoadPending) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
     }
 
-    test_assert(ecs_get(world, tex, TextureStatus)->state == TextureReady);
+    test_assert(ecs_get(world, tex, TextureStatus)->state == LoadReady);
     box_render_gpu_stats_t before = prepass_frames(world, 1);
     box_render_gpu_stats_t after = prepass_frames(world, 1);
     test_int(after.errors, 0);

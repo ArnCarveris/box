@@ -17,7 +17,7 @@ void box_gpu_fx_dof_release(
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_DOF_IMAGES; i ++) {
-        box_gpu_fx_release(&ft->dof[i], &ft->dof_views[i]);
+        box_gpu_texture_release(&ft->dof[i], &ft->dof_views[i]);
     }
 }
 

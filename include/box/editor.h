@@ -45,7 +45,7 @@ extern "C" {
 #define BOX_EDITOR_SCRIPT_PATH "etc/editor/editor.flecs"
 
 /** Path of the managed script entity of BOX_EDITOR_SCRIPT_PATH */
-#define BOX_EDITOR_SCRIPT "box.editor.script"
+#define BOX_EDITOR_SCRIPT "box.editor.overlay.script"
 
 /** Path of the template of the script that the panel instantiates */
 #define BOX_EDITOR_TEMPLATE "box.editor.EditorPanel"

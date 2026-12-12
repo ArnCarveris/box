@@ -13,6 +13,7 @@
 #include <math.h>
 
 ECS_COMPONENT_DECLARE(Shape2D);
+ECS_COMPONENT_DECLARE(Polygon2DEdges);
 
 /** Key of the 2D quad, which has one mesh for every shape.
  *
@@ -49,21 +50,41 @@ static void box_shape2d_generate(
     box_mesh_triangle(mesh, a, c, d);
 }
 
-/** Get a component of an entity unless it is the one being removed.
+/** The 2D components of an entity and the components its shape resolves to: values of one
+ * entity, or the columns of a table */
+typedef struct box_shape2d_row_t {
+    const Rect *rect;          /**< Rect, NULL for none */
+    const Circle *circle;      /**< Circle, NULL for none */
+    const Line *line;          /**< Line, NULL for none */
+    const Polygon2D *polygon;  /**< Polygon2D, NULL for none */
+    const Border *border;      /**< Border, NULL for none */
+    const Image *image;        /**< Image, NULL for none */
+    const ImageSlice *slice;   /**< ImageSlice, NULL for none */
+    ShapeMesh *mesh;           /**< ShapeMesh, NULL for none */
+    Shape2D *shape;            /**< Shape2D, NULL for none */
+    Polygon2DEdges *edges;     /**< Polygon2DEdges, NULL for none */
+} box_shape2d_row_t;
+
+/** Get a column of the table of an observer event from its first entity, unless the entities
+ * lose the component.
  *
- * @param world The world
- * @param e The entity
+ * @param it The observer iterator
  * @param id The component
- * @param ignore The component being removed, 0 for none
- * @return The value, NULL when absent or ignored
+ * @param remaining The table the entities move to as they lose components, NULL when they keep
+ * them
+ * @return The values, NULL when the table has none or the entities lose them
  */
-static const void* box_shape2d_get(
-    const ecs_world_t *world,
-    ecs_entity_t e,
+static void* box_shape2d_column(
+    const ecs_iter_t *it,
     ecs_id_t id,
-    ecs_id_t ignore)
+    const ecs_table_t *remaining)
 {
-    return id == ignore ? NULL : ecs_get_id(world, e, id);
+    void *result = NULL;
+    if (!remaining || ecs_table_has_id(it->world, remaining, id)) {
+        result = ecs_table_get_id(it->world, it->table, id, it->offset);
+    }
+
+    return result;
 }
 
 /** Append the edges of one closed or open ring of points, scaled and offset.
@@ -128,7 +149,16 @@ static bool box_shape2d_path3(
     return result;
 }
 
-bool box_shape2d_polygon_edges(
+/** Sample the edges of a Polygon2D: its outline and holes, scaled and offset, as
+ * Polygon2DEdges holds them.
+ *
+ * @param world The world
+ * @param polygon The polygon
+ * @param edges Receives the edges, appended as vec4
+ * @param open Receives whether the path is open, a stroke
+ * @return Whether the polygon has a valid path, false leaves edges as they were
+ */
+static bool box_shape2d_polygon_edges(
     const ecs_world_t *world,
     const Polygon2D *polygon,
     ecs_vec_t *edges,
@@ -205,24 +235,24 @@ bool box_shape2d_polygon_contains(
     float y)
 {
     const Shape2D *shape = ecs_get(world, e, Shape2D);
-    const Polygon2D *polygon = shape && shape->kind == BOX_SHAPE2D_POLYGON
-        ? ecs_get(world, e, Polygon2D) : NULL;
-    ecs_vec_t edges = {0};
-    bool open, result = false;
-    if (polygon && box_shape2d_polygon_edges(world, polygon, &edges, &open)) {
-        result = box_shape2d_polygon_distance(ecs_vec_first(&edges), ecs_vec_count(&edges),
-            open ? shape->width * 0.5f : 0.0f, x, y) <= 0.0f;
+    const Polygon2DEdges *polygon = shape && shape->kind == BOX_SHAPE2D_POLYGON
+        ? ecs_get(world, e, Polygon2DEdges) : NULL;
+    bool result = false;
+    if (polygon && ecs_vec_count(&polygon->edges)) {
+        result = box_shape2d_polygon_distance(ecs_vec_first(&polygon->edges),
+            ecs_vec_count(&polygon->edges), polygon->open ? shape->width * 0.5f : 0.0f,
+            x, y) <= 0.0f;
     }
-
-    ecs_vec_fini_t(NULL, &edges, vec4);
 
     return result;
 }
 
-/** Resolve the bounds of a polygon: of its edges, grown by half the width of a stroke.
+/** Resolve the edges of a polygon and its bounds: of its edges, grown by half the width of a
+ * stroke.
  *
  * @param world The world
  * @param polygon The polygon
+ * @param edges Receives the edges, empty when the path is not valid
  * @param out The resolved shape
  * @return Whether the polygon has an outline of at most BOX_POLYGON2D_MAX_EDGES edges with an
  * area, or a stroke of a width
@@ -230,15 +260,17 @@ bool box_shape2d_polygon_contains(
 static bool box_shape2d_polygon_bounds(
     const ecs_world_t *world,
     const Polygon2D *polygon,
+    Polygon2DEdges *edges,
     Shape2D *out)
 {
-    ecs_vec_t edges = {0};
     float lo[2] = { INFINITY, INFINITY }, hi[2] = { -INFINITY, -INFINITY };
     int32_t i, count = 0;
     bool open = false;
-    bool result = box_shape2d_polygon_edges(world, polygon, &edges, &open);
-    const vec4 *e = ecs_vec_first(&edges);
-    count = ecs_vec_count(&edges);
+    ecs_vec_clear(&edges->edges);
+    bool result = box_shape2d_polygon_edges(world, polygon, &edges->edges, &open);
+    edges->open = open;
+    const vec4 *e = ecs_vec_first(&edges->edges);
+    count = ecs_vec_count(&edges->edges);
     for (i = 0; i < count; i ++) {
         lo[0] = glm_min(lo[0], glm_min(e[i][0], e[i][2]));
         lo[1] = glm_min(lo[1], glm_min(e[i][1], e[i][3]));
@@ -269,31 +301,29 @@ static bool box_shape2d_polygon_bounds(
             BOX_POLYGON2D_MAX_EDGES);
     }
 
-    ecs_vec_fini_t(NULL, &edges, vec4);
-
     return result;
 }
 
-/** Resolve the geometry of an entity: a Rect, else a Circle, else a Line, else a Polygon2D.
+/** Resolve the geometry of an entity: a Rect, else a Circle, else a Line, else a Polygon2D,
+ * and the edges of a Polygon2D into its Polygon2DEdges.
  *
  * @param world The world
- * @param e The entity
- * @param ignore The component being removed, 0 for none
+ * @param row The components of the entity
  * @param out The resolved shape
  * @param scale Receives the instance scale of the unit quad
  * @return Whether the shape has an area to draw
  */
 static bool box_shape2d_geometry(
     const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_id_t ignore,
+    const box_shape2d_row_t *row,
     Shape2D *out,
     vec3 scale)
 {
-    const Rect *rect = box_shape2d_get(world, e, ecs_id(Rect), ignore);
-    const Circle *circle = box_shape2d_get(world, e, ecs_id(Circle), ignore);
-    const Line *line = box_shape2d_get(world, e, ecs_id(Line), ignore);
-    const Polygon2D *polygon = box_shape2d_get(world, e, ecs_id(Polygon2D), ignore);
+    const Rect *rect = row->rect;
+    const Circle *circle = row->circle;
+    const Line *line = row->line;
+    const Polygon2D *polygon = row->polygon;
+    Polygon2DEdges *edges = row->edges;
     bool result = false;
     glm_vec3_one(scale);
     if (rect) {
@@ -317,7 +347,12 @@ static bool box_shape2d_geometry(
         result = out->width > 0.0f && (line->x1 != line->x2 || line->y1 != line->y2);
     } else if (polygon) {
         out->kind = BOX_SHAPE2D_POLYGON;
-        result = box_shape2d_polygon_bounds(world, polygon, out);
+        result = edges && box_shape2d_polygon_bounds(world, polygon, edges, out);
+    }
+
+    if (edges && out->kind != BOX_SHAPE2D_POLYGON) {
+        ecs_vec_clear(&edges->edges);
+        edges->open = false;
     }
 
     if (out->kind == BOX_SHAPE2D_RECT) {
@@ -347,20 +382,16 @@ void box_shape2d_border(
 
 /** Resolve the Border and Image of an entity into its shape.
  *
- * @param world The world
- * @param e The entity
- * @param ignore The component being removed, 0 for none
+ * @param row The components of the entity
  * @param out The resolved shape
  */
 static void box_shape2d_fill(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_id_t ignore,
+    const box_shape2d_row_t *row,
     Shape2D *out)
 {
-    const Border *border = box_shape2d_get(world, e, ecs_id(Border), ignore);
-    const Image *image = box_shape2d_get(world, e, ecs_id(Image), ignore);
-    const ImageSlice *slice = box_shape2d_get(world, e, ecs_id(ImageSlice), ignore);
+    const Border *border = row->border;
+    const Image *image = row->image;
+    const ImageSlice *slice = row->slice;
     out->uv[0] = 1.0f;
     out->uv[1] = 1.0f;
     if (border) {
@@ -373,8 +404,7 @@ static void box_shape2d_fill(
         out->uv[1] = image->v1 - image->v0;
         out->uv[2] = image->u0;
         out->uv[3] = image->v0;
-        out->sliced = slice && out->kind == BOX_SHAPE2D_RECT &&
-            box_shape2d_get(world, e, ecs_id(Rect), ignore) != NULL;
+        out->sliced = slice && out->kind == BOX_SHAPE2D_RECT && row->rect != NULL;
     }
 }
 
@@ -387,21 +417,27 @@ static void box_shape2d_fill(
  * @param it The observer iterator
  * @param shape The registered quad
  * @param e The entity
- * @param ignore The component being removed, 0 for none
+ * @param row The components of the entity
+ * @param removed Whether the entity loses components
  */
 static void box_shape2d_resolve(
     ecs_iter_t *it,
     const box_shape_t *shape,
     ecs_entity_t e,
-    ecs_id_t ignore)
+    const box_shape2d_row_t *row,
+    bool removed)
 {
     Shape2D resolved = {0};
     vec3 scale;
-    bool drawn = box_shape2d_geometry(it->world, e, ignore, &resolved, scale);
-    ShapeMesh *mesh = ecs_get_mut(it->world, e, ShapeMesh);
-    Shape2D *dst = ecs_get_mut(it->world, e, Shape2D);
+    bool drawn = box_shape2d_geometry(it->world, row, &resolved, scale);
+    ShapeMesh *mesh = row->mesh;
+    Shape2D *dst = row->shape;
+    if (row->edges && !row->polygon) {
+        ecs_remove(it->stage, e, Polygon2DEdges);
+    }
+
     if (!resolved.kind) {
-        if (dst && ignore) {
+        if (dst && removed) {
             ecs_remove(it->stage, e, ShapeMesh);
             ecs_remove(it->stage, e, Shape2D);
         }
@@ -409,7 +445,7 @@ static void box_shape2d_resolve(
         goto done;
     }
 
-    box_shape2d_fill(it->world, e, ignore, &resolved);
+    box_shape2d_fill(row, &resolved);
     if (dst) {
         *dst = resolved;
         ecs_modified(it->stage, e, Shape2D);
@@ -426,6 +462,46 @@ static void box_shape2d_resolve(
 
 done:
     return;
+}
+
+/** Resolve the entities of an observer event from the columns of their table.
+ *
+ * @param it The observer iterator
+ * @param remaining The table the entities move to as they lose components, NULL when they keep
+ * them
+ */
+static void box_shape2d_resolve_all(
+    ecs_iter_t *it,
+    const ecs_table_t *remaining)
+{
+    box_shape2d_row_t c = {
+        .rect = box_shape2d_column(it, ecs_id(Rect), remaining),
+        .circle = box_shape2d_column(it, ecs_id(Circle), remaining),
+        .line = box_shape2d_column(it, ecs_id(Line), remaining),
+        .polygon = box_shape2d_column(it, ecs_id(Polygon2D), remaining),
+        .border = box_shape2d_column(it, ecs_id(Border), remaining),
+        .image = box_shape2d_column(it, ecs_id(Image), remaining),
+        .slice = box_shape2d_column(it, ecs_id(ImageSlice), remaining),
+        .mesh = box_shape2d_column(it, ecs_id(ShapeMesh), NULL),
+        .shape = box_shape2d_column(it, ecs_id(Shape2D), NULL),
+        .edges = box_shape2d_column(it, ecs_id(Polygon2DEdges), NULL)
+    };
+
+    for (int32_t i = 0; i < it->count; i ++) {
+        box_shape2d_row_t row = {
+            .rect = c.rect ? &c.rect[i] : NULL,
+            .circle = c.circle ? &c.circle[i] : NULL,
+            .line = c.line ? &c.line[i] : NULL,
+            .polygon = c.polygon ? &c.polygon[i] : NULL,
+            .border = c.border ? &c.border[i] : NULL,
+            .image = c.image ? &c.image[i] : NULL,
+            .slice = c.slice ? &c.slice[i] : NULL,
+            .mesh = c.mesh ? &c.mesh[i] : NULL,
+            .shape = c.shape ? &c.shape[i] : NULL,
+            .edges = c.edges ? &c.edges[i] : NULL
+        };
+        box_shape2d_resolve(it, it->ctx, it->entities[i], &row, remaining != NULL);
+    }
 }
 
 /** Resolve the slices of one axis of a sliced Image: the edges of the three parts before the
@@ -576,10 +652,7 @@ bool box_image_slice_map(
 static void box_shape2d_on_set(
     ecs_iter_t *it)
 {
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        box_shape2d_resolve(it, it->ctx, it->entities[i], 0);
-    }
+    box_shape2d_resolve_all(it, NULL);
 }
 
 /** Resolve the entities that lose a 2D shape, Border or Image, unless they are deleted.
@@ -589,122 +662,30 @@ static void box_shape2d_on_set(
 static void box_shape2d_on_remove(
     ecs_iter_t *it)
 {
-    int32_t i;
-    if (!it->other_table || !ecs_table_get_type(it->other_table)->count) {
-        goto done;
-    }
-
-    for (i = 0; i < it->count; i ++) {
-        box_shape2d_resolve(it, it->ctx, it->entities[i], ecs_field_id(it, 0));
-    }
-
-done:
-    return;
-}
-
-/** Construct Border values with an opaque black border.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_border_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Border *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Border){ .color = { 0, 0, 0, 255 } };
+    if (it->other_table && ecs_table_get_type(it->other_table)->count) {
+        box_shape2d_resolve_all(it, it->other_table);
     }
 }
 
-/** Construct BoxShadow values with an opaque black shadow.
+/** Observer that records the path or profile a polygon draws, and the paths of the profile, as
+ * GeometryUses pairs of the entity that owns the Polygon2D.
  *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
+ * @param it The observer iterator
  */
-static void box_box_shadow_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_polygon2d_uses_set(
+    ecs_iter_t *it)
 {
-    BoxShadow *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (BoxShadow){ .color = { 0, 0, 0, 255 } };
-    }
-}
-
-/** Construct Line values one unit wide.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_line_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Line *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Line){ .width = 1.0f };
-    }
-}
-
-/** Construct Polygon2D values at a scale of 1 with a stroke one unit wide.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_polygon2d_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Polygon2D *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Polygon2D){ .scale = { 1.0f, 1.0f }, .width = 1.0f };
-    }
-}
-
-/** Check whether a polygon draws an asset: its Path2D or Path3D, its Profile2D or a path of it.
- *
- * @param world The world
- * @param polygon The polygon
- * @param asset The asset entity
- * @return Whether the polygon uses it
- */
-static bool box_polygon2d_uses(
-    const ecs_world_t *world,
-    const Polygon2D *polygon,
-    ecs_entity_t asset)
-{
-    const Profile2D *profile;
-    bool result = polygon->path == asset;
-    if (!result && polygon->path && ecs_is_alive(world, polygon->path)) {
-        profile = ecs_get(world, polygon->path, Profile2D);
-        if (profile) {
-            const ecs_entity_t *holes = ecs_vec_first(&profile->holes);
-            int32_t i;
-            result = profile->outer == asset;
-            for (i = 0; !result && i < ecs_vec_count(&profile->holes); i ++) {
-                result = holes[i] == asset;
-            }
-        }
+    int32_t count = ecs_field_is_self(it, 0) ? it->count : 0;
+    const Polygon2D *polygons = ecs_field(it, Polygon2D, 0);
+    ecs_vec_t uses;
+    ecs_vec_init_t(NULL, &uses, ecs_entity_t, 0);
+    for (int32_t i = 0; i < count; i ++) {
+        ecs_vec_clear(&uses);
+        box_geometry_uses_add(it->world, &uses, polygons[i].path);
+        box_geometry_uses(it->world, it->stage, it->entities[i], &uses);
     }
 
-    return result;
+    ecs_vec_fini_t(NULL, &uses, ecs_entity_t);
 }
 
 /** Resolve the polygons again whose Path2D, Path3D or Profile2D changed.
@@ -714,64 +695,15 @@ static bool box_polygon2d_uses(
 static void box_polygon2d_asset_changed(
     ecs_iter_t *it)
 {
-    ecs_query_t *query = ecs_query(it->world, {
-        .terms = {{ .id = ecs_id(Polygon2D), .src.id = EcsSelf }},
-        .flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled
-    });
-    ecs_iter_t qit = ecs_query_iter(it->world, query);
-    while (ecs_query_next(&qit)) {
-        const Polygon2D *polygons = ecs_field(&qit, Polygon2D, 0);
-        int32_t i, j;
-        for (i = 0; i < qit.count; i ++) {
-            bool affected = false;
-            for (j = 0; !affected && j < it->count; j ++) {
-                affected = box_polygon2d_uses(it->world, &polygons[i], it->entities[j]);
-            }
-
-            if (affected) {
-                ecs_modified(it->world, qit.entities[i], Polygon2D);
+    for (int32_t j = 0; j < it->count; j ++) {
+        ecs_iter_t users = ecs_each_id(it->world, ecs_pair(GeometryUses, it->entities[j]));
+        while (ecs_each_next(&users)) {
+            for (int32_t i = 0; i < users.count; i ++) {
+                if (ecs_owns(it->world, users.entities[i], Polygon2D)) {
+                    ecs_modified(it->stage, users.entities[i], Polygon2D);
+                }
             }
         }
-    }
-
-    ecs_query_fini(query);
-}
-
-/** Construct Image values that show the whole texture.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_image_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Image *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Image){ .u1 = 1.0f, .v1 = 1.0f };
-    }
-}
-
-/** Construct ImageSlice values without insets at a scale of 1.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_image_slice_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ImageSlice *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (ImageSlice){ .scale = 1.0f };
     }
 }
 
@@ -779,20 +711,19 @@ void box_geometry_shapes2d_init(
     ecs_world_t *world)
 {
     ecs_entity_t shapes[4] = { ecs_id(Rect), ecs_id(Circle), ecs_id(Line), ecs_id(Polygon2D) };
-    ecs_entity_t parts[7] = {
-        ecs_id(Rect), ecs_id(Circle), ecs_id(Line), ecs_id(Polygon2D), ecs_id(Border),
-        ecs_id(Image), ecs_id(ImageSlice)
-    };
     ecs_entity_t assets[3] = { ecs_id(Path2D), ecs_id(Path3D), ecs_id(Profile2D) };
     int32_t i;
     ECS_COMPONENT_DEFINE(world, Shape2D);
     ecs_set_hooks(world, Shape2D, { .ctor = flecs_default_ctor });
-    ecs_set_hooks(world, Border, { .ctor = box_border_ctor });
-    ecs_set_hooks(world, BoxShadow, { .ctor = box_box_shadow_ctor });
-    ecs_set_hooks(world, Line, { .ctor = box_line_ctor });
-    ecs_set_hooks(world, Polygon2D, { .ctor = box_polygon2d_ctor });
-    ecs_set_hooks(world, Image, { .ctor = box_image_ctor });
-    ecs_set_hooks(world, ImageSlice, { .ctor = box_image_slice_ctor });
+    ECS_COMPONENT_DEFINE(world, Polygon2DEdges);
+    box_owned_hooks(world, Polygon2DEdges, BOX_OWNED_VEC(Polygon2DEdges, edges, vec4));
+    ecs_add_pair(world, ecs_id(Polygon2D), EcsWith, ecs_id(Polygon2DEdges));
+    box_types_default(world, Border, { .color = { 0, 0, 0, 255 } });
+    box_types_default(world, BoxShadow, { .color = { 0, 0, 0, 255 } });
+    box_types_default(world, Line, { .width = 1.0f });
+    box_types_default(world, Polygon2D, { .scale = { 1.0f, 1.0f }, .width = 1.0f });
+    box_types_default(world, Image, { .u1 = 1.0f, .v1 = 1.0f });
+    box_types_default(world, ImageSlice, { .scale = 1.0f });
     box_shape_t *quad = box_mesh_cache_add_shape(box_mesh_cache_of(world),
         &(box_shape_desc_t){
             .component = ecs_id(Rect),
@@ -804,20 +735,36 @@ void box_geometry_shapes2d_init(
         ecs_add_pair(world, shapes[i], EcsWith, ecs_id(Shape2D));
     }
 
-    for (i = 0; i < 7; i ++) {
-        ecs_observer(world, {
-            .query.terms = {{ .id = parts[i] }},
-            .events = { EcsOnSet },
-            .callback = box_shape2d_on_set,
-            .ctx = quad
-        });
-        ecs_observer(world, {
-            .query.terms = {{ .id = parts[i] }},
-            .events = { EcsOnRemove },
-            .callback = box_shape2d_on_remove,
-            .ctx = quad
-        });
-    }
+    ecs_term_t terms[7] = {
+        { .id = ecs_id(Rect), .src.id = EcsSelf, .oper = EcsOr },
+        { .id = ecs_id(Circle), .src.id = EcsSelf, .oper = EcsOr },
+        { .id = ecs_id(Line), .src.id = EcsSelf, .oper = EcsOr },
+        { .id = ecs_id(Polygon2D), .src.id = EcsSelf },
+        { .id = ecs_id(Border), .src.id = EcsSelf, .oper = EcsOptional },
+        { .id = ecs_id(Image), .src.id = EcsSelf, .oper = EcsOptional },
+        { .id = ecs_id(ImageSlice), .src.id = EcsSelf, .oper = EcsOptional }
+    };
+    ecs_observer_desc_t on_set = {
+        .events = { EcsOnSet },
+        .callback = box_shape2d_on_set,
+        .ctx = quad
+    };
+    ecs_observer_desc_t on_remove = {
+        .events = { EcsOnRemove },
+        .callback = box_shape2d_on_remove,
+        .ctx = quad
+    };
+    ecs_os_memcpy(on_set.query.terms, terms, ECS_SIZEOF(terms));
+    ecs_os_memcpy(on_remove.query.terms, terms, ECS_SIZEOF(terms));
+    ecs_observer_init(world, &on_set);
+    ecs_observer_init(world, &on_remove);
+
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Polygon2D) }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnSet },
+        .callback = box_polygon2d_uses_set
+    });
 
     for (i = 0; i < 3; i ++) {
         ecs_observer(world, {

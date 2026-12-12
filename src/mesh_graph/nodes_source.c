@@ -34,7 +34,7 @@ static bool box_mesh_source_loading(
     const MeshGraphStatus *status = ecs_get(world, e, MeshGraphStatus);
     bool result = false;
     if (ecs_has(world, e, MeshGraph)) {
-        result = !status || (status->state != MeshGraphFailed && !status->revision);
+        result = !status || (status->load.state != LoadFailed && !status->load.revision);
     }
 
     return result;
@@ -280,29 +280,10 @@ done:
     return result;
 }
 
-/** Construct MeshPath values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_path_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshPath *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshPath){ .steps = 16, .radius = 0.1f };
-    }
-}
-
 void box_mesh_nodes_source_register(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, MeshPath, { .ctor = box_mesh_path_ctor });
+    box_types_default(world, MeshPath, { .steps = 16, .radius = 0.1f });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshShape),
         .output = MeshValueMesh,
@@ -316,11 +297,6 @@ void box_mesh_nodes_source_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshPath),
         .output = MeshValueCurves,
-        .params = {
-            { "steps", offsetof(MeshPath, steps), ECS_SIZEOF(int32_t) },
-            { "radius", offsetof(MeshPath, radius), ECS_SIZEOF(float) },
-            { "radius_end", offsetof(MeshPath, radius_end), ECS_SIZEOF(float) }
-        },
         .capture = box_mesh_path_capture
     });
 }

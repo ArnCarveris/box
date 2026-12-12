@@ -34,10 +34,7 @@ void box_gpu_copy_init(
 void box_gpu_copy_fini(
     box_gpu_t *gpu)
 {
-    if (gpu->copy_staging) {
-        wgpuBufferRelease(gpu->copy_staging);
-        gpu->copy_staging = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->copy_staging, wgpuBufferRelease);
 
     gpu->copy_staging_size = 0;
     gpu->copy_staging_peak = 0;
@@ -73,10 +70,7 @@ static void box_gpu_copy_staging_resize(
     box_gpu_t *gpu,
     uint64_t capacity)
 {
-    if (gpu->copy_staging) {
-        wgpuBufferRelease(gpu->copy_staging);
-        gpu->copy_staging = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->copy_staging, wgpuBufferRelease);
 
     if (capacity) {
         gpu->copy_staging = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
@@ -347,10 +341,7 @@ static void box_gpu_copy_record(
         dst->version = ++ gpu->buffer_writes;
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 }
 
 void box_gpu_copy(

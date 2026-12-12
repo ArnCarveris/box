@@ -19,10 +19,6 @@
 /** Largest top and bottom of a time signature */
 #define BOX_AUDIO_SIGNATURE_MAX 64
 
-/** Largest beat of the position and the loop, so beats times frames per beat stays well
- * inside int64 and below 2^53, where doubles still count whole beats */
-#define BOX_AUDIO_BEAT_MAX 2147483648.0
-
 /** Loop wraps a quantized play looks past the window for a boundary before it gives up */
 #define BOX_AUDIO_QUANTIZE_WRAPS 4
 
@@ -55,16 +51,26 @@ static double box_audio_tempo_clamp(
     return result;
 }
 
-/** Get a beat of a component as a finite value in -2^31..2^31.
- *
- * @param beat The beat
- * @return The clamped beat, 0 when it is NaN
- */
-static double box_audio_beat_finite(
+double box_audio_beat_finite(
     double beat)
 {
     return isnan(beat) ? 0.0 :
         box_audio_tempo_clamp(beat, -BOX_AUDIO_BEAT_MAX, BOX_AUDIO_BEAT_MAX);
+}
+
+bool box_audio_seam_jump(
+    double expect,
+    double start)
+{
+    return isnan(expect) || fabs(start - expect) > BOX_AUDIO_SEAM;
+}
+
+double box_audio_pass_origin(
+    double start,
+    double offset,
+    double length)
+{
+    return start - fmod(offset, length);
 }
 
 /** Get the beats of a bar of a time signature: beats_per_bar * 4 / beat_unit.
@@ -888,21 +894,18 @@ void box_audio_timeline_grid(
     float *tempo)
 {
     const box_audio_timeline_t *tl = &state->timeline;
-    const Transport *tr = ecs_singleton_get(world, Transport);
-    const box_audio_anchor_t *a = NULL;
     uint64_t frame = when > tl->clock ? when : tl->clock;
+    const box_audio_anchor_t *a = tl->playing ? box_audio_anchor_at(tl, frame) : NULL;
+    const Transport *tr = a ? NULL : ecs_singleton_get(world, Transport);
     double b = 0, bps = BOX_AUDIO_SYNTH_TEMPO;
-    if (!tr) {
-        goto done;
-    }
-
-    a = tl->playing ? box_audio_anchor_at(tl, frame) : NULL;
     if (a) {
         b = box_audio_anchor_beat(a, frame);
         bps = (double)tl->rate / a->frames_per_beat;
-    } else {
+    } else if (tr) {
         b = box_audio_beat_finite(tr->position);
         bps = box_audio_tempo_clamp(tr->tempo, BOX_AUDIO_TEMPO_MIN, BOX_AUDIO_TEMPO_MAX) / 60.0;
+    } else {
+        goto done;
     }
 
     b = fmod(b, BOX_AUDIO_BEAT_WRAP);

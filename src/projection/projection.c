@@ -21,6 +21,8 @@ ECS_TAG_DECLARE(ProjectedHidden);
 typedef struct box_projection_state_t {
     ecs_query_t *surfaces; /**< Surface and an optional SurfaceStatus */
     ecs_vec_t resized;     /**< Anchored entities whose LayoutItem changed this frame */
+    ecs_vec_t moved;       /**< ecs_entity_t, entities whose world transform a subtree walk
+                            *   wrote */
 } box_projection_state_t;
 
 /** Camera of a view, ready to project points for one frame */
@@ -284,52 +286,45 @@ static bool box_projection_fit(
  * @param e The entity
  * @param dst The world transform of the entity
  * @param src The new world transform
+ * @return Whether the world transform changed
  */
-static void box_projection_store(
+static bool box_projection_store(
     ecs_world_t *world,
     ecs_entity_t e,
     WorldTransform *dst,
     const WorldTransform *src)
 {
-    if (!box_transform_equal(dst, src)) {
+    bool result = !box_transform_equal(dst, src);
+    if (result) {
         *dst = *src;
         ecs_modified(world, e, WorldTransform);
     }
+
+    return result;
 }
 
-/** Recompute the world transforms below an anchored entity from its new transform.
+/** Recompute the world transforms below an anchored entity from its transform and raise OnSet
+ * for the ones written.
  *
  * @param world The world
- * @param e The parent entity
- * @param parent The world transform of the parent
+ * @param state The state of the module
+ * @param e The anchored entity
+ * @param t The world transform of the entity
  */
 static void box_projection_children(
     ecs_world_t *world,
+    box_projection_state_t *state,
     ecs_entity_t e,
-    const WorldTransform *parent)
+    const WorldTransform *t)
 {
-    ecs_iter_t it = ecs_children(world, e);
-    while (ecs_children_next(&it)) {
-        int32_t i;
-        for (i = 0; i < it.count; i ++) {
-            ecs_entity_t child = it.entities[i];
-            WorldTransform *t = ecs_get_mut(world, child, WorldTransform);
-            const Position *p = ecs_get(world, child, Position);
-            if (!t) {
-                box_projection_children(world, child, parent);
-                continue;
-            }
-
-            if (p && !ecs_has(world, child, ManualTransform)) {
-                WorldTransform next;
-                transformSingle(parent, &next, p, ecs_get(world, child, Rotation),
-                    ecs_get(world, child, Scale));
-                box_projection_store(world, child, t, &next);
-            }
-
-            box_projection_children(world, child, t);
-        }
+    int32_t i;
+    ecs_vec_clear(&state->moved);
+    transformTree(world, e, t, transformVersion(world), &state->moved);
+    for (i = 0; i < ecs_vec_count(&state->moved); i ++) {
+        ecs_modified(world, *ecs_vec_get_t(&state->moved, ecs_entity_t, i), WorldTransform);
     }
+
+    ecs_vec_clear(&state->moved);
 }
 
 /** Add or remove ProjectedHidden when the visibility of an anchor changed.
@@ -353,9 +348,11 @@ static void box_projection_show(
 
 /** Write the world transform of an anchored entity and its subtree.
  *
- * A hidden entity keeps its translation but loses its axes, which collapses the subtree.
+ * A hidden entity keeps its translation but loses its axes, which collapses the subtree. The
+ * subtree is only written when the world transform of the entity changed.
  *
  * @param world The world
+ * @param state The state of the module
  * @param e The anchored entity
  * @param t The world transform of the entity
  * @param p The position of the entity
@@ -366,6 +363,7 @@ static void box_projection_show(
  */
 static void box_projection_transform(
     ecs_world_t *world,
+    box_projection_state_t *state,
     ecs_entity_t e,
     WorldTransform *t,
     const Position *p,
@@ -374,6 +372,7 @@ static void box_projection_transform(
     bool visible,
     bool subtree)
 {
+    bool changed = true;
     if (!ecs_has(world, e, ManualTransform)) {
         WorldTransform buf, next;
         ecs_entity_t parent = ecs_get_parent(world, e);
@@ -384,11 +383,11 @@ static void box_projection_transform(
             glm_mat3_zero(next.basis);
         }
 
-        box_projection_store(world, e, t, &next);
+        changed = box_projection_store(world, e, t, &next);
     }
 
-    if (subtree) {
-        box_projection_children(world, e, t);
+    if (subtree && changed) {
+        box_projection_children(world, state, e, t);
     }
 }
 
@@ -446,7 +445,7 @@ static void BoxProjectionUpdate(
         }
 
         box_projection_show(world, e, visible);
-        box_projection_transform(world, e, &t[i], &p[i], r ? &r[i] : NULL,
+        box_projection_transform(world, state, e, &t[i], &p[i], r ? &r[i] : NULL,
             s ? &s[i] : NULL, visible, !resized);
     }
 }
@@ -475,7 +474,7 @@ static void BoxProjectionLayout(
         const WorldTransform *t = ecs_is_alive(world, resized[i]) ?
             box_transform_world(world, resized[i], &t_buf) : NULL;
         if (t) {
-            box_projection_children(world, resized[i], t);
+            box_projection_children(world, state, resized[i], t);
         }
     }
 
@@ -493,6 +492,7 @@ static void box_projection_state_free(
 {
     box_projection_state_t *state = ctx;
     ecs_vec_fini_t(NULL, &state->resized, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &state->moved, ecs_entity_t);
     ecs_os_free(state);
 }
 
@@ -529,6 +529,7 @@ void BoxProjectionImport(
 
     box_projection_state_t *state = ecs_os_calloc_t(box_projection_state_t);
     ecs_vec_init_t(NULL, &state->resized, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &state->moved, ecs_entity_t, 0);
     state->surfaces = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Surfaces" }),
         .terms = {

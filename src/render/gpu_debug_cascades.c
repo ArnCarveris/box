@@ -50,9 +50,7 @@ static void box_gpu_cascades_pipelines_free(
     ecs_map_iter_t it = ecs_map_iter(&c->pipelines);
     while (ecs_map_next(&it)) {
         WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        if (pipeline) {
-            wgpuRenderPipelineRelease(pipeline);
-        }
+        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_map_clear(&c->pipelines);

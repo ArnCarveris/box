@@ -7,6 +7,38 @@
 #include <string.h>
 
 ECS_COMPONENT_DECLARE(box_cmd_switch_t);
+ECS_COMPONENT_DECLARE(BoxCommandTypes);
+
+/** The temporary folder of the process that the resources of the sessions of a world go in */
+typedef struct BoxCommandFolder {
+    char *path;     /**< The folder, NULL when none was opened */
+    bool opened;    /**< The folder was opened, or failed to open */
+} BoxCommandFolder;
+
+/** The BoxCommandFolder component */
+static ECS_COMPONENT_DECLARE(BoxCommandFolder);
+
+/** Names of the result types of the flecs shell, in the order of box_command_type_t */
+static const char *box_command_type_names[BoxCommandTypeCount] = {
+    "CommandInfo", "TreeNode", "ComponentValue", "EntityInfo", "DocInfo", "QueryRow",
+    "GrepMatch", "ScriptInfo", "ScriptLine", "ScriptMatch", "ScriptLocation", "ScriptError"
+};
+
+box_command_type_t box_command_type(
+    const BoxCommandTypes *types,
+    ecs_entity_t type)
+{
+    int32_t i;
+    box_command_type_t result = BoxCommandTypeCount;
+    for (i = 0; types && type && i < BoxCommandTypeCount; i ++) {
+        if (types->types[i] == type) {
+            result = (box_command_type_t)i;
+            break;
+        }
+    }
+
+    return result;
+}
 
 box_cmd_switch_t box_cmd_switch_arg(
     int32_t argc,
@@ -22,45 +54,6 @@ bool box_cmd_switch_apply(
     bool current)
 {
     return state == BoxCmdSwitchToggle ? !current : state == BoxCmdSwitchOn;
-}
-
-bool box_cmd_flip_open(
-    ecs_world_t *world,
-    const char *path,
-    bool *open)
-{
-    ecs_entity_t comp = ecs_lookup(world, path);
-    void *ptr = comp && ecs_has_id(world, comp, ecs_id(EcsComponent)) ?
-        ecs_get_mut_id(world, comp, comp) : NULL;
-    ecs_meta_cursor_t cur;
-    bool result = false;
-    if (!ptr) {
-        ecs_err("the world has no %s, is its module imported?", path);
-        goto done;
-    }
-
-    cur = ecs_meta_cursor(world, comp, ptr);
-    if (ecs_meta_push(&cur) || ecs_meta_member(&cur, "open")) {
-        goto done;
-    }
-
-    *open = !ecs_meta_get_bool(&cur);
-    ecs_meta_set_bool(&cur, *open);
-    ecs_modified_id(world, comp, comp);
-    result = true;
-done:
-    return result;
-}
-
-void box_cmd_toggle_open(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    (void)argc;
-    (void)argv;
-    box_cmd_flip_open(ctx->world, ctx->ctx, result->ptr);
 }
 
 #ifdef __EMSCRIPTEN__
@@ -149,16 +142,7 @@ ecs_entity_t box_command_scope(
     return result;
 }
 
-/** Path of the type of the elements that the help command of the shell returns */
-#define BOX_COMMAND_INFO_TYPE "flecs.script.shell.CommandInfo"
-
-/** Test whether a parameter repeats the one before it, an optional one with the same name.
- *
- * @param params The parameters
- * @param i The index of the parameter
- * @return Whether it repeats
- */
-static bool box_command_param_repeats(
+bool box_command_param_repeats(
     const ecs_shell_param_info_t *params,
     int32_t i)
 {
@@ -214,16 +198,115 @@ char* box_command_resource_file(
     return result;
 }
 
+/** Free the path of BoxCommandFolder.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info of the component
+ */
+static void box_command_folder_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    BoxCommandFolder *folders = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        ecs_os_free(folders[i].path);
+    }
+}
+
+#ifndef __EMSCRIPTEN__
+
+/** Give a session without resources its resource folder in the temporary folder of the process,
+ * shell/<session> in /tmp/box/<pid>.
+ *
+ * flecs puts the folder in .flecs/shell/<session> of the working directory and deletes it with
+ * the session. Session ids repeat between processes, so processes in one directory would share
+ * the folder, and the first to close its session would delete the resources of the others.
+ *
+ * Without a temporary folder the session keeps the folder of flecs.
+ *
+ * @param world The world
+ * @param session The session
+ */
+static void box_command_folder(
+    ecs_world_t *world,
+    ecs_entity_t session)
+{
+    EcsCommandSession *s = ecs_get_mut(world, session, EcsCommandSession);
+    BoxCommandFolder *folder = ecs_singleton_ensure(world, BoxCommandFolder);
+    char *shell = NULL, *path = NULL;
+    if (!s || s->resource_path) {
+        goto done;
+    }
+
+    if (!folder->opened) {
+        folder->path = box_app_tmp_open(world);
+        folder->opened = true;
+    }
+
+    if (!folder->path) {
+        goto done;
+    }
+
+    shell = flecs_asprintf("%s/shell", folder->path);
+    path = flecs_asprintf("%s/%llu", shell, (unsigned long long)session);
+    if (ecs_os_mkdir(shell) || ecs_os_mkdir(path)) {
+        ecs_err("cannot create the resource folder '%s'", path);
+        goto done;
+    }
+
+    s->resource_path = path;
+    path = NULL;
+done:
+    ecs_os_free(shell);
+    ecs_os_free(path);
+}
+
+#endif
+
+char* box_command_resource(
+    ecs_world_t *world,
+    const char *content_type,
+    ecs_shell_resource_t *resource)
+{
+    ecs_entity_t session = ecs_shell_get_session(world);
+    char *path = NULL;
+#ifdef __EMSCRIPTEN__
+    (void)session;
+    (void)content_type;
+    (void)resource;
+#else
+    if (!session) {
+        ecs_err("resources are only written by commands that run in a shell session");
+        goto done;
+    }
+
+    box_command_folder(world, session);
+    if (ecs_shell_resource_create(world, session, content_type, NULL, 0, resource)) {
+        goto done;
+    }
+
+    path = box_command_resource_file(world, session, resource->name);
+done:
+#endif
+    return path;
+}
+
 /** Append a value to a buffer as box_command_format formats it, a vector or array as one
  * element per line.
  *
  * @param world The world
+ * @param types The result types of the shell, NULL for none
  * @param type The type of the value
  * @param ptr The value
  * @param buf The buffer
  */
 static void box_command_format_buf(
     const ecs_world_t *world,
+    const BoxCommandTypes *types,
     ecs_entity_t type,
     const void *ptr,
     ecs_strbuf_t *buf)
@@ -233,7 +316,7 @@ static void box_command_format_buf(
     const ecs_type_info_t *ti = NULL;
     const void *elems = NULL;
     int32_t i, count = 0;
-    if (type == ecs_lookup(world, BOX_COMMAND_INFO_TYPE)) {
+    if (box_command_type(types, type) == BoxCommandInfo) {
         box_command_format_info(ptr, buf);
     } else if (type == ecs_id(ecs_string_t)) {
         const char *str = *(char* const*)ptr;
@@ -253,7 +336,7 @@ static void box_command_format_buf(
                 ecs_strbuf_appendch(buf, '\n');
             }
 
-            box_command_format_buf(world, type, ECS_ELEM(elems, ti->size, i), buf);
+            box_command_format_buf(world, types, type, ECS_ELEM(elems, ti->size, i), buf);
         }
     } else if (ecs_ptr_to_json_buf(world, type, ptr, buf)) {
         ecs_strbuf_appendlit(buf, "null");
@@ -266,7 +349,8 @@ char* box_command_format(
 {
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
     if (value->type && value->ptr) {
-        box_command_format_buf(world, value->type, value->ptr, &buf);
+        box_command_format_buf(world, ecs_singleton_get(world, BoxCommandTypes),
+            value->type, value->ptr, &buf);
     }
 
     char *result = ecs_strbuf_get(&buf);
@@ -294,7 +378,7 @@ char* box_command_run(
     ecs_value_t *results = ecs_vec_first(&r.results);
     int32_t i, count = ecs_vec_count(&r.errors);
     int32_t result_count = count ? 0 : ecs_vec_count(&r.results);
-
+    const BoxCommandTypes *types = ecs_singleton_get(world, BoxCommandTypes);
     for (i = 0; i < result_count; i ++) {
         if (!results[i].type || !results[i].ptr) {
             continue;
@@ -304,7 +388,7 @@ char* box_command_run(
             ecs_strbuf_appendch(&buf, '\n');
         }
 
-        box_command_format_buf(world, results[i].type, results[i].ptr, &buf);
+        box_command_format_buf(world, types, results[i].type, results[i].ptr, &buf);
     }
 
     for (i = 0; i < count; i ++) {
@@ -349,6 +433,22 @@ void BoxCommandImport(
     ECS_MODULE(world, BoxCommand);
     ECS_IMPORT(world, BoxApp);
     ECS_IMPORT(world, FlecsScriptShell);
+    ECS_COMPONENT_DEFINE(world, BoxCommandTypes);
+    ECS_COMPONENT_DEFINE(world, BoxCommandFolder);
+    ecs_set_hooks(world, BoxCommandFolder, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_command_folder_dtor,
+        .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
+    });
+    BoxCommandTypes *types = ecs_singleton_ensure(world, BoxCommandTypes);
+    int32_t i;
+    for (i = 0; i < BoxCommandTypeCount; i ++) {
+        char *path = flecs_asprintf("flecs.script.shell.%s", box_command_type_names[i]);
+        types->types[i] = ecs_lookup(world, path);
+        ecs_os_free(path);
+    }
+
+    ecs_singleton_modified(world, BoxCommandTypes);
 
     box_command_path_prepend(world, ecs_entity(world, { .name = "commands" }));
     ecs_id(box_cmd_switch_t) = ecs_enum_init(world, &(ecs_enum_desc_t){
@@ -361,18 +461,6 @@ void BoxCommandImport(
     });
 
     box_logs_init(world);
-    box_cmd_input_init(world);
-    box_cmd_render_init(world);
-    box_cmd_fit_init(world);
-    box_cmd_camera_init(world);
-    box_cmd_audio_init(world);
-    box_cmd_portal_init(world);
-    box_cmd_frames_init(world);
-    box_cmd_counts_init(world);
-    box_cmd_edit_init(world);
-    box_cmd_time_init(world);
-    box_cmd_geometry_init(world);
-    box_cmd_ablate_init(world);
 #ifdef __EMSCRIPTEN__
     if (!box_command_web_world) {
         box_command_web_world = world;

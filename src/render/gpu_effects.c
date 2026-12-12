@@ -171,27 +171,12 @@ done:
     return fx->tony_view;
 }
 
-void box_gpu_fx_release(
-    WGPUTexture *texture,
-    WGPUTextureView *view)
-{
-    if (*view) {
-        wgpuTextureViewRelease(*view);
-        *view = NULL;
-    }
-
-    if (*texture) {
-        wgpuTextureRelease(*texture);
-        *texture = NULL;
-    }
-}
-
 void box_gpu_effects_init(
     box_gpu_t *gpu)
 {
     box_gpu_effects_t *fx = ecs_os_calloc_t(box_gpu_effects_t);
     WGPUShaderStage frag = WGPUShaderStage_Fragment;
-    WGPUBindGroupLayoutEntry entries[7] = {
+    WGPUBindGroupLayoutEntry entries[8] = {
         { .binding = 0, .visibility = frag, .texture = {
             .sampleType = WGPUTextureSampleType_Float,
             .viewDimension = WGPUTextureViewDimension_2D } },
@@ -209,7 +194,10 @@ void box_gpu_effects_init(
             .type = WGPUBufferBindingType_ReadOnlyStorage } },
         { .binding = 6, .visibility = frag, .texture = {
             .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_3D } }
+            .viewDimension = WGPUTextureViewDimension_3D } },
+        { .binding = 7, .visibility = frag, .buffer = {
+            .type = WGPUBufferBindingType_Uniform,
+            .minBindingSize = sizeof(box_gpu_view_uniforms_t) } }
     };
     WGPUBindGroupLayoutEntry smaa[BOX_GPU_SMAA_BINDINGS] = {
         { .binding = 0, .visibility = frag, .texture = {
@@ -275,7 +263,7 @@ void box_gpu_effects_init(
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
     uint32_t black = 0;
     fx->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = entries });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
     fx->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &fx->layout });
@@ -295,7 +283,7 @@ void box_gpu_effects_init(
     fx->bloom_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &fx->bloom_layout });
-    fx->sampler = wgpuDeviceCreateSampler(gpu->device, &sampler);
+    fx->sampler = box_gpu_sampler(gpu, &sampler);
     fx->placeholder = box_gpu_fx_texture(gpu, 1, 1, BOX_GPU_HDR_FORMAT, 1);
     fx->placeholder_view = wgpuTextureCreateView(fx->placeholder, NULL);
     fx->placeholder_3d = box_gpu_fx_volume(gpu, 1, BOX_GPU_TONY_FORMAT, &black,
@@ -327,30 +315,21 @@ static void box_gpu_fx_mips_free(
         s->mips[i] = NULL;
     }
 
-    if (s->bloom) {
-        wgpuTextureRelease(s->bloom);
-        s->bloom = NULL;
-    }
+    BOX_GPU_RELEASE(s->bloom, wgpuTextureRelease);
 
     for (i = 0; i < s->prefilter_count; i ++) {
         wgpuTextureViewRelease(s->prefilter_mips[i]);
         s->prefilter_mips[i] = NULL;
     }
 
-    if (s->prefilter) {
-        wgpuTextureRelease(s->prefilter);
-        s->prefilter = NULL;
-    }
+    BOX_GPU_RELEASE(s->prefilter, wgpuTextureRelease);
 
     for (i = 0; i < s->mip_count - 1; i ++) {
         wgpuTextureViewRelease(s->up_mips[i]);
         s->up_mips[i] = NULL;
     }
 
-    if (s->up) {
-        wgpuTextureRelease(s->up);
-        s->up = NULL;
-    }
+    BOX_GPU_RELEASE(s->up, wgpuTextureRelease);
 
     s->mip_count = 0;
     s->prefilter_count = 0;
@@ -368,21 +347,10 @@ static void box_gpu_fx_state_free(
     box_gpu_fx_state_t *s)
 {
     box_gpu_fx_mips_free(s);
-    if (s->uniforms) {
-        wgpuBufferRelease(s->uniforms);
-    }
-
-    if (s->histogram) {
-        wgpuBufferRelease(s->histogram);
-    }
-
-    if (s->exposure) {
-        wgpuBufferRelease(s->exposure);
-    }
-
-    if (s->steps) {
-        wgpuBufferRelease(s->steps);
-    }
+    BOX_GPU_RELEASE(s->uniforms, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->histogram, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->exposure, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->steps, wgpuBufferRelease);
 
     ecs_os_free(s);
 }
@@ -394,25 +362,12 @@ static void box_gpu_fx_state_free(
 static void box_gpu_fx_target_free(
     box_gpu_fx_target_t *ft)
 {
-    box_gpu_fx_release(&ft->hdr[0], &ft->hdr_views[0]);
-    box_gpu_fx_release(&ft->hdr[1], &ft->hdr_views[1]);
-    box_gpu_fx_release(&ft->smaa_edges, &ft->smaa_edges_view);
-    box_gpu_fx_release(&ft->smaa_weights, &ft->smaa_weights_view);
+    box_gpu_texture_release(&ft->hdr[0], &ft->hdr_views[0]);
+    box_gpu_texture_release(&ft->hdr[1], &ft->hdr_views[1]);
+    box_gpu_texture_release(&ft->smaa_edges, &ft->smaa_edges_view);
+    box_gpu_texture_release(&ft->smaa_weights, &ft->smaa_weights_view);
     box_gpu_fx_dof_release(ft);
     ecs_os_free(ft);
-}
-
-/** Release a compute pipeline when it exists.
- *
- * @param pipeline The pipeline, set to NULL
- */
-static void box_gpu_fx_compute_release(
-    WGPUComputePipeline *pipeline)
-{
-    if (*pipeline) {
-        wgpuComputePipelineRelease(*pipeline);
-        *pipeline = NULL;
-    }
 }
 
 /** Release the effect pipelines.
@@ -425,16 +380,14 @@ static void box_gpu_fx_pipelines_free(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&fx->pipelines); i ++) {
         box_gpu_fx_pipeline_t *p = ecs_vec_get_t(&fx->pipelines, box_gpu_fx_pipeline_t, i);
-        if (p->pipeline) {
-            wgpuRenderPipelineRelease(p->pipeline);
-        }
+        BOX_GPU_RELEASE(p->pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_vec_clear(&fx->pipelines);
-    box_gpu_fx_compute_release(&fx->histogram);
-    box_gpu_fx_compute_release(&fx->adapt);
+    BOX_GPU_RELEASE(fx->histogram, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(fx->adapt, wgpuComputePipelineRelease);
     for (i = 0; i < BOX_GPU_BLOOM_ENTRIES; i ++) {
-        box_gpu_fx_compute_release(&fx->bloom[i]);
+        BOX_GPU_RELEASE(fx->bloom[i], wgpuComputePipelineRelease);
     }
 }
 
@@ -459,14 +412,13 @@ void box_gpu_effects_fini(
     ecs_vec_fini_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t);
     ecs_vec_fini_t(NULL, &fx->states, box_gpu_fx_state_t*);
     ecs_vec_fini_t(NULL, &fx->targets, box_gpu_fx_target_t*);
-    box_gpu_fx_release(&fx->placeholder, &fx->placeholder_view);
-    box_gpu_fx_release(&fx->placeholder_3d, &fx->placeholder_3d_view);
-    box_gpu_fx_release(&fx->tony, &fx->tony_view);
-    box_gpu_fx_release(&fx->smaa_area, &fx->smaa_area_view);
-    box_gpu_fx_release(&fx->smaa_search, &fx->smaa_search_view);
+    box_gpu_texture_release(&fx->placeholder, &fx->placeholder_view);
+    box_gpu_texture_release(&fx->placeholder_3d, &fx->placeholder_3d_view);
+    box_gpu_texture_release(&fx->tony, &fx->tony_view);
+    box_gpu_texture_release(&fx->smaa_area, &fx->smaa_area_view);
+    box_gpu_texture_release(&fx->smaa_search, &fx->smaa_search_view);
     wgpuBufferRelease(fx->unit_exposure);
     wgpuBufferRelease(fx->no_uniforms);
-    wgpuSamplerRelease(fx->sampler);
     wgpuPipelineLayoutRelease(fx->smaa_pipeline_layout);
     wgpuBindGroupLayoutRelease(fx->smaa_layout);
     wgpuPipelineLayoutRelease(fx->measure_pipeline_layout);
@@ -669,18 +621,24 @@ bool box_gpu_fx_draw(
 
     WGPUBuffer uniforms = pass->uniforms ? pass->uniforms : fx->no_uniforms;
     WGPUBuffer exposure = pass->exposure ? pass->exposure : fx->unit_exposure;
-    WGPUBindGroupEntry entries[7] = {
+    WGPUBindGroupEntry entries[8] = {
         { .binding = 0, .textureView = pass->input },
         { .binding = 1, .sampler = fx->sampler },
         { .binding = 2, .buffer = uniforms, .size = BOX_GPU_FX_UNIFORMS },
         { .binding = 3, .textureView = ctx->t->depth_view },
         { .binding = 4, .textureView = pass->aux ? pass->aux : fx->placeholder_view },
         { .binding = 5, .buffer = exposure, .size = 4 * sizeof(float) },
-        { .binding = 6, .textureView = pass->lut ? pass->lut : fx->placeholder_3d_view }
+        { .binding = 6, .textureView = pass->lut ? pass->lut : fx->placeholder_3d_view },
+        {
+            .binding = 7,
+            .buffer = gpu->view_buffer,
+            .offset = ctx->view_offset,
+            .size = sizeof(box_gpu_view_uniforms_t)
+        }
     };
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = fx->layout,
-        .entryCount = 7,
+        .entryCount = 8,
         .entries = entries
     });
     box_gpu_fx_record(gpu, ctx, pass, pipeline, group);
@@ -1564,10 +1522,10 @@ static box_gpu_fx_target_t* box_gpu_fx_target(
         goto done;
     }
 
-    box_gpu_fx_release(&result->hdr[0], &result->hdr_views[0]);
-    box_gpu_fx_release(&result->hdr[1], &result->hdr_views[1]);
-    box_gpu_fx_release(&result->smaa_edges, &result->smaa_edges_view);
-    box_gpu_fx_release(&result->smaa_weights, &result->smaa_weights_view);
+    box_gpu_texture_release(&result->hdr[0], &result->hdr_views[0]);
+    box_gpu_texture_release(&result->hdr[1], &result->hdr_views[1]);
+    box_gpu_texture_release(&result->smaa_edges, &result->smaa_edges_view);
+    box_gpu_texture_release(&result->smaa_weights, &result->smaa_weights_view);
     box_gpu_fx_dof_release(result);
     result->width = t->desc.render_width;
     result->height = t->desc.render_height;
@@ -1767,6 +1725,7 @@ void box_gpu_effects_run(
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
+    int32_t slot,
     WGPUTextureView color)
 {
     box_gpu_effects_t *fx = gpu->effects;
@@ -1778,7 +1737,14 @@ void box_gpu_effects_run(
         goto done;
     }
 
-    box_gpu_fx_ctx_t ctx = { .t = t, .ft = ft, .encoder = encoder, .packet = packet, .v = v };
+    box_gpu_fx_ctx_t ctx = {
+        .t = t,
+        .ft = ft,
+        .encoder = encoder,
+        .packet = packet,
+        .v = v,
+        .view_offset = (uint64_t)slot * BOX_GPU_VIEW_STRIDE
+    };
     for (i = 0; i < v->effect_count; i ++) {
         const box_render_effect_t *e = ecs_vec_get_t(
             &packet->effects, box_render_effect_t, v->effect_first + i);

@@ -130,7 +130,7 @@ static ecs_entity_t cloud_texture(
         .single_channel = true});
     for (i = 0; i < 200; i ++) {
         const TextureStatus *s = ecs_get(world, tex, TextureStatus);
-        if (s && s->state != TextureLoading) {
+        if (s && s->state != LoadPending) {
             break;
         }
 
@@ -138,7 +138,7 @@ static ecs_entity_t cloud_texture(
         box_render_sync(world);
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
 
     return tex;
 }

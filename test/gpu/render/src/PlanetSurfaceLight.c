@@ -455,12 +455,12 @@ static ecs_entity_t ps_bumps(
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = file});
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     ecs_os_free(file);
 
     return tex;

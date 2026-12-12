@@ -399,6 +399,30 @@ void Parametric_attachment_chain(void) {
     ecs_fini(world);
 }
 
+void Parametric_attachment_dynamic_target(void) {
+    ecs_world_t *world = surface_world();
+    ecs_entity_t target = ecs_new(world), attachment = ecs_new(world);
+    Sweep sweep = test_sweep(world);
+    ecs_set_ptr(world, target, Sweep, &sweep);
+    ecs_add_id(world, target, DynamicTransform);
+    ecs_set(world, target, Position, {5, 0, 0});
+    ecs_set(world, attachment, SurfaceAttachment, {.target = target,
+        .region = SurfaceOuter, .u = 0.25f, .v = 0.5f, .offset = 0.5f});
+    for (int i = 0; i < 3; i ++) {
+        ecs_set(world, target, Position, {5 + 2 * i, 0, 0});
+        ecs_progress(world, 0);
+        const WorldTransform *m = ecs_get(world, attachment, WorldTransform);
+        test_not_null(m);
+        test_assert(fabs(m->position[0] - (3.5f + 2 * i)) < 0.001f);
+        test_flt(m->position[1], 1.5f);
+    }
+    ecs_remove_id(world, target, DynamicTransform);
+    ecs_set(world, target, Position, {1, 0, 0});
+    ecs_progress(world, 0);
+    test_assert(fabs(ecs_get(world, attachment, WorldTransform)->position[0] + 0.5f) < 0.001f);
+    ecs_fini(world);
+}
+
 void Parametric_loft_segments(void) {
     ecs_world_t *world = surface_world();
     test_int(ecs_script_run(world, "surfaces",

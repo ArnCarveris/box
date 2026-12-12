@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 #include "../../../../src/posix.h"
 #include "environment.h"
-#include "preprocess.h"
+#include "../app/watch.h"
 
 /** Create a world that renders into a null backend.
  *
@@ -570,7 +570,7 @@ static void copy_file(
     const char *to,
     int64_t mtime)
 {
-    char *src = box_shader_locate(from);
+    char *src = box_file_locate(from);
     test_assert(src != NULL);
     FILE *f = fopen(src, "rb");
     test_assert(f != NULL);

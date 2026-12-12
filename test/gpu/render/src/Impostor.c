@@ -489,7 +489,7 @@ void Impostor_cutout_coverage(void) {
     int32_t i;
     for (i = 0; i < IMPOSTOR_FRAMES_MAX; i ++) {
         const TextureStatus *ts = ecs_get(world, disc, TextureStatus);
-        if (ts && ts->state == TextureReady) {
+        if (ts && ts->state == LoadReady) {
             break;
         }
 

@@ -1,13 +1,14 @@
 /**
  * @file InProgressTask.c
- * @brief The InProgressTask singleton: reports started, advanced and ended through the task API
- * give its entries, counts and blocking counts, and reports of the same name combine.
+ * @brief The InProgressTask singleton: reports through box_task_report give its entries, counts
+ * and blocking counts, and the job groups of box.jobs report their jobs in flight.
  */
 
 #include <box.h>
 #include <bake_test.h>
 #include <stdio.h>
 #include <string.h>
+#include "jobs.h"
 
 /** Create a world with box.
  *
@@ -50,12 +51,11 @@ void InProgressTask_empty_by_default(void) {
     ecs_fini(world);
 }
 
-void InProgressTask_start_lists_task(void) {
+void InProgressTask_report_lists_task(void) {
     ecs_world_t *world = task_world();
-    box_task_id_t id = box_task_start(world, "Loading level", true, 4);
-    test_assert(id != 0);
+    box_task_report(world, "Loading level", true, 0, 4);
 
-    const InProgressTask *t = task_frame(world);
+    const InProgressTask *t = ecs_singleton_get(world, InProgressTask);
     test_int(t->count, 1);
     test_int(t->blocking, 1);
     test_str(t->tasks[0].name, "Loading level");
@@ -64,29 +64,28 @@ void InProgressTask_start_lists_task(void) {
     test_int(t->tasks[0].total, 4);
     test_assert(t->tasks[1].name == NULL);
 
+    t = task_frame(world);
+    test_int(t->count, 1);
+
     ecs_fini(world);
 }
 
-void InProgressTask_advance_and_set(void) {
+void InProgressTask_report_sets_progress(void) {
     ecs_world_t *world = task_world();
-    box_task_id_t id = box_task_start(world, "Loading level", false, 10);
-    box_task_set(world, id, 3, 10);
+    box_task_report(world, "Loading level", false, 3, 10);
     const InProgressTask *t = task_frame(world);
     test_int(t->count, 1);
     test_int(t->blocking, 0);
     test_int(t->tasks[0].done, 3);
     test_int(t->tasks[0].total, 10);
 
-    box_task_set(world, id, 5, 10);
+    box_task_report(world, "Loading level", false, 7, 20);
     t = task_frame(world);
-    test_int(t->tasks[0].done, 5);
-
-    box_task_set(world, id, 7, 20);
-    t = task_frame(world);
+    test_int(t->count, 1);
     test_int(t->tasks[0].done, 7);
     test_int(t->tasks[0].total, 20);
 
-    box_task_set(world, id, 1, 0);
+    box_task_report(world, "Loading level", false, 1, 0);
     t = task_frame(world);
     test_int(t->tasks[0].done, 1);
     test_int(t->tasks[0].total, 0);
@@ -96,26 +95,23 @@ void InProgressTask_advance_and_set(void) {
 
 void InProgressTask_end_removes_task(void) {
     ecs_world_t *world = task_world();
-    box_task_id_t a = box_task_start(world, "First", true, 1);
-    box_task_id_t b = box_task_start(world, "Second", false, 1);
-    test_assert(a != b);
+    box_task_report(world, "First", true, 0, 1);
+    box_task_report(world, "Second", false, 0, 1);
     const InProgressTask *t = task_frame(world);
     test_int(t->count, 2);
 
-    box_task_end(world, a);
+    box_task_report(world, "First", true, 0, BOX_TASK_END);
     t = task_frame(world);
     test_int(t->count, 1);
     test_int(t->blocking, 0);
     test_str(t->tasks[0].name, "Second");
     test_assert(t->tasks[1].name == NULL);
 
-    box_task_end(world, a);
-    box_task_end(world, 0);
-    box_task_set(world, a, 1, 1);
+    box_task_report(world, "First", true, 0, BOX_TASK_END);
     t = task_frame(world);
     test_int(t->count, 1);
 
-    box_task_end(world, b);
+    box_task_report(world, "Second", false, 1, BOX_TASK_END);
     t = task_frame(world);
     test_int(t->count, 0);
     test_int(t->blocking, 0);
@@ -124,65 +120,12 @@ void InProgressTask_end_removes_task(void) {
     ecs_fini(world);
 }
 
-void InProgressTask_same_name_combines(void) {
-    ecs_world_t *world = task_world();
-    char name[32];
-    strcpy(name, "Compiling");
-    box_task_id_t a = box_task_start(world, name, false, 4);
-    strcpy(name, "Other");
-    box_task_id_t b = box_task_start(world, "Compiling", true, 6);
-    box_task_set(world, a, 1, 4);
-    box_task_set(world, b, 2, 6);
-
-    const InProgressTask *t = task_frame(world);
-    test_int(t->count, 1);
-    test_int(t->blocking, 1);
-    test_str(t->tasks[0].name, "Compiling");
-    test_bool(t->tasks[0].blocking, true);
-    test_int(t->tasks[0].done, 3);
-    test_int(t->tasks[0].total, 10);
-
-    box_task_end(world, b);
-    t = task_frame(world);
-    test_int(t->count, 1);
-    test_int(t->blocking, 0);
-    test_bool(t->tasks[0].blocking, false);
-    test_int(t->tasks[0].done, 1);
-    test_int(t->tasks[0].total, 4);
-
-    box_task_end(world, a);
-    t = task_frame(world);
-    test_int(t->count, 0);
-
-    ecs_fini(world);
-}
-
-void InProgressTask_combined_unknown_total(void) {
-    ecs_world_t *world = task_world();
-    box_task_id_t a = box_task_start(world, "Work", true, 4);
-    box_task_id_t b = box_task_start(world, "Work", true, 0);
-    box_task_set(world, a, 1, 4);
-    box_task_set(world, b, 1, 0);
-
-    const InProgressTask *t = task_frame(world);
-    test_int(t->count, 1);
-    test_int(t->tasks[0].done, 2);
-    test_int(t->tasks[0].total, 0);
-
-    box_task_end(world, b);
-    t = task_frame(world);
-    test_int(t->tasks[0].done, 1);
-    test_int(t->tasks[0].total, 4);
-
-    ecs_fini(world);
-}
-
 void InProgressTask_blocking_first(void) {
     ecs_world_t *world = task_world();
-    box_task_start(world, "Refine A", false, 0);
-    box_task_start(world, "Block A", true, 0);
-    box_task_start(world, "Refine B", false, 0);
-    box_task_start(world, "Block B", true, 0);
+    box_task_report(world, "Refine A", false, 0, 0);
+    box_task_report(world, "Block A", true, 0, 0);
+    box_task_report(world, "Refine B", false, 0, 0);
+    box_task_report(world, "Block B", true, 0, 0);
 
     const InProgressTask *t = task_frame(world);
     test_int(t->count, 4);
@@ -199,13 +142,34 @@ void InProgressTask_blocking_first(void) {
     ecs_fini(world);
 }
 
+void InProgressTask_blocking_change_moves(void) {
+    ecs_world_t *world = task_world();
+    box_task_report(world, "Block", true, 0, 0);
+    box_task_report(world, "Refine", false, 0, 0);
+    box_task_report(world, "Refine", true, 1, 2);
+
+    const InProgressTask *t = task_frame(world);
+    test_int(t->count, 2);
+    test_int(t->blocking, 2);
+    test_str(t->tasks[1].name, "Refine");
+    test_int(t->tasks[1].done, 1);
+
+    box_task_report(world, "Block", false, 0, 0);
+    t = task_frame(world);
+    test_int(t->blocking, 1);
+    test_str(t->tasks[0].name, "Refine");
+    test_str(t->tasks[1].name, "Block");
+
+    ecs_fini(world);
+}
+
 void InProgressTask_limit(void) {
     ecs_world_t *world = task_world();
-    char name[32];
+    static char names[BOX_TASK_MAX + 4][16];
     int32_t i;
     for (i = 0; i < BOX_TASK_MAX + 4; i ++) {
-        snprintf(name, sizeof(name), "Task %d", i);
-        box_task_start(world, name, i == BOX_TASK_MAX + 2, 1);
+        snprintf(names[i], sizeof(names[i]), "Task %d", i);
+        box_task_report(world, names[i], i == BOX_TASK_MAX + 2, 0, 1);
     }
 
     const InProgressTask *t = task_frame(world);
@@ -217,48 +181,10 @@ void InProgressTask_limit(void) {
     ecs_fini(world);
 }
 
-void InProgressTask_remaining(void) {
-    ecs_world_t *world = task_world();
-    box_task_track_t track = {0};
-    box_task_remaining(world, &track, "Decoding", false, 0);
-    test_assert(track.id == 0);
-    const InProgressTask *t = task_frame(world);
-    test_int(t->count, 0);
-
-    box_task_remaining(world, &track, "Decoding", false, 3);
-    test_assert(track.id != 0);
-    t = task_frame(world);
-    test_int(t->count, 1);
-    test_int(t->tasks[0].done, 0);
-    test_int(t->tasks[0].total, 3);
-
-    box_task_remaining(world, &track, "Decoding", false, 2);
-    t = task_frame(world);
-    test_int(t->tasks[0].done, 1);
-    test_int(t->tasks[0].total, 3);
-
-    box_task_remaining(world, &track, "Decoding", false, 4);
-    t = task_frame(world);
-    test_int(t->tasks[0].done, 1);
-    test_int(t->tasks[0].total, 5);
-
-    box_task_remaining(world, &track, "Decoding", false, 0);
-    test_assert(track.id == 0);
-    t = task_frame(world);
-    test_int(t->count, 0);
-
-    box_task_remaining(world, &track, "Decoding", false, 2);
-    t = task_frame(world);
-    test_int(t->tasks[0].done, 0);
-    test_int(t->tasks[0].total, 2);
-
-    ecs_fini(world);
-}
-
 void InProgressTask_find(void) {
     ecs_world_t *world = task_world();
-    box_task_start(world, "Alpha", false, 2);
-    box_task_start(world, "Beta", true, 3);
+    box_task_report(world, "Alpha", false, 0, 2);
+    box_task_report(world, "Beta", true, 0, 3);
     const InProgressTask *t = task_frame(world);
 
     const InProgressTaskItem *item = box_task_find(t, "Alpha");
@@ -269,23 +195,6 @@ void InProgressTask_find(void) {
     test_bool(item->blocking, true);
     test_assert(box_task_find(t, "Gamma") == NULL);
     test_assert(box_task_find(NULL, "Alpha") == NULL);
-
-    ecs_fini(world);
-}
-
-void InProgressTask_publish_now(void) {
-    ecs_world_t *world = task_world();
-    box_task_id_t id = box_task_start(world, "Now", true, 1);
-    test_int(ecs_singleton_get(world, InProgressTask)->count, 0);
-
-    box_task_publish(world);
-    const InProgressTask *t = ecs_singleton_get(world, InProgressTask);
-    test_int(t->count, 1);
-    test_int(t->blocking, 1);
-
-    box_task_end(world, id);
-    box_task_publish(world);
-    test_int(ecs_singleton_get(world, InProgressTask)->count, 0);
 
     ecs_fini(world);
 }
@@ -304,7 +213,7 @@ static void task_count_set(
 void InProgressTask_unchanged_not_set(void) {
     ecs_world_t *world = task_world();
     int32_t sets = 0;
-    box_task_id_t id = box_task_start(world, "Steady", true, 4);
+    box_task_report(world, "Steady", true, 0, 4);
     task_frame(world);
     ecs_observer(world, {
         .query.terms = {{ .id = ecs_id(InProgressTask), .src.id = ecs_id(InProgressTask) }},
@@ -313,12 +222,13 @@ void InProgressTask_unchanged_not_set(void) {
         .ctx = &sets
     });
 
-    box_task_set(world, id, 0, 4);
+    box_task_report(world, "Steady", true, 0, 4);
+    box_task_report(world, "Gone", true, 0, BOX_TASK_END);
     task_frame(world);
     task_frame(world);
     test_int(sets, 0);
 
-    box_task_set(world, id, 1, 4);
+    box_task_report(world, "Steady", true, 1, 4);
     task_frame(world);
     test_int(sets, 1);
     test_int(ecs_singleton_get(world, InProgressTask)->tasks[0].done, 1);
@@ -328,8 +238,7 @@ void InProgressTask_unchanged_not_set(void) {
 
 void InProgressTask_reflected(void) {
     ecs_world_t *world = task_world();
-    box_task_id_t id = box_task_start(world, "Compiling shaders", true, 8);
-    box_task_set(world, id, 3, 8);
+    box_task_report(world, "Compiling shaders", true, 3, 8);
     const InProgressTask *t = task_frame(world);
 
     char *json = ecs_ptr_to_json(world, ecs_id(InProgressTask), t);
@@ -349,10 +258,46 @@ void InProgressTask_reflected(void) {
     ecs_fini(world);
 }
 
+/** Do nothing on a worker.
+ *
+ * @param ctx Unused
+ */
+static void task_work(
+    void *ctx)
+{
+    (void)ctx;
+}
+
+void InProgressTask_job_group(void) {
+    ecs_world_t *world = task_world();
+    box_job_group_t group = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "test", .task = "Testing", .blocking = true });
+    box_job_submit(world, &(box_job_desc_t){ .work = task_work, .group = group });
+    box_job_submit(world, &(box_job_desc_t){ .work = task_work, .group = group });
+
+    int32_t frames = 0, seen = 0;
+    while (box_jobs_pending(world) && frames < 5000) {
+        const InProgressTask *t = task_frame(world);
+        const InProgressTaskItem *item = box_task_find(t, "Testing");
+        if (item) {
+            test_bool(item->blocking, true);
+            test_int(item->total, 2);
+            test_assert(item->done < 2);
+            seen ++;
+        }
+
+        ecs_sleepf(0.001);
+        frames ++;
+    }
+
+    test_int(box_jobs_pending(world), 0);
+    test_assert(box_task_find(ecs_singleton_get(world, InProgressTask), "Testing") == NULL);
+
+    ecs_fini(world);
+}
+
 void InProgressTask_without_world(void) {
-    box_task_id_t id = box_task_start(NULL, "Nothing", true, 1);
-    test_assert(id == 0);
-    box_task_set(NULL, id, 1, 1);
-    box_task_end(NULL, id);
-    box_task_publish(NULL);
+    box_task_report(NULL, "Nothing", true, 0, 1);
+    box_task_report(NULL, "Nothing", true, 0, BOX_TASK_END);
+    test_assert(box_task_find(NULL, "Nothing") == NULL);
 }

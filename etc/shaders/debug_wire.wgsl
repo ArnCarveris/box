@@ -5,7 +5,7 @@
 // material table, and move the vertices by the wind as the mesh shaders do; those whose mesh has
 // per vertex data with vs_wind_data, whose group 1 has the data too, which it reads for the
 // pivots of a WindSway as the _data entry points of the mesh shaders do.
-#include "include/lights.wgsl"
+#include "include/view.wgsl"
 #include "include/place.wgsl"
 
 struct Wire {

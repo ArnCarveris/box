@@ -11,6 +11,7 @@
 @group(0) @binding(3) var depth_texture: texture_depth_2d;
 // Texel 0: the ambient of the sky, texel 1: the glow toward the main light
 @group(0) @binding(4) var sky_texture: texture_2d<f32>;
+@group(0) @binding(7) var<uniform> view: View;
 
 @fragment fn fs(v: FullscreenOut) -> @location(0) vec4f {
     let texel = vec2i(v.pos.xy);

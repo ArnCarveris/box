@@ -123,7 +123,7 @@ static const MeshGraphStatus* test_wait(
 {
     int32_t frames = 0;
     ecs_progress(world, 0);
-    while (ecs_get(world, e, MeshGraphStatus)->state == MeshGraphLoading && frames < 100) {
+    while (ecs_get(world, e, MeshGraphStatus)->load.state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -249,13 +249,13 @@ static void test_failed(
 {
     const MeshGraphStatus *status = ecs_get(world, e, MeshGraphStatus);
     test_assert(status != NULL);
-    test_int(status->state, MeshGraphFailed);
-    test_assert(status->error != NULL);
-    if (!strstr(status->error, text)) {
-        printf("error '%s' does not mention '%s'\n", status->error, text);
+    test_int(status->load.state, LoadFailed);
+    test_assert(status->load.error != NULL);
+    if (!strstr(status->load.error, text)) {
+        printf("error '%s' does not mention '%s'\n", status->load.error, text);
     }
 
-    test_assert(strstr(status->error, text) != NULL);
+    test_assert(strstr(status->load.error, text) != NULL);
 }
 
 #endif

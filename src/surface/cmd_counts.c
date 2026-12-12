@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_counts.c
+ * @file surface/cmd_counts.c
  * @brief The counts command: the entities, meshes, batches, instance slots and texture graphs
  * alive and the GPU memory the renderer counts, to see whether they level off over a long run.
  *
@@ -8,7 +8,7 @@
  * images of the texture graphs. Meshes, loaded textures and render targets are not counted.
  */
 
-#include "command.h"
+#include "commands.h"
 #include "../render/render.h"
 
 /** Bytes per megabyte */

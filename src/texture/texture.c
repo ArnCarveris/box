@@ -9,46 +9,14 @@
 
 #define BOX_TEXTURE_IMPL
 #include "texture.h"
-#include "../jobs/jobs.h"
 #include <math.h>
 
+ECS_COMPONENT_DECLARE(TextureStatus);
 ECS_COMPONENT_DECLARE(TextureRegistry);
 ECS_COMPONENT_DECLARE(TexturePixels);
 
 /** Loading textures a timed out headless wait names in its warning */
 #define BOX_TEXTURE_WARN_NAMES (4)
-
-/** Drop a reference to a decode counter, freeing it with the last one.
- *
- * @param sync The counter
- */
-static void box_texture_sync_release(
-    box_texture_sync_t *sync)
-{
-    if (-- sync->refs) {
-        goto done;
-    }
-
-    ecs_os_mutex_free(sync->lock);
-    ecs_os_free(sync);
-done:
-    return;
-}
-
-/** Get the number of decodes in flight.
- *
- * @param sync The counter
- * @return Jobs whose decode did not finish
- */
-static int32_t box_texture_working(
-    box_texture_sync_t *sync)
-{
-    ecs_os_mutex_lock(sync->lock);
-    int32_t result = sync->working;
-    ecs_os_mutex_unlock(sync->lock);
-
-    return result;
-}
 
 /** Free a registry and the images it still holds.
  *
@@ -61,21 +29,24 @@ static void box_textures_free(
     while (ecs_map_next(&it)) {
         box_texture_t *tex = ecs_map_ptr(&it);
         ecs_os_free(tex->pixels);
-        ecs_os_free(tex->source_name);
         box_texture_graph_clear(t, tex);
         ecs_os_free(tex);
     }
 
+    it = ecs_map_iter(&t->gen_dirty);
+    while (ecs_map_next(&it)) {
+        ecs_os_free(ecs_map_ptr(&it));
+    }
+
+    ecs_map_fini(&t->gen_dirty);
     box_texture_graphs_fini(t);
     box_texture_readbacks_fini(t);
     ecs_map_fini(&t->textures);
     ecs_vec_fini_t(NULL, &t->queued, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->released, uint32_t);
     ecs_vec_fini_t(NULL, &t->free_handles, uint32_t);
-    ecs_vec_fini_t(NULL, &t->waiting, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->readback_dirty, ecs_entity_t);
     ecs_map_fini(&t->handles);
-    box_texture_sync_release(t->sync);
     ecs_os_free(t);
 }
 
@@ -187,7 +158,7 @@ int32_t box_textures_quality(
 void box_texture_status(
     ecs_world_t *world,
     ecs_entity_t e,
-    TextureState state,
+    LoadState state,
     int32_t revision,
     const char *error)
 {
@@ -232,31 +203,9 @@ static void box_texture_work(
     } else {
         box_texture_decode(job);
     }
-
-    ecs_os_mutex_lock(job->sync->lock);
-    job->sync->working --;
-    ecs_os_mutex_unlock(job->sync->lock);
 }
 
-/** Count a job among the loads or gens in flight of the registry.
- *
- * @param t The registry
- * @param job The job
- * @param delta 1 when it is submitted, -1 when it completed
- */
-static void box_textures_count(
-    box_textures_t *t,
-    const box_texture_job_t *job,
-    int32_t delta)
-{
-    if (job->generated) {
-        t->gens += delta;
-    } else {
-        t->loads += delta;
-    }
-}
-
-/** Hand the result of a decode to its texture, unless a newer load was requested since.
+/** Hand the result of the newest load of a texture to it.
  *
  * @param world The world
  * @param ctx The job
@@ -270,23 +219,14 @@ static void box_texture_complete(
     box_texture_t *tex = t
         ? ecs_map_get_deref(&t->textures, box_texture_t, job->entity)
         : NULL;
-    if (t) {
-        box_textures_count(t, job, -1);
-    }
-
-    if (!tex || tex->generation != job->generation || !ecs_is_alive(world, job->entity)) {
+    if (!tex) {
         goto done;
-    }
-
-    if (job->file) {
-        box_file_watch_clear(world, t->watch, job->entity);
-        box_file_watch_add(world, t->watch, job->entity, job->file, &job->stamp);
     }
 
     int32_t revision = box_texture_revision(world, job->entity);
     if (job->error) {
         ecs_err("%s", job->error);
-        box_texture_status(world, job->entity, TextureFailed, revision, job->error);
+        box_texture_status(world, job->entity, LoadFailed, revision, job->error);
         goto done;
     }
 
@@ -295,7 +235,6 @@ static void box_texture_complete(
     tex->width = job->width;
     tex->height = job->height;
     tex->single_channel = job->single_channel;
-    tex->loaded = true;
     job->pixels = NULL;
     if (!tex->queued) {
         tex->queued = true;
@@ -303,7 +242,7 @@ static void box_texture_complete(
     }
 
     ecs_set(world, job->entity, Texture, { .width = job->width, .height = job->height });
-    box_texture_status(world, job->entity, TextureReady, revision + 1, NULL);
+    box_texture_status(world, job->entity, LoadReady, revision + 1, NULL);
 done:
     return;
 }
@@ -318,10 +257,9 @@ static void box_texture_job_free(
     box_texture_job_t *job = ctx;
     ecs_os_free(job->path);
     box_texture_gen_free(job->gen);
-    ecs_os_free(job->file);
+    ecs_os_free(job->file.path);
     ecs_os_free(job->pixels);
     ecs_os_free(job->error);
-    box_texture_sync_release(job->sync);
     ecs_os_free(job);
 }
 
@@ -359,12 +297,9 @@ void box_texture_fail(
     const char *error)
 {
     box_texture_t *tex = box_texture_entry(t, e);
-    tex->generation ++;
-    tex->waiting = false;
-    ecs_os_free(tex->source_name);
-    tex->source_name = NULL;
+    box_job_cancel(world, t->loads, e);
     ecs_err("%s", error);
-    box_texture_status(world, e, TextureFailed, box_texture_revision(world, e), error);
+    box_texture_status(world, e, LoadFailed, box_texture_revision(world, e), error);
 }
 
 /** Submit the job of a texture: the decode of a file or a generation.
@@ -382,30 +317,19 @@ static void box_texture_submit(
 {
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t revision = box_texture_revision(world, e);
-    job->sync = t->sync;
     job->entity = e;
-    job->generation = ++ tex->generation;
-    job->generated = job->gen != NULL;
-    tex->waiting = false;
-    ecs_os_free(tex->source_name);
-    tex->source_name = NULL;
-    t->sync->refs ++;
-    ecs_os_mutex_lock(t->sync->lock);
-    t->sync->working ++;
-    ecs_os_mutex_unlock(t->sync->lock);
-    box_texture_status(world, e, TextureLoading, revision, NULL);
-    box_textures_count(t, job, 1);
+    box_texture_status(world, e, LoadPending, revision, NULL);
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_texture_work,
         .complete = box_texture_complete,
         .ctx_free = box_texture_job_free,
-        .ctx = job
+        .ctx = job,
+        .group = job->gen ? t->gens : t->loads,
+        .entity = e,
+        .file = &job->file
     })) {
-        box_textures_count(t, job, -1);
-        ecs_os_mutex_lock(t->sync->lock);
-        t->sync->working --;
-        ecs_os_mutex_unlock(t->sync->lock);
-        box_texture_status(world, e, TextureFailed, revision, "cannot submit the load job");
+        box_job_cancel(world, t->loads, e);
+        box_texture_status(world, e, LoadFailed, revision, "cannot submit the load job");
         box_texture_job_free(job);
     }
 }
@@ -471,48 +395,30 @@ static void box_texture_request(
     box_texture_submit(world, t, e, job);
 }
 
-/** Submit a generation of the TextureGen of an entity, with the layers of its source.
+/** Submit a generation of the TextureGen of an entity, with the layers of its source. A source
+ * that is deleted or has no TextureGen with layers fails it.
  *
- * A source without a TextureGen, such as one declared later in a script, one whose TextureGen
- * is being removed or one being deleted, makes the texture wait in TextureLoading when wait is
- * set, so a texture deleted with its source does not fail.
- *
- * A source that is deleted or has no layers otherwise fails it.
- *
- * @param world The world or a stage
+ * @param world The world
  * @param t The registry
  * @param e The texture entity
  * @param gen Its TextureGen
- * @param wait Wait for a source without a TextureGen instead of failing
  */
 static void box_texture_request_gen(
     ecs_world_t *world,
     box_textures_t *t,
     ecs_entity_t e,
-    const TextureGen *gen,
-    bool wait)
+    const TextureGen *gen)
 {
     const TextureGen *field = gen;
     if (gen->source) {
         bool exists = ecs_is_alive(world, gen->source);
-        bool removed = gen->source == t->removed;
-        field = exists && !removed ? ecs_get(world, gen->source, TextureGen) : NULL;
-        if (!field && wait && (exists || removed)) {
-            box_texture_t *tex = box_texture_entry(t, e);
-            tex->generation ++;
-            tex->waiting = true;
-            *ecs_vec_append_t(NULL, &t->waiting, ecs_entity_t) = e;
-            ecs_os_free(tex->source_name);
-            tex->source_name = removed && exists ? ecs_get_path(world, gen->source) : NULL;
-            box_texture_status(world, e, TextureLoading, box_texture_revision(world, e), NULL);
-            goto done;
-        }
-
+        field = exists ? ecs_get(world, gen->source, TextureGen) : NULL;
         if (!field || !ecs_vec_count(&field->layers)) {
-            box_texture_t *tex = box_texture_entry(t, e);
             char *name = ecs_get_path(world, e);
             char *source = exists ? ecs_get_path(world, gen->source) : NULL;
-            const char *source_name = source ? source : tex->source_name;
+            const char *deleted = exists ? NULL : ecs_map_get_deref(&t->gen_dirty, char,
+                gen->source);
+            const char *source_name = source ? source : deleted;
             char *error = flecs_asprintf("texture '%s': source '%s' has no Gen with "
                 "layers", name, source_name ? source_name : "(deleted)");
             box_texture_fail(world, t, e, error);
@@ -573,6 +479,75 @@ done:
     return;
 }
 
+/** Mark a set TextureGen, so the next update generates it and the textures derived from it
+ * once. It is loading from now on.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param e The texture entity
+ */
+static void box_texture_gen_mark(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t e)
+{
+    ecs_map_ensure(&t->gen_dirty, e);
+    box_job_cancel(world, t->loads, e);
+    box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
+}
+
+/** Generate the TextureGens set since the last update and the textures derived from them or
+ * from a removed TextureGen, once each.
+ *
+ * @param world The world
+ * @param t The registry
+ */
+static void box_textures_gen_update(
+    ecs_world_t *world,
+    box_textures_t *t)
+{
+    ecs_vec_t marked;
+    int32_t i, count;
+    if (!ecs_map_count(&t->gen_dirty)) {
+        goto done;
+    }
+
+    ecs_iter_t it = ecs_query_iter(world, t->gen_query);
+    while (ecs_query_next(&it)) {
+        const TextureGen *gen = ecs_field(&it, TextureGen, 0);
+        for (i = 0; i < it.count; i ++) {
+            if (gen[i].source && ecs_map_get(&t->gen_dirty, gen[i].source)) {
+                ecs_map_ensure(&t->gen_dirty, it.entities[i]);
+            }
+        }
+    }
+
+    ecs_vec_init_t(NULL, &marked, ecs_entity_t, ecs_map_count(&t->gen_dirty));
+    ecs_map_iter_t mit = ecs_map_iter(&t->gen_dirty);
+    while (ecs_map_next(&mit)) {
+        *ecs_vec_append_t(NULL, &marked, ecs_entity_t) = ecs_map_key(&mit);
+    }
+
+    count = ecs_vec_count(&marked);
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t e = *ecs_vec_get_t(&marked, ecs_entity_t, i);
+        const TextureGen *gen = ecs_is_alive(world, e) ? ecs_get(world, e, TextureGen) : NULL;
+        if (gen && !ecs_has(world, e, TexturePath) && !ecs_has(world, e, TextureGraph)) {
+            box_texture_request_gen(world, t, e, gen);
+        }
+    }
+
+    mit = ecs_map_iter(&t->gen_dirty);
+    while (ecs_map_next(&mit)) {
+        ecs_os_free(ecs_map_ptr(&mit));
+    }
+
+    ecs_map_clear(&t->gen_dirty);
+    ecs_vec_fini_t(NULL, &marked, ecs_entity_t);
+done:
+    return;
+}
+
 /** Hand the image of a TexturePixels to its texture at once, dropping a load in flight.
  *
  * @param world The world or a stage
@@ -589,13 +564,11 @@ static void box_texture_set_pixels(
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t revision = box_texture_revision(world, e);
     int32_t size = pixels->width * pixels->height * (pixels->single_channel ? 1 : 4);
-    tex->generation ++;
-    tex->waiting = false;
+    box_job_cancel(world, t->loads, e);
     ecs_os_free(tex->pixels);
     tex->pixels = NULL;
     if (!pixels->pixels || pixels->width <= 0 || pixels->height <= 0) {
-        tex->loaded = false;
-        box_texture_status(world, e, TextureLoading, revision, NULL);
+        box_texture_status(world, e, LoadPending, revision, NULL);
         goto done;
     }
 
@@ -603,14 +576,13 @@ static void box_texture_set_pixels(
     tex->width = pixels->width;
     tex->height = pixels->height;
     tex->single_channel = pixels->single_channel;
-    tex->loaded = true;
     if (!tex->queued) {
         tex->queued = true;
         *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = e;
     }
 
     ecs_set(world, e, Texture, { .width = pixels->width, .height = pixels->height });
-    box_texture_status(world, e, TextureReady, revision + 1, NULL);
+    box_texture_status(world, e, LoadReady, revision + 1, NULL);
 done:
     return;
 }
@@ -647,54 +619,19 @@ void box_texture_load(
     } else if (path) {
         box_texture_request(world, t, e, path);
     } else if (gen) {
-        box_texture_request_gen(world, t, e, gen, true);
+        box_texture_gen_mark(world, t, e);
     }
-}
-
-/** Generate the textures again whose TextureGen derives from a source that changed.
- *
- * @param world The world or a stage
- * @param t The registry
- * @param source The generator that changed
- */
-static void box_texture_regenerate_derived(
-    ecs_world_t *world,
-    box_textures_t *t,
-    ecs_entity_t source)
-{
-    ecs_vec_t derived;
-    ecs_vec_init_t(NULL, &derived, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&t->textures);
-    while (ecs_map_next(&it)) {
-        box_texture_t *tex = ecs_map_ptr(&it);
-        const TextureGen *gen = ecs_is_alive(world, tex->entity)
-            ? ecs_get(world, tex->entity, TextureGen)
-            : NULL;
-        if (gen && gen->source == source && tex->entity != source) {
-            *ecs_vec_append_t(NULL, &derived, ecs_entity_t) = tex->entity;
-        }
-    }
-
-    int32_t i, count = ecs_vec_count(&derived);
-    ecs_entity_t *entities = ecs_vec_first_t(&derived, ecs_entity_t);
-    for (i = 0; i < count; i ++) {
-        box_texture_load(world, t, entities[i]);
-    }
-
-    ecs_vec_fini_t(NULL, &derived, ecs_entity_t);
 }
 
 void box_textures_reload(
     ecs_world_t *world,
-    box_textures_t *t,
-    bool sent_only)
+    box_textures_t *t)
 {
     ecs_map_iter_t it = ecs_map_iter(&t->textures);
     while (ecs_map_next(&it)) {
         box_texture_t *tex = ecs_map_ptr(&it);
-        bool reload = !sent_only || tex->sent;
         tex->sent = false;
-        if (reload && ecs_is_alive(world, tex->entity)) {
+        if (ecs_is_alive(world, tex->entity)) {
             box_texture_load(world, t, tex->entity);
         }
     }
@@ -744,7 +681,8 @@ done:
     return;
 }
 
-/** Generate the image of every set TextureGen and of the generators derived from it.
+/** Load the texture of every set TextureGen: the next update generates it and the textures
+ * derived from it.
  *
  * @param it The iterator of the observer
  */
@@ -759,7 +697,6 @@ static void BoxTextureGenOnSet(
 
     for (i = 0; i < it->count; i ++) {
         box_texture_load(it->stage, t, it->entities[i]);
-        box_texture_regenerate_derived(it->stage, t, it->entities[i]);
     }
 
 done:
@@ -794,7 +731,6 @@ static void box_texture_forget(
         ecs_map_remove(&t->textures, e);
         box_texture_graphs_touch(t, e);
         ecs_os_free(tex->pixels);
-        ecs_os_free(tex->source_name);
         box_texture_graph_clear(t, tex);
         ecs_os_free(tex);
     }
@@ -829,309 +765,6 @@ static void BoxTexturePixelsOnRemove(
 
 done:
     return;
-}
-
-/** Construct TextureGen components with normal strength 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_gen_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TextureGen *gen = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&gen[i], 0, TextureGen);
-        gen[i].strength = 1;
-    }
-}
-
-/** Construct TexCoords components with scale 1.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_coords_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexCoords *coords = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        coords[i] = (TexCoords){ .scale = 1 };
-    }
-}
-
-/** Construct TexTime components with scale 1 and offset 0.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_time_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexTime *time = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        time[i] = (TexTime){ .scale = 1 };
-    }
-}
-
-/** Construct TexTransform components with scale {1, 1, 1} and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_transform_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexTransform *transform = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&transform[i], 0, TexTransform);
-        transform[i].scale[0] = 1;
-        transform[i].scale[1] = 1;
-        transform[i].scale[2] = 1;
-    }
-}
-
-/** Construct TexNormal components with strength 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_normal_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexNormal *normal = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&normal[i], 0, TexNormal);
-        normal[i].strength = 1;
-    }
-}
-
-/** Construct TexSlope components with strength 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_slope_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexSlope *slope = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&slope[i], 0, TexSlope);
-        slope[i].strength = 1;
-    }
-}
-
-/** Construct TexGradient components with strength 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_gradient_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexGradient *gradient = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&gradient[i], 0, TexGradient);
-        gradient[i].strength = 1;
-    }
-}
-
-/** Construct TexFlow components with length_value 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_flow_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexFlow *flow = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&flow[i], 0, TexFlow);
-        flow[i].length_value = 1;
-    }
-}
-
-/** Construct TexErosion components with frequency 4, five octaves, lacunarity 2, gain 0.5,
- * scale 1, branch 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_erosion_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexErosion *erosion = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&erosion[i], 0, TexErosion);
-        erosion[i].frequency = 4;
-        erosion[i].octaves = 5;
-        erosion[i].lacunarity = 2;
-        erosion[i].gain = 0.5f;
-        erosion[i].scale = 1;
-        erosion[i].branch = 1;
-    }
-}
-
-/** Construct TexTransmittance components with 64 steps and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_transmittance_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexTransmittance *transmittance = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&transmittance[i], 0, TexTransmittance);
-        transmittance[i].steps = 64;
-    }
-}
-
-/** Construct TexNoise components with frequency 4, one octave, lacunarity 2, gain 0.5, offset
- * 1, one channel and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_noise_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexNoise *noise = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&noise[i], 0, TexNoise);
-        noise[i].frequency = 4;
-        noise[i].octaves = 1;
-        noise[i].lacunarity = 2;
-        noise[i].gain = 0.5f;
-        noise[i].offset = 1;
-        noise[i].channels = 1;
-    }
-}
-
-/** Construct TexBlocks components with 8 courses of 4 blocks, the softness of 1.3 times the
- * gap and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_blocks_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexBlocks *blocks = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&blocks[i], 0, TexBlocks);
-        blocks[i].courses = 8;
-        blocks[i].per_course = 4;
-        blocks[i].softness = -1;
-    }
-}
-
-/** Construct TexCells components with 64 cells, full jitter, an edge of 0.25 and the other
- * members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_cells_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexCells *cells = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&cells[i], 0, TexCells);
-        cells[i].count = 64;
-        cells[i].jitter = 1;
-        cells[i].edge = 0.25f;
-    }
-}
-
-/** Construct TexRipples components with 64 cells, a speed of 1, a lifetime of 1, a width of
- * 0.15, a density of 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_ripples_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexRipples *ripples = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&ripples[i], 0, TexRipples);
-        ripples[i].count = 64;
-        ripples[i].speed = 1;
-        ripples[i].lifetime = 1;
-        ripples[i].width = 0.15f;
-        ripples[i].density_value = 1;
-    }
 }
 
 /** Free the image of TexturePixels components.
@@ -1206,9 +839,8 @@ static void box_texture_pixels_move(
 /** Forget the textures whose TexturePath or TextureGen is removed and release their backend
  * image; one that keeps the other or a TextureGraph loads from it instead, keeping its entry.
  *
- * The textures derived from a removed TextureGen, also on deletion of its entity, wait for it
- * and fail at the next frame unless they were deleted with it or got a source back. They are
- * updated after the entries of the batch are dropped, so the ones deleted with it are gone.
+ * A removed TextureGen, also on deletion of its entity, is marked, so the next update fails the
+ * textures derived from it that were not deleted with it and got no source back.
  *
  * @param it The iterator of the observer
  */
@@ -1234,7 +866,7 @@ static void BoxTextureOnRemove(
             *ecs_vec_append_t(NULL, &t->reload, ecs_entity_t) = e;
             continue;
         } else if (keep && is_path) {
-            box_texture_request_gen(it->stage, t, e, ecs_get(it->world, e, TextureGen), true);
+            box_texture_gen_mark(it->stage, t, e);
             continue;
         } else if (keep) {
             box_texture_request(it->stage, t, e, ecs_get(it->world, e, TexturePath));
@@ -1245,9 +877,10 @@ static void BoxTextureOnRemove(
     }
 
     for (i = 0; !is_path && i < it->count; i ++) {
-        t->removed = it->entities[i];
-        box_texture_regenerate_derived(it->stage, t, it->entities[i]);
-        t->removed = 0;
+        ecs_map_val_t *deleted = ecs_map_ensure(&t->gen_dirty, it->entities[i]);
+        if (!alive && !*deleted) {
+            *deleted = (ecs_map_val_t)(uintptr_t)ecs_get_path(it->world, it->entities[i]);
+        }
     }
 
 done:
@@ -1297,21 +930,21 @@ done:
  * they only wait for their completion, which runs later in the frame, and are only counted.
  *
  * @param world The world
- * @param t The registry
+ * @param decoding Decodes or generations of the group whose work did not finish
  * @param waited Seconds the frame waited
  */
 static void box_textures_warn_timeout(
     ecs_world_t *world,
-    box_textures_t *t,
+    int32_t decoding,
     double waited)
 {
     ecs_strbuf_t names = ECS_STRBUF_INIT;
-    int32_t loading = 0, i, decoding = box_texture_working(t->sync);
+    int32_t loading = 0, i;
     ecs_iter_t it = ecs_each_id(world, ecs_id(TextureStatus));
     while (ecs_each_next(&it)) {
         const TextureStatus *status = ecs_field(&it, TextureStatus, 0);
         for (i = 0; i < it.count; i ++) {
-            if (status[i].state != TextureLoading) {
+            if (status[i].state != LoadPending) {
                 continue;
             }
 
@@ -1346,49 +979,6 @@ static void box_textures_warn_timeout(
     ecs_os_free(list);
 }
 
-/** Fail the textures that still wait for their source to get a TextureGen, or whose source
- * lost it or was deleted. They come from the list their wait put them in.
- *
- * @param world The world
- * @param t The registry
- */
-static void box_textures_fail_waiting(
-    ecs_world_t *world,
-    box_textures_t *t)
-{
-    ecs_vec_t waiting;
-    int32_t i, count = ecs_vec_count(&t->waiting);
-    if (!count) {
-        goto done;
-    }
-
-    t->work.waiting ++;
-    ecs_vec_init_t(NULL, &waiting, ecs_entity_t, 0);
-    for (i = 0; i < count; i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&t->waiting, ecs_entity_t, i);
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, e);
-        if (tex && tex->waiting) {
-            tex->waiting = false;
-            *ecs_vec_append_t(NULL, &waiting, ecs_entity_t) = e;
-        }
-    }
-
-    ecs_vec_clear(&t->waiting);
-    count = ecs_vec_count(&waiting);
-    ecs_entity_t *entities = ecs_vec_first_t(&waiting, ecs_entity_t);
-    for (i = 0; i < count; i ++) {
-        ecs_entity_t e = entities[i];
-        const TextureGen *gen = ecs_is_alive(world, e) ? ecs_get(world, e, TextureGen) : NULL;
-        if (gen && !ecs_has(world, e, TexturePath)) {
-            box_texture_request_gen(world, t, e, gen, false);
-        }
-    }
-
-    ecs_vec_fini_t(NULL, &waiting, ecs_entity_t);
-done:
-    return;
-}
-
 /** Load the textures again when the texture quality of the surfaces changed. The surfaces are
  * only looked at after one of them changed.
  *
@@ -1404,7 +994,6 @@ static void box_textures_quality_update(
         goto done;
     }
 
-    t->work.quality ++;
     ecs_iter_t it = ecs_query_iter(world, t->quality_surfaces);
     while (ecs_query_next(&it)) {
         const Surface *s = ecs_field(&it, Surface, 0);
@@ -1418,7 +1007,7 @@ static void box_textures_quality_update(
     quality = quality ? quality : BOX_TEXTURE_QUALITY_DEFAULT;
     if (t->quality && quality != t->quality) {
         t->quality = quality;
-        box_textures_reload(world, t, false);
+        box_textures_reload(world, t);
     }
 
 done:
@@ -1439,11 +1028,8 @@ static void BoxTexturePreviewCount(
     }
 }
 
-/** Report the loads and generations in flight and fail the textures whose source got no
- * TextureGen since the last frame.
- *
- * Load the textures again when the texture quality of the surfaces changed and, in a headless
- * run, wait for the decodes in flight so a frame sees the same images, warning on a timeout.
+/** Load the textures again when the texture quality of the surfaces changed and generate the
+ * TextureGens set or removed since the last frame with the textures derived from them.
  *
  * @param it The iterator of the system
  */
@@ -1451,34 +1037,10 @@ static void BoxTextureUpdate(
     ecs_iter_t *it)
 {
     box_textures_t *t = box_textures_get(it->world);
-    const App *app = ecs_singleton_get(it->world, App);
-    ecs_time_t start = {0};
-    if (!t) {
-        goto done;
+    if (t) {
+        box_textures_quality_update(it->world, t);
+        box_textures_gen_update(it->world, t);
     }
-
-    box_task_remaining(it->world, &t->load_task, BOX_TASK_TEXTURES, true, t->loads);
-    box_task_remaining(it->world, &t->gen_task, BOX_TASK_TEXTURE_GEN, true, t->gens);
-    box_textures_fail_waiting(it->world, t);
-    box_textures_quality_update(it->world, t);
-    if (!app || !app->headless || app->async_loads) {
-        goto done;
-    }
-
-    ecs_time_measure(&start);
-    while (box_texture_working(t->sync) || box_jobs_running(it->world)) {
-        ecs_time_t now = start;
-        double waited = ecs_time_measure(&now);
-        if (waited > BOX_TEXTURE_HEADLESS_WAIT) {
-            box_textures_warn_timeout(it->world, t, waited);
-            break;
-        }
-
-        ecs_os_sleep(0, 1000 * 1000);
-    }
-
-done:
-    return;
 }
 
 /* Registers a component under its C type and names it after: the name prefixes cannot produce
@@ -1487,11 +1049,44 @@ done:
     ECS_META_COMPONENT(world, T);\
     ecs_set_name(world, ecs_id(T), name)
 
+/** Install the owned hooks of TextureNodeKind, listing the strings of every input and parameter
+ * slot so the hooks follow the shape of the struct.
+ *
+ * @param world The world
+ */
+static void box_texture_node_kind_hooks(
+    ecs_world_t *world)
+{
+    const TextureNodeKind *kind = NULL;
+    int32_t input_count = (int32_t)(sizeof(kind->inputs) / sizeof(kind->inputs[0]));
+    int32_t param_count = (int32_t)(sizeof(kind->params) / sizeof(kind->params[0]));
+    box_owned_t owned[3 + 2 * BOX_TEXTURE_NODE_INPUTS + BOX_TEXTURE_NODE_PARAMS];
+    int32_t count = 0, i;
+    ecs_assert(input_count == BOX_TEXTURE_NODE_INPUTS, ECS_INTERNAL_ERROR, NULL);
+    ecs_assert(param_count == BOX_TEXTURE_NODE_PARAMS, ECS_INTERNAL_ERROR, NULL);
+    owned[count ++] = (box_owned_t)BOX_OWNED_STR(TextureNodeKind, function);
+    owned[count ++] = (box_owned_t)BOX_OWNED_STR(TextureNodeKind, texture);
+    owned[count ++] = (box_owned_t)BOX_OWNED_STR(TextureNodeKind, array);
+    for (i = 0; i < input_count; i ++) {
+        ecs_size_t port = (ecs_size_t)offsetof(TextureNodeKind, inputs) +
+            ECS_SIZEOF(TextureNodePort) * i;
+        owned[count ++] = (box_owned_t){ port + (ecs_size_t)offsetof(TextureNodePort, name) };
+        owned[count ++] = (box_owned_t){ port + (ecs_size_t)offsetof(TextureNodePort, value) };
+    }
+
+    for (i = 0; i < param_count; i ++) {
+        owned[count ++] = (box_owned_t){ (ecs_size_t)offsetof(TextureNodeKind, params) +
+            ECS_SIZEOF(TextureNodeParam) * i + (ecs_size_t)offsetof(TextureNodeParam, name) };
+    }
+
+    box_types_owned_hooks(world, ecs_id(TextureNodeKind), owned, count);
+}
+
 /** Register the components of box.texture. The C types keep their prefixes, the entities do
  * not: box.texture.Path, box.texture.gen.Layer, box.texture.graph.NodeKind, nodes.Noise.
  *
- * TexScalar becomes Scalar and TextureReady becomes Ready; the constants of the other enums
- * keep their names (DomainPlane, ChannelR).
+ * TexScalar becomes Scalar and TexturePath becomes Path; the constants of the enums keep their
+ * names (DomainPlane, ChannelR).
  *
  * TexCurve is registered as TexCurve and renamed after, because its member type Curve would
  * otherwise resolve to the node itself instead of box.curve.Curve.
@@ -1596,14 +1191,81 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexturePath);
     ECS_META_COMPONENT(world, TextureGen);
     ECS_META_COMPONENT(world, TextureGraph);
-    ECS_META_COMPONENT(world, TextureState);
-    ECS_META_COMPONENT(world, TextureStatus);
+    ECS_COMPONENT_DEFINE(world, TextureStatus);
+    box_types_load_status(world, ecs_id(TextureStatus));
     ECS_META_COMPONENT(world, TextureReadbackFormat);
     ECS_META_COMPONENT(world, TextureReadback);
     ECS_META_COMPONENT(world, TextureReadbackStatus);
     ECS_COMPONENT_DEFINE(world, TextureRegistry);
     ECS_COMPONENT_DEFINE(world, TexturePixels);
     ecs_set_name_prefix(world, NULL);
+}
+
+/** Construct the texture components with their defaults.
+ *
+ * @param world The world
+ */
+static void box_texture_defaults(
+    ecs_world_t *world)
+{
+    box_types_default(world, TextureGen, {
+        .strength = 1
+    });
+    box_types_default(world, TexCoords, { .scale = 1 });
+    box_types_default(world, TexTime, { .scale = 1 });
+    box_types_default(world, TexTransform, {
+        .scale[0] = 1,
+        .scale[1] = 1,
+        .scale[2] = 1
+    });
+    box_types_default(world, TexNormal, {
+        .strength = 1
+    });
+    box_types_default(world, TexSlope, {
+        .strength = 1
+    });
+    box_types_default(world, TexGradient, {
+        .strength = 1
+    });
+    box_types_default(world, TexFlow, {
+        .length_value = 1
+    });
+    box_types_default(world, TexErosion, {
+        .frequency = 4,
+        .octaves = 5,
+        .lacunarity = 2,
+        .gain = 0.5f,
+        .scale = 1,
+        .branch = 1
+    });
+    box_types_default(world, TexTransmittance, {
+        .steps = 64
+    });
+    box_types_default(world, TexNoise, {
+        .frequency = 4,
+        .octaves = 1,
+        .lacunarity = 2,
+        .gain = 0.5f,
+        .offset = 1,
+        .channels = 1
+    });
+    box_types_default(world, TexBlocks, {
+        .courses = 8,
+        .per_course = 4,
+        .softness = -1
+    });
+    box_types_default(world, TexCells, {
+        .count = 64,
+        .jitter = 1,
+        .edge = 0.25f
+    });
+    box_types_default(world, TexRipples, {
+        .count = 64,
+        .speed = 1,
+        .lifetime = 1,
+        .width = 0.15f,
+        .density_value = 1
+    });
 }
 
 void BoxTextureImport(
@@ -1624,43 +1286,11 @@ void BoxTextureImport(
         BOX_OWNED_VEC(TextureGen, palette, rgb));
     box_owned_hooks(world, TexRamp, BOX_OWNED_VEC(TexRamp, keys, TextureGenKey));
     box_owned_hooks(world, TexCurve, BOX_OWNED_CURVE(TexCurve, curve));
-    box_owned_hooks(world, TextureStatus, BOX_OWNED_STR(TextureStatus, error));
-    ecs_set_hooks(world, TextureGen, { .ctor = box_texture_gen_ctor });
-    ecs_set_hooks(world, TexCoords, { .ctor = box_texture_coords_ctor });
-    ecs_set_hooks(world, TexTime, { .ctor = box_texture_time_ctor });
-    ecs_set_hooks(world, TexTransform, { .ctor = box_texture_transform_ctor });
-    ecs_set_hooks(world, TexNormal, { .ctor = box_texture_normal_ctor });
-    ecs_set_hooks(world, TexSlope, { .ctor = box_texture_slope_ctor });
-    ecs_set_hooks(world, TexGradient, { .ctor = box_texture_gradient_ctor });
-    ecs_set_hooks(world, TexFlow, { .ctor = box_texture_flow_ctor });
-    ecs_set_hooks(world, TexErosion, { .ctor = box_texture_erosion_ctor });
-    ecs_set_hooks(world, TexTransmittance, { .ctor = box_texture_transmittance_ctor });
-    ecs_set_hooks(world, TexNoise, { .ctor = box_texture_noise_ctor });
-    ecs_set_hooks(world, TexBlocks, { .ctor = box_texture_blocks_ctor });
-    ecs_set_hooks(world, TexCells, { .ctor = box_texture_cells_ctor });
-    ecs_set_hooks(world, TexRipples, { .ctor = box_texture_ripples_ctor });
+    box_texture_defaults(world);
     box_owned_hooks(world, TextureNodePort, BOX_OWNED_STR(TextureNodePort, name),
         BOX_OWNED_STR(TextureNodePort, value));
     box_owned_hooks(world, TextureNodeParam, BOX_OWNED_STR(TextureNodeParam, name));
-    box_owned_hooks(world, TextureNodeKind, BOX_OWNED_STR(TextureNodeKind, function),
-        BOX_OWNED_STR(TextureNodeKind, texture),
-        BOX_OWNED_STR(TextureNodeKind, inputs[0].name),
-        BOX_OWNED_STR(TextureNodeKind, inputs[0].value),
-        BOX_OWNED_STR(TextureNodeKind, inputs[1].name),
-        BOX_OWNED_STR(TextureNodeKind, inputs[1].value),
-        BOX_OWNED_STR(TextureNodeKind, inputs[2].name),
-        BOX_OWNED_STR(TextureNodeKind, inputs[2].value),
-        BOX_OWNED_STR(TextureNodeKind, inputs[3].name),
-        BOX_OWNED_STR(TextureNodeKind, inputs[3].value),
-        BOX_OWNED_STR(TextureNodeKind, params[0].name),
-        BOX_OWNED_STR(TextureNodeKind, params[1].name),
-        BOX_OWNED_STR(TextureNodeKind, params[2].name),
-        BOX_OWNED_STR(TextureNodeKind, params[3].name),
-        BOX_OWNED_STR(TextureNodeKind, params[4].name),
-        BOX_OWNED_STR(TextureNodeKind, params[5].name),
-        BOX_OWNED_STR(TextureNodeKind, params[6].name),
-        BOX_OWNED_STR(TextureNodeKind, params[7].name),
-        BOX_OWNED_STR(TextureNodeKind, array));
+    box_texture_node_kind_hooks(world);
     box_owned_hooks(world, TextureNodePreviewStatus,
         BOX_OWNED_STR(TextureNodePreviewStatus, png));
 
@@ -1682,13 +1312,15 @@ void BoxTextureImport(
     ecs_vec_init_t(NULL, &t->queued, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &t->released, uint32_t, 0);
     ecs_vec_init_t(NULL, &t->free_handles, uint32_t, 0);
-    ecs_vec_init_t(NULL, &t->waiting, ecs_entity_t, 0);
+    ecs_map_init(&t->gen_dirty, NULL);
     ecs_vec_init_t(NULL, &t->readback_dirty, ecs_entity_t, 0);
     ecs_map_init(&t->handles, NULL);
     t->next_handle = 1;
-    t->sync = ecs_os_calloc_t(box_texture_sync_t);
-    t->sync->lock = ecs_os_mutex_new();
-    t->sync->refs = 1;
+    t->gen_query = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "Gens" }),
+        .terms = {{ .id = ecs_id(TextureGen), .inout = EcsIn }},
+        .cache_kind = EcsQueryCacheAuto
+    });
     t->surfaces = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Surfaces" }),
         .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
@@ -1707,6 +1339,22 @@ void BoxTextureImport(
         .flags = EcsQueryDetectChanges
     });
     t->watch = box_file_watch_kind(world, "texture", box_texture_changed, NULL);
+    t->loads = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "texture",
+        .task = BOX_TASK_TEXTURES,
+        .blocking = true,
+        .headless_wait = BOX_TEXTURE_HEADLESS_WAIT,
+        .warn = box_textures_warn_timeout,
+        .watch = t->watch
+    });
+    t->gens = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "texture",
+        .task = BOX_TASK_TEXTURE_GEN,
+        .blocking = true,
+        .headless_wait = BOX_TEXTURE_HEADLESS_WAIT,
+        .warn = box_textures_warn_timeout,
+        .requests = t->loads
+    });
     ecs_singleton_ensure(world, TextureRegistry)->textures = t;
     box_texture_graphs_init(world, t);
     box_texture_readbacks_init(world, t);

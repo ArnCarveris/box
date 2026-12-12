@@ -36,13 +36,6 @@ typedef struct {
 
 ECS_COMPONENT_DECLARE(TransformStaticState);
 
-static void transformTree(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    const WorldTransform *t,
-    uint64_t version,
-    ecs_vec_t *moved);
-
 /** Drop a reference to the state, freeing it and the listener contexts with the last one.
  *
  * @param ctx The state
@@ -286,15 +279,13 @@ static void transformChildrenTable(
     }
 }
 
-/** Recursively transform the children of an entity.
- *
- * @param world The world
- * @param e The parent entity
- * @param t The world transform of the parent
- * @param version The transform version of the current frame
- * @param moved Receives the entities whose world transform was written
- */
-static void transformTree(
+uint64_t transformVersion(
+    const ecs_world_t *world)
+{
+    return (uint64_t)ecs_get_world_info(world)->frame_count_total + 1;
+}
+
+void transformTree(
     const ecs_world_t *world,
     ecs_entity_t e,
     const WorldTransform *t,
@@ -386,8 +377,7 @@ static void TransformStatic(
 
     int i = 0, count = ecs_vec_count(&dirty->value);
     ecs_entity_t *entities = ecs_vec_first(&dirty->value);
-    uint64_t version = (uint64_t)ecs_get_world_info(
-        it->world)->frame_count_total + 1;
+    uint64_t version = transformVersion(it->world);
 
     for (i = 0; i < count; i ++) {
         transformRoot(it->world, entities[i], version, &dirty->moved);

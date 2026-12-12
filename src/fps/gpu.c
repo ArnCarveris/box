@@ -369,25 +369,6 @@ done:
     return;
 }
 
-/** Construct GpuPanel: closed, updating every BOX_GPU_INTERVAL.
- *
- * @param ptr The panels
- * @param count Number of panels
- * @param ti Type info, unused
- */
-static void box_fps_gpu_panel_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    GpuPanel *panels = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        panels[i] = (GpuPanel){ .interval = BOX_GPU_INTERVAL };
-    }
-}
-
 /** Format a count compactly: box.fps.count(value), 3 significant digits with k, M or G above a
  * thousand, one decimal below 100 when it has a fraction.
  *
@@ -470,7 +451,7 @@ void box_fps_gpu_init(
 {
     box_fps_gpu_t *g = ecs_os_calloc_t(box_fps_gpu_t);
     ecs_atfini(world, box_fps_gpu_free, g);
-    ecs_set_hooks(world, GpuPanel, { .ctor = box_fps_gpu_panel_ctor });
+    box_types_default(world, GpuPanel, { .interval = BOX_GPU_INTERVAL });
     ecs_set_hooks(world, GpuStats, { .ctor = flecs_default_ctor });
     ecs_singleton_add(world, GpuPanel);
     ecs_singleton_set(world, GpuStats, {0});

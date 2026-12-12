@@ -55,20 +55,9 @@ void box_gpu_scatter_init(
 void box_gpu_scatter_fini(
     box_gpu_t *gpu)
 {
-    if (gpu->scatter) {
-        wgpuComputePipelineRelease(gpu->scatter);
-        gpu->scatter = NULL;
-    }
-
-    if (gpu->scatter_pipeline_layout) {
-        wgpuPipelineLayoutRelease(gpu->scatter_pipeline_layout);
-        gpu->scatter_pipeline_layout = NULL;
-    }
-
-    if (gpu->scatter_layout) {
-        wgpuBindGroupLayoutRelease(gpu->scatter_layout);
-        gpu->scatter_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->scatter, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(gpu->scatter_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->scatter_layout, wgpuBindGroupLayoutRelease);
 }
 
 /** Get the scatter pipeline, created again when the scatter shader was recompiled; the
@@ -285,10 +274,7 @@ bool box_gpu_read(
     WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &desc);
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     wgpuCommandEncoderCopyBufferToBuffer(encoder, buffer, offset, staging, 0, size);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, size, (WGPUBufferMapCallbackInfo){
         .mode = WGPUCallbackMode_AllowSpontaneous,
         .callback = box_gpu_on_read,
@@ -319,16 +305,8 @@ bool box_render_gpu_read_buffer(
     void *out)
 {
     bool result = false;
-    box_render_gpu_stats_t stats;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready || !size || (offset | size) & 3) {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_read_buffer needs RenderSettings.main_thread and box_render_sync");
-    if (!renders) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_buffer");
+    if (!gpu || !size || (offset | size) & 3) {
         goto done;
     }
 
@@ -347,16 +325,8 @@ uint64_t box_render_gpu_buffer_size(
     uint32_t handle)
 {
     uint64_t result = 0;
-    box_render_gpu_stats_t stats;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_buffer_size needs RenderSettings.main_thread and box_render_sync");
-    if (!renders) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_buffer_size");
+    if (!gpu) {
         goto done;
     }
 

@@ -14,6 +14,7 @@
 #include "../jobs/jobs.h"
 #include "../layout/layout_text.h"
 
+ECS_COMPONENT_DECLARE(FontStatus);
 ECS_COMPONENT_DECLARE(TextGlyphs);
 ECS_COMPONENT_DECLARE(TextRegistry);
 
@@ -75,11 +76,6 @@ static void box_text_state_free(
     ecs_vec_fini_t(NULL, &s->texts, ecs_entity_t);
     ecs_vec_fini_t(NULL, &s->styles, box_text_style_t);
     ecs_vec_fini_t(NULL, &s->edges, box_text_style_t);
-    if (-- s->sync->refs == 0) {
-        ecs_os_mutex_free(s->sync->lock);
-        ecs_os_free(s->sync);
-    }
-
     ecs_os_free(s);
 }
 
@@ -316,74 +312,34 @@ done:
     return;
 }
 
-/** Count the font and glyph jobs in flight.
- *
- * @param sync The counter
- * @return Jobs whose work did not finish
- */
-static int32_t box_text_working(
-    box_text_sync_t *sync)
-{
-    ecs_os_mutex_lock(sync->lock);
-    int32_t result = sync->working;
-    ecs_os_mutex_unlock(sync->lock);
-
-    return result;
-}
-
 /** Loading fonts a timed out headless wait names in its warning */
 #define BOX_TEXT_WARN_NAMES (4)
 
-/** Report the font and glyph jobs in flight as BOX_TASK_FONTS and, in a headless run, wait
- * for them so a frame always sees the same atlas, and warn when the wait gives up, naming the
- * font loads not applied yet while font or glyph jobs are in flight.
+/** Warn that a headless frame stopped waiting for the font and glyph jobs, naming the font
+ * loads not applied yet while font or glyph jobs are in flight.
  *
- * @param it The iterator of the system
+ * @param world The world
+ * @param working Font or glyph jobs whose work did not finish
+ * @param waited Seconds the frame waited
  */
-static void BoxTextFrame(
-    ecs_iter_t *it)
+static void box_text_warn_timeout(
+    ecs_world_t *world,
+    int32_t working,
+    double waited)
 {
-    box_text_state_t *s = box_text_state_get(it->world);
-    const App *app = ecs_singleton_get(it->world, App);
-    ecs_time_t start = {0};
-    double waited = 0;
-    if (s) {
-        box_task_remaining(it->world, &s->task, BOX_TASK_FONTS, true,
-            box_text_working(s->sync));
-    }
-
-    if (!s || !app || !app->headless || app->async_loads) {
-        goto done;
-    }
-
-    ecs_time_measure(&start);
-    while (box_text_working(s->sync) || box_jobs_running(it->world)) {
-        ecs_time_t now = start;
-        waited = ecs_time_measure(&now);
-        if (waited > BOX_TEXT_HEADLESS_WAIT) {
-            break;
-        }
-
-        ecs_os_sleep(0, 200 * 1000);
-    }
-
-    if (waited <= BOX_TEXT_HEADLESS_WAIT) {
-        goto done;
-    }
-
     ecs_strbuf_t names = ECS_STRBUF_INIT;
-    int32_t loading = 0, i, working = box_text_working(s->sync);
-    ecs_iter_t fit = ecs_each_id(it->world, ecs_id(FontStatus));
+    int32_t loading = 0, i;
+    ecs_iter_t fit = ecs_each_id(world, ecs_id(FontStatus));
     while (ecs_each_next(&fit)) {
         const FontStatus *status = ecs_field(&fit, FontStatus, 0);
         for (i = 0; i < fit.count; i ++) {
-            const Font *font = ecs_get(it->world, fit.entities[i], Font);
-            if (status[i].state != FontLoading) {
+            const Font *font = ecs_get(world, fit.entities[i], Font);
+            if (status[i].state != LoadPending) {
                 continue;
             }
 
             if (working && loading < BOX_TEXT_WARN_NAMES) {
-                char *name = ecs_get_path(it->world, fit.entities[i]);
+                char *name = ecs_get_path(world, fit.entities[i]);
                 ecs_strbuf_appendstr(&names, loading ? ", " : " (");
                 ecs_strbuf_appendstr(&names, name);
                 if (font && font->path) {
@@ -408,10 +364,8 @@ static void BoxTextFrame(
     char *list = ecs_strbuf_get(&names);
     ecs_warn("headless text wait timed out after %.1f s: %d font or glyph job(s) in flight, "
         "%d job(s) running, %d font load(s) not applied yet%s", waited, working,
-        box_jobs_running(it->world), loading, list ? list : "");
+        box_jobs_running(world), loading, list ? list : "");
     ecs_os_free(list);
-done:
-    return;
 }
 
 /** Lay out the texts whose atlas page grew or whose font changed.
@@ -468,9 +422,14 @@ static void box_text_state_init(
     ecs_vec_init_t(NULL, &s->edges, box_text_style_t, 0);
     s->next_page = BOX_TEXT_PAGE_FIRST;
     s->watch = box_file_watch_kind(world, "font", box_text_font_changed, NULL);
-    s->sync = ecs_os_calloc_t(box_text_sync_t);
-    s->sync->lock = ecs_os_mutex_new();
-    s->sync->refs = 1;
+    s->jobs = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "text",
+        .task = BOX_TASK_FONTS,
+        .blocking = true,
+        .headless_wait = BOX_TEXT_HEADLESS_WAIT,
+        .warn = box_text_warn_timeout,
+        .watch = s->watch
+    });
     s->query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Texts" }),
         .terms = {{ .id = ecs_id(Text), .inout = EcsIn }},
@@ -510,25 +469,6 @@ static void box_text_ctor(
     int32_t i;
     for (i = 0; i < count; i ++) {
         values[i] = (Text){ .size = BOX_TEXT_SIZE_DEFAULT, .font = *font };
-    }
-}
-
-/** Construct Font values without a path and with the documented atlas budget.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Unused
- */
-static void box_font_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Font *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Font){ .atlas_pages = BOX_TEXT_ATLAS_PAGES_DEFAULT };
     }
 }
 
@@ -604,11 +544,6 @@ static void box_text_systems_init(
         .callback = BoxFontVariantsOnChange
     });
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "Frame" }),
-        .phase = EcsPreFrame,
-        .run = BoxTextFrame
-    });
-    ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Refresh" }),
         .phase = EcsOnStore,
         .run = BoxTextRefresh,
@@ -626,14 +561,15 @@ void BoxTextImport(
 {
     ECS_MODULE(world, BoxText);
     ECS_IMPORT(world, BoxTask);
+    ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxLayout);
     ECS_IMPORT(world, BoxApp);
     ECS_IMPORT(world, BoxJobs);
 
     ECS_META_COMPONENT(world, Font);
     ECS_META_COMPONENT(world, FontVariants);
-    ECS_META_COMPONENT(world, FontState);
-    ECS_META_COMPONENT(world, FontStatus);
+    ECS_COMPONENT_DEFINE(world, FontStatus);
+    box_types_load_status(world, ecs_id(FontStatus));
     ecs_set_name_prefix(world, "Text");
     ECS_META_COMPONENT(world, TextWrap);
     ECS_META_COMPONENT(world, Text);
@@ -642,8 +578,7 @@ void BoxTextImport(
     ECS_META_COMPONENT(world, TextSpan);
     ECS_META_COMPONENT(world, TextSpans);
     box_owned_hooks(world, Font, BOX_OWNED_STR(Font, path));
-    ecs_set_hooks(world, Font, { .ctor = box_font_ctor });
-    box_owned_hooks(world, FontStatus, BOX_OWNED_STR(FontStatus, error));
+    box_types_default(world, Font, { .atlas_pages = BOX_TEXT_ATLAS_PAGES_DEFAULT });
     box_owned_hooks(world, Text, BOX_OWNED_STR(Text, value));
     box_owned_hooks(world, TextSpans, BOX_OWNED_VEC(TextSpans, spans, TextSpan));
 

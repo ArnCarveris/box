@@ -456,6 +456,7 @@
                     "inherited_edit",
                     "script_authoring",
                     "attachment_chain",
+                    "attachment_dynamic_target",
                     "loft_segments",
                     "sweep_segments",
                     "segments_clamped",

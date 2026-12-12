@@ -102,12 +102,12 @@ static ecs_entity_t scroll_texture(
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = file});
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         scroll_frames(world, 1);
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     ecs_os_free(file);
 
     return tex;

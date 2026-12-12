@@ -98,7 +98,7 @@ static box_gpu_env_image_t* box_gpu_env_image_get(
             .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &s->layout
         });
-    s->sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+    s->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_Repeat,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
@@ -132,13 +132,10 @@ void box_gpu_environment_image_fini(
     }
 
     ecs_vec_fini_t(NULL, &s->pending, box_gpu_env_pending_t);
-    if (s->pipeline) {
-        wgpuComputePipelineRelease(s->pipeline);
-    }
+    BOX_GPU_RELEASE(s->pipeline, wgpuComputePipelineRelease);
 
     wgpuPipelineLayoutRelease(s->pipeline_layout);
     wgpuBindGroupLayoutRelease(s->layout);
-    wgpuSamplerRelease(s->sampler);
     wgpuBufferRelease(s->params);
     ecs_os_free(s);
     gpu->environment_image = NULL;
@@ -278,10 +275,7 @@ static void box_gpu_env_image_convert(
     wgpuComputePassEncoderDispatchWorkgroups(pass, groups, groups, 6);
     wgpuComputePassEncoderEnd(pass);
     wgpuComputePassEncoderRelease(pass);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     wgpuBindGroupRelease(group);
 }
 

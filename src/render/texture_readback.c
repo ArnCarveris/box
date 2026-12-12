@@ -85,7 +85,7 @@ static void box_render_readback_deliver(
     }
 
     data = box_render_readback_texels(r, rb->graph_format, &layout);
-    box_texture_readback_store(rb, data, r->width, r->height, layout, rb->requested,
+    box_texture_readback_store(t, rb, data, r->width, r->height, layout, rb->requested,
         rb->requested_level);
 done:
     return;
@@ -116,11 +116,13 @@ void box_render_texture_readbacks_filter(
 
 /** Copy the pixels of an image made on the CPU into a copy.
  *
+ * @param t The registry
  * @param rb The copy
  * @param tex The texture, with pixels
  * @param level Mip level of the copy
  */
 static void box_render_readback_pixels(
+    box_textures_t *t,
     box_texture_readback_t *rb,
     const box_texture_t *tex,
     int32_t level)
@@ -128,7 +130,7 @@ static void box_render_readback_pixels(
     size_t size = (size_t)tex->width * (size_t)tex->height * (tex->single_channel ? 1u : 4u);
     void *data = ecs_os_malloc((ecs_size_t)size);
     ecs_os_memcpy(data, tex->pixels, (ecs_size_t)size);
-    box_texture_readback_store(rb, data, tex->width, tex->height,
+    box_texture_readback_store(t, rb, data, tex->width, tex->height,
         tex->single_channel ? ReadbackR8 : ReadbackRGBA8, tex->revision, level);
     rb->failed = false;
 }
@@ -168,12 +170,12 @@ static bool box_render_readback_update(
     }
 
     if (!desc->keep && rb->data && (rb->revision != tex->revision || rb->level != level)) {
-        box_texture_readback_clear(rb);
+        box_texture_readback_clear(t, rb);
     }
 
     if (!tex->graph) {
         if (tex->pixels && tex->width > 0 && tex->height > 0) {
-            box_render_readback_pixels(rb, tex, level);
+            box_render_readback_pixels(t, rb, tex, level);
             rb->requested = tex->revision;
             rb->requested_level = level;
         }
@@ -288,7 +290,6 @@ static void BoxRenderTextureReadbacks(
             continue;
         }
 
-        t->work.readbacks ++;
         if (box_render_readback_update(world, t, rb, desc, now)) {
             box_texture_readback_touch(t, e);
         }

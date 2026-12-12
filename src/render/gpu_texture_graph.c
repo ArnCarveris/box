@@ -991,9 +991,7 @@ static void box_gpu_tg_program_release(
 
     for (s = 0; s < program->stage_count; s ++) {
         box_gpu_tg_stage_t *stage = &program->stages[s];
-        if (stage->pipeline) {
-            wgpuComputePipelineRelease(stage->pipeline);
-        }
+        BOX_GPU_RELEASE(stage->pipeline, wgpuComputePipelineRelease);
 
         if (stage->shader) {
             ecs_map_remove(&tg->stages, stage->shader);
@@ -1134,13 +1132,8 @@ static void box_gpu_tg_graph_free(
     ecs_os_free(graph->hashes);
     ecs_os_free(graph->animated);
     ecs_os_free(graph->sampling);
-    if (graph->param_buffer) {
-        wgpuBufferRelease(graph->param_buffer);
-    }
-
-    if (graph->uniforms) {
-        wgpuBufferRelease(graph->uniforms);
-    }
+    BOX_GPU_RELEASE(graph->param_buffer, wgpuBufferRelease);
+    BOX_GPU_RELEASE(graph->uniforms, wgpuBufferRelease);
 
     box_gpu_tg_keyframes_free(gpu, graph);
     box_gpu_tg_graph_desc_free(graph);
@@ -1456,9 +1449,7 @@ static void box_gpu_tg_upload(
     uint32_t uniforms[16];
     box_gpu_tg_uniforms(&graph->desc, encode, (float)seconds, uniforms);
     if (graph->param_capacity < size) {
-        if (graph->param_buffer) {
-            wgpuBufferRelease(graph->param_buffer);
-        }
+        BOX_GPU_RELEASE(graph->param_buffer, wgpuBufferRelease);
 
         graph->param_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
@@ -1796,10 +1787,7 @@ void box_gpu_texture_graphs_evaluate(
     }
 
     box_gpu_tg_copies(gpu, tg, encoder, ecs_vec_first(&evals), count);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     box_gpu_tg_map(tg);
     for (i = 0; i < count; i ++) {
         box_gpu_tg_eval_t *ev = ecs_vec_get_t(&evals, box_gpu_tg_eval_t, i);
@@ -1878,9 +1866,7 @@ void box_gpu_texture_graphs_fini(
 
     for (i = 0; i < ecs_vec_count(&tg->reads); i ++) {
         box_gpu_tg_read_t *r = *ecs_vec_get_t(&tg->reads, box_gpu_tg_read_t*, i);
-        if (r->buffer) {
-            wgpuBufferRelease(r->buffer);
-        }
+        BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
 
         ecs_os_free(r);
     }
@@ -1907,18 +1893,11 @@ void box_gpu_texture_graphs_fini(
     box_gpu_tg_pool_sweep(gpu, tg, true);
     box_gpu_tg_blend_release(gpu, tg);
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        if (tg->stamps[i].buffer) {
-            wgpuBufferRelease(tg->stamps[i].buffer);
-        }
+        BOX_GPU_RELEASE(tg->stamps[i].buffer, wgpuBufferRelease);
     }
 
-    if (tg->queries) {
-        wgpuQuerySetRelease(tg->queries);
-    }
-
-    if (tg->resolve) {
-        wgpuBufferRelease(tg->resolve);
-    }
+    BOX_GPU_RELEASE(tg->queries, wgpuQuerySetRelease);
+    BOX_GPU_RELEASE(tg->resolve, wgpuBufferRelease);
 
     wgpuTextureViewRelease(tg->none_view);
     wgpuTextureRelease(tg->none);

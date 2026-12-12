@@ -299,37 +299,14 @@ static void box_gpu_target_release(
         box_gpu_materials_clear(gpu);
     }
 
-    if (t->blit_group) {
-        wgpuBindGroupRelease(t->blit_group);
-    }
-
-    if (t->scene_view) {
-        wgpuTextureViewRelease(t->scene_view);
-    }
-
-    if (t->scene) {
-        wgpuTextureRelease(t->scene);
-    }
-
-    if (t->depth_view) {
-        wgpuTextureViewRelease(t->depth_view);
-    }
-
-    if (t->depth_attachment) {
-        wgpuTextureViewRelease(t->depth_attachment);
-    }
-
-    if (t->depth) {
-        wgpuTextureRelease(t->depth);
-    }
-
-    if (t->output_view) {
-        wgpuTextureViewRelease(t->output_view);
-    }
-
-    if (t->output) {
-        wgpuTextureRelease(t->output);
-    }
+    BOX_GPU_RELEASE(t->blit_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(t->scene_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(t->scene, wgpuTextureRelease);
+    BOX_GPU_RELEASE(t->depth_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(t->depth_attachment, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(t->depth, wgpuTextureRelease);
+    BOX_GPU_RELEASE(t->output_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(t->output, wgpuTextureRelease);
 
     t->output_view = NULL;
     t->blit_group = NULL;
@@ -694,9 +671,7 @@ static WGPUTexture box_gpu_target_acquire(
         goto done;
     }
 
-    if (image.texture) {
-        wgpuTextureRelease(image.texture);
-    }
+    BOX_GPU_RELEASE(image.texture, wgpuTextureRelease);
 
     if (image.status == WGPUSurfaceGetCurrentTextureStatus_Outdated ||
         image.status == WGPUSurfaceGetCurrentTextureStatus_Lost)
@@ -783,12 +758,8 @@ static void box_gpu_target_scene_draw(
     const box_render_target_t *frame)
 {
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    WGPUCommandBuffer commands;
     box_gpu_target_draw(gpu, t, packet, frame, encoder, t->scene_view, t->scene);
-    commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 }
 
 void box_gpu_target_render(
@@ -821,10 +792,7 @@ void box_gpu_target_render(
         box_gpu_capture_encode(gpu, t, encoder, texture);
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     wgpuTextureViewRelease(view);
     if (t->surface) {
 #ifndef __EMSCRIPTEN__

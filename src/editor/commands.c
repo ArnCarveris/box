@@ -1,15 +1,13 @@
 /**
- * @file command/cmd_edit.c
+ * @file editor/commands.c
  * @brief The edit command: open and close the editor.
  *
  * It only changes Editor.open, box.editor opens and closes the editor from that change in the
  * next frame, as it does for a change from a script or the REST API.
  */
 
-#include "command.h"
-
-/** Path of the Editor singleton, looked up because box.editor is imported after box.command */
-#define BOX_CMD_EDIT_COMPONENT "box.editor.Editor"
+#include "editor.h"
+#include "../command/command.h"
 
 /** The edit command: toggle Editor.open, or set it with on or off, and return the state.
  *
@@ -25,14 +23,7 @@ static void box_cmd_edit(
     ecs_value_t *result)
 {
     ecs_world_t *world = ctx->world;
-    ecs_entity_t comp = ecs_lookup(world, BOX_CMD_EDIT_COMPONENT);
-    Editor *editor;
-    if (!comp || comp != ecs_id(Editor)) {
-        ecs_err("box.editor is not imported");
-        goto done;
-    }
-
-    editor = ecs_singleton_get_mut(world, Editor);
+    Editor *editor = ecs_singleton_get_mut(world, Editor);
     if (!editor) {
         ecs_err("the world has no Editor");
         goto done;
@@ -45,7 +36,7 @@ done:
     return;
 }
 
-void box_cmd_edit_init(
+void box_editor_commands_init(
     ecs_world_t *world)
 {
     box_command_register(world, "Open or close the editor, toggle without a state",

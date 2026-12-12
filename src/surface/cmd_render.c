@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_render.c
+ * @file surface/cmd_render.c
  * @brief Render commands: capture cameras and render entities, prefabs or templates on their own.
  *
  * Both commands create an empty PNG resource in the shell session and return it right away.
@@ -11,12 +11,15 @@
  * shadows or effects, so the image does not depend on the views of the world.
  */
 
-#include "command.h"
+#include "commands.h"
+#include "../geometry/shape2d.h"
 #include "../render/render.h"
-#include "../surface/surface.h"
+#include "surface.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
+
+ECS_COMPONENT_DECLARE(BoxCommandQueries);
 
 /** Width and height in pixels of the image of a render */
 #define BOX_CMD_RENDER_SIZE (512)
@@ -41,9 +44,6 @@ typedef struct box_cmd_render_job_t {
 /** State of the render commands of a world */
 typedef struct box_cmd_render_t {
     ecs_vec_t jobs;         /**< box_cmd_render_job_t */
-    char *tmp_dir;          /**< Temporary folder of the process the images go in, NULL when
-                             *   none was opened */
-    bool tmp_opened;        /**< The temporary folder was opened, or failed to open */
 } box_cmd_render_t;
 
 /** Free the state of the render commands.
@@ -60,117 +60,7 @@ static void box_cmd_render_free(
     }
 
     ecs_vec_fini_t(NULL, &state->jobs, box_cmd_render_job_t);
-    ecs_os_free(state->tmp_dir);
     ecs_os_free(state);
-}
-
-#ifndef __EMSCRIPTEN__
-
-/** Give a session without resources its resource folder in the temporary folder of the process,
- * shell/<session> in /tmp/box/<pid>.
- *
- * flecs puts the folder in .flecs/shell/<session> of the working directory and deletes it with
- * the session. Session ids repeat between processes, so processes in one directory would share
- * the folder, and the first to close its session would delete the images of the others.
- *
- * Without a temporary folder the session keeps the folder of flecs.
- *
- * @param world The world
- * @param state The state of the render commands
- * @param session The session
- */
-static void box_cmd_render_folder(
-    ecs_world_t *world,
-    box_cmd_render_t *state,
-    ecs_entity_t session)
-{
-    EcsCommandSession *s = ecs_get_mut(world, session, EcsCommandSession);
-    char *shell = NULL, *path = NULL;
-    if (!s || s->resource_path) {
-        goto done;
-    }
-
-    if (!state->tmp_opened) {
-        state->tmp_dir = box_app_tmp_open(world);
-        state->tmp_opened = true;
-    }
-
-    if (!state->tmp_dir) {
-        goto done;
-    }
-
-    shell = flecs_asprintf("%s/shell", state->tmp_dir);
-    path = flecs_asprintf("%s/%llu", shell, (unsigned long long)session);
-    if (ecs_os_mkdir(shell) || ecs_os_mkdir(path)) {
-        ecs_err("cannot create the resource folder '%s'", path);
-        goto done;
-    }
-
-    s->resource_path = path;
-    path = NULL;
-done:
-    ecs_os_free(shell);
-    ecs_os_free(path);
-}
-
-#endif
-
-/** Create a resource in the session of the command that runs and get its file.
- *
- * @param world The world
- * @param state The state of the render commands
- * @param content_type The content type of the resource
- * @param resource Receives the resource
- * @return The file of the resource, NULL in the browser or when the command runs outside of a
- * session; the caller frees it
- */
-static char* box_cmd_render_resource_new(
-    ecs_world_t *world,
-    box_cmd_render_t *state,
-    const char *content_type,
-    ecs_shell_resource_t *resource)
-{
-    ecs_entity_t session = ecs_shell_get_session(world);
-    char *path = NULL;
-#ifdef __EMSCRIPTEN__
-    (void)session;
-    (void)state;
-    (void)content_type;
-    (void)resource;
-    goto done;
-#else
-    if (!session) {
-        ecs_err("resources are only written by commands that run in a shell session");
-        goto done;
-    }
-
-    box_cmd_render_folder(world, state, session);
-    if (ecs_shell_resource_create(world, session, content_type, NULL, 0, resource)) {
-        goto done;
-    }
-
-    path = box_command_resource_file(world, session, resource->name);
-#endif
-done:
-    return path;
-}
-
-char* box_cmd_render_resource(
-    ecs_world_t *world,
-    const char *content_type,
-    ecs_shell_resource_t *resource)
-{
-    ecs_entity_t system = ecs_lookup(world, "box.command.RenderCommands");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-    char *result = NULL;
-    if (!s || !s->ctx) {
-        ecs_err("box.command is not imported");
-        goto done;
-    }
-
-    result = box_cmd_render_resource_new(world, s->ctx, content_type, resource);
-done:
-    return result;
 }
 
 /** Create the PNG resource of an image in the session of the command and get its file.
@@ -190,7 +80,7 @@ static char* box_cmd_render_file(
     (void)resource;
     ecs_err("captures are not available in the browser");
 #else
-    path = box_cmd_render_resource_new(ctx->world, ctx->ctx, "image/png", resource);
+    path = box_command_resource(ctx->world, "image/png", resource);
 #endif
 
     return path;
@@ -275,8 +165,7 @@ ecs_entity_t box_cmd_render_view(
 {
     ecs_entity_t result = 0;
     int32_t order = 0;
-    ecs_query_t *q = ecs_query(world, { .terms = {{ .id = ecs_id(View) }} });
-    ecs_iter_t it = ecs_query_iter(world, q);
+    ecs_iter_t it = ecs_query_iter(world, ecs_singleton_get(world, BoxCommandQueries)->views);
     while (ecs_query_next(&it)) {
         const View *views = ecs_field(&it, View, 0);
         int32_t i;
@@ -294,8 +183,6 @@ ecs_entity_t box_cmd_render_view(
             }
         }
     }
-
-    ecs_query_fini(q);
 
     return result;
 }
@@ -613,54 +500,37 @@ done:
     ecs_os_free(path);
 }
 
-/** Collect an entity and its descendants.
- *
- * @param world The world
- * @param e The entity
- * @param out Receives the entities
- */
-static void box_cmd_render_collect(
+void box_cmd_subtree(
     ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_vec_t *out)
+    ecs_entity_t root,
+    ecs_map_t *out)
 {
-    ecs_vec_t children;
+    ecs_vec_t stack;
     int32_t i;
-    ecs_vec_init_t(NULL, &children, ecs_entity_t, 0);
-    ecs_vec_append_t(NULL, out, ecs_entity_t)[0] = e;
-    ecs_iter_t it = ecs_children(world, e);
-    while (ecs_children_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            ecs_vec_append_t(NULL, &children, ecs_entity_t)[0] = it.entities[i];
+    ecs_vec_init_t(NULL, &stack, ecs_entity_t, 0);
+    ecs_vec_append_t(NULL, &stack, ecs_entity_t)[0] = root;
+    while (ecs_vec_count(&stack)) {
+        ecs_entity_t e = *ecs_vec_last_t(&stack, ecs_entity_t);
+        ecs_vec_remove_last(&stack);
+        ecs_map_ensure(out, e);
+        ecs_iter_t it = ecs_children(world, e);
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                ecs_vec_append_t(NULL, &stack, ecs_entity_t)[0] = it.entities[i];
+            }
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&children); i ++) {
-        box_cmd_render_collect(world, *ecs_vec_get_t(&children, ecs_entity_t, i), out);
-    }
-
-    ecs_vec_fini_t(NULL, &children, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &stack, ecs_entity_t);
 }
 
-/** Get the 8 world space corners of the local bounds of the mesh of a shape, with the scale
- * of its ShapeMesh and its WorldTransform.
- *
- * @param world The world
- * @param cache The mesh cache
- * @param e The entity
- * @param out Receives the corners
- * @return Whether the entity has a mesh in the cache
- */
 bool box_cmd_render_corners(
-    ecs_world_t *world,
     const box_mesh_cache_t *cache,
-    ecs_entity_t e,
+    const ShapeMesh *shape,
+    const WorldTransform *transform,
     vec3 out[8])
 {
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const box_mesh_t *mesh = shape && cache ? box_mesh_cache_get(cache, shape->mesh) : NULL;
-    WorldTransform transform_buf;
-    const WorldTransform *transform = box_transform_world(world, e, &transform_buf);
     mat4 m;
     int32_t i;
     if (!mesh) {
@@ -687,33 +557,6 @@ done:
     return mesh != NULL;
 }
 
-/** Grow bounds by the world space box of the mesh of a shape.
- *
- * @param world The world
- * @param cache The mesh cache
- * @param e The entity
- * @param min The minimum corner
- * @param max The maximum corner
- * @return Whether the entity has a mesh
- */
-static bool box_cmd_render_grow(
-    ecs_world_t *world,
-    const box_mesh_cache_t *cache,
-    ecs_entity_t e,
-    vec3 min,
-    vec3 max)
-{
-    vec3 corners[8];
-    int32_t i;
-    bool result = box_cmd_render_corners(world, cache, e, corners);
-    for (i = 0; result && i < 8; i ++) {
-        glm_vec3_minv(min, corners[i], min);
-        glm_vec3_maxv(max, corners[i], max);
-    }
-
-    return result;
-}
-
 /** Ask for the image of a render, with a camera that frames the bounds of its subject.
  *
  * @param world The world
@@ -727,17 +570,30 @@ static void box_cmd_render_request(
     vec3 min = { FLT_MAX, FLT_MAX, FLT_MAX }, max = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
     vec3 center, eye, dir = { 1.0f, 0.8f, 1.0f }, up = { 0, 1, 0 };
     bool bounds = false;
-    ecs_vec_t entities;
+    ecs_map_t entities;
+    ecs_map_iter_t mit;
     mat4 view;
     int32_t i;
-    ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
-    box_cmd_render_collect(world, job->subject, &entities);
-    for (i = 0; i < ecs_vec_count(&entities); i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&entities, ecs_entity_t, i);
-        bounds |= box_cmd_render_grow(world, cache, e, min, max);
+    ecs_map_init(&entities, NULL);
+    box_cmd_subtree(world, job->subject, &entities);
+    mit = ecs_map_iter(&entities);
+    while (ecs_map_next(&mit)) {
+        ecs_entity_t e = ecs_map_key(&mit);
+        WorldTransform t_buf;
+        vec3 corners[8];
+        if (box_cmd_render_corners(cache, ecs_get(world, e, ShapeMesh),
+            box_transform_world(world, e, &t_buf), corners))
+        {
+            for (i = 0; i < 8; i ++) {
+                glm_vec3_minv(min, corners[i], min);
+                glm_vec3_maxv(max, corners[i], max);
+            }
+
+            bounds = true;
+        }
     }
 
-    ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
+    ecs_map_fini(&entities);
     if (!bounds) {
         WorldTransform t_buf;
         const WorldTransform *t = box_transform_world(world, job->subject, &t_buf);
@@ -807,7 +663,31 @@ static void BoxRenderCommands(
 void box_cmd_render_init(
     ecs_world_t *world)
 {
-    ECS_IMPORT(world, BoxSurface);
+    ECS_COMPONENT_DEFINE(world, BoxCommandQueries);
+    ecs_singleton_set(world, BoxCommandQueries, {
+        .shapes = ecs_query(world, {
+            .entity = ecs_entity(world, { .name = "Shapes" }),
+            .terms = {
+                { .id = ecs_id(ShapeMesh), .inout = EcsIn },
+                { .id = ecs_id(WorldTransform), .inout = EcsIn, .oper = EcsOptional },
+                {
+                    .id = ecs_id(Scene),
+                    .src.id = EcsSelf | EcsUp,
+                    .trav = EcsChildOf,
+                    .inout = EcsInOutNone,
+                    .oper = EcsOptional
+                },
+                { .id = ecs_id(Shape2D), .inout = EcsInOutNone, .oper = EcsOptional }
+            },
+            .cache_kind = EcsQueryCacheAuto
+        }),
+        .views = ecs_query(world, {
+            .entity = ecs_entity(world, { .name = "Views" }),
+            .terms = {{ .id = ecs_id(View), .inout = EcsIn }},
+            .cache_kind = EcsQueryCacheAuto
+        })
+    });
+
     box_cmd_render_t *state = ecs_os_calloc_t(box_cmd_render_t);
     ecs_vec_init_t(NULL, &state->jobs, box_cmd_render_job_t, 0);
 
@@ -846,4 +726,15 @@ void box_cmd_render_init(
             .callback = box_cmd_render,
             .ctx = state
         });
+}
+
+void box_surface_commands_init(
+    ecs_world_t *world)
+{
+    box_cmd_render_init(world);
+    box_cmd_fit_init(world);
+    box_cmd_camera_init(world);
+    box_cmd_counts_init(world);
+    box_cmd_geometry_init(world);
+    box_cmd_ablate_init(world);
 }

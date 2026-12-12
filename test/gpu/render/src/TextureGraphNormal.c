@@ -107,19 +107,19 @@ static void tn_wait(
     for (i = 0; i < TN_FRAMES; i ++) {
         tn_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && (status->state == TextureFailed ||
-            (status->state == TextureReady && status->revision >= 1)))
+        if (status && (status->state == LoadFailed ||
+            (status->state == LoadReady && status->revision >= 1)))
         {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("graph failed: %s\n", status->error);
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
 }
 
 /** Read back the image of a texture graph or the value of one of its nodes.

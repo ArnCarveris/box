@@ -44,7 +44,7 @@ static const TextureStatus* wait_texture(
 {
     int32_t frames = 0;
     ecs_progress(world, 0);
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -82,7 +82,7 @@ static uint8_t* gen_bytes(
     ecs_entity_t tex,
     int32_t *size)
 {
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     const box_texture_t *entry = entry_of(world, tex);
     test_assert(entry->pixels != NULL);
     *size = entry->width * entry->height * (entry->single_channel ? 1 : 4);
@@ -554,7 +554,7 @@ void TextureGen_writes_texture_and_status(void) {
     int32_t i;
     for (i = 0; i < 3; i ++) {
         const TextureStatus *status = wait_texture(world, all[i]);
-        test_int(status->state, TextureReady);
+        test_int(status->state, LoadReady);
         test_int(status->revision, 1);
         test_assert(status->error == NULL);
         const Texture *size = ecs_get(world, all[i], Texture);
@@ -651,7 +651,7 @@ void TextureGen_source_missing(void) {
     ecs_log_set_level(-4);
     ecs_set(world, tex, TextureGen, { .source = plain, .output = GenAlbedo });
     const TextureStatus *status = wait_texture(world, tex);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "derived") != NULL);
     test_assert(strstr(status->error, "plain") != NULL);
@@ -661,7 +661,7 @@ void TextureGen_source_missing(void) {
     *ecs_vec_append_t(NULL, &gen.layers, TextureGenLayer) = noise_layer;
     ecs_set_ptr(world, plain, TextureGen, &gen);
     ecs_vec_fini_t(NULL, &gen.layers, TextureGenLayer);
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 8);
 
     ecs_fini(world);
@@ -680,7 +680,7 @@ void TextureGen_source_declared_after(void) {
     ecs_entity_t tex = ecs_lookup(world, "ashlar");
     test_assert(tex != 0);
     const TextureStatus *status = wait_texture(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_assert(status->error == NULL);
     test_int(ecs_get(world, tex, Texture)->width, 16);
 
@@ -698,12 +698,12 @@ void TextureGen_source_gen_removed(void) {
     test_assert(ecs_script_run(world, "gen", code, NULL) == 0);
     ecs_entity_t field = ecs_lookup(world, "field");
     ecs_entity_t normal = ecs_lookup(world, "field_n");
-    test_int(wait_texture(world, normal)->state, TextureReady);
+    test_int(wait_texture(world, normal)->state, LoadReady);
 
     ecs_log_set_level(-4);
     ecs_remove(world, field, TextureGen);
     const TextureStatus *status = wait_texture(world, normal);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "field_n") != NULL);
     test_assert(strstr(status->error, "'field'") != NULL);
@@ -723,13 +723,13 @@ void TextureGen_source_deleted(void) {
     test_assert(ecs_script_run(world, "gen", code, NULL) == 0);
     ecs_entity_t field = ecs_lookup(world, "field");
     ecs_entity_t albedo = ecs_lookup(world, "field_a");
-    test_int(wait_texture(world, albedo)->state, TextureReady);
+    test_int(wait_texture(world, albedo)->state, LoadReady);
 
     ecs_log_set_level(-4);
     ecs_delete(world, field);
     test_assert(!ecs_is_alive(world, field));
     const TextureStatus *status = wait_texture(world, albedo);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "field_a") != NULL);
     test_assert(strstr(status->error, "'field'") != NULL);
@@ -751,7 +751,7 @@ void TextureGen_with_path_error(void) {
     ecs_entity_t both = ecs_lookup(world, "both");
     test_assert(both != 0);
     const TextureStatus *status = wait_texture(world, both);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "both") != NULL);
     test_assert(strstr(status->error, "a Path") != NULL);
@@ -760,7 +760,7 @@ void TextureGen_with_path_error(void) {
 
     ecs_remove(world, both, TexturePath);
     status = wait_texture(world, both);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(ecs_get(world, both, Texture)->width, 8);
 
     ecs_fini(world);
@@ -771,7 +771,7 @@ void TextureGen_remove(void) {
     ecs_world_t *world = world_new();
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TextureGen, { .width = 8 });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->height, 8);
     ecs_remove(world, tex, TextureGen);
     test_assert(ecs_get(world, tex, Texture) == NULL);
@@ -787,7 +787,7 @@ void TextureGen_default_size(void) {
     ecs_world_t *world = world_new();
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TextureGen, { .height = 0 });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 512);
     test_int(ecs_get(world, tex, Texture)->height, 512);
 
@@ -802,7 +802,7 @@ void TextureGen_capped_by_quality(void) {
         .width = 64, .height = 64, .texture_quality = TextureQualityLow });
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TextureGen, { .width = 1024, .height = 256 });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 512);
     test_int(ecs_get(world, tex, Texture)->height, 128);
 
@@ -837,7 +837,7 @@ void TextureGen_source_deleted_with_derived(void) {
     test_assert(ecs_script_run(world, "gen", code, NULL) == 0);
     ecs_entity_t stone = ecs_lookup(world, "stone");
     ecs_entity_t normal = ecs_lookup(world, "stone.field_n");
-    test_int(wait_texture(world, normal)->state, TextureReady);
+    test_int(wait_texture(world, normal)->state, LoadReady);
 
     /* In another table than its source, so its OnRemove runs in another batch */
     ecs_add_id(world, normal, ecs_new(world));
@@ -1149,13 +1149,13 @@ void TextureGen_palette_layer_invalid(void) {
     test_assert(far && noise);
 
     const TextureStatus *status = wait_texture(world, far);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "field_far") != NULL);
     test_assert(strstr(status->error, "5") != NULL);
 
     status = wait_texture(world, noise);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "field_noise") != NULL);
     test_assert(strstr(status->error, "1") != NULL);

@@ -81,7 +81,7 @@ static int32_t tr_wait(
         tr_frame(world);
         status = ecs_get(world, tex, TextureReadbackStatus);
         ts = ecs_get(world, tex, TextureStatus);
-        if (ts && ts->state == TextureFailed) {
+        if (ts && ts->state == LoadFailed) {
             printf("error: %s\n", ts->error ? ts->error : "(none)");
             break;
         }

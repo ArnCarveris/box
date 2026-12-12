@@ -1488,6 +1488,29 @@ void TextEdit_caret_blink(void) {
     ecs_fini(world);
 }
 
+void TextEdit_unfocused_sync(void) {
+    // ui/text_edit
+    ecs_world_t *world = edit_world("TextEdit: {value: \"abc\"}");
+    edit_parts_t parts = edit_parts(world, edit_field(world));
+    ecs_entity_t theme_e = ecs_lookup(world, "box.ui.theme");
+    test_uint(ecs_singleton_get(world, FocusStatus)->focused, 0);
+    test_str(ecs_get(world, parts.text, Text)->value, "abc");
+
+    // A value set from outside shows while the edit does not have the focus
+    edit_set(world, "xyz");
+    test_str(ecs_get(world, parts.text, Text)->value, "xyz");
+
+    // A theme set from outside colors the edit while it does not have the focus
+    UiTheme *theme = ecs_get_mut(world, theme_e, UiTheme);
+    theme->text.r = (uint8_t)(theme->text.r + 1);
+    uint8_t r = theme->text.r;
+    ecs_modified(world, theme_e, UiTheme);
+    ecs_progress(world, EDIT_DT);
+    test_int(ecs_get(world, parts.text, Rgb)->r, r);
+
+    ecs_fini(world);
+}
+
 void TextEdit_word_move_function(void) {
     // ui/text_edit
     const char *str = "hello, big  world";

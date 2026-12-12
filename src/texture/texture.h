@@ -10,7 +10,7 @@
 #define BOX_TEXTURE_INTERNAL_H
 
 #include <box.h>
-#include "../app/watch.h"
+#include "../jobs/jobs.h"
 
 /** Largest dimension of a texture when no surface sets a texture quality */
 #define BOX_TEXTURE_QUALITY_DEFAULT (4096)
@@ -18,17 +18,9 @@
 /** Seconds a headless frame waits at most for the texture loads in flight */
 #define BOX_TEXTURE_HEADLESS_WAIT (10.0)
 
-/** Counter of the decodes in flight, shared by the registry and its jobs */
-typedef struct box_texture_sync_t {
-    ecs_os_mutex_t lock;    /**< Protects working */
-    int32_t working;        /**< Jobs whose decode did not finish */
-    int32_t refs;           /**< The registry and every job, changed on the main thread */
-} box_texture_sync_t;
-
 /** A texture entity with a TexturePath, a TextureGen or a TextureGraph */
 typedef struct box_texture_t {
     ecs_entity_t entity;    /**< The texture entity */
-    uint32_t generation;    /**< Bumped by every load request, older results are dropped */
     uint32_t handle;        /**< Backend handle, 0 before the first image was sent */
     uint8_t *pixels;        /**< RGBA8 rows of the image, or R8 rows of a single channel one,
                              *   kept after it was sent so a restarted backend gets it again in
@@ -38,13 +30,8 @@ typedef struct box_texture_t {
     bool single_channel;    /**< The current image has one R8 channel per pixel */
     uint32_t revision;      /**< Images sent to a backend, so a user of the image sees when it
                              *   changed under the same handle */
-    bool loaded;            /**< A load succeeded, so the backend should have an image */
     bool sent;              /**< The current backend has the image under handle */
     bool queued;            /**< The entity is in the list of textures to send */
-    bool waiting;           /**< Its TextureGen waits for its source to get a TextureGen, it
-                             *   fails at the next frame when none arrived */
-    char *source_name;      /**< Path of the source it waits for whose TextureGen was removed,
-                             *   or which was deleted, so the failure names it */
     struct box_texture_graph_t *graph; /**< Last graph its TextureGraph compiled to, NULL
                              *   before the first build that succeeded */
     ecs_vec_t reached;      /**< ecs_entity_t, the entities the last build of its TextureGraph
@@ -52,8 +39,6 @@ typedef struct box_texture_t {
     bool graph_dirty;       /**< Its TextureGraph builds at the next graph build */
     bool graph_waiting;     /**< The last build waited for a node without a node component,
                              *   the next build fails it unless the node got one */
-    bool graph_held;        /**< The last build waited for a texture it samples to get an
-                             *   image, it builds again every frame until it has one */
     bool graph_queued;      /**< The entity is in the list of graphs to send */
     bool graph_sent;        /**< The current backend has the graph under handle */
     uint32_t graph_serial;  /**< Graphs taken for the backend, the serial of the last one */
@@ -178,23 +163,8 @@ typedef struct box_texture_readback_t {
     bool failed;                /**< The last readback failed */
     TextureReadbackStatus status; /**< Last status written */
     bool status_written;        /**< status was written */
-    uint32_t *serial;           /**< readback_serial of the registry, bumped when the copy
-                                 *   changes, NULL for a copy outside a registry */
     bool listed;                /**< The entity is in the list of copies to update */
 } box_texture_readback_t;
-
-/** Work the texture systems did since the registry was created, for tests: a world in which
- * nothing changes adds to none of them */
-typedef struct box_texture_work_t {
-    int32_t quality;            /**< Scans of the surfaces for the texture quality */
-    int32_t anisotropy;         /**< Scans of the surfaces for the sampler anisotropy */
-    int32_t waiting;            /**< Passes over the textures that wait for their source */
-    int32_t builds;             /**< Passes over the graphs to build */
-    int32_t rebinds;            /**< Passes over the graphs that sample textures */
-    int32_t outcomes;           /**< Times the graph outcomes of the backend were taken */
-    int32_t readbacks;          /**< Copies looked at for a new image revision */
-    int32_t previews;           /**< Passes over the nodes with a TextureNodePreview */
-} box_texture_work_t;
 
 /** Main thread state of the textures of a world */
 typedef struct box_textures_t {
@@ -204,16 +174,19 @@ typedef struct box_textures_t {
     ecs_vec_t free_handles;     /**< uint32_t, handles to reuse */
     uint32_t next_handle;       /**< Next backend handle */
     int32_t quality;            /**< Largest dimension the current loads are capped to */
-    box_texture_sync_t *sync;   /**< Decodes in flight */
+    box_job_group_t loads;      /**< Job group of the file decodes */
+    box_job_group_t gens;       /**< Job group of the generations, sharing the requests of
+                                 *   loads */
     ecs_query_t *surfaces;      /**< Entities with a Surface */
     int32_t watch;              /**< Kind of the textures in the file watch */
-    ecs_entity_t removed;       /**< Source whose TextureGen is being removed, which the
-                                 *   textures derived from it see as gone */
-    int32_t loads;              /**< File decodes submitted whose completion did not run */
-    int32_t gens;               /**< Generations submitted whose completion did not run */
-    box_task_track_t load_task; /**< Report of loads */
-    box_task_track_t gen_task;  /**< Report of gens */
+    ecs_map_t gen_dirty;        /**< Entity to the char* path of a deleted entity or 0: the
+                                 *   TextureGens set or removed since the last update, which
+                                 *   generates them and the textures derived from them, naming
+                                 *   a deleted source in their failure */
+    ecs_query_t *gen_query;     /**< Entities with a TextureGen */
     ecs_vec_t node_kinds;       /**< box_texture_node_kind_t*, the kind of id i + 1 at i */
+    ecs_map_t node_components;  /**< Component id to box_texture_node_kind_t*, the kind of the
+                                 *   nodes with the component */
     ecs_vec_t graph_queued;     /**< ecs_entity_t, textures with a compiled graph to send */
     ecs_vec_t graph_released;   /**< uint32_t, handles of sent graphs to destroy */
     ecs_vec_t reload;           /**< ecs_entity_t, textures to load at the next graph build,
@@ -223,15 +196,14 @@ typedef struct box_textures_t {
     uint32_t readback_ticket;   /**< Number of the next readback of a copy */
     uint32_t readback_serial;   /**< Bumped when the CPU copy of any texture is stored, cleared
                                  *   or freed, so its readers see when to read again */
-    ecs_map_t reach;            /**< Entity to the number of graphs whose last build reached it,
-                                 *   so a change of an entity no graph reached touches none */
+    ecs_map_t reach;            /**< Entity to an ecs_vec_t* of ecs_entity_t, the textures whose
+                                 *   last graph build reached it, which a change of it touches */
     ecs_query_t *quality_surfaces; /**< Entities with a Surface, whose changes compute the
                                  *   texture quality again */
     ecs_query_t *anisotropy_surfaces; /**< Entities with a Surface, whose changes compute the
                                  *   sampler anisotropy again */
-    ecs_vec_t waiting;          /**< ecs_entity_t, textures whose waiting was set */
-    ecs_vec_t graph_build;      /**< ecs_entity_t, textures whose graph is dirty, waits or is
-                                 *   held: the graphs the next graph build looks at */
+    ecs_vec_t graph_build;      /**< ecs_entity_t, textures whose graph is dirty or waits: the
+                                 *   graphs the next graph build looks at */
     uint32_t graph_pass;        /**< Graph build passes run */
     ecs_vec_t graph_sampling;   /**< ecs_entity_t, textures whose compiled graph samples textures */
     uint32_t bind_serial;       /**< Bumped when a texture gets or loses its backend handle, so
@@ -243,7 +215,6 @@ typedef struct box_textures_t {
                                  *   TextureReadback or image changed or its readback is in
                                  *   flight */
     int32_t previews;           /**< Entities with a TextureNodePreview */
-    box_texture_work_t work;    /**< Work the texture systems did, for tests */
 } box_textures_t;
 
 /** Singleton that holds the registry of a world */
@@ -284,13 +255,10 @@ typedef struct box_texture_gen_t {
 
 /** A decode that runs on a worker: what to load and what came out */
 typedef struct box_texture_job_t {
-    box_texture_sync_t *sync;   /**< Counter of the registry */
     ecs_entity_t entity;        /**< Texture entity */
-    uint32_t generation;        /**< Load request the result belongs to */
     char *path;                 /**< Image file */
     box_texture_gen_t *gen;     /**< What to generate instead of decoding a file, or NULL */
-    char *file;                 /**< The file the decode found, NULL when it was not found */
-    box_file_stamp_t stamp;     /**< Stamp of file, taken before it was read */
+    box_job_file_t file;        /**< The file the decode found */
     int32_t request_width;      /**< Requested width, 0 for the source width */
     int32_t request_height;     /**< Requested height, 0 for the source height */
     int32_t quality;            /**< Largest dimension of the result */
@@ -303,8 +271,6 @@ typedef struct box_texture_job_t {
     int32_t width;              /**< Width of the result */
     int32_t height;             /**< Height of the result */
     char *error;                /**< Why the decode failed, NULL on success */
-    bool generated;             /**< The job generates, it counts among the gens of the
-                                 *   registry instead of its loads */
 } box_texture_job_t;
 
 /** Create what the decodes of every world share, once per process on the main thread.
@@ -345,7 +311,7 @@ void box_texture_encode_linear(
  * Radiance .hdr files keep their values; other formats are decoded from display encoding by
  * stb_image. An image wider than max_width is scaled down to it, keeping the aspect ratio.
  *
- * @param path The file, located as box_shader_locate does
+ * @param path The file, located as box_file_locate does
  * @param max_width Largest width of the result, 0 for no limit
  * @param width Receives the width
  * @param height Receives the height
@@ -472,7 +438,7 @@ box_texture_t* box_texture_entry(
 void box_texture_status(
     ecs_world_t *world,
     ecs_entity_t e,
-    TextureState state,
+    LoadState state,
     int32_t revision,
     const char *error);
 
@@ -500,7 +466,8 @@ void box_texture_fail(
     const char *error);
 
 /** Load the image of a texture entity from its TexturePixels, TexturePath, TextureGen or
- * TextureGraph; two of the last three on one entity is an error.
+ * TextureGraph; two of the last three on one entity is an error. A TextureGen is generated by
+ * the next texture update, with the textures derived from it.
  *
  * @param world The world or a stage
  * @param t The registry
@@ -699,13 +666,16 @@ void box_texture_readback_touch(
 
 /** Free the texels of a CPU copy, which is then not ready.
  *
+ * @param t The registry of the copy
  * @param rb The copy
  */
 void box_texture_readback_clear(
+    box_textures_t *t,
     box_texture_readback_t *rb);
 
 /** Replace the texels of a CPU copy, scaled down to a mip level.
  *
+ * @param t The registry of the copy
  * @param rb The copy
  * @param data The texels in format, taken
  * @param width Their width
@@ -715,6 +685,7 @@ void box_texture_readback_clear(
  * @param level Mip level of the copy, each level halves the size
  */
 void box_texture_readback_store(
+    box_textures_t *t,
     box_texture_readback_t *rb,
     void *data,
     int32_t width,
@@ -739,16 +710,14 @@ void box_texture_readbacks_init(
 void box_texture_readbacks_fini(
     box_textures_t *t);
 
-/** Load textures again, for a new backend or a new texture quality.
+/** Load textures again, for a new texture quality.
  *
  * @param world The world
  * @param t The registry
- * @param sent_only Only the textures whose image was sent to the backend
  */
 void box_textures_reload(
     ecs_world_t *world,
-    box_textures_t *t,
-    bool sent_only);
+    box_textures_t *t);
 
 /** Compute the largest dimension of textures from the texture quality of the surfaces.
  *

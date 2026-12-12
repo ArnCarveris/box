@@ -385,4 +385,12 @@ void box_pick_triggers_import(
 void BoxPickingUpdate(
     ecs_iter_t *it);
 
+/** Override the press, release and click commands of flecs with commands that also drive the
+ * ActionTrigger of the entity they send the events to, with their parameters, result and brief.
+ *
+ * @param world The world
+ */
+void box_picking_commands_init(
+    ecs_world_t *world);
+
 #endif

@@ -1,7 +1,7 @@
 // Aerial perspective volume of a view (atmosphere.wgsl), shared by the forward pass and the fog
 // volumes: x and y the uv of the screen, z the distance from the camera, rgb the in scattered
 // light and a the transmittance up to it. The includer declares the View uniform as view
-// (lights.wgsl); view.aerial.w is 1 when the view applies it.
+// (view.wgsl); view.aerial.w is 1 when the view applies it.
 #pragma once
 
 @group(0) @binding(9) var aerial_volume: texture_3d<f32>;

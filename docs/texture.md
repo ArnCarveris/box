@@ -23,8 +23,8 @@ settings in `box.texture.graph` (`graph.Cache`, `graph.Stats`, `graph.Preview`);
 The texture entity of a `Surface` (`Surface.texture`, box/surface.h) is also a texture entity:
 materials sample its image of the same frame.
 
-Engine written: `Texture` {`width`, `height`} on success, and `Status` {`state`
-TextureLoading/TextureReady/TextureFailed, `revision` (successful loads), `error`}.
+Engine written: `Texture` {`width`, `height`} on success, and `Status`, a `LoadStatus`
+(box/types.h) {`state` LoadPending/LoadReady/LoadFailed, `revision` (successful loads), `error`}.
 
 ## Gen layers (`gen.Layer`)
 
@@ -136,7 +136,7 @@ Wait for a graph or load in script: `const ready: bool = tex[box.texture.Status]
   precise far from the origin. Neighbourhood nodes take radii/ranges/reaches in meters (slopes per
   meter) and evaluate over the window grown by their reach, so adjacent windows match. Float
   formats are unfilterable: read them with `textureLoad`; one mip level, no `interpolate`.
-- `Image` nodes wait (TextureLoading) for their texture, evaluate after the graph they sample
+- `Image` nodes wait (LoadPending) for their texture, evaluate after the graph they sample
   and again when its image changes; rebinding to another texture compiles nothing.
 - Animated graphs (a `Time` with scale != 0) update `rate` times per second (0 = every frame)
   and skip updates while no draw sampled the image in the previous frame. A paused world clock

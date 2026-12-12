@@ -95,12 +95,46 @@ typedef struct box_console_span_t {
     box_console_syntax_t kind;  /**< What the range is */
 } box_console_span_t;
 
-/** An entity argument of the input line and what it resolved to when its spans were found */
+/** A command name or entity argument of the input line and what it resolved to when its spans
+ * were found */
 typedef struct box_console_arg_t {
-    char *text;                 /**< The argument as typed */
-    ecs_entity_t entity;        /**< Entity it resolved to, 0 when missing */
-    bool found;                 /**< It resolved, also to the root for a relative path */
+    char *text;                 /**< The argument as typed, the unquoted name of a command */
+    ecs_entity_t entity;        /**< Entity it resolved to, the script function of a command, 0
+                                 *   when missing */
+    bool found;                 /**< It resolved, also to the root for a relative path, or the
+                                 *   script function of a command has a callback */
+    bool command;               /**< The text is the name of a command */
 } box_console_arg_t;
+
+/** What a lexeme of a value, JSON or flecs script is */
+typedef enum box_console_lexeme_t {
+    BoxLexString,               /**< String in double quotes or backticks */
+    BoxLexNumber,               /**< Number with its sign, fraction, exponent and suffix */
+    BoxLexWord,                 /**< Word: a name, keyword or path */
+    BoxLexComment,              /**< Line or block comment */
+    BoxLexOther                 /**< Any other byte */
+} box_console_lexeme_t;
+
+/** A lexeme of a value, JSON or flecs script */
+typedef struct box_console_lex_t {
+    box_console_lexeme_t kind;  /**< What the lexeme is */
+    int32_t start;              /**< First byte */
+    int32_t end;                /**< Byte after the lexeme */
+} box_console_lex_t;
+
+/** Get the color of a lexeme.
+ *
+ * @param ctx Context passed to box_console_lex
+ * @param text The text
+ * @param len Bytes of the text
+ * @param lex The lexeme
+ * @return The color, BoxSpanNone for none
+ */
+typedef box_console_syntax_t (*box_console_classify_t)(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_console_lex_t *lex);
 
 /** One line of the scrollback */
 typedef struct box_console_line_t {
@@ -113,6 +147,7 @@ typedef struct box_console_line_t {
                                  *   measured */
     bool strip;                 /**< Spaces at its end pass the width, it is shown without them
                                  *   so it does not gain the empty row of the caret after them */
+    int64_t id;                 /**< Number of the line, increasing from older to newer lines */
 } box_console_line_t;
 
 /** A candidate of Tab completion */
@@ -137,9 +172,7 @@ typedef struct box_console_complete_t {
 
 /** Entities of the console content, created the first time it opens */
 typedef struct box_console_ui_t {
-    ecs_entity_t root;          /**< Scene root */
-    ecs_entity_t camera;        /**< Orthographic camera at one point per unit */
-    ecs_entity_t screen;        /**< Layout root that fills the surface */
+    ecs_entity_t screen;        /**< Screen of the overlay the content was built in */
     ecs_entity_t stack;         /**< Layout column that holds the panel and the space below it */
     ecs_entity_t panel;         /**< Panel rectangle, takes its share of the surface */
     ecs_entity_t below;         /**< Space under the panel */
@@ -153,17 +186,23 @@ typedef struct box_console_ui_t {
     ecs_entity_t menu;          /**< Text of the candidate list under the input line, wrapped */
     ecs_vec_t lines;            /**< ecs_entity_t of the text of every visible line, and of an
                                  *   empty row for every row the scrollback does not fill */
+    ecs_vec_t shown;            /**< int64_t id of the line each element of lines shows, -1 for
+                                 *   an empty row */
 } box_console_ui_t;
 
 /** State of the console of a world, owned by the module */
 typedef struct box_console_t {
     ecs_entity_t module;        /**< The box.console module */
     ecs_entity_t scope;         /**< Root entity of the content, the view and the session */
+    ecs_entity_t overlay;       /**< Entity of the Overlay of box.ui that shows the console */
     ecs_entity_t action;        /**< The toggle action */
     ecs_entity_t session;       /**< Shell session, created by the first line that runs */
-    ecs_entity_t view;          /**< View of the content while the console is open */
+    ecs_entity_t view;          /**< View of the overlay the console was shown with */
     box_console_ui_t ui;        /**< The content */
     ecs_vec_t lines;            /**< box_console_line_t of the scrollback */
+    int64_t serial;             /**< id of the newest line */
+    int32_t total;              /**< Rows of the scrollback, a line not measured counts as one */
+    int32_t unmeasured;         /**< Lines of the scrollback that were not measured */
     ecs_vec_t history;          /**< char* of the lines that ran, oldest first */
     int32_t history_at;         /**< Line of the history being edited, count for the draft */
     char *draft;                /**< Line that was typed before walking the history, the lines
@@ -173,12 +212,8 @@ typedef struct box_console_t {
     int32_t cursor;             /**< Byte of the input line the cursor sits before */
     ecs_vec_t spans;            /**< box_console_span_t of the input line */
     char *colored;              /**< The input line the spans were found for, NULL for none */
-    ecs_vec_t args;             /**< box_console_arg_t of the entity arguments of the input line
-                                 *   when its spans were found */
-    char *command_name;         /**< Unquoted first token of the input line when its spans were
-                                 *   found, NULL for none or a built-in command */
-    ecs_entity_t command;       /**< Script function command_name resolved to, 0 for none */
-    bool callable;              /**< The command had an EcsScriptFunction with a callback */
+    ecs_vec_t args;             /**< box_console_arg_t of the command names and entity
+                                 *   arguments of the input line when its spans were found */
     char *prompted;             /**< The prompt the input line was last drawn with, NULL for
                                  *   none */
     ecs_vec_t typed;            /**< char of the text typed since the last update */
@@ -201,11 +236,12 @@ typedef struct box_console_t {
     bool shown;                 /**< The content is shown and the console takes the keyboard */
     bool enabled;               /**< The toggle action is enabled */
     bool relayout;              /**< Look or surface size changed since the last sync */
-    bool refresh;               /**< Text changed since the last sync */
-    ecs_entity_t surface;       /**< Surface the content fills, 0 while the world has none */
+    bool refresh;               /**< Input line, prompt or menu changed since the last sync */
+    bool log;                   /**< Scrollback lines, rows or scroll changed since the last
+                                 *   sync */
     float width;                /**< Surface width in points the content was laid out for */
     float height;               /**< Surface height in points the content was laid out for */
-    ecs_query_t *surfaces;      /**< Entities with a Surface */
+    ecs_query_t *surfaces;      /**< Entities with a Surface, which enable the toggle action */
 } box_console_t;
 
 /** Get the root entity of the content, the view and the session, creating it when needed.
@@ -310,6 +346,69 @@ char* box_console_exec(
     box_console_t *con,
     const char *line,
     bool *error);
+
+/** Test whether a byte separates tokens.
+ *
+ * @param c The byte
+ * @return Whether it is a space, tab or line break
+ */
+bool box_console_is_space(
+    char c);
+
+/** Test whether a byte is a decimal digit.
+ *
+ * @param c The byte
+ * @return Whether it is 0 to 9
+ */
+bool box_console_is_digit(
+    char c);
+
+/** Test whether a byte starts a word.
+ *
+ * @param c The byte
+ * @return Whether it is a letter, an underscore or part of a multibyte character
+ */
+bool box_console_is_alpha(
+    char c);
+
+/** Test whether a byte continues a word.
+ *
+ * @param c The byte
+ * @return Whether it starts a word or is a digit or a dot
+ */
+bool box_console_is_word(
+    char c);
+
+/** Color the strings, numbers, words and comments of a value, JSON or flecs script.
+ *
+ * @param text The text
+ * @param at First byte to color
+ * @param len Bytes of the text, the byte after the last byte to color
+ * @param offset Added to the bytes of the spans
+ * @param spans Receives the box_console_span_t of the lexemes the classifier colors
+ * @param classify Gets the color of each lexeme
+ * @param ctx Context passed to classify
+ */
+void box_console_lex(
+    const char *text,
+    int32_t at,
+    int32_t len,
+    int32_t offset,
+    ecs_vec_t *spans,
+    box_console_classify_t classify,
+    void *ctx);
+
+/** Test whether a lexeme is a word.
+ *
+ * @param text The text of the lexeme
+ * @param lex The lexeme
+ * @param word The word
+ * @return Whether the lexeme is the word
+ */
+bool box_console_lex_is(
+    const char *text,
+    const box_console_lex_t *lex,
+    const char *word);
 
 /** Test whether a word is the name of a console command.
  *
@@ -458,15 +557,31 @@ ecs_entity_t box_console_syntax_command(
     const ecs_world_t *world,
     const char *name);
 
-/** Copy a token of a command line as the shell passes it, without its quotes or backticks.
+/** Copy a token of the first command of a line as the shell passes it, without its quotes or
+ * backticks.
  *
  * @param line The command line
  * @param index The token, 0 for the command name
- * @return The text, which the caller frees, NULL when the line has fewer tokens
+ * @return The text, which the caller frees, NULL when the command has fewer tokens
  */
 char* box_console_syntax_token(
     const char *line,
     int32_t index);
+
+/** Find the console command a line runs: the line is a single command, and its first token is
+ * the unquoted name of a console command.
+ *
+ * @param line The command line
+ * @param start Receives the first byte of the name, NULL to ignore
+ * @param end Receives the byte after the name, NULL to ignore
+ * @param argc Receives the number of arguments, NULL to ignore
+ * @return Whether the line runs a console command
+ */
+bool box_console_syntax_builtin(
+    const char *line,
+    int32_t *start,
+    int32_t *end,
+    int32_t *argc);
 
 /** Find the next command of a line with several commands, as the shell splits it.
  *
@@ -489,6 +604,7 @@ bool box_console_syntax_split(
 typedef struct box_console_out_t {
     ecs_strbuf_t buf;           /**< The text */
     ecs_vec_t spans;            /**< box_console_span_t of the text, later ones over earlier ones */
+    ecs_vec_t starts;           /**< int32_t byte after each newline of the text */
 } box_console_out_t;
 
 /** Start an empty output.
@@ -610,14 +726,17 @@ extern ECS_COMPONENT_DECLARE(ConsoleHost);
 void box_console_edit_fini(
     box_console_t *con);
 
-/** Create the scene, camera and elements of the console content.
+/** Create the elements of the console content in the screen of its overlay, unless they are in
+ * that screen already.
  *
  * @param world The world
  * @param con The console state
+ * @param status The OverlayStatus of the console
  */
 void box_console_ui_build(
     ecs_world_t *world,
-    box_console_t *con);
+    box_console_t *con,
+    const OverlayStatus *status);
 
 /** Get the rows a scrollback line wraps to at the width of the panel, measuring it when its
  * rows are not known for that width yet.
@@ -634,7 +753,8 @@ int32_t box_console_line_rows(
     const Console *console,
     box_console_line_t *l);
 
-/** Get the rows the whole scrollback wraps to at the width of the panel.
+/** Get the rows the whole scrollback wraps to at the width of the panel, measuring the lines
+ * that were not measured yet.
  *
  * @param world The world
  * @param con The console state

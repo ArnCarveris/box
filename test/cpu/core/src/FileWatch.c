@@ -86,7 +86,7 @@ static const TextureStatus* wait_texture(
     ecs_entity_t tex)
 {
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -144,7 +144,7 @@ void FileWatch_disabled(void) {
     }
 
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_int(ecs_get(world, tex, Texture)->width, 8);
     const FileWatchStatus *watch = ecs_singleton_get(world, FileWatchStatus);
@@ -179,10 +179,10 @@ void FileWatch_shared_file_counts_once(void) {
     wait_texture(world, a);
     wait_texture(world, b);
 
-    test_int(ecs_get(world, a, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, a, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, a, TextureStatus)->revision, 2);
     test_int(ecs_get(world, a, Texture)->width, 2);
-    test_int(ecs_get(world, b, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, b, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, b, TextureStatus)->revision, 2);
     test_int(ecs_get(world, b, Texture)->width, 16);
     test_int(ecs_get(world, b, Texture)->height, 16);
@@ -217,7 +217,7 @@ void FileWatch_new_path_stops_watching(void) {
         ecs_progress(world, 0);
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 2);
     test_int(ecs_get(world, tex, Texture)->width, 4);
     test_int(ecs_singleton_get(world, FileWatchStatus)->changes, 0);
@@ -225,7 +225,7 @@ void FileWatch_new_path_stops_watching(void) {
     write_png(second, 6, 2, 1000000100);
     ecs_progress(world, 0);
     const TextureStatus *status = wait_texture(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 3);
     test_int(ecs_get(world, tex, Texture)->width, 6);
     test_int(ecs_singleton_get(world, FileWatchStatus)->changes, 1);
@@ -289,10 +289,10 @@ void FileWatch_change_status(void) {
     test_int(watch->changes, 1);
     test_str(watch->last, file);
     test_assert(ecs_get(world, tex, TextureStatus)->revision == 2 ||
-        ecs_get(world, tex, TextureStatus)->state == TextureLoading);
+        ecs_get(world, tex, TextureStatus)->state == LoadPending);
 
     const TextureStatus *status = wait_texture(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_int(ecs_get(world, tex, Texture)->width, 2);
     ecs_progress(world, 0);
@@ -751,7 +751,7 @@ void FileWatch_restored_between_passes_reloads_once(void) {
     test_str(status->last, file);
 
     const TextureStatus *tex_status = wait_texture(world, tex);
-    test_int(tex_status->state, TextureReady);
+    test_int(tex_status->state, LoadReady);
     test_int(tex_status->revision, 2);
     test_int(ecs_get(world, tex, Texture)->width, 2);
 

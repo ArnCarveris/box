@@ -454,7 +454,7 @@ void box_audio_compile(
         state->order[i] = order[i];
     }
 
-    state->spatial_dirty = true;
+    state->sources_dirty = true;
     routes[count] = (box_audio_route_t){ .bus = 0, .output = BOX_AUDIO_BUS_NONE };
     for (j = 0; j < BOX_AUDIO_SENDS; j ++) {
         routes[count].sends[j] = BOX_AUDIO_BUS_NONE;

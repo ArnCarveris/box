@@ -12,7 +12,6 @@
 // integrate sets once the card comes to rest on the ground plane and spawn clears. A pool with
 // ParticleForces.global_wind adds the velocity of the Wind at each particle to its wind, with
 // the gust read from the field the wind sway of the meshes reads (wind_gust.wgsl).
-#include "include/lights.wgsl"
 #include "include/particle.wgsl"
 #include "include/wind_gust.wgsl"
 #define TERRAIN_SAMPLE_GROUP 1

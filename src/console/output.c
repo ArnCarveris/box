@@ -7,32 +7,6 @@
 #include "console.h"
 #include <string.h>
 
-/** Prefix of the types of the results of the shell commands */
-#define BOX_CONSOLE_SHELL_TYPE "flecs.script.shell."
-
-/** The result types of the shell commands the console lays out itself */
-typedef enum box_console_type_t {
-    BoxTypeCommandInfo,     /**< help */
-    BoxTypeTreeNode,        /**< tree */
-    BoxTypeComponentValue,  /**< Component and value */
-    BoxTypeEntityInfo,      /**< inspect, cat */
-    BoxTypeDocInfo,         /**< doc, man */
-    BoxTypeQueryRow,        /**< query */
-    BoxTypeGrepMatch,       /**< grep */
-    BoxTypeScriptInfo,      /**< scripts */
-    BoxTypeScriptLine,      /**< script_read, script_replace, script_patch, script_set */
-    BoxTypeScriptMatch,     /**< script_grep */
-    BoxTypeScriptLocation,  /**< script_where */
-    BoxTypeScriptError,     /**< script_errors */
-    BoxTypeCount            /**< Number of types */
-} box_console_type_t;
-
-/** Names of the result types, in the order of box_console_type_t */
-static const char *box_console_type_names[BoxTypeCount] = {
-    "CommandInfo", "TreeNode", "ComponentValue", "EntityInfo", "DocInfo", "QueryRow",
-    "GrepMatch", "ScriptInfo", "ScriptLine", "ScriptMatch", "ScriptLocation", "ScriptError"
-};
-
 /** Keywords of flecs script, colored in script lines */
 static const char *box_console_script_keywords[] = {
     "using", "module", "template", "prop", "const", "if", "else", "for", "in", "with",
@@ -55,7 +29,7 @@ typedef struct box_console_fmt_t {
     const char *pattern;        /**< First argument of the command, the text a grep looks for */
     int32_t number_width;       /**< Digits of the widest line number of script lines */
     bool comment;               /**< Whether the next script line starts inside a block comment */
-    ecs_entity_t types[BoxTypeCount]; /**< The result types, 0 for a type that is not there */
+    const BoxCommandTypes *types; /**< The result types of the shell, NULL for none */
 } box_console_fmt_t;
 
 void box_console_out_init(
@@ -63,6 +37,7 @@ void box_console_out_init(
 {
     out->buf = ECS_STRBUF_INIT;
     ecs_vec_init_t(NULL, &out->spans, box_console_span_t, 0);
+    ecs_vec_init_t(NULL, &out->starts, int32_t, 0);
 }
 
 void box_console_out_fini(
@@ -70,6 +45,7 @@ void box_console_out_fini(
 {
     ecs_strbuf_reset(&out->buf);
     ecs_vec_fini_t(NULL, &out->spans, box_console_span_t);
+    ecs_vec_fini_t(NULL, &out->starts, int32_t);
 }
 
 int32_t box_console_out_len(
@@ -96,11 +72,17 @@ void box_console_out_add(
     const char *text,
     int32_t len)
 {
-    int32_t start = box_console_out_len(out);
+    int32_t i, start = box_console_out_len(out);
     len = len < 0 ? (int32_t)strlen(text) : len;
     if (len > 0) {
         ecs_strbuf_appendstrn(&out->buf, text, len);
         box_console_out_mark(out, kind, start, start + len);
+    }
+
+    for (i = 0; i < len; i ++) {
+        if (text[i] == '\n') {
+            *ecs_vec_append_t(NULL, &out->starts, int32_t) = start + i + 1;
+        }
     }
 }
 
@@ -236,84 +218,6 @@ void box_console_out_error(
     }
 }
 
-/** Test whether a byte is a decimal digit.
- *
- * @param c The byte
- * @return Whether it is 0 to 9
- */
-static bool box_console_out_digit(
-    char c)
-{
-    return c >= '0' && c <= '9';
-}
-
-/** Test whether a byte starts a word: a letter or an underscore.
- *
- * @param c The byte
- * @return Whether it starts a word
- */
-static bool box_console_out_alpha(
-    char c)
-{
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-}
-
-/** Test whether a byte continues a word: a letter, digit, underscore or dot.
- *
- * @param c The byte
- * @return Whether it continues a word
- */
-static bool box_console_out_word(
-    char c)
-{
-    return box_console_out_alpha(c) || box_console_out_digit(c) || c == '.' ||
-        (unsigned char)c >= 0x80;
-}
-
-/** Find the end of a number, with its sign, fraction and exponent.
- *
- * @param text The text
- * @param at The first byte of the number
- * @param len Bytes of the text
- * @return The byte after the number
- */
-static int32_t box_console_out_number(
-    const char *text,
-    int32_t at,
-    int32_t len)
-{
-    at ++;
-    while (at < len && (box_console_out_digit(text[at]) || text[at] == '.' ||
-        text[at] == 'e' || text[at] == 'E' ||
-        ((text[at] == '-' || text[at] == '+') && (text[at - 1] == 'e' || text[at - 1] == 'E'))))
-    {
-        at ++;
-    }
-
-    return at;
-}
-
-/** Find the end of a quoted string, a string that is not closed runs to the end.
- *
- * @param text The text
- * @param at The opening quote
- * @param len Bytes of the text
- * @return The byte after the closing quote
- */
-static int32_t box_console_out_string(
-    const char *text,
-    int32_t at,
-    int32_t len)
-{
-    char quote = text[at];
-    at ++;
-    while (at < len && text[at] != quote) {
-        at += text[at] == '\\' && at + 1 < len ? 2 : 1;
-    }
-
-    return at < len ? at + 1 : len;
-}
-
 /** Skip spaces.
  *
  * @param text The text
@@ -349,7 +253,7 @@ static bool box_console_fmt_names_entity(
     bool result = false;
     int32_t i;
     char *name;
-    if (!len || !box_console_out_alpha(text[0])) {
+    if (!len || !box_console_is_alpha(text[0])) {
         goto done;
     }
 
@@ -366,6 +270,46 @@ done:
     return result;
 }
 
+/** Get the color of a lexeme of JSON: member names, numbers, strings, booleans, null and
+ * strings that name entities.
+ *
+ * @param ctx The formatting state
+ * @param text The JSON
+ * @param len Bytes of the JSON
+ * @param lex The lexeme
+ * @return The color, BoxSpanNone for none
+ */
+static box_console_syntax_t box_console_fmt_json_classify(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_console_lex_t *lex)
+{
+    const box_console_fmt_t *fmt = ctx;
+    box_console_syntax_t result = BoxSpanNone;
+    if (lex->kind == BoxLexString) {
+        int32_t after = box_console_out_skip(text, lex->end, len);
+        result = BoxOutputString;
+        if (after < len && text[after] == ':') {
+            result = BoxOutputKey;
+        } else if (box_console_fmt_names_entity(
+            fmt, &text[lex->start + 1], lex->end - lex->start - 2))
+        {
+            result = BoxOutputEntity;
+        }
+    } else if (lex->kind == BoxLexNumber) {
+        result = BoxOutputNumber;
+    } else if (lex->kind == BoxLexWord) {
+        if (box_console_lex_is(text, lex, "true") || box_console_lex_is(text, lex, "false")) {
+            result = BoxOutputBoolean;
+        } else if (box_console_lex_is(text, lex, "null")) {
+            result = BoxOutputKeyword;
+        }
+    }
+
+    return result;
+}
+
 /** Append a value as JSON, like terminal-value.vue: member names, numbers, strings, booleans,
  * null and strings that name entities in their colors.
  *
@@ -377,41 +321,9 @@ static void box_console_fmt_json(
     const char *json)
 {
     box_console_out_t *out = fmt->out;
-    int32_t start = box_console_out_len(out), len = (int32_t)strlen(json), at = 0, from;
+    int32_t start = box_console_out_len(out), len = (int32_t)strlen(json);
     box_console_out_add(out, BoxSpanNone, json, len);
-    while (at < len) {
-        char c = json[at], next = at + 1 < len ? json[at + 1] : '\0';
-        from = at;
-        if (c == '"') {
-            at = box_console_out_string(json, at, len);
-            int32_t after = box_console_out_skip(json, at, len);
-            box_console_syntax_t kind = BoxOutputString;
-            if (after < len && json[after] == ':') {
-                kind = BoxOutputKey;
-            } else if (box_console_fmt_names_entity(fmt, &json[from + 1], at - from - 2)) {
-                kind = BoxOutputEntity;
-            }
-
-            box_console_out_mark(out, kind, start + from, start + at);
-        } else if (box_console_out_digit(c) || (c == '-' && box_console_out_digit(next))) {
-            at = box_console_out_number(json, at, len);
-            box_console_out_mark(out, BoxOutputNumber, start + from, start + at);
-        } else if (box_console_out_alpha(c)) {
-            while (at < len && box_console_out_word(json[at])) {
-                at ++;
-            }
-
-            if ((at - from == 4 && !strncmp(&json[from], "true", 4)) ||
-                (at - from == 5 && !strncmp(&json[from], "false", 5)))
-            {
-                box_console_out_mark(out, BoxOutputBoolean, start + from, start + at);
-            } else if (at - from == 4 && !strncmp(&json[from], "null", 4)) {
-                box_console_out_mark(out, BoxOutputKeyword, start + from, start + at);
-            }
-        } else {
-            at ++;
-        }
-    }
+    box_console_lex(json, 0, len, start, &out->spans, box_console_fmt_json_classify, fmt);
 }
 
 /** Color the occurrences of the pattern of the command in text, like the match of a grep in the
@@ -534,7 +446,7 @@ static void box_console_fmt_entity(
     box_console_match_t match)
 {
     const ecs_world_t *world = fmt->world;
-    char *path = NULL, *scope = NULL;
+    char *path = NULL;
     const char *shown;
     int32_t i, len, name = 0, start = box_console_out_len(fmt->out);
     if (!e || !ecs_is_alive(world, e)) {
@@ -544,15 +456,13 @@ static void box_console_fmt_entity(
         goto done;
     }
 
-    path = ecs_get_path(world, e);
-    shown = path;
     if (fmt->scope && e != fmt->scope && ecs_is_alive(world, fmt->scope)) {
-        scope = ecs_get_path(world, fmt->scope);
-        len = (int32_t)strlen(scope);
-        if (!strncmp(path, scope, (size_t)len) && path[len] == '.') {
-            shown = &path[len + 1];
-        }
+        path = ecs_get_path_w_sep(world, fmt->scope, e, ".", NULL);
+    } else {
+        path = ecs_get_path(world, e);
     }
+
+    shown = path;
 
     len = (int32_t)strlen(shown);
     for (i = 0; i < len; i ++) {
@@ -572,7 +482,6 @@ static void box_console_fmt_entity(
     }
 
 done:
-    ecs_os_free(scope);
     ecs_os_free(path);
 }
 
@@ -621,16 +530,92 @@ static void box_console_fmt_lines(
     int32_t indent)
 {
     const char *p = text;
+    int32_t i;
     while (p) {
         const char *nl = strchr(p, '\n');
         box_console_out_ansi(fmt->out, kind, p, nl ? (int32_t)(nl - p) : -1);
         if (nl) {
             box_console_out_add(fmt->out, BoxSpanNone, "\n", 1);
-            ecs_strbuf_append(&fmt->out->buf, "%*s", indent, "");
+            for (i = 0; i < indent; i ++) {
+                box_console_out_add(fmt->out, BoxSpanNone, " ", 1);
+            }
         }
 
         p = nl ? nl + 1 : NULL;
     }
+}
+
+/** Get the color of a word of flecs script: keywords, booleans, components, entities and member
+ * names.
+ *
+ * @param text The code
+ * @param len Bytes of the code
+ * @param lex The word
+ * @return The color, BoxSpanNone for none
+ */
+static box_console_syntax_t box_console_fmt_script_word(
+    const char *text,
+    int32_t len,
+    const box_console_lex_t *lex)
+{
+    box_console_syntax_t result = BoxSpanNone;
+    int32_t i, after = box_console_out_skip(text, lex->end, len);
+    for (i = 0; box_console_script_keywords[i] && result == BoxSpanNone; i ++) {
+        if (box_console_lex_is(text, lex, box_console_script_keywords[i])) {
+            result = BoxOutputKeyword;
+        }
+    }
+
+    if (result != BoxSpanNone) {
+        goto done;
+    }
+
+    if (box_console_lex_is(text, lex, "true") || box_console_lex_is(text, lex, "false")) {
+        result = BoxOutputBoolean;
+    } else if (text[lex->start] >= 'A' && text[lex->start] <= 'Z') {
+        result = BoxOutputComponent;
+    } else if (after < len && text[after] == ':') {
+        result = BoxOutputKey;
+    } else if (after < len && text[after] == '{') {
+        result = BoxOutputEntity;
+    }
+
+done:
+    return result;
+}
+
+/** Get the color of a lexeme of flecs script: comments, strings, numbers and words.
+ *
+ * @param ctx Receives whether a block comment is not closed, NULL to ignore
+ * @param text The code
+ * @param len Bytes of the code
+ * @param lex The lexeme
+ * @return The color, BoxSpanNone for none
+ */
+static box_console_syntax_t box_console_fmt_script_classify(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_console_lex_t *lex)
+{
+    bool *comment = ctx;
+    box_console_syntax_t result = BoxSpanNone;
+    if (lex->kind == BoxLexComment) {
+        result = BoxOutputDim;
+        if (comment && text[lex->start + 1] == '*' && (lex->end - lex->start < 4 ||
+            strncmp(&text[lex->end - 2], "*/", 2)))
+        {
+            *comment = true;
+        }
+    } else if (lex->kind == BoxLexString) {
+        result = BoxOutputString;
+    } else if (lex->kind == BoxLexNumber) {
+        result = BoxOutputNumber;
+    } else if (lex->kind == BoxLexWord) {
+        result = box_console_fmt_script_word(text, len, lex);
+    }
+
+    return result;
 }
 
 /** Append a line of flecs script code with the colors of flecsTerminal.highlightScript: comments,
@@ -647,7 +632,7 @@ static void box_console_fmt_script(
     bool *comment)
 {
     box_console_out_t *out = fmt->out;
-    int32_t start = box_console_out_len(out), len = (int32_t)strlen(text), at = 0, from, i;
+    int32_t start = box_console_out_len(out), len = (int32_t)strlen(text), at = 0;
     box_console_out_add(out, BoxSpanNone, text, len);
     if (comment && *comment) {
         const char *end = strstr(text, "*/");
@@ -656,65 +641,7 @@ static void box_console_fmt_script(
         *comment = end == NULL;
     }
 
-    while (at < len) {
-        char c = text[at], next = at + 1 < len ? text[at + 1] : '\0';
-        bool after_word = at > 0 && box_console_out_word(text[at - 1]);
-        from = at;
-        if (c == '/' && next == '/') {
-            box_console_out_mark(out, BoxOutputDim, start + at, start + len);
-            at = len;
-        } else if (c == '/' && next == '*') {
-            const char *end = strstr(&text[at + 2], "*/");
-            at = end ? (int32_t)(end - text) + 2 : len;
-            box_console_out_mark(out, BoxOutputDim, start + from, start + at);
-            if (comment && !end) {
-                *comment = true;
-            }
-        } else if (c == '"' || c == '`') {
-            at = box_console_out_string(text, at, len);
-            box_console_out_mark(out, BoxOutputString, start + from, start + at);
-        } else if (!after_word && (box_console_out_digit(c) ||
-            (c == '-' && box_console_out_digit(next))))
-        {
-            at = box_console_out_number(text, at, len);
-            box_console_out_mark(out, BoxOutputNumber, start + from, start + at);
-        } else if (box_console_out_alpha(c)) {
-            box_console_syntax_t kind = BoxSpanNone;
-            bool keyword = false;
-            int32_t after;
-            while (at < len && box_console_out_word(text[at])) {
-                at ++;
-            }
-
-            after = box_console_out_skip(text, at, len);
-            for (i = 0; box_console_script_keywords[i]; i ++) {
-                const char *kw = box_console_script_keywords[i];
-                if ((int32_t)strlen(kw) == at - from &&
-                    !strncmp(&text[from], kw, (size_t)(at - from)))
-                {
-                    keyword = true;
-                }
-            }
-
-            if (keyword) {
-                kind = BoxOutputKeyword;
-            } else if ((at - from == 4 && !strncmp(&text[from], "true", 4)) ||
-                (at - from == 5 && !strncmp(&text[from], "false", 5)))
-            {
-                kind = BoxOutputBoolean;
-            } else if (c >= 'A' && c <= 'Z') {
-                kind = BoxOutputComponent;
-            } else if (after < len && text[after] == ':') {
-                kind = BoxOutputKey;
-            } else if (after < len && text[after] == '{') {
-                kind = BoxOutputEntity;
-            }
-
-            box_console_out_mark(out, kind, start + from, start + at);
-        } else {
-            at ++;
-        }
-    }
+    box_console_lex(text, at, len, start, &out->spans, box_console_fmt_script_classify, comment);
 }
 
 /** Append a value as JSON.
@@ -739,7 +666,8 @@ static void box_console_fmt_value_json(
 }
 
 /** Append a command as terminal-help.vue lists it: its name, its parameters, its description and
- * a line for every parameter with its type and description.
+ * a line for every parameter with its type and description. Optional parameters that repeat a
+ * name are listed once, as [name...].
  *
  * @param fmt The formatting state
  * @param info The command
@@ -753,9 +681,17 @@ static void box_console_fmt_info(
     int32_t i, count = ecs_vec_count(&info->params);
     box_console_out_add(out, BoxOutputCommand, info->name ? info->name : "", -1);
     for (i = 0; i < count; i ++) {
+        if (box_command_param_repeats(params, i)) {
+            continue;
+        }
+
         box_console_out_add(out, BoxSpanNone, " ", 1);
         box_console_out_add(out, BoxOutputDim, params[i].optional ? "[" : "<", 1);
         box_console_out_add(out, BoxOutputParam, params[i].name ? params[i].name : "", -1);
+        if (i + 1 < count && box_command_param_repeats(params, i + 1)) {
+            box_console_out_add(out, BoxOutputDim, "...", 3);
+        }
+
         box_console_out_add(out, BoxOutputDim, params[i].optional ? "]" : ">", 1);
     }
 
@@ -767,6 +703,10 @@ static void box_console_fmt_info(
     for (i = 0; i < count; i ++) {
         const char *type = params[i].type && ecs_is_alive(fmt->world, params[i].type) ?
             ecs_get_name(fmt->world, params[i].type) : NULL;
+        if (box_command_param_repeats(params, i)) {
+            continue;
+        }
+
         box_console_out_add(out, BoxSpanNone, "\n    ", 5);
         box_console_out_add(out, BoxOutputParam, params[i].name ? params[i].name : "", -1);
         if (type) {
@@ -851,11 +791,12 @@ static void box_console_fmt_tree(
 
         start = box_console_out_len(fmt->out);
         for (d = 1; d < nodes[i].depth; d ++) {
-            ecs_strbuf_appendstr(&fmt->out->buf, m[d - 1] ? "|  " : "   ");
+            box_console_out_add(fmt->out, BoxSpanNone, m[d - 1] ? "|  " : "   ", 3);
         }
 
         if (nodes[i].depth > 0) {
-            ecs_strbuf_appendstr(&fmt->out->buf, m[nodes[i].depth - 1] ? "|- " : "`- ");
+            box_console_out_add(fmt->out, BoxSpanNone,
+                m[nodes[i].depth - 1] ? "|- " : "`- ", 3);
         }
 
         box_console_out_mark(fmt->out, BoxOutputDim, start, box_console_out_len(fmt->out));
@@ -1203,27 +1144,6 @@ static void box_console_fmt_diff(
     }
 }
 
-/** Find the result type a type is.
- *
- * @param fmt The formatting state
- * @param type The type
- * @return The result type, BoxTypeCount for a type the console does not lay out itself
- */
-static box_console_type_t box_console_fmt_type(
-    const box_console_fmt_t *fmt,
-    ecs_entity_t type)
-{
-    int32_t i;
-    box_console_type_t result = BoxTypeCount;
-    for (i = 0; i < BoxTypeCount && result == BoxTypeCount; i ++) {
-        if (type && fmt->types[i] == type) {
-            result = (box_console_type_t)i;
-        }
-    }
-
-    return result;
-}
-
 static void box_console_fmt_value(
     box_console_fmt_t *fmt,
     ecs_entity_t type,
@@ -1243,18 +1163,18 @@ static void box_console_fmt_elements(
     int32_t count)
 {
     const ecs_type_info_t *ti = ecs_get_type_info(fmt->world, type);
-    box_console_type_t t = box_console_fmt_type(fmt, type);
+    box_command_type_t t = box_command_type(fmt->types, type);
     int32_t i, max = 0;
     if (!ti || !count) {
         goto done;
     }
 
-    if (t == BoxTypeTreeNode) {
+    if (t == BoxCommandTreeNode) {
         box_console_fmt_tree(fmt, elems, count);
         goto done;
     }
 
-    if (t == BoxTypeScriptLine) {
+    if (t == BoxCommandScriptLine) {
         const ecs_shell_script_line_t *lines = elems;
         for (i = 0; i < count; i ++) {
             max = lines[i].line > max ? lines[i].line : max;
@@ -1318,16 +1238,16 @@ static void box_console_fmt_value(
     } else if (at) {
         box_console_fmt_elements(fmt, at->type, ptr, at->count);
     } else {
-        switch (box_console_fmt_type(fmt, type)) {
-        case BoxTypeCommandInfo: box_console_fmt_info(fmt, ptr); break;
-        case BoxTypeTreeNode: box_console_fmt_tree(fmt, ptr, 1); break;
-        case BoxTypeComponentValue: box_console_fmt_component(fmt, ptr); break;
-        case BoxTypeEntityInfo: box_console_fmt_inspect(fmt, ptr); break;
-        case BoxTypeDocInfo: box_console_fmt_doc(fmt, ptr); break;
-        case BoxTypeQueryRow: box_console_fmt_row(fmt, ptr); break;
-        case BoxTypeGrepMatch: box_console_fmt_grep(fmt, ptr); break;
-        case BoxTypeScriptInfo: box_console_fmt_script_info(fmt, ptr); break;
-        case BoxTypeScriptLine:
+        switch (box_command_type(fmt->types, type)) {
+        case BoxCommandInfo: box_console_fmt_info(fmt, ptr); break;
+        case BoxCommandTreeNode: box_console_fmt_tree(fmt, ptr, 1); break;
+        case BoxCommandComponentValue: box_console_fmt_component(fmt, ptr); break;
+        case BoxCommandEntityInfo: box_console_fmt_inspect(fmt, ptr); break;
+        case BoxCommandDocInfo: box_console_fmt_doc(fmt, ptr); break;
+        case BoxCommandQueryRow: box_console_fmt_row(fmt, ptr); break;
+        case BoxCommandGrepMatch: box_console_fmt_grep(fmt, ptr); break;
+        case BoxCommandScriptInfo: box_console_fmt_script_info(fmt, ptr); break;
+        case BoxCommandScriptLine:
             if (!fmt->number_width) {
                 fmt->number_width = box_console_digits(
                     ((const ecs_shell_script_line_t*)ptr)->line);
@@ -1335,10 +1255,10 @@ static void box_console_fmt_value(
 
             box_console_fmt_script_line(fmt, ptr);
             break;
-        case BoxTypeScriptMatch: box_console_fmt_script_match(fmt, ptr); break;
-        case BoxTypeScriptLocation: box_console_fmt_script_location(fmt, ptr); break;
-        case BoxTypeScriptError: box_console_fmt_script_error(fmt, ptr); break;
-        case BoxTypeCount:
+        case BoxCommandScriptMatch: box_console_fmt_script_match(fmt, ptr); break;
+        case BoxCommandScriptLocation: box_console_fmt_script_location(fmt, ptr); break;
+        case BoxCommandScriptError: box_console_fmt_script_error(fmt, ptr); break;
+        case BoxCommandTypeCount:
         default:
             box_console_fmt_value_json(fmt, type, ptr);
             break;
@@ -1427,14 +1347,9 @@ void box_console_out_run(
     box_console_fmt_t fmt = {
         .world = world,
         .out = out,
-        .scope = line_scope
+        .scope = line_scope,
+        .types = ecs_singleton_get(world, BoxCommandTypes)
     };
-
-    for (i = 0; i < BoxTypeCount; i ++) {
-        char *path = flecs_asprintf(BOX_CONSOLE_SHELL_TYPE "%s", box_console_type_names[i]);
-        fmt.types[i] = ecs_lookup(world, path);
-        ecs_os_free(path);
-    }
 
     ecs_value_t *results = ecs_vec_first(&r.results);
     int32_t result_count = count ? 0 : ecs_vec_count(&r.results);

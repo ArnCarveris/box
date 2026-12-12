@@ -65,11 +65,15 @@ typedef struct TextEditState {
     ecs_entity_t caret;     /**< The caret Rect */
     double blink;           /**< Frame clock seconds the caret blink last restarted */
     bool focused;           /**< The entity had the focus at the last sync */
+    bool dirty;             /**< The entity waits in box_ui_state_t.edit_dirty for a sync */
     bool added_layout;      /**< The engine added the Layout of the entity */
     bool added_cursor;      /**< The engine added the Cursor of the entity */
 } TextEditState;
 
 extern ECS_COMPONENT_DECLARE(TextEditState);
+
+/** Tag of the content and the text part of a TextEdit, whose layout and glyphs it syncs to */
+extern ECS_TAG_DECLARE(TextEditPart);
 
 /** Private state of the module, kept on the heap behind the UiState singleton */
 struct box_ui_state_t {
@@ -96,6 +100,9 @@ struct box_ui_state_t {
     ecs_entity_t theme;          /**< The box.ui.theme entity */
     ecs_query_t *edits;          /**< Entities with a TextEdit */
     ecs_vec_t edit_list;         /**< ecs_entity_t scratch of the TextEdit update */
+    ecs_vec_t edit_dirty;        /**< ecs_entity_t of the TextEdits that changed since the last
+                                 *   update */
+    ecs_entity_t edit_focus;     /**< Entity that had the focus at the last TextEdit update */
     ecs_entity_t edit_press;     /**< TextEdit a held left press selects in, 0 for none */
     int32_t edit_clicks;         /**< Clicks of that press: 1, 2 for words, 3 for everything */
     int32_t edit_word[2];        /**< Byte range of the word a double click selected */
@@ -103,6 +110,15 @@ struct box_ui_state_t {
     ecs_entity_t edit_click;     /**< TextEdit the last left press went to */
     double edit_click_time;      /**< Frame clock seconds of that press */
     vec2 edit_click_at;          /**< Window point of that press */
+    ecs_query_t *overlays;       /**< Entities with an Overlay */
+    ecs_query_t *surfaces;       /**< Entities with a Surface */
+    bool surfaces_changed;       /**< A Surface or SurfaceStatus changed since the last measure */
+    ecs_entity_t surface;        /**< Surface the overlays fill, 0 while the world has none */
+    float surface_width;         /**< Width in points of the overlays */
+    float surface_height;        /**< Height in points of the overlays */
+    int32_t overlay_watch;       /**< Id of the file watch kind of the overlay scripts */
+    ecs_vec_t overlay_reloads;   /**< ecs_entity_t of the overlay scripts that changed on disk */
+    ecs_vec_t overlay_list;      /**< ecs_entity_t scratch of the overlay update */
 };
 
 /** Singleton that owns the state of the module */
@@ -362,6 +378,16 @@ void box_ui_text_edit_pointer(
     const box_pick_t *pick,
     uint32_t pressed,
     uint32_t released);
+
+/** Register Overlay, OverlayStatus, the observers of the surfaces and of Overlay and the system
+ * that opens, closes, builds and places the overlays and loads their scripts.
+ *
+ * @param world The world
+ * @param st The module state
+ */
+void box_ui_overlay_import(
+    ecs_world_t *world,
+    box_ui_state_t *st);
 
 /** Register UiTheme, the box.ui.theme entity, ui.sibling, ui.root, ui.focused and
  * ui.first_focusable, and load the widget library.

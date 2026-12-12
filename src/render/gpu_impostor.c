@@ -138,9 +138,7 @@ static void box_gpu_impostor_reserve(
         goto done;
     }
 
-    if (s->params) {
-        wgpuBufferRelease(s->params);
-    }
+    BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
 
     s->params_size = size;
     s->params = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
@@ -329,10 +327,7 @@ void box_gpu_impostor_render(
         }
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     if (color && linear) {
         box_gpu_impostor_clear(s);
     }
@@ -361,17 +356,9 @@ void box_gpu_impostor_fini(
 
     box_gpu_impostor_clear(s);
     ecs_vec_fini_t(NULL, &s->frames, box_gpu_impostor_frame_t);
-    if (s->color) {
-        wgpuRenderPipelineRelease(s->color);
-    }
-
-    if (s->linear) {
-        wgpuRenderPipelineRelease(s->linear);
-    }
-
-    if (s->params) {
-        wgpuBufferRelease(s->params);
-    }
+    BOX_GPU_RELEASE(s->color, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(s->linear, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(s->pipeline_layout);
     wgpuBindGroupLayoutRelease(s->layout);

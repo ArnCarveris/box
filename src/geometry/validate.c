@@ -72,14 +72,7 @@ static const char* box_validate_path(
             goto done;
         }
 
-        double area = 0;
-        for (int32_t i = 0; i < count; i ++) {
-            int32_t next = (i + 1) % count;
-            area += (double)data[2 * i] * data[2 * next + 1] -
-                (double)data[2 * next] * data[2 * i + 1];
-        }
-
-        if (fabs(area) < 1e-8) {
+        if (fabs(box_path_signed_area(data, count)) < 1e-8) {
             reason = "closed path has zero area; correct its footprint";
         }
     }
@@ -375,26 +368,7 @@ static bool box_validate_prism_hook(
         goto done;
     }
 
-    int32_t count = ecs_vec_count(&prism->footprint);
-    const char *reason = NULL;
-    if (count != 3 && count != 4) {
-        reason = "footprint needs 3 or 4 vertices";
-    } else {
-        const vec2 *points = ecs_vec_first(&prism->footprint);
-        float sign = 0;
-        for (int32_t i = 0; i < count; i ++) {
-            const float *a = points[i], *b = points[(i + 1) % count];
-            const float *c = points[(i + 2) % count];
-            float cross = (b[0] - a[0]) * (c[1] - b[1]) -
-                (b[1] - a[1]) * (c[0] - b[0]);
-            if (!isfinite(cross) || fabsf(cross) < 0.000001f || (i && sign * cross < 0)) {
-                reason = "footprint must be finite, convex, and nondegenerate";
-                break;
-            }
-
-            sign = cross;
-        }
-    }
+    const char *reason = box_prism_footprint_error(prism);
 
     if (!reason && (!isfinite(prism->depth) || !isfinite(prism->inset) ||
         !isfinite(prism->bevel) || !isfinite(prism->offset[0]) ||
@@ -493,35 +467,22 @@ static bool box_validate_mesh_hook(
         }
     }
 
-    int32_t visible = 0;
-    for (int32_t i = 0; i + 2 < render->index_count; i += 3) {
-        uint32_t a = render->indices[i], b = render->indices[i + 1];
-        uint32_t c = render->indices[i + 2];
-        if (a >= (uint32_t)render->vertex_count || b >= (uint32_t)render->vertex_count ||
-            c >= (uint32_t)render->vertex_count)
-        {
-            box_validate_report(world, entity, "ShapeMesh", "mesh index is out of range");
-            goto done;
-        }
-
-        vec3 ab, ac, normal;
-        for (int32_t j = 0; j < 3; j ++) {
-            ab[j] = (render->vertices[b].position[j] -
-                render->vertices[a].position[j]) * shape->scale[j];
-            ac[j] = (render->vertices[c].position[j] -
-                render->vertices[a].position[j]) * shape->scale[j];
-        }
-
-        glm_vec3_cross(ab, ac, normal);
-        float area = glm_vec3_norm2(normal);
-        if (!isfinite(area)) {
-            box_validate_report(world, entity, "ShapeMesh", "mesh vertices must be finite");
-            goto done;
-        }
-
-        visible += area > 1e-20f;
+    uint32_t check = box_mesh_cache_check(cache,
+        shape->render_mesh ? shape->render_mesh : shape->mesh);
+    if (check & BoxMeshIndexOutOfRange) {
+        box_validate_report(world, entity, "ShapeMesh", "mesh index is out of range");
+        goto done;
     }
 
+    if (check & BoxMeshNotFinite) {
+        box_validate_report(world, entity, "ShapeMesh", "mesh vertices must be finite");
+        goto done;
+    }
+
+    const float *scale = shape->scale;
+    bool visible = ((check & BoxMeshNormalX) && scale[1] * scale[2] != 0) ||
+        ((check & BoxMeshNormalY) && scale[0] * scale[2] != 0) ||
+        ((check & BoxMeshNormalZ) && scale[0] * scale[1] != 0);
     if (!visible) {
         box_validate_report_status(world, entity, "empty", "ShapeMesh",
             "all triangles collapse after shape scale; check dimensions and paths");

@@ -66,17 +66,6 @@ static float box_mg_pow(
     return ldexpf(ex, (int)whole);
 }
 
-/** Draw a float in -1..1.
- *
- * @param rand The sequence
- * @return The float
- */
-static float box_mg_rand_signed(
-    box_mg_rand_t *rand)
-{
-    return box_mg_rand_float(rand) * 2.0f - 1.0f;
-}
-
 /** Add the attributes of branching curves that a node writes, empty, when they are missing.
  *
  * @param c The curves
@@ -136,27 +125,6 @@ static void box_mg_branch_attrs(
             ph[i] = phase;
         }
     }
-}
-
-/** Turn a vector about a unit axis by an angle, from IEEE operations only.
- *
- * @param v The vector, turned in place
- * @param axis The unit axis
- * @param angle The angle in radians, counter-clockwise looking down the axis
- */
-static void box_mg_turn(
-    vec3 v,
-    const vec3 axis,
-    float angle)
-{
-    float s, co;
-    vec3 across, result;
-    box_mg_sincos(angle, &s, &co);
-    glm_vec3_cross((float*)axis, v, across);
-    glm_vec3_scale(v, co, result);
-    glm_vec3_muladds(across, s, result);
-    glm_vec3_muladds((float*)axis, glm_vec3_dot((float*)axis, v) * (1.0f - co), result);
-    glm_vec3_copy(result, v);
 }
 
 /** Turn of a growing curve about its axis after a point: curve over the segments of the
@@ -588,49 +556,6 @@ static void box_mg_curves_drop(
     }
 }
 
-/** Grow the drop of a node by its lod_drop per level of detail.
- *
- * @param drop The drop of the node
- * @param lod_drop The lod_drop of the node
- * @param level The level
- */
-static void box_mg_drop_lod(
-    float *drop,
-    float lod_drop,
-    int32_t level)
-{
-    float grow = lod_drop > 0.0f ? lod_drop : (lod_drop < 0.0f ? 0.0f : 0.08f);
-    if (grow > 0.0f) {
-        *drop = glm_max(*drop, 0.0f) + grow * (float)level;
-    }
-}
-
-/** Reduce a MeshBranches for a level of detail: its drop grows by lod_drop per level.
- *
- * @param node The snapshot of the MeshBranches
- * @param level The level
- */
-static void box_mesh_branches_lod(
-    void *node,
-    int32_t level)
-{
-    MeshBranches *n = node;
-    box_mg_drop_lod(&n->drop, n->lod_drop, level);
-}
-
-/** Reduce a MeshPrune for a level of detail: its drop grows by lod_drop per level.
- *
- * @param node The snapshot of the MeshPrune
- * @param level The level
- */
-static void box_mesh_prune_lod(
-    void *node,
-    int32_t level)
-{
-    MeshPrune *n = node;
-    box_mg_drop_lod(&n->drop, n->lod_drop, level);
-}
-
 /** Resolve the settings of a Branches and find the level of its parents.
  *
  * @param n The node
@@ -922,6 +847,7 @@ static void box_mg_prune_children(
  * @param curve The curve of in
  * @param keep What it keeps
  * @param c The pruned curves
+ * @param copies The attribute of c of each attribute of in, NULL for none
  * @param to The point of c of its first point
  */
 static void box_mg_prune_copy(
@@ -929,6 +855,7 @@ static void box_mg_prune_copy(
     int32_t curve,
     const box_mg_keep_t *keep,
     box_mg_curves_t *c,
+    float *const *copies,
     int32_t to)
 {
     int32_t first = in->offsets[curve], j, a;
@@ -943,7 +870,7 @@ static void box_mg_prune_copy(
         glm_vec3_copy(in->normals[cut ? prev : src], c->normals[dst]);
         for (a = 0; a < in->attr_count; a ++) {
             const float *v = in->attrs[a].values;
-            float *w = box_mg_attr_find(c->attrs, c->attr_count, in->attrs[a].name);
+            float *w = copies[a];
             if (w) {
                 w[dst] = v[prev] + (v[src] - v[prev]) * (cut ? f : 1.0f);
             }
@@ -1054,6 +981,8 @@ static int box_mesh_prune_eval(
     }
 
     box_mg_curves_resize(c, curves, points);
+    float *copies[BOX_MESH_ATTRS];
+    box_mg_attrs_map(c->attrs, c->attr_count, in->attrs, in->attr_count, copies);
     float *pt = box_mg_attr_find(c->attrs, c->attr_count, "parent_t");
     for (i = 0; i < in->curve_count; i ++) {
         int32_t ci = map[i], p = in->parents[i], j;
@@ -1063,7 +992,7 @@ static int box_mesh_prune_eval(
 
         c->offsets[ci + 1] = c->offsets[ci] + keep[i].points;
         c->parents[ci] = p >= 0 && p < in->curve_count ? map[p] : -1;
-        box_mg_prune_copy(in, i, &keep[i], c, c->offsets[ci]);
+        box_mg_prune_copy(in, i, &keep[i], c, copies, c->offsets[ci]);
         for (j = c->offsets[ci]; pt && c->parents[ci] >= 0 && j < c->offsets[ci + 1]; j ++) {
             pt[j] = glm_min(1.0f, pt[j] / glm_max(keep[p].kept, 1e-6f));
         }
@@ -1240,154 +1169,47 @@ static int box_mesh_pipe_model_eval(
     return 0;
 }
 
-/** Reduce a MeshPipeModel for a level of detail: its drop grows by lod_drop per level.
- *
- * @param node The snapshot of the MeshPipeModel
- * @param level The level
- */
-static void box_mesh_pipe_model_lod(
-    void *node,
-    int32_t level)
-{
-    MeshPipeModel *n = node;
-    box_mg_drop_lod(&n->drop, n->lod_drop, level);
-}
-
-/** Construct MeshStem values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_stem_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshStem *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshStem){ .direction = { 0.0f, 1.0f, 0.0f }, .length = 5.0f,
-            .segments = 12, .radius = 0.2f, .taper = 0.8f, .noise_frequency = 1.0f };
-    }
-}
-
-/** Construct MeshBranches values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_branches_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshBranches *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshBranches){ .count = 4, .end = 1.0f, .down_angle = 0.8f,
-            .length = 0.5f, .radius_exponent = 2.0f, .taper = 0.8f, .segments = 6 };
-    }
-}
-
-/** Construct MeshPrune values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_prune_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshPrune *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshPrune){ .size = { 1.0f, 1.0f, 1.0f }, .level = 1 };
-    }
-}
-
-/* Parameter of node kind T: its member name, offset and size. */
-#define BOX_MG_PARAM(T, member) { #member, offsetof(T, member), ECS_SIZEOF(((T*)0)->member) }
-
 void box_mesh_nodes_branch_register(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, MeshStem, { .ctor = box_mesh_stem_ctor });
-    ecs_set_hooks(world, MeshBranches, { .ctor = box_mesh_branches_ctor });
-    ecs_set_hooks(world, MeshPrune, { .ctor = box_mesh_prune_ctor });
+    box_types_default(world, MeshStem, { .direction = { 0.0f, 1.0f, 0.0f }, .length = 5.0f,
+        .segments = 12, .radius = 0.2f, .taper = 0.8f, .noise_frequency = 1.0f });
+    box_types_default(world, MeshBranches, { .count = 4, .end = 1.0f, .down_angle = 0.8f,
+        .length = 0.5f, .radius_exponent = 2.0f, .taper = 0.8f, .segments = 6 });
+    box_types_default(world, MeshPrune, { .size = { 1.0f, 1.0f, 1.0f }, .level = 1 });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshStem),
         .output = MeshValueCurves,
-        .inputs = {{ "points", offsetof(MeshStem, points), MeshValuePoints, .optional = true }},
-        .params = {
-            BOX_MG_PARAM(MeshStem, position), BOX_MG_PARAM(MeshStem, direction),
-            BOX_MG_PARAM(MeshStem, length), BOX_MG_PARAM(MeshStem, length_variation),
-            BOX_MG_PARAM(MeshStem, segments), BOX_MG_PARAM(MeshStem, radius),
-            BOX_MG_PARAM(MeshStem, taper), BOX_MG_PARAM(MeshStem, noise),
-            BOX_MG_PARAM(MeshStem, noise_frequency), BOX_MG_PARAM(MeshStem, gravitropism),
-            BOX_MG_PARAM(MeshStem, twist), BOX_MG_PARAM(MeshStem, seed)
-        },
+        .inputs = {{ "points", MeshValuePoints, .optional = true }},
         .eval = box_mesh_stem_eval,
         .flags = BOX_MESH_NODE_RANDOM
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshBranches),
         .output = MeshValueCurves,
-        .inputs = {{ "curves", offsetof(MeshBranches, curves), MeshValueCurves }},
-        .params = {
-            BOX_MG_PARAM(MeshBranches, count), BOX_MG_PARAM(MeshBranches, density),
-            BOX_MG_PARAM(MeshBranches, start), BOX_MG_PARAM(MeshBranches, end),
-            BOX_MG_PARAM(MeshBranches, distribution), BOX_MG_PARAM(MeshBranches, whorl),
-            BOX_MG_PARAM(MeshBranches, phyllotaxis), BOX_MG_PARAM(MeshBranches, down_angle),
-            BOX_MG_PARAM(MeshBranches, down_angle_change), BOX_MG_PARAM(MeshBranches, roll),
-            BOX_MG_PARAM(MeshBranches, length), BOX_MG_PARAM(MeshBranches, length_curve),
-            BOX_MG_PARAM(MeshBranches, radius_exponent), BOX_MG_PARAM(MeshBranches, taper),
-            BOX_MG_PARAM(MeshBranches, segments), BOX_MG_PARAM(MeshBranches, gravity),
-            BOX_MG_PARAM(MeshBranches, phototropism), BOX_MG_PARAM(MeshBranches, light),
-            BOX_MG_PARAM(MeshBranches, noise), BOX_MG_PARAM(MeshBranches, angle_variation),
-            BOX_MG_PARAM(MeshBranches, roll_variation),
-            BOX_MG_PARAM(MeshBranches, length_variation),
-            BOX_MG_PARAM(MeshBranches, radius_variation), BOX_MG_PARAM(MeshBranches, seed),
-            BOX_MG_PARAM(MeshBranches, drop), BOX_MG_PARAM(MeshBranches, lod_drop),
-            BOX_MG_PARAM(MeshBranches, curve), BOX_MG_PARAM(MeshBranches, curve_back),
-            BOX_MG_PARAM(MeshBranches, curve_variation)
-        },
+        .inputs = {{ "curves", MeshValueCurves }},
         .eval = box_mesh_branches_eval,
-        .lod = box_mesh_branches_lod,
+        .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshBranches, drop),
+            (ecs_size_t)offsetof(MeshBranches, lod_drop) },
         .flags = BOX_MESH_NODE_RANDOM
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshPrune),
         .output = MeshValueCurves,
         .inputs = {
-            { "curves", offsetof(MeshPrune, curves), MeshValueCurves },
-            { "profile", offsetof(MeshPrune, profile), MeshValueCurves, .optional = true }
-        },
-        .params = {
-            BOX_MG_PARAM(MeshPrune, shape), BOX_MG_PARAM(MeshPrune, center),
-            BOX_MG_PARAM(MeshPrune, size), BOX_MG_PARAM(MeshPrune, min_radius),
-            BOX_MG_PARAM(MeshPrune, level), BOX_MG_PARAM(MeshPrune, shorten),
-            BOX_MG_PARAM(MeshPrune, drop), BOX_MG_PARAM(MeshPrune, lod_drop)
+            { "curves", MeshValueCurves },
+            { "profile", MeshValueCurves, .optional = true }
         },
         .eval = box_mesh_prune_eval,
-        .lod = box_mesh_prune_lod
+        .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshPrune, drop),
+            (ecs_size_t)offsetof(MeshPrune, lod_drop) }
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshPipeModel),
         .output = MeshValueCurves,
-        .inputs = {{ "curves", offsetof(MeshPipeModel, curves), MeshValueCurves }},
-        .params = {
-            BOX_MG_PARAM(MeshPipeModel, exponent), BOX_MG_PARAM(MeshPipeModel, radius),
-            BOX_MG_PARAM(MeshPipeModel, tip_length), BOX_MG_PARAM(MeshPipeModel, min_radius),
-            BOX_MG_PARAM(MeshPipeModel, drop), BOX_MG_PARAM(MeshPipeModel, lod_drop)
-        },
+        .inputs = {{ "curves", MeshValueCurves }},
         .eval = box_mesh_pipe_model_eval,
-        .lod = box_mesh_pipe_model_lod
+        .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshPipeModel, drop),
+            (ecs_size_t)offsetof(MeshPipeModel, lod_drop) }
     });
 }

@@ -108,7 +108,6 @@ const LIST_WORDS: u32 = 4u;
 @group(0) @binding(7) var<uniform> frustums: array<Frustum, 32>;
 @group(0) @binding(14) var<uniform> portals: array<vec4f, 2048>;
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
-@group(1) @binding(1) var<storage, read> surface_assets: array<vec4f>;
 @group(2) @binding(0) var<storage, read_write> history: array<u32>;
 @group(2) @binding(1) var pyramid: texture_2d<f32>;
 

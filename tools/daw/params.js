@@ -1299,15 +1299,15 @@ window.BOX_AUDIO_PARAMS = {
   "frames": {
    "doc": "Frames of the decoded sound, 0 unless ready"
   },
+  "load": {
+   "doc": "Outcome of the load: LoadPending while the file decodes, LoadReady when the samples play, revision 1 once ready"
+  },
   "sample_rate": {
    "doc": "Frames per second of the file, 0 unless ready",
    "max": 1.0,
    "min": 0.0,
    "soft": true,
    "unit": ""
-  },
-  "state": {
-   "doc": "Progress of the load"
   }
  },
  "Source": {

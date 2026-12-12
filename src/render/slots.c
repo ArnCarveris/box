@@ -14,6 +14,7 @@
 typedef struct box_draw_card_t {
     DrawSlot slot;          /**< Batch and slot of the card, with the fade and tints of the
                              *   instance and its ancestors */
+    ecs_entity_t inst;      /**< Instance of the prefab of the impostor that has the card */
     ecs_entity_t impostor;  /**< Entity with the Impostor whose atlases the card draws */
 } box_draw_card_t;
 
@@ -21,12 +22,14 @@ typedef struct box_draw_card_t {
 typedef struct box_draw_impostor_t {
     ecs_entity_t card;      /**< Prefab with the mesh and material of the cards */
     DrawRange range;        /**< Range of the cards: near at Impostor.distance, its fade */
+    int32_t count;          /**< Cards of the instances of the impostor */
 } box_draw_impostor_t;
 
 void box_draws_cards_init(
     box_render_draws_t *d)
 {
     ecs_map_init(&d->cards, NULL);
+    ecs_vec_init_t(NULL, &d->card_list, box_draw_card_t, 0);
     ecs_map_init(&d->impostors, NULL);
     ecs_map_init(&d->card_sources, NULL);
     ecs_vec_init_t(NULL, &d->cards_dirty, ecs_entity_t, 0);
@@ -35,17 +38,13 @@ void box_draws_cards_init(
 void box_draws_cards_fini(
     box_render_draws_t *d)
 {
-    ecs_map_iter_t it = ecs_map_iter(&d->cards);
-    while (ecs_map_next(&it)) {
-        ecs_os_free(ecs_map_ptr(&it));
-    }
-
-    it = ecs_map_iter(&d->impostors);
+    ecs_map_iter_t it = ecs_map_iter(&d->impostors);
     while (ecs_map_next(&it)) {
         ecs_os_free(ecs_map_ptr(&it));
     }
 
     ecs_map_fini(&d->cards);
+    ecs_vec_fini_t(NULL, &d->card_list, box_draw_card_t);
     ecs_map_fini(&d->impostors);
     ecs_map_fini(&d->card_sources);
     ecs_vec_fini_t(NULL, &d->cards_dirty, ecs_entity_t);
@@ -61,9 +60,10 @@ static box_draw_card_t* box_draws_card_get(
     const box_render_draws_t *d,
     ecs_entity_t inst)
 {
-    return d && ecs_map_count(&d->cards)
-        ? ecs_map_get_deref(&d->cards, box_draw_card_t, inst)
-        : NULL;
+    const ecs_map_val_t *index = d && ecs_map_count(&d->cards)
+        ? ecs_map_get(&d->cards, inst) : NULL;
+
+    return index ? ecs_vec_get_t(&d->card_list, box_draw_card_t, (int32_t)*index) : NULL;
 }
 
 /** Add a card to the changed cards.
@@ -98,17 +98,18 @@ static void box_draws_cards_of(
     ecs_entity_t impostor,
     bool moved)
 {
-    ecs_map_iter_t it = ecs_map_iter(&d->cards);
-    while (ecs_map_next(&it)) {
-        box_draw_card_t *c = ecs_map_ptr(&it);
+    box_draw_card_t *cards = ecs_vec_first_t(&d->card_list, box_draw_card_t);
+    int32_t i, count = ecs_vec_count(&d->card_list);
+    for (i = 0; i < count; i ++) {
+        box_draw_card_t *c = &cards[i];
         if (c->impostor != impostor) {
             continue;
         }
 
-        box_draws_card_dirty(d, ecs_map_key(&it), c, BOX_DRAW_BOTH);
+        box_draws_card_dirty(d, c->inst, c, BOX_DRAW_BOTH);
         if (moved) {
             *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
-                .root = ecs_map_key(&it), .kinds = BOX_DRAW_ALL
+                .root = c->inst, .kinds = BOX_DRAW_ALL
             };
         }
     }
@@ -352,7 +353,7 @@ void box_draws_cards_update(
     box_render_draws_t *d)
 {
     int32_t i, s;
-    for (i = 0; ecs_map_count(&d->cards) && i < ecs_vec_count(&d->batches); i ++) {
+    for (i = 0; ecs_vec_count(&d->card_list) && i < ecs_vec_count(&d->batches); i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (!b->alive || !b->key.impostor ||
             !(b->key.dynamic_transform || b->key.dynamic_material))
@@ -376,18 +377,14 @@ void box_draws_cards_update(
     ecs_vec_clear(&d->cards_dirty);
 }
 
-/** Remove the card of an instance, giving back its slot.
- *
- * @param world The world
- * @param d The state
- * @param inst The instance
- */
-static void box_draws_card_remove(
+void box_draws_card_remove(
     ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t inst)
 {
     box_draw_card_t *c = box_draws_card_get(d, inst);
+    box_draw_card_t *last = NULL;
+    box_draw_impostor_t *imp = NULL;
     if (!c) {
         goto done;
     }
@@ -396,7 +393,20 @@ static void box_draws_card_remove(
         box_draws_slot_remove(world, d, c->slot.batch, c->slot.slot);
     }
 
-    ecs_map_remove_free(&d->cards, inst);
+    imp = ecs_map_get_deref(&d->impostors, box_draw_impostor_t, c->impostor);
+    if (imp) {
+        imp->count --;
+    }
+
+    last = ecs_vec_last_t(&d->card_list, box_draw_card_t);
+    ecs_map_remove(&d->cards, inst);
+    if (last != c) {
+        *c = *last;
+        *ecs_map_ensure(&d->cards, c->inst) =
+            (ecs_map_val_t)(c - ecs_vec_first_t(&d->card_list, box_draw_card_t));
+    }
+
+    ecs_vec_remove_last(&d->card_list);
     if (ecs_is_alive(world, inst)) {
         *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
             .root = inst, .kinds = BOX_DRAW_ALL
@@ -420,33 +430,26 @@ static void box_draws_impostor_remove(
     ecs_entity_t impostor,
     box_draw_impostor_t *imp)
 {
-    ecs_vec_t insts;
     int32_t i;
-    ecs_vec_init_t(NULL, &insts, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&d->cards);
-    while (ecs_map_next(&it)) {
-        if (((box_draw_card_t*)ecs_map_ptr(&it))->impostor == impostor) {
-            *ecs_vec_append_t(NULL, &insts, ecs_entity_t) = ecs_map_key(&it);
+    for (i = ecs_vec_count(&d->card_list) - 1; imp->count && i >= 0; i --) {
+        box_draw_card_t *c = ecs_vec_get_t(&d->card_list, box_draw_card_t, i);
+        if (c->impostor == impostor) {
+            box_draws_card_remove(world, d, c->inst);
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&insts); i ++) {
-        box_draws_card_remove(world, d, *ecs_vec_get_t(&insts, ecs_entity_t, i));
-    }
-
-    ecs_vec_fini_t(NULL, &insts, ecs_entity_t);
     ecs_map_remove(&d->card_sources, imp->card);
     ecs_map_remove_free(&d->impostors, impostor);
 }
 
-void box_render_draws_impostor(
+void box_draws_impostor(
     ecs_world_t *world,
+    box_render_draws_t *d,
     ecs_entity_t impostor,
     ecs_entity_t card,
     float distance,
     float fade)
 {
-    box_render_draws_t *d = box_draws_state(world);
     box_draw_impostor_t *imp = d
         ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
     bool changed = false, moved = false;
@@ -461,6 +464,7 @@ void box_render_draws_impostor(
 
     if (!imp) {
         imp = ecs_map_insert_alloc_t(&d->impostors, box_draw_impostor_t, impostor);
+        imp->count = 0;
     }
 
     if (imp->card != card) {
@@ -483,20 +487,24 @@ done:
     return;
 }
 
-void box_render_draws_card_add(
-    ecs_world_t *world,
+void box_draws_card_add(
+    box_render_draws_t *d,
     ecs_entity_t impostor,
     ecs_entity_t inst)
 {
-    box_render_draws_t *d = box_draws_state(world);
+    box_draw_impostor_t *imp = d
+        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
     box_draw_card_t *c = NULL;
-    if (!d || ecs_map_get(&d->cards, inst) || !ecs_map_get(&d->impostors, impostor)) {
+    if (!imp || ecs_map_get(&d->cards, inst)) {
         goto done;
     }
 
-    c = ecs_map_insert_alloc_t(&d->cards, box_draw_card_t, inst);
+    ecs_map_insert(&d->cards, inst, (ecs_map_val_t)ecs_vec_count(&d->card_list));
+    c = ecs_vec_append_t(NULL, &d->card_list, box_draw_card_t);
     c->slot = (DrawSlot){ .batch = -1, .slot = -1, .fade = 1.0f, .tint = { .keep = 1.0f } };
+    c->inst = inst;
     c->impostor = impostor;
+    imp->count ++;
     box_draws_card_dirty(d, inst, c, BOX_DRAW_BOTH);
     *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
         .root = inst, .kinds = BOX_DRAW_ALL
@@ -506,13 +514,29 @@ done:
     return;
 }
 
-void box_render_draws_card_remove(
-    ecs_world_t *world,
-    ecs_entity_t inst)
+int32_t box_draws_impostor_cards(
+    const box_render_draws_t *d,
+    ecs_entity_t impostor)
 {
-    box_render_draws_t *d = box_draws_state(world);
-    if (d) {
-        box_draws_card_remove(world, d, inst);
+    const box_draw_impostor_t *imp = d
+        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
+
+    return imp ? imp->count : 0;
+}
+
+void box_draws_cards_prune(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t impostor)
+{
+    int32_t i;
+    for (i = ecs_vec_count(&d->card_list) - 1; i >= 0; i --) {
+        box_draw_card_t *c = ecs_vec_get_t(&d->card_list, box_draw_card_t, i);
+        if (c->impostor == impostor && (!ecs_is_alive(world, c->inst) ||
+            !ecs_has_pair(world, c->inst, EcsIsA, impostor)))
+        {
+            box_draws_card_remove(world, d, c->inst);
+        }
     }
 }
 

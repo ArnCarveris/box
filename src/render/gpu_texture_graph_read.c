@@ -169,9 +169,7 @@ void box_gpu_tg_read_fail(
     box_gpu_tg_read_t *r = *ecs_vec_get_t(&tg->reads, box_gpu_tg_read_t*, index);
     r->read.texels = NULL;
     box_gpu_tg_deliver(gpu, &r->read);
-    if (r->buffer) {
-        wgpuBufferRelease(r->buffer);
-    }
+    BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
 
     ecs_os_free(r);
     ecs_vec_remove_ordered_t(&tg->reads, box_gpu_tg_read_t*, index);

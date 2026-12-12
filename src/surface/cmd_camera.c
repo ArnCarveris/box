@@ -1,10 +1,10 @@
 /**
- * @file command/cmd_camera.c
+ * @file surface/cmd_camera.c
  * @brief The camera command, camera.freeze, which freezes what the views of a camera cull, shed
  * detail and render shadows for, and camera.cascades, which shows their shadow cascades.
  */
 
-#include "command.h"
+#include "commands.h"
 
 typedef void (*box_cmd_camera_set_t)(
     ecs_world_t *world,
@@ -90,8 +90,8 @@ static void box_cmd_camera_views(
     ecs_vec_t found;
     int32_t i;
     ecs_vec_init_t(NULL, &found, ecs_entity_t, 0);
-    ecs_iter_t it = ecs_each(world, View);
-    while (ecs_each_next(&it)) {
+    ecs_iter_t it = ecs_query_iter(world, ecs_singleton_get(world, BoxCommandQueries)->views);
+    while (ecs_query_next(&it)) {
         const View *views = ecs_field(&it, View, 0);
         for (i = 0; i < it.count; i ++) {
             if (views[i].camera == camera) {

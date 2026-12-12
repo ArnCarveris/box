@@ -128,8 +128,12 @@ static int32_t transport_run(
     int32_t frame;
     audio_sine(audio_sound_a, 4800, 440, 0.5f);
     audio_sine(audio_sound_b, 9600, 220, 0.3f);
-    test_bool(t->sound(t, 1, audio_sound_a, 4800, 1, AUDIO_RATE), true);
-    test_bool(t->sound(t, 2, audio_sound_b, 4800, 2, 44100), true);
+    box_audio_buffer_t *a = box_audio_buffer_copy(audio_sound_a, 4800);
+    box_audio_buffer_t *b = box_audio_buffer_copy(audio_sound_b, 9600);
+    test_bool(t->sound(t, 1, a, 4800, 1, AUDIO_RATE), true);
+    test_bool(t->sound(t, 2, b, 4800, 2, 44100), true);
+    box_audio_buffer_release(a);
+    box_audio_buffer_release(b);
     for (frame = 0; frame < 100; frame ++) {
         box_audio_writer_init(&writer, bytes, sizeof(bytes));
         if (frame % 10 == 0) {
@@ -181,9 +185,10 @@ void Transport_null_sound_free(void) {
     bool ended = false, freed = false;
     int32_t count, i, frame;
     audio_sine(audio_sound_a, 480, 440, 0.5f);
-    test_bool(t->sound(t, 7, audio_sound_a, 480, 1, AUDIO_RATE), true);
-
-    audio_fill(audio_sound_a, 480, 0);
+    box_audio_buffer_t *a = box_audio_buffer_copy(audio_sound_a, 480);
+    box_audio_buffer_t *b = box_audio_buffer_copy(audio_sound_b, 100);
+    test_bool(t->sound(t, 7, a, 480, 1, AUDIO_RATE), true);
+    box_audio_buffer_release(a);
     box_audio_writer_init(&writer, bytes, sizeof(bytes));
     box_audio_write_play(&writer, 3, 7, 0, 1, 0, 1, 0, 0);
     box_audio_write_release(&writer, 7);
@@ -200,7 +205,8 @@ void Transport_null_sound_free(void) {
     test_bool(ended, true);
     test_bool(freed, true);
 
-    test_bool(t->sound(t, 7, audio_sound_b, 100, 1, AUDIO_RATE), true);
+    test_bool(t->sound(t, 7, b, 100, 1, AUDIO_RATE), true);
+    box_audio_buffer_release(b);
     box_audio_transport_free(t);
 }
 
@@ -215,8 +221,11 @@ void Transport_null_sound_free_after_burst(void) {
     bool freed = false, lost = false;
     int32_t count, i, frame;
     audio_fill(audio_sound_a, AUDIO_FRAMES, 0.01f);
-    test_bool(t->sound(t, 1, audio_sound_a, AUDIO_FRAMES, 1, AUDIO_RATE), true);
-    test_bool(t->sound(t, 7, audio_sound_a, 480, 1, AUDIO_RATE), true);
+    box_audio_buffer_t *a = box_audio_buffer_copy(audio_sound_a, AUDIO_FRAMES);
+    box_audio_buffer_t *b = box_audio_buffer_copy(audio_sound_b, 100);
+    test_bool(t->sound(t, 1, a, AUDIO_FRAMES, 1, AUDIO_RATE), true);
+    test_bool(t->sound(t, 7, a, 480, 1, AUDIO_RATE), true);
+    box_audio_buffer_release(a);
 
     box_audio_writer_init(&writer, bytes, sizeof(bytes));
     for (i = 0; i < 300; i ++) {
@@ -238,7 +247,8 @@ void Transport_null_sound_free_after_burst(void) {
 
     test_bool(freed, true);
     test_bool(lost, true);
-    test_bool(t->sound(t, 7, audio_sound_b, 100, 1, AUDIO_RATE), true);
+    test_bool(t->sound(t, 7, b, 100, 1, AUDIO_RATE), true);
+    box_audio_buffer_release(b);
     box_audio_transport_free(t);
 }
 
@@ -247,12 +257,15 @@ void Transport_null_sound_in_use(void) {
     transport_capture_t capture = {0};
     box_audio_transport_t *t = transport_null(&capture, AUDIO_RATE);
     audio_sine(audio_sound_a, 480, 440, 0.5f);
-    test_bool(t->sound(t, 1, audio_sound_a, 480, 1, AUDIO_RATE), true);
-    test_bool(t->sound(t, 1, audio_sound_a, 480, 1, AUDIO_RATE), false);
-    test_bool(t->sound(t, BOX_AUDIO_SOUND_MAX, audio_sound_a, 480, 1, AUDIO_RATE), false);
-    test_bool(t->sound(t, 2, audio_sound_a, 480, 3, AUDIO_RATE), false);
+    box_audio_buffer_t *a = box_audio_buffer_copy(audio_sound_a, 480);
+    test_bool(t->sound(t, 1, a, 480, 1, AUDIO_RATE), true);
+    test_bool(t->sound(t, 1, a, 480, 1, AUDIO_RATE), false);
+    test_bool(t->sound(t, BOX_AUDIO_SOUND_MAX, a, 480, 1, AUDIO_RATE), false);
+    test_bool(t->sound(t, 2, a, 480, 3, AUDIO_RATE), false);
+    test_bool(t->sound(t, 2, a, 481, 1, AUDIO_RATE), false);
     test_bool(t->sound(t, 2, NULL, 480, 1, AUDIO_RATE), false);
     test_bool(t->commands(t, NULL, 0), false);
+    box_audio_buffer_release(a);
     box_audio_transport_free(t);
 }
 
@@ -263,7 +276,9 @@ void Transport_command_before_render(void) {
     uint8_t bytes[128];
     box_audio_writer_t writer;
     audio_fill(audio_sound_a, 4800, 0.5f);
-    test_bool(t->sound(t, 1, audio_sound_a, 4800, 1, AUDIO_RATE), true);
+    box_audio_buffer_t *a = box_audio_buffer_copy(audio_sound_a, 4800);
+    test_bool(t->sound(t, 1, a, 4800, 1, AUDIO_RATE), true);
+    box_audio_buffer_release(a);
     box_audio_writer_init(&writer, bytes, sizeof(bytes));
     box_audio_write_play(&writer, 1, 1, 0, 1, 0, 1, 0, 0);
     test_bool(t->commands(t, writer.data, writer.size), true);

@@ -795,7 +795,8 @@ static void chunk_ground_fill(
             }
         }
 
-        box_texture_readback_store(box_texture_readback_ensure(box_textures_get(world),
+        box_textures_t *textures = box_textures_get(world);
+        box_texture_readback_store(textures, box_texture_readback_ensure(textures,
             t->heights), data, n, n, ReadbackR32Float, 1, 0);
     }
 }

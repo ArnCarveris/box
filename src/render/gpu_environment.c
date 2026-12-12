@@ -21,9 +21,6 @@
 /** Cubemap faces, each a layer of the texture */
 #define BOX_GPU_ENVIRONMENT_FACES (6)
 
-/** Bytes of a texel of BOX_GPU_ENVIRONMENT_FORMAT */
-#define BOX_GPU_ENVIRONMENT_TEXEL (8)
-
 /** Face edge in texels of the mip level the SH is projected from at most */
 #define BOX_GPU_ENVIRONMENT_SH_SIZE (16)
 
@@ -51,16 +48,9 @@ struct box_gpu_env_background_t {
 static void box_gpu_environment_free(
     box_gpu_environment_t *e)
 {
-    uint32_t i;
-    for (i = 0; i < e->mips; i ++) {
-        wgpuTextureViewRelease(e->levels[i]);
-    }
-
+    box_gpu_reflect_release(&e->chain);
     wgpuBufferRelease(e->params);
-    wgpuBufferRelease(e->sh);
     wgpuTextureViewRelease(e->cube);
-    wgpuTextureRelease(e->texture);
-    ecs_os_free(e->levels);
     ecs_os_free(e);
 }
 
@@ -75,46 +65,24 @@ static box_gpu_environment_t* box_gpu_environment_new(
     const box_render_environment_desc_t *desc)
 {
     box_gpu_environment_t *e = ecs_os_calloc_t(box_gpu_environment_t);
-    uint32_t i, res = desc->resolution;
-    e->resolution = res;
+    uint32_t res = desc->resolution;
     e->filter = desc->filter;
-    for (e->mips = 1; (res >> e->mips) >= BOX_GPU_ENVIRONMENT_MIN_MIP; e->mips ++) { }
-    e->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_StorageBinding |
-            WGPUTextureUsage_CopySrc | WGPUTextureUsage_CopyDst,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { res, res, BOX_GPU_ENVIRONMENT_FACES },
-        .format = BOX_GPU_ENVIRONMENT_FORMAT,
-        .mipLevelCount = e->mips,
-        .sampleCount = 1
+    box_gpu_reflect_create(gpu, &e->chain, &(box_gpu_reflect_desc_t){
+        .resolution = res,
+        .cubes = 1,
+        .sh_size = BOX_GPU_ENVIRONMENT_SH_BYTES,
+        .sh_usage = WGPUBufferUsage_Storage | WGPUBufferUsage_Uniform | WGPUBufferUsage_CopySrc
     });
-    e->cube = wgpuTextureCreateView(e->texture, &(WGPUTextureViewDescriptor){
+    e->cube = wgpuTextureCreateView(e->chain.texture, &(WGPUTextureViewDescriptor){
         .format = BOX_GPU_ENVIRONMENT_FORMAT,
         .dimension = WGPUTextureViewDimension_Cube,
-        .mipLevelCount = e->mips,
+        .mipLevelCount = e->chain.mips,
         .arrayLayerCount = BOX_GPU_ENVIRONMENT_FACES,
         .aspect = WGPUTextureAspect_All
     });
-    e->levels = ecs_os_calloc_n(WGPUTextureView, e->mips);
-    for (i = 0; i < e->mips; i ++) {
-        e->levels[i] = wgpuTextureCreateView(e->texture, &(WGPUTextureViewDescriptor){
-            .format = BOX_GPU_ENVIRONMENT_FORMAT,
-            .dimension = WGPUTextureViewDimension_2DArray,
-            .baseMipLevel = i,
-            .mipLevelCount = 1,
-            .arrayLayerCount = BOX_GPU_ENVIRONMENT_FACES,
-            .aspect = WGPUTextureAspect_All
-        });
-    }
-
-    e->target = e->levels[0];
     e->params = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         .size = sizeof(box_gpu_bake_params_t)
-    });
-    e->sh = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_Uniform | WGPUBufferUsage_CopySrc,
-        .size = BOX_GPU_ENVIRONMENT_SH_BYTES
     });
     box_gpu_bake_params_t *params = ecs_os_calloc_t(box_gpu_bake_params_t);
     params->size[0] = res;
@@ -153,9 +121,7 @@ static void box_gpu_env_background_reset(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&s->pipelines); i ++) {
         box_gpu_blit_t *b = ecs_vec_get_t(&s->pipelines, box_gpu_blit_t, i);
-        if (b->pipeline) {
-            wgpuRenderPipelineRelease(b->pipeline);
-        }
+        BOX_GPU_RELEASE(b->pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_vec_clear(&s->pipelines);
@@ -202,9 +168,7 @@ static void box_gpu_env_process_fini(
 
     ecs_map_fini(&s->sources);
     ecs_vec_fini_t(NULL, &s->due, box_gpu_environment_t*);
-    if (s->sh) {
-        wgpuComputePipelineRelease(s->sh);
-    }
+    BOX_GPU_RELEASE(s->sh, wgpuComputePipelineRelease);
 
     wgpuPipelineLayoutRelease(s->sh_pipeline_layout);
     wgpuBindGroupLayoutRelease(s->sh_layout);
@@ -220,15 +184,8 @@ void box_gpu_environment_fini(
     box_gpu_environment_image_fini(gpu);
     box_gpu_env_process_fini(gpu);
     box_gpu_env_background_fini(gpu);
-    if (gpu->no_environment) {
-        wgpuTextureViewRelease(gpu->no_environment);
-        gpu->no_environment = NULL;
-    }
-
-    if (gpu->no_environment_sh) {
-        wgpuBufferRelease(gpu->no_environment_sh);
-        gpu->no_environment_sh = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->no_environment, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->no_environment_sh, wgpuBufferRelease);
 
     if (ecs_map_is_init(&gpu->environments)) {
         ecs_map_iter_t it = ecs_map_iter(&gpu->environments);
@@ -287,9 +244,9 @@ WGPUTextureView box_gpu_environment_target(
     uint32_t *res)
 {
     const box_gpu_environment_t *e = box_gpu_environment_get(gpu, handle);
-    *res = e ? e->resolution : 0;
+    *res = e ? e->chain.resolution : 0;
 
-    return e ? e->target : NULL;
+    return e ? e->chain.levels[0] : NULL;
 }
 
 void box_gpu_environment_written(
@@ -419,23 +376,23 @@ static void box_gpu_env_record(
     const WGPUPassTimestampWrites *writes)
 {
     uint32_t level = 0, faces = BOX_GPU_ENVIRONMENT_FACES;
-    const WGPUTextureView *levels = e->levels;
-    uint32_t mips = e->mips;
+    const WGPUTextureView *levels = e->chain.levels;
+    uint32_t mips = e->chain.mips;
     box_gpu_reflect_t *source = NULL;
-    while ((e->resolution >> level) > BOX_GPU_ENVIRONMENT_SH_SIZE) {
+    while ((e->chain.resolution >> level) > BOX_GPU_ENVIRONMENT_SH_SIZE) {
         level ++;
     }
 
     if (e->filter == EnvironmentFilterGgx) {
-        source = box_gpu_env_source(gpu, s, e->resolution);
+        source = box_gpu_env_source(gpu, s, e->chain.resolution);
         wgpuCommandEncoderCopyTextureToTexture(encoder,
             &(WGPUTexelCopyTextureInfo){
-                .texture = e->texture, .aspect = WGPUTextureAspect_All
+                .texture = e->chain.texture, .aspect = WGPUTextureAspect_All
             },
             &(WGPUTexelCopyTextureInfo){
                 .texture = source->texture, .aspect = WGPUTextureAspect_All
             },
-            &(WGPUExtent3D){ e->resolution, e->resolution, faces });
+            &(WGPUExtent3D){ e->chain.resolution, e->chain.resolution, faces });
         levels = source->levels;
         mips = source->mips;
     }
@@ -443,17 +400,17 @@ static void box_gpu_env_record(
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes,
         "environment");
     box_gpu_reflect_mip_chain(gpu, pass, e->params, sizeof(box_gpu_bake_params_t), levels,
-        e->resolution, mips, faces);
+        e->chain.resolution, mips, faces);
     if (source) {
         box_gpu_reflect_prefilter_chain(gpu, pass, e->params, sizeof(box_gpu_bake_params_t),
-            source->cube, e->levels, e->resolution, e->mips, faces);
+            source->cube, e->chain.levels, e->chain.resolution, e->chain.mips, faces);
     }
 
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = s->sh_layout,
         .entryCount = 2,
         .entries = (WGPUBindGroupEntry[2]){
-            { .binding = 2, .buffer = e->sh, .size = BOX_GPU_ENVIRONMENT_SH_BYTES },
+            { .binding = 2, .buffer = e->chain.sh, .size = BOX_GPU_ENVIRONMENT_SH_BYTES },
             { .binding = 11, .textureView = levels[level] }
         }
     });
@@ -519,7 +476,7 @@ void box_gpu_environment_process(
         e->runs ++;
     }
 
-    box_gpu_bake_submit(gpu, encoder);
+    box_gpu_submit(gpu, encoder);
     if (readback != -1) {
         b->readbacks[readback].probes = count;
         b->readbacks[readback].kind = BOX_GPU_BAKE_ENVIRONMENT;
@@ -569,7 +526,7 @@ void box_gpu_environment_bindings(
     };
     out[1] = (WGPUBindGroupEntry){
         .binding = 13,
-        .buffer = e ? e->sh : gpu->no_environment_sh,
+        .buffer = e ? e->chain.sh : gpu->no_environment_sh,
         .size = BOX_GPU_PROBE_SIZE
     };
 }
@@ -738,20 +695,9 @@ static const box_gpu_environment_t* box_gpu_environment_read(
     const char *fn,
     box_gpu_t **gpu)
 {
-    const box_gpu_environment_t *result = NULL;
-    box_render_gpu_stats_t stats;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
-        goto done;
-    }
+    *gpu = box_gpu_inspect(world, fn);
 
-    *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == (*gpu)->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "%s needs RenderSettings.main_thread and box_render_sync", fn);
-    (void)fn;
-    result = renders ? box_gpu_environment_get(*gpu, handle) : NULL;
-done:
-    return result;
+    return *gpu ? box_gpu_environment_get(*gpu, handle) : NULL;
 }
 
 bool box_render_gpu_read_environment(
@@ -762,49 +708,17 @@ bool box_render_gpu_read_environment(
     int32_t count)
 {
     bool result = false;
-    uint16_t *texels = NULL;
     box_gpu_t *gpu = NULL;
     const box_gpu_environment_t *e = face < BOX_GPU_ENVIRONMENT_FACES
         ? box_gpu_environment_read(world, handle, "box_render_gpu_read_environment", &gpu)
         : NULL;
-    if (!e || !e->written || (int64_t)e->resolution * e->resolution * 4 > count) {
+    if (!e || !e->written || (int64_t)e->chain.resolution * e->chain.resolution * 4 > count) {
         goto done;
     }
 
-    uint32_t x, y, size = e->resolution, row = size * BOX_GPU_ENVIRONMENT_TEXEL;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * size
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = e->texture,
-            .origin = { 0, 0, face },
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = size },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ size, size, 1 });
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
-    texels = ecs_os_malloc((ecs_size_t)(stride * size));
-    result = box_gpu_read(gpu, buffer, 0, stride * size, texels);
-    wgpuBufferRelease(buffer);
-    for (y = 0; result && y < size; y ++) {
-        const uint16_t *line = texels + (size_t)y * (stride / 2);
-        for (x = 0; x < size * 4; x ++) {
-            out[(size_t)y * size * 4 + x] = box_gpu_half_to_float(line[x]);
-        }
-    }
-
+    result = box_gpu_read_rgba16f(gpu, e->chain.texture, (WGPUOrigin3D){ 0, 0, face },
+        e->chain.resolution, e->chain.resolution, out);
 done:
-    ecs_os_free(texels);
 
     return result;
 }
@@ -838,7 +752,7 @@ bool box_render_gpu_read_environment_sh(
         "box_render_gpu_read_environment_sh", &gpu);
 
     return e && e->processed &&
-        box_gpu_read(gpu, e->sh, 0, (uint32_t)BOX_GPU_PROBE_SIZE, out);
+        box_gpu_read(gpu, e->chain.sh, 0, (uint32_t)BOX_GPU_PROBE_SIZE, out);
 }
 
 #else

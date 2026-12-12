@@ -48,7 +48,7 @@ const played: bool = box.audio.play(Beep, 0.8)
 
 | Component | Fields (defaults) | Notes |
 |---|---|---|
-| `SoundFile` / `SoundStatus` | `path` / `state` (`SoundLoading/Ready/Failed`), `frames`, `error` | WAV/FLAC decoded whole, shared by path; plays while loading drop (looping sources wait) |
+| `SoundFile` / `SoundStatus` | `path` / `load` (`LoadStatus`: `state` `LoadPending/Ready/Failed`, `error`), `frames` | WAV/FLAC decoded whole, shared by path; plays while loading drop (looping sources wait) |
 | `Pcm` | `samples`, `channels` 1, `sample_rate` (0 = output rate) | Generated samples |
 | `Source` | `sound`, `volume` 1, `pitch` 1, `loop` false, `playing` true | Non-looping sets `playing: false` at end |
 | `Output` | `bus` (0 = master) | On a sound or source; the source's wins |
@@ -181,7 +181,8 @@ creates (it may name `master`, give `box.audio.Song` an `Rgb`), never write `Tra
   -std=c11 -ffreestanding -nostdlib`) to its own wasm, embedded via `.bake/generated/box_audio_core_wasm.h`.
   The worklet loads from a Blob URL and talks over its port: no shared memory, COOP/COEP or extra link
   flags. Needs a secure context; `Status` is `WaitingForGesture` until a key/click, `Suspended` if hidden.
-- `decode.c` (miniaudio WAV/FLAC decoders only, all static) also compiles on the web, as C11; file
+- `miniaudio.c` compiles miniaudio once (`miniaudio_config.h`: device API and WAV/FLAC decoders, no
+  device IO on the web); `decode.c` also compiles on the web, as C11; file
   decodes stall the web main thread, so load sounds early.
 - Native: miniaudio runtime-links its backends (no audio link flags). Notarized macOS builds need
   `-DMA_NO_RUNTIME_LINKING` and `-framework CoreFoundation -framework CoreAudio -framework AudioToolbox`.

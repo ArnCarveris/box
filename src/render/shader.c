@@ -53,7 +53,8 @@ typedef struct box_shader_state_t {
     int32_t generation;         /**< Generation of the packets the state was sent with */
     int32_t watch;              /**< Kind of the shaders in the file watch */
     int32_t refs;               /**< Observers and systems that use the state */
-    box_task_id_t task;         /**< Report of the compiles in flight, 0 while there are none */
+    bool task;                  /**< The compiles in flight are reported, false while there are
+                                 *   none */
     int32_t sent;               /**< Modules sent to the GPU backend to compile */
     int32_t arrived;            /**< Outcomes of awaited modules that arrived */
     int32_t sent_base;          /**< sent before the modules of the report */
@@ -840,7 +841,7 @@ static void box_shader_report(
     waiting = state->waiting;
     bool busy = waiting || stats->pipelines_building > 0;
     if (busy && !state->task) {
-        state->task = box_task_start(world, BOX_TASK_SHADERS, true, 0);
+        state->task = true;
         state->sent_base = state->sent - waiting;
         state->arrived_base = state->arrived;
         state->pipelines_base = stats->pipelines;
@@ -850,11 +851,11 @@ static void box_shader_report(
         int32_t built = stats->pipelines - state->pipelines_base;
         int32_t modules = state->sent - state->sent_base;
         int32_t arrived = state->arrived - state->arrived_base;
-        box_task_set(world, state->task, arrived + built,
+        box_task_report(world, BOX_TASK_SHADERS, true, arrived + built,
             modules + built + stats->pipelines_building);
     } else if (state->task) {
-        box_task_end(world, state->task);
-        state->task = 0;
+        box_task_report(world, BOX_TASK_SHADERS, true, 0, BOX_TASK_END);
+        state->task = false;
     }
 }
 

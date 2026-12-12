@@ -125,17 +125,17 @@ static const TextureStatus* tt_wait(
     for (i = 0; i < TT_FRAMES; i ++) {
         tt_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("error: %s\n", status->error ? status->error : "(none)");
     }
 
@@ -483,9 +483,9 @@ void TextureTransmittance_constant_density(void) {
     to.light[0] = 1.5f;
     to.light[1] = -0.25f;
     ecs_entity_t tex_outside = tt_graph(world, &to, w, h, DomainPlane, &node_outside);
-    test_int(tt_wait(world, tex, 1)->state, TextureReady);
-    test_int(tt_wait(world, tex_density, 1)->state, TextureReady);
-    test_int(tt_wait(world, tex_outside, 1)->state, TextureReady);
+    test_int(tt_wait(world, tex, 1)->state, LoadReady);
+    test_int(tt_wait(world, tex_density, 1)->state, LoadReady);
+    test_int(tt_wait(world, tex_outside, 1)->state, LoadReady);
 
     float *texels = tt_read(world, tex, node, w, h);
     tt_expect_constant(texels, w, h, &t, TT_TOLERANCE_32);
@@ -527,7 +527,7 @@ void TextureTransmittance_disc_shadow(void) {
     t.light[0] = 0.9f;
     texs[1] = tt_graph(world, &t, w, h, DomainPlane, &nodes[1]);
     for (c = 0; c < 2; c ++) {
-        test_int(tt_wait(world, texs[c], 1)->state, TextureReady);
+        test_int(tt_wait(world, texs[c], 1)->state, LoadReady);
     }
 
     for (c = 0; c < 2; c ++) {
@@ -582,7 +582,7 @@ void TextureTransmittance_unattenuated(void) {
     texs[1] = tt_graph(world, &t1, w, h, DomainPlane, &nodes[1]);
     texs[2] = tt_graph(world, &t2, w, h, DomainPlane, &nodes[2]);
     for (c = 0; c < 3; c ++) {
-        test_int(tt_wait(world, texs[c], 1)->state, TextureReady);
+        test_int(tt_wait(world, texs[c], 1)->state, LoadReady);
     }
 
     for (c = 0; c < 3; c ++) {
@@ -613,9 +613,9 @@ void TextureTransmittance_range_limits(void) {
     ecs_entity_t tex_disc = tt_graph(world, &td, w, w, DomainPlane, &node_disc);
     td.range = 0;
     ecs_entity_t tex_full = tt_graph(world, &td, w, w, DomainPlane, &node_full);
-    test_int(tt_wait(world, tex, 1)->state, TextureReady);
-    test_int(tt_wait(world, tex_disc, 1)->state, TextureReady);
-    test_int(tt_wait(world, tex_full, 1)->state, TextureReady);
+    test_int(tt_wait(world, tex, 1)->state, LoadReady);
+    test_int(tt_wait(world, tex_disc, 1)->state, LoadReady);
+    test_int(tt_wait(world, tex_full, 1)->state, LoadReady);
 
     float *texels = tt_read(world, tex, node, w, h);
     tt_expect_constant(texels, w, h, &t, TT_TOLERANCE_32);
@@ -645,7 +645,7 @@ void TextureTransmittance_sphere_band(void) {
     TexTransmittance t = {.density = ring, .light = {0, 0, -1}, .absorption = 0.05f,
         .steps = 256};
     ecs_entity_t tex = tt_graph(world, &t, w, h, DomainSphere, &node);
-    test_int(tt_wait(world, tex, 1)->state, TextureReady);
+    test_int(tt_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tt_read(world, tex, node, w, h);
     double beyond = exp(-0.05 * 20.0 / 360.0 * 512.0);
@@ -677,7 +677,7 @@ void TextureTransmittance_sphere_seam(void) {
     TexTransmittance t = {.density = ring, .light = {0, 0, 1}, .absorption = 0.05f,
         .steps = 256};
     ecs_entity_t tex = tt_graph(world, &t, w, h, DomainSphere, &node);
-    test_int(tt_wait(world, tex, 1)->state, TextureReady);
+    test_int(tt_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tt_read(world, tex, node, w, h);
     double beyond = exp(-0.05 * 20.0 / 360.0 * 512.0);
@@ -721,7 +721,7 @@ void TextureTransmittance_sphere_poles(void) {
     texs[1] = tt_graph(world, &t1, w, h, DomainSphere, &nodes[1]);
     texs[2] = tt_graph(world, &t2, w, h, DomainSphere, &nodes[2]);
     for (c = 0; c < 3; c ++) {
-        test_int(tt_wait(world, texs[c], 1)->state, TextureReady);
+        test_int(tt_wait(world, texs[c], 1)->state, LoadReady);
     }
 
     for (c = 0; c < 3; c ++) {
@@ -764,7 +764,7 @@ void TextureTransmittance_edit_no_recompile(void) {
         .absorption = 0.002f, .steps = 64};
     ecs_entity_t tex = tt_graph(world, &t, w, h, DomainPlane, &node);
     const TextureStatus *status = tt_wait(world, tex, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
 
     float *texels = tt_read(world, tex, node, w, h);
@@ -781,7 +781,7 @@ void TextureTransmittance_edit_no_recompile(void) {
     t = *m;
     ecs_modified(world, node, TexTransmittance);
     status = tt_wait(world, tex, 2);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.compiles, before.compiles);

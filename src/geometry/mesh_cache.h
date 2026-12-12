@@ -49,6 +49,8 @@ typedef struct box_shape_t {
     ecs_size_t host_size;    /**< Size of the host value at the start of a variant value */
     ecs_size_t bevel_offset; /**< Offset of the Bevel in the value of a Bevel variant */
     box_bevel_flat_fn flat;  /**< Whether a variant value rounds nothing */
+    struct box_shape_t *bevel; /**< Bevel variant of a host shape, which resolves the entities
+                              *   of the host that have a Bevel, NULL for other shapes */
     box_shape_value_copy_fn value_copy; /**< Deep copy of a value kept to generate its levels
                                          *   of detail from, NULL to copy its bytes */
     box_shape_value_fini_fn value_fini; /**< Frees a value copied with value_copy */
@@ -248,6 +250,16 @@ const box_mesh_t* box_mesh_cache_get(
     const box_mesh_cache_t *cache,
     uint32_t handle);
 
+/** Get the box_mesh_check flags of a cached mesh, computed once when it is generated.
+ *
+ * @param cache The cache
+ * @param handle The mesh handle
+ * @return The flags, 0 when the handle is not alive
+ */
+uint32_t box_mesh_cache_check(
+    const box_mesh_cache_t *cache,
+    uint32_t handle);
+
 /** Get the number of meshes alive in the cache.
  *
  * @param cache The cache
@@ -326,6 +338,24 @@ float box_bevel_rim(
     const Bevel *bevel,
     float rim);
 
+/** Resolve a tessellation step count.
+ *
+ * @param value The requested step count
+ * @param fallback The step count to use if value is not positive
+ * @return The fallback, or value clamped to [3, 256]
+ */
+int box_shape_steps(
+    int value,
+    int fallback);
+
+/** Get why the footprint of a BeveledPrism cannot be resolved.
+ *
+ * @param prism The prism
+ * @return The reason, NULL for a strictly convex triangle or quad
+ */
+const char* box_prism_footprint_error(
+    const BeveledPrism *prism);
+
 /** Get the subdivisions per rounded edge of a Bevel.
  *
  * @param bevel The bevel
@@ -335,8 +365,8 @@ int32_t box_bevel_segments(
     const Bevel *bevel);
 
 /** Add the Bevel variant of a host shape: a cached shape whose value is the host value followed
- * by a Bevel, keyed under the pair (Bevel, host), and the observers that resolve entities with
- * the host and a Bevel through it. The host is registered with Bevel as its exclude.
+ * by a Bevel, keyed under the pair (Bevel, host), through which the host resolves its entities
+ * that have a Bevel. The host must be registered first.
  *
  * @param world The world
  * @param desc The key, generator, scale and surface functions of the variant
@@ -380,6 +410,25 @@ void box_mesh_fini(
  */
 void box_mesh_bounds(
     box_mesh_t *mesh);
+
+/** Flags of the check of the triangles of a mesh (box_mesh_check) */
+typedef enum box_mesh_check_t {
+    BoxMeshIndexOutOfRange = 1 << 0, /**< A triangle has an index out of range */
+    BoxMeshNotFinite = 1 << 1,       /**< A triangle has a vertex that is not finite */
+    BoxMeshNormalX = 1 << 2,         /**< A triangle has a normal with an X component */
+    BoxMeshNormalY = 1 << 3,         /**< A triangle has a normal with a Y component */
+    BoxMeshNormalZ = 1 << 4          /**< A triangle has a normal with a Z component */
+} box_mesh_check_t;
+
+/** Check the triangles of a mesh: indices in range, finite vertices and the axes along which
+ * any triangle has a normal component. A scale keeps a triangle visible when it keeps such a
+ * component: the X component of a normal scales with sy * sz, and likewise for Y and Z.
+ *
+ * @param mesh The mesh
+ * @return The box_mesh_check_t flags of the mesh
+ */
+uint32_t box_mesh_check(
+    const box_mesh_t *mesh);
 
 /** Replace a mesh with unshared vertices per triangle that carry the face normal.
  *
@@ -470,6 +519,34 @@ void box_surface_vertex(const ShapeMesh *shape, const box_vertex_t *vertex, vec3
 void box_surface_materials_apply(const ecs_world_t *world, ecs_entity_t e, ShapeMesh *shape);
 void box_surface_materials_init(ecs_world_t *world);
 void box_geometry_profiles_init(ecs_world_t *world);
+
+/** Relationship from a shape to a path or profile it is built from: the asset observers mark
+ * the shapes of a changed asset through it. Not inherited, an instance resolves its own. */
+extern ECS_DECLARE(GeometryUses);
+
+/** Append an asset a shape uses to a list, and the outer path and holes of a Profile2D.
+ *
+ * @param world The world
+ * @param uses The ecs_entity_t list
+ * @param asset The asset, 0 for none
+ */
+void box_geometry_uses_add(
+    const ecs_world_t *world,
+    ecs_vec_t *uses,
+    ecs_entity_t asset);
+
+/** Set the GeometryUses pairs of a shape to a list of assets, changing only those that differ.
+ *
+ * @param world The world
+ * @param stage The stage for structural changes
+ * @param e The shape
+ * @param uses The ecs_entity_t list of assets
+ */
+void box_geometry_uses(
+    const ecs_world_t *world,
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    const ecs_vec_t *uses);
 void box_geometry_attachments_init(ecs_world_t *world);
 bool box_profile_contains(const box_surface_data_t *d, float x, float z);
 bool box_surface_enclosed(const ShapeMesh *shape, const box_mesh_t *mesh, const vec3 point);

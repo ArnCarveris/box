@@ -420,27 +420,6 @@ static void box_bevel_triangle(
     }
 }
 
-/** Get the face normal of a triangle of a bevel, not normalized.
- *
- * @param mesh The mesh
- * @param a First vertex index
- * @param b Second vertex index
- * @param c Third vertex index
- * @param face The normal to fill, with the length of twice the area
- */
-static void box_bevel_face_normal(
-    const box_mesh_t *mesh,
-    int32_t a,
-    int32_t b,
-    int32_t c,
-    vec3 face)
-{
-    vec3 ab, ac;
-    glm_vec3_sub(mesh->vertices[b].position, mesh->vertices[a].position, ab);
-    glm_vec3_sub(mesh->vertices[c].position, mesh->vertices[a].position, ac);
-    glm_vec3_cross(ab, ac, face);
-}
-
 /** Get whether the quads of a grid wind against the normals of their vertices.
  *
  * The winding is the same for every quad of a grid; summing over the grid keeps it reliable
@@ -464,8 +443,8 @@ static float box_bevel_winding(
             int32_t i0 = base + r * cols + c;
             int32_t i1 = i0 + cols;
             vec3 face, other, normal;
-            box_bevel_face_normal(mesh, i0, i1, i1 + 1, face);
-            box_bevel_face_normal(mesh, i0, i1 + 1, i0 + 1, other);
+            box_mesh_face_normal(mesh, i0, i1, i1 + 1, face);
+            box_mesh_face_normal(mesh, i0, i1 + 1, i0 + 1, other);
             glm_vec3_add(face, other, face);
             glm_vec3_add(mesh->vertices[i0].normal, mesh->vertices[i1 + 1].normal, normal);
             sum += glm_vec3_dot(face, normal);
@@ -502,7 +481,7 @@ static bool box_bevel_concave(
     bool result = box_bevel_same(mesh->vertices[b].position, pd);
     if (!result && !box_bevel_same(pa, mesh->vertices[c].position)) {
         vec3 face, ad;
-        box_bevel_face_normal(mesh, a, b, c, face);
+        box_mesh_face_normal(mesh, a, b, c, face);
         glm_vec3_sub((float*)pd, (float*)pa, ad);
         result = winding * glm_vec3_dot(face, ad) >
             1e-4f * glm_vec3_norm(face) * glm_vec3_norm(ad);
