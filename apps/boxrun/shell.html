@@ -58,7 +58,8 @@
     if (!adapter) {
       throw new Error('No WebGPU adapter.');
     }
-    var features = adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
+    var features = ['timestamp-query', 'texture-compression-bc', 'texture-compression-astc']
+      .filter(function(f) { return adapter.features.has(f); });
     return adapter.requestDevice({
       requiredFeatures: features,
       requiredLimits: {

@@ -997,7 +997,10 @@ static void box_gpu_blend_group_bind(
         (mask && mask->single ? BOX_GPU_BLEND_SINGLE : 0) |
         (g->blend.tiles ? BOX_GPU_BLEND_TILES : 0) |
         (g->blend.terrain ? BOX_GPU_BLEND_TERRAIN : 0) |
-        (terrain ? BOX_GPU_BLEND_MASKED : 0);
+        (terrain ? BOX_GPU_BLEND_MASKED : 0) |
+        (g->blend.palette && g->arrays[BOX_RENDER_BLEND_NORMAL] &&
+            g->arrays[BOX_RENDER_BLEND_NORMAL]->key.codec == BOX_RENDER_CODEC_ASTC
+            ? BOX_GPU_BLEND_NORMAL_LA : 0);
     u.contrast = g->blend.contrast;
     u.grass = g->grass;
     ecs_os_memcpy(u.materials, g->blend.materials, ECS_SIZEOF(u.materials));
@@ -1107,11 +1110,12 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     g->wrap = e->desc.wrap;
     g->anisotropy = packet->anisotropy;
     for (m = 0; m < BOX_RENDER_BLEND_SOURCES; m ++) {
-        box_gpu_blend_array_t *a = m < BOX_RENDER_BLEND_MAPS || heights
-            ? box_gpu_blend_array(gpu, r, (uint32_t)m) : NULL;
+        box_gpu_blend_array_t *a = NULL;
         if (r->palette) {
             a = m < BOX_RENDER_BLEND_MAPS ? box_gpu_palette_array(gpu, r,
                 palette_maps[m]) : NULL;
+        } else if (m < BOX_RENDER_BLEND_MAPS || heights) {
+            a = box_gpu_blend_array(gpu, r, (uint32_t)m);
         }
 
         if (a != g->arrays[m]) {

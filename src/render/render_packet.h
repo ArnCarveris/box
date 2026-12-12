@@ -123,6 +123,9 @@
     /** The engine shader of the passes that resolve the biome of the terrain tiles into \
      * their control (gpu_terrain_resolve.c) */ \
     X(TERRAIN_RESOLVE, "terrain_resolve", "terrain_resolve", NULL) \
+    /** The engine shader of the passes that compress the slices of the palette arrays \
+     * into blocks and that decode them for tests (gpu_blend_array.c) */ \
+    X(PALETTE_ENCODE, "palette_encode", "palette_encode", NULL) \
     /** The shared code of the texture graph stages, which the GPU backend puts in \
      * front of the stages it generates instead of compiling it alone */ \
     X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL)

@@ -877,6 +877,7 @@ static void BoxRenderExtractTerrain(
 
         if (stacks) {
             box_render_packet_use(p, BOX_RENDER_SHADER_TERRAIN_RESOLVE);
+            box_render_packet_use(p, BOX_RENDER_SHADER_PALETTE_ENCODE);
             ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &p->terrain_stacks,
                 box_render_terrain_stack_t, stacks), ecs_vec_first(&state->stacks),
                 box_render_terrain_stack_t, stacks);

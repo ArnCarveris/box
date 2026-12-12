@@ -208,6 +208,14 @@ typedef struct box_render_gpu_counters_t {
     box_render_gpu_api_t api;   /**< Commands recorded through the webgpu API */
 } box_render_gpu_counters_t;
 
+/** Block compression of the texture arrays of the palettes of terrains */
+typedef enum box_render_texture_codec_t {
+    BOX_RENDER_CODEC_AUTO,      /**< BC where the device has it, else ASTC, else none */
+    BOX_RENDER_CODEC_NONE,      /**< Uncompressed: RGBA8 albedo and ORMH, RG8 normal */
+    BOX_RENDER_CODEC_BC,        /**< BC7 albedo, BC3 ORMH, BC5 normal */
+    BOX_RENDER_CODEC_ASTC       /**< ASTC 4x4: RGB albedo, RGBA ORMH, two plane normal */
+} box_render_texture_codec_t;
+
 /** Values of the GPU backend that a publish copies: what it holds now and what it did last */
 typedef struct box_render_gpu_gauges_t {
     int32_t width;              /**< Width of the last configured target */
@@ -224,6 +232,10 @@ typedef struct box_render_gpu_gauges_t {
     int64_t copy_staging_peak;  /**< Most bytes copy_staging held at a publish */
     int64_t blend_bytes;        /**< Bytes of the texture arrays of the TextureBlend layers now,
                                  *   with their mip levels */
+    int64_t palette_bytes;      /**< Bytes of the texture arrays of the palettes now, part of
+                                 *   blend_bytes */
+    box_render_texture_codec_t palette_codec; /**< Codec the palette arrays were last built
+                                 *   with */
     int64_t cluster_entries;    /**< Light and probe index entries the cluster buffers of the
                                  *   views hold together now */
     int32_t texture_graphs;     /**< Texture graphs alive */
@@ -553,7 +565,22 @@ typedef struct box_render_gpu_device_t {
     bool clip_distances;        /**< The device has the clip distances feature, which clips the
                                  *   octants of the point light tiles */
     int32_t texture_layers;     /**< maxTextureArrayLayers of the device, 0 before it exists */
+    bool texture_bc;            /**< The device has texture-compression-bc */
+    bool texture_astc;          /**< The device has texture-compression-astc */
 } box_render_gpu_device_t;
+
+/** Choose the codec of the palettes from a request and the features of a device: the request,
+ * the first the device has for BOX_RENDER_CODEC_AUTO, none when the device lacks it.
+ *
+ * @param request The codec requested
+ * @param bc Whether the device has texture-compression-bc
+ * @param astc Whether the device has texture-compression-astc
+ * @return BOX_RENDER_CODEC_NONE, _BC or _ASTC
+ */
+box_render_texture_codec_t box_render_texture_codec_select(
+    box_render_texture_codec_t request,
+    bool bc,
+    bool astc);
 
 /** Read the device of the GPU backend of a world.
  *
@@ -649,6 +676,9 @@ typedef struct box_render_gpu_options_t {
     int32_t cull_copies;        /**< Undrawn copies of the cascade 0 frustum each shadowed view
                                  *   culls (>= 0), read by box_gpu_cull_stats_read, so a test can
                                  *   cull more than BOX_GPU_CULL_GROUP_VIEWS, as cascades + i */
+    box_render_texture_codec_t palette_codec; /**< Codec requested for the palette arrays,
+                                 *   BOX_RENDER_CODEC_AUTO by default; one the device lacks falls
+                                 *   back to none */
 } box_render_gpu_options_t;
 
 /** Read the options of the GPU backend of a world.

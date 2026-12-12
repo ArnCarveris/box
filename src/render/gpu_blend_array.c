@@ -14,6 +14,12 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Bytes of a block of the palette codecs, 4 by 4 texels */
+#define BOX_GPU_PALETTE_BLOCK (16u)
+
+/** Most mip levels of a compressed palette array */
+#define BOX_GPU_PALETTE_LEVELS (16u)
+
 void box_gpu_blend_array_release(
     box_gpu_t *gpu,
     box_gpu_blend_array_t *a)
@@ -22,7 +28,108 @@ void box_gpu_blend_array_release(
     BOX_GPU_RELEASE(a->texture, wgpuTextureRelease);
 
     gpu->gauge.blend_bytes -= (int64_t)a->bytes;
+    gpu->gauge.palette_bytes -= a->key.palette ? (int64_t)a->bytes : 0;
     a->bytes = 0;
+}
+
+WGPUTextureFormat box_gpu_palette_format(
+    uint32_t codec,
+    uint32_t map)
+{
+    WGPUTextureFormat result = WGPUTextureFormat_Undefined;
+    if (codec == BOX_RENDER_CODEC_BC) {
+        result = map == BOX_GPU_PALETTE_ORMH ? WGPUTextureFormat_BC3RGBAUnorm
+            : map == BOX_GPU_PALETTE_NORMAL ? WGPUTextureFormat_BC5RGUnorm
+            : WGPUTextureFormat_BC7RGBAUnormSrgb;
+    } else if (codec == BOX_RENDER_CODEC_ASTC) {
+        result = map == BOX_RENDER_BLEND_ALBEDO ? WGPUTextureFormat_ASTC4x4UnormSrgb
+            : WGPUTextureFormat_ASTC4x4Unorm;
+    }
+
+    return result;
+}
+
+/** Get the layout of the encode and decode passes of the palette arrays, made on first use.
+ *
+ * @param gpu The backend
+ * @return The pipeline layout
+ */
+static WGPUPipelineLayout box_gpu_palette_layout(
+    box_gpu_t *gpu)
+{
+    box_gpu_blends_t *b = gpu->blends;
+    if (!b->encode_layout) {
+        WGPUBindGroupLayoutEntry entry = box_gpu_entry_texture(0, WGPUShaderStage_Fragment,
+            WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
+        b->encode_layout = box_gpu_bind_layout_create(gpu, &(WGPUBindGroupLayoutDescriptor){
+            .entryCount = 1,
+            .entries = &entry
+        });
+        b->encode_pipeline_layout = box_gpu_pipeline_layout1(gpu, b->encode_layout);
+    }
+
+    return b->encode_pipeline_layout;
+}
+
+WGPURenderPipeline box_gpu_palette_decoder(
+    box_gpu_t *gpu)
+{
+    return box_gpu_pipeline_set_get(gpu, &gpu->blends->encoders, 6, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_PALETTE_ENCODE,
+        .layout = box_gpu_palette_layout(gpu),
+        .fragment = "fs_decode",
+        .format = WGPUTextureFormat_RGBA32Float
+    });
+}
+
+/** Get the encode pipeline of a map of a palette compressed with a codec.
+ *
+ * @param gpu The backend
+ * @param codec BOX_RENDER_CODEC_BC or BOX_RENDER_CODEC_ASTC
+ * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
+ * @return The pipeline, NULL while the shader or the pipeline does not exist
+ */
+static WGPURenderPipeline box_gpu_palette_encoder(
+    box_gpu_t *gpu,
+    uint32_t codec,
+    uint32_t map)
+{
+    static const char *entries[2][3] = {
+        { "fs_bc7", "fs_bc3", "fs_bc5" },
+        { "fs_astc_rgb", "fs_astc_rgba", "fs_astc_la" }
+    };
+    uint32_t c = codec == BOX_RENDER_CODEC_ASTC ? 1u : 0u;
+    uint32_t m = map == BOX_GPU_PALETTE_ORMH ? 1u : map == BOX_GPU_PALETTE_NORMAL ? 2u : 0u;
+    box_gpu_pass_desc_t desc = {
+        .shader = BOX_RENDER_SHADER_PALETTE_ENCODE,
+        .layout = box_gpu_palette_layout(gpu),
+        .fragment = entries[c][m],
+        .format = WGPUTextureFormat_RGBA32Uint
+    };
+
+    return box_gpu_pipeline_set_get(gpu, &gpu->blends->encoders, c * 3u + m, &desc);
+}
+
+/** Get the codec a map of a palette is compressed with: the one the options request and the
+ * device has, none while its encode pipeline does not exist yet, which the groups check
+ * again.
+ *
+ * @param gpu The backend
+ * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
+ * @return The codec
+ */
+static uint32_t box_gpu_palette_codec(
+    box_gpu_t *gpu,
+    uint32_t map)
+{
+    uint32_t result = box_render_texture_codec_select(gpu->options.palette_codec,
+        gpu->texture_bc, gpu->texture_astc);
+    if (result != BOX_RENDER_CODEC_NONE && !box_gpu_palette_encoder(gpu, result, map)) {
+        result = BOX_RENDER_CODEC_NONE;
+        gpu->blends->retry = true;
+    }
+
+    return result;
 }
 
 /** Get the format a blend array stores its slices in.
@@ -40,7 +147,7 @@ static WGPUTextureFormat box_gpu_blend_array_format(
  *
  * @param gpu The backend
  * @param encoder The encoder
- * @param a The array
+ * @param a The texture of the slice
  * @param slice The slice
  * @param tex The height image
  * @return Whether the alpha pipeline exists
@@ -48,7 +155,7 @@ static WGPUTextureFormat box_gpu_blend_array_format(
 static bool box_gpu_blend_array_height(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
-    box_gpu_blend_array_t *a,
+    WGPUTexture a,
     uint32_t slice,
     box_gpu_texture_t *tex)
 {
@@ -57,8 +164,7 @@ static bool box_gpu_blend_array_height(
         WGPUTextureFormat from = tex->single ? BOX_GPU_TEXTURE_SINGLE : tex->format;
         WGPUTextureView sv = box_gpu_texture_level_view(tex->texture, from, 0,
             tex->mipped ? tex->mips : 1, tex->layer);
-        WGPUTextureView dv = box_gpu_texture_level_view(a->texture, BOX_GPU_TEXTURE_FORMAT, 0,
-            1, slice);
+        WGPUTextureView dv = box_gpu_texture_level_view(a, BOX_GPU_TEXTURE_FORMAT, 0, 1, slice);
         WGPUBindGroup group = box_gpu_texture_blit_group(gpu, sv);
         box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
             .view = dv,
@@ -75,6 +181,218 @@ static bool box_gpu_blend_array_height(
     return pipeline != NULL;
 }
 
+/** Get the default image of a slice whose source is missing: white or a flat normal.
+ *
+ * @param gpu The backend
+ * @param a The array
+ * @param slice The slice
+ * @return The image
+ */
+static box_gpu_texture_t* box_gpu_blend_array_default(
+    box_gpu_t *gpu,
+    const box_gpu_blend_array_t *a,
+    uint32_t slice)
+{
+    return (a->key.flat >> slice) & 1u ? gpu->flat : gpu->white;
+}
+
+/** Get the format a blit reads a source of a slice through.
+ *
+ * @param tex The source
+ * @param albedo Whether the array is of an albedo, read through its sRGB view
+ * @return The format
+ */
+static WGPUTextureFormat box_gpu_blend_array_from(
+    const box_gpu_texture_t *tex,
+    bool albedo)
+{
+    WGPUTextureFormat result = tex->single ? BOX_GPU_TEXTURE_SINGLE
+        : albedo ? BOX_GPU_TEXTURE_SRGB : BOX_GPU_TEXTURE_FORMAT;
+    if (!tex->single && tex->format != BOX_GPU_TEXTURE_FORMAT) {
+        result = tex->format;
+    }
+
+    return result;
+}
+
+/** The images of a build of a compressed palette array */
+typedef struct box_gpu_palette_build_t {
+    WGPUTexture staging;            /**< One slice as stored, with its mip levels */
+    WGPUTexture blocks[BOX_GPU_PALETTE_LEVELS]; /**< The blocks of each level, rgba32uint */
+    WGPUBuffer buffer;              /**< The blocks of a level on their way to the array */
+    WGPURenderPipeline blit;        /**< Blit pipeline of the format of the slices */
+    WGPURenderPipeline encode;      /**< Encode pipeline of the map */
+    WGPUTextureFormat format;       /**< Format the blits write the slices in */
+    WGPUTextureFormat storage;      /**< Format the slices are stored in before the encode */
+    uint32_t width;                 /**< Width of the first level */
+    uint32_t height;                /**< Height of the first level */
+    uint32_t mips;                  /**< Levels */
+} box_gpu_palette_build_t;
+
+/** Record the passes that render a slice of a compressed palette array into the staging image,
+ * encode every level into blocks and copy the blocks into the slice of the array.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder
+ * @param a The array
+ * @param p The images of the build
+ * @param slice The slice
+ * @param tex The source of the slice
+ * @param height The height image of the slice, NULL for none
+ * @return Whether the alpha pipeline of the height exists
+ */
+static bool box_gpu_palette_slice(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_gpu_blend_array_t *a,
+    const box_gpu_palette_build_t *p,
+    uint32_t slice,
+    box_gpu_texture_t *tex,
+    box_gpu_texture_t *height)
+{
+    bool albedo = a->key.map == BOX_RENDER_BLEND_ALBEDO;
+    bool result = true;
+    uint32_t level;
+    WGPUTextureView sv = box_gpu_texture_level_view(tex->texture,
+        box_gpu_blend_array_from(tex, albedo), 0, tex->mipped ? tex->mips : 1, tex->layer);
+    WGPUTextureView dv = box_gpu_texture_level_view(p->staging, p->format, 0, 1, 0);
+    box_gpu_texture_blit(gpu, encoder, p->blit, sv, dv);
+    wgpuTextureViewRelease(sv);
+    wgpuTextureViewRelease(dv);
+    if (height) {
+        result = box_gpu_blend_array_height(gpu, encoder, p->staging, 0, height);
+    }
+
+    for (level = 1; level < p->mips; level ++) {
+        sv = box_gpu_texture_level_view(p->staging, p->format, level - 1, 1, 0);
+        dv = box_gpu_texture_level_view(p->staging, p->format, level, 1, 0);
+        box_gpu_texture_blit(gpu, encoder, p->blit, sv, dv);
+        wgpuTextureViewRelease(sv);
+        wgpuTextureViewRelease(dv);
+    }
+
+    for (level = 0; level < p->mips; level ++) {
+        uint32_t w = p->width >> level, h = p->height >> level;
+        uint32_t bw = ((w ? w : 1u) + 3u) / 4u, bh = ((h ? h : 1u) + 3u) / 4u;
+        uint32_t stride = (bw * BOX_GPU_PALETTE_BLOCK + BOX_GPU_ROW_ALIGN - 1u) &
+            ~(BOX_GPU_ROW_ALIGN - 1u);
+        sv = box_gpu_texture_level_view(p->staging, p->storage, level, 1, 0);
+        dv = box_gpu_texture_level_view(p->blocks[level], WGPUTextureFormat_RGBA32Uint, 0, 1, 0);
+        WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device,
+            &(WGPUBindGroupDescriptor){
+                .layout = gpu->blends->encode_layout,
+                .entryCount = 1,
+                .entries = &(WGPUBindGroupEntry){ .binding = 0, .textureView = sv }
+            });
+        box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
+            .view = dv,
+            .load = WGPULoadOp_Clear,
+            .pipeline = p->encode,
+            .group = group,
+            .label = "palette encode"
+        });
+        wgpuBindGroupRelease(group);
+        wgpuTextureViewRelease(sv);
+        wgpuTextureViewRelease(dv);
+        WGPUTexelCopyBufferInfo buffer = {
+            .layout = { .bytesPerRow = stride, .rowsPerImage = bh },
+            .buffer = p->buffer
+        };
+        box_gpu_encoder_copy_texture_to_buffer(encoder,
+            &(WGPUTexelCopyTextureInfo){
+                .texture = p->blocks[level],
+                .aspect = WGPUTextureAspect_All
+            }, &buffer, &(WGPUExtent3D){ bw, bh, 1 });
+        box_gpu_encoder_copy_buffer_to_texture(encoder, &buffer,
+            &(WGPUTexelCopyTextureInfo){
+                .texture = a->texture,
+                .mipLevel = level,
+                .origin = { 0, 0, slice },
+                .aspect = WGPUTextureAspect_All
+            }, &(WGPUExtent3D){ bw * 4u, bh * 4u, 1 });
+    }
+
+    return result;
+}
+
+/** Record the build of the dirty slices of a compressed palette array: each slice renders
+ * into a staging image as an uncompressed array renders its slice, then every level of it is
+ * encoded into blocks on the GPU and copied into the array.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder
+ * @param a The array
+ * @param p The pipelines, formats and size of the build
+ * @param src The source of each slice, NULL for the default
+ * @param heights The height image of each slice, NULL for none
+ * @param dirty Slices to build, bit per slice
+ */
+static void box_gpu_palette_build(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    box_gpu_blend_array_t *a,
+    box_gpu_palette_build_t *p,
+    box_gpu_texture_t **src,
+    box_gpu_texture_t **heights,
+    uint64_t dirty)
+{
+    WGPUTextureFormat srgb = BOX_GPU_TEXTURE_SRGB;
+    bool albedo = a->key.map == BOX_RENDER_BLEND_ALBEDO;
+    uint32_t s, level;
+    p->staging = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment,
+        .dimension = WGPUTextureDimension_2D,
+        .size = { p->width, p->height, 1 },
+        .format = p->storage,
+        .mipLevelCount = p->mips,
+        .sampleCount = 1,
+        .viewFormatCount = albedo ? 1 : 0,
+        .viewFormats = albedo ? &srgb : NULL
+    });
+    for (level = 0; level < p->mips; level ++) {
+        uint32_t w = p->width >> level, h = p->height >> level;
+        p->blocks[level] = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+            .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc,
+            .dimension = WGPUTextureDimension_2D,
+            .size = { ((w ? w : 1u) + 3u) / 4u, ((h ? h : 1u) + 3u) / 4u, 1 },
+            .format = WGPUTextureFormat_RGBA32Uint,
+            .mipLevelCount = 1,
+            .sampleCount = 1
+        });
+    }
+
+    uint32_t stride = (p->width / 4u * BOX_GPU_PALETTE_BLOCK + BOX_GPU_ROW_ALIGN - 1u) &
+        ~(BOX_GPU_ROW_ALIGN - 1u);
+    p->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
+        .size = (uint64_t)stride * (p->height / 4u)
+    });
+    for (s = 0; s < a->key.count; s ++) {
+        box_gpu_texture_t *tex = src[s] ? src[s] : box_gpu_blend_array_default(gpu, a, s);
+        if (((dirty >> s) & 1u) &&
+            !box_gpu_palette_slice(gpu, encoder, a, p, s, tex, heights[s]))
+        {
+            a->serials[s] = UINT32_MAX;
+            gpu->blends->retry = true;
+        }
+    }
+}
+
+/** Release the images of the build of a compressed palette array.
+ *
+ * @param p The images
+ */
+static void box_gpu_palette_build_fini(
+    box_gpu_palette_build_t *p)
+{
+    uint32_t level;
+    BOX_GPU_RELEASE(p->staging, wgpuTextureRelease);
+    BOX_GPU_RELEASE(p->buffer, wgpuBufferRelease);
+    for (level = 0; level < BOX_GPU_PALETTE_LEVELS; level ++) {
+        BOX_GPU_RELEASE(p->blocks[level], wgpuTextureRelease);
+    }
+}
+
 /** Build a blend array from its sources: every slice of the size of the largest source of the
  * map, capped by the texture quality, each source scaled into its slice by the blit pipeline
  * with filtering (through its mip chain when it has one), then the mip chain of every slice.
@@ -83,7 +401,8 @@ static bool box_gpu_blend_array_height(
  * a missing source fills its slice with white or a flat normal, a single channel one reads as
  * (r, 0, 0, 1). Without a blit pipeline the next check builds it again.
  *
- * The ORMH of a palette takes the red of its height in alpha.
+ * The ORMH of a palette takes the red of its height in alpha. A palette with a codec has slices
+ * of a multiple of 4 texels, which its codec compresses on the GPU (box_gpu_palette_build).
  *
  * @param gpu The backend
  * @param a The array, with its map, count, quality and sources
@@ -97,9 +416,13 @@ static void box_gpu_blend_array_build(
     box_gpu_texture_t *src[BOX_GPU_ARRAY_SLICES] = {0};
     box_gpu_texture_t *heights[BOX_GPU_ARRAY_SLICES] = {0};
     bool albedo = a->key.map == BOX_RENDER_BLEND_ALBEDO;
+    WGPUTextureFormat packing = box_gpu_palette_format(a->key.codec, a->key.map);
+    bool packed = packing != WGPUTextureFormat_Undefined;
     WGPUTextureFormat srgb = BOX_GPU_TEXTURE_SRGB;
     WGPUTextureFormat storage = box_gpu_blend_array_format(a->key.map);
     WGPUTextureFormat format = albedo ? BOX_GPU_TEXTURE_SRGB : storage;
+    WGPUTextureFormat stored = packed ? packing : storage;
+    box_gpu_palette_build_t build = {0};
     uint32_t width = 1, height = 1, largest, mips, s, level;
     uint64_t texel = storage == WGPUTextureFormat_RG8Unorm ? 2u : 4u;
     for (s = 0; s < a->key.count; s ++) {
@@ -123,6 +446,11 @@ static void box_gpu_blend_array_build(
         height = height ? height : 1;
     }
 
+    if (packed) {
+        width = (width + 3u) & ~3u;
+        height = (height + 3u) & ~3u;
+    }
+
     mips = box_gpu_mip_count(width, height);
     if (!a->texture || wgpuTextureGetWidth(a->texture) != width ||
         wgpuTextureGetHeight(a->texture) != height)
@@ -130,18 +458,19 @@ static void box_gpu_blend_array_build(
         dirty = UINT64_MAX;
         box_gpu_blend_array_release(gpu, a);
         WGPUTextureDescriptor desc = {
-            .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment,
+            .usage = WGPUTextureUsage_TextureBinding | (packed
+                ? WGPUTextureUsage_CopyDst : WGPUTextureUsage_RenderAttachment),
             .dimension = WGPUTextureDimension_2D,
             .size = { width, height, a->key.count },
-            .format = storage,
+            .format = stored,
             .mipLevelCount = mips,
             .sampleCount = 1,
-            .viewFormatCount = albedo ? 1 : 0,
-            .viewFormats = albedo ? &srgb : NULL
+            .viewFormatCount = albedo && !packed ? 1 : 0,
+            .viewFormats = albedo && !packed ? &srgb : NULL
         };
         a->texture = wgpuDeviceCreateTexture(gpu->device, &desc);
         WGPUTextureViewDescriptor view = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
-        view.format = format;
+        view.format = packed ? stored : format;
         view.dimension = WGPUTextureViewDimension_2DArray;
         view.baseMipLevel = 0;
         view.mipLevelCount = mips;
@@ -151,16 +480,26 @@ static void box_gpu_blend_array_build(
         a->view = wgpuTextureCreateView(a->texture, &view);
         for (level = 0; level < mips; level ++) {
             uint64_t w = width >> level, h = height >> level;
-            a->bytes += (w ? w : 1) * (h ? h : 1) * texel * a->key.count;
+            w = w ? w : 1;
+            h = h ? h : 1;
+            a->bytes += (packed ? (w + 3) / 4 * ((h + 3) / 4) * BOX_GPU_PALETTE_BLOCK
+                : w * h * texel) * a->key.count;
         }
 
         gpu->gauge.blend_bytes += (int64_t)a->bytes;
+        gpu->gauge.palette_bytes += a->key.palette ? (int64_t)a->bytes : 0;
         a->version ++;
+    }
+
+    if (a->key.palette) {
+        gpu->gauge.palette_codec = (box_render_texture_codec_t)a->key.codec;
     }
 
     gpu->pending.blend_builds ++;
     WGPURenderPipeline pipeline = box_gpu_blit_pipeline(gpu, format);
-    if (!pipeline) {
+    WGPURenderPipeline encode = packed
+        ? box_gpu_palette_encoder(gpu, a->key.codec, a->key.map) : NULL;
+    if (!pipeline || (packed && !encode)) {
         for (s = 0; s < a->key.count; s ++) {
             a->serials[s] = UINT32_MAX;
         }
@@ -170,29 +509,29 @@ static void box_gpu_blend_array_build(
     }
 
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    if (packed) {
+        build = (box_gpu_palette_build_t){ .blit = pipeline, .encode = encode,
+            .format = format, .storage = storage, .width = width, .height = height,
+            .mips = mips };
+        box_gpu_palette_build(gpu, encoder, a, &build, src, heights, dirty);
+        box_gpu_submit(gpu, encoder);
+        box_gpu_palette_build_fini(&build);
+        goto done;
+    }
+
     for (s = 0; s < a->key.count; s ++) {
-        box_gpu_texture_t *tex = src[s];
+        box_gpu_texture_t *tex = src[s] ? src[s] : box_gpu_blend_array_default(gpu, a, s);
         if (!((dirty >> s) & 1u)) {
             continue;
         }
 
-        if (!tex) {
-            tex = (a->key.flat >> s) & 1u ? gpu->flat : gpu->white;
-        }
-
-        WGPUTextureFormat from = tex->single ? BOX_GPU_TEXTURE_SINGLE
-            : albedo ? format : BOX_GPU_TEXTURE_FORMAT;
-        if (!tex->single && tex->format != BOX_GPU_TEXTURE_FORMAT) {
-            from = tex->format;
-        }
-
-        WGPUTextureView sv = box_gpu_texture_level_view(tex->texture, from, 0,
-            tex->mipped ? tex->mips : 1, tex->layer);
+        WGPUTextureView sv = box_gpu_texture_level_view(tex->texture,
+            box_gpu_blend_array_from(tex, albedo), 0, tex->mipped ? tex->mips : 1, tex->layer);
         WGPUTextureView dv = box_gpu_texture_level_view(a->texture, format, 0, 1, s);
         box_gpu_texture_blit(gpu, encoder, pipeline, sv, dv);
         wgpuTextureViewRelease(sv);
         wgpuTextureViewRelease(dv);
-        if (heights[s] && !box_gpu_blend_array_height(gpu, encoder, a, s, heights[s])) {
+        if (heights[s] && !box_gpu_blend_array_height(gpu, encoder, a->texture, s, heights[s])) {
             a->serials[s] = UINT32_MAX;
             gpu->blends->retry = true;
         }
@@ -381,6 +720,9 @@ void box_gpu_blend_arrays_fini(
 
     ecs_vec_fini_t(NULL, &gpu->blends->arrays, box_gpu_blend_array_t*);
     ecs_map_fini(&gpu->blends->array_lookup);
+    box_gpu_pipeline_set_fini(&gpu->blends->encoders);
+    BOX_GPU_RELEASE(gpu->blends->encode_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->blends->encode_layout, wgpuBindGroupLayoutRelease);
 }
 
 box_gpu_blend_array_t* box_gpu_blend_array(
@@ -416,6 +758,8 @@ box_gpu_blend_array_t* box_gpu_palette_array(
     key.count = count;
     key.quality = r->quality;
     key.flat = map == BOX_GPU_PALETTE_NORMAL ? UINT64_MAX : 0u;
+    key.palette = 1;
+    key.codec = box_gpu_palette_codec(gpu, map);
     for (s = 0; s < count; s ++) {
         uint32_t h = r->layers[s][BOX_RENDER_BLEND_HEIGHT];
         key.sources[s] = r->layers[s][source] & BOX_RENDER_TEXTURE_TARGET
@@ -427,3 +771,18 @@ box_gpu_blend_array_t* box_gpu_palette_array(
 }
 
 #endif
+
+box_render_texture_codec_t box_render_texture_codec_select(
+    box_render_texture_codec_t request,
+    bool bc,
+    bool astc)
+{
+    box_render_texture_codec_t result = BOX_RENDER_CODEC_NONE;
+    if ((request == BOX_RENDER_CODEC_AUTO || request == BOX_RENDER_CODEC_BC) && bc) {
+        result = BOX_RENDER_CODEC_BC;
+    } else if ((request == BOX_RENDER_CODEC_AUTO || request == BOX_RENDER_CODEC_ASTC) && astc) {
+        result = BOX_RENDER_CODEC_ASTC;
+    }
+
+    return result;
+}

@@ -43,12 +43,16 @@ static void box_cmd_counts(
     int64_t gpu_bytes = draws.page_bytes + gpu.gauge.blend_bytes + graph_bytes;
     *(char**)result->ptr = flecs_asprintf(
         "entities %d  meshes %d  batches %d  instances %d  slots %lld  pages %d  "
-        "materials %d  graphs %d  gpu %.1f MB (pages %.1f, blend %.1f, graphs %.1f)",
+        "materials %d  graphs %d  gpu %.1f MB (pages %.1f, blend %.1f, palettes %.1f %s, "
+        "graphs %.1f)",
         entities.alive_count, cache ? box_mesh_cache_count(cache) : 0,
         draws.batches + draws.impostor_batches, draws.instances + draws.dynamic,
         (long long)draws.page_slots, draws.pages, draws.materials, gpu.gauge.texture_graphs,
         (double)gpu_bytes / BOX_CMD_COUNTS_MB, (double)draws.page_bytes / BOX_CMD_COUNTS_MB,
         (double)gpu.gauge.blend_bytes / BOX_CMD_COUNTS_MB,
+        (double)gpu.gauge.palette_bytes / BOX_CMD_COUNTS_MB,
+        gpu.gauge.palette_codec == BOX_RENDER_CODEC_BC ? "bc"
+            : gpu.gauge.palette_codec == BOX_RENDER_CODEC_ASTC ? "astc" : "rgba8",
         (double)graph_bytes / BOX_CMD_COUNTS_MB);
 }
 

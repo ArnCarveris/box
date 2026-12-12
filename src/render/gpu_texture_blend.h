@@ -33,6 +33,10 @@ typedef struct box_gpu_blends_t {
                                      *   uses were last released */
     bool retry;                     /**< An array of the packet could not be built yet, so the
                                      *   groups keep checking their arrays */
+    WGPUBindGroupLayout encode_layout; /**< Bindings of the encode passes of the palette
+                                     *   arrays: the level of the slice */
+    WGPUPipelineLayout encode_pipeline_layout; /**< Pipeline layout of the encode passes */
+    box_gpu_pipeline_set_t encoders; /**< Encode pipeline per codec and map */
 } box_gpu_blends_t;
 
 /** Bindings of the blend group (blend_layout), fs_blend of mesh.wgsl: the emissive layer and the
@@ -73,6 +77,10 @@ typedef struct box_gpu_blends_t {
 /** BlendUniforms flag: the palette of a Terrain with a biome, whose mask is the control atlas of
  * its grid mesh, read at the cells of the tile of a fragment (terrain_control of terrain.wgsl) */
 #define BOX_GPU_BLEND_TERRAIN (512u)
+
+/** BlendUniforms flag: the normals of the palette are ASTC luminance and alpha, x in red and y
+ * in alpha */
+#define BOX_GPU_BLEND_NORMAL_LA (1024u)
 
 /** BlendUniforms of mesh.wgsl */
 typedef struct box_gpu_blend_uniforms_t {
@@ -367,6 +375,25 @@ void box_gpu_blends_prepare(
 void box_gpu_blend_array_release(
     box_gpu_t *gpu,
     box_gpu_blend_array_t *a);
+
+/** Get the format of the arrays of a map of the palettes compressed with a codec.
+ *
+ * @param codec BOX_RENDER_CODEC_BC or BOX_RENDER_CODEC_ASTC
+ * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
+ * @return The format, Undefined for another codec
+ */
+WGPUTextureFormat box_gpu_palette_format(
+    uint32_t codec,
+    uint32_t map);
+
+/** Get the pipeline that decodes a level of a slice of a palette array into RGBA32Float as the
+ * shaders sample it, for tests.
+ *
+ * @param gpu The backend
+ * @return The pipeline, NULL while it does not exist
+ */
+WGPURenderPipeline box_gpu_palette_decoder(
+    box_gpu_t *gpu);
 
 /** Get the array of one map of the palette of a terrain blend, created on first use and built
  * again when an image of one of its sources changed.

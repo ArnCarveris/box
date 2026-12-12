@@ -57,6 +57,8 @@ const BLEND_HEIGHT: u32 = 4u;
 
 const BLEND_TILES: u32 = 256u;
 
+const BLEND_NORMAL_LA: u32 = 1024u;
+
 // The tiles of a Terrain with a biome (BOX_GPU_BLEND_TERRAIN): the mask is the control atlas of
 // their grid mesh, read at the cells of the tile of a fragment (terrain_control of terrain.wgsl).
 const BLEND_TERRAIN: u32 = 512u;

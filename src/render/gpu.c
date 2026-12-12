@@ -244,6 +244,9 @@ static void box_gpu_device_init(
     gpu->queue = wgpuDeviceGetQueue(gpu->device);
     gpu->timestamps = wgpuDeviceHasFeature(gpu->device, WGPUFeatureName_TimestampQuery);
     gpu->clip_distances = wgpuDeviceHasFeature(gpu->device, WGPUFeatureName_ClipDistances);
+    gpu->texture_bc = wgpuDeviceHasFeature(gpu->device, WGPUFeatureName_TextureCompressionBC);
+    gpu->texture_astc = wgpuDeviceHasFeature(gpu->device,
+        WGPUFeatureName_TextureCompressionASTC);
 done:
     return;
 }
@@ -287,7 +290,9 @@ static void box_gpu_device_init(
     WGPUFeatureName timestamps = WGPUFeatureName_TimestampQuery;
     WGPUFeatureName clip = WGPUFeatureName_ClipDistances;
     WGPUFeatureName first = WGPUFeatureName_IndirectFirstInstance;
-    WGPUFeatureName features[3];
+    WGPUFeatureName bc = WGPUFeatureName_TextureCompressionBC;
+    WGPUFeatureName astc = WGPUFeatureName_TextureCompressionASTC;
+    WGPUFeatureName features[5];
     WGPULimits adapter = WGPU_LIMITS_INIT, limits = WGPU_LIMITS_INIT;
     size_t feature_count = 0;
     if (wgpuAdapterHasFeature(gpu->adapter, timestamps)) {
@@ -300,6 +305,14 @@ static void box_gpu_device_init(
 
     if (wgpuAdapterHasFeature(gpu->adapter, first)) {
         features[feature_count ++] = first;
+    }
+
+    if (wgpuAdapterHasFeature(gpu->adapter, bc)) {
+        features[feature_count ++] = bc;
+    }
+
+    if (wgpuAdapterHasFeature(gpu->adapter, astc)) {
+        features[feature_count ++] = astc;
     }
 
     desc.requiredFeatureCount = feature_count;
@@ -328,6 +341,8 @@ static void box_gpu_device_init(
         gpu->timestamps = wgpuDeviceHasFeature(gpu->device, timestamps);
         gpu->clip_distances = wgpuDeviceHasFeature(gpu->device, clip);
         gpu->first_instance = wgpuDeviceHasFeature(gpu->device, first) && !getenv("BOX_NO_FI");
+        gpu->texture_bc = wgpuDeviceHasFeature(gpu->device, bc);
+        gpu->texture_astc = wgpuDeviceHasFeature(gpu->device, astc);
     }
 }
 
@@ -447,7 +462,9 @@ done:
         .failed = result != 0,
         .timestamps = result == 0 && gpu->timestamps,
         .clip_distances = result == 0 && gpu->clip_distances,
-        .texture_layers = result == 0 ? box_gpu_texture_layers(gpu) : 0
+        .texture_layers = result == 0 ? box_gpu_texture_layers(gpu) : 0,
+        .texture_bc = result == 0 && gpu->texture_bc,
+        .texture_astc = result == 0 && gpu->texture_astc
     };
     ecs_os_mutex_unlock(gpu->lock);
 
@@ -698,8 +715,8 @@ static void box_gpu_render(
 }
 
 /** Take the options and the device loss request of the main thread, which the ring does before
- * each packet; destroy the device when gpu->lose asks for it, which loses it, and check whether
- * the device was lost.
+ * each packet; another palette codec makes the groups look up their arrays again. Destroy the
+ * device when gpu->lose asks for it, which loses it, and check whether the device was lost.
  *
  * @param ctx The backend
  * @return Whether the device was lost, so the ring recreates it
@@ -710,6 +727,10 @@ static bool box_gpu_lost(
     box_gpu_t *gpu = ctx;
     bool lose;
     ecs_os_mutex_lock(gpu->lock);
+    if (gpu->options.palette_codec != gpu->options_set.palette_codec) {
+        gpu->texture_generation ++;
+    }
+
     gpu->options = gpu->options_set;
     lose = gpu->lose;
     gpu->lose = false;

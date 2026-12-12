@@ -493,6 +493,9 @@ typedef struct box_gpu_blend_array_key_t {
                                      *   default of the slice */
     uint32_t heights[BOX_GPU_ARRAY_SLICES]; /**< Texture handle of the height of each slice of
                                      *   BOX_GPU_PALETTE_ORMH, 0 for none, else 0 */
+    uint32_t palette;               /**< 1 for an array of a palette, else 0 */
+    uint32_t codec;                 /**< box_render_texture_codec_t the slices are compressed
+                                     *   with, BC or ASTC, else uncompressed */
 } box_gpu_blend_array_key_t;
 
 /** A texture array of one map of the layers of TextureBlend batches, a slice per layer, shared
@@ -505,7 +508,8 @@ typedef struct box_gpu_blend_array_t {
     uint32_t height_serials[BOX_GPU_ARRAY_SLICES]; /**< Serial of the image of each height
                                      *   it was built from, 0 for none */
     uint32_t version;               /**< Builds of the array, which the bind groups compare */
-    WGPUTexture texture;            /**< The array, BOX_GPU_TEXTURE_FORMAT */
+    WGPUTexture texture;            /**< The array, BOX_GPU_TEXTURE_FORMAT, the format of
+                                     *   box_gpu_palette_format for a compressed palette */
     WGPUTextureView view;           /**< 2D array view of every level, decoded from sRGB for the
                                      *   albedo */
     uint64_t bytes;                 /**< Bytes of the array with its mip levels */
@@ -1008,6 +1012,8 @@ typedef struct box_gpu_t {
     bool first_instance;            /**< The device has indirect-first-instance: indirect draw
                                      *   arguments hold the first visible entry of their run, so a
                                      *   pass binds a page's visible slots once, not per draw */
+    bool texture_bc;                /**< The device has texture-compression-bc */
+    bool texture_astc;              /**< The device has texture-compression-astc */
     box_gpu_bake_t *bake;           /**< Probe captures, created on the first capture */
     box_gpu_atmos_t *atmosphere;    /**< Atmosphere passes */
     ecs_map_t environments;         /**< Handle to box_gpu_environment_t* */

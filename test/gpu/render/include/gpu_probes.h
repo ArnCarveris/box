@@ -22,6 +22,8 @@
 #include "gpu_planar.h"
 #include "gpu_shadow.h"
 #include "gpu_terrain.h"
+#include "gpu_texture.h"
+#include "gpu_texture_blend.h"
 #include "gpu_water.h"
 #include "preprocess.h"
 #include "render_test.h"
@@ -110,6 +112,78 @@ static inline bool box_gpu_read_texture(
     wgpuBufferRelease(staging);
 
     return mapped != NULL;
+}
+
+/** Decode a level of a slice of a palette array into floats as the shaders sample it, through
+ * box_gpu_palette_decoder into an RGBA32Float image, waiting for the copy.
+ *
+ * @param gpu The backend
+ * @param a The array
+ * @param slice The slice
+ * @param level The level
+ * @param out Receives 4 floats per texel of the level, row by row
+ * @return Whether the level was decoded, false while the decode pipeline does not exist
+ */
+static inline bool box_gpu_read_palette(
+    box_gpu_t *gpu,
+    box_gpu_blend_array_t *a,
+    uint32_t slice,
+    uint32_t level,
+    float *out)
+{
+    WGPURenderPipeline pipeline = box_gpu_palette_decoder(gpu);
+    uint32_t width = wgpuTextureGetWidth(a->texture) >> level;
+    uint32_t height = wgpuTextureGetHeight(a->texture) >> level;
+    bool result = false;
+    width = width ? width : 1;
+    height = height ? height : 1;
+    if (!pipeline) {
+        goto done;
+    }
+
+    WGPUTextureViewDescriptor desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+    desc.format = wgpuTextureGetFormat(a->texture);
+    desc.dimension = WGPUTextureViewDimension_2D;
+    desc.baseMipLevel = level;
+    desc.mipLevelCount = 1;
+    desc.baseArrayLayer = slice;
+    desc.arrayLayerCount = 1;
+    if (desc.format == BOX_GPU_TEXTURE_FORMAT && a->key.map == BOX_RENDER_BLEND_ALBEDO) {
+        desc.format = BOX_GPU_TEXTURE_SRGB;
+    }
+
+    WGPUTextureView source = wgpuTextureCreateView(a->texture, &desc);
+    WGPUTexture target = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+        .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc,
+        .dimension = WGPUTextureDimension_2D,
+        .size = { width, height, 1 },
+        .format = WGPUTextureFormat_RGBA32Float,
+        .mipLevelCount = 1,
+        .sampleCount = 1
+    });
+    WGPUTextureView view = wgpuTextureCreateView(target, NULL);
+    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = gpu->blends->encode_layout,
+        .entryCount = 1,
+        .entries = &(WGPUBindGroupEntry){ .binding = 0, .textureView = source }
+    });
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
+        .view = view,
+        .load = WGPULoadOp_Clear,
+        .pipeline = pipeline,
+        .group = group,
+        .label = "palette decode"
+    });
+    box_gpu_submit(gpu, encoder);
+    result = box_gpu_read_texture(gpu, target, 0, (WGPUOrigin3D){0}, width, height,
+        WGPUTextureFormat_RGBA32Float, out);
+    wgpuBindGroupRelease(group);
+    wgpuTextureViewRelease(view);
+    wgpuTextureViewRelease(source);
+    wgpuTextureRelease(target);
+done:
+    return result;
 }
 
 /** Get the bytes of a buffer the GPU backend of a world created for a handle.

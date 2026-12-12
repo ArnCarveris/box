@@ -1928,6 +1928,15 @@
                 ]
             },
             {
+                "id": "PaletteCodec",
+                "testcases": [
+                    "select_codec",
+                    "auto_uses_device",
+                    "none_uncompressed",
+                    "encoded_matches_source"
+                ]
+            },
+            {
                 "id": "TerrainBiome",
                 "testcases": [
                     "two_materials",

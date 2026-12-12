@@ -540,7 +540,8 @@ fn terrain_palette_texel(s: u32, at: vec2f, gx: vec2f, gy: vec2f) -> PaletteTexe
     if ((flags & MATERIAL_HEIGHT) == 0u) {
         o.ormh.a = 0.5;
     }
-    let xy = textureSampleGrad(blend_normal, material_sampler, at, s, gx, gy).xy * 2.0 - 1.0;
+    let n = textureSampleGrad(blend_normal, material_sampler, at, s, gx, gy);
+    let xy = select(n.xy, n.xw, (blending.flags & BLEND_NORMAL_LA) != 0u) * 2.0 - 1.0;
     o.normal = vec3f(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
     return o;
 }

@@ -1,0 +1,89 @@
+// A flat terrain with a biome of two materials whose albedo, ORM, normal and height are noisy
+// texture graphs, so the palette arrays of the terrain hold detail that block compression has to
+// keep. Seen from above by a camera that is the focus.
+
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+
+palette_codec {
+  Scene: {terrain: {texture_blend: true, triplanar: true}}
+
+  camera {
+    Position: {0, 120, 0}
+    Rotation: {-1.5707964, 0, 0}
+    Camera: {fov: 60, near_: 0.5, far_: 4000}
+    WorldFocus
+  }
+
+  view {
+    View: {camera: camera, clear: {enabled: true, color: {255, 0, 255, 255}}}
+  }
+
+  sun {
+    Rotation: {-1.2, 0.4, 0}
+    DirectionalLight: {intensity: 2}
+  }
+
+  ambient {
+    AmbientLight: {intensity: 0.5}
+  }
+
+  stone {
+    relief { nodes.Noise: {frequency: 6, octaves: 4, seed: 1} }
+    grain { nodes.Noise: {frequency: 24, octaves: 2, seed: 2} }
+    color { nodes.Ramp: {input: relief, keys: [{0.2, {90, 80, 70}}, {0.8, {200, 190, 170}}]} }
+    normal_out { nodes.Normal: {height: relief, strength: 4} }
+    orm_out { nodes.Combine: {r: relief, g: grain, b_value: 0, a_value: 1} }
+    albedo { Graph: {output: color, width: 128} }
+    normal { Graph: {output: normal_out, width: 128, format: GraphLinear} }
+    orm { Graph: {output: orm_out, width: 128, format: GraphLinear} }
+    height { Graph: {output: relief, width: 128, format: GraphSingle} }
+  }
+
+  moss {
+    relief { nodes.Noise: {frequency: 10, octaves: 3, seed: 3} }
+    grain { nodes.Noise: {frequency: 30, octaves: 2, seed: 4} }
+    color { nodes.Ramp: {input: relief, keys: [{0.2, {40, 90, 30}}, {0.8, {140, 180, 70}}]} }
+    normal_out { nodes.Normal: {height: relief, strength: 2} }
+    orm_out { nodes.Combine: {r: grain, g: relief, b_value: 0, a_value: 1} }
+    albedo { Graph: {output: color, width: 128} }
+    normal { Graph: {output: normal_out, width: 128, format: GraphLinear} }
+    orm { Graph: {output: orm_out, width: 128, format: GraphLinear} }
+    height { Graph: {output: relief, width: 128, format: GraphSingle} }
+  }
+
+  rock {
+    PbrTextures: {albedo: stone.albedo, orm: stone.orm, normal: stone.normal,
+      height: stone.height}
+    TerrainMaterial: {size: 4}
+  }
+
+  green {
+    PbrTextures: {albedo: moss.albedo, orm: moss.orm, normal: moss.normal, height: moss.height}
+    TerrainMaterial: {size: 4}
+  }
+
+  land {
+    flat { nodes.Constant: {value: {0, 0, 0, 0}} }
+    local { nodes.Coords: {scale: 1} }
+    twice { nodes.Coords: {scale: 2} }
+    world { nodes.Subtract: {a: twice, b: local} }
+    x { nodes.Split: {input: world, channel: ChannelR} }
+    east { nodes.Step: {input: x} }
+
+    ground {
+      Biome: {layers: [{material: rock}, {material: green, weight: east}]}
+    }
+
+    Terrain: {height: flat, biome: ground, tile_size: 64, resolution: 17, levels: 3,
+      lod_distance: 400, min_height: -10, max_height: 80, budget: 512}
+    Rgb: {255, 255, 255}
+    PbrMaterial: {roughness: 1}
+  }
+}

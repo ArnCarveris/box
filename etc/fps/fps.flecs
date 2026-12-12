@@ -619,6 +619,9 @@ template GpuWidget {
         blend {
           GpuRow: {label: "Blend layers", value: box.fps.bytes(s.blend_bytes)}
         }
+        palettes {
+          GpuRow: {label: "Palettes", value: box.fps.bytes(s.palette_bytes)}
+        }
         graphs {
           GpuRow: {label: "Texture graphs", value: box.fps.bytes(s.graph_bytes)}
         }

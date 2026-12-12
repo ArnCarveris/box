@@ -208,6 +208,7 @@ static void box_fps_gpu_resources(
     m->shaders = (int32_t)c->shaders;
     m->instance_bytes = draws->page_bytes;
     m->blend_bytes = now->gauge.blend_bytes;
+    m->palette_bytes = now->gauge.palette_bytes;
     m->graph_bytes = now->gauge.texture_graph_cached_bytes +
         now->gauge.texture_graph_pool_bytes + now->gauge.texture_graph_key_bytes;
     for (i = 0; i < BOX_RENDER_ATMOS_PASSES; i ++) {

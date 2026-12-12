@@ -384,6 +384,8 @@ ECS_STRUCT(GpuMemoryStats, {
     int32_t shaders;            /**< Shader modules alive */
     int64_t instance_bytes;     /**< Bytes of the instance pages */
     int64_t blend_bytes;        /**< Bytes of the texture arrays of the TextureBlend layers */
+    int64_t palette_bytes;      /**< Bytes of the texture arrays of the terrain palettes, part
+                                 *   of blend_bytes */
     int64_t graph_bytes;        /**< Bytes of the texture graph values, pool and key images */
 });
 
