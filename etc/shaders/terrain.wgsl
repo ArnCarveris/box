@@ -1272,7 +1272,8 @@ fn terrain_grass_wind(xz: vec2f, v: vec3f) -> f32 {
 }
 
 // The surface of a fragment of a terrain tile under the far field of the Grass on the terrain
-// (BlendUniforms.grass_*): where the mask channel of the Grass has density it fades in over the
+// (BlendUniforms.grass_*): where the mask channel of the Grass, or on a terrain with a biome the
+// shares of its materials (BlendMaterial.grass), has density it fades in over the
 // distances where the blades thin out and shrink away, by the distance to the eye as the blades
 // fade, so the edge of the blades never shows as a ring. The canopy covers the share of the
 // ground the blades cover from above, more of it at grazing angles, where the eye sees more
@@ -1294,7 +1295,14 @@ fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -
     }
     var density = 1.0;
     let channel = blending.grass_config.x;
-    if (channel != 0u && (blending.flags & BLEND_MASKED) != 0u) {
+    if (blending.grass_config.z != 0u) {
+        let control = terrain_control(f);
+        var share = 0.0;
+        for (var k = 0u; k < 4u; k++) {
+            share += control.w[k] * blending.materials[control.ids[k]].grass;
+        }
+        density = saturate(share);
+    } else if (channel != 0u && (blending.flags & BLEND_MASKED) != 0u) {
         density = saturate(terrain_mask(f)[min(channel - 1u, 3u)]);
     }
     if (density <= 0.0) {

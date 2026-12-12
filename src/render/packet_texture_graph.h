@@ -222,7 +222,8 @@ typedef struct box_render_terrain_material_t {
     float macro;        /**< Patches of the macro variation per meter */
     uint32_t flags;     /**< BOX_RENDER_MATERIAL_* */
     uint32_t variation; /**< Tiling, rotation and macro of its TextureVariation, unorm8 each */
-    uint32_t pad[2];    /**< Zero */
+    uint32_t pad[2];    /**< Zero; the backend puts the bits of the share of the density of the
+                         *   far field of the Grass on the terrain in pad[0] */
 } box_render_terrain_material_t;
 
 /** TextureBlend (MeshShader.texture_blend, Scene.terrain.texture_blend): the shader samples the

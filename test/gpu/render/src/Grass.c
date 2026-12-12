@@ -538,6 +538,43 @@ void Grass_mask_weighs_density(void) {
     ecs_fini(world);
 }
 
+void Grass_materials_weigh_density(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/materials.flecs", true, false);
+    ecs_entity_t terrain = gr_lookup(world, "grass_hills");
+    const char *names[5] = { "grass_everywhere", "grass_on_meadow", "grass_mixed",
+        "grass_on_paving", "grass_short" };
+    double counts[5], tallest[5] = {0};
+    ecs_vec_t blades;
+    int32_t i, k;
+    ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
+    gr_terrain_wait(world, terrain);
+    for (i = 0; i < 5; i ++) {
+        gr_blades(world, gr_lookup(world, names[i]), &blades);
+        counts[i] = ecs_vec_count(&blades);
+        for (k = 0; k < ecs_vec_count(&blades); k ++) {
+            const box_render_grass_blade_t *b = ecs_vec_get_t(&blades,
+                box_render_grass_blade_t, k);
+            tallest[i] = b->height > tallest[i] ? b->height : tallest[i];
+        }
+    }
+
+    /* Meadow and rock weigh 0.5 each: the share of the density is the sum of the weights times
+     * the table, 1, 0.5, 0.75, 0 and 1 */
+    printf("everywhere %.0f, meadow %.0f, mixed %.0f, paving %.0f, short %.0f\n", counts[0],
+        counts[1], counts[2], counts[3], counts[4]);
+    printf("tallest everywhere %.3f, short %.3f\n", tallest[0], tallest[4]);
+    test_assert(counts[0] > 1000);
+    test_assert(counts[1] > counts[0] * 0.4 && counts[1] < counts[0] * 0.6);
+    test_assert(counts[2] > counts[0] * 0.65 && counts[2] < counts[0] * 0.85);
+    test_assert(counts[3] == 0);
+    test_assert(counts[4] > counts[0] * 0.85 && counts[4] < counts[0] * 1.15);
+    test_assert(tallest[4] > 0);
+    test_assert(tallest[4] < tallest[0] * 0.55);
+    gr_expect_no_errors(world);
+    ecs_vec_fini_t(NULL, &blades, box_render_grass_blade_t);
+    ecs_fini(world);
+}
+
 void Grass_stats_show_counts_and_time(void) {
     ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });

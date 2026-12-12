@@ -22,7 +22,7 @@ struct BlendMaterial {
     macro_scale: f32,
     flags: u32,
     variation: u32,
-    pad0: u32,
+    grass: f32,             // Share of the density of the far field of the Grass on the slice
     pad1: u32,
 };
 
@@ -44,7 +44,8 @@ struct BlendUniforms {
     grass_wind_field: vec4f,    // GrassWind.field (grass_wind.wgsl)
     grass_wind_strength: vec4f, // GrassWind.strength
     grass_wind_time: vec4f,     // GrassWind.time
-    grass_config: vec4u,        // Mask channel plus one, 0 for none; 1 with a Grass
+    grass_config: vec4u,        // Mask channel plus one, 0 for none; 1 with a Grass; 1 when
+                                // its density follows the materials (BlendMaterial.grass)
     tiling: array<vec4u, 16>,   // Tiling and rotation of each kind of a TileTerrain on a
                                 // Terrain and 1 where it has an ORM and a normal image
                                 // (pack4x8unorm), four kinds a vector

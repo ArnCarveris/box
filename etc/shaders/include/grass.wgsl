@@ -40,7 +40,7 @@ struct GrassParams {
     blade: vec4f,           // Shortest and tallest blade, narrowest and widest
     base: vec4f,            // Linear color at the base
     tip: vec4f,             // Linear color at the tip
-    config: vec4u,          // Mask channel plus one, 0 for none; 1 on a terrain; seed; blades
+    config: vec4u,          // Field channel plus one, 0 for none; 1 on a terrain; seed; blades
                             // a level holds at most
     shape: vec4f,           // Edge of a clump, how strongly blades follow their clump, variation
                             // over the world, height below which blades fold into a V, 0 for none
@@ -58,6 +58,13 @@ struct GrassParams {
                             // placement, 0 for the one of the view
     hiz: vec4u,             // Width, height and levels of the depth pyramid of the view the
                             // placement culls by occlusion against, 0 levels for none
+    slope: vec4f,           // Degrees of the slope of full density, the fade beyond them, 1
+                            // when set
+    altitude: vec4f,        // Heights of full density in the frame of the terrain, the fade
+                            // beyond them, 1 when set
+    growth: vec4u,          // 1 when the density follows the materials of the terrain
+    table: array<vec4f, 32>, // Share of the density and factor of the height on each slice of
+                            // the palette of the terrain, two slices per vec4
 };
 
 // A blade (box_gpu_grass_blade_t), 64 bytes

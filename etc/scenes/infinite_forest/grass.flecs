@@ -21,7 +21,7 @@ infinite_forest {
     if forest_snow_amount(snow) < GRASS_SNOW_MAX {
       Grass: {
         terrain: infinite_forest.land,
-        mask: 1,
+        field: 1,
         density: GRASS_DENSITY,
         min_height: 0.3 * forest_grass_tall(season, snow),
         max_height: 0.75 * forest_grass_tall(season, snow),

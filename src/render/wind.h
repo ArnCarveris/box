@@ -231,11 +231,14 @@ float box_render_grass_shadow_reach(
  * @param p The packet
  * @param mesh Handle of the grid mesh of the tiles, 0 for none
  * @param out Receives the far field, all zero when no Grass grows on the terrain
+ * @param shares Receives the share of the density of the Grass on each slice of the palette of
+ *        the terrain, 0 where its density does not follow the materials
  * @return Whether a Grass grows on the terrain
  */
 bool box_render_grass_far_of(
     const box_render_packet_t *p,
     uint32_t mesh,
-    box_render_grass_far_t *out);
+    box_render_grass_far_t *out,
+    float shares[BOX_RENDER_GRASS_SLICES]);
 
 #endif

@@ -6,7 +6,7 @@ infinite_grass {
   meadow {
     Grass: {
       terrain: infinite_grass.land,
-      mask: 0,
+      field: 0,
       density: 40,
       min_height: 0.45,
       max_height: 1.0,
@@ -25,7 +25,7 @@ infinite_grass {
   hilltop {
     Grass: {
       terrain: infinite_grass.land,
-      mask: 1,
+      field: 1,
       density: 72,
       min_height: 0.12,
       max_height: 0.32,
@@ -45,7 +45,7 @@ infinite_grass {
   slope {
     Grass: {
       terrain: infinite_grass.land,
-      mask: 2,
+      field: 2,
       density: 16,
       min_height: 0.15,
       max_height: 0.5,

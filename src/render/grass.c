@@ -74,6 +74,54 @@ void box_render_grass_wind(
     time[3] = 0.0f;
 }
 
+/** Fill the slope and altitude ranges of a Grass.
+ *
+ * @param g The Grass, resolved
+ * @param out The grass
+ */
+static void box_render_grass_ranges(
+    const Grass *g,
+    box_render_grass_t *out)
+{
+    const BiomeRange *ranges[2] = { &g->slope, &g->altitude };
+    float *outs[2] = { out->slope, out->altitude };
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        const BiomeRange *r = ranges[i];
+        bool set = r->min != 0.0f || r->max != 0.0f || r->fade != 0.0f;
+        outs[i][0] = r->min;
+        outs[i][1] = r->max > r->min ? r->max : r->min;
+        outs[i][2] = r->fade > 0.0f ? r->fade : 0.0f;
+        outs[i][3] = set ? 1.0f : 0.0f;
+    }
+}
+
+/** Fill the table of the materials of a Grass on a terrain with a biome: the share of the
+ * density and the height of the blades on each slice of the palette of the terrain.
+ *
+ * @param world The world
+ * @param g The Grass, resolved
+ * @param out The grass
+ */
+static void box_render_grass_table(
+    const ecs_world_t *world,
+    const Grass *g,
+    box_render_grass_t *out)
+{
+    const TerrainPalette *p = ecs_get(world, g->terrain, TerrainPalette);
+    int32_t i, s;
+    for (i = 0; p && p->layers && i < BOX_GRASS_MATERIALS; i ++) {
+        const GrassMaterial *m = &g->materials[i];
+        out->materials |= m->material != 0;
+        for (s = 0; m->material && s < BOX_TERRAIN_MATERIALS; s ++) {
+            if (p->materials[s] == m->material) {
+                out->table[s][0] = m->density;
+                out->table[s][1] = m->height;
+            }
+        }
+    }
+}
+
 /** Append a Grass to the packet.
  *
  * @param world The world
@@ -107,7 +155,12 @@ static void box_render_grass(
         out.ground[1] = out.plane;
     }
 
-    out.mask = g.mask;
+    out.field = g.field;
+    box_render_grass_ranges(&g, &out);
+    if (g.terrain) {
+        box_render_grass_table(world, &g, &out);
+    }
+
     out.density = g.density;
     out.height[0] = g.min_height;
     out.height[1] = g.max_height;
@@ -185,19 +238,22 @@ void box_render_grass_far(
     out->range[2] = g->lod[2];
     out->range[3] = g->height[1];
     box_render_grass_wind(wind, out->wind_field, out->wind_strength, out->wind_time);
-    out->config[0] = g->mask >= 0 ? (uint32_t)g->mask + 1u : 0u;
+    out->config[0] = g->field >= 0 ? (uint32_t)g->field + 1u : 0u;
     out->config[1] = 1u;
+    out->config[2] = g->materials ? 1u : 0u;
 }
 
 bool box_render_grass_far_of(
     const box_render_packet_t *p,
     uint32_t mesh,
-    box_render_grass_far_t *out)
+    box_render_grass_far_t *out,
+    float shares[BOX_RENDER_GRASS_SLICES])
 {
     ecs_entity_t terrain = 0;
     bool result = false;
-    int32_t i, count = ecs_vec_count(&p->terrain_samples);
+    int32_t i, s, count = ecs_vec_count(&p->terrain_samples);
     ecs_os_memset_t(out, 0, box_render_grass_far_t);
+    ecs_os_memset_n(shares, 0, float, BOX_RENDER_GRASS_SLICES);
     for (i = 0; mesh && i < count && !terrain; i ++) {
         const box_render_terrain_sample_t *s = ecs_vec_get_t(&p->terrain_samples,
             box_render_terrain_sample_t, i);
@@ -209,6 +265,10 @@ bool box_render_grass_far_of(
         const box_render_grass_t *g = ecs_vec_get_t(&p->grasses, box_render_grass_t, i);
         if (g->terrain == terrain) {
             box_render_grass_far(g, &p->wind, out);
+            for (s = 0; g->materials && s < BOX_RENDER_GRASS_SLICES; s ++) {
+                shares[s] = g->table[s][0];
+            }
+
             result = true;
         }
     }

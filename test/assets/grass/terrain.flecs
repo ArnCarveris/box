@@ -42,11 +42,11 @@ grass_sun {
 }
 
 grass_quarter {
-  Grass: {terrain: grass_hills, mask: 2, density: 16, lod: [30, 60, 120]}
+  Grass: {terrain: grass_hills, field: 2, density: 16, lod: [30, 60, 120]}
 }
 
 grass_full {
-  Grass: {terrain: grass_hills, mask: 3, density: 16, lod: [30, 60, 120], seed: 1}
+  Grass: {terrain: grass_hills, field: 3, density: 16, lod: [30, 60, 120], seed: 1}
 }
 
 grass_unmasked {

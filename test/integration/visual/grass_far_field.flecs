@@ -77,6 +77,6 @@ hills {
 }
 
 meadow {
-  Grass: {terrain: hills, mask: 0, density: 48, min_height: 0.3, max_height: 0.7,
+  Grass: {terrain: hills, field: 0, density: 48, min_height: 0.3, max_height: 0.7,
     lod: [20, 60, 200], variation: 0.8}
 }

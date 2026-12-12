@@ -8,7 +8,9 @@
 // of a finer one. A blade stands for the blocks above that picked it too (its level) and shrinks
 // away as the thinning passes its level, while every blade widens by the share of blades the
 // thinning dropped, so the coverage holds. Its ground is the height of the terrain
-// (terrain_sample.wgsl) or the plane, and a mask channel of the terrain weighs whether it grows.
+// (terrain_sample.wgsl) or the plane, and a field channel of the terrain, the materials of the
+// ground of a terrain with a biome (the table of the params) and the slope and altitude ranges
+// weigh whether it grows; the materials scale its height too.
 // A blade takes the facing, height and lean of the clump it is in, the nearest center of a
 // voronoi pattern of absolute cells of a clump edge, as much as the clump follow says, and the
 // color and height of the variation over the world at its absolute place (grass_field.wgsl). A
@@ -345,6 +347,32 @@ fn grass_turn(a: f32, b: f32) -> f32 {
     return d - TAU * round(d / TAU);
 }
 
+// The weight of a value in a range: 1 from r.x to r.y, fading to 0 over r.z beyond.
+fn grass_range(r: vec4f, v: f32) -> f32 {
+    let d = max(r.x - v, v - r.y);
+    if (d <= 0.0) {
+        return 1.0;
+    }
+    return select(0.0, saturate(1.0 - d / r.z), r.z > 0.0);
+}
+
+// The share of the density and the factor of the height of the blades on the materials of the
+// ground: their weights times the entries of their slices in the table, the height weighed by the
+// density each material grows.
+fn grass_growth(control: TerrainSampleControl) -> vec2f {
+    var density = 0.0;
+    var height = 0.0;
+    for (var k = 0u; k < 4u; k++) {
+        let id = min(control.ids[k], 63u);
+        let entry = params.table[id / 2u];
+        let e = select(entry.xy, entry.zw, (id & 1u) == 1u);
+        let d = control.w[k] * e.x;
+        density += d;
+        height += d * e.y;
+    }
+    return vec2f(density, select(1.0, height / density, density > 0.0));
+}
+
 // A blade the place dispatch made of a cell.
 struct GrassPlaced {
     generated: bool,    // It stands on the ground within the distance and the mask grows it
@@ -374,22 +402,40 @@ fn grass_blade(at_patch: vec2i, lo: vec2f, c: vec2i, first: vec2i, k: u32,
     let offset = (vec2f(c - first) + vec2f(grass_unit(h0), grass_unit(h1))) * params.corner.w;
     var y = params.ground.z;
     var weight = 1.0;
+    var tallness = 1.0;
     if (params.config.y != 0u) {
         let tile = terrain_sample_find(at_patch * i32(params.corner.z), offset);
         if (!tile.found) {
             return out;
         }
 
-        // The mask first: most cells of a Grass on a mask channel do not grow and skip the
-        // height
+        // The field and the materials first: most cells of a Grass on a field or on a few
+        // materials do not grow and skip the height
         if (params.config.x != 0u && terrain_sample_params.strides.z != 0u) {
             weight = terrain_sample_tile_mask(tile)[params.config.x - 1u];
+        }
+        if (params.growth.x != 0u && terrain_sample_controlled()) {
+            let growth = grass_growth(terrain_sample_tile_control(tile));
+            weight *= growth.x;
+            tallness = growth.y;
         }
         if (grass_unit(h2) >= weight) {
             return out;
         }
 
-        y = terrain_sample_tile_height(tile) + terrain_sample_params.origin.w;
+        let h = terrain_sample_tile_height(tile);
+        if (params.altitude.w != 0.0) {
+            weight *= grass_range(params.altitude, h);
+        }
+        if (params.slope.w != 0.0 && grass_unit(h2) < weight) {
+            let up = clamp(terrain_sample_tile_normal(tile).y, -1.0, 1.0);
+            weight *= grass_range(params.slope, degrees(acos(up)));
+        }
+        if (grass_unit(h2) >= weight) {
+            return out;
+        }
+
+        y = h + terrain_sample_params.origin.w;
     }
 
     let xz = lo + offset;
@@ -423,7 +469,7 @@ fn grass_blade(at_patch: vec2i, lo: vec2f, c: vec2i, first: vec2i, k: u32,
     // Before the clump and the variation, which only lower the tallest blade the cell can hold:
     // a cell whose tallest blade is too short or outside the frustum holds none
     let bound = select(0.6, WIND_BOUND, params.wind.strength.x > 0.0);
-    let tallest = params.blade.y * keep;
+    let tallest = params.blade.y * keep * tallness;
     if (tallest < 0.05 * params.blade.x ||
         !grass_sphere_visible(planes, base + vec3f(0.0, 0.5 * tallest, 0.0),
             bound * tallest + width))
@@ -447,7 +493,7 @@ fn grass_blade(at_patch: vec2i, lo: vec2f, c: vec2i, first: vec2i, k: u32,
     // Taller blades toward the center of a clump, all of them as tall as their clump
     let tall = mix(grass_unit(h3), grass_unit(ch1), follow) *
         mix(1.0, 1.0 - CLUMP_HEIGHT * saturate(clump.distance), follow);
-    let height = mix(params.blade.x, params.blade.y, tall) * variation.w * keep;
+    let height = mix(params.blade.x, params.blade.y, tall) * variation.w * keep * tallness;
     if (height < 0.05 * params.blade.x) {
         return out;
     }

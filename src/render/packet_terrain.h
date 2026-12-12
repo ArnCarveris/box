@@ -135,6 +135,9 @@ typedef struct box_render_terrain_sample_t {
                              *   center of a tile of each level where its morph starts and ends */
 } box_render_terrain_sample_t;
 
+/** Slices of the palette of a Terrain the table of a Grass holds (BOX_TERRAIN_MATERIALS) */
+#define BOX_RENDER_GRASS_SLICES (64)
+
 /** A Grass whose blades the GPU backend places around the camera of each lit view of its scene
  * and draws (gpu_grass.c), with its defaults resolved (box_grass_resolve) and its colors
  * linear. Positions and heights are relative to the render origin of the packet. */
@@ -144,7 +147,15 @@ typedef struct box_render_grass_t {
     ecs_entity_t scene;     /**< Scene of the Grass entity, 0 for the default scene */
     float plane;            /**< Y of the plane of a Grass without a terrain */
     float ground[2];        /**< Lowest and highest y of the ground the blades stand on */
-    int32_t mask;           /**< Mask channel that weighs the density, -1 for none */
+    int32_t field;          /**< Mask channel that weighs the density, -1 for none */
+    bool materials;         /**< The terrain has a biome and the Grass lists materials */
+    float table[BOX_RENDER_GRASS_SLICES][2]; /**< With materials, the share of the density and
+                             *   the factor of the height of the blades on each slice of the
+                             *   palette of the terrain, 0 and 0 for a slice without an entry */
+    float slope[4];         /**< Degrees of the slope the blades grow on: lowest and highest of
+                             *   full density, fade beyond them, 1 when set */
+    float altitude[4];      /**< Heights in the frame of the terrain the blades grow on, as
+                             *   slope */
     float density;          /**< Blades per square meter */
     float height[2];        /**< Shortest and tallest blade */
     float fold;             /**< Height below which blades fold into a V, 0 for none */
@@ -180,7 +191,8 @@ typedef struct box_render_grass_far_t {
                              *   Wind (GrassWind.strength) */
     float wind_time[4];     /**< Phase of the swing of the blades, then 0 (GrassWind.time) */
     uint32_t config[4];     /**< Mask channel plus one, 0 for none; 1 when the terrain has a
-                             *   Grass; then 0 */
+                             *   Grass; 1 when its density follows the materials, whose shares
+                             *   are in the material records of the blend (pad[0]); then 0 */
 } box_render_grass_far_t;
 
 /** Share of the distance where the blades of a Grass end at which its far field is full, where

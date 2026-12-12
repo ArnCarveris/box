@@ -1880,6 +1880,7 @@
                     "stays_put_across_origin_move",
                     "follows_terrain_height",
                     "mask_weighs_density",
+                    "materials_weigh_density",
                     "stats_show_counts_and_time",
                     "clumps_share_facing",
                     "never_thinner_than_a_pixel",

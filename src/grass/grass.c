@@ -56,7 +56,13 @@ void box_grass_resolve(
     out->clump_size = box_grass_positive(value->clump_size, BOX_GRASS_CLUMP_SIZE);
     out->clump_follow = box_grass_unit(value->clump_follow, BOX_GRASS_CLUMP_FOLLOW);
     out->variation = box_grass_unit(value->variation, BOX_GRASS_VARIATION);
-    out->mask = value->mask >= 0 && value->mask < 4 ? value->mask : -1;
+    out->field = value->field >= 0 && value->field < 4 ? value->field : -1;
+    for (i = 0; i < BOX_GRASS_MATERIALS; i ++) {
+        GrassMaterial *m = &out->materials[i];
+        m->density = m->material ? box_grass_unit(m->density, 0.0f) : 0.0f;
+        m->height = !m->material ? 0.0f : m->height > 0.0f && m->height <= 1.0f ? m->height : 1.0f;
+    }
+
     for (i = 0; i < BOX_GRASS_LODS; i ++) {
         float d = box_grass_positive(value->lod[i], box_grass_lod[i]);
         float before = i ? out->lod[i - 1] : 0.0f;
@@ -100,9 +106,10 @@ void BoxGrassImport(
     ECS_IMPORT(world, BoxTerrain);
     ECS_IMPORT(world, BoxRender);
 
+    ECS_META_COMPONENT(world, GrassMaterial);
     ECS_META_COMPONENT(world, Grass);
     box_types_default(world, Grass, {
-        .mask = -1,
+        .field = -1,
         .density = BOX_GRASS_DENSITY,
         .min_height = 0.25f,
         .max_height = 0.6f,

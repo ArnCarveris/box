@@ -563,8 +563,14 @@ uint32_t box_gpu_grass_params(
     out->blade[3] = g->width[1];
     ecs_os_memcpy_n(out->base, g->base, float, 3);
     ecs_os_memcpy_n(out->tip, g->tip, float, 3);
-    out->config[0] = g->mask >= 0 ? (uint32_t)g->mask + 1u : 0u;
+    out->config[0] = g->field >= 0 ? (uint32_t)g->field + 1u : 0u;
     out->config[1] = g->terrain ? 1u : 0u;
+    ecs_os_memcpy_n(out->slope, g->slope, float, 4);
+    ecs_os_memcpy_n(out->altitude, g->altitude, float, 4);
+    out->slope[3] = g->terrain ? out->slope[3] : 0.0f;
+    out->altitude[3] = g->terrain ? out->altitude[3] : 0.0f;
+    out->growth[0] = g->terrain && g->materials ? 1u : 0u;
+    ecs_os_memcpy(out->table, g->table, ECS_SIZEOF(out->table));
     out->config[2] = g->seed;
     out->config[3] = capacity;
     out->shape[0] = g->clump[0];

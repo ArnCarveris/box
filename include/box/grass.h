@@ -12,6 +12,7 @@
 #define BOX_GRASS_H
 
 #include "types.h"
+#include "terrain.h"
 
 #ifdef BOX_GRASS_IMPL
 #define ECS_META_IMPL IMPL
@@ -35,6 +36,16 @@ extern "C" {
 /** Farthest distance in meters a Grass reaches, a larger last level distance is clamped */
 #define BOX_GRASS_DISTANCE_MAX (500.0f)
 
+/** Entries of Grass.materials */
+#define BOX_GRASS_MATERIALS (8)
+
+/** How dense and how tall the blades of a Grass are on a TerrainMaterial of its terrain */
+ECS_STRUCT(GrassMaterial, {
+    ecs_entity_t material;  /**< A TerrainMaterial of the biome of the terrain */
+    float density;          /**< Share of Grass.density on it, 0 to 1 */
+    float height;           /**< Factor of the height of the blades on it, 0 to 1, 0 for 1 */
+});
+
 /** A field of grass blades the renderer generates on the GPU around the camera of every lit view
  * of its scene, on its own entity, so several Grass entities can share one terrain.
  *
@@ -43,21 +54,35 @@ extern "C" {
  * segments and 1 triangle end at lod[0..2]; past lod[0] each doubling of distance keeps a quarter.
  *
  * Blades are opaque, lit like the scene, sway with the gust field of a Wind, cast shadows within
- * shadow_distance and take no part in picking. On a Terrain with a TextureBlend the first Grass
- * also shades the terrain beyond its blades as a far field that fades in from lod[0].
+ * shadow_distance and take no part in picking. On a Terrain with a TextureBlend or a biome the
+ * first Grass also shades the terrain beyond its blades as a far field that fades in from lod[0].
+ *
+ * @par Density
+ * The density of a blade is density times the field channel, the slope and altitude ranges and,
+ * on a Terrain with a biome and materials listed, the sum over the four materials of the ground
+ * of their weights times the density of their entry. A material without an entry grows nothing.
+ * The height of a blade scales by the heights of the entries likewise. The materials are those of
+ * the finest tile drawn at the blade, without the merge of its morph band.
  *
  * @code
  * meadow {
- *   Grass: {terrain: hills, mask: 1, density: 40, base_color: {40, 70, 20}}
+ *   Grass: {terrain: hills, density: 40, base_color: {40, 70, 20},
+ *     materials: [{grass, 1}, {dry_grass, 0.4, height: 0.7}], slope: {max: 35, fade: 10}}
  * }
  * @endcode
  */
 ECS_STRUCT(Grass, {
     ecs_entity_t terrain;   /**< Terrain the blades grow on, 0 for the horizontal plane through
                              *   the position of the entity */
-    int32_t mask;           /**< Channel of the masks of the terrain, 0 to 3, that weighs the
+    GrassMaterial materials[8]; /**< Materials of a terrain with a biome the
+                             *   blades grow on, unused slots 0; none for everywhere */
+    int32_t field;          /**< Channel of the masks of the terrain, 0 to 3, that weighs the
                              *   density, everywhere on a terrain without masks; -1 (default)
                              *   for none */
+    BiomeRange slope;       /**< Degrees of the slope of the ground the blades grow on, unset
+                             *   for any */
+    BiomeRange altitude;    /**< Meters of the height of the ground in the frame of the terrain
+                             *   the blades grow on, unset for any */
     float density;          /**< Blades per square meter near the camera, default 48, at most
                              *   BOX_GRASS_DENSITY_MAX */
     float min_height;       /**< Shortest blade in meters, default 0.25 */

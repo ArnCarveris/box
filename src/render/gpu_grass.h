@@ -29,7 +29,7 @@
 #define BOX_GPU_GRASS_PATCHES_MAX (128)
 
 /** Bytes between the params of two Grass entities in a view, the uniform offset alignment */
-#define BOX_GPU_GRASS_PARAMS_STRIDE (512u)
+#define BOX_GPU_GRASS_PARAMS_STRIDE (1024u)
 
 /** Fewest and most blades a level of a Grass holds */
 #define BOX_GPU_GRASS_CAPACITY_MIN (4096u)
@@ -80,9 +80,16 @@ typedef struct box_gpu_grass_params_t {
     uint32_t hiz[4];                /**< Width, height and levels of the depth pyramid of the
                                      *   view the placement culls by occlusion against, 0
                                      *   levels for none */
+    float slope[4];                 /**< Degrees of the slope of full density, the fade beyond
+                                     *   them, 1 when set */
+    float altitude[4];              /**< Heights of full density in the frame of the terrain,
+                                     *   the fade beyond them, 1 when set */
+    uint32_t growth[4];             /**< 1 when the density follows the materials, 0, 0, 0 */
+    float table[BOX_RENDER_GRASS_SLICES / 2][4]; /**< Share of the density and factor of the
+                                     *   height on each slice of the palette, two per vec4 */
 } box_gpu_grass_params_t;
 
-_Static_assert(sizeof(box_gpu_grass_params_t) == 352, "GrassParams of grass.wgsl");
+_Static_assert(sizeof(box_gpu_grass_params_t) == 912, "GrassParams of grass.wgsl");
 _Static_assert(sizeof(box_gpu_grass_params_t) <= BOX_GPU_GRASS_PARAMS_STRIDE,
     "the params of a Grass must fit in their stride");
 

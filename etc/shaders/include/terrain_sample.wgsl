@@ -1,11 +1,12 @@
-// The height, normal and masks of a Terrain with TerrainSampled (box.terrain) by world position,
-// for compute and vertex stages, read from the tiles the terrain draws: the heights of each tile
-// in its slot of the surface assets of the grid mesh (terrain.wgsl) and its masks in its cell of
-// the mask atlas (terrain_mask of mesh_blend.wgsl). A grid per level, centered on the first
-// focus, holds the slot of the tile that draws at each node of the level, so a sample answers
-// from the finest tile that draws at the point: the finest levels around the focus and the
-// coarser ones further out. A point outside every window, outside a bounded terrain or where no
-// tile draws yet is not found.
+// The height, normal, masks and materials of a Terrain with TerrainSampled (box.terrain) by
+// world position, for compute and vertex stages, read from the tiles the terrain draws: the
+// heights of each tile in its slot of the surface assets of the grid mesh (terrain.wgsl), its
+// masks in its cell of the mask atlas (terrain_mask of mesh_blend.wgsl) and the palette slices
+// and weights of a terrain with a biome in its cell of the control atlas (terrain_control of
+// terrain.wgsl). A grid per level, centered on the first focus, holds the slot of the tile that
+// draws at each node of the level, so a sample answers from the finest tile that draws at the
+// point: the finest levels around the focus and the coarser ones further out. A point outside
+// every window, outside a bounded terrain or where no tile draws yet is not found.
 //
 // Positions are world x and z, whole meters and the rest of a meter (terrain_sample), so they
 // stay continuous across moves of the render origin and precise far from the origin of the
@@ -40,7 +41,9 @@ struct TerrainSampleParams {
     strides: vec4u,         // Floats of a row of heights, floats of a slot, texels along an edge
                             // of the masks of a tile (0 without masks), cells across the atlas
     origin_whole: vec4i,    // Absolute x and z of the frame of the terrain, whole meters, then 1
-                            // when the terrain is bounded
+                            // when the terrain is bounded, then the control atlas of a terrain
+                            // with a biome: tile cells | cell intervals << 9 | atlas cells
+                            // across << 16, 0 without one
     origin: vec4f,          // The rest of x and z, the extent of a bounded terrain and the local
                             // y of the frame of the terrain
     foci: array<vec4f, 4>,  // Two foci per vec4, x and z from the corner of the window of level 0
@@ -52,6 +55,7 @@ struct TerrainSampleParams {
 @group(TERRAIN_SAMPLE_GROUP) @binding(1) var<storage, read> terrain_sample_grid: array<u32>;
 @group(TERRAIN_SAMPLE_GROUP) @binding(2) var<storage, read> terrain_sample_heights: array<vec4f>;
 @group(TERRAIN_SAMPLE_GROUP) @binding(3) var terrain_sample_masks: texture_2d<f32>;
+@group(TERRAIN_SAMPLE_GROUP) @binding(4) var terrain_sample_control: texture_2d<f32>;
 
 // The tile that answers at a point
 struct TerrainSampleTile {
@@ -237,6 +241,56 @@ fn terrain_sample_tile_mask(tile: TerrainSampleTile) -> vec4f {
     let coarse = terrain_sample_mask_bilinear(origin + vec2i(texels, 0), (texels + 1) / 2,
         tile.t * 0.5);
     return mix(fine, coarse, tile.morph);
+}
+
+// The palette slices of a tile at a point and their weights, 255 and 0 for an empty slot
+struct TerrainSampleControl {
+    ids: vec4u,
+    w: vec4f,
+};
+
+// Whether the terrain has the control of its tiles, a terrain with a biome.
+fn terrain_sample_controlled() -> bool {
+    return terrain_sample_params.origin_whole.w != 0;
+}
+
+// The control of a tile at its point, at its own level without the merge of its morph band: the
+// ids of the cell of the point and the weights of the cell bilinear between their texels. Ids 0
+// with a weight of 1 without a control atlas.
+fn terrain_sample_tile_control(tile: TerrainSampleTile) -> TerrainSampleControl {
+    var o: TerrainSampleControl;
+    o.w = vec4f(1.0, 0.0, 0.0, 0.0);
+    let packed = u32(terrain_sample_params.origin_whole.w);
+    if (packed == 0u) {
+        return o;
+    }
+
+    let cells = max(packed & 0x1FFu, 2u);
+    let cell = (packed >> 9u) & 0x7Fu;
+    let columns = max(packed >> 16u, 1u);
+    let coarse = cells / 2u;
+    let side = cell + 1u;
+    let width = side * cells + max(side * coarse, cells + coarse);
+    let height = max(side * cells, side * coarse + cells);
+    let origin = vec2u((tile.slot % columns) * width, (tile.slot / columns) * height);
+    let n = max(f32(terrain_sample_params.counts.z) - 1.0, 1.0);
+    let uv = clamp((tile.t - vec2f(TERRAIN_SAMPLE_BORDER)) / n, vec2f(0.0), vec2f(1.0));
+    let q = uv * f32(cells);
+    let c = min(vec2u(q), vec2u(cells - 1u));
+    let local = clamp(q - vec2f(c), vec2f(0.0), vec2f(1.0)) * f32(cell);
+    let i = min(vec2u(local), vec2u(max(cell, 1u) - 1u));
+    let a = local - vec2f(i);
+    let at = origin + c * side + i;
+    let t00 = textureLoad(terrain_sample_control, at, 0).rgb;
+    let t10 = textureLoad(terrain_sample_control, at + vec2u(1u, 0u), 0).rgb;
+    let t01 = textureLoad(terrain_sample_control, at + vec2u(0u, 1u), 0).rgb;
+    let t11 = textureLoad(terrain_sample_control, at + vec2u(1u, 1u), 0).rgb;
+    let t = mix(mix(t00, t10, a.x), mix(t01, t11, a.x), a.y);
+    let ids_at = origin + vec2u(side * cells, side * coarse) + c;
+    o.ids = vec4u(round(textureLoad(terrain_sample_control, ids_at, 0) * 255.0));
+    o.w = vec4f(t, max(1.0 - t.x - t.y - t.z, 0.0));
+    o.w = select(o.w, vec4f(0.0), o.ids == vec4u(255u));
+    return o;
 }
 
 // What the terrain has at an absolute position: whole meters and the rest, which may be any

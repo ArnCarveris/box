@@ -1019,6 +1019,10 @@ static void box_gpu_blend_group_bind(
     u.macro[0] = g->blend.macro[0];
     u.macro[1] = g->blend.macro[1];
     ecs_os_memcpy(u.materials, g->blend.materials, ECS_SIZEOF(u.materials));
+    for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
+        ecs_os_memcpy(&u.materials[m].pad[0], &g->shares[m], ECS_SIZEOF(float));
+    }
+
     if (terrain && g->blend.palette) {
         u.terrain = terrain->terrain->control_cells | (terrain->terrain->control_cell << 9) |
             (terrain->terrain->control.columns << 16);
@@ -1085,6 +1089,7 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     box_gpu_blend_group_t *g = &e->blend;
     int32_t m;
     box_render_grass_far_t grass;
+    float shares[BOX_RENDER_BLEND_SLICES];
     const uint32_t palette_maps[BOX_RENDER_BLEND_MAPS] = { BOX_RENDER_BLEND_ALBEDO,
         BOX_GPU_PALETTE_ORMH, BOX_GPU_PALETTE_NORMAL };
     bool heights = false;
@@ -1094,9 +1099,11 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     }
 
     g->checked = gpu->blends->frame;
-    box_render_grass_far_of(packet, r->terrain, &grass);
+    box_render_grass_far_of(packet, r->terrain, &grass, shares);
     moved = ecs_os_memcmp(&grass, &g->grass, ECS_SIZEOF(box_render_grass_far_t)) != 0;
+    bool reshared = ecs_os_memcmp(shares, g->shares, ECS_SIZEOF(shares)) != 0;
     g->grass = grass;
+    ecs_os_memcpy(g->shares, shares, ECS_SIZEOF(shares));
     if (g->group && g->seen_textures == gpu->texture_generation &&
         g->seen_meshes == gpu->mesh_serial && g->anisotropy == packet->anisotropy)
     {
@@ -1149,6 +1156,7 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     if (stale) {
         box_gpu_blend_group_bind(gpu, g);
         moved = false;
+        reshared = false;
     }
 
 grass:
@@ -1156,6 +1164,17 @@ grass:
         box_gpu_queue_write_buffer(gpu->queue, g->uniforms,
             offsetof(box_gpu_blend_uniforms_t, grass), &g->grass,
             sizeof(box_render_grass_far_t));
+    }
+
+    if (reshared && g->uniforms) {
+        box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES];
+        ecs_os_memcpy(materials, g->blend.materials, ECS_SIZEOF(materials));
+        for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
+            ecs_os_memcpy(&materials[m].pad[0], &g->shares[m], ECS_SIZEOF(float));
+        }
+
+        box_gpu_queue_write_buffer(gpu->queue, g->uniforms,
+            offsetof(box_gpu_blend_uniforms_t, materials), materials, sizeof(materials));
     }
 
 done:

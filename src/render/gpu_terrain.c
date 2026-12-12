@@ -458,7 +458,7 @@ done:
 }
 
 /** Bindings of the bind group of a sampled terrain (terrain_sample.wgsl) */
-#define BOX_GPU_TERRAIN_SAMPLE_BINDINGS (4)
+#define BOX_GPU_TERRAIN_SAMPLE_BINDINGS (5)
 
 _Static_assert(sizeof(box_gpu_terrain_sample_level_t) == 32,
     "TerrainSampleLevel of terrain_sample.wgsl");
@@ -479,6 +479,8 @@ void box_gpu_terrain_init(
         box_gpu_entry_readonly(1, stages, 0),
         box_gpu_entry_readonly(2, stages, 0),
         box_gpu_entry_texture(3, stages, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(4, stages, WGPUTextureSampleType_UnfilterableFloat,
             WGPUTextureViewDimension_2D)
     };
     t->sample_layout = box_gpu_bind_layout_create(gpu,
@@ -609,6 +611,11 @@ static void box_gpu_terrain_params(
             out->layout[2] = m->terrain->masks.texels;
             out->layout[3] = m->terrain->masks.columns;
         }
+
+        if (m->terrain->control.view && m->terrain->control_serials) {
+            out->origin_whole[3] = (int32_t)(m->terrain->control_cells |
+                (m->terrain->control_cell << 9) | (m->terrain->control.columns << 16));
+        }
     }
 
     box_gpu_terrain_split(s->origin[0], &out->origin_whole[0], &out->origin[0]);
@@ -704,6 +711,12 @@ static void box_gpu_terrain_sample(
                 v = 0;
             }
 
+            if (v && params.origin_whole[3] && ((v - 1u) >= m->terrain->control.columns *
+                m->terrain->control.rows || !m->terrain->control_serials[v - 1u]))
+            {
+                v = 0;
+            }
+
             valid[i] = v;
         }
 
@@ -723,6 +736,8 @@ static void box_gpu_terrain_sample(
     WGPUBuffer heights = m && m->own_assets ? m->surface_assets : gpu->no_assets;
     WGPUTextureView masks = m && m->terrain && m->terrain->masks.view
         ? m->terrain->masks.view : gpu->white->linear;
+    WGPUTextureView control = m && m->terrain && m->terrain->control.view
+        ? m->terrain->control.view : gpu->white->linear;
     WGPUBindGroupEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
         {
             .binding = 0,
@@ -731,7 +746,8 @@ static void box_gpu_terrain_sample(
         },
         { .binding = 1, .buffer = ts->grid, .size = ts->grid_size },
         { .binding = 2, .buffer = heights, .size = WGPU_WHOLE_SIZE },
-        { .binding = 3, .textureView = masks }
+        { .binding = 3, .textureView = masks },
+        { .binding = 4, .textureView = control }
     };
     box_gpu_group_get(gpu, &ts->group, gpu->terrain->sample_layout, entries,
         BOX_GPU_TERRAIN_SAMPLE_BINDINGS);
@@ -772,7 +788,7 @@ static WGPUBindGroup box_gpu_terrain_none(
         .usage = WGPUBufferUsage_Storage,
         .size = 16
     });
-    WGPUBindGroupEntry entries[4] = {
+    WGPUBindGroupEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
         {
             .binding = 0,
             .buffer = gpu->terrain->none_params,
@@ -780,11 +796,12 @@ static WGPUBindGroup box_gpu_terrain_none(
         },
         { .binding = 1, .buffer = gpu->terrain->none_grid, .size = 16 },
         { .binding = 2, .buffer = gpu->no_assets, .size = WGPU_WHOLE_SIZE },
-        { .binding = 3, .textureView = gpu->white->linear }
+        { .binding = 3, .textureView = gpu->white->linear },
+        { .binding = 4, .textureView = gpu->white->linear }
     };
     gpu->terrain->none = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = gpu->terrain->sample_layout,
-        .entryCount = 4,
+        .entryCount = BOX_GPU_TERRAIN_SAMPLE_BINDINGS,
         .entries = entries
     });
 done:
