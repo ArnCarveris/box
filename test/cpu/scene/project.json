@@ -19,6 +19,22 @@
     "test": {
         "testsuites": [
             {
+                "id": "Pcg",
+                "testcases": [
+                    "same_seed_same_ids",
+                    "same_ids_by_name",
+                    "neighbors_join_without_doubles",
+                    "grid_cells_join_without_doubles",
+                    "edit_changes_only_affected",
+                    "resize_keeps_inner_instances",
+                    "overrides_survive",
+                    "script_declared_instance_kept",
+                    "cluster_and_choice",
+                    "when_filters",
+                    "remove_area_deletes_instances"
+                ]
+            },
+            {
                 "id": "Spatial",
                 "testcases": [
                     "insert",

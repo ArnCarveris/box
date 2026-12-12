@@ -607,6 +607,10 @@ static ecs_entity_t box_chunk_create(
         .size = {config->cell_size[0], config->cell_size[1], config->cell_size[2]}
     });
 
+    if (!config->template) {
+        goto done;
+    }
+
     ecs_value_t value = ecs_value_new(world, config->template);
     box_chunk_prop_int(world, config->template, value.ptr, "cell_x", work->c[0]);
     box_chunk_prop_int(world, config->template, value.ptr, "cell_y", work->c[1]);
@@ -617,7 +621,7 @@ static ecs_entity_t box_chunk_create(
     const ecs_type_info_t *ti = ecs_get_type_info(world, config->template);
     ecs_set_id(world, result, config->template, (size_t)ti->size, value.ptr);
     ecs_value_fini(world, &value);
-
+done:
     return result;
 }
 
@@ -636,7 +640,8 @@ static void box_chunk_set_level(
     int32_t level)
 {
     const void *ptr = NULL;
-    const ecs_type_info_t *ti = ecs_get_type_info(world, config->template);
+    const ecs_type_info_t *ti = config->template ?
+        ecs_get_type_info(world, config->template) : NULL;
     ChunkGridCell *own = ecs_get_mut(world, cell->entity, ChunkGridCell);
     cell->level = level;
     if (own) {
@@ -644,8 +649,8 @@ static void box_chunk_set_level(
         ecs_modified(world, cell->entity, ChunkGridCell);
     }
 
-    ptr = ecs_get_id(world, cell->entity, config->template);
-    if (ptr && ti) {
+    ptr = ti ? ecs_get_id(world, cell->entity, config->template) : NULL;
+    if (ptr) {
         ecs_value_t value = ecs_value_init(world, config->template, ptr);
         box_chunk_prop_int(world, config->template, value.ptr, "level", level);
         ecs_set_id(world, cell->entity, config->template, (size_t)ti->size, value.ptr);
@@ -1075,7 +1080,9 @@ static void box_chunk_update(
     }
 
     box_chunk_state_t *state = s->state;
-    bool valid = box_chunk_is_template(world, config.template) && config.cell_size[0] > 0 &&
+    bool bare = !config.template && ecs_has(world, grid, PcgArea);
+    bool valid = (bare || box_chunk_is_template(world, config.template)) &&
+        config.cell_size[0] > 0 &&
         config.cell_size[2] > 0 && config.cell_size[1] >= 0;
     bool reset = state->scanned && (state->config.template != config.template ||
         ecs_os_memcmp(state->config.cell_size, config.cell_size, ECS_SIZEOF(vec3)) ||

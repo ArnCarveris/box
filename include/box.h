@@ -46,6 +46,7 @@
 #include "box/transition.h"
 #include "box/interaction.h"
 #include "box/world.h"
+#include "box/pcg.h"
 #include "box/std.h"
 #include "box/asset.h"
 

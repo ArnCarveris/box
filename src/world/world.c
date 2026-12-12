@@ -5,6 +5,7 @@
 
 #define BOX_WORLD_IMPL
 #include "world.h"
+#include "../pcg/pcg.h"
 
 ECS_TAG_DECLARE(WorldFocus);
 ECS_COMPONENT_DECLARE(ChunkGridGate);
@@ -151,6 +152,46 @@ int32_t box_world_focus(
     return result;
 }
 
+/** Register the components of box.world.pcg in its own scope, without their prefix: pcg.Rule,
+ * pcg.Scatter, pcg.Area.
+ *
+ * @param world The world, in the scope of box.world
+ */
+static void box_world_pcg_register(
+    ecs_world_t *world)
+{
+    ecs_entity_t module = ecs_get_scope(world);
+    ecs_entity_t pcg = ecs_entity(world, { .name = "pcg" });
+    ecs_add_id(world, pcg, EcsModule);
+    ecs_set_scope(world, pcg);
+    ecs_set_name_prefix(world, "Pcg");
+    PcgRule = ecs_id(PcgRule) = ecs_entity(world, { .name = "Rule" });
+    PcgPlaced = ecs_id(PcgPlaced) = ecs_entity(world, { .name = "Placed" });
+    ECS_META_COMPONENT(world, PcgRange);
+    ECS_META_COMPONENT(world, PcgCount);
+    ECS_META_COMPONENT(world, PcgSpan);
+    ECS_META_COMPONENT(world, PcgItem);
+    ECS_META_COMPONENT(world, PcgOption);
+    ECS_META_COMPONENT(world, PcgFit);
+    ECS_META_COMPONENT(world, PcgScatter);
+    ECS_META_COMPONENT(world, PcgCluster);
+    ECS_META_COMPONENT(world, PcgPlace);
+    ECS_META_COMPONENT(world, PcgChoice);
+    ECS_META_COMPONENT(world, PcgWhen);
+    ECS_META_COMPONENT(world, PcgArea);
+    ECS_META_COMPONENT(world, PcgStatus);
+    ecs_add_id(world, ecs_id(PcgStatus), RuntimeState);
+    ecs_set_name_prefix(world, NULL);
+    ecs_set_scope(world, module);
+
+    box_types_default(world, PcgScatter, { .density = 1 });
+    box_types_default(world, PcgCluster, { .count = {1, 1}, .radius = 4 });
+    box_types_default(world, PcgPlace, { .yaw = 360, .scale = {1, 1} });
+    box_owned_hooks(world, PcgWhen, BOX_OWNED_VEC(PcgWhen, materials, ecs_entity_t));
+    box_types_default(world, PcgWhen, { .material_min = 0.5f, .field = -1, .chance = 1 });
+    box_types_default(world, PcgArea, { .chunk = 64 });
+}
+
 void BoxWorldImport(
     ecs_world_t *world)
 {
@@ -184,4 +225,6 @@ void BoxWorldImport(
     box_world_scatter_import(world);
     box_world_path_place_import(world);
     box_world_footprints_import(world);
+    box_world_pcg_register(world);
+    box_world_pcg_import(world);
 }

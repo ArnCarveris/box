@@ -44,7 +44,7 @@ extern ECS_TAG_DECLARE(WorldFocus);
  * budget; a cell moves past a radius by hysteresis before it changes level or unloads.
  */
 ECS_STRUCT(ChunkGrid, {
-    ecs_entity_t template; /**< Script template set on every cell */
+    ecs_entity_t template; /**< Script template on every cell, 0 for bare cells of a pcg.Area */
     vec3 cell_size;      /**< Size of a cell in meters, Y 0 for a 2D grid in XZ, default 32 0 32 */
     float levels[8];     /**< Increasing ring radii in meters, the first 0 ends them; beyond the
                           *   last a cell unloads, default 128 */

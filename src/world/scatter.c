@@ -1,33 +1,17 @@
 /**
  * @file world/scatter.c
- * @brief Scatter: deterministic placement of weighted prefab instances over a region or a
- * ChunkGrid cell, by density and spacing, filtered by the ground and created in bulk as root
- * entities that the scatter owns, so the instances of all scatters share tables.
+ * @brief Scatter: the front end of the scatter production of the placement grammar
+ * (pcg/eval.c) over a region or a ChunkGrid cell, with the filters of its ground and avoid, whose
+ * instances are root entities that the scatter owns, diffed by id and created in bulk.
  *
  * Candidates lie on a lattice in absolute world coordinates, each a function of its lattice
  * cell and the seed, so a region only picks the candidates within it and adjacent regions join.
  */
 
 #include "world.h"
+#include "../pcg/pcg.h"
 #include "../terrain/terrain.h"
 #include <math.h>
-
-/** Candidates an evaluation visits at most, beyond which a Scatter places nothing */
-#define BOX_SCATTER_MAX_CANDIDATES (1 << 22)
-
-/** Intensity of the Poisson disk process of a spacing d, times d squared: (1 - e^-2pi) / pi */
-#define BOX_SCATTER_POISSON_RATE (0.31769)
-
-/** Salts of the random values of a candidate */
-#define BOX_SCATTER_SALT_X (1u)
-#define BOX_SCATTER_SALT_Z (2u)
-#define BOX_SCATTER_SALT_PRIORITY (3u)
-#define BOX_SCATTER_SALT_KEEP (4u)
-#define BOX_SCATTER_SALT_MASK (5u)
-#define BOX_SCATTER_SALT_ITEM (6u)
-#define BOX_SCATTER_SALT_YAW (7u)
-#define BOX_SCATTER_SALT_SCALE (8u)
-#define BOX_SCATTER_SALT_KIND (9u)
 
 /** Tiles at most that the band of kind_edge reaches */
 #define BOX_SCATTER_KIND_REACH (32)
@@ -37,18 +21,12 @@
 #define BOX_SCATTER_TILE_PASS (1)
 #define BOX_SCATTER_TILE_EXCLUDED (2)
 
-/** Outcomes of a candidate */
-#define BOX_SCATTER_KEPT (0)
-#define BOX_SCATTER_THINNED (1)
-#define BOX_SCATTER_FILTERED (2)
-
 /** What the last finished evaluation of a Scatter read, to tell whether it has to run again */
 typedef struct box_scatter_track_t {
     uint64_t ground;           /**< Fingerprint of the heights and masks it read */
     uint64_t placement;        /**< Fingerprint of where it read them: its region, the plane it
                                 *   placed on, the regions of the scatters it avoids and the
                                 *   frames of the terrains */
-    uint64_t placed;           /**< Hash of the instances it placed */
     double rect[4];            /**< Absolute region, empty when it had none */
     double margin;             /**< Meters around the region whose ground it read */
 } box_scatter_track_t;
@@ -61,7 +39,7 @@ typedef struct ScatterState {
     uint64_t pass;             /**< Run of the system that last visited it */
     uint64_t deps;             /**< Sum of the versions of the entities it read */
     box_scatter_track_t track; /**< What the last evaluation read */
-    ecs_vec_t instances;       /**< ecs_entity_t of the instances it placed */
+    box_pcg_roots_t instances; /**< The instances it placed, by id */
 } ScatterState;
 
 static ECS_COMPONENT_DECLARE(ScatterState);
@@ -78,11 +56,14 @@ typedef struct box_scatter_queue_t {
     uint64_t revision;         /**< box_terrain_revision at the last run of the system */
 } box_scatter_queue_t;
 
-/** A Scatter prepared for sampling */
+/** A Scatter prepared for sampling: its production and the filters of its front end */
 typedef struct box_scatter_ctx_t {
     ecs_world_t *world;        /**< The world */
     const Scatter *config;     /**< The scatter */
-    ecs_entity_t terrain;      /**< Ground Terrain, 0 for the plane */
+    box_pcg_program_t program; /**< Its production */
+    box_pcg_lattice_t lattice; /**< Its lattice */
+    box_pcg_eval_t eval;       /**< Its evaluation, for the ground */
+    bool valid;                /**< Whether it places anything */
     bool masks;                /**< Filters by a mask channel of the terrain */
     bool normals;              /**< Needs the normal of the ground */
     bool kinds;                /**< Filters by the kind of the tile of the ground */
@@ -95,35 +76,11 @@ typedef struct box_scatter_ctx_t {
     bool outside;              /**< Whether a point outside the grid passes the kind filter */
     int32_t reach;             /**< Tiles that the band of kind_edge reaches */
     double edge;               /**< Width of the band, at most reach tiles */
-    double frame[3];           /**< World position of the origin of the frame of the terrain */
-    double plane;              /**< Absolute Y of the plane without a terrain */
-    double lattice;            /**< Edge of a cell of the lattice of candidates */
-    double spacing;            /**< Least distance between instances */
-    double jitter;             /**< Range of a candidate within its lattice cell */
-    double keep;               /**< Chance that a spaced candidate stays */
-    bool clip;                 /**< Candidates must be within rect */
+    bool clip;                 /**< Candidates of an avoided scatter must be within rect */
     double rect[4];            /**< Absolute region: x0, z0, x1, z1, x1 and z1 excluded */
-    float weight;              /**< Sum of the weights of the items */
+    struct box_scatter_ctx_t *avoid; /**< The scatters it avoids */
+    int32_t avoid_count;       /**< Number of them */
 } box_scatter_ctx_t;
-
-/** The ground under a candidate */
-typedef struct box_scatter_ground_t {
-    double y;                  /**< Absolute Y of the ground */
-    float height;              /**< Height that the filter reads: of the terrain, 0 on a plane */
-    vec3 normal;               /**< Unit normal */
-    float slope;               /**< Slope in degrees */
-    float mask;                /**< Value of the filtering mask channel, 1 without */
-    float kind;                /**< Weight of the kind filter, 1 without */
-    float material;            /**< Summed weight of the listed materials, 1 without */
-} box_scatter_ground_t;
-
-/** An instance waiting for creation */
-typedef struct box_scatter_instance_t {
-    int32_t item;              /**< Index of the item */
-    Position p;                /**< Absolute position */
-    Rotation r;                /**< Rotation */
-    Scale s;                   /**< Scale */
-} box_scatter_instance_t;
 
 /** Construct Scatter values with the defaults, their padding zero so that the system can
  * compare a set value with the last evaluated one by bytes.
@@ -170,7 +127,7 @@ static void box_scatter_state_ctor(
     (void)ti;
     ecs_os_memset(values, 0, ECS_SIZEOF(ScatterState) * count);
     for (i = 0; i < count; i ++) {
-        ecs_vec_init_t(NULL, &values[i].instances, ecs_entity_t, 0);
+        box_pcg_roots_init(&values[i].instances);
     }
 }
 
@@ -189,7 +146,7 @@ static void box_scatter_state_dtor(
     int32_t i;
     (void)ti;
     for (i = 0; i < count; i ++) {
-        ecs_vec_fini_t(NULL, &values[i].instances, ecs_entity_t);
+        box_pcg_roots_fini(&values[i].instances);
     }
 }
 
@@ -210,9 +167,9 @@ static void box_scatter_state_move(
     int32_t i;
     (void)ti;
     for (i = 0; i < count; i ++) {
-        ecs_vec_fini_t(NULL, &dst[i].instances, ecs_entity_t);
+        box_pcg_roots_fini(&dst[i].instances);
         dst[i] = src[i];
-        ecs_vec_init_t(NULL, &src[i].instances, ecs_entity_t, 0);
+        box_pcg_roots_init(&src[i].instances);
     }
 }
 
@@ -233,24 +190,6 @@ static void box_scatter_state_copy(
     (void)src_ptr;
     box_scatter_state_dtor(dst_ptr, count, ti);
     box_scatter_state_ctor(dst_ptr, count, ti);
-}
-
-/** Delete instances that are still alive.
- *
- * @param world The world
- * @param instances The ecs_entity_t
- */
-static void box_scatter_delete(
-    ecs_world_t *world,
-    const ecs_vec_t *instances)
-{
-    const ecs_entity_t *entities = ecs_vec_first_t(instances, ecs_entity_t);
-    int32_t i, count = ecs_vec_count(instances);
-    for (i = 0; i < count; i ++) {
-        if (ecs_is_alive(world, entities[i])) {
-            ecs_delete(world, entities[i]);
-        }
-    }
 }
 
 /** Get how often the Scatter or TileTerrain of an entity changed.
@@ -379,8 +318,7 @@ static void box_scatter_state_on_remove(
     }
 
     for (i = 0; i < it->count; i ++) {
-        box_scatter_delete(it->world, &states[i].instances);
-        ecs_vec_clear(&states[i].instances);
+        box_pcg_roots_clear(it->world, &states[i].instances);
     }
 
 done:
@@ -404,8 +342,7 @@ static void box_scatter_on_remove(
         box_scatter_notify(it->world, it->ctx, it->entities[i]);
         ScatterState *state = ecs_get_mut(it->world, it->entities[i], ScatterState);
         if (state) {
-            box_scatter_delete(it->world, &state->instances);
-            ecs_vec_clear(&state->instances);
+            box_pcg_roots_clear(it->world, &state->instances);
             state->done = false;
         }
     }
@@ -414,65 +351,6 @@ done:
     return;
 }
 
-/** Hash a lattice cell of a seed for a salt.
- *
- * @param seed The seed
- * @param ix Column of the lattice cell
- * @param iz Row of the lattice cell
- * @param salt What the value is for
- * @return The hash
- */
-static uint64_t box_scatter_hash(
-    int32_t seed,
-    int64_t ix,
-    int64_t iz,
-    uint32_t salt)
-{
-    uint64_t h = box_random_mix((uint64_t)(uint32_t)seed ^ ((uint64_t)salt << 32));
-    h = box_random_mix(h ^ ((uint64_t)ix * BOX_RANDOM_GOLDEN));
-    h = box_random_mix(h ^ ((uint64_t)iz * 0xC2B2AE3D27D4EB4Full));
-
-    return h;
-}
-
-/** Get a random value of a lattice cell in [0, 1).
- *
- * @param ctx The scatter
- * @param ix Column of the lattice cell
- * @param iz Row of the lattice cell
- * @param salt What the value is for
- * @return The value
- */
-static double box_scatter_random(
-    const box_scatter_ctx_t *ctx,
-    int64_t ix,
-    int64_t iz,
-    uint32_t salt)
-{
-    uint64_t h = box_scatter_hash(ctx->config->seed, ix, iz, salt);
-
-    return box_random_double(h);
-}
-
-/** Get the position of the candidate of a lattice cell in absolute X and Z.
- *
- * @param ctx The scatter
- * @param ix Column of the lattice cell
- * @param iz Row of the lattice cell
- * @param out Receives X and Z
- */
-static void box_scatter_candidate(
-    const box_scatter_ctx_t *ctx,
-    int64_t ix,
-    int64_t iz,
-    double out[2])
-{
-    double margin = (ctx->lattice - ctx->jitter) * 0.5;
-    out[0] = (double)ix * ctx->lattice + margin +
-        box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_X) * ctx->jitter;
-    out[1] = (double)iz * ctx->lattice + margin +
-        box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_Z) * ctx->jitter;
-}
 
 /** Find the terrain a scatter places on.
  *
@@ -484,14 +362,7 @@ static ecs_entity_t box_scatter_terrain(
     const ecs_world_t *world,
     const Scatter *config)
 {
-    ecs_entity_t result = 0;
-    if (config->ground && ecs_id(Terrain) && ecs_is_alive(world, config->ground) &&
-        ecs_has(world, config->ground, Terrain))
-    {
-        result = config->ground;
-    }
-
-    return result;
+    return box_pcg_terrain(world, config->ground);
 }
 
 /** Get the entities a scatter reads: its ground, the scatters it avoids and their grounds.
@@ -594,6 +465,7 @@ static void box_scatter_release(
     ecs_os_free(ctx->tiles);
     ctx->tiles = NULL;
     ctx->kinds = false;
+    box_pcg_program_fini(&ctx->program);
 }
 
 /** Prepare the kind filter of a scatter: the tiles of the TileTerrain of its ground that pass.
@@ -607,7 +479,7 @@ static void box_scatter_prepare_kinds(
     box_scatter_ctx_t *ctx)
 {
     const Scatter *c = ctx->config;
-    const TileTerrain *t = ecs_get(ctx->world, ctx->terrain, TileTerrain);
+    const TileTerrain *t = ecs_get(ctx->world, ctx->eval.ground.terrain, TileTerrain);
     bool include = false, exclude = false;
     int32_t i, k;
     for (i = 0; i < BOX_WORLD_SCATTER_KINDS; i ++) {
@@ -651,117 +523,6 @@ static void box_scatter_prepare_kinds(
         ctx->edge = fmin((double)c->kind_edge, (double)ctx->reach * size);
     }
 }
-
-/** Prepare a scatter for sampling: its lattice, spacing, chance to keep and ground.
- *
- * @param world The world
- * @param config The scatter
- * @param ctx Receives the prepared scatter
- * @return Whether the scatter places anything
- */
-static bool box_scatter_prepare(
-    ecs_world_t *world,
-    const Scatter *config,
-    box_scatter_ctx_t *ctx)
-{
-    double density = (double)config->density / 100.0;
-    double spacing = config->spacing > 0 ? (double)config->spacing : 0.0;
-    int32_t i;
-    *ctx = (box_scatter_ctx_t){ .world = world, .config = config };
-    for (i = 0; i < BOX_WORLD_SCATTER_ITEMS; i ++) {
-        if (config->items[i].prefab && config->items[i].weight > 0) {
-            ctx->weight += config->items[i].weight;
-        }
-    }
-
-    bool result = density > 0 && isfinite(density) && ctx->weight > 0 && isfinite(spacing);
-    if (result && config->mode == ScatterPoisson) {
-        double d = spacing > 0 ? spacing : sqrt(BOX_SCATTER_POISSON_RATE / density);
-        double rate = BOX_SCATTER_POISSON_RATE / (d * d);
-        ctx->spacing = d;
-        ctx->lattice = d / sqrt(2.0);
-        ctx->jitter = ctx->lattice;
-        ctx->keep = density < rate ? density / rate : 1.0;
-    } else if (result) {
-        double lattice = sqrt(1.0 / density);
-        ctx->lattice = lattice > spacing ? lattice : spacing;
-        ctx->spacing = spacing;
-        ctx->jitter = ctx->lattice - spacing;
-        ctx->keep = density * ctx->lattice * ctx->lattice;
-        ctx->keep = ctx->keep < 1.0 ? ctx->keep : 1.0;
-    }
-
-    ctx->terrain = box_scatter_terrain(world, config);
-    if (ctx->terrain) {
-        const Terrain *t = ecs_get(world, ctx->terrain, Terrain);
-        box_terrain_origin(world, ctx->terrain, ctx->frame);
-
-        ctx->masks = t->masks && config->mask_channel >= 0 && config->mask_channel < 4;
-        box_scatter_prepare_kinds(ctx);
-        for (i = 0; i < 8; i ++) {
-            ctx->materials |= config->materials[i] != 0;
-        }
-
-        if (ctx->materials) {
-            box_terrain_material_weight(world, ctx->terrain, 0, 0, 0, NULL);
-        }
-    }
-
-    ctx->normals = config->align > 0 || config->slope_min > 0 || config->slope_max < 90;
-    result = result && ctx->lattice > 0;
-    if (!result) {
-        box_scatter_release(ctx);
-    }
-
-    return result;
-}
-
-/** Check that the candidate of a lattice cell is spaced from its neighbors and survives the
- * thinning of the density.
- *
- * In Poisson mode a candidate stays when no candidate within the spacing has a higher
- * priority, which only the candidates of the two lattice cells around can be.
- *
- * @param ctx The scatter
- * @param ix Column of the lattice cell
- * @param iz Row of the lattice cell
- * @param p The candidate
- * @return Whether it stays
- */
-static bool box_scatter_spaced(
-    const box_scatter_ctx_t *ctx,
-    int64_t ix,
-    int64_t iz,
-    const double p[2])
-{
-    bool result = true;
-    int32_t dx, dz;
-    if (ctx->config->mode == ScatterPoisson) {
-        uint64_t own = box_scatter_hash(ctx->config->seed, ix, iz, BOX_SCATTER_SALT_PRIORITY);
-        double d2 = ctx->spacing * ctx->spacing;
-        for (dz = -2; dz <= 2 && result; dz ++) {
-            for (dx = -2; dx <= 2 && result; dx ++) {
-                uint64_t other = box_scatter_hash(ctx->config->seed, ix + dx, iz + dz,
-                    BOX_SCATTER_SALT_PRIORITY);
-                bool higher = other > own || (other == own && (dz > 0 || (!dz && dx > 0)));
-                double q[2];
-                if ((!dx && !dz) || !higher) {
-                    continue;
-                }
-
-                box_scatter_candidate(ctx, ix + dx, iz + dz, q);
-                result = (q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) >= d2;
-            }
-        }
-    }
-
-    if (result && ctx->keep < 1.0) {
-        result = box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_KEEP) < ctx->keep;
-    }
-
-    return result;
-}
-
 /** Check whether a tile passes the kind filter.
  *
  * @param ctx The scatter
@@ -840,61 +601,6 @@ static float box_scatter_kind_weight(
 
     return result;
 }
-
-/** Sample the ground of a scatter under a point.
- *
- * @param ctx The scatter
- * @param p Absolute X and Z
- * @param out Receives the ground
- * @return Whether the ground there is known
- */
-static bool box_scatter_ground(
-    const box_scatter_ctx_t *ctx,
-    const double p[2],
-    box_scatter_ground_t *out)
-{
-    bool result = true;
-    *out = (box_scatter_ground_t){ .y = ctx->plane, .normal = {0, 1, 0}, .mask = 1, .kind = 1,
-        .material = 1 };
-    if (ctx->terrain) {
-        double x = p[0] - ctx->frame[0], z = p[1] - ctx->frame[2];
-        float h = 0;
-        result = box_terrain_height(ctx->world, ctx->terrain, x, z, &h);
-        out->y = ctx->frame[1] + (double)h;
-        out->height = h;
-        if (result && ctx->normals) {
-            result = box_terrain_normal(ctx->world, ctx->terrain, x, z, out->normal);
-            float ny = out->normal[1] < -1 ? -1 : out->normal[1] > 1 ? 1 : out->normal[1];
-            out->slope = acosf(ny) * (float)(180.0 / GLM_PI);
-        }
-
-        if (result && ctx->masks) {
-            vec4 m = {0, 0, 0, 0};
-            result = box_terrain_mask(ctx->world, ctx->terrain, x, z, m);
-            out->mask = m[ctx->config->mask_channel];
-        }
-
-        if (result && ctx->kinds) {
-            out->kind = box_scatter_kind_weight(ctx, x, z);
-        }
-
-        if (result && ctx->materials) {
-            ecs_entity_t m[4];
-            float w[4];
-            int32_t i, k;
-            result = box_terrain_material(ctx->world, ctx->terrain, x, z, m, w);
-            out->material = 0;
-            for (i = 0; i < 4; i ++) {
-                for (k = 0; m[i] && k < 8; k ++) {
-                    out->material += ctx->config->materials[k] == m[i] ? w[i] : 0.0f;
-                }
-            }
-        }
-    }
-
-    return result;
-}
-
 /** Get the weight of a mask value: 1 within the range, fading to 0 over the edge outside it.
  *
  * @param config The scatter
@@ -912,75 +618,6 @@ static float box_scatter_mask_weight(
     return result > 0 ? result : 0;
 }
 
-/** Check the filters of a scatter on the ground of a candidate.
- *
- * @param ctx The scatter
- * @param ix Column of the lattice cell
- * @param iz Row of the lattice cell
- * @param g The ground
- * @return Whether the candidate passes
- */
-static bool box_scatter_filter(
-    const box_scatter_ctx_t *ctx,
-    int64_t ix,
-    int64_t iz,
-    const box_scatter_ground_t *g)
-{
-    const Scatter *c = ctx->config;
-    bool result = true;
-    if (c->height_min < c->height_max) {
-        result = g->height >= c->height_min && g->height <= c->height_max;
-    }
-
-    if (result && ctx->normals) {
-        result = g->slope >= c->slope_min && g->slope <= c->slope_max;
-    }
-
-    if (result && ctx->masks) {
-        float w = box_scatter_mask_weight(c, g->mask);
-        result = w >= 1.0f ||
-            (w > 0 && box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_MASK) < (double)w);
-    }
-
-    if (result && ctx->kinds) {
-        float w = g->kind;
-        result = w >= 1.0f ||
-            (w > 0 && box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_KIND) < (double)w);
-    }
-
-    if (result && ctx->materials) {
-        result = g->material >= c->material_min;
-    }
-
-    return result;
-}
-
-/** Decide on the candidate of a lattice cell, without avoid.
- *
- * @param ctx The scatter
- * @param ix Column of the lattice cell
- * @param iz Row of the lattice cell
- * @param p The candidate
- * @param g Receives the ground of a kept candidate
- * @return BOX_SCATTER_KEPT, BOX_SCATTER_THINNED or BOX_SCATTER_FILTERED
- */
-static int32_t box_scatter_accept(
-    const box_scatter_ctx_t *ctx,
-    int64_t ix,
-    int64_t iz,
-    const double p[2],
-    box_scatter_ground_t *g)
-{
-    int32_t result = BOX_SCATTER_KEPT;
-    if (!box_scatter_spaced(ctx, ix, iz, p)) {
-        result = BOX_SCATTER_THINNED;
-    } else if (!box_scatter_ground(ctx, p, g) || !box_scatter_filter(ctx, ix, iz, g)) {
-        result = BOX_SCATTER_FILTERED;
-    }
-
-    return result;
-}
-
 /** Check whether a scatter places an instance within a radius of a point, wherever its regions
  * are: within its extent when it has one, anywhere for the cells of a grid.
  *
@@ -990,21 +627,24 @@ static int32_t box_scatter_accept(
  * @return Whether it does
  */
 static bool box_scatter_near(
-    const box_scatter_ctx_t *ctx,
+    box_scatter_ctx_t *ctx,
     const double p[2],
     double radius)
 {
-    int64_t x0 = (int64_t)floor((p[0] - radius) / ctx->lattice);
-    int64_t x1 = (int64_t)floor((p[0] + radius) / ctx->lattice);
-    int64_t z0 = (int64_t)floor((p[1] - radius) / ctx->lattice);
-    int64_t z1 = (int64_t)floor((p[1] + radius) / ctx->lattice);
+    const box_pcg_lattice_t *lat = &ctx->lattice;
+    const box_pcg_prod_t *prod = ecs_vec_first_t(&ctx->program.prods, box_pcg_prod_t);
+    int64_t x0 = (int64_t)floor((p[0] - radius) / lat->lattice);
+    int64_t x1 = (int64_t)floor((p[0] + radius) / lat->lattice);
+    int64_t z0 = (int64_t)floor((p[1] - radius) / lat->lattice);
+    int64_t z1 = (int64_t)floor((p[1] + radius) / lat->lattice);
     int64_t ix, iz;
     bool result = false;
     for (iz = z0; iz <= z1 && !result; iz ++) {
         for (ix = x0; ix <= x1 && !result; ix ++) {
-            box_scatter_ground_t g;
+            box_pcg_elem_t elem;
+            box_pcg_sample_t g;
             double q[2];
-            box_scatter_candidate(ctx, ix, iz, q);
+            box_pcg_lattice_candidate(lat, ix, iz, q);
             double dx = q[0] - p[0], dz = q[1] - p[1];
             if (dx * dx + dz * dz >= radius * radius) {
                 continue;
@@ -1016,11 +656,176 @@ static bool box_scatter_near(
                 continue;
             }
 
-            result = box_scatter_accept(ctx, ix, iz, q, &g) == BOX_SCATTER_KEPT;
+            result = box_pcg_scatter_accept(&ctx->eval, prod, lat, ix, iz, q, &elem, &g) ==
+                BOX_PCG_KEPT;
         }
     }
 
     return result;
+}
+
+/** Read what the filters of a scatter need of the ground under a candidate beyond its height.
+ *
+ * @param ctx The scatter
+ * @param g The ground, its normal read when needed
+ * @param mask Receives the value of the filtering mask channel, 1 without
+ * @param kind Receives the weight of the kind filter, 1 without
+ * @param material Receives the summed weight of the listed materials, 1 without
+ * @return Whether the ground there is known
+ */
+static bool box_scatter_ground(
+    box_scatter_ctx_t *ctx,
+    box_pcg_sample_t *g,
+    float *mask,
+    float *kind,
+    float *material)
+{
+    const box_pcg_ground_t *gr = &ctx->eval.ground;
+    double x = g->x - gr->frame[0], z = g->z - gr->frame[2];
+    bool result = true;
+    *mask = *kind = *material = 1.0f;
+    if (gr->terrain && ctx->normals) {
+        result = box_pcg_sample_normal(gr, g);
+    }
+
+    if (result && gr->terrain && ctx->masks) {
+        vec4 m = {0, 0, 0, 0};
+        result = box_terrain_mask(ctx->world, gr->terrain, x, z, m);
+        *mask = m[ctx->config->mask_channel];
+    }
+
+    if (result && gr->terrain && ctx->kinds) {
+        *kind = box_scatter_kind_weight(ctx, x, z);
+    }
+
+    if (result && gr->terrain && ctx->materials) {
+        ecs_entity_t m[4];
+        float w[4];
+        int32_t i, k;
+        result = box_terrain_material(ctx->world, gr->terrain, x, z, m, w);
+        *material = 0;
+        for (i = 0; i < 4; i ++) {
+            for (k = 0; m[i] && k < 8; k ++) {
+                *material += ctx->config->materials[k] == m[i] ? w[i] : 0.0f;
+            }
+        }
+    }
+
+    return result;
+}
+
+/** Filter a candidate of a scatter by its ground: height, slope, mask, kind and materials, and
+ * keep it clear of the instances of the scatters it avoids.
+ *
+ * @param ev The evaluation
+ * @param ptr The scatter
+ * @param elem The candidate
+ * @param g The ground under it
+ * @return BOX_PCG_KEPT, BOX_PCG_FILTERED or BOX_PCG_AVOIDED
+ */
+static int32_t box_scatter_filter(
+    box_pcg_eval_t *ev,
+    void *ptr,
+    const box_pcg_elem_t *elem,
+    box_pcg_sample_t *g)
+{
+    box_scatter_ctx_t *ctx = ptr;
+    const Scatter *c = ctx->config;
+    float mask, kind, material;
+    bool pass = box_scatter_ground(ctx, g, &mask, &kind, &material);
+    int32_t a;
+    (void)ev;
+    if (pass && c->height_min < c->height_max) {
+        pass = g->height >= c->height_min && g->height <= c->height_max;
+    }
+
+    if (pass && ctx->normals) {
+        pass = g->slope >= c->slope_min && g->slope <= c->slope_max;
+    }
+
+    if (pass && ctx->masks) {
+        float w = box_scatter_mask_weight(c, mask);
+        pass = w >= 1.0f || (w > 0 && box_pcg_random(elem, BOX_PCG_SALT_MASK) < (double)w);
+    }
+
+    if (pass && ctx->kinds) {
+        pass = kind >= 1.0f ||
+            (kind > 0 && box_pcg_random(elem, BOX_PCG_SALT_KIND) < (double)kind);
+    }
+
+    if (pass && ctx->materials) {
+        pass = material >= c->material_min;
+    }
+
+    int32_t result = pass ? BOX_PCG_KEPT : BOX_PCG_FILTERED;
+    double p[2] = { elem->x, elem->z };
+    for (a = 0; a < ctx->avoid_count && result == BOX_PCG_KEPT; a ++) {
+        if (box_scatter_near(&ctx->avoid[a], p, (double)c->avoid_radius)) {
+            result = BOX_PCG_AVOIDED;
+        }
+    }
+
+    return result;
+}
+
+/** Prepare a scatter for sampling: its production, its lattice and its ground.
+ *
+ * @param world The world
+ * @param config The scatter
+ * @param plane Absolute Y of the plane without a terrain
+ * @param ctx Receives the prepared scatter
+ * @return Whether the scatter places anything
+ */
+static bool box_scatter_prepare(
+    ecs_world_t *world,
+    const Scatter *config,
+    double plane,
+    box_scatter_ctx_t *ctx)
+{
+    static const double none[4] = {0, 0, 0, 0};
+    PcgItem items[BOX_WORLD_SCATTER_ITEMS];
+    int32_t i;
+    *ctx = (box_scatter_ctx_t){ .world = world, .config = config };
+    for (i = 0; i < BOX_WORLD_SCATTER_ITEMS; i ++) {
+        items[i] = (PcgItem){ config->items[i].prefab, config->items[i].weight };
+    }
+
+    box_pcg_program_init(&ctx->program);
+    box_pcg_program_rule(&ctx->program, 0, 0);
+    *ecs_vec_append_t(NULL, &ctx->program.starts, int32_t) = 0;
+    box_pcg_prod_t *prod = box_pcg_program_prod(&ctx->program, BoxPcgScatter);
+    prod->density = config->density;
+    prod->spacing = config->spacing;
+    prod->mode = config->mode;
+    prod->seed = config->seed;
+    prod->fixed_seed = true;
+    prod->filter = box_scatter_filter;
+    prod->filter_ctx = ctx;
+    box_pcg_place_init(&prod->place, items, BOX_WORLD_SCATTER_ITEMS, config->align,
+        config->yaw, config->scale_min, config->scale_max, config->sink);
+    box_pcg_program_finish(&ctx->program);
+    ctx->valid = box_pcg_lattice_init(&ctx->lattice, config->density, config->spacing,
+        config->mode, config->seed) && prod->place.weight > 0;
+
+    box_pcg_ground_t ground;
+    box_pcg_ground_init(world, box_scatter_terrain(world, config), plane, &ground);
+    box_pcg_eval_init(&ctx->eval, world, &ctx->program, &ground, none, NULL);
+    if (ground.terrain) {
+        const Terrain *t = ecs_get(world, ground.terrain, Terrain);
+        ctx->masks = t->masks && config->mask_channel >= 0 && config->mask_channel < 4;
+        box_scatter_prepare_kinds(ctx);
+        for (i = 0; i < 8; i ++) {
+            ctx->materials |= config->materials[i] != 0;
+        }
+
+        if (ctx->materials) {
+            box_terrain_material_weight(world, ground.terrain, 0, 0, 0, NULL);
+        }
+    }
+
+    ctx->normals = config->align > 0 || config->slope_min > 0 || config->slope_max < 90;
+
+    return ctx->valid;
 }
 
 /** Get the absolute region of a scatter and the absolute position of its entity: its extent
@@ -1089,7 +894,7 @@ done:
     return result;
 }
 
-/** Prepare the scatters a scatter avoids.
+/** Prepare the scatters a scatter avoids, without the scatters they avoid.
  *
  * @param world The world
  * @param e The scatter entity
@@ -1104,12 +909,18 @@ static int32_t box_scatter_avoid_prepare(
     box_scatter_ctx_t *out)
 {
     int32_t result = 0, i;
-    double anchor[3];
+    double anchor[3], rect[4], plane = 0;
     for (i = 0; i < BOX_WORLD_SCATTER_AVOID && config->avoid_radius > 0; i ++) {
         ecs_entity_t a = config->avoid[i];
         const Scatter *other = a && a != e && ecs_is_alive(world, a) ?
             ecs_get(world, a, Scatter) : NULL;
-        if (!other || !box_scatter_prepare(world, other, &out[result])) {
+        if (!other) {
+            continue;
+        }
+
+        box_scatter_region(world, a, other, rect, anchor, &plane);
+        if (!box_scatter_prepare(world, other, plane, &out[result])) {
+            box_scatter_release(&out[result]);
             continue;
         }
 
@@ -1188,295 +999,13 @@ static uint64_t box_scatter_placement(
     return hash;
 }
 
-/** Check whether the heights of a terrain are resident over a region with a margin, asking the
- * terrain for them when not.
- *
- * @param ctx The scatter whose terrain to check
- * @param rect The absolute region
- * @param margin Meters around the region that must be resident too
- * @return Whether they are, always without a terrain
- */
-static bool box_scatter_ground_ready(
-    const box_scatter_ctx_t *ctx,
-    const double rect[4],
-    double margin)
-{
-    bool result = true;
-    if (ctx->terrain) {
-        double x0 = rect[0] - margin - ctx->frame[0], z0 = rect[1] - margin - ctx->frame[2];
-        double x1 = rect[2] + margin - ctx->frame[0], z1 = rect[3] + margin - ctx->frame[2];
-        result = box_terrain_resident(ctx->world, ctx->terrain, x0, z0, x1, z1);
-        if (!result) {
-            box_terrain_request(ctx->world, ctx->terrain, x0, z0, x1, z1);
-        }
-    }
-
-    return result;
-}
-
-/** Pick the item of a candidate by the weights of the items.
- *
- * @param ctx The scatter
- * @param ix Column of the lattice cell
- * @param iz Row of the lattice cell
- * @return Index of the item
- */
-static int32_t box_scatter_item(
-    const box_scatter_ctx_t *ctx,
-    int64_t ix,
-    int64_t iz)
-{
-    const Scatter *c = ctx->config;
-    float r = (float)box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_ITEM) * ctx->weight;
-    int32_t result = -1, i;
-    for (i = 0; i < BOX_WORLD_SCATTER_ITEMS; i ++) {
-        if (!c->items[i].prefab || c->items[i].weight <= 0) {
-            continue;
-        }
-
-        result = i;
-        r -= c->items[i].weight;
-        if (r < 0) {
-            break;
-        }
-    }
-
-    return result;
-}
-
-/** Fill the pose of an instance: its absolute position on the ground, a random yaw, the tilt
- * toward the normal of the ground by align and a random scale.
- *
- * The rotation is yaw, then pitch, then roll (Ry * Rx * Rz), so its up (-sin roll,
- * cos roll cos pitch, cos roll sin pitch) before the yaw is the tilted up turned back by it.
- *
- * @param ctx The scatter
- * @param ix Column of the lattice cell
- * @param iz Row of the lattice cell
- * @param p The candidate
- * @param g Its ground
- * @param out Receives the pose
- */
-static void box_scatter_pose(
-    const box_scatter_ctx_t *ctx,
-    int64_t ix,
-    int64_t iz,
-    const double p[2],
-    const box_scatter_ground_t *g,
-    box_scatter_instance_t *out)
-{
-    const Scatter *c = ctx->config;
-    float align = c->align < 0 ? 0 : c->align > 1 ? 1 : c->align;
-    float yaw = (float)(box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_YAW) *
-        (double)c->yaw * GLM_PI / 180.0);
-    float t = (float)box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_SCALE);
-    float scale = c->scale_min + (c->scale_max - c->scale_min) * t;
-    vec3 up = {0, 1, 0}, n;
-    glm_vec3_lerp(up, ECS_CONST_CAST(float*, g->normal), align, n);
-    if (glm_vec3_norm(n) > 1e-6f) {
-        glm_vec3_normalize(n);
-    } else {
-        glm_vec3_copy(up, n);
-    }
-
-    float cy = cosf(yaw), sy = sinf(yaw);
-    float nx = n[0] * cy - n[2] * sy, nz = n[0] * sy + n[2] * cy;
-    nx = nx < -1 ? -1 : nx > 1 ? 1 : nx;
-    out->p = (Position){ p[0], g->y - (double)c->sink, p[1] };
-    out->r = (Rotation){ atan2f(nz, n[1]), yaw, asinf(-nx) };
-    out->s = (Scale){ scale, scale, scale };
-}
-
-/** Find the instances of a scatter over its region.
- *
- * @param ctx The scatter
- * @param avoid The scatters it avoids
- * @param avoid_count Number of them
- * @param rect The absolute region
- * @param out Receives box_scatter_instance_t
- * @param status Counts the candidates
- */
-static void box_scatter_place(
-    const box_scatter_ctx_t *ctx,
-    const box_scatter_ctx_t *avoid,
-    int32_t avoid_count,
-    const double rect[4],
-    ecs_vec_t *out,
-    ScatterStatus *status)
-{
-    int64_t x0 = (int64_t)floor(rect[0] / ctx->lattice);
-    int64_t x1 = (int64_t)floor(rect[2] / ctx->lattice);
-    int64_t z0 = (int64_t)floor(rect[1] / ctx->lattice);
-    int64_t z1 = (int64_t)floor(rect[3] / ctx->lattice);
-    double radius = (double)ctx->config->avoid_radius;
-    int64_t ix, iz;
-    int32_t a;
-    if ((double)(x1 - x0 + 1) * (double)(z1 - z0 + 1) > BOX_SCATTER_MAX_CANDIDATES) {
-        ecs_warn("Scatter: more than %d candidates, density too high for the region",
-            BOX_SCATTER_MAX_CANDIDATES);
-        goto done;
-    }
-
-    for (iz = z0; iz <= z1; iz ++) {
-        for (ix = x0; ix <= x1; ix ++) {
-            box_scatter_ground_t g;
-            double p[2];
-            box_scatter_candidate(ctx, ix, iz, p);
-            if (p[0] < rect[0] || p[1] < rect[1] || p[0] >= rect[2] || p[1] >= rect[3]) {
-                continue;
-            }
-
-            status->candidates ++;
-            int32_t outcome = box_scatter_accept(ctx, ix, iz, p, &g);
-            if (outcome == BOX_SCATTER_THINNED) {
-                status->thinned ++;
-                continue;
-            } else if (outcome == BOX_SCATTER_FILTERED) {
-                status->filtered ++;
-                continue;
-            }
-
-            bool avoided = false;
-            for (a = 0; a < avoid_count && !avoided; a ++) {
-                avoided = box_scatter_near(&avoid[a], p, radius);
-            }
-
-            if (avoided) {
-                status->avoided ++;
-                continue;
-            }
-
-            box_scatter_instance_t *inst = ecs_vec_append_t(NULL, out, box_scatter_instance_t);
-            inst->item = box_scatter_item(ctx, ix, iz);
-            box_scatter_pose(ctx, ix, iz, p, &g, inst);
-        }
-    }
-
-done:
-    return;
-}
-
-/** Create the instances of a scatter in bulk, a batch per item: root entities, IsA its prefab,
- * with Position, Rotation, Scale and optionally SpatialIgnore.
- *
- * @param world The world
- * @param config The scatter
- * @param instances The box_scatter_instance_t
- * @param out Receives the ecs_entity_t of the instances
- */
-static void box_scatter_create(
-    ecs_world_t *world,
-    const Scatter *config,
-    const ecs_vec_t *instances,
-    ecs_vec_t *out)
-{
-    int32_t count = ecs_vec_count(instances), i, item;
-    const box_scatter_instance_t *src = ecs_vec_first_t(instances, box_scatter_instance_t);
-    int32_t offset[BOX_WORLD_SCATTER_ITEMS + 1] = {0};
-    int32_t fill[BOX_WORLD_SCATTER_ITEMS];
-    Position *p = ecs_os_malloc_n(Position, count ? count : 1);
-    Rotation *r = ecs_os_malloc_n(Rotation, count ? count : 1);
-    Scale *s = ecs_os_malloc_n(Scale, count ? count : 1);
-    for (i = 0; i < count; i ++) {
-        offset[src[i].item + 1] ++;
-    }
-
-    for (item = 0; item < BOX_WORLD_SCATTER_ITEMS; item ++) {
-        offset[item + 1] += offset[item];
-        fill[item] = offset[item];
-    }
-
-    for (i = 0; i < count; i ++) {
-        int32_t at = fill[src[i].item] ++;
-        p[at] = src[i].p;
-        r[at] = src[i].r;
-        s[at] = src[i].s;
-    }
-
-    for (item = 0; item < BOX_WORLD_SCATTER_ITEMS; item ++) {
-        int32_t n = offset[item + 1] - offset[item];
-        ecs_entity_t prefab = config->items[item].prefab;
-        if (!n || !ecs_is_alive(world, prefab)) {
-            continue;
-        }
-
-        ecs_bulk_desc_t desc = {
-            .count = n,
-            .ids = {
-                ecs_pair(EcsIsA, prefab),
-                ecs_id(Position),
-                ecs_id(Rotation),
-                ecs_id(Scale),
-                config->spatial_ignore && SpatialIgnore ? SpatialIgnore : 0
-            },
-            .data = (void*[]){ NULL, &p[offset[item]], &r[offset[item]], &s[offset[item]],
-                NULL }
-        };
-        const ecs_entity_t *created = ecs_bulk_init(world, &desc);
-        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, out, ecs_entity_t, n), created, ecs_entity_t, n);
-    }
-
-    ecs_os_free(p);
-    ecs_os_free(r);
-    ecs_os_free(s);
-}
-
-/** Hash the instances a scatter is about to create.
- *
- * @param instances The box_scatter_instance_t
- * @return The hash
- */
-static uint64_t box_scatter_hash_instances(
-    const ecs_vec_t *instances)
-{
-    const box_scatter_instance_t *src = ecs_vec_first_t(instances, box_scatter_instance_t);
-    int32_t i, count = ecs_vec_count(instances);
-    uint64_t result = box_random_mix((uint64_t)count);
-    for (i = 0; i < count; i ++) {
-        const double v[10] = { (double)src[i].item, src[i].p.x, src[i].p.y, src[i].p.z,
-            (double)src[i].r.x, (double)src[i].r.y, (double)src[i].r.z,
-            (double)src[i].s.x, (double)src[i].s.y, (double)src[i].s.z };
-        uint64_t bits[10];
-        int32_t j;
-        ecs_os_memcpy(bits, v, ECS_SIZEOF(bits));
-        for (j = 0; j < 10; j ++) {
-            result = box_random_mix(result ^ bits[j]);
-        }
-    }
-
-    return result;
-}
-
-/** Check that the instances of a scatter are all alive.
- *
- * @param world The world
- * @param owned The ecs_entity_t of the instances
- * @param count Number of instances it has to be
- * @return Whether they are
- */
-static bool box_scatter_intact(
-    const ecs_world_t *world,
-    const ecs_vec_t *owned,
-    int32_t count)
-{
-    const ecs_entity_t *entities = ecs_vec_first_t(owned, ecs_entity_t);
-    bool result = ecs_vec_count(owned) == count;
-    int32_t i;
-    for (i = 0; result && i < count; i ++) {
-        result = ecs_is_alive(world, entities[i]);
-    }
-
-    return result;
-}
-
-/** Evaluate a scatter: wait for its ground, then replace its instances.
+/** Evaluate a scatter: wait for its ground, then diff its instances with the placements of its
+ * production by id.
  *
  * @param world The world
  * @param e The scatter entity
  * @param config The scatter
- * @param refresh Whether the config is the one of the last evaluation, so that the instances
- * stay when the evaluation places the same
- * @param owned The ecs_entity_t of its instances, replaced when it finishes
+ * @param owned Its instances, replaced when it finishes
  * @param track What the last evaluation read, replaced when it finishes
  * @param status Receives the counts and times
  * @return Whether it finished, false while it waits for the ground
@@ -1485,34 +1014,34 @@ static bool box_scatter_evaluate(
     ecs_world_t *world,
     ecs_entity_t e,
     const Scatter *config,
-    bool refresh,
-    ecs_vec_t *owned,
+    box_pcg_roots_t *owned,
     box_scatter_track_t *track,
     ScatterStatus *status)
 {
     box_scatter_ctx_t ctx, avoid[BOX_WORLD_SCATTER_AVOID];
-    uint64_t placed = track->placed;
-    double rect[4] = {0, 0, 0, 0}, anchor[3] = {0, 0, 0}, margin = 1.0;
+    double rect[4] = {0, 0, 0, 0}, anchor[3] = {0, 0, 0}, margin = 1.0, plane = 0;
     int32_t avoid_count = 0, a;
     bool result = true, valid;
-    ecs_vec_t instances;
-    ecs_time_t start, t;
+    ecs_vec_t placements;
+    ecs_time_t start;
     ecs_os_get_time(&start);
-    ecs_vec_init_t(NULL, &instances, box_scatter_instance_t, 0);
-    valid = box_scatter_prepare(world, config, &ctx);
-    valid = box_scatter_region(world, e, config, rect, anchor, &ctx.plane) && valid;
+    ecs_vec_init_t(NULL, &placements, box_pcg_placement_t, 0);
+    valid = box_scatter_region(world, e, config, rect, anchor, &plane);
+    valid = box_scatter_prepare(world, config, plane, &ctx) && valid;
     if (valid) {
         avoid_count = box_scatter_avoid_prepare(world, e, config, avoid);
+        ctx.avoid = avoid;
+        ctx.avoid_count = avoid_count;
     }
 
     for (a = 0; a < avoid_count; a ++) {
-        double m = (double)config->avoid_radius + 3.0 * avoid[a].lattice + 1.0;
+        double m = (double)config->avoid_radius + 3.0 * avoid[a].lattice.lattice + 1.0;
         margin = m > margin ? m : margin;
     }
 
-    result = !valid || box_scatter_ground_ready(&ctx, rect, margin);
+    result = !valid || box_pcg_ground_ready(&ctx.eval.ground, rect, margin, true);
     for (a = 0; a < avoid_count && result; a ++) {
-        result = box_scatter_ground_ready(&avoid[a], rect, margin);
+        result = box_pcg_ground_ready(&avoid[a].eval.ground, rect, margin, true);
     }
 
     if (!result) {
@@ -1522,29 +1051,23 @@ static bool box_scatter_evaluate(
 
     *track = (box_scatter_track_t){0};
     if (valid) {
-        box_scatter_place(&ctx, avoid, avoid_count, rect, &instances, status);
+        ctx.eval.out = &placements;
+        ecs_os_memcpy_n(ctx.eval.own, rect, double, 4);
+        ecs_os_memcpy_n(ctx.eval.rect, rect, double, 4);
+        box_pcg_eval_run(&ctx.eval, config->seed);
+        status->candidates = ctx.eval.stats.candidates;
+        status->thinned = ctx.eval.stats.thinned;
+        status->filtered = ctx.eval.stats.filtered;
+        status->avoided = ctx.eval.stats.avoided;
         ecs_os_memcpy_n(track->rect, rect, double, 4);
         track->margin = margin;
         box_scatter_signature(world, e, config, rect, margin, &track->ground);
     }
 
     track->placement = box_scatter_placement(world, e, config);
-    track->placed = box_scatter_hash_instances(&instances);
-    if (refresh && track->placed == placed && box_scatter_intact(world, owned,
-        ecs_vec_count(&instances)))
-    {
-        status->instances = ecs_vec_count(&instances);
-        goto done;
-    }
-
-    ecs_os_get_time(&t);
-    box_scatter_delete(world, owned);
-    ecs_vec_clear(owned);
-    status->delete_ms = (float)(ecs_time_measure(&t) * 1000.0);
-    ecs_os_get_time(&t);
-    box_scatter_create(world, config, &instances, owned);
-    status->create_ms = (float)(ecs_time_measure(&t) * 1000.0);
-    status->instances = ecs_vec_count(&instances);
+    box_pcg_roots_apply(world, owned, &placements, config->spatial_ignore,
+        &status->create_ms, &status->delete_ms);
+    status->instances = ecs_vec_count(&owned->entities);
 
 done:
     box_scatter_release(&ctx);
@@ -1554,7 +1077,7 @@ done:
 
     status->time_ms = (float)(ecs_time_measure(&start) * 1000.0);
     status->per_ms = status->time_ms > 0 ? (float)status->instances / status->time_ms : 0;
-    ecs_vec_fini_t(NULL, &instances, box_scatter_instance_t);
+    ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
 
     return result;
 }
@@ -1729,14 +1252,14 @@ static void BoxWorldScatter(
         ScatterStatus status = {0};
         ecs_os_memcpy_t(&config, ptr, Scatter);
         state = ecs_ensure(world, e, ScatterState);
-        ecs_vec_t owned = state->instances;
-        ecs_vec_init_t(NULL, &state->instances, ecs_entity_t, 0);
+        box_pcg_roots_t owned = state->instances;
+        box_pcg_roots_init(&state->instances);
         box_scatter_track_t track = state->track;
         box_scatter_watch(queue, e, reads, read_count);
         box_scatter_watch(queue, e, &e, 1);
-        bool done = box_scatter_evaluate(world, e, &config, refresh, &owned, &track, &status);
+        bool done = box_scatter_evaluate(world, e, &config, &owned, &track, &status);
         state = ecs_ensure(world, e, ScatterState);
-        ecs_vec_fini_t(NULL, &state->instances, ecs_entity_t);
+        box_pcg_roots_fini(&state->instances);
         state->instances = owned;
         state->track = track;
         state->deps = deps;
@@ -1761,9 +1284,9 @@ const ecs_entity_t* box_scatter_instances(
     int32_t *count)
 {
     const ScatterState *state = ecs_get(world, e, ScatterState);
-    *count = state ? ecs_vec_count(&state->instances) : 0;
+    *count = state ? ecs_vec_count(&state->instances.entities) : 0;
 
-    return state ? ecs_vec_first_t(&state->instances, ecs_entity_t) : NULL;
+    return state ? ecs_vec_first_t(&state->instances.entities, ecs_entity_t) : NULL;
 }
 
 int64_t box_scatter_visits(

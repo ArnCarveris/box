@@ -1,29 +1,16 @@
 /**
  * @file world/path_place.c
- * @brief PathPlace: instances of prefabs along a path, at a spacing, fitted end to end between
- * its points or at its points, on the ground or at the height of the path. The instances are
- * named children of the PathPlace entity, one per slot, so that they can be selected and keep
- * what is set on them across evaluations.
+ * @brief PathPlace: the front end of the production along a path (pcg/along.c). The instances
+ * are named children of the PathPlace entity, one per slot, so that they can be selected and
+ * keep what is set on them across evaluations.
  */
 
 #include "world.h"
+#include "../pcg/pcg.h"
 #include "../terrain/terrain.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-/** Instances an evaluation places at most */
-#define BOX_PATH_PLACE_MAX (4096)
-
-/** Meters above the path that the ray into the meshes below starts */
-#define BOX_PATH_PLACE_PROBE (10.0f)
-
-/** Salts of the random values of a slot */
-#define BOX_PATH_PLACE_SALT_ITEM (1u)
-#define BOX_PATH_PLACE_SALT_YAW (2u)
-#define BOX_PATH_PLACE_SALT_X (3u)
-#define BOX_PATH_PLACE_SALT_Z (4u)
-#define BOX_PATH_PLACE_SALT_SCALE (5u)
 
 ECS_TAG_DECLARE(PathPlaced);
 
@@ -49,42 +36,6 @@ typedef struct PathPlaceState {
 
 static ECS_COMPONENT_DECLARE(PathPlaceState);
 
-/** What an instance is */
-typedef enum box_path_place_kind_t {
-    BoxPathPlaceItem,          /**< An item between the points */
-    BoxPathPlacePoint,         /**< A joint or an at prefab at a point */
-    BoxPathPlaceSkirt          /**< A skirt under a stepped item */
-} box_path_place_kind_t;
-
-/** An instance waiting for creation */
-typedef struct box_path_place_inst_t {
-    char name[32];             /**< Name of the slot */
-    box_path_place_kind_t kind; /**< What it is */
-    ecs_entity_t prefab;       /**< The prefab */
-    Position p;                /**< Position in the space of the PathPlace entity */
-    Rotation r;                /**< Rotation */
-    Scale s;                   /**< Scale */
-} box_path_place_inst_t;
-
-/** A PathPlace prepared for an evaluation */
-typedef struct box_path_place_ctx_t {
-    ecs_world_t *world;        /**< The world */
-    ecs_entity_t entity;       /**< The PathPlace entity */
-    const PathPlace *config;   /**< The PathPlace */
-    const box_path_arc_t *arc; /**< The path */
-    bool flat;                 /**< The path is a Path2D, its y on Z */
-    int32_t points;            /**< Points of the path */
-    bool flip;                 /**< The +Z of the instances faces left of the path */
-    ecs_entity_t terrain;      /**< Ground Terrain, 0 for the meshes below */
-    double frame[3];           /**< World position of the origin of the frame of the terrain */
-    dvec3 origin;              /**< World position of the PathPlace entity */
-    mat3 basis;                /**< World axes of the PathPlace entity */
-    ecs_entity_t scene;        /**< Scene of the entity, for the meshes below */
-    bool refresh;              /**< Evaluated for a change of the terrains only: the ground is
-                                *   not asked for, and a missing ground keeps the instances */
-    ecs_vec_t out;             /**< box_path_place_inst_t */
-    PathPlaceStatus status;    /**< Counts */
-} box_path_place_ctx_t;
 
 /** Construct PathPlace values with the defaults, their padding zero so that the system can
  * hash a value by its bytes.
@@ -196,59 +147,6 @@ static void box_path_place_state_copy(
     box_path_place_state_ctor(dst_ptr, count, ti);
 }
 
-/** Whether a script declares an entity.
- *
- * @param world The world
- * @param e The entity
- * @return Whether it does
- */
-static bool box_path_place_declared(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    return ecs_id(EcsScript) && ecs_has_pair(world, e, ecs_id(EcsScript), EcsWildcard);
-}
-
-/** Take an instance out of its slot: delete it, or when a script declares it, which keeps its
- * overrides for when the slot comes back, take away what the engine gave it.
- *
- * @param world The world
- * @param e The instance
- */
-static void box_path_place_release(
-    ecs_world_t *world,
-    ecs_entity_t e)
-{
-    if (!ecs_is_alive(world, e)) {
-        goto done;
-    }
-
-    if (!box_path_place_declared(world, e)) {
-        ecs_delete(world, e);
-        goto done;
-    }
-
-    ecs_entity_t children[64];
-    int32_t n = 0, i;
-    ecs_iter_t it = ecs_children(world, e);
-    while (ecs_children_next(&it)) {
-        for (i = 0; i < it.count && n < 64; i ++) {
-            if (!box_path_place_declared(world, it.entities[i])) {
-                children[n ++] = it.entities[i];
-            }
-        }
-    }
-
-    for (i = 0; i < n; i ++) {
-        ecs_delete(world, children[i]);
-    }
-
-    ecs_remove_pair(world, e, EcsIsA, EcsWildcard);
-    ecs_remove(world, e, PathPlaced);
-
-done:
-    return;
-}
 
 /** Release a list of instances.
  *
@@ -262,7 +160,7 @@ static void box_path_place_release_all(
     const ecs_entity_t *entities = ecs_vec_first_t(instances, ecs_entity_t);
     int32_t i, count = ecs_vec_count(instances);
     for (i = 0; i < count; i ++) {
-        box_path_place_release(world, entities[i]);
+        box_pcg_release(world, entities[i], PathPlaced);
     }
 }
 
@@ -310,24 +208,6 @@ static uint64_t box_path_place_hash(
     }
 
     return h;
-}
-
-/** Get a random value of a slot in [0, 1).
- *
- * @param seed The seed
- * @param name Name of the slot
- * @param salt What the value is for
- * @return The value
- */
-static double box_path_place_random(
-    int32_t seed,
-    const char *name,
-    uint32_t salt)
-{
-    uint64_t h = box_path_place_hash(0xCBF29CE484222325ull, name, ecs_os_strlen(name));
-    h = box_random_mix(h ^ ((uint64_t)(uint32_t)seed << 32) ^ salt);
-
-    return box_random_double(box_random_mix(h));
 }
 
 /** Get the path entity of a PathPlace.
@@ -387,663 +267,20 @@ static uint64_t box_path_place_inputs(
     return h;
 }
 
-/** Map a point of the path to the space of the PathPlace entity: a Path2D lies in XZ.
- *
- * @param ctx The PathPlace
- * @param in The point of the path
- * @param out Receives the point, may alias in
- */
-static void box_path_place_map(
-    const box_path_place_ctx_t *ctx,
-    const vec3 in,
-    vec3 out)
-{
-    if (ctx->flat) {
-        float x = in[0], y = in[1];
-        out[0] = x;
-        out[1] = 0;
-        out[2] = y;
-    } else if (out != in) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, in), out);
-    }
-}
-
-/** Evaluate the path at a distance in the space of the PathPlace entity.
- *
- * @param ctx The PathPlace
- * @param distance The distance
- * @param point Receives the point, may be NULL
- * @param tangent Receives the unit tangent, may be NULL
- */
-static void box_path_place_eval(
-    const box_path_place_ctx_t *ctx,
-    float distance,
-    vec3 point,
-    vec3 tangent)
-{
-    box_path_arc_eval(ctx->arc, distance, point, tangent);
-    if (point) {
-        box_path_place_map(ctx, point, point);
-    }
-
-    if (tangent) {
-        box_path_place_map(ctx, tangent, tangent);
-    }
-}
-
-/** Get a point of the path.
- *
- * @param ctx The PathPlace
- * @param i Index of the point, 0 to points - 1
- * @param out Receives the point
- */
-static void box_path_place_point(
-    const box_path_place_ctx_t *ctx,
-    int32_t i,
-    vec3 out)
-{
-    const box_path_arc_t *arc = ctx->arc;
-    if (i < arc->count) {
-        glm_vec3_copy(arc->cubics[i][0], out);
-    } else {
-        glm_vec3_copy(arc->cubics[arc->count - 1][3], out);
-    }
-
-    box_path_place_map(ctx, out, out);
-}
-
-/** Get the direction of a segment where it leaves its start or reaches its end.
- *
- * @param ctx The PathPlace
- * @param segment The segment
- * @param end Whether at its end
- * @param out Receives the unit direction
- */
-static void box_path_place_segment_dir(
-    const box_path_place_ctx_t *ctx,
-    int32_t segment,
-    bool end,
-    vec3 out)
-{
-    vec3 *c = ctx->arc->cubics[segment];
-    if (end) {
-        glm_vec3_sub(c[3], c[2], out);
-    } else {
-        glm_vec3_sub(c[1], c[0], out);
-    }
-
-    if (glm_vec3_norm2(out) < 1e-12f) {
-        glm_vec3_sub(c[3], c[0], out);
-    }
-
-    box_path_place_map(ctx, out, out);
-    if (glm_vec3_norm2(out) > 1e-12f) {
-        glm_vec3_normalize(out);
-    } else {
-        glm_vec3_copy((vec3){1, 0, 0}, out);
-    }
-}
-
-/** Get the prefab at a point of the path: its at prefab, else the joint between two segments.
- *
- * @param ctx The PathPlace
- * @param i Index of the point
- * @return The prefab, 0 for none
- */
-static ecs_entity_t box_path_place_point_prefab(
-    const box_path_place_ctx_t *ctx,
-    int32_t i)
-{
-    const PathPlace *c = ctx->config;
-    bool inner = ctx->arc->closed || (i > 0 && i < ctx->points - 1);
-    ecs_entity_t result = inner ? c->joint : 0;
-    int32_t a;
-    for (a = 0; a < BOX_WORLD_PATH_AT; a ++) {
-        int32_t at = c->at[a].point < 0 ? ctx->points + c->at[a].point : c->at[a].point;
-        if (c->at[a].prefab && at == i) {
-            result = c->at[a].prefab;
-        }
-    }
-
-    return result;
-}
-
-/** Get the ground under a point in the space of the PathPlace entity.
- *
- * @param ctx The PathPlace
- * @param p The point
- * @param out Receives the Y of the ground in the space of the PathPlace entity
- * @return Whether the ground there is known
- */
-static bool box_path_place_ground(
-    const box_path_place_ctx_t *ctx,
-    const vec3 p,
-    float *out)
-{
-    const float *b = &ctx->basis[0][0];
-    vec3 turned;
-    glm_mat3_mulv(ECS_CONST_CAST(vec3*, ctx->basis), ECS_CONST_CAST(float*, p), turned);
-    double wx = ctx->origin[0] + (double)turned[0];
-    double wy = ctx->origin[1] + (double)turned[1];
-    double wz = ctx->origin[2] + (double)turned[2];
-    double ground = 0;
-    bool result = false;
-    if (ctx->terrain) {
-        float h = 0;
-        result = box_terrain_height(ctx->world, ctx->terrain, wx - ctx->frame[0],
-            wz - ctx->frame[2], &h);
-        ground = ctx->frame[1] + (double)h;
-    } else if (ecs_id(PickHit)) {
-        PickHit hit = {0};
-        vec3 from = {(float)wx, (float)(wy + BOX_PATH_PLACE_PROBE), (float)wz};
-        result = box_pick_ray(ctx->world, ctx->scene, from, (vec3){0, -1, 0}, 0,
-            ctx->entity, &hit) && hit.entity;
-        ground = (double)hit.point[1];
-    }
-
-    if (result) {
-        float up = b[4];
-        *out = p[1] + (float)((ground - wy) / (double)(fabsf(up) > 1e-6f ? up : 1.0f));
-    }
-
-    return result;
-}
-
-/** Add an instance at a point of the path, facing along a direction.
- *
- * @param ctx The PathPlace
- * @param kind What it is
- * @param name Name of the slot
- * @param prefab The prefab
- * @param p The point on the path
- * @param dir The direction of the path there
- * @param length Length of the instance along the path, for the slope and the steps
- * @param stretch Scale of the instance along X
- */
-static void box_path_place_add(
-    box_path_place_ctx_t *ctx,
-    box_path_place_kind_t kind,
-    const char *name,
-    ecs_entity_t prefab,
-    const vec3 p,
-    const vec3 dir,
-    float length,
-    float stretch)
-{
-    const PathPlace *c = ctx->config;
-    int32_t seed = c->seed;
-    if (ecs_vec_count(&ctx->out) >= BOX_PATH_PLACE_MAX) {
-        goto done;
-    }
-
-    float yaw = atan2f(-dir[2], dir[0]) + (ctx->flip ? GLM_PIf : 0.0f) +
-        glm_rad(c->yaw);
-    if (c->jitter_yaw != 0) {
-        yaw += glm_rad(c->jitter_yaw) *
-            (float)(box_path_place_random(seed, name, BOX_PATH_PLACE_SALT_YAW) * 2.0 - 1.0);
-    }
-
-    float ox = c->offset[0], oz = c->offset[2];
-    if (c->jitter_offset != 0) {
-        ox += c->jitter_offset *
-            (float)(box_path_place_random(seed, name, BOX_PATH_PLACE_SALT_X) * 2.0 - 1.0);
-        oz += c->jitter_offset *
-            (float)(box_path_place_random(seed, name, BOX_PATH_PLACE_SALT_Z) * 2.0 - 1.0);
-    }
-
-    float base = atan2f(-dir[2], dir[0]) + (ctx->flip ? GLM_PIf : 0.0f);
-    float cb = cosf(base), sb = sinf(base);
-    vec3 at = {p[0] + ox * cb + oz * sb, p[1], p[2] - ox * sb + oz * cb};
-    float hx = dir[0], hz = dir[2], hl = sqrtf(hx * hx + hz * hz);
-    hx = hl > 1e-6f ? hx / hl : 1;
-    hz = hl > 1e-6f ? hz / hl : 0;
-    float half = (length > 0 ? length : 1.0f) * stretch * 0.5f;
-    vec3 a = {at[0] - hx * half, at[1], at[2] - hz * half};
-    vec3 b = {at[0] + hx * half, at[1], at[2] + hz * half};
-    float roll = 0, depth = 0;
-    bool stepped = c->ground_mode == PathGroundStepped && kind == BoxPathPlaceItem;
-    if (c->ground_mode != PathGroundNone) {
-        float g = at[1], ga = at[1], gb = at[1], lo = 0, hi = 0;
-        int32_t k;
-        bool known = box_path_place_ground(ctx, at, &g);
-        if (stepped) {
-            lo = hi = g;
-            for (k = 0; k <= 4; k ++) {
-                vec3 q;
-                float gq = g;
-                glm_vec3_lerp(a, b, (float)k / 4.0f, q);
-                if (box_path_place_ground(ctx, q, &gq)) {
-                    known = true;
-                    lo = gq < lo ? gq : lo;
-                    hi = gq > hi ? gq : hi;
-                }
-            }
-
-            g = hi;
-            depth = hi - lo + c->sink;
-        }
-
-        if (!c->level && !stepped) {
-            box_path_place_ground(ctx, a, &ga);
-            box_path_place_ground(ctx, b, &gb);
-            roll = atan2f(gb - ga, half * 2.0f);
-        }
-
-        if (known) {
-            at[1] = g - c->sink;
-        }
-    } else if (!c->level) {
-        roll = atan2f(dir[1], hl);
-    }
-
-    at[1] += c->offset[1];
-    float scale = c->scale_min + (c->scale_max - c->scale_min) *
-        (float)box_path_place_random(seed, name, BOX_PATH_PLACE_SALT_SCALE);
-    box_path_place_inst_t *inst = ecs_vec_append_t(NULL, &ctx->out, box_path_place_inst_t);
-    ecs_os_strncpy(inst->name, name, ECS_SIZEOF(inst->name) - 1);
-    inst->name[ECS_SIZEOF(inst->name) - 1] = '\0';
-    inst->kind = kind;
-    inst->prefab = prefab;
-    inst->p = (Position){ at[0], at[1], at[2] };
-    inst->r = (Rotation){ 0, yaw, ctx->flip ? -roll : roll };
-    inst->s = (Scale){ scale * stretch, scale, scale };
-    if (kind == BoxPathPlaceItem) {
-        ctx->status.items ++;
-    } else if (kind == BoxPathPlacePoint) {
-        ctx->status.points ++;
-    }
-
-    if (stepped && c->skirt && depth > 0.01f &&
-        ecs_vec_count(&ctx->out) < BOX_PATH_PLACE_MAX)
-    {
-        box_path_place_inst_t *skirt = ecs_vec_append_t(NULL, &ctx->out,
-            box_path_place_inst_t);
-        *skirt = ecs_vec_last_t(&ctx->out, box_path_place_inst_t)[-1];
-        snprintf(skirt->name, ECS_SIZEOF(skirt->name), "skirt%s", name + 4);
-        skirt->kind = BoxPathPlaceSkirt;
-        skirt->prefab = c->skirt;
-        skirt->p.y = at[1] - c->offset[1];
-        skirt->s = (Scale){ (length > 0 ? length : 1.0f) * stretch * scale, depth, scale };
-        skirt->r.z = 0;
-        ctx->status.skirts ++;
-    }
-
-done:
-    return;
-}
-
-/** Pick an item by weight among those of a length, any length when length is negative.
- *
- * @param ctx The PathPlace
- * @param name Name of the slot
- * @param length The length
- * @return Index of the item, -1 for none
- */
-static int32_t box_path_place_pick(
-    const box_path_place_ctx_t *ctx,
-    const char *name,
-    float length)
-{
-    const PathPlace *c = ctx->config;
-    float total = 0, r;
-    int32_t result = -1, i;
-    for (i = 0; i < BOX_WORLD_PATH_ITEMS; i ++) {
-        if (c->items[i].prefab && (length < 0 || c->items[i].length == length)) {
-            total += c->items[i].weight > 0 ? c->items[i].weight : 1.0f;
-        }
-    }
-
-    r = (float)box_path_place_random(c->seed, name, BOX_PATH_PLACE_SALT_ITEM) * total;
-    for (i = 0; i < BOX_WORLD_PATH_ITEMS && total > 0; i ++) {
-        if (!c->items[i].prefab || (length >= 0 && c->items[i].length != length)) {
-            continue;
-        }
-
-        result = i;
-        r -= c->items[i].weight > 0 ? c->items[i].weight : 1.0f;
-        if (r < 0) {
-            break;
-        }
-    }
-
-    return result;
-}
-
-/** Whether a point of the path has a prefab of the at list, which items keep clear of.
- *
- * @param ctx The PathPlace
- * @param i Index of the point, wrapped for a closed path
- * @return Whether it does
- */
-static bool box_path_place_point_taken(
-    const box_path_place_ctx_t *ctx,
-    int32_t i)
-{
-    const PathPlace *c = ctx->config;
-    bool result = false;
-    int32_t a;
-    if (ctx->arc->closed) {
-        i = ((i % ctx->points) + ctx->points) % ctx->points;
-    }
-
-    for (a = 0; a < BOX_WORLD_PATH_AT && i >= 0 && i < ctx->points; a ++) {
-        int32_t at = c->at[a].point < 0 ? ctx->points + c->at[a].point : c->at[a].point;
-        result |= c->at[a].prefab && at == i;
-    }
-
-    return result;
-}
-
-/** Place the joints and at prefabs at the points of the path.
- *
- * @param ctx The PathPlace
- */
-static void box_path_place_points(
-    box_path_place_ctx_t *ctx)
-{
-    const box_path_arc_t *arc = ctx->arc;
-    int32_t i;
-    for (i = 0; i < ctx->points; i ++) {
-        ecs_entity_t prefab = box_path_place_point_prefab(ctx, i);
-        vec3 p, din, dout, dir;
-        char name[32];
-        if (!prefab) {
-            continue;
-        }
-
-        box_path_place_point(ctx, i, p);
-        bool has_in = arc->closed || i > 0, has_out = arc->closed || i < arc->count;
-        if (has_in) {
-            box_path_place_segment_dir(ctx, (i + arc->count - 1) % arc->count, true, din);
-        }
-
-        if (has_out) {
-            box_path_place_segment_dir(ctx, i % arc->count, false, dout);
-        }
-
-        if (has_in && has_out) {
-            glm_vec3_add(din, dout, dir);
-            dir[1] = 0;
-            if (glm_vec3_norm2(dir) < 1e-8f) {
-                glm_vec3_copy(dout, dir);
-            }
-        } else {
-            glm_vec3_copy(has_in ? din : dout, dir);
-        }
-
-        snprintf(name, ECS_SIZEOF(name), "point_%d", i);
-        box_path_place_add(ctx, BoxPathPlacePoint, name, prefab, p, dir, 0, 1);
-    }
-}
-
-/** Distance along the path to the nearest point with a prefab of the at list.
- *
- * @param ctx The PathPlace
- * @param d The distance along the path
- * @return The distance to the point, a large value without one
- */
-static float box_path_place_point_gap(
-    const box_path_place_ctx_t *ctx,
-    float d)
-{
-    float result = 1e30f;
-    int32_t i;
-    for (i = 0; i < ctx->points; i ++) {
-        if (!box_path_place_point_taken(ctx, i)) {
-            continue;
-        }
-
-        float g = fabsf(d - ctx->arc->anchors[i]);
-        if (ctx->arc->closed) {
-            float w = ctx->arc->total - g;
-            g = w < g ? w : g;
-        }
-
-        result = g < result ? g : result;
-    }
-
-    return result;
-}
-
-/** Place items every spacing meters along the path.
- *
- * @param ctx The PathPlace
- */
-static void box_path_place_spacing(
-    box_path_place_ctx_t *ctx)
-{
-    const PathPlace *c = ctx->config;
-    float total = ctx->arc->total, step = c->spacing, first = c->start;
-    int32_t n, k;
-    if (!(step > 0) || !isfinite(step)) {
-        goto done;
-    }
-
-    if (ctx->arc->closed) {
-        n = (int32_t)roundf(total / step);
-        n = n < 1 ? 1 : n;
-        step = total / (float)n;
-        first = 0;
-    } else {
-        n = first <= total ? (int32_t)floorf((total - first) / step + 1e-4f) + 1 : 0;
-    }
-
-    if (n > BOX_PATH_PLACE_MAX) {
-        ecs_warn("PathPlace: more than %d items, spacing too small for the path",
-            BOX_PATH_PLACE_MAX);
-        goto done;
-    }
-
-    for (k = 0; k < n; k ++) {
-        float d = first + step * (float)k;
-        char name[32];
-        vec3 p, t;
-        if (c->clearance > 0 && box_path_place_point_gap(ctx, d) < c->clearance) {
-            continue;
-        }
-
-        snprintf(name, ECS_SIZEOF(name), "item_%d", k);
-        int32_t item = box_path_place_pick(ctx, name, -1.0f);
-        if (item < 0) {
-            break;
-        }
-
-        box_path_place_eval(ctx, d, p, t);
-        box_path_place_add(ctx, BoxPathPlaceItem, name, c->items[item].prefab, p, t,
-            c->items[item].length > 0 ? c->items[item].length : step, 1);
-    }
-
-done:
-    return;
-}
-
-/** Fit items end to end along every segment of the path, longest first.
- *
- * Greedy from the longest length, then the sum with one more of the shortest; with stretch the
- * one whose stretch is nearest 1, else the one that fits.
- *
- * @param ctx The PathPlace
- */
-static void box_path_place_fit(
-    box_path_place_ctx_t *ctx)
-{
-    const PathPlace *c = ctx->config;
-    const box_path_arc_t *arc = ctx->arc;
-    float lengths[BOX_WORLD_PATH_ITEMS];
-    int32_t kinds = 0, i, j, s;
-    for (i = 0; i < BOX_WORLD_PATH_ITEMS; i ++) {
-        float l = c->items[i].length;
-        bool seen = false;
-        if (!c->items[i].prefab || !(l > 0) || !isfinite(l)) {
-            continue;
-        }
-
-        for (j = 0; j < kinds; j ++) {
-            seen |= lengths[j] == l;
-        }
-
-        if (!seen) {
-            lengths[kinds ++] = l;
-        }
-    }
-
-    for (i = 1; i < kinds; i ++) {
-        for (j = i; j > 0 && lengths[j] > lengths[j - 1]; j --) {
-            float t = lengths[j];
-            lengths[j] = lengths[j - 1];
-            lengths[j - 1] = t;
-        }
-    }
-
-    for (s = 0; s < arc->count && kinds; s ++) {
-        float from = arc->anchors[s], to = arc->anchors[s + 1];
-        float seq[BOX_PATH_PLACE_MAX / 16];
-        int32_t count = 0, cap = BOX_PATH_PLACE_MAX / 16 - 1;
-        float sum = 0;
-        if (box_path_place_point_taken(ctx, s)) {
-            from += c->clearance;
-        }
-
-        if (box_path_place_point_taken(ctx, s + 1)) {
-            to -= c->clearance;
-        }
-
-        float avail = to - from;
-        if (!(avail > 1e-4f)) {
-            continue;
-        }
-
-        for (i = 0; i < kinds; i ++) {
-            while (avail - sum >= lengths[i] - 1e-4f && count < cap) {
-                seq[count ++] = lengths[i];
-                sum += lengths[i];
-            }
-        }
-
-        float shortest = lengths[kinds - 1];
-        bool more = c->stretch && (count == 0 || fabsf(avail / sum - 1.0f) >
-            fabsf(avail / (sum + shortest) - 1.0f));
-        if (more && count < cap) {
-            seq[count ++] = shortest;
-            sum += shortest;
-        }
-
-        if (!count) {
-            continue;
-        }
-
-        float stretch = c->stretch ? avail / sum : 1.0f;
-        float cursor = from + (c->stretch ? 0 : (avail - sum) * 0.5f);
-        for (j = 0; j < count; j ++) {
-            float d0 = cursor, d1 = cursor + seq[j] * stretch;
-            vec3 a, b, mid, dir;
-            char name[32];
-            cursor = d1;
-            snprintf(name, ECS_SIZEOF(name), "item_%d_%d", s, j);
-            int32_t item = box_path_place_pick(ctx, name, seq[j]);
-            if (item < 0) {
-                continue;
-            }
-
-            box_path_place_eval(ctx, d0, a, NULL);
-            box_path_place_eval(ctx, d1, b, NULL);
-            glm_vec3_center(a, b, mid);
-            glm_vec3_sub(b, a, dir);
-            float chord = glm_vec3_norm(dir);
-            if (chord < 1e-6f) {
-                box_path_place_eval(ctx, (d0 + d1) * 0.5f, NULL, dir);
-            }
-
-            box_path_place_add(ctx, BoxPathPlaceItem, name, c->items[item].prefab, mid, dir,
-                seq[j], c->stretch && chord > 1e-6f ? chord / seq[j] : stretch);
-        }
-    }
-}
-
-/** Twice the signed area in XZ of the polygon of the points of a closed path.
- *
- * @param ctx The PathPlace
- * @return The area, positive when the path turns from +X toward +Z
- */
-static float box_path_place_area(
-    const box_path_place_ctx_t *ctx)
-{
-    const box_path_arc_t *arc = ctx->arc;
-    double result = 0;
-    int32_t i, n = arc->samples;
-    vec3 a, b;
-    box_path_place_eval(ctx, 0, a, NULL);
-    for (i = 1; i <= n; i ++) {
-        box_path_place_eval(ctx, i < n ? arc->lengths[i] : 0, b, NULL);
-        result += (double)a[0] * b[2] - (double)b[0] * a[2];
-        glm_vec3_copy(b, a);
-    }
-
-    return (float)result;
-}
-
-/** Check whether the heights of the ground are resident under the path, asking the terrain
- * for them when not, unless the evaluation is a refresh.
- *
- * @param ctx The PathPlace
- * @return Whether they are, always without a terrain
- */
-static bool box_path_place_ground_ready(
-    const box_path_place_ctx_t *ctx)
-{
-    const PathPlace *c = ctx->config;
-    double lo[2] = {1e300, 1e300}, hi[2] = {-1e300, -1e300}, margin = 2.0;
-    int32_t i;
-    bool result = true;
-    if (!ctx->terrain || c->ground_mode == PathGroundNone) {
-        goto done;
-    }
-
-    for (i = 0; i < BOX_WORLD_PATH_ITEMS; i ++) {
-        double l = (double)c->items[i].length;
-        margin = l > margin ? l : margin;
-    }
-
-    margin += fabs((double)c->offset[0]) + fabs((double)c->offset[2]) +
-        (double)c->jitter_offset;
-    for (i = 0; i < ctx->arc->samples; i ++) {
-        vec3 p, turned;
-        box_path_place_eval(ctx, ctx->arc->lengths[i], p, NULL);
-        glm_mat3_mulv(ECS_CONST_CAST(vec3*, ctx->basis), p, turned);
-        double x = ctx->origin[0] + turned[0] - ctx->frame[0];
-        double z = ctx->origin[2] + turned[2] - ctx->frame[2];
-        lo[0] = x < lo[0] ? x : lo[0];
-        lo[1] = z < lo[1] ? z : lo[1];
-        hi[0] = x > hi[0] ? x : hi[0];
-        hi[1] = z > hi[1] ? z : hi[1];
-    }
-
-    lo[0] -= margin;
-    lo[1] -= margin;
-    hi[0] += margin;
-    hi[1] += margin;
-    result = box_terrain_resident(ctx->world, ctx->terrain, lo[0], lo[1], hi[0], hi[1]);
-    if (!result && !ctx->refresh) {
-        box_terrain_request(ctx->world, ctx->terrain, lo[0], lo[1], hi[0], hi[1]);
-    }
-
-done:
-    return result;
-}
 
 /** Hash the instances an evaluation found.
  *
- * @param ctx The PathPlace
+ * @param out The box_pcg_placement_t
  * @return The hash
  */
 static uint64_t box_path_place_hash_out(
-    const box_path_place_ctx_t *ctx)
+    const ecs_vec_t *out)
 {
-    const box_path_place_inst_t *insts = ecs_vec_first_t(&ctx->out, box_path_place_inst_t);
-    int32_t i, count = ecs_vec_count(&ctx->out);
+    const box_pcg_placement_t *insts = ecs_vec_first_t(out, box_pcg_placement_t);
+    int32_t i, count = ecs_vec_count(out);
     uint64_t h = box_path_place_hash(0xCBF29CE484222325ull, &count, ECS_SIZEOF(int32_t));
     for (i = 0; i < count; i ++) {
-        const box_path_place_inst_t *inst = &insts[i];
+        const box_pcg_placement_t *inst = &insts[i];
         h = box_path_place_hash(h, inst->name, ecs_os_strlen(inst->name));
         h = box_path_place_hash(h, &inst->prefab, ECS_SIZEOF(ecs_entity_t));
         h = box_path_place_hash(h, &inst->p, ECS_SIZEOF(Position));
@@ -1076,50 +313,22 @@ static bool box_path_place_intact(
 
 /** Create or update the instances of an evaluation and release those it no longer has.
  *
- * @param ctx The PathPlace
+ * @param world The world
+ * @param e The PathPlace entity
+ * @param out The box_pcg_placement_t
  * @param owned The ecs_entity_t of its instances, replaced
  */
 static void box_path_place_apply(
-    box_path_place_ctx_t *ctx,
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const ecs_vec_t *out,
     ecs_vec_t *owned)
 {
-    ecs_world_t *world = ctx->world;
-    ecs_entity_t e = ctx->entity;
-    const box_path_place_inst_t *insts = ecs_vec_first_t(&ctx->out, box_path_place_inst_t);
-    int32_t i, j, count = ecs_vec_count(&ctx->out);
+    static const double zero[3] = {0, 0, 0};
+    int32_t i, j;
     ecs_vec_t next;
-    ecs_vec_init_t(NULL, &next, ecs_entity_t, count);
-    for (i = 0; i < count; i ++) {
-        const box_path_place_inst_t *inst = &insts[i];
-        if (!ecs_is_alive(world, inst->prefab)) {
-            continue;
-        }
-
-        ecs_entity_t child = ecs_lookup_child(world, e, inst->name);
-        if (child && !ecs_has_pair(world, child, EcsIsA, inst->prefab)) {
-            if (box_path_place_declared(world, child)) {
-                box_path_place_release(world, child);
-            } else {
-                ecs_delete(world, child);
-                child = 0;
-            }
-        }
-
-        if (!child) {
-            child = ecs_entity(world, { .parent = e, .name = inst->name });
-        }
-
-        if (!ecs_has_pair(world, child, EcsIsA, inst->prefab)) {
-            ecs_add_pair(world, child, EcsIsA, inst->prefab);
-        }
-
-        ecs_add(world, child, PathPlaced);
-        ecs_set_ptr(world, child, Position, &inst->p);
-        ecs_set_ptr(world, child, Rotation, &inst->r);
-        ecs_set_ptr(world, child, Scale, &inst->s);
-        *ecs_vec_append_t(NULL, &next, ecs_entity_t) = child;
-    }
-
+    ecs_vec_init_t(NULL, &next, ecs_entity_t, ecs_vec_count(out));
+    box_pcg_named_apply(world, e, PathPlaced, out, zero, &next);
     const ecs_entity_t *old = ecs_vec_first_t(owned, ecs_entity_t);
     const ecs_entity_t *kept = ecs_vec_first_t(&next, ecs_entity_t);
     int32_t old_count = ecs_vec_count(owned), kept_count = ecs_vec_count(&next);
@@ -1130,13 +339,12 @@ static void box_path_place_apply(
         }
 
         if (!keep) {
-            box_path_place_release(world, old[i]);
+            box_pcg_release(world, old[i], PathPlaced);
         }
     }
 
     ecs_vec_fini_t(NULL, owned, ecs_entity_t);
     *owned = next;
-    ctx->status.instances = kept_count;
 }
 
 /** Whether an instance keeps a value of its prefab in step with the prefab: what instantiation
@@ -1524,71 +732,26 @@ static bool box_path_place_evaluate(
     uint64_t *placed,
     PathPlaceStatus *status)
 {
-    box_path_place_ctx_t ctx = {
-        .world = world, .entity = e, .config = config, .refresh = refresh };
-    ecs_entity_t pe = box_path_place_path(e, config);
+    PathPlaceStatus st = {0};
     bool result = true;
-    uint64_t h;
-    ecs_vec_init_t(NULL, &ctx.out, box_path_place_inst_t, 0);
-    ctx.arc = box_path_arc_get(world, pe);
-    if (!ctx.arc || !ctx.arc->valid) {
-        ctx.status.invalid = true;
-        goto apply;
+    ecs_vec_t out;
+    ecs_vec_init_t(NULL, &out, box_pcg_placement_t, 0);
+    if (!box_pcg_along(world, e, config, refresh, &out, &st)) {
+        status->waiting = !refresh;
+        result = refresh;
+        goto done;
     }
 
-    ctx.flat = !ecs_has(world, pe, Path3D);
-    ctx.points = ctx.arc->count + (ctx.arc->closed ? 0 : 1);
-    ctx.status.length = ctx.arc->total;
-    bool outward = ctx.arc->closed && box_path_place_area(&ctx) > 0;
-    switch (config->side) {
-    case PathSideOutside: ctx.flip = outward; break;
-    case PathSideInside: ctx.flip = ctx.arc->closed ? !outward : true; break;
-    case PathSideLeft: ctx.flip = true; break;
-    default: ctx.flip = false; break;
-    }
-
-    glm_mat3_identity(ctx.basis);
-    if (config->ground_mode != PathGroundNone) {
-        WorldTransform buf;
-        const WorldTransform *wt = box_transform_world(world, e, &buf);
-        if (wt && fabsf(glm_mat3_det(ECS_CONST_CAST(vec3*, wt->basis))) > 1e-12f) {
-            glm_mat3_copy(ECS_CONST_CAST(vec3*, wt->basis), ctx.basis);
-        }
-
-        box_world_position(world, e, ctx.origin);
-        ctx.scene = box_view_scene_of(world, e);
-        if (config->ground && ecs_id(Terrain) && ecs_is_alive(world, config->ground) &&
-            ecs_has(world, config->ground, Terrain))
-        {
-            ctx.terrain = config->ground;
-            box_terrain_origin(world, ctx.terrain, ctx.frame);
-        }
-
-        if (!box_path_place_ground_ready(&ctx)) {
-            status->waiting = !refresh;
-            result = refresh;
-            goto done;
-        }
-    }
-
-    box_path_place_points(&ctx);
-    if (config->mode == PathPlaceSpacing) {
-        box_path_place_spacing(&ctx);
-    } else if (config->mode == PathPlaceFit) {
-        box_path_place_fit(&ctx);
-    }
-
-apply:
-    h = box_path_place_hash_out(&ctx);
-    if (h != *placed || ctx.status.invalid || !box_path_place_intact(world, owned)) {
-        box_path_place_apply(&ctx, owned);
+    uint64_t h = box_path_place_hash_out(&out);
+    if (h != *placed || st.invalid || !box_path_place_intact(world, owned)) {
+        box_path_place_apply(world, e, &out, owned);
         *placed = h;
     }
 
-    ctx.status.instances = ecs_vec_count(owned);
-    *status = ctx.status;
+    st.instances = ecs_vec_count(owned);
+    *status = st;
 done:
-    ecs_vec_fini_t(NULL, &ctx.out, box_path_place_inst_t);
+    ecs_vec_fini_t(NULL, &out, box_pcg_placement_t);
 
     return result;
 }

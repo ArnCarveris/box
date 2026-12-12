@@ -1,0 +1,243 @@
+/**
+ * @file box/pcg.h
+ * @brief Procedural placement grammar of box.world.pcg: rules whose productions turn a region
+ * into points and points into instances of prefabs, evaluated in chunks on the CPU.
+ *
+ * Every element of a derivation has an id, the hash of the id of its parent, the index of the
+ * production and its own index, or for a scattered point the hash of its world anchored cell.
+ * Random values are hashes of an id, so a chunk is the same whatever else is loaded.
+ */
+
+#ifndef BOX_PCG_H
+#define BOX_PCG_H
+
+#include "types.h"
+#include "world.h"
+
+#ifdef BOX_WORLD_IMPL
+#define ECS_META_IMPL IMPL
+#else
+#define ECS_META_IMPL EXTERN
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** Prefabs a pcg.Place picks from at most */
+#define BOX_PCG_ITEMS (16)
+
+/** Options a pcg.Choice picks from at most */
+#define BOX_PCG_OPTIONS (8)
+
+/** Materials a pcg.When sums the weights of at most */
+#define BOX_PCG_MATERIALS (8)
+
+/** A range of a value: a weight of 1 from min to max, fading to 0 over fade beyond each end, a
+ * step without fade. A max below min leaves the top open, so {min: 6} is at least 6. All zero
+ * for no range. */
+ECS_STRUCT(PcgRange, {
+    float min;           /**< Lowest value of full weight */
+    float max;           /**< Highest value of full weight, below min for no limit */
+    float fade;          /**< Distance beyond each end over which the weight fades to 0 */
+});
+
+/** A count drawn at random from min to max, both included. In script {5, 11}. */
+ECS_STRUCT(PcgCount, {
+    int32_t min;         /**< Least count */
+    int32_t max;         /**< Greatest count, below min for min */
+});
+
+/** A value drawn at random from min to max. In script {0.8, 2.2}. */
+ECS_STRUCT(PcgSpan, {
+    float min;           /**< Least value */
+    float max;           /**< Greatest value */
+});
+
+/** A prefab of a pcg.Place and how often it is picked. In script {oak, 3}. */
+ECS_STRUCT(PcgItem, {
+    ecs_entity_t prefab; /**< The prefab, 0 for an unused slot */
+    float weight;        /**< Weight among the items, 0 for 1 */
+});
+
+/** An option of a pcg.Choice: a rule or a prefab and how often it is picked. */
+ECS_STRUCT(PcgOption, {
+    ecs_entity_t emit;   /**< pcg.Rule entity or prefab, 0 for an unused slot */
+    float weight;        /**< Weight among the options, 0 for 1 */
+});
+
+/** How a pcg.Place fits an instance to a rectangle element */
+ECS_ENUM(PcgFit, {
+    FitNone,             /**< At the origin of the element, unscaled */
+    FitCenter,           /**< At the center of a rectangle, unscaled */
+    FitStretch           /**< At the center of a rectangle, scaled along X and Z to fill it */
+});
+
+/** Marks an entity a rule of the grammar: its children are its productions, in order. A child
+ * is a production when it has pcg.Scatter, pcg.Cluster, pcg.Place or pcg.Choice, and may carry a
+ * pcg.When that conditions what it emits. */
+extern ECS_TAG_DECLARE(PcgRule);
+
+/** Marks an instance the grammar placed, a named child of its pcg.Area */
+extern ECS_TAG_DECLARE(PcgPlaced);
+
+/** Points over a region by density and spacing, on a lattice fixed in the world, each handed to
+ * emit. Takes a region; today's Scatter.
+ *
+ * @code
+ * groves { pcg.Scatter: {density: 0.05, spacing: 14, mode: ScatterPoisson, emit: Grove} }
+ * @endcode
+ */
+ECS_STRUCT(PcgScatter, {
+    float density;       /**< Points per 100 square meters, default 1; spacing caps it */
+    float spacing;       /**< Least distance between two points in meters, default 0 */
+    ScatterMode mode;    /**< How points spread, default ScatterJittered */
+    int32_t seed;        /**< Mixed into the seed the derivation gives the production */
+    ecs_entity_t emit;   /**< pcg.Rule run on every point, or a prefab placed upright with a
+                          *   random yaw */
+});
+
+/** A count of points around a point within a radius, each handed to emit. Children that land
+ * outside the region are dropped; a chunk keeps the children that land in it, whichever chunk
+ * their parent is in. */
+ECS_STRUCT(PcgCluster, {
+    PcgCount count;      /**< Points around each point, default {1, 1} */
+    float radius;        /**< Radius in meters, default 4 */
+    ecs_entity_t emit;   /**< pcg.Rule run on every point, or a prefab */
+});
+
+/** An instance of a weighted prefab at a point: the end of a derivation. Instances are named
+ * after their id in the pcg.Area that started the derivation.
+ *
+ * @code
+ * rock { pcg.Place: {items: [{crag_a, 2}, {boulder, 1}], align: 0.7, sink: 0.6, scale: {0.8, 2}} }
+ * @endcode
+ */
+ECS_STRUCT(PcgPlace, {
+    PcgItem items[16];   /**< Prefabs with their weights, unused slots 0 */
+    float align;         /**< 0 stands upright, 1 along the normal of the ground, default 0 */
+    float yaw;           /**< Random yaw range in degrees, default 360 */
+    PcgSpan scale;       /**< Random uniform scale, default {1, 1} */
+    float sink;          /**< Meters an instance is lowered into the ground */
+    PcgFit fit;          /**< How an instance fits a rectangle element, default FitNone */
+});
+
+/** One of several rules or prefabs by weight, for the element it is given. */
+ECS_STRUCT(PcgChoice, {
+    PcgOption options[8]; /**< Options with their weights, unused slots 0 */
+});
+
+/** The condition of a production on what it emits, as a weight of 0 to 1 that thins the
+ * density: the product of the ranges that are set, the material weight and chance.
+ *
+ * Slope is in degrees, height in meters of the ground, edge in meters inside the edge of the
+ * region of the pcg.Area (unlimited for a region without a shape), field a channel of the masks
+ * of the ground Terrain.
+ *
+ * @code
+ * pcg.When: {slope: {min: 40, max: 90, fade: 6}, materials: [rock, scree], material_min: 0.4}
+ * @endcode
+ */
+ECS_STRUCT(PcgWhen, {
+    PcgRange slope;      /**< Degrees of the slope of the ground */
+    PcgRange height;     /**< Meters of the height of the ground */
+    ecs_vec(ecs_entity_t) materials; /**< TerrainMaterials whose summed weight must reach
+                          *   material_min and then scales the density, the first 8 */
+    float material_min;  /**< Least summed weight of materials, default 0.5 */
+    PcgRange edge;       /**< Meters inside the edge of the region */
+    int32_t field;       /**< Channel 0 to 3 of the masks of the ground, -1 for none, default
+                          *   -1 */
+    PcgRange field_range; /**< Range of the field channel */
+    float chance;        /**< Share kept at random, default 1 */
+});
+
+/** Starts a rule on a region and makes the instances of its derivations, named children of the
+ * entity named after their id.
+ *
+ * The region is a shape: shape, else that of the TerrainArea of the entity, else the Path2D,
+ * Path3D, Ellipse or Rectangle of the entity itself. With a ChunkGrid on the entity the chunks
+ * are its loaded cells, which may be unbounded without a shape; else chunk meters square tiles
+ * cover the shape. A chunk evaluates what lands in it, so neighbors join without doubles.
+ *
+ * @par Materials
+ * With materials, the productions on TerrainMaterial entities of the ground run over the region
+ * too, wherever the material has weight, with the weight as their density: a production
+ * component on the material entity or on its children, in order.
+ *
+ * @par Change
+ * A chunk evaluates again when the rules, the area, its shape or the ground under it change, and
+ * diffs by id: an instance whose id and prefab stay keeps its entity and what is set on it, the
+ * engine owns its IsA, Position, Rotation and Scale. A script that declares an instance by its
+ * name (area { p0123456789abcdef { Rgb: ... } }) keeps that override while the id is gone.
+ *
+ * @par Budget
+ * A grid shares its budget_ms with the evaluations, else the area has a budget_ms of its own.
+ * Positions assume that the entity and its ancestors are neither rotated nor scaled.
+ *
+ * @code
+ * north_wood {
+ *   Path2D: {start: {120, 40}, closed: true, segments: [...]}
+ *   TerrainArea: {biome: forest}
+ *   pcg.Area: {rule: Forest, seed: 1001}
+ * }
+ * wilds { ChunkGrid: {cell_size: {64, 0, 64}, levels: [256]}  pcg.Area: {rule: Crags, seed: 5} }
+ * @endcode
+ */
+ECS_STRUCT(PcgArea, {
+    ecs_entity_t rule;   /**< pcg.Rule started on the region, 0 for none */
+    int32_t seed;        /**< Seed of the derivations */
+    ecs_entity_t ground; /**< Terrain to place on, 0 for the nearest Terrain ancestor, without
+                          *   one the plane Y 0 of the entity */
+    ecs_entity_t shape;  /**< Entity whose shape is the region, 0 for the entity itself */
+    bool materials;      /**< Run the productions bound to TerrainMaterials too */
+    float chunk;         /**< Edge of the tiles of an area without a ChunkGrid, default 64 */
+    float budget_ms;     /**< Milliseconds of evaluation per frame without a ChunkGrid, 0 for
+                          *   no limit; at least one chunk evaluates per frame */
+    int32_t cap;         /**< Instances at most, 0 for no limit */
+});
+
+/** What the evaluations of a pcg.Area did, written by the engine next to it */
+ECS_STRUCT(PcgStatus, {
+    int32_t instances;   /**< Instances of the area */
+    int32_t chunks;      /**< Chunks of the area */
+    int32_t pending;     /**< Chunks waiting for an evaluation */
+    int32_t waiting;     /**< Of the pending chunks, those waiting for the ground */
+    int32_t candidates;  /**< Candidates of the scatters of the chunks evaluated last */
+    int32_t thinned;     /**< Of them, removed by the density or the spacing */
+    int32_t filtered;    /**< Of them, removed by a pcg.When or where the ground is unknown */
+    int32_t evaluations; /**< Chunk evaluations since the area was added */
+    int32_t created;     /**< Instances created by the evaluations of this frame */
+    int32_t deleted;     /**< Instances deleted by the evaluations of this frame */
+    bool invalid;        /**< The region, the rule or a production is not valid */
+    float time_ms;       /**< Milliseconds of the evaluations of this frame */
+});
+
+/** Get the instance of a pcg.Area with an id.
+ *
+ * @param world The world
+ * @param area The pcg.Area entity
+ * @param id The id of the instance
+ * @return The instance, 0 when the area has none with the id
+ */
+ecs_entity_t box_pcg_instance(
+    const ecs_world_t *world,
+    ecs_entity_t area,
+    uint64_t id);
+
+/** Get the id of an instance a pcg.Area placed, from its name.
+ *
+ * @param world The world
+ * @param instance The instance
+ * @return The id, 0 for an entity that is not an instance
+ */
+uint64_t box_pcg_instance_id(
+    const ecs_world_t *world,
+    ecs_entity_t instance);
+
+#ifdef __cplusplus
+}
+#endif
+
+#undef ECS_META_IMPL
+
+#endif
