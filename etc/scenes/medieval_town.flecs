@@ -17,6 +17,7 @@ include medieval_town/civic
 include medieval_town/walls
 include medieval_town/ground
 include medieval_town/ground_areas
+include medieval_town/bank_rocks
 include medieval_town/fortifications
 include medieval_town/upper
 include medieval_town/lower
@@ -142,6 +143,9 @@ shaders {
   }
   water {
     box.material.MeshShader: {water: true, surfaces: true}
+  }
+  layered {
+    box.material.MeshShader: {texture_layers: true, triplanar: true}
   }
 }
 
