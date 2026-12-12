@@ -96,22 +96,6 @@ int32_t box_skin_clip(
     const Skin *skin,
     ecs_entity_t clip);
 
-/** Value of a track at a time, from the evaluator of box.curve. Allocates nothing.
- *
- * Before the first key and after the last the curve holds its first or last value.
- *
- * @param world The world
- * @param track Entity with AnimationTrack
- * @param time Seconds from the start of the clip
- * @param value Receives the value, untouched for an invalid track
- * @return False for an invalid, deleted or keyless track
- */
-bool box_animation_sample(
-    const ecs_world_t *world,
-    ecs_entity_t track,
-    float time,
-    float *value);
-
 /** Duration of a clip.
  *
  * @param world The world

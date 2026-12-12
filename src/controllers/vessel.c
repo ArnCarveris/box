@@ -412,8 +412,9 @@ static void box_vessel_voyage(
         status->placed = true;
     }
 
-    box_helm_input_t in;
-    box_helm_read(world, vessel->actions, &in);
+    const ControllerActionMap *maps = ecs_singleton_get(world, ControllerActionMap);
+    box_controller_input_t in;
+    box_controller_read(world, &maps->maps[BoxControllerHelm], vessel->actions, &in);
     box_helm_use(world, e, vessel, status, &in);
     if (status->pilot) {
         box_helm_steer(vessel, status, &in, dt);

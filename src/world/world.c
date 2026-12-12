@@ -9,22 +9,6 @@
 ECS_TAG_DECLARE(WorldFocus);
 ECS_COMPONENT_DECLARE(ChunkGridGate);
 
-ecs_entity_t box_world_scene_of(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    ecs_entity_t result = 0;
-    while (e && !result) {
-        if (ecs_has(world, e, Scene)) {
-            result = e;
-        }
-
-        e = ecs_get_parent(world, e);
-    }
-
-    return result;
-}
-
 bool box_world_is_root(
     const ecs_world_t *world,
     ecs_entity_t e)
@@ -133,7 +117,7 @@ static void box_world_focus_add(
 
     if (out && *count < max) {
         out[*count].entity = e;
-        out[*count].scene = box_world_scene_of(world, e);
+        out[*count].scene = box_view_scene_of(world, e);
         box_dvec3_copy(position, out[*count].position);
     }
 

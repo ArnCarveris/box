@@ -2,7 +2,7 @@
  * @file audio/instrument.c
  * @brief Notes of instruments: a synth or a sampler that plays a sound at a pitch, a velocity,
  * a pan and a duration, ad hoc with box_audio_play_note and from later parts of box.audio
- * through box_audio_instrument_note.
+ * through box_audio_instrument_voice.
  *
  * A note is a PLAY at its start frame and, with a gate, a RELEASE at its end frame, both
  * scheduled by the core. A gated synth sustains until the release and releases with its
@@ -14,10 +14,6 @@
 
 /** Tempo without a Transport, in quarter notes per minute */
 #define BOX_AUDIO_NOTE_TEMPO 120.0
-
-/** Slowest and fastest tempo of a note, those of the timeline */
-#define BOX_AUDIO_NOTE_TEMPO_MIN 20.0
-#define BOX_AUDIO_NOTE_TEMPO_MAX 999.0
 
 /** Longest duration of a note in beats */
 #define BOX_AUDIO_NOTE_BEATS_MAX 1000000.0
@@ -31,6 +27,7 @@
  * @param world The world
  * @param instrument The entity with Instrument
  * @param inst Its Instrument
+ * @param s Its AudioInstrumentState, NULL for none
  * @param pitch MIDI note number
  * @return The ratio, 2^((pitch - root) / 12)
  */
@@ -38,14 +35,13 @@ static float box_audio_note_ratio(
     ecs_world_t *world,
     ecs_entity_t instrument,
     const Instrument *inst,
+    AudioInstrumentState *s,
     float pitch)
 {
     double ratio = exp2(((double)pitch - (double)inst->root) / 12.0);
     float result = (float)ratio;
-    AudioInstrumentState *s;
     if (!(ratio >= BOX_AUDIO_PITCH_MIN && ratio <= BOX_AUDIO_PITCH_MAX)) {
         result = ratio > BOX_AUDIO_PITCH_MAX ? BOX_AUDIO_PITCH_MAX : BOX_AUDIO_PITCH_MIN;
-        s = ecs_get_mut(world, instrument, AudioInstrumentState);
         if (!s || !s->clamped) {
             char *path = ecs_get_path(world, instrument);
             if (s) {
@@ -84,22 +80,21 @@ static float box_audio_note_gain(
 /** The pan offset of the spread of a note, and the count of the notes of the instrument one
  * on.
  *
- * @param state The state of the module
  * @param instrument The entity with Instrument
  * @param inst Its Instrument
+ * @param s Its AudioInstrumentState, NULL for none
  * @param pitch MIDI note number
  * @return The offset, -1..1
  */
 static float box_audio_note_spread(
-    box_audio_module_t *state,
     ecs_entity_t instrument,
     const Instrument *inst,
+    AudioInstrumentState *s,
     float pitch)
 {
     float spread = inst->spread > 0 ? (inst->spread < 1 ? inst->spread : 1.0f) : 0.0f;
     float result = 0, x;
-    uint64_t *count = ecs_map_ensure(&state->spread_notes, instrument), n = *count, h;
-    (*count) ++;
+    uint64_t n = s ? s->notes ++ : 0, h;
     if (spread <= 0) {
         goto done;
     }
@@ -144,6 +139,7 @@ uint32_t box_audio_instrument_voice(
 {
     const Instrument *inst = instrument && ecs_is_alive(world, instrument) ?
         ecs_get(world, instrument, Instrument) : NULL;
+    AudioInstrumentState *s;
     box_audio_oneshot_t *shots, *shot, next;
     uint32_t sound = 0, flags, result = 0, held;
     float ratio, gain, v, spread, beat, tempo;
@@ -157,12 +153,13 @@ uint32_t box_audio_instrument_voice(
         goto done;
     }
 
-    ratio = box_audio_note_ratio(world, instrument, inst, pitch);
+    s = ecs_get_mut(world, instrument, AudioInstrumentState);
+    ratio = box_audio_note_ratio(world, instrument, inst, s, pitch);
     gain_scale = gain_scale > 0 ? (gain_scale < BOX_AUDIO_VOLUME_MAX ? gain_scale :
         BOX_AUDIO_VOLUME_MAX) : 0.0f;
     gain = box_audio_note_gain(inst, velocity) * gain_scale;
     v = velocity > 0 ? (velocity < 1 ? velocity : 1.0f) : 0.0f;
-    spread = box_audio_note_spread(state, instrument, inst, pitch);
+    spread = box_audio_note_spread(instrument, inst, s, pitch);
     pan = spread != 0 ? pan + spread : pan;
 
     pan = pan > -1 ? (pan < 1 ? pan : 1.0f) : (pan <= -1 ? -1.0f : 0.0f);
@@ -217,22 +214,6 @@ done:
     return result;
 }
 
-uint32_t box_audio_instrument_note(
-    ecs_world_t *world,
-    box_audio_module_t *state,
-    ecs_entity_t instrument,
-    float pitch,
-    float velocity,
-    float pan,
-    uint64_t start,
-    uint64_t end,
-    uint8_t bus,
-    uint32_t handle)
-{
-    return box_audio_instrument_voice(world, state, instrument, pitch, velocity, 1.0f, pan,
-        start, end, bus, handle, true, 0);
-}
-
 void box_audio_notes_send(
     ecs_world_t *world,
     box_audio_module_t *state,
@@ -243,8 +224,8 @@ void box_audio_notes_send(
     double tempo = tr ? (double)tr->tempo : BOX_AUDIO_NOTE_TEMPO, beats, frames;
     uint64_t start = box_audio_module_clock(world);
     int32_t i;
-    tempo = tempo >= BOX_AUDIO_NOTE_TEMPO_MIN ? (tempo < BOX_AUDIO_NOTE_TEMPO_MAX ? tempo :
-        BOX_AUDIO_NOTE_TEMPO_MAX) : BOX_AUDIO_NOTE_TEMPO_MIN;
+    tempo = tempo >= BOX_AUDIO_TEMPO_MIN ? (tempo < BOX_AUDIO_TEMPO_MAX ? tempo :
+        BOX_AUDIO_TEMPO_MAX) : BOX_AUDIO_TEMPO_MIN;
     for (i = 0; i < ecs_vec_count(&state->notes); i ++) {
         const box_audio_note_t *note = &notes[i];
         const Instrument *inst = ecs_is_alive(world, note->instrument) ?
@@ -267,8 +248,9 @@ void box_audio_notes_send(
         beats = note->duration > 0 ? (double)note->duration : 0.0;
         beats = beats < BOX_AUDIO_NOTE_BEATS_MAX ? beats : BOX_AUDIO_NOTE_BEATS_MAX;
         frames = beats * 60.0 / tempo * (double)state->rate;
-        if (box_audio_instrument_note(world, state, note->instrument, note->pitch,
-            note->velocity, 0.0f, start, start + (uint64_t)llround(frames), bus, 0))
+        if (box_audio_instrument_voice(world, state, note->instrument, note->pitch,
+            note->velocity, 1.0f, 0.0f, start, start + (uint64_t)llround(frames), bus, 0,
+            true, 0))
         {
             state->stats.notes ++;
         }
@@ -302,38 +284,4 @@ bool box_audio_play_note(
     result = true;
 done:
     return result;
-}
-
-/** Drop the spread note count of the instruments that lose their Instrument.
- *
- * @param it The iterator of the observer
- */
-static void BoxAudioInstrumentRemove(
-    ecs_iter_t *it)
-{
-    box_audio_module_t *state = it->ctx;
-    int32_t i;
-    if (ecs_is_fini(it->world)) {
-        goto done;
-    }
-
-    for (i = 0; i < it->count; i ++) {
-        ecs_map_remove(&state->spread_notes, it->entities[i]);
-    }
-done:
-    return;
-}
-
-void box_audio_instrument_init(
-    ecs_world_t *world,
-    box_audio_module_t *state)
-{
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "InstrumentRemove" }),
-        .query.terms = {{ .id = ecs_id(Instrument), .src.id = EcsSelf }},
-        .query.flags = EcsQueryMatchDisabled,
-        .events = { EcsOnRemove },
-        .callback = BoxAudioInstrumentRemove,
-        .ctx = state
-    });
 }

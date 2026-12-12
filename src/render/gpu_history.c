@@ -88,7 +88,14 @@ void box_gpu_history_uniforms(
     u->temporal[3] = 0;
 }
 
-const box_render_temporal_t* box_gpu_history_view(
+/** Get the temporal state a view renders a target with in the current packet.
+ *
+ * @param gpu The backend
+ * @param target Handle of the target
+ * @param view View entity
+ * @return The state, NULL when the view has no history in the target
+ */
+static const box_render_temporal_t* box_gpu_history_view(
     box_gpu_t *gpu,
     uint32_t target,
     ecs_entity_t view)

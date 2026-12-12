@@ -67,7 +67,7 @@ void box_controller_board(
     ecs_entity_t *carrier,
     float *pose)
 {
-    ecs_entity_t mover = shape ? box_spatial_mover_of(world, shape) : 0;
+    ecs_entity_t mover = shape ? box_transform_mover_of(world, shape) : 0;
     WorldTransform buf;
     mat4 now;
 

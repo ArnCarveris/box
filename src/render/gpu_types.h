@@ -543,6 +543,8 @@ typedef struct box_gpu_debug_t box_gpu_debug_t;
 /** Frozen cameras of the debug passes (gpu_debug_frustum.c) */
 typedef struct box_gpu_frustum_t box_gpu_frustum_t;
 
+typedef struct box_gpu_cascades_t box_gpu_cascades_t;
+
 /** Images of the planar reflections of the views, per target, view and plane slot */
 typedef struct box_gpu_planar_t box_gpu_planar_t;
 
@@ -987,12 +989,9 @@ typedef struct box_gpu_cull_view_t {
     int32_t cascade;                /**< Cascade of its shadow map, -1 for the view itself */
     int32_t first_draw;             /**< First of its draws */
     int32_t draw_count;             /**< Batches it draws */
-    int32_t group_index;            /**< Index of its cull group */
-    int32_t frustum;                /**< Its bit in the masks of the jobs of the group */
     uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY */
     uint32_t counter;               /**< Index of its counters */
     box_gpu_hiz_t *hiz;             /**< Pyramid of a view that culls by occlusion, else NULL */
-    WGPUBindGroup group;            /**< History and pyramid, or the empty ones */
     bool report;                    /**< Its counts become the CullStatus, false for captures */
     int32_t skipped;                /**< Batches it does not draw by their bounds */
     int32_t skipped_untested;       /**< Instances of those without a job, which count as tested
@@ -1031,7 +1030,6 @@ typedef struct box_gpu_cull_draw_t {
 /** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
  * frustums that draw it, or an ordered dispatch over the jobs of one instance page */
 typedef struct box_gpu_cull_dispatch_t {
-    int32_t group;                  /**< Index of its cull group */
     uint32_t buffer;                /**< Handle of the instance page */
     uint32_t groups;                /**< Workgroups to dispatch */
     bool ordered;                   /**< One invocation per job keeps the order of its slots */
@@ -1976,10 +1974,9 @@ typedef struct box_gpu_t {
     ecs_map_t meshes;               /**< Handle to box_gpu_mesh_t */
     ecs_vec_t mesh_pages;           /**< box_gpu_mesh_page_t, the pages of the mesh pool */
     uint64_t mesh_ids;              /**< Last id given to a mesh */
-    WGPUTextureView clear_view;     /**< Image of the target being rendered that is not cleared
-                                     *   yet: the first render pass that loads it clears it to
-                                     *   clear_color instead (box_gpu_profile_render_pass), NULL
-                                     *   once a pass cleared it */
+    WGPUTextureView clear_view;     /**< Image of the target being rendered not cleared yet,
+                                     *   which the first pass that loads it clears instead
+                                     *   (box_gpu_target_clear_load), NULL once cleared */
     WGPUColor clear_color;          /**< Linear clear color of that target */
     bool polled;                    /**< The device was polled for the packet being rendered
                                      *   (box_gpu_poll) */
@@ -2055,6 +2052,7 @@ typedef struct box_gpu_t {
     box_gpu_planets_t *planets;     /**< Planet atmosphere shell draws */
     box_gpu_debug_t *debug;         /**< Debug passes of the views */
     box_gpu_frustum_t *frustum;     /**< Frozen cameras of the debug passes */
+    box_gpu_cascades_t *cascades;   /**< Shadow cascades of the debug passes */
     box_gpu_planar_t *planar;       /**< Planar reflections of the views */
     struct box_gpu_env_process_t *environment_process; /**< Processing of the environments,
                                                         *   created on first use */

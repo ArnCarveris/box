@@ -319,24 +319,6 @@ void box_render_texture_readbacks_init(
 void box_render_texture_previews_init(
     ecs_world_t *world);
 
-/** Work the shader extract of a world did since box.shader was imported, for tests */
-typedef struct box_shader_work_t {
-    int32_t visits;             /**< Shaders the extract looked at */
-    int32_t scans;              /**< Passes over the batches of a packet for the shaders that
-                                 *   are sent on demand */
-    int32_t active;             /**< Shaders the extract looks at in every frame now */
-} box_shader_work_t;
-
-/** Get the work the shader extract of a world did, for tests.
- *
- * @param world The world
- * @param out Receives the counters, zero without box.shader
- * @return Whether the world has box.shader
- */
-bool box_shader_work(
-    const ecs_world_t *world,
-    box_shader_work_t *out);
-
 /** Counters of the light extract of a world */
 typedef struct box_render_lights_stats_t {
     int32_t scenes;             /**< Scenes that have lights */
@@ -933,11 +915,36 @@ void box_render_star_sample(
     uint32_t index,
     box_render_star_t *out);
 
-/** Check whether a sphere may reach into the frustum of a view.
+/** Fill the frustum of a view from the camera it culls with, once its camera, its view matrix
+ * and its frozen camera are set.
  *
- * A camera that follows the aspect of its surface is tested with a wide aspect of 4, an
- * orthographic one sized by its surface only by its depth range, so a sphere the view may see
- * is never left out.
+ * A camera that follows the aspect of its surface gets a wide aspect of 4, an orthographic one
+ * sized by its surface only its near and far planes, so a shape the view may see is never left
+ * out.
+ *
+ * @param v The view
+ */
+void box_render_view_frustum(
+    box_render_view_t *v);
+
+/** Check whether a sphere or a box may be in a frustum: whether it is on the inner side of
+ * every plane, by the radius of the sphere or the extent of the box along the normal.
+ *
+ * @param f The frustum
+ * @param center World center of the shape
+ * @param radius Radius of the sphere, used without axes
+ * @param axes Unit axes of the box, NULL for a sphere
+ * @param extent Half size of the box along its axes, used with axes
+ * @return Whether the shape is not entirely outside a plane of the frustum
+ */
+bool box_render_frustum_sees(
+    const box_render_frustum_t *f,
+    const float *center,
+    float radius,
+    const vec4 *axes,
+    const float *extent);
+
+/** Check whether a sphere may reach into the frustum of a view (box_render_view_frustum).
  *
  * @param v The view
  * @param center World center of the sphere
@@ -1682,36 +1689,6 @@ bool box_render_gpu_read_atmosphere(
 void box_render_lights_time_of_day(
     ecs_world_t *world);
 
-/** Register the cached query that knows the scene of every entity in a scene.
- *
- * @param world The world
- */
-void box_render_scenes_init(
-    ecs_world_t *world);
-
-/** Get the scene an entity belongs to from the cached scene membership query.
- *
- * @param world The world
- * @param e The entity
- * @return The entity when it has Scene, else its nearest ancestor with Scene, 0 for the
- * default scene
- */
-ecs_entity_t box_render_scene_of(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
-/** Get the scene of an entity of a query result with an optional Scene(self|up) term.
- *
- * @param it The iterator
- * @param field Index of the Scene field
- * @param row Row of the entity in the result
- * @return The entity when it has Scene, else the source of the field, 0 for the default scene
- */
-ecs_entity_t box_render_scene_field(
-    const ecs_iter_t *it,
-    int8_t field,
-    int32_t row);
-
 /** Register the system that resolves the shadow settings of every view of the packet.
  *
  * Runs after the light extract, because a view only renders cascades when its scene has a
@@ -1836,6 +1813,14 @@ typedef struct box_render_shadow_request_t {
     float distance;         /**< Distance from the nearest camera to its range sphere, 0 inside */
 } box_render_shadow_request_t;
 
+/** A request as the allocation orders it */
+typedef struct box_render_shadow_order_t {
+    ecs_entity_t light;     /**< Entity of the light */
+    float distance;         /**< Distance of the request */
+    int32_t size;           /**< Tile edge asked for, then the edge allocated */
+    int32_t index;          /**< Index of the request */
+} box_render_shadow_order_t;
+
 /** Where a light got its tile */
 typedef struct box_render_shadow_place_t {
     int32_t size;           /**< Edge of the tile in texels, 0 for no tile */
@@ -1857,6 +1842,7 @@ typedef struct box_render_shadow_place_t {
  * @param atlas Resolved settings of the atlas
  * @param out Receives where each light got its tile, in the order of requests
  * @param dropped Receives the lights that got no tile, NULL for none
+ * @param scratch box_render_shadow_order_t, reused between calls, NULL to allocate one
  * @return Tiles allocated
  */
 int32_t box_render_shadow_allocate(
@@ -1864,7 +1850,8 @@ int32_t box_render_shadow_allocate(
     int32_t count,
     const ShadowAtlas *atlas,
     box_render_shadow_place_t *out,
-    int32_t *dropped);
+    int32_t *dropped,
+    ecs_vec_t *scratch);
 
 /** Write the tile record of a spot light: the reversed Z perspective along its axis from
  * near max(0.005 range, 0.001) to far max(range, 2 near), over its outer angle widened by the
@@ -2121,6 +2108,35 @@ bool box_render_bake_probe(
  */
 int32_t box_render_bake_pending(
     const ecs_world_t *world);
+
+/** Frames a light or reflection bake may leave the same probes before a timed run gives up
+ * waiting for it */
+#define BOX_RENDER_BAKE_STALL (300)
+
+/** What a timed run that waits for the bakes does at a frame */
+typedef enum box_render_bake_state_t {
+    BoxRenderBakeIdle = 0,  /**< No bake to wait for: none pending, or one given up on */
+    BoxRenderBakeBusy,      /**< A bake progresses, keep waiting */
+    BoxRenderBakeStalled    /**< A bake left the same probes for BOX_RENDER_BAKE_STALL frames
+                             *   and is given up on from this frame */
+} box_render_bake_state_t;
+
+/** Progress of the bakes a timed run waits for, zero initialized */
+typedef struct box_render_bake_progress_t {
+    int32_t left;     /**< Probes the bakes had left when they last progressed */
+    int32_t stalled;  /**< Frames since the bakes last progressed */
+} box_render_bake_progress_t;
+
+/** Follow the light and reflection bakes that can progress, once per frame, for a timed run
+ * that waits until they settle. A bake given up on is waited for again once it progresses.
+ *
+ * @param world The world
+ * @param progress The progress, kept between frames
+ * @return Whether to wait for the bakes
+ */
+box_render_bake_state_t box_render_bake_progress(
+    const ecs_world_t *world,
+    box_render_bake_progress_t *progress);
 
 /** Texture array layers the reflection probe slots assume while no device reports its limit,
  * the WebGPU default of maxTextureArrayLayers */
@@ -2438,40 +2454,6 @@ void box_render_chromatic_aberration_weights(
     int32_t i,
     float *out);
 
-/** Get the vignette factor at a point of the image as etc/shaders/vignette.wgsl computes it:
- * smoothstep(radius, radius + smoothness, d), a hard step when smoothness is 0, where d is the
- * distance from the center in half diagonals with the aspect corrected by roundness.
- *
- * @param v The resolved settings
- * @param aspect Width over height of the image
- * @param u Horizontal normalized image coordinate, 0 left
- * @param w Vertical normalized image coordinate, 0 top
- * @return The factor, 0 inside the radius to 1 past the falloff, before the intensity
- */
-float box_render_vignette_factor(
-    const Vignette *v,
-    float aspect,
-    float u,
-    float w);
-
-/** Apply a vignette to a linear color as etc/shaders/vignette.wgsl does:
- * mix(c, c * color, factor * intensity) with the color decoded to linear.
- *
- * @param v The resolved settings
- * @param aspect Width over height of the image
- * @param u Horizontal normalized image coordinate, 0 left
- * @param w Vertical normalized image coordinate, 0 top
- * @param in The linear color
- * @param out Receives the color
- */
-void box_render_vignette_apply(
-    const Vignette *v,
-    float aspect,
-    float u,
-    float w,
-    const float *in,
-    float *out);
-
 /** Get the matrix of the white balance and exposure of a color grading: a chromatic adaptation
  * in LMS space as in Unity and Bevy, times the exposure; the identity times the exposure when
  * temperature and tint are 0.
@@ -2606,15 +2588,6 @@ uint32_t box_render_impostor_atlas(
     const ecs_world_t *world,
     ecs_entity_t impostor,
     ImpostorChannel channel);
-
-/** Get how often the sources of the impostors were hashed, for tests: a source is hashed when
- * its impostor is new or an entity or texture its last hash read changed, never per frame.
- *
- * @param world The world
- * @return The hashes since the world was created, 0 when box.render is not imported
- */
-int32_t box_render_impostor_hashes(
-    const ecs_world_t *world);
 
 /** Set the cards of an impostor (ImpostorDraw): the prefab whose mesh and material they draw
  * and the distance beyond which they draw, or remove every card of the impostor.
@@ -2756,18 +2729,23 @@ uint32_t box_render_terrain_features(
     const ecs_world_t *world,
     ecs_entity_t scene);
 
-/** Get the features of a view: those of its scene without the lighting ones its LightSettings
- * turn off (baked, reflections, atmosphere), and the depth prepass.
+/** Initialize a view of a packet with the settings of its View, or with the defaults of a view
+ * without one: culling by frustum and size, the features of its scene and no debug drawing.
+ *
+ * The camera, its transforms and the target are left zero for the caller.
  *
  * @param world The world
+ * @param v The view, all of which is overwritten
+ * @param e The entity with the View, 0 for none
+ * @param view The View of e, NULL for none
  * @param scene The scene the view draws
- * @param lighting The LightSettings of the view, NULL for a capture without a view
- * @return The features
  */
-uint32_t box_render_view_features(
+void box_render_view_init(
     const ecs_world_t *world,
-    ecs_entity_t scene,
-    const LightSettings *lighting);
+    box_render_view_t *v,
+    ecs_entity_t e,
+    const View *view,
+    ecs_entity_t scene);
 
 /** Append a view to a packet.
  *
@@ -2907,7 +2885,7 @@ void box_render_pause(
 void box_render_sync(
     ecs_world_t *world);
 
-/** Create a packet ring with the null backend.
+/** Create a packet ring with an empty backend that drops every packet.
  *
  * @return The ring, freed by box_render_ring_free
  */
@@ -2969,7 +2947,7 @@ void box_render_ring_set_backend(
 const box_render_backend_t* box_render_ring_backend(
     const box_render_ring_t *ring);
 
-/** Check whether a ring still has the null backend it was created with.
+/** Check whether a ring still has the empty backend it was created with.
  *
  * @param ring The ring
  * @return Whether no backend was set

@@ -116,14 +116,8 @@ static void box_shape_resolve_value(
 
     if (shape->desc.surface) {
         shape->desc.surface(value, &resolved->surface, resolved->min, resolved->max);
-        box_shape_key_t key = {0};
-        if (shape->desc.key_world) {
-            shape->desc.key_world(world, value, &key);
-        } else {
-            shape->desc.key(value, &key);
-        }
-
-        resolved->surface.p[3][3] = (float)key.i[2];
+        const box_shape_key_t *key = box_mesh_cache_key(shape->cache, resolved->mesh);
+        resolved->surface.p[3][3] = (float)key->i[2];
     }
 
     if (resolved->surface.assets) {
@@ -359,7 +353,9 @@ int box_shape_register(
     const ecs_type_info_t *ti = NULL;
     box_shape_t *shape = NULL;
     if (!cache || !desc || !desc->component || (!desc->key && !desc->key_world) ||
-        (!desc->generate && !desc->generate_world))
+        (!desc->generate && !desc->generate_world) || desc->key_size < 0 ||
+        (desc->key_size && desc->key_size < ECS_SIZEOF(box_shape_key_t)) ||
+        desc->key_size > BOX_SHAPE_KEY_SIZE_MAX)
     {
         ecs_err("box_shape_register: invalid shape registration");
         goto done;

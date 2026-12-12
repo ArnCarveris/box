@@ -126,10 +126,8 @@ static void box_render_null_render(
     null->frame = packet->frame;
     null->time = packet->time;
     null->delta = packet->delta;
-    null->views += ecs_vec_count(&packet->views);
     null->batches += ecs_vec_count(&packet->batches);
     null->uploads += ecs_vec_count(&packet->uploads);
-    null->scatters += ecs_vec_count(&packet->scatters);
     null->resources += ecs_vec_count(&packet->resources);
     null->targets += ecs_vec_count(&packet->targets);
     null->transitions += ecs_vec_count(&packet->transitions);
@@ -203,37 +201,6 @@ box_render_backend_t box_render_null_backend(
     };
 
     return result;
-}
-
-const box_render_texture_graph_node_t* box_render_texture_graph_nodes(
-    const box_render_texture_graph_t *graph)
-{
-    return (const box_render_texture_graph_node_t*)(graph + 1);
-}
-
-const uint8_t* box_render_texture_graph_params(
-    const box_render_texture_graph_t *graph)
-{
-    return (const uint8_t*)(box_render_texture_graph_nodes(graph) + graph->node_count);
-}
-
-const box_render_texture_graph_texture_t* box_render_texture_graph_textures(
-    const box_render_texture_graph_t *graph)
-{
-    return (const box_render_texture_graph_texture_t*)(box_render_texture_graph_params(graph) +
-        graph->param_size);
-}
-
-const char* box_render_texture_node_kind_function(
-    const box_render_texture_node_kind_t *kind)
-{
-    return (const char*)(kind + 1);
-}
-
-const char* box_render_texture_node_kind_source(
-    const box_render_texture_node_kind_t *kind)
-{
-    return box_render_texture_node_kind_function(kind) + kind->function_size;
 }
 
 const box_render_texture_graph_t* box_render_null_texture_graph(

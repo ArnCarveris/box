@@ -674,7 +674,7 @@ static ecs_entity_t box_draws_scene(
     const ecs_table_t *table = ecs_get_table(world, e);
     ecs_entity_t result = d->scene_of;
     if (!table || table != d->scene_table) {
-        result = box_render_scene_of(world, e);
+        result = box_view_scene_of(world, e);
         bool shared = table && !ecs_table_has_id(world, table, ecs_id(Scene)) &&
             !ecs_table_has_id(world, table, ecs_id(EcsParent));
         d->scene_table = shared ? table : NULL;
@@ -719,7 +719,7 @@ static void BoxDrawsOnLightBake(
     box_render_draws_t *d = it->ctx;
     int32_t i, b, s;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
-        ecs_entity_t scene = box_render_scene_of(it->world, it->entities[i]);
+        ecs_entity_t scene = box_view_scene_of(it->world, it->entities[i]);
         for (b = 0; b < ecs_vec_count(&d->batches); b ++) {
             box_draw_batch_t *batch = box_draws_batch(d, b);
             if (!batch->alive || batch->key.scene != scene || batch->key.atlas ||
@@ -1214,7 +1214,7 @@ write:
         uint32_t *rec = box_draws_slot_mover(b, s->slot);
         *out = model;
         if (rec) {
-            ecs_entity_t mover = box_draws_mover_of(world, e);
+            ecs_entity_t mover = box_transform_mover_of(world, ecs_get_parent(world, e));
             uint32_t index = box_draws_mover_ref(world, d, mover);
             box_draws_mover_unref(d, *rec & BOX_RENDER_MOVER_INDEX);
             *rec = (*rec & BOX_RENDER_MOVER_FRAME) | index;
@@ -1355,18 +1355,13 @@ static void BoxRenderExtractDraws(
     ecs_world_t *world = it->world;
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     box_render_packet_t *p = box_render_packet(world);
-    const box_render_backend_t *backend = box_render_get_backend(world);
     if (!cache) {
         goto done;
     }
 
-    if (backend->ctx != d->backend || backend->render != d->render ||
-        backend->generation != d->generation)
-    {
+    if (p->generation != d->generation) {
         box_draws_reset_backend(d, cache);
-        d->backend = backend->ctx;
-        d->render = backend->render;
-        d->generation = backend->generation;
+        d->generation = p->generation;
     }
 
     d->tick ++;

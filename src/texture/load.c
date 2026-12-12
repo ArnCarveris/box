@@ -257,8 +257,7 @@ void box_texture_encode_linear(
     uint8_t table[256];
     int32_t i, c;
     for (i = 0; i < 256; i ++) {
-        double v = (double)i / 255.0;
-        v = v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1.0 / 2.4) - 0.055;
+        double v = box_linear_to_srgb((float)i / 255.0f);
         table[i] = (uint8_t)floor(v * 255.0 + 0.5);
     }
 

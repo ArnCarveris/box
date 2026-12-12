@@ -8,8 +8,44 @@
 
 #include <box.h>
 #include <sys/types.h>
+#include "clock.h"
 
 int box_app_views(ecs_world_t *world);
+
+/** Install the log tap of the process for a world: it counts the errors and keeps the last
+ * messages until the last world that uses it is deleted.
+ *
+ * @param world The world
+ */
+void box_app_log_init(
+    ecs_world_t *world);
+
+/** Get the number of messages of error level the process logged while the tap was installed.
+ *
+ * @return The count
+ */
+int32_t box_app_log_errors(void);
+
+/** Convert a level name or number to a flecs log level.
+ *
+ * @param name fatal, error, warning, info, debug or a number; NULL or empty for every level
+ * @param out Receives the level
+ * @return 0 on success, -1 when the name is not a level
+ */
+int box_app_log_level(
+    const char *name,
+    int32_t *out);
+
+/** List the last kept log messages at a level or more severe, oldest first, one per line as
+ * level: message.
+ *
+ * @param level The flecs log level
+ * @param count Most messages to list
+ * @return The list, which the caller frees
+ */
+char* box_app_log_list(
+    int32_t level,
+    int32_t count);
 
 /** Get the size of a surface, the default size for a side it does not set.
  *
@@ -36,18 +72,6 @@ int box_app_camera_at(
     ecs_world_t *world,
     ecs_entity_t surface,
     ecs_entity_t camera);
-
-/** Read the CPU time the process has used on all of its threads.
- *
- * @return User plus system seconds, 0 in the browser, which has no process CPU time
- */
-double box_app_cpu_time(void);
-
-/** Read the wall clock.
- *
- * @return Seconds since an arbitrary epoch
- */
-double box_app_wall_time(void);
 
 /** Decide whether a machine is oversubscribed for a process with a CPU budget.
  *

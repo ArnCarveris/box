@@ -98,24 +98,21 @@ bool box_gpu_write_changed(
 void box_gpu_written_free(
     box_gpu_written_t *w);
 
-/** Begin a compute pass, timed when it has timestamp writes, and measured by the GPU profile
- * under a label: with the timestamps of the writes, or with its own without writes.
- *
- * Debug builds assert that the query set of the writes is set and that both indices are below
- * its count, so WGPU_QUERY_SET_INDEX_UNDEFINED fails natively too: emdawnwebgpu passes it on as
- * an out of range index, which makes the pass and its command buffer invalid in the browser.
+/** Get the nanoseconds of one tick of the timestamps.
  *
  * @param gpu The backend
- * @param encoder The encoder
- * @param writes Timestamps the pass writes, NULL when the pass is not timed
- * @param label Label of the pass, a string that outlives the backend
- * @return The compute pass
+ * @return The period, 1 in the browser, which resolves timestamps in nanoseconds
  */
-WGPUComputePassEncoder box_gpu_compute_begin(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const WGPUPassTimestampWrites *writes,
-    const char *label);
+double box_gpu_timestamp_period(
+    box_gpu_t *gpu);
+
+/** Convert a half float to a float.
+ *
+ * @param h The bits of the half
+ * @return The value
+ */
+float box_gpu_half_to_float(
+    uint16_t h);
 
 /** Request a render pipeline, created in the background and counted in the stats while it is
  * created and once it exists.
@@ -229,17 +226,6 @@ void box_gpu_error_capture_end(void);
  */
 bool box_gpu_error_capture_take(
     WGPUStringView message);
-
-/** Format a wgpu validation error as one line: the causes it lists below its "Caused by:"
- * line, joined by ": ".
- *
- * @param text The error
- * @param length Bytes of the error
- * @return The line, which the caller frees
- */
-char* box_gpu_pipeline_message(
-    const char *text,
-    int32_t length);
 
 /** Add the pending counters to the counters the main thread reads, under the lock once.
  *
@@ -690,14 +676,49 @@ bool box_gpu_vertex_data(
     const box_gpu_t *gpu,
     const box_render_batch_t *b);
 
-/** Vertex buffer layout of the per vertex data stream of the _data entry points of the mesh
- * and shadow shaders: data0 to data3 at locations 4 to 7 (VertexData).
+/** Number of the scene override constants of the vertex stage of a mesh shader, the leading
+ * BOX_GPU_MESH_VERTEX_PLAIN of which a plain mesh shader has */
+#define BOX_GPU_MESH_VERTEX_SCENE (6)
+
+/** Number of the scene override constants of the vertex stage of a plain mesh shader:
+ * material_texture_scroll and scene_planet_light */
+#define BOX_GPU_MESH_VERTEX_PLAIN (2)
+
+/** Most override constants box_gpu_mesh_vertex_constants writes */
+#define BOX_GPU_MESH_VERTEX_CONSTANTS (BOX_GPU_MESH_VERTEX_SCENE + 2)
+
+/** The draw_range override constant, set, of the stages of the pipelines of instances with a
+ * DrawRange */
+extern const WGPUConstantEntry box_gpu_draw_range;
+
+/** Vertex buffer layouts of the mesh draws of the mesh, prepass, bake and shadow pipelines.
  *
- * @param attrs Receives the BOX_RENDER_DATA_VECS attributes the layout points to
- * @return The layout
+ * Slot 0 holds the vertices of the mesh (box_vertex_t), slot 1 the slot of the instance and
+ * slot 2 the per vertex data stream of the _data entry points (VertexData, locations 4 to 7).
+ *
+ * @param out Receives the three layouts, which point to static attributes
  */
-WGPUVertexBufferLayout box_gpu_vertex_data_layout(
-    WGPUVertexAttribute *attrs);
+void box_gpu_mesh_vertex_layout(
+    WGPUVertexBufferLayout *out);
+
+/** Fill the override constants of the vertex stage of a mesh pipeline.
+ *
+ * @param overrides The overrides that are true (box_render_mesh_overrides); the water and
+ * material_distortion constants follow BOX_RENDER_OVERRIDE_WATER and
+ * BOX_RENDER_OVERRIDE_DISTORTION
+ * @param scene The number of scene constants: 0 for a stage without them,
+ * BOX_GPU_MESH_VERTEX_PLAIN or BOX_GPU_MESH_VERTEX_SCENE
+ * @param wind Whether to add material_wind, set
+ * @param range Whether to add draw_range, set
+ * @param out Receives the constants, at most BOX_GPU_MESH_VERTEX_CONSTANTS
+ * @return The number of constants
+ */
+size_t box_gpu_mesh_vertex_constants(
+    uint32_t overrides,
+    size_t scene,
+    bool wind,
+    bool range,
+    WGPUConstantEntry *out);
 
 /** Check whether a batch draws with the layers variants of the mesh pipelines: an opaque,
  * alpha tested or blended batch of a mesh shader with TextureLayers, not transmissive, or a
@@ -808,13 +829,6 @@ void box_gpu_volume_init(
  */
 void box_gpu_volume_fini(
     box_gpu_t *gpu);
-
-/** Release a probe volume: its buffers, bind groups and the volume.
- *
- * @param v The volume
- */
-void box_gpu_volume_free(
-    box_gpu_volume_t *v);
 
 /** Write the grids of every probe volume relative to the render origin of the backend, after
  * it moved.
@@ -1314,11 +1328,43 @@ void box_gpu_profile_borrow(
 bool box_gpu_profile_timed(
     box_gpu_t *gpu);
 
-/** Begin a render pass that the GPU profile measures under a label when it is on, with the
- * timestamp writes of the pass when it has them.
+/** Begin a compute pass, timed when it has timestamp writes, and measured by the GPU profile
+ * under a label: with the timestamps of the writes, or with its own without writes.
  *
- * The first pass that attaches the image of the target being rendered clears it to the clear
- * color of the target when it would load it (gpu->clear_view).
+ * Debug builds assert that the query set of the writes is set and that both indices are below
+ * its count, so WGPU_QUERY_SET_INDEX_UNDEFINED fails natively too: emdawnwebgpu passes it on as
+ * an out of range index, which makes the pass and its command buffer invalid in the browser.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder
+ * @param writes Timestamps the pass writes, NULL when the pass is not timed
+ * @param label Label of the pass, a string that outlives the backend
+ * @return The compute pass
+ */
+WGPUComputePassEncoder box_gpu_compute_pass(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const WGPUPassTimestampWrites *writes,
+    const char *label);
+
+/** Color attachments of a render pass at most */
+#define BOX_GPU_COLOR_ATTACHMENTS (8)
+
+/** Make the first render pass that attaches the image of the target being rendered
+ * (gpu->clear_view) clear it to the clear color of the target where it would load it.
+ *
+ * @param gpu The backend
+ * @param desc The pass, whose attachments point to colors when it changes them
+ * @param colors Room for BOX_GPU_COLOR_ATTACHMENTS attachments
+ */
+void box_gpu_target_clear_load(
+    box_gpu_t *gpu,
+    WGPURenderPassDescriptor *desc,
+    WGPURenderPassColorAttachment *colors);
+
+/** Begin a render pass that the GPU profile measures under a label when it is on, with the
+ * timestamp writes of the pass when it has them. The first pass that attaches the image of the
+ * target being rendered clears it (box_gpu_target_clear_load).
  *
  * @param gpu The backend
  * @param encoder The encoder
@@ -1326,22 +1372,10 @@ bool box_gpu_profile_timed(
  * @param label Label of the pass, a string that outlives the backend
  * @return The pass
  */
-WGPURenderPassEncoder box_gpu_profile_render_pass(
+WGPURenderPassEncoder box_gpu_render_pass(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const WGPURenderPassDescriptor *desc,
-    const char *label);
-
-/** Begin a compute pass that the GPU profile measures under a label when it is on.
- *
- * @param gpu The backend
- * @param encoder The encoder
- * @param label Label of the pass, a string that outlives the backend
- * @return The pass
- */
-WGPUComputePassEncoder box_gpu_profile_compute_pass(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
     const char *label);
 
 /** End the frame of the GPU profile: resolve the timestamps of the packet, publish the timings
@@ -1744,24 +1778,6 @@ void box_gpu_light_cluster(
  */
 void box_gpu_light_purge(
     box_gpu_t *gpu);
-
-/** Record the cluster pass of a view with explicit buffers, when it has point or spot lights or
- * reflection probes.
- *
- * @param gpu The backend
- * @param encoder The encoder
- * @param v The view
- * @param uniforms Buffer with the uniforms of the view
- * @param offset Byte offset of the uniforms in the buffer
- * @param clusters Cluster buffer the pass writes
- */
-void box_gpu_light_cluster_with(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_render_view_t *v,
-    WGPUBuffer uniforms,
-    uint32_t offset,
-    WGPUBuffer clusters);
 
 /** Get the cluster buffer of a view in a target, holding at least the budget of the view's
  * lights and probes.
@@ -2486,19 +2502,6 @@ void box_gpu_ripples_bindings(
     const box_render_view_t *v,
     WGPUBindGroupEntry *entries);
 
-/** Get the velocity texture of the field of WaterRipples of the scene of a view, for the mesh
- * shaders: rgba32float in the addressing of the heights, the world velocity of the water of a
- * cell (xy) and its velocity relative to the frame of the field (zw); the 1x1 zero texture
- * without a field.
- *
- * @param gpu The backend
- * @param v The view, NULL for none
- * @return The view of the texture
- */
-WGPUTextureView box_gpu_ripples_flow_view(
-    const box_gpu_t *gpu,
-    const box_render_view_t *v);
-
 /** Write the record of the field of WaterRipples of the scene of a view into its uniforms, a
  * zero record without one.
  *
@@ -2526,16 +2529,6 @@ void box_gpu_origin_split(
 
 /** Bits of the rest of a world unit of each axis of the split origin (box_gpu_origin_split) */
 #define BOX_GPU_ORIGIN_REST_BITS (10)
-
-/** Write the render origin into the uniforms of a cascade, tile or
- * octant of the shadow pass at BOX_GPU_SHADOW_ORIGIN (box_gpu_origin_split).
- *
- * @param origin Render origin
- * @param block The uniforms of the cascade
- */
-void box_gpu_shadow_origin(
-    const double origin[3],
-    void *block);
 
 /** Check whether a pool of the scene of a view fades in front of the depth of the view, so the
  * view draws its particles in a pass that reads the depth instead of writing it.
@@ -3076,6 +3069,86 @@ void box_gpu_frustum_draw(
     int32_t slot,
     WGPURenderPipeline pipeline);
 
+/** Draw the 12 edges of a box in the debug pass of a view, replacing the group 0 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass
+ * @param t The target
+ * @param clip_from_box Space where the box spans -1 to 1 in x and y and 0 to 1 in z, to clip
+ * space of the view
+ * @param color Linear color
+ * @param pipeline The pipeline (box_gpu_frustum_pipeline)
+ */
+void box_gpu_frustum_box(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    mat4 clip_from_box,
+    const vec3 color,
+    WGPURenderPipeline pipeline);
+
+/** Create the layouts of the shadow cascades of the debug passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cascades_init(
+    box_gpu_t *gpu);
+
+/** Release the pipelines and layouts of the shadow cascades.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cascades_fini(
+    box_gpu_t *gpu);
+
+/** Check whether a view draws its shadow cascades (ViewDebug.cascades): it has cascades and its
+ * camera has a depth range.
+ *
+ * @param v The view
+ * @return Whether the view draws its cascades
+ */
+bool box_gpu_cascades_enabled(
+    const box_render_view_t *v);
+
+/** Get the pipeline that tints a color format by cascade, created on first use and again when
+ * the shader was recompiled.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @return The pipeline, NULL until the shader and the pipeline exist
+ */
+WGPURenderPipeline box_gpu_cascades_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format);
+
+/** Tint what each cascade of a view shadows in its debug pass, replacing the group 1 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass, with the group of the view
+ * @param t The target, whose depth the tint reads
+ * @param pipeline The pipeline (box_gpu_cascades_pipeline)
+ */
+void box_gpu_cascades_tint(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    WGPURenderPipeline pipeline);
+
+/** Draw the boxes of the cascades of a view in its debug pass, replacing the group 0 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass
+ * @param t The target
+ * @param slot Slot of the view in the view buffer
+ * @param pipeline The pipeline (box_gpu_frustum_pipeline)
+ */
+void box_gpu_cascades_boxes(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    int32_t slot,
+    WGPURenderPipeline pipeline);
+
 /** Record the debug pass of a view after its effects: a render pass that loads the color of the
  * target and reads the depth of the view, drawing the grid, the wireframe of the mesh draws of
  * its cull view, the probes and their boxes, then its frozen camera, if it has any.
@@ -3350,18 +3423,6 @@ void box_gpu_history_uniforms(
     const box_render_view_t *v,
     const mat4 proj,
     box_gpu_view_uniforms_t *u);
-
-/** Get the temporal state a view renders a target with in the current packet.
- *
- * @param gpu The backend
- * @param target Handle of the target
- * @param view View entity
- * @return The state, NULL when the view has no history in the target
- */
-const box_render_temporal_t* box_gpu_history_view(
-    box_gpu_t *gpu,
-    uint32_t target,
-    ecs_entity_t view);
 
 /** Get the ping-pong pair of a temporal pass for a frame, created on first use and created again
  * when its shape changes. The first use in a packet swaps the read and write textures; later

@@ -10,6 +10,64 @@
 #include "../app/app.h"
 #include "../geometry/mesh_cache.h"
 
+/** State argument of an on/off command such as edit or audio.mute, box.command.Switch */
+typedef enum box_cmd_switch_t {
+    BoxCmdSwitchOff = 0,   /**< Turn off */
+    BoxCmdSwitchOn = 1,    /**< Turn on */
+    BoxCmdSwitchToggle = 2 /**< Flip the current state, also when no argument is given */
+} box_cmd_switch_t;
+
+extern ECS_COMPONENT_DECLARE(box_cmd_switch_t);
+
+/** Get a Switch argument of a command.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param index Index of the argument
+ * @return The state, BoxCmdSwitchToggle when the argument is missing
+ */
+box_cmd_switch_t box_cmd_switch_arg(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index);
+
+/** Get the new state of a switch.
+ *
+ * @param state On, off or toggle
+ * @param current The current state, which a toggle inverts
+ * @return The new state
+ */
+bool box_cmd_switch_apply(
+    box_cmd_switch_t state,
+    bool current);
+
+/** Toggle the bool member open of a singleton, such as box.fps.LoadPanel.
+ *
+ * @param world The world
+ * @param path Path of the singleton component, looked up because the module of the component
+ * is imported after box.command
+ * @param open Receives whether the singleton is now open
+ * @return Whether it was toggled, false with an error logged when the world has no such singleton
+ */
+bool box_cmd_flip_open(
+    ecs_world_t *world,
+    const char *path,
+    bool *open);
+
+/** A command that toggles the bool member open of a singleton with box_cmd_flip_open, such as
+ * load for box.fps.LoadPanel. Its ctx is the path of the singleton component.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv No arguments
+ * @param result Receives whether the singleton is now open
+ */
+void box_cmd_toggle_open(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result);
+
 /** Register a command as a script function in box.command.commands.
  *
  * @param world The world
@@ -30,7 +88,7 @@ ecs_entity_t box_command_register(
 ecs_entity_t box_command_scope(
     const ecs_world_t *world);
 
-/** Install the log capture and register the logs command.
+/** Register the logs command, which lists the messages the log tap of box.app keeps.
  *
  * @param world The world
  */
@@ -44,11 +102,11 @@ void box_logs_init(
 void box_cmd_input_init(
     ecs_world_t *world);
 
-/** Register the freeze command.
+/** Register the camera, camera.freeze and camera.cascades commands.
  *
  * @param world The world
  */
-void box_cmd_freeze_init(
+void box_cmd_camera_init(
     ecs_world_t *world);
 
 /** Register the capture and render commands and the system that completes renders.
@@ -125,13 +183,6 @@ char* box_cmd_render_resource(
     ecs_world_t *world,
     const char *content_type,
     ecs_shell_resource_t *resource);
-
-/** State argument of an on/off command such as audio.mute */
-typedef enum box_cmd_switch_t {
-    BoxCmdSwitchOff = 0,   /**< Turn off */
-    BoxCmdSwitchOn = 1,    /**< Turn on */
-    BoxCmdSwitchToggle = 2 /**< Flip the current state, when no argument is given */
-} box_cmd_switch_t;
 
 /** Register the portal command that prints the portal options and the traversal of a view, and
  * its subcommands portal.cull, freeze, lines, areas, occluders, tree and status.
@@ -312,19 +363,6 @@ char* box_cmd_audio_analyze(
     double from,
     double to);
 
-/** Load the bytes of a WAV for audio.analyze, diff and plot: a resource of the session, else
- * a file as written, else a file found from the working directory or the executable.
- *
- * @param world The world
- * @param wav The resource or file
- * @param size Receives the bytes read
- * @return The bytes, which the caller frees, NULL with an error logged
- */
-uint8_t* box_cmd_audio_wav_load(
-    ecs_world_t *world,
-    const char *wav,
-    int64_t *size);
-
 /** Draw a PNG of a WAV for the audio.plot action: audio.plot <wav> [kind] [size=WxH]
  * [from=s] [to=s] [min_db=dB], a spectrogram, waveform, spectrum or loudness.
  *
@@ -343,7 +381,12 @@ char* box_cmd_audio_plot(
 
 struct box_audio_wav_t;
 
-/** Load and decode a WAV for an action of the audio command, with box_cmd_audio_wav_load.
+/** Lowest band level compared between two analyses, in dB against the total: a change of a
+ * band below it does not matter to the mix */
+#define BOX_CMD_AUDIO_BAND_FLOOR (-40.0f)
+
+/** Load and decode a WAV for an action of the audio command: a resource of the session,
+ * else a file as written, else a file found from the working directory or the executable.
  *
  * @param world The world
  * @param wav A resource of the session, else a WAV file
@@ -356,6 +399,50 @@ int box_cmd_audio_wav_decode(
     const char *wav,
     const char *action,
     struct box_audio_wav_t *out);
+
+/** Round a value to a number of decimals so that it never prints as -0.
+ *
+ * @param value The value
+ * @param decimals Decimals printed
+ * @return The value, 0 when it prints as 0
+ */
+double box_cmd_audio_round(
+    double value,
+    int decimals);
+
+/** Whether a level of an analysis is at its floor, silence.
+ *
+ * @param value The level in dB
+ * @return Whether it is silence
+ */
+bool box_cmd_audio_silent(
+    float value);
+
+/** Append a level, -inf at the floor of the analysis.
+ *
+ * @param buf The output
+ * @param value The level
+ * @param decimals Decimals printed
+ * @param unit The unit, such as "dBFS"
+ */
+void box_cmd_audio_level(
+    ecs_strbuf_t *buf,
+    float value,
+    int decimals,
+    const char *unit);
+
+/** Find the band whose level against the total changed most from one analysis to another,
+ * with both levels raised to BOX_CMD_AUDIO_BAND_FLOOR.
+ *
+ * @param from The band levels before, in dB against the total
+ * @param to The band levels after
+ * @param change Receives the change of the band, to - from
+ * @return The band
+ */
+int32_t box_cmd_audio_band_change(
+    const float *from,
+    const float *to,
+    float *change);
 
 /** Compare two WAVs for the audio.diff action: bit identity, length, loudness, true peak,
  * bands, stereo, the null test residual after alignment, its loudest spans and the bars that

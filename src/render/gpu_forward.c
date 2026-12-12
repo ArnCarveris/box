@@ -335,31 +335,9 @@ static WGPURenderPipeline box_gpu_forward_create(
         data = false;
     }
 
-    WGPUVertexAttribute vertex_attrs[3] = {
-        { .format = WGPUVertexFormat_Float32x3, .offset = 0, .shaderLocation = 0 },
-        { .format = WGPUVertexFormat_Float32x3, .offset = 12, .shaderLocation = 1 },
-        { .format = WGPUVertexFormat_Float32x2, .offset = 24, .shaderLocation = 2 }
-    };
-    WGPUVertexAttribute slot_attr = {
-        .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3
-    };
-    WGPUVertexAttribute data_attrs[BOX_RENDER_DATA_VECS];
     WGPUBlendState blend_state;
-    WGPUVertexBufferLayout buffers[3] = {
-        {
-            .stepMode = WGPUVertexStepMode_Vertex,
-            .arrayStride = sizeof(box_vertex_t),
-            .attributeCount = 3,
-            .attributes = vertex_attrs
-        },
-        {
-            .stepMode = WGPUVertexStepMode_Instance,
-            .arrayStride = sizeof(uint32_t),
-            .attributeCount = 1,
-            .attributes = &slot_attr
-        }
-    };
-    buffers[2] = box_gpu_vertex_data_layout(data_attrs);
+    WGPUVertexBufferLayout buffers[3];
+    box_gpu_mesh_vertex_layout(buffers);
     box_gpu_blend_state(shape2d && blend == Opaque ? AlphaBlend : blend, &blend_state);
     WGPUColorTargetState target = {
         .format = format,
@@ -374,57 +352,18 @@ static WGPURenderPipeline box_gpu_forward_create(
         .key = { .data = "polygon", .length = WGPU_STRLEN },
         .value = polygon && !box_shadow ? 1.0 : 0.0
     };
-    WGPUConstantEntry mesh_vertex_constants[6] = {
-        {
-            .key = { .data = "material_texture_scroll", .length = WGPU_STRLEN },
-            .value = features & BOX_RENDER_OVERRIDE_TEXTURE_SCROLL ? 1.0 : 0.0
-        },
-        {
-            .key = { .data = "scene_planet_light", .length = WGPU_STRLEN },
-            .value = features & BOX_RENDER_OVERRIDE_PLANET_LIGHT ? 1.0 : 0.0
-        },
-        {
-            .key = { .data = "water", .length = WGPU_STRLEN },
-            .value = water ? 1.0 : 0.0
-        },
-        {
-            .key = { .data = "material_fresnel", .length = WGPU_STRLEN },
-            .value = features & BOX_RENDER_OVERRIDE_FRESNEL ? 1.0 : 0.0
-        },
-        {
-            .key = { .data = "scene_planar", .length = WGPU_STRLEN },
-            .value = features & BOX_RENDER_OVERRIDE_PLANAR ? 1.0 : 0.0
-        },
-        {
-            .key = { .data = "material_distortion", .length = WGPU_STRLEN },
-            .value = distortion ? 1.0 : 0.0
-        }
-    };
     bool mesh = box_render_is_mesh(handle);
-    int32_t vertex_count = extended ? 6 : 2;
-    WGPUConstantEntry vertex_constants[8];
-    WGPUConstantEntry range_constant = {
-        .key = { .data = "draw_range", .length = WGPU_STRLEN },
-        .value = 1.0
-    };
-    ecs_os_memcpy_n(vertex_constants, mesh_vertex_constants, WGPUConstantEntry, vertex_count);
-    if (mesh && wind) {
-        vertex_constants[vertex_count ++] = (WGPUConstantEntry){
-            .key = { .data = "material_wind", .length = WGPU_STRLEN },
-            .value = 1.0
-        };
-    }
-
-    range = range && mesh;
-    if (range) {
-        vertex_constants[vertex_count ++] = range_constant;
-    }
-
-    WGPUConstantEntry constants[BOX_RENDER_MESH_OVERRIDES + 3];
-    box_gpu_feature_constants((features & BOX_RENDER_OVERRIDE_SCENE) |
-        (transmissive && extended ? BOX_RENDER_OVERRIDE_TRANSMISSIVE : 0u) |
+    uint32_t overrides = (features & BOX_RENDER_OVERRIDE_SCENE) |
         (water ? BOX_RENDER_OVERRIDE_WATER : 0u) |
-        (distortion ? BOX_RENDER_OVERRIDE_DISTORTION : 0u), constants);
+        (distortion ? BOX_RENDER_OVERRIDE_DISTORTION : 0u);
+    range = range && mesh;
+    WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
+    size_t vertex_count = box_gpu_mesh_vertex_constants(overrides,
+        extended ? BOX_GPU_MESH_VERTEX_SCENE : BOX_GPU_MESH_VERTEX_PLAIN, wind, range,
+        vertex_constants);
+    WGPUConstantEntry constants[BOX_RENDER_MESH_OVERRIDES + 3];
+    box_gpu_feature_constants(overrides |
+        (transmissive && extended ? BOX_RENDER_OVERRIDE_TRANSMISSIVE : 0u), constants);
     size_t fragment_count = shape2d ? 1 : extended ? BOX_RENDER_MESH_OVERRIDES :
         mesh ? BOX_RENDER_MESH_OVERRIDES_PLAIN : 0;
     if (terrain) {
@@ -433,7 +372,7 @@ static WGPURenderPipeline box_gpu_forward_create(
     }
 
     if (range && !equal) {
-        constants[fragment_count ++] = range_constant;
+        constants[fragment_count ++] = box_gpu_draw_range;
     }
 
     if (mesh && !terrain && !impostor) {
@@ -462,7 +401,7 @@ static WGPURenderPipeline box_gpu_forward_create(
                     : (data ? "vs_data" : "vs"),
                 .length = WGPU_STRLEN
             },
-            .constantCount = shape2d ? 1 : mesh ? (size_t)vertex_count : 0,
+            .constantCount = shape2d ? 1 : mesh ? vertex_count : 0,
             .constants = shape2d ? &vertex_constant : mesh ? vertex_constants : NULL,
             .bufferCount = data ? 3 : 2,
             .buffers = buffers
@@ -532,23 +471,8 @@ static WGPURenderPipeline box_gpu_prepass_create(
     bool terrain,
     bool portal)
 {
-    WGPUConstantEntry vertex_constants[2];
-    WGPUConstantEntry range_constant = {
-        .key = { .data = "draw_range", .length = WGPU_STRLEN },
-        .value = 1.0
-    };
-    size_t vertex_count = 0;
-    if (wind) {
-        vertex_constants[vertex_count ++] = (WGPUConstantEntry){
-            .key = { .data = "material_wind", .length = WGPU_STRLEN },
-            .value = 1.0
-        };
-    }
-
-    if (range) {
-        vertex_constants[vertex_count ++] = range_constant;
-    }
-
+    WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
+    size_t vertex_count = box_gpu_mesh_vertex_constants(0, 0, wind, range, vertex_constants);
     bool counts = count != WGPUTextureFormat_Undefined;
     const char *entry = !cutout && range ? (counts ? "fs_count_range" : "fs_depth_range")
         : !cutout ? (counts ? "fs_count" : "fs_depth")
@@ -574,30 +498,8 @@ static WGPURenderPipeline box_gpu_prepass_create(
         data = false;
     }
 
-    WGPUVertexAttribute vertex_attrs[3] = {
-        { .format = WGPUVertexFormat_Float32x3, .offset = 0, .shaderLocation = 0 },
-        { .format = WGPUVertexFormat_Float32x3, .offset = 12, .shaderLocation = 1 },
-        { .format = WGPUVertexFormat_Float32x2, .offset = 24, .shaderLocation = 2 }
-    };
-    WGPUVertexAttribute slot_attr = {
-        .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3
-    };
-    WGPUVertexAttribute data_attrs[BOX_RENDER_DATA_VECS];
-    WGPUVertexBufferLayout buffers[3] = {
-        {
-            .stepMode = WGPUVertexStepMode_Vertex,
-            .arrayStride = sizeof(box_vertex_t),
-            .attributeCount = 3,
-            .attributes = vertex_attrs
-        },
-        {
-            .stepMode = WGPUVertexStepMode_Instance,
-            .arrayStride = sizeof(uint32_t),
-            .attributeCount = 1,
-            .attributes = &slot_attr
-        }
-    };
-    buffers[2] = box_gpu_vertex_data_layout(data_attrs);
+    WGPUVertexBufferLayout buffers[3];
+    box_gpu_mesh_vertex_layout(buffers);
     WGPUBlendState add = {
         .color = {
             .operation = WGPUBlendOperation_Add,
@@ -619,7 +521,7 @@ static WGPURenderPipeline box_gpu_prepass_create(
         .module = shader,
         .entryPoint = { .data = entry, .length = WGPU_STRLEN },
         .constantCount = range ? 1 : 0,
-        .constants = range ? &range_constant : NULL,
+        .constants = range ? &box_gpu_draw_range : NULL,
         .targetCount = counts ? 1 : 0,
         .targets = counts ? &target : NULL
     };
@@ -931,43 +833,11 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         goto done;
     }
 
-    WGPUVertexAttribute vertex_attrs[3] = {
-        { .format = WGPUVertexFormat_Float32x3, .offset = 0, .shaderLocation = 0 },
-        { .format = WGPUVertexFormat_Float32x3, .offset = 12, .shaderLocation = 1 },
-        { .format = WGPUVertexFormat_Float32x2, .offset = 24, .shaderLocation = 2 }
-    };
-    WGPUVertexAttribute slot_attr = {
-        .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3
-    };
-    WGPUVertexBufferLayout buffers[2] = {
-        {
-            .stepMode = WGPUVertexStepMode_Vertex,
-            .arrayStride = sizeof(box_vertex_t),
-            .attributeCount = 3,
-            .attributes = vertex_attrs
-        },
-        {
-            .stepMode = WGPUVertexStepMode_Instance,
-            .arrayStride = sizeof(uint32_t),
-            .attributeCount = 1,
-            .attributes = &slot_attr
-        }
-    };
-    const char *vertex_keys[6] = {
-        "material_texture_scroll", "scene_planet_light", "water", "material_fresnel",
-        "scene_planar", "material_distortion"
-    };
-    uint32_t vertex_bits[6] = {
-        BOX_RENDER_OVERRIDE_TEXTURE_SCROLL, BOX_RENDER_OVERRIDE_PLANET_LIGHT, 0,
-        BOX_RENDER_OVERRIDE_FRESNEL, BOX_RENDER_OVERRIDE_PLANAR, 0
-    };
-    WGPUConstantEntry vertex_constants[6];
-    for (i = 0; i < 6; i ++) {
-        vertex_constants[i] = (WGPUConstantEntry){
-            .key = { .data = vertex_keys[i], .length = WGPU_STRLEN },
-            .value = vertex_bits[i] && (features & vertex_bits[i]) ? 1.0 : 0.0
-        };
-    }
+    WGPUVertexBufferLayout buffers[3];
+    box_gpu_mesh_vertex_layout(buffers);
+    WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
+    size_t vertex_count = box_gpu_mesh_vertex_constants(features & BOX_RENDER_OVERRIDE_SCENE,
+        BOX_GPU_MESH_VERTEX_SCENE, false, false, vertex_constants);
 
     WGPUConstantEntry constants[BOX_RENDER_MESH_OVERRIDES_PLAIN + 1];
     size_t constant_count = box_gpu_terrain_constants(features & BOX_RENDER_OVERRIDE_SCENE,
@@ -993,7 +863,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         .vertex = {
             .module = shader,
             .entryPoint = { .data = "vs_terrain_bake", .length = WGPU_STRLEN },
-            .constantCount = 6,
+            .constantCount = vertex_count,
             .constants = vertex_constants,
             .bufferCount = 2,
             .buffers = buffers

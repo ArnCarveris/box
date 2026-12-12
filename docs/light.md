@@ -24,8 +24,8 @@ no per-frame cost, no view shadows). Without a `Bake` in the scene every mode is
 | Component | Fields (defaults) | Notes |
 |---|---|---|
 | `ShadowAtlas` | `resolution` 2048 (256..8192), `min_tile` 64 | Atlas for spot/point light shadow tiles, max 64 tiles, nearest lights first |
-| `Bake` (`LightBake`) | `probe_spacing` 2, `bounces` 2 (0..16), `capture_size` 16 (1..256), `budget_ms` 2, `bounds_padding` 1, `cache` ".box/bake", `environment` 0, `light_threshold` 2 deg, `color_threshold` 0.05, `compute` true | Probe volume of baked indirect light; adds `BakeStatus` |
-| `BakeStatus` | `probes`, `baked`, `pass`, `converged`, `cache_hit`, `held`, `error` | Engine written |
+| `Bake` (`LightBake`) | `probe_spacing` 2, `bounces` 2 (0..16), `capture_size` 16 (1..256), `budget_ms` 2, `bounds_padding` 1, `environment` 0, `light_threshold` 2 deg, `color_threshold` 0.05, `compute` true | Probe volume of baked indirect light; adds `BakeStatus` |
+| `BakeStatus` | `probes`, `baked`, `pass`, `converged`, `held`, `error` | Engine written |
 | `ReflectionBake` | `resolution` 128 (8..512), `budget_ms` 1, `scene_probe` true, `scene_probe_height` 2, `environment`, `light_threshold` 2, `color_threshold` 0.05 | Cubemap reflection probes; adds `ReflectionBakeStatus` (`probes`, `resident`, `captured`, `converged`, `error`) |
 | `ReflectionProbe` | `extent` {5,5,5}, `blend` 1, `priority` 0, `projection` {5,5,5} (0 = infinite), `offset` | Local probe placed by world position + rotation (scale ignored) |
 | `NoBake` (tag) | | Keeps a static shape out of bake captures |

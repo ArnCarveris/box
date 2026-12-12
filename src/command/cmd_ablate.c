@@ -9,6 +9,7 @@
 
 #include "command.h"
 #include "../render/render.h"
+#include "../app/stats.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -21,9 +22,6 @@
 
 /** Frames a variant may take to settle before it is timed anyway, marked unsettled */
 #define BOX_CMD_ABLATE_TIMEOUT (3000)
-
-/** Frames a bake may go without progress before a variant is timed without it */
-#define BOX_CMD_ABLATE_BAKE_STALL (300)
 
 /** Frame rate cap of a run, high enough that no frame waits for it */
 #define BOX_CMD_ABLATE_UNCAPPED (100000.0f)
@@ -123,8 +121,7 @@ typedef struct box_cmd_ablate_t {
     int32_t waited;                 /**< Frames since the step was applied */
     int32_t pipelines;              /**< Pipelines the GPU created at the last frame */
     int32_t compiles;               /**< Shader modules the GPU compiled at the last frame */
-    int32_t bake_left;              /**< Probes the bakes left at the last frame */
-    int32_t bake_stalled;           /**< Frames the bakes left the same probes */
+    box_render_bake_progress_t bake; /**< Progress of the bakes */
     int32_t stalls;                 /**< RenderStatus.stalls when the timing began */
     int32_t frames;                 /**< Frames each step is timed over */
     int32_t settle;                 /**< Settled frames in a row before a step is timed */
@@ -156,18 +153,6 @@ static const char *box_cmd_ablate_lit_members[] = {
     "baked", "reflections", "punctual_shadows", "cookies", "environment",
     "aerial_perspective", "planet_light", NULL
 };
-
-/** Read the clock.
- *
- * @return Seconds since an arbitrary epoch
- */
-static double box_cmd_ablate_now(void)
-{
-    ecs_time_t t;
-    ecs_os_get_time(&t);
-
-    return (double)t.sec + (double)t.nanosec * 1e-9;
-}
 
 /** Get the difference from its baseline below which a variant is noise: the drift between the
  * baselines around it, at least BOX_CMD_ABLATE_NOISE of the baseline.
@@ -853,33 +838,6 @@ static void box_cmd_ablate_plan(
     box_cmd_ablate_link(abl);
 }
 
-/** Check whether a light or reflection bake that can progress is still baking. A bake that
- * leaves the same probes for BOX_CMD_ABLATE_BAKE_STALL frames is given up on.
- *
- * @param world The world
- * @param abl The state
- * @return Whether a bake is progressing
- */
-static bool box_cmd_ablate_baking(
-    ecs_world_t *world,
-    box_cmd_ablate_t *abl)
-{
-    int32_t left = box_render_bake_pending(world) + box_render_reflect_pending(world);
-    bool result = false;
-    if (!left) {
-        abl->bake_left = 0;
-        abl->bake_stalled = 0;
-    } else if (left != abl->bake_left) {
-        abl->bake_left = left;
-        abl->bake_stalled = 0;
-        result = true;
-    } else {
-        result = ++ abl->bake_stalled < BOX_CMD_ABLATE_BAKE_STALL;
-    }
-
-    return result;
-}
-
 /** Check whether the frame rendered the scene as it settled: no blocking task such as a shader
  * compile or a load, no pipeline created or being created, no shader compiled, no bake.
  *
@@ -903,7 +861,7 @@ static bool box_cmd_ablate_stable(
     }
 
     if (ecs_id(RenderStatus)) {
-        result = !box_cmd_ablate_baking(world, abl) && result;
+        result = box_render_bake_progress(world, &abl->bake) != BoxRenderBakeBusy && result;
     }
 
     return result;
@@ -923,21 +881,6 @@ static int32_t box_cmd_ablate_stalls(
     return r ? r->stalls : 0;
 }
 
-/** Compare two frame intervals for qsort.
- *
- * @param a The first interval
- * @param b The second interval
- * @return Negative when a is shorter, positive when longer, 0 when equal
- */
-static int box_cmd_ablate_cmp(
-    const void *a,
-    const void *b)
-{
-    double x = *(const double*)a, y = *(const double*)b;
-
-    return (x > y) - (x < y);
-}
-
 /** Get the median of values, which it sorts.
  *
  * @param values The values
@@ -950,7 +893,7 @@ static double box_cmd_ablate_median(
 {
     double result = 0;
     if (count) {
-        qsort(values, (size_t)count, sizeof(double), box_cmd_ablate_cmp);
+        box_series_sort(values, count);
         result = count % 2 ? values[count / 2] : (values[count / 2 - 1] + values[count / 2]) / 2;
     }
 
@@ -1017,14 +960,14 @@ static void box_cmd_ablate_next(
     if (abl->current >= count) {
         box_cmd_ablate_restore(world, abl);
         abl->phase = BoxCmdAblateDone;
-        abl->elapsed = box_cmd_ablate_now() - abl->started;
+        abl->elapsed = box_app_wall_time() - abl->started;
         ecs_trace("ablate: done after %.0f s, run ablate for the report", abl->elapsed);
     } else {
         box_cmd_ablate_apply(world, abl, &steps[abl->current - 1], &steps[abl->current]);
         abl->phase = BoxCmdAblateSettle;
         abl->stable = 0;
         abl->waited = 0;
-        abl->bake_stalled = 0;
+        abl->bake.stalled = 0;
     }
 }
 
@@ -1052,7 +995,7 @@ static void BoxCmdAblate(
 {
     ecs_world_t *world = it->world;
     box_cmd_ablate_t *abl = it->ctx;
-    double now = box_cmd_ablate_now();
+    double now = box_app_wall_time();
     double interval = abl->mark > 0 ? (now - abl->mark) * 1000.0 : 0;
     box_cmd_ablate_step_t *step;
     bool stable;
@@ -1252,9 +1195,8 @@ static char* box_cmd_ablate_start(
     abl->current = 0;
     abl->stable = 0;
     abl->waited = 0;
-    abl->bake_left = 0;
-    abl->bake_stalled = 0;
-    abl->started = box_cmd_ablate_now();
+    abl->bake = (box_render_bake_progress_t){0};
+    abl->started = box_app_wall_time();
     result = flecs_asprintf("ablate: started on %s, %d variants in %d rounds, %d steps of %d "
         "frames; run ablate for the progress and the report, ablate stop to stop\n",
         box_cmd_ablate_name(world, view), abl->variants, abl->rounds,
@@ -1291,7 +1233,7 @@ static char* box_cmd_ablate_progress(
         }
     }
 
-    ecs_strbuf_append(&buf, ", %.0f s\n", box_cmd_ablate_now() - abl->started);
+    ecs_strbuf_append(&buf, ", %.0f s\n", box_app_wall_time() - abl->started);
 
     return ecs_strbuf_get(&buf);
 }
@@ -1555,7 +1497,7 @@ static void box_cmd_ablate(
         if (running) {
             box_cmd_ablate_restore(world, abl);
             abl->phase = BoxCmdAblateStopped;
-            abl->elapsed = box_cmd_ablate_now() - abl->started;
+            abl->elapsed = box_app_wall_time() - abl->started;
         }
 
         *(char**)result->ptr = ecs_os_strdup(running ? "ablate: stopped\n" : "ablate: idle\n");

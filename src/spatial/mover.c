@@ -39,36 +39,6 @@ void box_spatial_bounds_of(
     }
 }
 
-/** Test whether an entity is a mover: it owns DynamicTransform, or has it without inheriting it
- * from DynamicTransformSpread, as an instance of a dynamic prefab does.
- *
- * @param world The world
- * @param e The entity
- * @return Whether the entity is a mover
- */
-static bool box_spatial_is_mover(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    return ecs_owns_id(world, e, DynamicTransform) ||
-        (ecs_has_id(world, e, DynamicTransform) &&
-            !ecs_has_pair(world, e, EcsIsA, DynamicTransformSpread));
-}
-
-ecs_entity_t box_spatial_mover_of(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    ecs_entity_t result = 0;
-    for (; e && !result; e = ecs_get_parent(world, e)) {
-        if (box_spatial_is_mover(world, e)) {
-            result = e;
-        }
-    }
-
-    return result;
-}
-
 box_spatial_mover_t* box_spatial_mover(
     const box_spatial_t *index,
     int32_t mover)
@@ -93,6 +63,7 @@ void box_spatial_movers_init(
     ecs_vec_init_t(NULL, &index->movers, box_spatial_mover_t, 0);
     ecs_map_init(&index->mover_of, NULL);
     ecs_vec_init_t(NULL, &index->changed, int32_t, 0);
+    ecs_vec_init_t(NULL, &index->found, int32_t, 0);
     index->free_mover = -1;
 }
 
@@ -108,6 +79,7 @@ void box_spatial_movers_fini(
     ecs_vec_fini_t(NULL, &index->movers, box_spatial_mover_t);
     ecs_map_fini(&index->mover_of);
     ecs_vec_fini_t(NULL, &index->changed, int32_t);
+    ecs_vec_fini_t(NULL, &index->found, int32_t);
 }
 
 /** Add a mover to the movers whose members are bounded again in the next refit.
@@ -284,7 +256,7 @@ void box_spatial_mover_touch(
     box_spatial_t *index,
     ecs_entity_t e)
 {
-    int32_t slot = box_spatial_mover_slot(index, box_spatial_mover_of(world, e));
+    int32_t slot = box_spatial_mover_slot(index, box_transform_mover_of(world, e));
     if (slot >= 0) {
         box_spatial_mover_mark(index, slot);
     }
@@ -542,7 +514,7 @@ static void box_spatial_mover_refit(
         enabled += !members[i].disabled;
     }
 
-    box_spatial_mover_leaf(index, m, mover, box_render_scene_of(world, m->entity));
+    box_spatial_mover_leaf(index, m, mover, box_view_scene_of(world, m->entity));
     box_spatial_item(box_spatial_scene(index, m->scene), m->item)->disabled = !enabled;
 done:
     return;

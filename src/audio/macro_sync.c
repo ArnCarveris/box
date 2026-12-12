@@ -152,29 +152,6 @@ static void box_audio_macros_values(
     }
 }
 
-/** Get the bus index of a bus entity or the master.
- *
- * @param world The world
- * @param state The state
- * @param bus The entity
- * @return The index, -1 when the entity is no bus with an index
- */
-static int32_t box_audio_macro_bus(
-    ecs_world_t *world,
-    const box_audio_module_t *state,
-    ecs_entity_t bus)
-{
-    int32_t result = -1;
-    if (bus == state->master) {
-        result = 0;
-    } else if (bus) {
-        result = box_audio_bus_of(world, state, bus);
-        result = result ? result : -1;
-    }
-
-    return result;
-}
-
 /** Build the command of a map, its slot aside.
  *
  * @param world The world
@@ -226,7 +203,7 @@ static bool box_audio_macro_map_build(
             goto done;
         }
 
-        index = box_audio_macro_bus(world, state, map->target);
+        index = box_audio_target_bus(world, state, map->target);
         if (index < 0 || ecs_has_id(world, map->target, EcsDisabled)) {
             goto done;
         }

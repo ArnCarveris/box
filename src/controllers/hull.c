@@ -157,7 +157,7 @@ int32_t box_vessel_blocked(
         box_transform_mat4(w, NULL, parent);
     }
 
-    ecs_entity_t scene = box_render_scene_of(world, e);
+    ecs_entity_t scene = box_view_scene_of(world, e);
     float c = cosf(heading);
     float s = sinf(heading);
     float top = y + vessel->deck;

@@ -12,9 +12,6 @@
 /** Natural logarithm of 2 */
 #define BOX_AUDIO_SYNTH_LN2 0.69314718055994530942
 
-/** Square root of 2 */
-#define BOX_AUDIO_SYNTH_SQRT2 1.41421356237309504880
-
 /** Frames between two updates of the coefficients of a filter whose cutoff an envelope moves */
 #define BOX_AUDIO_SYNTH_CONTROL 8
 
@@ -45,9 +42,6 @@
 
 /** Shortest fade in seconds of an LFO with a delay, so its depth does not jump in at once */
 #define BOX_AUDIO_SYNTH_LFO_FADE_MIN 0.005f
-
-/** Pi */
-#define BOX_AUDIO_SYNTH_PI 3.14159265358979323846
 
 /** Hz of the lowest pole of the filter of pink noise, under which it is flat */
 #define BOX_AUDIO_SYNTH_PINK_LOW 5.0
@@ -510,23 +504,6 @@ static inline float box_audio_synth_env_next(
     }
 
     return result;
-}
-
-/** Next value of the white noise of a source, xorshift32.
- *
- * @param state The state, never 0
- * @return A value in -1..1
- */
-static inline float box_audio_synth_noise(
-    uint32_t *state)
-{
-    uint32_t x = *state;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    *state = x;
-
-    return (float)(int32_t)x * (1.0f / 2147483648.0f);
 }
 
 /** Color a frame of white noise of a unison voice by the filter of its layer.

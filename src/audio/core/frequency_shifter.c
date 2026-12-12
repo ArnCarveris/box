@@ -22,30 +22,6 @@
 /** Units of the phase of an oscillator per turn */
 #define BOX_AUDIO_FREQUENCY_SHIFTER_TURN 4294967296.0
 
-/** Pi */
-#define BOX_AUDIO_FREQUENCY_SHIFTER_PI 3.14159265358979323846
-
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_frequency_shifter_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Sine of a phase in turns in double precision, without libm, for the coefficients.
  *
  * @param turns The phase in turns
@@ -64,11 +40,11 @@ static double box_audio_frequency_shifter_sin(
         turns -= 1;
     }
 
-    x = turns * 2 * BOX_AUDIO_FREQUENCY_SHIFTER_PI;
-    if (x > BOX_AUDIO_FREQUENCY_SHIFTER_PI * 0.5) {
-        x = BOX_AUDIO_FREQUENCY_SHIFTER_PI - x;
-    } else if (x < -BOX_AUDIO_FREQUENCY_SHIFTER_PI * 0.5) {
-        x = -BOX_AUDIO_FREQUENCY_SHIFTER_PI - x;
+    x = turns * 2 * BOX_AUDIO_PI;
+    if (x > BOX_AUDIO_PI * 0.5) {
+        x = BOX_AUDIO_PI - x;
+    } else if (x < -BOX_AUDIO_PI * 0.5) {
+        x = -BOX_AUDIO_PI - x;
     }
 
     x2 = x * x;
@@ -181,14 +157,14 @@ static void box_audio_frequency_shifter_target(
 {
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     const float *p = fx->params;
-    fs->target.shift = box_audio_frequency_shifter_clamp(p[0],
+    fs->target.shift = box_audio_clamp(p[0],
         -BOX_AUDIO_FREQUENCY_SHIFTER_MAX, BOX_AUDIO_FREQUENCY_SHIFTER_MAX);
     fs->target.mode = p[1] >= 0.5f ? (float)BOX_AUDIO_FREQUENCY_RING :
         (float)BOX_AUDIO_FREQUENCY_SHIFT;
-    fs->target.stereo = box_audio_frequency_shifter_clamp(p[2], 0, 1);
-    fs->target.feedback = box_audio_frequency_shifter_clamp(p[3],
+    fs->target.stereo = box_audio_clamp(p[2], 0, 1);
+    fs->target.feedback = box_audio_clamp(p[3],
         -BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX, BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX);
-    fs->target.mix = box_audio_frequency_shifter_clamp(p[4], 0, 1);
+    fs->target.mix = box_audio_clamp(p[4], 0, 1);
 }
 
 /** Clear the allpasses, the DC blockers and the feedback.
@@ -238,7 +214,7 @@ void box_audio_frequency_shifter_start(
     box_audio_frequency_shifter_target(fx);
     box_audio_frequency_shifter_design(fs->coef, rate);
     box_audio_frequency_shifter_clear(fs);
-    fs->dc_coef = (float)(1.0 - 2.0 * BOX_AUDIO_FREQUENCY_SHIFTER_PI *
+    fs->dc_coef = (float)(1.0 - 2.0 * BOX_AUDIO_PI *
         (double)BOX_AUDIO_FREQUENCY_SHIFTER_LOW / rate);
     fs->turn = BOX_AUDIO_FREQUENCY_SHIFTER_TURN / rate;
     fs->phase[0] = 0;

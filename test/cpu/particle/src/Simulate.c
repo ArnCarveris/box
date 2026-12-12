@@ -534,24 +534,24 @@ void Simulate_color_within_variance(void) {
     for (i = 0; i < DRAWS; i ++) {
         box_particle_color(6, (uint32_t)i, color, variance, out);
         for (c = 0; c < 3; c ++) {
-            float min = box_particle_decode(fmaxf(color[c] - variance[c], 0));
-            float max = box_particle_decode(fminf(color[c] + variance[c], 1));
+            float min = box_srgb_to_linear(fmaxf(color[c] - variance[c], 0));
+            float max = box_srgb_to_linear(fminf(color[c] + variance[c], 1));
             test_assert(out[c] >= min - 1e-6f && out[c] <= max + 1e-6f);
             lo[c] = out[c] < lo[c] ? out[c] : lo[c];
             hi[c] = out[c] > hi[c] ? out[c] : hi[c];
         }
 
-        test_flt(out[1], box_particle_decode(0.2f));
-        same_rb += (out[0] - box_particle_decode(0.5f)) * (out[2] - box_particle_decode(0.95f))
+        test_flt(out[1], box_srgb_to_linear(0.2f));
+        same_rb += (out[0] - box_srgb_to_linear(0.5f)) * (out[2] - box_srgb_to_linear(0.95f))
             > 0;
     }
 
-    test_assert(lo[0] < box_particle_decode(0.41f));
-    test_assert(hi[0] > box_particle_decode(0.59f));
+    test_assert(lo[0] < box_srgb_to_linear(0.41f));
+    test_assert(hi[0] > box_srgb_to_linear(0.59f));
     test_assert(fabsf(hi[2] - 1) < 1e-6f);
     test_assert(same_rb > DRAWS / 3 && same_rb < 2 * DRAWS / 3);
-    test_assert(fabsf(box_particle_decode(1) - 1) < 1e-6f);
-    test_flt(box_particle_decode(0), 0);
+    test_assert(fabsf(box_srgb_to_linear(1) - 1) < 1e-6f);
+    test_flt(box_srgb_to_linear(0), 0);
 }
 
 void Simulate_sample_in_range(void) {
@@ -575,8 +575,8 @@ void Simulate_sample_in_range(void) {
         test_assert(s.opacity >= 0.25f && s.opacity < 0.75f);
         float base[3] = {128, 64, 200}, var[3] = {20, 0, 40};
         for (c = 0; c < 3; c ++) {
-            float min = box_particle_decode((base[c] - var[c]) / 255.0f);
-            float max = box_particle_decode((base[c] + var[c]) / 255.0f);
+            float min = box_srgb_to_linear((base[c] - var[c]) / 255.0f);
+            float max = box_srgb_to_linear((base[c] + var[c]) / 255.0f);
             test_assert(s.color[c] >= min - 1e-6f && s.color[c] <= max + 1e-6f);
         }
     }

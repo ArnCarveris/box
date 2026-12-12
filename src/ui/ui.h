@@ -63,7 +63,6 @@ typedef struct TextEditState {
     ecs_entity_t text;      /**< The Text */
     ecs_entity_t selection; /**< The selection Rect */
     ecs_entity_t caret;     /**< The caret Rect */
-    char *value;            /**< TextEdit.value the engine last wrote or took in */
     double blink;           /**< Frame clock seconds the caret blink last restarted */
     bool focused;           /**< The entity had the focus at the last sync */
     bool added_layout;      /**< The engine added the Layout of the entity */
@@ -72,19 +71,12 @@ typedef struct TextEditState {
 
 extern ECS_COMPONENT_DECLARE(TextEditState);
 
-/** One character of the value of a TextEdit, decoded for the word moves */
-typedef struct box_ui_char_t {
-    int32_t offset; /**< Byte offset of its first byte */
-    int32_t kind;   /**< Its word class: 0 space, 1 word character, 2 other */
-} box_ui_char_t;
-
 /** Private state of the module, kept on the heap behind the UiState singleton */
 struct box_ui_state_t {
     ecs_query_t *focusables;     /**< Entities with Focusable */
     ecs_query_t *scopes;         /**< Entities with FocusScope */
     ecs_vec_t waiters;           /**< box_ui_waiter_t of the on.* functions */
     ecs_vec_t timers;            /**< box_ui_timer_t of ui.delay */
-    ecs_vec_t order;             /**< ecs_entity_t scratch of a Tab walk */
     ecs_vec_t text;              /**< char of the text KeyCapture took this frame, terminated */
     ecs_vec_t paste;             /**< char of the paste KeyCapture took this frame, terminated */
     box_ui_wait_ctx_t waits[BoxUiWaitCount]; /**< Contexts of the waiting functions */
@@ -104,7 +96,6 @@ struct box_ui_state_t {
     ecs_entity_t theme;          /**< The box.ui.theme entity */
     ecs_query_t *edits;          /**< Entities with a TextEdit */
     ecs_vec_t edit_list;         /**< ecs_entity_t scratch of the TextEdit update */
-    ecs_vec_t edit_chars;        /**< box_ui_char_t scratch of a word move */
     ecs_entity_t edit_press;     /**< TextEdit a held left press selects in, 0 for none */
     int32_t edit_clicks;         /**< Clicks of that press: 1, 2 for words, 3 for everything */
     int32_t edit_word[2];        /**< Byte range of the word a double click selected */
@@ -139,17 +130,17 @@ bool box_ui_can_focus(
     const ecs_world_t *world,
     ecs_entity_t e);
 
-/** Check whether an entity or one of its ancestors has an id.
+/** Check whether an entity is an entity or one of its ancestors.
  *
  * @param world The world
- * @param e The entity
- * @param id The id
- * @return The first entity on the way up with the id, 0 when there is none
+ * @param ancestor The entity that may be an ancestor
+ * @param e The entity, 0 for none
+ * @return Whether ancestor is e or above it
  */
-ecs_entity_t box_ui_up(
+bool box_ui_is_up(
     const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_id_t id);
+    ecs_entity_t ancestor,
+    ecs_entity_t e);
 
 /** Move the focus through ecs_script_set_focus, whose to_focus hook publishes Focused and
  * FocusStatus before flecs sends on.blur and on.focus.

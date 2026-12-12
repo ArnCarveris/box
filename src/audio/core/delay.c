@@ -25,27 +25,6 @@
 /** 2 pi divided by ln(2), for the pole of the damping filter as a power of 2 */
 #define BOX_AUDIO_DELAY_TAU_LOG2E 9.064720283654388
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_delay_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Get the frames of each line at a sample rate: the longest time, a frame for the
  * interpolation and a frame for the write position.
  *
@@ -105,12 +84,12 @@ static void box_audio_delay_target(
     box_audio_delay_t *dl = &fx->data.delay;
     const float *p = fx->params;
     float fc;
-    dl->target.time = box_audio_delay_clamp(p[0], 0, BOX_AUDIO_DELAY_MAX);
-    dl->target.feedback = box_audio_delay_clamp(p[1], 0, BOX_AUDIO_DELAY_FEEDBACK_MAX);
-    dl->target.damping = box_audio_delay_clamp(p[2], BOX_AUDIO_DELAY_DAMPING_MIN,
+    dl->target.time = box_audio_clamp(p[0], 0, BOX_AUDIO_DELAY_MAX);
+    dl->target.feedback = box_audio_clamp(p[1], 0, BOX_AUDIO_DELAY_FEEDBACK_MAX);
+    dl->target.damping = box_audio_clamp(p[2], BOX_AUDIO_DELAY_DAMPING_MIN,
         BOX_AUDIO_DELAY_DAMPING_HUGE);
-    dl->target.ping_pong = box_audio_delay_clamp(p[3], 0, 1) >= 0.5f ? 1.0f : 0.0f;
-    dl->target.mix = box_audio_delay_clamp(p[4], 0, 1);
+    dl->target.ping_pong = box_audio_clamp(p[3], 0, 1) >= 0.5f ? 1.0f : 0.0f;
+    dl->target.mix = box_audio_clamp(p[4], 0, 1);
     fc = dl->target.damping;
     dl->damp = 1;
     if (fc < BOX_AUDIO_DELAY_DAMPING_OFF * core->sample_rate) {

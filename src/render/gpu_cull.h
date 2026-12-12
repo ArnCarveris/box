@@ -219,27 +219,51 @@ void box_gpu_cull_upload(
 void box_gpu_cull_reset(
     box_gpu_t *gpu);
 
-/** Add a cull view of probe captures with a frustum, the cascade of their sun.
+/** Get the local bounds the cull jobs of a batch test its instances with: those of the batch
+ * for parametric surfaces (bounded), whose mesh vertices are surface parameters, else those of
+ * its mesh.
  *
- * It draws the batches of the scene with bake set, the shadow casters among them for a
- * cascade, tested against the frustum and, with pixels, the smallest projected size.
+ * @param gpu The backend
+ * @param b The batch
+ * @param center Receives the center
+ * @param extent Receives the half size
+ */
+void box_gpu_batch_bounds(
+    const box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    float *center,
+    float *extent);
+
+/** Get the first slot a cull job of a batch reads: the first instance of a range, or for a
+ * listed batch the index in a slot list its slots are appended to.
+ *
+ * @param list The uint32_t slot list of a listed batch
+ * @param packet The packet
+ * @param b The batch
+ * @param count Slots of the job
+ * @return The first slot or list index
+ */
+uint32_t box_gpu_batch_slots(
+    ecs_vec_t *list,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    uint32_t count);
+
+/** Add the cull view of the cascade of the sun of probe captures, slot 0 cascade 0.
+ *
+ * It draws the shadow casters among the batches of the scene with bake set that the frustum
+ * of the cascade contains.
  *
  * @param gpu The backend
  * @param packet The packet
  * @param scene Scene of the captures
- * @param slot Slot that identifies the cull view
- * @param cascade 0 for the cascade, -1 for a face
- * @param view_proj World to clip space of the face or cascade
- * @param pixels Pixels per unit at w 1 of a face, 0 to test the frustum only
+ * @param view_proj World to clip space of the cascade
  */
-void box_gpu_cull_capture_add(
+void box_gpu_cull_capture_cascade_add(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     ecs_entity_t scene,
-    int32_t slot,
-    int32_t cascade,
-    mat4 view_proj,
-    float pixels);
+    mat4 view_proj);
 
 /** Check whether a probe capture draws a batch.
  *

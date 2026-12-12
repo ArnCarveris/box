@@ -723,13 +723,20 @@ typedef struct box_mesh_t {
     vec3 max;                /**< Maximum corner of the bounds */
 } box_mesh_t;
 
-/** Mesh parameters of a shape value, values with equal keys share one mesh */
+/** Mesh parameters of a shape value, values with equal keys share one mesh.
+ *
+ * A shape with more parameters registers a larger key (box_shape_desc_t.key_size): a struct
+ * that starts with a box_shape_key_t. Keys are compared byte for byte over their size.
+ */
 typedef struct box_shape_key_t {
     int32_t i[4]; /**< Topology parameters such as segments and smooth */
     float f[4];   /**< Proportions that a scale cannot express, quantized */
 } box_shape_key_t;
 
-/** Compute the mesh key of a shape value; the key is zeroed before the call.
+/** Largest key size a shape can register */
+#define BOX_SHAPE_KEY_SIZE_MAX (512)
+
+/** Compute the mesh key of a shape value; the key is zeroed over its size before the call.
  *
  * @param value The shape component value
  * @param key The key to fill
@@ -866,6 +873,9 @@ typedef struct box_shape_desc_t {
     box_shape_surface_key_world_fn surface_key_world; /**< Surface of the mesh of a level's
                                                        *   key, NULL when every level has the
                                                        *   surface of the value */
+    ecs_size_t key_size;            /**< Size of the key, a struct that starts with a
+                                     *   box_shape_key_t, at most BOX_SHAPE_KEY_SIZE_MAX;
+                                     *   0 for a box_shape_key_t */
 } box_shape_desc_t;
 
 /** Register a shape so that setting its component selects a cached mesh.

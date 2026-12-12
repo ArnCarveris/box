@@ -54,28 +54,6 @@ double box_render_wind_clock_rate(
     return result < 1.0 ? result : 1.0;
 }
 
-/** Wrap a value to 0..period, a value that is not finite to 0.
- *
- * @param v The value
- * @param period The period, positive
- * @return The wrapped value, below period
- */
-static double box_wind_wrap(
-    double v,
-    double period)
-{
-    double result = isfinite(v) ? fmod(v, period) : 0.0;
-    if (result < 0.0) {
-        result += period;
-    }
-
-    if (result >= period) {
-        result = 0.0;
-    }
-
-    return result;
-}
-
 /** Wrap a value to 0..period in double precision and round it to a float below the period.
  *
  * @param v The value
@@ -86,7 +64,7 @@ static float box_wind_wrap_float(
     double v,
     double period)
 {
-    float result = (float)box_wind_wrap(v, period);
+    float result = (float)box_wrap(v, period);
 
     return result >= (float)period ? 0.0f : result;
 }
@@ -104,9 +82,9 @@ void box_render_wind_advance(
     box_render_wind_resolve(wind, &w);
     double period = BOX_WIND_GUST_PERIOD * (double)w.gust_scale;
     double travel = (double)w.speed * delta;
-    status->offset_x = box_wind_wrap(status->offset_x + (double)w.direction[0] * travel, period);
-    status->offset_z = box_wind_wrap(status->offset_z + (double)w.direction[1] * travel, period);
-    status->sway = box_wind_wrap(
+    status->offset_x = box_wrap(status->offset_x + (double)w.direction[0] * travel, period);
+    status->offset_z = box_wrap(status->offset_z + (double)w.direction[1] * travel, period);
+    status->sway = box_wrap(
         status->sway + box_render_wind_sway_frequency(&w) * delta, 1.0);
     status->time = isfinite(status->time) ? status->time + delta : delta;
     double tick = box_render_wind_clock_rate(&w) * delta;

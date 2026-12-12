@@ -160,7 +160,7 @@ sensors {
 - `self.frame` must belong to the aligned entity, `other.frame` to the target. Bounding anchors need
   geometry bounds; frames work without geometry. Rotations in radians, Y-X-Z Euler order.
 - Array makes prototypes prefabs while it exists; surviving indices keep their entity ids when
-  count/spacing change. Names starting with `__array_` and `__prototype_` are reserved.
+  count/spacing change.
 - Span smaller than the children need is `Impossible`. Failed entities fall back to authored output;
   diagnostics log on change and clear when fixed; independent layouts keep solving.
 - Incremental: only changed inputs and their dependents solve again; unchanged frames do no layout

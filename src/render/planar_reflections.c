@@ -203,7 +203,7 @@ static void box_planar_collect(
             glm_vec3_normalize(normal);
             box_planar_entry_t *e = ecs_vec_append_t(NULL, &l->entries, box_planar_entry_t);
             e->entity = it.entities[i];
-            e->scene = box_render_scene_field(&it, 2, i);
+            e->scene = box_view_scene_field(&it, 2, i);
             glm_vec3_copy(normal, e->plane.plane);
             box_dvec3_rel(t->position, origin, at);
             e->plane.plane[3] = -glm_vec3_dot(normal, at);
@@ -274,13 +274,10 @@ static void BoxRenderExtractPlanar(
     int32_t entry_count = ecs_vec_count(&l->entries);
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
         int32_t picked[BOX_PLANAR_REFLECTION_MAX], n;
         v->planar_first = ecs_vec_count(&p->planar_reflections);
         v->planar_count = 0;
-        if (!entry_count || !view || !view->lighting.enabled || v->camera_data.ortho ||
+        if (!entry_count || !v->view || !v->light_settings.enabled || v->camera_data.ortho ||
             !(v->scene_features & BOX_RENDER_FEATURE_PLANAR) ||
             !box_camera_has_depth(&v->camera_data))
         {

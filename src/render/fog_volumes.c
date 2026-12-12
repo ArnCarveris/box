@@ -14,10 +14,6 @@
 #include <math.h>
 #include <stdlib.h>
 
-/** Aspect ratio the frustum of a camera that follows its surface is assumed to have at most
- * when what it sees is picked, so a shape it may see is never left out */
-#define BOX_RENDER_SEES_ASPECT (4.0f)
-
 /** A FogVolume of this frame */
 typedef struct box_fog_volume_t {
     ecs_entity_t scene;     /**< Scene root of the volume, 0 for the default scene */
@@ -39,19 +35,6 @@ struct box_render_fog_t {
                              *   draw in the last frame, which were warned about */
     ecs_vec_t fog_over_next; /**< ecs_entity_t, those views of this frame */
 };
-
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static float box_fog_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
 
 /** Seed of the fog volume noise */
 #define BOX_FOG_NOISE_SEED (0x9E3779B9u)
@@ -319,24 +302,22 @@ static void box_fog_record(
         }
     }
 
-    out->color[0] = box_fog_linear(fog->color.r);
-    out->color[1] = box_fog_linear(fog->color.g);
-    out->color[2] = box_fog_linear(fog->color.b);
+    out->color[0] = box_srgb8_to_linear(fog->color.r);
+    out->color[1] = box_srgb8_to_linear(fog->color.g);
+    out->color[2] = box_srgb8_to_linear(fog->color.b);
 }
 
 /** Collect the FogVolume of every entity with its scene.
  *
  * @param world The world
  * @param l The fog state
- * @param time Seconds the world has advanced in total, the time of the packet
+ * @param p The packet, with the time and render origin of the frame
  */
 static void box_fog_collect(
     ecs_world_t *world,
     box_render_fog_t *l,
-    double time)
+    const box_render_packet_t *p)
 {
-    double origin[3];
-    box_render_origin(world, origin);
     ecs_vec_clear(&l->fog_volumes);
     ecs_iter_t it = ecs_query_iter(world, l->query);
     while (ecs_query_next(&it)) {
@@ -345,10 +326,10 @@ static void box_fog_collect(
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             box_fog_volume_t *f = ecs_vec_append_t(NULL, &l->fog_volumes, box_fog_volume_t);
-            f->scene = box_render_scene_field(&it, 2, i);
+            f->scene = box_view_scene_field(&it, 2, i);
             WorldTransform buf;
             box_fog_record(&fogs[i], box_transform_world_field(world, &it, transforms, i, &buf),
-                time, origin, &f->record);
+                p->time, p->origin, &f->record);
         }
     }
 }
@@ -397,60 +378,6 @@ static bool box_fog_listed(
     return result;
 }
 
-/** Check whether a sphere or a box may be in the frustum of a view: whether it is on the inner
- * side of every plane, by the radius of the sphere or the extent of the box along the normal.
- *
- * @param v The view
- * @param center Center of the shape
- * @param radius Radius of the sphere, used without axes
- * @param axes Unit axes of the box, NULL for a sphere
- * @param extent Half size of the box along its axes
- * @return Whether the shape may be in the frustum
- */
-static bool box_view_sees(
-    const box_render_view_t *v,
-    const float *center,
-    float radius,
-    const vec4 *axes,
-    const float *extent)
-{
-    const Camera *c = box_render_view_cull_camera(v);
-    bool sides = !c->ortho || c->ortho_scale <= 0, result = true;
-    float aspect = c->aspect_ratio > 0 ? c->aspect_ratio : BOX_RENDER_SEES_ASPECT;
-    mat4 proj, m;
-    int32_t i, j, k;
-    box_camera_projection(c, aspect, 1.0f, proj);
-    glm_mat4_mul(proj, box_render_view_cull_matrix(v), m);
-    for (i = sides ? 0 : 4; i < 6 && result; i ++) {
-        vec4 plane;
-        for (j = 0; j < 4; j ++) {
-            if (i < 4) {
-                plane[j] = m[j][3] + ((i & 1) ? -1.0f : 1.0f) * m[j][i / 2];
-            } else {
-                plane[j] = i == 4 ? m[j][3] - m[j][2] : m[j][2];
-            }
-        }
-
-        float len = sqrtf(plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]);
-        if (len > 1e-12f) {
-            float d = (plane[0] * center[0] + plane[1] * center[1] + plane[2] * center[2] +
-                plane[3]) / len;
-            float r = radius;
-            if (axes) {
-                r = 0;
-                for (k = 0; k < 3; k ++) {
-                    r += extent[k] * fabsf(plane[0] * axes[k][0] + plane[1] * axes[k][1] +
-                        plane[2] * axes[k][2]) / len;
-                }
-            }
-
-            result = d >= -r;
-        }
-    }
-
-    return result;
-}
-
 void box_render_fog_views(
     ecs_world_t *world,
     box_render_fog_t *l,
@@ -460,18 +387,16 @@ void box_render_fog_views(
     const box_fog_volume_t *fogs = NULL;
     int32_t i, j, count = ecs_vec_count(&p->views), fog_count = 0;
     ecs_vec_clear(&l->fog_over_next);
-    box_fog_collect(world, l, p->time);
+    box_fog_collect(world, l, p);
     fogs = ecs_vec_first_t(&l->fog_volumes, box_fog_volume_t);
     fog_count = ecs_vec_count(&l->fog_volumes);
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
         v->fog_first = ecs_vec_count(&p->fog_volumes);
         v->fog_count = 0;
-        v->fog_distance = box_render_fog_distance(view ? view->lighting.fog_distance : 0);
-        if (!fog_count || !view || !view->lighting.enabled || !view->lighting.fog_volumes ||
+        v->fog_distance = box_render_fog_distance(v->light_settings.fog_distance);
+        if (!fog_count || !v->view || !v->light_settings.enabled ||
+            !v->light_settings.fog_volumes ||
             !box_camera_has_depth(&v->camera_data))
         {
             continue;
@@ -482,8 +407,8 @@ void box_render_fog_views(
         for (j = 0; j < fog_count; j ++) {
             const box_fog_volume_t *f = &fogs[j];
             bool unbounded = f->record.shape == (uint32_t)FogVolumeUnbounded;
-            if (f->scene != v->scene || (!unbounded && !box_view_sees(v, f->record.center, 0,
-                ECS_CONST_CAST(vec4*, f->record.axes), f->record.extent)))
+            if (f->scene != v->scene || (!unbounded && !box_render_frustum_sees(&v->frustum,
+                f->record.center, 0, ECS_CONST_CAST(vec4*, f->record.axes), f->record.extent)))
             {
                 continue;
             }
@@ -621,10 +546,3 @@ float box_render_froxel_share(
     return x;
 }
 
-bool box_render_view_sees(
-    const box_render_view_t *v,
-    const float *center,
-    float radius)
-{
-    return box_view_sees(v, center, radius, NULL, NULL);
-}

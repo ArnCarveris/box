@@ -14,9 +14,6 @@
 
 #include "internal.h"
 
-/** 1 / ln(2) */
-#define BOX_AUDIO_MOD_LOG2E 1.4426950408889634
-
 /** dB of a factor of 2 in level, 20 log10(2) */
 #define BOX_AUDIO_MOD_DB_PER_OCTAVE 6.020599913279624
 
@@ -40,27 +37,6 @@ static double box_audio_mod_floor(
     double t = (double)(int64_t)x;
 
     return t > x ? t - 1.0 : t;
-}
-
-/** Clamp a value of a command; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_mod_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
 }
 
 double box_audio_core_beat(
@@ -169,13 +145,13 @@ void box_audio_beat_command(
     box_audio_core_t *core,
     const box_audio_cmd_beat_t *cmd)
 {
-    float tempo = cmd->tempo > 0 ? box_audio_mod_clamp(cmd->tempo, BOX_AUDIO_SYNTH_TEMPO_MIN,
+    float tempo = cmd->tempo > 0 ? box_audio_clamp(cmd->tempo, BOX_AUDIO_SYNTH_TEMPO_MIN,
         BOX_AUDIO_SYNTH_TEMPO_MAX) : BOX_AUDIO_SYNTH_TEMPO;
     uint64_t when = ((uint64_t)cmd->when_hi << 32) | cmd->when_lo;
     core->beat_frame = core->clock;
     core->beat_tempo = (double)tempo;
     core->beat_rate = (double)tempo / (double)core->sample_rate;
-    core->beat_at = (double)cmd->whole + (double)box_audio_mod_clamp(cmd->fraction, 0, 1);
+    core->beat_at = (double)cmd->whole + (double)box_audio_clamp(cmd->fraction, 0, 1);
     if (when && when < core->clock) {
         core->beat_at += (double)(core->clock - when) * core->beat_rate;
     }
@@ -277,7 +253,7 @@ static float box_audio_mod_value(
     if (c->source == BOX_AUDIO_MOD_FOLLOWER) {
         if (m->env > 1e-9f) {
             db = (float)(box_audio_synth_log2((double)m->env) * BOX_AUDIO_MOD_DB_PER_OCTAVE);
-            v = box_audio_mod_clamp((db - BOX_AUDIO_MOD_FLOOR_DB) / -BOX_AUDIO_MOD_FLOOR_DB,
+            v = box_audio_clamp((db - BOX_AUDIO_MOD_FLOOR_DB) / -BOX_AUDIO_MOD_FLOOR_DB,
                 0, 1);
         }
 
@@ -387,9 +363,9 @@ static void box_audio_mod_follow_coefs(
     box_audio_mod_t *m)
 {
     double rate = (double)core->sample_rate;
-    m->env_rise = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_MOD_LOG2E /
+    m->env_rise = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
         ((double)m->cmd.attack * rate)));
-    m->env_fall = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_MOD_LOG2E /
+    m->env_fall = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
         ((double)m->cmd.release * rate)));
 }
 
@@ -500,21 +476,21 @@ static bool box_audio_mod_check(
     out->key = cmd->key < BOX_AUDIO_BUS_MAX ? cmd->key : BOX_AUDIO_BUS_NONE;
     out->step_count = cmd->step_count < 1 ? 1u : (cmd->step_count > BOX_AUDIO_MOD_STEP_MAX ?
         BOX_AUDIO_MOD_STEP_MAX : cmd->step_count);
-    out->depth = cmd->depth == cmd->depth ? box_audio_mod_clamp(cmd->depth,
+    out->depth = cmd->depth == cmd->depth ? box_audio_clamp(cmd->depth,
         -BOX_AUDIO_MOD_DEPTH_MAX, BOX_AUDIO_MOD_DEPTH_MAX) : 0.0f;
-    out->rate = box_audio_mod_clamp(cmd->rate, 0, BOX_AUDIO_SYNTH_LFO_RATE_MAX);
-    out->sync = box_audio_mod_clamp(cmd->sync, 0, BOX_AUDIO_SYNTH_LFO_SYNC_MAX);
-    phase = box_audio_mod_clamp(cmd->phase, -1e6f, 1e6f);
+    out->rate = box_audio_clamp(cmd->rate, 0, BOX_AUDIO_SYNTH_LFO_RATE_MAX);
+    out->sync = box_audio_clamp(cmd->sync, 0, BOX_AUDIO_SYNTH_LFO_SYNC_MAX);
+    phase = box_audio_clamp(cmd->phase, -1e6f, 1e6f);
     phase = phase - (float)box_audio_mod_floor((double)phase);
     out->phase = phase < 1.0f ? phase : 0.0f;
-    out->smooth = box_audio_mod_clamp(cmd->smooth, 0, 1);
-    out->attack = box_audio_mod_clamp(cmd->attack, BOX_AUDIO_MOD_FOLLOW_MIN,
+    out->smooth = box_audio_clamp(cmd->smooth, 0, 1);
+    out->attack = box_audio_clamp(cmd->attack, BOX_AUDIO_MOD_FOLLOW_MIN,
         BOX_AUDIO_MOD_FOLLOW_MAX);
-    out->release = box_audio_mod_clamp(cmd->release, BOX_AUDIO_MOD_FOLLOW_MIN,
+    out->release = box_audio_clamp(cmd->release, BOX_AUDIO_MOD_FOLLOW_MIN,
         BOX_AUDIO_MOD_FOLLOW_MAX);
     for (i = 0; i < BOX_AUDIO_MOD_STEP_MAX; i ++) {
         out->steps[i] = cmd->steps[i] == cmd->steps[i] ?
-            box_audio_mod_clamp(cmd->steps[i], -1, 1) : 0.0f;
+            box_audio_clamp(cmd->steps[i], -1, 1) : 0.0f;
     }
 
     return result;
@@ -584,7 +560,7 @@ void box_audio_macro_command(
         goto done;
     }
 
-    core->mods.macro_value[cmd->macro] = box_audio_mod_clamp(cmd->value, 0, 1);
+    core->mods.macro_value[cmd->macro] = box_audio_clamp(cmd->value, 0, 1);
     core->mods.dirty = true;
 done:
     return;
@@ -616,7 +592,7 @@ static float box_audio_map_macro(
     const box_audio_mods_t *ms,
     const box_audio_macro_map_t *m)
 {
-    return m->held ? m->hold : box_audio_mod_clamp(ms->macro_value[m->cmd.macro] +
+    return m->held ? m->hold : box_audio_clamp(ms->macro_value[m->cmd.macro] +
         ms->macro_add[m->cmd.macro], 0, 1);
 }
 
@@ -695,11 +671,11 @@ static bool box_audio_map_check(
     result = result && (cmd->target == BOX_AUDIO_MOD_TARGET_NONE ||
         cmd->macro < BOX_AUDIO_MACRO_MAX);
     out->macro = cmd->macro < BOX_AUDIO_MACRO_MAX ? cmd->macro : 0;
-    out->min = cmd->min == cmd->min ? box_audio_mod_clamp(cmd->min, -BOX_AUDIO_MOD_DEPTH_MAX,
+    out->min = cmd->min == cmd->min ? box_audio_clamp(cmd->min, -BOX_AUDIO_MOD_DEPTH_MAX,
         BOX_AUDIO_MOD_DEPTH_MAX) : 0.0f;
-    out->max = cmd->max == cmd->max ? box_audio_mod_clamp(cmd->max, -BOX_AUDIO_MOD_DEPTH_MAX,
+    out->max = cmd->max == cmd->max ? box_audio_clamp(cmd->max, -BOX_AUDIO_MOD_DEPTH_MAX,
         BOX_AUDIO_MOD_DEPTH_MAX) : 0.0f;
-    out->curve = cmd->curve == cmd->curve ? box_audio_mod_clamp(cmd->curve, -1, 1) : 0.0f;
+    out->curve = cmd->curve == cmd->curve ? box_audio_clamp(cmd->curve, -1, 1) : 0.0f;
 
     return result;
 }
@@ -943,7 +919,7 @@ static void box_audio_mods_update(
             float p = fx->base[j], oct;
             if (effects & bit) {
                 p += ms->fx_macro[i][j];
-                oct = box_audio_mod_clamp(ms->fx_octaves[i][j], -BOX_AUDIO_MOD_OCTAVES_MAX,
+                oct = box_audio_clamp(ms->fx_octaves[i][j], -BOX_AUDIO_MOD_OCTAVES_MAX,
                     BOX_AUDIO_MOD_OCTAVES_MAX);
                 if (oct != 0 && p > 0) {
                     p = (float)((double)p * box_audio_synth_exp2((double)oct));

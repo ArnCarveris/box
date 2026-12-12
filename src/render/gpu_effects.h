@@ -183,7 +183,6 @@ typedef struct box_gpu_fx_pass_t {
     WGPUBuffer uniforms;            /**< Uniforms at binding 2, NULL for none */
     WGPUBuffer exposure;            /**< Exposure at binding 5, NULL for 0 stops */
     WGPUTextureView lut;            /**< Volume at binding 6, NULL for the placeholder */
-    WGPUTextureView depth;          /**< Depth at binding 3 */
     WGPUTextureView output;         /**< Image the pass writes */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */
@@ -353,14 +352,6 @@ void box_gpu_fx_uniforms(
  */
 void box_gpu_fx_dof_release(
     box_gpu_fx_target_t *ft);
-
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-float box_gpu_fx_linear(
-    uint8_t value);
 
 /** Record a height fog pass, lit by the sun and ambient light of the scene of the view, or
  * colored by the sky of a view that renders the atmosphere the fog refers to.

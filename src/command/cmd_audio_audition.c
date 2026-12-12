@@ -23,25 +23,8 @@
 /** Tempo a note duration converts at without a Transport, as box_audio_play_note */
 #define BOX_CMD_AUDITION_TEMPO 120.0
 
-/** Lowest and highest tempo a note duration converts at, as box_audio_play_note */
-#define BOX_CMD_AUDITION_TEMPO_MIN 20.0
-#define BOX_CMD_AUDITION_TEMPO_MAX 999.0
-
 /** Most seconds of a note */
 #define BOX_CMD_AUDITION_DUR_MAX 60.0
-
-/** Get the new state of a switch.
- *
- * @param state On, off or toggle
- * @param current The current state, which a toggle inverts
- * @return The new state
- */
-static bool box_cmd_audition_switch(
-    box_cmd_switch_t state,
-    bool current)
-{
-    return state == BoxCmdSwitchToggle ? !current : state == BoxCmdSwitchOn;
-}
 
 /** Look up an entity by its path relative to the scope of the session.
  *
@@ -141,7 +124,7 @@ char* box_cmd_audio_solo(
         goto done;
     }
 
-    solo = box_cmd_audition_switch(state, ecs_get(world, bus, AudioBus)->solo);
+    solo = box_cmd_switch_apply(state, ecs_get(world, bus, AudioBus)->solo);
 
     b = ecs_ensure(world, bus, AudioBus);
     b->solo = solo;
@@ -169,7 +152,7 @@ char* box_cmd_audio_bus_mute(
     }
 
     current = ecs_get(world, bus, AudioBus);
-    mute = box_cmd_audition_switch(state, current && current->mute);
+    mute = box_cmd_switch_apply(state, current && current->mute);
 
     b = ecs_ensure(world, bus, AudioBus);
     b->mute = mute;
@@ -205,7 +188,7 @@ char* box_cmd_audio_bypass(
         goto done;
     }
 
-    bypass = box_cmd_audition_switch(state, ecs_has_id(world, e, EcsDisabled));
+    bypass = box_cmd_switch_apply(state, ecs_has_id(world, e, EcsDisabled));
 
     if (bypass) {
         ecs_add_id(world, e, EcsDisabled);
@@ -363,8 +346,8 @@ char* box_cmd_audio_note(
     }
 
     tempo = tr ? (double)tr->tempo : BOX_CMD_AUDITION_TEMPO;
-    tempo = tempo >= BOX_CMD_AUDITION_TEMPO_MIN ? (tempo < BOX_CMD_AUDITION_TEMPO_MAX ? tempo :
-        BOX_CMD_AUDITION_TEMPO_MAX) : BOX_CMD_AUDITION_TEMPO_MIN;
+    tempo = tempo >= BOX_AUDIO_TEMPO_MIN ? (tempo < BOX_AUDIO_TEMPO_MAX ? tempo :
+        BOX_AUDIO_TEMPO_MAX) : BOX_AUDIO_TEMPO_MIN;
     if (!box_audio_play_note(world, inst, pitch, (float)velocity,
         (float)(seconds * tempo / 60.0)))
     {

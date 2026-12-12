@@ -577,7 +577,14 @@ static void box_gpu_pipeline_free(
     ecs_os_free(p);
 }
 
-char* box_gpu_pipeline_message(
+/** Format a wgpu validation error as one line: the causes it lists below its "Caused by:"
+ * line, joined by ": ".
+ *
+ * @param text The error
+ * @param length Bytes of the error
+ * @return The line, which the caller frees
+ */
+static char* box_gpu_pipeline_message(
     const char *text,
     int32_t length)
 {

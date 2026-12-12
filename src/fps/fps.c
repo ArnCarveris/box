@@ -18,6 +18,7 @@
 #include "load.h"
 #include "gpu.h"
 #include "../app/watch.h"
+#include "../app/clock.h"
 #include "../render/preprocess.h"
 
 /** Surface size in points the panel is placed in while the world has no Surface */
@@ -117,14 +118,6 @@ void box_fps_summarize(
     out->fps = sum > 0 ? 1000.0 * (double)frames / sum : 0;
 }
 
-double box_fps_now(void)
-{
-    ecs_time_t t;
-    ecs_os_get_time(&t);
-
-    return (double)t.sec + (double)t.nanosec * 1e-9;
-}
-
 int32_t box_fps_level(
     double ms)
 {
@@ -181,7 +174,7 @@ static bool box_fps_panel_due(
 {
     bool result = interval <= 0 || held;
     if (!result) {
-        double now = box_fps_now();
+        double now = box_app_wall_time();
         result = now - panel->refreshed >= (double)interval;
         if (result) {
             panel->refreshed = now;

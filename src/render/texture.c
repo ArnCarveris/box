@@ -16,9 +16,7 @@
 
 /** State of the texture extract */
 typedef struct box_render_textures_t {
-    const void *backend;    /**< Context of the backend the textures were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     uint32_t anisotropy;        /**< Sampler anisotropy of the surfaces, 0 before the first scan */
     uint32_t bind_serial;       /**< bind_serial of the registry at the last pass over the graphs
                                  *   that sample textures */
@@ -793,7 +791,6 @@ static void BoxRenderExtractTextures(
     ecs_world_t *world = it->world;
     box_textures_t *t = box_textures_get(world);
     box_render_packet_t *p = box_render_packet(world);
-    const box_render_backend_t *backend = box_render_get_backend(world);
     bool restart = false;
     int32_t i;
     p->anisotropy = BOX_RENDER_ANISOTROPY_DEFAULT;
@@ -801,10 +798,8 @@ static void BoxRenderExtractTextures(
         goto done;
     }
 
-    if (backend->ctx != state->backend || backend->render != state->render ||
-        backend->generation != state->generation)
-    {
-        if (state->backend || state->render) {
+    if (p->generation != state->generation) {
+        if (state->generation) {
             for (i = 0; i < ecs_vec_count(&t->released); i ++) {
                 *ecs_vec_append_t(NULL, &t->free_handles, uint32_t) =
                     *ecs_vec_get_t(&t->released, uint32_t, i);
@@ -816,9 +811,7 @@ static void BoxRenderExtractTextures(
             restart = true;
         }
 
-        state->backend = backend->ctx;
-        state->render = backend->render;
-        state->generation = backend->generation;
+        state->generation = p->generation;
     }
 
     box_render_texture_graph_outcomes(it->stage, t);

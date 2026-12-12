@@ -11,8 +11,7 @@
 typedef struct box_skin_world_t {
     ecs_map_t bakes;        /**< Hash of a Skin value to its box_skin_bake_t */
     ecs_query_t *query;     /**< The entities that own a Skin */
-    uint32_t version;       /**< AnimatorWorld.version the bakes were checked against */
-    bool work;              /**< A Skin was set since the bakes were checked */
+    bool work;              /**< A Skin or a clip was set since the bakes were checked */
     bool delivering;        /**< The system signals a bake, which is not a change of a Skin */
 } box_skin_world_t;
 
@@ -121,13 +120,6 @@ int32_t box_skin_clip(
     }
 
     return result;
-}
-
-bool box_skin_has(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    return ecs_has(world, e, Skin);
 }
 
 /** Key of the mesh of a Skin: the hash of its value, the serial of its bake and its size, all
@@ -291,25 +283,47 @@ static void BoxSkinOnSet(
     }
 }
 
-/** Bake the value of a Skin when it has no bake, was set since its bake or a clip or a track
- * changed since.
+/** Hash of the versions of the clips of a Skin, which changes when one of its clips or one of
+ * their tracks changes.
+ *
+ * @param world The world
+ * @param skin The skin
+ * @return The hash
+ */
+static uint64_t box_skin_versions(
+    const ecs_world_t *world,
+    const Skin *skin)
+{
+    const ecs_entity_t *clips = ecs_vec_first(&skin->clips);
+    uint64_t result = 0xCBF29CE484222325ull;
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&skin->clips); i ++) {
+        uint32_t version = clips[i] && ecs_is_alive(world, clips[i])
+            ? box_animation_clip_version(world, clips[i]) : 0;
+        result = (result * 0x100000001B3ull) ^ version;
+    }
+
+    return result;
+}
+
+/** Bake the value of a Skin when it has no bake, was set since its bake or one of its clips
+ * or their tracks changed since.
  *
  * @param world The world
  * @param s The bakes
  * @param skin The skin
- * @param version The current AnimatorWorld.version
  * @return True when the value was baked
  */
 static bool box_skin_update(
     ecs_world_t *world,
     box_skin_world_t *s,
-    const Skin *skin,
-    uint32_t version)
+    const Skin *skin)
 {
     uint64_t hash = box_skin_hash(skin);
+    uint64_t versions = box_skin_versions(world, skin);
     ecs_map_val_t *val = ecs_map_get(&s->bakes, hash);
     box_skin_bake_t *bake = val ? (box_skin_bake_t*)(uintptr_t)*val : NULL;
-    bool result = !bake || bake->dirty || bake->version != version;
+    bool result = !bake || bake->dirty || bake->clips != versions;
     if (!bake) {
         bake = ecs_os_calloc_t(box_skin_bake_t);
         ecs_map_insert_ptr(&s->bakes, hash, bake);
@@ -321,7 +335,7 @@ static bool box_skin_update(
         box_skin_bake(world, &copy, bake);
         ecs_vec_fini_t(NULL, &copy.clips, ecs_entity_t);
         bake->serial ++;
-        bake->version = version;
+        bake->clips = versions;
         bake->dirty = false;
     }
 
@@ -371,16 +385,13 @@ static void BoxSkinBake(
 {
     ecs_world_t *world = it->world;
     box_skin_world_t *s = box_skin_world(world);
-    const AnimatorWorld *w = ecs_singleton_get(world, AnimatorWorld);
-    uint32_t version = w ? w->version : 0;
     ecs_vec_t owners;
     int32_t i;
-    if (!s || (!s->work && s->version == version)) {
+    if (!s || !s->work) {
         goto done;
     }
 
     s->work = false;
-    s->version = version;
     ecs_vec_init_t(NULL, &owners, ecs_entity_t, 0);
     ecs_iter_t qit = ecs_query_iter(world, s->query);
     while (ecs_query_next(&qit)) {
@@ -401,7 +412,7 @@ static void BoxSkinBake(
 
         uint64_t hash = box_skin_hash(skin);
         ecs_map_ensure(&used, hash)[0] = 1;
-        if (box_skin_update(world, s, skin, version)) {
+        if (box_skin_update(world, s, skin)) {
             ecs_map_ensure(&baked, hash)[0] = 1;
         }
 
@@ -418,6 +429,15 @@ static void BoxSkinBake(
     ecs_vec_fini_t(NULL, &owners, ecs_entity_t);
 done:
     return;
+}
+
+void box_skin_clip_changed(
+    ecs_world_t *world)
+{
+    box_skin_world_t *s = box_skin_world(world);
+    if (s) {
+        s->work = true;
+    }
 }
 
 void box_skin_import(

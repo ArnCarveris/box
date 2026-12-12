@@ -12,6 +12,15 @@
 #include <math.h>
 #include "../posix.h"
 
+_Static_assert(BOX_AUDIO_MODULATORS == BOX_AUDIO_MOD_MAX,
+    "the public and the core count of modulators differ");
+_Static_assert(BOX_AUDIO_MODULATORS_PER_TARGET == BOX_AUDIO_MOD_PER_TARGET,
+    "the public and the core count of modulators per target differ");
+_Static_assert(BOX_AUDIO_MACROS == BOX_AUDIO_MACRO_MAX,
+    "the public and the core count of macros differ");
+_Static_assert(BOX_AUDIO_MACRO_MAPS == BOX_AUDIO_MACRO_MAP_EACH,
+    "the public and the core count of maps of a macro differ");
+
 /** Singleton through which the functions of the module find its state in a world */
 typedef struct AudioModuleState {
     box_audio_module_t *state;  /**< The state */
@@ -784,105 +793,6 @@ void box_audio_note_fini(
     ecs_vec_fini_t(NULL, &note->pressure.keys, CurveKey);
 }
 
-/** Free the notes of a clip and the keys of their curves.
- *
- * @param clip The clip
- */
-static void box_audio_note_clip_free(
-    NoteClip *clip)
-{
-    Note *notes = ecs_vec_first(&clip->notes);
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&clip->notes); i ++) {
-        box_audio_note_fini(&notes[i]);
-    }
-
-    ecs_vec_fini_t(NULL, &clip->notes, Note);
-}
-
-/** Free NoteClip values, their notes and the keys of their curves.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_audio_note_clip_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    NoteClip *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_audio_note_clip_free(&values[i]);
-    }
-}
-
-/** Copy NoteClip values: the destination gets copies of the notes and of the keys of their
- * curves.
- *
- * @param dst_ptr The destination components
- * @param src_ptr The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_audio_note_clip_copy(
-    void *dst_ptr,
-    const void *src_ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    NoteClip *dst = dst_ptr;
-    const NoteClip *src = src_ptr;
-    Note *notes;
-    int32_t i, k;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (&dst[i] == &src[i]) {
-            continue;
-        }
-
-        box_audio_note_clip_free(&dst[i]);
-        dst[i] = src[i];
-        if (src[i].notes.array) {
-            dst[i].notes = ecs_vec_copy_t(NULL, &src[i].notes, Note);
-        } else {
-            ecs_os_memset_t(&dst[i].notes, 0, ecs_vec_t);
-        }
-
-        notes = ecs_vec_first(&dst[i].notes);
-        for (k = 0; k < ecs_vec_count(&dst[i].notes); k ++) {
-            box_audio_note_dup(&notes[k]);
-        }
-    }
-}
-
-/** Move NoteClip values: the destination takes the notes of the source.
- *
- * @param dst_ptr The destination components
- * @param src_ptr The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_audio_note_clip_move(
-    void *dst_ptr,
-    void *src_ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    NoteClip *dst = dst_ptr, *src = src_ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (&dst[i] != &src[i]) {
-            box_audio_note_clip_free(&dst[i]);
-            dst[i] = src[i];
-            ecs_os_memset_t(&src[i].notes, 0, ecs_vec_t);
-        }
-    }
-}
-
 /** Construct NoteClip values: 4 beats long, without notes.
  *
  * @param ptr The components
@@ -1132,20 +1042,9 @@ int32_t box_audio_module_bus_index(
     const ecs_world_t *world,
     ecs_entity_t bus)
 {
-    box_audio_module_t *state = box_audio_module_get(world);
-    const AudioBusState *s = NULL;
-    int32_t result = 0;
-    if (!state || !bus || !ecs_is_alive(world, bus)) {
-        goto done;
-    }
+    const box_audio_module_t *state = box_audio_module_get(world);
 
-    s = ecs_get(world, bus, AudioBusState);
-    if (s && s->index && state->bus_entity[s->index] == bus) {
-        result = s->index;
-    }
-
-done:
-    return result;
+    return state ? box_audio_bus_of(world, state, bus) : 0;
 }
 
 uint64_t box_audio_module_clock(
@@ -1538,7 +1437,6 @@ static void box_audio_module_free(
     (void)world;
     ecs_os_free(state->writer.data);
     ecs_map_fini(&state->voices);
-    ecs_map_fini(&state->spread_notes);
     ecs_vec_fini_t(NULL, &state->oneshots, box_audio_oneshot_t);
     ecs_vec_fini_t(NULL, &state->plays, box_audio_play_t);
     ecs_vec_fini_t(NULL, &state->notes, box_audio_note_t);
@@ -1828,12 +1726,8 @@ static void box_audio_music_register(
         BOX_OWNED_CURVE(Note, pressure));
     ecs_set_hooks(world, Note, { .ctor = box_audio_note_ctor });
     ECS_META_COMPONENT(world, NoteClip);
-    ecs_set_hooks(world, NoteClip, {
-        .ctor = box_audio_note_clip_ctor,
-        .dtor = box_audio_note_clip_dtor,
-        .copy = box_audio_note_clip_copy,
-        .move = box_audio_note_clip_move
-    });
+    box_owned_hooks(world, NoteClip, BOX_OWNED_VEC_OF(NoteClip, notes, Note));
+    ecs_set_hooks(world, NoteClip, { .ctor = box_audio_note_clip_ctor });
     ECS_META_COMPONENT(world, AudioClip);
     ecs_set_hooks(world, AudioClip, { .ctor = box_audio_audio_clip_ctor });
     ECS_META_COMPONENT(world, AutomationClip);
@@ -1946,7 +1840,6 @@ void BoxAudioImport(
     state->master = master;
     ecs_os_memset(state->keys, BOX_AUDIO_BUS_NONE, ECS_SIZEOF(state->keys));
     ecs_map_init(&state->voices, NULL);
-    ecs_map_init(&state->spread_notes, NULL);
     ecs_vec_init_t(NULL, &state->oneshots, box_audio_oneshot_t, 0);
     ecs_vec_init_t(NULL, &state->plays, box_audio_play_t, 0);
     ecs_vec_init_t(NULL, &state->notes, box_audio_note_t, 0);
@@ -1962,7 +1855,6 @@ void BoxAudioImport(
     box_audio_emitter_init(world, state);
     box_audio_sample_init(world, state);
     box_audio_music_init(world, state);
-    box_audio_instrument_init(world, state);
     box_audio_synth_init(world);
     box_audio_sequencer_init(world, state);
     box_audio_automation_init(world, state);

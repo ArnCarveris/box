@@ -25,12 +25,6 @@ void box_fps_load_init(
 void box_fps_load_summary_sync(
     ecs_world_t *world);
 
-/** Read the clock the intervals of the panels are measured on.
- *
- * @return Seconds on the clock of ecs_os_get_time
- */
-double box_fps_now(void);
-
 /** Get the color a time per frame shows in: of a bar, the rate or a share.
  *
  * @param ms The time in milliseconds

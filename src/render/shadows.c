@@ -41,21 +41,6 @@ static const ecs_system_t* box_shadows_system_ctx(
 /** Above this vertical component the light space takes +Z as its up axis */
 #define BOX_SHADOW_POLE (0.99f)
 
-/** Clamp a float to a range.
- *
- * @param value The value
- * @param lo The lower bound
- * @param hi The upper bound
- * @return The clamped value
- */
-static float box_shadow_clampf(
-    float value,
-    float lo,
-    float hi)
-{
-    return value < lo ? lo : (value > hi ? hi : value);
-}
-
 /** Clamp an integer to a range.
  *
  * @param value The value
@@ -82,9 +67,9 @@ void box_render_shadow_settings(
     out->filter_size = box_shadow_count(settings->filter_size, 1, BOX_RENDER_SHADOW_FILTER_MAX);
     out->filter_size |= 1;
     out->max_distance = glm_max(settings->max_distance, 0.0f);
-    out->split_lambda = box_shadow_clampf(settings->split_lambda, 0.0f, 1.0f);
-    out->fade = box_shadow_clampf(settings->fade, 0.0f, 1.0f);
-    out->blend = box_shadow_clampf(settings->blend, 0.0f, BOX_RENDER_SHADOW_BLEND_MAX);
+    out->split_lambda = glm_clamp(settings->split_lambda, 0.0f, 1.0f);
+    out->fade = glm_clamp(settings->fade, 0.0f, 1.0f);
+    out->blend = glm_clamp(settings->blend, 0.0f, BOX_RENDER_SHADOW_BLEND_MAX);
     out->depth_bias = glm_max(settings->depth_bias, 0.0f);
     out->normal_offset = glm_max(settings->normal_offset, 0.0f);
     out->min_caster_texels = glm_max(settings->min_caster_texels, 0.0f);
@@ -155,7 +140,7 @@ static float box_shadow_sphere(
     float a = lo[0] * lo[0] + lo[1] * lo[1];
     float b = hi[0] * hi[0] + hi[1] * hi[1];
     float z = (b + far_ * far_ - a - near_ * near_) / (2.0f * glm_max(far_ - near_, 1e-6f));
-    z = box_shadow_clampf(z, near_, far_);
+    z = glm_clamp(z, near_, far_);
     float to_far = b + (far_ - z) * (far_ - z);
     float to_near = a + (near_ - z) * (near_ - z);
     *radius = sqrtf(glm_max(to_far, to_near));
@@ -382,24 +367,21 @@ static void box_shadows_view(
     box_render_view_t *v)
 {
     box_render_view_shadows_t *out = &v->shadows;
-    const View *view = v->view && ecs_is_alive(world, v->view)
-        ? ecs_get(world, v->view, View)
-        : NULL;
     const Camera *c = box_render_view_cull_camera(v);
     ShadowSettings s;
     ecs_os_memset_t(out, 0, box_render_view_shadows_t);
-    if (!view || !view->shadows.enabled || !v->lights.enabled ||
-        view->debug.wireframe == WireframeOnly)
+    if (!v->view || !v->shadow_settings.enabled || !v->lights.enabled ||
+        v->debug.wireframe == WireframeOnly)
     {
         goto done;
     }
 
-    box_render_shadow_settings(&view->shadows, &s);
+    box_render_shadow_settings(&v->shadow_settings, &s);
     out->filter_size = s.filter_size;
     out->depth_bias = s.depth_bias;
     out->normal_offset = s.normal_offset;
     out->tiles = box_render_lights_atlas(box_render_lights_state(world),
-        view->lighting.scene ? view->lighting.scene : v->scene, &out->atlas);
+        v->light_settings.scene, &out->atlas);
     out->spots = out->tiles > 0 && (v->features & BOX_RENDER_FEATURE_PUNCTUAL_SHADOWS);
     if (!v->lights.directional || glm_vec3_norm(v->lights.sun) < 1e-6f) {
         goto done;

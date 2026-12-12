@@ -569,10 +569,10 @@ static void velocity_render_legato(
     int32_t s;
     audio_run(world, 1);
     start = box_audio_module_clock(world) + 1600;
-    test_assert(box_audio_instrument_note(world, state, inst, 69, first, 0, start,
-        start + VELOCITY_FRAMES / 2, 0, 0) != 0);
-    test_assert(box_audio_instrument_note(world, state, inst, 76, second, 0,
-        start + VELOCITY_FRAMES / 2, start + VELOCITY_FRAMES, 0, 0) != 0);
+    test_assert(box_audio_instrument_voice(world, state, inst, 69, first, 1, 0, start,
+        start + VELOCITY_FRAMES / 2, 0, 0, true, 0) != 0);
+    test_assert(box_audio_instrument_voice(world, state, inst, 76, second, 1, 0,
+        start + VELOCITY_FRAMES / 2, start + VELOCITY_FRAMES, 0, 0, true, 0) != 0);
     audio_run(world, 50);
     s = (int32_t)start;
     test_assert(s + VELOCITY_FRAMES <= audio_tap_count);

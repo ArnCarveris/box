@@ -239,7 +239,7 @@ static uint32_t box_materials_features(
     const ecs_world_t *world,
     ecs_entity_t owner)
 {
-    return box_render_scene_features(world, box_render_scene_of(world, owner));
+    return box_render_scene_features(world, box_view_scene_of(world, owner));
 }
 
 /** Check whether a Water changes over time: a ripple_scale above 0 with a ripple velocity, or

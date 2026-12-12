@@ -18,6 +18,28 @@ ECS_COMPONENT_DECLARE(mat3);
 ECS_COMPONENT_DECLARE(mat4);
 ECS_COMPONENT_DECLARE(dvec3);
 
+int box_entity_compare(
+    const void *a,
+    const void *b)
+{
+    ecs_entity_t x = *(const ecs_entity_t*)a, y = *(const ecs_entity_t*)b;
+
+    return (x > y) - (x < y);
+}
+
+uint64_t box_hash_bytes(
+    uint64_t hash,
+    const void *data,
+    ecs_size_t size)
+{
+    const uint8_t *bytes = data;
+    for (ecs_size_t i = 0; i < size; i ++) {
+        hash = (hash ^ bytes[i]) * 1099511628211ull;
+    }
+
+    return hash;
+}
+
 void BoxTypesImport(
     ecs_world_t *world)
 {

@@ -224,7 +224,7 @@ void box_gpu_compose(
     }
 
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
-    WGPUComputePassEncoder pass = box_gpu_profile_compute_pass(gpu, encoder, "compose");
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "compose");
     wgpuComputePassEncoderSetPipeline(pass, pipeline);
     for (i = 0; i < count; i ++) {
         box_gpu_compose_one(gpu, pass, movers,

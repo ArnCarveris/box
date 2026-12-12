@@ -17,38 +17,26 @@
 /** Highest height of a Terrain whose heights have no range */
 #define BOX_RENDER_GRASS_MAX_HEIGHT (1024.0f)
 
-/** Convert a display encoded channel to linear.
- *
- * @param v The channel, 0 to 255
- * @return The linear value, 0 to 1
- */
-static float box_render_grass_linear(
-    uint8_t v)
-{
-    float c = (float)v / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Fill the ground of a Grass on a terrain: the y range of its heights relative to the render
  * origin.
  *
  * @param world The world
  * @param terrain The terrain
+ * @param origin Render origin of the frame
  * @param out The grass
  * @return Whether the terrain is a Terrain
  */
 static bool box_render_grass_terrain(
     const ecs_world_t *world,
     ecs_entity_t terrain,
+    const double *origin,
     box_render_grass_t *out)
 {
     const Terrain *t = ecs_is_alive(world, terrain) ? ecs_get(world, terrain, Terrain) : NULL;
-    double position[3], origin[3];
+    double position[3];
     float low = BOX_RENDER_GRASS_MIN_HEIGHT, high = BOX_RENDER_GRASS_MAX_HEIGHT;
     if (t) {
         box_terrain_position(world, terrain, position);
-        box_render_origin(world, origin);
         if (t->max_height > t->min_height) {
             low = t->min_height;
             high = t->max_height;
@@ -109,9 +97,9 @@ static void box_render_grass(
     ecs_os_memset_t(&out, 0, box_render_grass_t);
     out.grass = e;
     out.terrain = g.terrain;
-    out.scene = box_render_scene_of(world, e);
+    out.scene = box_view_scene_of(world, e);
     if (g.terrain) {
-        if (!box_render_grass_terrain(world, g.terrain, &out)) {
+        if (!box_render_grass_terrain(world, g.terrain, p->origin, &out)) {
             goto done;
         }
     } else {
@@ -128,12 +116,12 @@ static void box_render_grass(
     out.fold = g.fold_height;
     out.width[0] = g.min_width;
     out.width[1] = g.max_width;
-    out.base[0] = box_render_grass_linear(g.base_color.r);
-    out.base[1] = box_render_grass_linear(g.base_color.g);
-    out.base[2] = box_render_grass_linear(g.base_color.b);
-    out.tip[0] = box_render_grass_linear(g.tip_color.r);
-    out.tip[1] = box_render_grass_linear(g.tip_color.g);
-    out.tip[2] = box_render_grass_linear(g.tip_color.b);
+    out.base[0] = box_srgb8_to_linear(g.base_color.r);
+    out.base[1] = box_srgb8_to_linear(g.base_color.g);
+    out.base[2] = box_srgb8_to_linear(g.base_color.b);
+    out.tip[0] = box_srgb8_to_linear(g.tip_color.r);
+    out.tip[1] = box_srgb8_to_linear(g.tip_color.g);
+    out.tip[2] = box_srgb8_to_linear(g.tip_color.b);
     out.clump[0] = g.clump_size;
     out.clump[1] = g.clump_follow;
     out.variation = g.variation;

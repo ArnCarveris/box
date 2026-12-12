@@ -23,27 +23,6 @@
 /** A gain under this many dB, either way, is flat */
 #define BOX_AUDIO_EQ_FLAT 0.001f
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_eq_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Compute the coefficients of a band from its params, clamped; a flat band gets those of a
  * wire.
  *
@@ -57,10 +36,10 @@ static void box_audio_eq_coefs(
     float *c)
 {
     float kind = p[0] >= 0 && p[0] <= BOX_AUDIO_EQ_HIGH_CUT ? p[0] : BOX_AUDIO_EQ_OFF;
-    double f = box_audio_eq_clamp(p[1], BOX_AUDIO_EQ_FREQUENCY_MIN,
+    double f = box_audio_clamp(p[1], BOX_AUDIO_EQ_FREQUENCY_MIN,
         BOX_AUDIO_EQ_NYQUIST * core->sample_rate);
-    double gain = box_audio_eq_clamp(p[2], -BOX_AUDIO_EQ_GAIN_MAX, BOX_AUDIO_EQ_GAIN_MAX);
-    double q = box_audio_eq_clamp(p[3], BOX_AUDIO_EQ_Q_MIN, BOX_AUDIO_EQ_Q_MAX);
+    double gain = box_audio_clamp(p[2], -BOX_AUDIO_EQ_GAIN_MAX, BOX_AUDIO_EQ_GAIN_MAX);
+    double q = box_audio_clamp(p[3], BOX_AUDIO_EQ_Q_MIN, BOX_AUDIO_EQ_Q_MAX);
     double turns = f / (double)core->sample_rate;
     double cs, sn, alpha, a, sa, b0, b1, b2, a0, a1, a2;
     int32_t k = (int32_t)kind, i;
@@ -293,14 +272,4 @@ bool box_audio_eq_render(
     }
 
     return false;
-}
-
-void box_audio_eq_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames)
-{
-    (void)frames;
-    (void)core;
-    (void)fx;
 }

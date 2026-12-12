@@ -911,12 +911,16 @@ done:
  * buffers it shares with the old grid. New probes start as the ambient, hidden, and are queued
  * with the probes of the bake that was in progress and those changes had queued.
  *
+ * The probes of an area volume are valid inside its outline (box_bake_area_validate).
+ *
  * @param world The world
  * @param b The state
  * @param p The packet
  * @param v The volume
  * @param grid The new grid
  * @param probes Probes of the new grid
+ * @param carry Whether the probes the grids share keep their validity, false when the reach of
+ *        a probe changed
  */
 static void box_bake_resize(
     const ecs_world_t *world,
@@ -924,13 +928,16 @@ static void box_bake_resize(
     box_render_packet_t *p,
     box_bake_volume_t *v,
     const box_bake_grid_t *grid,
-    int32_t probes)
+    int32_t probes,
+    bool carry)
 {
+    const box_mesh_cache_t *cache = box_mesh_cache_of(world);
     box_bake_grid_t old = v->grid;
     int32_t i, words = (probes + 31) / 32;
-    ecs_vec_t requeue, shown;
+    ecs_vec_t requeue, shown, valid;
     ecs_vec_init_t(NULL, &requeue, uint32_t, 0);
     ecs_vec_init_t(NULL, &shown, uint32_t, words);
+    ecs_vec_init_t(NULL, &valid, uint32_t, words);
     for (i = 0; i < ecs_vec_count(&v->dirty); i ++) {
         *ecs_vec_append_t(NULL, &requeue, uint32_t) = *ecs_vec_get_t(&v->dirty, uint32_t, i);
     }
@@ -940,18 +947,52 @@ static void box_bake_resize(
     }
 
     ecs_vec_set_count_t(NULL, &shown, uint32_t, words);
+    ecs_vec_set_count_t(NULL, &valid, uint32_t, words);
     uint32_t *bits = ecs_vec_first(&shown);
+    uint32_t *valid_bits = ecs_vec_first(&valid);
+    const uint32_t *old_shown = ecs_vec_first(&v->shown);
+    const uint32_t *old_valid = ecs_vec_first(&v->valid);
     ecs_os_memset(bits, 0, words * ECS_SIZEOF(uint32_t));
+    ecs_os_memset(valid_bits, 0, words * ECS_SIZEOF(uint32_t));
+    v->valid_count = 0;
     for (i = 0; i < v->probes; i ++) {
         int32_t to = box_bake_reindex(&old, grid, (uint32_t)i);
-        if (to != -1 && ((*ecs_vec_get_t(&v->shown, uint32_t, i >> 5) >> (i & 31)) & 1u)) {
+        uint32_t bit = 1u << (i & 31);
+        if (to == -1) {
+            continue;
+        }
+
+        if (old_shown[i >> 5] & bit) {
             bits[to >> 5] |= 1u << (to & 31);
+        }
+
+        if (carry && (old_valid[i >> 5] & bit)) {
+            valid_bits[to >> 5] |= 1u << (to & 31);
+            v->valid_count ++;
         }
     }
 
     v->grid = *grid;
     v->probes = probes;
-    box_bake_validate(world, b, v);
+    for (i = 0; !v->area && i < probes; i ++) {
+        vec3 pos;
+        if (carry && box_bake_reindex(grid, &old, (uint32_t)i) != -1) {
+            continue;
+        }
+
+        box_bake_probe_position(v, (uint32_t)i, pos);
+        if (box_bake_usable(world, b, cache, v, pos)) {
+            valid_bits[i >> 5] |= 1u << (i & 31);
+            v->valid_count ++;
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &v->valid, uint32_t);
+    v->valid = valid;
+    if (v->area) {
+        box_bake_area_validate(v);
+    }
+
     box_bake_clear(v);
     v->completed = v->submitted = v->passes;
     ecs_vec_clear(&v->members);
@@ -1032,10 +1073,11 @@ static void box_bake_update(
         glm_vec3_copy(max, v->max);
     }
 
+    bool carry = v->bounds_padding == bake->bounds_padding;
     v->placed = true;
     v->probe_spacing = bake->probe_spacing;
     v->bounds_padding = bake->bounds_padding;
-    box_bake_regrid(it->world, b, p, v, &grid, probes);
+    box_bake_regrid(it->world, b, p, v, &grid, probes, carry);
 }
 
 void box_bake_regrid(
@@ -1044,7 +1086,8 @@ void box_bake_regrid(
     box_render_packet_t *p,
     box_bake_volume_t *v,
     const box_bake_grid_t *grid,
-    int32_t probes)
+    int32_t probes,
+    bool carry)
 {
     if (probes == v->probes && !ecs_os_memcmp_t(grid, &v->grid, box_bake_grid_t)) {
         goto done;
@@ -1053,7 +1096,7 @@ void box_bake_regrid(
     box_bake_stream_warn(world, v);
 
     if (v->sent && v->probes && probes && grid->spacing == v->grid.spacing) {
-        box_bake_resize(world, b, p, v, grid, probes);
+        box_bake_resize(world, b, p, v, grid, probes, carry);
         goto done;
     }
 
@@ -1117,24 +1160,6 @@ static void box_bake_remove(
     }
 
     ecs_vec_remove_last(&b->volumes);
-}
-
-/** Check whether the static content of the spatial index changed since the last extract.
- *
- * @param world The world
- * @param b The state
- * @return Whether an entity was placed again, added or removed
- */
-static bool box_bake_spatial_changed(
-    const ecs_world_t *world,
-    box_render_bake_t *b)
-{
-    box_spatial_stats_t stats;
-    box_spatial_stats(world, &stats);
-    bool result = stats.updated != 0 || stats.entities != b->indexed;
-    b->indexed = stats.entities;
-
-    return result;
 }
 
 /** Order picks farthest first, so the nearest probe is the last.
@@ -1689,14 +1714,9 @@ static void BoxRenderExtractBake(
     box_render_bake_t *b = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    int32_t i, changed = -1;
-    if (backend->ctx != b->backend || backend->render != b->render ||
-        backend->generation != b->generation)
-    {
-        b->backend = backend->ctx;
-        b->render = backend->render;
-        b->generation = backend->generation;
+    int32_t i;
+    if (p->generation != b->generation) {
+        b->generation = p->generation;
         for (i = 0; i < ecs_vec_count(&b->volumes); i ++) {
             ecs_vec_get_t(&b->volumes, box_bake_volume_t, i)->sent = false;
         }
@@ -1716,18 +1736,14 @@ static void BoxRenderExtractBake(
         bool areas = ecs_id(VisArea) && ecs_table_has_id(world, qit.table, ecs_id(VisArea));
         int32_t row;
         for (row = 0; areas && row < qit.count; row ++) {
-            box_bake_area_update(world, b, p, box_render_scene_field(&qit, 1, row),
+            box_bake_area_update(world, b, p, box_view_scene_field(&qit, 1, row),
                 qit.entities[row], &bakes[row]);
         }
 
         for (row = 0; !areas && row < qit.count; row ++) {
-            box_bake_volume_t *v = box_bake_ensure(b, box_render_scene_field(&qit, 1, row));
+            box_bake_volume_t *v = box_bake_ensure(b, box_view_scene_field(&qit, 1, row));
             if (v->seen) {
                 continue;
-            }
-
-            if (changed == -1) {
-                changed = box_bake_spatial_changed(world, b);
             }
 
             v->seen = true;
@@ -1750,9 +1766,12 @@ static void BoxRenderExtractBake(
                 box_bake_mark_all(v);
             }
 
-            if (!v->placed || changed || v->probe_spacing != bakes[row].probe_spacing ||
+            uint64_t revision = box_spatial_static_revision(world, v->scene);
+            if (!v->placed || revision != v->revision ||
+                v->probe_spacing != bakes[row].probe_spacing ||
                 v->bounds_padding != bakes[row].bounds_padding)
             {
+                v->revision = revision;
                 box_bake_update(it, b, p, v, &bakes[row]);
             }
         }
@@ -1814,6 +1833,7 @@ static void box_bake_free(
     ecs_vec_fini_t(NULL, &b->picks, box_bake_pick_t);
     ecs_vec_fini_t(NULL, &b->captured, box_render_bake_result_t);
     ecs_vec_fini_t(NULL, &b->changes, box_bake_change_t);
+    ecs_vec_fini_t(NULL, &b->layered, ecs_entity_t);
     ecs_vec_fini_t(NULL, &b->regions, box_bake_region_t);
     ecs_map_fini(&b->light_map);
     ecs_vec_fini_t(NULL, &b->free_handles, uint32_t);
@@ -1832,6 +1852,7 @@ void box_render_bake_init(
     ecs_vec_init_t(NULL, &b->free_handles, uint32_t, 0);
     ecs_vec_init_t(NULL, &b->hits, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &b->changes, box_bake_change_t, 0);
+    ecs_vec_init_t(NULL, &b->layered, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &b->regions, box_bake_region_t, 0);
     ecs_map_init(&b->light_map, NULL);
     b->next_handle = 1;
@@ -1903,4 +1924,25 @@ int32_t box_render_bake_pending(
     const box_render_bake_t *b = box_bake_state(world);
 
     return b ? b->pending : 0;
+}
+
+box_render_bake_state_t box_render_bake_progress(
+    const ecs_world_t *world,
+    box_render_bake_progress_t *progress)
+{
+    int32_t left = box_render_bake_pending(world) + box_render_reflect_pending(world);
+    box_render_bake_state_t result = BoxRenderBakeIdle;
+    if (!left) {
+        *progress = (box_render_bake_progress_t){0};
+    } else if (left != progress->left) {
+        progress->left = left;
+        progress->stalled = 0;
+        result = BoxRenderBakeBusy;
+    } else if (progress->stalled < BOX_RENDER_BAKE_STALL) {
+        progress->stalled ++;
+        result = progress->stalled < BOX_RENDER_BAKE_STALL
+            ? BoxRenderBakeBusy : BoxRenderBakeStalled;
+    }
+
+    return result;
 }

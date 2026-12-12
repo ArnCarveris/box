@@ -129,23 +129,15 @@ done:
     return result;
 }
 
-/** Change the progress of a report.
- *
- * @param world The world or a stage
- * @param task The report
- * @param add Whether done adds to the units that finished instead of replacing them
- * @param done Units that finished
- * @param total Units of work, negative to keep them
- */
-static void box_task_update(
+void box_task_set(
     ecs_world_t *world,
     box_task_id_t task,
-    bool add,
     int32_t done,
     int32_t total)
 {
     box_tasks_t *t = task ? box_tasks_get(world) : NULL;
     int32_t index;
+    int32_t n = total > 0 ? total : 0;
     if (!t) {
         goto done;
     }
@@ -154,10 +146,8 @@ static void box_task_update(
     index = box_task_index(t, task);
     if (index >= 0) {
         box_task_report_t *r = ecs_vec_get_t(&t->reports, box_task_report_t, index);
-        int32_t d = add ? r->done + done : done;
-        int32_t n = total >= 0 ? total : r->total;
-        if (d != r->done || n != r->total) {
-            r->done = d;
+        if (done != r->done || n != r->total) {
+            r->done = done;
             r->total = n;
             t->dirty = true;
         }
@@ -166,23 +156,6 @@ static void box_task_update(
     ecs_os_mutex_unlock(t->lock);
 done:
     return;
-}
-
-void box_task_advance(
-    ecs_world_t *world,
-    box_task_id_t task,
-    int32_t done)
-{
-    box_task_update(world, task, true, done, -1);
-}
-
-void box_task_set(
-    ecs_world_t *world,
-    box_task_id_t task,
-    int32_t done,
-    int32_t total)
-{
-    box_task_update(world, task, false, done, total > 0 ? total : 0);
 }
 
 void box_task_end(

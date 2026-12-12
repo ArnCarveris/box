@@ -36,15 +36,7 @@ typedef struct box_tod_ecliptic_t {
 typedef struct box_tod_state_t {
     ecs_query_t *lights;    /**< Entities with DirectionalLight and the scene they are in */
     ecs_query_t *atmospheres; /**< Entities with Atmosphere and the scene they are in */
-    ecs_map_t skies;        /**< Entity to the box_tod_cached_t of its last sky */
 } box_tod_state_t;
-
-/** The sky of a time of day and what it was computed from */
-typedef struct box_tod_cached_t {
-    TimeOfDay time;         /**< The time of day */
-    TimeOfDayStatus from;   /**< The status the sky was computed from */
-    TimeOfDayStatus sky;    /**< The status with the sky */
-} box_tod_cached_t;
 
 /** Wrap an angle in degrees into 0 to 360.
  *
@@ -57,19 +49,6 @@ static double box_tod_norm_deg(
     d = fmod(d, 360.0);
 
     return d < 0 ? d + 360.0 : d;
-}
-
-/** Smoothstep from 0 to 1 of a value clamped to 0 to 1.
- *
- * @param t The value
- * @return The smoothed value
- */
-static float box_tod_smoothstep(
-    float t)
-{
-    t = glm_clamp(t, 0.0f, 1.0f);
-
-    return t * t * (3.0f - 2.0f * t);
 }
 
 /** Set a body from its ecliptic longitude and latitude, rotated to the equator by the
@@ -247,10 +226,10 @@ static void box_tod_sky(
 
     float sun_alt = (float)sun_pos.altitude;
     float trans = box_tod_transmittance(glm_max(sun_alt, BOX_TOD_DISK_RADIUS));
-    float sun_daylight = box_tod_smoothstep((out->sun_altitude + 6.0f) / 12.0f) *
+    float sun_daylight = glm_smoothstep(0.0f, 1.0f, (out->sun_altitude + 6.0f) / 12.0f) *
         (0.55f + 0.45f * trans);
     float moon_daylight = 0.05f * out->moon_illumination *
-        box_tod_smoothstep((out->moon_altitude + 2.0f) / 8.0f);
+        glm_smoothstep(0.0f, 1.0f, (out->moon_altitude + 2.0f) / 8.0f);
     out->daylight = glm_clamp(sun_daylight + moon_daylight, 0.0f, 1.0f);
 }
 
@@ -261,8 +240,8 @@ void box_tod_fallback(
     static const float low[3] = { 1.00f, 0.55f, 0.28f };
     static const float high[3] = { 1.00f, 0.97f, 0.92f };
     float altitude = asinf(glm_clamp(sin_altitude, -1.0f, 1.0f));
-    float t = box_tod_smoothstep((glm_deg(altitude) - 2.0f) / 18.0f);
-    float fade = box_tod_smoothstep((altitude + BOX_TOD_DISK_RADIUS) /
+    float t = glm_smoothstep(0.0f, 1.0f, (glm_deg(altitude) - 2.0f) / 18.0f);
+    float fade = glm_smoothstep(0.0f, 1.0f, (altitude + BOX_TOD_DISK_RADIUS) /
         (2.0f * BOX_TOD_DISK_RADIUS));
     float trans = box_tod_transmittance(glm_max(altitude, BOX_TOD_DISK_RADIUS));
     int32_t c;
@@ -336,19 +315,6 @@ static void box_tod_restart(
     }
 }
 
-/** Remove TimeOfDayStatus from an entity that lost TimeOfDay.
- *
- * @param it The observer iterator
- */
-static void box_tod_remove(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_remove(it->stage, it->entities[i], TimeOfDayStatus);
-    }
-}
-
 /** Find the first entity of a query in a scene.
  *
  * @param world The world
@@ -372,7 +338,7 @@ static ecs_entity_t box_tod_first(
     while (!result && ecs_query_next(&it)) {
         int32_t i;
         for (i = 0; i < it.count && !result; i ++) {
-            if (it.entities[i] != skip && box_render_scene_field(&it, 1, i) == scene) {
+            if (it.entities[i] != skip && box_view_scene_field(&it, 1, i) == scene) {
                 result = it.entities[i];
                 if (out) {
                     ecs_os_memcpy(out, ECS_OFFSET(ecs_field_w_size(&it, size, 0), size * i),
@@ -407,7 +373,7 @@ static void box_tod_lights(
     ecs_entity_t *sun,
     ecs_entity_t *moon)
 {
-    ecs_entity_t scene = box_render_scene_of(world, e);
+    ecs_entity_t scene = box_view_scene_of(world, e);
     Atmosphere atmos = {0};
     *sun = t->sun;
     *moon = t->moon;
@@ -457,40 +423,6 @@ done:
     return;
 }
 
-/** Compute the sky of a status as box_tod_sky does, once for a time of day and status that
- * stay the same: a clock that stands still computes nothing.
- *
- * @param state The state of the system
- * @param e The entity with TimeOfDay
- * @param t The time of day
- * @param status The status, its sky is written
- */
-static void box_tod_sky_cached(
-    box_tod_state_t *state,
-    ecs_entity_t e,
-    const TimeOfDay *t,
-    TimeOfDayStatus *status)
-{
-    box_tod_cached_t **slot = (box_tod_cached_t**)ecs_map_ensure(&state->skies, e);
-    box_tod_cached_t *c = *slot;
-    if (!c) {
-        c = *slot = ecs_os_calloc_t(box_tod_cached_t);
-    } else if (!ecs_os_memcmp(&c->time, t, ECS_SIZEOF(TimeOfDay)) &&
-        !ecs_os_memcmp(&c->from, status, ECS_SIZEOF(TimeOfDayStatus)))
-    {
-        *status = c->sky;
-        goto done;
-    }
-
-    c->time = *t;
-    c->from = *status;
-    box_tod_sky(t, status);
-    c->sky = *status;
-
-done:
-    return;
-}
-
 /** Advance the time of day of every scene, write its status and point its sun and moon when
  * they changed.
  *
@@ -509,9 +441,9 @@ static void BoxTimeOfDayUpdate(
         if (t[i].time_scale != 0) {
             box_tod_wrap((double)status.hour + (double)t[i].time_scale * it->delta_time,
                 status.day_of_year, &status);
+            box_tod_sky(&t[i], &status);
         }
 
-        box_tod_sky_cached(state, e, &t[i], &status);
         if (ecs_os_memcmp(&status, &s[i], ECS_SIZEOF(TimeOfDayStatus))) {
             ecs_set_ptr(it->stage, e, TimeOfDayStatus, &status);
         }
@@ -531,13 +463,6 @@ static void BoxTimeOfDayUpdate(
 static void box_tod_free(
     void *ctx)
 {
-    box_tod_state_t *state = ctx;
-    ecs_map_iter_t it = ecs_map_iter(&state->skies);
-    while (ecs_map_next(&it)) {
-        ecs_os_free(ecs_map_ptr(&it));
-    }
-
-    ecs_map_fini(&state->skies);
     ecs_os_free(ctx);
 }
 
@@ -573,7 +498,6 @@ void box_tod_init(
     ecs_world_t *world)
 {
     box_tod_state_t *state = ecs_os_calloc_t(box_tod_state_t);
-    ecs_map_init(&state->skies, NULL);
     state->lights = box_tod_scene_query(world, ecs_id(DirectionalLight), "TimeOfDayLights");
     state->atmospheres = box_tod_scene_query(world, ecs_id(Atmosphere), "TimeOfDayAtmospheres");
 
@@ -584,11 +508,7 @@ void box_tod_init(
         .events = { EcsOnAdd, EcsOnSet },
         .callback = box_tod_restart
     });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(TimeOfDay) }},
-        .events = { EcsOnRemove },
-        .callback = box_tod_remove
-    });
+    box_types_status(world, ecs_id(TimeOfDay), ecs_id(TimeOfDayStatus));
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "TimeOfDayUpdate" }),

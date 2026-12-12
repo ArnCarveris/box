@@ -178,28 +178,90 @@ bool box_gpu_vertex_data(
     return m && m->data_size;
 }
 
-WGPUVertexBufferLayout box_gpu_vertex_data_layout(
-    WGPUVertexAttribute *attrs)
-{
-    attrs[0] = (WGPUVertexAttribute){
-        .format = WGPUVertexFormat_Float32x4, .offset = 0, .shaderLocation = 4
-    };
-    attrs[1] = (WGPUVertexAttribute){
-        .format = WGPUVertexFormat_Float32x4, .offset = sizeof(vec4), .shaderLocation = 5
-    };
-    attrs[2] = (WGPUVertexAttribute){
-        .format = WGPUVertexFormat_Float32x4, .offset = 2 * sizeof(vec4), .shaderLocation = 6
-    };
-    attrs[3] = (WGPUVertexAttribute){
-        .format = WGPUVertexFormat_Float32x4, .offset = 3 * sizeof(vec4), .shaderLocation = 7
-    };
+/** Attributes of the vertex stream of a mesh: position, normal and uv (box_vertex_t) */
+static const WGPUVertexAttribute box_gpu_mesh_vertex_attrs[3] = {
+    { .format = WGPUVertexFormat_Float32x3, .offset = 0, .shaderLocation = 0 },
+    { .format = WGPUVertexFormat_Float32x3, .offset = 12, .shaderLocation = 1 },
+    { .format = WGPUVertexFormat_Float32x2, .offset = 24, .shaderLocation = 2 }
+};
 
-    return (WGPUVertexBufferLayout){
+/** Attribute of the instance stream of a mesh draw: the slot of the instance */
+static const WGPUVertexAttribute box_gpu_mesh_slot_attr = {
+    .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3
+};
+
+/** Attributes of the per vertex data stream of a mesh: data0 to data3 (VertexData) */
+static const WGPUVertexAttribute box_gpu_mesh_data_attrs[BOX_RENDER_DATA_VECS] = {
+    { .format = WGPUVertexFormat_Float32x4, .offset = 0, .shaderLocation = 4 },
+    { .format = WGPUVertexFormat_Float32x4, .offset = sizeof(vec4), .shaderLocation = 5 },
+    { .format = WGPUVertexFormat_Float32x4, .offset = 2 * sizeof(vec4), .shaderLocation = 6 },
+    { .format = WGPUVertexFormat_Float32x4, .offset = 3 * sizeof(vec4), .shaderLocation = 7 }
+};
+
+const WGPUConstantEntry box_gpu_draw_range = {
+    .key = { .data = "draw_range", .length = WGPU_STRLEN },
+    .value = 1.0
+};
+
+void box_gpu_mesh_vertex_layout(
+    WGPUVertexBufferLayout *out)
+{
+    out[0] = (WGPUVertexBufferLayout){
+        .stepMode = WGPUVertexStepMode_Vertex,
+        .arrayStride = sizeof(box_vertex_t),
+        .attributeCount = 3,
+        .attributes = box_gpu_mesh_vertex_attrs
+    };
+    out[1] = (WGPUVertexBufferLayout){
+        .stepMode = WGPUVertexStepMode_Instance,
+        .arrayStride = sizeof(uint32_t),
+        .attributeCount = 1,
+        .attributes = &box_gpu_mesh_slot_attr
+    };
+    out[2] = (WGPUVertexBufferLayout){
         .stepMode = WGPUVertexStepMode_Vertex,
         .arrayStride = BOX_RENDER_DATA_VECS * sizeof(vec4),
         .attributeCount = BOX_RENDER_DATA_VECS,
-        .attributes = attrs
+        .attributes = box_gpu_mesh_data_attrs
     };
+}
+
+size_t box_gpu_mesh_vertex_constants(
+    uint32_t overrides,
+    size_t scene,
+    bool wind,
+    bool range,
+    WGPUConstantEntry *out)
+{
+    static const char *keys[BOX_GPU_MESH_VERTEX_SCENE] = {
+        "material_texture_scroll", "scene_planet_light", "water", "material_fresnel",
+        "scene_planar", "material_distortion"
+    };
+    static const uint32_t bits[BOX_GPU_MESH_VERTEX_SCENE] = {
+        BOX_RENDER_OVERRIDE_TEXTURE_SCROLL, BOX_RENDER_OVERRIDE_PLANET_LIGHT,
+        BOX_RENDER_OVERRIDE_WATER, BOX_RENDER_OVERRIDE_FRESNEL, BOX_RENDER_OVERRIDE_PLANAR,
+        BOX_RENDER_OVERRIDE_DISTORTION
+    };
+    size_t count = 0;
+    for (; count < scene; count ++) {
+        out[count] = (WGPUConstantEntry){
+            .key = { .data = keys[count], .length = WGPU_STRLEN },
+            .value = overrides & bits[count] ? 1.0 : 0.0
+        };
+    }
+
+    if (wind) {
+        out[count ++] = (WGPUConstantEntry){
+            .key = { .data = "material_wind", .length = WGPU_STRLEN },
+            .value = 1.0
+        };
+    }
+
+    if (range) {
+        out[count ++] = box_gpu_draw_range;
+    }
+
+    return count;
 }
 
 WGPUBuffer box_gpu_mesh_pool_buffer(

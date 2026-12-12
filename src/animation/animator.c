@@ -7,8 +7,6 @@
 #include "skin.h"
 #include <math.h>
 
-ECS_COMPONENT_DECLARE(AnimatorWorld);
-
 /** A track of the clip of an animator, resolved to the entity it writes */
 typedef struct animator_binding_t {
     ecs_entity_t track;         /**< The track */
@@ -17,16 +15,26 @@ typedef struct animator_binding_t {
     ecs_ref_t ref;              /**< AnimationTrack of the track */
 } animator_binding_t;
 
+/** The bindings of an animator that write one component of one entity */
+typedef struct animator_group_t {
+    ecs_entity_t target;        /**< Entity the bindings write */
+    ecs_entity_t component;     /**< Component the bindings write */
+    ecs_size_t size;            /**< Size of the component */
+    int32_t first;              /**< Index of the first binding of the group */
+    int32_t count;              /**< Bindings in the group */
+    ecs_ref_t ref;              /**< The component of the target, 0 until the first write */
+} animator_group_t;
+
 /** Private state of an entity with Animator: the resolved tracks of its clip */
 typedef struct AnimatorState {
     ecs_entity_t clip;      /**< Clip the bindings were built for */
-    uint32_t version;       /**< AnimatorWorld.version of the build */
+    uint32_t version;       /**< Version of the clip at the build */
     float duration;         /**< Duration of the clip at the build */
     float time;             /**< Time of the previous frame */
     bool back;              /**< AnimationPingPong is on its way back */
     bool built;             /**< The bindings were built at least once */
     bool started;           /**< The clip played at least one frame */
-    bool dirty;             /**< The hierarchy under the entity changed */
+    bool dirty;             /**< The hierarchy under the entity changed or a target died */
     bool skinned;           /**< The entity draws a Skin: the clip plays in the vertex stages and
                              *   no track is bound */
     bool paused;            /**< Animator.paused of the previous frame */
@@ -34,6 +42,7 @@ typedef struct AnimatorState {
     AnimationMode mode;     /**< Animator.mode of the previous frame */
     ecs_vec_t bindings;     /**< animator_binding_t, the valid tracks with a target */
     ecs_vec_t previous;     /**< animator_binding_t, the bindings before the last build */
+    ecs_vec_t groups;       /**< animator_group_t, the bindings by target and component */
     ecs_vec_t warned;       /**< ecs_entity_t, tracks whose missing target was reported */
 } AnimatorState;
 
@@ -48,6 +57,7 @@ static void box_animator_state_free(
 {
     ecs_vec_fini_t(NULL, &s->bindings, animator_binding_t);
     ecs_vec_fini_t(NULL, &s->previous, animator_binding_t);
+    ecs_vec_fini_t(NULL, &s->groups, animator_group_t);
     ecs_vec_fini_t(NULL, &s->warned, ecs_entity_t);
 }
 
@@ -123,50 +133,6 @@ static void box_animator_ctor(
     for (i = 0; i < count; i ++) {
         a[i] = (Animator){ .speed = 1.0f, .mode = AnimationLoop };
     }
-}
-
-/** The animator world, unless the world is being deleted.
- *
- * @param world The world
- * @return The singleton, NULL during ecs_fini
- */
-static AnimatorWorld* box_animator_world(
-    ecs_world_t *world)
-{
-    AnimatorWorld *result = NULL;
-    world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(world));
-    if (!ecs_is_fini(world)) {
-        result = ecs_singleton_get_mut(world, AnimatorWorld);
-    }
-
-    return result;
-}
-
-uint32_t box_animator_changed(
-    ecs_world_t *world)
-{
-    AnimatorWorld *w = box_animator_world(world);
-    uint32_t result = 0;
-    if (w) {
-        result = ++ w->version;
-    }
-
-    return result;
-}
-
-/** Clamp a value to a range.
- *
- * @param value The value
- * @param min The least value
- * @param max The greatest value
- * @return The clamped value
- */
-static float box_animator_clamp(
-    float value,
-    float min,
-    float max)
-{
-    return value < min ? min : (value > max ? max : value);
 }
 
 /** Report once that the target of a track of the clip of an animator is missing.
@@ -257,13 +223,67 @@ static bool box_animator_rebound(
     return result;
 }
 
+/** Order bindings by target, then component, then track.
+ *
+ * @param a The first binding
+ * @param b The second binding
+ * @return Negative, zero or positive as the first orders before, with or after the second
+ */
+static int box_animator_binding_compare(
+    const void *a,
+    const void *b)
+{
+    const animator_binding_t *x = a, *y = b;
+    int result = (x->target > y->target) - (x->target < y->target);
+    if (!result) {
+        result = (x->state.component > y->state.component) -
+            (x->state.component < y->state.component);
+    }
+
+    if (!result) {
+        result = (x->track > y->track) - (x->track < y->track);
+    }
+
+    return result;
+}
+
+/** Sort the bindings of an animator and group them by the component of the entity they write.
+ *
+ * @param s The state
+ */
+static void box_animator_group(
+    AnimatorState *s)
+{
+    animator_binding_t *b = ecs_vec_first_t(&s->bindings, animator_binding_t);
+    int32_t i, count = ecs_vec_count(&s->bindings);
+    animator_group_t *g = NULL;
+    ecs_vec_clear(&s->groups);
+    if (count > 1) {
+        qsort(b, (size_t)count, sizeof(animator_binding_t), box_animator_binding_compare);
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (!g || g->target != b[i].target || g->component != b[i].state.component) {
+            g = ecs_vec_append_t(NULL, &s->groups, animator_group_t);
+            *g = (animator_group_t){
+                .target = b[i].target,
+                .component = b[i].state.component,
+                .size = b[i].state.size,
+                .first = i
+            };
+        }
+
+        g->count ++;
+    }
+}
+
 /** Rebuild the bindings of an animator: the target of each track of its clip.
  *
  * @param world The world
  * @param e The animated entity
  * @param a Its animator
  * @param s Its state
- * @param version The current AnimatorWorld.version
+ * @param version The current version of the clip
  * @return True when the clip, its duration or the bindings changed, so the values are written
  */
 static bool box_animator_build(
@@ -293,7 +313,7 @@ static bool box_animator_build(
     s->built = true;
     s->duration = duration;
 
-    s->skinned = box_skin_has(world, e);
+    s->skinned = ecs_has(world, e, Skin);
     ecs_iter_t it = ecs_children(world, a->clip);
     while (!s->skinned && ecs_children_next(&it)) {
         int32_t i;
@@ -301,6 +321,8 @@ static bool box_animator_build(
             box_animator_bind(world, e, s, it.entities[i]);
         }
     }
+
+    box_animator_group(s);
 
     return result || box_animator_rebound(s);
 }
@@ -324,10 +346,10 @@ static float box_animator_advance(
     if (d <= 0.0f) {
         result = 0.0f;
     } else if (a->mode == AnimationOnce) {
-        result = box_animator_clamp(time + step, 0.0f, d);
+        result = glm_clamp(time + step, 0.0f, d);
     } else if (a->mode == AnimationPingPong) {
         float period = 2.0f * d;
-        float t = box_animator_clamp(time, 0.0f, d);
+        float t = glm_clamp(time, 0.0f, d);
         float x = fmodf((s->back ? period - t : t) + step, period);
         x = x < 0.0f ? x + period : x;
         x = x >= period ? 0.0f : x;
@@ -360,8 +382,9 @@ static bool box_animator_finished(
     return result;
 }
 
-/** Sample every bound track at a time and write the values into the targets. A track whose
- * value equals what the member already holds writes nothing and emits no OnSet.
+/** Sample every bound track at a time and write the values into the targets, one component at
+ * a time with one OnSet per changed component. A component whose members already hold the
+ * values of its tracks is not written and emits no OnSet.
  *
  * @param world The world
  * @param stage The stage the system writes through
@@ -375,24 +398,49 @@ static void box_animator_write(
     float time)
 {
     animator_binding_t *b = ecs_vec_first_t(&s->bindings, animator_binding_t);
-    int32_t i, count = ecs_vec_count(&s->bindings);
+    animator_group_t *g = ecs_vec_first_t(&s->groups, animator_group_t);
+    int32_t i, j, count = ecs_vec_count(&s->groups);
     for (i = 0; i < count; i ++) {
-        const AnimationTrack *t = ecs_ref_get(world, &b[i].ref, AnimationTrack);
-        if (t && ecs_vec_count(&t->curve.keys) && ecs_is_alive(world, b[i].target) &&
-            ecs_is_alive(world, b[i].state.component))
-        {
+        if (!ecs_is_alive(world, g[i].target)) {
+            s->dirty = true;
+            continue;
+        }
+
+        if (!ecs_is_alive(world, g[i].component)) {
+            continue;
+        }
+
+        if (!g[i].ref.entity && ecs_get_table(world, g[i].target)) {
+            g[i].ref = ecs_ref_init_id(world, g[i].target, g[i].component);
+        }
+
+        void *ptr = g[i].ref.entity ? ecs_ref_get_id(world, &g[i].ref, g[i].component) : NULL;
+        const void *cur = ptr ? ptr : ecs_get_id(world, g[i].target, g[i].component);
+        bool changed = false;
+        for (j = g[i].first; j < g[i].first + g[i].count; j ++) {
+            const AnimationTrack *t = ecs_ref_get(world, &b[j].ref, AnimationTrack);
+            if (!t || !ecs_vec_count(&t->curve.keys)) {
+                continue;
+            }
+
             float value = box_curve_value(&t->curve, time, 0.0f);
-            const void *cur = ecs_get_id(world, b[i].target, b[i].state.component);
-            if (cur && box_animation_equals(b[i].state.kind,
-                ECS_OFFSET(cur, b[i].state.offset), value))
+            if (cur && box_animation_equals(b[j].state.kind,
+                ECS_OFFSET(cur, b[j].state.offset), value))
             {
                 continue;
             }
 
-            void *ptr = ecs_ensure_id(stage, b[i].target, b[i].state.component,
-                (size_t)b[i].state.size);
-            box_animation_store(b[i].state.kind, ECS_OFFSET(ptr, b[i].state.offset), value);
-            ecs_modified_id(stage, b[i].target, b[i].state.component);
+            if (!ptr) {
+                ptr = ecs_ensure_id(stage, g[i].target, g[i].component, (size_t)g[i].size);
+                cur = ptr;
+            }
+
+            box_animation_store(b[j].state.kind, ECS_OFFSET(ptr, b[j].state.offset), value);
+            changed = true;
+        }
+
+        if (changed) {
+            ecs_modified_id(stage, g[i].target, g[i].component);
         }
     }
 }
@@ -409,13 +457,13 @@ static void box_animator_dynamic(
     ecs_world_t *stage,
     const AnimatorState *s)
 {
-    const animator_binding_t *b = ecs_vec_first_t(&s->bindings, animator_binding_t);
-    int32_t i, count = ecs_vec_count(&s->bindings);
+    const animator_group_t *g = ecs_vec_first_t(&s->groups, animator_group_t);
+    int32_t i, count = ecs_vec_count(&s->groups);
     for (i = 0; i < count; i ++) {
-        ecs_entity_t c = b[i].state.component;
+        ecs_entity_t c = g[i].component;
         bool transform = c == ecs_id(Position) || c == ecs_id(Rotation) || c == ecs_id(Scale);
-        if (transform && !ecs_owns_id(world, b[i].target, DynamicTransform)) {
-            ecs_add_id(stage, b[i].target, DynamicTransform);
+        if (transform && !ecs_owns_id(world, g[i].target, DynamicTransform)) {
+            ecs_add_id(stage, g[i].target, DynamicTransform);
         }
     }
 }
@@ -427,7 +475,6 @@ static void box_animator_dynamic(
  * @param e The animated entity
  * @param a Its animator
  * @param s Its state
- * @param version The current AnimatorWorld.version
  * @param dt The delta time of the frame
  */
 static void box_animator_play(
@@ -436,11 +483,11 @@ static void box_animator_play(
     ecs_entity_t e,
     Animator *a,
     AnimatorState *s,
-    uint32_t version,
     float dt)
 {
     ecs_entity_t clip = a->clip;
     if (clip && ecs_is_alive(world, clip) && ecs_has(world, clip, AnimationClip)) {
+        uint32_t version = box_animation_clip_version(world, clip);
         bool rebuild = !s->built || s->clip != clip || s->version != version || s->dirty;
         bool changed = false;
         if (rebuild) {
@@ -490,7 +537,7 @@ bool box_animator_playback(
         ecs_has(world, a->clip, AnimationClip);
     if (result) {
         float d = box_animation_clip_duration(world, a->clip);
-        float t = box_animator_clamp(a->time, 0.0f, d);
+        float t = glm_clamp(a->time, 0.0f, d);
         bool back = s && s->clip == a->clip && s->back;
         out->clip = a->clip;
         out->mode = a->mode;
@@ -511,23 +558,21 @@ static void BoxAnimatorPlay(
 {
     Animator *a = ecs_field(it, Animator, 0);
     AnimatorState *s = ecs_field(it, AnimatorState, 1);
-    const AnimatorWorld *w = ecs_singleton_get(it->world, AnimatorWorld);
-    uint32_t version = w ? w->version : 0;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         if (s) {
             box_animator_play(it->world, it->stage, it->entities[i], &a[i], &s[i],
-                version, it->delta_time);
+                it->delta_time);
         } else {
             ecs_add(it->stage, it->entities[i], AnimatorState);
         }
     }
 }
 
-/** Mark an entity and its ancestors with Animator for a rebuild of their targets.
+/** Mark an animator and the animators above it for a rebuild of their targets.
  *
  * @param world The world
- * @param e The entity whose children changed
+ * @param e The nearest animator above an entity whose place in the hierarchy changed
  */
 static void box_animator_mark(
     ecs_world_t *world,
@@ -543,72 +588,15 @@ static void box_animator_mark(
     }
 }
 
-/** Whether the world has animators whose targets a hierarchy change may move.
- *
- * @param world The world
- * @return True when an entity has the state of an Animator
- */
-static bool box_animator_any(
-    ecs_world_t *world)
-{
-    const AnimatorWorld *w = box_animator_world(world);
-
-    return w && w->count > 0;
-}
-
-/** Mark the animators above a parent whose children changed through ChildOf.
+/** Mark the animators above entities that entered or left the hierarchy under an animator,
+ * or that were renamed there.
  *
  * @param it The iterator
  */
-static void BoxAnimatorOnChildOf(
+static void BoxAnimatorOnTree(
     ecs_iter_t *it)
 {
-    if (box_animator_any(it->world)) {
-        ecs_id_t pair = ecs_field_id(it, 0);
-        box_animator_mark(it->world, ecs_pair_second(it->world, pair));
-    }
-}
-
-/** Mark the animators above a parent whose children changed through EcsParent.
- *
- * @param it The iterator
- */
-static void BoxAnimatorOnParent(
-    ecs_iter_t *it)
-{
-    if (box_animator_any(it->world)) {
-        const EcsParent *p = ecs_field(it, EcsParent, 0);
-        int32_t i;
-        for (i = 0; i < it->count; i ++) {
-            box_animator_mark(it->world, p[i].value);
-        }
-    }
-}
-
-/** Mark the animators above an entity whose name changed.
- *
- * @param it The iterator
- */
-static void BoxAnimatorOnName(
-    ecs_iter_t *it)
-{
-    ecs_world_t *world = it->world;
-    if (box_animator_any(world)) {
-        int32_t i;
-        for (i = 0; i < it->count; i ++) {
-            box_animator_mark(world, ecs_get_parent(world, it->entities[i]));
-        }
-    }
-}
-
-/** Signal that a clip changed, so that its duration is read again.
- *
- * @param it The iterator
- */
-static void BoxAnimatorOnClip(
-    ecs_iter_t *it)
-{
-    box_animator_changed(it->world);
+    box_animator_mark(it->world, ecs_field_src(it, it->field_count - 1));
 }
 
 /** Add the private state to an instance that gained Animator without it, remove it with
@@ -633,53 +621,12 @@ static void BoxAnimatorOnAnimator(
     }
 }
 
-/** Count the entities with the private state of an Animator.
- *
- * @param it The iterator
- */
-static void BoxAnimatorOnState(
-    ecs_iter_t *it)
-{
-    AnimatorWorld *w = box_animator_world(it->world);
-    if (w) {
-        w->count += it->event == EcsOnAdd ? it->count : -it->count;
-    }
-}
-
-/** Create an observer of the animators.
- *
- * @param world The world
- * @param name The name of the observer
- * @param id The observed id
- * @param event The first event
- * @param event2 The second event, 0 for none
- * @param callback The callback
- */
-static void box_animator_observer(
-    ecs_world_t *world,
-    const char *name,
-    ecs_id_t id,
-    ecs_entity_t event,
-    ecs_entity_t event2,
-    ecs_iter_action_t callback)
-{
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = name }),
-        .query.terms = {{ .id = id, .src.id = EcsSelf }},
-        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
-        .events = { event, event2 },
-        .callback = callback
-    });
-}
-
 void box_animator_import(
     ecs_world_t *world)
 {
     ecs_set_hooks(world, Animator, { .ctor = box_animator_ctor });
     ecs_add_pair(world, ecs_id(Animator), EcsOnInstantiate, EcsCopy);
 
-    ECS_COMPONENT_DEFINE(world, AnimatorWorld);
-    ecs_singleton_set(world, AnimatorWorld, { 0 });
     ECS_COMPONENT_DEFINE(world, AnimatorState);
     ecs_set_hooks(world, AnimatorState, {
         .ctor = flecs_default_ctor,
@@ -698,16 +645,25 @@ void box_animator_import(
         .callback = BoxAnimatorOnAnimator
     });
 
-    box_animator_observer(world, "AnimatorOnState", ecs_id(AnimatorState),
-        EcsOnAdd, EcsOnRemove, BoxAnimatorOnState);
-    box_animator_observer(world, "AnimatorOnClip", ecs_id(AnimationClip),
-        EcsOnSet, EcsOnRemove, BoxAnimatorOnClip);
-    box_animator_observer(world, "AnimatorOnChildOf", ecs_pair(EcsChildOf, EcsWildcard),
-        EcsOnAdd, EcsOnRemove, BoxAnimatorOnChildOf);
-    box_animator_observer(world, "AnimatorOnParent", ecs_id(EcsParent),
-        EcsOnSet, EcsOnRemove, BoxAnimatorOnParent);
-    box_animator_observer(world, "AnimatorOnName", ecs_pair(ecs_id(EcsIdentifier), EcsName),
-        EcsOnSet, 0, BoxAnimatorOnName);
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "AnimatorOnTree" }),
+        .query.terms = {{ .id = ecs_id(AnimatorState), .src.id = EcsUp, .trav = EcsChildOf }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxAnimatorOnTree
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "AnimatorOnName" }),
+        .query.terms = {
+            { .id = ecs_pair(ecs_id(EcsIdentifier), EcsName), .src.id = EcsSelf },
+            { .id = ecs_id(AnimatorState), .src.id = EcsUp, .trav = EcsChildOf,
+              .inout = EcsInOutFilter }
+        },
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnSet },
+        .callback = BoxAnimatorOnTree
+    });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "AnimatorPlay" }),

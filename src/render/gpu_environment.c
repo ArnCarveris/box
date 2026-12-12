@@ -440,7 +440,7 @@ static void box_gpu_env_record(
         mips = source->mips;
     }
 
-    WGPUComputePassEncoder pass = box_gpu_compute_begin(gpu, encoder, writes,
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes,
         "environment");
     box_gpu_reflect_mip_chain(gpu, pass, e->params, sizeof(box_gpu_bake_params_t), levels,
         e->resolution, mips, faces);
@@ -724,31 +724,6 @@ done:
     return result;
 }
 
-/** Convert a half float to a float.
- *
- * @param h The bits of the half
- * @return The value
- */
-static float box_gpu_environment_half(
-    uint16_t h)
-{
-    uint32_t sign = (uint32_t)(h >> 15) << 31, exponent = (h >> 10) & 0x1f, mantissa = h & 0x3ff;
-    uint32_t bits;
-    float result;
-    if (!exponent) {
-        result = (float)mantissa * (1.0f / 16777216.0f);
-        result = sign ? -result : result;
-        goto done;
-    }
-
-    bits = exponent == 0x1f
-        ? sign | 0x7f800000u | (mantissa << 13)
-        : sign | ((exponent + 112) << 23) | (mantissa << 13);
-    ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
-done:
-    return result;
-}
-
 /** Get the cubemap of an environment for a read of the main thread.
  *
  * @param world The world
@@ -824,7 +799,7 @@ bool box_render_gpu_read_environment(
     for (y = 0; result && y < size; y ++) {
         const uint16_t *line = texels + (size_t)y * (stride / 2);
         for (x = 0; x < size * 4; x ++) {
-            out[(size_t)y * size * 4 + x] = box_gpu_environment_half(line[x]);
+            out[(size_t)y * size * 4 + x] = box_gpu_half_to_float(line[x]);
         }
     }
 

@@ -31,9 +31,18 @@ void transformDynamicChildOf(
             t_parent = box_transform_world(world, src, &buf);
         }
 
+        bool changed = false;
         for (int i = 0; i < it.count; i ++) {
-            transformSingle(
-                t_parent, &t[i], &p[i], r ? &r[i] : NULL, s ? &s[i] : NULL);
+            WorldTransform result;
+            transformSingle(t_parent, &result, &p[i], r ? &r[i] : NULL, s ? &s[i] : NULL);
+            if (!box_transform_equal(&result, &t[i])) {
+                t[i] = result;
+                changed = true;
+            }
+        }
+
+        if (!changed) {
+            ecs_iter_skip(&it);
         }
     }
 }

@@ -13,12 +13,6 @@
 #include <stdlib.h>
 #endif
 
-/** Pi, for the sine approximation */
-#define BOX_AUDIO_CORE_PI 3.14159265358979323846
-
-/** Square root of 2, the gain of a channel at full pan */
-#define BOX_AUDIO_SQRT2 1.41421356237309504880f
-
 #ifndef BOX_AUDIO_CORE_WASM
 
 /** Default allocator of native builds.
@@ -83,65 +77,17 @@ float box_audio_core_sin(
         turns -= 1;
     }
 
-    x = turns * 2 * BOX_AUDIO_CORE_PI;
-    if (x > BOX_AUDIO_CORE_PI * 0.5) {
-        x = BOX_AUDIO_CORE_PI - x;
-    } else if (x < -BOX_AUDIO_CORE_PI * 0.5) {
-        x = -BOX_AUDIO_CORE_PI - x;
+    x = turns * 2 * BOX_AUDIO_PI;
+    if (x > BOX_AUDIO_PI * 0.5) {
+        x = BOX_AUDIO_PI - x;
+    } else if (x < -BOX_AUDIO_PI * 0.5) {
+        x = -BOX_AUDIO_PI - x;
     }
 
     x2 = x * x;
 
     return (float)(x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 *
         (1 - x2 / 110 * (1 - x2 / 156)))))));
-}
-
-/** Equal power gains of a pan, 1 for both channels at the center and sqrt 2 at a side.
- *
- * @param pan Pan, -1..1
- * @param left Receives the gain of the left channel
- * @param right Receives the gain of the right channel
- */
-static void box_audio_pan(
-    float pan,
-    float *left,
-    float *right)
-{
-    if (pan == 0) {
-        *left = 1;
-        *right = 1;
-    } else if (pan <= -1) {
-        *left = BOX_AUDIO_SQRT2;
-        *right = 0;
-    } else if (pan >= 1) {
-        *left = 0;
-        *right = BOX_AUDIO_SQRT2;
-    } else {
-        double turns = (double)(pan + 1) * 0.125;
-        *left = BOX_AUDIO_SQRT2 * box_audio_core_sin(turns + 0.25);
-        *right = BOX_AUDIO_SQRT2 * box_audio_core_sin(turns);
-    }
-}
-
-/** Clamp a value of a command; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
 }
 
 /** Push an event into the next slot of the ring, which has room.
@@ -1724,22 +1670,21 @@ static int32_t box_audio_voice_mix(
     int32_t frames)
 {
     bool stereo;
-    int32_t done = box_audio_source_render(core, &v->source, frames, &stereo), i;
+    int32_t result = box_audio_source_render(core, &v->source, frames, &stereo);
     const float *sl = core->src_l, *sr = stereo ? core->src_r : core->src_l;
     if (v->filtered) {
         box_audio_voice_filter(core, v, stereo, frames);
     }
 
-    for (i = 0; i < frames; i ++) {
-        float gl = box_audio_ramp_next(&v->left);
-        float gr = box_audio_ramp_next(&v->right);
-        if (active) {
-            b->l[at + i] += sl[i] * gl;
-            b->r[at + i] += sr[i] * gr;
-        }
+    if (active) {
+        box_audio_ramp_mix(&v->left, b->l + at, sl, frames);
+        box_audio_ramp_mix(&v->right, b->r + at, sr, frames);
+    } else {
+        box_audio_ramp_skip(&v->left, frames);
+        box_audio_ramp_skip(&v->right, frames);
     }
 
-    return done;
+    return result;
 }
 
 /** Render a block of a voice into its bus, and end it when its source ends or its fade does.
@@ -1830,13 +1775,21 @@ static void box_audio_bus_width(
     box_audio_bus_t *b,
     int32_t frames)
 {
-    int32_t i;
+    int32_t i, run = box_audio_ramp_run(&b->side, frames);
+    float w;
     if (b->side.left == 0 && b->side.value == 1.0f) {
         goto done;
     }
 
-    for (i = 0; i < frames; i ++) {
-        float w = box_audio_ramp_next(&b->side);
+    for (i = 0; i < run; i ++) {
+        float mid = 0.5f * (b->l[i] + b->r[i]);
+        float side = 0.5f * (b->l[i] - b->r[i]) * box_audio_ramp_next(&b->side);
+        b->l[i] = mid + side;
+        b->r[i] = mid - side;
+    }
+
+    w = b->side.value;
+    for (; i < frames; i ++) {
         float mid = 0.5f * (b->l[i] + b->r[i]), side = 0.5f * (b->l[i] - b->r[i]) * w;
         b->l[i] = mid + side;
         b->r[i] = mid - side;
@@ -1862,7 +1815,7 @@ static void box_audio_bus_sends(
     bool pre,
     int32_t frames)
 {
-    int32_t i, j;
+    int32_t j;
     for (j = 0; j < BOX_AUDIO_SENDS; j ++) {
         box_audio_ramp_t *ramp = &b->send[j];
         box_audio_bus_t *send;
@@ -1876,11 +1829,7 @@ static void box_audio_bus_sends(
         }
 
         send = &core->buses[route->sends[j]];
-        for (i = 0; i < frames; i ++) {
-            float s = box_audio_ramp_next(ramp);
-            send->l[i] += b->l[i] * s;
-            send->r[i] += b->r[i] * s;
-        }
+        box_audio_ramp_mix2(ramp, send->l, send->r, b->l, b->r, frames);
     }
 }
 
@@ -1915,12 +1864,11 @@ static void box_audio_buses_render(
             box_audio_bus_sends(core, route, b, true, frames);
         }
 
+        box_audio_ramp_scale(&b->left, b->l, frames);
+        box_audio_ramp_scale(&b->right, b->r, frames);
         for (i = 0; i < frames; i ++) {
-            float l = box_audio_clean(b->l[i] * box_audio_ramp_next(&b->left));
-            float r = box_audio_clean(b->r[i] * box_audio_ramp_next(&b->right));
+            float l = b->l[i], r = b->r[i];
             float al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
-            b->l[i] = l;
-            b->r[i] = r;
             peak_l = al > peak_l ? al : peak_l;
             peak_r = ar > peak_r ? ar : peak_r;
             square_l += l * l;

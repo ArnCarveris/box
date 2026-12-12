@@ -43,9 +43,7 @@ typedef struct box_render_env_t {
     ecs_vec_t free_handles;     /**< uint32_t, handles to reuse */
     ecs_vec_t gone;             /**< ecs_entity_t, records of this frame without Environment */
     uint32_t next_handle;       /**< Next handle */
-    const void *backend;        /**< Context of the backend the cubemaps were created on */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
 } box_render_env_t;
 
 /** Get the state of the environment extract of a world.
@@ -110,17 +108,14 @@ static bool box_env_valid(
 /** Forget the cubemaps of the previous backend when the world renders with another one or the
  * device was recreated, so the next handle request creates them again.
  *
- * @param world The world
  * @param state The state
+ * @param generation Generation of the packet being built
  */
 static void box_env_backend(
-    const ecs_world_t *world,
-    box_render_env_t *state)
+    box_render_env_t *state,
+    int32_t generation)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    if (backend->ctx == state->backend && backend->render == state->render &&
-        backend->generation == state->generation)
-    {
+    if (generation == state->generation) {
         goto done;
     }
 
@@ -132,9 +127,7 @@ static void box_env_backend(
         env->captured = 0;
     }
 
-    state->backend = backend->ctx;
-    state->render = backend->render;
-    state->generation = backend->generation;
+    state->generation = generation;
 done:
     return;
 }
@@ -230,12 +223,9 @@ static void box_env_view(
     ecs_world_t *world,
     box_render_view_t *v)
 {
-    const View *view = v->view && ecs_is_alive(world, v->view)
-        ? ecs_get(world, v->view, View)
-        : NULL;
-    const EnvironmentSettings *settings = view ? &view->lighting.environment : NULL;
+    const EnvironmentSettings *settings = &v->light_settings.environment;
     ecs_os_memset_t(&v->environment, 0, box_render_view_env_t);
-    if (!settings || !view->lighting.enabled || !settings->source ||
+    if (!v->view || !v->light_settings.enabled || !settings->source ||
         !ecs_is_alive(world, settings->source))
     {
         goto done;
@@ -264,7 +254,7 @@ static void BoxRenderExtractEnvironment(
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
     int32_t i;
-    box_env_backend(world, state);
+    box_env_backend(state, p->generation);
     ecs_map_iter_t mit = ecs_map_iter(&state->sources);
     while (ecs_map_next(&mit)) {
         ((box_env_t*)ecs_map_ptr(&mit))->seen = false;
@@ -353,7 +343,7 @@ uint32_t box_render_environment_handle(
         goto done;
     }
 
-    box_env_backend(world, state);
+    box_env_backend(state, box_render_packet(world)->generation);
     box_env_t *env = box_env_ensure(state, e);
     env->seen = true;
     if (!env->handle) {

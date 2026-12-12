@@ -87,34 +87,6 @@
 /** Distance below the top of a Climbable shape from which Forward steps off it */
 #define BOX_FIRST_PERSON_CLIMB_TOP (0.2f)
 
-const box_controller_action_t box_first_person_actions[BoxFirstPersonActionCount] = {
-    [BoxFirstPersonForward] = { "Forward", "Walk forward", KeyW, KeyNone },
-    [BoxFirstPersonBack] = { "Back", "Walk back", KeyS, KeyNone },
-    [BoxFirstPersonLeft] = { "Left", "Walk left", KeyA, KeyNone },
-    [BoxFirstPersonRight] = { "Right", "Walk right", KeyD, KeyNone },
-    [BoxFirstPersonUp] = { "Up", "Move up in free flight", KeyE, KeyNone },
-    [BoxFirstPersonDown] = { "Down", "Move down in free flight", KeyQ, KeyNone },
-    [BoxFirstPersonFast] = { "Fast", "Run, or fly faster, while held", KeyShiftLeft,
-        KeyShiftRight },
-    [BoxFirstPersonLook] = { "Look", "Turn with the cursor while held", KeyMouseRight, KeyNone },
-    [BoxFirstPersonJump] = { "Jump", "Jump from the ground", KeySpace, KeyNone },
-    [BoxFirstPersonCrouch] = { "Crouch", "Lower the eye and walk slower while held", KeyCtrlLeft,
-        KeyNone },
-    [BoxFirstPersonFly] = { "Fly", "Toggle free flight", KeyF, KeyNone },
-    [BoxFirstPersonTurnLeft] = { "TurnLeft", "Turn left while held", KeyLeft, KeyNone },
-    [BoxFirstPersonTurnRight] = { "TurnRight", "Turn right while held", KeyRight, KeyNone },
-    [BoxFirstPersonTurnUp] = { "TurnUp", "Look up while held", KeyUp, KeyNone },
-    [BoxFirstPersonTurnDown] = { "TurnDown", "Look down while held", KeyDown, KeyNone }
-};
-
-/** What the actions of one scope ask a first person controller for this frame */
-typedef struct box_first_person_input_t {
-    ecs_entity_t scope;                       /**< Scope of the actions, 0 for none */
-    bool held[BoxFirstPersonActionCount];     /**< Which actions are down */
-    bool pressed[BoxFirstPersonActionCount];  /**< Which actions went down this frame */
-    vec2 look;                                /**< Cursor movement of the Look action */
-} box_first_person_input_t;
-
 void box_first_person_controller_ctor(
     void *ptr,
     int32_t count,
@@ -150,42 +122,6 @@ void box_first_person_controller_ctor(
     }
 }
 
-/** Read the state of the first person actions of a controller.
- *
- * @param world The world
- * @param map The default action map
- * @param scope Scope of the actions, 0 for none
- * @param out The input, written
- */
-static void box_first_person_read(
-    ecs_world_t *world,
-    const FirstPersonActionMap *map,
-    ecs_entity_t scope,
-    box_first_person_input_t *out)
-{
-    int32_t i;
-    ecs_os_zeromem(out);
-    out->scope = scope;
-    for (i = 0; i < BoxFirstPersonActionCount; i ++) {
-        ecs_entity_t action = scope == map->scope
-            ? map->actions[i]
-            : (scope ? ecs_lookup_child(world, scope, box_first_person_actions[i].name) : 0);
-        const ActionState *state = action && ecs_is_alive(world, action)
-            ? ecs_get(world, action, ActionState)
-            : NULL;
-        if (!state) {
-            continue;
-        }
-
-        out->held[i] = state->down;
-        out->pressed[i] = state->pressed;
-        if (i == BoxFirstPersonLook) {
-            out->look[0] = state->delta[0];
-            out->look[1] = state->delta[1];
-        }
-    }
-}
-
 /** Turn a controlled entity with the turn actions and the cursor movement of the Look action.
  *
  * @param fp The controller, its angular velocity is written
@@ -196,25 +132,20 @@ static void box_first_person_read(
  */
 static bool box_first_person_turn(
     FirstPersonController *fp,
-    const box_first_person_input_t *in,
+    const box_controller_input_t *in,
     Rotation *r,
     float dt)
 {
-    const bool *held = in->held;
     box_controller_turn_t turn = {
         .speed = fp->turn_speed,
         .acceleration = fp->turn_acceleration,
         .deceleration = fp->turn_deceleration,
         .sensitivity = fp->sensitivity,
         .yaw_scale = 1.0f,
-        .invert_y = fp->invert_y,
-        .yaw = (float)(held[BoxFirstPersonTurnLeft] - held[BoxFirstPersonTurnRight]),
-        .pitch = (float)(held[BoxFirstPersonTurnUp] - held[BoxFirstPersonTurnDown]),
-        .look = held[BoxFirstPersonLook],
-        .delta = { in->look[0], in->look[1] }
+        .invert_y = fp->invert_y
     };
 
-    return box_controller_turn(&turn, fp->angular_velocity, r, dt);
+    return box_controller_turn(&turn, in, fp->angular_velocity, r, dt);
 }
 
 /** Speed the controller walks or flies at this frame.
@@ -225,17 +156,17 @@ static bool box_first_person_turn(
  */
 static float box_first_person_speed(
     const FirstPersonController *fp,
-    const box_first_person_input_t *in)
+    const box_controller_input_t *in)
 {
     float result = fp->speed;
     if (fp->flying) {
         result = fp->fly_speed;
-        if (in->held[BoxFirstPersonFast]) {
+        if (in->held[BoxControllerFast]) {
             result *= fp->boost;
         }
     } else if (fp->crouched) {
         result = fp->crouch_speed;
-    } else if (in->held[BoxFirstPersonFast] && fp->run_speed > 0) {
+    } else if (in->held[BoxControllerFast] && fp->run_speed > 0) {
         result = fp->run_speed;
     }
 
@@ -264,7 +195,7 @@ static float box_first_person_speed(
  */
 static void box_first_person_accelerate(
     FirstPersonController *fp,
-    const box_first_person_input_t *in,
+    const box_controller_input_t *in,
     float yaw,
     bool top,
     const vec3 axis,
@@ -272,8 +203,8 @@ static void box_first_person_accelerate(
     float dt)
 {
     const bool *held = in->held;
-    float forward = (float)(held[BoxFirstPersonForward] - held[BoxFirstPersonBack]);
-    float right = (float)(held[BoxFirstPersonRight] - held[BoxFirstPersonLeft]);
+    float forward = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
+    float right = (float)(held[BoxControllerRight] - held[BoxControllerLeft]);
     float climb = 0;
     if (fp->climbing) {
         climb = forward * fp->ladder_speed;
@@ -282,7 +213,7 @@ static void box_first_person_accelerate(
         fp->velocity[1] = climb * axis[1];
     }
 
-    float up = fp->flying ? (float)(held[BoxFirstPersonUp] - held[BoxFirstPersonDown]) : 0;
+    float up = fp->flying ? (float)(held[BoxControllerUp] - held[BoxControllerDown]) : 0;
     float s = sinf(yaw), c = cosf(yaw);
     vec3 dir = { right * c - forward * s, up, -forward * c - right * s };
     float len = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
@@ -308,10 +239,10 @@ static void box_first_person_accelerate(
  */
 static void box_first_person_state(
     FirstPersonController *fp,
-    const box_first_person_input_t *in,
+    const box_controller_input_t *in,
     float dt)
 {
-    if (in->pressed[BoxFirstPersonFly]) {
+    if (in->pressed[BoxControllerFly]) {
         fp->flying = !fp->flying;
         fp->velocity[1] = 0;
     }
@@ -321,11 +252,11 @@ static void box_first_person_state(
     }
 
     bool free = !fp->flying && !fp->climbing;
-    if (free && (fp->grounded || fp->swimming) && in->pressed[BoxFirstPersonJump]) {
+    if (free && (fp->grounded || fp->swimming) && in->pressed[BoxControllerJump]) {
         fp->velocity[1] = fp->swimming ? fp->swim_jump : fp->jump;
         fp->grounded = false;
     } else if (free && fp->climbable && fp->climbed < fp->climb && fp->velocity[1] <= 0 &&
-        in->pressed[BoxFirstPersonJump])
+        in->pressed[BoxControllerJump])
     {
         fp->velocity[1] = fp->jump;
         fp->climbed ++;
@@ -356,7 +287,7 @@ static void box_first_person_body(
     float step = fp->step;
     *body = (box_controller_body_t){
         .entity = e,
-        .scene = box_render_scene_of(world, e),
+        .scene = box_view_scene_of(world, e),
         .radius = fp->radius,
         .height = height + BOX_FIRST_PERSON_HEAD,
         .step = walking ? step : (swimming ? fp->swim_step : 0),
@@ -377,10 +308,10 @@ static void box_first_person_crouch(
     ecs_world_t *world,
     ecs_entity_t e,
     FirstPersonController *fp,
-    const box_first_person_input_t *in,
+    const box_controller_input_t *in,
     const Position *p)
 {
-    bool crouch = !fp->flying && in->held[BoxFirstPersonCrouch];
+    bool crouch = !fp->flying && in->held[BoxControllerCrouch];
     float eye = fp->eye;
     if (fp->crouched && !crouch && fp->height > 0 && fp->height < eye) {
         box_controller_body_t body;
@@ -452,13 +383,13 @@ static bool box_first_person_climb(
     ecs_world_t *world,
     ecs_entity_t e,
     FirstPersonController *fp,
-    const box_first_person_input_t *in,
+    const box_controller_input_t *in,
     const Position *p,
     float yaw,
     vec3 up,
     float *below)
 {
-    bool held = in->held[BoxFirstPersonForward] || in->held[BoxFirstPersonBack];
+    bool held = in->held[BoxControllerForward] || in->held[BoxControllerBack];
     float height = fp->height > 0 ? fp->height : fp->eye;
     Position feet = { p->x, p->y - height, p->z };
     box_controller_body_t body;
@@ -479,14 +410,14 @@ static bool box_first_person_climb(
     box_first_person_body(world, e, fp, height, &body);
     if (box_controller_ladder(world, &body, &feet, climbed, &ladder)) {
         result = ladder.below <= BOX_FIRST_PERSON_CLIMB_TOP;
-        fp->climbing = !result || in->held[BoxFirstPersonBack] || (climbed && !fp->grounded);
+        fp->climbing = !result || in->held[BoxControllerBack] || (climbed && !fp->grounded);
         fp->grounded = fp->grounded && !fp->climbing;
         glm_vec3_copy(ladder.up, up);
         *below = ladder.below;
         if (fp->climbing) {
             box_controller_board(world, ladder.shape, &fp->carrier, fp->carrier_pose);
         }
-    } else if (in->held[BoxFirstPersonForward] && (fp->swimming || climbed) &&
+    } else if (in->held[BoxControllerForward] && (fp->swimming || climbed) &&
         box_first_person_climb_out(world, fp, &body, &feet, yaw))
     {
         fp->climbing = true;
@@ -662,28 +593,6 @@ static void box_first_person_turn_velocity(
     fp->velocity[2] = z * c - x * s;
 }
 
-void BoxFirstPersonActionsActivate(
-    ecs_iter_t *it)
-{
-    ecs_world_t *world = it->world;
-    FirstPersonActionMap *map = ecs_singleton_get_mut(world, FirstPersonActionMap);
-    bool used = false;
-    int32_t i;
-    while (ecs_iter_next(it)) {
-        const FirstPersonController *fp = ecs_field(it, FirstPersonController, 0);
-        for (i = 0; i < it->count; i ++) {
-            used = used || fp[i].actions == map->scope;
-        }
-    }
-
-    if (used != map->active) {
-        box_controller_actions_enable(world, map->actions, map->alts, BoxFirstPersonActionCount,
-            used);
-    }
-
-    map->active = used;
-}
-
 void BoxFirstPersonControllerUpdate(
     ecs_iter_t *it)
 {
@@ -691,15 +600,16 @@ void BoxFirstPersonControllerUpdate(
     Position *p = ecs_field(it, Position, 1);
     Rotation *r = ecs_field(it, Rotation, 2);
     ControllerRest *rest = ecs_field(it, ControllerRest, 3);
-    const FirstPersonActionMap *map = ecs_singleton_get(it->world, FirstPersonActionMap);
-    box_first_person_input_t in = { 0 };
+    const ControllerActionMap *maps = ecs_singleton_get(it->world, ControllerActionMap);
+    const box_controller_map_t *map = &maps->maps[BoxControllerFirstPerson];
+    box_controller_input_t in = { 0 };
     float dt = fminf(it->delta_time, BOX_CONTROLLER_DT_MAX);
     bool read = false;
     int32_t i;
     for (i = 0; dt > 0 && i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
         if (!read || in.scope != fp[i].actions) {
-            box_first_person_read(it->world, map, fp[i].actions, &in);
+            box_controller_read(it->world, map, fp[i].actions, &in);
             read = true;
         }
 

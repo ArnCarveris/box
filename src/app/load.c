@@ -5,6 +5,7 @@
  */
 
 #include "load.h"
+#include "clock.h"
 
 #if defined(_MSC_VER)
 /** Storage of a variable of which every thread has its own */
@@ -16,18 +17,6 @@
 
 /** The clock bound to the calling thread, NULL for none */
 static BOX_LOAD_THREAD_LOCAL box_load_clock_t *box_load_current;
-
-/** Read the clock the frame loop measures with.
- *
- * @return Seconds on the clock of ecs_os_get_time
- */
-static double box_load_now(void)
-{
-    ecs_time_t t;
-    ecs_os_get_time(&t);
-
-    return (double)t.sec + (double)t.nanosec * 1e-9;
-}
 
 /** Add the time since the state began to the total of the state, called with the lock held.
  *
@@ -52,7 +41,7 @@ void box_load_clock_init(
 {
     ecs_os_memset_t(clock, 0, box_load_clock_t);
     clock->lock = ecs_os_mutex_new();
-    clock->since = box_load_now();
+    clock->since = box_app_wall_time();
 }
 
 void box_load_clock_fini(
@@ -69,7 +58,7 @@ int32_t box_load_clock_enter(
     box_load_clock_t *clock,
     int32_t state)
 {
-    double now = box_load_now();
+    double now = box_app_wall_time();
     int32_t result;
     ecs_os_mutex_lock(clock->lock);
     result = clock->state;
@@ -86,7 +75,7 @@ void box_load_clock_read(
     double *busy,
     double *wait)
 {
-    double now = box_load_now();
+    double now = box_app_wall_time();
     ecs_os_mutex_lock(clock->lock);
     box_load_clock_totals(clock, now, busy, wait);
     ecs_os_mutex_unlock(clock->lock);

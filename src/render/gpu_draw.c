@@ -20,19 +20,6 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static double box_gpu_linear(
-    uint8_t value)
-{
-    double c = (double)value / 255.0;
-
-    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
-}
-
 /** Create a buffer.
  *
  * @param gpu The backend
@@ -1183,7 +1170,7 @@ static WGPURenderPassEncoder box_gpu_view_pass_continue(
 
     box_gpu_count(gpu, BOX_GPU_STAT_FORWARD_PASS);
 
-    return box_gpu_profile_render_pass(gpu, vp->encoder, &desc, "forward");
+    return box_gpu_render_pass(gpu, vp->encoder, &desc, "forward");
 }
 
 /** Record the transmissive draws of a view depth only into the glass depth of its snapshot, a
@@ -1223,7 +1210,7 @@ static void box_gpu_draw_glass(
         .stencilLoadOp = WGPULoadOp_Load,
         .stencilStoreOp = WGPUStoreOp_Discard
     };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, vp->encoder,
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, vp->encoder,
         &(WGPURenderPassDescriptor){ .depthStencilAttachment = &depth }, "forward glass");
     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
@@ -1738,9 +1725,9 @@ static void box_gpu_draw_pass(
         .loadOp = clear ? WGPULoadOp_Clear : WGPULoadOp_Load,
         .storeOp = WGPUStoreOp_Store,
         .clearValue = {
-            box_gpu_linear(v->clear.color.r),
-            box_gpu_linear(v->clear.color.g),
-            box_gpu_linear(v->clear.color.b),
+            box_srgb8_to_linear(v->clear.color.r),
+            box_srgb8_to_linear(v->clear.color.g),
+            box_srgb8_to_linear(v->clear.color.b),
             (double)v->clear.color.a / 255.0
         }
     };
@@ -1784,7 +1771,7 @@ static void box_gpu_draw_pass(
     };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUTextureFormat format = hdr ? BOX_GPU_HDR_FORMAT : t->format;
-    vp.pass = box_gpu_profile_render_pass(gpu, encoder, &desc, "forward");
+    vp.pass = box_gpu_render_pass(gpu, encoder, &desc, "forward");
     box_gpu_count(gpu, BOX_GPU_STAT_FORWARD_PASS);
     if (phase == 3) {
         int32_t region = -1;

@@ -25,7 +25,7 @@ void LightBake_script_defaults(void) {
         "using box.view\n"
         "scene {\n Scene: {}\n Bake: {}\n}\n"
         "custom {\n Scene: {}\n Bake: {probe_spacing: 4, bounces: 3, capture_size: 32, "
-        "budget_ms: 5, bounds_padding: 2, cache: \"other\"}\n}\n", NULL) == 0);
+        "budget_ms: 5, bounds_padding: 2}\n}\n", NULL) == 0);
 
     const LightBake *bake = ecs_get(world, ecs_lookup(world, "scene"), LightBake);
     test_assert(bake != NULL);
@@ -34,7 +34,6 @@ void LightBake_script_defaults(void) {
     test_int(bake->capture_size, 16);
     test_flt(bake->budget_ms, 2);
     test_flt(bake->bounds_padding, 1);
-    test_str(bake->cache, ".box/bake");
 
     bake = ecs_get(world, ecs_lookup(world, "custom"), LightBake);
     test_assert(bake != NULL);
@@ -43,7 +42,6 @@ void LightBake_script_defaults(void) {
     test_int(bake->capture_size, 32);
     test_flt(bake->budget_ms, 5);
     test_flt(bake->bounds_padding, 2);
-    test_str(bake->cache, "other");
 
     ecs_fini(world);
 }
@@ -62,7 +60,6 @@ void LightBake_c_defaults(void) {
     test_int(bake->capture_size, 16);
     test_flt(bake->budget_ms, 2);
     test_flt(bake->bounds_padding, 1);
-    test_str(bake->cache, ".box/bake");
 
     ecs_fini(world);
 }
@@ -76,7 +73,7 @@ void LightBake_zero_is_literal(void) {
         "using box.light\n"
         "using box.view\n"
         "scene {\n Scene: {}\n Bake: {bounces: 0, budget_ms: 0, probe_spacing: 0, "
-        "capture_size: 0, bounds_padding: 0, cache: \"\"}\n}\n", NULL) == 0);
+        "capture_size: 0, bounds_padding: 0}\n}\n", NULL) == 0);
 
     const LightBake *bake = ecs_get(world, ecs_lookup(world, "scene"), LightBake);
     test_assert(bake != NULL);
@@ -85,7 +82,6 @@ void LightBake_zero_is_literal(void) {
     test_flt(bake->probe_spacing, 0);
     test_int(bake->capture_size, 0);
     test_flt(bake->bounds_padding, 0);
-    test_assert(bake->cache == NULL || bake->cache[0] == '\0');
 
     ecs_entity_t literal = ecs_new(world);
     ecs_set(world, literal, LightBake, {0});
@@ -114,7 +110,6 @@ void LightBake_status_follows_bake(void) {
     test_int(status->baked, 0);
     test_int(status->pass, 0);
     test_bool(status->converged, false);
-    test_bool(status->cache_hit, false);
 
     ecs_remove(world, scene, LightBake);
     test_assert(!ecs_has(world, scene, LightBakeStatus));
@@ -160,28 +155,6 @@ void LightBake_no_bake_tag(void) {
         "using box.light\n"
         "wall { NoBake }\n", NULL) == 0);
     test_assert(ecs_has(world, ecs_lookup(world, "wall"), NoBake));
-
-    ecs_fini(world);
-}
-
-void LightBake_cache_is_owned(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *path = ecs_os_strdup("cache/dir");
-    ecs_entity_t a = ecs_new(world);
-    ecs_set(world, a, LightBake, {.cache = path, .compute = true});
-    ecs_entity_t b = ecs_new(world);
-    ecs_set(world, b, LightBake, {.cache = ecs_os_strdup("second"), .compute = true});
-    ecs_set(world, b, LightBake, {.cache = ecs_os_strdup("third"), .compute = true});
-
-    test_str(ecs_get(world, b, LightBake)->cache, "third");
-    test_str(ecs_get(world, a, LightBake)->cache, "cache/dir");
-
-    ecs_entity_t c = ecs_clone(world, 0, a, true);
-    ecs_delete(world, a);
-    test_str(ecs_get(world, c, LightBake)->cache, "cache/dir");
 
     ecs_fini(world);
 }

@@ -89,14 +89,11 @@ typedef struct box_render_reflect_t {
     ecs_vec_t free_buffers; /**< uint32_t, reflection probe buffer handles to reuse */
     uint32_t next_buffer;   /**< Next reflection probe buffer handle */
     ecs_vec_t ranks;        /**< box_reflect_rank_t, scratch of the rankings */
-    int32_t indexed;        /**< Entities of the spatial index at the last extract */
     ecs_vec_t results;      /**< box_render_bake_result_t, scratch of the reported captures */
     float probe_ms;         /**< GPU milliseconds per probe capture */
     bool measured;          /**< probe_ms comes from a measurement */
     int32_t pending;        /**< Probes left in the scenes whose captures can progress */
-    const void *backend;    /**< Context of the backend the buffers were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;     /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     box_render_bake_t *bake; /**< State of the bake extract, looked up once */
     const void *lights_state; /**< State of the light extract, looked up once */
     ecs_map_t light_map;    /**< Light entity to its index in a light record, scratch */
@@ -856,11 +853,7 @@ static void box_reflect_bakes(
     box_render_reflect_t *r,
     box_render_packet_t *p)
 {
-    box_spatial_stats_t stats;
     int32_t i;
-    box_spatial_stats(world, &stats);
-    bool changed = stats.updated != 0 || stats.entities != r->indexed;
-    r->indexed = stats.entities;
     for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
         box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
         s->seen = false;
@@ -879,7 +872,7 @@ static void box_reflect_bakes(
         int32_t row;
         for (row = 0; row < qit.count; row ++) {
             const ReflectionBake *bake = &bakes[row];
-            box_reflect_scene_t *s = box_reflect_ensure(r, box_render_scene_field(&qit, 1, row));
+            box_reflect_scene_t *s = box_reflect_ensure(r, box_view_scene_field(&qit, 1, row));
             if (s->seen) {
                 continue;
             }
@@ -901,7 +894,10 @@ static void box_reflect_bakes(
                 ? box_render_environment_captured(world, bake->environment)
                 : 0;
             s->env_handle = s->env_content ? s->env_handle : 0;
-            if (changed || !s->bounded) {
+            uint64_t revision = box_spatial_static_revision(world, s->scene);
+            bool changed = !s->bounded || revision != s->revision;
+            s->revision = revision;
+            if (changed) {
                 glm_vec3_zero(s->min);
                 glm_vec3_zero(s->max);
                 box_spatial_static_bounds(world, s->scene, s->min, s->max);
@@ -999,7 +995,7 @@ static void box_reflect_probes(
         const WorldTransform *transforms = ecs_field(&qit, WorldTransform, 1);
         int32_t row;
         for (row = 0; row < qit.count; row ++) {
-            box_reflect_scene_t *s = box_reflect_find(r, box_render_scene_field(&qit, 2, row));
+            box_reflect_scene_t *s = box_reflect_find(r, box_view_scene_field(&qit, 2, row));
             if (!s) {
                 continue;
             }
@@ -1608,18 +1604,13 @@ static void BoxRenderExtractReflect(
     box_render_reflect_t *r = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
-    const box_render_backend_t *backend = box_render_get_backend(world);
     const App *app = ecs_singleton_get(world, App);
     const RenderStatus *status = ecs_singleton_get(world, RenderStatus);
     box_render_gpu_stats_t stats;
     bool gpu = box_render_gpu_stats(world, &stats) && !stats.failed;
     int32_t i, j, capacity = box_reflect_capacity(world);
-    if (backend->ctx != r->backend || backend->render != r->render ||
-        backend->generation != r->generation)
-    {
-        r->backend = backend->ctx;
-        r->render = backend->render;
-        r->generation = backend->generation;
+    if (p->generation != r->generation) {
+        r->generation = p->generation;
         for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
             box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
             s->sent = false;

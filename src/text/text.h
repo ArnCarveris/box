@@ -145,7 +145,6 @@ typedef struct box_text_atlas_glyph_t {
     int32_t height; /**< Rows of the area */
     int32_t left;   /**< Texels from the pen to the left edge of the area */
     int32_t top;    /**< Texels from the baseline down to the top edge of the area */
-    bool ready;     /**< The field is on the page */
 } box_text_atlas_glyph_t;
 
 /** A font entity of the registry */

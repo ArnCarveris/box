@@ -11,6 +11,7 @@
 
 #include "load.h"
 #include "../app/load.h"
+#include "../app/clock.h"
 #include "../audio/output.h"
 #include "../jobs/jobs.h"
 #include "../render/render.h"
@@ -115,7 +116,7 @@ static bool box_fps_load_due(
     const LoadPanel *panel = ecs_singleton_get(world, LoadPanel);
     bool result = panel && panel->open;
     if (result && panel->interval > 0) {
-        double now = box_fps_now();
+        double now = box_app_wall_time();
         result = now - load->notified >= (double)panel->interval;
         if (result) {
             load->notified = now;

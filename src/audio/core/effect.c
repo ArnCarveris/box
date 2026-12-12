@@ -19,7 +19,6 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     [BOX_AUDIO_EFFECT_REVERB] = {
         .tail = true,
         .floats = box_audio_reverb_floats,
-        .init = box_audio_reverb_init,
         .start = box_audio_reverb_start,
         .command = box_audio_reverb_command,
         .render = box_audio_reverb_render,
@@ -28,26 +27,22 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     [BOX_AUDIO_EFFECT_EQ] = {
         .start = box_audio_eq_start,
         .command = box_audio_eq_command,
-        .render = box_audio_eq_render,
-        .rest = box_audio_eq_rest
+        .render = box_audio_eq_render
     },
     [BOX_AUDIO_EFFECT_FILTER] = {
         .start = box_audio_filter_start,
         .command = box_audio_filter_command,
-        .render = box_audio_filter_render,
-        .rest = box_audio_filter_rest
+        .render = box_audio_filter_render
     },
     [BOX_AUDIO_EFFECT_COMPRESSOR] = {
         .start = box_audio_compressor_start,
         .command = box_audio_compressor_command,
-        .render = box_audio_compressor_render,
-        .rest = box_audio_dynamics_rest
+        .render = box_audio_compressor_render
     },
     [BOX_AUDIO_EFFECT_GATE] = {
         .start = box_audio_gate_start,
         .command = box_audio_gate_command,
-        .render = box_audio_gate_render,
-        .rest = box_audio_dynamics_rest
+        .render = box_audio_gate_render
     },
     [BOX_AUDIO_EFFECT_DELAY] = {
         .tail = true,
@@ -90,8 +85,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .floats = box_audio_vocoder_floats,
         .start = box_audio_vocoder_start,
         .command = box_audio_vocoder_command,
-        .render = box_audio_vocoder_render,
-        .rest = box_audio_vocoder_rest
+        .render = box_audio_vocoder_render
     },
     [BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER] = {
         .tail = true,
@@ -127,15 +121,13 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .floats = box_audio_beat_repeat_floats,
         .start = box_audio_beat_repeat_start,
         .command = box_audio_beat_repeat_command,
-        .render = box_audio_beat_repeat_render,
-        .rest = box_audio_beat_repeat_rest
+        .render = box_audio_beat_repeat_render
     },
     [BOX_AUDIO_EFFECT_TAPE_STOP] = {
         .floats = box_audio_tape_stop_floats,
         .start = box_audio_tape_stop_start,
         .command = box_audio_tape_stop_command,
-        .render = box_audio_tape_stop_render,
-        .rest = box_audio_tape_stop_rest
+        .render = box_audio_tape_stop_render
     }
 };
 
@@ -280,12 +272,6 @@ void box_audio_effects_init(
 {
     int32_t i;
     core->effect_fade = (int32_t)(BOX_AUDIO_EFFECT_FADE * 0.5f * core->sample_rate);
-    for (i = 0; i < BOX_AUDIO_EFFECT_KINDS; i ++) {
-        if (box_audio_effect_kinds[i].init) {
-            box_audio_effect_kinds[i].init(core);
-        }
-    }
-
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
         box_audio_effect_t *fx = &core->effects[i];
         fx->bus = BOX_AUDIO_BUS_NONE;
@@ -512,7 +498,8 @@ static void box_audio_effect_run(
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
     bool silent = (k->tail || fx->entering) && box_audio_effect_silent(l, r, frames);
     bool blend;
-    int32_t i;
+    int32_t i, run;
+    float g;
     if (fx->entering) {
         fx->entering = false;
         k->start(core, fx, !silent);
@@ -540,12 +527,19 @@ static void box_audio_effect_run(
             fx->idle = true;
         }
 
-        for (i = 0; blend && i < frames; i ++) {
+        run = blend ? box_audio_ramp_run(&fx->blend, frames) : 0;
+        for (i = 0; i < run; i ++) {
             float g = box_audio_ramp_next(&fx->blend);
             if (g != 1.0f) {
                 l[i] = core->effect_l[i] + (l[i] - core->effect_l[i]) * g;
                 r[i] = core->effect_r[i] + (r[i] - core->effect_r[i]) * g;
             }
+        }
+
+        g = fx->blend.value;
+        for (; blend && g != 1.0f && i < frames; i ++) {
+            l[i] = core->effect_l[i] + (l[i] - core->effect_l[i]) * g;
+            r[i] = core->effect_r[i] + (r[i] - core->effect_r[i]) * g;
         }
     }
 
@@ -583,11 +577,7 @@ static void box_audio_effect_tail(
         fx->quiet = fx->quiet < (1 << 30) ? fx->quiet + frames : fx->quiet;
         decayed = k->render(core, fx, core->effect_l, core->effect_r, frames, true);
         fx->idle = decayed;
-        for (i = 0; i < frames; i ++) {
-            float g = box_audio_ramp_next(&fx->blend);
-            l[i] += core->effect_l[i] * g;
-            r[i] += core->effect_r[i] * g;
-        }
+        box_audio_ramp_mix2(&fx->blend, l, r, core->effect_l, core->effect_r, frames);
     }
 
     if (decayed || (fx->blend.left == 0 && fx->blend.value == 0)) {

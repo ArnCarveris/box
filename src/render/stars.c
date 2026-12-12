@@ -118,7 +118,7 @@ static void box_star_collect(
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             box_star_field_t *f = ecs_vec_append_t(NULL, &s->fields, box_star_field_t);
-            f->scene = box_render_scene_field(&it, 2, i);
+            f->scene = box_view_scene_field(&it, 2, i);
             WorldTransform buf;
             box_render_star_record(&fields[i],
                 box_transform_world_field(world, &it, transforms, i, &buf), it.entities[i],
@@ -144,14 +144,10 @@ void box_render_star_views(
     field_count = ecs_vec_count(&s->fields);
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
         v->star_first = ecs_vec_count(&p->star_fields);
         v->star_count = 0;
-        if (!field_count || !view || !view->lighting.enabled || v->camera_data.ortho ||
+        if (!field_count || !v->view || !v->light_settings.enabled || v->camera_data.ortho ||
             !box_camera_has_depth(&v->camera_data) || !box_render_portal_outdoors(v))
-
         {
             continue;
         }
@@ -212,17 +208,6 @@ void box_render_star_blackbody(
     out[2] = glm_clamp(b, 0.0f, 255.0f);
 }
 
-/** Decode a display encoded channel from 0 to 1 to linear.
- *
- * @param v The channel
- * @return The linear value
- */
-static float box_star_linear(
-    float v)
-{
-    return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f);
-}
-
 void box_render_star_sample(
     const box_render_star_field_t *f,
     uint32_t index,
@@ -266,7 +251,7 @@ void box_render_star_sample(
 
     box_render_star_blackbody(out->temperature, bb);
     for (k = 0; k < 3; k ++) {
-        float c = box_star_linear(bb[k] / 255.0f);
+        float c = box_srgb_to_linear(bb[k] / 255.0f);
         out->color[k] = 1.0f + (c - 1.0f) * f->saturation;
     }
 }

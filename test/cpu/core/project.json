@@ -760,8 +760,7 @@
                     "error_deleted_component",
                     "script",
                     "delete_clip",
-                    "sample_deleted_track",
-                    "sample_no_alloc"
+                    "sample_deleted_track"
                 ]
             },
             {

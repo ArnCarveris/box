@@ -17,9 +17,7 @@ ECS_COMPONENT_DECLARE(TextSlots);
 
 /** State of the atlas page extract */
 typedef struct box_draws_atlas_t {
-    const void *backend;    /**< Context of the backend the pages were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
 } box_draws_atlas_t;
 
 /** Construct TextSlots values without slots.
@@ -179,7 +177,7 @@ static void box_draws_text_key(
     const BackFaceMode *back_face = ecs_get(world, e, BackFaceMode);
     bool fading = ecs_has_id(world, e, TransitionOpacity);
     ecs_os_memset_t(key, 0, box_draw_key_t);
-    key->scene = box_render_scene_of(world, e);
+    key->scene = box_view_scene_of(world, e);
     key->mesh = d->text_mesh;
     key->pipeline = BOX_RENDER_SHADER_SHAPE2D;
     key->blend = box_draws_blend(ecs_get(world, e, BlendMode), fading ? 0.0f : alpha, false);
@@ -505,17 +503,13 @@ static void BoxRenderExtractTextAtlas(
     box_draws_atlas_t *state = it->ctx;
     box_text_state_t *s = box_text_state_get(it->world);
     box_render_packet_t *p = box_render_packet(it->world);
-    const box_render_backend_t *backend = box_render_get_backend(it->world);
-    bool resend = backend->ctx != state->backend || backend->render != state->render ||
-        backend->generation != state->generation;
+    bool resend = p->generation != state->generation;
     int32_t i;
     if (!s) {
         goto done;
     }
 
-    state->backend = backend->ctx;
-    state->render = backend->render;
-    state->generation = backend->generation;
+    state->generation = p->generation;
     for (i = 0; i < ecs_vec_count(&s->released) && !resend; i ++) {
         box_render_packet_resource(p, BOX_RENDER_TEXTURE, BOX_RENDER_DESTROY,
             *ecs_vec_get_t(&s->released, uint32_t, i), 0);

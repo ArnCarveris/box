@@ -191,7 +191,19 @@ void box_audio_sidechains_compile(
  * @return The index, 0 when the entity is not a live bus with an index
  */
 uint8_t box_audio_bus_of(
-    ecs_world_t *world,
+    const ecs_world_t *world,
+    const box_audio_module_t *state,
+    ecs_entity_t bus);
+
+/** Get the bus index of the target of a modulator or a macro map: a bus or the master.
+ *
+ * @param world The world
+ * @param state The state
+ * @param bus The entity
+ * @return The index, 0 for the master, -1 when the entity is no bus with an index
+ */
+int32_t box_audio_target_bus(
+    const ecs_world_t *world,
     const box_audio_module_t *state,
     ecs_entity_t bus);
 
@@ -242,48 +254,21 @@ bool box_audio_legato_of(
     int32_t *channel);
 
 /** Write a note of an Instrument, in instrument.c: the PLAY of its sound at the pitch ratio
- * 2^((pitch - root) / 12) and the gain velocity^velocity_curve from the start frame, and with
- * a gate its RELEASE at the end frame.
+ * 2^((pitch - root) / 12) and the gain velocity^velocity_curve times gain from the start
+ * frame, and with a gate and release its RELEASE at the end frame. When release is false the
+ * caller sends the RELEASE.
  *
  * A synth plays with BOX_AUDIO_PLAY_GATE when gated, a sampler with BOX_AUDIO_PLAY_ATTACK. A
  * note of a legato synth sound follows the voice of its channel with a LEGATO at the start
  * frame, which glides that voice on when it holds.
  *
- * The note is a one shot of the module, so a deleted bus reroutes it and its end is read. The
- * transport does not cancel it.
+ * A note of priority 0 is a one shot of the module, so a deleted bus reroutes it and its end is
+ * read. The transport does not cancel it.
  *
  * @param world The world
  * @param state The state
  * @param instrument The entity with Instrument
  * @param pitch MIDI note number, fractions for microtones
- * @param velocity Velocity, 0..1
- * @param pan Pan of the voice, -1..1
- * @param start Frame of the core clock the note starts at
- * @param end Frame its release starts at, ignored without a gate
- * @param bus Bus index of the voice
- * @param handle Handle of the voice, 0 to pick a new one
- * @return The handle, 0 when the note did not go out: no instrument, a sound the output does
- *     not have or a full batch
- */
-uint32_t box_audio_instrument_note(
-    ecs_world_t *world,
-    box_audio_module_t *state,
-    ecs_entity_t instrument,
-    float pitch,
-    float velocity,
-    float pan,
-    uint64_t start,
-    uint64_t end,
-    uint8_t bus,
-    uint32_t handle);
-
-/** Write a note of an Instrument as box_audio_instrument_note does, with a gain on the gain
- * of the velocity and, when release is false, without the RELEASE, which the caller sends.
- *
- * @param world The world
- * @param state The state
- * @param instrument The entity with Instrument
- * @param pitch MIDI note number
  * @param velocity Velocity, 0..1
  * @param gain Linear gain times the gain of the velocity
  * @param pan Pan of the voice, -1..1
@@ -294,7 +279,8 @@ uint32_t box_audio_instrument_note(
  * @param release Whether a gated note writes its RELEASE at end
  * @param priority Priority of the voice, 0 for a one shot, the priority of a Track for its
  *     notes
- * @return The handle, 0 when the note did not go out
+ * @return The handle, 0 when the note did not go out: no instrument, a sound the output does
+ *     not have or a full batch
  */
 uint32_t box_audio_instrument_voice(
     ecs_world_t *world,
@@ -375,15 +361,6 @@ void box_audio_emitter_point(
     const double u[3],
     vec3 out);
 
-/** Register the observer that drops the spread note count of a removed Instrument.
- *
- * @param world The world
- * @param state The state
- */
-void box_audio_instrument_init(
-    ecs_world_t *world,
-    box_audio_module_t *state);
-
 /** Seconds of the longest ramp of a curved span of the expression of a note */
 #define BOX_AUDIO_EXPRESS_STEP (0.01)
 
@@ -400,6 +377,118 @@ void box_audio_note_dup(
  */
 void box_audio_note_fini(
     Note *note);
+
+/** Ticks of a beat of the time signature in a bar.beat.tick position */
+#define BOX_AUDIO_POS_TICKS (480)
+
+/** The time signature of the loaded song, else of the Transport */
+typedef struct box_audio_signature_t {
+    int32_t beats;          /**< Beats per bar, 1..64 */
+    int32_t unit;           /**< Bottom of the time signature, 1..64 */
+    double beat;            /**< Quarter notes of a beat */
+    double bar;             /**< Quarter notes of a bar */
+    float tempo;            /**< Quarter notes per minute */
+    double length;          /**< Song.beats of the loaded song, 0 for none or unknown */
+    bool song;              /**< A song is loaded */
+} box_audio_signature_t;
+
+/** How a position of a beat shows its ticks */
+typedef enum box_audio_pos_ticks_t {
+    BOX_AUDIO_POS_BEAT = 0,     /**< bar.beat */
+    BOX_AUDIO_POS_TICK = 1,     /**< bar.beat.tick */
+    BOX_AUDIO_POS_OFF_BEAT = 2  /**< bar.beat.tick when off the beat, else bar.beat */
+} box_audio_pos_ticks_t;
+
+/** Get the time signature of the loaded song, else of the Transport, else 4/4 at 120. A top
+ * or bottom outside 1..64 is 4.
+ *
+ * @param world The world
+ * @return The time signature
+ */
+box_audio_signature_t box_audio_signature_get(
+    const ecs_world_t *world);
+
+/** Get the bar of a beat of the timeline, from 1, the bar of its bar.beat.tick position.
+ *
+ * @param sig The time signature
+ * @param beat Beats on the timeline
+ * @return The bar
+ */
+int64_t box_audio_signature_bar(
+    const box_audio_signature_t *sig,
+    double beat);
+
+/** Write the position of a beat of the timeline: bar.beat.tick from 1, with
+ * BOX_AUDIO_POS_TICKS ticks per beat of the time signature.
+ *
+ * @param sig The time signature
+ * @param beat Beats on the timeline
+ * @param ticks How it shows the ticks
+ * @param out Receives the text
+ * @param size Size of out
+ */
+void box_audio_signature_pos(
+    const box_audio_signature_t *sig,
+    double beat,
+    box_audio_pos_ticks_t ticks,
+    char *out,
+    size_t size);
+
+/** A note of a NoteClip placed on the timeline */
+typedef struct box_audio_placed_note_t {
+    double start;           /**< Beats on the timeline */
+    double end;             /**< Beats on the timeline, cut at the end of its pass */
+    float pitch;            /**< MIDI note, with the transpose of the placement */
+    float velocity;         /**< 0..1 */
+    ecs_entity_t placement; /**< The entity with ClipPlacement */
+    ecs_entity_t clip;      /**< Its clip */
+    int32_t index;          /**< Index of the note in its clip */
+} box_audio_placed_note_t;
+
+/** Get the beats a placement covers: from its start for its duration, or with 0 for the
+ * length of its clip minus its offset, as the sequencer plays it.
+ *
+ * @param p The placement
+ * @param length Length of its clip, 0 when unknown
+ * @param start Receives its first beat
+ * @param end Receives the beat after its last one
+ * @return Whether it covers a beat
+ */
+bool box_audio_placement_bounds(
+    const ClipPlacement *p,
+    double length,
+    double *start,
+    double *end);
+
+/** Append the notes a placement of a NoteClip plays, every pass of a loop, by their programmed
+ * beat, before swing and humanize.
+ *
+ * @param placement The entity with ClipPlacement
+ * @param p Its placement
+ * @param clip Its clip
+ * @param out The notes, box_audio_placed_note_t
+ * @param max Notes out holds at most
+ */
+void box_audio_placement_notes(
+    ecs_entity_t placement,
+    const ClipPlacement *p,
+    const NoteClip *clip,
+    ecs_vec_t *out,
+    int32_t max);
+
+/** Append the notes of every enabled placement of a NoteClip on a track, as
+ * box_audio_placement_notes.
+ *
+ * @param world The world
+ * @param track The track
+ * @param out The notes, box_audio_placed_note_t
+ * @param max Notes out holds at most
+ */
+void box_audio_track_notes(
+    const ecs_world_t *world,
+    ecs_entity_t track,
+    ecs_vec_t *out,
+    int32_t max);
 
 /** Register the observers and the timeline hook of the clips and tracks.
  *

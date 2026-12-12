@@ -66,8 +66,7 @@ static void box_lights_table_init(void)
 {
     int32_t i;
     for (i = 0; i < 256; i ++) {
-        float c = (float)i / 255.0f;
-        box_lights_srgb[i] = c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+        box_lights_srgb[i] = box_srgb8_to_linear((uint8_t)i);
     }
 }
 
@@ -571,7 +570,7 @@ static void box_lights_collect(
             const WorldTransform *transform = box_transform_world_field(
                 world, &it, transforms, i, &buf);
             const Rgb *rgb = colors ? &colors[i * color_step] : NULL;
-            ecs_entity_t member = box_render_scene_field(&it, 3, i);
+            ecs_entity_t member = box_view_scene_field(&it, 3, i);
             if (!s || member != scene) {
                 scene = member;
                 s = box_lights_ensure(l, scene);
@@ -628,7 +627,7 @@ static void box_lights_collect_atmospheres(
             const Atmosphere *values = ecs_field(&it, Atmosphere, 0);
             int32_t i;
             for (i = 0; i < it.count; i ++) {
-                box_light_scene_t *s = box_lights_ensure(l, box_render_scene_field(&it, 1, i));
+                box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
                 box_light_atmos_t *a = &s->atmos;
                 if (!a->entity) {
                     a->entity = it.entities[i];
@@ -659,7 +658,7 @@ static void box_lights_collect_times(
             const TimeOfDay *values = ecs_field(&it, TimeOfDay, 0);
             int32_t i;
             for (i = 0; i < it.count; i ++) {
-                box_light_scene_t *s = box_lights_ensure(l, box_render_scene_field(&it, 1, i));
+                box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
                 if (!s->tod.entity) {
                     s->tod.entity = it.entities[i];
                     s->tod.sun = values[i].sun;
@@ -839,7 +838,7 @@ static void box_lights_collect_ambient(
         const AmbientLight *a = ecs_field(&it, AmbientLight, 0);
         int32_t i, c;
         for (i = 0; i < it.count; i ++) {
-            box_light_scene_t *s = box_lights_ensure(l, box_render_scene_field(&it, 1, i));
+            box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
             const uint8_t sky[3] = { a[i].sky.r, a[i].sky.g, a[i].sky.b };
             const uint8_t ground[3] = { a[i].ground.r, a[i].ground.g, a[i].ground.b };
             float intensity = glm_max(a[i].intensity, 0.0f);
@@ -865,7 +864,7 @@ static void box_lights_collect_bakes(
     while (ecs_query_next(&it)) {
         int32_t i;
         for (i = 0; i < it.count; i ++) {
-            box_lights_ensure(l, box_render_scene_field(&it, 1, i))->baking = true;
+            box_lights_ensure(l, box_view_scene_field(&it, 1, i))->baking = true;
         }
     }
 }
@@ -1138,15 +1137,11 @@ static void box_lights_views(
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
         box_render_view_lights_t *out = &v->lights;
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
-        ecs_entity_t scene = view && view->lighting.scene ? view->lighting.scene : v->scene;
-        int32_t index = box_lights_find(l, scene);
+        int32_t index = box_lights_find(l, v->light_settings.scene);
         box_light_scene_t *s = index != -1
             ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index)
             : NULL;
-        out->enabled = !v->impostor && (view ? view->lighting.enabled : true);
+        out->enabled = !v->impostor && (!v->view || v->light_settings.enabled);
         ecs_os_memset_t(&out->cookie, 0, box_render_view_cookie_t);
         const box_light_list_t *list = s ? &s->lists[BOX_LIGHTS_VIEW] : NULL;
         if (s && (s->has_lights || s->atmos_unlit)) {
@@ -1158,7 +1153,7 @@ static void box_lights_views(
                 glm_vec3_copy(sun->position, out->sun);
                 glm_vec3_copy(sun->color, out->sun_color);
                 box_render_cookie_resolve(world,
-                    *ecs_vec_first_t(&list->entities, ecs_entity_t), l->time, &out->cookie);
+                    *ecs_vec_first_t(&list->entities, ecs_entity_t), p->time, &out->cookie);
             }
         } else {
             box_lights_send_default(l, p);
@@ -1225,7 +1220,7 @@ static void box_lights_collect_atlases(
     while (ecs_query_next(&it)) {
         const ShadowAtlas *values = ecs_field(&it, ShadowAtlas, 0);
         for (i = 0; i < it.count; i ++) {
-            int32_t index = box_lights_find(l, box_render_scene_field(&it, 1, i));
+            int32_t index = box_lights_find(l, box_view_scene_field(&it, 1, i));
             box_light_scene_t *s = index != -1
                 ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index)
                 : NULL;
@@ -1248,22 +1243,16 @@ static void box_lights_collect_atlases(
  * scene: it is lit by the lights of the scene, renders shadows, has
  * LightSettings.punctual_shadows and its camera has a depth range.
  *
- * @param world The world
  * @param v The view
  * @param scene The scene of the lights
  * @return Whether the view samples the shadow atlas of the scene
  */
 static bool box_lights_shadow_view(
-    ecs_world_t *world,
     const box_render_view_t *v,
     ecs_entity_t scene)
 {
-    const View *view = v->view && ecs_is_alive(world, v->view)
-        ? ecs_get(world, v->view, View)
-        : NULL;
-    ecs_entity_t lit = view && view->lighting.scene ? view->lighting.scene : v->scene;
-
-    return view && view->lighting.enabled && view->shadows.enabled && lit == scene &&
+    return v->view && v->light_settings.enabled && v->shadow_settings.enabled &&
+        v->light_settings.scene == scene &&
         (v->features & BOX_RENDER_FEATURE_PUNCTUAL_SHADOWS) &&
         box_camera_has_depth(&v->camera_data);
 }
@@ -1323,9 +1312,7 @@ static void box_lights_shadow_tiles(
     ecs_vec_clear(&l->candidates);
     ecs_vec_clear(&l->views);
     for (i = 0; count && i < ecs_vec_count(&p->views); i ++) {
-        if (box_lights_shadow_view(world,
-            ecs_vec_get_t(&p->views, box_render_view_t, i), s->scene))
-        {
+        if (box_lights_shadow_view(ecs_vec_get_t(&p->views, box_render_view_t, i), s->scene)) {
             *ecs_vec_append_t(NULL, &l->views, int32_t) = i;
         }
     }
@@ -1362,7 +1349,7 @@ static void box_lights_shadow_tiles(
     }
 
     l->stats.shadow_tiles += box_render_shadow_allocate(ecs_vec_first(&l->requests), n,
-        &a->settings, ecs_vec_first(&l->places), &dropped);
+        &a->settings, ecs_vec_first(&l->places), &dropped, &l->order);
     l->stats.shadow_dropped += dropped;
     for (i = 0; i < n; i ++) {
         const box_render_shadow_place_t *place = ecs_vec_get_t(
@@ -1543,19 +1530,13 @@ static void BoxRenderExtractLights(
     box_render_lights_t *l = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    if (backend->ctx != l->backend || backend->render != l->render ||
-        backend->generation != l->generation)
-    {
+    if (p->generation != l->generation) {
         box_lights_reset_backend(l);
-        l->backend = backend->ctx;
-        l->render = backend->render;
-        l->generation = backend->generation;
+        l->generation = p->generation;
     }
 
     ecs_os_memset_t(&l->stats, 0, box_render_lights_stats_t);
     box_dvec3_copy(p->origin, l->origin);
-    l->time += (double)it->delta_time;
     box_lights_reset(l);
     box_lights_collect_bakes(world, l);
     box_lights_collect_atmospheres(world, l);
@@ -1605,6 +1586,7 @@ static void box_lights_free(
     ecs_vec_fini_t(NULL, &l->free_buffers, uint32_t);
     ecs_vec_fini_t(NULL, &l->free_atlases, uint32_t);
     ecs_vec_fini_t(NULL, &l->requests, box_render_shadow_request_t);
+    ecs_vec_fini_t(NULL, &l->order, box_render_shadow_order_t);
     ecs_vec_fini_t(NULL, &l->places, box_render_shadow_place_t);
     ecs_vec_fini_t(NULL, &l->candidates, int32_t);
     ecs_vec_fini_t(NULL, &l->views, int32_t);
@@ -1693,6 +1675,7 @@ void box_render_lights_init(
     ecs_vec_init_t(NULL, &l->free_buffers, uint32_t, 0);
     ecs_vec_init_t(NULL, &l->free_atlases, uint32_t, 0);
     ecs_vec_init_t(NULL, &l->requests, box_render_shadow_request_t, 0);
+    ecs_vec_init_t(NULL, &l->order, box_render_shadow_order_t, 0);
     ecs_vec_init_t(NULL, &l->places, box_render_shadow_place_t, 0);
     ecs_vec_init_t(NULL, &l->candidates, int32_t, 0);
     ecs_vec_init_t(NULL, &l->views, int32_t, 0);

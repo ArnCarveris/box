@@ -512,42 +512,6 @@ static void box_plot_power_db(
     }
 }
 
-/** Add the power of a Hann windowed frame of every channel. Samples outside the span are 0.
- *
- * @param desc What to plot
- * @param fft The FFT
- * @param window The window
- * @param frame Scratch of fft->size samples
- * @param re Scratch of the bins
- * @param im Scratch of the bins
- * @param start First frame, may be before the span
- * @param power Receives the power per bin, added
- */
-static void box_plot_power_add(
-    const box_audio_plot_desc_t *desc,
-    box_audio_fft_t *fft,
-    const float *window,
-    float *frame,
-    float *re,
-    float *im,
-    int64_t start,
-    double *power)
-{
-    int32_t size = fft->size, bins = size / 2 + 1, c, n, k;
-    for (c = 0; c < desc->channels; c ++) {
-        for (n = 0; n < size; n ++) {
-            int64_t i = start + n;
-            frame[n] = i >= 0 && i < desc->frames ?
-                window[n] * desc->data[i * desc->channels + c] : 0.0f;
-        }
-
-        box_audio_fft_real(fft, frame, re, im);
-        for (k = 0; k < bins; k ++) {
-            power[k] += (double)re[k] * re[k] + (double)im[k] * im[k];
-        }
-    }
-}
-
 /** Get the size of the FFT of a plot: about 85 ms.
  *
  * @param rate Frames per second
@@ -826,36 +790,25 @@ static int box_plot_spectrogram(
 {
     const box_audio_plot_desc_t *d = ctx->desc;
     box_audio_plot_t *p = ctx->p;
-    box_audio_fft_t fft = {0};
+    box_audio_spectrum_t s = {0};
     int32_t size = box_plot_fft_size(d->sample_rate), bins = size / 2 + 1, x, r, step, db;
-    float *window = NULL, *frame = NULL, *re = NULL, *im = NULL, *level = NULL;
-    double *power = NULL;
+    float *level = NULL;
     box_plot_bins_t *rows = NULL;
     int32_t bar_x = p->x + p->w + 4 * ctx->s, bar_w = 6 * ctx->s;
     char label[32];
     int result = -1;
-    if (box_audio_fft_init(&fft, size)) {
-        goto done;
-    }
-
-    window = malloc(sizeof(float) * (size_t)size);
-    frame = malloc(sizeof(float) * (size_t)size);
-    re = malloc(sizeof(float) * (size_t)bins);
-    im = malloc(sizeof(float) * (size_t)bins);
     level = malloc(sizeof(float) * (size_t)bins);
-    power = malloc(sizeof(double) * (size_t)bins);
     rows = malloc(sizeof(box_plot_bins_t) * (size_t)p->h);
-    if (!window || !frame || !re || !im || !level || !power || !rows) {
+    if (!level || !rows || box_audio_spectrum_init(&s, size)) {
         goto done;
     }
 
-    box_audio_hann(window, size);
     box_plot_bins_init(rows, p->h, size, d->sample_rate);
     for (x = 0; x < p->w; x ++) {
         int64_t center = (int64_t)floor((x + 0.5) / p->w * d->frames);
-        memset(power, 0, sizeof(double) * (size_t)bins);
-        box_plot_power_add(d, &fft, window, frame, re, im, center - size / 2, power);
-        box_plot_power_db(power, level, bins, size, d->channels);
+        memset(s.power, 0, sizeof(double) * (size_t)bins);
+        box_audio_spectrum_add(&s, d->data, d->frames, d->channels, center - size / 2, size);
+        box_plot_power_db(s.power, level, bins, size, d->channels);
         for (r = 0; r < p->h; r ++) {
             float v = box_plot_bins_db(&rows[r], level);
             box_plot_pixel(p, p->x + x, p->y + p->h - 1 - r,
@@ -883,13 +836,8 @@ static int box_plot_spectrogram(
 
     result = 0;
 done:
-    box_audio_fft_fini(&fft);
-    free(window);
-    free(frame);
-    free(re);
-    free(im);
+    box_audio_spectrum_fini(&s);
     free(level);
-    free(power);
     free(rows);
 
     return result;
@@ -1017,35 +965,25 @@ static int box_plot_spectrum(
 {
     const box_audio_plot_desc_t *d = ctx->desc;
     box_audio_plot_t *p = ctx->p;
-    box_audio_fft_t fft = {0};
+    box_audio_spectrum_t s = {0};
     int32_t size = box_plot_fft_size(d->sample_rate), bins = size / 2 + 1, x, b, prev = -1;
     int32_t count = d->frames > size ? (d->frames - size + size / 2 - 1) / (size / 2) + 1 : 1;
-    float *window = NULL, *frame = NULL, *re = NULL, *im = NULL, *level = NULL;
-    double *power = NULL;
+    float *level = NULL;
     box_plot_bins_t *cols = NULL;
     int result = -1, i;
-    if (box_audio_fft_init(&fft, size)) {
-        goto done;
-    }
-
-    window = malloc(sizeof(float) * (size_t)size);
-    frame = malloc(sizeof(float) * (size_t)size);
-    re = malloc(sizeof(float) * (size_t)bins);
-    im = malloc(sizeof(float) * (size_t)bins);
     level = malloc(sizeof(float) * (size_t)bins);
-    power = calloc((size_t)bins, sizeof(double));
     cols = malloc(sizeof(box_plot_bins_t) * (size_t)p->w);
-    if (!window || !frame || !re || !im || !level || !power || !cols) {
+    if (!level || !cols || box_audio_spectrum_init(&s, size)) {
         goto done;
     }
 
-    box_audio_hann(window, size);
     box_plot_bins_init(cols, p->w, size, d->sample_rate);
     for (i = 0; i < count; i ++) {
-        box_plot_power_add(d, &fft, window, frame, re, im, (int64_t)i * (size / 2), power);
+        box_audio_spectrum_add(&s, d->data, d->frames, d->channels, (int64_t)i * (size / 2),
+            size);
     }
 
-    box_plot_power_db(power, level, bins, size, count * d->channels);
+    box_plot_power_db(s.power, level, bins, size, count * d->channels);
     box_plot_hz_axis(ctx, false, BOX_PLOT_GRID, 256);
     box_plot_db_axis(ctx, "dB");
     for (b = 0; b < BOX_AUDIO_ANALYZE_BANDS; b ++) {
@@ -1080,13 +1018,8 @@ static int box_plot_spectrum(
 
     result = 0;
 done:
-    box_audio_fft_fini(&fft);
-    free(window);
-    free(frame);
-    free(re);
-    free(im);
+    box_audio_spectrum_fini(&s);
     free(level);
-    free(power);
     free(cols);
 
     return result;

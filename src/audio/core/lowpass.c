@@ -22,7 +22,7 @@ void box_audio_voice_filter_reset(
     v->fresh = true;
     v->prime = false;
     box_audio_ramp_set(&v->lowpass, 0);
-    v->lp[0] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SVF_SQRT2 };
+    v->lp[0] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SQRT2 };
     v->lp[1] = v->lp[0];
 }
 

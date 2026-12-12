@@ -17,12 +17,6 @@
 /** Path of the FpsPanel singleton, looked up because box.fps is imported after box.command */
 #define BOX_CMD_FPS_COMPONENT "box.fps.Panel"
 
-/** Path of the LoadPanel singleton, looked up for the same reason */
-#define BOX_CMD_LOAD_COMPONENT "box.fps.LoadPanel"
-
-/** Path of the GpuPanel singleton, looked up for the same reason */
-#define BOX_CMD_GPU_COMPONENT "box.fps.GpuPanel"
-
 /** Append the line of a range of frame times.
  *
  * @param buf The output
@@ -130,36 +124,6 @@ static void box_cmd_frames(
     box_cmd_frames_print(ctx, result);
 }
 
-/** Toggle FpsPanel.open and return the new state.
- *
- * @param ctx The call context
- * @param result Receives "true" when the panel is now open, else "false"
- */
-static void box_cmd_fps_toggle(
-    const ecs_function_ctx_t *ctx,
-    ecs_value_t *result)
-{
-    ecs_world_t *world = ctx->world;
-    ecs_entity_t comp = ecs_lookup(world, BOX_CMD_FPS_COMPONENT);
-    FpsPanel *panel;
-    if (!comp || comp != ecs_id(FpsPanel)) {
-        ecs_err("box.fps is not imported");
-        goto done;
-    }
-
-    panel = ecs_singleton_get_mut(world, FpsPanel);
-    if (!panel) {
-        ecs_err("the world has no box.fps.Panel");
-        goto done;
-    }
-
-    panel->open = !panel->open;
-    ecs_singleton_modified(world, FpsPanel);
-    *(char**)result->ptr = ecs_os_strdup(panel->open ? "true" : "false");
-done:
-    return;
-}
-
 /** The fps command: set App.fps, which overrides FpsTarget, when given a rate and print the
  * cap, else toggle the fps panel.
  *
@@ -177,7 +141,11 @@ static void box_cmd_fps(
     double fps;
     App *app;
     if (argc < 1) {
-        box_cmd_fps_toggle(ctx, result);
+        bool open;
+        if (box_cmd_flip_open(ctx->world, BOX_CMD_FPS_COMPONENT, &open)) {
+            *(char**)result->ptr = ecs_os_strdup(open ? "true" : "false");
+        }
+
         goto done;
     }
 
@@ -206,78 +174,6 @@ done:
     return;
 }
 
-/** The load command: toggle LoadPanel.open and return the new state.
- *
- * @param ctx The call context
- * @param argc Number of arguments
- * @param argv No arguments
- * @param result Receives "true" when the panel is now open, else "false"
- */
-static void box_cmd_load(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    ecs_world_t *world = ctx->world;
-    ecs_entity_t comp = ecs_lookup(world, BOX_CMD_LOAD_COMPONENT);
-    LoadPanel *panel;
-    (void)argc;
-    (void)argv;
-    if (!comp || comp != ecs_id(LoadPanel)) {
-        ecs_err("box.fps is not imported");
-        goto done;
-    }
-
-    panel = ecs_singleton_get_mut(world, LoadPanel);
-    if (!panel) {
-        ecs_err("the world has no box.fps.LoadPanel");
-        goto done;
-    }
-
-    panel->open = !panel->open;
-    ecs_singleton_modified(world, LoadPanel);
-    *(char**)result->ptr = ecs_os_strdup(panel->open ? "true" : "false");
-done:
-    return;
-}
-
-/** The gpu_stats command: toggle GpuPanel.open and return the new state.
- *
- * @param ctx The call context
- * @param argc Number of arguments
- * @param argv No arguments
- * @param result Receives "true" when the panel is now open, else "false"
- */
-static void box_cmd_gpu_stats(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    ecs_world_t *world = ctx->world;
-    ecs_entity_t comp = ecs_lookup(world, BOX_CMD_GPU_COMPONENT);
-    GpuPanel *panel;
-    (void)argc;
-    (void)argv;
-    if (!comp || comp != ecs_id(GpuPanel)) {
-        ecs_err("box.fps is not imported");
-        goto done;
-    }
-
-    panel = ecs_singleton_get_mut(world, GpuPanel);
-    if (!panel) {
-        ecs_err("the world has no box.fps.GpuPanel");
-        goto done;
-    }
-
-    panel->open = !panel->open;
-    ecs_singleton_modified(world, GpuPanel);
-    *(char**)result->ptr = ecs_os_strdup(panel->open ? "true" : "false");
-done:
-    return;
-}
-
 void box_cmd_frames_init(
     ecs_world_t *world)
 {
@@ -297,8 +193,9 @@ void box_cmd_frames_init(
         "Show or hide the load panel: the time per frame of every thread",
         (ecs_function_desc_t){
             .name = "load",
-            .return_type = ecs_id(ecs_string_t),
-            .callback = box_cmd_load
+            .return_type = ecs_id(ecs_bool_t),
+            .callback = box_cmd_toggle_open,
+            .ctx = ECS_CONST_CAST(void*, "box.fps.LoadPanel")
         });
 
     box_command_register(world,
@@ -307,8 +204,9 @@ void box_cmd_frames_init(
         "per frame",
         (ecs_function_desc_t){
             .name = "gpu_stats",
-            .return_type = ecs_id(ecs_string_t),
-            .callback = box_cmd_gpu_stats
+            .return_type = ecs_id(ecs_bool_t),
+            .callback = box_cmd_toggle_open,
+            .ctx = ECS_CONST_CAST(void*, "box.fps.GpuPanel")
         });
 
     box_command_register(world,

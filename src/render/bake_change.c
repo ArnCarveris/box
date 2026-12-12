@@ -265,6 +265,7 @@ static void box_bake_record(
     } else {
         c = ecs_vec_append_t(NULL, &b->changes, box_bake_change_t);
         c->entity = e;
+        c->seq = ecs_vec_count(&b->changes) - 1;
         c->geometry = geometry;
         c->old = box_spatial_bounds(world, e, &c->scene, c->min, c->max);
     }
@@ -272,7 +273,7 @@ static void box_bake_record(
     if (!c->old && removed && ecs_has(world, e, WorldTransform) &&
         box_bake_shape_bounds(world, e, c->min, c->max))
     {
-        c->scene = box_render_scene_of(world, e);
+        c->scene = box_view_scene_of(world, e);
         c->old = true;
     }
 }
@@ -360,28 +361,64 @@ done:
     return;
 }
 
-/** Remember the static shapes whose TextureBlend uses an entity as its mask, a layer or a
- * height.
+/** Order entities by id.
+ *
+ * @param a The first entity
+ * @param b The second entity
+ * @return Negative, zero or positive as a sorts before, with or after b
+ */
+static int box_bake_entity_compare(
+    const void *a,
+    const void *b)
+{
+    ecs_entity_t ea = *(const ecs_entity_t*)a, eb = *(const ecs_entity_t*)b;
+
+    return (ea > eb) - (ea < eb);
+}
+
+/** Check whether an entity is in the layer entities that changed.
+ *
+ * @param layered The sorted entities
+ * @param count Number of entities
+ * @param e The entity, 0 for none
+ * @return Whether e is one of them
+ */
+static bool box_bake_layered(
+    const ecs_entity_t *layered,
+    int32_t count,
+    ecs_entity_t e)
+{
+    return e && bsearch(&e, layered, (size_t)count, sizeof(ecs_entity_t),
+        box_bake_entity_compare) != NULL;
+}
+
+/** Remember the static shapes whose TextureBlend uses a changed layer entity as its mask, a
+ * layer or a height, in one pass over the shapes with a TextureBlend.
  *
  * @param world The world
  * @param b The state
- * @param e The entity
  */
 static void box_bake_record_blends(
     const ecs_world_t *world,
-    box_render_bake_t *b,
-    ecs_entity_t e)
+    box_render_bake_t *b)
 {
+    int32_t i, k, count = ecs_vec_count(&b->layered);
+    ecs_entity_t *layered = ecs_vec_first(&b->layered);
+    if (!count || !b->blends || !ecs_id_in_use(world, ecs_id(TextureBlend))) {
+        goto done;
+    }
+
+    qsort(layered, (size_t)count, sizeof(ecs_entity_t), box_bake_entity_compare);
     ecs_iter_t it = ecs_query_iter(world, b->blends);
-    int32_t i, k;
     while (ecs_query_next(&it)) {
         const TextureBlend *blends = ecs_field(&it, TextureBlend, 0);
         bool self = ecs_field_is_self(&it, 0);
         for (i = 0; i < it.count; i ++) {
             const TextureBlend *blend = &blends[self ? i : 0];
-            bool used = blend->mask == e;
-            for (k = 0; k < 4; k ++) {
-                used |= blend->layers[k] == e || blend->heights[k] == e;
+            bool used = box_bake_layered(layered, count, blend->mask);
+            for (k = 0; k < 4 && !used; k ++) {
+                used = box_bake_layered(layered, count, blend->layers[k]) ||
+                    box_bake_layered(layered, count, blend->heights[k]);
             }
 
             if (used && box_bake_captured_but(world, it.table, it.entities[i], 0)) {
@@ -389,11 +426,14 @@ static void box_bake_record_blends(
             }
         }
     }
+
+done:
+    ecs_vec_clear(&b->layered);
 }
 
-/** Remember the static shapes whose TextureBlend has a changed entity as a layer: its
- * PbrTextures or TextureTransform changed what the captures see of them. Nothing counts once
- * the world quits, as for BakeOnChange.
+/** Remember the entities whose PbrTextures or TextureTransform changed, which can change what
+ * the captures see of the static shapes whose TextureBlend uses them; box_bake_changes finds
+ * those shapes. Nothing counts once the world quits, as for BakeOnChange.
  *
  * @param it The iterator of the observer
  */
@@ -402,14 +442,12 @@ static void BakeOnLayer(
 {
     box_render_bake_t *b = it->ctx;
     int32_t i;
-    if (ecs_should_quit(it->world) || !box_bake_recording(b) || !b->blends ||
-        !ecs_id_in_use(it->world, ecs_id(TextureBlend)))
-    {
+    if (ecs_should_quit(it->world) || !box_bake_recording(b)) {
         goto done;
     }
 
     for (i = 0; i < it->count; i ++) {
-        box_bake_record_blends(it->world, b, it->entities[i]);
+        *ecs_vec_append_t(NULL, &b->layered, ecs_entity_t) = it->entities[i];
     }
 
 done:
@@ -545,15 +583,70 @@ static void box_bake_add_region(
     glm_vec3_copy(ECS_CONST_CAST(float*, max), r->max);
 }
 
+/** Order changes by shape, and the changes of one shape in the order they were recorded.
+ *
+ * @param a The first change
+ * @param b The second change
+ * @return Negative, zero or positive as a sorts before, with or after b
+ */
+static int box_bake_change_compare(
+    const void *a,
+    const void *b)
+{
+    const box_bake_change_t *ca = a, *cb = b;
+    int result = (ca->entity > cb->entity) - (ca->entity < cb->entity);
+
+    return result ? result : (ca->seq > cb->seq) - (ca->seq < cb->seq);
+}
+
+/** Merge the changes of one shape into its first: the bounds it had before its first change,
+ * or the first old bounds a later change found, and whether any change touched surfaces.
+ *
+ * @param b The state
+ */
+static void box_bake_changes_unique(
+    box_render_bake_t *b)
+{
+    int32_t i, kept = 0, count = ecs_vec_count(&b->changes);
+    box_bake_change_t *changes = ecs_vec_first(&b->changes);
+    if (count < 2) {
+        goto done;
+    }
+
+    qsort(changes, (size_t)count, sizeof(box_bake_change_t), box_bake_change_compare);
+    for (i = 0; i < count; i ++) {
+        const box_bake_change_t *c = &changes[i];
+        box_bake_change_t *last = kept ? &changes[kept - 1] : NULL;
+        if (!last || last->entity != c->entity) {
+            changes[kept ++] = *c;
+            continue;
+        }
+
+        last->geometry = last->geometry || c->geometry;
+        if (!last->old && c->old) {
+            last->old = true;
+            last->scene = c->scene;
+            glm_vec3_copy(ECS_CONST_CAST(float*, c->min), last->min);
+            glm_vec3_copy(ECS_CONST_CAST(float*, c->max), last->max);
+        }
+    }
+
+    ecs_vec_set_count_t(NULL, &b->changes, box_bake_change_t, kept);
+done:
+    return;
+}
+
 void box_bake_changes(
     ecs_world_t *world,
     box_render_bake_t *b)
 {
     int32_t i;
+    box_bake_record_blends(world, b);
     if (!ecs_vec_count(&b->changes) && !ecs_vec_count(&b->regions)) {
         goto done;
     }
 
+    box_bake_changes_unique(b);
     ecs_vec_clear(&b->regions);
     b->resolved += ecs_vec_count(&b->changes);
     for (i = 0; i < ecs_vec_count(&b->changes); i ++) {
@@ -822,6 +915,25 @@ static const box_render_light_t* box_bake_lights_hold(
     return out;
 }
 
+/** Check whether a set of lights is the one of a record.
+ *
+ * @param r The record
+ * @param set The lights
+ * @return Whether the lights, their entities and their modes are those of the record
+ */
+static bool box_bake_lights_recorded(
+    const box_bake_light_record_t *r,
+    const box_bake_light_set_t *set)
+{
+    int32_t count = set->count;
+
+    return count == ecs_vec_count(&r->lights) && (!count ||
+        (box_bake_lights_same(set->lights, ecs_vec_first(&r->lights), count) &&
+        !ecs_os_memcmp(set->entities, ecs_vec_first(&r->entities),
+            count * ECS_SIZEOF(ecs_entity_t)) &&
+        !ecs_os_memcmp(set->modes, ecs_vec_first(&r->modes), count)));
+}
+
 void box_bake_lights_compare(
     ecs_map_t *map,
     box_bake_light_record_t *r,
@@ -834,25 +946,28 @@ void box_bake_lights_compare(
 {
     box_bake_light_set_t held = *frame;
     const box_bake_light_set_t *now = &held;
-    r->held = false;
-    if (r->known && held.count && (threshold->light > 0 || threshold->color > 0)) {
-        held.lights = box_bake_lights_hold(map, r, frame, threshold);
-    }
-
-    int32_t count = now->count, known = ecs_vec_count(&r->lights);
     bool sun = (r->view.buffer == BOX_RENDER_BUFFER_LIGHT_FIRST) !=
         (view->buffer == BOX_RENDER_BUFFER_LIGHT_FIRST);
     bool sky = ambient &&
         (ecs_os_memcmp(r->view.ambient_sky, view->ambient_sky, ECS_SIZEOF(float) * 3) ||
         ecs_os_memcmp(r->view.ambient_ground, view->ambient_ground, ECS_SIZEOF(float) * 3));
-    bool same = count == known && (!count ||
-        (box_bake_lights_same(now->lights, ecs_vec_first(&r->lights), count) &&
-        !ecs_os_memcmp(now->entities, ecs_vec_first(&r->entities),
-            count * ECS_SIZEOF(ecs_entity_t)) &&
-        !ecs_os_memcmp(now->modes, ecs_vec_first(&r->modes), count)));
+    r->held = false;
+    if (r->known && box_bake_lights_recorded(r, frame)) {
+        if (sun || sky) {
+            mark(ctx, NULL);
+        }
+
+        goto done;
+    }
+
+    if (r->known && held.count && (threshold->light > 0 || threshold->color > 0)) {
+        held.lights = box_bake_lights_hold(map, r, frame, threshold);
+    }
+
+    int32_t count = now->count;
     if (r->known && (sun || sky)) {
         mark(ctx, NULL);
-    } else if (r->known && !same) {
+    } else if (r->known && !box_bake_lights_recorded(r, now)) {
         box_bake_lights_diff(map, r, now, mark, ctx);
     }
 
@@ -865,8 +980,9 @@ void box_bake_lights_compare(
         ecs_os_memcpy_n(ecs_vec_first(&r->modes), now->modes, uint8_t, count);
     }
 
-    r->view = *view;
     r->known = true;
+done:
+    r->view = *view;
 }
 
 void box_bake_lights(

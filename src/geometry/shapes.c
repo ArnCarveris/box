@@ -977,11 +977,17 @@ float box_bevel_rim(
     return box_bevel_radius(bevel->radius != 0.0f ? bevel->radius : rim);
 }
 
-/** Key of a Bevel: the key of a RoundedBox when the edges share a radius, else a hash of the
- * quantized proportions and edge radii.
+/** Key of a Bevel of a Box */
+typedef struct box_bevel_key_t {
+    box_shape_key_t base;          /**< Segments, marker and quantized proportions */
+    float radii[BOX_BEVEL_EDGES];  /**< Quantized edge radii, zero for a shared radius */
+} box_bevel_key_t;
+
+/** Key of a Bevel: the key of a RoundedBox when the edges share a radius, else the quantized
+ * proportions and edge radii.
  *
  * @param value The Box and the Bevel
- * @param key The key
+ * @param key The key, a box_bevel_key_t
  */
 static void box_key_bevel(
     const void *value,
@@ -997,25 +1003,10 @@ static void box_key_bevel(
         box_key_rounded_box(&rounded, key);
         key->i[1] = BOX_BEVEL_UNIFORM;
     } else {
-        vec3 size;
-        float radii[BOX_BEVEL_EDGES];
-        box_bevel_quantize(v, size, radii);
-        uint64_t hash = 14695981039346656037ull;
-        const uint8_t *bytes = (const uint8_t*)size;
-        for (size_t i = 0; i < sizeof(vec3); i ++) {
-            hash = (hash ^ bytes[i]) * 1099511628211ull;
-        }
-
-        bytes = (const uint8_t*)radii;
-        for (size_t i = 0; i < sizeof(radii); i ++) {
-            hash = (hash ^ bytes[i]) * 1099511628211ull;
-        }
-
-        glm_vec3_copy(size, key->f);
-        key->i[0] = box_bevel_segments(&v->bevel);
-        key->i[1] = BOX_BEVEL_PER_EDGE;
-        key->i[2] = (int32_t)(uint32_t)hash;
-        key->i[3] = (int32_t)(uint32_t)(hash >> 32);
+        box_bevel_key_t *k = (box_bevel_key_t*)key;
+        box_bevel_quantize(v, k->base.f, k->radii);
+        k->base.i[0] = box_bevel_segments(&v->bevel);
+        k->base.i[1] = BOX_BEVEL_PER_EDGE;
     }
 }
 
@@ -1059,13 +1050,12 @@ static void box_gen_bevel(
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
+    (void)value;
     if (key->i[1] == BOX_BEVEL_UNIFORM) {
         box_mesh_gen_rounded_box(mesh, key->f, key->f[3], key->i[0]);
     } else {
-        vec3 size;
-        float radii[BOX_BEVEL_EDGES];
-        box_bevel_quantize(value, size, radii);
-        box_mesh_gen_bevel(mesh, size, radii, key->i[0]);
+        const box_bevel_key_t *k = (const box_bevel_key_t*)key;
+        box_mesh_gen_bevel(mesh, k->base.f, k->radii, key->i[0]);
     }
 }
 
@@ -1085,39 +1075,6 @@ static bool box_bevel_box_flat(
 
 /** Marker in i[1] of the key of a beveled prism */
 #define BOX_BEVEL_PRISM (4)
-
-/** Hash floats into a running FNV-1a hash.
- *
- * @param hash The running hash
- * @param values The floats
- * @param count Number of floats
- * @return The new hash
- */
-static uint64_t box_hash_floats(
-    uint64_t hash,
-    const float *values,
-    int32_t count)
-{
-    const uint8_t *bytes = (const uint8_t*)values;
-    for (size_t i = 0; i < (size_t)count * sizeof(float); i ++) {
-        hash = (hash ^ bytes[i]) * 1099511628211ull;
-    }
-
-    return hash;
-}
-
-/** Store a hash in i[2] and i[3] of a key.
- *
- * @param hash The hash
- * @param key The key
- */
-static void box_key_hash(
-    uint64_t hash,
-    box_shape_key_t *key)
-{
-    key->i[2] = (int32_t)(uint32_t)hash;
-    key->i[3] = (int32_t)(uint32_t)(hash >> 32);
-}
 
 /** Fill the rims of a beveled round shape from its Bevel and fit them to its cross section.
  *
@@ -1230,31 +1187,39 @@ static bool box_bevel_round_flat(
     return result;
 }
 
-/** Key of a beveled round shape: a hash of its cross section, its rim radii relative to the
- * scale radius and to the length, the steps per rim and smooth, with the segments in i[0] and
- * the steps per rim in i[1] above the marker, which the generators read.
+/** Key of a beveled round shape */
+typedef struct box_bevel_round_key_t {
+    box_shape_key_t base;  /**< Segments in i[0], steps per rim above the marker in i[1] */
+    float values[5 + 2 * BoxRimCount + 1]; /**< Cross section, rims relative to the scale
+                                            *   radius and to the length, and smooth */
+} box_bevel_round_key_t;
+
+/** Key of a beveled round shape: its cross section, its rim radii relative to the scale radius
+ * and to the length and smooth, with the segments in i[0] and the steps per rim in i[1] above
+ * the marker, which the generators read.
  *
  * @param shape The shape
- * @param key The key
+ * @param key The key, a box_bevel_round_key_t
  */
 static void box_key_bevel_round(
     const box_bevel_round_t *shape,
     box_shape_key_t *key)
 {
-    float values[5 + 2 * BoxRimCount + 2] = {
-        shape->length, shape->bottom, shape->top, shape->inner, shape->arc
-    };
+    box_bevel_round_key_t *k = (box_bevel_round_key_t*)key;
+    k->values[0] = shape->length;
+    k->values[1] = shape->bottom;
+    k->values[2] = shape->top;
+    k->values[3] = shape->inner;
+    k->values[4] = shape->arc;
     for (int32_t r = 0; r < BoxRimCount; r ++) {
-        values[5 + 2 * r] = shape->rims[r];
-        values[6 + 2 * r] = box_shape_quantize(box_ratio(shape->rims[r], shape->length, 0.0f));
+        k->values[5 + 2 * r] = shape->rims[r];
+        k->values[6 + 2 * r] =
+            box_shape_quantize(box_ratio(shape->rims[r], shape->length, 0.0f));
     }
 
-    values[5 + 2 * BoxRimCount] = (float)shape->steps;
-    values[6 + 2 * BoxRimCount] = shape->smooth ? 1.0f : 0.0f;
+    k->values[5 + 2 * BoxRimCount] = shape->smooth ? 1.0f : 0.0f;
     key->i[0] = shape->segments;
     key->i[1] = BOX_BEVEL_ROUND | (shape->steps << 8);
-    box_key_hash(box_hash_floats(14695981039346656037ull, values,
-        (int32_t)(sizeof(values) / sizeof(values[0]))), key);
 }
 
 /** Reduce the counts of a beveled round shape to a level of detail: the segments around the
@@ -1542,7 +1507,7 @@ static bool box_bevel_tube_flat(
 }
 
 /** Key of a beveled prism: the quantized proportions and radius relative to the largest size,
- * hashed, with a marker.
+ * with a marker.
  *
  * @param value The prism and the Bevel
  * @param key The key
@@ -1564,7 +1529,6 @@ static void box_key_bevel_prism(
         max, 0.0f)), 0.0f);
     key->i[0] = box_bevel_segments(&v->bevel);
     key->i[1] = BOX_BEVEL_PRISM;
-    box_key_hash(box_hash_floats(14695981039346656037ull, key->f, 4), key);
 }
 
 /** Key of a level of detail of a beveled TrianglePrism or RightTrianglePrism.
@@ -1641,7 +1605,7 @@ static bool box_bevel_prism_flat(
         !(v->host.z > 0.0f);
 }
 
-/** Hash bytes into a running FNV-1a hash.
+/** Hash the count and elements of a vector into a running hash.
  *
  * @param hash The running hash
  * @param vec The vector to hash
@@ -1654,13 +1618,9 @@ static uint64_t box_hash_vec(
     ecs_size_t size)
 {
     int32_t count = ecs_vec_count(vec);
-    const uint8_t *bytes = ecs_vec_first(vec);
-    hash = (hash ^ (uint64_t)(uint32_t)count) * 1099511628211ull;
-    for (ecs_size_t i = 0; i < count * size; i ++) {
-        hash = (hash ^ bytes[i]) * 1099511628211ull;
-    }
+    hash = box_hash_bytes(hash, &count, ECS_SIZEOF(count));
 
-    return hash;
+    return box_hash_bytes(hash, ecs_vec_first(vec), count * size);
 }
 
 /** Key of a Mesh3, a hash of its contents.
@@ -1673,7 +1633,7 @@ static void box_key_mesh3(
     box_shape_key_t *key)
 {
     const Mesh3 *v = value;
-    uint64_t hash = 14695981039346656037ull;
+    uint64_t hash = BOX_HASH_SEED;
     hash = box_hash_vec(hash, &v->vertices, ECS_SIZEOF(vec3));
     hash = box_hash_vec(hash, &v->normals, ECS_SIZEOF(vec3));
     hash = box_hash_vec(hash, &v->uvs, ECS_SIZEOF(vec2));
@@ -1784,27 +1744,31 @@ void box_geometry_shapes_init(
 
     box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel, .generate = box_gen_bevel, .scale = box_scale_bevel,
-        .lod = box_lod_bevel },
+        .lod = box_lod_bevel, .key_size = ECS_SIZEOF(box_bevel_key_t) },
         ecs_id(Box), ECS_SIZEOF(Box), (ecs_size_t)offsetof(box_bevel_value_t, bevel),
         ECS_SIZEOF(box_bevel_value_t), box_bevel_box_flat);
     box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel_cylinder, .generate = box_gen_bevel_cylinder,
-        .scale = box_scale_cylinder, .lod = box_lod_bevel_cylinder },
+        .scale = box_scale_cylinder, .lod = box_lod_bevel_cylinder,
+        .key_size = ECS_SIZEOF(box_bevel_round_key_t) },
         ecs_id(Cylinder), ECS_SIZEOF(Cylinder), (ecs_size_t)offsetof(box_bevel_cylinder_t, bevel),
         ECS_SIZEOF(box_bevel_cylinder_t), box_bevel_cylinder_flat);
     box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel_cone, .generate = box_gen_bevel_cone,
-        .scale = box_scale_cylinder, .lod = box_lod_bevel_cone },
+        .scale = box_scale_cylinder, .lod = box_lod_bevel_cone,
+        .key_size = ECS_SIZEOF(box_bevel_round_key_t) },
         ecs_id(Cone), ECS_SIZEOF(Cone), (ecs_size_t)offsetof(box_bevel_cylinder_t, bevel),
         ECS_SIZEOF(box_bevel_cylinder_t), box_bevel_cone_flat);
     box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel_frustum, .generate = box_gen_bevel_frustum,
-        .scale = box_scale_frustum, .lod = box_lod_bevel_frustum },
+        .scale = box_scale_frustum, .lod = box_lod_bevel_frustum,
+        .key_size = ECS_SIZEOF(box_bevel_round_key_t) },
         ecs_id(Frustum), ECS_SIZEOF(Frustum), (ecs_size_t)offsetof(box_bevel_frustum_t, bevel),
         ECS_SIZEOF(box_bevel_frustum_t), box_bevel_frustum_flat);
     box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel_tube, .generate = box_gen_bevel_tube,
-        .scale = box_scale_cylinder, .lod = box_lod_bevel_tube },
+        .scale = box_scale_cylinder, .lod = box_lod_bevel_tube,
+        .key_size = ECS_SIZEOF(box_bevel_round_key_t) },
         ecs_id(Tube), ECS_SIZEOF(Tube), (ecs_size_t)offsetof(box_bevel_tube_t, bevel),
         ECS_SIZEOF(box_bevel_tube_t), box_bevel_tube_flat);
     box_geometry_bevel_host(world, &(box_shape_desc_t){

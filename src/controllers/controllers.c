@@ -6,43 +6,87 @@
 #define BOX_CONTROLLERS_IMPL
 #include "controllers.h"
 
-ECS_COMPONENT_DECLARE(CameraActionMap);
-ECS_COMPONENT_DECLARE(FirstPersonActionMap);
+ECS_COMPONENT_DECLARE(ControllerActionMap);
 ECS_TAG_DECLARE(Climbable);
 ECS_TAG_DECLARE(TriangleCollider);
 ECS_COMPONENT_DECLARE(ControllerRest);
+ECS_COMPONENT_DECLARE(ControllerScratch);
 
-const box_controller_action_t box_camera_actions[BoxCameraActionCount] = {
-    [BoxCameraForward] = { "Forward", "Move the camera forward", KeyW, KeyNone },
-    [BoxCameraBack] = { "Back", "Move the camera back", KeyS, KeyNone },
-    [BoxCameraLeft] = { "Left", "Move the camera left", KeyA, KeyNone },
-    [BoxCameraRight] = { "Right", "Move the camera right", KeyD, KeyNone },
-    [BoxCameraUp] = { "Up", "Move the camera up", KeyE, KeyNone },
-    [BoxCameraDown] = { "Down", "Move the camera down", KeyQ, KeyNone },
-    [BoxCameraFast] = { "Fast", "Move the camera faster while held", KeyShiftLeft, KeyShiftRight },
-    [BoxCameraLook] = { "Look", "Turn the camera with the cursor while held", KeyMouseRight,
-        KeyNone },
-    [BoxCameraTurnLeft] = { "TurnLeft", "Turn the camera left while held", KeyLeft, KeyNone },
-    [BoxCameraTurnRight] = { "TurnRight", "Turn the camera right while held", KeyRight, KeyNone },
-    [BoxCameraTurnUp] = { "TurnUp", "Turn the camera up while held", KeyUp, KeyNone },
-    [BoxCameraTurnDown] = { "TurnDown", "Turn the camera down while held", KeyDown, KeyNone }
+const box_controller_action_t box_controller_actions[BoxControllerActionCount] = {
+    [BoxControllerForward] = { "Forward",
+        { "Move the camera forward", "Walk forward" }, KeyW, KeyNone },
+    [BoxControllerBack] = { "Back",
+        { "Move the camera back", "Walk back" }, KeyS, KeyNone },
+    [BoxControllerLeft] = { "Left",
+        { "Move the camera left", "Walk left" }, KeyA, KeyNone },
+    [BoxControllerRight] = { "Right",
+        { "Move the camera right", "Walk right" }, KeyD, KeyNone },
+    [BoxControllerUp] = { "Up",
+        { "Move the camera up", "Move up in free flight" }, KeyE, KeyNone },
+    [BoxControllerDown] = { "Down",
+        { "Move the camera down", "Move down in free flight" }, KeyQ, KeyNone },
+    [BoxControllerFast] = { "Fast",
+        { "Move the camera faster while held", "Run, or fly faster, while held" },
+        KeyShiftLeft, KeyShiftRight },
+    [BoxControllerLook] = { "Look",
+        { "Turn the camera with the cursor while held", "Turn with the cursor while held" },
+        KeyMouseRight, KeyNone },
+    [BoxControllerTurnLeft] = { "TurnLeft",
+        { "Turn the camera left while held", "Turn left while held" }, KeyLeft, KeyNone },
+    [BoxControllerTurnRight] = { "TurnRight",
+        { "Turn the camera right while held", "Turn right while held" }, KeyRight, KeyNone },
+    [BoxControllerTurnUp] = { "TurnUp",
+        { "Turn the camera up while held", "Look up while held" }, KeyUp, KeyNone },
+    [BoxControllerTurnDown] = { "TurnDown",
+        { "Turn the camera down while held", "Look down while held" }, KeyDown, KeyNone },
+    [BoxControllerJump] = { "Jump",
+        { NULL, "Jump from the ground" }, KeySpace, KeyNone },
+    [BoxControllerCrouch] = { "Crouch",
+        { NULL, "Lower the eye and walk slower while held" }, KeyCtrlLeft, KeyNone },
+    [BoxControllerFly] = { "Fly",
+        { NULL, "Toggle free flight" }, KeyF, KeyNone }
 };
 
-ecs_entity_t box_controller_actions_create(
+/** The component of a kind of controller and where it holds the scope of its actions */
+typedef struct box_controller_component_t {
+    box_controller_kind_t kind; /**< The kind */
+    ecs_size_t size;            /**< Size of the component */
+    int32_t actions;            /**< Offset of the scope of the actions in the component */
+} box_controller_component_t;
+
+/** The components of the kinds of controller, indexed by box_controller_kind_t */
+static const box_controller_component_t box_controller_components[BoxControllerKindCount] = {
+    [BoxControllerCamera] = { BoxControllerCamera, ECS_SIZEOF(CameraController),
+        (int32_t)offsetof(CameraController, actions) },
+    [BoxControllerFirstPerson] = { BoxControllerFirstPerson, ECS_SIZEOF(FirstPersonController),
+        (int32_t)offsetof(FirstPersonController, actions) },
+    [BoxControllerHelm] = { BoxControllerHelm, ECS_SIZEOF(Vessel),
+        (int32_t)offsetof(Vessel, actions) }
+};
+
+/* The helm actions fit the action arrays of a map */
+typedef char box_controller_helm_check_t[
+    (int32_t)BoxHelmActionCount <= (int32_t)BoxControllerActionCount ? 1 : -1];
+
+void box_controller_actions_create(
     ecs_world_t *world,
     const char *name,
-    const box_controller_action_t *table,
+    box_controller_kind_t kind,
     int32_t count,
-    ecs_entity_t *actions,
-    ecs_entity_t *alts)
+    box_controller_map_t *map)
 {
     ecs_entity_t scope = ecs_entity(world, { .name = name });
     int32_t i;
+    map->scope = scope;
+    map->table = kind == BoxControllerHelm ? box_helm_actions : box_controller_actions;
+    map->count = count;
     for (i = 0; i < count; i ++) {
-        const box_controller_action_t *a = &table[i];
+        const box_controller_action_t *a = &map->table[i];
         ecs_entity_t action = ecs_entity(world, { .name = a->name, .parent = scope });
         ecs_entity_t alt = 0;
-        ecs_set(world, action, Action, { .description = ECS_CONST_CAST(char*, a->description) });
+        ecs_set(world, action, Action, {
+            .description = ECS_CONST_CAST(char*, a->description[kind])
+        });
         ecs_set(world, action, Binding, { .key = a->key });
         if (a->alt != KeyNone) {
             alt = ecs_entity(world, { .name = box_input_key_name(a->alt), .parent = action });
@@ -51,33 +95,117 @@ ecs_entity_t box_controller_actions_create(
         }
 
         ecs_enable(world, action, false);
-        actions[i] = action;
-        alts[i] = alt;
+        map->actions[i] = action;
+        map->alts[i] = alt;
     }
-
-    return scope;
 }
 
-void box_controller_actions_enable(
+/** Enable or disable the default actions of a kind of controller and their child bindings,
+ * releasing their state.
+ *
+ * @param world The world
+ * @param map The default actions
+ * @param enabled Whether the actions bind
+ */
+static void box_controller_actions_enable(
     ecs_world_t *world,
-    const ecs_entity_t *actions,
-    const ecs_entity_t *alts,
-    int32_t count,
+    const box_controller_map_t *map,
     bool enabled)
 {
     int32_t i;
-    for (i = 0; i < count; i ++) {
-        ActionState *state = ecs_is_alive(world, actions[i])
-            ? ecs_get_mut(world, actions[i], ActionState)
+    for (i = 0; i < map->count; i ++) {
+        ActionState *state = ecs_is_alive(world, map->actions[i])
+            ? ecs_get_mut(world, map->actions[i], ActionState)
             : NULL;
         if (state) {
             ecs_os_zeromem(state);
-            ecs_enable(world, actions[i], enabled);
+            ecs_enable(world, map->actions[i], enabled);
         }
 
-        if (alts[i] && ecs_is_alive(world, alts[i])) {
-            ecs_enable(world, alts[i], enabled);
+        if (map->alts[i] && ecs_is_alive(world, map->alts[i])) {
+            ecs_enable(world, map->alts[i], enabled);
         }
+    }
+}
+
+void box_controller_read(
+    ecs_world_t *world,
+    const box_controller_map_t *map,
+    ecs_entity_t scope,
+    box_controller_input_t *out)
+{
+    int32_t i;
+    const Input *input = ecs_singleton_get(world, Input);
+    ecs_os_zeromem(out);
+    out->scope = scope;
+    out->wheel = input ? input->mouse.scroll[1] : 0;
+    for (i = 0; i < map->count; i ++) {
+        ecs_entity_t action = scope == map->scope
+            ? map->actions[i]
+            : (scope ? ecs_lookup_child(world, scope, map->table[i].name) : 0);
+        const ActionState *state = action && ecs_is_alive(world, action)
+            ? ecs_get(world, action, ActionState)
+            : NULL;
+        if (!state) {
+            continue;
+        }
+
+        out->held[i] = state->down;
+        out->pressed[i] = state->pressed;
+        if (i == BoxControllerLook) {
+            out->look[0] = state->delta[0];
+            out->look[1] = state->delta[1];
+        }
+    }
+}
+
+/** Enable the default actions of a kind of controller while a controller of the kind uses them,
+ * else disable them.
+ *
+ * @param it Iterator over the controller component, whose context is its
+ * box_controller_component_t
+ */
+static void BoxControllerActionsActivate(
+    ecs_iter_t *it)
+{
+    const box_controller_component_t *c = it->ctx;
+    ControllerActionMap *maps = ecs_singleton_get_mut(it->world, ControllerActionMap);
+    box_controller_map_t *map = &maps->maps[c->kind];
+    bool used = false;
+    int32_t i;
+    while (ecs_iter_next(it)) {
+        const void *values = ecs_field_w_size(it, (size_t)c->size, 0);
+        for (i = 0; i < it->count && !used; i ++) {
+            const ecs_entity_t *scope = ECS_OFFSET(ECS_ELEM(values, c->size, i), c->actions);
+            used = *scope == map->scope;
+        }
+    }
+
+    if (used != map->active) {
+        box_controller_actions_enable(it->world, map, used);
+    }
+
+    map->active = used;
+}
+
+/** Free the vectors of controller scratch.
+ *
+ * @param ptr The scratch
+ * @param count Number of scratch values
+ * @param ti Type info
+ */
+static void box_controller_scratch_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    ControllerScratch *s = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        ecs_vec_fini_t(NULL, &s[i].hits, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &s[i].found, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &s[i].triangles, box_collider_t);
     }
 }
 
@@ -130,38 +258,54 @@ void BoxControllersImport(
 
     ECS_COMPONENT_DEFINE(world, ControllerRest);
     ecs_set_hooks(world, ControllerRest, { .ctor = flecs_default_ctor });
+    ECS_COMPONENT_DEFINE(world, ControllerScratch);
+    ecs_set_hooks(world, ControllerScratch, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_controller_scratch_dtor,
+        .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
+    });
+    ecs_singleton_add(world, ControllerScratch);
     ECS_META_COMPONENT(world, CameraController);
-    ECS_COMPONENT_DEFINE(world, CameraActionMap);
-    ecs_set_hooks(world, CameraActionMap, {
+    ECS_META_COMPONENT(world, FirstPersonController);
+    ECS_COMPONENT_DEFINE(world, ControllerActionMap);
+    ecs_set_hooks(world, ControllerActionMap, {
         .ctor = flecs_default_ctor,
         .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
     });
     ecs_add_pair(world, ecs_id(CameraController), EcsWith, ecs_id(Position));
     ecs_add_pair(world, ecs_id(CameraController), EcsWith, ecs_id(Rotation));
-
-    ECS_META_COMPONENT(world, FirstPersonController);
-    ECS_COMPONENT_DEFINE(world, FirstPersonActionMap);
-    ecs_set_hooks(world, FirstPersonActionMap, { .ctor = flecs_default_ctor });
     ecs_add_pair(world, ecs_id(FirstPersonController), EcsWith, ecs_id(Position));
     ecs_add_pair(world, ecs_id(FirstPersonController), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(FirstPersonController), EcsWith, ecs_id(ControllerRest));
 
-    CameraActionMap *map = ecs_singleton_ensure(world, CameraActionMap);
-    map->scope = box_controller_actions_create(world, "camera", box_camera_actions,
-        BoxCameraActionCount, map->actions, map->alts);
-    box_controllers_ctor(world, ecs_id(CameraController), box_camera_controller_ctor, map->scope);
-
-    FirstPersonActionMap *fp_map = ecs_singleton_ensure(world, FirstPersonActionMap);
-    fp_map->scope = box_controller_actions_create(world, "first_person",
-        box_first_person_actions, BoxFirstPersonActionCount, fp_map->actions, fp_map->alts);
+    ControllerActionMap *maps = ecs_singleton_ensure(world, ControllerActionMap);
+    box_controller_map_t *camera = &maps->maps[BoxControllerCamera];
+    box_controller_map_t *first_person = &maps->maps[BoxControllerFirstPerson];
+    box_controller_actions_create(world, "camera", BoxControllerCamera, BoxControllerJump, camera);
+    box_controller_actions_create(world, "first_person", BoxControllerFirstPerson,
+        BoxControllerActionCount, first_person);
+    box_controllers_ctor(world, ecs_id(CameraController), box_camera_controller_ctor,
+        camera->scope);
     box_controllers_ctor(world, ecs_id(FirstPersonController), box_first_person_controller_ctor,
-        fp_map->scope);
+        first_person->scope);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "CameraActionsActivate" }),
         .phase = EcsPreFrame,
         .query.terms = {{ .id = ecs_id(CameraController), .inout = EcsIn }},
-        .run = BoxCameraActionsActivate,
+        .run = BoxControllerActionsActivate,
+        .ctx = ECS_CONST_CAST(box_controller_component_t*,
+            &box_controller_components[BoxControllerCamera]),
+        .immediate = true
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "FirstPersonActionsActivate" }),
+        .phase = EcsPreFrame,
+        .query.terms = {{ .id = ecs_id(FirstPersonController), .inout = EcsIn }},
+        .run = BoxControllerActionsActivate,
+        .ctx = ECS_CONST_CAST(box_controller_component_t*,
+            &box_controller_components[BoxControllerFirstPerson]),
         .immediate = true
     });
 
@@ -176,34 +320,25 @@ void BoxControllersImport(
         .callback = BoxCameraControllerUpdate
     });
 
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "FirstPersonActionsActivate" }),
-        .phase = EcsPreFrame,
-        .query.terms = {{ .id = ecs_id(FirstPersonController), .inout = EcsIn }},
-        .run = BoxFirstPersonActionsActivate,
-        .immediate = true
-    });
-
     ECS_META_COMPONENT(world, VesselMode);
     ECS_META_COMPONENT(world, Vessel);
     ECS_META_COMPONENT(world, VesselStatus);
-    ECS_COMPONENT_DEFINE(world, HelmActionMap);
-    ecs_set_hooks(world, HelmActionMap, { .ctor = flecs_default_ctor });
     ecs_add_pair(world, ecs_id(Vessel), EcsWith, ecs_id(VesselStatus));
     ecs_add_pair(world, ecs_id(Vessel), EcsWith, ecs_id(Position));
     ecs_add_pair(world, ecs_id(Vessel), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(Vessel), EcsWith, DynamicTransform);
 
-    HelmActionMap *helm = ecs_singleton_ensure(world, HelmActionMap);
-    helm->scope = box_controller_actions_create(world, "helm", box_helm_actions,
-        BoxHelmActionCount, helm->actions, helm->alts);
+    box_controller_map_t *helm = &maps->maps[BoxControllerHelm];
+    box_controller_actions_create(world, "helm", BoxControllerHelm, BoxHelmActionCount, helm);
     box_controllers_ctor(world, ecs_id(Vessel), box_vessel_ctor, helm->scope);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "HelmActionsActivate" }),
         .phase = EcsPreFrame,
         .query.terms = {{ .id = ecs_id(Vessel), .inout = EcsIn }},
-        .run = BoxHelmActionsActivate,
+        .run = BoxControllerActionsActivate,
+        .ctx = ECS_CONST_CAST(box_controller_component_t*,
+            &box_controller_components[BoxControllerHelm]),
         .immediate = true
     });
 

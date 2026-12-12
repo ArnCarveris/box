@@ -145,23 +145,6 @@ static void box_gpu_bake_on_done(
     }
 }
 
-/** Get the nanoseconds of one tick of the timestamps.
- *
- * @param gpu The backend
- * @return The period, 1 in the browser, which resolves timestamps in nanoseconds
- */
-static double box_gpu_bake_period(
-    box_gpu_t *gpu)
-{
-#ifdef __EMSCRIPTEN__
-    (void)gpu;
-
-    return 1.0;
-#else
-    return (double)wgpuQueueGetTimestampPeriod(gpu->queue);
-#endif
-}
-
 /** Record that the queue finished the commands of the timestamps of a readback.
  *
  * @param status Outcome of the request
@@ -224,7 +207,7 @@ void box_gpu_bake_readback_poll(
                 2 * sizeof(uint64_t));
             if (t && t[1] > t[0]) {
                 box_gpu_bake_measured(gpu, b, r->kind, r->probes,
-                    (double)(t[1] - t[0]) * box_gpu_bake_period(gpu) * 1e-6);
+                    (double)(t[1] - t[0]) * box_gpu_timestamp_period(gpu) * 1e-6);
             }
 
             wgpuBufferUnmap(r->buffer);

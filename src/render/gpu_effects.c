@@ -15,14 +15,6 @@
 
 #ifdef BOX_RENDER_WGPU
 
-float box_gpu_fx_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Create a buffer that starts out zeroed.
  *
  * @param gpu The backend
@@ -439,20 +431,11 @@ static void box_gpu_fx_pipelines_free(
     }
 
     ecs_vec_clear(&fx->pipelines);
-    if (fx->histogram) {
-        wgpuComputePipelineRelease(fx->histogram);
-        fx->histogram = NULL;
-    }
-
-    if (fx->adapt) {
-        wgpuComputePipelineRelease(fx->adapt);
-        fx->adapt = NULL;
-    }
-
+    box_gpu_fx_compute_release(&fx->histogram);
+    box_gpu_fx_compute_release(&fx->adapt);
     for (i = 0; i < BOX_GPU_BLOOM_ENTRIES; i ++) {
         box_gpu_fx_compute_release(&fx->bloom[i]);
     }
-
 }
 
 void box_gpu_effects_fini(
@@ -658,7 +641,7 @@ static void box_gpu_fx_record(
         .colorAttachmentCount = 1,
         .colorAttachments = &attachment
     };
-    WGPURenderPassEncoder rp = box_gpu_profile_render_pass(gpu, ctx->encoder, &desc,
+    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, ctx->encoder, &desc,
         box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader)));
     wgpuRenderPassEncoderSetPipeline(rp, pipeline);
     wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 0, NULL);
@@ -865,7 +848,7 @@ static WGPUBuffer box_gpu_fx_measure(
     });
     w = (w + stride - 1) / stride;
     h = (h + stride - 1) / stride;
-    WGPUComputePassEncoder cp = box_gpu_profile_compute_pass(gpu, ctx->encoder, "auto exposure");
+    WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
     wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
     wgpuComputePassEncoderSetPipeline(cp, fx->histogram);
     wgpuComputePassEncoderDispatchWorkgroups(cp,
@@ -943,9 +926,9 @@ static void box_gpu_fx_vignette_fill(
     u->shape[0] = v->center[0];
     u->shape[1] = v->center[1];
     u->shape[2] = ctx->ft->height > 0 ? (float)ctx->ft->width / (float)ctx->ft->height : 1.0f;
-    u->color[0] = box_gpu_fx_linear(v->color.r);
-    u->color[1] = box_gpu_fx_linear(v->color.g);
-    u->color[2] = box_gpu_fx_linear(v->color.b);
+    u->color[0] = box_srgb8_to_linear(v->color.r);
+    u->color[1] = box_srgb8_to_linear(v->color.g);
+    u->color[2] = box_srgb8_to_linear(v->color.b);
 }
 
 /** Record a tone map or exposure pass, or a copy of the image when the pass is NULL.
@@ -1372,7 +1355,7 @@ static bool box_gpu_fx_bloom(
     wgpuQueueWriteBuffer(gpu->queue, s->steps, 0, steps,
         (size_t)s->mip_count * BOX_GPU_BLOOM_STEP);
 
-    WGPUComputePassEncoder cp = box_gpu_profile_compute_pass(gpu, ctx->encoder, "bloom");
+    WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "bloom");
     if (s->prefilter_count) {
         box_gpu_fx_bloom_dispatch(gpu, cp, s, s->prefilter_count > 1 ? 1 : 0, ctx->input,
             NULL, s->prefilter_mips[0], 0, hw, hh);

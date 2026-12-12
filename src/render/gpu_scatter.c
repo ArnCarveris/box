@@ -235,7 +235,7 @@ void box_gpu_scatter(
     }
 
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
-    WGPUComputePassEncoder pass = box_gpu_profile_compute_pass(gpu, encoder, "scatter");
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "scatter");
     wgpuComputePassEncoderSetPipeline(pass, pipeline);
     for (i = 0; i < count; i ++) {
         copied += box_gpu_scatter_one(gpu, pass,

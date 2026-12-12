@@ -10,10 +10,7 @@
 
 #include "module.h"
 #include <math.h>
-
-/** Slowest and fastest tempo in quarter notes per minute */
-#define BOX_AUDIO_TEMPO_MIN 20.0
-#define BOX_AUDIO_TEMPO_MAX 999.0
+#include <stdio.h>
 
 /** Shortest and longest lookahead in seconds */
 #define BOX_AUDIO_LOOKAHEAD_MIN 0.05
@@ -82,6 +79,80 @@ static double box_audio_bar_beats(
     double unit = box_audio_tempo_clamp(tr->beat_unit, 1, BOX_AUDIO_SIGNATURE_MAX);
 
     return floor(top) * 4.0 / floor(unit);
+}
+
+box_audio_signature_t box_audio_signature_get(
+    const ecs_world_t *world)
+{
+    const Song *song = ecs_id(Song) ? ecs_singleton_get(world, Song) : NULL;
+    const Transport *tr = ecs_id(Transport) ? ecs_singleton_get(world, Transport) : NULL;
+    box_audio_signature_t result = { .beats = 4, .unit = 4, .tempo = 120 };
+    if (song && song->title) {
+        result.song = true;
+        result.beats = song->beats_per_bar;
+        result.unit = song->beat_unit;
+        result.tempo = song->tempo;
+        result.length = isfinite(song->beats) && song->beats > 0 ? song->beats : 0;
+    } else if (tr) {
+        result.beats = tr->beats_per_bar;
+        result.unit = tr->beat_unit;
+        result.tempo = tr->tempo;
+    }
+
+    result.beats = result.beats >= 1 && result.beats <= BOX_AUDIO_SIGNATURE_MAX ?
+        result.beats : 4;
+    result.unit = result.unit >= 1 && result.unit <= BOX_AUDIO_SIGNATURE_MAX ?
+        result.unit : 4;
+    result.beat = 4.0 / (double)result.unit;
+    result.bar = result.beat * (double)result.beats;
+
+    return result;
+}
+
+/** Get the ticks of a beat of the timeline from beat 0.
+ *
+ * @param sig The time signature
+ * @param beat Beats on the timeline
+ * @return Ticks, BOX_AUDIO_POS_TICKS per beat of the time signature
+ */
+static int64_t box_audio_signature_ticks(
+    const box_audio_signature_t *sig,
+    double beat)
+{
+    return (int64_t)llround(beat / sig->beat * (double)BOX_AUDIO_POS_TICKS);
+}
+
+int64_t box_audio_signature_bar(
+    const box_audio_signature_t *sig,
+    double beat)
+{
+    int64_t ticks = box_audio_signature_ticks(sig, beat);
+    int64_t per_bar = (int64_t)sig->beats * BOX_AUDIO_POS_TICKS;
+    int64_t bar = ticks >= 0 ? ticks / per_bar : -((-ticks + per_bar - 1) / per_bar);
+
+    return bar + 1;
+}
+
+void box_audio_signature_pos(
+    const box_audio_signature_t *sig,
+    double beat,
+    box_audio_pos_ticks_t ticks,
+    char *out,
+    size_t size)
+{
+    int64_t t = box_audio_signature_ticks(sig, beat);
+    int64_t per_bar = (int64_t)sig->beats * BOX_AUDIO_POS_TICKS;
+    int64_t bar = box_audio_signature_bar(sig, beat) - 1;
+    int64_t rem = t - bar * per_bar;
+    if (ticks == BOX_AUDIO_POS_TICK ||
+        (ticks == BOX_AUDIO_POS_OFF_BEAT && rem % BOX_AUDIO_POS_TICKS))
+    {
+        snprintf(out, size, "%lld.%lld.%03lld", (long long)(bar + 1),
+            (long long)(rem / BOX_AUDIO_POS_TICKS + 1), (long long)(rem % BOX_AUDIO_POS_TICKS));
+    } else {
+        snprintf(out, size, "%lld.%lld", (long long)(bar + 1),
+            (long long)(rem / BOX_AUDIO_POS_TICKS + 1));
+    }
 }
 
 int64_t box_audio_anchor_frame(

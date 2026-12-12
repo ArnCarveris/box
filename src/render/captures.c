@@ -106,19 +106,6 @@ static box_render_captures_t* box_render_captures_get(
     return c->captures;
 }
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static float box_render_capture_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Find the view of the packet that renders a camera, the first in render order.
  *
  * @param p The packet, whose views are sorted by View.order, then by creation
@@ -144,8 +131,8 @@ static const box_render_view_t* box_render_capture_view_of(
 /** Fill the view of a capture from its camera entity or its description.
  *
  * A camera that a view renders is captured with the settings of that view: its lighting,
- * shadows and effects, which the later extracts resolve from the view entity, and its culling
- * and debug drawing, copied together so that a WireframeOnly capture also skips occlusion.
+ * shadows, effects, levels of detail, culling and debug drawing, so that a WireframeOnly capture
+ * also skips occlusion.
  *
  * It also takes the portal blocks and stencil marks the portal extract built for that view.
  * A camera without a view, or the camera of a description, draws no debug pass and has the
@@ -154,7 +141,7 @@ static const box_render_view_t* box_render_capture_view_of(
  * @param world The world
  * @param p The packet
  * @param d The capture
- * @param v The zeroed view
+ * @param v The view, overwritten
  * @return 0 when the view was filled, -1 when the camera entity has no Camera
  */
 static int box_render_capture_camera(
@@ -169,12 +156,8 @@ static int box_render_capture_camera(
     WorldTransform buf;
     const WorldTransform *transform = NULL;
     if (!d->camera) {
+        box_render_view_init(world, v, 0, NULL, d->scene);
         v->camera_data = d->camera_data;
-        v->scene = d->scene;
-        v->cull.enabled = true;
-        v->cull.min_dimension = BOX_RENDER_CULL_MIN_DIMENSION;
-        v->features = box_render_view_features(world, v->scene, NULL);
-        v->scene_features = box_render_scene_features(world, v->scene);
         WorldTransform t;
         box_transform_from_mat4(d->transform, NULL, &t);
         box_transform_mat4(&t, p->origin, v->camera_transform);
@@ -188,11 +171,11 @@ static int box_render_capture_camera(
     }
 
     source = box_render_capture_view_of(p, d->camera);
+    box_render_view_init(world, v, source ? source->view : 0,
+        source ? ecs_get(world, source->view, View) : NULL,
+        box_view_scene_of(world, d->camera));
     if (source) {
-        v->view = source->view;
-        v->cull = source->cull;
         v->freeze = source->freeze;
-        v->debug = source->debug;
         v->debug_box_first = source->debug_box_first;
         v->debug_box_count = source->debug_box_count;
         v->debug_pose_first = source->debug_pose_first;
@@ -213,20 +196,11 @@ static int box_render_capture_camera(
         glm_vec4_copy(ECS_CONST_CAST(float*, source->water_clip), v->water_clip);
         v->sealed = source->sealed;
         v->stencil_clear = source->stencil_clear;
-    } else {
-        v->cull.enabled = true;
-        v->cull.min_dimension = BOX_RENDER_CULL_MIN_DIMENSION;
     }
 
     transform = box_transform_world(world, d->camera, &buf);
     v->camera = d->camera;
     v->camera_data = *data;
-    v->scene = box_render_scene_of(world, d->camera);
-    if (!source) {
-        v->features = box_render_view_features(world, v->scene, NULL);
-        v->scene_features = box_render_scene_features(world, v->scene);
-    }
-
     if (transform) {
         box_transform_mat4(transform, p->origin, v->camera_transform);
     } else {
@@ -268,6 +242,7 @@ static void box_render_capture_send(
     desc->height = desc->render_height = d->height;
 
     glm_mat4_inv(view.camera_transform, view.view_matrix);
+    box_render_view_frustum(&view);
     if (!view.view && d->camera) {
         float aspect = d->height ? (float)d->width / (float)d->height : 0.0f;
         box_render_portals_capture(world, p, &view, aspect);
@@ -282,9 +257,9 @@ static void box_render_capture_send(
     target->exclusive = true;
     target->clear[3] = 1.0f;
     if (d->clear.enabled) {
-        target->clear[0] = box_render_capture_linear(d->clear.color.r);
-        target->clear[1] = box_render_capture_linear(d->clear.color.g);
-        target->clear[2] = box_render_capture_linear(d->clear.color.b);
+        target->clear[0] = box_srgb8_to_linear(d->clear.color.r);
+        target->clear[1] = box_srgb8_to_linear(d->clear.color.g);
+        target->clear[2] = box_srgb8_to_linear(d->clear.color.b);
         target->clear[3] = (float)d->clear.color.a / 255.0f;
     }
 

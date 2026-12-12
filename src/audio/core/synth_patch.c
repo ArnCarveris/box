@@ -7,30 +7,6 @@
 
 #include "internal.h"
 
-/** Octaves per dB, log2(10) / 20 */
-#define BOX_AUDIO_SYNTH_DRIVE_OCTAVES 0.16609640474436813
-
-/** Clamp a value of a patch; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_synth_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Clamp a curve of an envelope; NaN and curves too small to bend a segment are linear.
  *
  * @param v The curve
@@ -56,14 +32,14 @@ static float box_audio_synth_curve_clamp(
 static void box_audio_synth_envelope_clamp(
     box_audio_synth_envelope_t *e)
 {
-    e->attack = box_audio_synth_clamp(e->attack, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
-    e->decay = box_audio_synth_clamp(e->decay, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
-    e->sustain = box_audio_synth_clamp(e->sustain, 0, 1);
-    e->release = box_audio_synth_clamp(e->release, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
-    e->hold = box_audio_synth_clamp(e->hold, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
+    e->attack = box_audio_clamp(e->attack, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
+    e->decay = box_audio_clamp(e->decay, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
+    e->sustain = box_audio_clamp(e->sustain, 0, 1);
+    e->release = box_audio_clamp(e->release, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
+    e->hold = box_audio_clamp(e->hold, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
     e->curve = box_audio_synth_curve_clamp(e->curve);
     e->attack_curve = box_audio_synth_curve_clamp(e->attack_curve);
-    e->key_scale = box_audio_synth_clamp(e->key_scale, 0, 1);
+    e->key_scale = box_audio_clamp(e->key_scale, 0, 1);
 }
 
 /** Clamp a depth of an LFO, either way; NaN is 0.
@@ -76,7 +52,7 @@ static float box_audio_synth_depth_clamp(
     float v,
     float max)
 {
-    return v == v ? box_audio_synth_clamp(v, -max, max) : 0.0f;
+    return v == v ? box_audio_clamp(v, -max, max) : 0.0f;
 }
 
 /** Clamp the amounts, the decay and the curve of a pitch envelope.
@@ -87,7 +63,7 @@ static void box_audio_synth_pitch_envelope_clamp(
     box_audio_synth_pitch_envelope_t *e)
 {
     e->amount = box_audio_synth_depth_clamp(e->amount, BOX_AUDIO_SYNTH_PITCH_SEMITONES);
-    e->decay = box_audio_synth_clamp(e->decay, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
+    e->decay = box_audio_clamp(e->decay, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
     e->curve = box_audio_synth_curve_clamp(e->curve);
     e->release_amount = box_audio_synth_depth_clamp(e->release_amount,
         BOX_AUDIO_SYNTH_PITCH_SEMITONES);
@@ -102,7 +78,7 @@ static void box_audio_synth_pitch_envelope_clamp(
 static float box_audio_synth_width_clamp(
     float v)
 {
-    return v > 0 ? box_audio_synth_clamp(v, BOX_AUDIO_SYNTH_PULSE_MIN,
+    return v > 0 ? box_audio_clamp(v, BOX_AUDIO_SYNTH_PULSE_MIN,
         1 - BOX_AUDIO_SYNTH_PULSE_MIN) : BOX_AUDIO_SYNTH_PULSE_DEFAULT;
 }
 
@@ -116,7 +92,7 @@ static float box_audio_synth_end_clamp(
     float v,
     float lo)
 {
-    return v > 0 ? box_audio_synth_clamp(v, lo, BOX_AUDIO_SYNTH_HZ_MAX) : 0.0f;
+    return v > 0 ? box_audio_clamp(v, lo, BOX_AUDIO_SYNTH_HZ_MAX) : 0.0f;
 }
 
 /** Clamp the amount of a route to the range of its target; NaN is 0.
@@ -214,23 +190,23 @@ static void box_audio_synth_patch_clamp(
         p->layers = BOX_AUDIO_SYNTH_LAYERS;
     }
 
-    p->pitch_variance = box_audio_synth_clamp(p->pitch_variance, 0, 1);
-    p->level_variance = box_audio_synth_clamp(p->level_variance, 0, 1);
-    p->drift = box_audio_synth_clamp(p->drift, 0, BOX_AUDIO_SYNTH_DRIFT_MAX);
+    p->pitch_variance = box_audio_clamp(p->pitch_variance, 0, 1);
+    p->level_variance = box_audio_clamp(p->level_variance, 0, 1);
+    p->drift = box_audio_clamp(p->drift, 0, BOX_AUDIO_SYNTH_DRIFT_MAX);
     p->free_phase = p->free_phase != 0;
-    p->glide = box_audio_synth_clamp(p->glide, 0, BOX_AUDIO_SYNTH_GLIDE_MAX);
+    p->glide = box_audio_clamp(p->glide, 0, BOX_AUDIO_SYNTH_GLIDE_MAX);
     box_audio_synth_envelope_clamp(&p->envelope);
     if (p->filter > BOX_AUDIO_SYNTH_COMB) {
         p->filter = BOX_AUDIO_SYNTH_FILTER_NONE;
     }
 
-    p->cutoff = box_audio_synth_clamp(p->cutoff, BOX_AUDIO_SYNTH_CUTOFF_MIN,
+    p->cutoff = box_audio_clamp(p->cutoff, BOX_AUDIO_SYNTH_CUTOFF_MIN,
         BOX_AUDIO_SYNTH_HZ_MAX);
     p->has_drive = p->has_drive != 0;
-    p->pre_drive = box_audio_synth_clamp(p->pre_drive, 0, 1);
-    p->pre_asymmetry = box_audio_synth_clamp(p->pre_asymmetry, 0, 1);
-    p->resonance = box_audio_synth_clamp(p->resonance, 0, 1);
-    p->drive = box_audio_synth_clamp(p->drive, 0, 1);
+    p->pre_drive = box_audio_clamp(p->pre_drive, 0, 1);
+    p->pre_asymmetry = box_audio_clamp(p->pre_asymmetry, 0, 1);
+    p->resonance = box_audio_clamp(p->resonance, 0, 1);
+    p->drive = box_audio_clamp(p->drive, 0, 1);
     if (p->slope > BOX_AUDIO_SYNTH_SLOPE_24) {
         p->slope = BOX_AUDIO_SYNTH_SLOPE_12;
     }
@@ -239,18 +215,18 @@ static void box_audio_synth_patch_clamp(
         p->model = BOX_AUDIO_SYNTH_SVF;
     }
 
-    p->filter_amount = p->filter_amount == p->filter_amount ? box_audio_synth_clamp(
+    p->filter_amount = p->filter_amount == p->filter_amount ? box_audio_clamp(
         p->filter_amount, -BOX_AUDIO_SYNTH_OCTAVES_MAX, BOX_AUDIO_SYNTH_OCTAVES_MAX) : 0.0f;
     box_audio_synth_envelope_clamp(&p->filter_envelope);
     p->filter_envelope.key_scale = 0;
     p->filter_velocity = box_audio_synth_depth_clamp(p->filter_velocity,
         BOX_AUDIO_SYNTH_OCTAVES_MAX);
-    p->filter_envelope_velocity = box_audio_synth_clamp(p->filter_envelope_velocity, 0, 1);
-    p->keytrack = box_audio_synth_clamp(p->keytrack, 0, 1);
-    p->vowel = box_audio_synth_clamp(p->vowel, 0, BOX_AUDIO_SYNTH_VOWEL_MAX);
+    p->filter_envelope_velocity = box_audio_clamp(p->filter_envelope_velocity, 0, 1);
+    p->keytrack = box_audio_clamp(p->keytrack, 0, 1);
+    p->vowel = box_audio_clamp(p->vowel, 0, BOX_AUDIO_SYNTH_VOWEL_MAX);
     p->filter_vowel = box_audio_synth_depth_clamp(p->filter_vowel, BOX_AUDIO_SYNTH_VOWEL_MAX);
     p->feedback = box_audio_synth_depth_clamp(p->feedback, BOX_AUDIO_SYNTH_COMB_FEEDBACK_MAX);
-    p->tune = p->tune > 0 ? box_audio_synth_clamp(p->tune, BOX_AUDIO_SYNTH_TUNE_MIN,
+    p->tune = p->tune > 0 ? box_audio_clamp(p->tune, BOX_AUDIO_SYNTH_TUNE_MIN,
         BOX_AUDIO_SYNTH_TUNE_MAX) : 1.0f;
     box_audio_synth_pitch_envelope_clamp(&p->pitch_envelope);
     for (i = p->layers; i < BOX_AUDIO_SYNTH_LAYERS; i ++) {
@@ -269,52 +245,52 @@ static void box_audio_synth_patch_clamp(
         string = l->wave == BOX_AUDIO_SYNTH_PLUCK || l->wave == BOX_AUDIO_SYNTH_BOWED;
         lo = string ? BOX_AUDIO_SYNTH_PLUCK_MIN : BOX_AUDIO_SYNTH_FREQUENCY_MIN;
         l->has_envelope = l->has_envelope != 0;
-        l->frequency = box_audio_synth_clamp(l->frequency, lo, BOX_AUDIO_SYNTH_HZ_MAX);
+        l->frequency = box_audio_clamp(l->frequency, lo, BOX_AUDIO_SYNTH_HZ_MAX);
         l->frequency_end = box_audio_synth_end_clamp(l->frequency_end, lo);
-        l->sweep = box_audio_synth_clamp(l->sweep, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
-        l->level = box_audio_synth_clamp(l->level, 0, BOX_AUDIO_VOLUME_MAX);
+        l->sweep = box_audio_clamp(l->sweep, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
+        l->level = box_audio_clamp(l->level, 0, BOX_AUDIO_VOLUME_MAX);
         box_audio_synth_envelope_clamp(&l->envelope);
         l->modulates = l->modulates <= i ? l->modulates : 0;
         l->modulation = l->modulation == BOX_AUDIO_SYNTH_RING ? BOX_AUDIO_SYNTH_RING :
             BOX_AUDIO_SYNTH_PHASE;
-        l->index = box_audio_synth_clamp(l->index, 0, l->modulation == BOX_AUDIO_SYNTH_RING ?
+        l->index = box_audio_clamp(l->index, 0, l->modulation == BOX_AUDIO_SYNTH_RING ?
             1.0f : BOX_AUDIO_SYNTH_INDEX_MAX);
-        l->feedback = box_audio_synth_clamp(l->feedback, 0, BOX_AUDIO_SYNTH_FEEDBACK_MAX);
+        l->feedback = box_audio_clamp(l->feedback, 0, BOX_AUDIO_SYNTH_FEEDBACK_MAX);
         l->audible = l->audible != 0;
         l->voices = l->voices < 1 ? 1 :
             (l->voices > BOX_AUDIO_SYNTH_UNISON_MAX ? BOX_AUDIO_SYNTH_UNISON_MAX : l->voices);
-        l->detune = box_audio_synth_clamp(l->detune, 0, BOX_AUDIO_SYNTH_DETUNE_MAX);
-        l->width = box_audio_synth_clamp(l->width, 0, 1);
-        l->decay = box_audio_synth_clamp(l->decay, BOX_AUDIO_SYNTH_PLUCK_DECAY_MIN,
+        l->detune = box_audio_clamp(l->detune, 0, BOX_AUDIO_SYNTH_DETUNE_MAX);
+        l->width = box_audio_clamp(l->width, 0, 1);
+        l->decay = box_audio_clamp(l->decay, BOX_AUDIO_SYNTH_PLUCK_DECAY_MIN,
             BOX_AUDIO_SYNTH_PLUCK_DECAY_MAX);
-        l->brightness = box_audio_synth_clamp(l->brightness, 0, 1);
-        l->hardness = box_audio_synth_clamp(l->hardness, 0, 1);
-        l->index_velocity = box_audio_synth_clamp(l->index_velocity, 0, 1);
-        l->hardness_velocity = box_audio_synth_clamp(l->hardness_velocity, 0, 1);
+        l->brightness = box_audio_clamp(l->brightness, 0, 1);
+        l->hardness = box_audio_clamp(l->hardness, 0, 1);
+        l->index_velocity = box_audio_clamp(l->index_velocity, 0, 1);
+        l->hardness_velocity = box_audio_clamp(l->hardness_velocity, 0, 1);
         l->rings_free = l->rings_free && l->wave == BOX_AUDIO_SYNTH_PLUCK && !l->has_envelope;
         l->pulse_width = box_audio_synth_width_clamp(l->pulse_width);
         l->sub = l->wave == BOX_AUDIO_SYNTH_NOISE || string ? 0.0f :
-            box_audio_synth_clamp(l->sub, 0, 1);
+            box_audio_clamp(l->sub, 0, 1);
         l->sub_octave = l->sub_octave >= 2 ? 2 : 1;
         l->sync = l->wave == BOX_AUDIO_SYNTH_NOISE || string ? 1.0f :
-            box_audio_synth_clamp(l->sync, 1, BOX_AUDIO_SYNTH_SYNC_MAX);
+            box_audio_clamp(l->sync, 1, BOX_AUDIO_SYNTH_SYNC_MAX);
         l->has_pitch_envelope = l->has_pitch_envelope != 0;
         box_audio_synth_pitch_envelope_clamp(&l->pitch_envelope);
         l->color = l->wave == BOX_AUDIO_SYNTH_NOISE && l->color <= BOX_AUDIO_SYNTH_BROWN ?
             l->color : BOX_AUDIO_SYNTH_WHITE;
         table = l->wave == BOX_AUDIO_SYNTH_WAVETABLE;
         l->table = table && l->table < BOX_AUDIO_SOUND_MAX ? l->table : 0;
-        l->position = table ? box_audio_synth_clamp(l->position, 0,
+        l->position = table ? box_audio_clamp(l->position, 0,
             (float)(BOX_AUDIO_TABLE_FRAMES_MAX - 1)) : 0.0f;
         l->position_envelope = table ? box_audio_synth_depth_clamp(l->position_envelope,
             (float)BOX_AUDIO_TABLE_FRAMES_MAX) : 0.0f;
-        l->bow_pressure = box_audio_synth_clamp(l->bow_pressure, 0, 1);
-        l->bow_speed = box_audio_synth_clamp(l->bow_speed, 0, 1);
-        l->bow_position = l->bow_position > 0 ? box_audio_synth_clamp(l->bow_position,
+        l->bow_pressure = box_audio_clamp(l->bow_pressure, 0, 1);
+        l->bow_speed = box_audio_clamp(l->bow_speed, 0, 1);
+        l->bow_position = l->bow_position > 0 ? box_audio_clamp(l->bow_position,
             BOX_AUDIO_SYNTH_BOW_POSITION_MIN, BOX_AUDIO_SYNTH_BOW_POSITION_MAX) :
             BOX_AUDIO_SYNTH_BOW_POSITION_DEFAULT;
-        l->bow_noise = box_audio_synth_clamp(l->bow_noise, 0, 1);
-        l->bow_velocity = box_audio_synth_clamp(l->bow_velocity, 0, 1);
+        l->bow_noise = box_audio_clamp(l->bow_noise, 0, 1);
+        l->bow_velocity = box_audio_clamp(l->bow_velocity, 0, 1);
     }
 
     if (p->lfos > BOX_AUDIO_SYNTH_LFOS) {
@@ -327,21 +303,21 @@ static void box_audio_synth_patch_clamp(
             lfo->wave = BOX_AUDIO_SYNTH_LFO_SINE;
         }
 
-        lfo->rate = box_audio_synth_clamp(lfo->rate, 0, BOX_AUDIO_SYNTH_LFO_RATE_MAX);
-        lfo->delay = box_audio_synth_clamp(lfo->delay, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
-        lfo->fade = box_audio_synth_clamp(lfo->fade, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
-        lfo->phase = box_audio_synth_clamp(lfo->phase, 0, 1);
+        lfo->rate = box_audio_clamp(lfo->rate, 0, BOX_AUDIO_SYNTH_LFO_RATE_MAX);
+        lfo->delay = box_audio_clamp(lfo->delay, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
+        lfo->fade = box_audio_clamp(lfo->fade, 0, BOX_AUDIO_SYNTH_LENGTH_MAX);
+        lfo->phase = box_audio_clamp(lfo->phase, 0, 1);
         lfo->phase = lfo->phase < 1 ? lfo->phase : 0.0f;
         lfo->random_phase = lfo->random_phase != 0;
         lfo->layer = lfo->layer <= BOX_AUDIO_SYNTH_LAYERS ? lfo->layer : 0;
         lfo->pitch = box_audio_synth_depth_clamp(lfo->pitch, BOX_AUDIO_SYNTH_CENTS_MAX);
-        lfo->amplitude = box_audio_synth_clamp(lfo->amplitude, 0, 1);
+        lfo->amplitude = box_audio_clamp(lfo->amplitude, 0, 1);
         lfo->cutoff = box_audio_synth_depth_clamp(lfo->cutoff, BOX_AUDIO_SYNTH_OCTAVES_MAX);
         lfo->pulse_width = box_audio_synth_depth_clamp(lfo->pulse_width,
             0.5f - BOX_AUDIO_SYNTH_PULSE_MIN);
         lfo->hard_sync = box_audio_synth_depth_clamp(lfo->hard_sync,
             BOX_AUDIO_SYNTH_SYNC_SEMITONES);
-        lfo->sync = box_audio_synth_clamp(lfo->sync, 0, BOX_AUDIO_SYNTH_LFO_SYNC_MAX);
+        lfo->sync = box_audio_clamp(lfo->sync, 0, BOX_AUDIO_SYNTH_LFO_SYNC_MAX);
         lfo->vowel = box_audio_synth_depth_clamp(lfo->vowel, BOX_AUDIO_SYNTH_VOWEL_MAX);
         lfo->position = box_audio_synth_depth_clamp(lfo->position,
             (float)BOX_AUDIO_TABLE_FRAMES_MAX);
@@ -357,7 +333,7 @@ void box_audio_synth_drive_curve(
 {
     double db = (double)BOX_AUDIO_SYNTH_DRIVE_DB_MIN +
         (double)drive * (double)(BOX_AUDIO_SYNTH_DRIVE_DB_MAX - BOX_AUDIO_SYNTH_DRIVE_DB_MIN);
-    float gain = (float)box_audio_synth_exp2(db * BOX_AUDIO_SYNTH_DRIVE_OCTAVES);
+    float gain = (float)box_audio_synth_exp2(db * BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_curve_sine(curve, gain, asymmetry * BOX_AUDIO_SYNTH_DRIVE_BIAS,
         BOX_AUDIO_SYNTH_DRIVE_REFERENCE);
 }

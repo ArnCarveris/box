@@ -278,6 +278,17 @@ bool box_pick_drawn_after(
     ecs_entity_t a,
     ecs_entity_t b);
 
+/** Find the entity that handles the events of a hit: the first Interactive entity from it up,
+ * else the first InputBlocker, which keeps them from passing to the views rendered before.
+ *
+ * @param world The world
+ * @param e The hit, alive
+ * @return The handler, 0 when there is none
+ */
+ecs_entity_t box_pick_handler(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
 /** Install the hook that follows the delivered events, replacing the previous one.
  *
  * @param world The world

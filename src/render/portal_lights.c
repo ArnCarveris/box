@@ -52,10 +52,10 @@ static void box_render_portal_lights_world(
     const float *relative,
     vec3 out)
 {
-    dvec3 world;
-
-    box_dvec3_add(s->origin, relative, world);
-    box_dvec3_rel(world, (dvec3){ 0, 0, 0 }, out);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        out[i] = (float)(s->origin[i] + (double)relative[i]);
+    }
 }
 
 /** Make room for the views of a frame, keeping the traversal results of earlier frames.

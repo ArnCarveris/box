@@ -576,23 +576,16 @@ static void box_gpu_bake_jobs(
             box_gpu_bake_job_t *job = ecs_vec_get_t(&b->job_data, box_gpu_bake_job_t,
                 (int32_t)written);
             ecs_os_memset_t(job, 0, box_gpu_bake_job_t);
-            job->first = rb->first_instance;
+            job->first = box_gpu_batch_slots(&b->list_data, packet, rb, draw->count);
             job->count = draw->count;
+            job->list = rb->listed ? 1u : 0u;
             job->draw = (uint32_t)d;
             job->index_count = m->index_count;
             job->region = draw->region;
             job->draws = (uint32_t)draws;
             job->stride = b->stride;
             job->blocks = (uint32_t)ecs_vec_count(&b->block_data);
-            glm_vec3_copy(m->center, job->center);
-            glm_vec3_copy(m->extent, job->extent);
-            if (rb->listed) {
-                job->first = (uint32_t)ecs_vec_count(&b->list_data);
-                job->list = 1;
-                ecs_os_memcpy_n(
-                    ecs_vec_grow_t(NULL, &b->list_data, uint32_t, (int32_t)draw->count),
-                    box_render_packet_data(packet, rb->slots), uint32_t, (int32_t)draw->count);
-            }
+            box_gpu_batch_bounds(gpu, rb, job->center, job->extent);
 
             uint32_t start;
             for (start = 0; start < draw->count; start += BOX_GPU_BAKE_BLOCK) {
@@ -763,7 +756,7 @@ static bool box_gpu_bake_cull(
         goto done;
     }
 
-    WGPUComputePassEncoder pass = box_gpu_compute_begin(gpu, encoder, writes, "bake");
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes, "bake");
     if (first && b->bounds_stale) {
         b->bounds_stale = false;
         wgpuComputePassEncoderSetPipeline(pass, b->bounds);
@@ -1182,7 +1175,7 @@ static void box_gpu_bake_faces_render(
         draws += ecs_vec_get_t(&b->draws, box_gpu_bake_draw_t, d)->pipeline ? 1 : 0;
     }
 
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder,
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
         &(WGPURenderPassDescriptor){
             .colorAttachmentCount = 1,
             .colorAttachments = &color,
@@ -1308,7 +1301,7 @@ static void box_gpu_bake_project_record(
         .entryCount = 6,
         .entries = entries
     });
-    WGPUComputePassEncoder cpass = box_gpu_compute_begin(gpu, encoder, writes,
+    WGPUComputePassEncoder cpass = box_gpu_compute_pass(gpu, encoder, writes,
         "bake");
     wgpuComputePassEncoderSetPipeline(cpass, pipeline);
     wgpuComputePassEncoderSetBindGroup(cpass, 0, group, 0, NULL);
@@ -1539,8 +1532,8 @@ static void box_gpu_bake_chunk_capture(
     box_gpu_bake_params(gpu, b, pass, probes, count);
     if (caster) {
         box_gpu_cull_reset(gpu);
-        box_gpu_cull_capture_add(gpu, packet, pass->scene, 0, 0,
-            ECS_CONST_CAST(vec4*, cascade->matrix), 0);
+        box_gpu_cull_capture_cascade_add(gpu, packet, pass->scene,
+            ECS_CONST_CAST(vec4*, cascade->matrix));
         box_gpu_cull_upload(gpu);
     }
 

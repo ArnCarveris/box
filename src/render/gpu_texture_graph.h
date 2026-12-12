@@ -71,7 +71,6 @@
 
 /** A node kind the main thread sent */
 typedef struct box_gpu_tg_kind_t {
-    uint32_t output;            /**< TextureValueType of its value */
     uint32_t input_count;       /**< Inputs of a node */
     uint32_t param_size;        /**< Bytes of the parameters before the input constants */
     uint32_t coords_inputs;     /**< Bit j: input j without a node is the domain coordinates */
@@ -284,7 +283,6 @@ typedef struct box_gpu_texgraphs_t {
     ecs_vec_t pool;             /**< box_gpu_tg_pooled_t* */
     ecs_vec_t reads;            /**< box_gpu_tg_read_t* */
     char *prelude;              /**< Shared code of the stages, NULL until it arrived */
-    int32_t prelude_lines;      /**< Lines of prelude */
     uint64_t prelude_hash;      /**< Hash of prelude */
     uint32_t next_shader;       /**< Shader handle of the next stage */
     WGPUTexture none;           /**< 1x1 zero texture bound for inputs without a node */

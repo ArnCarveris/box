@@ -54,7 +54,7 @@ static void box_audio_synth_lfo_block(
             if (t >= 1) {
                 t -= (double)(int64_t)t;
                 if (m->wave == BOX_AUDIO_SYNTH_LFO_RANDOM) {
-                    m->held = box_audio_synth_noise(&src->lfo_rng);
+                    m->held = box_audio_noise(&src->lfo_rng);
                 }
             }
 
@@ -390,7 +390,7 @@ static inline float box_audio_synth_wave(
              box_audio_synth_blamp(t < 0.5 ? t + 0.5 : t - 0.5, dt));
         break;
     case BOX_AUDIO_SYNTH_NOISE:
-        x = box_audio_synth_noise(rng);
+        x = box_audio_noise(rng);
         break;
     case BOX_AUDIO_SYNTH_WAVETABLE:
         x = o->table ? box_audio_synth_table(o, t, dt) : box_audio_core_sin(t);
@@ -468,7 +468,7 @@ static inline double box_audio_synth_slope(
     double t)
 {
     return wave == BOX_AUDIO_SYNTH_TRIANGLE ? (t < 0.5 ? 4.0 : -4.0) :
-        2 * BOX_AUDIO_SYNTH_PI * (double)box_audio_core_sin(t + 0.25);
+        2 * BOX_AUDIO_PI * (double)box_audio_core_sin(t + 0.25);
 }
 
 /** Corrections of the edges of a wave that fall at unwrapped phases e, lo < e <= hi, seen from
@@ -844,7 +844,7 @@ static inline float box_audio_synth_bow_ring(
 
         j = contact * dv * r;
         if (b->noise > 0) {
-            j += b->noise * v * box_audio_synth_noise(&src->rng);
+            j += b->noise * v * box_audio_noise(&src->rng);
         }
 
         s->bowed = true;

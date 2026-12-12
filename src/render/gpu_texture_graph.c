@@ -1305,7 +1305,6 @@ void box_gpu_texture_node_kind_apply(
     }
 
     kind = ecs_os_calloc_t(box_gpu_tg_kind_t);
-    kind->output = desc->output;
     kind->input_count = desc->input_count > BOX_TEXTURE_NODE_INPUTS
         ? BOX_TEXTURE_NODE_INPUTS : desc->input_count;
     kind->coords_inputs = desc->coords_inputs;
@@ -1341,18 +1340,12 @@ void box_gpu_texture_graph_prelude(
 {
     box_gpu_texgraphs_t *tg = box_gpu_tg_get(gpu);
     const char *code = desc ? (const char*)(desc + 1) : NULL;
-    const char *c;
     ecs_os_free(tg->prelude);
     tg->prelude = NULL;
-    tg->prelude_lines = 0;
     tg->prelude_hash = 0;
     if (op != BOX_RENDER_DESTROY && code && desc->code_size) {
         tg->prelude = ecs_os_strdup(code);
         tg->prelude_hash = box_gpu_tg_hash(BOX_GPU_TG_FNV_BASIS, code, strlen(code));
-        for (c = code; *c; c ++) {
-            tg->prelude_lines += *c == '\n';
-        }
-
         box_gpu_shader_report(gpu, BOX_RENDER_SHADER_TEXTURE_GRAPH, desc->revision, NULL,
             code + desc->code_size);
     }
@@ -1773,7 +1766,7 @@ void box_gpu_texture_graphs_evaluate(
             .beginningOfPassWriteIndex = (uint32_t)stamp * 2,
             .endOfPassWriteIndex = (uint32_t)stamp * 2 + 1
         };
-        WGPUComputePassEncoder cpass = box_gpu_compute_begin(gpu, encoder,
+        WGPUComputePassEncoder cpass = box_gpu_compute_pass(gpu, encoder,
             stamp >= 0 ? &writes : NULL, "texture graphs");
         for (; i < count && ev[i].pass == pass; i ++) {
             if (ev[i].key == BOX_GPU_TG_BLEND) {

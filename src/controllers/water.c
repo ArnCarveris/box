@@ -61,7 +61,7 @@ static bool box_water_shut_out(
         for (int32_t i = 0; i < it.count; i ++) {
             ecs_entity_t v = it.entities[i];
             result = result || (!box_water_under(world, e, v) &&
-                box_render_scene_of(world, v) == body->scene &&
+                box_view_scene_of(world, v) == body->scene &&
                 box_vessel_holds(world, v, &vessel[i], point));
         }
     }

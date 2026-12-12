@@ -111,6 +111,8 @@
 /** Shader handle of the engine shader that draws the frozen camera of the debug pass of a view */
 #define BOX_RENDER_SHADER_DEBUG_FRUSTUM (23)
 
+#define BOX_RENDER_SHADER_DEBUG_CASCADES (25)
+
 /** Shader handle of the engine shader of the color grading pass */
 #define BOX_RENDER_SHADER_GRADING (56)
 
@@ -568,6 +570,146 @@ typedef enum box_render_resource_kind_t {
     BOX_RENDER_TEXTURE_NODE_KIND /**< Node kind of the texture graphs whose id is its handle,
                              *   box_render_texture_node_kind_t */
 } box_render_resource_kind_t;
+
+/** Description of a BOX_RENDER_TEXTURE_NODE_KIND create, followed by the name of its WGSL
+ * function and its WGSL source, each null terminated; its handle is its TextureNodeKind.id.
+ *
+ * Kinds are sent before the graphs that use them, and again to a restarted backend.
+ */
+typedef struct box_render_texture_node_kind_t {
+    uint32_t output;            /**< TextureValueType of the value of a node */
+    uint32_t input_count;       /**< Inputs of a node */
+    uint32_t input_types[BOX_TEXTURE_NODE_INPUTS]; /**< TextureValueType of each input */
+    uint32_t coords_inputs;     /**< Bit j: input j without a node is the domain coordinates */
+    uint32_t param_size;        /**< Bytes of the parameters of a node, a multiple of 16 */
+    uint32_t flags;             /**< BOX_TEXTURE_NODE_NEIGHBOURHOOD, _ANIMATED, _TIME_SCALE,
+                                 *   _PLANE, _SAMPLES */
+    uint32_t passes;            /**< Passes of the function, from 1 */
+    uint32_t function_size;     /**< Bytes of the function name, its terminator included */
+    uint32_t source_size;       /**< Bytes of the source, its terminator included */
+} box_render_texture_node_kind_t;
+
+/** A node of a compiled texture graph, which comes after the nodes of its inputs */
+typedef struct box_render_texture_graph_node_t {
+    uint32_t kind;              /**< Id of its BOX_RENDER_TEXTURE_NODE_KIND */
+    uint32_t output;            /**< TextureValueType of its value */
+    int32_t inputs[BOX_TEXTURE_NODE_INPUTS]; /**< Index of the node of each input, -1 for the
+                                 *   constant of the input in its parameters */
+    uint32_t params;            /**< Offset of its bytes in the parameter block: the parameters
+                                 *   of its kind, then a vec4 per input, the constant of an
+                                 *   input without a node (zero without one) */
+    uint32_t param_size;        /**< Bytes of the node in the parameter block */
+    int32_t texture;            /**< Index of the texture a node of a sampling kind samples in
+                                 *   the textures of the graph, -1 for none */
+    uint32_t window;            /**< Offset of the window elements of a node of a kind with a
+                                 *   window function on DomainWorld in the parameter block,
+                                 *   after the bytes of every node; 0 for none */
+} box_render_texture_graph_node_t;
+
+/** Flag of a texture of a compiled texture graph whose color channels read as stored, not
+ * decoded from display encoding */
+#define BOX_RENDER_TEXTURE_GRAPH_LINEAR (1u << 0)
+
+/** A texture a compiled texture graph samples. Which image it is does not belong to the
+ * structure of the graph, so another one only changes the bindings of its stages. */
+typedef struct box_render_texture_graph_texture_t {
+    uint32_t handle;            /**< Texture handle of the image, BOX_RENDER_TEXTURE_TARGET with
+                                 *   a target handle for the image of a surface, 0 for none */
+    uint32_t flags;             /**< BOX_RENDER_TEXTURE_GRAPH_LINEAR */
+} box_render_texture_graph_texture_t;
+
+/** Description of a BOX_RENDER_TEXTURE_GRAPH create, followed by node_count nodes in
+ * topological order, the output last, then param_size bytes of parameters, then texture_count
+ * textures.
+ *
+ * The handle is the texture handle the image goes to. A change of the parameters only keeps
+ * structure_hash, so the backend keeps the pipeline it evaluates the graph with.
+ */
+typedef struct box_render_texture_graph_t {
+    uint32_t width;             /**< Width of the image */
+    uint32_t height;            /**< Height of the image */
+    uint32_t domain;            /**< TextureGraphDomain of the coordinates */
+    uint32_t format;            /**< TextureGraphFormat of the image */
+    uint32_t node_count;        /**< Nodes after the description */
+    uint32_t param_size;        /**< Parameter bytes after the nodes */
+    uint64_t structure_hash;    /**< Hash of the kinds and edges of the nodes */
+    uint64_t param_hash;        /**< Hash of the parameter bytes */
+    uint32_t serial;            /**< Graphs sent for the texture, which the outcome of the
+                                 *   evaluation names (box_render_texture_graph_result_t) */
+    float rate;                 /**< Updates per second of an animated graph, 0 for every
+                                 *   frame (TextureGraph.rate) */
+    uint32_t texture_count;     /**< Textures after the parameters */
+    uint32_t interpolate;       /**< 1 to crossfade keyframes of an animated graph with a rate
+                                 *   (TextureGraph.interpolate) */
+    float priority;             /**< Order in which a frame that spreads its evaluations
+                                 *   evaluates the graphs out of date, higher first
+                                 *   (TextureGraph.priority) */
+    float region[4];            /**< Longitude start and end, latitude start and end of the
+                                 *   image on the sphere in radians, resolved (whole sphere
+                                 *   (0, 2 pi, -pi / 2, pi / 2) by default), 0 on the plane */
+    double origin[2];           /**< World x and z of the first texel on DomainWorld, 0 else */
+    float spacing[2];           /**< Meters between neighbouring texels along x and z on
+                                 *   DomainWorld, 0 else */
+    uint32_t apron;             /**< Texels the stages before the output grow the image by on
+                                 *   each side on DomainWorld for the reach of the neighbourhood
+                                 *   nodes, 0 else */
+} box_render_texture_graph_t;
+
+/** Get the nodes of a compiled texture graph.
+ *
+ * @param graph The description
+ * @return Its node_count nodes
+ */
+static inline const box_render_texture_graph_node_t* box_render_texture_graph_nodes(
+    const box_render_texture_graph_t *graph)
+{
+    return (const box_render_texture_graph_node_t*)(graph + 1);
+}
+
+/** Get the parameter bytes of a compiled texture graph.
+ *
+ * @param graph The description
+ * @return Its param_size bytes
+ */
+static inline const uint8_t* box_render_texture_graph_params(
+    const box_render_texture_graph_t *graph)
+{
+    return (const uint8_t*)(box_render_texture_graph_nodes(graph) + graph->node_count);
+}
+
+/** Get the textures a compiled texture graph samples.
+ *
+ * @param graph The description
+ * @return Its texture_count textures
+ */
+static inline const box_render_texture_graph_texture_t* box_render_texture_graph_textures(
+    const box_render_texture_graph_t *graph)
+{
+    return (const box_render_texture_graph_texture_t*)(box_render_texture_graph_params(graph) +
+        graph->param_size);
+}
+
+/** Get the name of the WGSL function of a node kind.
+ *
+ * @param kind The description
+ * @return The null terminated name
+ */
+static inline const char* box_render_texture_node_kind_function(
+    const box_render_texture_node_kind_t *kind)
+{
+    return (const char*)(kind + 1);
+}
+
+/** Get the WGSL source of a node kind.
+ *
+ * @param kind The description
+ * @return The null terminated source
+ */
+static inline const char* box_render_texture_node_kind_source(
+    const box_render_texture_node_kind_t *kind)
+{
+    return box_render_texture_node_kind_function(kind) + kind->function_size;
+}
 
 /** What a resource change does to its object */
 typedef enum box_render_resource_op_t {
@@ -1133,6 +1275,13 @@ typedef struct box_render_portal_region_t {
     uint16_t levels;        /**< Bit per level its batches draw in, 0 when the view does not
                              *   see it */
 } box_render_portal_region_t;
+/** Planes of the frustum a view culls with, box_render_view_frustum */
+typedef struct box_render_frustum_t {
+    vec4 planes[6];         /**< Normals of unit length facing inward */
+    int32_t count;          /**< Planes in planes, only the near and far ones for an
+                             *   orthographic camera sized by its surface */
+} box_render_frustum_t;
+
 /** The frozen camera of a view (ViewFreeze), which culls in place of the camera that draws */
 typedef struct box_render_view_freeze_t {
     bool enabled;           /**< The view is frozen, else the other members are zero */
@@ -1158,7 +1307,13 @@ typedef struct box_render_view_t {
     Camera camera_data;         /**< Settings of the camera */
     box_render_view_freeze_t freeze; /**< Frozen camera of the view, read what culls through
                                  *   box_render_view_cull_camera and its siblings */
+    box_render_frustum_t frustum; /**< Frustum of the camera it culls with, which the extracts
+                                 *   test shapes against (box_render_view_sees) */
     ClearSettings clear;        /**< Clear settings of the view */
+    LightSettings light_settings; /**< View.lighting with its scene resolved to the scene whose
+                                 *   lights light the view; all zero but the scene, which is
+                                 *   the scene of the view, without a View */
+    ShadowSettings shadow_settings; /**< View.shadows, all zero without a View */
     uint32_t target;            /**< Handle of the only target that renders the view, 0 for any */
     bool claimed;               /**< A surface has the parent of the view as its view_root, so
                                  *   surfaces without a view_root skip the view */
@@ -3004,6 +3159,9 @@ typedef struct box_render_transition_record_t {
                                      *   padding zeroed */
 } box_render_transition_record_t;
 
+/** Vectors of a packet, box_render_packet_t.vecs */
+#define BOX_RENDER_PACKET_VECS (43)
+
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
  * The vectors keep their storage when the packet is reused, so a frame that needs no more
@@ -3029,71 +3187,79 @@ typedef struct box_render_packet_t {
                              *   bounds the mips of the opaque snapshot that render */
     int64_t texture_graph_budget; /**< Bytes the cache of the texture graph values holds at
                              *   most (TextureGraphCache.budget), 0 for the default */
-    ecs_vec_t resources;    /**< box_render_resource_t in the order they were made */
-    ecs_vec_t uploads;      /**< box_render_upload_t in the order they were made */
-    ecs_vec_t scatters;     /**< box_render_scatter_t, run after the uploads */
-    ecs_vec_t composes;     /**< box_render_compose_t, run after the scatters */
-    ecs_vec_t copies;       /**< box_render_copy_t, run after the resources and before the
-                             *   uploads */
-    ecs_vec_t views;        /**< box_render_view_t in render order */
-    ecs_vec_t batches;      /**< box_render_batch_t */
-    ecs_vec_t targets;      /**< box_render_target_t in the order they render */
-    ecs_vec_t effects;      /**< box_render_effect_t, the effect passes of the views */
-    ecs_vec_t bakes;        /**< box_render_bake_batch_t, the probe captures of the frame */
-    ecs_vec_t probes;       /**< box_render_probe_capture_t of the bake and reflection batches */
-    ecs_vec_t reflections;  /**< box_render_reflect_batch_t, the reflection captures of the frame */
-    ecs_vec_t particles;    /**< box_render_particle_pool_t, simulated after the scatters */
-    ecs_vec_t shadow_atlases; /**< box_render_shadow_atlas_t, the atlases with tiles */
-    ecs_vec_t shadow_tiles; /**< box_render_shadow_tile_t of those atlases */
-    ecs_vec_t fog_volumes;  /**< box_render_fog_volume_t, the fog volumes of the views */
-    ecs_vec_t planet_atmospheres; /**< box_render_planet_atmos_t, the planet atmosphere shells
-                             *   of the views */
-    ecs_vec_t star_fields;  /**< box_render_star_field_t, the star fields of the views */
-    ecs_vec_t planet_lights; /**< box_render_planet_light_t, the planets whose sun the mesh
-                             *   instances with a planet light slot are lit by */
-    ecs_vec_t planar_reflections; /**< box_render_planar_t, the planar reflections of the
-                             *   views */
-    ecs_vec_t water_ripples; /**< box_render_water_ripples_t, the fields of WaterRipples,
-                             *   stepped before the targets */
-    ecs_vec_t ripple_sources; /**< box_render_ripple_source_t of those fields */
-    ecs_vec_t ripple_flows; /**< box_render_ripple_flow_t of those fields */
-    ecs_vec_t water_spectra; /**< box_render_water_spectrum_t, the spectra of WaterSpectrum,
-                             *   evolved before the targets */
-    ecs_vec_t impostor_blits; /**< box_render_impostor_blit_t, the impostor frames copied into
-                             *   their atlases after the targets rendered */
-    ecs_vec_t impostor_reads; /**< box_render_impostor_read_t, impostor atlases written to PNG
-                             *   files after the blits */
-    ecs_vec_t terrain_heights; /**< box_render_terrain_height_t, the heights of the terrain
-                             *   tiles that draw, copied after the texture graphs evaluated */
-    ecs_vec_t terrain_bakes; /**< box_render_terrain_bake_t, the terrain tiles that draw with
-                             *   a bake atlas */
-    ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */
-    ecs_vec_t terrain_samples; /**< box_render_terrain_sample_t, the terrains with
-                             *   TerrainSampled, bound after their heights were copied */
-    ecs_vec_t grasses;      /**< box_render_grass_t, the Grass entities, whose blades the lit
-                             *   views of their scene place and draw */
-    ecs_vec_t debug_boxes;  /**< box_render_debug_box_t, the boxes of the spatial index trees
-                             *   of the views */
-    ecs_vec_t debug_poses;  /**< mat4, the matrices that place the boxes of the views */
-    ecs_vec_t portal_debug_boxes; /**< box_render_debug_box_t, the lines of the portal worlds of
-                                   *   the views before box_render_debug_bvh copies them to
-                                   *   the debug boxes; not copied with the packet */
-    ecs_vec_t portal_debug_poses; /**< mat4, the matrices that place those boxes */
-    ecs_vec_t portals;      /**< vec4, the portal visibility blocks of the views
-                             *   (box_portal_block_pack) */
-    ecs_vec_t areas;        /**< vec4, the shading blocks of the areas of the views
-                             *   (box_portal_shade_pack) */
-    ecs_vec_t sunlit;       /**< bool, per view per area of the portal index whether the sun
-                             *   lights it (box_portal_shade_desc_t.sunlit) */
-    ecs_vec_t portal_marks; /**< box_render_portal_mark_t, the portals the views mark in their
-                             *   stencil */
-    ecs_vec_t portal_mark_verts; /**< vec4, vertices of the portal marks relative to the render
-                                  *   origin, w 1 */
-    ecs_vec_t portal_regions; /**< box_render_portal_region_t, per view and area what the view
-                               *   sees of the area */
-    ecs_vec_t transitions;  /**< box_render_transition_record_t in the order they were made,
-                             *   empty in a world without Transition */
-    ecs_vec_t data;         /**< Bytes the resources and uploads point into */
+    union {                 /**< The vectors, by name or as vecs */
+        struct {            /**< The vectors by name */
+            ecs_vec_t resources;    /**< box_render_resource_t in the order they were made */
+            ecs_vec_t uploads;      /**< box_render_upload_t in the order they were made */
+            ecs_vec_t scatters;     /**< box_render_scatter_t, run after the uploads */
+            ecs_vec_t composes;     /**< box_render_compose_t, run after the scatters */
+            ecs_vec_t copies;       /**< box_render_copy_t, run after the resources and before
+                                     *   the uploads */
+            ecs_vec_t views;        /**< box_render_view_t in render order */
+            ecs_vec_t batches;      /**< box_render_batch_t */
+            ecs_vec_t targets;      /**< box_render_target_t in the order they render */
+            ecs_vec_t effects;      /**< box_render_effect_t, the effect passes of the views */
+            ecs_vec_t bakes;        /**< box_render_bake_batch_t, the probe captures of the frame */
+            ecs_vec_t probes;       /**< box_render_probe_capture_t of the bake and reflection
+                                     *   batches */
+            ecs_vec_t reflections;  /**< box_render_reflect_batch_t, the reflection captures of
+                                     *   the frame */
+            ecs_vec_t particles;    /**< box_render_particle_pool_t, simulated after the scatters */
+            ecs_vec_t shadow_atlases; /**< box_render_shadow_atlas_t, the atlases with tiles */
+            ecs_vec_t shadow_tiles; /**< box_render_shadow_tile_t of those atlases */
+            ecs_vec_t fog_volumes;  /**< box_render_fog_volume_t, the fog volumes of the views */
+            ecs_vec_t planet_atmospheres; /**< box_render_planet_atmos_t, the planet atmosphere
+                                     *   shells of the views */
+            ecs_vec_t star_fields;  /**< box_render_star_field_t, the star fields of the views */
+            ecs_vec_t planet_lights; /**< box_render_planet_light_t, the planets whose sun the
+                                     *   mesh instances with a planet light slot are lit by */
+            ecs_vec_t planar_reflections; /**< box_render_planar_t, the planar reflections of the
+                                     *   views */
+            ecs_vec_t water_ripples; /**< box_render_water_ripples_t, the fields of WaterRipples,
+                                     *   stepped before the targets */
+            ecs_vec_t ripple_sources; /**< box_render_ripple_source_t of those fields */
+            ecs_vec_t ripple_flows; /**< box_render_ripple_flow_t of those fields */
+            ecs_vec_t water_spectra; /**< box_render_water_spectrum_t, the spectra of
+                                     *   WaterSpectrum, evolved before the targets */
+            ecs_vec_t impostor_blits; /**< box_render_impostor_blit_t, the impostor frames copied
+                                     *   into their atlases after the targets rendered */
+            ecs_vec_t impostor_reads; /**< box_render_impostor_read_t, impostor atlases written
+                                     *   to PNG files after the blits */
+            ecs_vec_t terrain_heights; /**< box_render_terrain_height_t, the heights of the
+                                     *   terrain tiles that draw, copied after the texture graphs
+                                     *   evaluated */
+            ecs_vec_t terrain_bakes; /**< box_render_terrain_bake_t, the terrain tiles that draw
+                                     *   with a bake atlas */
+            ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */
+            ecs_vec_t terrain_samples; /**< box_render_terrain_sample_t, the terrains with
+                                     *   TerrainSampled, bound after their heights were copied */
+            ecs_vec_t grasses;      /**< box_render_grass_t, the Grass entities, whose blades the
+                                     *   lit views of their scene place and draw */
+            ecs_vec_t debug_boxes;  /**< box_render_debug_box_t, the boxes of the spatial index
+                                     *   trees of the views */
+            ecs_vec_t debug_poses;  /**< mat4, the matrices that place the boxes of the views */
+            ecs_vec_t portal_debug_boxes; /**< box_render_debug_box_t, the lines of the portal
+                                     *   worlds of the views before box_render_debug_bvh copies
+                                     *   them to the debug boxes */
+            ecs_vec_t portal_debug_poses; /**< mat4, the matrices that place those boxes */
+            ecs_vec_t portals;      /**< vec4, the portal visibility blocks of the views
+                                     *   (box_portal_block_pack) */
+            ecs_vec_t areas;        /**< vec4, the shading blocks of the areas of the views
+                                     *   (box_portal_shade_pack) */
+            ecs_vec_t sunlit;       /**< bool, per view per area of the portal index whether the
+                                     *   sun lights it (box_portal_shade_desc_t.sunlit) */
+            ecs_vec_t portal_marks; /**< box_render_portal_mark_t, the portals the views mark in
+                                     *   their stencil */
+            ecs_vec_t portal_mark_verts; /**< vec4, vertices of the portal marks relative to the
+                                     *   render origin, w 1 */
+            ecs_vec_t portal_regions; /**< box_render_portal_region_t, per view and area what the
+                                     *   view sees of the area */
+            ecs_vec_t transitions;  /**< box_render_transition_record_t in the order they were
+                                     *   made, empty in a world without Transition */
+            ecs_vec_t data;         /**< Bytes the resources and uploads point into */
+        };
+        ecs_vec_t vecs[BOX_RENDER_PACKET_VECS]; /**< The vectors above, in their order */
+    };
     int32_t generation;     /**< Backend generation the extract built it for, the ring drops a
                              *   packet of an older generation instead of rendering it */
     int32_t data_idle;      /**< Resets in a row whose frame used little of a data block above
@@ -3121,7 +3287,7 @@ typedef struct box_render_backend_t {
                                  *   the extract send everything again */
 } box_render_backend_t;
 
-/** Backend that renders nothing and records what it received, the default backend */
+/** Backend that renders nothing and records what it received, installed by tests */
 typedef struct box_render_null_t {
     int32_t inits;              /**< Calls to init */
     int32_t finis;              /**< Calls to fini */
@@ -3132,10 +3298,8 @@ typedef struct box_render_null_t {
     int64_t frame;              /**< Frame of the last packet */
     double time;                /**< Time of the last packet */
     float delta;                /**< Delta of the last packet */
-    int64_t views;              /**< Views received in total */
     int64_t batches;            /**< Batches received in total */
     int64_t uploads;            /**< Uploads received in total */
-    int64_t scatters;           /**< Scatters received in total */
     int64_t copies;             /**< Copies between buffers received in total */
     int64_t copy_bytes;         /**< Bytes those copies move in total */
     int64_t kept;               /**< Buffer creates received in total that keep the contents of

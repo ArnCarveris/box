@@ -36,8 +36,8 @@ void TerrainDraw_tiles_one_batch(void) {
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     test_assert(count > 0);
     for (i = 0; i < count; i ++) {
-        ecs_set(world, tiles[i]->texture, TextureStatus, {.state = TextureReady, .revision = 1});
-        ecs_set(world, tiles[i]->rough, TextureStatus, {.state = TextureReady, .revision = 1});
+        ecs_set(world, tiles[i]->shape.texture, TextureStatus, {.state = TextureReady, .revision = 1});
+        ecs_set(world, tiles[i]->shape.rough, TextureStatus, {.state = TextureReady, .revision = 1});
     }
 
     ecs_progress(world, 0);
@@ -70,7 +70,7 @@ void TerrainDraw_tiles_one_batch(void) {
         test_flt(surface->p[0][0], BOX_TERRAIN_SURFACE);
         int32_t found = -1;
         for (j = 0; j < count; j ++) {
-            if (tiles[j]->enabled && (float)tiles[j]->slot == surface->p[1][0]) {
+            if (tiles[j]->enabled && (float)tiles[j]->shape.slot == surface->p[1][0]) {
                 found = j;
             }
         }
@@ -118,8 +118,8 @@ void TerrainDraw_key_and_material_of_terrain(void) {
     int32_t count, i;
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     for (i = 0; i < count; i ++) {
-        ecs_set(world, tiles[i]->texture, TextureStatus, {.state = TextureReady, .revision = 1});
-        ecs_set(world, tiles[i]->rough, TextureStatus, {.state = TextureReady, .revision = 1});
+        ecs_set(world, tiles[i]->shape.texture, TextureStatus, {.state = TextureReady, .revision = 1});
+        ecs_set(world, tiles[i]->shape.rough, TextureStatus, {.state = TextureReady, .revision = 1});
     }
 
     ecs_progress(world, 0);
@@ -185,8 +185,8 @@ void TerrainDraw_remove_empties_batch(void) {
     int32_t count, i, batches = 0;
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     for (i = 0; i < count; i ++) {
-        ecs_set(world, tiles[i]->texture, TextureStatus, {.state = TextureReady, .revision = 1});
-        ecs_set(world, tiles[i]->rough, TextureStatus, {.state = TextureReady, .revision = 1});
+        ecs_set(world, tiles[i]->shape.texture, TextureStatus, {.state = TextureReady, .revision = 1});
+        ecs_set(world, tiles[i]->shape.rough, TextureStatus, {.state = TextureReady, .revision = 1});
     }
 
     ecs_progress(world, 0);
@@ -239,9 +239,9 @@ void TerrainDraw_instances_follow_tiles(void) {
         ecs_progress(world, 0);
         box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
         for (i = 0; i < count; i ++) {
-            ecs_set(world, tiles[i]->texture, TextureStatus, {
+            ecs_set(world, tiles[i]->shape.texture, TextureStatus, {
                 .state = TextureReady, .revision = 1});
-            ecs_set(world, tiles[i]->rough, TextureStatus, {
+            ecs_set(world, tiles[i]->shape.rough, TextureStatus, {
                 .state = TextureReady, .revision = 1});
         }
 
@@ -271,7 +271,7 @@ void TerrainDraw_instances_follow_tiles(void) {
             box_render_transform_position(t, position);
             int32_t found = -1;
             for (j = 0; j < count; j ++) {
-                if (tiles[j]->enabled && (float)tiles[j]->slot == surface->p[1][0]) {
+                if (tiles[j]->enabled && (float)tiles[j]->shape.slot == surface->p[1][0]) {
                     found = j;
                 }
             }

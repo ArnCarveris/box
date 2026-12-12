@@ -23,35 +23,6 @@ typedef struct box_cmd_meter_span_t {
     int32_t last;          /**< Last bar of bars= */
 } box_cmd_meter_span_t;
 
-/** Round a value to one decimal so that it never prints as -0.
- *
- * @param value The value
- * @return The value, 0 when it prints as 0
- */
-static double box_cmd_meter_round(
-    double value)
-{
-    return fabs(value) < 0.05 ? 0.0 : value;
-}
-
-/** Append a level with one decimal, -inf at the floor of the analysis.
- *
- * @param buf The output
- * @param value The level
- * @param unit The unit, such as "dBFS"
- */
-static void box_cmd_meter_level(
-    ecs_strbuf_t *buf,
-    float value,
-    const char *unit)
-{
-    if (value <= BOX_AUDIO_ANALYZE_FLOOR + 0.001f) {
-        ecs_strbuf_append(buf, "-inf %s", unit);
-    } else {
-        ecs_strbuf_append(buf, "%.1f %s", box_cmd_meter_round(value), unit);
-    }
-}
-
 /** Append the name of a channel: master or its path.
  *
  * @param world The world
@@ -367,8 +338,8 @@ static void box_cmd_meter_effects(
             ecs_strbuf_appendstr(buf, "never engages");
         } else {
             ecs_strbuf_append(buf, "reduction avg %.1f dB, max %.1f dB",
-                box_cmd_meter_round(box_audio_span_reduction_mean(r)),
-                box_cmd_meter_round(r->max));
+                box_cmd_audio_round(box_audio_span_reduction_mean(r), 1),
+                box_cmd_audio_round(r->max, 1));
         }
     }
 }
@@ -406,14 +377,14 @@ static char* box_cmd_meter_table(
         }
 
         ecs_strbuf_appendstr(&buf, ": peak ");
-        box_cmd_meter_level(&buf, r.peak, "dBFS");
+        box_cmd_audio_level(&buf, r.peak, 1, "dBFS");
         ecs_strbuf_appendstr(&buf, ", rms ");
-        box_cmd_meter_level(&buf, r.rms, "dB");
+        box_cmd_audio_level(&buf, r.rms, 1, "dB");
         if (r.loudness) {
             ecs_strbuf_appendstr(&buf, ", integrated ");
-            box_cmd_meter_level(&buf, r.integrated, "LUFS");
+            box_cmd_audio_level(&buf, r.integrated, 1, "LUFS");
             ecs_strbuf_appendstr(&buf, ", short-term max ");
-            box_cmd_meter_level(&buf, r.short_term_max, "LUFS");
+            box_cmd_audio_level(&buf, r.short_term_max, 1, "LUFS");
         } else if (r.peak > BOX_AUDIO_ANALYZE_FLOOR) {
             ecs_strbuf_appendstr(&buf, ", loudness not measured");
         } else {
@@ -434,16 +405,16 @@ static char* box_cmd_meter_table(
 
     if (loudest) {
         ecs_strbuf_append(&buf, "\nheadroom: %.1f dB, loudest ",
-            box_cmd_meter_round(-(double)loudest_peak));
+            box_cmd_audio_round(-(double)loudest_peak, 1));
         box_cmd_meter_name(world, &buf, loudest, master);
         ecs_strbuf_appendstr(&buf, " at ");
-        box_cmd_meter_level(&buf, loudest_peak, "dBFS");
+        box_cmd_audio_level(&buf, loudest_peak, 1, "dBFS");
     } else {
         ecs_strbuf_appendstr(&buf, "\nheadroom: every bus is silent");
     }
 
     ecs_strbuf_append(&buf, "; master limiter max reduction %.1f dB",
-        box_cmd_meter_round((double)job->limiter));
+        box_cmd_audio_round((double)job->limiter, 1));
 
     return ecs_strbuf_get(&buf);
 }

@@ -31,6 +31,26 @@ box_spatial_scene_t* box_spatial_scene(
     return result;
 }
 
+box_spatial_scenes_t box_spatial_scenes(
+    const box_spatial_t *index)
+{
+    return (box_spatial_scenes_t){ .index = index, .it = ecs_map_iter(&index->scenes) };
+}
+
+box_spatial_scene_t* box_spatial_scenes_next(
+    box_spatial_scenes_t *it)
+{
+    box_spatial_scene_t *result = NULL;
+    if (!it->root) {
+        it->root = true;
+        result = it->index->root;
+    } else if (ecs_map_next(&it->it)) {
+        result = ecs_map_ptr(&it->it);
+    }
+
+    return result;
+}
+
 box_spatial_item_t* box_spatial_item(
     const box_spatial_scene_t *s,
     int32_t item)
@@ -102,12 +122,12 @@ void box_spatial_free(
     box_spatial_t *index)
 {
     box_spatial_movers_fini(index);
-    ecs_map_iter_t it = ecs_map_iter(&index->scenes);
-    while (ecs_map_next(&it)) {
-        box_spatial_scene_free(ecs_map_ptr(&it));
+    box_spatial_scenes_t it = box_spatial_scenes(index);
+    box_spatial_scene_t *s;
+    while ((s = box_spatial_scenes_next(&it))) {
+        box_spatial_scene_free(s);
     }
 
-    box_spatial_scene_free(index->root);
     ecs_map_fini(&index->scenes);
     ecs_vec_fini_t(NULL, &index->dirty, ecs_entity_t);
     ecs_vec_fini_t(NULL, &index->rescoped, ecs_entity_t);
@@ -451,10 +471,11 @@ static int32_t box_spatial_scene_settle(
 int32_t box_spatial_settle(
     box_spatial_t *index)
 {
-    int32_t result = box_spatial_scene_settle(index->root, index->frame);
-    ecs_map_iter_t it = ecs_map_iter(&index->scenes);
-    while (ecs_map_next(&it)) {
-        result += box_spatial_scene_settle(ecs_map_ptr(&it), index->frame);
+    int32_t result = 0;
+    box_spatial_scenes_t it = box_spatial_scenes(index);
+    box_spatial_scene_t *s;
+    while ((s = box_spatial_scenes_next(&it))) {
+        result += box_spatial_scene_settle(s, index->frame);
     }
 
     return result;
@@ -463,10 +484,10 @@ int32_t box_spatial_settle(
 void box_spatial_move(
     box_spatial_t *index)
 {
-    box_spatial_scene_move(index->root);
-    ecs_map_iter_t it = ecs_map_iter(&index->scenes);
-    while (ecs_map_next(&it)) {
-        box_spatial_scene_move(ecs_map_ptr(&it));
+    box_spatial_scenes_t it = box_spatial_scenes(index);
+    box_spatial_scene_t *s;
+    while ((s = box_spatial_scenes_next(&it))) {
+        box_spatial_scene_move(s);
     }
 }
 
@@ -474,10 +495,10 @@ void box_spatial_commit(
     box_spatial_t *index)
 {
     int32_t i;
-    box_spatial_scene_commit(index, index->root);
-    ecs_map_iter_t it = ecs_map_iter(&index->scenes);
-    while (ecs_map_next(&it)) {
-        box_spatial_scene_commit(index, ecs_map_ptr(&it));
+    box_spatial_scenes_t it = box_spatial_scenes(index);
+    box_spatial_scene_t *cur;
+    while ((cur = box_spatial_scenes_next(&it))) {
+        box_spatial_scene_commit(index, cur);
     }
 
     for (i = 0; i < ecs_vec_count(&index->empty); i ++) {

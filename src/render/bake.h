@@ -26,6 +26,7 @@ typedef struct box_bake_flight_t {
 /** The bounds a shape had before a change, taken when the change happened */
 typedef struct box_bake_change_t {
     ecs_entity_t entity;    /**< The shape */
+    int32_t seq;            /**< Order of the record among the changes since the last extract */
     ecs_entity_t scene;     /**< Scene of the old bounds */
     bool old;               /**< The shape had bounds in a scene before the change */
     bool geometry;          /**< The change can move, add or remove surfaces, not only their look */
@@ -130,6 +131,8 @@ typedef struct box_bake_volume_t {
     float probe_spacing;    /**< LightBake.probe_spacing the grid was placed with */
     float bounds_padding;   /**< LightBake.bounds_padding the grid was placed with */
     bool placed;            /**< The grid was placed at least once */
+    uint64_t revision;      /**< Static revision of the spatial index of the scene the grid
+                             *   was placed at, see box_spatial_static_revision */
     bool seen;              /**< A LightBake of the scene exists in this frame */
     bool sent;              /**< The backend has the volume with this grid */
     bool viewed;            /**< A view of the scene is in the packet of this frame */
@@ -207,13 +210,14 @@ typedef struct box_render_bake_t {
     ecs_vec_t free_handles; /**< uint32_t, volume handles to reuse */
     uint32_t next_handle;   /**< Next volume handle */
     ecs_vec_t hits;         /**< ecs_entity_t, scratch of the overlap queries */
-    int32_t indexed;        /**< Entities of the spatial index at the last extract */
     ecs_vec_t picks;        /**< box_bake_pick_t, scratch of the choice of the next probes */
     ecs_vec_t captured;     /**< box_render_bake_result_t, scratch of the reported captures */
     float probe_ms;         /**< GPU milliseconds per probe capture */
     bool measured;          /**< probe_ms comes from a measurement */
     int32_t pending;        /**< Probes left in the volumes that can progress */
     ecs_vec_t changes;      /**< box_bake_change_t, shapes changed since the last extract */
+    ecs_vec_t layered;      /**< ecs_entity_t, entities whose PbrTextures or TextureTransform
+                             *   changed since the last extract, which TextureBlends may use */
     int64_t resolved;       /**< Changes box_bake_changes resolved into regions so far */
     ecs_vec_t regions;      /**< box_bake_region_t, what those shapes covered before and after
                              *   their change, kept until the next extract */
@@ -224,9 +228,7 @@ typedef struct box_render_bake_t {
                              *   volumes are sent relative to it */
     const void *lights_state; /**< State of the light extract, looked up once */
     ecs_map_t light_map;    /**< Light entity to its index in a light record, scratch */
-    const void *backend;    /**< Context of the backend the volumes were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     box_task_id_t task;     /**< Report of the probes left, 0 while no volume progresses */
     int32_t task_total;     /**< Total of the report at the last frame */
     bool task_finished;     /**< The report shows its total done and ends at the next frame */
@@ -278,6 +280,8 @@ int32_t box_bake_place(
  * @param v The volume
  * @param grid The new grid
  * @param probes Probes of the new grid
+ * @param carry Whether the probes the grids share keep their validity, false when the reach of
+ *        a probe changed
  */
 void box_bake_regrid(
     const ecs_world_t *world,
@@ -285,7 +289,8 @@ void box_bake_regrid(
     box_render_packet_t *p,
     box_bake_volume_t *v,
     const box_bake_grid_t *grid,
-    int32_t probes);
+    int32_t probes,
+    bool carry);
 
 /** Write the SH irradiance of the hemisphere ambient of view lights.
  *

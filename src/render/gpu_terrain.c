@@ -864,7 +864,7 @@ bool box_render_gpu_terrain_compute(
         .entries = bindings
     });
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    WGPUComputePassEncoder pass = box_gpu_compute_begin(gpu, encoder, NULL,
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL,
         "terrain");
     wgpuComputePassEncoderSetPipeline(pass, pipeline);
     wgpuComputePassEncoderSetBindGroup(pass, 0, sampled, 0, NULL);
@@ -1706,7 +1706,7 @@ static void box_gpu_terrain_bake_pass(
         };
     }
 
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder,
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
         &(WGPURenderPassDescriptor){
             .colorAttachmentCount = BOX_GPU_TERRAIN_BAKE_LAYERS,
             .colorAttachments = attachments

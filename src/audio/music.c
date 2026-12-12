@@ -15,38 +15,6 @@
 #include "../jobs/jobs.h"
 #include "../render/preprocess.h"
 
-/** Write a stop command into the batch of the frame.
- *
- * @param state The state
- * @param voice Handle of the voice
- */
-static void box_audio_stop_voice(
-    box_audio_module_t *state,
-    uint32_t voice)
-{
-    if (box_audio_reserve(state)) {
-        box_audio_write_stop(&state->writer, voice, 0);
-    }
-}
-
-/** Write a command that sets a parameter of a voice into the batch of the frame.
- *
- * @param state The state
- * @param voice Handle of the voice
- * @param param The parameter
- * @param value The value
- */
-static void box_audio_set_voice(
-    box_audio_module_t *state,
-    uint32_t voice,
-    box_audio_param_t param,
-    float value)
-{
-    if (box_audio_reserve(state)) {
-        box_audio_write_voice_set(&state->writer, voice, param, value, 0);
-    }
-}
-
 /** Free a decoder, its file and the chunk it fills.
  *
  * @param d The decoder, may be NULL
@@ -394,7 +362,6 @@ static void box_audio_music_submit(
     ecs_os_mutex_lock(sync->lock);
     sync->working ++;
     ecs_os_mutex_unlock(sync->lock);
-    state->stats.music_jobs ++;
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_audio_music_work,
         .complete = box_audio_music_complete,
@@ -667,18 +634,18 @@ static void box_audio_music_voice(
     }
 
     if (m->voice && !m->stopping && !play) {
-        box_audio_stop_voice(state, m->voice);
+        box_audio_stop(state, m->voice);
         m->stopping = true;
     }
 
     if (m->voice && !m->stopping) {
         if (m->volume != volume) {
-            box_audio_set_voice(state, m->voice, BOX_AUDIO_PARAM_VOLUME, volume);
+            box_audio_voice_set(state, m->voice, BOX_AUDIO_PARAM_VOLUME, volume);
             m->volume = volume;
         }
 
         if (m->bus != bus) {
-            box_audio_set_voice(state, m->voice, BOX_AUDIO_PARAM_BUS, (float)bus);
+            box_audio_voice_set(state, m->voice, BOX_AUDIO_PARAM_BUS, (float)bus);
             m->bus = bus;
         }
 
@@ -742,7 +709,7 @@ void box_audio_music_update(
 
         if (!m->entity) {
             if (m->voice && !m->stopping && t && m->serial == state->serial) {
-                box_audio_stop_voice(state, m->voice);
+                box_audio_stop(state, m->voice);
                 m->stopping = true;
             }
 

@@ -133,6 +133,7 @@ typedef struct AudioWavetable {
 /** What box.audio did with an Instrument */
 typedef struct AudioInstrumentState {
     bool clamped;           /**< The warning of a pitch past the limits of the core was logged */
+    uint64_t notes;         /**< Notes it played, for the random and alternate spread */
 } AudioInstrumentState;
 
 /** What box.audio did with a Track */
@@ -384,12 +385,9 @@ typedef struct box_audio_module_stats_t {
     int64_t effects;        /**< EFFECT commands written */
     int64_t not_ready;      /**< Plays dropped while their sound file loaded */
     int64_t decodes;        /**< Decodes of sound files submitted */
-    int64_t music_jobs;     /**< Decode jobs of streams submitted */
     int64_t music_starts;   /**< Voices of streams started */
     int64_t synths;         /**< Compiles of synth sounds */
     int64_t notes;          /**< Notes of instruments sent */
-    int64_t emitter_plays;  /**< Plays of emitters sent */
-    int64_t emitter_skipped; /**< Plays of emitters skipped */
 } box_audio_module_stats_t;
 
 /** A capture that waits for its frames */
@@ -984,8 +982,6 @@ typedef struct box_audio_module_t {
     uint8_t order[BOX_AUDIO_BUS_MAX]; /**< Bus indices of the last valid order, master last */
     int32_t order_count;          /**< Buses in order */
     ecs_map_t voices;             /**< Voice handle to source entity */
-    ecs_map_t spread_notes;       /**< Instrument entity to the count of the notes it played,
-                                   *   for the random and alternate spread */
     ecs_vec_t oneshots;           /**< box_audio_oneshot_t */
     ecs_vec_t plays;              /**< box_audio_play_t */
     ecs_vec_t notes;              /**< box_audio_note_t */
@@ -998,7 +994,6 @@ typedef struct box_audio_module_t {
     box_audio_sample_sync_t *sample_sync; /**< Decodes in flight */
     box_task_track_t sample_task; /**< Report of the decodes in flight */
     ecs_query_t *sample_users;    /**< AudioSample, to update the status of its entities */
-    ecs_query_t *music_query;     /**< AudioStream with AudioMusic, disabled ones included */
     ecs_vec_t music;              /**< box_audio_music_t*, the streams, retired ones included */
     uint64_t next_music;          /**< Key of the next stream */
     box_audio_music_t *music_active; /**< The stream of an entity, the one that may play */

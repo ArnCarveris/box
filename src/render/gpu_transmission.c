@@ -504,7 +504,7 @@ void box_gpu_transmission_record(
             .loadOp = WGPULoadOp_Clear,
             .storeOp = WGPUStoreOp_Store
         };
-        WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder,
+        WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
             &(WGPURenderPassDescriptor){
                 .colorAttachmentCount = 1,
                 .colorAttachments = &attachment

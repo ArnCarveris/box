@@ -655,8 +655,10 @@ fn fs(in: FullscreenOut) -> @location(0) vec4f {
     let pixel = vec2i(in.pos.xy);
     let uv = in.pos.xy * view.viewport.zw;
     let depth = textureLoad(depth_texture, pixel, 0);
-    var result = lookup(uv, depth);
-    if (froxel.segment.x != SEGMENT_FULL) {
+    var result: vec4f;
+    if (froxel.segment.x == SEGMENT_FULL) {
+        result = lookup(uv, depth);
+    } else {
         // Reversed Z: a transmissive surface in front of the opaque depth is greater.
         let glass = textureLoad(glass_texture, pixel, 0);
         let has_glass = glass > depth;
@@ -666,10 +668,14 @@ fn fs(in: FullscreenOut) -> @location(0) vec4f {
             }
 
             result = lookup(uv, glass);
-        } else if (has_glass) {
-            let front = lookup(uv, glass);
-            let t = max(front.a, 1e-4);
-            result = vec4f(max(result.rgb - front.rgb, vec3f(0.0)) / t, saturate(result.a / t));
+        } else {
+            result = lookup(uv, depth);
+            if (has_glass) {
+                let front = lookup(uv, glass);
+                let t = max(front.a, 1e-4);
+                result = vec4f(max(result.rgb - front.rgb, vec3f(0.0)) / t,
+                    saturate(result.a / t));
+            }
         }
     }
 

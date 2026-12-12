@@ -487,6 +487,17 @@ typedef struct box_draw_sorted_t {
     int32_t slot;           /**< Slot of the instance in the batch */
 } box_draw_sorted_t;
 
+/** What the draw order knows of an entity or an ancestor of one, from one walk up its
+ * hierarchy */
+typedef struct box_draw_order_node_t {
+    uint32_t first;         /**< Offset of its path in the keys of the order */
+    int32_t depth;          /**< Keys in its path */
+    uint32_t z;             /**< Its z key, which a changed Position z is compared with */
+    bool floating;          /**< It or an ancestor floats (LayoutFloat without clip) */
+    ecs_entity_t tree;      /**< Topmost of it and its ancestors that is not a scene root, 0
+                             *   when every one is */
+} box_draw_order_node_t;
+
 /** An entity with 2D slots in the draw order */
 typedef struct box_draw_order_t {
     ecs_entity_t entity;    /**< The entity, its shape slot first and then its glyph slots */
@@ -861,21 +872,20 @@ typedef struct box_render_draws_t {
     ecs_vec_t order;            /**< box_draw_order_t, the entities with 2D slots in order */
     ecs_map_t ordered;          /**< Entity of the order to 1 */
     ecs_vec_t order_keys;       /**< uint64_t, the paths of the order */
-    ecs_map_t paths;            /**< Entity to the offset and depth of its path, while ordering */
+    ecs_vec_t order_nodes;      /**< box_draw_order_node_t of the entities of the order and of
+                                 *   their ancestors */
+    ecs_map_t paths;            /**< Entity of the order or ancestor of one to its node */
     ecs_vec_t runs;             /**< box_draw_run_t, the order as runs of consecutive slots */
     ecs_vec_t ordered_parents;  /**< box_draw_parent_t, parents the order read the order of */
     ecs_vec_t ordered_children; /**< ecs_entity_t, children of ordered_parents as read */
     ecs_map_t ranks;            /**< Child to its rank, while the order is made */
     ecs_map_t parents;          /**< Parents whose children have a rank, while the order is made */
-    ecs_map_t order_z;          /**< Entity of a path to the z key it was ordered by */
     ecs_map_t tree_ranks;       /**< Tree of the order to its next rank and its count of ranks,
                                  *   while the runs are made */
     ecs_map_t overlays;         /**< Clipped overlays (LayoutFloat.clip) to 1 and floats with
                                  *   hide_clipped to 2, so a set LayoutFloat changes the order or
                                  *   the clip indices of the subtree only when these changed */
-    const void *backend;        /**< Context of the backend the GPU state was sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     box_render_draws_stats_t stats; /**< Counters of the last extract */
     box_draw_clips_t clips;     /**< The clip areas of the 2D draws */
     const ecs_table_t *scene_table; /**< Table whose entities share scene_of while processing */
@@ -1382,27 +1392,6 @@ void box_draws_frame_record(
     const box_draw_frame_src_t *src,
     box_render_transform_t *out,
     const box_render_transform_t *model);
-
-/** Find the mover of a shape: the nearest of its ancestors that owns DynamicTransform, or has
- * it without inheriting it from DynamicTransformSpread, as an instance of a dynamic prefab does.
- *
- * @param world The world
- * @param e The shape
- * @return The mover, 0 when no ancestor is one
- */
-ecs_entity_t box_draws_mover_of(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
-/** Find the mover of an entity, the entity itself when it is one (box_draws_mover_of).
- *
- * @param world The world
- * @param e The entity
- * @return The mover, 0 when neither the entity nor an ancestor is one
- */
-ecs_entity_t box_draws_mover_at(
-    const ecs_world_t *world,
-    ecs_entity_t e);
 
 /** Write the frame record of a slot of a frame batch from the texture frame of its shape.
  *
@@ -2172,19 +2161,6 @@ void box_draws_water_caustics_advance(
 void box_draws_water_caustics_fini(
     box_draw_materials_t *m);
 
-/** Compute the rim factor of a Fresnel, the C twin of fresnel_factor of material.wgsl:
- * saturate(bias + pow(1 - saturate(ndv), power)), 1 - ndv kept above 1e-6.
- *
- * @param ndv Cosine between the shading normal and the direction toward the camera
- * @param power Fresnel.power
- * @param bias Fresnel.bias
- * @return The factor, 0..1
- */
-float box_draws_fresnel_factor(
-    float ndv,
-    float power,
-    float bias);
-
 /** Phase of the noise of a Distortion at a time: speed times time wrapped to [0, 1) in double
  * precision, the period over which the noise of mesh_extended.wgsl repeats in time.
  *
@@ -2215,59 +2191,6 @@ float box_draws_water_shore_phase(
  */
 float box_draws_water_flow_phase(
     double time);
-
-/** Mix factor of the deep color of a Water body, the C twin of water_depth_mix of
- * material.wgsl: 1 - exp(-3 d / depth), 1 for an infinite depth (the sky behind).
- *
- * @param d Depth of the water at the pixel along its normal, world units
- * @param depth Water.depth, at least BOX_RENDER_WATER_MIN
- * @return The factor, 0..1
- */
-float box_draws_water_depth_mix(
-    float d,
-    float depth);
-
-/** Share of the scene behind a Water that shows through its body, the C twin of
- * water_transmittance of material.wgsl: exp(-3 ray_length / visibility), 0 for an infinite
- * ray (the sky behind).
- *
- * @param ray_length Water along the view ray, world units
- * @param visibility Water.visibility, at least BOX_RENDER_WATER_MIN
- * @return The transmittance, 0..1
- */
-float box_draws_water_transmittance(
-    float ray_length,
-    float visibility);
-
-/** Tint of one channel of the scene behind a Water, the C twin of water_absorbed of
- * material.wgsl: absorption to the power of ray_length / visibility, 1 for an infinite ray (the
- * sky behind, which shows nothing) and for a white absorption.
- *
- * @param absorption Channel of Water.absorption in linear light, 0..1
- * @param ray_length Water along the view ray, world units
- * @param visibility Water.visibility, at least BOX_RENDER_WATER_MIN
- * @return The tint, 0..1
- */
-float box_draws_water_absorption(
-    float absorption,
-    float ray_length,
-    float visibility);
-
-/** Foam factor of a Water, the C twin of water_foam of material.wgsl: saturate(1 - d /
- * foam_width), 0 for a width of 0. With a texture the band is cut at the red of the texture,
- * smoothstep(t, t + 0.1, tex) with t = 1 - band, so the foam thins out toward its edge.
- *
- * @param d Depth of the water at the pixel along its normal, world units
- * @param foam_width Water.foam_width
- * @param textured Whether the foam is broken up by a texture
- * @param tex Red of the foam texture at the pixel, ignored without one
- * @return The foam, 0..1
- */
-float box_draws_water_foam(
-    float d,
-    float foam_width,
-    bool textured,
-    float tex);
 
 /** Compute the offsets of a TextureScroll at a time: velocity times time per axis in double
  * precision, wrapped to 0..2 and kept positive, so WrapMirror tiles stay continuous. A velocity

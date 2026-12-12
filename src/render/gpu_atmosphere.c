@@ -672,23 +672,6 @@ done:
     return result;
 }
 
-/** Get the nanoseconds of one tick of the timestamps.
- *
- * @param gpu The backend
- * @return The period, 1 in the browser, which resolves timestamps in nanoseconds
- */
-static double box_gpu_atmos_period(
-    box_gpu_t *gpu)
-{
-#ifdef __EMSCRIPTEN__
-    (void)gpu;
-
-    return 1.0;
-#else
-    return (double)wgpuQueueGetTimestampPeriod(gpu->queue);
-#endif
-}
-
 /** Record the outcome of the map of a timestamp readback.
  *
  * @param status Outcome of the request
@@ -722,7 +705,7 @@ static void box_gpu_atmos_measured(
     box_gpu_atmos_readback_t *r)
 {
     const uint64_t *t = wgpuBufferGetConstMappedRange(r->buffer, 0, BOX_GPU_ATMOS_STAMP_BYTES);
-    double period = box_gpu_atmos_period(gpu);
+    double period = box_gpu_timestamp_period(gpu);
     uint32_t i;
     for (i = 0; t && i + 1 < r->count; i += 2) {
         double ns = (double)(t[i + 1] - t[i]) * period;
@@ -846,7 +829,7 @@ static WGPUComputePassEncoder box_gpu_atmos_begin(
         r->count += 2;
     }
 
-    WGPUComputePassEncoder result = box_gpu_compute_begin(gpu, encoder, timed, "atmosphere");
+    WGPUComputePassEncoder result = box_gpu_compute_pass(gpu, encoder, timed, "atmosphere");
     wgpuComputePassEncoderSetPipeline(result, a->pipelines[pass]);
 
     return result;
@@ -1730,31 +1713,6 @@ void box_gpu_atmosphere_sweep(
     }
 }
 
-/** Convert a half float to a float.
- *
- * @param h The bits of the half
- * @return The value
- */
-static float box_gpu_atmos_half(
-    uint16_t h)
-{
-    uint32_t sign = (uint32_t)(h >> 15) << 31, exponent = (h >> 10) & 0x1f, mantissa = h & 0x3ff;
-    uint32_t bits;
-    float result;
-    if (!exponent) {
-        result = (float)mantissa * (1.0f / 16777216.0f);
-        result = sign ? -result : result;
-        goto done;
-    }
-
-    bits = exponent == 0x1f
-        ? sign | 0x7f800000u | (mantissa << 13)
-        : sign | ((exponent + 112) << 23) | (mantissa << 13);
-    ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
-done:
-    return result;
-}
-
 bool box_render_gpu_read_atmosphere(
     ecs_world_t *world,
     uint32_t handle,
@@ -1816,7 +1774,7 @@ bool box_render_gpu_read_atmosphere(
     for (y = 0; result && y < height; y ++) {
         const uint16_t *line = texels + (size_t)y * (stride / 2);
         for (x = 0; x < width * 4; x ++) {
-            out[(size_t)y * width * 4 + x] = box_gpu_atmos_half(line[x]);
+            out[(size_t)y * width * 4 + x] = box_gpu_half_to_float(line[x]);
         }
     }
 

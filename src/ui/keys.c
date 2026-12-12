@@ -81,7 +81,7 @@ static void box_ui_claim(
         goto done;
     }
 
-    capture = st->focused && box_ui_up(world, st->focused, KeyCapture);
+    capture = st->focused && ecs_get_target_for_id(world, st->focused, EcsChildOf, KeyCapture);
     nav = st->focused ? st->visible : ecs_query_is_true(st->scopes);
     if (capture) {
         box_input_action_keys(world, ecs_lookup(world, "box.console.toggle"), keep);
@@ -278,7 +278,7 @@ static void box_ui_key(
         st->keyboard = box_ui_focus_step(world, st, pst, evt.shift) || st->keyboard;
     } else if (e && st->focused == e && ecs_has(world, e, TextEdit)) {
         box_ui_text_edit_key(world, st, e, &evt);
-    } else if (e && st->focused == e && !box_ui_up(world, e, KeyCapture)) {
+    } else if (e && st->focused == e && !ecs_get_target_for_id(world, e, EcsChildOf, KeyCapture)) {
         box_ui_trigger_keys(world, st, e, &evt);
     }
 
@@ -287,22 +287,24 @@ done:
     return;
 }
 
-/** Find the first Focusable entity on the bubbling path of a pick, from its target to its handler.
- * The path ends at an entity that the scripts of the press deleted.
+/** Find the first Focusable entity on a path from an entity up to a stop entity. The path ends
+ * at an entity that the scripts of a press deleted.
  *
  * @param world The world
- * @param pick The pick
+ * @param e The entity, 0 for none
+ * @param stop The last entity of the path, 0 to go up to the root
  * @return The entity, 0 when the path has none
  */
-static ecs_entity_t box_ui_press_focus(
+static ecs_entity_t box_ui_focus_path(
     const ecs_world_t *world,
-    const box_pick_t *pick)
+    ecs_entity_t e,
+    ecs_entity_t stop)
 {
-    ecs_entity_t e = pick->target, result = 0;
+    ecs_entity_t result = 0;
     int32_t depth = 0;
     while (e && ecs_is_alive(world, e) && !result && depth < BOX_UI_DEPTH_MAX) {
         result = box_ui_can_focus(world, e) ? e : 0;
-        e = e == pick->handler ? 0 : ecs_get_parent(world, e);
+        e = e == stop ? 0 : ecs_get_parent(world, e);
         depth ++;
     }
 
@@ -314,23 +316,16 @@ static ecs_entity_t box_ui_press_focus(
  *
  * @param world The world
  * @param e The entity, 0 for none
- * @param refused What to return when the path has no entity that can take the focus
- * @return The entity, refused when there is none
+ * @return The entity, 0 when the path has no entity that can take the focus
  */
 static ecs_entity_t box_ui_focus_rule(
     const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_entity_t refused)
+    ecs_entity_t e)
 {
-    ecs_entity_t result = 0;
-    int32_t depth = 0;
-    while (e && ecs_is_alive(world, e) && !result && depth < BOX_UI_DEPTH_MAX) {
-        result = box_ui_can_focus(world, e) ? e : 0;
-        e = ecs_has_id(world, e, Interactive) ? 0 : ecs_get_parent(world, e);
-        depth ++;
-    }
+    ecs_entity_t stop = e && ecs_is_alive(world, e) ?
+        ecs_get_target_for_id(world, e, EcsChildOf, Interactive) : 0;
 
-    return result ? result : refused;
+    return box_ui_focus_path(world, e, stop);
 }
 
 /** Decide a move of the flecs focus and publish it in Focused and FocusStatus, the to_focus hook
@@ -367,40 +362,21 @@ static ecs_entity_t box_ui_to_focus(
     if (press) {
         st->keyboard = false;
         visible = false;
-        result = pick ? box_ui_press_focus(world, pick) : box_ui_focus_rule(world, entity, 0);
+        result = pick ? box_ui_focus_path(world, pick->target, pick->handler) :
+            box_ui_focus_rule(world, entity);
     } else if (source == EcsScriptFocusSet && st->setting) {
         result = entity;
         visible = st->set_visible;
+    } else if (entity) {
+        result = box_ui_focus_rule(world, entity);
+        result = result ? result : current;
     } else {
-        result = entity ? box_ui_focus_rule(world, entity, current) : 0;
+        result = 0;
     }
 
     st->decided = true;
     if (result != st->focused || press) {
         box_ui_focus_apply(world, st, result, visible);
-    }
-
-    return result;
-}
-
-/** Check whether an entity is an entity or one of its ancestors.
- *
- * @param world The world
- * @param ancestor The entity that may be an ancestor
- * @param e The entity
- * @return Whether ancestor is e or above it
- */
-static bool box_ui_is_up(
-    const ecs_world_t *world,
-    ecs_entity_t ancestor,
-    ecs_entity_t e)
-{
-    int32_t depth = 0;
-    bool result = false;
-    while (e && ecs_is_alive(world, e) && !result && depth < BOX_UI_DEPTH_MAX) {
-        result = e == ancestor;
-        e = ecs_get_parent(world, e);
-        depth ++;
     }
 
     return result;
@@ -430,7 +406,7 @@ static void box_ui_pointer(
     box_ui_state_t *st = ctx;
     (void)pst;
     if (pressed) {
-        ecs_entity_t e = box_ui_press_focus(world, pick);
+        ecs_entity_t e = box_ui_focus_path(world, pick->target, pick->handler);
         st->keyboard = false;
         if (e && e == st->focused) {
             box_ui_focus_apply(world, st, e, false);
@@ -482,22 +458,6 @@ bool box_ui_focus(
     return result;
 }
 
-/** Find the entity that handles the pointer events of an entity, as box.picking does: the first
- * Interactive entity from it up, else the first InputBlocker.
- *
- * @param world The world
- * @param e The entity
- * @return The handler, 0 when there is none
- */
-static ecs_entity_t box_ui_handler(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    ecs_entity_t result = box_ui_up(world, e, Interactive);
-
-    return result ? result : box_ui_up(world, e, InputBlocker);
-}
-
 /** Check whether box.picking sent the pointer event of an on.activate of flecs: it is being
  * delivered or was the last one box.picking sent.
  *
@@ -542,11 +502,11 @@ static ecs_entity_t box_ui_activated(
     }
 
     if (evt->keyboard) {
-        result = box_ui_up(world, e, KeyCapture) ? 0 : e;
+        result = ecs_get_target_for_id(world, e, EcsChildOf, KeyCapture) ? 0 : e;
         goto done;
     }
 
-    handler = box_ui_handler(world, e);
+    handler = box_pick_handler(world, e);
     if (handler && !box_ui_picked(ps, evt)) {
         ecs_script_get_mouse_state(world, &direct, NULL);
         result = direct.id == evt->id && direct.button == 0 ? handler : 0;

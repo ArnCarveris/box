@@ -64,6 +64,8 @@ typedef struct box_reflect_scene_t {
     uint32_t ticket;        /**< Ticket of the next capture */
     int32_t captured;       /**< Resident probes the backend reported captured */
     bool bounded;           /**< The static bounds were taken at least once */
+    uint64_t revision;      /**< Static revision of the spatial index of the scene the
+                             *   bounds were taken at, see box_spatial_static_revision */
     bool viewed;            /**< A view of the scene is in the packet of this frame */
     bool pending;           /**< The captures can progress and a resident probe is uncaptured */
     vec3 min;               /**< Minimum corner of the static bounds of the scene */

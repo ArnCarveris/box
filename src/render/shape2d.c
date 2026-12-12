@@ -45,9 +45,7 @@ static uint32_t box_shape2d_linear(
     int32_t i;
     if (!box_shape2d_halves_ready) {
         for (i = 0; i < 256; i ++) {
-            float c = (float)i / 255.0f;
-            box_shape2d_halves[i] = box_shape2d_half(
-                c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f));
+            box_shape2d_halves[i] = box_shape2d_half(box_srgb8_to_linear((uint8_t)i));
         }
 
         box_shape2d_halves_ready = true;

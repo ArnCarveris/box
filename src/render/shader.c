@@ -50,9 +50,7 @@ typedef struct box_shader_state_t {
     ecs_map_t shaders;          /**< Entity to box_shader_t */
     ecs_vec_t destroyed;        /**< uint32_t, handles of removed shaders the backend has */
     uint32_t last_handle;       /**< Last handle given to an application shader */
-    const void *backend;        /**< Context of the backend the shaders were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     int32_t watch;              /**< Kind of the shaders in the file watch */
     int32_t refs;               /**< Observers and systems that use the state */
     box_task_id_t task;         /**< Report of the compiles in flight, 0 while there are none */
@@ -65,7 +63,6 @@ typedef struct box_shader_state_t {
                                  *   preprocess or send and the ones that wait for a packet that
                                  *   uses them */
     int32_t waiting;            /**< Shaders whose awaited is set */
-    box_shader_work_t work;     /**< Work the extract did, for tests */
 } box_shader_state_t;
 
 ECS_COMPONENT_DECLARE(Shader);
@@ -432,15 +429,13 @@ static void box_shader_send(
 /** Send every shader again when the world renders with another backend.
  *
  * @param state The module state
- * @param backend The backend of the world
+ * @param generation Generation of the packet being built
  */
 static void box_shader_backend(
     box_shader_state_t *state,
-    const box_render_backend_t *backend)
+    int32_t generation)
 {
-    if (backend->ctx == state->backend && backend->render == state->render &&
-        backend->generation == state->generation)
-    {
+    if (generation == state->generation) {
         goto done;
     }
 
@@ -454,9 +449,7 @@ static void box_shader_backend(
 
     state->waiting = 0;
     ecs_vec_clear(&state->destroyed);
-    state->backend = backend->ctx;
-    state->render = backend->render;
-    state->generation = backend->generation;
+    state->generation = generation;
 done:
     return;
 }
@@ -487,14 +480,12 @@ static void box_shader_changed(
  * @param p The packet
  * @param handle Handle of the shader
  * @param use What the batches of the packet draw with, gathered on first use
- * @param work Receives the pass over the batches
  * @return Whether a batch uses the shader, see box_shader_used
  */
 static bool box_shader_batches_use(
     const box_render_packet_t *p,
     uint32_t handle,
-    box_shader_batches_t *use,
-    box_shader_work_t *work)
+    box_shader_batches_t *use)
 {
     bool meshes = handle == BOX_RENDER_SHADER_CLUSTER ||
         handle == BOX_RENDER_SHADER_SHADOW || handle == BOX_RENDER_SHADER_SHADOW_CLIP ||
@@ -511,7 +502,6 @@ static bool box_shader_batches_use(
 
     if (!use->scanned) {
         use->scanned = true;
-        work->scans ++;
         for (i = 0; i < ecs_vec_count(&p->batches); i ++) {
             const box_render_batch_t *b = ecs_vec_get_t(&p->batches, box_render_batch_t, i);
             if (b->pipeline < 64) {
@@ -541,7 +531,6 @@ done:
  * @param p The packet
  * @param handle Handle of the shader
  * @param use What the batches of the packet draw with, gathered on first use
- * @param work Receives the pass over the batches
  * @return Whether a batch uses the shader as its pipeline, it scatters and runs a scatter, it
  * composes and places a mover page, or
  * it assigns lights to clusters or draws shadow casters (either variant of the shadow shader)
@@ -572,8 +561,7 @@ done:
 static bool box_shader_used(
     const box_render_packet_t *p,
     uint32_t handle,
-    box_shader_batches_t *use,
-    box_shader_work_t *work)
+    box_shader_batches_t *use)
 {
     bool result = handle == BOX_RENDER_SHADER_SCATTER && ecs_vec_count(&p->scatters);
     result = result || (handle == BOX_RENDER_SHADER_COMPOSE && ecs_vec_count(&p->composes));
@@ -699,7 +687,16 @@ static bool box_shader_used(
 
     if (handle == BOX_RENDER_SHADER_DEBUG_FRUSTUM) {
         for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->freeze.enabled) {
+            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
+            if (v->freeze.enabled || v->debug.cascades) {
+                result = true;
+            }
+        }
+    }
+
+    if (handle == BOX_RENDER_SHADER_DEBUG_CASCADES) {
+        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
+            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->debug.cascades) {
                 result = true;
             }
         }
@@ -721,7 +718,7 @@ static bool box_shader_used(
         result = true;
     }
 
-    return result || box_shader_batches_use(p, handle, use, work);
+    return result || box_shader_batches_use(p, handle, use);
 }
 
 /** Rewrite the line of a GPU message from the preprocessed code to the source file and line.
@@ -877,7 +874,7 @@ static void BoxShaderExtract(
     box_shader_batches_t use = {0};
     bool gpu = box_render_gpu_stats(world, &stats);
     int32_t i, count, kept = 0;
-    box_shader_backend(state, box_render_get_backend(world));
+    box_shader_backend(state, box_render_packet(world)->generation);
     box_shader_results(world, state);
     for (i = 0; i < ecs_vec_count(&state->destroyed); i ++) {
         box_render_packet_resource(box_render_packet(world), BOX_RENDER_SHADER,
@@ -888,14 +885,13 @@ static void BoxShaderExtract(
     count = ecs_vec_count(&state->active);
     for (i = 0; i < count; i ++) {
         box_shader_t *s = *ecs_vec_get_t(&state->active, box_shader_t*, i);
-        state->work.visits ++;
         if (s->builtin && !gpu) {
             s->listed = false;
             continue;
         }
 
         if (s->on_demand && !s->sent && !box_shader_used(box_render_packet(world), s->handle,
-            &use, &state->work))
+            &use))
         {
             *ecs_vec_get_t(&state->active, box_shader_t*, kept ++) = s;
             continue;
@@ -916,24 +912,9 @@ static void BoxShaderExtract(
     }
 
     ecs_vec_set_count_t(NULL, &state->active, box_shader_t*, kept);
-    state->work.active = kept;
     if (gpu) {
         box_shader_report(world, state, &stats);
     }
-}
-
-bool box_shader_work(
-    const ecs_world_t *world,
-    box_shader_work_t *out)
-{
-    ecs_entity_t system = ecs_lookup(world, "box.shader.Extract");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-    ecs_os_memset_t(out, 0, box_shader_work_t);
-    if (s && s->ctx) {
-        *out = ((const box_shader_state_t*)s->ctx)->work;
-    }
-
-    return s && s->ctx;
 }
 
 /** Mark set shaders for preprocessing.
@@ -1206,6 +1187,8 @@ void BoxShaderImport(
         BOX_RENDER_SHADER_DEBUG_BVH, true);
     box_shader_builtin(world, state, builtin, "debug_frustum",
         "etc/shaders/debug_frustum.wgsl", BOX_RENDER_SHADER_DEBUG_FRUSTUM, true);
+    box_shader_builtin(world, state, builtin, "debug_cascades",
+        "etc/shaders/debug_cascades.wgsl", BOX_RENDER_SHADER_DEBUG_CASCADES, true);
     box_shader_builtin(world, state, builtin, "texture_graph", "etc/shaders/texture_graph.wgsl",
         BOX_RENDER_SHADER_TEXTURE_GRAPH, true);
 }

@@ -11,9 +11,6 @@
 
 #include "internal.h"
 
-/** log2(e), for exp by box_audio_synth_exp2 */
-#define BOX_AUDIO_ROTARY_LOG2E 1.4426950408889634074
-
 /** 2 pi */
 #define BOX_AUDIO_ROTARY_TAU 6.28318530717958647692
 
@@ -34,27 +31,6 @@ static const float box_audio_rotary_am[2] = {
 static const float box_audio_rotary_dull[2] = {
     BOX_AUDIO_ROTARY_DRUM_DULL, BOX_AUDIO_ROTARY_HORN_DULL
 };
-
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_rotary_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
 
 /** Get the frames of each line at a sample rate: the longest read, a frame for the
  * interpolation and a frame for the write position.
@@ -88,7 +64,7 @@ static double box_audio_rotary_coef(
 {
     double blocks = seconds * (double)sample_rate / BOX_AUDIO_MODULATION_CONTROL;
 
-    return 1.0 - box_audio_synth_exp2(-BOX_AUDIO_ROTARY_LOG2E / blocks);
+    return 1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E / blocks);
 }
 
 /** Clamp the params of an effect into the target of its rotary, and aim the rotors at the
@@ -105,17 +81,17 @@ static void box_audio_rotary_target(
     box_audio_rotary_params_t *t = &rt->target;
     const float *p = fx->params;
     double tau;
-    t->speed = box_audio_rotary_clamp(p[0], 0, 1);
-    t->horn_slow = box_audio_rotary_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->horn_fast = box_audio_rotary_clamp(p[2], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->drum_slow = box_audio_rotary_clamp(p[3], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->drum_fast = box_audio_rotary_clamp(p[4], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->acceleration = box_audio_rotary_clamp(p[5], BOX_AUDIO_ROTARY_ACCELERATION_MIN,
+    t->speed = box_audio_clamp(p[0], 0, 1);
+    t->horn_slow = box_audio_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    t->horn_fast = box_audio_clamp(p[2], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    t->drum_slow = box_audio_clamp(p[3], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    t->drum_fast = box_audio_clamp(p[4], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    t->acceleration = box_audio_clamp(p[5], BOX_AUDIO_ROTARY_ACCELERATION_MIN,
         BOX_AUDIO_ROTARY_ACCELERATION_MAX);
-    t->balance = box_audio_rotary_clamp(p[6], -1, 1);
-    t->spread = box_audio_rotary_clamp(p[7], 0, 1);
-    t->drive = box_audio_rotary_clamp(p[8], 0, 1);
-    t->mix = box_audio_rotary_clamp(p[9], 0, 1);
+    t->balance = box_audio_clamp(p[6], -1, 1);
+    t->spread = box_audio_clamp(p[7], 0, 1);
+    t->drive = box_audio_clamp(p[8], 0, 1);
+    t->mix = box_audio_clamp(p[9], 0, 1);
     rt->rotor[BOX_AUDIO_ROTARY_DRUM].target = (double)t->drum_slow +
         (double)t->speed * (double)(t->drum_fast - t->drum_slow);
     rt->rotor[BOX_AUDIO_ROTARY_HORN].target = (double)t->horn_slow +
@@ -333,15 +309,15 @@ void box_audio_rotary_start(
     rt->center[BOX_AUDIO_ROTARY_HORN] = BOX_AUDIO_ROTARY_HORN_DELAY * ms;
     rt->depth[BOX_AUDIO_ROTARY_HORN] = BOX_AUDIO_ROTARY_HORN_DEPTH * ms;
     rt->tone[BOX_AUDIO_ROTARY_DRUM] = (float)(1.0 - box_audio_synth_exp2(
-        -BOX_AUDIO_ROTARY_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_DRUM_TONE /
+        -BOX_AUDIO_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_DRUM_TONE /
         (double)core->sample_rate));
     rt->tone[BOX_AUDIO_ROTARY_HORN] = (float)(1.0 - box_audio_synth_exp2(
-        -BOX_AUDIO_ROTARY_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_HORN_TONE /
+        -BOX_AUDIO_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_HORN_TONE /
         (double)core->sample_rate));
     g = box_audio_svf_g(BOX_AUDIO_ROTARY_CROSSOVER, core->sample_rate);
     for (i = 0; i < 2; i ++) {
-        rt->low[i] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SVF_SQRT2 };
-        rt->high[i] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SVF_SQRT2 };
+        rt->low[i] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SQRT2 };
+        rt->high[i] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SQRT2 };
         box_audio_svf_coefs(&rt->low[i], g);
         box_audio_svf_coefs(&rt->high[i], g);
         rt->rotor[i].phase = 0;

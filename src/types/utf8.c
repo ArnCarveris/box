@@ -44,6 +44,67 @@ int32_t box_utf8_next(
     return result;
 }
 
+int32_t box_utf8_next_at(
+    const char *str,
+    int32_t length,
+    int32_t at)
+{
+    const char *ptr = &str[at];
+    if (at < length) {
+        box_utf8_next(&ptr);
+        at = (int32_t)(ptr - str);
+    }
+
+    return at < length ? at : length;
+}
+
+int32_t box_utf8_prev_at(
+    const char *str,
+    int32_t length,
+    int32_t at)
+{
+    int32_t result = 0, next = 0;
+    while (next < at) {
+        result = next;
+        next = box_utf8_next_at(str, length, next);
+    }
+
+    return result;
+}
+
+int32_t box_utf8_floor(
+    const char *str,
+    int32_t length,
+    int32_t at)
+{
+    int32_t result = 0, next = 0;
+    if (at >= length) {
+        result = length;
+    } else {
+        while (next <= at) {
+            result = next;
+            next = box_utf8_next_at(str, length, next);
+        }
+    }
+
+    return result;
+}
+
+int32_t box_utf8_count(
+    const char *str,
+    int32_t length,
+    int32_t from,
+    int32_t to)
+{
+    int32_t result = 0;
+    while (from < to) {
+        from = box_utf8_next_at(str, length, from);
+        result ++;
+    }
+
+    return result;
+}
+
 int32_t box_utf8_encode(
     int32_t code,
     char *out)

@@ -70,14 +70,14 @@ void InProgressTask_start_lists_task(void) {
 void InProgressTask_advance_and_set(void) {
     ecs_world_t *world = task_world();
     box_task_id_t id = box_task_start(world, "Loading level", false, 10);
-    box_task_advance(world, id, 3);
+    box_task_set(world, id, 3, 10);
     const InProgressTask *t = task_frame(world);
     test_int(t->count, 1);
     test_int(t->blocking, 0);
     test_int(t->tasks[0].done, 3);
     test_int(t->tasks[0].total, 10);
 
-    box_task_advance(world, id, 2);
+    box_task_set(world, id, 5, 10);
     t = task_frame(world);
     test_int(t->tasks[0].done, 5);
 
@@ -111,7 +111,7 @@ void InProgressTask_end_removes_task(void) {
 
     box_task_end(world, a);
     box_task_end(world, 0);
-    box_task_advance(world, a, 1);
+    box_task_set(world, a, 1, 1);
     t = task_frame(world);
     test_int(t->count, 1);
 
@@ -131,8 +131,8 @@ void InProgressTask_same_name_combines(void) {
     box_task_id_t a = box_task_start(world, name, false, 4);
     strcpy(name, "Other");
     box_task_id_t b = box_task_start(world, "Compiling", true, 6);
-    box_task_advance(world, a, 1);
-    box_task_advance(world, b, 2);
+    box_task_set(world, a, 1, 4);
+    box_task_set(world, b, 2, 6);
 
     const InProgressTask *t = task_frame(world);
     test_int(t->count, 1);
@@ -161,8 +161,8 @@ void InProgressTask_combined_unknown_total(void) {
     ecs_world_t *world = task_world();
     box_task_id_t a = box_task_start(world, "Work", true, 4);
     box_task_id_t b = box_task_start(world, "Work", true, 0);
-    box_task_advance(world, a, 1);
-    box_task_advance(world, b, 1);
+    box_task_set(world, a, 1, 4);
+    box_task_set(world, b, 1, 0);
 
     const InProgressTask *t = task_frame(world);
     test_int(t->count, 1);
@@ -318,7 +318,7 @@ void InProgressTask_unchanged_not_set(void) {
     task_frame(world);
     test_int(sets, 0);
 
-    box_task_advance(world, id, 1);
+    box_task_set(world, id, 1, 4);
     task_frame(world);
     test_int(sets, 1);
     test_int(ecs_singleton_get(world, InProgressTask)->tasks[0].done, 1);
@@ -329,7 +329,7 @@ void InProgressTask_unchanged_not_set(void) {
 void InProgressTask_reflected(void) {
     ecs_world_t *world = task_world();
     box_task_id_t id = box_task_start(world, "Compiling shaders", true, 8);
-    box_task_advance(world, id, 3);
+    box_task_set(world, id, 3, 8);
     const InProgressTask *t = task_frame(world);
 
     char *json = ecs_ptr_to_json(world, ecs_id(InProgressTask), t);
@@ -352,7 +352,6 @@ void InProgressTask_reflected(void) {
 void InProgressTask_without_world(void) {
     box_task_id_t id = box_task_start(NULL, "Nothing", true, 1);
     test_assert(id == 0);
-    box_task_advance(NULL, id, 1);
     box_task_set(NULL, id, 1, 1);
     box_task_end(NULL, id);
     box_task_publish(NULL);

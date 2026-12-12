@@ -5,7 +5,12 @@
 
 #define BOX_RENDER_IMPL
 #include "environment.h"
+#include <math.h>
 #include <stdlib.h>
+
+/** Aspect ratio the frustum of a camera that follows its surface is assumed to have at most,
+ * so a shape it may see is never left out */
+#define BOX_RENDER_FRUSTUM_ASPECT (4.0f)
 
 /** Whether the main thread renders by default: in the browser there is no render thread */
 #ifdef __EMSCRIPTEN__
@@ -313,7 +318,15 @@ uint32_t box_render_terrain_features(
     return result & (BOX_RENDER_FEATURE_LIGHTING | BOX_RENDER_FEATURE_PLANET_LIGHT | terrain);
 }
 
-uint32_t box_render_view_features(
+/** Get the features of a view: those of its scene without the lighting ones its LightSettings
+ * turn off (baked, reflections, atmosphere), and the depth prepass.
+ *
+ * @param world The world
+ * @param scene The scene the view draws
+ * @param lighting The LightSettings of the view, NULL for a view without a View
+ * @return The features
+ */
+static uint32_t box_render_view_features(
     const ecs_world_t *world,
     ecs_entity_t scene,
     const LightSettings *lighting)
@@ -327,6 +340,105 @@ uint32_t box_render_view_features(
     }
 
     return result;
+}
+
+void box_render_view_init(
+    const ecs_world_t *world,
+    box_render_view_t *v,
+    ecs_entity_t e,
+    const View *view,
+    ecs_entity_t scene)
+{
+    ecs_os_memset_t(v, 0, box_render_view_t);
+    v->view = e;
+    v->scene = scene;
+    v->scene_features = box_render_scene_features(world, scene);
+    v->features = box_render_view_features(world, scene, view ? &view->lighting : NULL);
+    v->light_settings.scene = scene;
+    if (!view) {
+        v->cull.enabled = true;
+        v->cull.min_dimension = BOX_RENDER_CULL_MIN_DIMENSION;
+        goto done;
+    }
+
+    v->order = view->order;
+    v->clear = view->clear;
+    v->debug = view->debug;
+    v->light_settings = view->lighting;
+    v->light_settings.scene = view->lighting.scene ? view->lighting.scene : scene;
+    v->shadow_settings = view->shadows;
+    box_render_lod_settings(&view->lod, &v->lod);
+    v->cull.enabled = view->culling.enabled;
+    v->cull.occlusion = view->culling.enabled && view->culling.occlusion &&
+        view->debug.wireframe != WireframeOnly;
+    v->cull.min_dimension = view->culling.min_dimension_px;
+    v->cull.bounds = view->culling.enabled && view->culling.bounds;
+done:
+    return;
+}
+
+void box_render_view_frustum(
+    box_render_view_t *v)
+{
+    const Camera *c = box_render_view_cull_camera(v);
+    bool sides = !c->ortho || c->ortho_scale <= 0;
+    float aspect = c->aspect_ratio > 0 ? c->aspect_ratio : BOX_RENDER_FRUSTUM_ASPECT;
+    box_render_frustum_t *f = &v->frustum;
+    mat4 proj, m;
+    int32_t i, j;
+    box_camera_projection(c, aspect, 1.0f, proj);
+    glm_mat4_mul(proj, box_render_view_cull_matrix(v), m);
+    f->count = 0;
+    for (i = sides ? 0 : 4; i < 6; i ++) {
+        vec4 plane;
+        for (j = 0; j < 4; j ++) {
+            if (i < 4) {
+                plane[j] = m[j][3] + ((i & 1) ? -1.0f : 1.0f) * m[j][i / 2];
+            } else {
+                plane[j] = i == 4 ? m[j][3] - m[j][2] : m[j][2];
+            }
+        }
+
+        float len = sqrtf(plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]);
+        if (len > 1e-12f) {
+            glm_vec4_scale(plane, 1.0f / len, f->planes[f->count ++]);
+        }
+    }
+}
+
+bool box_render_frustum_sees(
+    const box_render_frustum_t *f,
+    const float *center,
+    float radius,
+    const vec4 *axes,
+    const float *extent)
+{
+    bool result = true;
+    int32_t i, k;
+    for (i = 0; i < f->count && result; i ++) {
+        const float *plane = f->planes[i];
+        float r = radius;
+        if (axes) {
+            r = 0;
+            for (k = 0; k < 3; k ++) {
+                r += extent[k] * fabsf(plane[0] * axes[k][0] + plane[1] * axes[k][1] +
+                    plane[2] * axes[k][2]);
+            }
+        }
+
+        result = plane[0] * center[0] + plane[1] * center[1] + plane[2] * center[2] +
+            plane[3] >= -r;
+    }
+
+    return result;
+}
+
+bool box_render_view_sees(
+    const box_render_view_t *v,
+    const float *center,
+    float radius)
+{
+    return box_render_frustum_sees(&v->frustum, center, radius, NULL, NULL);
 }
 
 /** Capture the camera of a frozen view in the first frame it renders, and write its frozen camera
@@ -405,23 +517,11 @@ static void box_render_extract_view(
     WorldTransform transform_buf;
     const WorldTransform *transform = box_transform_world(world, camera, &transform_buf);
     box_render_view_t *v = box_render_packet_view(p);
-    v->view = e;
-    v->order = view->order;
+    box_render_view_init(world, v, e, view, box_view_scene_of(world, camera));
     v->camera = camera;
     v->parent = ecs_get_parent(world, e);
-    v->scene = box_render_scene_of(world, camera);
     v->camera_data = *data;
-    v->clear = view->clear;
-    v->debug = view->debug;
     v->history_reset = ecs_has_id(world, e, HistoryReset);
-    box_render_lod_settings(&view->lod, &v->lod);
-    v->cull.enabled = view->culling.enabled;
-    v->cull.occlusion = view->culling.enabled && view->culling.occlusion &&
-        view->debug.wireframe != WireframeOnly;
-    v->cull.min_dimension = view->culling.min_dimension_px;
-    v->cull.bounds = view->culling.enabled && view->culling.bounds;
-    v->features = box_render_view_features(world, v->scene, &view->lighting);
-    v->scene_features = box_render_scene_features(world, v->scene);
     if (transform) {
         box_transform_mat4(transform, p->origin, v->camera_transform);
     } else {
@@ -430,6 +530,7 @@ static void box_render_extract_view(
 
     glm_mat4_inv(v->camera_transform, v->view_matrix);
     box_render_extract_freeze(world, p, v, transform);
+    box_render_view_frustum(v);
 done:
     return;
 }
@@ -577,7 +678,6 @@ void BoxRenderImport(
     });
 
     box_render_transitions_init(world);
-    box_render_scenes_init(world);
     box_render_captures_init(world);
     box_render_impostors_init(world);
     box_render_textures_init(world);

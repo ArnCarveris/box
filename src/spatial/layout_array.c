@@ -66,20 +66,113 @@ static void sync_component(
     }
 }
 
+/** Compare two links by key, then by index, for qsort.
+ *
+ * @param a Pointer to the first layout_link_t
+ * @param b Pointer to the second layout_link_t
+ * @return Negative, zero or positive as a sorts before, with or after b
+ */
+static int link_compare(
+    const void *a,
+    const void *b)
+{
+    const layout_link_t *x = a, *y = b;
+
+    return x->key == y->key ? (x->index > y->index) - (x->index < y->index)
+                            : (x->key > y->key) - (x->key < y->key);
+}
+
+/** Append a link to the links of the layout context.
+ *
+ * @param ctx The layout context
+ * @param key The prototype the entity was made from
+ * @param index The index of the entity in its array, 0 for a prototype copy
+ * @param entity The entity
+ */
+static void link_add(
+    layout_ctx_t *ctx,
+    ecs_entity_t key,
+    int32_t index,
+    ecs_entity_t entity)
+{
+    *ecs_vec_append_t(NULL, &ctx->links, layout_link_t) =
+        (layout_link_t){.key = key, .index = index, .entity = entity};
+}
+
+/** Sort the links added since a position of the links of the layout context.
+ *
+ * @param ctx The layout context
+ * @param base Position of the first link to sort
+ * @return Number of links sorted
+ */
+static int32_t links_sort(
+    layout_ctx_t *ctx,
+    int32_t base)
+{
+    int32_t count = ecs_vec_count(&ctx->links) - base;
+    if (count > 1) {
+        qsort(ecs_vec_get_t(&ctx->links, layout_link_t, base), (size_t)count,
+              sizeof(layout_link_t), link_compare);
+    }
+
+    return count;
+}
+
+/** Find the entity of a key and index in sorted links, walking forward from a cursor.
+ *
+ * Keys and indices are looked up in increasing order, so the cursor only moves forward.
+ *
+ * @param ctx The layout context
+ * @param base Position of the first link
+ * @param count Number of links
+ * @param cursor Position in the links to search from, moved past the links that were passed
+ * @param key The key
+ * @param index The index
+ * @return The entity of the first link with the key and index, 0 when there is none
+ */
+static ecs_entity_t links_find(
+    const layout_ctx_t *ctx,
+    int32_t base,
+    int32_t count,
+    int32_t *cursor,
+    ecs_entity_t key,
+    int32_t index)
+{
+    layout_link_t find = {.key = key, .index = index};
+    ecs_entity_t result = 0;
+    while (*cursor < count) {
+        const layout_link_t *link = ecs_vec_get_t(&ctx->links, layout_link_t, base + *cursor);
+        int order = link_compare(link, &find);
+        if (order > 0) {
+            break;
+        }
+
+        if (!order && !result) {
+            result = link->entity;
+        }
+
+        (*cursor)++;
+    }
+
+    return result;
+}
+
 /** Sync an instance with its prototype, and the children of the instance with its children.
  *
  * Copies the layout inputs and shapes of the prototype, creates a copy of every prototype child
- * and deletes copies whose prototype child is gone.
+ * and deletes copies whose prototype child is gone. A copy is found by its PrototypeSource and
+ * has the name of its prototype child.
  *
- * @param world The world
+ * @param ctx The layout context
  * @param dst The instance
  * @param src The prototype
  */
 static void sync_prototype(
-    ecs_world_t *world,
+    layout_ctx_t *ctx,
     ecs_entity_t dst,
     ecs_entity_t src)
 {
+    ecs_world_t *world = ctx->world;
     ecs_id_t ids[] = {ecs_id(Position),   ecs_id(Rotation),       ecs_id(Scale),
                       ecs_id(Fit),        ecs_id(SpatialAlign),   ecs_id(Array),
                       ecs_id(Distribute), ecs_id(AttachmentFrame)};
@@ -91,83 +184,77 @@ static void sync_prototype(
         sync_component(world, dst, src, ids[i]);
     }
 
-    const ecs_type_t *type = ecs_get_type(world, src);
-    ecs_vec_t shapes;
-    ecs_vec_init_t(NULL, &shapes, ecs_id_t, 0);
-    for (int i = 0; type && i < type->count; i++) {
-        ecs_id_t id = type->array[i];
-        if (!ECS_IS_PAIR(id) && ecs_has_pair(world, id, EcsWith, ecs_id(ShapeMesh))) {
-            *ecs_vec_append_t(NULL, &shapes, ecs_id_t) = id;
-        }
-    }
-
-    type = ecs_get_type(world, dst);
-    ecs_vec_t removed;
-    ecs_vec_init_t(NULL, &removed, ecs_id_t, 0);
+    int32_t base = ecs_vec_count(&ctx->children);
+    const ecs_type_t *type = ecs_get_type(world, dst);
     for (int i = 0; type && i < type->count; i++) {
         ecs_id_t id = type->array[i];
         if (!ECS_IS_PAIR(id) && ecs_has_pair(world, id, EcsWith, ecs_id(ShapeMesh)) &&
             !ecs_has_id(world, src, id)) {
-            *ecs_vec_append_t(NULL, &removed, ecs_id_t) = id;
+            *ecs_vec_append_t(NULL, &ctx->children, ecs_id_t) = id;
         }
     }
 
-    for (int i = 0; i < ecs_vec_count(&removed); i++) {
-        ecs_remove_id(world, dst, *ecs_vec_get_t(&removed, ecs_id_t, i));
+    for (int32_t i = base; i < ecs_vec_count(&ctx->children); i++) {
+        ecs_remove_id(world, dst, *ecs_vec_get_t(&ctx->children, ecs_id_t, i));
     }
 
-    for (int i = 0; i < ecs_vec_count(&shapes); i++) {
-        sync_component(world, dst, src, *ecs_vec_get_t(&shapes, ecs_id_t, i));
+    ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
+    type = ecs_get_type(world, src);
+    for (int i = 0; type && i < type->count; i++) {
+        ecs_id_t id = type->array[i];
+        if (!ECS_IS_PAIR(id) && ecs_has_pair(world, id, EcsWith, ecs_id(ShapeMesh))) {
+            sync_component(world, dst, src, id);
+        }
     }
 
-    ecs_vec_fini_t(NULL, &shapes, ecs_id_t);
-    ecs_vec_fini_t(NULL, &removed, ecs_id_t);
-    ecs_vec_t descendants = box_spatial_layout_children(world, src, true);
-    for (int i = 0; i < ecs_vec_count(&descendants); i++) {
-        ecs_entity_t child = *ecs_vec_get_t(&descendants, ecs_entity_t, i);
-        const char *name = ecs_get_name(world, child);
-        char generated[64];
-        if (!name) {
-            ecs_os_snprintf(generated, sizeof(generated), "__prototype_%llu",
-                            (unsigned long long)child);
-            name = generated;
+    int32_t links = ecs_vec_count(&ctx->links);
+    int32_t count = box_spatial_layout_children(world, dst, true, &ctx->children);
+    for (int32_t i = 0; i < count; i++) {
+        ecs_entity_t copy = *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + i);
+        const PrototypeSource *source = ecs_get(world, copy, PrototypeSource);
+        if (!source) {
+            continue;
         }
 
-        ecs_entity_t copy = ecs_lookup_child(world, dst, name);
+        if (!ecs_is_alive(world, source->entity) ||
+            ecs_get_parent(world, source->entity) != src) {
+            ecs_delete(world, copy);
+        } else {
+            link_add(ctx, source->entity, 0, copy);
+        }
+    }
+
+    int32_t link_count = links_sort(ctx, links), cursor = 0;
+    ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
+    count = box_spatial_layout_children(world, src, true, &ctx->children);
+    for (int32_t i = 0; i < count; i++) {
+        ecs_entity_t child = *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + i);
+        ecs_entity_t copy = links_find(ctx, links, link_count, &cursor, child, 0);
         if (!copy) {
-            copy = ecs_entity(world, {.name = name, .parent = dst});
+            copy = ecs_entity(world, {.name = ecs_get_name(world, child), .parent = dst});
             ecs_add_pair(world, copy, EcsIsA, child);
         }
 
         PrototypeSource source = {child};
         box_spatial_layout_set_changed(
             world, copy, ecs_id(PrototypeSource), sizeof(source), &source);
-        sync_prototype(world, copy, child);
+        sync_prototype(ctx, copy, child);
     }
 
-    ecs_vec_fini_t(NULL, &descendants, ecs_entity_t);
-    descendants = box_spatial_layout_children(world, dst, true);
-    for (int i = 0; i < ecs_vec_count(&descendants); i++) {
-        ecs_entity_t copy = *ecs_vec_get_t(&descendants, ecs_entity_t, i);
-        const PrototypeSource *source = ecs_get(world, copy, PrototypeSource);
-        if (source && (!ecs_is_alive(world, source->entity) ||
-                       ecs_get_parent(world, source->entity) != src)) {
-            ecs_delete(world, copy);
-        }
-    }
-
-    ecs_vec_fini_t(NULL, &descendants, ecs_entity_t);
+    ecs_vec_set_count_t(NULL, &ctx->links, layout_link_t, links);
+    ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
 }
 
 /** Turn an entity and its children into prefabs, so that they can be instanced.
  *
- * @param world The world
+ * @param ctx The layout context
  * @param e The prototype entity
  */
 static void prepare_prototype(
-    ecs_world_t *world,
+    layout_ctx_t *ctx,
     ecs_entity_t e)
 {
+    ecs_world_t *world = ctx->world;
     if (!ecs_has_id(world, e, EcsPrefab)) {
         if (ecs_has(world, e, ShapeMesh) && !ecs_has(world, e, Position)) {
             ecs_set(world, e, Position, {0});
@@ -177,12 +264,13 @@ static void prepare_prototype(
         ecs_add_id(world, e, ArrayPrototype);
     }
 
-    ecs_vec_t list = box_spatial_layout_children(world, e, true);
-    for (int i = 0; i < ecs_vec_count(&list); i++) {
-        prepare_prototype(world, *ecs_vec_get_t(&list, ecs_entity_t, i));
+    int32_t base = ecs_vec_count(&ctx->children);
+    int32_t count = box_spatial_layout_children(world, e, true, &ctx->children);
+    for (int32_t i = 0; i < count; i++) {
+        prepare_prototype(ctx, *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + i));
     }
 
-    ecs_vec_fini_t(NULL, &list, ecs_entity_t);
+    ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
 }
 
 /** Compare two array entries by depth, then by entity, for qsort.
@@ -197,7 +285,7 @@ static int array_compare(
 {
     const array_entry_t *x = a, *y = b;
 
-    return x->depth == y->depth ? box_spatial_layout_entity_compare(&x->entity, &y->entity)
+    return x->depth == y->depth ? box_entity_compare(&x->entity, &y->entity)
                                 : (x->depth > y->depth) - (x->depth < y->depth);
 }
 
@@ -246,7 +334,7 @@ static bool root_has(
     int32_t count = ecs_vec_count(roots);
 
     return count && bsearch(&e, ecs_vec_first(roots), (size_t)count, sizeof(ecs_entity_t),
-                            box_spatial_layout_entity_compare);
+                            box_entity_compare);
 }
 
 /** Test whether an entity or one of its ancestors is an array root.
@@ -299,7 +387,7 @@ static void array_roots(
     int32_t count = ecs_vec_count(roots);
     if (count > 1) {
         ecs_entity_t *array = ecs_vec_first(roots);
-        qsort(array, (size_t)count, sizeof(ecs_entity_t), box_spatial_layout_entity_compare);
+        qsort(array, (size_t)count, sizeof(ecs_entity_t), box_entity_compare);
         int32_t unique = 1;
         for (int32_t i = 1; i < count; i++) {
             if (array[i] != array[unique - 1]) {
@@ -345,43 +433,44 @@ static void array_sync(
         !box_spatial_layout_finite3(a.scale_step) || ecs_has(world, e, Distribute)) {
         array_fail(n, SpatialImpossible, e);
     } else {
-        ecs_vec_t current = box_spatial_layout_children(world, e, false);
-        for (int j = 0; j < ecs_vec_count(&current); j++) {
-            ecs_entity_t child = *ecs_vec_get_t(&current, ecs_entity_t, j);
+        int32_t base = ecs_vec_count(&ctx->children);
+        int32_t links = ecs_vec_count(&ctx->links);
+        int32_t count = box_spatial_layout_children(world, e, false, &ctx->children);
+        for (int32_t j = 0; j < count; j++) {
+            ecs_entity_t child = *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + j);
             const ArrayInstance *instance = ecs_get(world, child, ArrayInstance);
-            if (instance && instance->owner == e && instance->index >= a.count) {
+            if (!instance || instance->owner != e) {
+                continue;
+            }
+
+            if (instance->index >= a.count) {
                 ecs_delete(world, child);
+            } else {
+                link_add(ctx, instance->prototype, instance->index, child);
             }
         }
 
-        ecs_vec_fini_t(NULL, &current, ecs_entity_t);
-        ecs_vec_t prototypes = box_spatial_layout_children(world, e, true);
-        for (int p = 0; p < ecs_vec_count(&prototypes); p++) {
-            ecs_entity_t prototype = *ecs_vec_get_t(&prototypes, ecs_entity_t, p);
-            prepare_prototype(world, prototype);
-            for (int index = 0; index < a.count; index++) {
-                char name[96];
-                ecs_os_snprintf(name, sizeof(name), "__array_%llu_%d",
-                                (unsigned long long)prototype, index);
-                ecs_entity_t instance = ecs_lookup_child(world, e, name);
+        int32_t link_count = links_sort(ctx, links), cursor = 0;
+        ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
+        count = box_spatial_layout_children(world, e, true, &ctx->children);
+        for (int32_t p = 0; p < count; p++) {
+            ecs_entity_t prototype = *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + p);
+            prepare_prototype(ctx, prototype);
+            for (int32_t index = 0; index < a.count; index++) {
+                ecs_entity_t instance =
+                    links_find(ctx, links, link_count, &cursor, prototype, index);
                 if (!instance) {
-                    instance = ecs_entity(world, {.name = name, .parent = e});
+                    instance = ecs_new_w_pair(world, EcsChildOf, e);
                     ecs_add_pair(world, instance, EcsIsA, prototype);
                     ecs_set(world, instance, ArrayInstance, {e, prototype, index});
                 }
 
-                const ArrayInstance *identity = ecs_get(world, instance, ArrayInstance);
-                if (!identity || identity->owner != e || identity->prototype != prototype ||
-                    identity->index != index) {
-                    array_fail(n, SpatialConflictingLayout, instance);
-                    continue;
-                }
-
-                sync_prototype(world, instance, prototype);
+                sync_prototype(ctx, instance, prototype);
             }
         }
 
-        ecs_vec_fini_t(NULL, &prototypes, ecs_entity_t);
+        ecs_vec_set_count_t(NULL, &ctx->links, layout_link_t, links);
+        ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
     }
 }
 
@@ -448,6 +537,7 @@ static void arrays_sync(
             array_sync(ctx, n, a);
             if (n->epoch == ctx->epoch) {
                 n->error = n->array_error;
+                box_spatial_layout_node_count(ctx, n);
             } else if (previous.code != n->array_error.code ||
                        previous.related != n->array_error.related) {
                 *ecs_vec_append_t(NULL, &ctx->seeds, ecs_entity_t) = e;

@@ -729,7 +729,7 @@ static void box_gpu_planar_pyramid_pass(
         .storeOp = WGPUStoreOp_Store,
         .clearValue = { 0, 0, 0, 0 }
     };
-    WGPURenderPassEncoder rp = box_gpu_profile_render_pass(gpu, encoder,
+    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, encoder,
         &(WGPURenderPassDescriptor){
             .colorAttachmentCount = 1,
             .colorAttachments = &attachment
@@ -791,19 +791,6 @@ WGPUTextureView box_gpu_planar_view(
     }
 
     return result;
-}
-
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static double box_gpu_planar_linear(
-    uint8_t value)
-{
-    double c = (double)value / 255.0;
-
-    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
 }
 
 /** Record the sky and the particles of a reflection, after its opaque meshes, then bind the
@@ -951,9 +938,9 @@ void box_gpu_planar_render(
         };
         if (v->clear.enabled) {
             attachment.clearValue = (WGPUColor){
-                box_gpu_planar_linear(v->clear.color.r),
-                box_gpu_planar_linear(v->clear.color.g),
-                box_gpu_planar_linear(v->clear.color.b),
+                box_srgb8_to_linear(v->clear.color.r),
+                box_srgb8_to_linear(v->clear.color.g),
+                box_srgb8_to_linear(v->clear.color.b),
                 0.0
             };
         }
@@ -966,7 +953,7 @@ void box_gpu_planar_render(
             .stencilLoadOp = WGPULoadOp_Clear,
             .stencilStoreOp = WGPUStoreOp_Discard
         };
-        WGPURenderPassEncoder rp = box_gpu_profile_render_pass(gpu, encoder,
+        WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, encoder,
             &(WGPURenderPassDescriptor){
                 .colorAttachmentCount = 1,
                 .colorAttachments = &attachment,
@@ -1019,31 +1006,6 @@ void box_gpu_planar_sweep(
             ecs_vec_remove_t(&p->arrays, box_gpu_planar_array_t*, i);
         }
     }
-}
-
-/** Convert a half float to a float.
- *
- * @param h The bits of the half
- * @return The value
- */
-static float box_gpu_planar_half(
-    uint16_t h)
-{
-    uint32_t sign = (uint32_t)(h >> 15) << 31, exponent = (h >> 10) & 0x1f, mantissa = h & 0x3ff;
-    uint32_t bits;
-    float result;
-    if (!exponent) {
-        result = (float)mantissa * (1.0f / 16777216.0f);
-        result = sign ? -result : result;
-        goto done;
-    }
-
-    bits = exponent == 0x1f
-        ? sign | 0x7f800000u | (mantissa << 13)
-        : sign | ((exponent + 112) << 23) | (mantissa << 13);
-    ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
-done:
-    return result;
 }
 
 bool box_render_gpu_read_planar(
@@ -1126,7 +1088,7 @@ bool box_render_gpu_read_planar(
     for (y = 0; result && y < h; y ++) {
         const uint16_t *line = texels + (size_t)y * (stride / 2);
         for (x = 0; x < w * 4; x ++) {
-            out[(size_t)y * w * 4 + x] = box_gpu_planar_half(line[x]);
+            out[(size_t)y * w * 4 + x] = box_gpu_half_to_float(line[x]);
         }
     }
 

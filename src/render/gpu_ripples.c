@@ -1014,7 +1014,7 @@ void box_gpu_ripples_simulate(
     }
 
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
-    WGPUComputePassEncoder pass = box_gpu_profile_compute_pass(gpu, encoder, "ripples");
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "ripples");
     gpu->pending.ripple_dispatches += ecs_vec_count(&s->dispatches);
     for (i = 0; i < ecs_vec_count(&s->dispatches); i ++) {
         const box_gpu_ripple_dispatch_t *d = ecs_vec_get_t(
@@ -1141,15 +1141,6 @@ void box_gpu_ripples_uniforms(
     ecs_os_memcpy_n(u->ripple_a, r->a, float, 4);
     ecs_os_memcpy_n(u->ripple_b, r->b, float, 4);
     ecs_os_memcpy_n(u->ripple_c, r->c, uint32_t, 4);
-}
-
-WGPUTextureView box_gpu_ripples_flow_view(
-    const box_gpu_t *gpu,
-    const box_render_view_t *v)
-{
-    const box_gpu_ripple_field_t *field = box_gpu_ripples_of_view(gpu, v);
-
-    return field && field->velocity_view ? field->velocity_view : gpu->ripples->none_flow_view;
 }
 
 /** What box_gpu_ripples_read copies */

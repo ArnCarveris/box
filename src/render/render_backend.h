@@ -580,130 +580,6 @@ typedef struct box_render_cull_status_t {
 /** Packet ring between the main thread and the consumer of the packets */
 typedef struct box_render_ring_t box_render_ring_t;
 
-/** Description of a BOX_RENDER_TEXTURE_NODE_KIND create, followed by the name of its WGSL
- * function and its WGSL source, each null terminated; its handle is its TextureNodeKind.id.
- *
- * Kinds are sent before the graphs that use them, and again to a restarted backend.
- */
-typedef struct box_render_texture_node_kind_t {
-    uint32_t output;            /**< TextureValueType of the value of a node */
-    uint32_t input_count;       /**< Inputs of a node */
-    uint32_t input_types[BOX_TEXTURE_NODE_INPUTS]; /**< TextureValueType of each input */
-    uint32_t coords_inputs;     /**< Bit j: input j without a node is the domain coordinates */
-    uint32_t param_size;        /**< Bytes of the parameters of a node, a multiple of 16 */
-    uint32_t flags;             /**< BOX_TEXTURE_NODE_NEIGHBOURHOOD, _ANIMATED, _TIME_SCALE,
-                                 *   _PLANE, _SAMPLES */
-    uint32_t passes;            /**< Passes of the function, from 1 */
-    uint32_t function_size;     /**< Bytes of the function name, its terminator included */
-    uint32_t source_size;       /**< Bytes of the source, its terminator included */
-} box_render_texture_node_kind_t;
-
-/** A node of a compiled texture graph, which comes after the nodes of its inputs */
-typedef struct box_render_texture_graph_node_t {
-    uint32_t kind;              /**< Id of its BOX_RENDER_TEXTURE_NODE_KIND */
-    uint32_t output;            /**< TextureValueType of its value */
-    int32_t inputs[BOX_TEXTURE_NODE_INPUTS]; /**< Index of the node of each input, -1 for the
-                                 *   constant of the input in its parameters */
-    uint32_t params;            /**< Offset of its bytes in the parameter block: the parameters
-                                 *   of its kind, then a vec4 per input, the constant of an
-                                 *   input without a node (zero without one) */
-    uint32_t param_size;        /**< Bytes of the node in the parameter block */
-    int32_t texture;            /**< Index of the texture a node of a sampling kind samples in
-                                 *   the textures of the graph, -1 for none */
-    uint32_t window;            /**< Offset of the window elements of a node of a kind with a
-                                 *   window function on DomainWorld in the parameter block,
-                                 *   after the bytes of every node; 0 for none */
-} box_render_texture_graph_node_t;
-
-/** Flag of a texture of a compiled texture graph whose color channels read as stored, not
- * decoded from display encoding */
-#define BOX_RENDER_TEXTURE_GRAPH_LINEAR (1u << 0)
-
-/** A texture a compiled texture graph samples. Which image it is does not belong to the
- * structure of the graph, so another one only changes the bindings of its stages. */
-typedef struct box_render_texture_graph_texture_t {
-    uint32_t handle;            /**< Texture handle of the image, BOX_RENDER_TEXTURE_TARGET with
-                                 *   a target handle for the image of a surface, 0 for none */
-    uint32_t flags;             /**< BOX_RENDER_TEXTURE_GRAPH_LINEAR */
-} box_render_texture_graph_texture_t;
-
-/** Description of a BOX_RENDER_TEXTURE_GRAPH create, followed by node_count nodes in
- * topological order, the output last, then param_size bytes of parameters, then texture_count
- * textures.
- *
- * The handle is the texture handle the image goes to. A change of the parameters only keeps
- * structure_hash, so the backend keeps the pipeline it evaluates the graph with.
- */
-typedef struct box_render_texture_graph_t {
-    uint32_t width;             /**< Width of the image */
-    uint32_t height;            /**< Height of the image */
-    uint32_t domain;            /**< TextureGraphDomain of the coordinates */
-    uint32_t format;            /**< TextureGraphFormat of the image */
-    uint32_t node_count;        /**< Nodes after the description */
-    uint32_t param_size;        /**< Parameter bytes after the nodes */
-    uint64_t structure_hash;    /**< Hash of the kinds and edges of the nodes */
-    uint64_t param_hash;        /**< Hash of the parameter bytes */
-    uint32_t serial;            /**< Graphs sent for the texture, which the outcome of the
-                                 *   evaluation names (box_render_texture_graph_result_t) */
-    float rate;                 /**< Updates per second of an animated graph, 0 for every
-                                 *   frame (TextureGraph.rate) */
-    uint32_t texture_count;     /**< Textures after the parameters */
-    uint32_t interpolate;       /**< 1 to crossfade keyframes of an animated graph with a rate
-                                 *   (TextureGraph.interpolate) */
-    float priority;             /**< Order in which a frame that spreads its evaluations
-                                 *   evaluates the graphs out of date, higher first
-                                 *   (TextureGraph.priority) */
-    float region[4];            /**< Longitude start and end, latitude start and end of the
-                                 *   image on the sphere in radians, resolved (whole sphere
-                                 *   (0, 2 pi, -pi / 2, pi / 2) by default), 0 on the plane */
-    double origin[2];           /**< World x and z of the first texel on DomainWorld, 0 else */
-    float spacing[2];           /**< Meters between neighbouring texels along x and z on
-                                 *   DomainWorld, 0 else */
-    uint32_t apron;             /**< Texels the stages before the output grow the image by on
-                                 *   each side on DomainWorld for the reach of the neighbourhood
-                                 *   nodes, 0 else */
-} box_render_texture_graph_t;
-
-/** Get the nodes of a compiled texture graph.
- *
- * @param graph The description
- * @return Its node_count nodes
- */
-const box_render_texture_graph_node_t* box_render_texture_graph_nodes(
-    const box_render_texture_graph_t *graph);
-
-/** Get the parameter bytes of a compiled texture graph.
- *
- * @param graph The description
- * @return Its param_size bytes
- */
-const uint8_t* box_render_texture_graph_params(
-    const box_render_texture_graph_t *graph);
-
-/** Get the textures a compiled texture graph samples.
- *
- * @param graph The description
- * @return Its texture_count textures
- */
-const box_render_texture_graph_texture_t* box_render_texture_graph_textures(
-    const box_render_texture_graph_t *graph);
-
-/** Get the name of the WGSL function of a node kind.
- *
- * @param kind The description
- * @return The null terminated name
- */
-const char* box_render_texture_node_kind_function(
-    const box_render_texture_node_kind_t *kind);
-
-/** Get the WGSL source of a node kind.
- *
- * @param kind The description
- * @return The null terminated source
- */
-const char* box_render_texture_node_kind_source(
-    const box_render_texture_node_kind_t *kind);
-
 /** Get the last texture graph a null backend received for a texture handle, for tests; call
  * after box_render_sync.
  *
@@ -1071,7 +947,7 @@ const box_render_backend_t* box_render_get_backend(
 /** Render with the GPU backend unless the world was given a backend of its own.
  *
  * The box.surface module calls this when a surface is set, so a world without surfaces never
- * creates a device. Without BOX_RENDER_WGPU the null backend stays.
+ * creates a device. Without BOX_RENDER_WGPU the empty backend stays.
  *
  * @param world The world
  */
@@ -1235,10 +1111,6 @@ bool box_render_gpu_cull_status(
 void box_render_cull_status_init(
     ecs_world_t *world);
 
-/** Frames the temporal sequences of a view cycle over (box_render_temporal_sequence_2d, 3d and
- * TEMPORAL_SEQUENCE_LENGTH of etc/shaders/include/temporal.wgsl) */
-#define BOX_RENDER_TEMPORAL_LENGTH (16)
-
 /** What a view renders a frame with about the frame before it, the temporal members of View in
  * etc/shaders/include/lights.wgsl */
 typedef struct box_render_temporal_t {
@@ -1315,26 +1187,6 @@ const box_render_history_t* box_render_history_find(
 void box_render_history_sweep(
     ecs_vec_t *histories,
     int64_t frame);
-
-/** Point of the 2D low discrepancy sequence of a frame index, the R2 sequence over
- * BOX_RENDER_TEMPORAL_LENGTH frames, as temporal_sequence_2d of temporal.wgsl.
- *
- * @param index Frame index
- * @param out Receives the point, each coordinate in [0, 1)
- */
-void box_render_temporal_sequence_2d(
-    uint32_t index,
-    float *out);
-
-/** Point of the 3D low discrepancy sequence of a frame index, Halton 2, 3, 5 over
- * BOX_RENDER_TEMPORAL_LENGTH frames, as temporal_sequence_3d of temporal.wgsl.
- *
- * @param index Frame index
- * @param out Receives the point, each coordinate in (0, 1)
- */
-void box_render_temporal_sequence_3d(
-    uint32_t index,
-    float *out);
 
 /** A history texture pair of the GPU backend, for tests */
 typedef struct box_render_gpu_history_pair_t {

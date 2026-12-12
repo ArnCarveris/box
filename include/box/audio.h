@@ -125,26 +125,12 @@ bool box_audio_play_at(
     const dvec3 position,
     float volume);
 
-/** Gain and pan of a spatial source, as box.audio computes them.
+/** Gain, pan and distance filter of a spatial source, as box.audio computes them, with the
+ * cutoff of box_audio_spatial_cutoff.
  *
  * The pan is the component of the direction along the right axis of the listener over the
  * distance; within min_distance it is divided by min_distance instead, so a source that passes
  * through the listener moves across instead of jumping from one side to the other.
- *
- * @param spatial The distances, NULL for the defaults
- * @param listener World transform of the listener
- * @param position World position of the source
- * @param pan Receives the pan, -1 left to 1 right, may be NULL
- * @return The gain, 0 at and beyond max_distance
- */
-float box_audio_spatial_gain(
-    const AudioSpatial *spatial,
-    const WorldTransform *listener,
-    const dvec3 position,
-    float *pan);
-
-/** Gain, pan and distance filter of a spatial source, as box.audio computes them: the gain and
- * the pan of box_audio_spatial_gain, and the cutoff of box_audio_spatial_cutoff.
  *
  * @param spatial The distances, NULL for the defaults
  * @param listener World transform of the listener

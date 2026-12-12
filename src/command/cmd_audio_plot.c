@@ -230,9 +230,7 @@ char* box_cmd_audio_plot(
     box_audio_plot_desc_t desc = {0};
     box_audio_plot_t plot = {0};
     box_cmd_plot_png_t png = {0};
-    const char *wav = argc > 0 ? argv[0] : NULL, *error;
-    uint8_t *bytes = NULL;
-    int64_t size = 0;
+    const char *wav = argc > 0 ? argv[0] : NULL;
     double length, to;
     int32_t start, end;
     char *title = NULL, *result = NULL;
@@ -245,23 +243,13 @@ char* box_cmd_audio_plot(
         goto done;
     }
 
-    bytes = box_cmd_audio_wav_load(world, wav, &size);
-    if (!bytes) {
-        goto done;
-    }
-
-    error = box_audio_wav_read(bytes, (size_t)size, &file);
-    if (error) {
-        ecs_err("cannot plot '%s': %s", wav, error);
+    if (box_cmd_audio_wav_decode(world, wav, "plot", &file)) {
         goto done;
     }
 
     length = file.frames / (double)file.sample_rate;
-    to = opts.to < 0 || opts.to > length ? length : opts.to;
-    start = (int32_t)floor(opts.from * file.sample_rate + 0.5);
-    end = (int32_t)floor(to * file.sample_rate + 0.5);
-    end = end < file.frames ? end : file.frames;
-    if (end <= start) {
+    to = opts.to;
+    if (!box_audio_wav_span(&file, opts.from, &to, &start, &end)) {
         ecs_err("empty span %.3f to %.3f s of '%s', which is %.3f s long", opts.from, to, wav,
             length);
         goto done;
@@ -302,7 +290,6 @@ char* box_cmd_audio_plot(
 done:
     ecs_os_free(png.data);
     ecs_os_free(title);
-    ecs_os_free(bytes);
     box_audio_plot_fini(&plot);
     box_audio_wav_fini(&file);
 

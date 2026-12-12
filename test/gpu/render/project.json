@@ -99,6 +99,18 @@
                 ]
             },
             {
+                "id": "Cascades",
+                "testcases": [
+                    "off_no_pass",
+                    "no_shadows_no_pass",
+                    "tint_per_cascade",
+                    "tint_beyond_distance",
+                    "tint_removed",
+                    "background_untinted",
+                    "boxes_frozen"
+                ]
+            },
+            {
                 "id": "MeshLod",
                 "testcases": [
                     "far_sphere_level_2",
@@ -748,7 +760,6 @@
                     "status_follows_bake",
                     "singleton_bake_has_status",
                     "no_bake_tag",
-                    "cache_is_owned",
                     "view_baked_defaults",
                     "scene_renders_identically",
                     "projected_anchor_not_baked",

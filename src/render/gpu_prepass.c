@@ -158,7 +158,7 @@ void box_gpu_draw_prepass(
         .stencilClearValue = v->stencil_clear
     };
     WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder, &desc, "prepass");
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "prepass");
     box_gpu_draw_prepass_draws(gpu, pass, packet, v, group, slot, late,
         WGPUTextureFormat_Undefined, BOX_GPU_STAT_PREPASS_DRAW);
 
@@ -201,7 +201,7 @@ bool box_gpu_draw_overdraw(
         .stencilLoadOp = WGPULoadOp_Clear,
         .stencilStoreOp = WGPUStoreOp_Discard
     };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder,
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
         &(WGPURenderPassDescriptor){
             .colorAttachmentCount = 1,
             .colorAttachments = &attachment,

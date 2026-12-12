@@ -315,7 +315,7 @@ static int32_t box_mg_walk_add(
         box_mg_entry_t *entry = ecs_map_get_deref(&w->g->cache, box_mg_entry_t, node->hash);
         if (entry && !node->value) {
             node->value = box_mg_value_keep(entry->value);
-            entry->used = ++ w->g->clock;
+            box_mg_cache_touch(w->g, entry);
             w->g->stats.hits ++;
         }
 
@@ -654,17 +654,58 @@ void box_mg_plan_cache(
             n->value = box_mg_value_keep(entry->value);
         } else {
             entry = ecs_map_insert_alloc_t(&g->cache, box_mg_entry_t, n->hash);
-            entry->hash = n->hash;
-            entry->value = box_mg_value_keep(n->value);
-            entry->bytes = box_mg_value_bytes(n->value);
+            *entry = (box_mg_entry_t){
+                .hash = n->hash,
+                .value = box_mg_value_keep(n->value),
+                .bytes = box_mg_value_bytes(n->value)
+            };
             g->cache_bytes += entry->bytes;
             g->stats.values ++;
         }
 
-        entry->used = ++ g->clock;
+        box_mg_cache_touch(g, entry);
     }
 
     box_mg_cache_trim(world, g);
+}
+
+/** Remove an entry from the use order of the cache.
+ *
+ * @param g The state
+ * @param entry The entry
+ */
+static void box_mg_cache_unlink(
+    box_mesh_graphs_t *g,
+    box_mg_entry_t *entry)
+{
+    if (entry->prev) {
+        entry->prev->next = entry->next;
+    } else if (g->lru_first == entry) {
+        g->lru_first = entry->next;
+    }
+
+    if (entry->next) {
+        entry->next->prev = entry->prev;
+    } else if (g->lru_last == entry) {
+        g->lru_last = entry->prev;
+    }
+
+    entry->prev = entry->next = NULL;
+}
+
+void box_mg_cache_touch(
+    box_mesh_graphs_t *g,
+    box_mg_entry_t *entry)
+{
+    box_mg_cache_unlink(g, entry);
+    entry->prev = g->lru_last;
+    if (g->lru_last) {
+        g->lru_last->next = entry;
+    } else {
+        g->lru_first = entry;
+    }
+
+    g->lru_last = entry;
 }
 
 void box_mg_cache_trim(
@@ -673,26 +714,19 @@ void box_mg_cache_trim(
 {
     const MeshGraphCache *settings = ecs_singleton_get(world, MeshGraphCache);
     int64_t budget = settings && settings->budget > 0 ? settings->budget : BOX_MESH_CACHE_BUDGET;
-    while (g->cache_bytes > budget) {
-        box_mg_entry_t *oldest = NULL;
-        ecs_map_iter_t it = ecs_map_iter(&g->cache);
-        while (ecs_map_next(&it)) {
-            box_mg_entry_t *entry = ecs_map_ptr(&it);
-            if (entry->value->refs == 1 && (!oldest || entry->used < oldest->used)) {
-                oldest = entry;
-            }
+    box_mg_entry_t *entry = g->lru_first;
+    while (entry && g->cache_bytes > budget) {
+        box_mg_entry_t *next = entry->next;
+        if (entry->value->refs == 1) {
+            box_mg_cache_unlink(g, entry);
+            g->cache_bytes -= entry->bytes;
+            g->stats.values --;
+            g->stats.evicted ++;
+            box_mg_value_release(entry->value);
+            ecs_map_remove_free(&g->cache, entry->hash);
         }
 
-        if (!oldest) {
-            break;
-        }
-
-        uint64_t hash = oldest->hash;
-        g->cache_bytes -= oldest->bytes;
-        g->stats.values --;
-        g->stats.evicted ++;
-        box_mg_value_release(oldest->value);
-        ecs_map_remove_free(&g->cache, hash);
+        entry = next;
     }
 
     g->stats.bytes = g->cache_bytes;
@@ -709,4 +743,5 @@ void box_mg_cache_fini(
 
     ecs_map_fini(&g->cache);
     g->cache_bytes = 0;
+    g->lru_first = g->lru_last = NULL;
 }

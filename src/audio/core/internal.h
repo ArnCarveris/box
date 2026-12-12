@@ -28,6 +28,7 @@
 /** Highest frequency or cutoff a patch keeps in Hz, before the clamp to the rate */
 #define BOX_AUDIO_SYNTH_HZ_MAX 1000000.0f
 
+#include "dsp.h"
 #include "clean.h"
 #include "ramp.h"
 #include "svf.h"
@@ -732,8 +733,6 @@ struct box_audio_core_t {
     float effect_l[BOX_AUDIO_CORE_BLOCK]; /**< Left input of an effect that blends, or output of
                            * a tail */
     float effect_r[BOX_AUDIO_CORE_BLOCK]; /**< Right input or output */
-    float reverb_smooth;  /**< Share of the way to their targets a decay and a damping move
-                           * per block */
     box_audio_meter_t meters[BOX_AUDIO_BUS_MAX]; /**< Levels of each bus since the last read */
     double kweight[2][5]; /**< Coefficients of the K-weighting at the rate: of the shelf and
                            * the high pass, b0, b1, b2, a1 and a2 */
@@ -784,6 +783,27 @@ void box_audio_core_event(
     uint32_t id,
     int32_t value);
 
+/** Clamp a value; NaN becomes the low end.
+ *
+ * @param v The value
+ * @param lo Low end
+ * @param hi High end
+ * @return The clamped value
+ */
+static inline float box_audio_clamp(
+    float v,
+    float lo,
+    float hi)
+{
+    if (!(v >= lo)) {
+        v = lo;
+    } else if (v > hi) {
+        v = hi;
+    }
+
+    return v;
+}
+
 /** Advance a ramp by the frames of a block without using its values, frame by frame so that
  * it ends the same whatever the render sizes; nothing once it reached its target.
  *
@@ -797,6 +817,84 @@ static inline void box_audio_ramp_skip(
     int32_t i;
     for (i = 0; i < frames && ramp->left > 0; i ++) {
         box_audio_ramp_next(ramp);
+    }
+}
+
+/** Add samples times a ramp to a block, the ramp advanced by its frames.
+ *
+ * @param ramp The gain
+ * @param dst Samples added to
+ * @param src Samples to add
+ * @param frames Frames of the block
+ */
+static inline void box_audio_ramp_mix(
+    box_audio_ramp_t *ramp,
+    float *dst,
+    const float *src,
+    int32_t frames)
+{
+    int32_t i, run = box_audio_ramp_run(ramp, frames);
+    float g;
+    for (i = 0; i < run; i ++) {
+        dst[i] += src[i] * box_audio_ramp_next(ramp);
+    }
+
+    for (g = ramp->value; i < frames; i ++) {
+        dst[i] += src[i] * g;
+    }
+}
+
+/** Add the samples of two channels times one ramp to a block, the ramp advanced by its
+ * frames.
+ *
+ * @param ramp The gain
+ * @param l Left samples added to
+ * @param r Right samples added to
+ * @param sl Left samples to add
+ * @param sr Right samples to add
+ * @param frames Frames of the block
+ */
+static inline void box_audio_ramp_mix2(
+    box_audio_ramp_t *ramp,
+    float *l,
+    float *r,
+    const float *sl,
+    const float *sr,
+    int32_t frames)
+{
+    int32_t i, run = box_audio_ramp_run(ramp, frames);
+    float g;
+    for (i = 0; i < run; i ++) {
+        g = box_audio_ramp_next(ramp);
+        l[i] += sl[i] * g;
+        r[i] += sr[i] * g;
+    }
+
+    for (g = ramp->value; i < frames; i ++) {
+        l[i] += sl[i] * g;
+        r[i] += sr[i] * g;
+    }
+}
+
+/** Multiply a block by a ramp, denormals flushed, the ramp advanced by its frames.
+ *
+ * @param ramp The gain
+ * @param x Samples, in place
+ * @param frames Frames of the block
+ */
+static inline void box_audio_ramp_scale(
+    box_audio_ramp_t *ramp,
+    float *x,
+    int32_t frames)
+{
+    int32_t i, run = box_audio_ramp_run(ramp, frames);
+    float g;
+    for (i = 0; i < run; i ++) {
+        x[i] = box_audio_clean(x[i] * box_audio_ramp_next(ramp));
+    }
+
+    for (g = ramp->value; i < frames; i ++) {
+        x[i] = box_audio_clean(x[i] * g);
     }
 }
 
@@ -952,7 +1050,7 @@ void box_audio_effect_changed(
     box_audio_core_t *core,
     uint32_t slot);
 
-/** Set the effects of a new core to no kind and no memory, and the constants of the kinds.
+/** Set the effects of a new core to no kind and no memory.
  *
  * @param core The core, zeroed
  */

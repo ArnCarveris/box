@@ -7,8 +7,6 @@
 #include "controllers.h"
 #include <math.h>
 
-ECS_COMPONENT_DECLARE(HelmActionMap);
-
 /** Turn of the wheel in radians at full rudder, about three quarters of a turn */
 #define BOX_HELM_WHEEL_TURN (2.6f)
 
@@ -19,65 +17,36 @@ ECS_COMPONENT_DECLARE(HelmActionMap);
 #define BOX_HELM_ASTERN (-0.5f)
 
 const box_controller_action_t box_helm_actions[BoxHelmActionCount] = {
-    [BoxHelmUse] = { "Use", "Take the helm near its stand, or let go of it", KeyF, KeyNone },
-    [BoxHelmAhead] = { "Ahead", "Move the throttle ahead", KeyW, KeyNone },
-    [BoxHelmAstern] = { "Astern", "Move the throttle astern", KeyS, KeyNone },
-    [BoxHelmPort] = { "Port", "Turn the rudder to port", KeyA, KeyNone },
-    [BoxHelmStarboard] = { "Starboard", "Turn the rudder to starboard", KeyD, KeyNone },
-    [BoxHelmStop] = { "Stop", "Stop the engine", KeyX, KeyNone },
-    [BoxHelmCentre] = { "Centre", "Centre the rudder", KeySpace, KeyNone },
-    [BoxHelmLook] = { "Look", "Look around with the cursor", KeyMouseRight, KeyNone },
-    [BoxHelmTurnLeft] = { "TurnLeft", "Look left", KeyLeft, KeyNone },
-    [BoxHelmTurnRight] = { "TurnRight", "Look right", KeyRight, KeyNone },
-    [BoxHelmTurnUp] = { "TurnUp", "Look up", KeyUp, KeyNone },
-    [BoxHelmTurnDown] = { "TurnDown", "Look down", KeyDown, KeyNone }
+    [BoxHelmUse] = { "Use",
+        { [BoxControllerHelm] = "Take the helm near its stand, or let go of it" }, KeyF, KeyNone },
+    [BoxHelmAhead] = { "Ahead",
+        { [BoxControllerHelm] = "Move the throttle ahead" }, KeyW, KeyNone },
+    [BoxHelmAstern] = { "Astern",
+        { [BoxControllerHelm] = "Move the throttle astern" }, KeyS, KeyNone },
+    [BoxHelmPort] = { "Port",
+        { [BoxControllerHelm] = "Turn the rudder to port" }, KeyA, KeyNone },
+    [BoxHelmStarboard] = { "Starboard",
+        { [BoxControllerHelm] = "Turn the rudder to starboard" }, KeyD, KeyNone },
+    [BoxHelmStop] = { "Stop",
+        { [BoxControllerHelm] = "Stop the engine" }, KeyX, KeyNone },
+    [BoxHelmCentre] = { "Centre",
+        { [BoxControllerHelm] = "Centre the rudder" }, KeySpace, KeyNone },
+    [BoxHelmLook] = { "Look",
+        { [BoxControllerHelm] = "Look around with the cursor" }, KeyMouseRight, KeyNone },
+    [BoxHelmTurnLeft] = { "TurnLeft",
+        { [BoxControllerHelm] = "Look left" }, KeyLeft, KeyNone },
+    [BoxHelmTurnRight] = { "TurnRight",
+        { [BoxControllerHelm] = "Look right" }, KeyRight, KeyNone },
+    [BoxHelmTurnUp] = { "TurnUp",
+        { [BoxControllerHelm] = "Look up" }, KeyUp, KeyNone },
+    [BoxHelmTurnDown] = { "TurnDown",
+        { [BoxControllerHelm] = "Look down" }, KeyDown, KeyNone }
 };
-
-void BoxHelmActionsActivate(
-    ecs_iter_t *it)
-{
-    ecs_world_t *world = it->world;
-    HelmActionMap *map = ecs_singleton_get_mut(world, HelmActionMap);
-    bool used = false;
-    while (ecs_iter_next(it)) {
-        const Vessel *v = ecs_field(it, Vessel, 0);
-        for (int32_t i = 0; i < it->count; i ++) {
-            used = used || v[i].actions == map->scope;
-        }
-    }
-
-    if (used != map->active) {
-        box_controller_actions_enable(world, map->actions, map->alts, BoxHelmActionCount, used);
-    }
-
-    map->active = used;
-}
-
-void box_helm_read(
-    ecs_world_t *world,
-    ecs_entity_t scope,
-    box_helm_input_t *out)
-{
-    const HelmActionMap *map = ecs_singleton_get(world, HelmActionMap);
-    ecs_os_zeromem(out);
-    for (int32_t i = 0; i < BoxHelmActionCount; i ++) {
-        ecs_entity_t action = map && scope == map->scope
-            ? map->actions[i]
-            : (scope ? ecs_lookup_child(world, scope, box_helm_actions[i].name) : 0);
-        const ActionState *state = action && ecs_is_alive(world, action)
-            ? ecs_get(world, action, ActionState)
-            : NULL;
-        if (state) {
-            out->held[i] = state->down;
-            out->pressed[i] = state->pressed;
-        }
-    }
-}
 
 void box_helm_steer(
     const Vessel *vessel,
     VesselStatus *status,
-    const box_helm_input_t *in,
+    const box_controller_input_t *in,
     float dt)
 {
     float throttle = status->throttle;
@@ -249,7 +218,7 @@ void box_helm_use(
     ecs_entity_t e,
     const Vessel *vessel,
     VesselStatus *status,
-    const box_helm_input_t *in)
+    const box_controller_input_t *in)
 {
     ecs_entity_t pilot = status->pilot;
     bool gone = pilot &&

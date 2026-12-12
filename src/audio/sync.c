@@ -35,14 +35,7 @@ bool box_audio_reserve(
     return result;
 }
 
-/** Write a command that sets a parameter of a voice.
- *
- * @param state The state
- * @param voice Handle of the voice
- * @param param The parameter
- * @param value The value
- */
-static void box_audio_voice_set(
+void box_audio_voice_set(
     box_audio_module_t *state,
     uint32_t voice,
     box_audio_param_t param,
@@ -53,12 +46,7 @@ static void box_audio_voice_set(
     }
 }
 
-/** Write a stop command.
- *
- * @param state The state
- * @param voice Handle of the voice
- */
-static void box_audio_stop(
+void box_audio_stop(
     box_audio_module_t *state,
     uint32_t voice)
 {
@@ -109,15 +97,8 @@ static void box_audio_reset(
     }
 }
 
-/** Get the bus index of a bus entity.
- *
- * @param world The world
- * @param state The state
- * @param bus The entity
- * @return The index, 0 when the entity is not a live bus with an index
- */
 uint8_t box_audio_bus_of(
-    ecs_world_t *world,
+    const ecs_world_t *world,
     const box_audio_module_t *state,
     ecs_entity_t bus)
 {
@@ -133,6 +114,22 @@ uint8_t box_audio_bus_of(
     }
 
 done:
+    return result;
+}
+
+int32_t box_audio_target_bus(
+    const ecs_world_t *world,
+    const box_audio_module_t *state,
+    ecs_entity_t bus)
+{
+    int32_t result = -1;
+    if (bus == state->master) {
+        result = 0;
+    } else if (bus) {
+        result = box_audio_bus_of(world, state, bus);
+        result = result ? result : -1;
+    }
+
     return result;
 }
 

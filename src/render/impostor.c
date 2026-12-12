@@ -92,7 +92,6 @@ typedef struct box_impostors_t {
                                  *   impostor or BOX_IMPOSTOR_SHARED */
     bool observing;             /**< The observers of the members exist */
     bool work;                  /**< Something changed, bakes or waits for the next packet */
-    int32_t hashes;             /**< Sources hashed since the world was created */
     ecs_vec_t sent;             /**< uint32_t, targets the previous packet created */
     ecs_vec_t released;         /**< uint32_t, atlases to destroy in the next packet */
     ecs_vec_t reads;            /**< box_impostor_read_t to add to the next packet */
@@ -259,21 +258,6 @@ static void box_impostor_budget_ctor(
     }
 }
 
-/** Clamp an integer to a range.
- *
- * @param v The value
- * @param lo Smallest result
- * @param hi Largest result
- * @return The clamped value
- */
-static int32_t box_impostor_clamp(
-    int32_t v,
-    int32_t lo,
-    int32_t hi)
-{
-    return glm_imax(lo, glm_imin(v, hi));
-}
-
 /** Sign of a value, 1 for 0.
  *
  * @param v The value
@@ -347,8 +331,8 @@ void box_impostor_frame_of(
         ey = d[2];
     }
 
-    *x = box_impostor_clamp((int32_t)floorf((ex + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
-    *y = box_impostor_clamp((int32_t)floorf((ey + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
+    *x = box_clampi((int32_t)floorf((ex + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
+    *y = box_clampi((int32_t)floorf((ey + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
 }
 
 /** Add the components of a module to the components the hash reads.
@@ -702,7 +686,7 @@ static ecs_entity_t box_impostor_scene(
     ecs_world_t *world,
     ecs_entity_t source)
 {
-    ecs_entity_t scene = box_render_scene_of(world, source);
+    ecs_entity_t scene = box_view_scene_of(world, source);
     const Scene *from = scene ? ecs_get(world, scene, Scene) : ecs_singleton_get(world, Scene);
     Scene features = {0};
     if (from) {
@@ -810,7 +794,7 @@ static void box_impostor_grid(
     int32_t *frames,
     int32_t *resolution)
 {
-    *frames = box_impostor_clamp(in->frames, 2, BOX_IMPOSTOR_FRAMES_MAX);
+    *frames = box_clampi(in->frames, 2, BOX_IMPOSTOR_FRAMES_MAX);
     *resolution = glm_imax(in->resolution, BOX_IMPOSTOR_RESOLUTION_MIN);
     if (*frames * *resolution > BOX_IMPOSTOR_ATLAS_MAX) {
         *resolution = BOX_IMPOSTOR_ATLAS_MAX / *frames;
@@ -955,7 +939,6 @@ static void box_impostor_update(
         imp->changed = false;
         box_impostor_members_clear(s, imp, e);
         hash = box_impostor_hash_tree(world, s, imp, e, e, 14695981039346656037ull, true, 0);
-        s->hashes ++;
     }
 
     if (!imp->scene || !ecs_is_alive(world, imp->scene)) {
@@ -1050,15 +1033,14 @@ static void box_impostor_send(
         desc->width = desc->render_width = res;
         desc->height = desc->render_height = res;
 
-        box_render_view_t v = {0};
+        box_render_view_t v;
+        box_render_view_init(world, &v, 0, NULL, imp->scene);
         v.camera_data = camera;
-        v.scene = imp->scene;
-        v.cull.enabled = true;
         v.cull.bounds = true;
-        v.features = box_render_view_features(world, imp->scene, NULL);
-        v.scene_features = box_render_scene_features(world, imp->scene);
+        v.cull.min_dimension = 0;
         glm_mat4_copy(view_matrix, v.view_matrix);
         glm_mat4_inv(view_matrix, v.camera_transform);
+        box_render_view_frustum(&v);
         v.target = handle;
         v.impostor = c + 1;
         *box_render_packet_view(p) = v;
@@ -1075,7 +1057,7 @@ static void box_impostor_send(
         blit->atlas_size = (uint32_t)(frames * res);
         blit->x = (uint32_t)(x * res);
         blit->y = (uint32_t)(y * res);
-        blit->dilate = (uint32_t)box_impostor_clamp(res / 8, 2, 16);
+        blit->dilate = (uint32_t)box_clampi(res / 8, 2, 16);
         blit->last = index == frames * frames - 1;
         *ecs_vec_append_t(NULL, &s->sent, uint32_t) = handle;
     }
@@ -1652,14 +1634,6 @@ void box_impostor_rebake(
         imp->rebake = true;
         s->work = true;
     }
-}
-
-int32_t box_render_impostor_hashes(
-    const ecs_world_t *world)
-{
-    box_impostors_t *s = box_impostors_get(world);
-
-    return s ? s->hashes : 0;
 }
 
 int box_impostor_write(

@@ -39,6 +39,15 @@
 /** Power of the floor level, 10^(BOX_AUDIO_ANALYZE_FLOOR / 10) */
 #define BOX_AUDIO_FLOOR_POWER (1e-15)
 
+/** Taps of each phase of the true peak interpolator */
+#define BOX_AUDIO_TRUE_PEAK_TAPS (16)
+
+/** The 4x oversampling interpolator of the true peak: windowed sinc taps of the 3 points
+ * between two samples */
+typedef struct box_audio_true_peak_t {
+    float taps[3][BOX_AUDIO_TRUE_PEAK_TAPS]; /**< Taps of the points at 1/4, 2/4 and 3/4 */
+} box_audio_true_peak_t;
+
 /** Edges of the bands in Hz */
 static const float box_audio_band_edges[BOX_AUDIO_ANALYZE_BANDS + 1] = {
     20, 60, 250, 500, 2000, 6000, 12000, 20000
@@ -48,16 +57,6 @@ static const float box_audio_band_edges[BOX_AUDIO_ANALYZE_BANDS + 1] = {
 static const char *box_audio_band_names[BOX_AUDIO_ANALYZE_BANDS] = {
     "sub", "low", "low-mid", "mid", "presence", "brilliance", "air"
 };
-
-/** The scratch of a spectrum: an FFT, its window and the summed power per bin */
-typedef struct box_audio_spectrum_t {
-    box_audio_fft_t fft;    /**< The FFT */
-    float *window;          /**< Hann window of the size of the FFT */
-    float *frame;           /**< Windowed samples */
-    float *re;              /**< Real parts of the bins */
-    float *im;              /**< Imaginary parts of the bins */
-    double *power;          /**< Power per bin summed over the frames and channels */
-} box_audio_spectrum_t;
 
 /** The measures of a spectrum */
 typedef struct box_audio_spectrum_result_t {
@@ -340,6 +339,54 @@ float box_audio_loudness(
     return result < BOX_AUDIO_ANALYZE_FLOOR ? BOX_AUDIO_ANALYZE_FLOOR : result;
 }
 
+float box_audio_loudness_gated(
+    const double *blocks,
+    int32_t count)
+{
+    double sum = 0;
+    float rel, result = BOX_AUDIO_ANALYZE_FLOOR;
+    int32_t b, n = 0;
+    for (b = 0; b < count; b ++) {
+        if (box_audio_loudness(blocks[b]) > BOX_AUDIO_LOUDNESS_GATE) {
+            sum += blocks[b];
+            n ++;
+        }
+    }
+
+    if (!n) {
+        goto done;
+    }
+
+    rel = box_audio_loudness(sum / n) - BOX_AUDIO_LOUDNESS_RELATIVE;
+    sum = 0;
+    n = 0;
+    for (b = 0; b < count; b ++) {
+        float l = box_audio_loudness(blocks[b]);
+        if (l > BOX_AUDIO_LOUDNESS_GATE && l > rel) {
+            sum += blocks[b];
+            n ++;
+        }
+    }
+
+    result = n ? box_audio_loudness(sum / n) : BOX_AUDIO_ANALYZE_FLOOR;
+done:
+    return result;
+}
+
+float box_audio_loudness_max(
+    const double *windows,
+    int32_t count)
+{
+    float result = BOX_AUDIO_ANALYZE_FLOOR;
+    int32_t w;
+    for (w = 0; w < count; w ++) {
+        float l = box_audio_loudness(windows[w]);
+        result = l > result ? l : result;
+    }
+
+    return result;
+}
+
 void box_audio_loudness_meter_init(
     box_audio_loudness_meter_t *m,
     int32_t channels,
@@ -411,38 +458,14 @@ void box_audio_loudness_meter_add(
 float box_audio_loudness_meter_integrated(
     const box_audio_loudness_meter_t *m)
 {
-    double sum = 0, rel_sum = 0;
-    float rel, result = BOX_AUDIO_ANALYZE_FLOOR;
-    int32_t b, n = 0;
-    if (!m->block_count) {
+    float result;
+    if (m->block_count) {
+        result = box_audio_loudness_gated(m->blocks, m->block_count);
+    } else {
         result = m->frames ? box_audio_loudness(m->total / (double)m->frames) :
             BOX_AUDIO_ANALYZE_FLOOR;
-        goto done;
     }
 
-    for (b = 0; b < m->block_count; b ++) {
-        if (box_audio_loudness(m->blocks[b]) > -70.0f) {
-            sum += m->blocks[b];
-            n ++;
-        }
-    }
-
-    if (!n) {
-        goto done;
-    }
-
-    rel = box_audio_loudness(sum / n) - 10.0f;
-    n = 0;
-    for (b = 0; b < m->block_count; b ++) {
-        float l = box_audio_loudness(m->blocks[b]);
-        if (l > -70.0f && l > rel) {
-            rel_sum += m->blocks[b];
-            n ++;
-        }
-    }
-
-    result = n ? box_audio_loudness(rel_sum / n) : BOX_AUDIO_ANALYZE_FLOOR;
-done:
     return result;
 }
 
@@ -455,7 +478,11 @@ void box_audio_loudness_meter_fini(
     m->block_size = 0;
 }
 
-void box_audio_true_peak_init(
+/** Set up the interpolator of the true peak.
+ *
+ * @param tp The interpolator
+ */
+static void box_audio_true_peak_init(
     box_audio_true_peak_t *tp)
 {
     int32_t p, t, half = BOX_AUDIO_TRUE_PEAK_TAPS / 2;
@@ -475,7 +502,18 @@ void box_audio_true_peak_init(
     }
 }
 
-float box_audio_true_peak_between(
+/** Get the oversampled peak between two samples of a channel: the largest absolute value of
+ * the 3 points between frame i and frame i + 1, 4x oversampled. Does not allocate.
+ *
+ * @param tp The interpolator
+ * @param data Interleaved frames
+ * @param frames Number of frames
+ * @param channels Number of channels
+ * @param channel The channel
+ * @param i The frame
+ * @return The largest absolute value of the points between frame i and i + 1
+ */
+static float box_audio_true_peak_between(
     const box_audio_true_peak_t *tp,
     const float *data,
     int32_t frames,
@@ -502,13 +540,7 @@ float box_audio_true_peak_between(
     return result;
 }
 
-/** Set up the scratch of a spectrum.
- *
- * @param s The scratch
- * @param size Size of the FFT
- * @return 0 on success, -1 when out of memory
- */
-static int box_audio_spectrum_init(
+int box_audio_spectrum_init(
     box_audio_spectrum_t *s,
     int32_t size)
 {
@@ -523,7 +555,7 @@ static int box_audio_spectrum_init(
     s->frame = malloc(sizeof(float) * (size_t)size);
     s->re = malloc(sizeof(float) * (size_t)bins);
     s->im = malloc(sizeof(float) * (size_t)bins);
-    s->power = malloc(sizeof(double) * (size_t)bins);
+    s->power = calloc((size_t)bins, sizeof(double));
     if (!s->window || !s->frame || !s->re || !s->im || !s->power) {
         goto done;
     }
@@ -534,11 +566,7 @@ done:
     return result;
 }
 
-/** Free the scratch of a spectrum.
- *
- * @param s The scratch
- */
-static void box_audio_spectrum_fini(
+void box_audio_spectrum_fini(
     box_audio_spectrum_t *s)
 {
     box_audio_fft_fini(&s->fft);
@@ -548,6 +576,36 @@ static void box_audio_spectrum_fini(
     free(s->im);
     free(s->power);
     memset(s, 0, sizeof(*s));
+}
+
+void box_audio_spectrum_add(
+    box_audio_spectrum_t *s,
+    const float *data,
+    int64_t frames,
+    int32_t channels,
+    int64_t start,
+    int32_t width)
+{
+    int32_t size = s->fft.size, bins = size / 2 + 1, c, n, k;
+    width = width < size ? width : size;
+    for (c = 0; c < channels; c ++) {
+        for (n = 0; n < size; n ++) {
+            int64_t i = start + n;
+            float w = 0;
+            if (n < width && i >= 0 && i < frames) {
+                w = width == size ? s->window[n] :
+                    (float)(0.5 - 0.5 * cos(2.0 * M_PI * n / width));
+                w *= data[i * channels + c];
+            }
+
+            s->frame[n] = w;
+        }
+
+        box_audio_fft_real(&s->fft, s->frame, s->re, s->im);
+        for (k = 0; k < bins; k ++) {
+            s->power[k] += (double)s->re[k] * s->re[k] + (double)s->im[k] * s->im[k];
+        }
+    }
 }
 
 /** Sum the power per bin of frames of a part of a recording, Hann windowed with half
@@ -568,27 +626,11 @@ static void box_audio_spectrum_power(
 {
     int32_t size = s->fft.size, bins = size / 2 + 1, len = end - start;
     int32_t count = len >= size ? (len - size) / (size / 2) + 1 : 1;
-    int32_t width = len >= size ? size : len, f, c, n, k;
+    int32_t width = len >= size ? size : len, f;
     memset(s->power, 0, sizeof(double) * (size_t)bins);
     for (f = 0; f < count; f ++) {
-        int64_t off = (int64_t)start + (int64_t)f * (size / 2);
-        for (c = 0; c < channels; c ++) {
-            for (n = 0; n < size; n ++) {
-                float w = 0;
-                if (n < width) {
-                    w = width == size ? s->window[n] :
-                        (float)(0.5 - 0.5 * cos(2.0 * M_PI * n / width));
-                    w *= data[(off + n) * channels + c];
-                }
-
-                s->frame[n] = w;
-            }
-
-            box_audio_fft_real(&s->fft, s->frame, s->re, s->im);
-            for (k = 0; k < bins; k ++) {
-                s->power[k] += (double)s->re[k] * s->re[k] + (double)s->im[k] * s->im[k];
-            }
-        }
+        box_audio_spectrum_add(s, data, end, channels,
+            (int64_t)start + (int64_t)f * (size / 2), width);
     }
 }
 
@@ -792,41 +834,14 @@ static void box_audio_analyze_gating(
 {
     box_audio_analysis_t *out = ctx->out;
     int32_t count = box_audio_analyze_blocks(ctx, BOX_AUDIO_BLOCK_HOPS), b, n = 0;
-    double sum = 0, rel_sum = 0;
+    double sum = 0;
     float rel;
-    out->momentary_max = BOX_AUDIO_ANALYZE_FLOOR;
-    out->integrated = BOX_AUDIO_ANALYZE_FLOOR;
-    for (b = 0; b < count; b ++) {
-        float l = box_audio_loudness(ctx->blocks[b]);
-        out->momentary_max = l > out->momentary_max ? l : out->momentary_max;
-        if (l > -70.0f) {
-            sum += ctx->blocks[b];
-            n ++;
-        }
-    }
-
-    if (n) {
-        rel = box_audio_loudness(sum / n) - 10.0f;
-        n = 0;
-        for (b = 0; b < count; b ++) {
-            float l = box_audio_loudness(ctx->blocks[b]);
-            if (l > -70.0f && l > rel) {
-                rel_sum += ctx->blocks[b];
-                n ++;
-            }
-        }
-
-        out->integrated = n ? box_audio_loudness(rel_sum / n) : BOX_AUDIO_ANALYZE_FLOOR;
-    }
-
+    out->momentary_max = box_audio_loudness_max(ctx->blocks, count);
+    out->integrated = box_audio_loudness_gated(ctx->blocks, count);
     count = box_audio_analyze_blocks(ctx, BOX_AUDIO_SHORT_HOPS);
-    out->short_term_max = BOX_AUDIO_ANALYZE_FLOOR;
-    sum = 0;
-    n = 0;
+    out->short_term_max = box_audio_loudness_max(ctx->blocks, count);
     for (b = 0; b < count; b ++) {
-        float l = box_audio_loudness(ctx->blocks[b]);
-        out->short_term_max = l > out->short_term_max ? l : out->short_term_max;
-        if (l > -70.0f) {
+        if (box_audio_loudness(ctx->blocks[b]) > BOX_AUDIO_LOUDNESS_GATE) {
             sum += ctx->blocks[b];
             n ++;
         }
@@ -834,11 +849,11 @@ static void box_audio_analyze_gating(
 
     out->range = 0;
     if (n) {
-        rel = box_audio_loudness(sum / n) - 20.0f;
+        rel = box_audio_loudness(sum / n) - BOX_AUDIO_LOUDNESS_RANGE_RELATIVE;
         n = 0;
         for (b = 0; b < count; b ++) {
             float l = box_audio_loudness(ctx->blocks[b]);
-            if (l > -70.0f && l > rel) {
+            if (l > BOX_AUDIO_LOUDNESS_GATE && l > rel) {
                 ctx->values[n ++] = l;
             }
         }
@@ -1769,4 +1784,55 @@ void box_audio_wav_fini(
 {
     free(wav->data);
     memset(wav, 0, sizeof(*wav));
+}
+
+bool box_audio_wav_span(
+    const box_audio_wav_t *wav,
+    double from,
+    double *to,
+    int32_t *start,
+    int32_t *end)
+{
+    double length = wav->frames / (double)wav->sample_rate;
+    *to = *to < 0 || *to > length ? length : *to;
+    *start = (int32_t)floor(from * wav->sample_rate + 0.5);
+    *end = (int32_t)floor(*to * wav->sample_rate + 0.5);
+    *end = *end < wav->frames ? *end : wav->frames;
+
+    return *end > *start;
+}
+
+int32_t box_audio_wav_bars(
+    const box_audio_wav_song_t *song,
+    float sample_rate,
+    int32_t start,
+    int32_t frames,
+    box_audio_wav_bar_t *bars,
+    int32_t max,
+    int64_t *more)
+{
+    double beats_per_frame = song->tempo / 60.0 / sample_rate;
+    double first_beat = song->start_beat + start * beats_per_frame;
+    double last_beat = song->start_beat + ((double)start + frames) * beats_per_frame;
+    int64_t first = (int64_t)floor(first_beat / song->bar_beats);
+    int64_t last = (int64_t)ceil(last_beat / song->bar_beats) - 1, bar;
+    int32_t count = 0;
+    for (bar = first; bar <= last && count < max; bar ++) {
+        double s = (bar * song->bar_beats - song->start_beat) / beats_per_frame - start;
+        double e = ((bar + 1) * song->bar_beats - song->start_beat) / beats_per_frame - start;
+        int32_t fs = (int32_t)floor(s + 0.5), fe = (int32_t)floor(e + 0.5);
+        box_audio_wav_bar_t *b = &bars[count];
+        b->partial = fs < 0 || fe > frames;
+        b->start = fs < 0 ? 0 : fs;
+        b->end = fe > frames ? frames : fe;
+        if (b->end > b->start) {
+            b->number = (int64_t)floor(((start + b->start) * beats_per_frame +
+                song->start_beat) / song->bar_beats + 1e-6) + 1;
+            count ++;
+        }
+    }
+
+    *more = last - first + 1 > count ? last - first + 1 - count : 0;
+
+    return count;
 }

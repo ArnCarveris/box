@@ -39,6 +39,16 @@ extern "C" {
 /** Level below which a sample is silence for the leading and trailing silence, in dBFS */
 #define BOX_AUDIO_ANALYZE_SILENCE_DB (-60.0f)
 
+/** Absolute gate of the integrated loudness of BS.1770, in LUFS */
+#define BOX_AUDIO_LOUDNESS_GATE (-70.0f)
+
+/** Relative gate of the integrated loudness of BS.1770, in LU under the loudness of the
+ * blocks over the absolute gate */
+#define BOX_AUDIO_LOUDNESS_RELATIVE (10.0f)
+
+/** Relative gate of the loudness range of EBU Tech 3342, in LU */
+#define BOX_AUDIO_LOUDNESS_RANGE_RELATIVE (20.0f)
+
 /** Id of the WAV chunk of a capture of a song: its start beat, tempo and bar length */
 #define BOX_AUDIO_WAV_SONG_CHUNK "bxsg"
 
@@ -62,6 +72,14 @@ typedef struct box_audio_wav_t {
     box_audio_wav_song_t song; /**< The song chunk, when has_song */
 } box_audio_wav_t;
 
+/** A bar of a capture of a song within a span of its WAV */
+typedef struct box_audio_wav_bar_t {
+    int32_t start;          /**< First frame of the bar in the span */
+    int32_t end;            /**< Frame after the bar in the span */
+    int64_t number;         /**< Number of the bar, from 1 */
+    bool partial;           /**< Whether the span holds only a part of the bar */
+} box_audio_wav_bar_t;
+
 /** A real FFT of a power of two size, with its tables */
 typedef struct box_audio_fft_t {
     int32_t size;           /**< Real samples in, size / 2 + 1 bins out */
@@ -71,6 +89,16 @@ typedef struct box_audio_fft_t {
     float *re;              /**< Scratch of the half size complex FFT */
     float *im;              /**< Scratch of the half size complex FFT */
 } box_audio_fft_t;
+
+/** The scratch of a spectrum: an FFT, its window and the summed power per bin */
+typedef struct box_audio_spectrum_t {
+    box_audio_fft_t fft;    /**< The FFT */
+    float *window;          /**< Hann window of the size of the FFT */
+    float *frame;           /**< Windowed samples */
+    float *re;              /**< Real parts of the bins */
+    float *im;              /**< Imaginary parts of the bins */
+    double *power;          /**< Power per bin summed over the frames and channels */
+} box_audio_spectrum_t;
 
 /** A biquad in direct form 1, in double */
 typedef struct box_audio_biquad_t {
@@ -90,15 +118,6 @@ typedef struct box_audio_kweight_t {
     box_audio_biquad_t shelf; /**< The pre-filter, +4 dB above about 1.5 kHz */
     box_audio_biquad_t high_pass; /**< The RLB high pass at about 38 Hz */
 } box_audio_kweight_t;
-
-/** Taps of each phase of the true peak interpolator */
-#define BOX_AUDIO_TRUE_PEAK_TAPS (16)
-
-/** The 4x oversampling interpolator of the true peak: windowed sinc taps of the 3 points
- * between two samples */
-typedef struct box_audio_true_peak_t {
-    float taps[3][BOX_AUDIO_TRUE_PEAK_TAPS]; /**< Taps of the points at 1/4, 2/4 and 3/4 */
-} box_audio_true_peak_t;
 
 /** An onset: where a sound starts */
 typedef struct box_audio_onset_t {
@@ -242,6 +261,42 @@ void box_audio_fft_real(
     float *re,
     float *im);
 
+/** Set up the scratch of a spectrum, with no power summed.
+ *
+ * @param s The scratch
+ * @param size Size of the FFT, a power of two
+ * @return 0 on success, -1 when out of memory
+ */
+int box_audio_spectrum_init(
+    box_audio_spectrum_t *s,
+    int32_t size);
+
+/** Free the scratch of a spectrum.
+ *
+ * @param s The scratch
+ */
+void box_audio_spectrum_fini(
+    box_audio_spectrum_t *s);
+
+/** Add the power per bin of a frame of every channel to s->power: width samples from start,
+ * Hann windowed over width and zero padded to the size of the FFT. Samples outside 0..frames
+ * are 0. Does not allocate.
+ *
+ * @param s The scratch
+ * @param data Interleaved frames
+ * @param frames Number of frames
+ * @param channels Number of channels
+ * @param start First frame, may be outside the frames
+ * @param width Samples of the frame, at most the size of the FFT
+ */
+void box_audio_spectrum_add(
+    box_audio_spectrum_t *s,
+    const float *data,
+    int64_t frames,
+    int32_t channels,
+    int64_t start,
+    int32_t width);
+
 /** Set up the K-weighting of BS.1770 for a sample rate.
  *
  * @param k The filter
@@ -268,6 +323,28 @@ double box_audio_kweight(
  */
 float box_audio_loudness(
     double power);
+
+/** Get the integrated loudness of BS.1770 from the powers of its gating blocks: the mean of
+ * the blocks over the absolute gate of BOX_AUDIO_LOUDNESS_GATE and over the relative gate of
+ * BOX_AUDIO_LOUDNESS_RELATIVE under the mean of those.
+ *
+ * @param blocks The power of each block, as box_audio_loudness takes it
+ * @param count Number of blocks
+ * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR when no block passes the gates
+ */
+float box_audio_loudness_gated(
+    const double *blocks,
+    int32_t count);
+
+/** Get the largest loudness of windows, such as the momentary or short-term maximum.
+ *
+ * @param windows The power of each window, as box_audio_loudness takes it
+ * @param count Number of windows
+ * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR without windows
+ */
+float box_audio_loudness_max(
+    const double *windows,
+    int32_t count);
 
 /** Set up a loudness meter.
  *
@@ -308,32 +385,6 @@ float box_audio_loudness_meter_integrated(
  */
 void box_audio_loudness_meter_fini(
     box_audio_loudness_meter_t *m);
-
-/** Set up the interpolator of the true peak.
- *
- * @param tp The interpolator
- */
-void box_audio_true_peak_init(
-    box_audio_true_peak_t *tp);
-
-/** Get the oversampled peak between two samples of a channel: the largest absolute value of
- * the 3 points between frame i and frame i + 1, 4x oversampled. Does not allocate.
- *
- * @param tp The interpolator
- * @param data Interleaved frames
- * @param frames Number of frames
- * @param channels Number of channels
- * @param channel The channel
- * @param i The frame
- * @return The largest absolute value of the points between frame i and i + 1
- */
-float box_audio_true_peak_between(
-    const box_audio_true_peak_t *tp,
-    const float *data,
-    int32_t frames,
-    int32_t channels,
-    int32_t channel,
-    int32_t i);
 
 /** Analyze interleaved frames.
  *
@@ -399,6 +450,43 @@ const char* box_audio_wav_read(
  */
 void box_audio_wav_fini(
     box_audio_wav_t *wav);
+
+/** Cut the span of seconds from..to out of a WAV, rounded to frames.
+ *
+ * @param wav The WAV
+ * @param from First second
+ * @param to Last second, below 0 for the end, receives it clamped to the length
+ * @param start Receives the first frame
+ * @param end Receives the frame after the span
+ * @return Whether the span holds a frame
+ */
+bool box_audio_wav_span(
+    const box_audio_wav_t *wav,
+    double from,
+    double *to,
+    int32_t *start,
+    int32_t *end);
+
+/** Find the bars of a span of a capture of a song from the beat and tempo it started at.
+ * Bars that hold no frame of the span are left out.
+ *
+ * @param song The song chunk
+ * @param sample_rate Frames per second
+ * @param start First frame of the span in its WAV
+ * @param frames Frames of the span
+ * @param bars Receives the bars
+ * @param max Bars that fit in bars
+ * @param more Receives the bars of the span past those found
+ * @return The bars found
+ */
+int32_t box_audio_wav_bars(
+    const box_audio_wav_song_t *song,
+    float sample_rate,
+    int32_t start,
+    int32_t frames,
+    box_audio_wav_bar_t *bars,
+    int32_t max,
+    int64_t *more);
 
 #ifdef __cplusplus
 }

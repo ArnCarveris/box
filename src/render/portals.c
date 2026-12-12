@@ -189,10 +189,10 @@ static void box_render_portals_eye(
     const box_render_view_t *v,
     vec3 out)
 {
-    dvec3 eye;
-
-    box_dvec3_add(p->origin, v->camera_transform[3], eye);
-    box_dvec3_rel(eye, (dvec3){ 0, 0, 0 }, out);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        out[i] = (float)(p->origin[i] + (double)v->camera_transform[3][i]);
+    }
 }
 
 /** Build the traversal camera of a view: its frustum at an aspect ratio and its eye.

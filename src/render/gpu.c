@@ -882,30 +882,36 @@ void box_gpu_written_free(
     ecs_os_memset_t(w, 0, box_gpu_written_t);
 }
 
-WGPUComputePassEncoder box_gpu_compute_begin(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const WGPUPassTimestampWrites *writes,
-    const char *label)
+double box_gpu_timestamp_period(
+    box_gpu_t *gpu)
 {
-    WGPUPassTimestampWrites own;
-    ecs_assert(!writes || writes->querySet, ECS_INVALID_PARAMETER,
-        "timestamp writes without a query set");
-    ecs_assert(!writes ||
-        writes->beginningOfPassWriteIndex < wgpuQuerySetGetCount(writes->querySet),
-        ECS_INVALID_PARAMETER, "timestamp beginning index out of range of its query set");
-    ecs_assert(!writes ||
-        writes->endOfPassWriteIndex < wgpuQuerySetGetCount(writes->querySet),
-        ECS_INVALID_PARAMETER, "timestamp end index out of range of its query set");
+#ifdef __EMSCRIPTEN__
+    (void)gpu;
 
-    if (writes) {
-        box_gpu_profile_borrow(gpu, label, writes);
-    } else {
-        writes = box_gpu_profile_writes(gpu, label, &own);
+    return 1.0;
+#else
+    return (double)wgpuQueueGetTimestampPeriod(gpu->queue);
+#endif
+}
+
+float box_gpu_half_to_float(
+    uint16_t h)
+{
+    uint32_t sign = (uint32_t)(h >> 15) << 31, exponent = (h >> 10) & 0x1f, mantissa = h & 0x3ff;
+    uint32_t bits;
+    float result;
+    if (!exponent) {
+        result = (float)mantissa * (1.0f / 16777216.0f);
+        result = sign ? -result : result;
+        goto done;
     }
 
-    return wgpuCommandEncoderBeginComputePass(encoder,
-        &(WGPUComputePassDescriptor){ .timestampWrites = writes });
+    bits = exponent == 0x1f
+        ? sign | 0x7f800000u | (mantissa << 13)
+        : sign | ((exponent + 112) << 23) | (mantissa << 13);
+    ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
+done:
+    return result;
 }
 
 void box_gpu_count(
@@ -1434,8 +1440,7 @@ bool box_render_gpu_shader_result(
 
 box_render_backend_t box_render_gpu_backend(void)
 {
-    box_render_backend_t result = box_render_null_backend(box_render_null_new());
-    result.free = box_render_null_free;
+    box_render_backend_t result = {0};
 
     return result;
 }

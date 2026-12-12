@@ -17,7 +17,7 @@ box_render_particle_space_t box_render_particles_space(
     if (emitter->local) {
         result = BOX_RENDER_PARTICLE_EMITTER;
     } else if (emitter->ride) {
-        ecs_entity_t m = box_draws_mover_of(world, e);
+        ecs_entity_t m = box_transform_mover_of(world, ecs_get_parent(world, e));
         if (m && ecs_has(world, m, WorldTransform)) {
             *mover = m;
             result = BOX_RENDER_PARTICLE_MOVER;

@@ -168,32 +168,13 @@ done:
     return result;
 }
 
-/** Keep the nearest item a ray hits, shortening the reach of the walk.
+/** Keep an item a ray hits as the nearest one or append it, by the kind of walk.
  *
  * @param item The item
  * @param ctx The walk
  * @return true to keep walking
  */
-static bool box_spatial_visit_nearest(
-    int32_t item,
-    void *ctx)
-{
-    box_spatial_walk_t *w = ctx;
-    float t = 0;
-    if (box_spatial_ray_item(w, item, &t)) {
-        box_spatial_ray_keep(w, box_spatial_item(w->scene, item)->entity, t);
-    }
-
-    return true;
-}
-
-/** Append every item a ray hits.
- *
- * @param item The item
- * @param ctx The walk
- * @return true to keep walking
- */
-static bool box_spatial_visit_all(
+static bool box_spatial_visit_ray(
     int32_t item,
     void *ctx)
 {
@@ -300,7 +281,7 @@ bool box_spatial_ray(
     if (box_spatial_ray_walk(world, ray, &w)) {
         int32_t i;
         for (i = 0; i < (ray->ui ? BOX_SPATIAL_TREES : BOX_SPATIAL_UI); i ++) {
-            box_bvh_ray(&w.scene->trees[i], &w.ray, &w.reach, box_spatial_visit_nearest, &w);
+            box_bvh_ray(&w.scene->trees[i], &w.ray, &w.reach, box_spatial_visit_ray, &w);
         }
     }
 
@@ -340,7 +321,7 @@ int32_t box_spatial_ray_all(
         int32_t i;
         w.out = hits;
         for (i = 0; i < (ray->ui ? BOX_SPATIAL_TREES : BOX_SPATIAL_UI); i ++) {
-            box_bvh_ray(&w.scene->trees[i], &w.ray, &w.reach, box_spatial_visit_all, &w);
+            box_bvh_ray(&w.scene->trees[i], &w.ray, &w.reach, box_spatial_visit_ray, &w);
         }
     }
 
@@ -548,7 +529,7 @@ int32_t box_spatial_expand_box(
     const vec3 max,
     ecs_vec_t *result)
 {
-    const box_spatial_t *index = box_spatial_of(world);
+    box_spatial_t *index = box_spatial_of(world);
     int32_t slot = index ? box_spatial_mover_slot(index, e) : -1;
     int32_t i, count = 0;
     vec3 lo, hi;
@@ -561,27 +542,25 @@ int32_t box_spatial_expand_box(
         goto done;
     }
 
-    const box_bvh_t *tree = box_spatial_mover_tree(ECS_CONST_CAST(box_spatial_t*, index), slot);
+    const box_bvh_t *tree = box_spatial_mover_tree(index, slot);
     const box_spatial_mover_t *m = box_spatial_mover(index, slot);
     box_spatial_expand_t x = {
         .world = world, .mover = m, .min = min, .max = max, .out = result
     };
     if (tree) {
-        ecs_vec_t found;
-        ecs_vec_init_t(NULL, &found, int32_t, 0);
+        ecs_vec_t *found = &index->found;
+        ecs_vec_clear(found);
         box_bvh_overlap_placed(tree, &m->pose[0][0], min, max, box_spatial_visit_candidate,
-            &found);
-        int32_t *items = ecs_vec_first(&found);
-        if (ecs_vec_count(&found) > 1) {
-            qsort(items, (size_t)ecs_vec_count(&found), sizeof(int32_t),
+            found);
+        int32_t *items = ecs_vec_first(found);
+        if (ecs_vec_count(found) > 1) {
+            qsort(items, (size_t)ecs_vec_count(found), sizeof(int32_t),
                 box_spatial_item_compare);
         }
 
-        for (i = 0; i < ecs_vec_count(&found); i ++) {
+        for (i = 0; i < ecs_vec_count(found); i ++) {
             box_spatial_visit_expand(items[i], &x);
         }
-
-        ecs_vec_fini_t(NULL, &found, int32_t);
     } else {
         for (i = 0; i < ecs_vec_count(&m->members); i ++) {
             box_spatial_visit_expand(i, &x);
@@ -600,26 +579,44 @@ bool box_spatial_static_bounds(
     vec3 max)
 {
     const box_spatial_t *index = box_spatial_of(world);
-    const box_spatial_scene_t *s = index ? box_spatial_scene(index, scene) : NULL;
+    box_spatial_scene_t *s = index ? box_spatial_scene(index, scene) : NULL;
     bool result = false;
-    int32_t i, count = s ? ecs_vec_count(&s->items) : 0;
-    const box_spatial_item_t *items = s ? ecs_vec_first(&s->items) : NULL;
-    for (i = 0; i < count; i ++) {
-        const box_spatial_item_t *it = &items[i];
-        if (!it->entity || it->disabled || it->tree != BOX_SPATIAL_STATIC) {
-            continue;
-        }
-
-        if (!result) {
-            glm_vec3_copy(ECS_CONST_CAST(float*, it->min), min);
-            glm_vec3_copy(ECS_CONST_CAST(float*, it->max), max);
-            result = true;
-        } else {
-            glm_vec3_minv(min, ECS_CONST_CAST(float*, it->min), min);
-            glm_vec3_maxv(max, ECS_CONST_CAST(float*, it->max), max);
-        }
+    int32_t i, count;
+    if (!s) {
+        goto done;
     }
 
+    if (!s->bounds_taken || s->bounds_revision != s->revision) {
+        const box_spatial_item_t *items = ecs_vec_first(&s->items);
+        count = ecs_vec_count(&s->items);
+        s->bounds_any = false;
+        for (i = 0; i < count; i ++) {
+            const box_spatial_item_t *it = &items[i];
+            if (!it->entity || it->disabled || it->tree != BOX_SPATIAL_STATIC) {
+                continue;
+            }
+
+            if (!s->bounds_any) {
+                glm_vec3_copy(ECS_CONST_CAST(float*, it->min), s->bounds_min);
+                glm_vec3_copy(ECS_CONST_CAST(float*, it->max), s->bounds_max);
+                s->bounds_any = true;
+            } else {
+                glm_vec3_minv(s->bounds_min, ECS_CONST_CAST(float*, it->min), s->bounds_min);
+                glm_vec3_maxv(s->bounds_max, ECS_CONST_CAST(float*, it->max), s->bounds_max);
+            }
+        }
+
+        s->bounds_revision = s->revision;
+        s->bounds_taken = true;
+    }
+
+    result = s->bounds_any;
+    if (result) {
+        glm_vec3_copy(s->bounds_min, min);
+        glm_vec3_copy(s->bounds_max, max);
+    }
+
+done:
     return result;
 }
 

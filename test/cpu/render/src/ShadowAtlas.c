@@ -152,7 +152,7 @@ void ShadowAtlas_every_light_fits(void) {
     };
     box_render_shadow_place_t places[5];
     int32_t dropped = -1, i;
-    test_int(box_render_shadow_allocate(requests, 5, &atlas, places, &dropped), 5);
+    test_int(box_render_shadow_allocate(requests, 5, &atlas, places, &dropped, NULL), 5);
     test_int(dropped, 0);
     for (i = 0; i < 5; i ++) {
         test_int(places[i].size, requests[i].size);
@@ -169,7 +169,7 @@ void ShadowAtlas_over_budget_shrinks_then_drops(void) {
     };
     box_render_shadow_place_t places[5];
     int32_t dropped = 0;
-    test_int(box_render_shadow_allocate(requests, 5, &atlas, places, &dropped), 4);
+    test_int(box_render_shadow_allocate(requests, 5, &atlas, places, &dropped, NULL), 4);
     test_int(dropped, 1);
     test_int(places[0].size, 128);
     test_int(places[1].size, 128);
@@ -188,7 +188,7 @@ void ShadowAtlas_shrinks_to_min_tile(void) {
     };
     box_render_shadow_place_t places[8];
     int32_t dropped = 0;
-    test_int(box_render_shadow_allocate(requests, 8, &atlas, places, &dropped), 7);
+    test_int(box_render_shadow_allocate(requests, 8, &atlas, places, &dropped, NULL), 7);
     test_int(dropped, 1);
     test_int(places[0].size, 128);
     test_int(places[3].size, 64);
@@ -210,8 +210,8 @@ void ShadowAtlas_camera_move_keeps_placement(void) {
     };
     box_render_shadow_place_t a[4], b[4];
     int32_t i;
-    test_int(box_render_shadow_allocate(near, 4, &atlas, a, NULL), 4);
-    test_int(box_render_shadow_allocate(far, 4, &atlas, b, NULL), 4);
+    test_int(box_render_shadow_allocate(near, 4, &atlas, a, NULL, NULL), 4);
+    test_int(box_render_shadow_allocate(far, 4, &atlas, b, NULL, NULL), 4);
     for (i = 0; i < 4; i ++) {
         test_int(a[i].size, b[i].size);
         test_int(a[i].x, b[i].x);
@@ -232,8 +232,8 @@ void ShadowAtlas_same_in_any_input_order(void) {
     };
     box_render_shadow_place_t a[6], b[6];
     int32_t i, dropped_a = 0, dropped_b = 0;
-    test_int(box_render_shadow_allocate(ordered, 6, &atlas, a, &dropped_a),
-        box_render_shadow_allocate(shuffled, 6, &atlas, b, &dropped_b));
+    test_int(box_render_shadow_allocate(ordered, 6, &atlas, a, &dropped_a, NULL),
+        box_render_shadow_allocate(shuffled, 6, &atlas, b, &dropped_b, NULL));
     test_int(dropped_a, dropped_b);
     for (i = 0; i < 6; i ++) {
         box_render_shadow_place_t other = tile_of(shuffled, b, 6, ordered[i].light);
@@ -252,7 +252,7 @@ void ShadowAtlas_ties_by_size_then_entity(void) {
     box_render_shadow_request_t sizes[] = { {9, 128, 1}, {3, 256, 1}, {5, 128, 1} };
     box_render_shadow_place_t places[5];
     int32_t dropped = 0;
-    test_int(box_render_shadow_allocate(sizes, 3, &atlas, places, &dropped), 1);
+    test_int(box_render_shadow_allocate(sizes, 3, &atlas, places, &dropped, NULL), 1);
     test_int(dropped, 2);
     test_int(places[1].size, 256);
     test_int(places[0].size, 0);
@@ -261,7 +261,7 @@ void ShadowAtlas_ties_by_size_then_entity(void) {
     box_render_shadow_request_t entities[] = {
         {5, 128, 1}, {4, 128, 1}, {3, 128, 1}, {2, 128, 1}, {1, 128, 1}
     };
-    test_int(box_render_shadow_allocate(entities, 5, &atlas, places, &dropped), 4);
+    test_int(box_render_shadow_allocate(entities, 5, &atlas, places, &dropped, NULL), 4);
     test_int(dropped, 1);
     test_int(places[0].size, 0);
     test_int(places[1].size, 128);
@@ -283,7 +283,7 @@ void ShadowAtlas_at_most_64_tiles(void) {
         };
     }
 
-    test_int(box_render_shadow_allocate(requests, 70, &atlas, places, &dropped),
+    test_int(box_render_shadow_allocate(requests, 70, &atlas, places, &dropped, NULL),
         BOX_RENDER_SHADOW_TILES);
     test_int(dropped, 70 - BOX_RENDER_SHADOW_TILES);
     for (i = 0; i < 70; i ++) {

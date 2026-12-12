@@ -23,9 +23,6 @@
 /** Invocations along each axis of a workgroup of the Gtao passes */
 #define BOX_GPU_GTAO_GROUP (8)
 
-/** Most denoise passes of Gtao */
-#define BOX_GPU_GTAO_DENOISE_MAX (3)
-
 /** Compute passes of Gtao: the prefilter to mip 3, the prefilter of mip 4, the main pass, the
  * denoise and the last denoise */
 #define BOX_GPU_GTAO_PASSES (5)
@@ -793,7 +790,7 @@ static void box_gpu_gtao_upsample(
         .loadOp = WGPULoadOp_Clear,
         .storeOp = WGPUStoreOp_Store
     };
-    WGPURenderPassEncoder rp = box_gpu_profile_render_pass(gpu, encoder,
+    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, encoder,
         &(WGPURenderPassDescriptor){ .colorAttachmentCount = 1,
             .colorAttachments = &attachment }, "gtao upsample");
     wgpuRenderPassEncoderSetPipeline(rp, gpu->gtao->upsample);
@@ -823,7 +820,7 @@ void box_gpu_gtao_record(
     box_gpu_gtao_settings(t, v, s, &u);
     wgpuQueueWriteBuffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
     box_gpu_gtao_groups(gpu, t, s);
-    WGPUComputePassEncoder cp = box_gpu_profile_compute_pass(gpu, encoder, "gtao");
+    WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, encoder, NULL, "gtao");
     box_gpu_gtao_dispatch(gpu, cp, BOX_GPU_GTAO_PREFILTER, s->prefilter,
         (ww + group * 2 - 1) / (group * 2), (wh + group * 2 - 1) / (group * 2));
     box_gpu_gtao_dispatch(gpu, cp, BOX_GPU_GTAO_PREFILTER_LAST, s->prefilter_last,

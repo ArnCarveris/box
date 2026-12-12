@@ -386,23 +386,6 @@ static void box_gpu_cull_on_map(
         : BOX_GPU_READBACK_FAILED;
 }
 
-/** Get the nanoseconds of one tick of the timestamps.
- *
- * @param gpu The backend
- * @return The period, 1 in the browser, which resolves timestamps in nanoseconds
- */
-static double box_gpu_cull_period(
-    box_gpu_t *gpu)
-{
-#ifdef __EMSCRIPTEN__
-    (void)gpu;
-
-    return 1.0;
-#else
-    return (double)wgpuQueueGetTimestampPeriod(gpu->queue);
-#endif
-}
-
 /** Count the triangles of a list of draw arguments read back: indices times instances, over 3.
  *
  * @param args The draw arguments
@@ -496,7 +479,7 @@ static void box_gpu_cull_publish(
             ticks += t[i * 2 + 1] > t[i * 2] ? t[i * 2 + 1] - t[i * 2] : 0;
         }
 
-        gpu->pending.cull_ns += (int64_t)((double)ticks * box_gpu_cull_period(gpu));
+        gpu->pending.cull_ns += (int64_t)((double)ticks * box_gpu_timestamp_period(gpu));
         gpu->pending.cull_passes += (int32_t)r->stamps;
     }
 }
@@ -1047,7 +1030,7 @@ static void box_gpu_cull_pass(
     const WGPUPassTimestampWrites *writes)
 {
     if (!*pass) {
-        *pass = box_gpu_compute_begin(gpu, encoder, writes, "cull");
+        *pass = box_gpu_compute_pass(gpu, encoder, writes, "cull");
     }
 }
 

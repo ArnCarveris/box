@@ -156,7 +156,7 @@ void StartupOverlay_lists_tasks(void) {
     ecs_world_t *world = startup_world();
     box_task_id_t refine = box_task_start(world, "Refining", false, 0);
     box_task_id_t block = box_task_start(world, "Blocking work", true, 4);
-    box_task_advance(world, block, 1);
+    box_task_set(world, block, 1, 4);
     startup_enable(world);
     startup_frames(world, 3);
     test_bool(startup_open(world), true);

@@ -472,7 +472,7 @@ void box_bake_area_update(
         v->bounds_padding = 0;
         glm_vec3_copy(min, v->min);
         glm_vec3_copy(max, v->max);
-        box_bake_regrid(world, b, p, v, &grid, probes);
+        box_bake_regrid(world, b, p, v, &grid, probes, false);
         if (same && outline && v->probes) {
             box_bake_area_validate(v);
             v->sent = false;

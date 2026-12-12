@@ -1340,7 +1340,7 @@ static void box_terrain_query_update(
     int32_t i, count, made = 0, drops = 0, missing = 0;
     uint64_t frame = (uint64_t)ecs_get_world_info(world)->frame_count_total;
     uint32_t readbacks = textures ? textures->readback_serial : 0;
-    ecs_entity_t scene = box_world_scene_of(world, e);
+    ecs_entity_t scene = box_view_scene_of(world, e);
     box_terrain_query_settings(value, &s);
     bool reset = !q->made ||
         ecs_os_memcmp(&q->settings, &s, ECS_SIZEOF(box_terrain_query_settings_t));

@@ -22,17 +22,7 @@
 /** Bars listed at most */
 #define BOX_CMD_ANALYZE_BARS (64)
 
-/** Lowest band level compared between a bar and the song, in dB against the total: a change
- * of a band below it does not matter to the mix */
-#define BOX_CMD_ANALYZE_BAND_FLOOR (-40.0f)
-
-/** Round a value to a number of decimals so that it never prints as -0.
- *
- * @param value The value
- * @param decimals Decimals printed
- * @return The value, 0 when it prints as 0
- */
-static double box_cmd_analyze_round(
+double box_cmd_audio_round(
     double value,
     int decimals)
 {
@@ -41,25 +31,43 @@ static double box_cmd_analyze_round(
     return fabs(value) < limit ? 0.0 : value;
 }
 
-/** Append a level, -inf at the floor of the analysis.
- *
- * @param buf The output
- * @param value The level
- * @param decimals Decimals printed
- * @param unit The unit, such as "dBFS"
- */
-static void box_cmd_analyze_level(
+bool box_cmd_audio_silent(
+    float value)
+{
+    return value <= BOX_AUDIO_ANALYZE_FLOOR + 0.001f;
+}
+
+void box_cmd_audio_level(
     ecs_strbuf_t *buf,
     float value,
     int decimals,
     const char *unit)
 {
-    if (value <= BOX_AUDIO_ANALYZE_FLOOR + 0.001f) {
+    if (box_cmd_audio_silent(value)) {
         ecs_strbuf_append(buf, "-inf %s", unit);
     } else {
-        ecs_strbuf_append(buf, "%.*f %s", decimals, box_cmd_analyze_round(value, decimals),
+        ecs_strbuf_append(buf, "%.*f %s", decimals, box_cmd_audio_round(value, decimals),
             unit);
     }
+}
+
+int32_t box_cmd_audio_band_change(
+    const float *from,
+    const float *to,
+    float *change)
+{
+    int32_t b, best = -1;
+    *change = 0;
+    for (b = 0; b < BOX_AUDIO_ANALYZE_BANDS; b ++) {
+        float x = from[b] > BOX_CMD_AUDIO_BAND_FLOOR ? from[b] : BOX_CMD_AUDIO_BAND_FLOOR;
+        float y = to[b] > BOX_CMD_AUDIO_BAND_FLOOR ? to[b] : BOX_CMD_AUDIO_BAND_FLOOR;
+        if (best < 0 || fabsf(y - x) > fabsf(*change)) {
+            best = b;
+            *change = y - x;
+        }
+    }
+
+    return best;
 }
 
 /** Read a file into memory.
@@ -126,7 +134,15 @@ static bool box_cmd_analyze_is_resource(
     return result;
 }
 
-uint8_t* box_cmd_audio_wav_load(
+/** Load the bytes of a WAV: a resource of the session, else a file as written, else a file
+ * found from the working directory or the executable.
+ *
+ * @param world The world
+ * @param wav The resource or file
+ * @param size Receives the bytes read
+ * @return The bytes, which the caller frees, NULL with an error logged
+ */
+static uint8_t* box_cmd_audio_wav_load(
     ecs_world_t *world,
     const char *wav,
     int64_t *size)
@@ -206,25 +222,25 @@ static void box_cmd_analyze_loudness(
     const box_audio_analysis_t *a)
 {
     ecs_strbuf_appendstr(buf, "\nloudness: integrated ");
-    box_cmd_analyze_level(buf, a->integrated, 2, "LUFS");
+    box_cmd_audio_level(buf, a->integrated, 2, "LUFS");
     ecs_strbuf_append(buf, ", range %.1f LU, short-term max ",
-        box_cmd_analyze_round(a->range, 1));
-    box_cmd_analyze_level(buf, a->short_term_max, 1, "LUFS");
+        box_cmd_audio_round(a->range, 1));
+    box_cmd_audio_level(buf, a->short_term_max, 1, "LUFS");
     ecs_strbuf_appendstr(buf, ", momentary max ");
-    box_cmd_analyze_level(buf, a->momentary_max, 1, "LUFS");
+    box_cmd_audio_level(buf, a->momentary_max, 1, "LUFS");
     ecs_strbuf_appendstr(buf, "\npeak: sample ");
-    box_cmd_analyze_level(buf, a->sample_peak, 2, "dBFS");
+    box_cmd_audio_level(buf, a->sample_peak, 2, "dBFS");
     ecs_strbuf_appendstr(buf, ", true ");
-    box_cmd_analyze_level(buf, a->true_peak, 2, "dBFS");
+    box_cmd_audio_level(buf, a->true_peak, 2, "dBFS");
     ecs_strbuf_appendstr(buf, ", rms ");
-    box_cmd_analyze_level(buf, a->rms, 2, "dBFS");
+    box_cmd_audio_level(buf, a->rms, 2, "dBFS");
     ecs_strbuf_append(buf, ", crest %.2f dB, clipped %d samples",
-        box_cmd_analyze_round(a->crest, 2), a->clipped);
+        box_cmd_audio_round(a->crest, 2), a->clipped);
     if (a->channels == 2) {
         ecs_strbuf_append(buf, "\ndc offset: L %+.5f FS, R %+.5f FS",
-            box_cmd_analyze_round(a->dc[0], 5), box_cmd_analyze_round(a->dc[1], 5));
+            box_cmd_audio_round(a->dc[0], 5), box_cmd_audio_round(a->dc[1], 5));
     } else {
-        ecs_strbuf_append(buf, "\ndc offset: %+.5f FS", box_cmd_analyze_round(a->dc[0], 5));
+        ecs_strbuf_append(buf, "\ndc offset: %+.5f FS", box_cmd_audio_round(a->dc[0], 5));
     }
 }
 
@@ -241,15 +257,15 @@ static void box_cmd_analyze_spectrum(
     ecs_strbuf_appendstr(buf, "\nbands:");
     for (b = 0; b < BOX_AUDIO_ANALYZE_BANDS; b ++) {
         ecs_strbuf_append(buf, "%s %s ", b ? "," : "", box_audio_analyze_band_name(b));
-        box_cmd_analyze_level(buf, a->bands[b], 1, "dB");
+        box_cmd_audio_level(buf, a->bands[b], 1, "dB");
     }
 
     ecs_strbuf_append(buf, "\nspectrum: centroid %.0f Hz, rolloff %.0f Hz",
         (double)a->centroid, (double)a->rolloff);
     ecs_strbuf_append(buf, "\nstereo: %scorrelation %+.2f, side/mid ",
-        a->channels == 1 ? "mono file, " : "", box_cmd_analyze_round(a->correlation, 2));
-    box_cmd_analyze_level(buf, a->side_mid, 1, "dB");
-    ecs_strbuf_append(buf, ", mono loss %.1f dB", box_cmd_analyze_round(a->mono_loss, 1));
+        a->channels == 1 ? "mono file, " : "", box_cmd_audio_round(a->correlation, 2));
+    box_cmd_audio_level(buf, a->side_mid, 1, "dB");
+    ecs_strbuf_append(buf, ", mono loss %.1f dB", box_cmd_audio_round(a->mono_loss, 1));
 }
 
 /** Append the onsets, attack, tail, silence, clicks and discontinuities.
@@ -267,7 +283,7 @@ static void box_cmd_analyze_time(
     ecs_strbuf_append(buf, "\nonsets: %d", a->onset_count);
     for (i = 0; i < listed; i ++) {
         ecs_strbuf_append(buf, "%s %.3f s +%.1f dB", i ? "," : ":",
-            (double)a->onsets[i].time, box_cmd_analyze_round(a->onsets[i].strength, 1));
+            (double)a->onsets[i].time, box_cmd_audio_round(a->onsets[i].strength, 1));
     }
 
     if (a->onset_count > listed) {
@@ -284,7 +300,7 @@ static void box_cmd_analyze_time(
         ecs_strbuf_appendstr(buf, "\ntail: none");
     } else if (a->tail_cut) {
         ecs_strbuf_append(buf, "\ntail: cut short, only -%.1f dB at the end, %.3f s after "
-            "the onset at %.3f s", box_cmd_analyze_round(a->tail_drop, 1), (double)a->tail,
+            "the onset at %.3f s", box_cmd_audio_round(a->tail_drop, 1), (double)a->tail,
             (double)a->tail_onset);
     } else {
         ecs_strbuf_append(buf, "\ntail: %.3f s to -60 dB after the onset at %.3f s",
@@ -296,7 +312,7 @@ static void box_cmd_analyze_time(
     ecs_strbuf_appendstr(buf, "\nclicks: start ");
     if (a->first >= click) {
         ecs_strbuf_append(buf, "%.3f (%.1f dBFS)", (double)a->first,
-            box_cmd_analyze_round(20.0 * log10(a->first), 1));
+            box_cmd_audio_round(20.0 * log10(a->first), 1));
     } else {
         ecs_strbuf_appendstr(buf, "none");
     }
@@ -304,7 +320,7 @@ static void box_cmd_analyze_time(
     ecs_strbuf_appendstr(buf, ", end ");
     if (a->last >= click) {
         ecs_strbuf_append(buf, "%.3f (%.1f dBFS)", (double)a->last,
-            box_cmd_analyze_round(20.0 * log10(a->last), 1));
+            box_cmd_audio_round(20.0 * log10(a->last), 1));
     } else {
         ecs_strbuf_appendstr(buf, "none");
     }
@@ -313,7 +329,7 @@ static void box_cmd_analyze_time(
     ecs_strbuf_append(buf, "\ndiscontinuities: %d", a->jump_count);
     for (i = 0; i < listed; i ++) {
         ecs_strbuf_append(buf, "%s %.4f s step %.1f dBFS", i ? "," : ":",
-            (double)a->jumps[i].time, box_cmd_analyze_round(a->jumps[i].size, 1));
+            (double)a->jumps[i].time, box_cmd_audio_round(a->jumps[i].size, 1));
     }
 
     if (a->jump_count > listed) {
@@ -339,8 +355,8 @@ static void box_cmd_analyze_pitch(
         cents = box_audio_note_name(a->pitch, note);
         ecs_strbuf_append(buf, "\npitch: %.1f Hz %s %+.0f cents, spread %.1f cents, "
             "hnr %.1f dB, voiced %.0f%%", (double)a->pitch, note,
-            box_cmd_analyze_round(cents, 0), box_cmd_analyze_round(a->pitch_spread, 1),
-            box_cmd_analyze_round(a->hnr, 1), (double)a->voiced * 100.0);
+            box_cmd_audio_round(cents, 0), box_cmd_audio_round(a->pitch_spread, 1),
+            box_cmd_audio_round(a->hnr, 1), (double)a->voiced * 100.0);
     }
 }
 
@@ -359,26 +375,15 @@ static void box_cmd_analyze_bar(
     const box_audio_analyze_segment_t *seg,
     const box_audio_analysis_t *a)
 {
-    int32_t b, best = -1;
-    float change = 0;
+    float change;
+    int32_t best = box_cmd_audio_band_change(a->bands, seg->bands, &change);
     ecs_strbuf_append(buf, "\nbar %lld%s: ", (long long)bar, partial ? " (partial)" : "");
-    box_cmd_analyze_level(buf, seg->loudness, 1, "LUFS");
-    for (b = 0; b < BOX_AUDIO_ANALYZE_BANDS; b ++) {
-        float x = seg->bands[b] > BOX_CMD_ANALYZE_BAND_FLOOR ?
-            seg->bands[b] : BOX_CMD_ANALYZE_BAND_FLOOR;
-        float y = a->bands[b] > BOX_CMD_ANALYZE_BAND_FLOOR ?
-            a->bands[b] : BOX_CMD_ANALYZE_BAND_FLOOR;
-        if (best < 0 || fabsf(x - y) > fabsf(change)) {
-            best = b;
-            change = x - y;
-        }
-    }
-
-    if (seg->loudness <= BOX_AUDIO_ANALYZE_FLOOR + 0.001f) {
+    box_cmd_audio_level(buf, seg->loudness, 1, "LUFS");
+    if (box_cmd_audio_silent(seg->loudness)) {
         ecs_strbuf_appendstr(buf, ", silent");
     } else {
         ecs_strbuf_append(buf, ", %s %+.1f dB", box_audio_analyze_band_name(best),
-            box_cmd_analyze_round(change, 1));
+            box_cmd_audio_round(change, 1));
     }
 }
 
@@ -399,26 +404,18 @@ static void box_cmd_analyze_bars(
     const box_audio_analysis_t *a)
 {
     box_audio_analyze_segment_t segs[BOX_CMD_ANALYZE_BARS];
+    box_audio_wav_bar_t bars[BOX_CMD_ANALYZE_BARS];
     const box_audio_wav_song_t *song = &wav->song;
-    double beats_per_frame = song->tempo / 60.0 / wav->sample_rate;
-    double first_beat = song->start_beat + start * beats_per_frame;
-    double last_beat = song->start_beat + end * beats_per_frame;
-    int64_t first = (int64_t)floor(first_beat / song->bar_beats);
-    int64_t last = (int64_t)ceil(last_beat / song->bar_beats) - 1, bar;
-    int32_t count = 0, i, frames = end - start;
-    bool partial[BOX_CMD_ANALYZE_BARS];
+    double first_beat = song->start_beat + start * (song->tempo / 60.0 / wav->sample_rate);
+    int32_t i, frames = end - start;
+    int64_t more;
+    int32_t count = box_audio_wav_bars(song, wav->sample_rate, start, frames, bars,
+        BOX_CMD_ANALYZE_BARS, &more);
     ecs_strbuf_append(buf, "\nbars: %.1f bpm, %.2f beats per bar, span from beat %.2f",
-        (double)song->tempo, (double)song->bar_beats, box_cmd_analyze_round(first_beat, 2));
-    for (bar = first; bar <= last && count < BOX_CMD_ANALYZE_BARS; bar ++) {
-        double s = (bar * song->bar_beats - song->start_beat) / beats_per_frame - start;
-        double e = ((bar + 1) * song->bar_beats - song->start_beat) / beats_per_frame - start;
-        int32_t fs = (int32_t)floor(s + 0.5), fe = (int32_t)floor(e + 0.5);
-        partial[count] = fs < 0 || fe > frames;
-        segs[count].start = fs < 0 ? 0 : fs;
-        segs[count].end = fe > frames ? frames : fe;
-        if (segs[count].end > segs[count].start) {
-            count ++;
-        }
+        (double)song->tempo, (double)song->bar_beats, box_cmd_audio_round(first_beat, 2));
+    for (i = 0; i < count; i ++) {
+        segs[i].start = bars[i].start;
+        segs[i].end = bars[i].end;
     }
 
     if (box_audio_analyze_segments(wav->data + (int64_t)start * wav->channels, frames,
@@ -429,13 +426,11 @@ static void box_cmd_analyze_bars(
     }
 
     for (i = 0; i < count; i ++) {
-        double s = (start + segs[i].start) * beats_per_frame + song->start_beat;
-        bar = (int64_t)floor(s / song->bar_beats + 1e-6) + 1;
-        box_cmd_analyze_bar(buf, bar, partial[i], &segs[i], a);
+        box_cmd_analyze_bar(buf, bars[i].number, bars[i].partial, &segs[i], a);
     }
 
-    if (last - first + 1 > count) {
-        ecs_strbuf_append(buf, "\n%lld more bars", (long long)(last - first + 1 - count));
+    if (more) {
+        ecs_strbuf_append(buf, "\n%lld more bars", (long long)more);
     }
 
 done:
@@ -451,10 +446,7 @@ char* box_cmd_audio_analyze(
     box_audio_wav_t file = {0};
     box_audio_analysis_t a;
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
-    uint8_t *bytes = NULL;
-    int64_t size = 0;
-    const char *error;
-    double from_s = from, to_s = to, length;
+    double length;
     int32_t start, end;
     char *result = NULL;
     if (!wav || !wav[0]) {
@@ -467,24 +459,13 @@ char* box_cmd_audio_analyze(
         goto done;
     }
 
-    bytes = box_cmd_audio_wav_load(world, wav, &size);
-    if (!bytes) {
-        goto done;
-    }
-
-    error = box_audio_wav_read(bytes, (size_t)size, &file);
-    if (error) {
-        ecs_err("cannot analyze '%s': %s", wav, error);
+    if (box_cmd_audio_wav_decode(world, wav, "analyze", &file)) {
         goto done;
     }
 
     length = file.frames / (double)file.sample_rate;
-    to_s = to_s < 0 || to_s > length ? length : to_s;
-    start = (int32_t)floor(from_s * file.sample_rate + 0.5);
-    end = (int32_t)floor(to_s * file.sample_rate + 0.5);
-    end = end < file.frames ? end : file.frames;
-    if (end <= start) {
-        ecs_err("empty span %.3f to %.3f s of '%s', which is %.3f s long", from_s, to_s, wav,
+    if (!box_audio_wav_span(&file, from, &to, &start, &end)) {
+        ecs_err("empty span %.3f to %.3f s of '%s', which is %.3f s long", from, to, wav,
             length);
         goto done;
     }
@@ -509,7 +490,6 @@ char* box_cmd_audio_analyze(
 
     result = ecs_strbuf_get(&buf);
 done:
-    ecs_os_free(bytes);
     box_audio_wav_fini(&file);
 
     return result;

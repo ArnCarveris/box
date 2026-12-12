@@ -135,8 +135,7 @@ typedef struct box_light_scene_t {
 /** A view that point and spot lights of its scene are culled against */
 typedef struct box_light_cull_view_t {
     ecs_entity_t scene;     /**< Scene whose lights the view shades with */
-    vec4 planes[6];         /**< Planes of its frustum, normals of unit length facing inward */
-    int32_t plane_count;    /**< Planes in planes */
+    box_render_frustum_t frustum; /**< Frustum of the view */
     vec3 eye;               /**< Position of its camera */
     float pixels;           /**< Pixels per world unit at a distance of 1 for a perspective
                              *   camera, 0 to cull by the frustum only */
@@ -167,15 +166,14 @@ typedef struct box_render_lights_t {
     uint32_t next_atlas;        /**< Next shadow atlas handle */
     ecs_vec_t requests;         /**< box_render_shadow_request_t, scratch of the allocation */
     ecs_vec_t places;           /**< box_render_shadow_place_t, scratch of the allocation */
+    ecs_vec_t order;            /**< box_render_shadow_order_t, scratch of the allocation */
     ecs_vec_t candidates;       /**< int32_t, scratch: the spot of each request */
     ecs_vec_t views;            /**< int32_t, scratch: the views that sample an atlas */
     ecs_vec_t *regions;         /**< box_render_shadow_region_t the shadow casters changed since
                                  *   the last extract, NULL without the draw extract */
     bool uncached;              /**< Every tile renders every frame, see box_render_shadow_cache */
     bool default_sent;          /**< The backend has the buffer of the default sun */
-    const void *backend;        /**< Context of the backend the buffers were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     ecs_vec_t cull_views;       /**< box_light_cull_view_t, the views of this frame */
     box_render_portal_lights_t *portals; /**< What the views see of the areas of portal-room
                                  *   scenes, which culls and shades their lights */
@@ -183,8 +181,6 @@ typedef struct box_render_lights_t {
                                  *   planar reflection renders the lights of a scene beyond its
                                  *   views */
     box_render_lights_stats_t stats; /**< Counters of the last extract */
-    double time;                /**< Seconds the world advanced over the extracts, in double
-                                 *   precision for the offset of the light cookies */
 } box_render_lights_t;
 
 /** Find the views the point and spot lights are culled against in this frame, from the views of

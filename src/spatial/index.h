@@ -96,6 +96,11 @@ typedef struct box_spatial_scene_t {
     int32_t count;        /**< Items in use */
     uint64_t revision;    /**< Changes of the static and UI items so far
                            *   (box_spatial_static_revision) */
+    uint64_t bounds_revision; /**< Revision the static bounds were taken at */
+    vec3 bounds_min;      /**< Minimum corner of the static bounds */
+    vec3 bounds_max;      /**< Maximum corner of the static bounds */
+    bool bounds_taken;    /**< The static bounds were taken at bounds_revision */
+    bool bounds_any;      /**< An enabled static item exists, the bounds hold its box */
 } box_spatial_scene_t;
 
 /** The spatial index of a world */
@@ -111,6 +116,7 @@ typedef struct box_spatial_t {
     ecs_vec_t movers;          /**< box_spatial_mover_t by slot */
     ecs_map_t mover_of;        /**< Mover entity to its slot */
     ecs_vec_t changed;         /**< int32_t, movers whose members changed */
+    ecs_vec_t found;           /**< int32_t, scratch of box_spatial_expand_box */
     int32_t free_mover;        /**< First free mover slot, -1 when there is none */
     box_spatial_stats_t stats; /**< Counters of the last update */
     uint32_t frame;            /**< Updates so far, which tell the frames between bounds */
@@ -150,6 +156,29 @@ box_spatial_t* box_spatial_of(
 box_spatial_scene_t* box_spatial_scene(
     const box_spatial_t *index,
     ecs_entity_t scene);
+
+/** Walk over the index of every scene, the default scene first */
+typedef struct box_spatial_scenes_t {
+    const box_spatial_t *index; /**< The index */
+    ecs_map_iter_t it;          /**< Iterator over the other scenes */
+    bool root;                  /**< The default scene was returned */
+} box_spatial_scenes_t;
+
+/** Start a walk over the index of every scene.
+ *
+ * @param index The index
+ * @return The walk
+ */
+box_spatial_scenes_t box_spatial_scenes(
+    const box_spatial_t *index);
+
+/** Get the next scene of a walk.
+ *
+ * @param it The walk
+ * @return The index of the scene, NULL after the last one
+ */
+box_spatial_scene_t* box_spatial_scenes_next(
+    box_spatial_scenes_t *it);
 
 /** Get an item of a scene.
  *
@@ -270,17 +299,6 @@ int32_t box_spatial_settle(
 void box_spatial_scene_rebuild(
     box_spatial_t *index,
     box_spatial_scene_t *s);
-
-/** Find the mover an entity moves with: the nearest of the entity and its ancestors that owns
- * DynamicTransform, or that has it without inheriting it from DynamicTransformSpread.
- *
- * @param world The world
- * @param e The entity
- * @return The mover, 0 when the entity does not move with one
- */
-ecs_entity_t box_spatial_mover_of(
-    const ecs_world_t *world,
-    ecs_entity_t e);
 
 /** Get a mover of the index.
  *

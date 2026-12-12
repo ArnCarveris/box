@@ -11,12 +11,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/** Absolute gate of the integrated loudness in LUFS */
-#define BOX_AUDIO_SPAN_GATE (-70.0f)
-
-/** Relative gate of the integrated loudness in LU under the loudness of the blocks */
-#define BOX_AUDIO_SPAN_RELATIVE (10.0f)
-
 /** Close the hop that fills: keep its mean power.
  *
  * @param l The levels
@@ -92,70 +86,28 @@ static double box_audio_span_window(
     return count > 0 ? sum / (double)count : 0;
 }
 
-/** Get the gated integrated loudness of BS.1770 over blocks of BOX_AUDIO_SPAN_BLOCK hops with
- * a step of one hop; a span shorter than a block is one block.
+/** Get the mean powers of the windows of a length over the hops, a step of one hop apart; a
+ * span shorter than a window is one window.
  *
  * @param hops The hops
  * @param count Number of hops
- * @return The loudness in LUFS
+ * @param size Hops of a window
+ * @param out Receives the power of each window, room for count
+ * @return Number of windows
  */
-static float box_audio_span_integrated(
+static int32_t box_audio_span_windows(
     const double *hops,
-    int32_t count)
+    int32_t count,
+    int32_t size,
+    double *out)
 {
-    int32_t size = count < BOX_AUDIO_SPAN_BLOCK ? count : BOX_AUDIO_SPAN_BLOCK;
-    int32_t blocks = count - size + 1, b, n = 0;
-    double sum = 0, power;
-    float relative, loudness, result = BOX_AUDIO_ANALYZE_FLOOR;
-    for (b = 0; b < blocks && size > 0; b ++) {
-        power = box_audio_span_window(hops, b, size);
-        if (box_audio_loudness(power) > BOX_AUDIO_SPAN_GATE) {
-            sum += power;
-            n ++;
-        }
+    int32_t len = count < size ? count : size;
+    int32_t windows = len > 0 ? count - len + 1 : 0, w;
+    for (w = 0; w < windows; w ++) {
+        out[w] = box_audio_span_window(hops, w, len);
     }
 
-    if (!n) {
-        goto done;
-    }
-
-    relative = box_audio_loudness(sum / n) - BOX_AUDIO_SPAN_RELATIVE;
-    sum = 0;
-    n = 0;
-    for (b = 0; b < blocks; b ++) {
-        power = box_audio_span_window(hops, b, size);
-        loudness = box_audio_loudness(power);
-        if (loudness > BOX_AUDIO_SPAN_GATE && loudness > relative) {
-            sum += power;
-            n ++;
-        }
-    }
-
-    result = n ? box_audio_loudness(sum / n) : BOX_AUDIO_ANALYZE_FLOOR;
-done:
-    return result;
-}
-
-/** Get the largest short-term loudness over windows of BOX_AUDIO_SPAN_SHORT hops with a step
- * of one hop; a span shorter than a window is one window.
- *
- * @param hops The hops
- * @param count Number of hops
- * @return The loudness in LUFS
- */
-static float box_audio_span_short_term(
-    const double *hops,
-    int32_t count)
-{
-    int32_t size = count < BOX_AUDIO_SPAN_SHORT ? count : BOX_AUDIO_SPAN_SHORT;
-    int32_t windows = count - size + 1, w;
-    float result = BOX_AUDIO_ANALYZE_FLOOR;
-    for (w = 0; w < windows && size > 0; w ++) {
-        float loudness = box_audio_loudness(box_audio_span_window(hops, w, size));
-        result = loudness > result ? loudness : result;
-    }
-
-    return result;
+    return windows;
 }
 
 void box_audio_span_level_get(
@@ -163,14 +115,24 @@ void box_audio_span_level_get(
     box_audio_span_result_t *out)
 {
     double mean = l->frames > 0 ? l->square / (2.0 * l->frames) : 0;
+    double *windows = l->hop_count ? malloc(sizeof(double) * (size_t)l->hop_count) : NULL;
+    int32_t count;
     memset(out, 0, sizeof(*out));
     out->peak = l->peak > 0 ? (float)(20.0 * log10((double)l->peak)) : BOX_AUDIO_ANALYZE_FLOOR;
     out->rms = mean > 0 ? (float)(10.0 * log10(mean)) : BOX_AUDIO_ANALYZE_FLOOR;
     out->peak = out->peak > BOX_AUDIO_ANALYZE_FLOOR ? out->peak : BOX_AUDIO_ANALYZE_FLOOR;
     out->rms = out->rms > BOX_AUDIO_ANALYZE_FLOOR ? out->rms : BOX_AUDIO_ANALYZE_FLOOR;
     out->loudness = l->loudness;
-    out->integrated = box_audio_span_integrated(l->hops, l->hop_count);
-    out->short_term_max = box_audio_span_short_term(l->hops, l->hop_count);
+    out->integrated = BOX_AUDIO_ANALYZE_FLOOR;
+    out->short_term_max = BOX_AUDIO_ANALYZE_FLOOR;
+    if (windows) {
+        count = box_audio_span_windows(l->hops, l->hop_count, BOX_AUDIO_SPAN_BLOCK, windows);
+        out->integrated = box_audio_loudness_gated(windows, count);
+        count = box_audio_span_windows(l->hops, l->hop_count, BOX_AUDIO_SPAN_SHORT, windows);
+        out->short_term_max = box_audio_loudness_max(windows, count);
+    }
+
+    free(windows);
 }
 
 void box_audio_span_level_fini(

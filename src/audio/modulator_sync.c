@@ -68,29 +68,6 @@ bool box_audio_member_frequency(
         !strcmp(name, "frequency") || (component == ecs_id(Delay) && !strcmp(name, "damping"));
 }
 
-/** Get the bus index of a bus entity or the master.
- *
- * @param world The world
- * @param state The state
- * @param bus The entity
- * @return The index, -1 when the entity is no bus with an index
- */
-static int32_t box_audio_modulator_bus(
-    ecs_world_t *world,
-    const box_audio_module_t *state,
-    ecs_entity_t bus)
-{
-    int32_t result = -1;
-    if (bus == state->master) {
-        result = 0;
-    } else if (bus) {
-        result = box_audio_bus_of(world, state, bus);
-        result = result ? result : -1;
-    }
-
-    return result;
-}
-
 /** Build the command of a modulator, its slot aside.
  *
  * @param world The world
@@ -151,7 +128,7 @@ static bool box_audio_modulator_build(
             goto done;
         }
 
-        index = box_audio_modulator_bus(world, state, mod->target);
+        index = box_audio_target_bus(world, state, mod->target);
         if (index < 0 || ecs_has_id(world, mod->target, EcsDisabled)) {
             goto done;
         }
@@ -201,7 +178,7 @@ static bool box_audio_modulator_build(
     }
 
     if (mod->source == AudioModFollower && mod->key) {
-        key = box_audio_modulator_bus(world, state, mod->key);
+        key = box_audio_target_bus(world, state, mod->key);
         if (key < 0 && !(ecs_is_alive(world, mod->key) && ecs_has(world, mod->key, AudioBus))) {
             path = ecs_is_alive(world, mod->key) ? ecs_get_path(world, mod->key) : NULL;
             *error = flecs_asprintf("the key '%s' is no bus", path ? path : "(deleted)");

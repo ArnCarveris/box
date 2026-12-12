@@ -625,7 +625,7 @@ static void box_gpu_clear(
         .colorAttachmentCount = 1,
         .colorAttachments = &attachment
     };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder, &desc, "clear");
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "clear");
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
 }
@@ -655,7 +655,7 @@ static void box_gpu_blit(
         .colorAttachmentCount = 1,
         .colorAttachments = &attachment
     };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder, &desc,
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "target blit");
     if (pipeline) {
         wgpuRenderPassEncoderSetPipeline(pass, pipeline);
@@ -708,10 +708,35 @@ done:
     return result;
 }
 
+void box_gpu_target_clear_load(
+    box_gpu_t *gpu,
+    WGPURenderPassDescriptor *desc,
+    WGPURenderPassColorAttachment *colors)
+{
+    size_t i;
+    for (i = 0; gpu->clear_view && i < desc->colorAttachmentCount; i ++) {
+        if (desc->colorAttachments[i].view != gpu->clear_view) {
+            continue;
+        }
+
+        if (desc->colorAttachments[i].loadOp == WGPULoadOp_Load &&
+            desc->colorAttachmentCount <= BOX_GPU_COLOR_ATTACHMENTS)
+        {
+            ecs_os_memcpy_n(colors, desc->colorAttachments, WGPURenderPassColorAttachment,
+                (int32_t)desc->colorAttachmentCount);
+            colors[i].loadOp = WGPULoadOp_Clear;
+            colors[i].clearValue = gpu->clear_color;
+            desc->colorAttachments = colors;
+        }
+
+        gpu->clear_view = NULL;
+    }
+}
+
 /** Clear an image of a target to the clear color of its frame and draw its views into it.
  *
  * The clear is the load of the first render pass that attaches the image: a pass that would
- * load it clears it to the clear color instead (box_gpu_profile_render_pass). Only an image
+ * load it clears it to the clear color instead (box_gpu_target_clear_load). Only an image
  * that no pass of the views attached is cleared by a pass of its own.
  *
  * @param gpu The backend

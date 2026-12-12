@@ -14,9 +14,6 @@
 /** States that sum to less than this, -140 dB, have decayed to silence */
 #define BOX_AUDIO_SATURATOR_SILENCE 1e-7f
 
-/** Octaves of gain per dB, log2(10) / 20 */
-#define BOX_AUDIO_SATURATOR_OCTAVES 0.16609640474436813
-
 /** dB per octave of level, 20 log10(2) */
 #define BOX_AUDIO_SATURATOR_DB 6.0205999132796239
 
@@ -28,27 +25,6 @@
 
 /** Peak of the driven input under which the clipper counts as linear */
 #define BOX_AUDIO_SATURATOR_PEAK_MIN 1e-6f
-
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_saturator_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
 
 /** Magnitude of a value.
  *
@@ -70,17 +46,17 @@ static void box_audio_saturator_target(
 {
     box_audio_saturator_t *s = &fx->data.saturator;
     const float *p = fx->params;
-    s->target.drive = box_audio_saturator_clamp(p[0], 0, 1);
-    s->target.asymmetry = box_audio_saturator_clamp(p[1], 0, 1);
-    s->target.bits = box_audio_saturator_clamp(p[2], BOX_AUDIO_SATURATOR_BITS_MIN,
+    s->target.drive = box_audio_clamp(p[0], 0, 1);
+    s->target.asymmetry = box_audio_clamp(p[1], 0, 1);
+    s->target.bits = box_audio_clamp(p[2], BOX_AUDIO_SATURATOR_BITS_MIN,
         BOX_AUDIO_SATURATOR_BITS_MAX);
-    s->target.mix = box_audio_saturator_clamp(p[3], 0, 1);
+    s->target.mix = box_audio_clamp(p[3], 0, 1);
     s->target.mode = p[4] >= 0 && p[4] < (float)BOX_AUDIO_SATURATOR_MODES - 0.5f ?
         (float)(int32_t)(p[4] + 0.5f) : (float)BOX_AUDIO_SATURATOR_TANH;
-    s->target.low_cut = box_audio_saturator_clamp(p[5], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
-    s->target.high_cut = box_audio_saturator_clamp(p[6], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
-    s->target.tone = box_audio_saturator_clamp(p[7], -1, 1);
-    s->target.rate = box_audio_saturator_clamp(p[8], 0, 1e6f);
+    s->target.low_cut = box_audio_clamp(p[5], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
+    s->target.high_cut = box_audio_clamp(p[6], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
+    s->target.tone = box_audio_clamp(p[7], -1, 1);
+    s->target.rate = box_audio_clamp(p[8], 0, 1e6f);
     if (s->target.rate > 0 && s->target.rate < BOX_AUDIO_SATURATOR_RATE_MIN) {
         s->target.rate = BOX_AUDIO_SATURATOR_RATE_MIN;
     }
@@ -119,7 +95,7 @@ static void box_audio_saturator_curve(
     float asymmetry)
 {
     float gain = (float)box_audio_synth_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
-        BOX_AUDIO_SATURATOR_OCTAVES);
+        BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_curve(&s->curve, gain, asymmetry * BOX_AUDIO_SATURATOR_BIAS);
     s->curve_at[0] = drive;
     s->curve_at[1] = asymmetry;
@@ -137,7 +113,7 @@ static void box_audio_saturator_shape(
     float asymmetry)
 {
     float gain = (float)box_audio_synth_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
-        BOX_AUDIO_SATURATOR_OCTAVES);
+        BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_shape(&s->shape, s->mode, gain,
         s->mode == BOX_AUDIO_SATURATOR_RECTIFY ? asymmetry : asymmetry * BOX_AUDIO_SATURATOR_BIAS,
         BOX_AUDIO_SATURATE_REFERENCE);
@@ -160,7 +136,7 @@ static void box_audio_saturator_tilt(
 {
     double k = (double)box_audio_svf_g(BOX_AUDIO_SATURATOR_TONE_HZ, rate);
     double a = box_audio_synth_exp2((double)(tone * BOX_AUDIO_SATURATOR_TONE_DB) *
-        BOX_AUDIO_SATURATOR_OCTAVES);
+        BOX_AUDIO_DB_OCTAVES);
     double b0 = (a + k) / (1 + a * k), b1 = (k - a) / (1 + a * k);
     double a1 = (a * k - 1) / (1 + a * k);
     s->tilt[0] = (float)b0;
@@ -325,8 +301,8 @@ void box_audio_saturator_start(
     s->rate_off = core->sample_rate;
     s->mode = (int32_t)s->target.mode;
     for (c = 0; c < 2; c ++) {
-        s->low[c].k = (float)BOX_AUDIO_SVF_SQRT2;
-        s->high[c].k = (float)BOX_AUDIO_SVF_SQRT2;
+        s->low[c].k = (float)BOX_AUDIO_SQRT2;
+        s->high[c].k = (float)BOX_AUDIO_SQRT2;
     }
 
     s->shape = (box_audio_saturate_shape_t){0};

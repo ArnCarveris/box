@@ -25,10 +25,8 @@ static void box_cmd_edit(
     ecs_value_t *result)
 {
     ecs_world_t *world = ctx->world;
-    const char *state = argc > 0 ? *(const char**)argv[0].ptr : NULL;
     ecs_entity_t comp = ecs_lookup(world, BOX_CMD_EDIT_COMPONENT);
     Editor *editor;
-    bool open;
     if (!comp || comp != ecs_id(Editor)) {
         ecs_err("box.editor is not imported");
         goto done;
@@ -40,20 +38,9 @@ static void box_cmd_edit(
         goto done;
     }
 
-    if (!state || !state[0]) {
-        open = !editor->open;
-    } else if (!ecs_os_strcmp(state, "on")) {
-        open = true;
-    } else if (!ecs_os_strcmp(state, "off")) {
-        open = false;
-    } else {
-        ecs_err("invalid state '%s', expected on or off", state);
-        goto done;
-    }
-
-    editor->open = open;
+    editor->open = box_cmd_switch_apply(box_cmd_switch_arg(argc, argv, 0), editor->open);
     ecs_singleton_modified(world, Editor);
-    *(bool*)result->ptr = open;
+    *(bool*)result->ptr = editor->open;
 done:
     return;
 }
@@ -66,7 +53,7 @@ void box_cmd_edit_init(
             .name = "edit",
             .return_type = ecs_id(ecs_bool_t),
             .params = {
-                { .name = "state", .type = ecs_id(ecs_string_t), .optional = true,
+                { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
                   .brief = "on or off (default: toggle)" }
             },
             .callback = box_cmd_edit

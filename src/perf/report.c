@@ -1,77 +1,10 @@
 /**
  * @file perf/report.c
- * @brief Frame interval statistics and the JSON report of a performance run.
+ * @brief The JSON report of a performance run.
  */
 
 #include "perf.h"
-#include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
-
-/** Order two frame intervals for qsort.
- *
- * @param a The first interval
- * @param b The second interval
- * @return Negative, zero or positive when a is shorter, equal or longer
- */
-static int box_perf_compare(
-    const void *a,
-    const void *b)
-{
-    double x = *(const double*)a;
-    double y = *(const double*)b;
-
-    return (x > y) - (x < y);
-}
-
-/** Pick a nearest rank percentile of sorted intervals.
- *
- * @param sorted The sorted intervals
- * @param count The number of intervals
- * @param pct The percentile in 0..100
- * @return The interval at the percentile
- */
-static double box_perf_percentile(
-    const double *sorted,
-    int32_t count,
-    double pct)
-{
-    int32_t rank = (int32_t)ceil(pct / 100.0 * (double)count);
-    rank = rank < 1 ? 1 : rank;
-
-    return sorted[(rank > count ? count : rank) - 1];
-}
-
-void box_perf_stats(
-    const ecs_vec_t *values,
-    box_perf_stats_t *stats)
-{
-    int32_t count = ecs_vec_count(values);
-    double *sorted;
-    double sum = 0;
-    int32_t i;
-    ecs_os_memset_t(stats, 0, box_perf_stats_t);
-    if (!count) {
-        goto done;
-    }
-
-    sorted = ecs_os_malloc_n(double, count);
-    ecs_os_memcpy_n(sorted, ecs_vec_first_t(values, double), double, count);
-    qsort(sorted, (size_t)count, sizeof(double), box_perf_compare);
-    for (i = 0; i < count; i ++) {
-        sum += sorted[i];
-    }
-
-    stats->min = sorted[0];
-    stats->max = sorted[count - 1];
-    stats->mean = sum / (double)count;
-    stats->p50 = box_perf_percentile(sorted, count, 50);
-    stats->p95 = box_perf_percentile(sorted, count, 95);
-    stats->p99 = box_perf_percentile(sorted, count, 99);
-    ecs_os_free(sorted);
-done:
-    return;
-}
 
 /** Append a culling range as a JSON member.
  *

@@ -63,20 +63,70 @@ static inline void box_dvec3_rel(
     out[2] = (float)(a[2] - origin[2]);
 }
 
-/** Add an f32 offset to a point: a + offset, in f64.
+/** Clamp an integer to a range.
  *
- * @param a The point
- * @param offset The offset
- * @param out Receives the point
+ * @param v The value
+ * @param lo Smallest result
+ * @param hi Largest result, at least lo
+ * @return The clamped value
  */
-static inline void box_dvec3_add(
-    const dvec3 a,
-    const vec3 offset,
-    dvec3 out)
+static inline int32_t box_clampi(
+    int32_t v,
+    int32_t lo,
+    int32_t hi)
 {
-    out[0] = a[0] + (double)offset[0];
-    out[1] = a[1] + (double)offset[1];
-    out[2] = a[2] + (double)offset[2];
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+/** Wrap a value to 0..period, a value that is not finite to 0.
+ *
+ * @param v The value
+ * @param period The period, above 0
+ * @return The wrapped value, below period
+ */
+static inline double box_wrap(
+    double v,
+    double period)
+{
+    double result = isfinite(v) ? fmod(v, period) : 0.0;
+    if (result < 0.0) {
+        result += period;
+    }
+
+    return result >= period ? 0.0 : result;
+}
+
+/** Decode a display encoded (sRGB) channel to linear.
+ *
+ * @param c The channel, 0 to 1
+ * @return The linear value
+ */
+static inline float box_srgb_to_linear(
+    float c)
+{
+    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+}
+
+/** Encode a linear channel for display (sRGB).
+ *
+ * @param c The linear value, 0 to 1
+ * @return The display encoded channel
+ */
+static inline float box_linear_to_srgb(
+    float c)
+{
+    return c <= 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
+}
+
+/** Decode an 8 bit display encoded (sRGB) channel to linear.
+ *
+ * @param value The channel, 0 to 255
+ * @return The linear value, 0 to 1
+ */
+static inline float box_srgb8_to_linear(
+    uint8_t value)
+{
+    return box_srgb_to_linear((float)value / 255.0f);
 }
 
 /** Display encoded color with 8 bit channels */
@@ -98,13 +148,20 @@ ECS_STRUCT(rgba, {
 typedef struct box_owned_t {
     ecs_size_t offset;      /**< Offset of the member in the component */
     ecs_size_t elem_size;   /**< Element size of an ecs_vec_t member, 0 for a char* member */
+    ecs_entity_t elem_type; /**< Component of the elements whose hooks copy and free them, 0
+                             *   for trivially copyable elements */
 } box_owned_t;
 
 /** Owned char* member of component T */
-#define BOX_OWNED_STR(T, member) { (ecs_size_t)offsetof(T, member), 0 }
+#define BOX_OWNED_STR(T, member) { (ecs_size_t)offsetof(T, member), 0, 0 }
 
 /** Owned ecs_vec_t member of component T with trivially copyable elements of type E */
-#define BOX_OWNED_VEC(T, member, E) { (ecs_size_t)offsetof(T, member), ECS_SIZEOF(E) }
+#define BOX_OWNED_VEC(T, member, E) { (ecs_size_t)offsetof(T, member), ECS_SIZEOF(E), 0 }
+
+/** Owned ecs_vec_t member of component T with elements of component E, copied and freed with
+ * the hooks of E */
+#define BOX_OWNED_VEC_OF(T, member, E)\
+    { (ecs_size_t)offsetof(T, member), ECS_SIZEOF(E), ecs_id(E) }
 
 /** Elements in a literal array of type T */
 #define BOX_VEC_LITERAL_COUNT(T, ...) ((int32_t)(sizeof((T[]){ __VA_ARGS__ }) / sizeof(T)))
@@ -126,7 +183,8 @@ typedef struct box_owned_t {
 /** Install the lifecycle hooks of reflected component T from its owned members.
  *
  * Flecs generates no dtor, copy or move for C structs registered with ECS_META_COMPONENT,
- * so components with BOX_OWNED_STR or BOX_OWNED_VEC members call this right after it.
+ * so components with BOX_OWNED_STR, BOX_OWNED_VEC or BOX_OWNED_VEC_OF members call this right
+ * after it. The component of a BOX_OWNED_VEC_OF member must be registered first.
  */
 #define box_owned_hooks(world, T, ...)\
     box_types_owned_hooks(world, ecs_id(T), (const box_owned_t[]){ __VA_ARGS__ },\
@@ -147,6 +205,45 @@ void box_types_owned_hooks(
     const box_owned_t *members,
     int32_t count);
 
+/** Make a status component follow a component: adding the component adds the status, zero
+ * initialized unless the status has a ctor, and removing it removes the status.
+ *
+ * Must be called before the status is used.
+ *
+ * @param world The world
+ * @param component The component
+ * @param status The status component
+ */
+void box_types_status(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    ecs_entity_t status);
+
+/** Order two entity ids, for qsort and bsearch.
+ *
+ * @param a Pointer to the first entity
+ * @param b Pointer to the second entity
+ * @return Negative, zero or positive when a is less than, equal to or greater than b
+ */
+int box_entity_compare(
+    const void *a,
+    const void *b);
+
+/** Starting value of a hash built with box_hash_bytes, the FNV-1a offset basis */
+#define BOX_HASH_SEED (14695981039346656037ull)
+
+/** Hash bytes into a running 64-bit FNV-1a hash.
+ *
+ * @param hash The running hash, BOX_HASH_SEED to start a new one
+ * @param data The bytes
+ * @param size Number of bytes
+ * @return The new hash
+ */
+uint64_t box_hash_bytes(
+    uint64_t hash,
+    const void *data,
+    ecs_size_t size);
+
 /** Most levels of detail of a shape mesh, level 0 (the mesh as authored) included */
 #define BOX_LOD_LEVELS_MAX (4)
 
@@ -166,6 +263,59 @@ void box_types_owned_hooks(
  */
 int32_t box_utf8_next(
     const char **str);
+
+/** Find the start of the character after a byte of a string, as box_utf8_next decodes it.
+ *
+ * @param str The string
+ * @param length Bytes of the string
+ * @param at The byte, at the start of a character
+ * @return The first byte of the next character, the length at the end
+ */
+int32_t box_utf8_next_at(
+    const char *str,
+    int32_t length,
+    int32_t at);
+
+/** Find the start of the character before a byte of a string.
+ *
+ * Decodes from the start of the string, since only a forward read finds the maximal subparts
+ * of an ill formed sequence.
+ *
+ * @param str The string
+ * @param length Bytes of the string
+ * @param at The byte, at the start of a character
+ * @return The first byte of the character before it, 0 at the start
+ */
+int32_t box_utf8_prev_at(
+    const char *str,
+    int32_t length,
+    int32_t at);
+
+/** Move a byte offset of a string to the start of the character it is in.
+ *
+ * @param str The string
+ * @param length Bytes of the string
+ * @param at The byte offset
+ * @return The start of the character at or before it, the length at or past the end
+ */
+int32_t box_utf8_floor(
+    const char *str,
+    int32_t length,
+    int32_t at);
+
+/** Count the characters of a byte range of a string.
+ *
+ * @param str The string
+ * @param length Bytes of the string
+ * @param from First byte, at the start of a character
+ * @param to Byte after the range
+ * @return Number of characters
+ */
+int32_t box_utf8_count(
+    const char *str,
+    int32_t length,
+    int32_t from,
+    int32_t to);
 
 /** Encode a code point as UTF-8.
  *

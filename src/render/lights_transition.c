@@ -147,7 +147,7 @@ void box_lights_collect_leaving(
             continue;
         }
 
-        s = box_lights_ensure(l, box_render_scene_of(world, lt->entity));
+        s = box_lights_ensure(l, box_view_scene_of(world, lt->entity));
         s->has_lights = true;
         if (lt->kind == 1) {
             PointLight p;

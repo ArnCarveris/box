@@ -68,4 +68,19 @@ static inline float box_audio_ramp_next(
     return ramp->value;
 }
 
+/** Get the frames of a block over which a ramp still moves. After as many calls of
+ * box_audio_ramp_next its value is its target and stays there, so a loop can take the values
+ * of a ramping run from box_audio_ramp_next and those of the rest of the block from value.
+ *
+ * @param ramp The ramp
+ * @param frames Frames of the block
+ * @return Frames of the block until the ramp reaches its target, 0 when it is there
+ */
+static inline int32_t box_audio_ramp_run(
+    const box_audio_ramp_t *ramp,
+    int32_t frames)
+{
+    return ramp->left < frames ? ramp->left : frames;
+}
+
 #endif

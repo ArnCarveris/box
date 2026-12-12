@@ -497,7 +497,7 @@ static void box_design_lighting(
         ecs_iter_t it = ecs_each_id(world, components[c]);
         while (ecs_each_next(&it)) {
             for (int32_t i = 0; i < it.count; i ++) {
-                if (box_render_scene_of(world, it.entities[i]) == scene) {
+                if (box_view_scene_of(world, it.entities[i]) == scene) {
                     *ecs_vec_append_t(NULL, &entities, ecs_entity_t) = it.entities[i];
                 }
             }
@@ -597,11 +597,11 @@ int box_app_views(
     box_design_t *design = ecs_os_calloc_t(box_design_t);
     design->surface = surface;
     if (source) {
-        design->scene = box_render_scene_of(world, ecs_get(world, source, View)->camera);
+        design->scene = box_view_scene_of(world, ecs_get(world, source, View)->camera);
     } else {
         ecs_iter_t shapes = ecs_each(world, ShapeMesh);
         if (ecs_each_next(&shapes)) {
-            design->scene = box_render_scene_of(world, shapes.entities[0]);
+            design->scene = box_view_scene_of(world, shapes.entities[0]);
             ecs_iter_fini(&shapes);
         }
     }

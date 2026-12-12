@@ -6,49 +6,6 @@
 #include "console.h"
 #include <string.h>
 
-/** Find the start of the character after a byte of the input line.
- *
- * Characters are decoded with box_utf8_next, so each maximal subpart of an ill formed
- * sequence is one character, as text draws it.
- *
- * @param con The console state
- * @param at The byte, at the start of a character
- * @return The first byte of the next character, the length at the end
- */
-static int32_t box_console_next(
-    const box_console_t *con,
-    int32_t at)
-{
-    const char *ptr = &con->line[at];
-    if (at < con->length) {
-        box_utf8_next(&ptr);
-        at = (int32_t)(ptr - con->line);
-    }
-
-    return at < con->length ? at : con->length;
-}
-
-/** Find the start of the character before a byte of the input line.
- *
- * Decodes from the start of the line, since only a forward read finds the maximal subparts.
- *
- * @param con The console state
- * @param at The byte, at the start of a character
- * @return The first byte of the character before it, 0 at the start
- */
-static int32_t box_console_prev(
-    const box_console_t *con,
-    int32_t at)
-{
-    int32_t result = 0, next = 0;
-    while (next < at) {
-        result = next;
-        next = box_console_next(con, next);
-    }
-
-    return result;
-}
-
 /** Stop walking the history, so the next Up filters on the line as it is then.
  *
  * @param con The console state
@@ -851,16 +808,22 @@ bool box_console_edit(
     }
 
     if (key[KeyBackspace]) {
-        box_console_erase(con, box_console_prev(con, con->cursor), con->cursor);
+        box_console_erase(con, box_utf8_prev_at(con->line, con->length, con->cursor), con->cursor);
     }
 
     if (key[KeyDelete]) {
-        box_console_erase(con, con->cursor, box_console_next(con, con->cursor));
+        box_console_erase(con, con->cursor, box_utf8_next_at(con->line, con->length, con->cursor));
     }
 
     if (key[KeyLeft] || key[KeyRight] || key[KeyHome] || key[KeyEnd]) {
-        con->cursor = key[KeyLeft] ? box_console_prev(con, con->cursor) : con->cursor;
-        con->cursor = key[KeyRight] ? box_console_next(con, con->cursor) : con->cursor;
+        if (key[KeyLeft]) {
+            con->cursor = box_utf8_prev_at(con->line, con->length, con->cursor);
+        }
+
+        if (key[KeyRight]) {
+            con->cursor = box_utf8_next_at(con->line, con->length, con->cursor);
+        }
+
         con->cursor = key[KeyHome] ? 0 : con->cursor;
         con->cursor = key[KeyEnd] ? con->length : con->cursor;
         con->refresh = true;

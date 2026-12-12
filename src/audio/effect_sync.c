@@ -16,10 +16,6 @@
 /** Tempo of a synced delay without a Transport, in quarter notes per minute */
 #define BOX_AUDIO_DELAY_TEMPO 120.0f
 
-/** Slowest and fastest tempo of a synced delay, those of the timeline */
-#define BOX_AUDIO_DELAY_TEMPO_MIN 20.0f
-#define BOX_AUDIO_DELAY_TEMPO_MAX 999.0f
-
 /** Get the time of a delay in seconds: sync beats at the tempo of the Transport when sync is
  * positive, else time. A change of the tempo changes this parameter, which sends a new time.
  *
@@ -36,8 +32,8 @@ static float box_audio_delay_time(
     if (delay->sync > 0) {
         tr = ecs_singleton_get(world, Transport);
         tempo = tr ? tr->tempo : BOX_AUDIO_DELAY_TEMPO;
-        tempo = tempo >= BOX_AUDIO_DELAY_TEMPO_MIN ? (tempo < BOX_AUDIO_DELAY_TEMPO_MAX ?
-            tempo : BOX_AUDIO_DELAY_TEMPO_MAX) : BOX_AUDIO_DELAY_TEMPO_MIN;
+        tempo = tempo >= BOX_AUDIO_TEMPO_MIN ? (tempo < BOX_AUDIO_TEMPO_MAX ?
+            tempo : BOX_AUDIO_TEMPO_MAX) : BOX_AUDIO_TEMPO_MIN;
         result = delay->sync * 60.0f / tempo;
     }
 
