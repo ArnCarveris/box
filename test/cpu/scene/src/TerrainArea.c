@@ -1,0 +1,204 @@
+/**
+ * @file TerrainArea.c
+ * @brief Tests for the areas of a Terrain: the order of their stack from the hierarchy and their
+ * priorities, and the tiles an edit of an area dirties.
+ */
+
+#include <box.h>
+#include <bake_test.h>
+#include <math.h>
+#include <box_render_null.h>
+#include "render.h"
+#include "tileset.h"
+
+void TerrainArea_stack_order(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t grass = ecs_new(world), dirt = ecs_new(world);
+    ecs_set(world, grass, TerrainMaterial, {.size = 2});
+    ecs_set(world, dirt, TerrainMaterial, {.size = 3});
+    ecs_entity_t base = ecs_new(world), ground = ecs_new(world);
+    Biome *b = ecs_ensure(world, base, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = grass };
+    ecs_modified(world, base, Biome);
+    b = ecs_ensure(world, ground, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = dirt };
+    ecs_modified(world, ground, Biome);
+    ecs_entity_t terrain = ecs_entity(world, { .name = "land" });
+    ecs_set(world, terrain, Terrain, {.height = height, .biome = base, .tile_size = 16,
+        .resolution = 17, .levels = 2, .lod_distance = 48, .budget = 1000});
+
+    ecs_entity_t town = ecs_entity(world, { .name = "town", .parent = terrain });
+    ecs_set(world, town, Rectangle, {.size = {20, 20}});
+    ecs_set(world, town, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    ecs_entity_t market = ecs_entity(world, { .name = "market", .parent = town });
+    ecs_set(world, market, Ellipse, {.radius = {4, 4}});
+    ecs_set(world, market, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1,
+        .priority = -5});
+    ecs_entity_t well = ecs_entity(world, { .name = "well", .parent = market });
+    ecs_set(world, well, Ellipse, {.radius = {1, 1}});
+    ecs_set(world, well, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    ecs_entity_t farm = ecs_entity(world, { .name = "farm", .parent = terrain });
+    ecs_set(world, farm, Rectangle, {.size = {10, 10}});
+    ecs_set(world, farm, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    ecs_entity_t road = ecs_entity(world, { .name = "road", .parent = terrain });
+    ecs_set(world, road, Rectangle, {.size = {30, 2}});
+    ecs_set(world, road, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1,
+        .priority = 1});
+    ecs_entity_t meadow = ecs_entity(world, { .name = "meadow", .parent = terrain });
+    ecs_set(world, meadow, Rectangle, {.size = {40, 40}});
+    ecs_set(world, meadow, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1,
+        .priority = -1});
+    ecs_entity_t hidden = ecs_entity(world, { .name = "hidden", .parent = terrain });
+    ecs_set(world, hidden, Rectangle, {.size = {10, 10}});
+    ecs_set(world, hidden, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    ecs_enable(world, hidden, false);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    const TerrainPalette *p = ecs_get(world, terrain, TerrainPalette);
+    test_assert(p != NULL);
+    test_assert(p->areas != NULL);
+    ecs_entity_t expect[] = { meadow, farm, town, market, well, road };
+    test_int(ecs_vec_count(&p->areas->list), 6);
+    box_terrain_area_t **list = ecs_vec_first(&p->areas->list);
+    int32_t i, k, count = 0, checked = 0;
+    for (i = 0; i < 6; i ++) {
+        test_assert(list[i]->entity == expect[i]);
+    }
+
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    for (i = 0; i < count; i ++) {
+        if (tiles[i]->shape.level != 0 || tiles[i]->shape.ix != 0 || tiles[i]->shape.iz != 0) {
+            continue;
+        }
+
+        test_int(tiles[i]->area_count, 6);
+        for (k = 0; k < 6; k ++) {
+            test_assert(tiles[i]->areas[k] == expect[k]);
+        }
+
+        checked ++;
+    }
+
+    test_int(checked, 1);
+
+    ecs_set(world, farm, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1,
+        .priority = 2});
+    ecs_progress(world, 0);
+    ecs_entity_t moved[] = { meadow, town, market, well, road, farm };
+    list = ecs_vec_first(&p->areas->list);
+    for (i = 0; i < 6; i ++) {
+        test_assert(list[i]->entity == moved[i]);
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void TerrainArea_dirty_rects(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t grass = ecs_new(world), dirt = ecs_new(world);
+    ecs_set(world, grass, TerrainMaterial, {.size = 2});
+    ecs_set(world, dirt, TerrainMaterial, {.size = 3});
+    ecs_entity_t base = ecs_new(world), ground = ecs_new(world);
+    Biome *b = ecs_ensure(world, base, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = grass };
+    ecs_modified(world, base, Biome);
+    b = ecs_ensure(world, ground, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = dirt };
+    ecs_modified(world, ground, Biome);
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = height, .biome = base, .tile_size = 16,
+        .resolution = 17, .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_entity_t patch = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, patch, Position, {8, 0, 8});
+    ecs_set(world, patch, Rectangle, {.size = {4, 4}});
+    ecs_set(world, patch, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    int32_t dirty = -1, count = 0, i, k, before[1024];
+    test_assert(box_terrain_area_dirty(world, terrain, &dirty) == NULL);
+    test_int(dirty, 0);
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    test_assert(count > 0 && count <= 1024);
+    for (i = 0; i < count; i ++) {
+        before[i] = tiles[i]->restacks;
+    }
+
+    ecs_set(world, patch, Position, {40, 0, 8});
+    ecs_progress(world, 0);
+    const double *r = box_terrain_area_dirty(world, terrain, &dirty);
+    test_int(dirty, 2);
+    double expect[8] = { 5.5, 5.5, 10.5, 10.5, 37.5, 5.5, 42.5, 10.5 };
+    for (i = 0; i < 8; i ++) {
+        test_assert(fabs(r[i] - expect[i]) < 1e-4);
+    }
+
+    int32_t touched = 0, untouched = 0, n = 0;
+    tiles = box_terrain_tiles(world, terrain, &n);
+    test_int(n, count);
+    int32_t intervals = box_terrain_cell_intervals(17);
+    for (i = 0; i < count; i ++) {
+        const TerrainTile *s = &tiles[i]->shape;
+        double size = 16.0 * (double)(1 << s->level);
+        double margin = 2.0 * size / 16.0 * (double)(intervals + 1);
+        double w[4] = { s->ix * size - margin, s->iz * size - margin,
+            (s->ix + 1) * size + margin, (s->iz + 1) * size + margin };
+        bool hit = false;
+        for (k = 0; k < 2; k ++) {
+            const double *e = &expect[k * 4];
+            hit |= !(e[0] > w[2] || e[2] < w[0] || e[1] > w[3] || e[3] < w[1]);
+        }
+
+        test_int(tiles[i]->restacks - before[i], hit ? 1 : 0);
+        touched += hit;
+        untouched += !hit;
+        before[i] = tiles[i]->restacks;
+    }
+
+    test_assert(touched > 0);
+    test_assert(untouched > 0);
+
+    ecs_progress(world, 0);
+    test_assert(box_terrain_area_dirty(world, terrain, &dirty) == NULL);
+    tiles = box_terrain_tiles(world, terrain, &n);
+    for (i = 0; i < count; i ++) {
+        test_int(tiles[i]->restacks, before[i]);
+    }
+
+    ecs_delete(world, patch);
+    ecs_progress(world, 0);
+    r = box_terrain_area_dirty(world, terrain, &dirty);
+    test_int(dirty, 1);
+    for (i = 0; i < 4; i ++) {
+        test_assert(fabs(r[i] - expect[4 + i]) < 1e-4);
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

@@ -1340,6 +1340,45 @@ ECS_STRUCT(TexFootprint, {
     ecs_vec(TexFootprintShape) shapes; /**< Shapes, written by the engine with a filter */
 });
 
+/** Outline of a TexAreaDistance */
+ECS_ENUM(TextureShapeKind, {
+    ShapePolygon = 0,    /**< A closed outline through the points, filled by the even-odd rule */
+    ShapePolyline = 1,   /**< An open line through the points */
+    ShapeEllipse = 2,    /**< An ellipse of half sizes half around center, turned by angle */
+    ShapeRectangle = 3   /**< A rectangle of half sizes half around center, turned by angle */
+});
+
+/** Most segments of the outline of a TexAreaDistance a window of a graph holds */
+#define BOX_TEX_AREA_SEGMENTS (254)
+
+/** Node of a TextureGraph on DomainWorld whose Scalar value is the signed distance in meters to a
+ * shape on the ground, negative inside: polygons, open lines, ellipses and rectangles, exact at
+ * every texel, so diagonal and curved outlines have no staircase.
+ *
+ * With a width the shape is a band that wide along its outline: a road along an open line, a
+ * moat around a polygon. An open line without a width is a line of no width, never negative.
+ *
+ * Each window of a graph holds the segments within range of it; beyond range from the outline the
+ * distance is range, or -range inside. Curves are given as points close enough to look round.
+ *
+ * @code
+ * lot  { nodes.AreaDistance: {kind: ShapePolygon, points: [{0, 0}, {20, 0}, {20, 12}]} }
+ * road { nodes.AreaDistance: {kind: ShapePolyline, width: 4, points: [{-50, 3}, {50, -7}]} }
+ * @endcode
+ */
+ECS_STRUCT(TexAreaDistance, {
+    TextureShapeKind kind; /**< Outline */
+    float width;         /**< Meters across the band along the outline, 0 for the shape itself */
+    float range;         /**< Meters from the outline the distance is exact within, 64 when the
+                          *   component is added */
+    float angle;         /**< Degrees of the x axis of an ellipse or rectangle toward +z */
+    vec2 half;           /**< Half sizes of an ellipse or rectangle along its axes */
+    vec2 center;         /**< Middle of an ellipse or rectangle less the origin */
+    double x;            /**< World x of the origin of the points and the center */
+    double z;            /**< World z of the origin of the points and the center */
+    ecs_vec(vec2) points; /**< Points of a polygon or line, x and z less the origin */
+});
+
 /** Node of a TextureGraph whose Scalar value is where wind drops sand around obstacles: in their
  * wind shadow and against their windward side, 0 to 1 (Desertscapes, Paris et al. 2019).
  *

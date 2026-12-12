@@ -4,7 +4,8 @@
 //
 // fs_stack composites the rule images by the ops into the weights of 16 palette slices, 16 bytes
 // per texel of a layer of an rgba32uint array; a pass reads at most 14 images and continues the
-// weights of the pass before. fs_pins finds the pin of every corner of the window, fs_palette the
+// weights of the pass before. The layers of an area composite into weights of their own, which
+// its composite op folds into the weights below by the coverage of the area. fs_pins finds the pin of every corner of the window, fs_palette the
 // four ids of every cell, fs_weights the weights of the texels of the cells in the control atlas
 // and fs_deficit the largest deficit of each cell.
 //
@@ -17,7 +18,8 @@ struct Resolve {
     run: vec4u,             // layer written by fs_stack, ops, 1 to continue, fallback slice
     out: vec4u,             // corner of the rectangle written, images of the pass, 1 for the last
     pad: vec4u,
-    ops: array<vec4u, 16>,  // 64 ops: weight index, slice << 8, BiomeBlend << 16
+    ops: array<vec4u, 32>,  // 128 ops: weight index, slice << 8, blend << 16, kind << 20, area << 24
+    keep: array<vec4u, 8>,  // slices kept below each of 16 areas, two words each
 };
 
 @group(0) @binding(0) var<uniform> r: Resolve;
@@ -44,6 +46,10 @@ const NO_ID: u32 = 255u;
 const BLEND_ADD: u32 = 1u;
 const BLEND_MULTIPLY: u32 = 2u;
 const BLEND_MAX: u32 = 3u;
+const AREA_ADD: u32 = 1u;
+const AREA_MULTIPLY: u32 = 2u;
+const OP_AREA_LAYER: u32 = 1u;
+const OP_COMPOSITE: u32 = 2u;
 
 // Layers of the state that hold the palette slices.
 fn state_layers() -> u32 {
@@ -89,9 +95,83 @@ fn rule_texel(i: u32, p: vec2i) -> vec4f {
     }
 }
 
+// Composite a weight onto weights by a BiomeBlend.
+fn stack_blend(w: ptr<function, array<f32, 64>>, slice: u32, blend: u32, value: f32) {
+    if (blend == BLEND_ADD) {
+        (*w)[slice] += value;
+    } else if (blend == BLEND_MULTIPLY) {
+        (*w)[slice] *= value;
+    } else if (blend == BLEND_MAX) {
+        (*w)[slice] = max((*w)[slice], value);
+    } else {
+        for (var m = 0u; m < SLICES; m++) {
+            (*w)[m] *= 1.0 - value;
+        }
+        (*w)[slice] += value;
+    }
+}
+
+// Normalize weights to sum to 1, the whole weight to the fallback where they sum to 0.
+fn stack_normalize(w: ptr<function, array<f32, 64>>) {
+    var sum = 0.0;
+    for (var m = 0u; m < SLICES; m++) {
+        sum += (*w)[m];
+    }
+    for (var m = 0u; m < SLICES; m++) {
+        if (sum > 1e-6) {
+            (*w)[m] = (*w)[m] / sum;
+        } else {
+            (*w)[m] = select(0.0, 1.0, m == r.run.w);
+        }
+    }
+}
+
+// Composite the weights a of the biome of an area onto w by its coverage c, as the CPU
+// reference does (box_terrain_stack_composite), and clear a.
+fn stack_composite(w: ptr<function, array<f32, 64>>, a: ptr<function, array<f32, 64>>,
+        op: u32, c: f32) {
+    let first = min((op >> 8u) & 0xFFu, SLICES - 1u);
+    let mode = (op >> 16u) & 0xFu;
+    let area = (op >> 24u) & 0xFu;
+    let keep = vec2u(r.keep[area / 2u][2u * (area % 2u)], r.keep[area / 2u][2u * (area % 2u) + 1u]);
+    stack_normalize(w);
+    var sum = 0.0;
+    for (var m = 0u; m < SLICES; m++) {
+        sum += (*a)[m];
+    }
+    if (sum > 1.0) {
+        for (var m = 0u; m < SLICES; m++) {
+            (*a)[m] /= sum;
+        }
+    }
+    sum = min(sum, 1.0);
+    if (mode == AREA_ADD) {
+        for (var m = 0u; m < SLICES; m++) {
+            (*w)[m] += c * (*a)[m];
+        }
+    } else if (mode == AREA_MULTIPLY) {
+        for (var m = 0u; m < SLICES; m++) {
+            (*w)[m] *= 1.0 - c * (*a)[m];
+        }
+    } else {
+        var rest = 0.0;
+        for (var m = 0u; m < SLICES; m++) {
+            let kept = ((keep[m / 32u] >> (m % 32u)) & 1u) == 1u;
+            rest += select((*w)[m], 0.0, kept);
+            (*w)[m] = (1.0 - c) * (*w)[m] + c * ((*a)[m] + select(0.0, (1.0 - sum) * (*w)[m], kept));
+        }
+        (*w)[first] += c * (1.0 - sum) * rest;
+    }
+    stack_normalize(w);
+    for (var m = 0u; m < SLICES; m++) {
+        (*a)[m] = 0.0;
+    }
+}
+
 @fragment fn fs_stack(v: FullscreenOut) -> @location(0) vec4u {
     let p = vec2i(floor(v.pos.xy)) - vec2i(r.out.xy);
     var w: array<f32, 64>;
+    var a: array<f32, 64>;
     if (r.run.z != 0u) {
         let b = state_bytes(p);
         for (var m = 0u; m < SLICES; m++) {
@@ -107,21 +187,16 @@ fn rule_texel(i: u32, p: vec2i) -> vec4f {
         let input = op & 0xFFu;
         let slice = (op >> 8u) & 0xFFu;
         let blend = (op >> 16u) & 0xFu;
+        let kind = (op >> 20u) & 0x3u;
         let value = clamp(inputs[min(input / 4u, 13u)][input % 4u], 0.0, 1.0);
-        if (slice >= SLICES) {
-            continue;
-        }
-        if (blend == BLEND_ADD) {
-            w[slice] += value;
-        } else if (blend == BLEND_MULTIPLY) {
-            w[slice] *= value;
-        } else if (blend == BLEND_MAX) {
-            w[slice] = max(w[slice], value);
-        } else {
-            for (var m = 0u; m < SLICES; m++) {
-                w[m] *= 1.0 - value;
+        if (kind == OP_COMPOSITE) {
+            stack_composite(&w, &a, op, value);
+        } else if (slice < SLICES) {
+            if (kind == OP_AREA_LAYER) {
+                stack_blend(&a, slice, blend, value);
+            } else {
+                stack_blend(&w, slice, blend, value);
             }
-            w[slice] += value;
         }
     }
     var sum = 0.0;

@@ -73,6 +73,84 @@ done:
     return;
 }
 
+/** Normalize weights to sum to 1, the whole weight to a slice where they sum to 0.
+ *
+ * @param w The weights
+ * @param fallback Slice of the whole weight where nothing weighs
+ */
+static void box_terrain_stack_normalize(
+    float *w,
+    uint32_t fallback)
+{
+    float sum = 0.0f;
+    int32_t m;
+    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+        sum += w[m];
+    }
+
+    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+        w[m] = sum > 1e-6f ? w[m] / sum : (uint32_t)m == fallback ? 1.0f : 0.0f;
+    }
+}
+
+/** Composite the materials of the biome of an area onto the weights of a texel by its coverage.
+ *
+ * Over: (1 - c) W + c (A + (1 - a) K(W)), with K(W) the kept weights of W and the share of the
+ * others on the first layer of the biome. Add: W + c A, multiply: W (1 - c A), both normalized.
+ *
+ * @param w The weights, normalized first
+ * @param a The weights of the biome of the area, scaled to sum to at most 1
+ * @param op The composite op
+ * @param c The coverage, 0..1
+ * @param keep The keep mask of the area
+ * @param fallback Slice of the whole weight where nothing weighs
+ */
+static void box_terrain_stack_composite(
+    float *w,
+    float *a,
+    uint32_t op,
+    float c,
+    const uint32_t *keep,
+    uint32_t fallback)
+{
+    uint32_t first = (op >> BOX_TERRAIN_OP_SLICE) & 0xFFu;
+    uint32_t mode = (op >> BOX_TERRAIN_OP_BLEND) & 0xFu;
+    float sum = 0.0f, rest = 0.0f;
+    int32_t m;
+    box_terrain_stack_normalize(w, fallback);
+    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+        sum += a[m];
+    }
+
+    for (m = 0; sum > 1.0f && m < BOX_TERRAIN_MATERIALS; m ++) {
+        a[m] /= sum;
+    }
+
+    sum = sum > 1.0f ? 1.0f : sum;
+    if (mode == AreaAdd) {
+        for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+            w[m] += c * a[m];
+        }
+    } else if (mode == AreaMultiply) {
+        for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+            w[m] *= 1.0f - c * a[m];
+        }
+    } else {
+        for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+            bool kept = (keep[m / 32] >> (m % 32)) & 1u;
+            rest += kept ? 0.0f : w[m];
+            w[m] = (1.0f - c) * w[m] + c * (a[m] + (kept ? (1.0f - sum) * w[m] : 0.0f));
+        }
+
+        w[first < BOX_TERRAIN_MATERIALS ? first : 0] += c * (1.0f - sum) * rest;
+    }
+
+    box_terrain_stack_normalize(w, fallback);
+    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+        a[m] = 0.0f;
+    }
+}
+
 /** Normalize the weights of a texel at the end of a pass of the stack and store them as bytes.
  *
  * @param w The weights
@@ -100,6 +178,72 @@ static void box_terrain_stack_store(
     }
 }
 
+void box_terrain_stack_plan(
+    box_terrain_stack_t *stack,
+    const int32_t *units,
+    int32_t count)
+{
+    int32_t i, pass = 0, used = 0, image = 0;
+    ecs_os_memset_n(stack->first, 0, uint8_t, BOX_TERRAIN_STACK_PASSES + 1);
+    for (i = 0; i < count; i ++) {
+        if (used && used + units[i] > BOX_TERRAIN_STACK_IMAGES &&
+            pass + 1 < BOX_TERRAIN_STACK_PASSES)
+        {
+            stack->first[++ pass] = (uint8_t)image;
+            used = 0;
+        }
+
+        used += units[i];
+        image += units[i];
+    }
+
+    stack->images = image;
+    stack->passes = pass + 1;
+    stack->first[stack->passes] = (uint8_t)image;
+    stack->hash = 0;
+    uint64_t h = box_hash_bytes(BOX_HASH_SEED, stack, ECS_SIZEOF(box_terrain_stack_t));
+    stack->hash = (uint32_t)(h ^ (h >> 32)) | 1u;
+}
+
+void box_terrain_stack_run(
+    const box_terrain_stack_t *stack,
+    const uint8_t *rules,
+    int32_t texels,
+    uint8_t *raw)
+{
+    int32_t t, p, k, m, n = texels * texels;
+    for (t = 0; t < n; t ++) {
+        float w[BOX_TERRAIN_MATERIALS] = {0}, a[BOX_TERRAIN_MATERIALS] = {0};
+        uint8_t *out = &raw[(size_t)t * BOX_TERRAIN_MATERIALS];
+        for (p = 0; p < stack->passes; p ++) {
+            for (m = 0; p && m < BOX_TERRAIN_MATERIALS; m ++) {
+                w[m] = (float)out[m] / 255.0f;
+                a[m] = 0.0f;
+            }
+
+            for (k = 0; k < stack->count; k ++) {
+                uint32_t op = stack->ops[k], input = op & BOX_TERRAIN_OP_INPUT;
+                uint32_t kind = (op >> BOX_TERRAIN_OP_KIND) & 0x3u;
+                int32_t image = (int32_t)(input / 4u);
+                if (image < stack->first[p] || image >= stack->first[p + 1]) {
+                    continue;
+                }
+
+                uint8_t byte = rules[((size_t)image * (size_t)n + (size_t)t) * 4u + input % 4u];
+                float value = (float)byte / 255.0f;
+                if (kind == BOX_TERRAIN_OP_COMPOSITE) {
+                    box_terrain_stack_composite(w, a, op, value,
+                        stack->keep[(op >> BOX_TERRAIN_OP_AREA) & 0xFu], stack->fallback);
+                } else {
+                    box_terrain_stack_op(kind == BOX_TERRAIN_OP_AREA_LAYER ? a : w, op, value);
+                }
+            }
+
+            box_terrain_stack_store(w, p == stack->passes - 1, stack->fallback, out);
+        }
+    }
+}
+
 void box_terrain_stack(
     const uint32_t *ops,
     int32_t count,
@@ -109,31 +253,19 @@ void box_terrain_stack(
     int32_t texels,
     uint8_t *raw)
 {
-    int32_t passes = (images + BOX_TERRAIN_STACK_IMAGES - 1) / BOX_TERRAIN_STACK_IMAGES;
-    int32_t t, p, k, m, n = texels * texels;
-    passes = passes < 1 ? 1 : passes;
-    for (t = 0; t < n; t ++) {
-        float w[BOX_TERRAIN_MATERIALS] = {0};
-        uint8_t *out = &raw[(size_t)t * BOX_TERRAIN_MATERIALS];
-        for (p = 0; p < passes; p ++) {
-            for (m = 0; p && m < BOX_TERRAIN_MATERIALS; m ++) {
-                w[m] = (float)out[m] / 255.0f;
-            }
-
-            for (k = 0; k < count; k ++) {
-                uint32_t input = ops[k] & BOX_TERRAIN_OP_INPUT;
-                int32_t image = (int32_t)(input / 4u);
-                if (image / BOX_TERRAIN_STACK_IMAGES != p || image >= images) {
-                    continue;
-                }
-
-                uint8_t byte = rules[((size_t)image * (size_t)n + (size_t)t) * 4u + input % 4u];
-                box_terrain_stack_op(w, ops[k], (float)byte / 255.0f);
-            }
-
-            box_terrain_stack_store(w, p == passes - 1, fallback, out);
-        }
+    box_terrain_stack_t stack;
+    int32_t units[BOX_TERRAIN_TILE_RULES], i;
+    ecs_os_memset_t(&stack, 0, box_terrain_stack_t);
+    stack.fallback = fallback;
+    stack.count = count < BOX_TERRAIN_STACK_OPS ? count : BOX_TERRAIN_STACK_OPS;
+    ecs_os_memcpy_n(stack.ops, ops, uint32_t, stack.count);
+    images = images < BOX_TERRAIN_TILE_RULES ? images : BOX_TERRAIN_TILE_RULES;
+    for (i = 0; i < images; i ++) {
+        units[i] = 1;
     }
+
+    box_terrain_stack_plan(&stack, units, images);
+    box_terrain_stack_run(&stack, rules, texels, raw);
 }
 
 /** Get the bytes of the weights of a texel of a window.

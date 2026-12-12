@@ -8,6 +8,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include <math.h>
+#include <stdlib.h>
 #include "terrain.h"
 
 void TerrainResolve_weights_sum_to_one(void) {
@@ -215,4 +216,105 @@ void TerrainResolve_tile_edges_match(void) {
     box_terrain_control_fini(&c[0]);
     box_terrain_control_fini(&c[1]);
     ecs_os_free(raw);
+}
+
+void TerrainResolve_area_composite(void) {
+    struct {
+        uint32_t mode;
+        uint8_t coverage;
+        uint32_t keep;
+        uint32_t slice;
+        float expect[5];
+    } cases[] = {
+        { AreaOver, 255, 1u, 3, { 0.12f, 0.5f, 0.0f, 0.38f, 0.0f } },
+        { AreaOver, 255, 0u, 3, { 0.0f, 0.5f, 0.0f, 0.5f, 0.0f } },
+        { AreaOver, 255, 0xFFFFFFFFu, 3, { 0.12f, 0.5f, 0.08f, 0.3f, 0.0f } },
+        { AreaOver, 0, 0u, 3, { 0.6f, 0.0f, 0.4f, 0.0f, 0.0f } },
+        { AreaOver, 51, 1u, 3, { 0.504f, 0.1f, 0.32f, 0.076f, 0.0f } },
+        { AreaAdd, 255, 0u, 3, { 0.6f / 1.8f, 0.5f / 1.8f, 0.4f / 1.8f, 0.3f / 1.8f, 0 } },
+        { AreaMultiply, 255, 0u, 0, { 0.3f / 0.7f, 0.0f, 0.4f / 0.7f, 0.0f, 0.0f } },
+        { AreaMultiply, 0, 0u, 0, { 0.6f, 0.0f, 0.4f, 0.0f, 0.0f } }
+    };
+    int32_t i, m;
+    for (i = 0; i < (int32_t)(sizeof(cases) / sizeof(cases[0])); i ++) {
+        box_terrain_stack_t stack;
+        ecs_os_memset_t(&stack, 0, box_terrain_stack_t);
+        uint32_t layer = cases[i].mode == AreaMultiply ? 0u : 3u;
+        stack.ops[stack.count ++] = box_terrain_op(0, 0, BlendOver);
+        stack.ops[stack.count ++] = box_terrain_op(1, 2, BlendOver);
+        stack.ops[stack.count ++] = box_terrain_op_ex(5, layer, BlendOver,
+            BOX_TERRAIN_OP_AREA_LAYER, 0);
+        stack.ops[stack.count ++] = box_terrain_op_ex(6, cases[i].mode == AreaMultiply ? 0u : 1u,
+            BlendOver, BOX_TERRAIN_OP_AREA_LAYER, 0);
+        stack.ops[stack.count ++] = box_terrain_op_ex(4, cases[i].slice, cases[i].mode,
+            BOX_TERRAIN_OP_COMPOSITE, 0);
+        stack.keep[0][0] = cases[i].keep;
+        stack.keep[0][1] = cases[i].keep;
+        stack.fallback = 0;
+        stack.materials = 5;
+        box_terrain_stack_plan(&stack, (int32_t[]){ 1, 1 }, 2);
+        test_int(stack.passes, 1);
+        uint8_t rules[8] = { 255, 102, 0, 0, cases[i].coverage, 153, 128, 0 };
+        if (cases[i].mode == AreaMultiply) {
+            rules[5] = 0;
+            rules[6] = 128;
+        }
+
+        uint8_t raw[BOX_TERRAIN_MATERIALS] = {0};
+        box_terrain_stack_run(&stack, rules, 1, raw);
+        for (m = 0; m < 5; m ++) {
+            int32_t want = (int32_t)floorf(0.5f + 255.0f * cases[i].expect[m]);
+            if (abs((int32_t)raw[m] - want) > 2) {
+                printf("case %d, material %d: %d, expected %d\n", i, m, raw[m], want);
+            }
+
+            test_assert(abs((int32_t)raw[m] - want) <= 2);
+        }
+    }
+}
+
+void TerrainResolve_area_passes(void) {
+    box_terrain_stack_t stack;
+    ecs_os_memset_t(&stack, 0, box_terrain_stack_t);
+    int32_t units[] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 2 };
+    box_terrain_stack_plan(&stack, units, 14);
+    test_int(stack.images, 17);
+    test_int(stack.passes, 2);
+    test_int(stack.first[0], 0);
+    test_int(stack.first[1], 12);
+    test_int(stack.first[2], 17);
+    uint32_t hash = stack.hash;
+    test_assert(hash != 0);
+    box_terrain_stack_plan(&stack, units, 14);
+    test_uint(stack.hash, hash);
+    stack.ops[0] = 1;
+    box_terrain_stack_plan(&stack, units, 14);
+    test_assert(stack.hash != hash);
+
+    box_terrain_stack_t mixed;
+    ecs_os_memset_t(&mixed, 0, box_terrain_stack_t);
+    mixed.ops[mixed.count ++] = box_terrain_op(0, 0, BlendOver);
+    mixed.ops[mixed.count ++] = box_terrain_op_ex(4 * 13 + 1, 1, BlendOver,
+        BOX_TERRAIN_OP_AREA_LAYER, 0);
+    mixed.ops[mixed.count ++] = box_terrain_op_ex(4 * 13, 1, AreaOver, BOX_TERRAIN_OP_COMPOSITE,
+        0);
+    mixed.ops[mixed.count ++] = box_terrain_op_ex(4 * 14 + 1, 2, BlendOver,
+        BOX_TERRAIN_OP_AREA_LAYER, 1);
+    mixed.ops[mixed.count ++] = box_terrain_op_ex(4 * 14, 2, AreaOver, BOX_TERRAIN_OP_COMPOSITE,
+        1);
+    int32_t many[15] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+    box_terrain_stack_plan(&mixed, many, 15);
+    test_int(mixed.passes, 2);
+    test_int(mixed.first[1], 14);
+    uint8_t rules[15 * 4] = {0};
+    rules[0] = 255;
+    rules[13 * 4] = 255;
+    rules[13 * 4 + 1] = 255;
+    rules[14 * 4] = 128;
+    rules[14 * 4 + 1] = 255;
+    uint8_t raw[BOX_TERRAIN_MATERIALS] = {0};
+    box_terrain_stack_run(&mixed, rules, 1, raw);
+    test_int(raw[0], 0);
+    test_assert(abs((int32_t)raw[1] - 127) <= 1);
+    test_assert(abs((int32_t)raw[2] - 128) <= 1);
 }

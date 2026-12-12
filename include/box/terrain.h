@@ -240,8 +240,8 @@ ECS_ENUM(BiomeBlend, {
  * product of the weight node, of each range that is set, of the noise and of amount.
  *
  * Slope is in degrees, height in meters, curvature a laplacian in meters clamped to -1..1,
- * negative in gullies. The engine lowers them to texture graph nodes on the height node of the
- * terrain, which a tile evaluates once however many layers share them.
+ * negative in gullies, edge in meters inside the edge of an area. The engine lowers them to texture
+ * graph nodes, which a tile evaluates once however many layers share them.
  *
  * Layers composite bottom up by their blend; the weights are normalized after the last. */
 ECS_STRUCT(BiomeLayer, {
@@ -250,6 +250,8 @@ ECS_STRUCT(BiomeLayer, {
     BiomeRange slope;       /**< Degrees of the slope of the ground */
     BiomeRange height;      /**< Meters of the height of the ground */
     BiomeRange curvature;   /**< Curvature of the ground, negative in gullies */
+    BiomeRange edge;        /**< Meters inside the edge of the TerrainArea the biome is drawn
+                             *   by, ignored on the biome of the terrain */
     BiomeNoise noise;       /**< Patches */
     float amount;           /**< Factor of the weight, 0 for 1 */
     BiomeBlend blend;       /**< How it composites, default BlendOver */
@@ -274,6 +276,68 @@ ECS_STRUCT(BiomeLayer, {
  */
 ECS_STRUCT(Biome, {
     ecs_vec(BiomeLayer) layers; /**< Layers, bottom first */
+});
+
+/** Ellipse on the ground in the XZ plane of its entity, centered on it, for the shape of a
+ * TerrainArea */
+ECS_STRUCT(Ellipse, {
+    vec2 radius;            /**< Half sizes along x and z */
+});
+
+/** Rectangle on the ground in the XZ plane of its entity, centered on it, for the shape of a
+ * TerrainArea */
+ECS_STRUCT(Rectangle, {
+    vec2 size;              /**< Sizes along x and z */
+});
+
+/** Ragged edge of a TerrainArea: a noise of the ground shifts the edge in and out */
+ECS_STRUCT(AreaNoise, {
+    float amplitude;        /**< Meters the edge moves at most, 0 for a smooth edge */
+    float scale;            /**< Meters across a bump of the edge, 0 for 8 */
+    int32_t seed;           /**< Seed of the noise */
+});
+
+/** How a TerrainArea composites its biome with the materials below it */
+ECS_ENUM(AreaMode, {
+    AreaOver = 0,           /**< Covers what is below by its coverage, the default */
+    AreaAdd = 1,            /**< Adds its materials to those below: leaves under trees */
+    AreaMultiply = 2        /**< Scales the materials below by one less its weights: no moss on
+                             *   a trampled yard */
+});
+
+/** Most areas that draw on one tile of a Terrain, the topmost are left out */
+#define BOX_TERRAIN_TILE_AREAS (16)
+
+/** A region of a Terrain drawn with a biome of its own, a child of the terrain or of another area.
+ * The materials of the terrain are a stack: the biome of the terrain, then the areas depth first,
+ * a child above its parent, siblings by priority, then by name.
+ *
+ * The coverage of an area is 1 inside its shape and 0 outside, a smoothstep over falloff across
+ * the edge, shifted by the edge noise, times the mask and the opacity. Its biome then covers what
+ * is below; where its layers leave a gap the materials in keep show, the rest its first layer.
+ *
+ * @code
+ * town {
+ *   Rectangle: {size: {120, 80}}
+ *   TerrainArea: {biome: town_biome, falloff: 6, edge_noise: {amplitude: 3}, keep: [grass]}
+ *   square { Position: {10, 0, 5}, Ellipse: {radius: {14, 10}}, TerrainArea: {biome: paved} }
+ * }
+ * @endcode
+ */
+ECS_STRUCT(TerrainArea, {
+    ecs_entity_t shape;     /**< Entity with a Path2D (x and y on x and z), Path3D (y ignored),
+                             *   Ellipse or Rectangle, placed by its transform; 0 for this one */
+    float width;            /**< Meters across a band along the outline: a road on an open path */
+    ecs_entity_t mask;      /**< Scalar texture graph node multiplied into the coverage, 0 for 1 */
+    ecs_entity_t biome;     /**< Biome the area draws */
+    int32_t priority;       /**< Order among its siblings, higher is on top */
+    float falloff;          /**< Meters across the edge over which the coverage fades, 1 when
+                             *   the component is added */
+    AreaNoise edge_noise;   /**< Makes the edge ragged */
+    float opacity;          /**< Factor of the coverage, 1 when the component is added */
+    AreaMode mode;          /**< How it composites, default AreaOver */
+    ecs_vec(ecs_entity_t) keep; /**< Materials below that show through the gaps of its biome */
+    bool keep_all;          /**< Every material below shows through its gaps */
 });
 
 /** Height field drawn as tiles around the WorldFocus entities (or the camera of the first View)

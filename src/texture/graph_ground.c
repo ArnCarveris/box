@@ -1,10 +1,13 @@
 /**
  * @file texture/graph_ground.c
  * @brief The TexFootprint node kind of texture graphs: the objects that stand on the ground,
- * and the TexWindShadow node kind: where wind drops sand around obstacles.
+ * the TexAreaDistance node kind: the signed distance to a shape on the ground, and the
+ * TexWindShadow node kind: where wind drops sand around obstacles.
  */
 
 #include "texture.h"
+#include <float.h>
+#include <math.h>
 
 /** Whether a shape of a TexFootprint is within its range of an area.
  *
@@ -95,6 +98,215 @@ static char* box_texture_footprint_pack(
     return result;
 }
 
+/** Get a segment of the outline of a TexAreaDistance.
+ *
+ * @param d The TexAreaDistance
+ * @param points Its points
+ * @param index Index of the segment
+ * @param out Receives x and z of the start and the end relative to the origin of the node
+ */
+static void box_texture_area_segment(
+    const TexAreaDistance *d,
+    const vec2 *points,
+    int32_t index,
+    double *out)
+{
+    int32_t n = ecs_vec_count(&d->points), next = index + 1 < n ? index + 1 : 0;
+    out[0] = points[index][0];
+    out[1] = points[index][1];
+    out[2] = points[next][0];
+    out[3] = points[next][1];
+}
+
+/** Get the segments of the outline of a TexAreaDistance: a polygon closes back to its first
+ * point, an ellipse and a rectangle have none.
+ *
+ * @param d The TexAreaDistance
+ * @return Number of segments
+ */
+static int32_t box_texture_area_segments(
+    const TexAreaDistance *d)
+{
+    int32_t n = ecs_vec_count(&d->points);
+    int32_t result = d->kind == ShapePolygon ? (n > 2 ? n : n - 1) :
+        d->kind == ShapePolyline ? n - 1 : 0;
+
+    return result > 0 ? result : 0;
+}
+
+/** Get the distance from a point to a segment.
+ *
+ * @param x X of the point
+ * @param z Z of the point
+ * @param s X and z of the start and the end of the segment
+ * @return The distance
+ */
+static double box_texture_area_segment_distance(
+    double x,
+    double z,
+    const double *s)
+{
+    double ex = s[2] - s[0], ez = s[3] - s[1], px = x - s[0], pz = z - s[1];
+    double len = ex * ex + ez * ez;
+    double h = len > 0.0 ? glm_clamp((px * ex + pz * ez) / len, 0.0, 1.0) : 0.0;
+
+    return hypot(px - ex * h, pz - ez * h);
+}
+
+/** Measure a point against the outline of a polygon: its distance to the nearest segment and
+ * whether it is inside by the even-odd rule.
+ *
+ * @param d The TexAreaDistance
+ * @param x X of the point relative to the origin of the node
+ * @param z Z of the point
+ * @param inside Receives whether it is inside
+ * @return The distance
+ */
+static double box_texture_area_measure(
+    const TexAreaDistance *d,
+    double x,
+    double z,
+    bool *inside)
+{
+    const vec2 *points = ecs_vec_first(&d->points);
+    int32_t i, n = box_texture_area_segments(d);
+    double best = DBL_MAX;
+    *inside = false;
+    for (i = 0; i < n; i ++) {
+        double s[4];
+        box_texture_area_segment(d, points, i, s);
+        best = glm_min(best, box_texture_area_segment_distance(x, z, s));
+        if ((s[1] > z) != (s[3] > z) &&
+            x < s[0] + (z - s[1]) * (s[2] - s[0]) / (s[3] - s[1]))
+        {
+            *inside = !*inside;
+        }
+    }
+
+    return best;
+}
+
+/** Pack the outline of a TexAreaDistance: the reference point a texel counts the crossings of
+ * the polygon to and whether it is inside, the center of an ellipse or rectangle, then (start,
+ * end) of each segment, relative to the origin of the window on DomainWorld.
+ *
+ * With an area only the segments within range of it, plus half the width: the distance beyond
+ * them is out of range, and the segment from a texel to the reference point, both in the area,
+ * crosses no other segment. The reference point is the farthest of nine points of the area.
+ *
+ * @param node The TexAreaDistance
+ * @param origin The origin of the window on DomainWorld, NULL for none
+ * @param area The area of the graph on DomainWorld, NULL for none
+ * @param max Most elements
+ * @param out Receives a vec4 per element
+ * @param count Receives the number of elements written
+ * @return Why the shape is invalid, NULL when it is valid
+ */
+static char* box_texture_area_pack(
+    const void *node,
+    const double *origin,
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count)
+{
+    const TexAreaDistance *d = node;
+    const vec2 *points = ecs_vec_first(&d->points);
+    double ox = origin ? origin[0] - d->x : 0.0, oz = origin ? origin[1] - d->z : 0.0;
+    double reach = (double)d->range + (d->width > 0.0f ? 0.5 * (double)d->width : 0.0);
+    int32_t i, n = box_texture_area_segments(d), written = 2;
+    char *result = NULL;
+    float header[4] = {0};
+    *count = 0;
+    if (!isfinite(d->range) || !isfinite(d->width) || !isfinite(d->angle) ||
+        !isfinite(d->half[0]) || !isfinite(d->half[1]))
+    {
+        result = flecs_asprintf("has an invalid range, width, angle or size");
+        goto done;
+    }
+
+    for (i = 0; i < ecs_vec_count(&d->points); i ++) {
+        if (!isfinite(points[i][0]) || !isfinite(points[i][1])) {
+            result = flecs_asprintf("point %d is not finite", i);
+            goto done;
+        }
+    }
+
+    double rect[4] = { -DBL_MAX, -DBL_MAX, DBL_MAX, DBL_MAX };
+    if (area) {
+        rect[0] = area[0] - d->x;
+        rect[1] = area[1] - d->z;
+        rect[2] = area[2] - d->x;
+        rect[3] = area[3] - d->z;
+    }
+
+    double rx = area ? 0.5 * (rect[0] + rect[2]) : 0.0, rz = area ? 0.5 * (rect[1] + rect[3]) : 0.0;
+    bool inside = false;
+    if (d->kind == ShapePolygon && n > 0) {
+        double best = -1.0;
+        int32_t k;
+        if (!area) {
+            rx = points[0][0];
+            rz = points[0][1];
+            for (i = 0; i < ecs_vec_count(&d->points); i ++) {
+                rx = glm_min(rx, (double)points[i][0]);
+                rz = glm_min(rz, (double)points[i][1]);
+            }
+
+            rx -= 1.0;
+            rz -= 1.0;
+        }
+
+        for (k = 0; area && k < 9; k ++) {
+            double x = rect[0] + (rect[2] - rect[0]) * (double)(k % 3) * 0.5;
+            double z = rect[1] + (rect[3] - rect[1]) * (double)(k / 3) * 0.5;
+            bool in;
+            double dist = box_texture_area_measure(d, x, z, &in);
+            if (dist > best) {
+                best = dist;
+                rx = x;
+                rz = z;
+            }
+        }
+
+        box_texture_area_measure(d, rx, rz, &inside);
+    }
+
+    header[0] = (float)(rx - ox);
+    header[1] = (float)(rz - oz);
+    ecs_os_memcpy(&out[0], header, 2 * ECS_SIZEOF(float));
+    out[2] = inside ? 1u : 0u;
+    header[0] = (float)((double)d->center[0] - ox);
+    header[1] = (float)((double)d->center[1] - oz);
+    ecs_os_memcpy(&out[4], header, 2 * ECS_SIZEOF(float));
+    for (i = 0; i < n; i ++) {
+        double s[4];
+        box_texture_area_segment(d, points, i, s);
+        double dx = glm_max(glm_max(rect[0] - glm_max(s[0], s[2]),
+            glm_min(s[0], s[2]) - rect[2]), 0.0);
+        double dz = glm_max(glm_max(rect[1] - glm_max(s[1], s[3]),
+            glm_min(s[1], s[3]) - rect[3]), 0.0);
+        if (area && dx * dx + dz * dz > reach * reach) {
+            continue;
+        }
+
+        if (written >= max) {
+            result = flecs_asprintf("has more than %d segments within range of a window",
+                max - 2);
+            goto done;
+        }
+
+        float v[4] = { (float)(s[0] - ox), (float)(s[1] - oz), (float)(s[2] - ox),
+            (float)(s[3] - oz) };
+        ecs_os_memcpy(&out[written * 4], v, 4 * ECS_SIZEOF(float));
+        written ++;
+    }
+
+    *count = written;
+done:
+    return result;
+}
+
 /** Get the reach of a TexWindShadow node on DomainWorld: the longer of its walks upwind and
  * downwind, and the texel its bilinear reads span.
  *
@@ -133,6 +345,32 @@ void box_texture_ground_register(
         },
         .function = "box_tex_footprint",
         .file = "etc/shaders/texture_nodes/footprint.wgsl"
+    });
+
+    box_texture_node_register(world, &(box_texture_node_desc_t){
+        .component = ecs_id(TexAreaDistance),
+        .output = TexScalar,
+        .params = {
+            { "kind", offsetof(TexAreaDistance, kind), ECS_SIZEOF(int32_t),
+                BOX_TEXTURE_PARAM_I32 },
+            { "width", offsetof(TexAreaDistance, width), ECS_SIZEOF(float),
+                BOX_TEXTURE_PARAM_F32 },
+            { "range", offsetof(TexAreaDistance, range), ECS_SIZEOF(float),
+                BOX_TEXTURE_PARAM_F32 },
+            { "angle", offsetof(TexAreaDistance, angle), ECS_SIZEOF(float),
+                BOX_TEXTURE_PARAM_F32 },
+            { "half", offsetof(TexAreaDistance, half), ECS_SIZEOF(vec2), BOX_TEXTURE_PARAM_F32 }
+        },
+        .array = {
+            .name = "points",
+            .offset = offsetof(TexAreaDistance, points),
+            .size = ECS_SIZEOF(vec2),
+            .max = BOX_TEX_AREA_SEGMENTS + 2,
+            .pack = box_texture_area_pack,
+            .area = true
+        },
+        .function = "box_tex_area_distance",
+        .file = "etc/shaders/texture_nodes/area_distance.wgsl"
     });
 
     box_texture_node_register(world, &(box_texture_node_desc_t){

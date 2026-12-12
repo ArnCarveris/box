@@ -265,6 +265,11 @@ void BoxTerrainImport(
     ECS_META_COMPONENT(world, BiomeBlend);
     ECS_META_COMPONENT(world, BiomeLayer);
     ECS_META_COMPONENT(world, Biome);
+    ECS_META_COMPONENT(world, Ellipse);
+    ECS_META_COMPONENT(world, Rectangle);
+    ECS_META_COMPONENT(world, AreaNoise);
+    ECS_META_COMPONENT(world, AreaMode);
+    ECS_META_COMPONENT(world, TerrainArea);
     box_terrain_biome_import(world);
     ECS_META_COMPONENT(world, Terrain);
     ECS_META_COMPONENT(world, TerrainStatus);

@@ -256,6 +256,13 @@
                     "ground_stepped",
                     "ground_follows_terrain"
                 ]
+            },
+            {
+                "id": "TerrainArea",
+                "testcases": [
+                    "stack_order",
+                    "dirty_rects"
+                ]
             }
         ]
     }

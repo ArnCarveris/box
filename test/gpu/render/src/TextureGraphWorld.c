@@ -918,3 +918,163 @@ void TextureGraphWorld_footprint_far_move(void) {
 
     ecs_fini(world);
 }
+
+void TextureGraphWorld_area_distance_polygon(void) {
+    ecs_world_t *world = tw_world();
+    float pts[5][2] = { {0, 0}, {30, 4}, {26, 24}, {12, 14}, {2, 22} };
+    ecs_entity_t node = ecs_new(world);
+    TexAreaDistance *d = ecs_ensure(world, node, TexAreaDistance);
+    d->kind = ShapePolygon;
+    d->range = 64;
+    d->x = 500;
+    d->z = -300;
+    int32_t i, k;
+    for (i = 0; i < 5; i ++) {
+        float *p = *ecs_vec_append_t(NULL, &d->points, vec2);
+        p[0] = pts[i][0];
+        p[1] = pts[i][1];
+    }
+
+    ecs_modified(world, node, TexAreaDistance);
+    ecs_entity_t tex[2] = {
+        tw_graph(world, node, 49, 490, -310, 24, GraphFloat),
+        tw_graph(world, node, 49, 514, -310, 24, GraphFloat)
+    };
+    tw_wait(world, tex[0], 1);
+    tw_wait(world, tex[1], 1);
+    float worst = 0;
+    int32_t wrong_sign = 0;
+    for (k = 0; k < 2; k ++) {
+        float *img = tw_read(world, tex[k], 0, 49, 49);
+        int32_t x, z;
+        for (z = 0; z < 49; z ++) {
+            for (x = 0; x < 49; x ++) {
+                double px = (k ? 14.0 : -10.0) + x * 0.5, pz = -10.0 + z * 0.5;
+                double best = 1e9;
+                bool inside = false;
+                for (i = 0; i < 5; i ++) {
+                    const float *a = pts[i], *b = pts[(i + 1) % 5];
+                    double ex = b[0] - a[0], ez = b[1] - a[1];
+                    double h = ((px - a[0]) * ex + (pz - a[1]) * ez) / (ex * ex + ez * ez);
+                    h = h < 0 ? 0 : h > 1 ? 1 : h;
+                    double dx = px - a[0] - ex * h, dz = pz - a[1] - ez * h;
+                    double dist = sqrt(dx * dx + dz * dz);
+                    best = dist < best ? dist : best;
+                    if ((a[1] > pz) != (b[1] > pz) &&
+                        px < a[0] + (pz - a[1]) * (b[0] - a[0]) / (b[1] - a[1]))
+                    {
+                        inside = !inside;
+                    }
+                }
+
+                double expect = inside ? -best : best;
+                float got = img[(z * 49 + x) * 4];
+                float err = fabsf(got - (float)expect);
+                worst = err > worst ? err : worst;
+                wrong_sign += best > 0.01 && (got < 0) != inside;
+            }
+        }
+
+        ecs_os_free(img);
+    }
+
+    printf("worst %f, wrong sign %d\n", worst, wrong_sign);
+    test_assert(worst < 2e-3f);
+    test_int(wrong_sign, 0);
+    ecs_fini(world);
+}
+
+void TextureGraphWorld_area_distance_shapes(void) {
+    ecs_world_t *world = tw_world();
+    ecs_entity_t nodes[4];
+    int32_t i, s;
+    for (s = 0; s < 4; s ++) {
+        nodes[s] = ecs_new(world);
+        TexAreaDistance *d = ecs_ensure(world, nodes[s], TexAreaDistance);
+        d->range = 64;
+        d->x = -1000;
+        d->z = 2000;
+        d->kind = s == 0 ? ShapeEllipse : s == 1 ? ShapeEllipse : s == 2 ? ShapeRectangle
+            : ShapePolyline;
+        d->center[0] = 1;
+        d->center[1] = -2;
+        d->half[0] = s == 0 ? 7 : 9;
+        d->half[1] = s == 0 ? 7 : 4;
+        d->angle = s == 0 ? 0 : 30;
+        d->width = s == 3 ? 3 : 0;
+        if (s == 3) {
+            float pts[3][2] = { {-12, -6}, {0, 4}, {12, -2} };
+            for (i = 0; i < 3; i ++) {
+                float *p = *ecs_vec_append_t(NULL, &d->points, vec2);
+                p[0] = pts[i][0];
+                p[1] = pts[i][1];
+            }
+        }
+
+        ecs_modified(world, nodes[s], TexAreaDistance);
+    }
+
+    ecs_entity_t tex[4];
+    for (s = 0; s < 4; s ++) {
+        tex[s] = tw_graph(world, nodes[s], 61, -1015, 1985, 30, GraphFloat);
+    }
+
+    for (s = 0; s < 4; s ++) {
+        tw_wait(world, tex[s], 1);
+    }
+
+    for (s = 0; s < 4; s ++) {
+        float *img = tw_read(world, tex[s], 0, 61, 61);
+        float worst = 0;
+        int32_t x, z;
+        for (z = 0; z < 61; z ++) {
+            for (x = 0; x < 61; x ++) {
+                double px = -15.0 + x * 0.5, pz = -15.0 + z * 0.5, expect = 0;
+                double c = cos(30.0 * M_PI / 180.0), sn = sin(30.0 * M_PI / 180.0);
+                double rx = px - 1, rz = pz + 2;
+                double qx = rx * c + rz * sn, qz = rz * c - rx * sn;
+                if (s == 0) {
+                    expect = sqrt(rx * rx + rz * rz) - 7;
+                } else if (s == 1) {
+                    double best = 1e9;
+                    bool inside = (qx * qx) / 81.0 + (qz * qz) / 16.0 < 1.0;
+                    for (i = 0; i < 20000; i ++) {
+                        double t = (double)i / 20000.0 * 2.0 * M_PI;
+                        double ex = 9 * cos(t) - qx, ez = 4 * sin(t) - qz;
+                        double dist = sqrt(ex * ex + ez * ez);
+                        best = dist < best ? dist : best;
+                    }
+
+                    expect = inside ? -best : best;
+                } else if (s == 2) {
+                    double dx = fabs(qx) - 9, dz = fabs(qz) - 4;
+                    double ox = dx > 0 ? dx : 0, oz = dz > 0 ? dz : 0;
+                    double in = dx > dz ? dx : dz;
+                    expect = sqrt(ox * ox + oz * oz) + (in < 0 ? in : 0);
+                } else {
+                    double pts[3][2] = { {-12, -6}, {0, 4}, {12, -2} }, best = 1e9;
+                    for (i = 0; i < 2; i ++) {
+                        double ax = pts[i][0], az = pts[i][1];
+                        double ex = pts[i + 1][0] - ax, ez = pts[i + 1][1] - az;
+                        double h = ((px - ax) * ex + (pz - az) * ez) / (ex * ex + ez * ez);
+                        h = h < 0 ? 0 : h > 1 ? 1 : h;
+                        double dx = px - ax - ex * h, dz = pz - az - ez * h;
+                        double dist = sqrt(dx * dx + dz * dz);
+                        best = dist < best ? dist : best;
+                    }
+
+                    expect = best - 1.5;
+                }
+
+                float err = fabsf(img[(z * 61 + x) * 4] - (float)expect);
+                worst = err > worst ? err : worst;
+            }
+        }
+
+        printf("shape %d worst %f\n", s, worst);
+        test_assert(worst < (s == 1 ? 5e-3f : 2e-3f));
+        ecs_os_free(img);
+    }
+
+    ecs_fini(world);
+}

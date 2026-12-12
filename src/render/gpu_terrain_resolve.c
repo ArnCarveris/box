@@ -19,7 +19,7 @@
 #ifdef BOX_RENDER_WGPU
 
 /** Bytes between the parameters of two passes, a multiple of the uniform offset alignment */
-#define BOX_GPU_RESOLVE_STRIDE (512u)
+#define BOX_GPU_RESOLVE_STRIDE (768u)
 
 /** Bindings of the stack passes: the parameters, the weights continued and the rule images */
 #define BOX_GPU_RESOLVE_STACK_BINDINGS (2 + BOX_TERRAIN_STACK_IMAGES)
@@ -53,6 +53,7 @@ typedef struct box_gpu_resolve_params_t {
     uint32_t out[4];                /**< Corner of the rectangle written, images, 1 for the last */
     uint32_t pad[4];                /**< Zero */
     uint32_t ops[BOX_RENDER_TERRAIN_OPS]; /**< The ops of the pass, weights from its first image */
+    uint32_t keep[BOX_RENDER_TERRAIN_AREAS][2]; /**< Slices kept below each area, a bit each */
 } box_gpu_resolve_params_t;
 
 _Static_assert(sizeof(box_gpu_resolve_params_t) <= BOX_GPU_RESOLVE_STRIDE,
@@ -470,11 +471,12 @@ static int32_t box_gpu_resolve_stack(
 {
     const box_render_terrain_stack_t *st = lv->stack;
     uint32_t images = BOX_TERRAIN_STACK_IMAGES;
-    uint32_t passes = (lv->count + images - 1u) / images, layers, p, g, k;
+    uint32_t passes = st->passes, layers, p, g, k;
     uint32_t rect[4] = { 0, 0, lv->texels, lv->texels };
     WGPUTextureView bound[BOX_TERRAIN_STACK_IMAGES];
     int32_t src = 0;
-    passes = passes ? passes : 1u;
+    passes = passes < 1u ? 1u : passes > BOX_RENDER_TERRAIN_PASSES
+        ? BOX_RENDER_TERRAIN_PASSES : passes;
     layers = (st->materials + BOX_GPU_RESOLVE_GROUP - 1u) / BOX_GPU_RESOLVE_GROUP;
     layers = layers < 1u ? 1u : layers > 4u ? 4u : layers;
     for (p = 0; p < passes; p ++) {
@@ -483,19 +485,23 @@ static int32_t box_gpu_resolve_stack(
             .run = { 0, 0, p > 0, st->fallback },
             .out = { 0, 0, 0, p + 1u == passes }
         };
+        uint32_t first = st->first[p], end = st->first[p + 1];
+        end = end < lv->count ? end : lv->count;
         for (k = 0; k < images; k ++) {
-            uint32_t image = p * images + k;
-            bound[k] = image < lv->count ? views[image] : blank;
-            params.out[2] += image < lv->count;
+            uint32_t image = first + k;
+            bound[k] = image < end ? views[image] : blank;
+            params.out[2] += image < end;
         }
 
         for (k = 0; k < st->count && k < BOX_RENDER_TERRAIN_OPS; k ++) {
             uint32_t op = st->ops[k], input = op & BOX_TERRAIN_OP_INPUT;
-            if (input / 4u / images == p) {
+            if (input / 4u >= first && input / 4u < end) {
                 params.ops[params.run[1] ++] = (op & ~BOX_TERRAIN_OP_INPUT) |
-                    (input - p * images * 4u);
+                    (input - first * 4u);
             }
         }
+
+        ecs_os_memcpy(params.keep, st->keep, ECS_SIZEOF(params.keep));
 
         for (g = 0; g < layers; g ++) {
             params.run[0] = g;

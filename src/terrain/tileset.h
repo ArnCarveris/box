@@ -261,6 +261,195 @@ void box_terrain_biome_update(
     ecs_world_t *world,
     box_terrain_frame_t *frame);
 
+/** The nodes a lowering shares between the layers of a biome */
+typedef struct box_terrain_lowering_t {
+    ecs_world_t *world;     /**< The world */
+    ecs_entity_t parent;    /**< Parent of the nodes made */
+    ecs_entity_t height;    /**< Height node of the terrain */
+    ecs_entity_t slope;     /**< TexSlope of the height, 0 until a layer needs it */
+    ecs_entity_t ridges;    /**< Curvature of the height positive on ridges, 0 until needed */
+    ecs_entity_t edge;      /**< Meters inside the edge of the area of the biome, 0 for none */
+} box_terrain_lowering_t;
+
+/** Make a node of a lowering (biome.c).
+ *
+ * @param l The lowering
+ * @return The node entity
+ */
+ecs_entity_t box_terrain_lower_node(
+    box_terrain_lowering_t *l);
+
+/** Multiply two optional scalar nodes of a lowering (biome.c).
+ *
+ * @param l The lowering
+ * @param a A node, 0 for 1
+ * @param b A node, 0 for 1
+ * @return Their product, 0 for 1
+ */
+ecs_entity_t box_terrain_lower_product(
+    box_terrain_lowering_t *l,
+    ecs_entity_t a,
+    ecs_entity_t b);
+
+/** Check whether a range of a layer is set (biome.c).
+ *
+ * @param r The range
+ * @return Whether one of its values is not 0
+ */
+bool box_terrain_range_set(
+    const BiomeRange *r);
+
+/** Lower the weight of a layer: the product of its weight node, its ranges, its noise and its
+ * amount (biome.c).
+ *
+ * @param l The lowering
+ * @param layer The layer
+ * @param constant Receives the weight of a layer without a node
+ * @return The node of the weight, 0 for the constant
+ */
+ecs_entity_t box_terrain_lower_layer(
+    box_terrain_lowering_t *l,
+    const BiomeLayer *layer,
+    float *constant);
+
+/** Hash what the nodes of a biome are lowered from: the height node and every field of the
+ * layers drawn (biome.c).
+ *
+ * @param height Height node of the terrain
+ * @param layers The layers
+ * @param count Layers
+ * @return The hash
+ */
+uint64_t box_terrain_biome_hash(
+    ecs_entity_t height,
+    const BiomeLayer *layers,
+    int32_t count);
+
+/** An area of a terrain as its palette keeps it (area.c) */
+typedef struct box_terrain_area_t {
+    ecs_entity_t entity;    /**< The TerrainArea entity */
+    ecs_entity_t container; /**< Parent of its nodes, a child of the palette container */
+    ecs_entity_t lowered;   /**< Parent of the nodes of its coverage and layers, made again when
+                             *   they change */
+    ecs_entity_t distance;  /**< The TexAreaDistance of its shape, kept while it exists */
+    ecs_entity_t outputs[BOX_TERRAIN_STACK_IMAGES]; /**< Vector node of its coverage and the
+                             *   weights of its layers, four each, kept while it exists */
+    ecs_entity_t filters[BOX_TERRAIN_LEVELS + 1][BOX_TERRAIN_STACK_IMAGES]; /**< TexBlur node of
+                             *   each output of each level above 0, 0 until made */
+    int32_t images;         /**< Outputs in use */
+    uint32_t ops[BOX_TERRAIN_AREA_LAYERS + 1]; /**< Ops of its layers then its composite, inputs
+                             *   from its first image */
+    int32_t count;          /**< Ops */
+    uint32_t keep[2];       /**< Slices that show through its gaps, a bit each */
+    uint32_t top;           /**< Highest slice its ops name */
+    double bounds[4];       /**< Least x and z and greatest x and z it covers in the frame of the
+                             *   terrain */
+    bool drawn;             /**< It has a shape and a biome with a layer, so it draws */
+    uint64_t inputs;        /**< Hash of what it was measured from */
+    uint64_t lowering;      /**< Hash of what its nodes were lowered from */
+    uint64_t state;         /**< Hash of its ops, bounds and place in the stack */
+    bool seen;              /**< The update that runs found it */
+} box_terrain_area_t;
+
+/** The areas of a terrain, in its palette (area.c) */
+typedef struct box_terrain_areas_t {
+    ecs_vec_t list;         /**< box_terrain_area_t*, bottom of the stack first */
+    ecs_vec_t dirty;        /**< double[4] per rectangle the last update dirtied */
+    ecs_vec_t sources;      /**< The areas found in this frame with their keys, in stack order
+                             *   (box_terrain_area_src_t of area.c) */
+    uint64_t reported;      /**< Hash of the problems last reported */
+} box_terrain_areas_t;
+
+/** Find the areas of a terrain in stack order and get the materials of their biomes, to give them
+ * slices of its palette with those of its biome (area.c).
+ *
+ * @param world The world
+ * @param p The palette, whose areas are made when the world has a TerrainArea
+ * @param terrain The terrain
+ * @param out Receives the materials not in it yet
+ * @param count Materials in out, updated
+ * @param max Materials out holds
+ */
+void box_terrain_areas_materials(
+    const ecs_world_t *world,
+    TerrainPalette *p,
+    ecs_entity_t terrain,
+    ecs_entity_t *out,
+    int32_t *count,
+    int32_t max);
+
+/** Update the areas of a terrain after its palette: their stack order, the nodes of their
+ * coverage and layers, their ops, and the rectangles their changes dirty (area.c).
+ *
+ * @param world The world
+ * @param frame The terrain in this frame
+ * @param p The palette, with its slices and container
+ */
+void box_terrain_areas_update(
+    ecs_world_t *world,
+    const box_terrain_frame_t *frame,
+    TerrainPalette *p);
+
+/** Compose the stack of a tile: the ops of the biome of the terrain, then those of the areas whose
+ * bounds touch its window (area.c).
+ *
+ * @param p The palette
+ * @param window Least x and z and greatest x and z of the window of the rules of the tile
+ * @param stack Receives the stack
+ * @param areas Receives the areas, bottom first
+ * @return Areas in areas
+ */
+int32_t box_terrain_tile_compose(
+    const TerrainPalette *p,
+    const double window[4],
+    box_terrain_stack_t *stack,
+    box_terrain_area_t **areas);
+
+/** Check whether a rectangle touches one the last update of the areas dirtied (area.c).
+ *
+ * @param p The palette
+ * @param window Least x and z and greatest x and z
+ * @return Whether it does
+ */
+bool box_terrain_areas_touch(
+    const TerrainPalette *p,
+    const double window[4]);
+
+/** Free areas without deleting their nodes (area.c).
+ *
+ * @param areas The areas, NULL for none
+ */
+void box_terrain_areas_free(
+    box_terrain_areas_t *areas);
+
+/** Delete the nodes of the areas of a palette and free them (area.c).
+ *
+ * @param world The world or a stage
+ * @param p The palette
+ */
+void box_terrain_areas_release(
+    ecs_world_t *world,
+    TerrainPalette *p);
+
+/** Measure the shape of an entity as a TexAreaDistance in the frame of a terrain: a Path2D (x and
+ * y on x and z), a Path3D (y ignored), an Ellipse or a Rectangle, placed by its transform (area.c).
+ *
+ * @param world The world
+ * @param shape The entity with the shape
+ * @param origin The position of the frame of the terrain
+ * @param width Meters across the band along its outline, 0 for the shape itself
+ * @param out Receives the shape, its points in a vector of its own
+ * @param bounds Receives the least x and z and greatest x and z of the shape and its band
+ * @return Whether the entity has a shape
+ */
+bool box_terrain_shape_distance(
+    const ecs_world_t *world,
+    ecs_entity_t shape,
+    const double origin[3],
+    float width,
+    TexAreaDistance *out,
+    double bounds[4]);
+
 /** What the rule images of a tile are made of (box_terrain_rule_graphs) */
 typedef struct box_terrain_rule_desc_t {
     ecs_entity_t container; /**< Parent of the texture entities */

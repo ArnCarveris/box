@@ -1504,6 +1504,8 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexFootprintShape);
     ECS_META_COMPONENT(world, TexFootprint);
     ECS_META_COMPONENT(world, TexWindShadow);
+    BOX_TEXTURE_COMPONENT(world, TextureShapeKind, "ShapeKind");
+    ECS_META_COMPONENT(world, TexAreaDistance);
 
     ecs_set_scope(world, module);
     ecs_set_name_prefix(world, "Texture");
@@ -1594,6 +1596,9 @@ static void box_texture_defaults(
         .min_size = 0.5f,
         .range = 64
     });
+    box_types_default(world, TexAreaDistance, {
+        .range = 64
+    });
     box_types_default(world, TexWindShadow, {
         .direction = {1, 0},
         .angle_min = 5,
@@ -1652,6 +1657,7 @@ void BoxTextureImport(
     box_owned_hooks(world, TexCurve, BOX_OWNED_CURVE(TexCurve, curve));
     box_owned_hooks(world, TexFootprint,
         BOX_OWNED_VEC(TexFootprint, shapes, TexFootprintShape));
+    box_owned_hooks(world, TexAreaDistance, BOX_OWNED_VEC(TexAreaDistance, points, vec2));
     box_texture_defaults(world);
     box_owned_hooks(world, TextureNodePort, BOX_OWNED_STR(TextureNodePort, name),
         BOX_OWNED_STR(TextureNodePort, value));

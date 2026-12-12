@@ -88,17 +88,44 @@ void box_tile_terrain_edit_import(
 /** Images of the layer weights of a biome a tile evaluates at most, four weights an image */
 #define BOX_TERRAIN_RULES (BOX_TERRAIN_BIOME_LAYERS / 4)
 
+/** Rule images of a tile at most: those of the biome of the terrain and of its areas */
+#define BOX_TERRAIN_TILE_RULES (32)
+
+/** Ops of the stack of a tile at most */
+#define BOX_TERRAIN_STACK_OPS (128)
+
+/** Passes of the stack of a resolve at most */
+#define BOX_TERRAIN_STACK_PASSES (8)
+
 /** Bits of the weight index of an op of the stack of a terrain (box_terrain_op) */
 #define BOX_TERRAIN_OP_INPUT (0xFFu)
 
 /** Shift of the palette slice of an op of the stack of a terrain */
 #define BOX_TERRAIN_OP_SLICE (8u)
 
-/** Shift of the BiomeBlend of an op of the stack of a terrain */
+/** Shift of the BiomeBlend of an op of the stack of a terrain, the AreaMode of a composite */
 #define BOX_TERRAIN_OP_BLEND (16u)
+
+/** Shift of the kind of an op of the stack of a terrain (box_terrain_op_kind_t) */
+#define BOX_TERRAIN_OP_KIND (20u)
+
+/** Shift of the index of the area of a composite op in the keep masks of its stack */
+#define BOX_TERRAIN_OP_AREA (24u)
 
 /** Rule images a pass of the stack of a resolve reads at most, besides the weights it continues */
 #define BOX_TERRAIN_STACK_IMAGES (14)
+
+/** Layers of the biome of an area at most, so its coverage and weights fit one stack pass */
+#define BOX_TERRAIN_AREA_LAYERS (4 * BOX_TERRAIN_STACK_IMAGES - 1)
+
+/** What an op of the stack of a terrain does */
+typedef enum box_terrain_op_kind_t {
+    BOX_TERRAIN_OP_LAYER = 0,       /**< Composites a weight onto the materials of the stack */
+    BOX_TERRAIN_OP_AREA_LAYER = 1,  /**< Composites a weight onto the materials of the biome of
+                                     *   the area that follows */
+    BOX_TERRAIN_OP_COMPOSITE = 2    /**< Composites the materials of the biome of an area onto
+                                     *   those of the stack by its coverage, the weight */
+} box_terrain_op_kind_t;
 
 /** Pack an op of the stack of a terrain: composite the weight of index input (image input / 4,
  * channel input % 4) onto the material of a palette slice by a BiomeBlend.
@@ -116,6 +143,69 @@ static inline uint32_t box_terrain_op(
     return (input & BOX_TERRAIN_OP_INPUT) | ((slice & 0xFFu) << BOX_TERRAIN_OP_SLICE) |
         ((blend & 0xFu) << BOX_TERRAIN_OP_BLEND);
 }
+
+/** Pack an op of the stack of a terrain of any kind. A composite op takes the coverage of its
+ * area as input, the slice of the first layer of its biome, which gets the share of the materials
+ * below that are not kept, its AreaMode as blend and its keep mask by area.
+ *
+ * @param input Index of the weight
+ * @param slice Palette slice
+ * @param blend The BiomeBlend, or the AreaMode of a composite
+ * @param kind The box_terrain_op_kind_t
+ * @param area Index of the keep mask of a composite
+ * @return The op
+ */
+static inline uint32_t box_terrain_op_ex(
+    uint32_t input,
+    uint32_t slice,
+    uint32_t blend,
+    uint32_t kind,
+    uint32_t area)
+{
+    return box_terrain_op(input, slice, blend) | ((kind & 0x3u) << BOX_TERRAIN_OP_KIND) |
+        ((area & 0xFu) << BOX_TERRAIN_OP_AREA);
+}
+
+/** The stack a tile of a Terrain composites its rule images by: the ops of the biome of the
+ * terrain, then per area that touches the tile the ops of its layers and its composite. Each pass
+ * reads the images from its first to the first of the next, the images of an area in one pass. */
+typedef struct box_terrain_stack_t {
+    uint32_t ops[BOX_TERRAIN_STACK_OPS]; /**< The ops, images in rising order */
+    int32_t count;          /**< Ops */
+    int32_t images;         /**< Rule images */
+    int32_t passes;         /**< Passes, at least 1 */
+    uint8_t first[BOX_TERRAIN_STACK_PASSES + 1]; /**< First image of each pass, then images */
+    uint32_t keep[BOX_TERRAIN_TILE_AREAS][2]; /**< Slices kept below each area, a bit each */
+    uint32_t fallback;      /**< Slice of the whole weight where no op weighs anything */
+    uint32_t materials;     /**< Slices up to the last one an op or the fallback names */
+    uint32_t hash;          /**< Hash of the other members, never 0 */
+} box_terrain_stack_t;
+
+/** Split the images of a stack into passes and hash it: the images of the biome of the terrain
+ * are split every BOX_TERRAIN_STACK_IMAGES, an area starts a new pass when its images do not fit.
+ *
+ * @param stack The stack, with its ops, images, keep and fallback set
+ * @param units Images of each unit that stays in one pass, the images of the biome one each
+ * @param count Units
+ */
+void box_terrain_stack_plan(
+    box_terrain_stack_t *stack,
+    const int32_t *units,
+    int32_t count);
+
+/** Composite rule images by a stack into the weights of the palette slices at each texel,
+ * normalized and stored as bytes, as Resolve A of the GPU computes them.
+ *
+ * @param stack The stack
+ * @param rules RGBA8 texels of each image, texels * texels each, rows first
+ * @param texels Texels along an edge of each image
+ * @param raw Receives BOX_TERRAIN_MATERIALS bytes per texel
+ */
+void box_terrain_stack_run(
+    const box_terrain_stack_t *stack,
+    const uint8_t *rules,
+    int32_t texels,
+    uint8_t *raw);
 
 /** The palette of a Terrain with a biome and the nodes its layers are lowered to, on the
  * terrain entity, set by the engine.
@@ -140,6 +230,7 @@ typedef struct TerrainPalette {
     uint32_t stack;         /**< Hash of the ops, the slices and the count, never 0 with
                              *   layers */
     uint64_t reported;      /**< Hash of the problems last reported */
+    struct box_terrain_areas_t *areas; /**< The areas of the terrain, NULL before it has one */
 } TerrainPalette;
 
 /** Component id of TerrainPalette */
@@ -210,12 +301,13 @@ typedef struct TerrainTile {
     bool palette;           /**< The tile draws the palette of the biome of the terrain, the
                              *   materials and weights its rules resolve to per cell */
     int32_t rule_count;     /**< Rule images of the tile and of its coarse level */
-    uint32_t stack;         /**< TerrainPalette.stack the rules are composited by */
-    ecs_entity_t rules[BOX_TERRAIN_RULES]; /**< Entities with the TextureGraph of the rule
+    uint32_t stack;         /**< Hash of the stack the rules are composited by
+                             *   (box_terrain_tile_stack) */
+    ecs_entity_t rules[BOX_TERRAIN_TILE_RULES]; /**< Entities with the TextureGraph of the rule
                              *   images over the window of the tile grown by a cell and a
                              *   texel (box_terrain_cells), 0 past rule_count */
-    ecs_entity_t coarse_rules[BOX_TERRAIN_RULES]; /**< The rule images of the next coarser level
-                             *   over its cells around the tile */
+    ecs_entity_t coarse_rules[BOX_TERRAIN_TILE_RULES]; /**< The rule images of the next coarser
+                             *   level over its cells around the tile */
     float clip[4];          /**< Extent of a bounded terrain relative to the center of the tile:
                              *   min x, min z, max x, max z */
 } TerrainTile;
@@ -240,7 +332,35 @@ typedef struct box_terrain_tile_t {
     bool enabled;           /**< The renderer draws it */
     int32_t over_budget;    /**< Cells of its control over budget, as the GPU resolved it */
     uint8_t before;         /**< Its wanted, drawn and keep before the update that runs */
+    box_terrain_stack_t stack; /**< The stack its rules are composited by */
+    ecs_entity_t areas[BOX_TERRAIN_TILE_AREAS]; /**< Areas that draw on it, bottom first */
+    int32_t area_count;     /**< Areas in areas */
+    int32_t restacks;       /**< Times an edit of an area made it compose its stack again */
 } box_terrain_tile_t;
+
+/** Get the stack of a tile of a terrain as the engine keeps it.
+ *
+ * @param world The world
+ * @param tile The tile, as the renderer has it
+ * @return The stack, NULL when the tile is gone or its stack changed since
+ */
+const box_terrain_stack_t* box_terrain_tile_stack(
+    const ecs_world_t *world,
+    const TerrainTile *tile);
+
+/** Get the rectangles the last update of the areas of a terrain dirtied: the bounds before and
+ * after of each area that changed, was added or removed, x0, z0, x1, z1 in the frame of the
+ * terrain. The tiles whose rule windows touch one compose their stacks again.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param count Receives the number of rectangles
+ * @return The rectangles, NULL without any
+ */
+const double* box_terrain_area_dirty(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    int32_t *count);
 
 /** Get the tiles of a terrain, for tests.
  *

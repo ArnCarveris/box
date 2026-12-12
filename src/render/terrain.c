@@ -622,41 +622,48 @@ done:
     return;
 }
 
-/** Get the stack of the biome of a terrain for its tiles, appended to the stacks of the state on
- * first use.
+/** Get the stack of a tile of a terrain, appended to the stacks of the state unless a tile of
+ * the terrain appended it before.
  *
  * @param world The world
  * @param state The state of the extract
- * @param terrain The terrain entity
- * @param stack Receives the index plus one of the stack, 0 while not appended
- * @return The index plus one of the stack, 0 for a terrain without a palette
+ * @param first Index of the first stack of the terrain in the stacks of the state
+ * @param tile The tile
+ * @return The index plus one of the stack, 0 when the tile has none the engine knows
  */
 static uint32_t box_render_terrain_stack(
     const ecs_world_t *world,
     box_render_terrain_t *state,
-    ecs_entity_t terrain,
-    uint32_t *stack)
+    int32_t first,
+    const TerrainTile *tile)
 {
-    const TerrainPalette *p = ecs_get(world, terrain, TerrainPalette);
-    int32_t i;
-    if (*stack || !p || !p->stack) {
-        goto done;
+    const box_render_terrain_stack_t *list = ecs_vec_first(&state->stacks);
+    int32_t i, count = ecs_vec_count(&state->stacks);
+    uint32_t result = 0;
+    for (i = first; i < count && !result; i ++) {
+        result = list[i].hash == tile->stack ? (uint32_t)i + 1u : 0u;
     }
 
-    box_render_terrain_stack_t *s = ecs_vec_append_t(NULL, &state->stacks,
-        box_render_terrain_stack_t);
-    ecs_os_memset_t(s, 0, box_render_terrain_stack_t);
-    s->count = (uint32_t)p->layers;
-    s->materials = (uint32_t)p->count;
-    s->fallback = p->fallback;
-    s->hash = p->stack;
-    for (i = 0; i < p->layers && i < BOX_RENDER_TERRAIN_OPS; i ++) {
-        s->ops[i] = p->ops[i];
+    const box_terrain_stack_t *st = result ? NULL : box_terrain_tile_stack(world, tile);
+    if (st) {
+        box_render_terrain_stack_t *s = ecs_vec_append_t(NULL, &state->stacks,
+            box_render_terrain_stack_t);
+        ecs_os_memset_t(s, 0, box_render_terrain_stack_t);
+        s->count = (uint32_t)st->count;
+        s->materials = st->materials;
+        s->fallback = st->fallback;
+        s->hash = st->hash;
+        s->passes = (uint32_t)st->passes;
+        ecs_os_memcpy_n(s->ops, st->ops, uint32_t, st->count);
+        ecs_os_memcpy(s->keep, st->keep, ECS_SIZEOF(s->keep));
+        for (i = 0; i <= st->passes; i ++) {
+            s->first[i] = st->first[i];
+        }
+
+        result = (uint32_t)ecs_vec_count(&state->stacks);
     }
 
-    *stack = (uint32_t)ecs_vec_count(&state->stacks);
-done:
-    return p ? p->stack : 0u;
+    return result;
 }
 
 /** Get the handles of rule images, 0 for those the backend does not have.
@@ -685,24 +692,21 @@ static bool box_render_terrain_rules(
 
 /** Add the heights of the tiles of a terrain that draw and whose heights the backend has to the
  * heights of the state, which are complete only while every such tile has them. The tiles that
- * draw the palette of a biome add their rule images and the stack of the biome.
+ * draw the palette of a biome add their rule images and their stacks.
  *
  * @param world The world
  * @param state The state of the extract
  * @param t The textures
- * @param terrain The terrain entity
  * @param td The instances of the terrain
  */
 static void box_render_terrain_heights(
     const ecs_world_t *world,
     box_render_terrain_t *state,
     const box_textures_t *t,
-    ecs_entity_t terrain,
     const RenderTerrainDraw *td)
 {
     const TerrainTile *tiles = ecs_vec_first(&td->tiles);
-    uint32_t stack = 0;
-    int32_t i;
+    int32_t i, first = ecs_vec_count(&state->stacks);
     for (i = 0; i < ecs_vec_count(&td->tiles); i ++) {
         const TerrainTile *tile = &tiles[i];
         uint32_t texture = box_textures_handle(t, tile->texture);
@@ -721,12 +725,13 @@ static void box_render_terrain_heights(
         if (tile->palette && tile->rule_count > 0 &&
             tile->rule_count <= BOX_RENDER_TERRAIN_RULES)
         {
-            uint32_t hash = box_render_terrain_stack(world, state, terrain, &stack);
-            ruled = hash == tile->stack &&
+            uint32_t stack = box_render_terrain_stack(world, state, first, tile);
+            ruled = stack &&
                 box_render_terrain_rules(t, tile->rules, tile->rule_count, h.rules) &&
                 box_render_terrain_rules(t, tile->coarse_rules, tile->rule_count,
                     h.coarse_rules);
             h.stack = ruled ? stack : 0u;
+
             h.rule_count = ruled ? (uint32_t)tile->rule_count : 0u;
             h.tile = tile->texture;
         }
@@ -784,7 +789,7 @@ static void BoxRenderExtractTerrain(
         while (ecs_query_next(&qit)) {
             const RenderTerrainDraw *td = ecs_field(&qit, RenderTerrainDraw, 0);
             for (i = 0; i < qit.count; i ++) {
-                box_render_terrain_heights(world, state, t, qit.entities[i], &td[i]);
+                box_render_terrain_heights(world, state, t, &td[i]);
             }
         }
     }

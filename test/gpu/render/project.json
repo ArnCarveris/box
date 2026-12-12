@@ -1707,7 +1707,9 @@
                     "wind_shadow_windows_match",
                     "footprint_range",
                     "wind_shadow_range",
-                    "footprint_far_move"
+                    "footprint_far_move",
+                    "area_distance_polygon",
+                    "area_distance_shapes"
                 ]
             },
             {
@@ -1920,7 +1922,8 @@
                 "testcases": [
                     "two_materials",
                     "bake_matches_near",
-                    "resolve_matches_reference"
+                    "resolve_matches_reference",
+                    "areas_match_reference"
                 ]
             },
             {

@@ -9,20 +9,30 @@
 #include "render_packet.h"
 
 /** Rule images of a tile of a Terrain with a biome the backend resolves at most, at the level of
- * the tile and at the next coarser one (BOX_TERRAIN_RULES) */
-#define BOX_RENDER_TERRAIN_RULES (16)
+ * the tile and at the next coarser one (BOX_TERRAIN_TILE_RULES) */
+#define BOX_RENDER_TERRAIN_RULES (32)
 
-/** Ops of the stack of a resolve at most (BOX_TERRAIN_BIOME_LAYERS) */
-#define BOX_RENDER_TERRAIN_OPS (64)
+/** Ops of the stack of a resolve at most (BOX_TERRAIN_STACK_OPS) */
+#define BOX_RENDER_TERRAIN_OPS (128)
 
-/** The stack the backend composites the rule images of the tiles of a Terrain with a biome by:
- * an op per layer (box_terrain_op), over the slices of its palette. */
+/** Passes of the stack of a resolve at most (BOX_TERRAIN_STACK_PASSES) */
+#define BOX_RENDER_TERRAIN_PASSES (8)
+
+/** Areas of the stack of a resolve at most (BOX_TERRAIN_TILE_AREAS) */
+#define BOX_RENDER_TERRAIN_AREAS (16)
+
+/** The stack the backend composites the rule images of a tile of a Terrain with a biome by
+ * (box_terrain_stack_t): an op per layer of the biome and of each area that touches the tile and a
+ * composite per area (box_terrain_op_ex), over the slices of its palette. */
 typedef struct box_render_terrain_stack_t {
     uint32_t ops[BOX_RENDER_TERRAIN_OPS]; /**< The ops, images in rising order */
+    uint32_t keep[BOX_RENDER_TERRAIN_AREAS][2]; /**< Slices kept below each area, a bit each */
+    uint32_t first[BOX_RENDER_TERRAIN_PASSES + 1]; /**< First image of each pass, then images */
+    uint32_t passes;        /**< Passes */
     uint32_t count;         /**< Ops */
-    uint32_t materials;     /**< Slices of the palette up to the last one with a material */
+    uint32_t materials;     /**< Slices up to the last one an op or the fallback names */
     uint32_t fallback;      /**< Slice of the whole weight where no op weighs anything */
-    uint32_t hash;          /**< Hash of the ops, the fallback and the materials */
+    uint32_t hash;          /**< Hash of the stack, never 0 */
 } box_render_terrain_stack_t;
 
 /** Copy of the heights of a tile of a Terrain into its slot of the surface assets of its grid
