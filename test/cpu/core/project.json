@@ -441,6 +441,7 @@
                     "focus_moves_updates",
                     "readback_updates_status",
                     "request_expires_idle",
+                    "request_holds_slow_frames",
                     "revision",
                     "reactive_height_after_residency",
                     "await_callback",

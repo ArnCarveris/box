@@ -42,7 +42,7 @@ v2_terrain {
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.95}
   Terrain: {height: height, tile_size: 32, resolution: 65, levels: 5, lod_distance: 160,
-    extent: 224, min_height: -10, max_height: 30, budget: 96, query_spacing: 1, query_hold: 2,
+    extent: 224, min_height: -10, max_height: 30, budget: 96,
     biome: terrain_biomes.countryside}
 }
 

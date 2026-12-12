@@ -12,6 +12,11 @@
 /** Seconds a request holds the tiles it asked for by default (Terrain.query_hold) */
 #define BOX_TERRAIN_QUERY_HOLD (0.25)
 
+/** Updates of a terrain a request holds the tiles it asked for at least, however long they
+ * take: a request asked again every frame holds whatever the frame rate, and one asked once
+ * holds for about as many frames as its tiles take to resolve */
+#define BOX_TERRAIN_QUERY_HOLD_FRAMES (8)
+
 /** Query tiles a terrain wants per frame at most */
 #define BOX_TERRAIN_QUERY_MAX (4096)
 
@@ -60,13 +65,16 @@ typedef struct box_terrain_query_t {
     ecs_entity_t scene;     /**< Scene of the terrain when it was last updated */
     ecs_map_t requests;     /**< Key of a requested tile of level 0 to the time of the request
                              *   (box_terrain_query_now) */
+    ecs_map_t asked;        /**< Key of a requested tile of level 0 to the update of the terrain
+                             *   it was last asked in (frames) */
+    int64_t frames;         /**< Updates of the terrain */
     box_terrain_query_settings_t settings; /**< Settings the tiles were made with */
     bool made;              /**< settings holds the settings of the tiles */
     double local[3];        /**< Position of the terrain of the last frame */
     bool placed;            /**< local holds a position */
     double foci[BOX_TERRAIN_FOCI][2]; /**< Foci the tiles were last selected for */
     int32_t focus_count;    /**< Foci in foci, -1 before the first selection */
-    uint64_t expiry;        /**< Time from which a request no longer holds */
+    uint64_t expiry;        /**< Time from which a request may no longer hold */
     uint32_t readbacks;     /**< Serial of the CPU copies the status was computed with */
     int32_t missing;        /**< Tiles wanted that the budget did not make, as of the status */
     int32_t requested;      /**< Requests as of the status */

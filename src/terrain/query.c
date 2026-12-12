@@ -72,8 +72,8 @@ static void box_terrain_query_settings(
     }
 }
 
-/** Read the clock requests are held by: the wall clock, so a hold lasts as long whatever the
- * frame rate.
+/** Read the clock requests are held by: the wall clock, so a hold lasts at least as long
+ * whatever the frame rate.
  *
  * @return Microseconds since an arbitrary epoch
  */
@@ -353,6 +353,7 @@ static box_terrain_query_t* box_terrain_query_of(
         result->active = true;
         result->world = ECS_CONST_CAST(ecs_world_t*, ecs_get_world(world));
         ecs_map_init(&result->requests, NULL);
+        ecs_map_init(&result->asked, NULL);
         ecs_vec_init_t(NULL, &result->waits, box_terrain_wait_t, 0);
         ecs_map_init(&result->watches, NULL);
     }
@@ -872,6 +873,7 @@ static void box_terrain_query_ask(
         for (ix = ix0; ix <= ix1; ix ++) {
             uint64_t key = box_terrain_key(0, ix, iz);
             *ecs_map_ensure(&q->requests, key) = now;
+            *ecs_map_ensure(&q->asked, key) = (uint64_t)q->frames;
             if (watch) {
                 ecs_map_ensure(&q->watches, key);
             }
@@ -1183,8 +1185,9 @@ static void box_terrain_query_want(
     }
 }
 
-/** Collect the nodes the foci and the requests of a terrain want, forget the requests
- * that no longer hold and find the time from which one of the others no longer does.
+/** Collect the nodes the foci and the requests of a terrain want, forget the requests last
+ * asked both Terrain.query_hold seconds and BOX_TERRAIN_QUERY_HOLD_FRAMES updates ago, and find
+ * the time from which one of the others may no longer hold.
  *
  * @param world The world
  * @param ctx The state
@@ -1229,12 +1232,15 @@ static void box_terrain_query_select(
     ecs_map_iter_t it = ecs_map_iter(&q->requests);
     while (ecs_map_next(&it)) {
         uint64_t key = ecs_map_key(&it), when = ecs_map_value(&it);
-        if (now > when + s->hold) {
+        uint64_t *asked = ecs_map_get(&q->asked, key);
+        int64_t frames = q->frames - (asked ? (int64_t)*asked : q->frames);
+        uint64_t until = now > when + s->hold ? now : when + s->hold + 1;
+        if (now > when + s->hold && frames >= BOX_TERRAIN_QUERY_HOLD_FRAMES) {
             *ecs_vec_append_t(NULL, &ctx->expired, uint64_t) = key;
             continue;
         }
 
-        q->expiry = when + s->hold + 1 < q->expiry ? when + s->hold + 1 : q->expiry;
+        q->expiry = until < q->expiry ? until : q->expiry;
 
         box_terrain_query_unkey(key, &ix, &iz);
         if (box_terrain_overlaps(s->extent, box_terrain_query_edge(s, 0), ix, iz)) {
@@ -1244,6 +1250,7 @@ static void box_terrain_query_select(
 
     for (i = 0; i < ecs_vec_count(&ctx->expired); i ++) {
         ecs_map_remove(&q->requests, *ecs_vec_get_t(&ctx->expired, uint64_t, i));
+        ecs_map_remove(&q->asked, *ecs_vec_get_t(&ctx->expired, uint64_t, i));
     }
 
     if (ecs_vec_count(&ctx->nodes) > 1) {
@@ -1347,6 +1354,7 @@ static void box_terrain_query_refresh(
 
         box_terrain_tileset_clear(world, &q->set, true);
         ecs_map_clear(&q->requests);
+        ecs_map_clear(&q->asked);
         q->active = false;
         q->dirty = false;
         goto status;
@@ -1441,6 +1449,7 @@ static void box_terrain_query_hold(
     ecs_map_iter_t it = ecs_map_iter(&q->watches);
     while (ecs_map_next(&it)) {
         *ecs_map_ensure(&q->requests, ecs_map_key(&it)) = now;
+        *ecs_map_ensure(&q->asked, ecs_map_key(&it)) = (uint64_t)q->frames;
     }
 
     q->dirty = q->dirty || ecs_map_count(&q->requests) != held;
@@ -1511,6 +1520,7 @@ void box_terrain_query_update(
     box_terrain_query_ctx_t *ctx = box_terrain_query_ctx(world);
     box_terrain_query_t *q = ctx ? box_terrain_query_of(world, ctx, f->entity) : NULL;
     if (q) {
+        q->frames ++;
         box_terrain_query_hold(world, q);
     }
 
@@ -1544,6 +1554,7 @@ static void box_terrain_query_free(
 
         box_terrain_tileset_fini(&q->set);
         ecs_map_fini(&q->requests);
+        ecs_map_fini(&q->asked);
         ecs_map_fini(&q->watches);
         ecs_vec_fini_t(NULL, &q->waits, box_terrain_wait_t);
         ecs_os_free(q);

@@ -608,6 +608,45 @@ void TerrainQuery_request_expires_idle(void) {
     ecs_fini(world);
 }
 
+void TerrainQuery_request_holds_slow_frames(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tq_world(&terrain, false, 0);
+    Terrain value = *ecs_get(world, terrain, Terrain);
+    value.query_hold = 0.05f;
+    ecs_set_ptr(world, terrain, Terrain, &value);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    int32_t frame, count, i;
+    const box_terrain_query_tile_t *found = NULL;
+    for (frame = 0; frame < 3; frame ++) {
+        box_terrain_request(world, terrain, 300, 300, 310, 310);
+        ecs_sleepf(0.1);
+        ecs_progress(world, 0);
+        test_int(ecs_get(world, terrain, TerrainQueryStatus)->requested, 1);
+        found = NULL;
+        box_terrain_query_tile_t *const *tiles = box_terrain_query_tiles(world, terrain, &count);
+        for (i = 0; i < count; i ++) {
+            if (tiles[i]->level == 0 && tiles[i]->ix == 9 && tiles[i]->iz == 9) {
+                found = tiles[i];
+            }
+        }
+
+        test_assert(found != NULL);
+    }
+
+    tq_store(world, found, false, tq_plane);
+    test_bool(box_terrain_resident(world, terrain, 300, 300, 310, 310), true);
+
+    ecs_sleepf(0.1);
+    for (frame = 0; frame < 16; frame ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_int(ecs_get(world, terrain, TerrainQueryStatus)->requested, 0);
+    test_bool(box_terrain_resident(world, terrain, 300, 300, 310, 310), false);
+    ecs_fini(world);
+}
+
 void TerrainQuery_revision(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = tq_world(&terrain, false, 0);
