@@ -789,6 +789,47 @@ fn terrain_control_level(origin: vec2f, ids: vec2f, cells: u32, cell: f32, uv: v
 // with that of the next coarser level by the morph factor of the fragment, as the vertex stage
 // morphs the grid. Of the merged slices the four that weigh the most are kept less the weight of
 // the fifth, so a slice fades out continuously as it leaves the four.
+// Where the control of the tile of a fragment of a Terrain with a biome is in the control
+// atlas: the weights and ids of its cells and of those of the next coarser level, the place of
+// the fragment in the tile and its morph factor.
+struct ControlPlace {
+    origin: vec2f,
+    fine_at: vec2f,
+    coarse_at: vec2f,
+    cells: u32,
+    cell: f32,
+    uv: vec2f,
+    k: f32,
+};
+
+fn terrain_control_place(f: TerrainOut) -> ControlPlace {
+    var o: ControlPlace;
+    o.cells = max(blending.terrain & 0x1FFu, 2u);
+    o.cell = f32((blending.terrain >> 9u) & 0x7Fu);
+    let columns = max(blending.terrain >> 16u, 1u);
+    let coarse = o.cells / 2u;
+    let side = u32(o.cell) + 1u;
+    let ids = o.cells + coarse;
+    let width = side * o.cells + max(side * coarse, ids);
+    let height = max(side * o.cells, side * coarse + o.cells);
+    let slot = f.tile.x;
+    o.origin = vec2f(f32((slot % columns) * width), f32((slot / columns) * height));
+    o.uv = clamp(f.uv.zw, vec2f(0.0), vec2f(1.0));
+    o.k = terrain_fragment_morph(f, o.uv);
+    o.fine_at = o.origin + vec2f(f32(side * o.cells), f32(side * coarse));
+    o.coarse_at = o.origin + vec2f(f32(side * o.cells), 0.0);
+    return o;
+}
+
+fn terrain_control_fine(p: ControlPlace) -> PaletteControl {
+    return terrain_control_level(p.origin, p.fine_at, p.cells, p.cell, p.uv);
+}
+
+fn terrain_control_coarse(p: ControlPlace) -> PaletteControl {
+    return terrain_control_level(p.coarse_at, p.fine_at + vec2f(f32(p.cells), 0.0),
+        p.cells / 2u, p.cell, p.uv);
+}
+
 fn terrain_control(f: TerrainOut) -> PaletteControl {
     var o: PaletteControl;
     o.ids = vec4u(0u);
@@ -796,31 +837,18 @@ fn terrain_control(f: TerrainOut) -> PaletteControl {
     if ((blending.flags & BLEND_MASKED) == 0u) {
         return o;
     }
-    let cells = max(blending.terrain & 0x1FFu, 2u);
-    let cell = f32((blending.terrain >> 9u) & 0x7Fu);
-    let columns = max(blending.terrain >> 16u, 1u);
-    let coarse = cells / 2u;
-    let side = u32(cell) + 1u;
-    let ids = cells + coarse;
-    let width = side * cells + max(side * coarse, ids);
-    let height = max(side * cells, side * coarse + cells);
-    let slot = f.tile.x;
-    let origin = vec2f(f32((slot % columns) * width), f32((slot / columns) * height));
-    let uv = clamp(f.uv.zw, vec2f(0.0), vec2f(1.0));
-    let k = terrain_fragment_morph(f, uv);
-    let fine_at = origin + vec2f(f32(side * cells), f32(side * coarse));
-    let coarse_at = origin + vec2f(f32(side * cells), 0.0);
+    let p = terrain_control_place(f);
+    let k = p.k;
     if (k <= 0.0) {
-        o = terrain_control_level(origin, fine_at, cells, cell, uv);
+        o = terrain_control_fine(p);
     } else {
-        o = terrain_control_level(coarse_at, fine_at + vec2f(f32(cells), 0.0), coarse, cell,
-            uv);
+        o = terrain_control_coarse(p);
     }
     if (k <= 0.0 || k >= 1.0) {
         o.ids = min(o.ids, vec4u(63u));
         return o;
     }
-    let fine = terrain_control_level(origin, fine_at, cells, cell, uv);
+    let fine = terrain_control_fine(p);
     var mids: array<u32, 8>;
     var mw: array<f32, 8>;
     var n = 0u;
@@ -1271,6 +1299,31 @@ fn terrain_grass_wind(xz: vec2f, v: vec3f) -> f32 {
         TERRAIN_GRASS_SHEEN_MIN);
 }
 
+// The share of the density of the far field of the Grass on the materials of a control
+// (BlendMaterial.grass).
+fn terrain_control_grass(c: PaletteControl) -> f32 {
+    var share = 0.0;
+    for (var k = 0u; k < 4u; k++) {
+        share += c.w[k] * blending.materials[min(c.ids[k], 63u)].grass;
+    }
+    return share;
+}
+
+// The share of the density of the far field of the Grass on the materials of a fragment of a
+// tile of a Terrain with a biome, that of its tile blended to that of the next coarser level by
+// its morph factor.
+fn terrain_grass_share(f: TerrainOut) -> f32 {
+    if ((blending.flags & BLEND_MASKED) == 0u) {
+        return blending.materials[0].grass;
+    }
+    let p = terrain_control_place(f);
+    var share = terrain_control_grass(terrain_control_fine(p));
+    if (p.k > 0.0) {
+        share = mix(share, terrain_control_grass(terrain_control_coarse(p)), min(p.k, 1.0));
+    }
+    return share;
+}
+
 // The surface of a fragment of a terrain tile under the far field of the Grass on the terrain
 // (BlendUniforms.grass_*): where the mask channel of the Grass, or on a terrain with a biome the
 // shares of its materials (BlendMaterial.grass), has density it fades in over the
@@ -1296,12 +1349,7 @@ fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -
     var density = 1.0;
     let channel = blending.grass_config.x;
     if (blending.grass_config.z != 0u) {
-        let control = terrain_control(f);
-        var share = 0.0;
-        for (var k = 0u; k < 4u; k++) {
-            share += control.w[k] * blending.materials[control.ids[k]].grass;
-        }
-        density = saturate(share);
+        density = saturate(terrain_grass_share(f));
     } else if (channel != 0u && (blending.flags & BLEND_MASKED) != 0u) {
         density = saturate(terrain_mask(f)[min(channel - 1u, 3u)]);
     }
