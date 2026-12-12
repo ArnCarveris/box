@@ -60,6 +60,8 @@ typedef struct box_gpu_terrain_mesh_t {
     uint32_t control_cell;          /**< Intervals along an edge of a cell of the control atlas */
     uint64_t *control_keys;         /**< Hash of what each cell of the control atlas was resolved
                                      *   from, 0 for none, one per slot */
+    uint64_t *control_reported;     /**< Tile and control revision of each cell last handed to
+                                     *   the main thread, 0 for none */
     uint32_t *control_serials;      /**< Serial of the resolve of each cell, 0 for none */
     uint32_t texels;                /**< Texels along an edge of the heights of a tile, 0 before
                                      *   its first heights */

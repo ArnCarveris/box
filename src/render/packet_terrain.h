@@ -59,7 +59,11 @@ typedef struct box_render_terrain_height_t {
                              *   without a biome */
     uint32_t rule_count;    /**< Rule images of the tile and of its coarse level */
     ecs_entity_t tile;      /**< Texture entity of the heights of the tile, which the cells over
-                             *   budget are reported for (box_terrain_tile_budget) */
+                             *   budget and the control are reported for (box_terrain_tile_budget,
+                             *   box_terrain_tile_resolved) */
+    uint32_t control;       /**< Revision of the control of the tile (TerrainTile.control) */
+    uint32_t waits;         /**< 1 for a tile that does not draw yet and waits for its control:
+                             *   it is only resolved */
     uint32_t rules[BOX_RENDER_TERRAIN_RULES]; /**< Handle of each rule image of the tile */
     uint32_t coarse_rules[BOX_RENDER_TERRAIN_RULES]; /**< Handle of each rule image of the next
                              *   coarser level */

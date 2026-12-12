@@ -418,6 +418,33 @@ static bool box_terrain_texture_ready(
     return !texture || (status && status->state == LoadReady && status->revision > 0);
 }
 
+/** Get the revision of the control of a tile: a hash of its stack and of the revisions of the
+ * images of its rules, 0 without the palette.
+ *
+ * @param world The world
+ * @param t The tile
+ * @return The revision, never 0 with the palette
+ */
+static uint32_t box_terrain_tile_control(
+    const ecs_world_t *world,
+    const box_terrain_tile_t *t)
+{
+    const TerrainTile *v = &t->shape;
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &v->stack, ECS_SIZEOF(uint32_t));
+    int32_t i, k;
+    for (i = 0; v->palette && i < v->rule_count; i ++) {
+        ecs_entity_t rules[2] = { v->rules[i], v->coarse_rules[i] };
+        for (k = 0; k < 2; k ++) {
+            const TextureStatus *status = ecs_get(world, rules[k], TextureStatus);
+            int32_t revision = status ? status->revision : 0;
+            hash = box_hash_bytes(hash, &rules[k], ECS_SIZEOF(ecs_entity_t));
+            hash = box_hash_bytes(hash, &revision, ECS_SIZEOF(int32_t));
+        }
+    }
+
+    return v->palette ? (uint32_t)(hash ^ (hash >> 32)) | 1u : 0u;
+}
+
 /** Check whether a texture of a tile failed to load, so that its heights never come.
  *
  * @param world The world
@@ -1156,7 +1183,8 @@ static void box_terrain_status(
         status.tiles[t->shape.level] += t->drawn;
         status.drawn += t->drawn;
         status.over_budget += t->drawn ? t->over_budget : 0;
-        status.pending += t->wanted && !t->ready;
+        status.pending += (t->wanted && !t->ready) || (t->drawn && t->shape.palette &&
+            tiles->resolver && t->resolved != t->shape.control);
         status.gpu_bytes += bytes;
     }
 
@@ -1386,14 +1414,24 @@ static void box_terrain_update(
         box_terrain_tile_t *t = list[i];
         t->before = box_terrain_tile_bits(t);
         t->wanted = false;
-        if (!t->ready) {
+        if (!t->computed) {
             ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
             int32_t k, n = box_terrain_tile_textures(t, textures);
-            t->ready = true;
+            t->computed = true;
             for (k = 0; k < n; k ++) {
-                t->ready = t->ready && box_terrain_texture_ready(world, textures[k]);
+                t->computed = t->computed && box_terrain_texture_ready(world, textures[k]);
             }
+        }
 
+        uint32_t control = t->computed ? box_terrain_tile_control(world, t) : 0u;
+        if (control != t->shape.control) {
+            t->shape.control = control;
+            tiles->version ++;
+        }
+
+        if (!t->ready) {
+            t->ready = t->computed &&
+                (!t->shape.palette || !tiles->resolver || t->resolved);
             changed |= t->ready;
         }
 
@@ -1417,6 +1455,16 @@ static void box_terrain_update(
     }
 
     box_terrain_resolve(tiles, s.levels, count > 0);
+    list = ecs_vec_first(&tiles->set.list);
+    for (i = 0; i < ecs_vec_count(&tiles->set.list); i ++) {
+        box_terrain_tile_t *t = list[i];
+        bool wait = t->wanted && t->computed && !t->ready;
+        if (wait != t->waiting) {
+            t->waiting = wait;
+            tiles->version ++;
+        }
+    }
+
     drops = box_terrain_tileset_drop(world, &tiles->set, s.budget * BOX_TERRAIN_DROPS);
     list = ecs_vec_first(&tiles->set.list);
     for (i = 0; i < ecs_vec_count(&tiles->set.list); i ++) {
@@ -1674,6 +1722,37 @@ void box_terrain_tile_budget(
             t->over_budget = cells;
             tiles->dirty = true;
         }
+    }
+}
+
+void box_terrain_tile_resolved(
+    ecs_world_t *world,
+    ecs_entity_t texture,
+    uint32_t control)
+{
+    const TerrainState *state = ecs_singleton_get(world, TerrainState);
+    box_terrain_ctx_t *ctx = state ? state->state : NULL;
+    box_terrain_tiles_t *tiles = ctx
+        ? ecs_map_get_deref(&ctx->textures, box_terrain_tiles_t, texture) : NULL;
+    int32_t i;
+    for (i = 0; tiles && i < ecs_vec_count(&tiles->set.list); i ++) {
+        box_terrain_tile_t *t = *ecs_vec_get_t(&tiles->set.list, box_terrain_tile_t*, i);
+        if (t->shape.texture == texture && t->resolved != control) {
+            t->resolved = control;
+            tiles->dirty = true;
+        }
+    }
+}
+
+void box_terrain_resolver(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    bool resolver)
+{
+    box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
+    if (tiles && tiles->resolver != resolver) {
+        tiles->resolver = resolver;
+        tiles->dirty = true;
     }
 }
 

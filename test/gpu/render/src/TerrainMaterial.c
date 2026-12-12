@@ -502,11 +502,6 @@ void TerrainMaterial_layers_show_channels(void) {
     t->biome = biome;
     ecs_modified(world, terrain, Terrain);
     tm_settle(world, terrain);
-    for (m = 0; m < 30; m ++) {
-        ecs_progress(world, TM_DELTA);
-        box_render_sync(world);
-    }
-
     unsigned char *px = tm_frame(world, "terrain_material_channels.png");
 
     // The quadrants of the image show the four materials, the red and yellow ones diagonal, as
@@ -565,11 +560,6 @@ void TerrainMaterial_levels_seamless(void) {
     }
 
     test_assert(levels >= 3);
-    for (i = 0; i < 30; i ++) {
-        ecs_progress(world, TM_DELTA);
-        box_render_sync(world);
-    }
-
     unsigned char *px = tm_frame(world, "terrain_material_levels.png");
 
     // No jump in the color between neighbouring pixels: the levels meet without a seam

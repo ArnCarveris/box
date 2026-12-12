@@ -30,6 +30,10 @@
 /** Most tiles a packet resolves, the rest wait for the next packets */
 #define BOX_GPU_RESOLVE_TILES (24)
 
+/** Most passes the resolves of a packet that does not spread its work over frames record before
+ * the rest of its tiles wait for the next packets, under the command buffers a backend keeps */
+#define BOX_GPU_RESOLVE_DRAWS (1024)
+
 /** Tiles along a row of the deficit image of a packet */
 #define BOX_GPU_RESOLVE_DEFICIT_COLUMNS (32u)
 
@@ -103,10 +107,12 @@ typedef struct box_gpu_terrain_resolve_t {
     ecs_vec_t wanted;               /**< uint32_t, slots whose control the tests want */
     uint32_t serial;                /**< Serial of the last resolve */
     int32_t resolved;               /**< Tiles the packet resolved */
+    int32_t draws;                  /**< Passes the packet recorded */
     ecs_vec_t budgets;              /**< box_render_terrain_budget_t delivered, under the lock */
     ecs_vec_t requests;             /**< uint32_t, slots requested, under the lock */
     ecs_vec_t controls;             /**< box_render_terrain_control_read_t delivered, under the
                                      *   lock */
+    ecs_vec_t resolves;             /**< box_render_terrain_resolve_t delivered, under the lock */
 } box_gpu_terrain_resolve_t;
 
 /** What a resolve of one level of a tile reads and writes */
@@ -150,6 +156,7 @@ void box_gpu_terrain_resolve_init(
     ecs_vec_init_t(NULL, &r->budgets, box_render_terrain_budget_t, 0);
     ecs_vec_init_t(NULL, &r->requests, uint32_t, 0);
     ecs_vec_init_t(NULL, &r->controls, box_render_terrain_control_read_t, 0);
+    ecs_vec_init_t(NULL, &r->resolves, box_render_terrain_resolve_t, 0);
     ecs_os_mutex_lock(gpu->lock);
     gpu->terrain->resolve = r;
     ecs_os_mutex_unlock(gpu->lock);
@@ -405,6 +412,7 @@ static void box_gpu_resolve_draw(
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
     wgpuBindGroupRelease(group);
+    gpu->terrain->resolve->draws ++;
 }
 
 /** Create the bind group of a pass of the resolve.
@@ -660,15 +668,19 @@ static void box_gpu_resolve_atlas_grow(
     t->control_cells = cells;
     t->control_cell = cell;
     uint64_t *keys = ecs_os_calloc_n(uint64_t, (int32_t)(columns * rows));
+    uint64_t *reported = ecs_os_calloc_n(uint64_t, (int32_t)(columns * rows));
     uint32_t *serials = ecs_os_calloc_n(uint32_t, (int32_t)(columns * rows));
     if (kept) {
         ecs_os_memcpy_n(keys, t->control_keys, uint64_t, (int32_t)(columns * kept));
+        ecs_os_memcpy_n(reported, t->control_reported, uint64_t, (int32_t)(columns * kept));
         ecs_os_memcpy_n(serials, t->control_serials, uint32_t, (int32_t)(columns * kept));
     }
 
     ecs_os_free(t->control_keys);
+    ecs_os_free(t->control_reported);
     ecs_os_free(t->control_serials);
     t->control_keys = keys;
+    t->control_reported = reported;
     t->control_serials = serials;
     t->control.columns = columns;
     t->control.rows = rows;
@@ -798,6 +810,37 @@ static void box_gpu_resolve_record(
     }
 }
 
+/** Hand the control of a tile to the main thread once per tile and revision of its slot.
+ *
+ * @param gpu The backend
+ * @param r The resolve state
+ * @param t The terrain of the mesh, NULL when the control cannot be resolved
+ * @param h The tile
+ */
+static void box_gpu_resolve_report(
+    box_gpu_t *gpu,
+    box_gpu_terrain_resolve_t *r,
+    box_gpu_terrain_mesh_t *t,
+    const box_render_terrain_height_t *h)
+{
+    uint64_t mark = (h->tile * 1099511628211ull) ^ h->control;
+    mark = mark ? mark : 1u;
+    if (t && t->control_reported[h->slot] == mark) {
+        goto done;
+    }
+
+    if (t) {
+        t->control_reported[h->slot] = mark;
+    }
+
+    ecs_os_mutex_lock(gpu->lock);
+    ecs_vec_append_t(NULL, &r->resolves, box_render_terrain_resolve_t)[0] =
+        (box_render_terrain_resolve_t){ .tile = h->tile, .control = h->control };
+    ecs_os_mutex_unlock(gpu->lock);
+done:
+    return;
+}
+
 bool box_gpu_terrain_resolve_tile(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
@@ -824,6 +867,11 @@ bool box_gpu_terrain_resolve_tile(
     uint32_t cell = res > 1u ? (uint32_t)box_terrain_cell_intervals((int32_t)res) : 0u;
     uint32_t cells = cell ? (res - 1u) / cell : 0u;
     if (cells < 2u) {
+        result = !grow;
+        if (result) {
+            box_gpu_resolve_report(gpu, r, NULL, h);
+        }
+
         goto done;
     }
 
@@ -850,7 +898,9 @@ bool box_gpu_terrain_resolve_tile(
 
     key = key ? key : 1u;
     result = t->control_keys[h->slot] == key;
-    if (!result && r->resolved >= BOX_GPU_RESOLVE_TILES) {
+    if (!result && (packet->spread ? r->resolved >= BOX_GPU_RESOLVE_TILES
+        : r->draws >= BOX_GPU_RESOLVE_DRAWS))
+    {
         goto done;
     }
 
@@ -891,6 +941,7 @@ bool box_gpu_terrain_resolve_tile(
         result = true;
     }
 
+    box_gpu_resolve_report(gpu, r, t, h);
     box_gpu_resolve_control_copy(gpu, r, m, h->slot);
 done:
     return result;
@@ -966,6 +1017,7 @@ void box_gpu_terrain_resolve_begin(
     int32_t i, k;
     r->params_used = 0;
     r->resolved = 0;
+    r->draws = 0;
     ecs_vec_clear(&r->entries);
     ecs_os_mutex_lock(gpu->lock);
     for (i = 0; i < ecs_vec_count(&r->requests); i ++) {
@@ -1066,6 +1118,7 @@ void box_gpu_terrain_resolve_fini(
     ecs_vec_fini_t(NULL, &r->budgets, box_render_terrain_budget_t);
     ecs_vec_fini_t(NULL, &r->requests, uint32_t);
     ecs_vec_fini_t(NULL, &r->controls, box_render_terrain_control_read_t);
+    ecs_vec_fini_t(NULL, &r->resolves, box_render_terrain_resolve_t);
     ecs_os_mutex_lock(gpu->lock);
     gpu->terrain->resolve = NULL;
     ecs_os_mutex_unlock(gpu->lock);
@@ -1147,7 +1200,43 @@ done:
     return result;
 }
 
+bool box_render_gpu_terrain_resolves(
+    ecs_world_t *world,
+    ecs_vec_t *out)
+{
+    box_gpu_t *gpu = box_render_gpu(world);
+    bool result = gpu != NULL;
+    ecs_vec_clear(out);
+    if (!result) {
+        goto done;
+    }
+
+    ecs_os_mutex_lock(gpu->lock);
+    box_gpu_terrain_resolve_t *r = gpu->terrain ? gpu->terrain->resolve : NULL;
+    int32_t count = r ? ecs_vec_count(&r->resolves) : 0;
+    if (count) {
+        ecs_vec_set_count_t(NULL, out, box_render_terrain_resolve_t, count);
+        ecs_os_memcpy_n(ecs_vec_first(out), ecs_vec_first(&r->resolves),
+            box_render_terrain_resolve_t, count);
+        ecs_vec_clear(&r->resolves);
+    }
+
+    ecs_os_mutex_unlock(gpu->lock);
+done:
+    return result;
+}
+
 #else
+
+bool box_render_gpu_terrain_resolves(
+    ecs_world_t *world,
+    ecs_vec_t *out)
+{
+    (void)world;
+    ecs_vec_clear(out);
+
+    return false;
+}
 
 bool box_render_gpu_terrain_budgets(
     ecs_world_t *world,

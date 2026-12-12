@@ -60,6 +60,7 @@ typedef struct box_terrain_tiles_t {
     double placed[3];       /**< Position of the terrain the tiles were placed for */
     bool positioned;        /**< placed holds a position */
     bool palette;           /**< The tiles were written with the palette of a biome */
+    bool resolver;          /**< The renderer resolves the control of the tiles */
     uint32_t stack;         /**< TerrainPalette.stack the tiles were written with */
     int32_t created;        /**< Tiles made */
     int32_t dropped;        /**< Tiles deleted */

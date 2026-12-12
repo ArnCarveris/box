@@ -399,6 +399,24 @@ bool box_render_gpu_terrain_budgets(
     ecs_world_t *world,
     ecs_vec_t *out);
 
+/** The control of a terrain tile the GPU backend resolved */
+typedef struct box_render_terrain_resolve_t {
+    ecs_entity_t tile;          /**< Texture entity of the heights of the tile */
+    uint32_t control;           /**< Revision of the control resolved (TerrainTile.control) */
+} box_render_terrain_resolve_t;
+
+/** Take the controls of the terrain tiles the GPU backend of a world resolved since the last
+ * call. A control is reported once the passes that resolve it are recorded, before any draw
+ * that reads it.
+ *
+ * @param world The world
+ * @param out Receives box_render_terrain_resolve_t
+ * @return Whether the world renders with the GPU backend, which resolves the controls
+ */
+bool box_render_gpu_terrain_resolves(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
 /** The control of a terrain tile with a biome read back from the GPU backend, for tests: its
  * cell of the control atlas of its grid mesh (gpu_terrain_resolve.c) */
 typedef struct box_render_terrain_control_read_t {

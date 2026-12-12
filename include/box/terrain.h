@@ -420,7 +420,8 @@ extern ECS_TAG_DECLARE(TerrainSampled);
 ECS_STRUCT(TerrainStatus, {
     int32_t tiles[16];      /**< Tiles drawn per level, the finest first */
     int32_t drawn;          /**< Tiles drawn */
-    int32_t pending;        /**< Tiles the focus needs whose heights are not computed yet */
+    int32_t pending;        /**< Tiles the focus needs whose heights are not computed yet, or
+                             *   whose control of the palette the renderer did not resolve yet */
     int32_t count;          /**< Tiles that exist, drawn, pending or kept until replaced */
     int32_t created;        /**< Tiles made since the terrain was set */
     int32_t dropped;        /**< Tiles deleted since the terrain was set */

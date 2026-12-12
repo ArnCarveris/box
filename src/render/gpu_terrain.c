@@ -427,12 +427,15 @@ void box_gpu_terrain_heights(
                 continue;
             }
 
-            box_gpu_terrain_masks(gpu, m, h, false, &encoder);
+            if (!h->waits) {
+                box_gpu_terrain_masks(gpu, m, h, false, &encoder);
+            }
+
             if (h->stack && !box_gpu_terrain_resolve_tile(gpu, packet, m, h, false)) {
                 pending = true;
             }
 
-            if (!m->terrain || m->terrain->slot_size != slot_size ||
+            if (h->waits || !m->terrain || m->terrain->slot_size != slot_size ||
                 (int64_t)h->slot >= m->terrain->slots)
             {
                 continue;
@@ -889,6 +892,7 @@ void box_gpu_terrain_mesh_free(
     ecs_os_free(m->terrain->serials);
     ecs_os_free(m->terrain->mask_serials);
     ecs_os_free(m->terrain->control_keys);
+    ecs_os_free(m->terrain->control_reported);
     ecs_os_free(m->terrain->control_serials);
     BOX_GPU_RELEASE(m->terrain->masks.view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(m->terrain->masks.texture, wgpuTextureRelease);

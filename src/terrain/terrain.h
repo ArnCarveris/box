@@ -241,6 +241,8 @@ typedef struct TerrainTile {
     int32_t rule_count;     /**< Rule images of the tile and of its coarse level */
     uint32_t stack;         /**< Hash of the stack the rules are composited by
                              *   (box_terrain_tile_stack) */
+    uint32_t control;       /**< Revision of the control the renderer resolves from the stack
+                             *   and the images of the rules, 0 without the palette */
     ecs_entity_t rules[BOX_TERRAIN_TILE_RULES]; /**< Entities with the TextureGraph of the rule
                              *   images over the window of the tile grown by a cell and a
                              *   texel (box_terrain_cells), 0 past rule_count */
@@ -262,7 +264,11 @@ typedef struct box_terrain_tile_t {
     float high;             /**< Highest of its heights and rough heights once measured */
     int32_t revisions[2];   /**< Revisions of the heights and rough heights measured */
     bool measured;          /**< low and high hold the heights read back */
-    bool ready;             /**< Its heights and masks are computed */
+    bool computed;          /**< Its heights, masks and rule images are computed */
+    bool ready;             /**< It is computed and, where a renderer resolves the control of
+                             *   the palette, its control was resolved */
+    bool waiting;           /**< It is wanted and computed, and waits for its control */
+    uint32_t resolved;      /**< TerrainTile.control the renderer last resolved, 0 for none */
     bool wanted;            /**< The focus needs it this frame */
     bool drawn;             /**< It draws this frame */
     bool keep;              /**< It stands in for a wanted tile that is not ready */
@@ -548,6 +554,30 @@ void box_terrain_tile_budget(
     ecs_world_t *world,
     ecs_entity_t texture,
     int32_t cells);
+
+/** Record that the renderer resolved the control of a tile of a terrain.
+ *
+ * @param world The world
+ * @param texture The texture entity of the heights of the tile (TerrainTile.texture)
+ * @param control The TerrainTile.control it was resolved for
+ */
+void box_terrain_tile_resolved(
+    ecs_world_t *world,
+    ecs_entity_t texture,
+    uint32_t control);
+
+/** Set whether the renderer resolves the control of the tiles of a terrain, so a tile with the
+ * palette is ready only once its control was resolved and the renderer resolves the tiles that
+ * wait for it (box_terrain_tile_t.waiting) before they draw.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param resolver Whether the renderer resolves the control
+ */
+void box_terrain_resolver(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    bool resolver);
 
 /** Get the texture graph node the tiles of a level of a terrain read their masks from: the
  * masks node at level 0, a TexBlur of it of about a texel of the level above, made on first use.
