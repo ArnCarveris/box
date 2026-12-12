@@ -124,3 +124,17 @@ RelGroves {
   pcg.Rule
   groves { pcg.Scatter: {density: 0.5, spacing: 6, seed: 13, emit: RelOakCluster} }
 }
+
+// Oaks at least 3 m from each other and pines at least 3 m from each other: two groups that do
+// not read each other
+RelStands {
+  pcg.Rule
+  oaks {
+    pcg.Scatter: {density: 20, seed: 14, emit: RelOakPrefab}
+    pcg.When: {relations: [{kind: RelOak, min: 3}]}
+  }
+  pines {
+    pcg.Scatter: {density: 20, seed: 15, emit: RelPinePrefab}
+    pcg.When: {relations: [{kind: RelPine, min: 3}]}
+  }
+}

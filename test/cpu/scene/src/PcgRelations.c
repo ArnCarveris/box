@@ -9,6 +9,8 @@
 #include <bake_test.h>
 #include <math.h>
 #include <stdlib.h>
+#include "texture.h"
+#include "terrain.h"
 
 /** Order two ids.
  *
@@ -415,6 +417,149 @@ void PcgRelations_self_relation_thins(void) {
 
     ecs_os_free(ids[0]);
     ecs_os_free(ids[1]);
+}
+
+void PcgRelations_two_groups_thin_apart(void) {
+    uint64_t *ids[2];
+    int32_t counts[2] = {0}, w, i, k;
+    for (w = 0; w < 2; w ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        char *path = box_app_locate("test/assets/world/pcg_relations.flecs");
+        test_assert(path != NULL);
+        test_assert(ecs_script_run_file(world, path) == 0);
+        ecs_os_free(path);
+        ecs_entity_t oak = ecs_lookup(world, "RelOak");
+        ecs_entity_t pine = ecs_lookup(world, "RelPine");
+        ecs_entity_t area = ecs_new(world);
+        ecs_set(world, area, Position, {0, 0, 0});
+        ecs_set(world, area, Rectangle, {{60, 60}});
+        ecs_set(world, area, PcgArea, {
+            .rule = ecs_lookup(world, "RelStands"), .seed = 3, .chunk = w ? 7 : 100 });
+        ecs_progress(world, 0);
+
+        const PcgStatus *s = ecs_get(world, area, PcgStatus);
+        test_bool(s->invalid, false);
+        test_int(s->pending, 0);
+        test_assert(s->instances > 100);
+        Position *pos = ecs_os_malloc_n(Position, s->instances);
+        bool *oaks = ecs_os_malloc_n(bool, s->instances);
+        ids[w] = ecs_os_malloc_n(uint64_t, s->instances);
+        int32_t oak_count = 0, pine_count = 0;
+        ecs_iter_t it = ecs_children(world, area);
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                uint64_t id = box_pcg_instance_id(world, it.entities[i]);
+                if (id) {
+                    pos[counts[w]] = *ecs_get(world, it.entities[i], Position);
+                    oaks[counts[w]] = ecs_has_id(world, it.entities[i], oak);
+                    oak_count += oaks[counts[w]];
+                    pine_count += ecs_has_id(world, it.entities[i], pine);
+                    ids[w][counts[w] ++] = id;
+                }
+            }
+        }
+
+        test_int(counts[w], s->instances);
+        test_int(oak_count + pine_count, counts[w]);
+        test_assert(oak_count > 50);
+        test_assert(pine_count > 50);
+        for (i = 0; i < counts[w]; i ++) {
+            for (k = i + 1; k < counts[w]; k ++) {
+                double dx = pos[i].x - pos[k].x, dz = pos[i].z - pos[k].z;
+                if (oaks[i] == oaks[k]) {
+                    test_assert(dx * dx + dz * dz >= 9.0 - 1e-3);
+                }
+            }
+        }
+
+        qsort(ids[w], (size_t)counts[w], sizeof(uint64_t), rel_id_cmp);
+        ecs_os_free(oaks);
+        ecs_os_free(pos);
+        ecs_fini(world);
+    }
+
+    test_int(counts[0], counts[1]);
+    for (i = 0; i < counts[0]; i ++) {
+        test_assert(ids[0][i] == ids[1][i]);
+    }
+
+    ecs_os_free(ids[0]);
+    ecs_os_free(ids[1]);
+}
+
+void PcgRelations_self_relation_ground_changes(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    char *path = box_app_locate("test/assets/world/pcg_relations.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 10, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t terrain = ecs_entity(world, { .name = "rel_land" });
+    ecs_set(world, terrain, Terrain, {.height = height, .tile_size = 16, .resolution = 17,
+        .levels = 2, .budget = 1000, .query_spacing = 0.5f, .query_radius = 60});
+    ecs_entity_t area = ecs_entity(world, { .name = "grove", .parent = terrain });
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{60, 60}});
+    ecs_set(world, area, PcgArea, {
+        .rule = ecs_lookup(world, "RelGrove"), .seed = 6, .ground = terrain, .chunk = 7 });
+    box_textures_t *textures = box_textures_get(world);
+    int32_t f, i, x, z;
+    for (f = 0; f < 120; f ++) {
+        float level = f < 60 ? 0.0f : 1.0f;
+        if (f == 60) {
+            ecs_set(world, height, TexConstant, {.value = {1, 1, 1, 1}});
+        }
+
+        ecs_iter_t rit = ecs_each(world, TextureReadback);
+        while (ecs_each_next(&rit)) {
+            for (i = 0; i < rit.count; i ++) {
+                ecs_entity_t tex = rit.entities[i];
+                const TextureGraph *g = ecs_get(world, tex, TextureGraph);
+                const TextureStatus *st = ecs_get(world, tex, TextureStatus);
+                box_texture_copy_t copy;
+                if (!g || !st || st->state != LoadReady || !st->revision ||
+                    g->format != GraphFloat || g->width < 2 || g->height < 2 ||
+                    (box_texture_readback(world, tex, &copy) &&
+                        copy.revision >= st->revision))
+                {
+                    continue;
+                }
+
+                float *data = ecs_os_malloc_n(float, g->width * g->height);
+                for (z = 0; z < g->height; z ++) {
+                    for (x = 0; x < g->width; x ++) {
+                        data[z * g->width + x] = level;
+                    }
+                }
+
+                box_texture_readback_store(textures, box_texture_readback_get(textures, tex),
+                    data, g->width, g->height, ReadbackR32Float, (uint32_t)st->revision, 0);
+            }
+        }
+
+        ecs_progress(world, 0);
+    }
+
+    const PcgStatus *s = ecs_get(world, area, PcgStatus);
+    test_bool(s->invalid, false);
+    test_int(s->pending, 0);
+    test_assert(s->instances > 100);
+    ecs_iter_t it = ecs_children(world, area);
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            if (box_pcg_instance_id(world, it.entities[i])) {
+                test_flt(ecs_get(world, it.entities[i], Position)->y, 1.0);
+            }
+        }
+    }
+
+    ecs_fini(world);
 }
 
 void PcgRelations_cluster_self_relation(void) {

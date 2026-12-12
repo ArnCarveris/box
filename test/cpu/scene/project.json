@@ -45,6 +45,8 @@
                     "cross_area",
                     "same_in_any_load_order",
                     "self_relation_thins",
+                    "two_groups_thin_apart",
+                    "self_relation_ground_changes",
                     "cluster_self_relation",
                     "min_cycle_thins_together",
                     "max_cycle_fails",

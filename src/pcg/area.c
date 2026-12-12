@@ -764,7 +764,8 @@ void box_pcg_cache_clear(
  * @param rect Free those that touch it, NULL to test their age instead
  * @param frame Free those not read since frame
  * @param world The world to check the ground of the others with, NULL to skip
- * @param pw The relations, invalidated for those whose ground changed
+ * @param pw The relations, invalidated for those whose ground changed once all are freed, as
+ * that can drop more of them
  */
 static void box_pcg_cache_drop(
     box_pcg_area_t *a,
@@ -791,17 +792,21 @@ static void box_pcg_cache_drop(
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&stale); i ++) {
+    int32_t count = ecs_vec_count(&stale);
+    double *rects = ecs_os_malloc_n(double, 4 * (count ? count : 1));
+    for (i = 0; i < count; i ++) {
         uint64_t key = *ecs_vec_get_t(&stale, uint64_t, i);
         box_pcg_cached_t *e = ecs_map_get_deref(&a->cache, box_pcg_cached_t, key);
-        double r[4] = { e->rect[0], e->rect[1], e->rect[2], e->rect[3] };
+        ecs_os_memcpy_n(&rects[4 * i], e->rect, double, 4);
         ecs_map_remove(&a->cache, key);
         box_pcg_cached_free(e);
-        if (pw) {
-            box_pcg_changed(pw, a->places, r);
-        }
     }
 
+    for (i = 0; pw && i < count; i ++) {
+        box_pcg_changed(pw, a->places, &rects[4 * i]);
+    }
+
+    ecs_os_free(rects);
     ecs_vec_fini_t(NULL, &stale, uint64_t);
 }
 

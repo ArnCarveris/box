@@ -977,7 +977,8 @@ done:
 }
 
 /** Run a production on an element. The layout stage runs only the productions of the layout,
- * the dressing stage all but the grades and stamps.
+ * the dressing stage all but the grades and stamps. An evaluation for a group skips the other
+ * groups of its stratum, which it does not read.
  *
  * @param ev The evaluation
  * @param prod The production
@@ -991,7 +992,10 @@ static void box_pcg_run_prod(
     box_pcg_sample_t *g)
 {
     box_pcg_elem_t cur = *elem;
-    box_pcg_op_t op = prod->broken || prod->stratum >= ev->limit ? BoxPcgNone : prod->op;
+    bool other = ev->group >= 0 && prod->group >= 0 && prod->group != ev->group &&
+        prod->stratum == ev->limit - 1;
+    box_pcg_op_t op = prod->broken || prod->stratum >= ev->limit || other
+        ? BoxPcgNone : prod->op;
     if ((ev->stage == BOX_PCG_LAYOUT && !prod->layout) ||
         (ev->stage == BOX_PCG_DRESSING && (op == BoxPcgGrade || op == BoxPcgStamp)))
     {
