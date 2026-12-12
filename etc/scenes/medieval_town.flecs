@@ -4,10 +4,12 @@ include medieval_town/stone
 include medieval_town/prop_textures
 include medieval_town/prop_shapes
 include medieval_town/props
+include medieval_town/town_props
 include medieval_town/vegetation
 include medieval_town/buildings
 include medieval_town/effects
 include rocks/library
+include medieval_town/plants
 include medieval_town/ground_materials
 include medieval_town/fittings
 include medieval_town/bailey

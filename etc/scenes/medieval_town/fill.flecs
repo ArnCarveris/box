@@ -55,11 +55,11 @@ prefab townv2_AlderB {
 }
 
 prefab townv2_BushA {
-  vegetation.Bush bush(seed: 81, height: 1.1, width: 1.6) { Position: {0, 0, 0} }
+  vegetation.Shrub bush(seed: 81, height: 1.3, width: 1.8, stems: 5, spread: 0.55, clump_size: 0.55, leaf_material: vegetation.LeavesBush) { Position: {0, 0, 0} }
 }
 
 prefab townv2_BushB {
-  vegetation.Bush bush(seed: 82, height: 1.4, width: 2.0) { Position: {0, 0, 0} }
+  vegetation.Shrub bush(seed: 82, height: 1.6, width: 2.1, stems: 6, spread: 0.5, clump_size: 0.62, leaf_material: vegetation.LeavesHawthorn) { Position: {0, 0, 0} }
 }
 
 prefab townv2_Hedge4 {
@@ -114,6 +114,7 @@ prefab townv2_RoundHedge6 {
 }
 
 prefab townv2_Fountain {
+  town_rules.Fountain
   basin : RubbleStone {
     Position: {0, 0.45, 0}
     Tube: {segments: 8, length: 0.9, radius: 2.3, thickness: 0.4, smooth: false}
@@ -199,6 +200,7 @@ prefab townv2_Fountain {
 }
 
 prefab townv2_Well {
+  town_rules.Well
   ring : RubbleStone {
     Position: {0, 0.5, 0}
     Tube: {segments: 12, length: 1.0, radius: 1.0, thickness: 0.3, smooth: false}

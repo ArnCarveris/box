@@ -391,9 +391,11 @@ v2_farmland {
       box.material.texture.Mapping: {mode: MappingWorld, size: 6}
     }
     farmhouse : House {
+      town_rules.Farmhouse
       box.transform.Position: {-7, 0, -6.5}
     }
     barn {
+      town_rules.Barn
       box.transform.Position: {7, 0, -5.5}
       plinth {
         box.transform.Position: {0, 0.25, 0}
@@ -775,9 +777,11 @@ v2_farmland {
       box.material.texture.Mapping: {mode: MappingWorld, size: 6}
     }
     farmhouse : House {
+      town_rules.Farmhouse
       box.transform.Position: {-7, 0, -6.5}
     }
     barn {
+      town_rules.Barn
       box.transform.Position: {7, 0, -5.5}
       plinth {
         box.transform.Position: {0, 0.25, 0}
