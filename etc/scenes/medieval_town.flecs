@@ -41,22 +41,6 @@ town_clouds {
   box.texture.Gen: {width: 512, seed: 17, layers: [{kind: GenNoise, frequency: 4, octaves: 5, gain: 0.55}]}
 }
 
-sun {
-  box.transform.Position: {0, 0, 0}
-  box.transform.Rotation: {0.62, 2.15, 0}
-  box.light.DirectionalLight: {intensity: 5, bake: Mixed}
-  box.material.Rgb: {r: 255, g: 234, b: 200}
-  box.light.Cookie: {
-    texture: town_clouds,
-    size: 1600,
-    height: 1200,
-    threshold: 0.62,
-    softness: 0.14,
-    strength: 0.6,
-    velocity: {9, 4}
-  }
-}
-
 clouds {
   box.atmosphere.CloudLayer: {
     texture: town_clouds,
@@ -67,6 +51,14 @@ clouds {
     density: 0.9,
     velocity: {9, 4}
   }
+}
+
+sun {
+  box.transform.Position: {0, 0, 0}
+  box.transform.Rotation: {0.62, 2.15, 0}
+  box.light.DirectionalLight: {intensity: 5, bake: Mixed}
+  box.material.Rgb: {r: 255, g: 234, b: 200}
+  box.light.Cookie: {clouds: clouds, strength: 0.6}
 }
 
 sky {
