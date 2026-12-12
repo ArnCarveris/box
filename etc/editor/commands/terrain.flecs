@@ -492,3 +492,110 @@ fn terrain_kind_popup(e: entity) -> bool {
   const cursor = box.picking.PickStatus[box.picking.PickStatus].cursor
   popup(tile_kind_menu(e.path()), cursor.x - 8, cursor.y + 10)
 }
+
+fn expect_terrain(e: entity) -> bool {
+  expect_alive(e)
+
+  if !e.has(box.terrain.Terrain) {
+    fail("{e.path()} has no Terrain")
+  }
+
+  true
+}
+
+// The folder of the sculpt of a terrain, next to the scene file
+fn sculpt_folder(e: entity) -> string {
+  const file = state.scene_file
+  file != "" ? "{fs.dir(file)}/{fs.stem(file)}_sculpt/{e.name()}" : ""
+}
+
+// The sculpt layer of a terrain, a modifier that adds the deltas of the brushes, made on first use
+fn sculpt_layer(e: entity) -> entity {
+  expect_terrain(e)
+  mut layer = e.lookup("sculpt")
+
+  if layer == 0 {
+    const folder = str.quote(sculpt_folder(e))
+    const modifier = "box.terrain.TerrainModifier: \{op: ModifierSculpt}"
+    layer = create(e, "sculpt", "{modifier}\nbox.terrain.TerrainSculpt: \{path: {folder}}")
+  } else if !layer.has(box.terrain.TerrainSculpt) {
+    fail("{layer.path()} is no sculpt layer")
+  }
+
+  layer
+}
+
+fn sculpt_raise(e: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  box.terrain.sculpt_raise(sculpt_layer(e), x, z, radius, amount)
+}
+
+fn sculpt_lower(e: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  box.terrain.sculpt_raise(sculpt_layer(e), x, z, radius, -amount)
+}
+
+fn sculpt_flatten(e: entity, x: f64, z: f64, radius: f64, height: f64, strength: f64) -> bool {
+  box.terrain.sculpt_flatten(sculpt_layer(e), x, z, radius, height, strength)
+}
+
+fn sculpt_smooth(e: entity, x: f64, z: f64, radius: f64, strength: f64) -> bool {
+  box.terrain.sculpt_smooth(sculpt_layer(e), x, z, radius, strength)
+}
+
+fn sculpt_save(e: entity) -> bool {
+  expect_terrain(e)
+  const layer = e.lookup("sculpt")
+
+  if layer == 0 || !layer.has(box.terrain.TerrainSculpt) {
+    fail("{e.path()} has no sculpt layer")
+  }
+
+  const folder = layer[box.terrain.TerrainSculpt].path
+
+  if folder == "" {
+    fail("{layer.path()} has no folder")
+  }
+
+  fs.mkdir(fs.dir(folder))
+  fs.mkdir(folder)
+
+  if !box.terrain.sculpt_save(layer) {
+    fail("Cannot write the sculpt of {e.name()} to {folder}")
+  }
+
+  say("Saved the sculpt of {e.name()}")
+  true
+}
+
+// Create a ramp on a terrain: a modifier that flattens a band along a line to its heights
+fn ramp(e: entity, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, width: f64) -> entity {
+  expect_terrain(e)
+
+  if !(width > 0) {
+    fail("A ramp has a width")
+  }
+
+  const a = "{str.number(x0, 3)}, {str.number(y0, 3)}, {str.number(z0, 3)}"
+  const b = "{str.number(x1, 3)}, {str.number(y1, 3)}, {str.number(z1, 3)}"
+  const path = "box.geometry.Path3D: \{start: \{{a}}, segments: [\{kind: Line, end: \{{b}}}]}"
+  const w = str.number(width, 3)
+  create(e, "ramp",
+    "{path}\nbox.terrain.TerrainModifier: \{width: {w}, target: TargetPath, falloff: 2}")
+}
+
+// Create a stamp on a terrain: a modifier that adds the red of a texture over a square
+fn stamp(e: entity, source: entity, x: f64, z: f64, size: f64, height: f64) -> entity {
+  expect_terrain(e)
+  expect_alive(source)
+
+  if !(size > 0) {
+    fail("A stamp has a size")
+  }
+
+  const at = "{str.number(x, 3)}, 0, {str.number(z, 3)}"
+  const s = str.number(size, 3)
+  const h = str.number(height, 3)
+  const rect = "box.terrain.Rectangle: \{size: \{{s}, {s}}}"
+  const modifier = "op: ModifierImage, source: {source.path()}, height: {h}, falloff: 2"
+  create(e, "stamp",
+    "box.transform.Position: \{{at}}\n{rect}\nbox.terrain.TerrainModifier: \{{modifier}}")
+}

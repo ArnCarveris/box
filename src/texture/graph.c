@@ -764,6 +764,10 @@ static bool box_texture_graph_samples_back(
         result = box_texture_graph_node_samples_back(b, graph->output, textures, nodes);
     }
 
+    if (graph && graph->substitute && graph->substitute_with && !result) {
+        result = box_texture_graph_node_samples_back(b, graph->substitute_with, textures, nodes);
+    }
+
 done:
     return result;
 }
@@ -1418,7 +1422,8 @@ static void box_texture_graph_build(
             .world = world, .kinds = &t->node_kinds, .what = "texture graph", .graph = e,
             .node = box_texture_graph_node, .result_size = ECS_SIZEOF(int32_t),
             .incomplete = &box_texture_graph_incomplete, .limit = BOX_TEXTURE_GRAPH_NODES,
-            .wait = wait, .reached = &tex->reached
+            .wait = wait, .reached = &tex->reached, .substitute = graph->substitute,
+            .substitute_with = graph->substitute_with
         },
         .world = world, .t = t, .domain = graph->domain
     };

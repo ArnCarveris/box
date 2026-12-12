@@ -1,0 +1,388 @@
+/**
+ * @file TerrainModifier.c
+ * @brief Tests for the height modifiers of a Terrain on the GPU backend: the heights of a
+ * flatten, cut, fill, ramp, ground target, add and smooth match their analytic heights, tiles
+ * meet with equal heights on their shared edges within and across levels, and the queried
+ * heights equal the drawn ones.
+ *
+ * The scene is test/assets/terrain/modifiers.flecs: a plane whose height is a quarter of x, with
+ * a modifier of each kind on it.
+ */
+
+#include <box.h>
+#include <bake_test.h>
+#include <math.h>
+#include "render.h"
+#include "terrain.h"
+#include "texture.h"
+
+void TerrainModifier_analytic_heights(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/modifiers.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_mods.plane");
+    ecs_entity_t square = ecs_lookup(world, "terrain_mods.plane.square");
+    test_assert(terrain != 0);
+    test_assert(square != 0);
+
+    const double points[][3] = {
+        { -30, 0, 3 }, { -32, -2, 3 }, { -27, 3, 3 },
+        { 2, 30, 0 }, { -2, 30, -0.5 }, { 3.5, 28, 0 },
+        { 42, -30, 11 }, { 46, -30, 11.5 },
+        { 0, -50, 4 }, { -10, -49, 3 }, { 10, -51.5, 5 },
+        { 30, 30, 8.5 }, { 28, 32, 8.5 },
+        { -30, 30, -7.5 }, { -27, 33, -6.75 },
+        { 20, 0, 5 }, { -60, 0, -15 }
+    };
+    int32_t i, frame, count = (int32_t)(sizeof(points) / sizeof(points[0]));
+    bool ready = false;
+    for (frame = 0; frame < 600 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        const TerrainModifierStatus *s = ecs_get(world, square, TerrainModifierStatus);
+        ready = s && s->resolved && box_terrain_resident(world, terrain, -64, -64, 64, 64);
+    }
+
+    test_bool(ready, true);
+    for (frame = 0; frame < 30; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    const TerrainModifierStatus *s = ecs_get(world, square, TerrainModifierStatus);
+    test_assert(fabsf(s->target - 7.5f) < 1e-3f);
+    for (i = 0; i < count; i ++) {
+        float h = 0;
+        test_bool(box_terrain_height(world, terrain, points[i][0], points[i][1], &h), true);
+        if (fabs((double)h - points[i][2]) > 2e-3) {
+            printf("at %g, %g: %g, expected %g\n", points[i][0], points[i][1], (double)h,
+                points[i][2]);
+        }
+
+        test_assert(fabs((double)h - points[i][2]) <= 2e-3);
+    }
+
+    float base = 0, top = 0, side = 0;
+    test_bool(box_terrain_height(world, terrain, -30, -20, &top), true);
+    test_bool(box_terrain_height(world, terrain, -30, -24, &side), true);
+    test_bool(box_terrain_height(world, terrain, -30, -35, &base), true);
+    test_assert(fabsf(base - -7.5f) < 2e-3f);
+    test_assert(top < -7.5f + 4.0f - 0.25f);
+    test_assert(top > -7.5f + 1.0f);
+    test_assert(side > -7.5f + 0.05f);
+
+    box_render_gpu_stats_t stats;
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainModifier_shared_edges(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/modifiers.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_mods.plane");
+    ecs_entity_t square = ecs_lookup(world, "terrain_mods.plane.square");
+    test_assert(terrain != 0);
+
+    const TerrainStatus *status = NULL;
+    int32_t i, j, frame, count = 0;
+    bool ready = false;
+    for (frame = 0; frame < 600 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        status = ecs_get(world, terrain, TerrainStatus);
+        const TerrainModifierStatus *s = ecs_get(world, square, TerrainModifierStatus);
+        ready = status && !status->pending && status->drawn && s && s->resolved;
+    }
+
+    test_bool(ready, true);
+    for (frame = 0; frame < 10; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    test_assert(count > 0);
+    for (i = 0; i < count; i ++) {
+        ecs_set(world, tiles[i]->shape.texture, TextureReadback, {.keep = true});
+        ecs_set(world, tiles[i]->shape.rough, TextureReadback, {.keep = true});
+    }
+
+    ready = false;
+    for (frame = 0; frame < 600 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        tiles = box_terrain_tiles(world, terrain, &count);
+        ready = true;
+        for (i = 0; i < count && ready; i ++) {
+            box_texture_copy_t a, b;
+            ready = box_texture_readback(world, tiles[i]->shape.texture, &a) &&
+                box_texture_readback(world, tiles[i]->shape.rough, &b) &&
+                a.revision >= box_texture_revision(world, tiles[i]->shape.texture) &&
+                b.revision >= box_texture_revision(world, tiles[i]->shape.rough);
+        }
+    }
+
+    test_bool(ready, true);
+    tiles = box_terrain_tiles(world, terrain, &count);
+    int32_t same = 0, across = 0, modified = 0;
+    float worst = 0;
+    for (i = 0; i < count; i ++) {
+        const TerrainTile *a = &tiles[i]->shape;
+        const TextureGraph *ga = ecs_get(world, a->texture, TextureGraph);
+        double cell = ga->window.width / (double)(a->resolution + 3);
+        box_texture_copy_t ca, ra;
+        test_bool(box_texture_readback(world, a->texture, &ca), true);
+        test_bool(box_texture_readback(world, a->rough, &ra), true);
+        test_int(ca.format, ReadbackR32Float);
+        modified += tiles[i]->chains[0] != NULL;
+        for (j = 0; j < count; j ++) {
+            const TerrainTile *b = &tiles[j]->shape;
+            if (i == j || (b->level != a->level && b->level != a->level + 1)) {
+                continue;
+            }
+
+            const TextureGraph *gb = ecs_get(world, b->texture, TextureGraph);
+            double bcell = gb->window.width / (double)(b->resolution + 3);
+            box_texture_copy_t cb;
+            test_bool(box_texture_readback(world, b->texture, &cb), true);
+            bool coarser = b->level == a->level + 1;
+            const box_texture_copy_t *src = coarser ? &ra : &ca;
+            double step = coarser ? 2.0 * cell : cell;
+            int32_t x, z;
+            for (z = 0; z < src->height; z ++) {
+                for (x = 0; x < src->width; x ++) {
+                    double wx = ga->window.x + (double)x * step;
+                    double wz = ga->window.z + (double)z * step;
+                    double bx = (wx - gb->window.x) / bcell, bz = (wz - gb->window.z) / bcell;
+                    int32_t ix = (int32_t)round(bx), iz = (int32_t)round(bz);
+                    if (fabs(bx - ix) > 1e-6 || fabs(bz - iz) > 1e-6 || ix < 0 || iz < 0 ||
+                        ix >= cb.width || iz >= cb.height)
+                    {
+                        continue;
+                    }
+
+                    float va = ((const float*)src->data)[z * src->width + x];
+                    float vb = ((const float*)cb.data)[iz * cb.width + ix];
+                    float d = fabsf(va - vb);
+                    worst = d > worst ? d : worst;
+                    same += !coarser;
+                    across += coarser;
+                }
+            }
+        }
+    }
+
+    printf("%d shared texels within levels, %d across, %d tiles with modifiers, worst %g\n",
+        same, across, modified, (double)worst);
+    test_assert(same > 0);
+    test_assert(across > 0);
+    test_assert(modified > 0);
+    test_assert(worst <= 1e-3f);
+
+    box_render_gpu_stats_t stats;
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainModifier_query_matches_drawn(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/modifiers.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_mods.plane");
+    ecs_entity_t square = ecs_lookup(world, "terrain_mods.plane.square");
+    test_assert(terrain != 0);
+
+    const TerrainStatus *status = NULL;
+    int32_t i, frame, count = 0;
+    bool ready = false;
+    for (frame = 0; frame < 600 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        status = ecs_get(world, terrain, TerrainStatus);
+        const TerrainModifierStatus *s = ecs_get(world, square, TerrainModifierStatus);
+        ready = status && !status->pending && status->drawn && s && s->resolved &&
+            box_terrain_resident(world, terrain, -48, -48, 48, 48);
+    }
+
+    test_bool(ready, true);
+    for (frame = 0; frame < 10; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    for (i = 0; i < count; i ++) {
+        if (tiles[i]->shape.level == 0) {
+            ecs_set(world, tiles[i]->shape.texture, TextureReadback, {.keep = true});
+        }
+    }
+
+    ready = false;
+    for (frame = 0; frame < 600 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        tiles = box_terrain_tiles(world, terrain, &count);
+        ready = true;
+        for (i = 0; i < count && ready; i ++) {
+            box_texture_copy_t a;
+            ready = tiles[i]->shape.level != 0 ||
+                (box_texture_readback(world, tiles[i]->shape.texture, &a) &&
+                a.revision >= box_texture_revision(world, tiles[i]->shape.texture));
+        }
+    }
+
+    test_bool(ready, true);
+    tiles = box_terrain_tiles(world, terrain, &count);
+    int32_t checked = 0, modified = 0;
+    float worst = 0;
+    for (i = 0; i < count; i ++) {
+        const TerrainTile *a = &tiles[i]->shape;
+        if (a->level != 0) {
+            continue;
+        }
+
+        const TextureGraph *g = ecs_get(world, a->texture, TextureGraph);
+        double cell = g->window.width / (double)(a->resolution + 3);
+        box_texture_copy_t c;
+        test_bool(box_texture_readback(world, a->texture, &c), true);
+        modified += tiles[i]->chains[0] != NULL;
+        int32_t x, z;
+        for (z = 2; z < c.height - 2; z += 3) {
+            for (x = 2; x < c.width - 2; x += 3) {
+                double wx = g->window.x + (double)x * cell, wz = g->window.z + (double)z * cell;
+                float q = 0;
+                if (!box_terrain_height(world, terrain, wx, wz, &q)) {
+                    continue;
+                }
+
+                float d = fabsf(q - ((const float*)c.data)[z * c.width + x]);
+                worst = d > worst ? d : worst;
+                checked ++;
+            }
+        }
+    }
+
+    printf("%d texels checked on %d tiles with modifiers, worst %g\n", checked, modified,
+        (double)worst);
+    test_assert(checked > 0);
+    test_assert(modified > 0);
+    test_assert(worst <= 1e-3f);
+
+    box_render_gpu_stats_t stats;
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainModifier_sculpt_raise(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/modifiers.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_mods.plane");
+    test_assert(terrain != 0);
+    ecs_entity_t carve = ecs_entity(world, { .name = "carve", .parent = terrain });
+    ecs_set(world, carve, TerrainModifier, {.op = ModifierSculpt, .strength = 1});
+
+    int32_t frame;
+    bool ready = false;
+    for (frame = 0; frame < 600 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        ready = box_terrain_resident(world, terrain, 0, 0, 24, 24);
+    }
+
+    test_bool(ready, true);
+    test_assert(ecs_script_run(world, "raise", "const r = box.terrain.sculpt_raise("
+        "terrain_mods.plane.carve, 10, 10, 4, 2)\n"
+        "const s = box.terrain.sculpt_raise(terrain_mods.plane.carve, 31.5, 10, 4, -1)", NULL)
+        == 0);
+
+    const double points[][3] = {
+        { 10, 10, 4.5 }, { 12, 10, 4.125 }, { 10, 7, 2.5 + 2 * 0.1914 }, { 15, 10, 3.75 },
+        { 31.5, 10, 6.875 }, { 32, 10, 8 - 0.96899 }, { 33.5, 10, 8.375 - 0.5625 },
+        { 36, 10, 9 }
+    };
+    int32_t i, count = (int32_t)(sizeof(points) / sizeof(points[0]));
+    float h = 0;
+    ready = false;
+    for (frame = 0; frame < 600 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        ready = box_terrain_height(world, terrain, 10, 10, &h) && fabsf(h - 4.5f) < 1e-2f;
+    }
+
+    test_bool(ready, true);
+    for (frame = 0; frame < 10; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    for (i = 0; i < count; i ++) {
+        test_bool(box_terrain_height(world, terrain, points[i][0], points[i][1], &h), true);
+        if (fabs((double)h - points[i][2]) > 1e-2) {
+            printf("at %g, %g: %g, expected %g\n", points[i][0], points[i][1], (double)h,
+                points[i][2]);
+        }
+
+        test_assert(fabs((double)h - points[i][2]) <= 1e-2);
+    }
+
+    test_assert(ecs_script_run(world, "again", "const r = box.terrain.sculpt_raise("
+        "terrain_mods.plane.carve, 10, 10, 4, 2)", NULL) == 0);
+    ready = false;
+    for (frame = 0; frame < 600 && !ready; frame ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        ready = box_terrain_height(world, terrain, 10, 10, &h) && fabsf(h - 6.5f) < 1e-2f;
+    }
+
+    test_bool(ready, true);
+
+    box_render_gpu_stats_t stats;
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}

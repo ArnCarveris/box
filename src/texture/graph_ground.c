@@ -1,8 +1,9 @@
 /**
  * @file texture/graph_ground.c
  * @brief The TexFootprint node kind of texture graphs: the objects that stand on the ground,
- * the TexAreaDistance node kind: the signed distance to a shape on the ground, and the
- * TexWindShadow node kind: where wind drops sand around obstacles.
+ * the TexAreaDistance node kind: the signed distance to a shape on the ground, the TexPathValue
+ * node kind: a value along a line on the ground, and the TexWindShadow node kind: where wind drops
+ * sand around obstacles.
  */
 
 #include "texture.h"
@@ -307,6 +308,72 @@ done:
     return result;
 }
 
+/** Pack the line of a TexPathValue: per segment (start, end) and (value at the start, value at
+ * the end), relative to the origin of the window on DomainWorld. With an area only the segments
+ * within range of it.
+ *
+ * @param node The TexPathValue
+ * @param origin The origin of the window on DomainWorld, NULL for none
+ * @param area The area of the graph on DomainWorld, NULL for none
+ * @param max Most segments
+ * @param out Receives two vec4 per segment
+ * @param count Receives the number of segments written
+ * @return Why the line is invalid, NULL when it is valid
+ */
+static char* box_texture_path_value_pack(
+    const void *node,
+    const double *origin,
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count)
+{
+    const TexPathValue *pv = node;
+    const vec3 *points = ecs_vec_first(&pv->points);
+    double ox = origin ? origin[0] - pv->x : 0.0, oz = origin ? origin[1] - pv->z : 0.0;
+    double reach = (double)pv->range;
+    int32_t i, n = ecs_vec_count(&pv->points);
+    char *result = NULL;
+    *count = 0;
+    if (!isfinite(pv->range) || !isfinite(pv->blend)) {
+        result = flecs_asprintf("has an invalid range or blend");
+        goto done;
+    }
+
+    for (i = 0; i < n; i ++) {
+        if (!isfinite(points[i][0]) || !isfinite(points[i][1]) || !isfinite(points[i][2])) {
+            result = flecs_asprintf("point %d is not finite", i);
+            goto done;
+        }
+    }
+
+    for (i = 0; i + 1 < n; i ++) {
+        const float *a = points[i], *b = points[i + 1];
+        if (area) {
+            double dx = glm_max(glm_max(area[0] - pv->x - glm_max(a[0], b[0]),
+                glm_min(a[0], b[0]) - (area[2] - pv->x)), 0.0);
+            double dz = glm_max(glm_max(area[1] - pv->z - glm_max(a[1], b[1]),
+                glm_min(a[1], b[1]) - (area[3] - pv->z)), 0.0);
+            if (dx * dx + dz * dz > reach * reach) {
+                continue;
+            }
+        }
+
+        if (*count >= max) {
+            result = flecs_asprintf("has more than %d segments within range of a window", max);
+            goto done;
+        }
+
+        float v[8] = { (float)(a[0] - ox), (float)(a[1] - oz), (float)(b[0] - ox),
+            (float)(b[1] - oz), a[2], b[2], 0.0f, 0.0f };
+        ecs_os_memcpy(&out[*count * 8], v, 8 * ECS_SIZEOF(float));
+        (*count) ++;
+    }
+
+done:
+    return result;
+}
+
 /** Get the reach of a TexWindShadow node on DomainWorld: the longer of its walks upwind and
  * downwind, and the texel its bilinear reads span.
  *
@@ -371,6 +438,28 @@ void box_texture_ground_register(
         },
         .function = "box_tex_area_distance",
         .file = "etc/shaders/texture_nodes/area_distance.wgsl"
+    });
+
+    box_texture_node_register(world, &(box_texture_node_desc_t){
+        .component = ecs_id(TexPathValue),
+        .output = TexScalar,
+        .params = {
+            { "range", offsetof(TexPathValue, range), ECS_SIZEOF(float),
+                BOX_TEXTURE_PARAM_F32 },
+            { "blend", offsetof(TexPathValue, blend), ECS_SIZEOF(float),
+                BOX_TEXTURE_PARAM_F32 }
+        },
+        .array = {
+            .name = "points",
+            .offset = offsetof(TexPathValue, points),
+            .size = ECS_SIZEOF(vec3),
+            .max = BOX_TEX_PATH_SEGMENTS,
+            .stride = 2,
+            .pack = box_texture_path_value_pack,
+            .area = true
+        },
+        .function = "box_tex_path_value",
+        .file = "etc/shaders/texture_nodes/path_value.wgsl"
     });
 
     box_texture_node_register(world, &(box_texture_node_desc_t){

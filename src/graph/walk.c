@@ -115,11 +115,18 @@ void box_graph_walk_visit(
     const void *ptr = NULL;
     void *kind = NULL;
     int32_t kinds = 0;
+    bool enter = false;
     ecs_os_memcpy(result, w->incomplete, size);
     if (w->state == BOX_GRAPH_WALK_ERROR) {
         goto done;
     }
 
+    if (w->substitute && w->substitute_with && e == w->substitute && !w->inside) {
+        e = w->substitute_with;
+    }
+
+    enter = w->substitute && e == w->substitute_with;
+    w->inside += enter;
     box_graph_walk_reach(w, e);
     if (!e || !ecs_is_alive(w->world, e)) {
         if (from) {
@@ -164,7 +171,7 @@ void box_graph_walk_visit(
     ecs_os_memcpy(ecs_vec_append(NULL, &w->results, size), result, size);
     ecs_map_ensure(&w->visit, e)[0] = (ecs_map_val_t)ecs_vec_count(&w->results);
 done:
-    return;
+    w->inside -= enter;
 }
 
 box_graph_walk_state_t box_graph_walk_run(
@@ -173,6 +180,7 @@ box_graph_walk_state_t box_graph_walk_run(
     void *result)
 {
     w->count = 0;
+    w->inside = 0;
     w->state = BOX_GRAPH_WALK_OK;
     w->error = NULL;
     ecs_os_memcpy(result, w->incomplete, w->result_size);

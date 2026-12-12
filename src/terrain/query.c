@@ -9,7 +9,7 @@
  * It is dropped once every focus is a tile further away and no request holds it.
  */
 
-#include "tileset.h"
+#include "modifier.h"
 #include "../texture/texture.h"
 #include "../world/world.h"
 #include "../app/clock.h"
@@ -366,6 +366,7 @@ static void* box_terrain_query_tile_make(
     t->masks = s->masks
         ? box_terrain_query_texture(world, q->set.container, s->masks, t, GraphFloat4)
         : 0;
+    box_terrain_query_chain(world, q->entity, s->height, t);
     q->ctx->serial ++;
 
     return t;
@@ -435,6 +436,7 @@ static void box_terrain_query_tile_drop(
         ecs_delete(world, t->masks);
     }
 
+    box_terrain_query_unchain(world, q->entity, t);
     q->ctx->serial ++;
     q->active = true;
 }
@@ -1815,6 +1817,7 @@ void box_terrain_query_update(
 
     box_terrain_query_refresh(world, f);
     if (q) {
+        box_terrain_query_rechain(world, f->entity, q->settings.height, &q->set);
         box_terrain_query_settle(world, q);
     }
 }

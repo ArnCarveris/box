@@ -336,6 +336,9 @@ typedef struct box_terrain_tile_t {
     ecs_entity_t areas[BOX_TERRAIN_TILE_AREAS]; /**< Areas that draw on it, bottom first */
     int32_t area_count;     /**< Areas in areas */
     int32_t restacks;       /**< Times an edit of an area made it compose its stack again */
+    struct box_terrain_chain_t *chains[2]; /**< Chains of the modifiers its heights and rough
+                             *   heights read, NULL for the height node */
+    int32_t reshapes;       /**< Times an edit of a modifier made it make its chains again */
 } box_terrain_tile_t;
 
 /** Get the stack of a tile of a terrain as the engine keeps it.
@@ -715,6 +718,9 @@ typedef struct box_terrain_query_tile_t {
     double distance;        /**< Distance to the nearest focus when it was last wanted */
     bool wanted;            /**< The foci or a request want it this frame */
     bool before;            /**< Its wanted before the update that runs */
+    struct box_terrain_chain_t *chain; /**< Chain of the modifiers its heights read, NULL for the
+                             *   height node */
+    int32_t reshapes;       /**< Times an edit of a modifier made it make its chain again */
 } box_terrain_query_tile_t;
 
 /** Samples the ground of one terrain many times, as a move or a ray does: the terrain and its

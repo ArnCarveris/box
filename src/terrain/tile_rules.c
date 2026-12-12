@@ -4,7 +4,7 @@
  * of the biome and the areas that touch it, and the TextureGraph of the images it reads.
  */
 
-#include "tiles.h"
+#include "modifier.h"
 #include <math.h>
 
 ecs_entity_t box_terrain_blur(
@@ -161,6 +161,8 @@ bool box_terrain_tile_rules(
             ecs_map_ensure(&tiles->ctx->textures, t->shape.coarse_rules[i])[0] =
                 (ecs_map_val_t)tiles;
         }
+
+        box_terrain_tile_repoint(world, tiles, t);
     }
 
     return !same || before != t->stack.hash;

@@ -1,0 +1,373 @@
+/**
+ * @file TerrainModifier.c
+ * @brief Tests for the height modifiers of a Terrain: the order of their stack, the tiles an
+ * edit of a modifier dirties, and how their targets resolve.
+ */
+
+#include <box.h>
+#include <bake_test.h>
+#include <math.h>
+#include <unistd.h>
+#include <box_render_null.h>
+#include "render.h"
+#include "modifier.h"
+
+void TerrainModifier_stack_order(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t terrain = ecs_entity(world, { .name = "land" });
+    ecs_set(world, terrain, Terrain, {.height = height, .tile_size = 16, .resolution = 17,
+        .levels = 2, .lod_distance = 48, .budget = 1000});
+
+    ecs_entity_t town = ecs_entity(world, { .name = "town", .parent = terrain });
+    ecs_set(world, town, Rectangle, {.size = {20, 20}});
+    ecs_set(world, town, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1});
+    ecs_entity_t market = ecs_entity(world, { .name = "market", .parent = town });
+    ecs_set(world, market, Ellipse, {.radius = {4, 4}});
+    ecs_set(world, market, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1,
+        .priority = -5});
+    ecs_entity_t well = ecs_entity(world, { .name = "well", .parent = market });
+    ecs_set(world, well, Ellipse, {.radius = {1, 1}});
+    ecs_set(world, well, TerrainModifier, {.op = ModifierAdd, .height = -1, .strength = 1});
+    ecs_entity_t farm = ecs_entity(world, { .name = "farm", .parent = terrain });
+    ecs_set(world, farm, Rectangle, {.size = {10, 10}});
+    ecs_set(world, farm, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1});
+    ecs_entity_t road = ecs_entity(world, { .name = "road", .parent = terrain });
+    ecs_set(world, road, Rectangle, {.size = {30, 2}});
+    ecs_set(world, road, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1,
+        .priority = 1});
+    ecs_entity_t meadow = ecs_entity(world, { .name = "meadow", .parent = terrain });
+    ecs_set(world, meadow, Rectangle, {.size = {40, 40}});
+    ecs_set(world, meadow, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1,
+        .priority = -1});
+    ecs_entity_t hidden = ecs_entity(world, { .name = "hidden", .parent = terrain });
+    ecs_set(world, hidden, Rectangle, {.size = {10, 10}});
+    ecs_set(world, hidden, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1});
+    ecs_enable(world, hidden, false);
+    ecs_entity_t pile = ecs_entity(world, { .name = "pile", .parent = terrain });
+    ecs_set(world, pile, Rectangle, {.size = {4, 4}});
+    ecs_set(world, pile, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1,
+        .priority = 100});
+    ecs_entity_t heap = ecs_entity(world, { .name = "heap", .parent = terrain });
+    ecs_set(world, heap, Rectangle, {.size = {4, 4}});
+    ecs_set(world, heap, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1});
+    ecs_progress(world, 0);
+    ecs_entity_t emitted[] = { heap, pile };
+    box_terrain_modifiers_emit(world, terrain, emitted, 2);
+    ecs_progress(world, 0);
+
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    test_assert(mods != NULL);
+    ecs_entity_t expect[] = { meadow, farm, town, market, well, road, heap, pile };
+    test_int(ecs_vec_count(&mods->list), 8);
+    box_terrain_modifier_t **list = ecs_vec_first(&mods->list);
+    int32_t i, k, count = 0, checked = 0;
+    for (i = 0; i < 8; i ++) {
+        test_assert(list[i]->entity == expect[i]);
+        test_bool(list[i]->drawn, true);
+        test_bool(list[i]->emitted, i >= 6);
+    }
+
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    for (i = 0; i < count; i ++) {
+        if (tiles[i]->shape.level != 0 || tiles[i]->shape.ix != 0 || tiles[i]->shape.iz != 0) {
+            continue;
+        }
+
+        const box_terrain_chain_t *chain = tiles[i]->chains[0];
+        test_assert(chain != NULL);
+        test_int(chain->count, 8);
+        for (k = 0; k < 8; k ++) {
+            test_assert(chain->modifiers[k] == expect[k]);
+        }
+
+        const TextureGraph *g = ecs_get(world, tiles[i]->shape.texture, TextureGraph);
+        test_assert(g->output == chain->output);
+        checked ++;
+    }
+
+    test_int(checked, 1);
+
+    ecs_set(world, farm, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1,
+        .priority = 2});
+    ecs_progress(world, 0);
+    ecs_entity_t moved[] = { meadow, town, market, well, road, farm, heap, pile };
+    list = ecs_vec_first(&mods->list);
+    for (i = 0; i < 8; i ++) {
+        test_assert(list[i]->entity == moved[i]);
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void TerrainModifier_dirty_tiles(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = height, .tile_size = 16, .resolution = 17,
+        .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_entity_t mound = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, mound, Position, {8, 0, 8});
+    ecs_set(world, mound, Rectangle, {.size = {4, 4}});
+    ecs_set(world, mound, TerrainModifier, {.op = ModifierAdd, .height = 2, .falloff = 1,
+        .strength = 1});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    int32_t dirty = -1, count = 0, qcount = 0, i, k, before[1024], qbefore[1024];
+    test_assert(box_terrain_modifier_dirty(world, terrain, &dirty) == NULL);
+    test_int(dirty, 0);
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    test_assert(count > 0 && count <= 1024);
+    for (i = 0; i < count; i ++) {
+        before[i] = tiles[i]->reshapes;
+    }
+
+    box_terrain_query_tile_t *const *qtiles = box_terrain_query_tiles(world, terrain, &qcount);
+    test_assert(qcount > 0 && qcount <= 1024);
+    for (i = 0; i < qcount; i ++) {
+        qbefore[i] = qtiles[i]->reshapes;
+    }
+
+    ecs_set(world, mound, Position, {40, 0, 8});
+    ecs_progress(world, 0);
+    const double *r = box_terrain_modifier_dirty(world, terrain, &dirty);
+    test_int(dirty, 2);
+    double expect[8] = { 2, 2, 14, 14, 34, 2, 46, 14 };
+    for (i = 0; i < 8; i ++) {
+        test_assert(fabs(r[i] - expect[i]) < 1e-4);
+    }
+
+    const TerrainTiles *tt = ecs_get(world, terrain, TerrainTiles);
+    int32_t touched = 0, untouched = 0, n = 0;
+    tiles = box_terrain_tiles(world, terrain, &n);
+    test_int(n, count);
+    for (i = 0; i < count; i ++) {
+        const TerrainTile *s = &tiles[i]->shape;
+        double w[4];
+        bool hit = false;
+        box_terrain_tile_reach(&tt->tiles->settings, s->level, s->ix, s->iz, w);
+        for (k = 0; k < 2; k ++) {
+            const double *e = &expect[k * 4];
+            hit |= !(e[0] > w[2] || e[2] < w[0] || e[1] > w[3] || e[3] < w[1]);
+        }
+
+        test_int(tiles[i]->reshapes - before[i], hit ? 1 : 0);
+        touched += hit;
+        untouched += !hit;
+        before[i] = tiles[i]->reshapes;
+    }
+
+    test_assert(touched > 0);
+    test_assert(untouched > 0);
+
+    int32_t qtouched = 0, quntouched = 0;
+    qtiles = box_terrain_query_tiles(world, terrain, &n);
+    test_int(n, qcount);
+    for (i = 0; i < qcount; i ++) {
+        const box_terrain_query_tile_t *q = qtiles[i];
+        double s = q->window[2] / (double)(q->texels - 1);
+        double w[4] = { q->window[0] - s, q->window[1] - s, q->window[0] + q->window[2] + s,
+            q->window[1] + q->window[2] + s };
+        bool hit = false;
+        for (k = 0; k < 2; k ++) {
+            const double *e = &expect[k * 4];
+            hit |= !(e[0] > w[2] || e[2] < w[0] || e[1] > w[3] || e[3] < w[1]);
+        }
+
+        test_int(q->reshapes - qbefore[i], hit ? 1 : 0);
+        qtouched += hit;
+        quntouched += !hit;
+    }
+
+    test_assert(qtouched > 0);
+    test_assert(quntouched > 0);
+
+    ecs_progress(world, 0);
+    test_assert(box_terrain_modifier_dirty(world, terrain, &dirty) == NULL);
+    tiles = box_terrain_tiles(world, terrain, &n);
+    for (i = 0; i < count; i ++) {
+        test_int(tiles[i]->reshapes, before[i]);
+    }
+
+    ecs_delete(world, mound);
+    ecs_progress(world, 0);
+    r = box_terrain_modifier_dirty(world, terrain, &dirty);
+    test_int(dirty, 1);
+    for (i = 0; i < 4; i ++) {
+        test_assert(fabs(r[i] - expect[4 + i]) < 1e-4);
+    }
+
+    tiles = box_terrain_tiles(world, terrain, &n);
+    for (i = 0; i < n; i ++) {
+        test_assert(tiles[i]->chains[0] == NULL);
+        test_assert(tiles[i]->chains[1] == NULL);
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void TerrainModifier_target_resolution(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Position, {0, -3, 0});
+    ecs_set(world, terrain, Terrain, {.height = height, .tile_size = 16, .resolution = 17,
+        .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_entity_t pad = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, pad, Position, {0, 5, 0});
+    ecs_set(world, pad, Rectangle, {.size = {6, 6}});
+    ecs_set(world, pad, TerrainModifier, {.target = TargetFixed, .height = 0.5f,
+        .strength = 1});
+    ecs_entity_t square = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, square, Position, {20, 0, 0});
+    ecs_set(world, square, Rectangle, {.size = {6, 6}});
+    ecs_set(world, square, TerrainModifier, {.target = TargetGround, .strength = 1});
+    ecs_entity_t ramp = ecs_new_w_pair(world, EcsChildOf, terrain);
+    Path3D *path = ecs_ensure(world, ramp, Path3D);
+    path->start[0] = -10;
+    path->start[1] = 1;
+    path->start[2] = 10;
+    PathSegment3D *seg = ecs_vec_append_t(NULL, &path->segments, PathSegment3D);
+    ecs_os_memset_t(seg, 0, PathSegment3D);
+    seg->kind = PathLine;
+    seg->end[0] = 10;
+    seg->end[1] = 4;
+    seg->end[2] = 10;
+    ecs_modified(world, ramp, Path3D);
+    ecs_set(world, ramp, TerrainModifier, {.width = 4, .target = TargetPath, .strength = 1});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    const TerrainModifierStatus *s = ecs_get(world, pad, TerrainModifierStatus);
+    test_assert(s != NULL);
+    test_bool(s->resolved, true);
+    test_flt(s->target, 5.0f);
+    test_int(ecs_vec_count(&s->heights), 0);
+
+    s = ecs_get(world, square, TerrainModifierStatus);
+    test_assert(s != NULL);
+    test_bool(s->resolved, false);
+
+    s = ecs_get(world, ramp, TerrainModifierStatus);
+    test_assert(s != NULL);
+    test_bool(s->resolved, true);
+    test_int(ecs_vec_count(&s->heights), 2);
+    test_flt(ecs_vec_get_t(&s->heights, float, 0)[0], 1.0f);
+    test_flt(ecs_vec_get_t(&s->heights, float, 1)[0], 4.0f);
+
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    box_terrain_modifier_t **list = ecs_vec_first(&mods->list);
+    test_int(ecs_vec_count(&mods->list), 3);
+    for (int32_t i = 0; i < 3; i ++) {
+        test_bool(list[i]->drawn, list[i]->entity != square);
+        if (list[i]->entity == ramp) {
+            const vec3 *profile = ecs_vec_first(&list[i]->profile);
+            test_int(ecs_vec_count(&list[i]->profile), 2);
+            test_flt(profile[0][0], -10.0f);
+            test_flt(profile[0][2], 1.0f);
+            test_flt(profile[1][0], 10.0f);
+            test_flt(profile[1][2], 4.0f);
+        } else if (list[i]->entity == square) {
+            test_int(ecs_vec_count(&list[i]->probes), 1);
+        }
+    }
+
+    ecs_set(world, pad, Position, {0, 6, 0});
+    ecs_progress(world, 0);
+    s = ecs_get(world, pad, TerrainModifierStatus);
+    test_flt(s->target, 6.0f);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void TerrainModifier_sculpt_save_load(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    char *dir = flecs_asprintf("/tmp/box_sculpt_%d", (int)getpid());
+    char *first = flecs_asprintf("%s/0_0.png", dir), *second = flecs_asprintf("%s/1_0.png", dir);
+    ecs_entity_t carve = ecs_entity(world, { .name = "carve" });
+    ecs_set(world, carve, TerrainModifier, {.op = ModifierSculpt, .strength = 1});
+    ecs_set(world, carve, TerrainSculpt, {.path = dir});
+    test_assert(box_terrain_sculpt_get(world, carve) != NULL);
+    test_int(ecs_map_count(&box_terrain_sculpt_get(world, carve)->tiles), 0);
+    test_assert(ecs_script_run(world, "raise", "const r = box.terrain.sculpt_raise("
+        "carve, 10, 10, 4, 2)\nconst s = box.terrain.sculpt_raise(carve, 31.5, 10, 4, -1)\n"
+        "const t = box.terrain.sculpt_save(carve)\n"
+        "const u = box.terrain.sculpt_raise(carve, 10, 10, 0, 2)", NULL) == 0);
+    box_terrain_sculpt_t *sculpt = box_terrain_sculpt_get(world, carve);
+    test_assert(sculpt != NULL);
+    test_int(ecs_map_count(&sculpt->tiles), 2);
+    test_assert(access(first, F_OK) == 0);
+    test_assert(access(second, F_OK) == 0);
+    ecs_fini(world);
+
+    world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_set_backend(world, &backend);
+    carve = ecs_entity(world, { .name = "carve" });
+    ecs_set(world, carve, TerrainModifier, {.op = ModifierSculpt, .strength = 1});
+    ecs_set(world, carve, TerrainSculpt, {.path = dir});
+    sculpt = box_terrain_sculpt_get(world, carve);
+    test_assert(sculpt != NULL);
+    test_int(ecs_map_count(&sculpt->tiles), 2);
+    const box_terrain_sculpt_tile_t *t = ecs_map_get_deref(&sculpt->tiles,
+        box_terrain_sculpt_tile_t, 0);
+    test_assert(t != NULL);
+    float step = BOX_TERRAIN_SCULPT_RANGE / 32768.0f;
+    test_assert(fabsf(t->deltas[20 * 64 + 20] - 2.0f) <= step);
+    test_assert(fabsf(t->deltas[20 * 64 + 24] - 1.125f) <= step);
+    test_assert(fabsf(t->deltas[20 * 64 + 63] - -1.0f) <= step);
+    test_assert(fabsf(t->deltas[0]) <= step);
+    t = ecs_map_get_deref(&sculpt->tiles, box_terrain_sculpt_tile_t, (uint64_t)1 << 32);
+    test_assert(t != NULL);
+    test_assert(fabsf(t->deltas[20 * 64] - -0.96899f) <= step + 1e-4f);
+    ecs_fini(world);
+
+    unlink(first);
+    unlink(second);
+    rmdir(dir);
+    ecs_os_free(first);
+    ecs_os_free(second);
+    ecs_os_free(dir);
+    box_render_null_free(null);
+}

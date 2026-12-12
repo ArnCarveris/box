@@ -450,6 +450,59 @@ bool box_terrain_shape_distance(
     TexAreaDistance *out,
     double bounds[4]);
 
+/** Get the transform of an entity as its Position, Rotation and Scale and those of its ancestors
+ * compose it, without waiting for its WorldTransform (area.c).
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out Receives the transform
+ */
+void box_terrain_transform(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    WorldTransform *out);
+
+/** Measure the line of a Path2D or Path3D of an entity as at most max points in the frame of a
+ * terrain, x, z and the world y less that of the frame each, the first point again at the end of
+ * a closed path (area.c).
+ *
+ * @param world The world
+ * @param shape The entity with the path
+ * @param origin The position of the frame of the terrain
+ * @param max Most points
+ * @param out Receives three doubles per point, cleared first
+ * @return Points, 0 without a path
+ */
+int32_t box_terrain_shape_profile(
+    const ecs_world_t *world,
+    ecs_entity_t shape,
+    const double origin[3],
+    int32_t max,
+    ecs_vec_t *out);
+
+/** Hash the components the shape of an entity is measured from: its path or outline and the
+ * transforms of the entity and its ancestors (area.c).
+ *
+ * @param world The world
+ * @param shape The entity with the shape
+ * @param h The running hash
+ * @return The hash
+ */
+uint64_t box_terrain_shape_hash(
+    const ecs_world_t *world,
+    ecs_entity_t shape,
+    uint64_t h);
+
+/** Hash a TexAreaDistance (area.c).
+ *
+ * @param d The node
+ * @param h The running hash
+ * @return The hash
+ */
+uint64_t box_terrain_distance_hash(
+    const TexAreaDistance *d,
+    uint64_t h);
+
 /** What the rule images of a tile are made of (box_terrain_rule_graphs) */
 typedef struct box_terrain_rule_desc_t {
     ecs_entity_t container; /**< Parent of the texture entities */

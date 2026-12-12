@@ -13,7 +13,7 @@
  * fades to as the grid morphs. The levels above 0 read the masks through a TexBlur per level.
  */
 
-#include "tiles.h"
+#include "modifier.h"
 #include "../texture/texture.h"
 #include "../world/world.h"
 #include <math.h>
@@ -611,6 +611,7 @@ static void* box_terrain_tile_make(
     }
 
     box_terrain_tile_rules(world, tiles, t, priority);
+    box_terrain_tile_chain(world, tiles, t);
     tiles->created ++;
     ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
     int32_t i, count = box_terrain_tile_textures(t, textures);
@@ -678,6 +679,7 @@ static void box_terrain_tile_drop(
         }
     }
 
+    box_terrain_tile_unchain(world, tiles, t);
     box_terrain_slot_give(ctx, t->shape.slot);
     for (i = 0; i < count; i ++) {
         if (textures[i]) {
@@ -1321,8 +1323,10 @@ static void box_terrain_update(
     bool repalette = f->palette != tiles->palette || f->stack != tiles->stack;
     const TerrainPalette *palette = f->palette ? ecs_get(world, e, TerrainPalette) : NULL;
     bool edited = palette && palette->areas && ecs_vec_count(&palette->areas->dirty);
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, e);
+    bool shaped = mods && ecs_vec_count(&mods->dirty);
     if (!reset && !walked && !moved && !news && !tiles->dirty && !tiles->style &&
-        !tiles->active && !repalette && !edited)
+        !tiles->active && !repalette && !edited && !shaped)
     {
         goto done;
     }
@@ -1364,7 +1368,7 @@ static void box_terrain_update(
 
     bool refocus = count && box_terrain_refocus(tiles, around, count);
     if (!reset && !moved && !news && !refocus && !tiles->dirty && !tiles->style &&
-        !tiles->active && !repalette && !edited)
+        !tiles->active && !repalette && !edited && !shaped)
     {
         goto done;
     }
@@ -1428,7 +1432,9 @@ static void box_terrain_update(
         bool measured = !fresh && box_terrain_measure(world, t);
         bool restacked = !fresh && box_terrain_tile_restack(world, tiles, t, palette,
             repalette, edited);
+        bool reshaped = !fresh && shaped && box_terrain_tile_rechain(world, tiles, t);
         t->fresh = false;
+        changed |= reshaped;
         if (fresh || refocus || restyle || measured || restacked) {
             box_terrain_tile_write(world, tiles, &s, e, t);
         }
@@ -1483,6 +1489,11 @@ static void BoxTerrainUpdate(
 {
     box_terrain_ctx_t *ctx = it->ctx;
     int32_t i, count;
+    if (!ctx->kinds && box_textures_get(it->world)) {
+        box_terrain_node_kinds(it->world);
+        ctx->kinds = true;
+    }
+
     ecs_vec_clear(&ctx->frames);
     while (ecs_iter_next(it)) {
         const Terrain *values = ecs_field(it, Terrain, 0);
@@ -1495,6 +1506,7 @@ static void BoxTerrainUpdate(
     box_terrain_frame_t *frames = ecs_vec_first(&ctx->frames);
     count = ecs_vec_count(&ctx->frames);
     for (i = 0; i < count; i ++) {
+        box_terrain_modifiers_update(it->world, &frames[i]);
         box_terrain_biome_update(it->world, &frames[i]);
         box_terrain_update(it->world, ctx, &frames[i]);
     }
@@ -1618,6 +1630,7 @@ static void BoxTerrainOnRemoveTerrain(
 
         box_terrain_query_release(it->stage, e);
         box_terrain_biome_release(it->stage, e);
+        box_terrain_modifiers_release(it->stage, e);
         ecs_remove(it->stage, e, TerrainTiles);
         ecs_remove(it->stage, e, TerrainQueryTiles);
         ecs_remove(it->stage, e, TerrainStatus);

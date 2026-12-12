@@ -340,6 +340,122 @@ ECS_STRUCT(TerrainArea, {
     bool keep_all;          /**< Every material below shows through its gaps */
 });
 
+/** What a TerrainModifier does to the heights below it */
+ECS_ENUM(TerrainModifierOp, {
+    ModifierFlatten = 0,    /**< Moves the ground toward a target height: squares, lots, road beds,
+                             *   ramps, terraces */
+    ModifierAdd = 1,        /**< Raises or lowers the ground by height meters: mounds, ditches, a
+                             *   moat */
+    ModifierSmooth = 2,     /**< Blurs the ground over smooth meters: softens a ridge or the banks
+                             *   of other modifiers */
+    ModifierImage = 3,      /**< Adds the source times height, or replaces the ground by it:
+                             *   craters, stamps */
+    ModifierSculpt = 4      /**< Adds the height deltas of its TerrainSculpt tiles: the brushes */
+});
+
+/** The height a ModifierFlatten moves the ground toward */
+ECS_ENUM(TerrainModifierTarget, {
+    TargetFixed = 0,        /**< The world y of the modifier entity plus height */
+    TargetGround = 1,       /**< The ground below the modifier at its entity, sampled once, plus
+                             *   height */
+    TargetPath = 2,         /**< The world y of the points of the Path3D of its shape,
+                             *   interpolated along it, plus height: ramps */
+    TargetPathGround = 3    /**< The ground below the modifier at the points of its path,
+                             *   interpolated along it, plus height: road beds */
+});
+
+/** Which way a ModifierFlatten may move the ground */
+ECS_ENUM(TerrainModifierLimit, {
+    LimitNone = 0,          /**< Up and down, the default */
+    LimitCut = 1,           /**< Only down: cuts what is above the target */
+    LimitFill = 2           /**< Only up: fills what is below the target, a causeway */
+});
+
+/** Most modifiers that shape one tile of a Terrain, the topmost are left out */
+#define BOX_TERRAIN_TILE_MODIFIERS (32)
+
+/** Meters a bank widens the falloff of a TerrainModifier at most */
+#define BOX_TERRAIN_BANK_REACH (64.0f)
+
+/** A change of the heights of a Terrain inside a shape, a child of the terrain or of an entity
+ * below it. Modifiers never read materials and areas never change heights; a road has both on one
+ * entity, which share its path.
+ *
+ * The modifiers form a stack over the height node of the terrain, ordered as areas: depth first,
+ * a child above its parent, siblings by priority, then by name. Each applies to the heights below
+ * it, with a coverage of 1 in its shape fading to 0 over falloff outside it, times strength.
+ *
+ * Every tile, query tile and rule image reads the heights the stack makes, through the modifiers
+ * whose bounds reach its window. A target of the ground is sampled once below the modifier, which
+ * takes effect when TerrainModifierStatus has it.
+ *
+ * @code
+ * square {
+ *   Rectangle: {size: {30, 20}}
+ *   TerrainModifier: {op: ModifierFlatten, target: TargetGround, falloff: 6, bank: 30}
+ * }
+ * road {
+ *   Path2D: {start: {-60, 0}, segments: [{kind: Line, end: {60, 10}}]}
+ *   TerrainModifier: {width: 6, target: TargetPathGround, smooth: 20, falloff: 4}
+ * }
+ * @endcode
+ */
+ECS_STRUCT(TerrainModifier, {
+    TerrainModifierOp op;   /**< What it does, default ModifierFlatten */
+    ecs_entity_t shape;     /**< Entity with a Path2D (x and y on x and z), Path3D, Ellipse or
+                             *   Rectangle, placed by its transform; 0 for this one */
+    float width;            /**< Meters across a band along the outline: a road on an open path */
+    TerrainModifierTarget target; /**< Height of a ModifierFlatten, default TargetFixed */
+    float height;           /**< Meters added to the target, of a ModifierAdd the meters it raises,
+                             *   of a ModifierImage the factor of its source, 0 for 1 */
+    float falloff;          /**< Meters outside the shape over which the effect fades, at least a
+                             *   texel of the heights it shapes */
+    float bank;             /**< Steepest slope of the fade in degrees: widens the falloff where
+                             *   the cut or fill is deep, by at most BOX_TERRAIN_BANK_REACH; 0 for
+                             *   the falloff alone */
+    TerrainModifierLimit limit; /**< Which way a ModifierFlatten moves the ground */
+    float smooth;           /**< Of a path target the meters over which the profile along the
+                             *   path is smoothed, of a ModifierSmooth the radius of its blur */
+    ecs_entity_t source;    /**< Of a ModifierImage a texture entity, whose red spans its shape,
+                             *   or a scalar texture graph node over the world */
+    bool replace;           /**< A ModifierImage replaces the heights by its source instead of
+                             *   adding it */
+    float strength;         /**< Factor of the effect, 0..1, 1 when the component is added */
+    int32_t priority;       /**< Order among its siblings, higher applies later */
+    AreaNoise edge_noise;   /**< Makes the outline of the effect ragged */
+});
+
+/** The target heights of a TerrainModifier, written by the engine on the modifier entity, read
+ * only for applications */
+ECS_STRUCT(TerrainModifierStatus, {
+    bool resolved;          /**< Its target is known, so it shapes the heights */
+    float target;           /**< Target of TargetFixed and TargetGround in the frame of the
+                             *   terrain, without height */
+    ecs_vec(float) heights; /**< Of a path target, the target at each sample along the path in
+                             *   the frame of the terrain, without height */
+});
+
+/** Edge of a tile of a TerrainSculpt in meters */
+#define BOX_TERRAIN_SCULPT_SIZE (32)
+
+/** Height deltas along the edge of a tile of a TerrainSculpt, half a meter apart */
+#define BOX_TERRAIN_SCULPT_TEXELS (64)
+
+/** Meters a height delta of a TerrainSculpt reaches up and down at most */
+#define BOX_TERRAIN_SCULPT_RANGE (256.0f)
+
+/** The painted heights of a ModifierSculpt: sparse tiles of BOX_TERRAIN_SCULPT_SIZE meters with
+ * a height delta every half meter, which the brushes (box.terrain.sculpt_raise and the others)
+ * write. A tile the brushes never touched is absent and adds nothing.
+ *
+ * The tiles of a sculpt with a folder are one PNG each, named x_z.png by the column and row of
+ * the tile in the frame of the terrain: the delta in 16 bits over red (high) and green (low),
+ * 32768 for 0, BOX_TERRAIN_SCULPT_RANGE / 32768 meters a step. */
+ECS_STRUCT(TerrainSculpt, {
+    char *path;             /**< Folder of the tiles, loaded when set and written by
+                             *   box.terrain.sculpt_save; NULL keeps them in memory */
+});
+
 /** Height field drawn as tiles around the WorldFocus entities (or the camera of the first View)
  * with levels of detail, its heights from a node of a texture graph over the world. Height fields
  * cannot overhang: cliffs are steep slopes, best textured triplanar.

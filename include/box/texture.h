@@ -344,6 +344,10 @@ ECS_STRUCT(TextureGraph, {
     float priority;            /**< Order in which a frame that spreads its evaluations over the
                                 *   next frames evaluates out of date graphs: higher first, in
                                 *   creation order among equal ones, default 0 */
+    ecs_entity_t substitute;   /**< Node the graph reads as substitute_with wherever it reaches
+                                *   it, except inside substitute_with: graphs of shared nodes read
+                                *   a node of their own in its place, 0 for none */
+    ecs_entity_t substitute_with; /**< Node read in place of substitute */
 });
 
 /** Settings of the cache of the values the texture graphs materialize, a singleton.
@@ -1377,6 +1381,31 @@ ECS_STRUCT(TexAreaDistance, {
     double x;            /**< World x of the origin of the points and the center */
     double z;            /**< World z of the origin of the points and the center */
     ecs_vec(vec2) points; /**< Points of a polygon or line, x and z less the origin */
+});
+
+/** Most segments of the line of a TexPathValue a window of a graph holds */
+#define BOX_TEX_PATH_SEGMENTS (128)
+
+/** Node of a TextureGraph on DomainWorld whose Scalar value is a value given at the points of an
+ * open line on the ground, interpolated at the point of the line nearest each texel: the height
+ * of a ramp across a road.
+ *
+ * The values of segments whose distances differ by less than blend meters blend, so the value is
+ * continuous inside a bend. Each window holds the segments within range of it; beyond range the
+ * value is that of the nearest segment it holds, 0 without one.
+ *
+ * @code
+ * ramp { nodes.PathValue: {points: [{0, 0, 2}, {20, 0, 6}, {30, 10, 6}], blend: 1} }
+ * @endcode
+ */
+ECS_STRUCT(TexPathValue, {
+    float range;         /**< Meters from the line the value is exact within, 64 when the
+                          *   component is added */
+    float blend;         /**< Meters of difference of distance over which the values of two
+                          *   segments blend, 0 for the nearest alone */
+    double x;            /**< World x of the origin of the points */
+    double z;            /**< World z of the origin of the points */
+    ecs_vec(vec3) points; /**< X and z of each point less the origin, then its value */
 });
 
 /** Node of a TextureGraph whose Scalar value is where wind drops sand around obstacles: in their

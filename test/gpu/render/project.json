@@ -1863,6 +1863,15 @@
                 ]
             },
             {
+                "id": "TerrainModifier",
+                "testcases": [
+                    "analytic_heights",
+                    "shared_edges",
+                    "query_matches_drawn",
+                    "sculpt_raise"
+                ]
+            },
+            {
                 "id": "Grass",
                 "testcases": [
                     "plane_places_blades",

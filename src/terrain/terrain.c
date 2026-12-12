@@ -8,7 +8,7 @@
  */
 
 #define BOX_TERRAIN_IMPL
-#include "terrain.h"
+#include "modifier.h"
 #include "../texture/texture.h"
 #include <math.h>
 
@@ -271,6 +271,13 @@ void BoxTerrainImport(
     ECS_META_COMPONENT(world, AreaMode);
     ECS_META_COMPONENT(world, TerrainArea);
     box_terrain_biome_import(world);
+    ECS_META_COMPONENT(world, TerrainModifierOp);
+    ECS_META_COMPONENT(world, TerrainModifierTarget);
+    ECS_META_COMPONENT(world, TerrainModifierLimit);
+    ECS_META_COMPONENT(world, TerrainModifier);
+    ECS_META_COMPONENT(world, TerrainModifierStatus);
+    ECS_META_COMPONENT(world, TerrainSculpt);
+    box_terrain_modifier_import(world);
     ECS_META_COMPONENT(world, Terrain);
     ECS_META_COMPONENT(world, TerrainStatus);
     ecs_add_id(world, ecs_id(TerrainStatus), RuntimeState);

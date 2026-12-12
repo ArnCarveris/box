@@ -263,6 +263,15 @@
                     "stack_order",
                     "dirty_rects"
                 ]
+            },
+            {
+                "id": "TerrainModifier",
+                "testcases": [
+                    "stack_order",
+                    "dirty_tiles",
+                    "target_resolution",
+                    "sculpt_save_load"
+                ]
             }
         ]
     }

@@ -205,6 +205,10 @@ struct box_graph_walk_t {
     bool wait;                      /**< Wait a frame for a node that is not ready */
     ecs_vec_t *reached;             /**< ecs_entity_t, receives the entities the walk reached
                                      *   once, NULL for none */
+    ecs_entity_t substitute;        /**< Node visited as substitute_with wherever the walk
+                                     *   reaches it outside substitute_with, 0 for none */
+    ecs_entity_t substitute_with;   /**< Node visited in place of substitute */
+    int32_t inside;                 /**< Visits of substitute_with in progress */
     ecs_map_t visit;                /**< Node entity to 0 while it is visited, the slot of its
                                      *   result + 1 after */
     ecs_vec_t results;              /**< Results of the visited nodes */
@@ -214,7 +218,8 @@ struct box_graph_walk_t {
     char *error;                    /**< Why the walk failed, the first error, NULL before one */
 };
 
-/** Walk a graph from its output. The caller sets the fields up to reached and frees error.
+/** Walk a graph from its output. The caller sets the fields up to substitute_with and frees
+ * error.
  *
  * @param w The walk
  * @param output The output node, 0 fails the walk

@@ -1,0 +1,1050 @@
+/**
+ * @file terrain/modifier.c
+ * @brief The height modifiers of a Terrain: their place in the stack, their shapes, targets and
+ * bounds, the samples of the ground their targets read, and the rectangles an edit dirties.
+ */
+
+#include "modifier.h"
+#include <float.h>
+#include <math.h>
+
+ECS_COMPONENT_DECLARE(TerrainModifiers);
+
+/** Ancestors of a modifier below its terrain it is ordered by at most */
+#define BOX_TERRAIN_MODIFIER_DEPTH (16)
+
+/** Least falloff of a modifier in meters */
+#define BOX_TERRAIN_MODIFIER_FALLOFF (0.01f)
+
+/** Points of the line of a path target at most */
+#define BOX_TERRAIN_MODIFIER_POINTS (BOX_TEX_PATH_SEGMENTS)
+
+/** Texels along an edge of the graph of a sample of the ground */
+#define BOX_TERRAIN_PROBE_TEXELS (3)
+
+/** A modifier found for a terrain, with the keys of its place in the stack */
+typedef struct box_terrain_modifier_src_t {
+    ecs_entity_t entity;    /**< The modifier */
+    const TerrainModifier *value; /**< Its TerrainModifier */
+    int32_t depth;          /**< Entities in chain */
+    int32_t emitted;        /**< Place among the modifiers a layout emitted plus one, 0 for an
+                             *   authored one */
+    ecs_entity_t chain[BOX_TERRAIN_MODIFIER_DEPTH]; /**< From the child of the terrain to it */
+    int32_t priorities[BOX_TERRAIN_MODIFIER_DEPTH]; /**< Priority of each, 0 without one */
+    const char *names[BOX_TERRAIN_MODIFIER_DEPTH]; /**< Name of each, "" without */
+} box_terrain_modifier_src_t;
+
+/** Order two modifiers in the stack: the authored ones depth first, a child above its parent,
+ * siblings by priority, then by name, then by id; the emitted ones above them in their order.
+ *
+ * @param a The first modifier
+ * @param b The second modifier
+ * @return Negative when a is below b
+ */
+static int box_terrain_modifier_compare(
+    const void *a,
+    const void *b)
+{
+    const box_terrain_modifier_src_t *x = a, *y = b;
+    int32_t i, n = x->depth < y->depth ? x->depth : y->depth;
+    int result = x->emitted - y->emitted;
+    if (x->emitted && y->emitted) {
+        goto done;
+    }
+
+    result = (x->emitted != 0) - (y->emitted != 0);
+    for (i = 0; i < n && !result; i ++) {
+        if (x->chain[i] == y->chain[i]) {
+            continue;
+        }
+
+        result = x->priorities[i] < y->priorities[i] ? -1 :
+            x->priorities[i] > y->priorities[i] ? 1 : strcmp(x->names[i], y->names[i]);
+        result = result ? result : (x->chain[i] < y->chain[i] ? -1 : 1);
+    }
+
+    result = result ? result : x->depth - y->depth;
+done:
+    return result;
+}
+
+/** Find the chain of a modifier up to its terrain.
+ *
+ * @param world The world
+ * @param e The modifier
+ * @param terrain The terrain it must belong to
+ * @param out Receives the chain and its keys
+ * @return Whether the modifier is a descendant of the terrain within the depth
+ */
+static bool box_terrain_modifier_chain(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t terrain,
+    box_terrain_modifier_src_t *out)
+{
+    ecs_entity_t list[BOX_TERRAIN_MODIFIER_DEPTH];
+    ecs_entity_t cur = e;
+    int32_t n = 0, i;
+    bool result = false;
+    while (cur && n < BOX_TERRAIN_MODIFIER_DEPTH && cur != terrain) {
+        list[n ++] = cur;
+        cur = ecs_get_parent(world, cur);
+    }
+
+    result = cur == terrain && n > 0;
+    out->depth = n;
+    for (i = 0; result && i < n; i ++) {
+        ecs_entity_t c = list[n - 1 - i];
+        const TerrainModifier *m = ecs_get(world, c, TerrainModifier);
+        const char *name = ecs_get_name(world, c);
+        out->chain[i] = c;
+        out->priorities[i] = m ? m->priority : 0;
+        out->names[i] = name ? name : "";
+    }
+
+    return result;
+}
+
+/** Collect the modifiers of a terrain in stack order.
+ *
+ * @param world The world
+ * @param mods The modifiers, whose sources are written
+ */
+static void box_terrain_modifiers_gather(
+    const ecs_world_t *world,
+    box_terrain_modifiers_t *mods)
+{
+    ecs_vec_t *out = &mods->sources;
+    const ecs_entity_t *emitted = ecs_vec_first(&mods->emitted);
+    int32_t i, k, emitted_count = ecs_vec_count(&mods->emitted);
+    ecs_vec_clear(out);
+    ecs_iter_t it = ecs_each_id(world, ecs_id(TerrainModifier));
+    while (ecs_each_next(&it)) {
+        const TerrainModifier *values = ecs_field(&it, TerrainModifier, 0);
+        if (ecs_table_has_id(world, it.table, EcsPrefab) ||
+            ecs_table_has_id(world, it.table, EcsDisabled))
+        {
+            continue;
+        }
+
+        for (i = 0; i < it.count; i ++) {
+            box_terrain_modifier_src_t src = { .entity = it.entities[i], .value = &values[i] };
+            for (k = 0; k < emitted_count && !src.emitted; k ++) {
+                src.emitted = emitted[k] == src.entity ? k + 1 : 0;
+            }
+
+            if (box_terrain_modifier_chain(world, it.entities[i], mods->terrain, &src)) {
+                *ecs_vec_append_t(NULL, out, box_terrain_modifier_src_t) = src;
+            }
+        }
+    }
+
+    if (ecs_vec_count(out) > 1) {
+        qsort(ecs_vec_first(out), (size_t)ecs_vec_count(out), sizeof(box_terrain_modifier_src_t),
+            box_terrain_modifier_compare);
+    }
+}
+
+/** Get the coarsest spacing a window of the heights of a terrain reads them at: the rough
+ * heights of its coarsest level or its coarse query tiles.
+ *
+ * @param t The terrain
+ * @return Meters
+ */
+static double box_terrain_modifiers_spacing(
+    const Terrain *t)
+{
+    double size = isfinite(t->tile_size) && t->tile_size > 0.0f ? t->tile_size : 32.0;
+    int32_t levels = t->levels > 0 ? t->levels : 6;
+    int32_t intervals = box_terrain_vertices(t->resolution) - 1;
+    double query = isfinite(t->query_spacing) && t->query_spacing > 0.0f ? t->query_spacing : 0.5;
+    levels = levels > BOX_TERRAIN_LEVELS ? BOX_TERRAIN_LEVELS : levels;
+    double rough = 2.0 * ldexp(size, levels - 1) / (double)intervals;
+
+    return fmax(rough, query * pow((double)BOX_TERRAIN_QUERY_SCALE, BOX_TERRAIN_QUERY_LEVELS - 1));
+}
+
+/** Check whether the source of a ModifierImage is a texture entity rather than a graph node.
+ *
+ * @param world The world
+ * @param e The source
+ * @return Whether it has the components of a texture
+ */
+static bool box_terrain_source_texture(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    return e && ecs_is_alive(world, e) && (ecs_has(world, e, TextureGraph) ||
+        ecs_has(world, e, TexturePath) || ecs_has(world, e, TextureGen) ||
+        ecs_has(world, e, TexturePixels));
+}
+
+/** Hash what a modifier is measured from: its TerrainModifier, its shape, the transform of its
+ * entity, the frame and the height node of its terrain and its place in the hierarchy.
+ *
+ * @param world The world
+ * @param mods The modifiers
+ * @param src The modifier found
+ * @param sculpt Its sculpt, NULL for none
+ * @return The hash
+ */
+static uint64_t box_terrain_modifier_inputs(
+    const ecs_world_t *world,
+    const box_terrain_modifiers_t *mods,
+    const box_terrain_modifier_src_t *src,
+    const box_terrain_sculpt_t *sculpt)
+{
+    const TerrainModifier *v = src->value;
+    ecs_entity_t shape = v->shape && ecs_is_alive(world, v->shape) ? v->shape : src->entity;
+    bool texture = box_terrain_source_texture(world, v->source);
+    uint64_t h = box_hash_bytes(BOX_HASH_SEED, v, ECS_SIZEOF(TerrainModifier));
+    int32_t i;
+    h = box_hash_bytes(h, &shape, ECS_SIZEOF(ecs_entity_t));
+    h = box_hash_bytes(h, &texture, ECS_SIZEOF(bool));
+    h = box_hash_bytes(h, &sculpt, ECS_SIZEOF(void*));
+    h = box_hash_bytes(h, mods->local, ECS_SIZEOF(double) * 3);
+    h = box_hash_bytes(h, &mods->height, ECS_SIZEOF(ecs_entity_t));
+    h = box_hash_bytes(h, &mods->spacing, ECS_SIZEOF(double));
+    h = box_hash_bytes(h, &src->emitted, ECS_SIZEOF(int32_t));
+    h = box_terrain_shape_hash(world, shape, h);
+    h = box_terrain_shape_hash(world, src->entity, h);
+    for (i = 0; i < src->depth; i ++) {
+        h = box_hash_bytes(h, &src->chain[i], ECS_SIZEOF(ecs_entity_t));
+        h = box_hash_bytes(h, &src->priorities[i], ECS_SIZEOF(int32_t));
+        h = box_hash_bytes(h, src->names[i], ecs_os_strlen(src->names[i]));
+    }
+
+    if (sculpt) {
+        h = box_hash_bytes(h, &sculpt->serial, ECS_SIZEOF(int32_t));
+    }
+
+    return h;
+}
+
+/** Add a rectangle to the rectangles the update of the modifiers dirties.
+ *
+ * @param mods The modifiers
+ * @param bounds The rectangle
+ */
+static void box_terrain_modifiers_dirty_add(
+    box_terrain_modifiers_t *mods,
+    const double bounds[4])
+{
+    ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &mods->dirty, double, 4), bounds, double, 4);
+}
+
+/** Set the probes of a modifier to points, keeping those that stay where they are.
+ *
+ * @param world The world
+ * @param mods The modifiers
+ * @param m The modifier
+ * @param points x and z of each point
+ * @param count Points
+ */
+static void box_terrain_probes_set(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    box_terrain_modifier_t *m,
+    const double *points,
+    int32_t count)
+{
+    box_terrain_probe_t *list = ecs_vec_first(&m->probes);
+    int32_t i, old = ecs_vec_count(&m->probes);
+    for (i = count; i < old; i ++) {
+        if (list[i].texture && ecs_is_alive(world, list[i].texture) && !ecs_is_fini(world)) {
+            ecs_delete(world, list[i].texture);
+        }
+
+        box_terrain_chain_release(world, mods, list[i].chain);
+    }
+
+    ecs_vec_set_count_t(NULL, &m->probes, box_terrain_probe_t, count);
+    list = ecs_vec_first(&m->probes);
+    for (i = old; i < count; i ++) {
+        ecs_os_memset_t(&list[i], 0, box_terrain_probe_t);
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (i >= old || list[i].x != points[i * 2] || list[i].z != points[i * 2 + 1]) {
+            list[i].x = points[i * 2];
+            list[i].z = points[i * 2 + 1];
+            list[i].known = false;
+            list[i].key = UINT64_MAX;
+        }
+    }
+}
+
+/** Measure the target of a modifier: a fixed height, the line of a path, or the points its
+ * samples of the ground take.
+ *
+ * @param world The world
+ * @param mods The modifiers
+ * @param m The modifier
+ * @param src The modifier found
+ * @param shape The entity with its shape
+ */
+static void box_terrain_modifier_target(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    box_terrain_modifier_t *m,
+    const box_terrain_modifier_src_t *src,
+    ecs_entity_t shape)
+{
+    const TerrainModifier *v = src->value;
+    double points[BOX_TERRAIN_MODIFIER_PROBES * 2];
+    int32_t i, count = 0, probes = 0;
+    WorldTransform t;
+    ecs_vec_clear(&m->line);
+    m->resolved = true;
+    if (v->op != ModifierFlatten) {
+        goto done;
+    }
+
+    if (v->target == TargetFixed || v->target == TargetGround) {
+        box_terrain_transform(world, src->entity, &t);
+        m->target = (float)(t.position[1] - mods->local[1]);
+        points[0] = t.position[0] - mods->local[0];
+        points[1] = t.position[2] - mods->local[2];
+        probes = v->target == TargetGround ? 1 : 0;
+        goto done;
+    }
+
+    ecs_vec_t line = {0};
+    count = box_terrain_shape_profile(world, shape, mods->local, BOX_TERRAIN_MODIFIER_POINTS,
+        &line);
+    const double *p = ecs_vec_first(&line);
+    for (i = 0; i < count; i ++) {
+        float *q = *ecs_vec_append_t(NULL, &m->line, vec3);
+        q[0] = (float)p[i * 3];
+        q[1] = (float)p[i * 3 + 1];
+        q[2] = (float)p[i * 3 + 2];
+    }
+
+    if (v->target == TargetPathGround) {
+        probes = count < BOX_TERRAIN_MODIFIER_PROBES ? count : BOX_TERRAIN_MODIFIER_PROBES;
+        for (i = 0; i < probes; i ++) {
+            int32_t k = probes > 1 ? (int32_t)((int64_t)i * (count - 1) / (probes - 1)) : 0;
+            points[i * 2] = p[k * 3];
+            points[i * 2 + 1] = p[k * 3 + 1];
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &line, double);
+    m->resolved = count > 1;
+done:
+    box_terrain_probes_set(world, mods, m, points, probes);
+    m->resolved = m->resolved && !probes;
+}
+
+/** Get the distance of each point of a line from its first point along it.
+ *
+ * @param points x, z and a value of each point
+ * @param count Points
+ * @param out Receives the distance of each point
+ */
+static void box_terrain_profile_lengths(
+    const vec3 *points,
+    int32_t count,
+    double *out)
+{
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        out[i] = i ? out[i - 1] + hypot(points[i][0] - points[i - 1][0],
+            points[i][1] - points[i - 1][1]) : 0.0;
+    }
+}
+
+/** Write the profile of a path target: the y of the points of its line, or the samples of the
+ * ground at its probes interpolated along the line, smoothed over smooth meters, plus height.
+ *
+ * @param m The modifier, with its line and the values of its samples
+ * @param v Its TerrainModifier
+ */
+static void box_terrain_profile_targets(
+    box_terrain_modifier_t *m,
+    const TerrainModifier *v)
+{
+    const vec3 *line = ecs_vec_first(&m->line);
+    const float *samples = ecs_vec_first(&m->samples);
+    int32_t i, k, count = ecs_vec_count(&m->line), n = ecs_vec_count(&m->samples);
+    ecs_vec_set_count_t(NULL, &m->profile, vec3, count);
+    vec3 *points = ecs_vec_first(&m->profile);
+    double *len = ecs_os_malloc_n(double, count), *raw = ecs_os_malloc_n(double, count);
+    float smooth = isfinite(v->smooth) && v->smooth > 0.0f ? v->smooth : 0.0f;
+    box_terrain_profile_lengths(line, count, len);
+    for (i = 0; i < count; i ++) {
+        points[i][0] = line[i][0];
+        points[i][1] = line[i][1];
+        raw[i] = line[i][2];
+        if (v->target == TargetPathGround && n > 1) {
+            double f = count > 1 ? (double)i * (double)(n - 1) / (double)(count - 1) : 0.0;
+            int32_t a = (int32_t)floor(f), b = a + 1 < n ? a + 1 : a;
+            raw[i] = samples[a] + (samples[b] - samples[a]) * (f - (double)a);
+        } else if (v->target == TargetPathGround && n == 1) {
+            raw[i] = samples[0];
+        }
+    }
+
+    for (i = 0; i < count; i ++) {
+        double sum = 0.0, weight = 0.0, sigma = smooth / 3.0;
+        for (k = 0; k < count && sigma > 0.0; k ++) {
+            double d = (len[k] - len[i]) / sigma;
+            double w = exp(-0.5 * d * d) * (count > 1 ? (len[k < count - 1 ? k + 1 : k] -
+                len[k > 0 ? k - 1 : k]) * 0.5 + 1e-6 : 1.0);
+            sum += w * raw[k];
+            weight += w;
+        }
+
+        points[i][2] = (float)((weight > 0.0 ? sum / weight : raw[i]) + v->height);
+    }
+
+    ecs_os_free(len);
+    ecs_os_free(raw);
+}
+
+/** Measure a modifier found in this frame when what it is measured from changed: its shape and
+ * bounds, the falloff, reach and growth of its effect, and its target.
+ *
+ * @param world The world
+ * @param mods The modifiers
+ * @param m The modifier
+ * @param src The modifier found
+ */
+static void box_terrain_modifier_measure(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    box_terrain_modifier_t *m,
+    const box_terrain_modifier_src_t *src)
+{
+    const TerrainModifier *v = src->value;
+    ecs_entity_t shape = v->shape && ecs_is_alive(world, v->shape) ? v->shape : src->entity;
+    box_terrain_sculpt_t *sculpt = v->op == ModifierSculpt
+        ? box_terrain_sculpt_get(world, src->entity) : NULL;
+    uint64_t inputs = box_terrain_modifier_inputs(world, mods, src, sculpt);
+    float amp = isfinite(v->edge_noise.amplitude) ? fabsf(v->edge_noise.amplitude) : 0.0f;
+    bool bank = isfinite(v->bank) && v->bank > 0.0f &&
+        (v->op == ModifierFlatten || v->op == ModifierAdd);
+    m->emitted = src->emitted != 0;
+    if (inputs == m->inputs) {
+        goto done;
+    }
+
+    m->inputs = inputs;
+    m->value = *v;
+    m->sculpt = sculpt;
+    m->texture = box_terrain_source_texture(world, v->source);
+    m->source = v->source && ecs_is_alive(world, v->source);
+    m->falloff = isfinite(v->falloff) && v->falloff > BOX_TERRAIN_MODIFIER_FALLOFF
+        ? v->falloff : BOX_TERRAIN_MODIFIER_FALLOFF;
+    m->grow = amp + (bank ? BOX_TERRAIN_BANK_REACH : 0.0f);
+    m->reach = v->op == ModifierSmooth && isfinite(v->smooth) && v->smooth > 0.0f
+        ? v->smooth : 0.0f;
+    ecs_vec_fini_t(NULL, &m->distance.points, vec2);
+    if (sculpt) {
+        ecs_os_memset_t(&m->distance, 0, TexAreaDistance);
+        m->shaped = box_terrain_sculpt_bounds(sculpt, m->core);
+        m->sculpt_serial = sculpt->serial;
+    } else {
+        m->shaped = box_terrain_shape_distance(world, shape, mods->local, v->width, &m->distance,
+            m->core);
+    }
+
+    double edge = fmax((double)m->falloff, mods->spacing) + (double)m->grow;
+    m->distance.range = (float)edge + 2.0f;
+    m->bounds[0] = m->core[0] - edge;
+    m->bounds[1] = m->core[1] - edge;
+    m->bounds[2] = m->core[2] + edge;
+    m->bounds[3] = m->core[3] + edge;
+    box_terrain_modifier_target(world, mods, m, src, shape);
+    if (v->op == ModifierFlatten && v->target == TargetPath) {
+        box_terrain_profile_targets(m, v);
+    }
+
+done:
+    return;
+}
+
+/** Hash what the steps of a modifier are made from.
+ *
+ * @param m The modifier
+ * @return The hash
+ */
+static uint64_t box_terrain_modifier_version(
+    const box_terrain_modifier_t *m)
+{
+    uint64_t h = box_hash_bytes(BOX_HASH_SEED, &m->value, ECS_SIZEOF(TerrainModifier));
+    h = box_terrain_distance_hash(&m->distance, h);
+    h = box_hash_bytes(h, &m->falloff, ECS_SIZEOF(float) * 3);
+    h = box_hash_bytes(h, &m->target, ECS_SIZEOF(float));
+    h = box_hash_bytes(h, &m->texture, ECS_SIZEOF(bool));
+    h = box_hash_bytes(h, &m->sculpt, ECS_SIZEOF(void*));
+    if (!m->sculpt) {
+        h = box_hash_bytes(h, m->core, ECS_SIZEOF(double) * 4);
+    }
+
+    return box_hash_bytes(h, ecs_vec_first(&m->profile),
+        ecs_vec_count(&m->profile) * ECS_SIZEOF(vec3));
+}
+
+/** Read the ground at a probe from the copy of its graph once the graph of its current chain
+ * was evaluated.
+ *
+ * @param world The world
+ * @param p The probe
+ * @return Whether its value changed
+ */
+static bool box_terrain_probe_read(
+    ecs_world_t *world,
+    box_terrain_probe_t *p)
+{
+    const TextureStatus *status = ecs_get(world, p->texture, TextureStatus);
+    box_texture_copy_t copy;
+    bool result = false;
+    if (!status || status->state != LoadReady || !status->revision) {
+        goto done;
+    }
+
+    if (!box_texture_readback(world, p->texture, &copy) || copy.revision < status->revision ||
+        copy.format != ReadbackR32Float || !copy.data ||
+        copy.width < BOX_TERRAIN_PROBE_TEXELS || copy.height < BOX_TERRAIN_PROBE_TEXELS)
+    {
+        goto done;
+    }
+
+    float value = ((const float*)copy.data)[(copy.height / 2) * copy.width + copy.width / 2];
+    result = !p->known || value != p->value;
+    p->value = isfinite(value) ? value : 0.0f;
+    p->known = true;
+done:
+    return result;
+}
+
+/** Point the graph of a probe at the stack below its modifier around its point, made on first
+ * use, when the chain of the stack there changed.
+ *
+ * @param world The world
+ * @param mods The modifiers
+ * @param p The probe
+ * @param below Index of its modifier in the stack
+ */
+static void box_terrain_probe_aim(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    box_terrain_probe_t *p,
+    int32_t below)
+{
+    double h = 0.5 * BOX_TERRAIN_SCULPT_SPACING * (BOX_TERRAIN_PROBE_TEXELS - 1);
+    double window[4] = { p->x - h, p->z - h, p->x + h, p->z + h };
+    box_terrain_chain_t *chain = box_terrain_chain_acquire(world, mods, window,
+        BOX_TERRAIN_SCULPT_SPACING, below);
+    uint64_t key = chain ? chain->key : 0;
+    if (p->texture && ecs_is_alive(world, p->texture) && key == p->key) {
+        box_terrain_chain_release(world, mods, chain);
+        goto done;
+    }
+
+    if (!p->texture || !ecs_is_alive(world, p->texture)) {
+        p->texture = ecs_new_w_pair(world, EcsChildOf, mods->container);
+    }
+
+    ecs_set(world, p->texture, TextureGraph, {
+        .output = box_terrain_chain_output(mods, chain),
+        .width = BOX_TERRAIN_PROBE_TEXELS,
+        .height = BOX_TERRAIN_PROBE_TEXELS,
+        .domain = DomainWorld,
+        .window = { .x = window[0], .z = window[1], .width = (float)(2.0 * h),
+            .depth = (float)(2.0 * h) },
+        .format = GraphFloat,
+        .priority = 1e6f
+    });
+    ecs_set(world, p->texture, TextureReadback, { .keep = true });
+    box_terrain_chain_release(world, mods, p->chain);
+    p->chain = chain;
+    p->key = key;
+    p->known = false;
+done:
+    return;
+}
+
+/** Update the samples of the ground of a modifier and resolve its target once every one is
+ * known: the ground at its entity, or the profile of its path.
+ *
+ * @param world The world
+ * @param mods The modifiers
+ * @param m The modifier
+ * @param below Its index in the stack
+ * @param aim Whether the stack below may have changed, so the probes find their chains again
+ */
+static void box_terrain_modifier_probe(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    box_terrain_modifier_t *m,
+    int32_t below,
+    bool aim)
+{
+    box_terrain_probe_t *list = ecs_vec_first(&m->probes);
+    int32_t i, count = ecs_vec_count(&m->probes), known = 0;
+    bool changed = false;
+    for (i = 0; i < count; i ++) {
+        if (aim || list[i].key == UINT64_MAX) {
+            box_terrain_probe_aim(world, mods, &list[i], below);
+        }
+
+        changed |= box_terrain_probe_read(world, &list[i]);
+        known += list[i].known;
+    }
+
+    if (count && known == count && (changed || !m->resolved)) {
+        ecs_vec_set_count_t(NULL, &m->samples, float, count);
+        float *samples = ecs_vec_first(&m->samples);
+        for (i = 0; i < count; i ++) {
+            samples[i] = list[i].value;
+        }
+
+        m->resolved = true;
+        if (m->value.target == TargetGround) {
+            m->target = samples[0];
+        } else if (m->value.target == TargetPathGround) {
+            box_terrain_profile_targets(m, &m->value);
+        }
+    }
+}
+
+/** Check whether a modifier changes the heights.
+ *
+ * @param m The modifier, measured and probed
+ */
+static void box_terrain_modifier_settle(
+    box_terrain_modifier_t *m)
+{
+    const TerrainModifier *v = &m->value;
+    float strength = isfinite(v->strength) ? glm_clamp(v->strength, 0.0f, 1.0f) : 0.0f;
+    bool effect = strength > 0.0f;
+    if (v->op == ModifierAdd) {
+        effect = effect && v->height != 0.0f && isfinite(v->height);
+    } else if (v->op == ModifierSmooth) {
+        effect = effect && m->reach > 0.0f;
+    } else if (v->op == ModifierImage) {
+        effect = effect && v->source && m->source;
+    }
+
+    m->drawn = m->shaped && m->resolved && effect &&
+        (v->op != ModifierFlatten || isfinite(m->target));
+}
+
+/** Write the TerrainModifierStatus of a modifier when it changed.
+ *
+ * @param world The world
+ * @param m The modifier
+ */
+static void box_terrain_modifier_status(
+    ecs_world_t *world,
+    box_terrain_modifier_t *m)
+{
+    const TerrainModifier *v = &m->value;
+    bool path = v->target == TargetPath || v->target == TargetPathGround;
+    float target = v->target == TargetGround || v->target == TargetFixed ? m->target : 0.0f;
+    const float *samples = ecs_vec_first(&m->samples);
+    int32_t i, n = ecs_vec_count(&m->samples);
+    uint64_t h = box_hash_bytes(BOX_HASH_SEED, &m->resolved, ECS_SIZEOF(bool));
+    h = box_hash_bytes(h, &target, ECS_SIZEOF(float));
+    h = box_hash_bytes(h, &path, ECS_SIZEOF(bool));
+    h = box_hash_bytes(h, samples, n * ECS_SIZEOF(float));
+    h = box_hash_bytes(h, ecs_vec_first(&m->line), ecs_vec_count(&m->line) * ECS_SIZEOF(vec3));
+    if (h == m->status && ecs_has(world, m->entity, TerrainModifierStatus)) {
+        goto done;
+    }
+
+    m->status = h;
+    TerrainModifierStatus *s = ecs_ensure(world, m->entity, TerrainModifierStatus);
+    s->resolved = m->resolved;
+    s->target = target;
+    ecs_vec_clear(&s->heights);
+    for (i = 0; path && m->resolved && i < n; i ++) {
+        *ecs_vec_append_t(NULL, &s->heights, float) = samples[i];
+    }
+
+    if (path && m->resolved && v->target == TargetPath) {
+        const vec3 *points = ecs_vec_first(&m->line);
+        for (i = 0; i < ecs_vec_count(&m->line); i ++) {
+            *ecs_vec_append_t(NULL, &s->heights, float) = points[i][2];
+        }
+    }
+
+    ecs_modified(world, m->entity, TerrainModifierStatus);
+done:
+    return;
+}
+
+/** Free a modifier, its probes and its shape.
+ *
+ * @param world The world or a stage
+ * @param mods The modifiers
+ * @param m The modifier
+ */
+static void box_terrain_modifier_free(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    box_terrain_modifier_t *m)
+{
+    box_terrain_probes_set(world, mods, m, NULL, 0);
+    ecs_vec_fini_t(NULL, &m->probes, box_terrain_probe_t);
+    ecs_vec_fini_t(NULL, &m->samples, float);
+    ecs_vec_fini_t(NULL, &m->profile, vec3);
+    ecs_vec_fini_t(NULL, &m->line, vec3);
+    ecs_vec_fini_t(NULL, &m->distance.points, vec2);
+    ecs_os_free(m);
+}
+
+/** Get the modifiers of a terrain, made on first use.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @return The modifiers
+ */
+static box_terrain_modifiers_t* box_terrain_modifiers_ensure(
+    ecs_world_t *world,
+    ecs_entity_t terrain)
+{
+    TerrainModifiers *c = ecs_ensure(world, terrain, TerrainModifiers);
+    if (!c->mods) {
+        c->mods = ecs_os_calloc_t(box_terrain_modifiers_t);
+        c->mods->terrain = terrain;
+        ecs_map_init(&c->mods->chains, NULL);
+        ecs_modified(world, terrain, TerrainModifiers);
+    }
+
+    return c->mods;
+}
+
+/** Get the modifiers of a terrain, made with a container in its scene on first use.
+ *
+ * @param world The world
+ * @param frame The terrain in this frame
+ * @return The modifiers, NULL when the world has no TerrainModifier and the terrain had none
+ */
+static box_terrain_modifiers_t* box_terrain_modifiers_of(
+    ecs_world_t *world,
+    const box_terrain_frame_t *frame)
+{
+    const TerrainModifiers *c = ecs_get(world, frame->entity, TerrainModifiers);
+    box_terrain_modifiers_t *result = c ? c->mods : NULL;
+    if (!result && !ecs_count_id(world, ecs_id(TerrainModifier))) {
+        goto done;
+    }
+
+    if (!result) {
+        result = box_terrain_modifiers_ensure(world, frame->entity);
+    }
+
+    if (!result->container || !ecs_is_alive(world, result->container)) {
+        result->container = frame->scene
+            ? ecs_new_w_pair(world, EcsChildOf, frame->scene) : ecs_new(world);
+    }
+
+done:
+    return result;
+}
+
+/** Match the modifiers found in this frame to those kept, measure them, and dirty the bounds of
+ * those that are gone.
+ *
+ * @param world The world
+ * @param mods The modifiers, with their sources
+ */
+static void box_terrain_modifiers_match(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods)
+{
+    ecs_vec_t list = {0};
+    box_terrain_modifier_t **prev = ecs_vec_first(&mods->list);
+    int32_t i, k, prev_count = ecs_vec_count(&mods->list);
+    const box_terrain_modifier_src_t *src = ecs_vec_first(&mods->sources);
+    for (i = 0; i < ecs_vec_count(&mods->sources); i ++) {
+        box_terrain_modifier_t *m = NULL;
+        for (k = 0; k < prev_count && !m; k ++) {
+            if (prev[k] && prev[k]->entity == src[i].entity) {
+                m = prev[k];
+                prev[k] = NULL;
+            }
+        }
+
+        if (!m) {
+            m = ecs_os_calloc_t(box_terrain_modifier_t);
+            m->entity = src[i].entity;
+        }
+
+        box_terrain_modifier_measure(world, mods, m, &src[i]);
+        *ecs_vec_append_t(NULL, &list, box_terrain_modifier_t*) = m;
+    }
+
+    for (k = 0; k < prev_count; k ++) {
+        if (prev[k]) {
+            if (prev[k]->last_drawn) {
+                box_terrain_modifiers_dirty_add(mods, prev[k]->last);
+            }
+
+            box_terrain_modifier_free(world, mods, prev[k]);
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &mods->list, box_terrain_modifier_t*);
+    mods->list = list;
+}
+
+/** Dirty the bounds before and after of a modifier whose state changed. A sculpt that keeps
+ * drawing dirties the tiles it added instead (box_terrain_sculpt_flush).
+ *
+ * @param mods The modifiers
+ * @param m The modifier, measured, probed and settled
+ * @param below The modifier below it in the stack, 0 for none, so a change of the order dirties
+ * the modifiers that moved
+ */
+static void box_terrain_modifier_mark(
+    box_terrain_modifiers_t *mods,
+    box_terrain_modifier_t *m,
+    ecs_entity_t below)
+{
+    uint64_t state = box_hash_bytes(m->version, &m->drawn, ECS_SIZEOF(bool));
+    state = box_hash_bytes(state, &below, ECS_SIZEOF(ecs_entity_t));
+    bool kept = m->sculpt && m->drawn && m->last_drawn;
+    if (!m->sculpt) {
+        state = box_hash_bytes(state, m->bounds, ECS_SIZEOF(double) * 4);
+    }
+
+    if (state != m->state && !kept) {
+        if (m->last_drawn) {
+            box_terrain_modifiers_dirty_add(mods, m->last);
+        }
+
+        if (m->drawn) {
+            box_terrain_modifiers_dirty_add(mods, m->bounds);
+        }
+    }
+
+    ecs_os_memcpy_n(m->last, m->bounds, double, 4);
+    m->last_drawn = m->drawn;
+    m->state = state;
+}
+
+void box_terrain_modifiers_update(
+    ecs_world_t *world,
+    const box_terrain_frame_t *frame)
+{
+    box_terrain_modifiers_t *mods = box_terrain_modifiers_of(world, frame);
+    int32_t i, count;
+    if (!mods) {
+        goto done;
+    }
+
+    ecs_vec_clear(&mods->dirty);
+    box_terrain_position(world, frame->entity, mods->local);
+    mods->height = frame->value.height;
+    mods->spacing = box_terrain_modifiers_spacing(&frame->value);
+    box_terrain_modifiers_gather(world, mods);
+    box_terrain_modifiers_match(world, mods);
+    box_terrain_modifier_t **list = ecs_vec_first(&mods->list);
+    count = ecs_vec_count(&mods->list);
+    for (i = 0; i < count; i ++) {
+        box_terrain_modifier_t *m = list[i];
+        if (m->sculpt) {
+            box_terrain_sculpt_flush(world, m->sculpt, frame->scene, &mods->dirty);
+        }
+    }
+
+    bool aim = ecs_vec_count(&mods->dirty) > 0;
+    for (i = 0; i < count; i ++) {
+        box_terrain_modifier_t *m = list[i];
+        box_terrain_modifier_probe(world, mods, m, i, aim);
+        box_terrain_modifier_settle(m);
+        m->version = box_terrain_modifier_version(m);
+        box_terrain_modifier_mark(mods, m, i ? list[i - 1]->entity : 0);
+        aim |= ecs_vec_count(&mods->dirty) > 0;
+        box_terrain_modifier_status(world, m);
+    }
+
+    mods->updates ++;
+done:
+    return;
+}
+
+bool box_terrain_modifiers_touch(
+    const box_terrain_modifiers_t *mods,
+    const double window[4])
+{
+    const double *r = mods ? ecs_vec_first(&mods->dirty) : NULL;
+    int32_t i, n = mods ? ecs_vec_count(&mods->dirty) / 4 : 0;
+    bool result = false;
+    for (i = 0; i < n && !result; i ++) {
+        const double *b = &r[i * 4];
+        result = !(b[0] > window[2] || b[2] < window[0] || b[1] > window[3] || b[3] < window[1]);
+    }
+
+    return result;
+}
+
+box_terrain_modifiers_t* box_terrain_modifiers_get(
+    const ecs_world_t *world,
+    ecs_entity_t terrain)
+{
+    const TerrainModifiers *c = terrain && ecs_id(TerrainModifiers)
+        ? ecs_get(world, terrain, TerrainModifiers) : NULL;
+
+    return c ? c->mods : NULL;
+}
+
+void box_terrain_modifiers_emit(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    const ecs_entity_t *modifiers,
+    int32_t count)
+{
+    box_terrain_modifiers_t *mods = box_terrain_modifiers_ensure(world, terrain);
+    ecs_vec_set_count_t(NULL, &mods->emitted, ecs_entity_t, count);
+    ecs_os_memcpy_n(ecs_vec_first(&mods->emitted), modifiers, ecs_entity_t, count);
+}
+
+const double* box_terrain_modifier_dirty(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    int32_t *count)
+{
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    *count = mods ? ecs_vec_count(&mods->dirty) / 4 : 0;
+
+    return *count ? ecs_vec_first(&mods->dirty) : NULL;
+}
+
+/** Free the modifiers of a terrain and their chains, without deleting entities.
+ *
+ * @param mods The modifiers, NULL for none
+ */
+static void box_terrain_modifiers_free(
+    box_terrain_modifiers_t *mods)
+{
+    int32_t i;
+    if (!mods) {
+        goto done;
+    }
+
+    for (i = 0; i < ecs_vec_count(&mods->list); i ++) {
+        box_terrain_modifier_t *m = ecs_vec_get_t(&mods->list, box_terrain_modifier_t*, i)[0];
+        ecs_vec_fini_t(NULL, &m->probes, box_terrain_probe_t);
+        ecs_vec_fini_t(NULL, &m->samples, float);
+        ecs_vec_fini_t(NULL, &m->profile, vec3);
+        ecs_vec_fini_t(NULL, &m->line, vec3);
+        ecs_vec_fini_t(NULL, &m->distance.points, vec2);
+        ecs_os_free(m);
+    }
+
+    ecs_map_iter_t it = ecs_map_iter(&mods->chains);
+    while (ecs_map_next(&it)) {
+        ecs_os_free(ecs_map_ptr(&it));
+    }
+
+    ecs_map_fini(&mods->chains);
+    ecs_vec_fini_t(NULL, &mods->list, box_terrain_modifier_t*);
+    ecs_vec_fini_t(NULL, &mods->dirty, double);
+    ecs_vec_fini_t(NULL, &mods->emitted, ecs_entity_t);
+    ecs_vec_fini(NULL, &mods->sources, ECS_SIZEOF(box_terrain_modifier_src_t));
+    ecs_os_free(mods);
+done:
+    return;
+}
+
+void box_terrain_modifiers_release(
+    ecs_world_t *world,
+    ecs_entity_t e)
+{
+    const TerrainModifiers *c = ecs_get(world, e, TerrainModifiers);
+    if (c && c->mods && c->mods->container && ecs_is_alive(world, c->mods->container) &&
+        !ecs_is_fini(world))
+    {
+        ecs_delete(world, c->mods->container);
+    }
+
+    ecs_remove(world, e, TerrainModifiers);
+}
+
+/** Free the modifiers of TerrainModifiers values, without deleting entities.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti The type info
+ */
+static void box_terrain_modifiers_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TerrainModifiers *values = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_terrain_modifiers_free(values[i].mods);
+        values[i].mods = NULL;
+    }
+}
+
+/** Move TerrainModifiers values with their modifiers.
+ *
+ * @param dst The values moved to
+ * @param src The values moved from, left without modifiers
+ * @param count Number of values
+ * @param ti The type info
+ */
+static void box_terrain_modifiers_move(
+    void *dst,
+    void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TerrainModifiers *to = dst, *from = src;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_terrain_modifiers_free(to[i].mods);
+        to[i].mods = from[i].mods;
+        from[i].mods = NULL;
+    }
+}
+
+/** Copy TerrainModifiers: a copy keeps modifiers of its own, made by its first update.
+ *
+ * @param dst The values copied to
+ * @param src The values copied from
+ * @param count Number of values
+ * @param ti The type info
+ */
+static void box_terrain_modifiers_copy(
+    void *dst,
+    const void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)dst;
+    (void)src;
+    (void)count;
+    (void)ti;
+}
+
+void box_terrain_modifier_import(
+    ecs_world_t *world)
+{
+    box_types_default(world, TerrainModifier, {
+        .strength = 1.0f
+    });
+    box_owned_hooks(world, TerrainModifierStatus,
+        BOX_OWNED_VEC(TerrainModifierStatus, heights, float));
+    ecs_add_id(world, ecs_id(TerrainModifierStatus), RuntimeState);
+    ecs_add_pair(world, ecs_id(TerrainModifierStatus), EcsOnInstantiate, EcsDontInherit);
+    ECS_COMPONENT_DEFINE(world, TerrainModifiers);
+    ecs_set_hooks(world, TerrainModifiers, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_terrain_modifiers_dtor,
+        .move = box_terrain_modifiers_move,
+        .copy = box_terrain_modifiers_copy
+    });
+    ecs_add_pair(world, ecs_id(TerrainModifiers), EcsOnInstantiate, EcsDontInherit);
+    box_terrain_sculpt_import(world);
+}

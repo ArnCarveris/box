@@ -93,6 +93,7 @@ typedef struct box_terrain_ctx_t {
     ecs_vec_t frames;       /**< box_terrain_frame_t, the terrains to update this frame */
     ecs_entity_t module;    /**< The box.terrain module */
     ecs_entity_t texture_observer; /**< The TextureStatus observer, made with the first terrain */
+    bool kinds;             /**< The node kinds of the modifiers are registered */
 } box_terrain_ctx_t;
 
 /** Get the edge of a tile of a level.

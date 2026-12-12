@@ -138,14 +138,7 @@ static void box_terrain_areas_gather(
     }
 }
 
-/** Get the transform of an entity as its Position, Rotation and Scale and those of its ancestors
- * compose it, without waiting for its WorldTransform.
- *
- * @param world The world
- * @param e The entity
- * @param out Receives the transform
- */
-static void box_terrain_area_transform(
+void box_terrain_transform(
     const ecs_world_t *world,
     ecs_entity_t e,
     WorldTransform *out)
@@ -188,21 +181,26 @@ static void box_terrain_bounds_add(
  * @param origin The position of the frame of the terrain
  * @param flat The point is of a Path2D, whose y is z
  * @param p The point
- * @param out Receives the x and z, double each
+ * @param stride Doubles per point: 2 for x and z, 3 for x, z and y
+ * @param out Receives the point
  */
 static void box_terrain_shape_point(
     const WorldTransform *t,
     const double origin[3],
     bool flat,
     const vec3 p,
+    int32_t stride,
     ecs_vec_t *out)
 {
     vec3 local = { p[0], flat ? 0.0f : p[1], flat ? p[1] : p[2] };
     dvec3 w;
     box_transform_point(t, local, w);
-    double *v = ecs_vec_grow_t(NULL, out, double, 2);
+    double *v = ecs_vec_grow_t(NULL, out, double, stride);
     v[0] = w[0] - origin[0];
     v[1] = w[2] - origin[2];
+    if (stride > 2) {
+        v[2] = w[1] - origin[1];
+    }
 }
 
 /** Measure a path as points, each curve in as many steps as keep it within a tolerance.
@@ -212,7 +210,8 @@ static void box_terrain_shape_point(
  * @param t The transform of the shape
  * @param origin The position of the frame of the terrain
  * @param tolerance Meters a curve may stray from its steps, before the transform
- * @param out Receives x and z of each point, cleared first
+ * @param stride Doubles per point: 2 for x and z, 3 for x, z and y
+ * @param out Receives each point, cleared first
  */
 static void box_terrain_shape_path(
     const Path2D *p2,
@@ -220,6 +219,7 @@ static void box_terrain_shape_path(
     const WorldTransform *t,
     const double origin[3],
     double tolerance,
+    int32_t stride,
     ecs_vec_t *out)
 {
     int32_t i, k, n = p2 ? box_path2_count(p2) : box_path3_count(p3);
@@ -229,7 +229,7 @@ static void box_terrain_shape_path(
         PathSegmentKind kind = p2 ? box_path2_cubic(p2, i, c) : box_path3_cubic(p3, i, c);
         int32_t steps = 1;
         if (!i) {
-            box_terrain_shape_point(t, origin, p2 != NULL, c[0], out);
+            box_terrain_shape_point(t, origin, p2 != NULL, c[0], stride, out);
         }
 
         if (kind != PathLine) {
@@ -254,20 +254,22 @@ static void box_terrain_shape_path(
                     3.0f * r * s * s * c[2][j] + s * s * s * c[3][j];
             }
 
-            box_terrain_shape_point(t, origin, p2 != NULL, q, out);
+            box_terrain_shape_point(t, origin, p2 != NULL, q, stride, out);
         }
     }
 }
 
-/** Measure the outline of a path as the points of a TexAreaDistance, coarser until the segments
- * fit the node, every k-th point of a polyline that is still too long.
+/** Measure the outline of a path as at most max points, coarser until they fit, every k-th
+ * point of a polyline that is still too long.
  *
  * @param p2 The Path2D, NULL for p3
  * @param p3 The Path3D, NULL for p2
  * @param t The transform of the shape
  * @param origin The position of the frame of the terrain
  * @param closed The path is closed, its last point the first
- * @param out Receives the points, double x and z each
+ * @param max Most points
+ * @param stride Doubles per point: 2 for x and z, 3 for x, z and y
+ * @param out Receives the points
  * @return Points
  */
 static int32_t box_terrain_shape_outline(
@@ -276,15 +278,17 @@ static int32_t box_terrain_shape_outline(
     const WorldTransform *t,
     const double origin[3],
     bool closed,
+    int32_t max,
+    int32_t stride,
     ecs_vec_t *out)
 {
     double tolerance = BOX_TERRAIN_AREA_TOLERANCE;
-    int32_t n = 0, i, tries;
+    int32_t n = 0, i, k, tries;
     for (tries = 0; tries < 16; tries ++) {
-        box_terrain_shape_path(p2, p3, t, origin, tolerance, out);
-        n = ecs_vec_count(out) / 2;
+        box_terrain_shape_path(p2, p3, t, origin, tolerance, stride, out);
+        n = ecs_vec_count(out) / stride;
         n -= closed && n > 1 ? 1 : 0;
-        if (n <= BOX_TEX_AREA_SEGMENTS) {
+        if (n <= max) {
             break;
         }
 
@@ -292,24 +296,61 @@ static int32_t box_terrain_shape_outline(
     }
 
     double *v = ecs_vec_first(out);
-    if (n > BOX_TEX_AREA_SEGMENTS) {
-        int32_t step = (n + BOX_TEX_AREA_SEGMENTS - 1) / BOX_TEX_AREA_SEGMENTS, m = 0;
+    if (n > max) {
+        int32_t step = (n + max - 1) / max, m = 0;
         for (i = 0; i < n; i += step) {
-            v[m * 2] = v[i * 2];
-            v[m * 2 + 1] = v[i * 2 + 1];
+            for (k = 0; k < stride; k ++) {
+                v[m * stride + k] = v[i * stride + k];
+            }
+
             m ++;
         }
 
         if (!closed && (n - 1) % step) {
-            v[m * 2] = v[(n - 1) * 2];
-            v[m * 2 + 1] = v[(n - 1) * 2 + 1];
+            for (k = 0; k < stride; k ++) {
+                v[m * stride + k] = v[(n - 1) * stride + k];
+            }
+
             m ++;
         }
 
-        n = m < BOX_TEX_AREA_SEGMENTS ? m : BOX_TEX_AREA_SEGMENTS;
+        n = m < max ? m : max;
     }
 
     return n;
+}
+
+int32_t box_terrain_shape_profile(
+    const ecs_world_t *world,
+    ecs_entity_t shape,
+    const double origin[3],
+    int32_t max,
+    ecs_vec_t *out)
+{
+    const Path2D *p2 = ecs_get(world, shape, Path2D);
+    const Path3D *p3 = p2 ? NULL : ecs_get(world, shape, Path3D);
+    WorldTransform t;
+    int32_t result = 0;
+    ecs_vec_clear(out);
+    p2 = p2 && box_path2_valid(p2) ? p2 : NULL;
+    p3 = p3 && box_path3_valid(p3) ? p3 : NULL;
+    if (p2 || p3) {
+        bool closed = p2 ? p2->closed : p3->closed;
+        box_terrain_transform(world, shape, &t);
+        result = box_terrain_shape_outline(p2, p3, &t, origin, closed, closed ? max - 1 : max,
+            3, out);
+        ecs_vec_set_count_t(NULL, out, double, result * 3);
+        if (closed && result > 1) {
+            double *v = ecs_vec_grow_t(NULL, out, double, 3);
+            const double *first = ecs_vec_first(out);
+            v[0] = first[0];
+            v[1] = first[1];
+            v[2] = first[2];
+            result ++;
+        }
+    }
+
+    return result;
 }
 
 bool box_terrain_shape_distance(
@@ -333,12 +374,13 @@ bool box_terrain_shape_distance(
     bounds[2] = bounds[3] = -DBL_MAX;
     p2 = p2 && box_path2_valid(p2) ? p2 : NULL;
     p3 = p3 && box_path3_valid(p3) ? p3 : NULL;
-    box_terrain_area_transform(world, shape, &t);
+    box_terrain_transform(world, shape, &t);
     out->width = band;
     if (p2 || p3) {
         bool closed = p2 ? p2->closed : p3->closed;
         ecs_vec_t pts = {0};
-        n = box_terrain_shape_outline(p2, p3, &t, origin, closed, &pts);
+        n = box_terrain_shape_outline(p2, p3, &t, origin, closed, BOX_TEX_AREA_SEGMENTS, 2,
+            &pts);
         const double *v = ecs_vec_first(&pts);
         for (i = 0; i < n; i ++) {
             box_terrain_bounds_add(bounds, v[i * 2], v[i * 2 + 1]);
@@ -385,15 +427,7 @@ bool box_terrain_shape_distance(
     return result;
 }
 
-/** Hash the components the shape of an area is measured from: its path or outline and the
- * transforms of the entity and its ancestors.
- *
- * @param world The world
- * @param shape The entity with the shape
- * @param h The running hash
- * @return The hash
- */
-static uint64_t box_terrain_shape_hash(
+uint64_t box_terrain_shape_hash(
     const ecs_world_t *world,
     ecs_entity_t shape,
     uint64_t h)
@@ -403,7 +437,7 @@ static uint64_t box_terrain_shape_hash(
     const Ellipse *ellipse = ecs_get(world, shape, Ellipse);
     const Rectangle *rect = ecs_get(world, shape, Rectangle);
     WorldTransform t;
-    box_terrain_area_transform(world, shape, &t);
+    box_terrain_transform(world, shape, &t);
     h = box_hash_bytes(h, &t.position, ECS_SIZEOF(dvec3));
     h = box_hash_bytes(h, &t.basis, ECS_SIZEOF(mat3));
     if (p2) {
@@ -626,13 +660,7 @@ static float box_terrain_area_range(
     return 0.5f * falloff + amp + glm_min(edge, 1024.0f) + BOX_TERRAIN_AREA_RANGE;
 }
 
-/** Hash a TexAreaDistance.
- *
- * @param d The node
- * @param h The running hash
- * @return The hash
- */
-static uint64_t box_terrain_distance_hash(
+uint64_t box_terrain_distance_hash(
     const TexAreaDistance *d,
     uint64_t h)
 {
