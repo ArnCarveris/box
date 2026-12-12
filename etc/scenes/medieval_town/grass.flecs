@@ -1,0 +1,74 @@
+using box.grass
+
+town_grass {
+  sward {
+    Grass: {
+      terrain: v2_terrain,
+      materials: [
+        {terrain_mats.meadow, 1, 1},
+        {terrain_mats.grass, 0.75, 0.75},
+        {terrain_mats.dry_grass, 0.4, 0.9},
+        {terrain_mats.worn_grass, 0.3, 0.3},
+        {terrain_mats.moss, 0.3, 0.3},
+        {terrain_mats.bank_earth, 0.12, 0.5}
+      ],
+      slope: {max: 36, fade: 8},
+      density: 44,
+      min_height: 0.16,
+      max_height: 0.5,
+      fold_height: 0.1,
+      min_width: 0.022,
+      max_width: 0.042,
+      base_color: {38, 60, 22},
+      tip_color: {150, 162, 74},
+      clump_size: 0.9,
+      clump_follow: 0.6,
+      variation: 1,
+      lod: [10, 30, 85],
+      shadow_distance: 16,
+      seed: 3
+    }
+  }
+
+  wheat {
+    Grass: {
+      terrain: v2_terrain,
+      materials: [{terrain_mats.wheat_x, 1, 1}, {terrain_mats.wheat_z, 1, 1}],
+      density: 48,
+      min_height: 0.6,
+      max_height: 0.9,
+      fold_height: 0,
+      min_width: 0.018,
+      max_width: 0.032,
+      base_color: {104, 92, 44},
+      tip_color: {222, 190, 112},
+      clump_size: 0.45,
+      clump_follow: 0.85,
+      variation: 0.3,
+      lod: [12, 36, 110],
+      shadow_distance: 20,
+      seed: 5
+    }
+  }
+
+  reeds {
+    Grass: {
+      terrain: v2_terrain,
+      materials: [{terrain_mats.shore, 1, 1}],
+      density: 22,
+      min_height: 0.7,
+      max_height: 1.5,
+      fold_height: 0,
+      min_width: 0.02,
+      max_width: 0.04,
+      base_color: {44, 62, 30},
+      tip_color: {150, 142, 82},
+      clump_size: 0.8,
+      clump_follow: 0.9,
+      variation: 0.5,
+      lod: [14, 40, 90],
+      shadow_distance: 16,
+      seed: 7
+    }
+  }
+}

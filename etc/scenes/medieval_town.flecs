@@ -4,7 +4,6 @@ include medieval_town/stone
 include medieval_town/prop_textures
 include medieval_town/prop_shapes
 include medieval_town/props
-include medieval_town/farmland_textures
 include medieval_town/vegetation
 include medieval_town/buildings
 include medieval_town/effects
@@ -26,6 +25,8 @@ include medieval_town/lower_houses
 include medieval_town/upper_houses
 include medieval_town/riverside_houses
 include medieval_town/fill
+include medieval_town/countryside
+include medieval_town/grass
 include medieval_town/hud
 
 using box.surface

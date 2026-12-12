@@ -57,26 +57,4 @@ bank_rocks {
   prefab rock_d { BankRock body(seed: 14, size: 1.5, flatness: 0.25, cracks: 0.3, moss: 0.5) { Position: {0, 0, 0} } }
   prefab rock_e { BankRock body(seed: 15, size: 1.1, flatness: 0.35, cracks: 0.2, moss: 0.45) { Position: {0, 0, 0} } }
   prefab rock_f { BankRock body(seed: 16, size: 2.4, flatness: 0.55, cracks: 0.8, moss: 0.6) { Position: {0, 0, 0} } }
-
-  template BankRocks {
-    prop seed: i32 = 0
-    prop width: f32 = 112
-    prop depth: f32 = 112
-    prop low: f32 = -1.6
-    prop high: f32 = 0.6
-
-    Scatter: {items: [{rock_a, 2}, {rock_b, 2}, {rock_c, 1}, {rock_d, 3}, {rock_e, 3}, {rock_f, 2}],
-      density: 45, spacing: 1.9, mode: ScatterPoisson, seed: seed, extent: [width, depth],
-      ground: v2_terrain, height_min: low, height_max: high, slope_min: 28, slope_max: 90,
-      align: 0.85, sink: 0.5, scale_min: 0.9, scale_max: 1.9, spatial_ignore: true}
-  }
-
-  BankRocks moat_nw(seed: 101, width: 118, depth: 126) { Position: {-140, 0, -130} }
-  BankRocks moat_ne(seed: 102, width: 118, depth: 126) { Position: {-22, 0, -130} }
-  BankRocks moat_sw(seed: 103, width: 118, depth: 126) { Position: {-140, 0, -4} }
-  BankRocks moat_se(seed: 104, width: 118, depth: 126) { Position: {-22, 0, -4} }
-  BankRocks river_0(seed: 111, width: 76, depth: 112, low: -3.4, high: 16) { Position: {96, 0, -224} }
-  BankRocks river_1(seed: 112, width: 76, depth: 112, low: -3.4, high: 16) { Position: {96, 0, -112} }
-  BankRocks river_2(seed: 113, width: 76, depth: 112, low: -3.4, high: 16) { Position: {96, 0, 0} }
-  BankRocks river_3(seed: 114, width: 76, depth: 112, low: -3.4, high: 16) { Position: {96, 0, 112} }
 }
