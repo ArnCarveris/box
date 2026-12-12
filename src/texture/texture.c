@@ -9,7 +9,9 @@
 
 #define BOX_TEXTURE_IMPL
 #include "texture.h"
+#include "../render/render.h"
 #include <math.h>
+#include <stdarg.h>
 
 ECS_COMPONENT_DECLARE(TextureStatus);
 ECS_COMPONENT_DECLARE(TextureRegistry);
@@ -128,22 +130,56 @@ uint32_t box_textures_revision(
     return tex ? tex->revision : 0;
 }
 
-int32_t box_textures_quality(
+/** Compute the texture quality and the sampler anisotropy from the surfaces: the most any
+ * surface asks for, the defaults without surfaces.
+ *
+ * @param world The world or a stage
+ * @param t The registry, receives the quality and the anisotropy
+ * @param force Compute them also when no surface changed since the last time
+ * @return Whether a quality that was computed before changed
+ */
+static bool box_textures_surfaces_read(
     const ecs_world_t *world,
-    const box_textures_t *t)
+    box_textures_t *t,
+    bool force)
 {
-    int32_t result = 0, i;
+    int32_t quality = 0, anisotropy = 0, previous = t->quality, i;
+    bool result = false;
+    if (!force && !ecs_query_changed(t->surfaces)) {
+        goto done;
+    }
+
     ecs_iter_t it = ecs_query_iter(world, t->surfaces);
     while (ecs_query_next(&it)) {
         const Surface *s = ecs_field(&it, Surface, 0);
         for (i = 0; i < it.count; i ++) {
             int32_t q = s[i].texture_quality ? (int32_t)s[i].texture_quality
                 : BOX_TEXTURE_QUALITY_DEFAULT;
-            result = q > result ? q : result;
+            int32_t a = s[i].anisotropy == AnisotropyDefault
+                ? BOX_RENDER_ANISOTROPY_DEFAULT
+                : (int32_t)s[i].anisotropy;
+            quality = q > quality ? q : quality;
+            anisotropy = a > anisotropy ? a : anisotropy;
         }
     }
 
-    return result ? result : BOX_TEXTURE_QUALITY_DEFAULT;
+    anisotropy = anisotropy ? anisotropy : BOX_RENDER_ANISOTROPY_DEFAULT;
+    t->quality = quality ? quality : BOX_TEXTURE_QUALITY_DEFAULT;
+    t->anisotropy = (uint32_t)(anisotropy > 16 ? 16 : anisotropy);
+    result = previous && previous != t->quality;
+done:
+    return result;
+}
+
+uint32_t box_textures_anisotropy(
+    const ecs_world_t *world,
+    box_textures_t *t)
+{
+    if (!t->anisotropy) {
+        box_textures_surfaces_read(world, t, true);
+    }
+
+    return t->anisotropy;
 }
 
 /** Write the status of a texture. A change of its state or revision builds the graphs that
@@ -205,6 +241,42 @@ static void box_texture_work(
     }
 }
 
+/** Give a texture a new image: queue it for the backend, set its Texture size and make its
+ * status Ready at the next revision.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param tex The registry entry of the texture
+ * @param pixels The rows of the image, taken over
+ * @param width Width of the image
+ * @param height Height of the image
+ * @param single_channel Whether the rows are R8 instead of RGBA8
+ */
+static void box_texture_accept(
+    ecs_world_t *world,
+    box_textures_t *t,
+    box_texture_t *tex,
+    uint8_t *pixels,
+    int32_t width,
+    int32_t height,
+    bool single_channel)
+{
+    ecs_entity_t e = tex->entity;
+    int32_t revision = box_texture_revision(world, e);
+    ecs_os_free(tex->pixels);
+    tex->pixels = pixels;
+    tex->width = width;
+    tex->height = height;
+    tex->single_channel = single_channel;
+    if (!tex->queued) {
+        tex->queued = true;
+        *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = e;
+    }
+
+    ecs_set(world, e, Texture, { .width = width, .height = height });
+    box_texture_status(world, e, LoadReady, revision + 1, NULL);
+}
+
 /** Hand the result of the newest load of a texture to it.
  *
  * @param world The world
@@ -230,19 +302,9 @@ static void box_texture_complete(
         goto done;
     }
 
-    ecs_os_free(tex->pixels);
-    tex->pixels = job->pixels;
-    tex->width = job->width;
-    tex->height = job->height;
-    tex->single_channel = job->single_channel;
+    box_texture_accept(world, t, tex, job->pixels, job->width, job->height,
+        job->single_channel);
     job->pixels = NULL;
-    if (!tex->queued) {
-        tex->queued = true;
-        *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = job->entity;
-    }
-
-    ecs_set(world, job->entity, Texture, { .width = job->width, .height = job->height });
-    box_texture_status(world, job->entity, LoadReady, revision + 1, NULL);
 done:
     return;
 }
@@ -302,6 +364,33 @@ void box_texture_fail(
     box_texture_status(world, e, LoadFailed, box_texture_revision(world, e), error);
 }
 
+/** Fail the load of a texture without a job with an error that names the texture.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param e The texture entity
+ * @param fmt Format of the problem, after the name of the texture
+ * @param ... Arguments of the format
+ */
+static void box_texture_failf(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t e,
+    const char *fmt,
+    ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    char *problem = flecs_vasprintf(fmt, args);
+    va_end(args);
+    char *name = ecs_get_path(world, e);
+    char *error = flecs_asprintf("texture '%s': %s", name, problem);
+    box_texture_fail(world, t, e, error);
+    ecs_os_free(error);
+    ecs_os_free(name);
+    ecs_os_free(problem);
+}
+
 /** Submit the job of a texture: the decode of a file or a generation.
  *
  * @param world The world or a stage
@@ -345,7 +434,7 @@ static int32_t box_texture_quality_of(
     box_textures_t *t)
 {
     if (!t->quality) {
-        t->quality = box_textures_quality(world, t);
+        box_textures_surfaces_read(world, t, true);
     }
 
     return t->quality;
@@ -360,16 +449,8 @@ void box_texture_capped_size(
     int32_t *height_out)
 {
     double w = width > 0 ? width : 512;
-    double h = height > 0 ? height : w;
-    double largest = w > h ? w : h;
-    int32_t quality = box_texture_quality_of(world, t);
-    if (quality > 0 && largest > quality) {
-        w *= quality / largest;
-        h *= quality / largest;
-    }
-
-    *width_out = w < 1 ? 1 : (int32_t)floor(w + 0.5);
-    *height_out = h < 1 ? 1 : (int32_t)floor(h + 0.5);
+    box_texture_cap(w, height > 0 ? height : w, box_texture_quality_of(world, t), width_out,
+        height_out);
 }
 
 /** Submit a decode of the TexturePath of an entity.
@@ -414,17 +495,13 @@ static void box_texture_request_gen(
         bool exists = ecs_is_alive(world, gen->source);
         field = exists ? ecs_get(world, gen->source, TextureGen) : NULL;
         if (!field || !ecs_vec_count(&field->layers)) {
-            char *name = ecs_get_path(world, e);
             char *source = exists ? ecs_get_path(world, gen->source) : NULL;
             const char *deleted = exists ? NULL : ecs_map_get_deref(&t->gen_dirty, char,
                 gen->source);
             const char *source_name = source ? source : deleted;
-            char *error = flecs_asprintf("texture '%s': source '%s' has no Gen with "
-                "layers", name, source_name ? source_name : "(deleted)");
-            box_texture_fail(world, t, e, error);
-            ecs_os_free(error);
+            box_texture_failf(world, t, e, "source '%s' has no Gen with layers",
+                source_name ? source_name : "(deleted)");
             ecs_os_free(source);
-            ecs_os_free(name);
             goto done;
         }
     }
@@ -453,13 +530,9 @@ static void box_texture_request_gen(
         if (index < 0 || index >= desc->layer_count ||
             desc->layers[index].kind == GenNoise)
         {
-            char *name = ecs_get_path(world, e);
-            char *error = flecs_asprintf("texture '%s': palette_layer %d %s", name, index,
+            box_texture_failf(world, t, e, "palette_layer %d %s", index,
                 index < 0 || index >= desc->layer_count
                     ? "does not exist" : "is a GenNoise layer, which has no tones");
-            box_texture_fail(world, t, e, error);
-            ecs_os_free(error);
-            ecs_os_free(name);
             box_texture_gen_free(desc);
             goto done;
         }
@@ -562,27 +635,17 @@ static void box_texture_set_pixels(
     const TexturePixels *pixels)
 {
     box_texture_t *tex = box_texture_entry(t, e);
-    int32_t revision = box_texture_revision(world, e);
     int32_t size = pixels->width * pixels->height * (pixels->single_channel ? 1 : 4);
     box_job_cancel(world, t->loads, e);
     ecs_os_free(tex->pixels);
     tex->pixels = NULL;
     if (!pixels->pixels || pixels->width <= 0 || pixels->height <= 0) {
-        box_texture_status(world, e, LoadPending, revision, NULL);
+        box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
         goto done;
     }
 
-    tex->pixels = ecs_os_memdup(pixels->pixels, size);
-    tex->width = pixels->width;
-    tex->height = pixels->height;
-    tex->single_channel = pixels->single_channel;
-    if (!tex->queued) {
-        tex->queued = true;
-        *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = e;
-    }
-
-    ecs_set(world, e, Texture, { .width = pixels->width, .height = pixels->height });
-    box_texture_status(world, e, LoadReady, revision + 1, NULL);
+    box_texture_accept(world, t, tex, ecs_os_memdup(pixels->pixels, size), pixels->width,
+        pixels->height, pixels->single_channel);
 done:
     return;
 }
@@ -601,21 +664,11 @@ void box_texture_load(
     if (pixels) {
         box_texture_set_pixels(world, t, e, pixels);
     } else if (graph && (path || gen)) {
-        char *name = ecs_get_path(world, e);
-        char *error = flecs_asprintf("texture '%s' has both a Graph and a %s", name,
-            path ? "Path" : "Gen");
-        box_texture_fail(world, t, e, error);
-        ecs_os_free(error);
-        ecs_os_free(name);
+        box_texture_failf(world, t, e, "has both a Graph and a %s", path ? "Path" : "Gen");
     } else if (graph) {
         box_texture_graph_request(world, t, e);
     } else if (path && gen) {
-        char *name = ecs_get_path(world, e);
-        char *error = flecs_asprintf(
-            "texture '%s' has both a Path and a Gen", name);
-        box_texture_fail(world, t, e, error);
-        ecs_os_free(error);
-        ecs_os_free(name);
+        box_texture_failf(world, t, e, "has both a Path and a Gen");
     } else if (path) {
         box_texture_request(world, t, e, path);
     } else if (gen) {
@@ -655,6 +708,8 @@ static void box_texture_changed(
     (void)ctx;
     if (path) {
         box_texture_load(world, t, owner);
+    } else if (t) {
+        box_texture_node_kind_reload(world, t, owner);
     }
 }
 
@@ -979,8 +1034,9 @@ static void box_textures_warn_timeout(
     ecs_os_free(list);
 }
 
-/** Load the textures again when the texture quality of the surfaces changed. The surfaces are
- * only looked at after one of them changed.
+/** Compute the texture quality and the sampler anisotropy again when a surface changed, and
+ * load the textures again when the quality changed. The surfaces are only looked at after one
+ * of them changed.
  *
  * @param world The world
  * @param t The registry
@@ -989,29 +1045,9 @@ static void box_textures_quality_update(
     ecs_world_t *world,
     box_textures_t *t)
 {
-    int32_t quality = 0, i;
-    if (!ecs_query_changed(t->quality_surfaces)) {
-        goto done;
-    }
-
-    ecs_iter_t it = ecs_query_iter(world, t->quality_surfaces);
-    while (ecs_query_next(&it)) {
-        const Surface *s = ecs_field(&it, Surface, 0);
-        for (i = 0; i < it.count; i ++) {
-            int32_t q = s[i].texture_quality ? (int32_t)s[i].texture_quality
-                : BOX_TEXTURE_QUALITY_DEFAULT;
-            quality = q > quality ? q : quality;
-        }
-    }
-
-    quality = quality ? quality : BOX_TEXTURE_QUALITY_DEFAULT;
-    if (t->quality && quality != t->quality) {
-        t->quality = quality;
+    if (box_textures_surfaces_read(world, t, false)) {
         box_textures_reload(world, t);
     }
-
-done:
-    return;
 }
 
 /** Count the entities with a TextureNodePreview, so the previews are only looked at while
@@ -1280,6 +1316,7 @@ void BoxTextureImport(
     ECS_IMPORT(world, BoxCurve);
 
     box_texture_register(world);
+    box_render_texture_observers(world);
     box_owned_hooks(world, TexturePath, BOX_OWNED_STR(TexturePath, path));
     box_owned_hooks(world, TextureGen, BOX_OWNED_VEC(TextureGen, layers, TextureGenLayer),
         BOX_OWNED_VEC(TextureGen, colors, TextureGenKey),
@@ -1323,17 +1360,6 @@ void BoxTextureImport(
     });
     t->surfaces = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Surfaces" }),
-        .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
-        .cache_kind = EcsQueryCacheAuto
-    });
-    t->quality_surfaces = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "QualitySurfaces" }),
-        .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
-        .cache_kind = EcsQueryCacheAuto,
-        .flags = EcsQueryDetectChanges
-    });
-    t->anisotropy_surfaces = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "AnisotropySurfaces" }),
         .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
         .cache_kind = EcsQueryCacheAuto,
         .flags = EcsQueryDetectChanges

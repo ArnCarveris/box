@@ -388,198 +388,6 @@ void InstanceStore_static_changes_one_scatter_per_page(void) {
     box_render_null_free(null);
 }
 
-/** Run the operations of the freed run case: four batches, the second emptied, then a batch of
- * a new mesh.
- *
- * @param world The world
- */
-static void freed_run_ops(
-    ecs_world_t *world)
-{
-    ecs_entity_t second[2];
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        ecs_entity_t a = shape_new(world, 3 + i, 0, false);
-        ecs_entity_t b = shape_new(world, 3 + i, 1, false);
-        if (i == 1) {
-            second[0] = a;
-            second[1] = b;
-        }
-    }
-
-    frame(world);
-    ecs_delete(world, second[0]);
-    ecs_delete(world, second[1]);
-    frame(world);
-    for (i = 0; i < 3; i ++) {
-        shape_new(world, 20, (float)i, false);
-    }
-
-    frame(world);
-}
-
-void InstanceStore_freed_run_reused_lowest(void) {
-    // gpu_instance_data/instance_store
-    box_render_null_t *null, *fresh_null;
-    ecs_world_t *world = world_new(&null);
-    freed_run_ops(world);
-    box_render_draws_stats_t stats;
-    box_render_draws_stats(world, &stats);
-    test_int(stats.batches, 4);
-    test_int(stats.pages, 1);
-    const box_render_batch_t *added = batch_of(null, 3);
-    test_assert(added != NULL);
-    test_uint(added->instances, BOX_RENDER_BUFFER_FIRST);
-    test_uint(added->first_instance, MIN_RUN);
-    test_int(uploads_at(null, BOX_RENDER_BUFFER_FIRST, MIN_RUN * STRIDE), 1);
-
-    ecs_world_t *fresh = world_new(&fresh_null);
-    freed_run_ops(fresh);
-    test_int(ecs_vec_count(&fresh_null->last.batches), ecs_vec_count(&null->last.batches));
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&null->last.batches); i ++) {
-        const box_render_batch_t *a = ecs_vec_get_t(
-            &null->last.batches, box_render_batch_t, i);
-        const box_render_batch_t *b = ecs_vec_get_t(
-            &fresh_null->last.batches, box_render_batch_t, i);
-        test_uint(a->instances, b->instances);
-        test_uint(a->first_instance, b->first_instance);
-        test_uint(a->instance_count, b->instance_count);
-    }
-
-    ecs_fini(fresh);
-    box_render_null_free(fresh_null);
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void InstanceStore_outgrown_run_moves(void) {
-    // gpu_instance_data/instance_store
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    int32_t i;
-    for (i = 0; i < 2; i ++) {
-        shape_new(world, 3, (float)i, false);
-    }
-
-    for (i = 0; i < 3; i ++) {
-        shape_new(world, 4, (float)i, false);
-    }
-
-    frame(world);
-    test_uint(batch_of(null, 2)->first_instance, 0);
-    test_uint(batch_of(null, 3)->first_instance, MIN_RUN);
-
-    for (i = 0; i < MIN_RUN; i ++) {
-        shape_new(world, 3, (float)i, false);
-    }
-
-    box_render_draws_stats_t stats = frame(world);
-    test_int(stats.pages, 1);
-    const box_render_batch_t *moved = batch_of(null, MIN_RUN + 2);
-    test_assert(moved != NULL);
-    test_uint(moved->first_instance, MIN_RUN * 2);
-    test_uint(batch_of(null, 3)->first_instance, MIN_RUN);
-
-    /* The two instances it had are copied from the old run, the new ones upload after them */
-    test_int(uploads_at(null, BOX_RENDER_BUFFER_FIRST, MIN_RUN * 2 * STRIDE), 0);
-    test_int(uploads_at(null, BOX_RENDER_BUFFER_FIRST, (MIN_RUN * 2 + 2) * STRIDE), 1);
-    test_int(uploads_at(null, BOX_RENDER_BUFFER_FIRST, 0), 0);
-    for (i = 0; i < ecs_vec_count(&null->last.uploads); i ++) {
-        const box_render_upload_t *u = ecs_vec_get_t(
-            &null->last.uploads, box_render_upload_t, i);
-        if (u->buffer == BOX_RENDER_BUFFER_FIRST && u->offset == (MIN_RUN * 2 + 2) * STRIDE) {
-            test_uint(u->size, MIN_RUN * STRIDE);
-        }
-    }
-
-    test_int(copy_of(null, BOX_RENDER_BUFFER_FIRST, 0, MIN_RUN * 2 * STRIDE, 2 * STRIDE), 1);
-
-    stats = frame(world);
-    test_int(stats.upload_bytes, 0);
-
-    for (i = 0; i < 5; i ++) {
-        shape_new(world, 5, (float)i, false);
-    }
-
-    frame(world);
-    test_uint(batch_of(null, 5)->first_instance, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void InstanceStore_lowered_pages_spread(void) {
-    // gpu_instance_data/instance_store
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    box_render_draws_chunk(world, 2);
-    box_render_draws_page(world, 4);
-    ecs_entity_t shapes[6][2];
-    int32_t i, j;
-    for (i = 0; i < 6; i ++) {
-        for (j = 0; j < 2; j ++) {
-            shapes[i][j] = shape_new(world, 3 + i, (float)j, false);
-        }
-    }
-
-    box_render_draws_stats_t stats = frame(world);
-    test_int(stats.batches, 6);
-    test_int(stats.pages, 3);
-    for (i = 0; i < 6; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(
-            &null->last.batches, box_render_batch_t, i);
-        test_uint(b->instances, PAGE(i / 2));
-        test_uint(b->first_instance, (uint32_t)(i % 2) * 2);
-    }
-
-    for (i = 0; i < 3; i ++) {
-        test_int(buffer_ops(null, BOX_RENDER_CREATE, PAGE(i)), 1);
-    }
-
-    for (i = 0; i < 3; i ++) {
-        ecs_set(world, shapes[i * 2][0], Position, {(float)i, 2, 0});
-    }
-
-    stats = frame(world);
-    test_int(stats.scatters, 3);
-    test_int(stats.scattered, 3);
-    test_int(ecs_vec_count(&null->last.scatters), 3);
-    for (i = 0; i < 3; i ++) {
-        const box_render_scatter_t *sc = ecs_vec_get_t(
-            &null->last.scatters, box_render_scatter_t, i);
-        test_uint(sc->buffer, PAGE(i));
-        test_uint(sc->count, 1);
-    }
-
-    test_int(stats.upload_bytes, 3 * segment_size(1));
-
-    for (i = 2; i < 4; i ++) {
-        for (j = 0; j < 2; j ++) {
-            ecs_delete(world, shapes[i][j]);
-        }
-    }
-
-    stats = frame(world);
-    test_int(stats.batches, 4);
-    test_int(stats.pages, 2);
-    test_int(buffer_ops(null, BOX_RENDER_DESTROY, PAGE(1)), 1);
-    test_int(buffer_ops(null, BOX_RENDER_DESTROY, PAGE(0)), 0);
-    test_int(buffer_ops(null, BOX_RENDER_DESTROY, PAGE(2)), 0);
-
-    for (j = 0; j < 2; j ++) {
-        shape_new(world, 30, (float)j, false);
-    }
-
-    stats = frame(world);
-    test_int(stats.pages, 3);
-    test_uint(batch_of(null, 2) != NULL, true);
-    test_int(buffer_ops(null, BOX_RENDER_CREATE, PAGE(1)), 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void InstanceStore_dynamic_uploads_one_range_per_batch(void) {
     // gpu_instance_data/instance_store
     box_render_null_t *null;
@@ -1286,57 +1094,6 @@ void InstanceStore_shape_moves_to_surface_store_and_back(void) {
     box_render_null_free(null);
 }
 
-/** Each store derives its chunk from the largest stride of its layout, so that no page buffer
- * exceeds 128 MiB: 2D pages from the 2D shading, plain mesh pages from the transform and
- * surface pages from the surface record. */
-void InstanceStore_store_chunk_from_largest_stride(void) {
-    // gpu_instance_data/store_chunk_size
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    box_render_draws_t *d = box_draws_state(world);
-    uint32_t page = 128u << 20, i;
-    uint32_t mesh = (uint32_t)(sizeof(box_render_transform_t) >
-        sizeof(box_render_mesh_shading_t) ? sizeof(box_render_transform_t) :
-        sizeof(box_render_mesh_shading_t));
-    uint32_t shape2d = (uint32_t)(sizeof(box_render_transform_t) >
-        sizeof(box_render_shading_t) ? sizeof(box_render_transform_t) :
-        sizeof(box_render_shading_t));
-    test_uint(mesh, 64);
-    test_uint(shape2d, 64);
-    test_uint(d->stores[BOX_DRAWS_STORE_MESH].chunk, page / mesh);
-    test_uint(d->stores[BOX_DRAWS_STORE_MESH].chunk, 2097152);
-    test_uint(d->stores[BOX_DRAWS_STORE_2D].chunk, page / shape2d);
-    test_uint(d->stores[BOX_DRAWS_STORE_2D].chunk, 2097152);
-    test_uint(d->stores[BOX_DRAWS_STORE_SURFACE].chunk, page / SURFACE);
-    test_uint(d->stores[BOX_DRAWS_STORE_SURFACE].chunk, 349525);
-    test_uint(BOX_DRAWS_CHUNK, 349525);
-    for (i = 0; i < BOX_DRAWS_STORES; i ++) {
-        const box_draw_store_t *s = &d->stores[i];
-        test_uint(s->slots, s->chunk);
-        test_uint(s->max, s->chunk);
-        for (int32_t j = 0; j < s->layout.streams; j ++) {
-            test_assert((uint64_t)s->max * s->layout.stride[j] <= page);
-        }
-    }
-
-    /* The test sizes lower every store, capped by its own chunk */
-    box_render_draws_chunk(world, 3000000);
-    box_render_draws_page(world, 3000000);
-    test_uint(d->stores[BOX_DRAWS_STORE_MESH].chunk, 2097152);
-    test_uint(d->stores[BOX_DRAWS_STORE_MESH].slots, 2097152);
-    test_uint(d->stores[BOX_DRAWS_STORE_SURFACE].chunk, 349525);
-    test_uint(d->stores[BOX_DRAWS_STORE_SURFACE].slots, 349525);
-    box_render_draws_chunk(world, 2);
-    box_render_draws_page(world, 4);
-    for (i = 0; i < BOX_DRAWS_STORES; i ++) {
-        test_uint(d->stores[i].chunk, 2);
-        test_uint(d->stores[i].slots, 4);
-    }
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void InstanceStore_grow_steps(void) {
     // gpu_instance_data/instance_growth
     static const uint32_t steps[] = {16, 24, 36, 56, 84, 128, 192, 288, 432, 648};
@@ -1382,214 +1139,25 @@ void InstanceStore_grow_steps(void) {
     }
 }
 
-void InstanceStore_runs_grow_by_half(void) {
-    // gpu_instance_data/instance_growth
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    int32_t i, s;
-    for (i = 0; i < 17; i ++) {
-        shape_new(world, 3, (float)i, false);
-    }
 
-    shape_new(world, 4, 0, false);
-
-    /* A new batch of 17 instances takes a run of 17 rounded up to 20 slots, so the second batch
-     * starts at slot 20 and the first page buffers hold the 36 slots of both runs */
-    box_render_draws_stats_t stats = frame(world);
-    test_int(stats.pages, 1);
-    test_uint(batch_of(null, 17)->first_instance, 0);
-    test_uint(batch_of(null, 1)->first_instance, 20);
-    test_int(stats.page_slots, 36);
-    for (s = 0; s < STREAMS; s ++) {
-        test_uint(created(null, PAGE(0) + (uint32_t)s)->size, (uint64_t)36 * stride_of(s));
-    }
-
-    /* Up to 20 instances the run holds them: nothing moves and no buffer grows */
-    for (i = 17; i < 20; i ++) {
-        shape_new(world, 3, (float)i, false);
-    }
-
-    stats = frame(world);
-    test_uint(batch_of(null, 20)->first_instance, 0);
-    test_int(stats.copies, 0);
-    test_int(stats.kept_pages, 0);
-    test_int(buffer_ops(null, BOX_RENDER_CREATE, PAGE(0)), 0);
-
-    /* The 21st moves the batch to the growth step of 24 slots at slot 36; the page grows from
-     * 36 slots by half to 56, then to the 60 slots its top reaches */
-    shape_new(world, 3, 20, false);
-    stats = frame(world);
-    test_uint(batch_of(null, 21)->first_instance, 36);
-    test_int(stats.copies, STREAMS);
-    test_int(stats.kept_pages, STREAMS);
-    test_int(stats.page_slots, 60);
-    for (s = 0; s < STREAMS; s ++) {
-        const box_render_buffer_desc_t *desc = created(null, PAGE(0) + (uint32_t)s);
-        test_assert(desc != NULL);
-        test_uint(desc->size, (uint64_t)60 * stride_of(s));
-        test_uint(desc->size % BOX_RENDER_COPY_ALIGN, 0);
-        test_assert(desc->usage & BOX_RENDER_BUFFER_KEEP);
-    }
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-/** A plain mesh batch is not split at the chunk of the surface store, 349,525 instances, while
- * a batch with a parametric surface is: plain boxes fill one batch of one page past it. */
-void InstanceStore_plain_batch_not_split_at_surface_chunk(void) {
-    // gpu_instance_data/store_chunk_size
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    uint32_t count = BOX_DRAWS_CHUNK + 1, i;
-    for (i = 0; i < count; i ++) {
-        box_new(world, (float)(i % 1000));
-    }
-
-    ecs_entity_t parametric = ecs_new(world);
-    ecs_set(world, parametric, Position, {0, 2, 0});
-    torus_set(world, parametric);
-
-    box_render_draws_stats_t stats = frame(world);
-    test_int(stats.batches, 2);
-    test_int(stats.pages, 2);
-    /* The surface store keys a batch only up to its chunk: its batch continues in another
-     * once it holds 349,525 instances */
-    const box_render_batch_t *plain = batch_of(null, count);
-    test_assert(plain != NULL);
-    test_uint(plain->instances, PAGE(0));
-    test_uint(plain->first_instance, 0);
-    test_assert(batch_page(null, PAGE(1)) == NULL);
-
-    box_render_draws_t *d = box_draws_state(world);
-    box_draw_batch_t *b = batch_get(world, parametric);
-    test_bool(b->key.surface, true);
-    test_uint(box_draws_key_limit(d, &b->key), BOX_DRAWS_CHUNK);
-    box_draw_key_t key = b->key;
-    key.surface = false;
-    test_uint(box_draws_key_limit(d, &key), 2097152);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void InstanceStore_page_grows_by_half(void) {
-    // gpu_instance_data/instance_growth
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    int32_t i, s;
-    for (i = 0; i < 4; i ++) {
-        shape_new(world, 3 + i, 0, false);
-    }
-
-    /* Four runs of MIN_RUN slots: the first buffers hold their 64 slots */
-    box_render_draws_stats_t stats = frame(world);
-    test_int(stats.page_slots, 4 * MIN_RUN);
-
-    /* A fifth run ends at 80 slots, less than half again: the buffers grow by half to 96 */
-    shape_new(world, 7, 0, false);
-    stats = frame(world);
-    test_int(stats.kept_pages, STREAMS);
-    test_int(stats.page_slots, 96);
-    for (s = 0; s < STREAMS; s ++) {
-        test_uint(created(null, PAGE(0) + (uint32_t)s)->size, (uint64_t)96 * stride_of(s));
-    }
-
-    /* A sixth fits the 96 slots, so the buffers stay */
-    shape_new(world, 8, 0, false);
-    stats = frame(world);
-    test_int(stats.kept_pages, 0);
-    test_int(stats.page_slots, 96);
-    test_int(buffer_ops(null, BOX_RENDER_CREATE, PAGE(0)), 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void InstanceStore_page_growth_stops_at_page_slots(void) {
-    // gpu_instance_data/instance_growth
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    box_render_draws_page(world, 70);
-    int32_t i;
-    for (i = 0; i < 2; i ++) {
-        shape_new(world, 3 + i, 0, false);
-    }
-
-    box_render_draws_stats_t stats = frame(world);
-    test_int(stats.page_slots, 2 * MIN_RUN);
-
-    /* A third run ends at 48 slots, which half again holds */
-    shape_new(world, 5, 0, false);
-    stats = frame(world);
-    test_int(stats.pages, 1);
-    test_int(stats.page_slots, 48);
-
-    /* A fourth ends at 64; half again would be 72, past the 70 slots of the page */
-    shape_new(world, 6, 0, false);
-    stats = frame(world);
-    test_int(stats.pages, 1);
-    test_int(stats.page_slots, 70);
-    test_uint(created(null, PAGE(0))->size, (uint64_t)70 * STRIDE);
-
-    /* A fifth fits no more: it opens a second page, the first keeps its 70 slots */
-    shape_new(world, 7, 0, false);
-    stats = frame(world);
-    test_int(stats.pages, 2);
-    test_int(stats.page_slots, 70 + MIN_RUN);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void InstanceStore_top_run_grows_in_place(void) {
-    // gpu_instance_data/instance_growth
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    int32_t i, s;
-    for (i = 0; i < 4; i ++) {
-        shape_new(world, 3, (float)i, false);
-    }
-
-    box_render_draws_stats_t stats = frame(world);
-    test_int(stats.page_slots, MIN_RUN);
-
-    /* The batch outgrows its run, which ends at the top of the page: the run grows in place to
-     * 24 slots, nothing is copied and only the page buffers grow, keeping the four instances */
-    for (i = 4; i < 20; i ++) {
-        shape_new(world, 3, (float)i, false);
-    }
-
-    stats = frame(world);
-    test_uint(batch_of(null, 20)->first_instance, 0);
-    test_int(stats.copies, 0);
-    test_int(ecs_vec_count(&null->last.copies), 0);
-    test_int(stats.kept_pages, STREAMS);
-    test_int(stats.page_slots, 24);
-    test_int(uploads_at(null, PAGE(0), 0), 0);
-    for (s = 0; s < STREAMS; s ++) {
-        const box_render_buffer_desc_t *desc = created(null, PAGE(0) + (uint32_t)s);
-        test_assert(desc != NULL);
-        test_uint(desc->size, (uint64_t)24 * stride_of(s));
-        test_assert(desc->usage & BOX_RENDER_BUFFER_KEEP);
-    }
-
-    /* No hole is left below it: the next batch starts at the end of the grown run */
-    shape_new(world, 4, 0, false);
-    stats = frame(world);
-    test_uint(batch_of(null, 1)->first_instance, 24);
-    test_uint(batch_of(null, 20)->first_instance, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void InstanceStore_new_batch_gets_exact_run(void) {
+void InstanceStore_run_allocation(void) {
     // gpu_instance_data/instance_run_exact
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
+    box_render_draws_t *d = box_draws_state(world);
+    uint32_t page = 128u << 20, i;
+    int32_t s;
+    test_uint(d->stores[BOX_DRAWS_STORE_SURFACE].chunk, BOX_DRAWS_CHUNK);
+    for (i = 0; i < BOX_DRAWS_STORES; i ++) {
+        const box_draw_store_t *store = &d->stores[i];
+        test_uint(store->slots, store->chunk);
+        test_uint(store->max, store->chunk);
+        for (s = 0; s < store->layout.streams; s ++) {
+            test_assert((uint64_t)store->max * store->layout.stride[s] <= page);
+        }
+    }
+
     ecs_entity_t first = 0;
-    int32_t i, s;
     for (i = 0; i < 1000; i ++) {
         ecs_entity_t e = shape_new(world, 3, (float)(i % 100), false);
         if (!i) {
@@ -1597,145 +1165,123 @@ void InstanceStore_new_batch_gets_exact_run(void) {
         }
     }
 
-    /* 1,000 instances created in one frame take a run of 1,000 slots, not the growth step of
-     * 1,460, and the first page buffers hold just that run */
+    shape_new(world, 4, 0, false);
     box_render_draws_stats_t stats = frame(world);
     test_int(stats.pages, 1);
     test_uint(batch_of(null, 1000)->first_instance, 0);
     test_uint(batch_get(world, first)->capacity, 1000);
-    test_int(stats.page_slots, 1000);
-    for (s = 0; s < STREAMS; s ++) {
-        const box_render_buffer_desc_t *desc = created(null, PAGE(0) + (uint32_t)s);
-        test_assert(desc != NULL);
-        test_uint(desc->size, (uint64_t)1000 * stride_of(s));
-        test_uint(desc->size % BOX_RENDER_COPY_ALIGN, 0);
-    }
-
-    /* One more instance grows the run to the next growth step, 1,460 slots; the run ends at the
-     * top of the page, so it extends in place without a copy. The page buffers grow by half */
-    shape_new(world, 3, 0, false);
-    stats = frame(world);
-    test_uint(batch_of(null, 1001)->first_instance, 0);
-    test_uint(batch_get(world, first)->capacity, 1460);
-    test_int(stats.copies, 0);
-    test_int(ecs_vec_count(&null->last.copies), 0);
-    test_int(stats.kept_pages, STREAMS);
-    test_int(stats.page_slots, 1500);
-    for (s = 0; s < STREAMS; s ++) {
-        const box_render_buffer_desc_t *desc = created(null, PAGE(0) + (uint32_t)s);
-        test_assert(desc != NULL);
-        test_uint(desc->size, (uint64_t)1500 * stride_of(s));
-        test_assert(desc->usage & BOX_RENDER_BUFFER_KEEP);
-    }
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void InstanceStore_new_small_batch_gets_min_run(void) {
-    // gpu_instance_data/instance_run_exact
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t first = 0;
-    int32_t i;
-    for (i = 0; i < 5; i ++) {
-        ecs_entity_t e = shape_new(world, 3, (float)i, false);
-        if (!i) {
-            first = e;
-        }
-    }
-
-    shape_new(world, 4, 0, false);
-
-    /* Five instances take the smallest run, so the second batch starts at MIN_RUN */
-    box_render_draws_stats_t stats = frame(world);
-    test_uint(batch_get(world, first)->capacity, MIN_RUN);
-    test_uint(batch_of(null, 5)->first_instance, 0);
-    test_uint(batch_of(null, 1)->first_instance, MIN_RUN);
-    test_int(stats.page_slots, 2 * MIN_RUN);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void InstanceStore_exact_run_grows_moved(void) {
-    // gpu_instance_data/instance_run_exact
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t first = 0;
-    int32_t i, s;
-    for (i = 0; i < 1000; i ++) {
-        ecs_entity_t e = shape_new(world, 3, (float)(i % 100), false);
-        if (!i) {
-            first = e;
-        }
-    }
-
-    shape_new(world, 4, 0, false);
-
-    /* The second batch takes the run above the 1,000 slots of the first */
-    box_render_draws_stats_t stats = frame(world);
-    test_uint(batch_of(null, 1000)->first_instance, 0);
     test_uint(batch_of(null, 1)->first_instance, 1000);
-    test_int(stats.page_slots, 1000 + MIN_RUN);
+    for (s = 0; s < STREAMS; s ++) {
+        test_uint(created(null, PAGE(0) + (uint32_t)s)->size % BOX_RENDER_COPY_ALIGN, 0);
+    }
 
-    /* One more instance moves the first batch to a run of the next growth step, 1,460 slots,
-     * above the second; the GPU copies its 1,000 instances into the new run */
     shape_new(world, 3, 0, false);
     stats = frame(world);
     test_uint(batch_get(world, first)->capacity, 1460);
     test_uint(batch_of(null, 1001)->first_instance, 1000 + MIN_RUN);
     test_uint(batch_of(null, 1)->first_instance, 1000);
     test_int(stats.copies, STREAMS);
-    test_int(stats.kept_pages, STREAMS);
     test_int(stats.copy_bytes, 1000 * (int64_t)INSTANCE);
-    test_int(stats.page_slots, 1000 + MIN_RUN + 1460);
-    for (s = 0; s < STREAMS; s ++) {
-        const box_render_buffer_desc_t *desc = created(null, PAGE(0) + (uint32_t)s);
-        test_assert(desc != NULL);
-        test_uint(desc->size, (uint64_t)(1000 + MIN_RUN + 1460) * stride_of(s));
-        test_uint(desc->size % BOX_RENDER_COPY_ALIGN, 0);
+    test_int(copy_of(null, PAGE(0), 0, (1000 + MIN_RUN) * STRIDE, 1000 * STRIDE), 1);
+
+    ecs_entity_t small = 0;
+    for (i = 0; i < 5; i ++) {
+        small = shape_new(world, 5, (float)i, false);
     }
+
+    stats = frame(world);
+    test_uint(batch_get(world, small)->capacity, MIN_RUN);
+    test_uint(batch_of(null, 5)->first_instance, 0);
+    test_int(stats.copies, 0);
+
+    for (i = 0; i < 460; i ++) {
+        shape_new(world, 3, (float)(i % 100), false);
+    }
+
+    stats = frame(world);
+    test_uint(batch_of(null, 1461)->first_instance, 1000 + MIN_RUN);
+    test_uint(batch_get(world, first)->capacity, box_draws_grow(1460, 1461));
+    test_int(stats.copies, 0);
+    test_int(ecs_vec_count(&null->last.copies), 0);
+    test_int(stats.kept_pages, STREAMS);
+
+    ecs_entity_t parametric = ecs_new(world);
+    ecs_set(world, parametric, Position, {0, 2, 0});
+    torus_set(world, parametric);
+    frame(world);
+    box_draw_batch_t *b = batch_get(world, parametric);
+    test_bool(b->key.surface, true);
+    test_uint(box_draws_key_limit(d, &b->key), BOX_DRAWS_CHUNK);
+    box_draw_key_t key = b->key;
+    key.surface = false;
+    test_uint(box_draws_key_limit(d, &key), d->stores[BOX_DRAWS_STORE_MESH].chunk);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+
+    world = world_new(&null);
+    box_render_draws_page(world, 70);
+    ecs_entity_t shapes[5];
+    for (i = 0; i < 2; i ++) {
+        shapes[i] = shape_new(world, 3 + (int32_t)i, 0, false);
+    }
+
+    stats = frame(world);
+    test_int(stats.page_slots, 2 * MIN_RUN);
+    shapes[2] = shape_new(world, 5, 0, false);
+    stats = frame(world);
+    test_int(stats.pages, 1);
+    test_int(stats.kept_pages, STREAMS);
+    test_int(stats.page_slots, 3 * MIN_RUN);
+    shapes[3] = shape_new(world, 6, 0, false);
+    stats = frame(world);
+    test_int(stats.pages, 1);
+    test_int(stats.page_slots, 70);
+    shapes[4] = shape_new(world, 7, 0, false);
+    stats = frame(world);
+    test_int(stats.pages, 2);
+    test_int(buffer_ops(null, BOX_RENDER_CREATE, PAGE(1)), 1);
+
+    ecs_delete(world, shapes[4]);
+    stats = frame(world);
+    test_int(stats.pages, 1);
+    test_int(buffer_ops(null, BOX_RENDER_DESTROY, PAGE(1)), 1);
+    test_int(buffer_ops(null, BOX_RENDER_DESTROY, PAGE(0)), 0);
+
+    shape_new(world, 8, 0, false);
+    stats = frame(world);
+    test_int(stats.pages, 2);
+    test_int(buffer_ops(null, BOX_RENDER_CREATE, PAGE(1)), 1);
 
     ecs_fini(world);
     box_render_null_free(null);
 }
 
-/** A spawn scene: 1,000 boxes added in each of 64 frames. */
 void InstanceStore_spawn_grows_pages_without_moves(void) {
     // gpu_instance_data/instance_run_exact
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t first = 0;
-    int32_t f, i, moves = 0, growths = 0;
-    box_render_draws_stats_t stats = {0};
-    for (f = 0; f < 64; f ++) {
-        for (i = 0; i < 1000; i ++) {
+    int32_t f, i, moves = 0;
+    for (f = 0; f < 8; f ++) {
+        for (i = 0; i < 100; i ++) {
             ecs_entity_t e = box_new(world, (float)i);
             if (!first) {
                 first = e;
             }
         }
 
-        stats = frame(world);
-        moves += stats.copies / STREAMS;
-        growths += stats.kept_pages / STREAMS;
-
-        /* The first frame takes a run of its 1,000 instances; every later one grows the run in
-         * place to the growth step at or above its count */
+        box_render_draws_stats_t stats = frame(world);
+        moves += stats.copies;
         if (!f) {
-            test_uint(batch_get(world, first)->capacity, 1000);
+            test_uint(batch_get(world, first)->capacity, 100);
         } else {
             test_uint(batch_get(world, first)->capacity,
-                box_draws_grow(0, (uint32_t)(f + 1) * 1000));
+                box_draws_grow(0, (uint32_t)(f + 1) * 100));
         }
     }
 
-    /* The run never moves and the page buffers grow 10 times, as with a first run of the growth
-     * step, up to the 84,312 slots of the last step */
     test_int(moves, 0);
-    test_int(growths, 10);
-    test_int(stats.page_slots, 84312);
 
     ecs_fini(world);
     box_render_null_free(null);

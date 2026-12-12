@@ -333,7 +333,7 @@ void box_audio_synth_drive_curve(
 {
     double db = (double)BOX_AUDIO_SYNTH_DRIVE_DB_MIN +
         (double)drive * (double)(BOX_AUDIO_SYNTH_DRIVE_DB_MAX - BOX_AUDIO_SYNTH_DRIVE_DB_MIN);
-    float gain = (float)box_audio_synth_exp2(db * BOX_AUDIO_DB_OCTAVES);
+    float gain = (float)box_audio_exp2(db * BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_curve_sine(curve, gain, asymmetry * BOX_AUDIO_SYNTH_DRIVE_BIAS,
         BOX_AUDIO_SYNTH_DRIVE_REFERENCE);
 }

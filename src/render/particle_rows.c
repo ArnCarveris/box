@@ -42,17 +42,20 @@ typedef struct box_particle_rows_entry_t {
     uint64_t hash;          /**< Hash of its kind and content, its key in by_hash */
 } box_particle_rows_entry_t;
 
-/** The rows a ParticleCurves took when it was sampled, remembered by the hash of its keys */
-typedef struct box_particle_rows_known_t {
-    box_particle_rows_use_t use; /**< The use as it was baked, its entries not counted */
+/** The rows a ParticleCurves or ParticleMotion took when it was sampled, remembered by the hash
+ * of its keys */
+typedef struct box_particle_rows_remembered_t {
+    union {                 /**< The use as it was baked, its entries not counted */
+        box_particle_rows_head_t head;      /**< The head of either */
+        box_particle_rows_use_t curves;     /**< Rows of ParticleCurves */
+        box_particle_rows_motion_t motion;  /**< Rows of ParticleMotion */
+    } use;
     uint32_t generations[BOX_PARTICLE_ROWS_ENTRIES]; /**< Generations of its entries */
-} box_particle_rows_known_t;
+} box_particle_rows_remembered_t;
 
-/** The rows a ParticleMotion took when it was sampled, remembered by the hash of its keys */
-typedef struct box_particle_rows_known_motion_t {
-    box_particle_rows_motion_t use; /**< The use as it was baked, its entries not counted */
-    uint32_t generations[4]; /**< Generations of its entries */
-} box_particle_rows_known_motion_t;
+/** Hash function of the keys of a component whose rows are remembered */
+typedef uint64_t (*box_particle_rows_hash_t)(
+    const void *value);
 
 void box_particle_rows_init(
     box_particle_rows_t *t)
@@ -66,10 +69,10 @@ void box_particle_rows_init(
     }
 
     ecs_vec_init_t(NULL, &t->data, float, 0);
-    ecs_vec_init_t(NULL, &t->known, box_particle_rows_known_t, 0);
-    ecs_vec_init_t(NULL, &t->known_motion, box_particle_rows_known_motion_t, 0);
-    ecs_map_init(&t->known_by_hash, NULL);
-    ecs_map_init(&t->known_motion_by_hash, NULL);
+    ecs_vec_init_t(NULL, &t->known_curves.uses, box_particle_rows_remembered_t, 0);
+    ecs_vec_init_t(NULL, &t->known_motion.uses, box_particle_rows_remembered_t, 0);
+    ecs_map_init(&t->known_curves.by_hash, NULL);
+    ecs_map_init(&t->known_motion.by_hash, NULL);
     t->dirty_first = UINT32_MAX;
 }
 
@@ -84,10 +87,10 @@ void box_particle_rows_fini(
     }
 
     ecs_vec_fini_t(NULL, &t->data, float);
-    ecs_vec_fini_t(NULL, &t->known, box_particle_rows_known_t);
-    ecs_vec_fini_t(NULL, &t->known_motion, box_particle_rows_known_motion_t);
-    ecs_map_fini(&t->known_by_hash);
-    ecs_map_fini(&t->known_motion_by_hash);
+    ecs_vec_fini_t(NULL, &t->known_curves.uses, box_particle_rows_remembered_t);
+    ecs_vec_fini_t(NULL, &t->known_motion.uses, box_particle_rows_remembered_t);
+    ecs_map_fini(&t->known_curves.by_hash);
+    ecs_map_fini(&t->known_motion.by_hash);
 }
 
 /** Forget the rows of the curves sampled before, of both kinds.
@@ -97,10 +100,10 @@ void box_particle_rows_fini(
 static void box_particle_rows_forget(
     box_particle_rows_t *t)
 {
-    ecs_vec_clear(&t->known);
-    ecs_vec_clear(&t->known_motion);
-    ecs_map_clear(&t->known_by_hash);
-    ecs_map_clear(&t->known_motion_by_hash);
+    ecs_vec_clear(&t->known_curves.uses);
+    ecs_vec_clear(&t->known_motion.uses);
+    ecs_map_clear(&t->known_curves.by_hash);
+    ecs_map_clear(&t->known_motion.by_hash);
 }
 
 void box_particle_rows_reset(
@@ -115,8 +118,8 @@ void box_particle_rows_reset(
 
     ecs_vec_clear(&t->data);
     box_particle_rows_forget(t);
-    t->last = NULL;
-    t->last_motion = NULL;
+    t->known_curves.last = NULL;
+    t->known_motion.last = NULL;
     t->capacity = 0;
     t->dirty_first = UINT32_MAX;
     t->dirty_end = 0;
@@ -326,10 +329,10 @@ static void box_particle_rows_unref(
 
 void box_particle_rows_release(
     box_particle_rows_t *t,
-    box_particle_rows_use_t *use)
+    box_particle_rows_head_t *head)
 {
-    box_particle_rows_unref(t, use->entries, BOX_PARTICLE_ROWS_ENTRIES);
-    use->baked = false;
+    box_particle_rows_unref(t, head->entries, BOX_PARTICLE_ROWS_ENTRIES);
+    head->baked = false;
 }
 
 /** Check whether samples are finite, so that no NaN reaches the GPU.
@@ -529,8 +532,8 @@ static void box_particle_rows_scalar(
     const ParticleCurve *curve)
 {
     box_particle_rows_slot_t slot = {
-        .entry = &use->entries[i],
-        .max_entry = &use->entries[i + BOX_PARTICLE_ROWS_CURVES],
+        .entry = &use->head.entries[i],
+        .max_entry = &use->head.entries[i + BOX_PARTICLE_ROWS_CURVES],
         .row = &use->rows[i],
         .max_row = &use->max_rows[i],
         .value = &use->values[i]
@@ -599,11 +602,11 @@ static void box_particle_rows_gradient(
         goto done;
     }
 
-    use->gradient_row = box_particle_rows_take(t, &use->entries[4],
+    use->gradient_row = box_particle_rows_take(t, &use->head.entries[4],
         BOX_PARTICLE_ROWS_GRADIENT, samples);
     if (ranged) {
         use->gradient_max_row = box_particle_rows_take(t,
-            &use->entries[4 + BOX_PARTICLE_ROWS_CURVES], BOX_PARTICLE_ROWS_GRADIENT, max);
+            &use->head.entries[4 + BOX_PARTICLE_ROWS_CURVES], BOX_PARTICLE_ROWS_GRADIENT, max);
     }
 done:
     return;
@@ -655,12 +658,13 @@ static uint64_t box_particle_rows_hash_colors(
 /** Hash the kinds and keys of ParticleCurves, which changes when a key does, also one written in
  * place in the vector of its curve.
  *
- * @param curves The curves
+ * @param value The ParticleCurves
  * @return The hash
  */
 static uint64_t box_particle_rows_hash(
-    const ParticleCurves *curves)
+    const void *value)
 {
+    const ParticleCurves *curves = value;
     const ParticleCurve *scalars[4] = {
         &curves->size, &curves->opacity, &curves->rotation, &curves->spin
     };
@@ -745,48 +749,54 @@ static void box_particle_rows_generations(
     }
 }
 
-/** Get the hash of ParticleCurves, computed once per frame for the curves at one address, which
- * the instances of a template share.
+/** Get the hash of a component, computed once per frame for the value at one address, which the
+ * instances of a template share.
  *
- * @param t The table
- * @param curves The curves
+ * @param known The remembered uses of the component
+ * @param value The component value
+ * @param hash The hash function of the component
  * @return The hash
  */
-static uint64_t box_particle_rows_curves_hash(
-    box_particle_rows_t *t,
-    const ParticleCurves *curves)
+static uint64_t box_particle_rows_hash_of(
+    box_particle_rows_known_t *known,
+    const void *value,
+    box_particle_rows_hash_t hash)
 {
-    if (curves != t->last) {
-        t->last = curves;
-        t->last_hash = box_particle_rows_hash(curves);
+    if (value != known->last) {
+        known->last = value;
+        known->last_hash = hash(value);
     }
 
-    return t->last_hash;
+    return known->last_hash;
 }
 
-/** Give a use the rows that curves with the same hash took when they were sampled, while those
+/** Give a use the rows that a value with the same hash took when it was sampled, while those
  * rows still hold what was baked.
  *
  * @param t The table
- * @param use The use, its old entries saved by the caller
- * @param hash Hash of the curves
+ * @param known The remembered uses of the component
+ * @param head The head of the use, its old entries saved by the caller
+ * @param size Size of the use
+ * @param hash Hash of the value
  * @return Whether the use took them
  */
 static bool box_particle_rows_recall(
     box_particle_rows_t *t,
-    box_particle_rows_use_t *use,
+    const box_particle_rows_known_t *known,
+    box_particle_rows_head_t *head,
+    ecs_size_t size,
     uint64_t hash)
 {
-    ecs_map_val_t *index = ecs_map_get(&t->known_by_hash, hash);
+    ecs_map_val_t *index = ecs_map_get(&known->by_hash, hash);
     bool result = false;
     if (index) {
-        const box_particle_rows_known_t *known = ecs_vec_get_t(
-            &t->known, box_particle_rows_known_t, (int32_t)*index);
-        if (box_particle_rows_current(t, known->use.entries, known->generations,
+        const box_particle_rows_remembered_t *r = ecs_vec_get_t(
+            &known->uses, box_particle_rows_remembered_t, (int32_t)*index);
+        if (box_particle_rows_current(t, r->use.head.entries, r->generations,
             BOX_PARTICLE_ROWS_ENTRIES))
         {
-            *use = known->use;
-            box_particle_rows_ref(t, use->entries, BOX_PARTICLE_ROWS_ENTRIES);
+            ecs_os_memcpy(head, &r->use, size);
+            box_particle_rows_ref(t, head->entries, BOX_PARTICLE_ROWS_ENTRIES);
             result = true;
         }
     }
@@ -794,33 +804,105 @@ static bool box_particle_rows_recall(
     return result;
 }
 
-/** Remember the rows of sampled curves by their hash, forgetting all of them when the table
- * knows BOX_PARTICLE_ROWS_KNOWN.
+/** Remember the rows of a sampled value by its hash, forgetting all of them when the component
+ * has BOX_PARTICLE_ROWS_KNOWN.
  *
  * @param t The table
- * @param use The use, baked
+ * @param known The remembered uses of the component
+ * @param head The head of the use, baked
+ * @param size Size of the use
  */
 static void box_particle_rows_remember(
     box_particle_rows_t *t,
-    const box_particle_rows_use_t *use)
+    box_particle_rows_known_t *known,
+    const box_particle_rows_head_t *head,
+    ecs_size_t size)
 {
-    ecs_map_val_t *index = ecs_map_get(&t->known_by_hash, use->hash);
-    box_particle_rows_known_t *known;
-    if (!index && ecs_vec_count(&t->known) >= BOX_PARTICLE_ROWS_KNOWN) {
-        ecs_vec_clear(&t->known);
-        ecs_map_clear(&t->known_by_hash);
+    ecs_map_val_t *index = ecs_map_get(&known->by_hash, head->hash);
+    box_particle_rows_remembered_t *r;
+    if (!index && ecs_vec_count(&known->uses) >= BOX_PARTICLE_ROWS_KNOWN) {
+        ecs_vec_clear(&known->uses);
+        ecs_map_clear(&known->by_hash);
     }
 
     if (index) {
-        known = ecs_vec_get_t(&t->known, box_particle_rows_known_t, (int32_t)*index);
+        r = ecs_vec_get_t(&known->uses, box_particle_rows_remembered_t, (int32_t)*index);
     } else {
-        ecs_map_insert(&t->known_by_hash, use->hash, (ecs_map_val_t)ecs_vec_count(&t->known));
-        known = ecs_vec_append_t(NULL, &t->known, box_particle_rows_known_t);
+        ecs_map_insert(&known->by_hash, head->hash, (ecs_map_val_t)ecs_vec_count(&known->uses));
+        r = ecs_vec_append_t(NULL, &known->uses, box_particle_rows_remembered_t);
     }
 
-    known->use = *use;
-    box_particle_rows_generations(t, use->entries, BOX_PARTICLE_ROWS_ENTRIES,
-        known->generations);
+    ecs_os_memcpy(&r->use, head, size);
+    box_particle_rows_generations(t, head->entries, BOX_PARTICLE_ROWS_ENTRIES, r->generations);
+}
+
+/** Start an update of the rows of a component of a pool: keep them when they follow the value,
+ * take the rows of an equal value sampled before, or clear the entries for a bake.
+ *
+ * @param t The table
+ * @param known The remembered uses of the component
+ * @param head The head of the use
+ * @param size Size of the use
+ * @param value The component value, NULL for none
+ * @param hash Hash of the value, 0 for none
+ * @param old Receives the entries the use held before a bake
+ * @return Whether the caller bakes the use and then calls box_particle_rows_baked
+ */
+static bool box_particle_rows_stale(
+    box_particle_rows_t *t,
+    const box_particle_rows_known_t *known,
+    box_particle_rows_head_t *head,
+    ecs_size_t size,
+    const void *value,
+    uint64_t hash,
+    int32_t *old)
+{
+    bool result = false;
+    if (head->baked && head->had == (value != NULL) && (!value || hash == head->hash)) {
+        goto done;
+    }
+
+    ecs_os_memcpy_n(old, head->entries, int32_t, BOX_PARTICLE_ROWS_ENTRIES);
+    if (value && box_particle_rows_recall(t, known, head, size, hash)) {
+        box_particle_rows_unref(t, old, BOX_PARTICLE_ROWS_ENTRIES);
+        goto done;
+    }
+
+    ecs_os_memset_n(head->entries, 0, int32_t, BOX_PARTICLE_ROWS_ENTRIES);
+    result = true;
+done:
+    return result;
+}
+
+/** End the bake of the rows of a component of a pool: record what they follow, remember them
+ * and release the entries the use held before.
+ *
+ * @param t The table
+ * @param known The remembered uses of the component
+ * @param head The head of the use
+ * @param size Size of the use
+ * @param value The component value, NULL for none
+ * @param hash Hash of the value, 0 for none
+ * @param old The entries the use held before the bake
+ */
+static void box_particle_rows_baked(
+    box_particle_rows_t *t,
+    box_particle_rows_known_t *known,
+    box_particle_rows_head_t *head,
+    ecs_size_t size,
+    const void *value,
+    uint64_t hash,
+    int32_t *old)
+{
+    head->hash = hash;
+    head->had = value != NULL;
+    head->baked = true;
+    if (value) {
+        t->samplings ++;
+        box_particle_rows_remember(t, known, head, size);
+    }
+
+    box_particle_rows_unref(t, old, BOX_PARTICLE_ROWS_ENTRIES);
 }
 
 void box_particle_rows_update(
@@ -829,19 +911,13 @@ void box_particle_rows_update(
     const ParticleCurves *curves)
 {
     static const float defaults[4] = {1.0f, 1.0f, 0.0f, 1.0f};
-    uint64_t hash = curves ? box_particle_rows_curves_hash(t, curves) : 0;
+    box_particle_rows_known_t *known = &t->known_curves;
+    uint64_t hash = curves ? box_particle_rows_hash_of(known, curves, box_particle_rows_hash) : 0;
     int32_t i, old[BOX_PARTICLE_ROWS_ENTRIES];
-    if (use->baked && use->had == (curves != NULL) && (!curves || hash == use->hash)) {
+    if (!box_particle_rows_stale(t, known, &use->head, ECS_SIZEOF(*use), curves, hash, old)) {
         goto done;
     }
 
-    ecs_os_memcpy(old, use->entries, ECS_SIZEOF(old));
-    if (curves && box_particle_rows_recall(t, use, hash)) {
-        box_particle_rows_unref(t, old, BOX_PARTICLE_ROWS_ENTRIES);
-        goto done;
-    }
-
-    ecs_os_memset(use->entries, 0, ECS_SIZEOF(use->entries));
     for (i = 0; i < 4; i ++) {
         use->rows[i] = BOX_PARTICLE_CURVE_CONSTANT;
         use->max_rows[i] = BOX_PARTICLE_CURVE_CONSTANT;
@@ -857,17 +933,9 @@ void box_particle_rows_update(
         box_particle_rows_scalar(t, use, 2, &curves->rotation);
         box_particle_rows_scalar(t, use, 3, &curves->spin);
         box_particle_rows_gradient(t, use, &curves->color);
-        t->samplings ++;
     }
 
-    use->hash = hash;
-    use->had = curves != NULL;
-    use->baked = true;
-    if (curves) {
-        box_particle_rows_remember(t, use);
-    }
-
-    box_particle_rows_unref(t, old, BOX_PARTICLE_ROWS_ENTRIES);
+    box_particle_rows_baked(t, known, &use->head, ECS_SIZEOF(*use), curves, hash, old);
 done:
     return;
 }
@@ -894,12 +962,13 @@ static void box_particle_rows_motion_curves(
 
 /** Hash the kinds and keys of a ParticleMotion, as box_particle_rows_hash.
  *
- * @param motion The ParticleMotion
+ * @param value The ParticleMotion
  * @return The hash
  */
 static uint64_t box_particle_rows_motion_hash(
-    const ParticleMotion *motion)
+    const void *value)
 {
+    const ParticleMotion *motion = value;
     const ParticleCurve *curves[8];
     uint64_t hash = 14695981039346656037ull;
     int32_t i;
@@ -998,82 +1067,6 @@ done:
     return;
 }
 
-/** Get the hash of a ParticleMotion, computed once per frame for the motion at one address, as
- * box_particle_rows_curves_hash.
- *
- * @param t The table
- * @param motion The motion
- * @return The hash
- */
-static uint64_t box_particle_rows_motion_hash_of(
-    box_particle_rows_t *t,
-    const ParticleMotion *motion)
-{
-    if (motion != t->last_motion) {
-        t->last_motion = motion;
-        t->last_motion_hash = box_particle_rows_motion_hash(motion);
-    }
-
-    return t->last_motion_hash;
-}
-
-/** Give a use the rows that a ParticleMotion with the same hash took when it was sampled, as
- * box_particle_rows_recall.
- *
- * @param t The table
- * @param use The use, its old entries saved by the caller
- * @param hash Hash of the motion
- * @return Whether the use took them
- */
-static bool box_particle_rows_motion_recall(
-    box_particle_rows_t *t,
-    box_particle_rows_motion_t *use,
-    uint64_t hash)
-{
-    ecs_map_val_t *index = ecs_map_get(&t->known_motion_by_hash, hash);
-    bool result = false;
-    if (index) {
-        const box_particle_rows_known_motion_t *known = ecs_vec_get_t(
-            &t->known_motion, box_particle_rows_known_motion_t, (int32_t)*index);
-        if (box_particle_rows_current(t, known->use.entries, known->generations, 4)) {
-            *use = known->use;
-            box_particle_rows_ref(t, use->entries, 4);
-            result = true;
-        }
-    }
-
-    return result;
-}
-
-/** Remember the rows of a sampled ParticleMotion by its hash, as box_particle_rows_remember.
- *
- * @param t The table
- * @param use The use, baked
- */
-static void box_particle_rows_motion_remember(
-    box_particle_rows_t *t,
-    const box_particle_rows_motion_t *use)
-{
-    ecs_map_val_t *index = ecs_map_get(&t->known_motion_by_hash, use->hash);
-    box_particle_rows_known_motion_t *known;
-    if (!index && ecs_vec_count(&t->known_motion) >= BOX_PARTICLE_ROWS_KNOWN) {
-        ecs_vec_clear(&t->known_motion);
-        ecs_map_clear(&t->known_motion_by_hash);
-    }
-
-    if (index) {
-        known = ecs_vec_get_t(&t->known_motion, box_particle_rows_known_motion_t,
-            (int32_t)*index);
-    } else {
-        ecs_map_insert(&t->known_motion_by_hash, use->hash,
-            (ecs_map_val_t)ecs_vec_count(&t->known_motion));
-        known = ecs_vec_append_t(NULL, &t->known_motion, box_particle_rows_known_motion_t);
-    }
-
-    known->use = *use;
-    box_particle_rows_generations(t, use->entries, 4, known->generations);
-}
-
 void box_particle_rows_motion_update(
     box_particle_rows_t *t,
     box_particle_rows_motion_t *use,
@@ -1082,19 +1075,14 @@ void box_particle_rows_motion_update(
     static const float defaults[8] = {0, 0, 0, 1, 0, 0, 0, 1};
     const ParticleCurve *curves[8];
     box_particle_motion_rows_t *rows = &use->rows;
-    uint64_t hash = motion ? box_particle_rows_motion_hash_of(t, motion) : 0;
-    int32_t c, old[4];
-    if (use->baked && use->had == (motion != NULL) && (!motion || hash == use->hash)) {
+    box_particle_rows_known_t *known = &t->known_motion;
+    uint64_t hash = motion
+        ? box_particle_rows_hash_of(known, motion, box_particle_rows_motion_hash) : 0;
+    int32_t c, old[BOX_PARTICLE_ROWS_ENTRIES];
+    if (!box_particle_rows_stale(t, known, &use->head, ECS_SIZEOF(*use), motion, hash, old)) {
         goto done;
     }
 
-    ecs_os_memcpy(old, use->entries, ECS_SIZEOF(old));
-    if (motion && box_particle_rows_motion_recall(t, use, hash)) {
-        box_particle_rows_unref(t, old, 4);
-        goto done;
-    }
-
-    ecs_os_memset(use->entries, 0, ECS_SIZEOF(use->entries));
     rows->velocity_row = rows->velocity_max_row = BOX_PARTICLE_CURVE_CONSTANT;
     rows->force_row = rows->force_max_row = BOX_PARTICLE_CURVE_CONSTANT;
     for (c = 0; c < 4; c ++) {
@@ -1104,57 +1092,28 @@ void box_particle_rows_motion_update(
 
     if (motion) {
         box_particle_rows_motion_curves(motion, curves);
-        box_particle_rows_vector(t, curves, defaults, &use->entries[0], &rows->velocity_row,
-            &rows->velocity_max_row, rows->velocity);
-        box_particle_rows_vector(t, curves + 4, defaults + 4, &use->entries[2],
+        box_particle_rows_vector(t, curves, defaults, &use->head.entries[0],
+            &rows->velocity_row, &rows->velocity_max_row, rows->velocity);
+        box_particle_rows_vector(t, curves + 4, defaults + 4, &use->head.entries[2],
             &rows->force_row, &rows->force_max_row, rows->force);
-        t->samplings ++;
     }
 
     use->active = rows->velocity_row != BOX_PARTICLE_CURVE_CONSTANT ||
         rows->force_row != BOX_PARTICLE_CURVE_CONSTANT ||
         memcmp(rows->velocity, defaults, sizeof(rows->velocity)) ||
         memcmp(rows->force, defaults + 4, sizeof(rows->force));
-    use->hash = hash;
-    use->had = motion != NULL;
-    use->baked = true;
-    if (motion) {
-        box_particle_rows_motion_remember(t, use);
-    }
-
-    box_particle_rows_unref(t, old, 4);
+    box_particle_rows_baked(t, known, &use->head, ECS_SIZEOF(*use), motion, hash, old);
 done:
     return;
 }
 
-void box_particle_rows_motion_release(
-    box_particle_rows_t *t,
-    box_particle_rows_motion_t *use)
-{
-    box_particle_rows_unref(t, use->entries, 4);
-    use->baked = false;
-    use->active = false;
-}
-
-bool box_particle_rows_motion_used(
-    const box_particle_rows_motion_t *use)
-{
-    bool result = false;
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        result = result || use->entries[i] != 0;
-    }
-
-    return result;
-}
-
 bool box_particle_rows_used(
-    const box_particle_rows_use_t *use)
+    const box_particle_rows_head_t *head)
 {
     bool result = false;
     int32_t i;
     for (i = 0; i < BOX_PARTICLE_ROWS_ENTRIES; i ++) {
-        result = result || use->entries[i] != 0;
+        result = result || head->entries[i] != 0;
     }
 
     return result;
@@ -1192,8 +1151,8 @@ void box_particle_rows_send(
 
     t->dirty_first = UINT32_MAX;
     t->dirty_end = 0;
-    t->last = NULL;
-    t->last_motion = NULL;
+    t->known_curves.last = NULL;
+    t->known_motion.last = NULL;
 }
 
 void box_particle_rows_stats(

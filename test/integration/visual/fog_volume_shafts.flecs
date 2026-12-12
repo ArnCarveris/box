@@ -11,8 +11,8 @@ using box.light
 // shafts. The camera stands inside the fog by the right wall and looks back at the windows, so
 // the forward phase of the fog makes the shafts brighter toward them; the ambient keeps the fog
 // in the shadows faintly visible, and a crate stands in the fog in front of the right shaft.
-// frames: 30
-
+// frames: 15
+// delta-time: 1/30
 camera {
   Position: {7.6, 1.6, 0}
   Rotation: {0.15, 1.5708, 0}

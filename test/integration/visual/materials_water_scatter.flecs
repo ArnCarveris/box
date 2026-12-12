@@ -15,7 +15,8 @@ $ {
 // scattered inside it: the crests of the swell seen against the sun glow turquoise
 // (scatter_color), the faces turned to the camera a little, while the troughs stay dark. A fine
 // generated normal map scrolled by texture.Scroll adds detail on top at half weight.
-// frames: 60
+// frames: 3
+// delta-time: 1/3
 water_scatter {
   Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
   AmbientLight: {sky: {120, 140, 180}, ground: {40, 46, 52}, intensity: 0.4}

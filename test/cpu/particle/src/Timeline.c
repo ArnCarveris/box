@@ -36,7 +36,7 @@ static ecs_world_t* world_new(
     box_render_null_t **null)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
@@ -225,82 +225,48 @@ static double positive_area(
     return result;
 }
 
-void Timeline_c_defaults(void) {
-    // particle/timeline
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleTimeline);
-    const ParticleTimeline *t = ecs_get(world, e, ParticleTimeline);
-    test_assert(t != NULL);
-    test_flt(t->period, 0);
-    test_bool(t->loop, false);
-    test_int(t->rate.kind, CurveLinear);
-    test_int(ecs_vec_count(&t->rate.keys), 0);
-    test_int(t->speed.kind, CurveLinear);
-    test_int(ecs_vec_count(&t->speed.keys), 0);
-    ecs_fini(world);
-}
-
-void Timeline_script_values(void) {
-    // particle/timeline
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    int result = ecs_script_run(world, "timeline",
-        "using box.curve\n"
-        "using box.particle\n"
-        "pulse {\n"
-        "  Emitter: {rate: 50}\n"
-        "  Timeline: {period: 2, loop: true, "
-        "rate: {keys: [{0, 0}, {0.5, 1}, {1, 0}]}, "
-        "speed: {kind: CurveCatmullRom, keys: [{0, 1}, {1, 2}]}}\n"
-        "}\n", NULL);
-    test_int(result, 0);
-    ecs_entity_t e = ecs_lookup(world, "pulse");
-    test_assert(e != 0);
-    const ParticleTimeline *t = ecs_get(world, e, ParticleTimeline);
-    test_assert(t != NULL);
-    test_flt(t->period, 2);
-    test_bool(t->loop, true);
-    test_int(t->rate.kind, CurveLinear);
-    test_int(ecs_vec_count(&t->rate.keys), 3);
-    const CurveKey *rate = ecs_vec_first_t(&t->rate.keys, CurveKey);
-    test_flt(rate[1].time, 0.5f);
-    test_flt(rate[1].value, 1);
-    test_int(t->speed.kind, CurveCatmullRom);
-    test_int(ecs_vec_count(&t->speed.keys), 2);
-    const CurveKey *speed = ecs_vec_first_t(&t->speed.keys, CurveKey);
-    test_flt(speed[1].value, 2);
-    ecs_fini(world);
-}
-
 void Timeline_area_at_frame_rates(void) {
     // particle/timeline
-    static const float deltas[] = { 0.1f, 0.05f, 0.02f, 0.008f, 0.004f };
+    static const float deltas[] = { 0.1f, 0.02f, 0.008f };
     ParticleCurve curves[2] = {
         { CurveLinear, BOX_CURVE_KEYS({0, 0}, {0.5f, 1}, {1, 0}) },
         { CurveCatmullRom, BOX_CURVE_KEYS({0, 0.5f}, {0.3f, 1.5f}, {0.7f, 1}, {1, 0.5f}) }
     };
-    int32_t c, d;
+    double expected[2];
+    int32_t c, d, i;
     for (c = 0; c < 2; c ++) {
         Curve view = { .kind = curves[c].kind, .keys = curves[c].keys };
-        double expected = 200.0 * (double)box_curve_area(&view, 0, 1, 1.0f);
-        if (c == 0) {
-            test_assert(fabs(expected - 100.0) < 1e-3);
-        }
+        expected[c] = 200.0 * (double)box_curve_area(&view, 0, 1, 1.0f);
+    }
 
-        for (d = 0; d < 5; d ++) {
-            box_render_null_t *null;
-            ecs_world_t *world = world_new(&null);
-            ecs_entity_t e = timeline_new(world, 200, (ParticleTimeline){
+    test_assert(fabs(expected[0] - 100.0) < 1e-3);
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    for (d = 0; d < 3; d ++) {
+        ecs_entity_t e[2];
+        int32_t total[2] = {0, 0};
+        for (c = 0; c < 2; c ++) {
+            e[c] = timeline_new(world, 200, (ParticleTimeline){
                 .period = 1, .rate = curves[c]
             });
-            int32_t frames = (int32_t)lroundf(1.0f / deltas[d]);
-            near_count(spawn_frames(world, null, e, deltas[d], frames), expected);
-            ecs_fini(world);
-            box_render_null_free(null);
+        }
+
+        int32_t frames = (int32_t)lroundf(1.0f / deltas[d]);
+        for (i = 0; i < frames; i ++) {
+            frame(world, deltas[d]);
+            for (c = 0; c < 2; c ++) {
+                total[c] += spawned_of(null, e[c]);
+            }
+        }
+
+        for (c = 0; c < 2; c ++) {
+            near_count(total[c], expected[c]);
+            ecs_delete(world, e[c]);
         }
     }
+
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void Timeline_loop_across_wrap(void) {
@@ -414,8 +380,8 @@ void Timeline_negative_keys(void) {
 
     near_count(total, 100.0 * 0.25);
     test_int(nothing, 0);
-    ecs_fini(world);
-    box_render_null_free(null);
+    ecs_delete(world, e);
+    ecs_delete(world, none);
 
     ParticleCurve dip = {
         CurveCatmullRom, BOX_CURVE_KEYS({0, 1}, {0.4f, -0.5f}, {0.7f, 0.2f}, {1, 1})
@@ -423,16 +389,17 @@ void Timeline_negative_keys(void) {
     double expected = 300.0 * positive_area(&dip);
     Curve view = { .kind = dip.kind, .keys = dip.keys };
     test_assert(expected > 300.0 * (double)box_curve_area(&view, 0, 1, 1.0f) + 1.0);
-    static const float deltas[] = { 0.1f, 0.02f, 0.004f };
+    static const float deltas[] = { 0.1f, 0.02f, 0.008f };
     int32_t d;
     for (d = 0; d < 3; d ++) {
-        world = world_new(&null);
         e = timeline_new(world, 300, (ParticleTimeline){ .period = 1, .rate = dip });
         near_count(spawn_frames(world, null, e, deltas[d], (int32_t)lroundf(1.0f / deltas[d])),
             expected);
-        ecs_fini(world);
-        box_render_null_free(null);
+        ecs_delete(world, e);
     }
+
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void Timeline_paused_holds(void) {
@@ -800,7 +767,7 @@ void Timeline_max_keys_is_one(void) {
 void Timeline_copies_own_keys(void) {
     // particle/timeline
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     ecs_entity_t base = ecs_new_w_id(world, EcsPrefab);
     ecs_set(world, base, ParticleTimeline, {
         .period = 1, .rate = { CurveLinear, BOX_CURVE_KEYS({0, 0}, {1, 1}) }

@@ -509,13 +509,9 @@ void Stream_delete_frees(void) {
     ecs_fini(world);
 }
 
-void Stream_missing_file(void) {
+void Stream_bad_files(void) {
     // audio/stream
     stream_expect_failure("missing.ogg");
-}
-
-void Stream_corrupt_file(void) {
-    // audio/stream
     stream_expect_failure("corrupt.ogg");
 }
 

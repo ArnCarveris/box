@@ -210,6 +210,23 @@ bool box_spatial_bounds(
     vec3 min,
     vec3 max);
 
+/** Get the box around the shapes of a scene from the bounds the index holds for each of them
+ * (box_spatial_bounds).
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param min Receives the minimum corner, written only when the scene has shapes
+ * @param max Receives the maximum corner, written only when the scene has shapes
+ * @param corners Receives the eight corners of the box of each shape as vec3, NULL for none
+ * @return The number of shapes
+ */
+int32_t box_scene_bounds(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    vec3 min,
+    vec3 max,
+    ecs_vec_t *corners);
+
 /** Get the box around the static shapes the index holds for a scene.
  *
  * @param world The world

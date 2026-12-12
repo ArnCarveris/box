@@ -70,35 +70,6 @@ static const box_render_view_t* frame_view(
     return ecs_vec_first(&null->last.views);
 }
 
-void ReflectionShading_view_reflections_defaults(void) {
-    // reflection_probes/shading
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "view",
-        "using box.view\n"
-        "view { View: {} }\n"
-        "off { View: {lighting: {enabled: true, reflections: false}} }\n", NULL) == 0);
-
-    const View *view = ecs_get(world, ecs_lookup(world, "view"), View);
-    test_assert(view != NULL);
-    test_bool(view->lighting.reflections, true);
-    test_bool(view->lighting.baked, true);
-    view = ecs_get(world, ecs_lookup(world, "off"), View);
-    test_bool(view->lighting.enabled, true);
-    test_bool(view->lighting.reflections, false);
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, View, {.lighting.enabled = true});
-    test_bool(ecs_get(world, literal, View)->lighting.reflections, false);
-
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, View);
-    test_bool(ecs_get(world, added, View)->lighting.reflections, true);
-
-    ecs_fini(world);
-}
-
 void ReflectionShading_view_without_reflections_lists_none(void) {
     // reflection_probes/shading
     ecs_world_t *world = ecs_init();

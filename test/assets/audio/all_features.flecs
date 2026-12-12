@@ -1,13 +1,13 @@
 // Every part of box.audio in one small scene, for the all features case of
-// test/integration/e2e/audio.py and the browser check test/integration/web/audio_all_features.mjs.
+// test/integration/e2e/audio.py.
 // Its assets are in this folder: tone.ogg (480 Hz at a peak of 0.5 in a loop of 0.25 s) and
 // sine_16.wav (1000 Hz at 0.5 for 0.25 s), both written by the scripts next to them.
 //
 // The buses ui, world and music go into the master and world sends to room, the bus with the
 // reverb. The listener is ears, at the origin and looking down -Z, so +X is to its right. The
 // scene captures the first 3 seconds of the master to /tmp/box_audio_all_features.wav at load
-// (in the file system of the page on the web), and plays on a timeline of frames, at 60 frames
-// a second with the fixed delta of the tests:
+// (the e2e case runs a copy that captures to a folder of its own), and plays on a timeline of
+// frames, at 60 frames a second with the fixed delta of the tests:
 //
 // - 0 to 0.25 s: silence;
 // - 0.25 s (frame 15): a synth click on world, 30 ms, whose reverb tail rings until well after
@@ -21,7 +21,7 @@
 // block calls box.audio.play or box.audio.play_at when SetAt gives them a new count; the SetAt
 // entities, which hold a copy of the values, skip it.
 //
-// A box turns all the time so every frame draws, which the browser check counts.
+// A box turns all the time so every frame draws.
 using flecs.script
 using box.transform
 using box.geometry

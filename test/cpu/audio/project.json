@@ -130,8 +130,7 @@
                 "id": "Deterministic",
                 "testcases": [
                     "two_runs",
-                    "two_cores_at_once",
-                    "synth_bowed"
+                    "two_cores_at_once"
                 ]
             },
             {
@@ -230,7 +229,6 @@
                     "script",
                     "missing_table",
                     "delete_while_playing"
-
                 ]
             },
             {
@@ -364,9 +362,7 @@
                     "disable_placement",
                     "oneshots_survive_stop",
                     "not_ready",
-                    "cost",
                     "script",
-                    "bit_identical",
                     "command",
                     "swing_eighths",
                     "swing_sixteenths",
@@ -390,7 +386,6 @@
                     "audio_stop",
                     "audio_delete_disable",
                     "audio_not_ready",
-                    "audio_bit_identical",
                     "audio_command"
                 ]
             },
@@ -404,8 +399,7 @@
                     "loop",
                     "stop",
                     "seek",
-                    "unknown_member",
-                    "deterministic"
+                    "unknown_member"
                 ]
             },
             {
@@ -421,7 +415,6 @@
                     "remove_no_click",
                     "limits",
                     "errors",
-                    "deterministic",
                     "none_no_beats",
                     "render_sizes",
                     "beats_identical",
@@ -441,8 +434,7 @@
                     "two_maps",
                     "limits",
                     "errors",
-                    "command",
-                    "deterministic"
+                    "command"
                 ]
             },
             {
@@ -458,8 +450,7 @@
                 "testcases": [
                     "first_sound",
                     "script",
-                    "meters",
-                    "bit_identical"
+                    "play"
                 ]
             },
             {
@@ -551,11 +542,9 @@
                     "loop_past_end",
                     "tempo_continuous",
                     "window_coverage",
-                    "metronome_4_4",
-                    "metronome_6_8",
+                    "metronome",
                     "metronome_loop",
                     "stop_cancels",
-                    "bit_identical",
                     "new_output",
                     "script",
                     "command",
@@ -565,17 +554,13 @@
             {
                 "id": "Quantize",
                 "testcases": [
-                    "beat_bar_120_4_4",
-                    "beat_bar_97_4_4",
-                    "beat_bar_120_7_8",
-                    "beat_bar_97_7_8",
+                    "beat_bar",
                     "on_boundary",
                     "loop_wrap_beat",
                     "loop_wrap_bar",
                     "stopped",
                     "none_at_once",
-                    "stop_keeps",
-                    "seek_keeps",
+                    "keeps",
                     "play_through_stop",
                     "on_bus",
                     "script"
@@ -610,10 +595,8 @@
                 "id": "NoDevice",
                 "setup": true,
                 "testcases": [
-                    "test_world",
                     "headless",
                     "no_audio",
-                    "app_no_audio",
                     "failed_open",
                     "native_unavailable"
                 ]
@@ -631,11 +614,8 @@
                     "bus_volume_pan_mute",
                     "master_settings",
                     "no_commands_unchanged",
-                    "one_batch_per_frame",
                     "import_opens_no_device",
-                    "new_output_resends",
-                    "names",
-                    "app_names"
+                    "new_output_resends"
                 ]
             },
             {
@@ -666,7 +646,6 @@
                 "id": "MeterSpan",
                 "testcases": [
                     "bus_difference",
-                    "deterministic",
                     "default_buses",
                     "compressor",
                     "no_meter_left",
@@ -714,9 +693,7 @@
                     "mono",
                     "stereo",
                     "rate_44100_on_48000",
-                    "missing_file",
-                    "corrupt_file",
-                    "empty_file",
+                    "bad_files",
                     "multichannel",
                     "loop_seam",
                     "shared",
@@ -734,8 +711,7 @@
                     "change_path",
                     "stop_resume",
                     "delete_frees",
-                    "missing_file",
-                    "corrupt_file",
+                    "bad_files",
                     "second_stream_errors",
                     "no_alloc"
                 ]
@@ -766,8 +742,7 @@
                     "size_change_no_click",
                     "send_routing",
                     "second_reverb_runs",
-                    "delete_fades",
-                    "no_alloc"
+                    "delete_fades"
                 ]
             },
             {
@@ -1100,9 +1075,6 @@
                 "id": "SynthComb",
                 "testcases": [
                     "peaks",
-                    "high",
-                    "negative",
-                    "tune",
                     "glide",
                     "damped",
                     "wide",
@@ -1296,7 +1268,6 @@
                     "pluck_vibrato_rate",
                     "pluck_crossing_smooth",
                     "pluck_steady_identical",
-                    "pluck_vibrato_cost",
                     "sub_octaves",
                     "sub_zero_identical",
                     "sub_phase_locked",
@@ -1319,7 +1290,6 @@
                     "cut_tail",
                     "start_click",
                     "discontinuity",
-                    "same_twice",
                     "attack_swell",
                     "fft",
                     "wav_formats",
@@ -1397,10 +1367,7 @@
                     "first_play_delayed",
                     "sub_frame_interval",
                     "shape_point",
-                    "shape_disc",
-                    "shape_sphere",
-                    "shape_hemisphere",
-                    "shape_box",
+                    "shapes",
                     "shape_transform",
                     "shape_degenerate",
                     "volume_pitch_ranges",

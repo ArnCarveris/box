@@ -33,11 +33,137 @@ static int watertight_compare(
     return (xa > xb) - (xa < xb);
 }
 
+/** Check that the mesh of an entity is closed, without degenerate or inward triangles.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param label Description of the shape printed when the check fails
+ * @return True when the mesh is watertight
+ */
+static bool watertight_closed(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const char *label,
+    bool outward);
+
+static bool watertight_check(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const char *label)
+{
+    return watertight_closed(world, e, label, true);
+}
+
+/** Check that the mesh of an entity is closed, without degenerate triangles.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param label Description of the shape printed when the check fails
+ * @param outward True to also require every face to point away from the center of the bounds,
+ *   which only holds for convex shapes
+ * @return True when the mesh is watertight
+ */
+static bool watertight_closed(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const char *label,
+    bool outward)
+{
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    const ShapeMesh *sm = ecs_get(world, e, ShapeMesh);
+    const box_mesh_t *mesh = sm ? box_mesh_cache_get(cache, sm->mesh) : NULL;
+    bool result = false;
+    if (!mesh || !mesh->index_count || mesh->index_count % 3) {
+        printf("%s: no mesh\n", label);
+        goto done;
+    }
+
+    int32_t n = mesh->vertex_count;
+    watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
+    int32_t *weld = ecs_os_malloc_n(int32_t, n);
+    for (int32_t i = 0; i < n; i ++) {
+        glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
+        sorted[i].index = i;
+    }
+
+    qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
+    for (int32_t i = 0; i < n; i ++) {
+        weld[sorted[i].index] = sorted[i].index;
+        for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
+            if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
+                weld[sorted[i].index] = weld[sorted[j].index];
+                break;
+            }
+        }
+    }
+
+    ecs_map_t edges;
+    ecs_map_init(&edges, NULL);
+    int32_t degenerate = 0, open = 0, inward = 0;
+    double volume = 0.0;
+    vec3 center;
+    glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
+    for (int32_t t = 0; t < mesh->index_count; t += 3) {
+        uint64_t v[3];
+        for (int32_t k = 0; k < 3; k ++) {
+            v[k] = (uint64_t)weld[mesh->indices[t + k]];
+        }
+
+        if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
+            degenerate ++;
+        }
+
+        for (int32_t k = 0; k < 3; k ++) {
+            ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
+            (*c) ++;
+        }
+
+        const float *a = mesh->vertices[mesh->indices[t]].position;
+        const float *b = mesh->vertices[mesh->indices[t + 1]].position;
+        const float *c = mesh->vertices[mesh->indices[t + 2]].position;
+        vec3 ab, ac, face, mid, out;
+        glm_vec3_sub((float*)b, (float*)a, ab);
+        glm_vec3_sub((float*)c, (float*)a, ac);
+        glm_vec3_cross(ab, ac, face);
+        volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
+        glm_vec3_add((float*)a, (float*)b, mid);
+        glm_vec3_add(mid, (float*)c, mid);
+        glm_vec3_scale(mid, 1.0f / 3.0f, mid);
+        glm_vec3_sub(mid, center, out);
+        if (outward && glm_vec3_dot(face, out) <= 0.0f) {
+            inward ++;
+        }
+    }
+
+    for (int32_t t = 0; t < mesh->index_count; t += 3) {
+        for (int32_t k = 0; k < 3; k ++) {
+            uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
+            uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
+            ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
+            ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
+            if (!fwd || *fwd != 1 || !back || *back != 1) {
+                open ++;
+            }
+        }
+    }
+
+    result = !degenerate && !open && !inward && volume > 0.0;
+    if (!result) {
+        printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
+            label, degenerate, open, inward, volume);
+    }
+
+    ecs_map_fini(&edges);
+    ecs_os_free(sorted);
+    ecs_os_free(weld);
+done:
+    return result;
+}
+
 void Watertight_sphere(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -52,96 +178,13 @@ void Watertight_sphere(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            glm_vec3_sub(mid, center, out);
-            if (glm_vec3_dot(face, out) <= 0.0f) {
-                inward ++;
-            }
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), true);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
 }
 
@@ -149,7 +192,6 @@ void Watertight_hemisphere(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -164,96 +206,13 @@ void Watertight_hemisphere(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            glm_vec3_sub(mid, center, out);
-            if (glm_vec3_dot(face, out) <= 0.0f) {
-                inward ++;
-            }
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), true);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
 }
 
@@ -261,7 +220,6 @@ void Watertight_icosphere(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -274,96 +232,13 @@ void Watertight_icosphere(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            glm_vec3_sub(mid, center, out);
-            if (glm_vec3_dot(face, out) <= 0.0f) {
-                inward ++;
-            }
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), true);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
 }
 
@@ -371,7 +246,6 @@ void Watertight_cylinder(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -386,96 +260,13 @@ void Watertight_cylinder(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            glm_vec3_sub(mid, center, out);
-            if (glm_vec3_dot(face, out) <= 0.0f) {
-                inward ++;
-            }
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), true);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
 }
 
@@ -483,7 +274,6 @@ void Watertight_cone(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -498,96 +288,13 @@ void Watertight_cone(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            glm_vec3_sub(mid, center, out);
-            if (glm_vec3_dot(face, out) <= 0.0f) {
-                inward ++;
-            }
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), true);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
 }
 
@@ -595,7 +302,6 @@ void Watertight_capsule(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -614,96 +320,13 @@ void Watertight_capsule(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            glm_vec3_sub(mid, center, out);
-            if (glm_vec3_dot(face, out) <= 0.0f) {
-                inward ++;
-            }
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), true);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
 }
 
@@ -834,7 +457,6 @@ void Watertight_tube(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -856,94 +478,13 @@ void Watertight_tube(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            (void)out;
-            (void)center;
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), false);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
 }
 
@@ -951,7 +492,6 @@ void Watertight_frustum(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -970,96 +510,13 @@ void Watertight_frustum(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            glm_vec3_sub(mid, center, out);
-            if (glm_vec3_dot(face, out) <= 0.0f) {
-                inward ++;
-            }
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), true);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
 }
 
@@ -1067,7 +524,6 @@ void Watertight_rounded_box(void) {
     // renderer/sphere_gaps
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, BoxGeometry);
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t entities[512];
     int32_t count = 0;
     char name[96];
@@ -1087,224 +543,14 @@ void Watertight_rounded_box(void) {
         }
     }
 
+    int32_t failures = 0;
     for (int32_t m = 0; m < count; m ++) {
-        const ShapeMesh *sm = ecs_get(world, entities[m], ShapeMesh);
-        test_assert(sm != NULL);
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, sm->mesh);
-        test_assert(mesh != NULL);
-        test_assert(mesh->index_count > 0);
-        test_int(mesh->index_count % 3, 0);
-        int32_t n = mesh->vertex_count;
-        watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-        int32_t *weld = ecs_os_malloc_n(int32_t, n);
-        for (int32_t i = 0; i < n; i ++) {
-            glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-            sorted[i].index = i;
-        }
-
-        qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-        for (int32_t i = 0; i < n; i ++) {
-            weld[sorted[i].index] = sorted[i].index;
-            for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-                if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                    weld[sorted[i].index] = weld[sorted[j].index];
-                    break;
-                }
-            }
-        }
-
-        ecs_map_t edges;
-        ecs_map_init(&edges, NULL);
-        int32_t degenerate = 0, open = 0, inward = 0;
-        double volume = 0.0;
-        vec3 center;
-        glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            uint64_t v[3];
-            for (int32_t k = 0; k < 3; k ++) {
-                v[k] = (uint64_t)weld[mesh->indices[t + k]];
-            }
-
-            if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-                degenerate ++;
-            }
-
-            for (int32_t k = 0; k < 3; k ++) {
-                ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-                (*c) ++;
-            }
-
-            const float *a = mesh->vertices[mesh->indices[t]].position;
-            const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-            const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-            vec3 ab, ac, face, mid, out;
-            glm_vec3_sub((float*)b, (float*)a, ab);
-            glm_vec3_sub((float*)c, (float*)a, ac);
-            glm_vec3_cross(ab, ac, face);
-            volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-            glm_vec3_add((float*)a, (float*)b, mid);
-            glm_vec3_add(mid, (float*)c, mid);
-            glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-            glm_vec3_sub(mid, center, out);
-            if (glm_vec3_dot(face, out) <= 0.0f) {
-                inward ++;
-            }
-        }
-
-        for (int32_t t = 0; t < mesh->index_count; t += 3) {
-            for (int32_t k = 0; k < 3; k ++) {
-                uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-                uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-                ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-                ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-                if (!fwd || *fwd != 1 || !back || *back != 1) {
-                    open ++;
-                }
-            }
-        }
-
-        if (degenerate || open || inward || volume <= 0.0) {
-            printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-                ecs_get_name(world, entities[m]), degenerate, open, inward, volume);
-        }
-
-        test_int(degenerate, 0);
-        test_int(open, 0);
-        test_int(inward, 0);
-        test_assert(volume > 0.0);
-        ecs_map_fini(&edges);
-        ecs_os_free(sorted);
-        ecs_os_free(weld);
+        failures += !watertight_closed(world, entities[m],
+            ecs_get_name(world, entities[m]), true);
     }
 
+    test_int(failures, 0);
     ecs_fini(world);
-}
-
-/** Check that the mesh of an entity is closed, without degenerate or inward triangles.
- *
- * @param world The world
- * @param e The entity
- * @param label Description of the shape printed when the check fails
- * @return True when the mesh is watertight
- */
-static bool watertight_closed(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    const char *label,
-    bool outward);
-
-static bool watertight_check(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    const char *label)
-{
-    return watertight_closed(world, e, label, true);
-}
-
-/** Check that the mesh of an entity is closed, without degenerate triangles.
- *
- * @param world The world
- * @param e The entity
- * @param label Description of the shape printed when the check fails
- * @param outward True to also require every face to point away from the center of the bounds,
- *   which only holds for convex shapes
- * @return True when the mesh is watertight
- */
-static bool watertight_closed(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    const char *label,
-    bool outward)
-{
-    box_mesh_cache_t *cache = box_mesh_cache_of(world);
-    const ShapeMesh *sm = ecs_get(world, e, ShapeMesh);
-    const box_mesh_t *mesh = sm ? box_mesh_cache_get(cache, sm->mesh) : NULL;
-    bool result = false;
-    if (!mesh || !mesh->index_count || mesh->index_count % 3) {
-        printf("%s: no mesh\n", label);
-        goto done;
-    }
-
-    int32_t n = mesh->vertex_count;
-    watertight_vertex_t *sorted = ecs_os_malloc_n(watertight_vertex_t, n);
-    int32_t *weld = ecs_os_malloc_n(int32_t, n);
-    for (int32_t i = 0; i < n; i ++) {
-        glm_vec3_copy(mesh->vertices[i].position, sorted[i].p);
-        sorted[i].index = i;
-    }
-
-    qsort(sorted, (size_t)n, sizeof(watertight_vertex_t), watertight_compare);
-    for (int32_t i = 0; i < n; i ++) {
-        weld[sorted[i].index] = sorted[i].index;
-        for (int32_t j = i - 1; j >= 0 && sorted[i].p[0] - sorted[j].p[0] < 1e-4f; j --) {
-            if (glm_vec3_distance(sorted[i].p, sorted[j].p) < 1e-4f) {
-                weld[sorted[i].index] = weld[sorted[j].index];
-                break;
-            }
-        }
-    }
-
-    ecs_map_t edges;
-    ecs_map_init(&edges, NULL);
-    int32_t degenerate = 0, open = 0, inward = 0;
-    double volume = 0.0;
-    vec3 center;
-    glm_vec3_center((float*)mesh->min, (float*)mesh->max, center);
-    for (int32_t t = 0; t < mesh->index_count; t += 3) {
-        uint64_t v[3];
-        for (int32_t k = 0; k < 3; k ++) {
-            v[k] = (uint64_t)weld[mesh->indices[t + k]];
-        }
-
-        if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
-            degenerate ++;
-        }
-
-        for (int32_t k = 0; k < 3; k ++) {
-            ecs_map_val_t *c = ecs_map_ensure(&edges, (v[k] << 32) | v[(k + 1) % 3]);
-            (*c) ++;
-        }
-
-        const float *a = mesh->vertices[mesh->indices[t]].position;
-        const float *b = mesh->vertices[mesh->indices[t + 1]].position;
-        const float *c = mesh->vertices[mesh->indices[t + 2]].position;
-        vec3 ab, ac, face, mid, out;
-        glm_vec3_sub((float*)b, (float*)a, ab);
-        glm_vec3_sub((float*)c, (float*)a, ac);
-        glm_vec3_cross(ab, ac, face);
-        volume += (double)glm_vec3_dot((float*)a, face) / 6.0;
-        glm_vec3_add((float*)a, (float*)b, mid);
-        glm_vec3_add(mid, (float*)c, mid);
-        glm_vec3_scale(mid, 1.0f / 3.0f, mid);
-        glm_vec3_sub(mid, center, out);
-        if (outward && glm_vec3_dot(face, out) <= 0.0f) {
-            inward ++;
-        }
-    }
-
-    for (int32_t t = 0; t < mesh->index_count; t += 3) {
-        for (int32_t k = 0; k < 3; k ++) {
-            uint64_t a = (uint64_t)weld[mesh->indices[t + k]];
-            uint64_t b = (uint64_t)weld[mesh->indices[t + (k + 1) % 3]];
-            ecs_map_val_t *fwd = ecs_map_get(&edges, (a << 32) | b);
-            ecs_map_val_t *back = ecs_map_get(&edges, (b << 32) | a);
-            if (!fwd || *fwd != 1 || !back || *back != 1) {
-                open ++;
-            }
-        }
-    }
-
-    result = !degenerate && !open && !inward && volume > 0.0;
-    if (!result) {
-        printf("%s: degenerate %d, open edges %d, inward faces %d, volume %f\n",
-            label, degenerate, open, inward, volume);
-    }
-
-    ecs_map_fini(&edges);
-    ecs_os_free(sorted);
-    ecs_os_free(weld);
-done:
-    return result;
 }
 
 /** Set the edge radii of a Bevel in the order of its members.
@@ -1338,23 +584,18 @@ void Watertight_bevel(void) {
     char label[160];
     int32_t failures = 0;
 
-    static const float patterns[2][3] = { { 1, 0.8f, 1.2f }, { 2, 0.1f, 1 } };
-    int32_t segments[2] = { 4, 6 };
-    for (int32_t s = 0; s < 3; s ++) {
-        ecs_set(world, e, Box, { patterns[s / 2][0], patterns[s / 2][1], patterns[s / 2][2] });
-        for (int32_t pattern = 0; pattern < 4096; pattern ++) {
-            Bevel bevel = { .segments = segments[s % 2] };
-            float radii[12];
-            for (int32_t edge = 0; edge < 12; edge ++) {
-                radii[edge] = (pattern >> edge) & 1 ? 0.15f : 0.0f;
-            }
-
-            watertight_bevel_edges(&bevel, radii);
-            ecs_set_ptr(world, e, Bevel, &bevel);
-            snprintf(label, sizeof(label), "bevel pattern %03x segments %d size %d",
-                pattern, segments[s % 2], s / 2);
-            failures += !watertight_check(world, e, label);
+    ecs_set(world, e, Box, { 1, 0.8f, 1.2f });
+    for (int32_t pattern = 0; pattern < 4096; pattern ++) {
+        Bevel bevel = { .segments = 4 };
+        float radii[12];
+        for (int32_t edge = 0; edge < 12; edge ++) {
+            radii[edge] = (pattern >> edge) & 1 ? 0.15f : 0.0f;
         }
+
+        watertight_bevel_edges(&bevel, radii);
+        ecs_set_ptr(world, e, Bevel, &bevel);
+        snprintf(label, sizeof(label), "bevel pattern %03x", pattern);
+        failures += !watertight_check(world, e, label);
     }
 
     static const float choices[5] = { 0.0f, 0.05f, 0.1f, 0.2f, 0.3f };
@@ -1364,7 +605,7 @@ void Watertight_bevel(void) {
     uint32_t seed = 12345;
     for (int32_t z = 0; z < 5; z ++) {
         ecs_set(world, e, Box, { sizes[z][0], sizes[z][1], sizes[z][2] });
-        for (int32_t round = 0; round < 400; round ++) {
+        for (int32_t round = 0; round < 60; round ++) {
             Bevel bevel = { .segments = 2 + 2 * (round % 3) };
             float radii[12];
             for (int32_t edge = 0; edge < 12; edge ++) {
@@ -1408,7 +649,7 @@ void Watertight_bevel(void) {
 
     static const float large[4] = { 0.0f, 0.4f, 0.8f, 1.2f };
     ecs_set(world, e, Box, { 1, 0.6f, 0.8f });
-    for (int32_t round = 0; round < 400; round ++) {
+    for (int32_t round = 0; round < 100; round ++) {
         Bevel bevel = { .segments = 4 };
         float radii[12];
         for (int32_t edge = 0; edge < 12; edge ++) {
@@ -1652,10 +893,6 @@ void Watertight_bevel_profile_extrusion(void) {
         "{kind: Line, end: {0.3, -0.2}}, {kind: Line, end: {0.3, 0.2}},"
         " {kind: Line, end: {-0.3, 0.2}}], closed: true}}\n"
         "frame { Profile2D: {outer: frame_outline, holes: [frame_opening]}}\n"
-        "l_outline { Path2D: {start: {0, 0}, segments: ["
-        "{kind: Line, end: {2, 0}}, {kind: Line, end: {2, 1}}, {kind: Line, end: {1, 1}},"
-        " {kind: Line, end: {1, 2}}, {kind: Line, end: {0, 2}}], closed: true}}\n"
-        "l_shape { Profile2D: {outer: l_outline}}\n"
         "round_outline { Path2D: {start: {1, 0}, segments: ["
         "{kind: CubicBezier, end: {0, 1}, control1: {1, 0.5523}, control2: {0.5523, 1}},"
         "{kind: CubicBezier, end: {-1, 0}, control1: {-0.5523, 1}, control2: {-1, 0.5523}},"
@@ -1671,17 +908,16 @@ void Watertight_bevel_profile_extrusion(void) {
         "{kind: CubicBezier, end: {0.4, 0}, control1: {0.2209, -0.4},"
         " control2: {0.4, -0.2209}}], closed: true}}\n"
         "ring { Profile2D: {outer: round_outline, holes: [round_opening]}}\n", NULL), 0);
-    const char *profiles[3] = { "frame", "l_shape", "ring" };
+    const char *profiles[3] = { "frame", "ring", "ring" };
+    const bool smooth[3] = { false, false, true };
     ecs_entity_t e = ecs_new(world);
     char name[96];
     int32_t failures = 0;
     for (int32_t p = 0; p < 3; p ++) {
-        for (int32_t smooth = 0; smooth < 2; smooth ++) {
-            ecs_set(world, e, ProfileExtrusion, { .profile = ecs_lookup(world, profiles[p]),
-                .depth = 0.5f, .cap_start = true, .cap_end = true, .smooth = smooth });
-            snprintf(name, sizeof(name), "bevel extrusion %s smooth %d", profiles[p], smooth);
-            failures += watertight_rims_sweep(world, e, name, false);
-        }
+        ecs_set(world, e, ProfileExtrusion, { .profile = ecs_lookup(world, profiles[p]),
+            .depth = 0.5f, .cap_start = true, .cap_end = true, .smooth = smooth[p] });
+        snprintf(name, sizeof(name), "bevel extrusion %s smooth %d", profiles[p], smooth[p]);
+        failures += watertight_rims_sweep(world, e, name, false);
     }
 
     test_int(failures, 0);

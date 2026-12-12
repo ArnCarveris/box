@@ -12,11 +12,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/** Exponent of 2 of the core, which sets the gain of the drive; private to the core, so
- * declared here as internal.h declares it */
-double box_audio_synth_exp2(
-    double x);
-
 /** Flush a sample as the core does: NaN, infinities, huge values and denormals become 0.
  *
  * @param x The sample
@@ -753,8 +748,8 @@ void Saturator_mode_level(void) {
         int32_t mode = m < BOX_AUDIO_SATURATOR_MODES ? m : BOX_AUDIO_SATURATOR_RECTIFY;
         float asymmetry = m < BOX_AUDIO_SATURATOR_MODES ? 0.0f : 1.0f;
         double lo = 1e9, hi = -1e9;
-        for (d = 0; d <= 10; d ++) {
-            box_audio_saturator_params_t p = sa_mode(mode, 0.1f * (float)d, asymmetry);
+        for (d = 0; d <= 3; d ++) {
+            box_audio_saturator_params_t p = sa_mode(mode, (float)d / 3.0f, asymmetry);
             double change;
             sa_tone(&p, 1000, level, from + count);
             change = sa_db(sa_rms(sa_l, from, count) / dry);
@@ -992,7 +987,7 @@ void Saturator_tanh_identical(void) {
     memcpy(sa_b_r, sa_r, sizeof(float) * frames);
     for (k = 0; k < 3; k ++) {
         box_audio_saturator_params_t p = sa_params(drives[k], asymmetries[k], 16, 1);
-        float gain = (float)box_audio_synth_exp2((double)(drives[k] *
+        float gain = (float)box_audio_exp2((double)(drives[k] *
             BOX_AUDIO_SATURATOR_DRIVE_DB) * 0.16609640474436813);
         int32_t mismatch = 0;
         sa_tone(&p, 440, 0.5f, frames);

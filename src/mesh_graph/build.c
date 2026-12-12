@@ -20,24 +20,46 @@ void box_mesh_graph_status(
     LoadState state,
     const char *error)
 {
-    MeshGraphStatus status = {
-        .load = {
-            .state = state,
-            .revision = r->revision,
-            .error = state == LoadFailed ? ECS_CONST_CAST(char*, error) : NULL
-        },
-        .vertices = r->vertices,
-        .triangles = r->triangles,
-        .time = r->time,
-        .levels = r->delivered_levels > 0 ? r->delivered_levels : 1
-    };
+    MeshGraphStatus *status = ecs_ensure(world, r->entity, MeshGraphStatus);
+    ecs_os_free(status->load.error);
+    status->load.state = state;
+    status->load.error = state == LoadFailed && error ? ecs_os_strdup(error) : NULL;
+    status->levels = status->levels > 0 ? status->levels : 1;
+    ecs_modified(world, r->entity, MeshGraphStatus);
+}
+
+/** Write the mesh a record delivered to its status, which the next status write announces.
+ *
+ * @param world The world or a stage
+ * @param r The record
+ * @param values The value of each level
+ * @param levels Number of levels
+ * @param changed Whether the mesh changed, which makes it a new revision
+ * @param time Seconds of the evaluation of a new revision
+ */
+static void box_mesh_graph_status_mesh(
+    ecs_world_t *world,
+    const box_mg_record_t *r,
+    box_mg_value_t *const *values,
+    int32_t levels,
+    bool changed,
+    float time)
+{
+    MeshGraphStatus *status = ecs_ensure(world, r->entity, MeshGraphStatus);
     int32_t l;
-    for (l = 0; l < BOX_LOD_LEVELS_MAX && l < status.levels; l ++) {
-        status.level_vertices[l] = r->level_vertices[l];
-        status.level_triangles[l] = r->level_triangles[l];
+    if (changed || !status->load.revision) {
+        status->load.revision ++;
+        status->time = time;
     }
 
-    ecs_set_ptr(world, r->entity, MeshGraphStatus, &status);
+    status->vertices = values[0]->mesh.vertex_count;
+    status->triangles = values[0]->mesh.index_count / 3;
+    status->levels = levels;
+    for (l = 0; l < BOX_LOD_LEVELS_MAX; l ++) {
+        const box_mg_value_t *v = l < levels ? values[l] : NULL;
+        status->level_vertices[l] = v ? v->mesh.vertex_count : 0;
+        status->level_triangles[l] = v ? v->mesh.index_count / 3 : 0;
+    }
 }
 
 uint64_t box_mesh_graph_levels_hash(
@@ -258,19 +280,7 @@ static void box_mesh_graph_accept(
         box_mesh_graph_deliver(world, g, output, values, hashes, levels);
     }
 
-    if (changed || !r->revision) {
-        r->revision ++;
-        r->time = time;
-    }
-
-    r->vertices = values[0]->mesh.vertex_count;
-    r->triangles = values[0]->mesh.index_count / 3;
-    r->delivered_levels = levels;
-    for (l = 0; l < BOX_LOD_LEVELS_MAX; l ++) {
-        r->level_vertices[l] = l < levels ? values[l]->mesh.vertex_count : 0;
-        r->level_triangles[l] = l < levels ? values[l]->mesh.index_count / 3 : 0;
-    }
-
+    box_mesh_graph_status_mesh(world, r, values, levels, changed, time);
     if (r->output == output && generation == r->submitted && !r->dirty) {
         box_mesh_graph_status(world, r, LoadReady, NULL);
     }
@@ -292,17 +302,14 @@ static void box_mesh_graph_accept_delivered(
     int32_t levels,
     int32_t generation)
 {
+    box_mg_value_t *values[BOX_LOD_LEVELS_MAX] = { out->value };
     int32_t l;
     r->delivered = generation;
-    r->revision = r->revision ? r->revision : 1;
-    r->vertices = out->value->mesh.vertex_count;
-    r->triangles = out->value->mesh.index_count / 3;
-    r->delivered_levels = levels;
-    for (l = 0; l < BOX_LOD_LEVELS_MAX; l ++) {
-        const box_mg_value_t *v = l ? out->lods[l] : out->value;
-        r->level_vertices[l] = l < levels && v ? v->mesh.vertex_count : 0;
-        r->level_triangles[l] = l < levels && v ? v->mesh.index_count / 3 : 0;
+    for (l = 1; l < levels; l ++) {
+        values[l] = out->lods[l];
     }
+
+    box_mesh_graph_status_mesh(world, r, values, levels, false, 0.0f);
 
     if (generation == r->submitted) {
         box_mesh_graph_status(world, r, LoadReady, NULL);

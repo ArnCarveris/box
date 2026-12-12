@@ -141,11 +141,10 @@ struct box_gpu_ripples_t {
     uint64_t flows_size;            /**< Bytes of the rectangle buffer */
     uint32_t buffers_serial;        /**< Times one of the three buffers was created, which the
                                      *   groups of the fields compare */
-    WGPUTexture none;               /**< 1x1 zero r32float, bound by views without a field */
-    WGPUTextureView none_view;      /**< Its view */
-    WGPUTexture none_flow;          /**< 1x1 zero rgba32float, the velocity of views without a
+    WGPUTextureView none_view;      /**< One texel zero r32float, bound by views without a
                                      *   field */
-    WGPUTextureView none_flow_view; /**< Its view */
+    WGPUTextureView none_flow_view; /**< One texel zero rgba32float, the velocity of views
+                                     *   without a field */
     box_gpu_water_registry_t fields; /**< box_gpu_ripple_field_t by Water and scene */
     ecs_vec_t step_data;            /**< box_gpu_ripple_step_t, one per stride, of the frame */
     ecs_vec_t dispatches;           /**< box_gpu_ripple_dispatch_t of the frame */
@@ -400,10 +399,14 @@ void box_gpu_ripples_init(
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = advect_entries });
     s->advect_pipeline_layout = box_gpu_ripples_pipeline_layout(gpu, s->advect_layout);
 
-    s->none = box_gpu_ripples_texture(gpu, 1);
-    s->none_view = wgpuTextureCreateView(s->none, NULL);
-    s->none_flow = box_gpu_ripples_texture_format(gpu, 1, WGPUTextureFormat_RGBA32Float);
-    s->none_flow_view = wgpuTextureCreateView(s->none_flow, NULL);
+    s->none_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_R32Float,
+        .usage = WGPUTextureUsage_StorageBinding
+    });
+    s->none_flow_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_RGBA32Float,
+        .usage = WGPUTextureUsage_StorageBinding
+    });
     box_gpu_water_registry_init(&s->fields, ECS_SIZEOF(box_gpu_ripple_field_t),
         box_gpu_ripples_field_free);
     ecs_vec_init_t(NULL, &s->step_data, uint8_t, 0);
@@ -434,10 +437,6 @@ void box_gpu_ripples_fini(
     BOX_GPU_RELEASE(s->steps, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->sources, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->flows, wgpuBufferRelease);
-    BOX_GPU_RELEASE(s->none_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(s->none, wgpuTextureRelease);
-    BOX_GPU_RELEASE(s->none_flow_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(s->none_flow, wgpuTextureRelease);
     ecs_vec_fini_t(NULL, &s->step_data, uint8_t);
     ecs_vec_fini_t(NULL, &s->dispatches, box_gpu_ripple_dispatch_t);
     ecs_os_free(s);

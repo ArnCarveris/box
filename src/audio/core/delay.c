@@ -40,9 +40,7 @@ static int32_t box_audio_delay_length(
 int32_t box_audio_delay_floats(
     float sample_rate)
 {
-    float rate = sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
-
-    return box_audio_delay_length(rate) * 2;
+    return box_audio_delay_length(sample_rate) * 2;
 }
 
 /** Set a read position for a time.
@@ -93,7 +91,7 @@ static void box_audio_delay_target(
     fc = dl->target.damping;
     dl->damp = 1;
     if (fc < BOX_AUDIO_DELAY_DAMPING_OFF * core->sample_rate) {
-        dl->damp = (float)(1 - box_audio_synth_exp2(
+        dl->damp = (float)(1 - box_audio_exp2(
             -BOX_AUDIO_DELAY_TAU_LOG2E * (double)fc / (double)core->sample_rate));
     }
 }

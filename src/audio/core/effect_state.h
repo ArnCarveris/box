@@ -280,6 +280,9 @@ typedef struct box_audio_saturator_t {
     float scale;              /**< Steps of each sign of the bit crusher, 2^(bits - 1); 0 when
                                * it is off */
     float scale_at;           /**< Bits the scale is for */
+    float comp;               /**< Level compensation of the clipper that runs */
+    int32_t control;          /**< Frames until the values derived from the ramps are updated,
+                               * every BOX_AUDIO_MODULATION_CONTROL frames */
     box_audio_ramp_t drive;   /**< Drive */
     box_audio_ramp_t asymmetry; /**< Asymmetry */
     box_audio_ramp_t bits;    /**< Bits */
@@ -359,6 +362,11 @@ typedef struct box_audio_frequency_shifter_t {
     box_audio_dc_t dc[2];     /**< DC blocker of the feedback of each channel */
     float dc_coef;            /**< Pole of the DC blockers */
     uint32_t phase[2];        /**< Phase of the oscillator of each channel in 2^-32 turns */
+    double carrier[2][2];     /**< Cosine and sine of the phase of each channel, turned per frame */
+    double rotor[2][2];       /**< Cosine and sine of the step the carrier of a channel turns by */
+    uint32_t rotor_step[2];   /**< Step of the phase per frame the rotor of each channel is for */
+    int32_t fresh[2];         /**< Frames the carrier of each channel turns before it is set from
+                               * its phase again, 0 when it is to be set */
     double turn;              /**< Units of the phase per frame of a shift of 1 Hz */
     box_audio_ramp_t shift;   /**< Shift in Hz */
     box_audio_ramp_t ring;    /**< Share of the ring modulation, 0 shifts, 1 rings */
@@ -387,6 +395,8 @@ typedef struct box_audio_pattern_gate_t {
     int32_t length;           /**< Steps that play */
     double rate;              /**< Beats per step */
     double swing;             /**< Swing */
+    double first;             /**< 1 / (1 + swing), the share of the first step of a pair */
+    double second;            /**< 1 / (1 - swing), the share of the second step of a pair */
     float up;                 /**< Openness the gain gains per frame on the way up */
     float down;               /**< Openness the gain loses per frame on the way down */
     float open;               /**< Openness that runs, 0..1 */
@@ -513,6 +523,10 @@ typedef struct box_audio_tape_stop_t {
     double down;              /**< Phase per frame of a stop */
     double up;                /**< Phase per frame of a start */
     double power;             /**< Exponent of the phase in the speed, 4^curve */
+    double speed;             /**< Speed of the frame while a curved ramp runs */
+    double speed_step;        /**< Change of the speed per frame until the next control tick */
+    int32_t control;          /**< Frames until the speed of a curved ramp is taken exactly
+                               * again, every BOX_AUDIO_MODULATION_CONTROL frames */
     double lag;               /**< Frames the read lags behind the last input */
     double from;              /**< Lag of the read the crossfade leaves */
     bool crossfade;           /**< Crossfades from the read at from to the one at lag */

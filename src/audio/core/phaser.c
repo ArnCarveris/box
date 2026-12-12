@@ -76,8 +76,8 @@ static void box_audio_phaser_coefs(
     int32_t c;
     for (c = 0; c < 2; c ++) {
         double offset = c ? (double)ph->stereo.value * 0.5 : 0.0;
-        double lfo = (double)box_audio_core_sin(turns + offset);
-        double hz = box_audio_synth_exp2((double)ph->octave.value + sweep * lfo);
+        double lfo = box_audio_sin(turns + offset);
+        double hz = box_audio_exp2((double)ph->octave.value + sweep * lfo);
         double x, s, k;
         if (!(hz >= BOX_AUDIO_PHASER_SWEEP_MIN)) {
             hz = BOX_AUDIO_PHASER_SWEEP_MIN;
@@ -86,8 +86,8 @@ static void box_audio_phaser_coefs(
         }
 
         x = hz / (2.0 * rate);
-        s = (double)box_audio_core_sin(x);
-        k = (double)box_audio_core_sin(x + 0.25);
+        s = box_audio_sin(x);
+        k = box_audio_cos(x);
         ph->coef[c] = (float)((s - k) / (s + k));
     }
 }
@@ -147,7 +147,7 @@ void box_audio_phaser_start(
     ph->control = 0;
     ph->stale = false;
     box_audio_ramp_set(&ph->depth, ph->target.depth);
-    box_audio_ramp_set(&ph->octave, (float)box_audio_synth_log2((double)ph->target.center));
+    box_audio_ramp_set(&ph->octave, (float)box_audio_log2((double)ph->target.center));
     box_audio_ramp_set(&ph->stereo, ph->target.stereo);
     box_audio_ramp_set(&ph->feedback, ph->target.feedback);
     box_audio_ramp_set(&ph->mix, ph->target.mix);
@@ -163,7 +163,7 @@ void box_audio_phaser_command(
     int32_t controls = box_audio_phaser_controls(core);
     box_audio_phaser_target(core, fx);
     box_audio_ramp_to(&ph->depth, ph->target.depth, controls);
-    box_audio_ramp_to(&ph->octave, (float)box_audio_synth_log2((double)ph->target.center),
+    box_audio_ramp_to(&ph->octave, (float)box_audio_log2((double)ph->target.center),
         controls);
     box_audio_ramp_to(&ph->stereo, ph->target.stereo, controls);
     box_audio_ramp_to(&ph->feedback, ph->target.feedback, ramp);

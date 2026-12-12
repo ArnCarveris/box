@@ -32,9 +32,10 @@ typedef struct test_rail_t {
 static ecs_world_t* test_world(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxMesh);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     return world;

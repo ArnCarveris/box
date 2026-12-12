@@ -34,7 +34,7 @@ void box_audio_source_pitch(
             source->data.sample.step *= source->data.sample.bend;
         }
     } else if (source->kind == BOX_AUDIO_SOURCE_SYNTH) {
-        box_audio_synth_pitch(&source->data.synth, pitch);
+        box_audio_synth_pitch(source->data.synth, pitch);
     }
 }
 
@@ -50,7 +50,7 @@ void box_audio_source_express(
         s->step = s->step / s->bend * bend;
         s->bend = bend;
     } else if (source->kind == BOX_AUDIO_SOURCE_SYNTH) {
-        box_audio_synth_express(&source->data.synth, bend, mod, pressure, core->sample_rate);
+        box_audio_synth_express(source->data.synth, bend, mod, pressure, core->sample_rate);
     }
 }
 
@@ -336,8 +336,8 @@ int32_t box_audio_source_render(
     } else if (source->kind == BOX_AUDIO_SOURCE_STREAM) {
         done = box_audio_stream_render(core, &source->data.stream, frames, stereo);
     } else if (source->kind == BOX_AUDIO_SOURCE_SYNTH) {
-        done = box_audio_synth_render(core, &source->data.synth, frames);
-        *stereo = source->data.synth.stereo || source->data.synth.panned;
+        done = box_audio_synth_render(core, source->data.synth, frames);
+        *stereo = source->data.synth->stereo || source->data.synth->panned;
     }
 
     for (i = done; i < frames; i ++) {
@@ -377,7 +377,7 @@ void box_audio_source_end(
         s->at = 0;
         s->avail = 0;
     } else if (source->kind == BOX_AUDIO_SOURCE_SYNTH) {
-        box_audio_synth_end(core, &source->data.synth);
+        box_audio_synth_end(core, source->data.synth);
     }
 
     source->kind = BOX_AUDIO_SOURCE_NONE;

@@ -462,13 +462,6 @@ static void box_audio_sounds(
     box_audio_synths(world, state);
 }
 
-/** Get the sound id of a sound entity in the current output.
- *
- * @param world The world
- * @param state The state
- * @param sound The sound entity
- * @return The id, 0 when the output does not have the sound
- */
 uint32_t box_audio_sound_of(
     ecs_world_t *world,
     const box_audio_module_t *state,
@@ -487,12 +480,6 @@ uint32_t box_audio_sound_of(
     return result;
 }
 
-/** Check whether the SoundFile of a sound still decodes.
- *
- * @param world The world
- * @param sound The sound entity
- * @return Whether its sample is loading
- */
 bool box_audio_sound_loading(
     ecs_world_t *world,
     ecs_entity_t sound)
@@ -502,13 +489,6 @@ bool box_audio_sound_loading(
     return sample && sample->state == LoadPending;
 }
 
-/** Get the bus a sound plays on by default: the bus of its AudioOutput.
- *
- * @param world The world
- * @param state The state
- * @param sound The sound entity
- * @return The bus index, 0 for the master
- */
 uint8_t box_audio_sound_bus(
     ecs_world_t *world,
     const box_audio_module_t *state,
@@ -563,13 +543,6 @@ static float box_audio_resume_position(
     return (float)result;
 }
 
-/** Check whether a sound is a legato synth sound.
- *
- * @param world The world
- * @param sound The sound entity
- * @param channel Receives its SynthGlide.channel, may be NULL
- * @return Whether it has SynthSound and a SynthGlide with legato
- */
 bool box_audio_legato_of(
     ecs_world_t *world,
     ecs_entity_t sound,

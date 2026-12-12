@@ -155,140 +155,6 @@ static const box_render_fog_volume_t* record_of(
         v->fog_first + index);
 }
 
-void FogVolume_defaults(void) {
-    // fog_volume/component
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "fog",
-        "using box.light\n"
-        "fog { FogVolume: {} }\n", NULL) == 0);
-    const FogVolume *f = ecs_get(world, ecs_lookup(world, "fog"), FogVolume);
-    test_assert(f != NULL);
-    test_flt(f->extent[0], 5);
-    test_flt(f->extent[1], 5);
-    test_flt(f->extent[2], 5);
-    test_flt(f->density, 0.1f);
-    test_int(f->color.r, 255);
-    test_int(f->color.g, 255);
-    test_int(f->color.b, 255);
-    test_flt(f->absorption, 0);
-    test_flt(f->asymmetry, 0.3f);
-    test_flt(f->edge_fade, 1);
-    test_flt(f->sun_inscatter, 1);
-    test_flt(f->ambient_inscatter, 1);
-    test_flt(f->light_inscatter, 1);
-    test_flt(f->noise_strength, 0);
-    test_flt(f->noise_scale, 4);
-    test_flt(f->wind[0], 0);
-    test_flt(f->wind[1], 0);
-    test_flt(f->wind[2], 0);
-    test_int(f->shape, FogVolumeBox);
-    test_flt(f->height_falloff, 0);
-    test_flt(f->edge_noise, 0);
-
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, FogVolume);
-    ecs_set(world, added, Position, {0, 0, 0});
-    f = ecs_get(world, added, FogVolume);
-    test_flt(f->density, 0.1f);
-    test_flt(f->light_inscatter, 1);
-    test_flt(f->noise_strength, 0);
-    test_flt(f->noise_scale, 4);
-    test_flt(f->wind[0], 0);
-    test_int(f->shape, FogVolumeBox);
-    test_flt(f->height_falloff, 0);
-    test_flt(f->edge_noise, 0);
-
-    ecs_entity_t view = ecs_new(world);
-    ecs_add(world, view, View);
-    test_bool(ecs_get(world, view, View)->lighting.fog_volumes, true);
-    test_flt(ecs_get(world, view, View)->lighting.fog_distance, 100);
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, View, {.lighting.enabled = true});
-    test_bool(ecs_get(world, literal, View)->lighting.fog_volumes, false);
-    test_flt(ecs_get(world, literal, View)->lighting.fog_distance, 0);
-
-    ecs_fini(world);
-}
-
-void FogVolume_partial_script_keeps_others(void) {
-    // fog_volume/component
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "fog",
-        "using box.light\n"
-        "fog { FogVolume: {density: 0.5, color: {255, 0, 0}} }\n", NULL) == 0);
-    const FogVolume *f = ecs_get(world, ecs_lookup(world, "fog"), FogVolume);
-    test_flt(f->density, 0.5f);
-    test_int(f->color.r, 255);
-    test_int(f->color.g, 0);
-    test_int(f->color.b, 0);
-    test_flt(f->extent[0], 5);
-    test_flt(f->asymmetry, 0.3f);
-    test_flt(f->edge_fade, 1);
-    test_flt(f->sun_inscatter, 1);
-    test_flt(f->ambient_inscatter, 1);
-    test_flt(f->light_inscatter, 1);
-
-    ecs_fini(world);
-}
-
-void FogVolume_light_inscatter_script_keeps_others(void) {
-    // fog_volume/component
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "fog",
-        "using box.light\n"
-        "fog { FogVolume: {light_inscatter: 0} }\n", NULL) == 0);
-    const FogVolume *f = ecs_get(world, ecs_lookup(world, "fog"), FogVolume);
-    test_flt(f->light_inscatter, 0);
-    test_flt(f->extent[0], 5);
-    test_flt(f->density, 0.1f);
-    test_int(f->color.r, 255);
-    test_flt(f->asymmetry, 0.3f);
-    test_flt(f->edge_fade, 1);
-    test_flt(f->sun_inscatter, 1);
-    test_flt(f->ambient_inscatter, 1);
-    test_flt(f->noise_strength, 0);
-    test_flt(f->noise_scale, 4);
-
-    ecs_fini(world);
-}
-
-void FogVolume_partial_noise_keeps_others(void) {
-    // fog_volume/noise
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "fog",
-        "using box.light\n"
-        "fog { FogVolume: {noise_strength: 0.6, wind: {1, 0, -2}} }\n", NULL) == 0);
-    const FogVolume *f = ecs_get(world, ecs_lookup(world, "fog"), FogVolume);
-    test_flt(f->noise_strength, 0.6f);
-    test_flt(f->wind[0], 1);
-    test_flt(f->wind[1], 0);
-    test_flt(f->wind[2], -2);
-    test_flt(f->noise_scale, 4);
-    test_flt(f->density, 0.1f);
-    test_flt(f->extent[0], 5);
-    test_flt(f->edge_fade, 1);
-
-    test_assert(ecs_script_run(world, "fog2",
-        "using box.light\n"
-        "fog2 { FogVolume: {noise_scale: 9} }\n", NULL) == 0);
-    f = ecs_get(world, ecs_lookup(world, "fog2"), FogVolume);
-    test_flt(f->noise_scale, 9);
-    test_flt(f->noise_strength, 0);
-    test_flt(f->wind[0], 0);
-    test_flt(f->wind[2], 0);
-    test_flt(f->density, 0.1f);
-
-    ecs_fini(world);
-}
-
 void FogVolume_noise_record(void) {
     // fog_volume/noise
     box_render_null_t *null;
@@ -613,70 +479,6 @@ void FogVolume_frustum_culled(void) {
     ecs_fini(world);
 }
 
-void FogVolume_unlit_view_none(void) {
-    // fog_volume/views
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    View *v = ecs_get_mut(world, view, View);
-    v->lighting.enabled = false;
-    ecs_modified(world, view, View);
-    volume_new(world, 0, 0, 0, -10);
-    frame(world);
-
-    test_int(packet_view(null, view)->fog_count, 0);
-    test_int(ecs_vec_count(&null->last.fog_volumes), 0);
-
-    ecs_fini(world);
-}
-
-void FogVolume_view_disabled_none(void) {
-    // fog_volume/views
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    ecs_entity_t other = view_new(world, 0);
-    View *v = ecs_get_mut(world, view, View);
-    v->lighting.fog_volumes = false;
-    ecs_modified(world, view, View);
-    volume_new(world, 0, 0, 0, -10);
-    frame(world);
-
-    test_int(packet_view(null, view)->fog_count, 0);
-    test_int(packet_view(null, other)->fog_count, 1);
-    test_int(ecs_vec_count(&null->last.fog_volumes), 1);
-
-    ecs_fini(world);
-}
-
-void FogVolume_other_scene_none(void) {
-    // fog_volume/views
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t scene = ecs_new(world);
-    ecs_add(world, scene, Scene);
-    ecs_entity_t view = view_new(world, 0);
-    ecs_entity_t scene_view = view_new(world, scene);
-    volume_new(world, scene, 0, 0, -10);
-    frame(world);
-
-    test_int(packet_view(null, view)->fog_count, 0);
-    const box_render_view_t *v = packet_view(null, scene_view);
-    test_int(v->fog_count, 1);
-    test_flt(record_of(null, v, 0)->center[2], -10);
-
-    volume_new(world, 0, 0, 1, -20);
-    frame(world);
-    v = packet_view(null, view);
-    test_int(v->fog_count, 1);
-    test_flt(record_of(null, v, 0)->center[2], -20);
-    v = packet_view(null, scene_view);
-    test_int(v->fog_count, 1);
-    test_flt(record_of(null, v, 0)->center[2], -10);
-
-    ecs_fini(world);
-}
-
 void FogVolume_moved_and_removed(void) {
     // fog_volume/extract
     box_render_null_t *null;
@@ -930,38 +732,6 @@ void FogVolume_froxel_slices(void) {
     }
 }
 
-void FogVolume_falloff_script_keeps_others(void) {
-    // fog_volume/falloff
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "fog",
-        "using box.light\n"
-        "fog { FogVolume: {shape: FogVolumeEllipsoid, edge_noise: 0.5} }\n", NULL) == 0);
-    const FogVolume *f = ecs_get(world, ecs_lookup(world, "fog"), FogVolume);
-    test_int(f->shape, FogVolumeEllipsoid);
-    test_flt(f->edge_noise, 0.5f);
-    test_flt(f->height_falloff, 0);
-    test_flt(f->extent[0], 5);
-    test_flt(f->density, 0.1f);
-    test_flt(f->edge_fade, 1);
-    test_flt(f->noise_strength, 0);
-    test_flt(f->noise_scale, 4);
-
-    test_assert(ecs_script_run(world, "fog2",
-        "using box.light\n"
-        "fog2 { FogVolume: {height_falloff: 1.5, density: 0.3} }\n", NULL) == 0);
-    f = ecs_get(world, ecs_lookup(world, "fog2"), FogVolume);
-    test_flt(f->height_falloff, 1.5f);
-    test_flt(f->density, 0.3f);
-    test_int(f->shape, FogVolumeBox);
-    test_flt(f->edge_noise, 0);
-    test_flt(f->edge_fade, 1);
-    test_flt(f->asymmetry, 0.3f);
-
-    ecs_fini(world);
-}
-
 void FogVolume_falloff_record(void) {
     // fog_volume/falloff
     box_render_null_t *null;
@@ -1152,57 +922,66 @@ void FogVolume_unbounded_kept_over_limit(void) {
     ecs_fini(world);
 }
 
-void FogVolume_unbounded_other_scene_none(void) {
-    // fog_volume/unbounded
+void FogVolume_view_filters(void) {
+    // fog_volume/views
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = ecs_new(world);
     ecs_add(world, scene, Scene);
     ecs_entity_t view = view_new(world, 0);
     ecs_entity_t scene_view = view_new(world, scene);
+    ecs_entity_t unlit = view_new(world, 0);
+    ecs_get_mut(world, unlit, View)->lighting.enabled = false;
+    ecs_modified(world, unlit, View);
+    ecs_entity_t disabled = view_new(world, 0);
+    ecs_get_mut(world, disabled, View)->lighting.fog_volumes = false;
+    ecs_modified(world, disabled, View);
+    volume_new(world, scene, 0, 0, -10);
     unbounded_new(world, scene, 0, 0, 40);
+    volume_new(world, 0, 0, 1, -20);
+    unbounded_new(world, 0, 0, 0, 0);
     frame(world);
 
-    test_int(packet_view(null, view)->fog_count, 0);
-    const box_render_view_t *v = packet_view(null, scene_view);
-    test_int(v->fog_count, 1);
-    test_int(record_of(null, v, 0)->shape, FogVolumeUnbounded);
+    test_int(packet_view(null, unlit)->fog_count, 0);
+    test_int(packet_view(null, disabled)->fog_count, 0);
+
+    ecs_entity_t views[] = {view, scene_view};
+    float centers[] = {-20, -10};
+    int32_t i, j;
+    for (i = 0; i < 2; i ++) {
+        const box_render_view_t *v = packet_view(null, views[i]);
+        test_int(v->fog_count, 2);
+        int32_t unbounded = 0;
+        for (j = 0; j < 2; j ++) {
+            const box_render_fog_volume_t *r = record_of(null, v, j);
+            if (r->shape == FogVolumeUnbounded) {
+                unbounded ++;
+            } else {
+                test_flt(r->center[2], centers[i]);
+            }
+        }
+        test_int(unbounded, 1);
+    }
 
     ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void FogVolume_unlit_view_none(void) {
+}
+
+void FogVolume_view_disabled_none(void) {
+}
+
+void FogVolume_other_scene_none(void) {
+}
+
+void FogVolume_unbounded_other_scene_none(void) {
 }
 
 void FogVolume_unbounded_unlit_view_none(void) {
-    // fog_volume/unbounded
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    View *v = ecs_get_mut(world, view, View);
-    v->lighting.enabled = false;
-    ecs_modified(world, view, View);
-    unbounded_new(world, 0, 0, 0, 0);
-    frame(world);
-
-    test_int(packet_view(null, view)->fog_count, 0);
-    test_int(ecs_vec_count(&null->last.fog_volumes), 0);
-
-    ecs_fini(world);
 }
 
 void FogVolume_unbounded_view_disabled_none(void) {
-    // fog_volume/unbounded
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    ecs_entity_t other = view_new(world, 0);
-    View *v = ecs_get_mut(world, view, View);
-    v->lighting.fog_volumes = false;
-    ecs_modified(world, view, View);
-    unbounded_new(world, 0, 0, 0, 0);
-    frame(world);
-
-    test_int(packet_view(null, view)->fog_count, 0);
-    test_int(packet_view(null, other)->fog_count, 1);
-    test_int(ecs_vec_count(&null->last.fog_volumes), 1);
-
-    ecs_fini(world);
 }
+

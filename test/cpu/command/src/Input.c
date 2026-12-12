@@ -52,34 +52,57 @@ void Input_key_press_dur(void) {
     ecs_fini(world);
 }
 
-void Input_key_press_unknown(void) {
+void Input_errors(void) {
     // input/commands
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = false;
-    char *out = box_command_run(world, s, "key_press Nope", &error);
-    test_bool(error, true);
-    test_str(out, "error: unknown key 'Nope'");
+    bool error = true;
+    char *out = box_command_run(world, s, "input_wait", &error);
+    test_bool(error, false);
+    test_str(out, "0");
+    ecs_os_free(out);
+    error = true;
+    out = box_command_run(world, s, "action_list", &error);
+    test_bool(error, false);
+    test_str(out, "");
     ecs_os_free(out);
 
-    test_int(box_input_pending(world), 0);
+    ecs_entity_t a = ecs_entity(world, { .name = "controls.Jump" });
+    ecs_set(world, a, Action, { 0 });
+    ecs_entity_t b = ecs_entity(world, { .name = "menu.Jump" });
+    ecs_set(world, b, Action, { 0 });
+    ecs_entity(world, { .name = "Thing" });
 
-    ecs_fini(world);
-}
+    const char *lines[][2] = {
+        { "key_press Nope", "error: unknown key 'Nope'" },
+        { "key_press W -2", "error: dur: negative frame count -2" },
+        { "mouse_move [10]", "error: pos: invalid position '[10]'" },
+        { "mouse_move [10, 20, 30]", NULL },
+        { "mouse_move here", NULL },
+        { "mouse_button W true", "error: unknown button 'W'" },
+        { "mouse_button left maybe", NULL },
+        { "mouse_drag left [0, 0] nowhere", "error: to: invalid position 'nowhere'" },
+        { "mouse_drag Space [0, 0] [1, 1]", "error: unknown button 'Space'" },
+        { "mouse_drag left [0, 0] [1, 1] -1", "error: steps: negative frame count -1" },
+        { "input_focus maybe", NULL },
+        { "input_focus", NULL },
+        { "action_down Jump", "error: ambiguous action 'Jump', 2 match" },
+        { "action_press Nope", "error: no action 'Nope'" },
+        { "action_up Thing", "error: 'Thing' is not an action" },
+        { "action_drag Nope [0, 0] [1, 1]", "error: no action 'Nope'" }
+    };
 
-void Input_key_press_negative_dur(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    for (int32_t i = 0; i < (int32_t)(sizeof(lines) / sizeof(lines[0])); i ++) {
+        error = false;
+        out = box_command_run(world, s, lines[i][0], &error);
+        test_bool(error, true);
+        if (lines[i][1]) {
+            test_str(out, lines[i][1]);
+        }
 
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = false;
-    char *out = box_command_run(world, s, "key_press W -2", &error);
-    test_bool(error, true);
-    test_str(out, "error: dur: negative frame count -2");
-    ecs_os_free(out);
+        ecs_os_free(out);
+    }
 
     test_int(box_input_pending(world), 0);
 
@@ -206,31 +229,6 @@ void Input_mouse_move_normalized(void) {
     ecs_fini(world);
 }
 
-void Input_mouse_move_invalid(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = false;
-    char *out = box_command_run(world, s, "mouse_move [10]", &error);
-    test_bool(error, true);
-    test_str(out, "error: pos: invalid position '[10]'");
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "mouse_move [10, 20, 30]", &error);
-    test_bool(error, true);
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "mouse_move here", &error);
-    test_bool(error, true);
-    ecs_os_free(out);
-
-    test_int(box_input_pending(world), 0);
-
-    ecs_fini(world);
-}
-
 void Input_mouse_sweep(void) {
     // input/commands
     ecs_world_t *world = ecs_init();
@@ -317,27 +315,6 @@ void Input_mouse_button(void) {
     in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyMouseLeft].down, false);
     test_bool(in->keys[KeyMouseRight].down, true);
-
-    ecs_fini(world);
-}
-
-void Input_mouse_button_unknown(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = false;
-    char *out = box_command_run(world, s, "mouse_button W true", &error);
-    test_bool(error, true);
-    test_str(out, "error: unknown button 'W'");
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "mouse_button left maybe", &error);
-    test_bool(error, true);
-    ecs_os_free(out);
-
-    test_int(box_input_pending(world), 0);
 
     ecs_fini(world);
 }
@@ -431,33 +408,6 @@ void Input_mouse_drag(void) {
     ecs_fini(world);
 }
 
-void Input_mouse_drag_invalid(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = false;
-    char *out = box_command_run(world, s, "mouse_drag left [0, 0] nowhere", &error);
-    test_bool(error, true);
-    test_str(out, "error: to: invalid position 'nowhere'");
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "mouse_drag Space [0, 0] [1, 1]", &error);
-    test_bool(error, true);
-    test_str(out, "error: unknown button 'Space'");
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "mouse_drag left [0, 0] [1, 1] -1", &error);
-    test_bool(error, true);
-    test_str(out, "error: steps: negative frame count -1");
-    ecs_os_free(out);
-
-    test_int(box_input_pending(world), 0);
-
-    ecs_fini(world);
-}
-
 void Input_mouse_scroll(void) {
     // input/commands
     ecs_world_t *world = ecs_init();
@@ -529,41 +479,6 @@ void Input_input_focus(void) {
     ecs_os_free(box_command_run(world, s, "input_focus true", NULL));
     ecs_progress(world, 0);
     test_bool(ecs_singleton_get(world, Input)->focused, true);
-
-    ecs_fini(world);
-}
-
-void Input_input_focus_invalid(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = false;
-    char *out = box_command_run(world, s, "input_focus maybe", &error);
-    test_bool(error, true);
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "input_focus", &error);
-    test_bool(error, true);
-    ecs_os_free(out);
-
-    test_int(box_input_pending(world), 0);
-
-    ecs_fini(world);
-}
-
-void Input_input_wait_empty(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = true;
-    char *out = box_command_run(world, s, "input_wait", &error);
-    test_bool(error, false);
-    test_str(out, "0");
-    ecs_os_free(out);
 
     ecs_fini(world);
 }
@@ -748,56 +663,6 @@ void Input_action_relative_to_cwd(void) {
     ecs_fini(world);
 }
 
-void Input_action_ambiguous(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t a = ecs_entity(world, { .name = "controls.Jump" });
-    ecs_set(world, a, Action, { 0 });
-    ecs_entity_t b = ecs_entity(world, { .name = "menu.Jump" });
-    ecs_set(world, b, Action, { 0 });
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = false;
-    char *out = box_command_run(world, s, "action_down Jump", &error);
-    test_bool(error, true);
-    test_str(out, "error: ambiguous action 'Jump', 2 match");
-    ecs_os_free(out);
-    test_int(box_input_pending(world), 0);
-
-    ecs_fini(world);
-}
-
-void Input_action_unknown(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity(world, { .name = "Thing" });
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = false;
-    char *out = box_command_run(world, s, "action_press Nope", &error);
-    test_bool(error, true);
-    test_str(out, "error: no action 'Nope'");
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "action_up Thing", &error);
-    test_bool(error, true);
-    test_str(out, "error: 'Thing' is not an action");
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "action_drag Nope [0, 0] [1, 1]", &error);
-    test_bool(error, true);
-    test_str(out, "error: no action 'Nope'");
-    ecs_os_free(out);
-
-    test_int(box_input_pending(world), 0);
-
-    ecs_fini(world);
-}
-
 void Input_action_prefab_ignored(void) {
     // input/commands
     ecs_world_t *world = ecs_init();
@@ -877,21 +742,6 @@ void Input_action_list(void) {
     ecs_fini(world);
 }
 
-void Input_action_list_empty(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    bool error = true;
-    char *out = box_command_run(world, s, "action_list", &error);
-    test_bool(error, false);
-    test_str(out, "");
-    ecs_os_free(out);
-
-    ecs_fini(world);
-}
-
 void Input_not_imported(void) {
     // input/commands
     ecs_world_t *world = ecs_init();
@@ -912,27 +762,3 @@ void Input_not_imported(void) {
     ecs_fini(world);
 }
 
-void Input_commands_are_script_functions(void) {
-    // input/commands
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    const char *names[] = {
-        "key_press", "key_down", "key_up", "key_type",
-        "mouse_move", "mouse_sweep", "mouse_release", "mouse_button",
-        "mouse_click", "mouse_drag", "mouse_scroll",
-        "input_reset", "input_focus", "input_wait",
-        "action_press", "action_down", "action_up", "action_drag", "action_list"
-    };
-
-    int32_t i;
-    for (i = 0; i < 19; i ++) {
-        char *path = flecs_asprintf("box.command.commands.%s", names[i]);
-        ecs_entity_t f = ecs_lookup(world, path);
-        test_assert(f != 0);
-        test_assert(ecs_has(world, f, EcsScriptFunction));
-        ecs_os_free(path);
-    }
-
-    ecs_fini(world);
-}

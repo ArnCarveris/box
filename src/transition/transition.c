@@ -11,30 +11,14 @@
  * the script parser accepts Transition: [Position: {...}] */
 ECS_COMPONENT_DECLARE(Transition);
 
-/** Entities with a Transition map that a deferred call put in a command value of a stage, which
- * ecs_get_id does not see until the merge. A second ecs_ensure_id on the stage returns that value
- * without adding a command, so box_transition_remove can ensure it without adding anything. */
-typedef struct box_transition_pending_t {
-    ecs_os_mutex_t lock;        /**< Guards entities, 0 without threading */
-    ecs_map_t entities;         /**< Entity to a mask of the stage ids with a pending map */
-} box_transition_pending_t;
+/** Event a set or remove on a stage enqueues, applied on the world when the stage is flushed */
+typedef struct TransitionCommand {
+    ecs_entity_t component;     /**< The component of the entry */
+    TransitionSpec spec;        /**< The entry to set */
+    bool remove;                /**< Remove the entry instead of setting it */
+} TransitionCommand;
 
-/** Singleton that holds the pending maps of a world */
-typedef struct TransitionPending {
-    box_transition_pending_t *pending; /**< The pending maps */
-} TransitionPending;
-
-/** Event, enqueued after a pending map, that forgets it when the stage is flushed */
-typedef struct TransitionPendingFlush {
-    ecs_entity_t entity;        /**< The entity of the map */
-    int32_t stage;              /**< Id of the stage */
-} TransitionPendingFlush;
-
-static ECS_COMPONENT_DECLARE(TransitionPending);
-static ECS_COMPONENT_DECLARE(TransitionPendingFlush);
-
-/** Stages with an id from this on are not tracked, the remove misses their pending maps */
-#define BOX_TRANSITION_PENDING_STAGES (64)
+static ECS_COMPONENT_DECLARE(TransitionCommand);
 
 float box_transition_ease(
     TimingFunction fn,
@@ -152,184 +136,41 @@ bool box_transition_valid(
         (spec->timing_function != CubicBezier || box_transition_bezier_valid(&spec->bezier));
 }
 
-/** Get the pending maps of a world.
+/** Enqueue a set or remove on a stage, to apply when the stage is flushed.
  *
- * @param world The world or a stage
- * @return The pending maps, NULL when the world is being deleted
- */
-static box_transition_pending_t* box_transition_pending_get(
-    const ecs_world_t *world)
-{
-    const TransitionPending *p = ecs_id(TransitionPending) && !ecs_is_fini(world)
-        ? ecs_singleton_get(world, TransitionPending)
-        : NULL;
-
-    return p ? p->pending : NULL;
-}
-
-/** Whether ecs_ensure_id of Transition on a stage would put the map in a command value, so the
- * entity does not own Transition in the merged state. Only a stage defers: on the world pointer
- * (also it->world) flecs runs the call at once, so nothing is pending and nothing is recorded.
- *
- * @param world The world or a stage
+ * @param stage The stage
  * @param entity The entity
- * @return Whether the call is deferred and the entity does not own Transition
+ * @param cmd The operation
  */
-static bool box_transition_deferred(
-    const ecs_world_t *world,
-    ecs_entity_t entity)
+static void box_transition_enqueue(
+    ecs_world_t *stage,
+    ecs_entity_t entity,
+    const TransitionCommand *cmd)
 {
-    return ecs_is_stage(world) && !ecs_owns_id(world, entity, ecs_id(Transition));
+    ecs_enqueue(stage, &(ecs_event_desc_t){
+        .event = ecs_id(TransitionCommand),
+        .ids = &(ecs_type_t){ .array = (ecs_id_t[]){ EcsAny }, .count = 1 },
+        .entity = entity,
+        .const_param = cmd
+    });
 }
 
-/** Remember that the stage holds a pending map of the entity, until the stage is flushed.
+/** Apply a set or remove that a stage enqueued, now that the stage is flushed.
  *
- * @param world The stage
- * @param entity The entity
+ * @param it Iterator of the TransitionCommand event, param is the operation
  */
-static void box_transition_pending_add(
-    ecs_world_t *world,
-    ecs_entity_t entity)
-{
-    box_transition_pending_t *p = box_transition_pending_get(world);
-    int32_t stage = ecs_stage_get_id(world);
-    bool added = false;
-    if (!p || stage < 0 || stage >= BOX_TRANSITION_PENDING_STAGES) {
-        goto done;
-    }
-
-    uint64_t bit = 1ull << stage;
-    if (p->lock) {
-        ecs_os_mutex_lock(p->lock);
-    }
-
-    uint64_t *mask = ecs_map_ensure(&p->entities, entity);
-    added = !(*mask & bit);
-    *mask |= bit;
-    if (p->lock) {
-        ecs_os_mutex_unlock(p->lock);
-    }
-
-    if (added) {
-        ecs_enqueue(world, &(ecs_event_desc_t){
-            .event = ecs_id(TransitionPendingFlush),
-            .ids = &(ecs_type_t){
-                .array = (ecs_id_t[]){ ecs_id(TransitionPending) }, .count = 1 },
-            .entity = ecs_id(TransitionPending),
-            .const_param = &(TransitionPendingFlush){ .entity = entity, .stage = stage }
-        });
-    }
-
-done:
-    return;
-}
-
-/** Whether the stage holds a pending map of the entity.
- *
- * @param world The stage
- * @param entity The entity
- * @return Whether a deferred call on the stage put the map of the entity in a command value
- */
-static bool box_transition_pending_has(
-    const ecs_world_t *world,
-    ecs_entity_t entity)
-{
-    box_transition_pending_t *p = box_transition_pending_get(world);
-    int32_t stage = ecs_stage_get_id(world);
-    bool result = false;
-    if (!p || stage < 0 || stage >= BOX_TRANSITION_PENDING_STAGES) {
-        goto done;
-    }
-
-    if (p->lock) {
-        ecs_os_mutex_lock(p->lock);
-    }
-
-    uint64_t *mask = ecs_map_get(&p->entities, entity);
-    result = mask && (*mask & (1ull << stage));
-    if (p->lock) {
-        ecs_os_mutex_unlock(p->lock);
-    }
-
-done:
-    return result;
-}
-
-/** Forget a pending map once its stage is flushed and the map is applied.
- *
- * @param it Iterator of the TransitionPendingFlush event, param is the event
- */
-static void BoxTransitionPendingFlush(
+static void BoxTransitionCommand(
     ecs_iter_t *it)
 {
-    box_transition_pending_t *p = box_transition_pending_get(it->world);
-    const TransitionPendingFlush *flush = it->param;
-    if (!p || !flush) {
-        goto done;
-    }
-
-    if (p->lock) {
-        ecs_os_mutex_lock(p->lock);
-    }
-
-    uint64_t *mask = ecs_map_get(&p->entities, flush->entity);
-    if (mask) {
-        *mask &= ~(1ull << flush->stage);
-        if (!*mask) {
-            ecs_map_remove(&p->entities, flush->entity);
-        }
-    }
-
-    if (p->lock) {
-        ecs_os_mutex_unlock(p->lock);
-    }
-
-done:
-    return;
-}
-
-/** Free the pending maps of a TransitionPending singleton.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_transition_pending_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TransitionPending *p = ptr;
+    const TransitionCommand *cmd = it->param;
     int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (p[i].pending) {
-            ecs_map_fini(&p[i].pending->entities);
-            if (p[i].pending->lock) {
-                ecs_os_mutex_free(p[i].pending->lock);
-            }
-
-            ecs_os_free(p[i].pending);
-            p[i].pending = NULL;
+    for (i = 0; i < it->count; i ++) {
+        if (cmd->remove) {
+            box_transition_remove(it->world, it->entities[i], cmd->component);
+        } else {
+            box_transition_set(it->world, it->entities[i], cmd->component, &cmd->spec);
         }
     }
-}
-
-/** Move a TransitionPending singleton.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_transition_pending_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
 }
 
 void box_transition_set(
@@ -339,15 +180,20 @@ void box_transition_set(
     const TransitionSpec *spec)
 {
     ecs_assert(spec != NULL, ECS_INVALID_PARAMETER, NULL);
-    bool deferred = box_transition_deferred(world, entity);
+    if (ecs_is_stage(world)) {
+        box_transition_enqueue(world, entity, &(TransitionCommand){
+            .component = component, .spec = *spec });
+        goto done;
+    }
+
     Transition *map = ecs_ensure_id(world, entity, ecs_id(Transition), sizeof(Transition));
     ecs_map_init_if(map, NULL);
     TransitionSpec *value = ecs_map_ensure_alloc_t(map, TransitionSpec, component);
     *value = *spec;
     ecs_modified_id(world, entity, ecs_id(Transition));
-    if (deferred) {
-        box_transition_pending_add(world, entity);
-    }
+
+done:
+    return;
 }
 
 void box_transition_remove(
@@ -355,18 +201,17 @@ void box_transition_remove(
     ecs_entity_t entity,
     ecs_entity_t component)
 {
-    bool deferred = box_transition_deferred(world, entity);
-    bool pending = deferred && box_transition_pending_has(world, entity);
-    if (!pending && !box_transition_get(world, entity, component)) {
+    if (ecs_is_stage(world)) {
+        box_transition_enqueue(world, entity, &(TransitionCommand){
+            .component = component, .remove = true });
+        goto done;
+    }
+
+    if (!box_transition_get(world, entity, component)) {
         goto done;
     }
 
     Transition *map = ecs_ensure_id(world, entity, ecs_id(Transition), sizeof(Transition));
-    ecs_map_init_if(map, NULL);
-    if (deferred && !pending) {
-        box_transition_pending_add(world, entity);
-    }
-
     void *removed = ecs_map_remove_ptr(map, component);
     if (removed) {
         ecs_os_free(removed);
@@ -492,25 +337,15 @@ void BoxTransitionImport(
     ecs_add_pair(world, ecs_id(Transition), EcsOnInstantiate, EcsInherit);
 
     ecs_set_name_prefix(world, "Transition");
-    ECS_COMPONENT_DEFINE(world, TransitionPendingFlush);
-    ECS_COMPONENT_DEFINE(world, TransitionPending);
+    ECS_COMPONENT_DEFINE(world, TransitionCommand);
     ecs_set_name_prefix(world, NULL);
-    ecs_set_hooks(world, TransitionPending, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_transition_pending_dtor,
-        .move = box_transition_pending_move
-    });
-
-    box_transition_pending_t *pending = ecs_os_calloc_t(box_transition_pending_t);
-    ecs_map_init(&pending->entities, NULL);
-    pending->lock = ecs_os_has_threading() ? ecs_os_mutex_new() : 0;
-    ecs_singleton_ensure(world, TransitionPending)->pending = pending;
 
     ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "FlushPending" }),
-        .query.terms = {{ .id = ecs_id(TransitionPending), .src.id = EcsSelf }},
-        .events = { ecs_id(TransitionPendingFlush) },
-        .callback = BoxTransitionPendingFlush
+        .entity = ecs_entity(world, { .name = "ApplyCommand" }),
+        .query.terms = {{ .id = EcsAny }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { ecs_id(TransitionCommand) },
+        .callback = BoxTransitionCommand
     });
 
     ecs_observer(world, {

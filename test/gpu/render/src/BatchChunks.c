@@ -23,6 +23,7 @@ void BatchChunks_instances_past_binding_limit_render(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -82,6 +83,7 @@ void BatchChunks_shapes_across_batches_stay_drawn(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     box_render_draws_chunk(world, 3);
 
@@ -158,6 +160,7 @@ void BatchChunks_lowered_limits_render_like_defaults(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
         if (run) {
             box_render_draws_chunk(world, 2);
@@ -252,6 +255,7 @@ void BatchChunks_lowered_pages_render_like_defaults(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
         if (run) {
             box_render_draws_page(world, 4);
@@ -348,6 +352,7 @@ void BatchChunks_batch_over_cull_window_splits_frustums(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t camera = ecs_new(world);

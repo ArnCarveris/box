@@ -719,28 +719,6 @@ void TransitionLight_shadow_tile_range(void) {
     tr_fini(world, null);
 }
 
-void TransitionLight_no_transition_no_records(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tl_point(world, 4, 10);
-    ecs_entity_t other = tl_point(world, 2, 10);
-    box_transition_set(world, other, ecs_id(PointLight), &tl_spec);
-    box_render_light_t light;
-    tr_frames(world, 2);
-    test_assert(!tl_rendered(world, null, e, &light));
-
-    ecs_set(world, e, PointLight, {.intensity = 8, .range = 10, .shadow_resolution = 512});
-    tr_frame(world);
-    test_int(tr_records(null, BOX_RENDER_TRANSITION_LIGHT), 0);
-    light = tl_light(world, null, e);
-    test_assert(fabsf(light.color[0] - 8.0f) < TL_EPS);
-    tr_frame(world);
-    test_assert(!tl_rendered(world, null, e, &light));
-    test_assert(box_render_transitions_light(box_render_transitions_get(world), e) == NULL);
-    tr_fini(world, null);
-}
-
 void TransitionLight_neutral_values(void) {
     // engine_core/transition
     PointLight point = {.intensity = 4, .range = 12, .bake = LightBakeModeRealtime,

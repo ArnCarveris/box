@@ -3,11 +3,10 @@
  * @brief The math node kinds of texture graphs, one per operation: TexAdd, TexMultiply, ...
  *
  * The operations of one component layout are rows of a table: the component, the WGSL
- * function, the output type, the names of the inputs and the body of the function.
+ * function, the output type, the names of the inputs and the file of the function.
  *
  * The function reads the types word of its inputs, a bit j for a Scalar node at input j and a
- * bit 4 + j for a Vector node, and broadcasts a Scalar input node to the four channels as a, b
- * and c before the body.
+ * bit 4 + j for a Vector node, and broadcasts a Scalar input node to the four channels.
  */
 
 #include "texture.h"
@@ -21,91 +20,62 @@ typedef struct box_texture_math_t {
     const char *function;       /**< Name of the WGSL function */
     TextureValueType output;    /**< Type of its value */
     const char *inputs[BOX_TEXTURE_MATH_INPUTS]; /**< Names of its inputs, NULL after the last */
-    const char *body;           /**< WGSL of the function after the broadcast of the inputs */
+    const char *file;           /**< WGSL file of the function */
 } box_texture_math_t;
 
 /** The math node kinds with one input of the layout of TexAbs */
 static const box_texture_math_t box_texture_math_unary[] = {
-    { &ecs_id(TexAbs), "box_tex_abs", TexAny, { "input" }, "    return abs(a);\n" },
-    { &ecs_id(TexNegate), "box_tex_negate", TexAny, { "input" }, "    return -a;\n" },
-    { &ecs_id(TexFloor), "box_tex_floor", TexAny, { "input" }, "    return floor(a);\n" },
-    { &ecs_id(TexFract), "box_tex_fract", TexAny, { "input" }, "    return a - floor(a);\n" },
-    { &ecs_id(TexSin), "box_tex_sin", TexAny, { "input" }, "    return sin(a);\n" },
-    { &ecs_id(TexCos), "box_tex_cos", TexAny, { "input" }, "    return cos(a);\n" },
+    { &ecs_id(TexAbs), "box_tex_abs", TexAny, { "input" },
+        "etc/shaders/texture_nodes/abs.wgsl" },
+    { &ecs_id(TexNegate), "box_tex_negate", TexAny, { "input" },
+        "etc/shaders/texture_nodes/negate.wgsl" },
+    { &ecs_id(TexFloor), "box_tex_floor", TexAny, { "input" },
+        "etc/shaders/texture_nodes/floor.wgsl" },
+    { &ecs_id(TexFract), "box_tex_fract", TexAny, { "input" },
+        "etc/shaders/texture_nodes/fract.wgsl" },
+    { &ecs_id(TexSin), "box_tex_sin", TexAny, { "input" },
+        "etc/shaders/texture_nodes/sin.wgsl" },
+    { &ecs_id(TexCos), "box_tex_cos", TexAny, { "input" },
+        "etc/shaders/texture_nodes/cos.wgsl" },
     { &ecs_id(TexLength), "box_tex_length", TexScalar, { "input" },
-        "    if ((types & (1u << 4u)) == 0u && (types & 1u) != 0u) {\n"
-        "        return vec4f(abs(a.x), 0.0, 0.0, 0.0);\n"
-        "    }\n"
-        "\n"
-        "    return vec4f(length(a.xyz), 0.0, 0.0, 0.0);\n" },
+        "etc/shaders/texture_nodes/length.wgsl" },
     { &ecs_id(TexNormalize), "box_tex_normalize", TexAny, { "input" },
-        "    if ((types & (1u << 4u)) == 0u && (types & 1u) != 0u) {\n"
-        "        return sign(a);\n"
-        "    }\n"
-        "\n"
-        "    let l = length(a.xyz);\n"
-        "    return vec4f(select(a.xyz / l, vec3f(0.0), l == 0.0), a.w);\n" }
+        "etc/shaders/texture_nodes/normalize.wgsl" }
 };
 
 /** The math node kinds with two inputs of the layout of TexAdd */
 static const box_texture_math_t box_texture_math_binary[] = {
-    { &ecs_id(TexAdd), "box_tex_add", TexAny, { "a", "b" }, "    return a + b;\n" },
-    { &ecs_id(TexSubtract), "box_tex_subtract", TexAny, { "a", "b" }, "    return a - b;\n" },
-    { &ecs_id(TexMultiply), "box_tex_multiply", TexAny, { "a", "b" }, "    return a * b;\n" },
+    { &ecs_id(TexAdd), "box_tex_add", TexAny, { "a", "b" },
+        "etc/shaders/texture_nodes/add.wgsl" },
+    { &ecs_id(TexSubtract), "box_tex_subtract", TexAny, { "a", "b" },
+        "etc/shaders/texture_nodes/subtract.wgsl" },
+    { &ecs_id(TexMultiply), "box_tex_multiply", TexAny, { "a", "b" },
+        "etc/shaders/texture_nodes/multiply.wgsl" },
     { &ecs_id(TexDivide), "box_tex_divide", TexAny, { "a", "b" },
-        "    let zero = b == vec4f(0.0);\n"
-        "    return select(a / select(b, vec4f(1.0), zero), vec4f(0.0), zero);\n" },
-    { &ecs_id(TexMin), "box_tex_min", TexAny, { "a", "b" }, "    return min(a, b);\n" },
-    { &ecs_id(TexMax), "box_tex_max", TexAny, { "a", "b" }, "    return max(a, b);\n" },
+        "etc/shaders/texture_nodes/divide.wgsl" },
+    { &ecs_id(TexMin), "box_tex_min", TexAny, { "a", "b" },
+        "etc/shaders/texture_nodes/min.wgsl" },
+    { &ecs_id(TexMax), "box_tex_max", TexAny, { "a", "b" },
+        "etc/shaders/texture_nodes/max.wgsl" },
     { &ecs_id(TexPower), "box_tex_power", TexAny, { "a", "b" },
-        "    let r = pow(max(abs(a), vec4f(1e-30)), b);\n"
-        "    let whole = fract(b) == vec4f(0.0);\n"
-        "    let odd = whole & (fract(b * 0.5) != vec4f(0.0));\n"
-        "    let negative = a < vec4f(0.0);\n"
-        "    var v = select(r, -r, negative & odd);\n"
-        "    v = select(v, vec4f(0.0), (negative & !whole) | (a == vec4f(0.0)));\n"
-        "    return select(v, vec4f(1.0), b == vec4f(0.0));\n" },
+        "etc/shaders/texture_nodes/power.wgsl" },
     { &ecs_id(TexDot), "box_tex_dot", TexScalar, { "a", "b" },
-        "    if ((types & (3u << 4u)) == 0u && (types & 3u) != 0u) {\n"
-        "        return vec4f(a.x * b.x, 0.0, 0.0, 0.0);\n"
-        "    }\n"
-        "\n"
-        "    return vec4f(dot(a.xyz, b.xyz), 0.0, 0.0, 0.0);\n" },
+        "etc/shaders/texture_nodes/dot.wgsl" },
     { &ecs_id(TexCross), "box_tex_cross", TexVector, { "a", "b" },
-        "    return vec4f(cross(a.xyz, b.xyz), 0.0);\n" },
+        "etc/shaders/texture_nodes/cross.wgsl" },
     { &ecs_id(TexStep), "box_tex_step", TexAny, { "input", "edge" },
-        "    return select(vec4f(0.0), vec4f(1.0), a >= b);\n" }
+        "etc/shaders/texture_nodes/step.wgsl" }
 };
 
 /** The math node kinds with three inputs of the layout of TexMix */
 static const box_texture_math_t box_texture_math_ternary[] = {
     { &ecs_id(TexMix), "box_tex_mix", TexAny, { "a", "b", "factor" },
-        "    return mix(a, b, c);\n" },
+        "etc/shaders/texture_nodes/mix.wgsl" },
     { &ecs_id(TexClamp), "box_tex_clamp", TexAny, { "input", "min", "max" },
-        "    return min(max(a, b), c);\n" },
+        "etc/shaders/texture_nodes/clamp.wgsl" },
     { &ecs_id(TexSmoothstep), "box_tex_smoothstep", TexAny, { "input", "edge0", "edge1" },
-        "    let d = c - b;\n"
-        "    let same = d == vec4f(0.0);\n"
-        "    let t = clamp((a - b) / select(d, vec4f(1.0), same), vec4f(0.0), vec4f(1.0));\n"
-        "    let s = t * t * (3.0 - 2.0 * t);\n"
-        "    return select(s, select(vec4f(0.0), vec4f(1.0), a >= b), same);\n" }
+        "etc/shaders/texture_nodes/smoothstep.wgsl" }
 };
-
-/** WGSL of the TexRemap node: its input mapped from the from range to the to range, limited to
- * it with clamp */
-static const char *box_texture_remap_wgsl =
-    "fn box_tex_remap(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) -> vec4f {\n"
-    "    let types = p[1].y;\n"
-    "    let a = select(i[0], i[0].xxxx, (types & (1u << 0u)) != 0u);\n"
-    "    let range = bitcast<vec4f>(p[0]);\n"
-    "    let d = range.y - range.x;\n"
-    "    var t = select((a - range.x) / d, vec4f(0.0), d == 0.0);\n"
-    "    if (p[1].x != 0u) {\n"
-    "        t = clamp(t, vec4f(0.0), vec4f(1.0));\n"
-    "    }\n"
-    "\n"
-    "    return range.z + t * (range.w - range.z);\n"
-    "}\n";
 
 /** Register the math node kinds of a table, whose components share one layout.
  *
@@ -130,12 +100,10 @@ static void box_texture_math_register_table(
         box_texture_node_desc_t desc = {
             .component = *k->component,
             .output = k->output,
-            .function = k->function
+            .function = k->function,
+            .file = k->file
         };
         char *value_names[BOX_TEXTURE_MATH_INPUTS] = {0};
-        ecs_strbuf_t source = ECS_STRBUF_INIT;
-        ecs_strbuf_append(&source, "fn %s(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) "
-            "-> vec4f {\n    let types = p[0].x;\n", k->function);
         for (j = 0; j < inputs; j ++) {
             value_names[j] = flecs_asprintf("%s_value", k->inputs[j]);
             desc.inputs[j] = (box_texture_node_input_t){
@@ -145,15 +113,9 @@ static void box_texture_math_register_table(
                 .value = value_names[j],
                 .value_offset = value_offsets[j]
             };
-            ecs_strbuf_append(&source, "    let %c = select(i[%d], i[%d].xxxx, "
-                "(types & (1u << %du)) != 0u);\n", 'a' + j, j, j, j);
         }
 
-        ecs_strbuf_appendstr(&source, k->body);
-        ecs_strbuf_appendstr(&source, "}\n");
-        desc.source = ecs_strbuf_get(&source);
         box_texture_node_register(world, &desc);
-        ecs_os_free(ECS_CONST_CAST(char*, desc.source));
         for (j = 0; j < inputs; j ++) {
             ecs_os_free(value_names[j]);
         }
@@ -191,6 +153,6 @@ void box_texture_math_register(
             { "clamp", offsetof(TexRemap, clamp), ECS_SIZEOF(bool), BOX_TEXTURE_PARAM_BOOL }
         },
         .function = "box_tex_remap",
-        .source = box_texture_remap_wgsl
+        .file = "etc/shaders/texture_nodes/remap.wgsl"
     });
 }

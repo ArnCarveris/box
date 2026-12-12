@@ -8,6 +8,7 @@
 #include "../render/render.h"
 #include "../app/clock.h"
 #include "../app/stats.h"
+#include "../spatial/spatial.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -245,7 +246,8 @@ static void box_perf_measure_bounds(
     const Camera *cam = camera ? ecs_get(world, camera, Camera) : NULL;
     float fov = cam ? cam->fov : BOX_CAMERA_FOV;
     vec3 min, max;
-    int32_t shapes = box_perf_bounds(world, camera, min, max);
+    int32_t shapes = box_scene_bounds(world, camera ? box_view_scene_of(world, camera) : 0,
+        min, max, NULL);
     PerfStatus *status;
     if (!shapes) {
         glm_vec3_zero(min);

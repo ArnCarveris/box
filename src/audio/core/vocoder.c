@@ -49,7 +49,7 @@ static void box_audio_vocoder_target(
     box_audio_vocoder_t *v = &fx->data.vocoder;
     const float *p = fx->params;
     float top = BOX_AUDIO_VOCODER_TOP * core->sample_rate;
-    float span = (float)box_audio_synth_exp2(BOX_AUDIO_VOCODER_SPAN_MIN);
+    float span = (float)box_audio_exp2(BOX_AUDIO_VOCODER_SPAN_MIN);
     float bands = box_audio_clamp(p[0], BOX_AUDIO_VOCODER_BANDS_MIN,
         BOX_AUDIO_VOCODER_BANDS_MAX);
     double rate = (double)core->sample_rate;
@@ -66,9 +66,9 @@ static void box_audio_vocoder_target(
     v->target.shift = box_audio_clamp(p[6], -1, 1);
     v->target.unvoiced = box_audio_clamp(p[7], 0, 1);
     v->target.mix = box_audio_clamp(p[8], 0, 1);
-    v->attack = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
+    v->attack = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E /
         ((double)v->target.attack * rate)));
-    v->release = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
+    v->release = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E /
         ((double)v->target.release * rate)));
 }
 
@@ -122,10 +122,10 @@ static void box_audio_vocoder_coefs(
 {
     double rate = (double)core->sample_rate, top = BOX_AUDIO_VOCODER_TOP * rate;
     double lo = (double)v->low.value, hi = (double)v->high.value;
-    double d = (hi - lo) / (double)(v->bands - 1), step = box_audio_synth_exp2(d);
-    double q = box_audio_synth_exp2(0.5 * d) / (step - 1) * BOX_AUDIO_VOCODER_CASCADE *
+    double d = (hi - lo) / (double)(v->bands - 1), step = box_audio_exp2(d);
+    double q = box_audio_exp2(0.5 * d) / (step - 1) * BOX_AUDIO_VOCODER_CASCADE *
         (double)v->q.value;
-    double shift = box_audio_synth_exp2((double)(v->shift.value *
+    double shift = box_audio_exp2((double)(v->shift.value *
         BOX_AUDIO_VOCODER_SHIFT_OCTAVES));
     double sum = 0, gain;
     float k = (float)(1.0 / q);
@@ -133,7 +133,7 @@ static void box_audio_vocoder_coefs(
     v->unvoiced_from = v->bands - v->bands / 4;
     for (b = 0; b < v->bands; b ++) {
         box_audio_vocoder_band_t *band = &v->band[b];
-        double fm = box_audio_synth_exp2(lo + d * (double)b), fc = fm * shift;
+        double fm = box_audio_exp2(lo + d * (double)b), fc = fm * shift;
         fm = fm < top ? fm : top;
         if (!(fc >= BOX_AUDIO_VOCODER_SHIFTED_MIN)) {
             fc = BOX_AUDIO_VOCODER_SHIFTED_MIN;
@@ -147,12 +147,12 @@ static void box_audio_vocoder_coefs(
 
         box_audio_vocoder_stage(band->mod_c, fm, k, core->sample_rate);
         box_audio_vocoder_stage(band->car_c, fc, k, core->sample_rate);
-        band->gain = (float)(box_audio_synth_exp2(-0.5 * box_audio_synth_log2(
+        band->gain = (float)(box_audio_exp2(-0.5 * box_audio_log2(
             box_audio_vocoder_width(fm, q, rate))) / BOX_AUDIO_VOCODER_MEAN_ABS);
         sum += box_audio_vocoder_width(fc, q, rate);
     }
 
-    gain = box_audio_synth_exp2(-0.5 * box_audio_synth_log2(sum)) /
+    gain = box_audio_exp2(-0.5 * box_audio_log2(sum)) /
         (double)BOX_AUDIO_VOCODER_REFERENCE;
     for (b = 0; b < v->bands; b ++) {
         v->band[b].gain = (float)((double)v->band[b].gain * gain);
@@ -202,8 +202,8 @@ void box_audio_vocoder_start(
     v->band = (box_audio_vocoder_band_t*)fx->memory;
     v->rng = BOX_AUDIO_VOCODER_SEED;
     v->control = 0;
-    box_audio_ramp_set(&v->low, (float)box_audio_synth_log2((double)v->target.low));
-    box_audio_ramp_set(&v->high, (float)box_audio_synth_log2((double)v->target.high));
+    box_audio_ramp_set(&v->low, (float)box_audio_log2((double)v->target.low));
+    box_audio_ramp_set(&v->high, (float)box_audio_log2((double)v->target.high));
     box_audio_ramp_set(&v->q, v->target.q);
     box_audio_ramp_set(&v->shift, v->target.shift);
     box_audio_ramp_set(&v->unvoiced, v->target.unvoiced);
@@ -219,8 +219,8 @@ void box_audio_vocoder_command(
     int32_t ramp = (int32_t)(BOX_AUDIO_VOCODER_RAMP * core->sample_rate);
     int32_t controls = box_audio_vocoder_controls(core);
     box_audio_vocoder_target(core, fx);
-    box_audio_ramp_to(&v->low, (float)box_audio_synth_log2((double)v->target.low), controls);
-    box_audio_ramp_to(&v->high, (float)box_audio_synth_log2((double)v->target.high),
+    box_audio_ramp_to(&v->low, (float)box_audio_log2((double)v->target.low), controls);
+    box_audio_ramp_to(&v->high, (float)box_audio_log2((double)v->target.high),
         controls);
     box_audio_ramp_to(&v->q, v->target.q, controls);
     box_audio_ramp_to(&v->shift, v->target.shift, controls);

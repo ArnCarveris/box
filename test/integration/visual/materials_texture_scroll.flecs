@@ -14,7 +14,8 @@ using box.light
 // (normal_velocity 0.3, 0). The bottom row is a blue water panel whose albedo scrolls at 0.05, 0
 // and whose normal map moves on top of that at -0.15, 0.1, next to the same panel without
 // texture.Scroll.
-// frames: 120
+// frames: 3
+// delta-time: 2/3
 $ {
   Scene: {shader_features: {Extended: {texture_scroll: true}}}
 }

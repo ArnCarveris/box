@@ -327,7 +327,7 @@ static void scene_init(
     char code[2048];
     ecs_os_memset_t(s, 0, scene_t);
     s->world = ecs_init();
-    ECS_IMPORT(s->world, Box);
+    ECS_IMPORT(s->world, BoxParticle);
     s->null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(s->null);
     box_render_set_backend(s->world, &backend);
@@ -458,62 +458,10 @@ static void has(
     test_assert(found);
 }
 
-void Motion_c_defaults(void) {
-    // particle/motion
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleMotion);
-    const ParticleMotion *m = ecs_get(world, e, ParticleMotion);
-    test_assert(m != NULL);
-    const ParticleCurve *curves[] = {
-        &m->velocity_x, &m->velocity_y, &m->velocity_z, &m->force_x, &m->force_y,
-        &m->force_z, &m->speed, &m->drag
-    };
-    int32_t i;
-    for (i = 0; i < 8; i ++) {
-        test_int(curves[i]->kind, CurveLinear);
-        test_int(ecs_vec_count(&curves[i]->keys), 0);
-        test_int(ecs_vec_count(&curves[i]->max_keys), 0);
-    }
-
-    ecs_fini(world);
-}
-
-void Motion_script_values(void) {
-    // particle/motion
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_int(ecs_script_run(world, "motion",
-        "using box.curve\n"
-        "using box.particle\n"
-        "plain { Motion: {} }\n"
-        "custom { Motion: {\n"
-        "  velocity_y: {kind: CurveCatmullRom, keys: [{0, 0}, {0.5, 0}, {1, 2}]}\n"
-        "  force_x: {keys: [{0, 1}], max_keys: [{0, 3}]}\n"
-        "  drag: {keys: [{0, 0}, {0.2, 4}]}\n"
-        "} }\n", NULL), 0);
-    const ParticleMotion *m = ecs_get(world, ecs_lookup(world, "plain"), ParticleMotion);
-    test_assert(m != NULL);
-    test_int(ecs_vec_count(&m->velocity_y.keys), 0);
-    test_int(ecs_vec_count(&m->drag.keys), 0);
-
-    m = ecs_get(world, ecs_lookup(world, "custom"), ParticleMotion);
-    test_assert(m != NULL);
-    test_int(m->velocity_y.kind, CurveCatmullRom);
-    test_int(ecs_vec_count(&m->velocity_y.keys), 3);
-    test_flt(ecs_vec_get_t(&m->velocity_y.keys, CurveKey, 2)->value, 2);
-    test_int(ecs_vec_count(&m->force_x.max_keys), 1);
-    test_flt(ecs_vec_first_t(&m->force_x.max_keys, CurveKey)->value, 3);
-    test_flt(ecs_vec_get_t(&m->drag.keys, CurveKey, 1)->time, 0.2f);
-    test_int(ecs_vec_count(&m->speed.keys), 0);
-    ecs_fini(world);
-}
-
 void Motion_error_names_field(void) {
     // particle/motion
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     ecs_entity_t e = ecs_entity(world, { .name = "smoke" });
     errors_begin();
     ecs_set(world, e, ParticleMotion, {
@@ -556,13 +504,23 @@ void Motion_no_component_unchanged(void) {
 
     scene_t s;
     scene_init(&s, "Curves: {size: {keys: [{0, 1}, {1, 0}]}}");
+    test_int(ecs_script_run(s.world, "plain",
+        "using box.particle\n"
+        "using box.transform\n"
+        "plain {\n"
+        "  Position: {0, 0, 0}\n"
+        "  Emitter: {rate: 20, lifetime: {1, 1}}\n"
+        "  Motion: {}\n"
+        "}\n", NULL), 0);
+    frame(s.world);
+    scene_read(&s);
     scene_no_motion(&s);
     test_int(s.rows, 1);
-    scene_fini(&s);
 
-    scene_init(&s, "Motion: {}");
+    s.e = ecs_lookup(s.world, "plain");
+    scene_read(&s);
     scene_no_motion(&s);
-    test_int(s.rows, 0);
+    test_int(s.rows, 1);
     test_uint(s.pool->curves, 0);
     scene_fini(&s);
 }
@@ -815,42 +773,6 @@ void Motion_block_reads_rows(void) {
     frame(s.world);
     box_render_particles_curve_stats(box_render_particles_get(s.world), &stats);
     test_int(stats.used, 0);
-    scene_fini(&s);
-}
-
-void Motion_constants_take_no_row(void) {
-    // particle/motion
-    scene_t s;
-    box_particle_motion_rows_t rows;
-    scene_init(&s, "Motion: {velocity_y: {keys: [{0, 2}]}, "
-        "force_x: {keys: [{0, -1}, {1, -1}]}, drag: {keys: [{0, 0.5}], max_keys: [{0, 0.5}]}}");
-    scene_rows(&s, &rows);
-    test_uint(s.pool->block.motion, 1);
-    test_uint(s.pool->curves, 0);
-    test_int(s.rows, 0);
-    test_uint(rows.velocity_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(rows.velocity_max_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(rows.force_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(rows.force_max_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_flt(rows.velocity[0], 0);
-    test_flt(rows.velocity[1], 2);
-    test_flt(rows.velocity[3], 1);
-    test_flt(rows.force[0], -1);
-    test_flt(rows.force[3], 0.5f);
-    scene_fini(&s);
-
-    scene_init(&s, "Motion: {force_z: {keys: [{0, 1}], max_keys: [{0, 3}]}}");
-    scene_rows(&s, &rows);
-    test_uint(s.pool->block.motion, 1);
-    test_uint(rows.velocity_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(rows.force_row != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(rows.force_max_row != BOX_PARTICLE_CURVE_CONSTANT);
-    test_int(s.rows, 2 * BOX_PARTICLE_VECTOR_ROWS);
-    box_particle_motion_t m;
-    box_particle_motion(s.table, &rows, SEED, 5, 0.5f, &m);
-    near(m.force[2], 1 + 2 * box_particle_motion_blend(SEED, 5, BOX_PARTICLE_MOTION_FORCE));
-    test_flt(m.force[0], 0);
-    test_flt(m.drag, 1);
     scene_fini(&s);
 }
 

@@ -30,64 +30,6 @@
 /** Gain of a transient shaper in dB this close to its target snaps to it */
 #define BOX_AUDIO_TRANSIENT_GAIN_SNAP 1e-6
 
-/** Base 2 logarithm of a positive normal float, from its exponent and the series of atanh of
- * its mantissa, within 1e-7.
- *
- * @param x The value, positive and normal
- * @return The logarithm
- */
-static inline float box_audio_dynamics_log2(
-    float x)
-{
-    union { float f; uint32_t u; } v;
-    int32_t e;
-    float m, s, s2;
-    v.f = x;
-    e = (int32_t)((v.u >> 23) & 0xFF) - 127;
-    v.u = (v.u & 0x007FFFFFu) | 0x3F800000u;
-    m = v.f;
-    if (m > 1.41421356f) {
-        m *= 0.5f;
-        e ++;
-    }
-
-    s = (m - 1) / (m + 1);
-    s2 = s * s;
-
-    return (float)e + s * (2.88539008f + s2 * (0.961796694f + s2 * (0.577078016f +
-        s2 * (0.412198583f + s2 * 0.320598898f))));
-}
-
-/** Power of 2 from the exponent and a series over the fraction, within 1e-6 relative.
- *
- * @param y The exponent, clamped to -126..126
- * @return 2 to the y
- */
-static inline float box_audio_dynamics_exp2(
-    float y)
-{
-    union { float f; uint32_t u; } v;
-    int32_t n;
-    float r, p;
-    if (!(y > -126.0f)) {
-        y = -126.0f;
-    } else if (y > 126.0f) {
-        y = 126.0f;
-    }
-
-    n = (int32_t)y;
-    if ((float)n > y) {
-        n --;
-    }
-
-    r = (y - (float)n) * 0.693147181f;
-    p = 1 + r * (1 + r * (0.5f + r * (0.166666667f + r * (0.0416666667f + r *
-        (0.00833333333f + r * (0.00138888889f + r * 0.000198412698f))))));
-    v.u = (uint32_t)(n + 127) << 23;
-
-    return p * v.f;
-}
-
 /** Share of a distance that stays per frame for an exponential move that covers 63% of it in
  * a time.
  *
@@ -99,7 +41,7 @@ static double box_audio_dynamics_coef(
     const box_audio_core_t *core,
     float seconds)
 {
-    return box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
+    return box_audio_exp2(-BOX_AUDIO_LOG2E /
         ((double)seconds * (double)core->sample_rate));
 }
 
@@ -111,7 +53,7 @@ static double box_audio_dynamics_coef(
 static float box_audio_dynamics_gain(
     float db)
 {
-    return (float)box_audio_synth_exp2((double)db * (double)BOX_AUDIO_DB_OCTAVES);
+    return (float)box_audio_exp2((double)db * (double)BOX_AUDIO_DB_OCTAVES);
 }
 
 /** Start a peak detector clear.
@@ -262,7 +204,7 @@ bool box_audio_compressor_render(
     for (i = 0; i < frames; i ++) {
         float x = box_audio_peak_next(&c->peak, kl[i], kr[i]);
         float db = x > BOX_AUDIO_DYNAMICS_TINY ?
-            BOX_AUDIO_DYNAMICS_DB * box_audio_dynamics_log2(x) : BOX_AUDIO_DYNAMICS_FLOOR;
+            BOX_AUDIO_DYNAMICS_DB * box_audio_log2f(x) : BOX_AUDIO_DYNAMICS_FLOOR;
         float threshold = box_audio_ramp_next(&c->threshold);
         float knee = box_audio_ramp_next(&c->knee);
         float slope = box_audio_ramp_next(&c->slope);
@@ -279,7 +221,7 @@ bool box_audio_compressor_render(
         most = -change > most ? -change : most;
         change += makeup;
         gain = change == 0 ? 1.0f :
-            box_audio_dynamics_exp2(change * BOX_AUDIO_DB_OCTAVES);
+            box_audio_exp2f(change * BOX_AUDIO_DB_OCTAVES);
         gain = 1 + (gain - 1) * mix;
         l[i] *= gain;
         r[i] *= gain;
@@ -379,7 +321,7 @@ bool box_audio_gate_render(
 
     if (least < 1) {
         box_audio_effect_reduction(core, fx, (float)(-(double)BOX_AUDIO_DYNAMICS_DB *
-            box_audio_synth_log2((double)least)));
+            box_audio_log2((double)least)));
     }
 
     return false;
@@ -479,10 +421,10 @@ bool box_audio_transient_shaper_render(
             BOX_AUDIO_DYNAMICS_TINY;
         held = x > fast ? x : fast;
         diff = fast == slow ? 0 : BOX_AUDIO_DYNAMICS_DB *
-            (box_audio_dynamics_log2(fast) - box_audio_dynamics_log2(slow));
+            (box_audio_log2f(fast) - box_audio_log2f(slow));
         up = diff > 0 ? (diff < BOX_AUDIO_TRANSIENT_RANGE ? diff : BOX_AUDIO_TRANSIENT_RANGE) : 0;
         diff = held >= slow ? 0 : BOX_AUDIO_DYNAMICS_DB *
-            (box_audio_dynamics_log2(slow) - box_audio_dynamics_log2(held));
+            (box_audio_log2f(slow) - box_audio_log2f(held));
         down = diff < BOX_AUDIO_TRANSIENT_RANGE ? diff : BOX_AUDIO_TRANSIENT_RANGE;
         to = (double)(attack * up + sustain * down);
         if (t->gain != to) {
@@ -494,7 +436,7 @@ bool box_audio_transient_shaper_render(
         }
 
         if (t->gain != 0) {
-            gain = box_audio_dynamics_exp2((float)t->gain * BOX_AUDIO_DB_OCTAVES);
+            gain = box_audio_exp2f((float)t->gain * BOX_AUDIO_DB_OCTAVES);
             l[i] *= gain;
             r[i] *= gain;
         }

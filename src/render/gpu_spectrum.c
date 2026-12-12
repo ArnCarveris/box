@@ -76,9 +76,8 @@ struct box_gpu_spectra_t {
     WGPUComputePipeline columns;    /**< Transforms the columns into mip 0 */
     WGPUComputePipeline mip;        /**< Averages a mip into the next */
     int32_t revision;               /**< Revision of the shader the pipelines use */
-    WGPUTexture none;               /**< 1x1 zero array of one layer, bound by views without a
-                                     *   spectrum */
-    WGPUTextureView none_view;      /**< Its view */
+    WGPUTextureView none_view;      /**< One texel zero array of one layer, bound by views
+                                     *   without a spectrum */
     box_gpu_water_registry_t spectra; /**< box_gpu_spectrum_t by owner and scene */
 };
 
@@ -244,8 +243,10 @@ void box_gpu_spectra_init(
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = mip_entries });
     s->mip_pipeline_layout = box_gpu_spectrum_pipeline_layout(gpu, s->mip_layout);
 
-    s->none = box_gpu_spectrum_texture(gpu, 1, 1, 1);
-    s->none_view = box_gpu_spectrum_view(s->none, 0, 1, 1);
+    s->none_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = BOX_GPU_SPECTRUM_FORMAT,
+        .dimension = WGPUTextureViewDimension_2DArray
+    });
     box_gpu_water_registry_init(&s->spectra, ECS_SIZEOF(box_gpu_spectrum_t),
         box_gpu_spectrum_free);
     gpu->spectra = s;
@@ -267,8 +268,6 @@ void box_gpu_spectra_fini(
     BOX_GPU_RELEASE(s->layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->mip_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->mip_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RELEASE(s->none_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(s->none, wgpuTextureRelease);
     box_gpu_water_registry_fini(&s->spectra);
     ecs_os_free(s);
     gpu->spectra = NULL;

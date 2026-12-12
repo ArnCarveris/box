@@ -4,8 +4,8 @@
 // pulsing light, and a shockwave 0.5 s after its first burst at 2.5 s, its ring stopped, its
 // dust settling and its debris in the air. Each effect is included at the origin and moved by
 // its root.
-// frames: 180
-
+// frames: 36
+// delta-time: 1/12
 include test/assets/curves/showcase/chimney
 include test/assets/curves/showcase/campfire
 include test/assets/curves/showcase/orb

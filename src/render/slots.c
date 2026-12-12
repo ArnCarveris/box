@@ -109,7 +109,7 @@ static void box_draws_cards_of(
         box_draws_card_dirty(d, c->inst, c, BOX_DRAW_BOTH);
         if (moved) {
             *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
-                .root = c->inst, .kinds = BOX_DRAW_ALL
+                .root = c->inst, .kinds = BOX_DRAW_ALL | BOX_DRAW_KEY
             };
         }
     }
@@ -409,7 +409,7 @@ void box_draws_card_remove(
     ecs_vec_remove_last(&d->card_list);
     if (ecs_is_alive(world, inst)) {
         *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
-            .root = inst, .kinds = BOX_DRAW_ALL
+            .root = inst, .kinds = BOX_DRAW_ALL | BOX_DRAW_KEY
         };
     }
 
@@ -507,7 +507,7 @@ void box_draws_card_add(
     imp->count ++;
     box_draws_card_dirty(d, inst, c, BOX_DRAW_BOTH);
     *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
-        .root = inst, .kinds = BOX_DRAW_ALL
+        .root = inst, .kinds = BOX_DRAW_ALL | BOX_DRAW_KEY
     };
 
 done:

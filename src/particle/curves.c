@@ -155,22 +155,38 @@ bool box_particle_curve_valid(
     return result;
 }
 
-bool box_particle_light_curve_valid(
+bool box_particle_clock_curve_valid(
     const ParticleCurve *curve)
 {
-    char *problem = box_particle_light_curve_check(curve);
-    bool result = problem == NULL;
-    ecs_os_free(problem);
+    return !ecs_vec_count(&curve->max_keys) && box_particle_curve_valid(curve);
+}
+
+float box_particle_clock_t(
+    bool loop,
+    uint64_t period,
+    uint64_t time)
+{
+    float result;
+    if (loop) {
+        result = (float)((double)(time % period) / (double)period);
+    } else {
+        result = time >= period ? 1.0f : (float)((double)time / (double)period);
+    }
 
     return result;
 }
 
-bool box_particle_timeline_curve_valid(
-    const ParticleCurve *curve)
+float box_particle_clock_curve(
+    const ParticleCurve *curve,
+    bool loop,
+    float t)
 {
-    char *problem = box_particle_timeline_curve_check(curve);
-    bool result = problem == NULL;
-    ecs_os_free(problem);
+    Curve view = { .kind = curve->kind, .keys = curve->keys };
+    float result = 1.0f;
+    if (ecs_vec_count(&curve->keys) && box_particle_clock_curve_valid(curve)) {
+        result = box_curve_loop_value(&view, loop ? 1.0f : 0.0f, t, 1.0f);
+        result = isfinite(result) ? result : 1.0f;
+    }
 
     return result;
 }

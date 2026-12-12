@@ -9,9 +9,6 @@
 
 #include "internal.h"
 
-/** Natural logarithm of 2 */
-#define BOX_AUDIO_SYNTH_LN2 0.69314718055994530942
-
 /** Frames between two updates of the coefficients of a filter whose cutoff an envelope moves */
 #define BOX_AUDIO_SYNTH_CONTROL 8
 
@@ -184,6 +181,18 @@ static const double box_audio_synth_unison_gain[BOX_AUDIO_SYNTH_UNISON_MAX + 1] 
 
 /** Longest delay of a comb filter in frames, so its last tap lies within its delay line */
 #define BOX_AUDIO_SYNTH_COMB_DELAY_MAX ((double)(BOX_AUDIO_SYNTH_COMB_FRAMES - 3))
+
+/** What the LFOs and the routes of a synth source move its targets by for a control block.
+ * Index 0 of each array is every layer, 1 + layer a layer */
+typedef struct box_audio_synth_aim_t {
+    double cents[1 + BOX_AUDIO_SYNTH_LAYERS];     /**< Cents of the pitch */
+    double width[1 + BOX_AUDIO_SYNTH_LAYERS];     /**< Pulse width */
+    double semitones[1 + BOX_AUDIO_SYNTH_LAYERS]; /**< Semitones of the ratio of hard sync */
+    double frames[1 + BOX_AUDIO_SYNTH_LAYERS];    /**< Frames of the position of a wavetable */
+    float dip[1 + BOX_AUDIO_SYNTH_LAYERS];        /**< Factor of the level */
+    double octaves;                               /**< Octaves of the cutoff */
+    double vowels;                                /**< Vowels of the formant filter */
+} box_audio_synth_aim_t;
 
 /** The factor per frame of an exponential sweep.
  *

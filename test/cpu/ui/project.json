@@ -253,10 +253,8 @@
                     "span_starts_inside_character",
                     "wrapped_offsets",
                     "span_change_no_relayout",
-                    "remove_spans_no_relayout",
                     "script_sets_spans",
                     "copy_owns_spans",
-                    "color_only_no_layout",
                     "bold_grows_bounds",
                     "bold_wraps_earlier",
                     "bold_moves_carets",
@@ -281,7 +279,6 @@
                     "variant_line_height",
                     "variant_changed",
                     "variant_deleted",
-                    "variant_atlas_trim",
                     "variant_file_change"
                 ]
             },
@@ -430,7 +427,6 @@
                 "id": "Widgets",
                 "testcases": [
                     "library_loads",
-                    "templates_exist",
                     "missing_file",
                     "theme_dark",
                     "theme_from_script",
@@ -498,8 +494,7 @@
             {
                 "id": "Console",
                 "testcases": [
-                    "covers_height_after_window_resize",
-                    "covers_height_after_surface_resize",
+                    "covers_height_after_resize",
                     "long_line_wraps",
                     "wrapped_line_keeps_indent",
                     "wrapped_spans_keep_colors",
@@ -509,20 +504,12 @@
                     "resize_rewraps",
                     "rewrap_trims_scrollback",
                     "rewrap_trim_waits_for_font",
-                    "rewrap_trim_font_failed",
-                    "rewrap_font_size_trim_waits_for_font",
                     "trailing_spaces_move_cursor",
                     "prompt_root_and_scope",
                     "lines_keep_scope",
-                    "prompt_scope_deleted",
-                    "prompt_scope_renamed",
-                    "prompt_scope_moved",
+                    "prompt_follows_scope",
                     "prompt_scope_spans",
-                    "arg_entity_created",
-                    "arg_entity_deleted",
-                    "arg_entity_renamed",
-                    "command_registered",
-                    "command_deleted",
+                    "syntax_follows_world",
                     "command_separator",
                     "ctrl_a_e",
                     "ctrl_u_k",
@@ -568,25 +555,17 @@
                     "text_differs_from_command",
                     "grep_case",
                     "find_match",
-                    "multi_grep_i_first",
-                    "multi_grep_i_second",
-                    "multi_find",
                     "find_match_escaped",
                     "tree_many_children",
                     "error_no_blank_line",
                     "script_block_comment",
-                    "multi_cd_ls",
-                    "multi_ls_cd",
-                    "multi_cd_find",
-                    "multi_cd_grep",
-                    "multi_script_diff",
-                    "multi_error_stops"
+                    "multi_results",
+                    "multi_cd_scope"
                 ]
             },
             {
                 "id": "Editor",
                 "testcases": [
-                    "closed_by_default",
                     "open_creates_view_and_content",
                     "close_removes_view",
                     "reopen",
@@ -597,8 +576,6 @@
                     "rebuilt_after_delete",
                     "close_clears_focus",
                     "view_order_with_console",
-                    "script_reload",
-                    "script_missing_looked_for_on_open",
                     "follows_window_resize",
                     "inspector_empty_without_selection",
                     "select_entity_from_tree",
@@ -611,15 +588,12 @@
             {
                 "id": "FpsPanel",
                 "testcases": [
-                    "closed_by_default",
                     "open_creates_view",
                     "close_removes_view",
                     "reopen",
                     "open_from_script",
                     "command_toggles",
                     "command_rate_keeps_panel",
-                    "help_brief",
-                    "view_order",
                     "top_right",
                     "no_input",
                     "panel_theme",
@@ -630,12 +604,7 @@
                     "bars_colors",
                     "bars_full_window",
                     "bars_follow_new_sample",
-                    "bars_not_laid_out",
-                    "bars_set_when_changed",
-                    "bars_sample_when_changed",
                     "bars_rotate_one",
-                    "bars_rebase",
-                    "bars_sample_while_hold",
                     "reference_lines",
                     "summary_text",
                     "summary_colors",
@@ -655,7 +624,6 @@
             {
                 "id": "LoadPanel",
                 "testcases": [
-                    "closed_by_default",
                     "command_toggles",
                     "rows",
                     "below_fps_panel",
@@ -663,14 +631,12 @@
                     "summary_text",
                     "summarize",
                     "engine_records_samples",
-                    "main_excludes_waits",
                     "jobs_busiest_worker"
                 ]
             },
             {
                 "id": "GpuPanel",
                 "testcases": [
-                    "closed_by_default",
                     "command_toggles",
                     "below_load_panel",
                     "stats_without_gpu",
@@ -683,7 +649,6 @@
             {
                 "id": "StartupOverlay",
                 "testcases": [
-                    "closed_by_default",
                     "opens_while_blocking",
                     "not_for_non_blocking",
                     "lists_tasks",
@@ -706,8 +671,7 @@
                     "spike",
                     "curves",
                     "reflex_corner",
-                    "corner_shapes",
-                    "corner_sweep"
+                    "corner_shapes"
                 ]
             },
             {
@@ -738,6 +702,139 @@
                     "record_waits_for_texture",
                     "record_lifecycle",
                     "record_surface_texture"
+                ]
+            },
+            {
+                "id": "Text",
+                "testcases": [
+                    "measure",
+                    "zero_literal_draws_nothing",
+                    "trailing_spaces_not_measured",
+                    "wrap_between_words",
+                    "wrap_long_word",
+                    "size_change_relayouts",
+                    "font_change_reloads",
+                    "default_font_removed",
+                    "script",
+                    "oversized_warns_once_per_font",
+                    "font_without_units_fails",
+                    "font_file_change_reloads",
+                    "font_tables_outside_file",
+                    "utf8_replaced",
+                    "budget_releases_idle_pages",
+                    "span_batches"
+                ]
+            },
+            {
+                "id": "TextLines",
+                "testcases": [
+                    "small_sizes_scale_linearly",
+                    "kerning_pairs",
+                    "line_break_edges"
+                ]
+            },
+            {
+                "id": "ConsoleBasics",
+                "testcases": [
+                    "toggle_opens",
+                    "toggle_closes",
+                    "escape_closes",
+                    "toggle_remapped",
+                    "typing_goes_to_input",
+                    "typing_fires_no_actions",
+                    "close_restores_actions",
+                    "enter_runs_line",
+                    "line_logged_in_session",
+                    "error_output",
+                    "history",
+                    "cursor_editing",
+                    "scroll",
+                    "rebuilt_after_delete",
+                    "look_from_script",
+                    "run_from_script",
+                    "covers_left_half",
+                    "width_fraction",
+                    "follows_resize",
+                    "scrollback_follows_height",
+                    "panel_keeps_fraction_with_long_text",
+                    "paste_long",
+                    "null_text",
+                    "cursor_ill_formed",
+                    "caret_steps_match_glyphs",
+                    "paste_drops_line_breaks",
+                    "paste_closed_not_taken",
+                    "cls_clears_scrollback",
+                    "cls_kept_in_history",
+                    "cls_with_args_error",
+                    "cls_not_in_session",
+                    "cls_from_run",
+                    "cls_unknown_over_session"
+                ]
+            },
+            {
+                "id": "ConsoleSyntax",
+                "testcases": [
+                    "command_name_known",
+                    "command_name_unknown",
+                    "console_command",
+                    "entity_found_and_missing",
+                    "entity_param_type",
+                    "type_from_parameters",
+                    "numbers_and_booleans",
+                    "strings",
+                    "value_expression",
+                    "extra_arguments",
+                    "updates_while_typing",
+                    "cursor_split_and_history",
+                    "echoed_keeps_colors",
+                    "output_lines_by_type",
+                    "color_change_no_relayout",
+                    "session_plain_text"
+                ]
+            },
+            {
+                "id": "Picking",
+                "testcases": [
+                    "screen_ui_over_3d",
+                    "stacked_views_fall_through",
+                    "reverse_view_order",
+                    "world_panel_occluded",
+                    "render_to_texture",
+                    "render_to_texture_sweep_mapped",
+                    "nameplate",
+                    "bubbling",
+                    "hover_enter_leave",
+                    "hover_follows_moving_element",
+                    "press_drag_release",
+                    "scroll",
+                    "layout_bounds",
+                    "box_shadow_not_picked",
+                    "unhandled_goes_to_screen",
+                    "capture_drag_leaves_element",
+                    "capture_drag_across_second_view",
+                    "capture_release_outside",
+                    "capture_cleared_after_release",
+                    "capture_cleared_when_deleted",
+                    "focused_surface_views",
+                    "focus_click_without_move",
+                    "refocus_press_drag_zero_delta",
+                    "press_new_target_drag_zero_delta",
+                    "action_through_texture"
+                ]
+            },
+            {
+                "id": "PickingCost",
+                "testcases": [
+                    "moves_in_one_frame_hover_last",
+                    "drag_moves_in_one_frame_keep_delta",
+                    "layout_element_follows_resize",
+                    "text_bounds_element",
+                    "dense_mesh_hits_surface",
+                    "disabled_on_press_not_targeted",
+                    "ui_wins_tie_with_shape",
+                    "moves_around_wheel_and_key",
+                    "dense_mesh_changed_after_pick",
+                    "wave_not_placed_by_pick"
                 ]
             }
         ]

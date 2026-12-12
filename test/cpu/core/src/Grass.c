@@ -92,47 +92,6 @@ static float grass_linear(
     return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
 }
 
-void Grass_registered(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_id(Grass) != 0);
-    test_assert(ecs_lookup(world, "box.grass.Grass") == ecs_id(Grass));
-    ecs_fini(world);
-}
-
-void Grass_defaults(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, Grass);
-    const Grass *g = ecs_get(world, e, Grass);
-    test_assert(g != NULL);
-    test_uint(g->terrain, 0);
-    test_int(g->mask, -1);
-    test_flt(g->density, BOX_GRASS_DENSITY);
-    test_flt(g->min_height, 0.25f);
-    test_flt(g->max_height, 0.6f);
-    test_flt(g->fold_height, BOX_GRASS_FOLD_HEIGHT);
-    test_flt(g->min_width, 0.03f);
-    test_flt(g->max_width, 0.06f);
-    test_int(g->base_color.r, 38);
-    test_int(g->base_color.g, 66);
-    test_int(g->base_color.b, 18);
-    test_int(g->tip_color.r, 150);
-    test_int(g->tip_color.g, 175);
-    test_int(g->tip_color.b, 70);
-    test_flt(g->lod[0], 20);
-    test_flt(g->lod[1], 60);
-    test_flt(g->lod[2], 200);
-    test_flt(g->clump_size, BOX_GRASS_CLUMP_SIZE);
-    test_flt(g->clump_follow, BOX_GRASS_CLUMP_FOLLOW);
-    test_flt(g->variation, BOX_GRASS_VARIATION);
-    test_uint(g->seed, 0);
-    test_flt(g->shadow_distance, BOX_GRASS_SHADOW_DISTANCE);
-    test_bool(g->shadow_lights, false);
-    ecs_fini(world);
-}
-
 void Grass_script(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

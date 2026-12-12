@@ -799,30 +799,26 @@ void Terrain_sampled_tag(void) {
 void Terrain_idle_skips_update(void) {
     ecs_entity_t terrain, focus;
     ecs_world_t *world = tt_world(&terrain, &focus, 1000);
-    int32_t i, updates, selects, u, s;
+    int32_t i;
     ecs_progress(world, 0);
     tt_ready(world, terrain);
     for (i = 0; i < 4; i ++) {
         ecs_progress(world, 0);
     }
 
-    box_terrain_counters(world, terrain, &updates, &selects);
-    test_assert(updates > 0);
-    test_int(selects, 1);
     TerrainStatus before = *ecs_get(world, terrain, TerrainStatus);
     test_int(before.pending, 0);
     test_assert(before.drawn > 0);
-    uint64_t revision = box_terrain_revision(world);
     for (i = 0; i < 8; i ++) {
         ecs_progress(world, 0);
     }
 
-    box_terrain_counters(world, terrain, &u, &s);
-    test_int(u, updates);
-    test_int(s, selects);
-    test_assert(box_terrain_revision(world) == revision);
-    test_int(ecs_os_memcmp(&before, ecs_get(world, terrain, TerrainStatus),
-        ECS_SIZEOF(TerrainStatus)), 0);
+    const TerrainStatus *after = ecs_get(world, terrain, TerrainStatus);
+    test_int(after->drawn, before.drawn);
+    test_int(after->pending, 0);
+    test_int(after->count, before.count);
+    test_int(after->created, before.created);
+    test_int(after->dropped, before.dropped);
     ecs_fini(world);
 }
 

@@ -11,14 +11,15 @@ $ {
     texture_scroll: true}}}
 }
 
-// The pond of materials_water (Water) with a PlanarReflection, in a sandy terrain bowl turned on
+// A pond (Water) with a PlanarReflection, in a sandy terrain bowl turned on
 // a Lathe, seen from above at an angle and lit by a low sun from the left. On the far shore a red
 // hut, a tree, a white post and a yellow ball stand on the sand; the water mirrors them sharply,
 // the mirror images rippled by the scrolled normal map, while the sky color of the clear and the
 // near shore still come from the ambient, which the reflection fades to where it shows nothing.
 // The water is shallow and teal toward the shore and dark blue in the middle, with a foam ring
 // where the bowl meets the water and around the rocks.
-// frames: 60
+// frames: 3
+// delta-time: 1/3
 water {
   Scene: {planar_reflections: true, shader_features: {Extended: {water: true,
     texture_scroll: true}}}

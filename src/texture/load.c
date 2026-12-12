@@ -87,14 +87,24 @@ static void box_texture_size(
         w = src_width * h / src_height;
     }
 
-    double largest = w > h ? w : h;
-    if (job->quality > 0 && largest > job->quality) {
-        w *= job->quality / largest;
-        h *= job->quality / largest;
+    box_texture_cap(w, h, job->quality, width, height);
+}
+
+void box_texture_cap(
+    double width,
+    double height,
+    int32_t quality,
+    int32_t *width_out,
+    int32_t *height_out)
+{
+    double w = width, h = height, largest = w > h ? w : h;
+    if (quality > 0 && largest > quality) {
+        w *= quality / largest;
+        h *= quality / largest;
     }
 
-    *width = w < 1 ? 1 : (int32_t)floor(w + 0.5);
-    *height = h < 1 ? 1 : (int32_t)floor(h + 0.5);
+    *width_out = w < 1 ? 1 : (int32_t)floor(w + 0.5);
+    *height_out = h < 1 ? 1 : (int32_t)floor(h + 0.5);
 }
 
 /** Decode a raster image with stb_image and scale it to its final size.
@@ -245,20 +255,49 @@ void box_texture_decode_init(void)
     }
 }
 
+/** Locate an image file, stamp it and read it.
+ *
+ * @param path The file, located as box_file_locate does, may be NULL
+ * @param file Receives the file that was found, NULL when none, freed by the caller
+ * @param stamp Receives the stamp of that file taken before it was read
+ * @param size Receives the bytes of the file
+ * @param error Receives why the file cannot be read, freed by the caller
+ * @return The bytes, freed by the caller, NULL when the file is missing, empty or too large
+ */
+static uint8_t* box_texture_image_read(
+    const char *path,
+    char **file,
+    box_file_stamp_t *stamp,
+    int64_t *size,
+    char **error)
+{
+    uint8_t *result = NULL;
+    *size = 0;
+    *file = path ? box_file_locate(path) : NULL;
+    if (*file) {
+        box_file_stamp(*file, stamp);
+        result = box_file_read(*file, BOX_TEXTURE_MAX_FILE, size);
+    }
+
+    if (result && !*size) {
+        ecs_os_free(result);
+        result = NULL;
+    }
+
+    if (!result) {
+        *error = flecs_asprintf("cannot read image '%s'", path ? path : "");
+    }
+
+    return result;
+}
+
 void box_texture_decode(
     box_texture_job_t *job)
 {
-    int64_t size = 0;
-    char *file = box_file_locate(job->path);
-    if (file) {
-        box_file_stamp(file, &job->file.stamp);
-    }
-
-    uint8_t *data = file ? box_file_read(file, BOX_TEXTURE_MAX_FILE, &size) : NULL;
-    job->file.path = file;
-    if (!data || !size) {
-        ecs_os_free(data);
-        job->error = flecs_asprintf("cannot read image '%s'", job->path ? job->path : "");
+    int64_t size;
+    uint8_t *data = box_texture_image_read(job->path, &job->file.path, &job->file.stamp,
+        &size, &job->error);
+    if (!data) {
         goto done;
     }
 
@@ -290,14 +329,15 @@ float* box_texture_decode_float(
     box_file_stamp_t *stamp)
 {
     int w = 0, h = 0, n = 0;
-    int64_t size = 0;
+    int64_t size;
     float *result = NULL;
-    char *found = path ? box_file_locate(path) : NULL;
-    if (found && stamp) {
-        box_file_stamp(found, stamp);
+    char *found;
+    box_file_stamp_t found_stamp = {0};
+    uint8_t *data = box_texture_image_read(path, &found, &found_stamp, &size, error);
+    if (stamp) {
+        *stamp = found_stamp;
     }
 
-    uint8_t *data = found ? box_file_read(found, BOX_TEXTURE_MAX_FILE, &size) : NULL;
     if (file) {
         *file = found;
     } else {
@@ -305,7 +345,6 @@ float* box_texture_decode_float(
     }
 
     if (!data) {
-        *error = flecs_asprintf("cannot read image '%s'", path ? path : "");
         goto done;
     }
 

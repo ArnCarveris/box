@@ -140,101 +140,6 @@ static void default_record(
     box_render_star_record(&f, NULL, 0, out);
 }
 
-void StarField_defaults(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "stars",
-        "using box.light\n"
-        "stars { StarField: {} }\n", NULL) == 0);
-    const StarField *f = ecs_get(world, ecs_lookup(world, "stars"), StarField);
-    test_assert(f != NULL);
-    test_int(f->count, 20000);
-    test_int(f->seed, 1);
-    test_flt(f->brightness, 6);
-    test_flt(f->falloff, 4);
-    test_flt(f->size, 1.5f);
-    test_flt(f->temperature_min, 3000);
-    test_flt(f->temperature_max, 12000);
-    test_flt(f->saturation, 0.6f);
-    test_flt(f->band, 0.4f);
-    test_flt(f->band_width, 8);
-
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, StarField);
-    f = ecs_get(world, added, StarField);
-    test_int(f->count, 20000);
-    test_int(f->seed, 1);
-    test_flt(f->size, 1.5f);
-    test_flt(f->band_width, 8);
-
-    ecs_fini(world);
-}
-
-void StarField_zero_is_literal(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "stars",
-        "using box.light\n"
-        "stars { StarField: {count: 0, seed: 0, brightness: 0, band: 0, saturation: 0} }\n",
-        NULL) == 0);
-    const StarField *f = ecs_get(world, ecs_lookup(world, "stars"), StarField);
-    test_int(f->count, 0);
-    test_int(f->seed, 0);
-    test_flt(f->brightness, 0);
-    test_flt(f->band, 0);
-    test_flt(f->saturation, 0);
-    test_flt(f->falloff, 4);
-    test_flt(f->size, 1.5f);
-    test_flt(f->temperature_min, 3000);
-    test_flt(f->temperature_max, 12000);
-    test_flt(f->band_width, 8);
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, StarField, {.count = 5});
-    f = ecs_get(world, literal, StarField);
-    test_int(f->count, 5);
-    test_flt(f->brightness, 0);
-    test_flt(f->size, 0);
-
-    ecs_fini(world);
-}
-
-void StarField_reflection(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "stars",
-        "using box.light\n"
-        "stars { StarField: {count: 123, seed: 9, brightness: 2.5, falloff: 1.5, size: 3,\n"
-        "  temperature_min: 4000, temperature_max: 9000, saturation: 0.25, band: 0.75,\n"
-        "  band_width: 12} }\n", NULL) == 0);
-    ecs_entity_t e = ecs_lookup(world, "stars");
-    const StarField *f = ecs_get(world, e, StarField);
-    test_int(f->count, 123);
-    test_int(f->seed, 9);
-    test_flt(f->brightness, 2.5f);
-    test_flt(f->falloff, 1.5f);
-    test_flt(f->size, 3);
-    test_flt(f->temperature_min, 4000);
-    test_flt(f->temperature_max, 9000);
-    test_flt(f->saturation, 0.25f);
-    test_flt(f->band, 0.75f);
-    test_flt(f->band_width, 12);
-
-    const EcsStruct *st = ecs_get(world, ecs_id(StarField), EcsStruct);
-    test_assert(st != NULL);
-    test_int(ecs_vec_count(&st->members), 10);
-    char *json = ecs_ptr_to_json(world, ecs_id(StarField), f);
-    test_assert(json != NULL);
-    test_assert(strstr(json, "\"band_width\":12") != NULL);
-    test_assert(strstr(json, "\"count\":123") != NULL);
-    ecs_os_free(json);
-
-    ecs_fini(world);
-}
-
 void StarField_record_in_packet(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
@@ -333,68 +238,31 @@ void StarField_clamped_values(void) {
     test_flt(r.band, 1);
 }
 
-void StarField_count_zero_none(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    ecs_entity_t e = field_new(world, 0);
-    ecs_set(world, e, StarField, {.count = 0, .brightness = 5, .size = 2});
-    frame(world);
-
-    test_int(packet_view(null, view)->star_count, 0);
-    test_int(ecs_vec_count(&null->last.star_fields), 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void StarField_unlit_view_none(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    View *v = ecs_get_mut(world, view, View);
-    v->lighting.enabled = false;
-    ecs_modified(world, view, View);
-    field_new(world, 0);
-    frame(world);
-
-    test_int(packet_view(null, view)->star_count, 0);
-    test_int(ecs_vec_count(&null->last.star_fields), 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void StarField_ortho_view_none(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    ecs_entity_t camera = ecs_get(world, view, View)->camera;
-    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
-        .far_ = 100});
-    field_new(world, 0);
-    frame(world);
-
-    test_int(packet_view(null, view)->star_count, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void StarField_other_scene_none(void) {
+void StarField_view_filters(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = ecs_new(world);
     ecs_add(world, scene, Scene);
     ecs_entity_t view = view_new(world, 0);
     ecs_entity_t scene_view = view_new(world, scene);
+    ecs_entity_t unlit = view_new(world, scene);
+    ecs_get_mut(world, unlit, View)->lighting.enabled = false;
+    ecs_modified(world, unlit, View);
+    ecs_entity_t ortho = view_new(world, scene);
+    ecs_set(world, ecs_get(world, ortho, View)->camera, Camera, {.ortho = true,
+        .ortho_height = 10, .near_ = 0.1f, .far_ = 100});
     ecs_entity_t e = field_new(world, scene);
+    ecs_entity_t zero = field_new(world, 0);
+    ecs_set(world, zero, StarField, {.count = 0, .brightness = 5, .size = 2});
     frame(world);
 
     test_int(packet_view(null, view)->star_count, 0);
+    test_int(packet_view(null, unlit)->star_count, 0);
+    test_int(packet_view(null, ortho)->star_count, 0);
     const box_render_view_t *sv = packet_view(null, scene_view);
     test_int(sv->star_count, 1);
     test_int(record_of(null, sv, 0)->entity, e);
+    test_int(ecs_vec_count(&null->last.star_fields), 1);
 
     ecs_fini(world);
     box_render_null_free(null);

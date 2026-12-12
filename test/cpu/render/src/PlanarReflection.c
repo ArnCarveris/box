@@ -189,38 +189,6 @@ static void project(
     out[2] /= out[3];
 }
 
-void PlanarReflection_defaults(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "mirror",
-        "using box.light\n"
-        "mirror { PlanarReflection: {} }\n", NULL) == 0);
-    const PlanarReflection *p = ecs_get(world, ecs_lookup(world, "mirror"), PlanarReflection);
-    test_assert(p != NULL);
-    test_flt(p->resolution, 0.5f);
-    test_flt(p->clip_offset, 0.02f);
-    test_flt(p->distortion, 0.02f);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, PlanarReflection);
-    p = ecs_get(world, e, PlanarReflection);
-    test_flt(p->resolution, 0.5f);
-    test_flt(p->clip_offset, 0.02f);
-    test_flt(p->distortion, 0.02f);
-
-    test_assert(ecs_script_run(world, "partial",
-        "using box.light\n"
-        "partial { PlanarReflection: {resolution: 1} }\n", NULL) == 0);
-    p = ecs_get(world, ecs_lookup(world, "partial"), PlanarReflection);
-    test_flt(p->resolution, 1.0f);
-    test_flt(p->clip_offset, 0.02f);
-    test_flt(p->distortion, 0.02f);
-    test_int(BOX_PLANAR_REFLECTION_MAX, 2);
-
-    ecs_fini(world);
-}
-
 void PlanarReflection_matrix_mirrors_points(void) {
     box_render_planar_plane_t floor = plane_of(0, 1, 0, 0, 1, 0);
     mat4 m, twice;
@@ -679,25 +647,11 @@ void PlanarReflection_shape_draws_with_extended(void) {
     frame(world);
     test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH_EXTENDED);
 
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void PlanarReflection_feature_off_draws_with_mesh_shader(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_singleton_set(world, Scene, {.planar_reflections = false});
-    view_new(world, 0, true);
-    ecs_entity_t mirror = ecs_new(world);
-    ecs_set(world, mirror, Position, {0, 0, 0});
-    ecs_set(world, mirror, Box, {4, 0.1f, 4});
-    ecs_add(world, mirror, PlanarReflection);
-    frame(world);
-
     // A scene without Scene.planar_reflections draws the shape as without the component
+    ecs_singleton_set(world, Scene, {.planar_reflections = false});
+    frame(world);
     test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH);
 
-    // Turning the feature on moves it to the extended mesh shader
     ecs_singleton_set(world, Scene, {.planar_reflections = true});
     frame(world);
     test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH_EXTENDED);

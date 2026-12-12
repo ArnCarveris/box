@@ -125,23 +125,11 @@ static void quantize_grid(
     ecs_fini(world);
 }
 
-void Quantize_beat_bar_120_4_4(void) {
+void Quantize_beat_bar(void) {
     // audio/quantize
     quantize_grid(120.0f, 4, 4);
-}
-
-void Quantize_beat_bar_97_4_4(void) {
-    // audio/quantize
     quantize_grid(97.0f, 4, 4);
-}
-
-void Quantize_beat_bar_120_7_8(void) {
-    // audio/quantize
     quantize_grid(120.0f, 7, 8);
-}
-
-void Quantize_beat_bar_97_7_8(void) {
-    // audio/quantize
     quantize_grid(97.0f, 7, 8);
 }
 
@@ -287,13 +275,9 @@ static void quantize_keeps(
     ecs_fini(world);
 }
 
-void Quantize_stop_keeps(void) {
+void Quantize_keeps(void) {
     // audio/quantize
     quantize_keeps(false);
-}
-
-void Quantize_seek_keeps(void) {
-    // audio/quantize
     quantize_keeps(true);
 }
 

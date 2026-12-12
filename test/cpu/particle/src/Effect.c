@@ -59,7 +59,7 @@ static ecs_world_t* world_new(
     box_render_null_t **null)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
@@ -679,15 +679,20 @@ static ecs_entity_t surface_new(
 {
     ecs_entity_t result = ecs_new(world);
     ecs_set(world, result, Surface, {
-        .width = width, .height = height, .texture = ecs_new(world), .view_root = view_root });
+        .width = width, .height = height, .resolution_scale = 1, .texture = ecs_new(world),
+        .view_root = view_root });
 
     return result;
 }
 
 void Effect_skip_view_surface(void) {
     // particle/effect
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    test_assert(ecs_script_run(world, "templates", TEMPLATES, NULL) == 0);
 
     // A wide surface without view_root first, then a tall surface that claims the only view
     surface_new(world, 1000, 500, 0);

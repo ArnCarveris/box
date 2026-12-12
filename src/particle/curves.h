@@ -57,21 +57,45 @@ char* box_particle_gradient_check(
 bool box_particle_curve_valid(
     const ParticleCurve *curve);
 
-/** Check whether the curve of a ParticleLight is valid, without a message.
+/** Check whether a curve over the playback clock, of a ParticleLight or ParticleTimeline, is
+ * valid, without a message.
  *
  * @param curve The curve
- * @return Whether box_particle_light_curve_check finds no problem
+ * @return Whether box_particle_light_curve_check and box_particle_timeline_curve_check find no
+ *         problem
  */
-bool box_particle_light_curve_valid(
+bool box_particle_clock_curve_valid(
     const ParticleCurve *curve);
 
-/** Check whether a curve of a ParticleTimeline is valid, without a message.
+/** Get the time over the period of a curve over the playback clock at a time of the clock: its
+ * fraction of the period with loop, else up to 1 where it holds.
  *
- * @param curve The curve
- * @return Whether box_particle_timeline_curve_check finds no problem
+ * @param loop Whether the curve repeats every period
+ * @param period The period in microseconds, above 0
+ * @param time Microseconds of the playback clock
+ * @return The time over the period, 0 to 1
  */
-bool box_particle_timeline_curve_valid(
-    const ParticleCurve *curve);
+float box_particle_clock_t(
+    bool loop,
+    uint64_t period,
+    uint64_t time);
+
+/** Evaluate a curve over the playback clock, of a ParticleLight or ParticleTimeline, with the
+ * curve module exactly at its time; a curve without keys or a bad one, which its validate hook
+ * logged, is 1.
+ *
+ * With loop the curve loops over a period of 1, so a Catmull-Rom curve from 0 to 1 takes its
+ * end neighbours across the wrap.
+ *
+ * @param curve The curve, its times from 0 to 1 of the period
+ * @param loop Whether the curve repeats every period
+ * @param t The time over the period, 0 to 1
+ * @return The value
+ */
+float box_particle_clock_curve(
+    const ParticleCurve *curve,
+    bool loop,
+    float t);
 
 /** Check whether a ParticleGradient is valid, without a message.
  *

@@ -285,8 +285,7 @@ typedef struct box_gpu_texgraphs_t {
     char *prelude;              /**< Shared code of the stages, NULL until it arrived */
     uint64_t prelude_hash;      /**< Hash of prelude */
     uint32_t next_shader;       /**< Shader handle of the next stage */
-    WGPUTexture none;           /**< 1x1 zero texture bound for inputs without a node */
-    WGPUTextureView none_view;  /**< Its view */
+    WGPUTextureView none_view;  /**< One texel zero texture bound for inputs without a node */
     int64_t frame;              /**< Packets evaluated */
     WGPUQuerySet queries;       /**< Two timestamps per readback, NULL without the feature */
     WGPUBuffer resolve;         /**< Resolved timestamps */

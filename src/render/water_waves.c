@@ -80,24 +80,6 @@ done:
     return result;
 }
 
-double box_draws_water_phase_wrap(
-    double phase)
-{
-    double result = 0.0;
-    if (isfinite(phase)) {
-        result = fmod(phase, BOX_WATER_TAU);
-        if (result < 0.0) {
-            result += BOX_WATER_TAU;
-        }
-
-        if (result >= BOX_WATER_TAU) {
-            result = 0.0;
-        }
-    }
-
-    return result;
-}
-
 void box_draws_water_waves_step(
     double *phases,
     const WaterWaves *waves,
@@ -110,8 +92,8 @@ void box_draws_water_waves_step(
     }
 
     for (i = 0; i < BOX_MATERIAL_WATER_WAVES; i ++) {
-        phases[i] = box_draws_water_phase_wrap(
-            phases[i] + box_draws_water_wave_rate(&waves->waves[i], flow) * dt);
+        phases[i] = box_wrap(
+            phases[i] + box_draws_water_wave_rate(&waves->waves[i], flow) * dt, BOX_WATER_TAU);
     }
 
 done:
@@ -137,9 +119,8 @@ void box_draws_water_waves_pack(
         }
 
         float amplitude = isfinite(wave->amplitude) ? fabsf(wave->amplitude) : 0.0f;
-        float phase = (float)box_draws_water_phase_wrap(phases[i]);
         w->k = (float)k;
-        w->phase = phase < (float)BOX_WATER_TAU ? phase : 0.0f;
+        w->phase = box_wrapf(phases[i], BOX_WATER_TAU);
         w->slope = (float)((double)amplitude * k);
         w->steepness = isfinite(wave->steepness)
             ? glm_clamp(wave->steepness, 0.0f, 1.0f) : 0.0f;
@@ -171,8 +152,9 @@ static void box_water_waves_pack_at(
         if ((origin[0] != 0.0 || origin[2] != 0.0) &&
             box_draws_water_wave_resolve(&waves->waves[i], direction, &k, NULL))
         {
-            shifted[i] = box_draws_water_phase_wrap(phases[i] -
-                k * ((double)direction[0] * origin[0] + (double)direction[1] * origin[2]));
+            shifted[i] = box_wrap(phases[i] -
+                k * ((double)direction[0] * origin[0] + (double)direction[1] * origin[2]),
+                BOX_WATER_TAU);
         }
     }
 

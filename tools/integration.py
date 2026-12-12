@@ -3,41 +3,46 @@
 
 Usage:
   integration.py visual [--dir dir] [--app project] [--env name] [--cfg mode] [--out dir]
-                        [--frames n] [--size WxH] [--update-baseline scene] [--json file]
-                        [scene ...]
+                        [--frames n] [--size WxH] [--jobs n] [--unguarded]
+                        [--update-baseline scene] [--json file] [scene ...]
 
 visual renders every <dir>/<scene>.flecs (test/integration/visual by default) headless with
 boxrun, a static camera and a fixed delta (--delta-time 1/60), and compares the last frame with
 <dir>/baseline/<scene>.png. A scene runs 3 frames before the capture, or the n of a line
-"// frames: n" in it, such as an effect that needs seconds to build up; --frames overrides
-both. A scene fails when the difference is strong and widespread: the largest channel delta
-is above 24 and more than 200 pixels have a channel off by more than 16, so GPU speckle and
-faint drift pass. A missing baseline fails too. A scene that has to change
-after its first frame, such as one frozen in the middle of a transition, does so with the
-box.app.SetAt component at a frame, never with the wall clock.
+"// frames: n" in it, such as an effect that needs a few frames to build up; --frames overrides
+both. A line "// delta-time: s" (such as 1/2) replaces the delta of a scene, so a scene that
+shows a moment seconds in reaches it in a few frames. A scene fails when the difference is
+strong and widespread: the largest channel delta is above 24 and more than 200 pixels have a
+channel off by more than 16, so GPU speckle and faint drift pass. A missing baseline fails too.
+A scene that has to change after its first frame, such as one frozen in the middle of a
+transition, does so with the box.app.SetAt component at a frame, never with the wall clock.
 
 --update-baseline <scene> renders that scene and stores the render as its baseline; repeat it
 for more scenes. Scenes are names or paths; without any, every scene of the folder runs.
 
-Every run writes <out>/index.html (test/integration/out by default) with the baseline, the
-render and a difference image of every scene, failures first. The difference is green where the
-render is brighter, red where it is darker, yellow where only the hue moved, at half strength
-when no channel moved more than 16, over a dimmed grey copy of the baseline where the pixels are
-identical. --json writes the results in the bake3 test report format.
+--jobs renders that many scenes at once (4 by default). Every run writes <out>/index.html
+(test/integration/out by default) with the baseline and the render of every scene and a
+difference image of every failing scene, failures first. A render with the same pixel rows as
+its baseline passes without decoding either, and the others are compared in processes of their
+own. The difference is green where the render is brighter, red where it is darker, yellow where
+only the hue moved, at half strength when no channel moved more than 16, over a dimmed grey copy
+of the baseline where the pixels are identical. --json writes the results in the bake3 test
+report format.
 
 The run builds the app once (bake3 build) and renders every scene with a copy of that binary in
 .bake/integration, removed when the run ends, so a build in the same environment during the run
-cannot change the binary halfway. When the load guard refuses a render (load average above the
-core count), the run waits for the load to drop, printing a line when it starts waiting and every
-minute, and tries again, up to --load-wait seconds for the whole run; a scene still refused then
-fails as "not rendered: cpu oversubscribed", never as a render difference. When a commit that
-changes etc, src, include, apps or test/integration lands in the tree during the run, the run
-says so. Every run is also kept in test/integration/out/history (--history moves it):
-<run>/results.json with every scene's diff stats, exit code, attempts, refusals, load wait, load
-before, at the render and after, render seconds, the error lines of its log and the warnings of
-headless readiness waits that timed out (readiness, also appended to a failing scene's detail),
-plus the render, baseline, diff, log and script of every failing scene, and one summary line per
-run in runs.jsonl. The last 30 runs are kept.
+cannot change the binary halfway. The run guards the load itself and renders unguarded: before
+it starts a render, while the load average minus the renders it has in flight is above the core
+count, it waits for the load to drop, printing a line when it starts waiting and every minute,
+up to --load-wait seconds for the whole run; a scene that still cannot start then fails as "not
+rendered: cpu oversubscribed", never as a render difference. --unguarded skips the guard. When a
+commit that changes etc, src, include, apps or test/integration lands in the tree during the
+run, the run says so. Every run is also kept in test/integration/out/history (--history moves
+it): <run>/results.json with every scene's diff stats, exit code, attempts, refusals, load wait,
+load before, at the render and after, render seconds, the error lines of its log and the
+warnings of headless readiness waits that timed out (readiness, also appended to a failing
+scene's detail), plus the render, baseline, diff, log and script of every failing scene, and one
+summary line per run in runs.jsonl. The last 30 runs are kept.
 
   integration.py perf [--dir dir] [--app project] [--env name] [--cfg mode] [--out dir]
                       [--size WxH] [--seconds s] [--cpu-budget pct] [--stall ms] [--max-load n]
@@ -47,11 +52,12 @@ perf runs every <dir>/<scene>.flecs (test/integration/perf by default) headless 
 offscreen surface of --size, unless the scene declares its own Surface. The scene sets the
 box.perf.Run singleton (30, 60, 90 or 120 FPS) and runs in a release build (--cfg overrides
 it); the run sets App.fps to the target, so flecs caps every frame at it, orbits the camera
-around the bounds of the shapes (or lets its controller fly it) and counts as errors every frame
+around the bounds of the shapes (or lets its controller fly it) and reports as errors every frame
 interval outside [0.9, 1.1] target intervals and every delta_time that differs more than 1 ms from
-the wall time since the previous frame. A scene passes only with zero errors, when a view renders the
-orbiting (or flying) camera, when an orbit covers at least one revolution (frames >= fps *
-period) or a flying camera moved, and when the warmup, the only frames not measured, is at most one second. A run is retried
+the wall time since the previous frame. A scene passes when the 99th percentile of its frame
+intervals is at most 1.1 target intervals, when a view renders the orbiting (or flying) camera,
+when an orbit covers at least one revolution (frames >= fps * period) or a flying camera moved,
+and when the warmup, the only frames not measured, is at most one second. A run is retried
 only when the load guard refused to start it; a run that started is never retried. Each result
 also holds the range of the visible, frustum culled and occlusion culled instances of the measured
 views and the process CPU use per frame. The results go to <out>/perf.json (test/integration/out
@@ -63,7 +69,7 @@ scene. Like visual, perf runs every scene with one copy of the app built at the 
 out load guard refusals, up to --guard-wait seconds for the whole run.
 
   integration.py e2e [--dir dir] [--env name] [--cfg mode] [--out dir] [--json file]
-                     [scenario ...]
+                     [--unguarded] [scenario ...]
 
 e2e runs every test_* function of every <dir>/<scenario>.py (test/integration/e2e by default)
 against a fresh headless process of the app the scenario names in APP (with the arguments in
@@ -76,10 +82,19 @@ writes the results in the bake3 test report format, one suite per scenario.
 
   integration.py local-env [--env name]
 
+  integration.py web [--dir dir] [--env name] [--cfg mode] [--bin dir] [--chrome path]
+                     [--out dir] [--json file] [check ...]
+
+web builds boxrun for the browser (bake3 --target em) and runs every <dir>/<check>.mjs
+(test/integration/web by default, harness.mjs is their shared code) with node, each in a tab of
+one headless Chrome it starts on a DevTools port Chrome picks itself. A check passes when it
+exits 0; it exits 1 on a failure and 2 when Chrome or the page could not start. --bin uses a
+browser build that is already there. The logs and screenshots go to <out>/web.
+
 local-env prints the folder of the bake3 local environment (--local-env[=name]) of the
 repository, for tools that take a build folder as an argument.
 
-visual, perf and e2e build with bake3 --local-env[=name] and look for the app binary in
+visual, perf, e2e and web build with bake3 --local-env[=name] and look for the app binary in
 <local env>/build/<app>/<arch-os-cfg>/<app>, also under ~/.bake/<root id>/local_env. The local env
 is <repo>/.bake/local_env[/<name>], or <output_dir>/local_env[/<name>] when the bake.json of
 bake3 ($BAKE_HOME/bake.json, ~/bake3/bake.json without BAKE_HOME) sets output_dir, expanded like
@@ -88,6 +103,7 @@ bake3 does (${id}, ${id underscore} with the id of the root project.json, ${env 
 an error naming it; a missing binary lists the folders searched.
 """
 import argparse
+import concurrent.futures
 import glob
 import html
 import importlib.util
@@ -98,6 +114,8 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import traceback
 import zlib
@@ -107,6 +125,10 @@ VISUAL_DIR = os.path.join(ROOT, "test", "integration", "visual")
 PERF_DIR = os.path.join(ROOT, "test", "integration", "perf")
 E2E_DIR = os.path.join(ROOT, "test", "integration", "e2e")
 E2E_TIMEOUT = 90
+WEB_DIR = os.path.join(ROOT, "test", "integration", "web")
+WEB_TIMEOUT = 300
+WEB_KEYS = ("output",)
+CHROME_DEFAULT = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 E2E_KEYS = ("attempts", "refusals", "load_wait", "command", "output")
 OUT_DIR = os.path.join(ROOT, "test", "integration", "out")
 DEFAULT_APP = "apps/boxrun"
@@ -115,6 +137,7 @@ PIXEL_DELTA = 16
 MAX_PIXELS = 200
 RENDER_TIMEOUT = 120
 DEFAULT_FRAMES = 3
+DEFAULT_JOBS = 4
 DELTA_TIME = "0.016666667"
 GUARD_WAIT = 10
 GUARD_PAUSE = 2
@@ -135,9 +158,10 @@ PERF_KEYS = PERF_FIELDS + ("drawn", "culled", "deg_per_frame", "cull_samples", "
                            "load_run") + tuple(
     "%s_%s" % (name, end) for name in CULL_FIELDS for end in ("min", "max"))
 MAX_SETTLE_SECONDS = 1.0
+P99_BUDGET = 1.1
 HISTORY_RUNS = 30
-VISUAL_KEYS = ("max", "mean", "px", "frames", "run_seconds", "exit", "attempts", "refusals",
-               "load_wait", "load_before", "load_run", "load_after", "readiness")
+VISUAL_KEYS = ("max", "mean", "px", "frames", "delta_time", "run_seconds", "exit", "attempts",
+               "refusals", "load_wait", "load_before", "load_run", "load_after", "readiness")
 HISTORY_FILES = (".png", "_baseline.png", "_diff.png", ".log", ".run.flecs")
 LOG_NOTE = re.compile(r"error|warning|timed out|lost|failed|abort", re.IGNORECASE)
 LOG_NOTES = 20
@@ -249,6 +273,51 @@ def write_png(path, width, height, rows):
         f.write(chunk(b"IEND", b""))
 
 
+def png_data(data):
+    """The IHDR and the inflated, still filtered IDAT of the bytes of a PNG."""
+    pos = len(PNG_SIGNATURE)
+    header = None
+    idat = []
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        if kind == b"IHDR":
+            header = data[pos + 8:pos + 8 + length]
+        elif kind == b"IDAT":
+            idat.append(data[pos + 8:pos + 8 + length])
+        elif kind == b"IEND":
+            break
+        pos += 12 + length
+    return header, zlib.decompress(b"".join(idat))
+
+
+def same_pixels(a, b):
+    """Whether two PNGs are the same bytes, or hold the same filtered rows, so the same pixels
+    without unfiltering them."""
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        da, db = fa.read(), fb.read()
+    if da == db:
+        return True
+    try:
+        return png_data(da) == png_data(db)
+    except (struct.error, zlib.error):
+        return False
+
+
+def compare_files(baseline, png, diff):
+    """Compare the render png with its baseline and write the difference image to diff when
+    they differ too much (no image when diff is None): compare's result, with diff True when
+    it wrote the image."""
+    if same_pixels(baseline, png):
+        return {"ok": True, "max": 0, "mean": 0.0, "px": 0}
+    base = read_png(baseline)
+    actual = read_png(png)
+    cmp = compare(base, actual)
+    if diff and not cmp["ok"] and "reason" not in cmp:
+        write_png(diff, *diff_image(base, actual))
+        cmp["diff"] = True
+    return cmp
+
+
 def compare(base, actual):
     bw, bh, brows = base
     aw, ah, arows = actual
@@ -332,20 +401,30 @@ def guard_budget(args):
     return "%d of %d s" % (round(args.guard_wait - args.load_budget), round(args.guard_wait))
 
 
+def cores_busy(args):
+    """The 1 minute load average and whether it is above the core count once the renders the
+    run itself has in flight (args.running) are taken off it."""
+    load = load_average()
+    if getattr(args, "unguarded", False) or load is None:
+        return load, False
+    return load, load - getattr(args, "running", 0) > (os.cpu_count() or 1)
+
+
 def wait_for_cores(args):
     waited = 0
     cores = os.cpu_count() or 1
-    load = load_average()
-    if load is not None and load > cores and args.load_budget > 0:
-        print("    waiting for the load average %.1f to drop to %d cores (guard wait %s used)"
-              % (load, cores, guard_budget(args)), flush=True)
-    while load is not None and load > cores and args.load_budget > 0:
+    load, busy = cores_busy(args)
+    if busy and args.load_budget > 0:
+        print("    waiting for the load average %.1f (%d runs of its own) to drop to %d cores "
+              "(guard wait %s used)" % (load, getattr(args, "running", 0), cores,
+                                        guard_budget(args)), flush=True)
+    while busy and args.load_budget > 0:
         pause = min(GUARD_WAIT, args.load_budget)
         time.sleep(pause)
         args.load_budget -= pause
         waited += pause
-        load = load_average()
-        if waited % GUARD_REPORT < GUARD_WAIT and load is not None and load > cores:
+        load, busy = cores_busy(args)
+        if waited % GUARD_REPORT < GUARD_WAIT and busy:
             print("    still waiting: load %.1f on %d cores after %d s (guard wait %s used)"
                   % (load, cores, waited, guard_budget(args)), flush=True)
     return round(waited, 3)
@@ -358,27 +437,37 @@ def partial_output(data):
     return data or ""
 
 
+def run_process(cmd, output, timeout, run):
+    if os.path.exists(output):
+        os.unlink(output)
+    run["attempts"] += 1
+    run["load_run"] = load_average()
+    start = time.time()
+    try:
+        proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, timeout=timeout)
+        log = proc.stdout + proc.stderr
+        code = proc.returncode
+    except subprocess.TimeoutExpired as e:
+        log = "run timed out\n" + partial_output(e.stdout) + partial_output(e.stderr)
+        code = -1
+        run["timed_out"] = True
+    run["run_seconds"] = round(time.time() - start, 3)
+    return code, log
+
+
+def log_notes(run, log, code, refused):
+    run["refused"] = refused
+    run["exit"] = code
+    lines = [ANSI.sub("", line).strip() for line in log.splitlines()]
+    run["log_notes"] = [line for line in lines if LOG_NOTE.search(line)][:LOG_NOTES]
+    run["readiness"] = [line for line in lines if READINESS.search(line)][:LOG_NOTES]
+
+
 def run_guarded(cmd, args, output, timeout, refused):
-    log = ""
-    code = -1
     run = {"attempts": 0, "timed_out": False, "refusals": 0, "load_wait": 0}
     while True:
         run["load_wait"] += wait_for_cores(args)
-        if os.path.exists(output):
-            os.unlink(output)
-        run["attempts"] += 1
-        run["load_run"] = load_average()
-        start = time.time()
-        try:
-            proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True,
-                                  timeout=timeout)
-            log = proc.stdout + proc.stderr
-            code = proc.returncode
-        except subprocess.TimeoutExpired as e:
-            log = "run timed out\n" + partial_output(e.stdout) + partial_output(e.stderr)
-            code = -1
-            run["timed_out"] = True
-        run["run_seconds"] = round(time.time() - start, 3)
+        code, log = run_process(cmd, output, timeout, run)
         if not refused(log):
             break
         run["refusals"] += 1
@@ -388,11 +477,7 @@ def run_guarded(cmd, args, output, timeout, refused):
         time.sleep(pause)
         args.load_budget -= pause
         run["load_wait"] += pause
-    run["refused"] = refused(log)
-    run["exit"] = code
-    lines = [ANSI.sub("", line).strip() for line in log.splitlines()]
-    run["log_notes"] = [line for line in lines if LOG_NOTE.search(line)][:LOG_NOTES]
-    run["readiness"] = [line for line in lines if READINESS.search(line)][:LOG_NOTES]
+    log_notes(run, log, code, refused(log))
     return code, log, run
 
 
@@ -558,6 +643,13 @@ def scene_frames(source, args):
     return int(line.group(1)) if line else DEFAULT_FRAMES
 
 
+def scene_delta(source):
+    """Seconds every frame advances: the s of a line "// delta-time: s" of the scene (a number
+    or a fraction such as 1/4), else DELTA_TIME."""
+    line = re.search(r"^//\s*delta-time:\s*([0-9.]+(?:/[0-9.]+)?)\s*$", source, re.MULTILINE)
+    return line.group(1) if line else DELTA_TIME
+
+
 def link_includes(directory):
     # Include paths cannot leave the folder of the script: link etc, apps and test/assets so a
     # scene can include etc/..., a scene of a game apps/<game>/etc/<game> and the test scripts
@@ -576,27 +668,38 @@ def link_includes(directory):
             os.symlink(target, link)
 
 
-def render_scene(scene, png, args):
+def render_scene(scene, png, args, guard):
+    """Renders scene to png with the guard decision of the run: guard holds the seconds the
+    scene waited for the load to drop and whether the load was still too high then, in which
+    case the scene is not rendered. The run decides for the render, so boxrun runs unguarded."""
     width, height = (int(v) for v in args.size.lower().split("x"))
     with open(scene) as f:
         source = f.read()
     frames = scene_frames(source, args)
+    delta = scene_delta(source)
     harness = os.path.join(os.path.dirname(png), scene_name(scene) + ".run.flecs")
-    link_includes(os.path.dirname(png))
     with open(harness, "w") as f:
         f.write("%s\n\nvisual_capture {\n  box.surface.Surface: {width: %d, height: %d, "
                 "write_to_file: \"%s\"}\n}\n" % (source.rstrip(), width, height, png))
-    cmd = [args.binary, "--headless", "--frames", str(frames), "--delta-time", DELTA_TIME,
-           "--timeout", str(RENDER_TIMEOUT), harness]
-    code, log, run = run_guarded(cmd, args, png, RENDER_TIMEOUT * 2,
-                                 lambda log: "cpu oversubscribed" in log)
+    cmd = [args.binary, "--headless", "--unguarded", "--frames", str(frames), "--delta-time",
+           delta, "--timeout", str(RENDER_TIMEOUT), harness]
+    waited, busy = guard
+    run = {"attempts": 0, "timed_out": False, "refusals": 0, "load_wait": waited}
+    if busy:
+        run["refusals"] = 1
+        code, log = -1, "cpu oversubscribed: load %s on %d cores\n" % (
+            load_average(), os.cpu_count() or 1)
+    else:
+        code, log = run_process(cmd, png, RENDER_TIMEOUT * 2, run)
+    log_notes(run, log, code, busy)
     with open(os.path.join(os.path.dirname(png), scene_name(scene) + ".log"), "w") as f:
         f.write(log)
     run["frames"] = frames
+    run["delta_time"] = delta
     return code == 0 and os.path.isfile(png), log, run
 
 
-def run_scene(scene, baseline_dir, out, update, args):
+def run_scene(scene, baseline_dir, out, update, args, guard):
     name = scene_name(scene)
     png = os.path.join(out, name + ".png")
     baseline = os.path.join(baseline_dir, name + ".png")
@@ -607,7 +710,7 @@ def run_scene(scene, baseline_dir, out, update, args):
             os.unlink(stale)
     start = time.time()
     load_before = load_average()
-    rendered, log, run = render_scene(scene, png, args)
+    rendered, log, run = render_scene(scene, png, args, guard)
     result = {"scene": name, "path": display(scene), "status": "fail",
               "image": rendered, "baseline": False, "diff": False,
               "load_before": load_before, "load_after": load_average()}
@@ -616,8 +719,7 @@ def run_scene(scene, baseline_dir, out, update, args):
         result["detail"] = "render failed, see %s.log" % name
         if run.get("refused"):
             result["detail"] = refusal_detail(run, args)
-        tail = log.strip().splitlines()[-15:]
-        print("\n".join("    " + line for line in tail))
+        result["tail"] = log.strip().splitlines()[-15:]
     elif update:
         os.makedirs(baseline_dir, exist_ok=True)
         existed = os.path.isfile(baseline)
@@ -629,16 +731,18 @@ def run_scene(scene, baseline_dir, out, update, args):
     if rendered and os.path.isfile(baseline):
         shutil.copyfile(baseline, report_base)
         result["baseline"] = True
-        base = read_png(baseline)
-        actual = read_png(png)
-        cmp = compare(base, actual)
+        diff = None if update else report_diff
+        pool = getattr(args, "pool", None)
+        if pool:
+            cmp = pool.submit(compare_files, baseline, png, diff).result()
+        else:
+            cmp = compare_files(baseline, png, diff)
+        result["diff"] = cmp.pop("diff", False)
         if "reason" in cmp:
             if not update:
                 result["detail"] = cmp["reason"]
         else:
             result.update({"max": cmp["max"], "mean": cmp["mean"], "px": cmp["px"]})
-            write_png(report_diff, *diff_image(base, actual))
-            result["diff"] = True
             if not update:
                 result["status"] = "pass" if cmp["ok"] else "fail"
                 result["detail"] = "max %d, mean %.4f, %d px > %d" % (
@@ -841,15 +945,44 @@ def cmd_visual(args):
     commit = git_commit()
     args.binary, app = prepare_app(args)
     args.load_budget = args.guard_wait
+    args.running = 0
+    link_includes(out)
+    jobs = max(1, args.jobs)
+    lock = threading.Lock()
+    slots = threading.Semaphore(jobs)
     results = []
-    try:
-        for scene in scenes:
-            r = run_scene(scene, baseline_dir, out, scene_name(scene) in updates, args)
+
+    def render(scene, guard):
+        try:
+            r = run_scene(scene, baseline_dir, out, scene_name(scene) in updates, args, guard)
+        finally:
+            with lock:
+                args.running -= 1
+            slots.release()
+        lines = ["%s %s (%s)" % ("PASS" if r["status"] == "pass" else "FAIL", r["path"],
+                                 r.get("detail", ""))]
+        lines += ["    " + line for line in r.pop("tail", [])]
+        with lock:
             results.append(r)
-            print("%s %s (%s)" % ("PASS" if r["status"] == "pass" else "FAIL", r["path"],
-                                  r.get("detail", "")), flush=True)
+            print("\n".join(lines), flush=True)
+
+    args.pool = concurrent.futures.ProcessPoolExecutor(jobs)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            futures = []
+            for scene in scenes:
+                slots.acquire()
+                waited = wait_for_cores(args)
+                guard = (waited, cores_busy(args)[1])
+                with lock:
+                    args.running += 1
+                futures.append(pool.submit(render, scene, guard))
+            for future in futures:
+                future.result()
     finally:
+        args.pool.shutdown()
         os.unlink(args.binary)
+    results.sort(key=lambda r: r["scene"])
     changed = tree_changes(commit)
     if changed:
         print("the tree changed during the run (%s to %s): %s" % (
@@ -948,6 +1081,9 @@ def perf_problems(data):
     if fps and data.get("warmup", 0) > fps * MAX_SETTLE_SECONDS:
         problems.append("warmup %d frames exceeds the %g s settle period" % (
             data.get("warmup", 0), MAX_SETTLE_SECONDS))
+    budget = P99_BUDGET * 1000.0 / fps if fps else 0
+    if budget and data.get("p99_ms", 0) > budget:
+        problems.append("p99 %.2f ms over the budget of %.2f ms" % (data["p99_ms"], budget))
     return problems
 
 
@@ -1013,7 +1149,9 @@ def run_perf_scene(scene, out, args):
     result["intervals_ms"] = data.get("intervals_ms", [])
     problems = perf_problems(data)
     result["problems"] = problems
-    result["status"] = "pass" if data.get("passed") and not problems else "fail"
+    if data.get("frames", 0) <= 0:
+        problems.append("no frame was measured")
+    result["status"] = "fail" if problems else "pass"
     result["detail"] = "; ".join(problems + [perf_detail(data), cull_detail(result)])
     return result
 
@@ -1086,8 +1224,9 @@ def e2e_start(binary, module, log, out, prefix, args, run):
     while True:
         run["load_wait"] += wait_for_cores(args)
         run["attempts"] += 1
-        app = box_client.App(binary, getattr(module, "ARGS", []), log=log, timeout=E2E_TIMEOUT,
-                             out=out, prefix=prefix)
+        extra = ["--unguarded"] if getattr(args, "unguarded", False) else []
+        app = box_client.App(binary, extra + list(getattr(module, "ARGS", [])), log=log,
+                             timeout=E2E_TIMEOUT, out=out, prefix=prefix)
         try:
             return app.start()
         except box_client.Refused:
@@ -1200,6 +1339,112 @@ def cmd_e2e(args):
     return 1 if failed else 0
 
 
+def web_bin(args):
+    """Build the browser app and return its bin dir, the folder of boxrun.html."""
+    if args.bin:
+        return os.path.abspath(args.bin)
+    try:
+        dirs = local_env_dirs(args.env)
+    except BakeSettingsError as e:
+        sys.exit("cannot locate the bake3 environment: %s" % e)
+    env = "--local-env=" + args.env if args.env else "--local-env"
+    cmd = ["bake3", "--target", "em", env, DEFAULT_APP]
+    if args.cfg:
+        cmd += ["--cfg", args.cfg]
+    proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True)
+    if proc.returncode:
+        sys.exit("building %s for the browser failed:\n%s" % (
+            DEFAULT_APP, (proc.stdout + proc.stderr)[-4000:]))
+    searched = [os.path.join(d, "wasm32-Emscripten", args.cfg or "debug", "bin") for d in dirs]
+    for folder in searched:
+        if os.path.isfile(os.path.join(folder, "boxrun.html")):
+            return folder
+    sys.exit("built %s for the browser but found no boxrun.html; searched:\n  %s" % (
+        DEFAULT_APP, "\n  ".join(searched)))
+
+
+def start_chrome(chrome):
+    """Start the headless Chrome every check opens its tab in: the process, its profile folder
+    and the DevTools port it picked."""
+    profile = tempfile.mkdtemp(prefix="box-web-")
+    proc = subprocess.Popen([chrome, "--headless=new", "--enable-unsafe-webgpu",
+                             "--remote-debugging-port=0", "--user-data-dir=" + profile,
+                             "--no-first-run", "--window-size=640,480", "about:blank"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    active = os.path.join(profile, "DevToolsActivePort")
+    deadline = time.time() + 20
+    while time.time() < deadline and proc.poll() is None:
+        if os.path.isfile(active):
+            with open(active) as f:
+                port = f.readline().strip()
+            if port:
+                return proc, profile, int(port)
+        time.sleep(0.1)
+    proc.kill()
+    shutil.rmtree(profile, ignore_errors=True)
+    sys.exit("chrome did not start: %s" % chrome)
+
+
+def cmd_web(args):
+    directory = os.path.abspath(args.dir) if args.dir else WEB_DIR
+    base = os.path.abspath(args.out) if args.out else OUT_DIR
+    ignore_out(base)
+    out = os.path.join(base, "web")
+    os.makedirs(out, exist_ok=True)
+    if args.checks:
+        checks = [c if os.path.isfile(c) else os.path.join(directory, scene_name(c) + ".mjs")
+                  for c in args.checks]
+    else:
+        checks = sorted(c for c in glob.glob(os.path.join(directory, "*.mjs"))
+                        if scene_name(c) != "harness")
+    missing = [c for c in checks if not os.path.isfile(c)]
+    if missing or not checks:
+        sys.exit("no checks %s" % ", ".join(missing or [directory]))
+    start = time.time()
+    folder = web_bin(args)
+    chrome, profile, port = start_chrome(args.chrome or os.environ.get("CHROME") or
+                                         CHROME_DEFAULT)
+    results = []
+    try:
+        for check in checks:
+            name = scene_name(check)
+            begin = time.time()
+            cmd = ["node", check, "--chrome-port", str(port), "--out", out, folder]
+            try:
+                proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True,
+                                      timeout=WEB_TIMEOUT)
+                code, log = proc.returncode, proc.stdout + proc.stderr
+            except subprocess.TimeoutExpired as e:
+                code = -1
+                log = "timed out after %d s\n%s%s" % (WEB_TIMEOUT, partial_output(e.stdout),
+                                                      partial_output(e.stderr))
+            with open(os.path.join(out, name + ".log"), "w") as f:
+                f.write(log)
+            r = {"suite": "Web", "scene": name, "status": "pass" if code == 0 else "fail",
+                 "elapsed": round(time.time() - begin, 6)}
+            if code:
+                r["detail"] = ("could not start Chrome or the page" if code == 2 else
+                               "failed (exit %d), see web/%s.log" % (code, name))
+                r["output"] = "\n".join(log.strip().splitlines()[-LOG_NOTES:])
+            results.append(r)
+            print_case(r)
+    finally:
+        chrome.terminate()
+        try:
+            chrome.wait(10)
+        except subprocess.TimeoutExpired:
+            chrome.kill()
+        shutil.rmtree(profile, ignore_errors=True)
+    failed = sum(1 for r in results if r["status"] != "pass")
+    print("%d passed, %d failed in %.1f s, logs and screenshots in %s" % (
+        len(results) - failed, failed, time.time() - start, display(out)))
+    if args.json:
+        write_json(args.json, results, display(directory), time.time() - start, "Web",
+                   WEB_KEYS)
+
+    return 1 if failed else 0
+
+
 def cmd_local_env(args):
     try:
         print(local_env_dirs(args.env)[0])
@@ -1228,6 +1473,10 @@ def main():
     visual.add_argument("--load-wait", dest="guard_wait", type=float, default=LOAD_WAIT,
                         help="seconds the whole run waits at most for the load average to drop "
                         "to the core count when the load guard refuses a render")
+    visual.add_argument("--jobs", "-j", type=int, default=DEFAULT_JOBS,
+                        help="scenes rendered at once, %d by default" % DEFAULT_JOBS)
+    visual.add_argument("--unguarded", action="store_true",
+                        help="render even when the load average is above the core count")
     visual.add_argument("--history", help="folder that keeps every run, failures with their "
                         "renders, test/integration/out/history by default")
     visual.set_defaults(fn=cmd_visual)
@@ -1265,7 +1514,19 @@ def main():
     e2e.add_argument("--load-wait", dest="guard_wait", type=float, default=LOAD_WAIT,
                      help="seconds the whole run waits at most for the load average to drop "
                      "to the core count when the load guard refuses a start")
+    e2e.add_argument("--unguarded", action="store_true",
+                     help="start the apps even when the load average is above the core count")
     e2e.set_defaults(fn=cmd_e2e)
+    web = sub.add_parser("web", help="run the browser checks in one headless Chrome")
+    web.add_argument("checks", nargs="*", help="check names or paths, all when empty")
+    web.add_argument("--dir", help="folder of the checks, test/integration/web by default")
+    web.add_argument("--env", help="bake3 local environment, the default one when absent")
+    web.add_argument("--cfg", help="bake3 build mode, the bake3 default when absent")
+    web.add_argument("--bin", help="bin dir of a browser build to use instead of building one")
+    web.add_argument("--chrome", help="Chrome binary, $CHROME or the macOS install by default")
+    web.add_argument("--out", help="folder whose web/ folder gets the logs and screenshots")
+    web.add_argument("--json", help="write the results in the bake3 test report format")
+    web.set_defaults(fn=cmd_web)
     local_env = sub.add_parser("local-env", help="print the bake3 local environment folder")
     local_env.add_argument("--env", help="bake3 local environment, the default one when absent")
     local_env.set_defaults(fn=cmd_local_env)

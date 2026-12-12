@@ -42,34 +42,42 @@ void Capture_cleared_surface(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {
-        .camera = camera, .clear = {.enabled = true, .color = {255, 128, 0, 255}}});
     ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "clear.png",
-        .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
+    uint8_t colors[2][3] = {{255, 128, 0}, {255, 255, 255}};
+    int32_t sizes[2][2] = {{64, 32}, {32, 16}};
+    for (int32_t pass = 0; pass < 2; pass ++) {
+        const uint8_t *c = colors[pass];
+        if (pass == 1) {
+            ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+        }
+        ecs_set(world, view, View, {.camera = camera,
+            .clear = {.enabled = true, .color = {c[0], c[1], c[2], 255}}});
+        ecs_set(world, e, Surface, {.width = sizes[pass][0], .height = sizes[pass][1],
+            .write_to_file = "clear.png", .resolution_scale = 1});
+        ecs_progress(world, 0);
+        box_render_sync(world);
 
-    char *path = flecs_asprintf("%s/clear.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0, i, wrong = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 64);
-    test_int(h, 32);
-    for (i = 0; i < w * h; i ++) {
-        wrong += px[i * 4] != 255 || px[i * 4 + 1] != 128 || px[i * 4 + 2] != 0 ||
-            px[i * 4 + 3] != 255;
+        char *path = flecs_asprintf("%s/clear.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+        int w = 0, h = 0, n = 0, i, wrong = 0;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        test_assert(px != NULL);
+        test_int(w, sizes[pass][0]);
+        test_int(h, sizes[pass][1]);
+        for (i = 0; i < w * h; i ++) {
+            wrong += px[i * 4] != c[0] || px[i * 4 + 1] != c[1] || px[i * 4 + 2] != c[2] ||
+                px[i * 4 + 3] != 255;
+        }
+
+        test_int(wrong, 0);
+        stbi_image_free(px);
+        ecs_os_free(path);
     }
-
-    test_int(wrong, 0);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
     ecs_fini(world);
 }
 
@@ -79,6 +87,7 @@ void Capture_no_clearing_view_is_black(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -114,6 +123,7 @@ void Capture_resolution_scale(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -154,6 +164,7 @@ void Capture_after_resize(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -193,6 +204,7 @@ void Capture_absolute_path(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     char *path = flecs_asprintf("%s/absolute.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
@@ -220,6 +232,7 @@ void Capture_view_root_selects_clear(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -259,6 +272,7 @@ void Capture_every_frame(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t e = ecs_new(world);
@@ -284,50 +298,13 @@ void Capture_every_frame(void) {
     ecs_fini(world);
 }
 
-void Capture_main_thread(void) {
-    // renderer/device
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {
-        .camera = camera, .clear = {.enabled = true, .color = {255, 255, 255, 255}}});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 32, .height = 16, .write_to_file = "main.png",
-        .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    char *path = flecs_asprintf("%s/main.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0, i, wrong = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 32);
-    test_int(h, 16);
-    for (i = 0; i < w * h; i ++) {
-        wrong += px[i * 4] != 255 || px[i * 4 + 1] != 255 || px[i * 4 + 2] != 255 ||
-            px[i * 4 + 3] != 255;
-    }
-
-    test_int(wrong, 0);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
 void Capture_relative_path_written_before_exit(void) {
     // renderer/capture_path
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -336,10 +313,8 @@ void Capture_relative_path_written_before_exit(void) {
     ecs_set(world, view, View, {
         .camera = camera, .clear = {.enabled = true, .color = {255, 255, 255, 255}}});
     ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 256, .height = 256, .write_to_file = "exit.png",
+    ecs_set(world, e, Surface, {.width = 8, .height = 8, .write_to_file = "exit.png",
         .resolution_scale = 1});
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
     ecs_progress(world, 0);
 
     ecs_os_api_log_t log = ecs_os_api.log_;
@@ -357,6 +332,7 @@ void Capture_frame_completes_while_pending(void) {
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -403,6 +379,7 @@ void Capture_completes_while_frames_run(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);

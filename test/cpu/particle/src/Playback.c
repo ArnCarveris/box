@@ -20,7 +20,7 @@ static ecs_world_t* world_new(
     box_render_null_t **null)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
@@ -164,26 +164,6 @@ void Playback_without_playback_plays(void) {
     test_int(stats.spawned, 2);
     test_int(stats.particles, 6);
     test_assert(!ecs_has(world, e, ParticlePlayback));
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void Playback_defaults(void) {
-    // particle/playback
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t e = emitter_new(world, 100);
-    ecs_add(world, e, ParticlePlayback);
-
-    const ParticlePlayback *p = ecs_get(world, e, ParticlePlayback);
-    test_int(p->state, ParticlePlaying);
-    test_flt(p->time, 0);
-    test_bool(p->reset, false);
-
-    ParticleStats stats = frame(world);
-    test_int(stats.spawned, 2);
-    test_flt(time_of(world, e), 0.1f);
 
     ecs_fini(world);
     box_render_null_free(null);

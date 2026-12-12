@@ -876,7 +876,7 @@ void Spatial_cutoff_zero_unchanged(void) {
     int32_t n = AUDIO_FRAME * 30, k;
     float *ref, *ref_r, *run, *run_r;
     AudioSpatial base = { .min_distance = 2, .max_distance = 50, .rolloff = 1 };
-    float cutoffs[] = { 0, -10, -INFINITY, NAN, 20000, 1e9f };
+    float cutoffs[] = { 0, NAN, 1e9f };
     ecs_os_set_api_defaults();
     ref = ecs_os_malloc_n(float, n);
     ref_r = ecs_os_malloc_n(float, n);

@@ -84,6 +84,7 @@ static ecs_world_t* tt_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -467,7 +468,8 @@ static double tt_angle(
 
 /** A constant density d gives exp(-absorption * d * L) at a distance L from the light, from
  * density_value and from a node of the same constant, with the light inside and outside the
- * image. The kind is a neighbourhood kind of a Scalar density and has 64 steps when added. */
+ * image. Editing the light, absorption, range and steps compiles nothing. The kind is a
+ * neighbourhood kind of a Scalar density and has 64 steps when added. */
 void TextureTransmittance_constant_density(void) {
     // textures/graph
     ecs_world_t *world = tt_world();
@@ -497,6 +499,26 @@ void TextureTransmittance_constant_density(void) {
 
     texels = tt_read(world, tex_outside, node_outside, w, h);
     tt_expect_constant(texels, w, h, &to, TT_TOLERANCE_32);
+    ecs_os_free(texels);
+
+    box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    TexTransmittance *m = ecs_get_mut(world, node_density, TexTransmittance);
+    m->light[0] = 0.75f;
+    m->light[1] = 0.25f;
+    m->absorption = 0.004f;
+    m->range = 200;
+    m->steps = 32;
+    TexTransmittance edited = *m;
+    ecs_modified(world, node_density, TexTransmittance);
+    const TextureStatus *status = tt_wait(world, tex_density, 2);
+    test_int(status->state, LoadReady);
+    test_int(status->revision, 2);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    test_int(after.compiles, before.compiles);
+    test_int(after.texture_graph_programs, before.texture_graph_programs);
+    texels = tt_read(world, tex_density, node_density, w, h);
+    tt_expect_constant(texels, w, h, &edited, 1e-3f);
     ecs_os_free(texels);
 
     const TextureNodeKind *kind = ecs_get(world, ecs_id(TexTransmittance), TextureNodeKind);
@@ -748,47 +770,5 @@ void TextureTransmittance_sphere_poles(void) {
         ecs_os_free(texels);
     }
 
-    ecs_fini(world);
-}
-
-/** The light, the absorption, the range and the steps are parameters: editing them writes the
- * parameter buffer, no stage compiles and the program is kept, and the value follows them. */
-void TextureTransmittance_edit_no_recompile(void) {
-    // textures/graph
-    ecs_world_t *world = tt_world();
-    int32_t w = 128, h = 64;
-    box_render_gpu_stats_t before, after;
-    ecs_entity_t density = tt_disc(world, 0.5f, 0.5f, -1, 0, 2), node;
-    tt_frames(world, 1);
-    TexTransmittance t = {.density = density, .density_value = 2, .light = {0.25f, 0.5f},
-        .absorption = 0.002f, .steps = 64};
-    ecs_entity_t tex = tt_graph(world, &t, w, h, DomainPlane, &node);
-    const TextureStatus *status = tt_wait(world, tex, 1);
-    test_int(status->state, LoadReady);
-    test_int(status->revision, 1);
-
-    float *texels = tt_read(world, tex, node, w, h);
-    tt_expect_constant(texels, w, h, &t, 1e-3f);
-    ecs_os_free(texels);
-    test_bool(box_render_gpu_stats(world, &before), true);
-
-    TexTransmittance *m = ecs_get_mut(world, node, TexTransmittance);
-    m->light[0] = 0.75f;
-    m->light[1] = 0.25f;
-    m->absorption = 0.004f;
-    m->range = 200;
-    m->steps = 32;
-    t = *m;
-    ecs_modified(world, node, TexTransmittance);
-    status = tt_wait(world, tex, 2);
-    test_int(status->state, LoadReady);
-    test_int(status->revision, 2);
-    test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
-
-    texels = tt_read(world, tex, node, w, h);
-    tt_expect_constant(texels, w, h, &t, 1e-3f);
-    ecs_os_free(texels);
     ecs_fini(world);
 }

@@ -238,11 +238,7 @@ void box_render_fog_offset(
         (double)glm_max(fog->noise_scale, BOX_RENDER_FOG_NOISE_SCALE_MIN);
     int32_t i;
     for (i = 0; i < 3; i ++) {
-        double v = fmod((double)fog->wind[i] * time, period);
-        out[i] = (float)(v < 0 ? v + period : v);
-        if (out[i] >= (float)period) {
-            out[i] = 0.0f;
-        }
+        out[i] = box_wrapf((double)fog->wind[i] * time, period);
     }
 }
 
@@ -297,7 +293,7 @@ static void box_fog_record(
     if (origin[0] != 0.0 || origin[1] != 0.0 || origin[2] != 0.0) {
         double period = BOX_RENDER_FOG_NOISE_PERIOD * (double)out->noise_scale;
         for (k = 0; k < 3; k ++) {
-            out->offset[k] = box_render_origin_wrap_float(
+            out->offset[k] = box_wrapf(
                 (double)out->offset[k] - origin[k], period);
         }
     }
@@ -323,12 +319,14 @@ static void box_fog_collect(
     while (ecs_query_next(&it)) {
         const FogVolume *fogs = ecs_field(&it, FogVolume, 0);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 1);
+        bool spread = box_transform_spread(world, it.table);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             box_fog_volume_t *f = ecs_vec_append_t(NULL, &l->fog_volumes, box_fog_volume_t);
             f->scene = box_view_scene_field(&it, 2, i);
             WorldTransform buf;
-            box_fog_record(&fogs[i], box_transform_world_field(world, &it, transforms, i, &buf),
+            box_fog_record(&fogs[i],
+                box_transform_world_field(world, &it, transforms, i, spread, &buf),
                 p->time, p->origin, &f->record);
         }
     }

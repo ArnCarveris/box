@@ -1,27 +1,23 @@
 """Transitions through the shell: a value set over the command port is the target for every
-reader at once, while the rendered pixels move to it.
+reader at once, and the rendered pixels reach it when the transition ends.
 
 Every case runs in a fresh apps/boxrun process with test/assets/scenes/transitions.flecs (named
 from the repository root) on a 320x180 surface and gets the App of tools/box_client.py; the
 runner checks after every case that the app logged no error and quits cleanly. The scene is 2D
 and orthographic with one pixel per unit, so a capture shows the square at its rendered place and
-color. Its transitions are linear and last 1 s, 60 frames at the fixed delta of 1/60 s. --fps 60
-caps the app at that rate: uncapped, a headless app runs about 70 frames per command and more
-before a capture arrives, past the end of the transition. Capped, a few frames pass between the
-set and the capture, so the capture is in between, and after TRANSITION_FRAMES more frames it is
-at the target.
+color. Its transitions are linear and last 1 s, 60 frames at the fixed delta of 1/60 s, so
+after TRANSITION_FRAMES more frames a capture is at the target. The values in between are
+checked by the visual transitions_* scenes, which freeze a transition at a frame.
 """
 from box_client import DELTA_TIME, parse_value
 
 APP = "apps/boxrun"
-ARGS = ["--fps", "60", "--surface", "320x180", "test/assets/scenes/transitions.flecs"]
+ARGS = ["--surface", "320x180", "test/assets/scenes/transitions.flecs"]
 
 FPS = round(1 / float(DELTA_TIME))
 # The transitions of the scene last 1 s; a few frames more for the frames in flight
 TRANSITION_FRAMES = FPS + 10
-# Pixels or channel values a capture must be away from the start and the target to count as in
-# between: one frame moves the square 200 / 60 = 3.3 px and the color 255 / 60 = 4.25, and the
-# capture after the set is about six frames in
+# Pixels or channel values a capture may be away from the start or the target
 MARGIN = 2
 
 
@@ -91,13 +87,6 @@ def test_position(app):
     # The next command reads the target: no reader on the game thread sees a value in between
     value = parse_value(app.exec("get mover box.transform.Position"))
     app.check(value["x"] == 100, "get returns %r after the set, not the target" % value)
-    image = app.capture("between")
-    expect_x(app, 100)
-    at = center_x(app, image, mover, white, "square")
-    app.check(start + MARGIN < at < target - MARGIN,
-              "the capture after the set shows the square at %.1f, not between %.1f and %.1f"
-              % (at, start, target))
-
     app.wait_frames(TRANSITION_FRAMES)
     image = app.capture("target")
     at = center_x(app, image, mover, white, "square")
@@ -124,13 +113,6 @@ def test_rgb(app):
     value = parse_value(app.exec("get shifter box.material.Rgb"))
     app.check(value == {"r": 0, "g": 0, "b": 255},
               "get returns %r after the set, not the target" % (value,))
-    image = app.capture("between")
-    app.expect("get shifter box.material.Rgb.r", "0")
-    now = mean_color(app, image, middle, "square")
-    app.check(blue[0] + MARGIN < now[0] < red[0] - MARGIN and
-              red[2] + MARGIN < now[2] < blue[2] - MARGIN,
-              "the capture after the set shows %r, not between %r and %r" % (now, red, blue))
-
     app.wait_frames(TRANSITION_FRAMES)
     image = app.capture("target")
     now = mean_color(app, image, middle, "square")

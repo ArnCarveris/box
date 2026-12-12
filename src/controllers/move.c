@@ -102,7 +102,10 @@ typedef struct box_move_t {
     bool wall;                         /**< A contact was too steep to stand on */
     bool support;                      /**< Rest on edges as well, the drop of a step */
     vec3 back;                         /**< Unit way back along the motion, zero for none */
-    ecs_entity_t terrains[BOX_MOVE_TERRAINS]; /**< Terrains of the scene in the area */
+    box_terrain_sampler_t terrains[BOX_MOVE_TERRAINS]; /**< Samplers of the terrains of the
+                                        *   scene */
+    ecs_entity_t terrain_ids[BOX_MOVE_TERRAINS]; /**< The terrains of the samplers, that the
+                                         *   area of the body owns */
     int32_t terrain_count;             /**< Terrains in terrains */
     box_move_area_t area;              /**< Area the body moves in, which owns what it hits */
 } box_move_t;
@@ -438,8 +441,13 @@ static void box_move_init(
     dvec3 feet = {
         origin[0] + (double)start[0], origin[1] + (double)start[1], origin[2] + (double)start[2]
     };
+    int32_t i;
     box_move_area_find(world, body, feet, &m->area);
-    m->terrain_count = box_move_terrains(world, body, &m->area, m->terrains);
+    m->terrain_count = box_move_terrains(world, body, &m->area, m->terrain_ids);
+    for (i = 0; i < m->terrain_count; i ++) {
+        box_terrain_sampler_init(world, m->terrain_ids[i], &m->terrains[i]);
+    }
+
     ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, 0);
     glm_vec3_scale(ECS_CONST_CAST(float*, motion), len > m->ahead ? m->ahead / len : 1.0f, first);
     box_move_cover(m, start, first, chunk, 0);
@@ -561,7 +569,7 @@ static bool box_move_steep(
 /** Get the ground of a terrain below a point of a move, relative to the origin of the move.
  *
  * @param m The move
- * @param terrain The terrain entity
+ * @param terrain The sampler of the terrain
  * @param x X relative to the origin of the move
  * @param z Z relative to the origin of the move
  * @param y Receives Y of the surface relative to the origin of the move, may be NULL
@@ -570,15 +578,15 @@ static bool box_move_steep(
  */
 static bool box_move_terrain_ground(
     const box_move_t *m,
-    ecs_entity_t terrain,
+    const box_terrain_sampler_t *terrain,
     float x,
     float z,
     float *y,
     vec3 normal)
 {
     double world_y = 0.0;
-    bool result = box_terrain_ground(m->world, terrain, m->origin[0] + (double)x,
-        m->origin[2] + (double)z, &world_y, normal);
+    bool result = box_terrain_sampler_ground(ECS_CONST_CAST(box_terrain_sampler_t*, terrain),
+        m->origin[0] + (double)x, m->origin[2] + (double)z, &world_y, normal);
     if (y) {
         *y = (float)(world_y - m->origin[1]);
     }
@@ -596,7 +604,7 @@ static bool box_move_terrain_ground(
  * cap whose center is below the surface is as deep as the plane of the surface above it says.
  *
  * @param m The move
- * @param terrain The terrain
+ * @param terrain The sampler of the terrain
  * @param a Center of the lower cap
  * @param normal Receives the direction from the surface towards the cap
  * @param surface Receives the normal of the surface at the nearest point
@@ -605,7 +613,7 @@ static bool box_move_terrain_ground(
  */
 static float box_move_terrain_separation(
     const box_move_t *m,
-    ecs_entity_t terrain,
+    const box_terrain_sampler_t *terrain,
     const vec3 a,
     vec3 normal,
     vec3 surface)
@@ -687,14 +695,14 @@ done:
 /** Find how far the capsule reaches into the surface of a terrain.
  *
  * @param m The move
- * @param terrain The terrain
+ * @param terrain The sampler of the terrain
  * @param a Center of the lower cap
  * @param out The contact, written when the capsule overlaps the surface
  * @return true when it does
  */
 static bool box_move_terrain_push(
     const box_move_t *m,
-    ecs_entity_t terrain,
+    const box_terrain_sampler_t *terrain,
     const vec3 a,
     box_collider_contact_t *out)
 {
@@ -761,7 +769,7 @@ static float box_move_deepest(
 
     for (i = 0; i < m->terrain_count; i ++) {
         box_collider_contact_t contact;
-        if (!box_move_terrain_push(m, m->terrains[i], a, &contact)) {
+        if (!box_move_terrain_push(m, &m->terrains[i], a, &contact)) {
             continue;
         }
 
@@ -895,7 +903,7 @@ static float box_move_clearance(
 
     for (i = 0; i < m->terrain_count && result > 0; i ++) {
         vec3 surface;
-        float gap = box_move_terrain_separation(m, m->terrains[i], a, n, surface), approach;
+        float gap = box_move_terrain_separation(m, &m->terrains[i], a, n, surface), approach;
         if (gap == FLT_MAX) {
             continue;
         }
@@ -1271,21 +1279,21 @@ static bool box_move_wait(
     bool result = false;
     int32_t i;
     for (i = 0; i < m->terrain_count; i ++) {
-        const Terrain *t = ecs_get(m->world, m->terrains[i], Terrain);
+        const Terrain *t = ecs_get(m->world, m->terrain_ids[i], Terrain);
         if (!t) {
             continue;
         }
 
-        box_terrain_origin(m->world, m->terrains[i], o);
+        box_terrain_origin(m->world, m->terrain_ids[i], o);
         x = m->origin[0] + (double)feet[0] - o[0];
         z = m->origin[2] + (double)feet[2] - o[2];
         if ((t->extent > 0 && (fabs(x) >= t->extent || fabs(z) >= t->extent)) ||
-            box_terrain_resident(m->world, m->terrains[i], x - r, z - r, x + r, z + r))
+            box_terrain_resident(m->world, m->terrain_ids[i], x - r, z - r, x + r, z + r))
         {
             continue;
         }
 
-        box_terrain_request(m->world, m->terrains[i], x - r, z - r, x + r, z + r);
+        box_terrain_request(m->world, m->terrain_ids[i], x - r, z - r, x + r, z + r);
         result = true;
     }
 

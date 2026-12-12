@@ -7,8 +7,8 @@
 // at mid latitudes, through which the surface shows. On the right a gas giant of cream, tan and
 // brown bands with wavy edges, streaky turbulence along them, a few pale or reddish storm ovals
 // between the bands, and no seam where the longitude wraps.
-// frames: 30
-
+// frames: 10
+// delta-time: 1/20
 include test/assets/textures/graph/planet
 
 using box.transform

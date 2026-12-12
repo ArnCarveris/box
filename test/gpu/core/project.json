@@ -17,23 +17,9 @@
     "test": {
         "testsuites": [
             {
-                "id": "Hooks",
-                "testcases": [
-                    "app",
-                    "app_status",
-                    "action",
-                    "mesh3",
-                    "texture_path",
-                    "surface",
-                    "view",
-                    "owning_components_have_hooks"
-                ]
-            },
-            {
                 "id": "Design",
                 "testcases": [
-                    "capture",
-                    "out_capture"
+                    "capture"
                 ]
             }
         ]

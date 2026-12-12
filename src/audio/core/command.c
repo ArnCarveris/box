@@ -1,9 +1,10 @@
 /**
  * @file audio/core/command.c
- * @brief Writes commands of the audio core into a byte buffer, as a transport sends them.
+ * @brief Commands of the audio core: the writers that put them into a byte buffer, as a
+ * transport sends them, and the decode that applies a buffer of them to a core.
  */
 
-#include "core.h"
+#include "internal.h"
 
 void box_audio_writer_init(
     box_audio_writer_t *writer,
@@ -489,4 +490,118 @@ bool box_audio_write_synth(
     cmd.patch = *patch;
 
     return box_audio_write_bytes(writer, &cmd, size);
+}
+
+void box_audio_cmd_timed(
+    box_audio_core_t *core,
+    const box_audio_timed_cmd_t *cmd)
+{
+    if (cmd->header.type == BOX_AUDIO_CMD_PLAY) {
+        box_audio_cmd_play(core, &cmd->play);
+    } else if (cmd->header.type == BOX_AUDIO_CMD_STOP) {
+        box_audio_cmd_stop(core, &cmd->stop);
+    } else if (cmd->header.type == BOX_AUDIO_CMD_VOICE_SET) {
+        box_audio_cmd_voice_set(core, &cmd->set);
+    } else if (cmd->header.type == BOX_AUDIO_CMD_RELEASE) {
+        box_audio_cmd_voice_release(core, &cmd->release);
+    } else if (cmd->header.type == BOX_AUDIO_CMD_LEGATO) {
+        box_audio_cmd_legato(core, &cmd->legato);
+    } else if (cmd->header.type == BOX_AUDIO_CMD_EFFECT_PARAMS) {
+        box_audio_effect_params_command(core, &cmd->effect);
+    } else if (cmd->header.type == BOX_AUDIO_CMD_VOICE_RAMP) {
+        box_audio_cmd_voice_ramp(core, &cmd->ramp);
+    } else if (cmd->header.type == BOX_AUDIO_CMD_BEAT) {
+        box_audio_beat_command(core, &cmd->beat);
+    } else if (cmd->header.type == BOX_AUDIO_CMD_MACRO) {
+        box_audio_macro_command(core, &cmd->macro);
+    } else {
+        box_audio_cmd_bus_set(core, &cmd->set);
+    }
+}
+
+/** Apply one command whose bytes are all within the batch.
+ *
+ * @param core The core
+ * @param bytes The command, header included
+ * @param type Its type
+ * @param size Its size
+ */
+static void box_audio_cmd(
+    box_audio_core_t *core,
+    const uint8_t *bytes,
+    uint16_t type,
+    int32_t size)
+{
+    box_audio_cmd_release_t release;
+    box_audio_cmd_stream_t stream;
+    box_audio_cmd_effect_t effect;
+    box_audio_cmd_cancel_t cancel;
+    box_audio_cmd_synth_t synth;
+    box_audio_cmd_modulator_t modulator;
+    box_audio_cmd_macro_map_t map;
+    uint32_t layers;
+    int32_t timed = box_audio_timed_size(type);
+    if (timed && size >= timed) {
+        box_audio_schedule_take(core, bytes, timed);
+    } else if (type == BOX_AUDIO_CMD_MODULATOR && size >= (int32_t)sizeof(modulator)) {
+        box_audio_copy(&modulator, bytes, (int32_t)sizeof(modulator));
+        box_audio_mod_command(core, &modulator);
+    } else if (type == BOX_AUDIO_CMD_MACRO_MAP && size >= (int32_t)sizeof(map)) {
+        box_audio_copy(&map, bytes, (int32_t)sizeof(map));
+        box_audio_macro_map_command(core, &map);
+    } else if (type == BOX_AUDIO_CMD_CANCEL && size >= (int32_t)sizeof(cancel)) {
+        box_audio_copy(&cancel, bytes, (int32_t)sizeof(cancel));
+        box_audio_schedule_cancel_sets(core, &cancel);
+    } else if (type == BOX_AUDIO_CMD_ORDER && size >= (int32_t)sizeof(box_audio_cmd_order_t)) {
+        box_audio_cmd_order(core, bytes, size);
+    } else if (type == BOX_AUDIO_CMD_SOUND_RELEASE && size >= (int32_t)sizeof(release)) {
+        box_audio_copy(&release, bytes, (int32_t)sizeof(release));
+        box_audio_cmd_release(core, &release);
+    } else if (type == BOX_AUDIO_CMD_STREAM && size >= (int32_t)sizeof(stream)) {
+        box_audio_copy(&stream, bytes, (int32_t)sizeof(stream));
+        box_audio_cmd_stream(core, &stream);
+    } else if (type == BOX_AUDIO_CMD_EFFECT && size >= (int32_t)sizeof(effect)) {
+        box_audio_copy(&effect, bytes, (int32_t)sizeof(effect));
+        box_audio_effect_command(core, &effect);
+    } else if (type == BOX_AUDIO_CMD_SYNTH && size >= BOX_AUDIO_CMD_SYNTH_SIZE(0)) {
+        box_audio_copy(&synth, bytes, BOX_AUDIO_CMD_SYNTH_SIZE(0));
+        layers = synth.patch.layers < BOX_AUDIO_SYNTH_LAYERS ? synth.patch.layers :
+            BOX_AUDIO_SYNTH_LAYERS;
+        if (size >= BOX_AUDIO_CMD_SYNTH_SIZE(layers)) {
+            box_audio_copy(synth.patch.layer, bytes + BOX_AUDIO_CMD_SYNTH_SIZE(0),
+                BOX_AUDIO_CMD_SYNTH_SIZE(layers) - BOX_AUDIO_CMD_SYNTH_SIZE(0));
+            box_audio_synth_command(core, &synth);
+        } else {
+            box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, type, size);
+        }
+    } else {
+        box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, type, size);
+    }
+}
+
+void box_audio_core_apply(
+    box_audio_core_t *core,
+    const void *commands,
+    int32_t size)
+{
+    const uint8_t *bytes = commands;
+    int32_t at = 0;
+    if (!core || !bytes) {
+        goto done;
+    }
+
+    while (at + (int32_t)sizeof(box_audio_cmd_header_t) <= size) {
+        box_audio_cmd_header_t header;
+        box_audio_copy(&header, bytes + at, (int32_t)sizeof(header));
+        if (header.size < sizeof(header) || at + (int32_t)header.size > size) {
+            box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, header.type, header.size);
+            break;
+        }
+
+        box_audio_cmd(core, bytes + at, header.type, header.size);
+        at += header.size;
+    }
+
+done:
+    return;
 }

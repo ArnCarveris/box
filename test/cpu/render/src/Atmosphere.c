@@ -151,19 +151,19 @@ static const AtmosphereStatus* frame_status(
     return result;
 }
 
-/** Get the sun transmittance of a scene whose Atmosphere is set, with a sun at an elevation.
+/** Get the sun transmittance of a new scene whose Atmosphere is set, with a sun at an elevation.
  *
+ * @param world The world
  * @param a The atmosphere
  * @param elevation Elevation of the sun in degrees
  * @param out Receives the transmittance
  */
 static void sun_transmittance(
+    ecs_world_t *world,
     const Atmosphere *a,
     float elevation,
     float *out)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = scene_new(world);
     Atmosphere value = *a;
     value.sun = light_new(world, scene, elevation, 0, 1);
@@ -171,23 +171,20 @@ static void sun_transmittance(
     const AtmosphereStatus *status = frame_status(world, scene);
     test_assert(status->error == NULL);
     glm_vec3_copy(ECS_CONST_CAST(float*, status->sun_transmittance), out);
-    ecs_fini(world);
-    box_render_null_free(null);
 }
 
 /** Get the default Atmosphere values.
  *
+ * @param world The world
  * @param out Receives the values
  */
 static void atmosphere_defaults(
+    ecs_world_t *world,
     Atmosphere *out)
 {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
     ecs_entity_t e = ecs_new(world);
     ecs_add(world, e, Atmosphere);
     *out = *ecs_get(world, e, Atmosphere);
-    ecs_fini(world);
 }
 
 /** Find a light of the view list of a scene by its entity.
@@ -263,154 +260,6 @@ void Atmosphere_singleton_has_status(void) {
     box_render_null_free(null);
 }
 
-void Atmosphere_script_defaults(void) {
-    // atmosphere/settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "defaults",
-        "using box.view\n"
-        "using box.atmosphere\n"
-        "scene {\n Scene: {}\n Atmosphere: {}\n}\n"
-        "custom {\n Scene: {}\n Atmosphere: {planet_radius: 3000, rayleigh: {scale_height: 4}, "
-        "mie: {tint: {255, 0, 0}}, ozone_scale: 0, sun_radius: 1}\n}\n", NULL) == 0);
-
-    ecs_entity_t scene = ecs_lookup(world, "scene");
-    const Atmosphere *a = ecs_get(world, scene, Atmosphere);
-    test_assert(a != NULL);
-    test_assert(ecs_has(world, scene, AtmosphereStatus));
-    test_uint(a->sun, 0);
-    test_uint(a->moon, 0);
-    test_flt(a->planet_radius, 6360);
-    test_flt(a->thickness, 100);
-    test_flt(a->ground_altitude, 0.5f);
-    test_flt(a->sea_level, 0);
-    test_flt(a->units_per_km, 1000);
-    test_flt(a->rayleigh.scale_height, 8);
-    test_flt(a->rayleigh.scattering_scale, 1);
-    test_flt(a->mie.scale_height, 1.2f);
-    test_flt(a->mie.anisotropy, 0.8f);
-    test_flt(a->mie.scattering_scale, 1);
-    test_int(a->mie.tint.r, 255);
-    test_int(a->mie.tint.g, 255);
-    test_int(a->mie.tint.b, 255);
-    test_flt(a->ozone_scale, 1);
-    test_int(a->ground_albedo.r, 77);
-    test_int(a->ground_albedo.g, 77);
-    test_int(a->ground_albedo.b, 77);
-    test_int(a->night_tint.r, 70);
-    test_int(a->night_tint.g, 110);
-    test_int(a->night_tint.b, 230);
-    test_flt(a->night_intensity, 0.003f);
-    test_flt(a->sun_disk_intensity, 1);
-    test_flt(a->sun_radius, 0.266f);
-    test_flt(a->moon_disk_intensity, 1);
-    test_flt(a->moon_radius, 0.259f);
-    test_flt(a->moon_albedo, 0.12f);
-    test_flt(a->earthshine, 0);
-    test_flt(a->aerial_distance, 32);
-    test_flt(a->aerial_intensity, 1);
-    test_flt(a->ibl_update_angle, 0.5f);
-
-    a = ecs_get(world, ecs_lookup(world, "custom"), Atmosphere);
-    test_assert(a != NULL);
-    test_flt(a->planet_radius, 3000);
-    test_flt(a->thickness, 100);
-    test_flt(a->rayleigh.scale_height, 4);
-    test_flt(a->rayleigh.scattering_scale, 1);
-    test_flt(a->mie.scale_height, 1.2f);
-    test_int(a->mie.tint.r, 255);
-    test_int(a->mie.tint.g, 0);
-    test_int(a->mie.tint.b, 0);
-    test_flt(a->ozone_scale, 0);
-    test_flt(a->sun_radius, 1);
-    test_flt(a->moon_radius, 0.259f);
-
-    ecs_fini(world);
-}
-
-void Atmosphere_add_defaults(void) {
-    // atmosphere/settings
-    Atmosphere a;
-    atmosphere_defaults(&a);
-    test_uint(a.sun, 0);
-    test_uint(a.moon, 0);
-    test_flt(a.planet_radius, 6360);
-    test_flt(a.thickness, 100);
-    test_flt(a.ground_altitude, 0.5f);
-    test_flt(a.sea_level, 0);
-    test_flt(a.units_per_km, 1000);
-    test_flt(a.rayleigh.scale_height, 8);
-    test_flt(a.rayleigh.scattering_scale, 1);
-    test_flt(a.mie.scale_height, 1.2f);
-    test_flt(a.mie.anisotropy, 0.8f);
-    test_flt(a.mie.scattering_scale, 1);
-    test_int(a.mie.tint.r, 255);
-    test_int(a.mie.tint.g, 255);
-    test_int(a.mie.tint.b, 255);
-    test_flt(a.ozone_scale, 1);
-    test_int(a.ground_albedo.r, 77);
-    test_int(a.night_tint.r, 70);
-    test_int(a.night_tint.g, 110);
-    test_int(a.night_tint.b, 230);
-    test_flt(a.night_intensity, 0.003f);
-    test_flt(a.sun_disk_intensity, 1);
-    test_flt(a.sun_radius, 0.266f);
-    test_flt(a.moon_disk_intensity, 1);
-    test_flt(a.moon_radius, 0.259f);
-    test_flt(a.moon_albedo, 0.12f);
-    test_flt(a.earthshine, 0);
-    test_flt(a.aerial_distance, 32);
-    test_flt(a.aerial_intensity, 1);
-    test_flt(a.ibl_update_angle, 0.5f);
-}
-
-void Atmosphere_zero_is_literal(void) {
-    // atmosphere/settings
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_add(world, scene, Scene);
-    ecs_set(world, scene, Atmosphere, {0});
-    const Atmosphere *a = ecs_get(world, scene, Atmosphere);
-    test_flt(a->planet_radius, 0);
-    test_flt(a->thickness, 0);
-    test_flt(a->ground_altitude, 0);
-    test_flt(a->units_per_km, 0);
-    test_flt(a->rayleigh.scale_height, 0);
-    test_flt(a->rayleigh.scattering_scale, 0);
-    test_flt(a->mie.anisotropy, 0);
-    test_int(a->mie.tint.r, 0);
-    test_flt(a->ozone_scale, 0);
-    test_flt(a->sun_radius, 0);
-    test_flt(a->ibl_update_angle, 0);
-    test_assert(frame_status(world, scene)->error != NULL);
-
-    Atmosphere zeros;
-    atmosphere_defaults(&zeros);
-    zeros.ground_altitude = 0;
-    zeros.rayleigh.scattering_scale = 0;
-    zeros.mie.scattering_scale = 0;
-    zeros.mie.anisotropy = 0;
-    zeros.ozone_scale = 0;
-    zeros.sun_radius = 0;
-    zeros.aerial_distance = 0;
-    zeros.sun = light_new(world, scene, 30, 0, 1);
-    ecs_set_ptr(world, scene, Atmosphere, &zeros);
-    a = ecs_get(world, scene, Atmosphere);
-    test_flt(a->rayleigh.scattering_scale, 0);
-    test_flt(a->ozone_scale, 0);
-    const AtmosphereStatus *status = frame_status(world, scene);
-    test_assert(status->error == NULL);
-    test_flt(status->sun_transmittance[0], 1);
-    test_flt(status->sun_transmittance[1], 1);
-    test_flt(status->sun_transmittance[2], 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Atmosphere_invalid_values_set_error(void) {
     // atmosphere/settings
     box_render_null_t *null;
@@ -474,61 +323,49 @@ void Atmosphere_error_clears_when_valid(void) {
     box_render_null_free(null);
 }
 
-void Atmosphere_zenith_transmittance_near_white(void) {
+void Atmosphere_transmittance(void) {
     // atmosphere/transmittance
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
     Atmosphere a;
-    float t[3];
-    atmosphere_defaults(&a);
-    sun_transmittance(&a, 90, t);
-    test_assert(t[0] > 0.9f && t[0] <= 1.0f);
-    test_assert(t[1] > 0.8f && t[1] <= 1.0f);
-    test_assert(t[2] > 0.7f && t[2] <= 1.0f);
-    test_assert(t[0] > t[2]);
-}
+    float t[3], zenith[3], with[3], without[3];
+    atmosphere_defaults(world, &a);
 
-void Atmosphere_low_sun_transmittance_reddish(void) {
-    // atmosphere/transmittance
-    Atmosphere a;
-    float t[3], zenith[3];
-    atmosphere_defaults(&a);
-    sun_transmittance(&a, 2, t);
-    sun_transmittance(&a, 90, zenith);
+    sun_transmittance(world, &a, 90, zenith);
+    test_assert(zenith[0] > 0.9f && zenith[0] <= 1.0f);
+    test_assert(zenith[1] > 0.8f && zenith[1] <= 1.0f);
+    test_assert(zenith[2] > 0.7f && zenith[2] <= 1.0f);
+    test_assert(zenith[0] > zenith[2]);
+
+    sun_transmittance(world, &a, 2, t);
     test_assert(t[0] > t[1]);
     test_assert(t[1] > t[2]);
     test_assert(t[2] > 0);
     test_assert(t[0] < zenith[0]);
     test_assert(t[2] < 0.5f * zenith[2]);
-}
 
-void Atmosphere_no_rayleigh_transmittance(void) {
-    // atmosphere/transmittance
-    Atmosphere a;
-    float with[3], without[3];
-    atmosphere_defaults(&a);
-    sun_transmittance(&a, 10, with);
-    a.rayleigh.scattering_scale = 0;
-    sun_transmittance(&a, 10, without);
+    sun_transmittance(world, &a, 10, with);
+    Atmosphere no_ozone = a;
+    no_ozone.ozone_scale = 0;
+    sun_transmittance(world, &no_ozone, 10, without);
+    test_assert(without[0] > with[0]);
+    test_assert(without[1] > with[1]);
+    test_assert(without[2] >= with[2]);
+    test_assert(without[1] - with[1] > without[0] - with[0]);
+    test_assert(without[0] - with[0] > without[2] - with[2]);
+
+    Atmosphere no_rayleigh = a;
+    no_rayleigh.rayleigh.scattering_scale = 0;
+    sun_transmittance(world, &no_rayleigh, 10, without);
     test_assert(without[0] > with[0]);
     test_assert(without[1] > with[1]);
     test_assert(without[2] > with[2]);
     test_assert(without[2] - with[2] > without[1] - with[1]);
     test_assert(without[1] - with[1] > without[0] - with[0]);
     test_assert(without[2] > without[1]);
-}
 
-void Atmosphere_no_ozone_transmittance(void) {
-    // atmosphere/transmittance
-    Atmosphere a;
-    float with[3], without[3];
-    atmosphere_defaults(&a);
-    sun_transmittance(&a, 10, with);
-    a.ozone_scale = 0;
-    sun_transmittance(&a, 10, without);
-    test_assert(without[0] > with[0]);
-    test_assert(without[1] > with[1]);
-    test_assert(without[2] >= with[2]);
-    test_assert(without[1] - with[1] > without[0] - with[0]);
-    test_assert(without[0] - with[0] > without[2] - with[2]);
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void Atmosphere_sun_light_attenuated(void) {

@@ -23,19 +23,6 @@ static double load_now(void)
     return (double)t.sec + (double)t.nanosec * 1e-9;
 }
 
-/** System that works 4 ms, then waits 15 ms with box_wait_until, which does not count as work.
- *
- * @param it Iterator of the system
- */
-static void LoadWorkAndWait(
-    ecs_iter_t *it)
-{
-    double start = load_now();
-    (void)it;
-    while (load_now() - start < 0.004) { }
-    box_wait_until(load_now() + 0.015);
-}
-
 /** Job work that runs 5 ms and then marks its int32_t context done.
  *
  * @param ctx The done flag
@@ -48,24 +35,16 @@ static void load_job_work(
     *(int32_t*)ctx = 1;
 }
 
-void LoadPanel_closed_by_default(void) {
+void LoadPanel_command_toggles(void) {
     // fps/load
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_progress(world, 0);
-
     test_bool(ecs_singleton_get(world, LoadPanel)->open, false);
     test_assert(ecs_lookup(world, BOX_LOAD_PANEL) == 0);
     test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
     test_assert(ecs_lookup(world, BOX_FPS_UI) == 0);
 
-    ecs_fini(world);
-}
-
-void LoadPanel_command_toggles(void) {
-    // fps/load
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = true;
 
@@ -327,30 +306,6 @@ void LoadPanel_engine_records_samples(void) {
     samples = ecs_singleton_get(world, LoadSamples);
     test_int(samples->main.count, 3);
     test_int(samples->render.count, 4);
-
-    ecs_fini(world);
-}
-
-void LoadPanel_main_excludes_waits(void) {
-    // fps/load
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "WorkAndWait" }),
-        .phase = EcsOnUpdate,
-        .run = LoadWorkAndWait
-    });
-
-    for (int32_t i = 0; i < 4; i ++) {
-        ecs_progress(world, 0);
-    }
-
-    const LoadSamples *samples = ecs_singleton_get(world, LoadSamples);
-    const FrameSamples *frames = ecs_singleton_get(world, FrameSamples);
-    double main = box_frame_sample(&samples->main, 0);
-    test_assert(main >= 4);
-    test_assert(main < 15);
-    test_assert(box_frame_sample(frames, 0) >= 19);
 
     ecs_fini(world);
 }

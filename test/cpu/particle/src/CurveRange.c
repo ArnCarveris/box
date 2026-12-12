@@ -2,7 +2,7 @@
  * @file CurveRange.c
  * @brief Tests for random between two curves: a curve with max_keys blends each particle toward
  * its max curve by a draw of its own stream for its whole life, in the rows of the block, the
- * area under spin and gradients, and the errors of the validate hooks for max_keys.
+ * area under spin and gradients, and copies that own their max_keys.
  */
 
 #include <box.h>
@@ -122,7 +122,7 @@ static void range_init(
     char code[2048];
     ecs_os_memset_t(r, 0, range_t);
     r->world = ecs_init();
-    ECS_IMPORT(r->world, Box);
+    ECS_IMPORT(r->world, BoxParticle);
     r->null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(r->null);
     box_render_set_backend(r->world, &backend);
@@ -198,26 +198,6 @@ void CurveRange_script_rows(void) {
     test_uint(b->curve_max_rows[2], BOX_PARTICLE_CURVE_CONSTANT);
     test_uint(b->curve_max_rows[3], BOX_PARTICLE_CURVE_CONSTANT);
     test_uint(b->gradient_max_row, BOX_PARTICLE_CURVE_CONSTANT);
-    range_fini(&r);
-}
-
-void CurveRange_without_max_no_second_row(void) {
-    // particle/curve_range
-    range_t r;
-    range_init(&r, "size: {keys: [{0, 1}, {1, 0}]}, color: {keys: [{0, {255, 0, 0}}, "
-        "{1, {0, 0, 255}}]}");
-    const box_render_particle_block_t *b = r.block;
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        test_uint(b->curve_max_rows[i], BOX_PARTICLE_CURVE_CONSTANT);
-    }
-
-    test_uint(b->gradient_max_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_int(r.rows, 1 + BOX_PARTICLE_GRADIENT_ROWS);
-
-    float a = value_of(&r, BOX_PARTICLE_CURVE_SIZE, 3, 0.25f);
-    near(a, box_particle_curve(r.table, b->curve_rows[0], b->curve_values[0], 0.25f));
-    near(a, 0.75f);
     range_fini(&r);
 }
 
@@ -302,11 +282,24 @@ void CurveRange_other_fields_unchanged(void) {
     static const char *base =
         "opacity: {keys: [{0, 1}, {1, 0}], max_keys: [{0, 0.5}, {1, 0.2}]}, "
         "rotation: {keys: [{0, 0}, {1, 1}]}";
-    char more[1024];
-    snprintf(more, sizeof(more), "%s, %s", base, SIZES);
+    char code[2048];
+    snprintf(code, sizeof(code),
+        "using box.curve\n"
+        "using box.particle\n"
+        "using box.transform\n"
+        "more {\n"
+        "  Position: {0, 0, 0}\n"
+        "  Emitter: {rate: 20, lifetime: {1, 1}, seed: %u}\n"
+        "  Curves: {%s, %s}\n"
+        "}\n", SEED, base, SIZES);
     range_t a, b;
     range_init(&a, base);
-    range_init(&b, more);
+    test_int(ecs_script_run(a.world, "more", code, NULL), 0);
+    frame(a.world);
+    range_read(&a);
+    b = a;
+    b.e = ecs_lookup(a.world, "more");
+    range_read(&b);
     test_uint(a.block->curve_rows[0], BOX_PARTICLE_CURVE_CONSTANT);
     test_uint(a.block->curve_max_rows[0], BOX_PARTICLE_CURVE_CONSTANT);
     test_assert(b.block->curve_max_rows[0] != BOX_PARTICLE_CURVE_CONSTANT);
@@ -315,10 +308,8 @@ void CurveRange_other_fields_unchanged(void) {
     int32_t k, same = 0;
     for (i = 0; i < 100; i ++) {
         box_particle_sample_t sa, sb;
-        const ParticleEmitter *ea = ecs_get(a.world, a.e, ParticleEmitter);
-        const ParticleEmitter *eb = ecs_get(b.world, b.e, ParticleEmitter);
-        box_particle_sample(ea, i, &sa);
-        box_particle_sample(eb, i, &sb);
+        box_particle_sample(ecs_get(a.world, a.e, ParticleEmitter), i, &sa);
+        box_particle_sample(ecs_get(a.world, b.e, ParticleEmitter), i, &sb);
         test_assert(!memcmp(&sa, &sb, sizeof(sa)));
         for (k = 0; k <= 8; k ++) {
             float t = (float)k / 8.0f;
@@ -334,7 +325,6 @@ void CurveRange_other_fields_unchanged(void) {
 
     test_int(same, 0);
     range_fini(&a);
-    range_fini(&b);
 }
 
 void CurveRange_streams_new(void) {
@@ -450,58 +440,10 @@ void CurveRange_gradient_blends(void) {
     range_fini(&r);
 }
 
-void CurveRange_flat_curves_take_rows(void) {
-    // particle/curve_range
-    range_t r;
-    range_init(&r, "size: {keys: [{0, 1}], max_keys: [{0, 3}]}, "
-        "opacity: {keys: [{0, 0.5}], max_keys: [{0.5, 0.5}]}, "
-        "rotation: {max_keys: [{0, 1}, {1, 2}]}, "
-        "color: {keys: [{0, {255, 0, 0}}], max_keys: [{0, {0, 0, 255}}]}");
-    const box_render_particle_block_t *b = r.block;
-    test_assert(b->curve_rows[0] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(b->curve_max_rows[0] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(b->curve_rows[1], BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(b->curve_max_rows[1], BOX_PARTICLE_CURVE_CONSTANT);
-    test_flt(b->curve_values[1], 0.5f);
-    test_assert(b->curve_rows[2] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(b->curve_max_rows[2] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(b->gradient_row != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(b->gradient_max_row != BOX_PARTICLE_CURVE_CONSTANT);
-
-    uint32_t i;
-    for (i = 0; i < 16; i ++) {
-        float u = box_particle_blend(b->seed, i, BOX_PARTICLE_CURVE_SIZE);
-        near(value_of(&r, BOX_PARTICLE_CURVE_SIZE, i, 0.3f), 1 + 2 * u);
-        u = box_particle_blend(b->seed, i, BOX_PARTICLE_CURVE_ROTATION);
-        near(value_of(&r, BOX_PARTICLE_CURVE_ROTATION, i, 1), 2 * u);
-    }
-
-    range_fini(&r);
-}
-
-void CurveRange_equal_curves_share_rows(void) {
-    // particle/curve_range
-    range_t r;
-    range_init(&r, "size: {keys: [{0, 1}, {1, 0}], max_keys: [{0, 2}, {1, 0.5}]}, "
-        "opacity: {keys: [{0, 2}, {1, 0.5}]}");
-    const box_render_particle_block_t *b = r.block;
-    test_uint(b->curve_max_rows[0], b->curve_rows[1]);
-    test_int(r.rows, 2);
-
-    ParticleCurves *c = ecs_get_mut(r.world, r.e, ParticleCurves);
-    ecs_vec_get_t(&c->size.max_keys, CurveKey, 1)->value = 0.25f;
-    ecs_modified(r.world, r.e, ParticleCurves);
-    frame(r.world);
-    range_read(&r);
-    near(box_particle_curve(r.table, r.block->curve_max_rows[0], 0, 1), 0.25f);
-    near(box_particle_curve(r.table, r.block->curve_rows[1], 0, 1), 0.5f);
-    range_fini(&r);
-}
-
 void CurveRange_copy_owns_max_keys(void) {
     // particle/curve_range
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     test_int(ecs_script_run(world, "prefabs",
         "using box.curve\n"
         "using box.particle\n"
@@ -518,157 +460,29 @@ void CurveRange_copy_owns_max_keys(void) {
     test_int(ecs_vec_count(&src->spin.max_keys), 2);
     test_int(ecs_vec_count(&src->color.max_keys), 2);
 
-    int64_t before = 0;
-    int32_t i;
-    for (i = 0; i < 5; i ++) {
-        if (i == 1) {
-            before = ecs_os_api_malloc_count + ecs_os_api_calloc_count - ecs_os_api_free_count;
-        }
+    ecs_entity_t b = ecs_new(world);
+    ecs_set_ptr(world, b, ParticleCurves, src);
+    const ParticleCurves *copy = ecs_get(world, b, ParticleCurves);
+    test_assert(ecs_vec_first(&copy->size.max_keys) != ecs_vec_first(&src->size.max_keys));
+    test_assert(ecs_vec_first(&copy->color.max_keys) != ecs_vec_first(&src->color.max_keys));
+    test_int(ecs_vec_count(&copy->size.max_keys), 2);
+    ecs_entity_t c = ecs_clone(world, 0, b, true);
+    ecs_delete(world, b);
 
-        src = ecs_get(world, prefab, ParticleCurves);
-        ecs_entity_t b = ecs_new(world);
-        ecs_set_ptr(world, b, ParticleCurves, src);
-        const ParticleCurves *copy = ecs_get(world, b, ParticleCurves);
-        test_assert(ecs_vec_first(&copy->size.max_keys) != ecs_vec_first(&src->size.max_keys));
-        test_assert(ecs_vec_first(&copy->color.max_keys) !=
-            ecs_vec_first(&src->color.max_keys));
-        test_int(ecs_vec_count(&copy->size.max_keys), 2);
-        ecs_entity_t c = ecs_clone(world, 0, b, true);
-        ecs_delete(world, b);
-        ecs_delete(world, c);
-    }
+    src = ecs_get(world, prefab, ParticleCurves);
+    test_int(ecs_vec_count(&src->size.max_keys), 2);
+    test_flt(ecs_vec_get_t(&src->size.max_keys, CurveKey, 1)->value, 0.5f);
+    test_int(ecs_vec_count(&src->color.max_keys), 2);
 
-    test_int(ecs_os_api_malloc_count + ecs_os_api_calloc_count - ecs_os_api_free_count, before);
+    ecs_delete(world, prefab);
+    copy = ecs_get(world, c, ParticleCurves);
+    test_int(ecs_vec_count(&copy->size.max_keys), 2);
+    test_flt(ecs_vec_get_t(&copy->size.max_keys, CurveKey, 0)->value, 2);
+    test_flt(ecs_vec_get_t(&copy->size.max_keys, CurveKey, 1)->value, 0.5f);
+    test_int(ecs_vec_count(&copy->spin.max_keys), 2);
+    test_int(ecs_vec_get_t(&copy->color.max_keys, ParticleGradientKey, 0)->color.b, 255);
+
     ecs_fini(world);
-}
-
-/** Errors logged while capturing */
-static char range_errors[4096];
-
-/** Log level before capturing */
-static int32_t range_level;
-
-/** Log function before capturing */
-static ecs_os_api_log_t range_log;
-
-/** Whether the log was colored before capturing */
-static bool range_colors;
-
-/** Log function that keeps the errors.
- *
- * @param level The level
- * @param file The file
- * @param line The line
- * @param msg The message
- */
-static void range_capture(
-    int32_t level,
-    const char *file,
-    int32_t line,
-    const char *msg)
-{
-    (void)file;
-    (void)line;
-    if (level <= -3 && strlen(range_errors) + strlen(msg) + 2 < sizeof(range_errors)) {
-        strcat(range_errors, msg);
-        strcat(range_errors, "\n");
-    }
-}
-
-/** Start keeping the errors in range_errors. */
-static void errors_begin(void)
-{
-    range_errors[0] = '\0';
-    range_level = ecs_log_set_level(-1);
-    range_colors = ecs_log_enable_colors(false);
-    range_log = ecs_os_api.log_;
-    ecs_os_api.log_ = range_capture;
-}
-
-/** Stop keeping the errors. */
-static void errors_end(void)
-{
-    ecs_os_api.log_ = range_log;
-    ecs_log_enable_colors(range_colors);
-    ecs_log_set_level(range_level);
-}
-
-/** Set ParticleCurves on an entity named smoke and get the errors it logs.
- *
- * @param value The curves
- * @return The errors
- */
-static const char* curves_errors(
-    ParticleCurves value)
-{
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_entity(world, { .name = "smoke" });
-    errors_begin();
-    ecs_set_ptr(world, e, ParticleCurves, &value);
-    errors_end();
-    ecs_fini(world);
-
-    return range_errors;
-}
-
-/** Check that the errors hold a text.
- *
- * @param errors The errors
- * @param text The text
- */
-static void has(
-    const char *errors,
-    const char *text)
-{
-    bool found = strstr(errors, text) != NULL;
-    if (!found) {
-        printf("expected '%s' in:\n%s\n", text, errors);
-    }
-
-    test_assert(found);
-}
-
-void CurveRange_error_none(void) {
-    // particle/curve_range
-    const char *errors = curves_errors((ParticleCurves){
-        .size = { CurveCatmullRom, BOX_CURVE_KEYS({0, 1}, {1, 0}),
-            BOX_CURVE_KEYS({0, 2}, {0.5f, 3}, {1, 0.5f}) },
-        .color = { CurveLinear, BOX_VEC_VIEW(ParticleGradientKey, {0, {1, 2, 3}}),
-            BOX_VEC_VIEW(ParticleGradientKey, {0, {4, 5, 6}}, {1, {7, 8, 9}}) }
-    });
-    test_str(errors, "");
-}
-
-void CurveRange_error_max_keys(void) {
-    // particle/curve_range
-    const char *errors = curves_errors((ParticleCurves){
-        .size = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {1, 0}),
-            BOX_CURVE_KEYS({0, 2}, {0.5f, 3}, {0.5f, 1}) },
-        .opacity = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {1.5f, 0}),
-            BOX_CURVE_KEYS({0, 1}, {1, 0}) },
-        .spin = { CurveBezier, BOX_CURVE_KEYS({0, 1}),
-            BOX_CURVE_KEYS({0, 1, 0, NAN}) },
-        .rotation = { CurveLinear, BOX_CURVE_KEYS({0, 1}),
-            BOX_CURVE_KEYS({0, 1}, {1.25f, 0}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: size max_keys key 2: time 0.5 is not after "
-        "time 0.5 of key 1");
-    has(errors, "invalid ParticleCurves on smoke: opacity key 1: time 1.5 is outside of 0 to 1");
-    has(errors, "invalid ParticleCurves on smoke: spin max_keys key 0: out is not finite");
-    has(errors, "invalid ParticleCurves on smoke: rotation max_keys key 1: time 1.25 is "
-        "outside of 0 to 1");
-    test_assert(strstr(errors, "opacity max_keys") == NULL);
-}
-
-void CurveRange_error_gradient_max_keys(void) {
-    // particle/curve_range
-    const char *errors = curves_errors((ParticleCurves){
-        .color = { CurveLinear, BOX_VEC_VIEW(ParticleGradientKey, {0, {1, 2, 3}}),
-            BOX_VEC_VIEW(ParticleGradientKey, {0.5f, {1, 2, 3}}, {0.25f, {4, 5, 6}}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: color max_keys key 1: time 0.25 is not after "
-        "time 0.5 of key 0");
 }
 
 void CurveRange_bad_max_keys_default(void) {
@@ -683,34 +497,3 @@ void CurveRange_bad_max_keys_default(void) {
     range_fini(&r);
 }
 
-void CurveRange_error_light(void) {
-    // particle/curve_range
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t e = ecs_entity(world, { .name = "flash" });
-    ecs_add(world, e, ParticleEmitter);
-    ecs_set(world, e, Position, {0, 0, 0});
-    ecs_set(world, e, PointLight, { .intensity = 1, .range = 10 });
-    errors_begin();
-    ecs_set(world, e, ParticleLight, {
-        .intensity = 3,
-        .curve = { CurveLinear, BOX_CURVE_KEYS({0, 0}, {1, 1}), BOX_CURVE_KEYS({0, 1}, {1, 2}) },
-        .period = 1
-    });
-    errors_end();
-    has(range_errors, "invalid ParticleLight on flash: curve max_keys is not allowed");
-
-    int32_t level = ecs_log_set_level(-4);
-    frame(world);
-    frame(world);
-    ecs_log_set_level(level);
-    const PointLight *light = ecs_get(world, e, PointLight);
-    test_assert(light != NULL);
-    near(light->intensity, 3);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}

@@ -200,4 +200,21 @@ void box_spatial_layout_arrays(
     layout_ctx_t *ctx,
     int32_t seed_count);
 
+/** Get the local bounds of a shape: the bounds of its surface, else of its unit mesh, times a
+ * scale.
+ *
+ * @param mesh The unit mesh, NULL when the shape has none
+ * @param shape The shape
+ * @param scale The scale, the scale of the shape or the one a layout fitted
+ * @param min Receives the minimum corner
+ * @param max Receives the maximum corner
+ * @return false when the shape has no mesh
+ */
+bool box_spatial_shape_local(
+    const box_mesh_t *mesh,
+    const ShapeMesh *shape,
+    const vec3 scale,
+    vec3 min,
+    vec3 max);
+
 #endif

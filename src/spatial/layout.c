@@ -418,31 +418,6 @@ static void authored_local(
     }
 }
 
-/** Compute the axis aligned bounds of a box after a transform.
- *
- * @param m The transform
- * @param min Minimum of the box
- * @param max Maximum of the box
- * @param out_min Minimum of the transformed bounds
- * @param out_max Maximum of the transformed bounds
- */
-static void transform_bounds(
-    mat4 m,
-    const vec3 min,
-    const vec3 max,
-    vec3 out_min,
-    vec3 out_max)
-{
-    glm_vec3_fill(out_min, FLT_MAX);
-    glm_vec3_fill(out_max, -FLT_MAX);
-    for (int i = 0; i < 8; i++) {
-        vec3 p = {i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]};
-        glm_mat4_mulv3(m, p, 1, p);
-        glm_vec3_minv(out_min, p, out_min);
-        glm_vec3_maxv(out_max, p, out_max);
-    }
-}
-
 static bool pose(layout_ctx_t *ctx, layout_node_t *n);
 static bool bounds(layout_ctx_t *ctx, layout_node_t *n);
 static bool arrange(layout_ctx_t *ctx, layout_node_t *n);
@@ -496,13 +471,7 @@ static bool source_bounds(
     if (mesh) {
         const LayoutOutput *out = ecs_get(ctx->world, n->entity, LayoutOutput);
         const float *scale = out && out->fitted ? out->source_scale : s->scale;
-        for (int i = 0; i < 3; i++) {
-            float a = (s->surface.p[0][0] ? s->min[i] : mesh->min[i]) * scale[i];
-            float b = (s->surface.p[0][0] ? s->max[i] : mesh->max[i]) * scale[i];
-            n->min[i] = fminf(a, b);
-            n->max[i] = fmaxf(a, b);
-        }
-
+        box_spatial_shape_local(mesh, s, scale, n->min, n->max);
         result = box_spatial_layout_finite3(n->min) && box_spatial_layout_finite3(n->max);
     }
 
@@ -545,7 +514,7 @@ static bool intrinsic_bounds_solve(
                 mat4 local;
                 vec3 min, max;
                 authored_local(ctx->world, c->entity, local);
-                transform_bounds(local, c->intrinsic_min, c->intrinsic_max, min, max);
+                box_transform_bounds_mat4(local, c->intrinsic_min, c->intrinsic_max, min, max);
                 glm_vec3_minv(n->intrinsic_min, min, n->intrinsic_min);
                 glm_vec3_maxv(n->intrinsic_max, max, n->intrinsic_max);
                 n->has_intrinsic = true;
@@ -814,7 +783,7 @@ static bool bounds_solve(
             }
 
             vec3 min, max;
-            transform_bounds(relative, c->min, c->max, min, max);
+            box_transform_bounds_mat4(relative, c->min, c->max, min, max);
             glm_vec3_minv(n->min, min, n->min);
             glm_vec3_maxv(n->max, max, n->max);
             n->has_bounds = true;
@@ -1205,7 +1174,7 @@ static bool arrange_solve(
         mat4 local;
         vec3 min, max;
         authored_local(ctx->world, c->entity, local);
-        transform_bounds(local, c->min, c->max, min, max);
+        box_transform_bounds_mat4(local, c->min, c->max, min, max);
         float *range = ecs_vec_get_t(&ctx->extents, float, extent + 2 * i);
         range[0] = min[axis];
         range[1] = max[axis];

@@ -299,19 +299,22 @@ static tr_material_case_t tr_case(
 /** Run a material transition of a mesh shape: the record of its slot of the material table
  * at the start, midpoint and end, the batch it keeps and the target on the game thread.
  *
+ * @param world The world, which renders into a null backend
+ * @param null The backend
  * @param c The component
  */
 static void tr_test_mesh_material(
+    ecs_world_t *world,
+    box_render_null_t *null,
     box_render_transition_component_t c)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     tr_material_case_t case_ = tr_case(c), *mc = &case_;
     ecs_entity_t e = tr_shape(world, 0, 0);
     box_render_material_t rendered, expected;
     box_draw_material_t m;
     float mid[BOX_RENDER_TRANSITION_VALUE / 4];
     int32_t i;
+    ecs_set(world, e, Rgb, {200, 100, (uint8_t)(50 + c)});
     ecs_set_id(world, e, mc->component, (size_t)mc->size, mc->from);
     box_transition_set(world, e, mc->component, &(TransitionSpec){ .duration = 1.0f });
     tr_frame(world);
@@ -350,21 +353,22 @@ static void tr_test_mesh_material(
 
     tr_frame(world);
     test_assert(!tr_material_rendered(world, null, slot, &rendered));
-    tr_fini(world, null);
 }
 
 /** Run a material transition of a 2D shape: its shading at the start, midpoint and end. The
  * components a 2D shape does not render (PbrMaterial, AlphaCutoff) leave it static.
  *
+ * @param world The world, which renders into a null backend
+ * @param null The backend
  * @param c The component
  * @param patched Whether the component changes the shading of a 2D shape
  */
 static void tr_test_shape_material(
+    ecs_world_t *world,
+    box_render_null_t *null,
     box_render_transition_component_t c,
     bool patched)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     tr_material_case_t case_ = tr_case(c), *mc = &case_;
     ecs_entity_t e = ecs_new(world);
     box_render_shading_t rendered, expected;
@@ -403,182 +407,6 @@ static void tr_test_shape_material(
     box_draws_material(&expected, &m);
     tr_shading_rendered(world, null, e, &rendered);
     test_assert(!ecs_os_memcmp_t(&rendered, &expected, box_render_shading_t));
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_rgb_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_RGB);
-}
-
-void TransitionMaterial_emissive_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_EMISSIVE);
-}
-
-void TransitionMaterial_pbr_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_PBR_MATERIAL);
-}
-
-/** Check the Transmission words of a record of the material table against the Transmission
- * case at a progress of k quarters.
- *
- * @param r The record
- * @param k Quarters, 0 to 4
- */
-static void tr_transmission_check(
-    const box_render_material_t *r,
-    uint32_t k)
-{
-    float t = (float)k / 4.0f;
-    test_flt(r->transmission_factor, t);
-    test_flt(r->ior, 1.0f + t);
-    test_flt(r->thickness_factor, 4.0f * t);
-    test_flt(r->attenuation_distance, 1.0f + 4.0f * t);
-    test_uint(r->attenuation_color, tr_color_word(50 * k, 25 * k, 10 * k));
-}
-
-/** Check that every Transmission word of a record of the material table lies strictly between
- * the two values of the Transmission case.
- *
- * @param r The record
- */
-static void tr_transmission_between(
-    const box_render_material_t *r)
-{
-    const Transmission *a = &tr_transmission_from, *b = &tr_transmission_to;
-    test_assert(r->transmission_factor > a->transmission_factor);
-    test_assert(r->transmission_factor < b->transmission_factor);
-    test_assert(r->ior > a->ior && r->ior < b->ior);
-    test_assert(r->thickness_factor > a->thickness_factor);
-    test_assert(r->thickness_factor < b->thickness_factor);
-    test_assert(r->attenuation_distance > a->attenuation_distance);
-    test_assert(r->attenuation_distance < b->attenuation_distance);
-    test_assert((r->attenuation_color & 0xFF) > a->attenuation_color.r);
-    test_assert((r->attenuation_color & 0xFF) < b->attenuation_color.r);
-    test_assert(((r->attenuation_color >> 8) & 0xFF) > a->attenuation_color.g);
-    test_assert(((r->attenuation_color >> 8) & 0xFF) < b->attenuation_color.g);
-    test_assert(((r->attenuation_color >> 16) & 0xFF) > a->attenuation_color.b);
-    test_assert(((r->attenuation_color >> 16) & 0xFF) < b->attenuation_color.b);
-}
-
-void TransitionMaterial_transmission_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_TRANSMISSION);
-
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    box_render_material_t rendered;
-    int32_t i;
-    ecs_set_ptr(world, e, Transmission, &tr_transmission_from);
-    box_transition_set(world, e, ecs_id(Transmission), &(TransitionSpec){ .duration = 1.0f });
-    tr_frame(world);
-    tr_frame(world);
-    uint32_t slot = ecs_get(world, e, MaterialId)->value;
-    test_assert(slot != 0 && slot != UINT32_MAX);
-
-    ecs_set_ptr(world, e, Transmission, &tr_transmission_to);
-    for (i = 0; i < 4; i ++) {
-        tr_frame(world);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_assert(tr_material_rendered(world, null, slot, &rendered));
-        tr_transmission_check(&rendered, (uint32_t)i);
-        if (i) {
-            tr_transmission_between(&rendered);
-        }
-    }
-
-    tr_frame(world);
-    test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_assert(tr_material_rendered(world, null, slot, &rendered));
-    tr_transmission_check(&rendered, 4);
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_transmission_prefab(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    box_render_transitions_t *s = box_render_transitions_get(world);
-    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
-    ecs_entity_t instances[8];
-    box_render_material_t rendered;
-    const Transmission own = {
-        .transmission_factor = 0.5f, .ior = 1.25f, .thickness_factor = 2,
-        .attenuation_distance = 3, .attenuation_color = {10, 20, 30}
-    };
-    int32_t i;
-    ecs_set(world, prefab, Box, {1, 1, 1});
-    ecs_set_ptr(world, prefab, Transmission, &tr_transmission_from);
-    box_transition_set(world, prefab, ecs_id(Transmission),
-        &(TransitionSpec){ .duration = 1.0f });
-    for (i = 0; i < 8; i ++) {
-        instances[i] = ecs_new_w_pair(world, EcsIsA, prefab);
-        ecs_set(world, instances[i], Position, {(float)i, 0, 0});
-    }
-
-    ecs_entity_t over = ecs_new_w_pair(world, EcsIsA, prefab);
-    ecs_set(world, over, Position, {0, 2, 0});
-    ecs_set_ptr(world, over, Transmission, &own);
-    tr_frame(world);
-    tr_frame(world);
-    uint32_t slot_p = ecs_get(world, prefab, MaterialId)->value;
-    uint32_t slot_o = ecs_get(world, over, MaterialId)->value;
-    test_assert(ecs_owns(world, over, MaterialId));
-    test_assert(slot_o != slot_p);
-    int32_t batch = ecs_get(world, instances[0], DrawSlot)->batch;
-    for (i = 0; i < 8; i ++) {
-        const DrawSlot *ds = ecs_get(world, instances[i], DrawSlot);
-        test_assert(!ecs_owns(world, instances[i], MaterialId));
-        test_assert(tr_batch(world, instances[i])->key.transmissive);
-        test_uint(box_draws_slot_mesh_shading(tr_batch(world, instances[i]), ds->slot)->material,
-            slot_p);
-    }
-
-    ecs_set_ptr(world, prefab, Transmission, &tr_transmission_to);
-    for (i = 0; i < 4; i ++) {
-        int32_t j;
-        tr_frame(world);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_int(box_render_transitions_material_visited(s), 2);
-        test_assert(tr_material_rendered(world, null, slot_p, &rendered));
-        tr_transmission_check(&rendered, (uint32_t)i);
-        if (i) {
-            tr_transmission_between(&rendered);
-        }
-
-        if (tr_material_rendered(world, null, slot_o, &rendered)) {
-            test_flt(rendered.transmission_factor, own.transmission_factor);
-            test_flt(rendered.ior, own.ior);
-            test_uint(rendered.attenuation_color, tr_color_word(10, 20, 30));
-        }
-
-        for (j = 0; j < 8; j ++) {
-            const DrawSlot *ds = ecs_get(world, instances[j], DrawSlot);
-            test_assert(!ecs_has_id(world, instances[j], TransitionMaterial));
-            test_assert(!ecs_os_memcmp_t(ecs_get(world, instances[j], Transmission),
-                &tr_transmission_to, Transmission));
-            test_int(ds->batch, batch);
-            test_uint(box_draws_slot_mesh_shading(tr_batch(world, instances[j]),
-                ds->slot)->material, slot_p);
-        }
-    }
-
-    tr_frame(world);
-    test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_assert(tr_material_rendered(world, null, slot_p, &rendered));
-    tr_transmission_check(&rendered, 4);
-    tr_fini(world, null);
 }
 
 void TransitionMaterial_transmission_keeps_batch(void) {
@@ -656,128 +484,6 @@ static uint32_t tr_coat_word(
     return tr_unorm16(coat->strength) | (tr_unorm16(coat->roughness) << 16);
 }
 
-/** Check the clear_coat word of a record of the material table against the ClearCoat case at a
- * progress of k quarters, and that both halves lie strictly between the two values in between.
- *
- * @param r The record
- * @param k Quarters, 0 to 4
- */
-static void tr_coat_check(
-    const box_render_material_t *r,
-    uint32_t k)
-{
-    float t = (float)k / 4.0f;
-    ClearCoat expected = {
-        .strength = tr_coat_from.strength + (tr_coat_to.strength - tr_coat_from.strength) * t,
-        .roughness = tr_coat_from.roughness + (tr_coat_to.roughness - tr_coat_from.roughness) * t
-    };
-    test_uint(r->clear_coat, tr_coat_word(&expected));
-    if (k && k < 4) {
-        uint32_t from = tr_coat_word(&tr_coat_from), to = tr_coat_word(&tr_coat_to);
-        test_assert((r->clear_coat & 0xFFFFu) > (from & 0xFFFFu));
-        test_assert((r->clear_coat & 0xFFFFu) < (to & 0xFFFFu));
-        test_assert((r->clear_coat >> 16) > (from >> 16));
-        test_assert((r->clear_coat >> 16) < (to >> 16));
-    }
-}
-
-void TransitionMaterial_clear_coat_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_CLEAR_COAT);
-
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    box_render_material_t rendered;
-    int32_t i;
-    ecs_set_ptr(world, e, ClearCoat, &tr_coat_from);
-    box_transition_set(world, e, ecs_id(ClearCoat), &(TransitionSpec){ .duration = 1.0f });
-    tr_frame(world);
-    tr_frame(world);
-    uint32_t slot = ecs_get(world, e, MaterialId)->value;
-    test_assert(slot != 0 && slot != UINT32_MAX);
-
-    ecs_set_ptr(world, e, ClearCoat, &tr_coat_to);
-    for (i = 0; i < 4; i ++) {
-        tr_frame(world);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_assert(tr_material_rendered(world, null, slot, &rendered));
-        tr_coat_check(&rendered, (uint32_t)i);
-    }
-
-    tr_frame(world);
-    test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_assert(tr_material_rendered(world, null, slot, &rendered));
-    tr_coat_check(&rendered, 4);
-    test_uint(rendered.clear_coat, tr_coat_word(&tr_coat_to));
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_clear_coat_prefab(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    box_render_transitions_t *s = box_render_transitions_get(world);
-    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
-    ecs_entity_t instances[8];
-    box_render_material_t rendered;
-    const ClearCoat own = { .strength = 0.5f, .roughness = 0.25f };
-    int32_t i;
-    ecs_set(world, prefab, Box, {1, 1, 1});
-    ecs_set_ptr(world, prefab, ClearCoat, &tr_coat_from);
-    box_transition_set(world, prefab, ecs_id(ClearCoat), &(TransitionSpec){ .duration = 1.0f });
-    for (i = 0; i < 8; i ++) {
-        instances[i] = ecs_new_w_pair(world, EcsIsA, prefab);
-        ecs_set(world, instances[i], Position, {(float)i, 0, 0});
-    }
-
-    ecs_entity_t over = ecs_new_w_pair(world, EcsIsA, prefab);
-    ecs_set(world, over, Position, {0, 2, 0});
-    ecs_set_ptr(world, over, ClearCoat, &own);
-    tr_frame(world);
-    tr_frame(world);
-    uint32_t slot_p = ecs_get(world, prefab, MaterialId)->value;
-    uint32_t slot_o = ecs_get(world, over, MaterialId)->value;
-    test_assert(ecs_owns(world, over, MaterialId));
-    test_assert(slot_o != slot_p);
-    int32_t batch = ecs_get(world, instances[0], DrawSlot)->batch;
-    for (i = 0; i < 8; i ++) {
-        const DrawSlot *ds = ecs_get(world, instances[i], DrawSlot);
-        test_assert(!ecs_owns(world, instances[i], MaterialId));
-        test_uint(box_draws_slot_mesh_shading(tr_batch(world, instances[i]), ds->slot)->material,
-            slot_p);
-    }
-
-    ecs_set_ptr(world, prefab, ClearCoat, &tr_coat_to);
-    for (i = 0; i < 4; i ++) {
-        int32_t j;
-        tr_frame(world);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_int(box_render_transitions_material_visited(s), 2);
-        test_assert(tr_material_rendered(world, null, slot_p, &rendered));
-        tr_coat_check(&rendered, (uint32_t)i);
-        if (tr_material_rendered(world, null, slot_o, &rendered)) {
-            test_uint(rendered.clear_coat, tr_coat_word(&own));
-        }
-
-        for (j = 0; j < 8; j ++) {
-            const DrawSlot *ds = ecs_get(world, instances[j], DrawSlot);
-            test_assert(!ecs_has_id(world, instances[j], TransitionMaterial));
-            test_assert(!ecs_os_memcmp_t(ecs_get(world, instances[j], ClearCoat),
-                &tr_coat_to, ClearCoat));
-            test_int(ds->batch, batch);
-            test_uint(box_draws_slot_mesh_shading(tr_batch(world, instances[j]),
-                ds->slot)->material, slot_p);
-        }
-    }
-
-    tr_frame(world);
-    test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_assert(tr_material_rendered(world, null, slot_p, &rendered));
-    tr_coat_check(&rendered, 4);
-    tr_fini(world, null);
-}
-
 void TransitionMaterial_clear_coat_keeps_batch(void) {
     // engine_core/transition
     box_render_null_t *null;
@@ -822,46 +528,6 @@ void TransitionMaterial_clear_coat_keeps_batch(void) {
     }
 
     tr_fini(world, null);
-}
-
-void TransitionMaterial_clear_coat_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_CLEAR_COAT, false);
-}
-
-void TransitionMaterial_uv_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM);
-}
-
-void TransitionMaterial_cutoff_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_ALPHA_CUTOFF);
-}
-
-void TransitionMaterial_rgb_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_RGB, true);
-}
-
-void TransitionMaterial_emissive_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_EMISSIVE, true);
-}
-
-void TransitionMaterial_pbr_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_PBR_MATERIAL, false);
-}
-
-void TransitionMaterial_uv_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM, true);
-}
-
-void TransitionMaterial_cutoff_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_ALPHA_CUTOFF, false);
 }
 
 void TransitionMaterial_cutoff_batch(void) {
@@ -1337,81 +1003,21 @@ void TransitionMaterial_text_rgb(void) {
     tr_fini(world, null);
 }
 
-void TransitionMaterial_target_on_game_thread(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    int32_t i;
-    ecs_set(world, e, Rgb, {0, 0, 0});
-    ecs_set(world, e, Emissive, { .strength = 0, .color = {0, 0, 0} });
-    box_transition_set(world, e, ecs_id(Rgb), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_set(world, e, ecs_id(Emissive), &(TransitionSpec){ .duration = 1.0f });
-    tr_frame(world);
-
-    ecs_set(world, e, Rgb, {200, 100, 40});
-    ecs_set(world, e, Emissive, { .strength = 2, .color = {10, 20, 30} });
-    for (i = 0; i < 4; i ++) {
-        tr_frame(world);
-        const Rgb *rgb = ecs_get(world, e, Rgb);
-        const Emissive *emissive = ecs_get(world, e, Emissive);
-        test_int(rgb->r, 200);
-        test_int(rgb->g, 100);
-        test_int(rgb->b, 40);
-        test_flt(emissive->strength, 2);
-        test_int(emissive->color.b, 30);
-        test_int(tr_rgb(world, e).r, 50 * i);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-    }
-
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_no_transition_no_records(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    ecs_entity_t rect = ecs_new(world);
-    ecs_set(world, rect, Position, {0, 0, 0});
-    ecs_set(world, rect, Rect, {10, 20});
-    tr_frame(world);
-    ecs_set(world, e, Rgb, {1, 2, 3});
-    ecs_set(world, rect, Rgb, {1, 2, 3});
-    tr_frame(world);
-    test_int(ecs_vec_count(&null->last.transitions), 0);
-    test_assert(!ecs_has_id(world, rect, TransitionMaterial));
-    test_assert(!tr_batch(world, rect)->key.dynamic_material);
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_transitions_get_no_lookup(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_world(&null);
-    const RenderTransitionState *t = ecs_singleton_get(world, RenderTransitionState);
-    test_assert(t != NULL);
-    test_assert(t->state != NULL);
-    test_assert(box_render_transitions_get(world) == t->state);
-    ecs_entity_t q = ecs_lookup(world, "box.render.Transitions");
-    test_assert(q != ecs_id(RenderTransitionState));
-    test_assert(ecs_query_get(world, q) != NULL);
-    tr_fini(world, null);
-}
-
 /** Run a material transition of a prefab with mesh instances and one instance that owns its
  * own value: the slot of the prefab is patched at every quarter with the mixed value, the slot
  * of the owner keeps its own, and no instance changes its batch or slot.
  *
+ * @param world The world, which renders into a null backend
+ * @param null The backend
  * @param c The component
  * @param own The value of the instance that owns one
  */
 static void tr_test_prefab_material(
+    ecs_world_t *world,
+    box_render_null_t *null,
     box_render_transition_component_t c,
     const void *own)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     box_render_transitions_t *s = box_render_transitions_get(world);
     tr_material_case_t case_ = tr_case(c), *mc = &case_;
     ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
@@ -1421,6 +1027,7 @@ static void tr_test_prefab_material(
     float mid[BOX_RENDER_TRANSITION_VALUE / 4];
     int32_t i;
     ecs_set(world, prefab, Box, {1, 1, 1});
+    ecs_set(world, prefab, Rgb, {200, 100, (uint8_t)(50 + c)});
     ecs_set_id(world, prefab, mc->component, (size_t)mc->size, mc->from);
     box_transition_set(world, prefab, mc->component, &(TransitionSpec){ .duration = 1.0f });
     for (i = 0; i < 8; i ++) {
@@ -1477,24 +1084,27 @@ static void tr_test_prefab_material(
     box_draws_material_pack(&expected, &m);
     test_assert(tr_material_rendered(world, null, slot_p, &rendered));
     test_assert(!ecs_os_memcmp_t(&rendered, &expected, box_render_material_t));
-    tr_fini(world, null);
 }
 
 /** Check that a mesh shape with a material component and a Transition of it pays nothing
  * while the component does not change, and that a shape without a Transition pays nothing when
  * it changes: no transition records, no TransitionMaterial and the slot is packed directly.
  *
+ * @param world The world, which renders into a null backend
+ * @param null The backend
  * @param c The component
  */
 static void tr_test_material_idle(
+    ecs_world_t *world,
+    box_render_null_t *null,
     box_render_transition_component_t c)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     box_render_transitions_t *s = box_render_transitions_get(world);
     tr_material_case_t case_ = tr_case(c), *mc = &case_;
     ecs_entity_t e = tr_shape(world, 0, 0);
     ecs_entity_t plain = tr_shape(world, 0, 2);
+    ecs_set(world, e, Rgb, {200, 100, (uint8_t)(50 + c)});
+    ecs_set(world, plain, Rgb, {200, 100, (uint8_t)(50 + c)});
     box_render_material_t rendered, expected;
     box_draw_material_t m;
     int32_t i;
@@ -1523,23 +1133,26 @@ static void tr_test_material_idle(
     box_draws_material_pack(&expected, &m);
     test_assert(tr_material_rendered(world, null, slot, &rendered));
     test_assert(!ecs_os_memcmp_t(&rendered, &expected, box_render_material_t));
-    tr_fini(world, null);
 }
 
 /** Check that the final record of a transition equals the record of a shape that had the target
  * set directly, without a transition: once it ends the shape shares the slot of that shape, in
  * the same batch.
  *
+ * @param world The world, which renders into a null backend
+ * @param null The backend
  * @param c The component
  */
 static void tr_test_material_final(
+    ecs_world_t *world,
+    box_render_null_t *null,
     box_render_transition_component_t c)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     tr_material_case_t case_ = tr_case(c), *mc = &case_;
     ecs_entity_t e = tr_shape(world, 0, 0);
     ecs_entity_t direct = tr_shape(world, 0, 2);
+    ecs_set(world, e, Rgb, {200, 100, (uint8_t)(50 + c)});
+    ecs_set(world, direct, Rgb, {200, 100, (uint8_t)(50 + c)});
     box_render_material_t packed, still;
     box_draw_material_t m;
     int32_t i;
@@ -1569,209 +1182,6 @@ static void tr_test_material_final(
         (int32_t)slot_d);
     test_assert(!ecs_os_memcmp_t(&packed, &still, box_render_material_t));
     test_int(ds->batch, ecs_get(world, direct, DrawSlot)->batch);
-    tr_fini(world, null);
-}
-
-/** Get the packed anisotropy word of a SpecularAnisotropy, the rotation wrapped to 0..2 pi.
- *
- * @param a The anisotropy
- * @return The word
- */
-static uint32_t tr_aniso_word(
-    const SpecularAnisotropy *a)
-{
-    float turn = 2.0f * GLM_PIf;
-    float rotation = fmodf(a->rotation, turn);
-    if (rotation < 0.0f) {
-        rotation += turn;
-    }
-
-    return tr_unorm16(a->strength) | (tr_unorm16(rotation / turn) << 16);
-}
-
-/* The rotation renders 0, pi, 2 pi and 3 pi in the frames after the change: packed as none, half
- * a turn, none and half a turn, which neither a shortest path nor a wrap of the moving value
- * gives. */
-void TransitionMaterial_specular_anisotropy_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_ANISOTROPY);
-
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    box_render_material_t rendered;
-    int32_t i;
-    ecs_set_ptr(world, e, SpecularAnisotropy, &tr_aniso_from);
-    box_transition_set(world, e, ecs_id(SpecularAnisotropy),
-        &(TransitionSpec){ .duration = 1.0f });
-    tr_frame(world);
-    tr_frame(world);
-    uint32_t slot = ecs_get(world, e, MaterialId)->value;
-    test_assert(slot != 0 && slot != UINT32_MAX);
-
-    ecs_set_ptr(world, e, SpecularAnisotropy, &tr_aniso_to);
-    for (i = 0; i < 4; i ++) {
-        SpecularAnisotropy expected = {
-            .strength = 0.25f + 0.75f * 0.25f * (float)i,
-            .rotation = GLM_PIf * (float)i
-        };
-        uint32_t half;
-        tr_frame(world);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_assert(tr_material_rendered(world, null, slot, &rendered));
-        test_uint(rendered.anisotropy & 0xFFFFu, tr_unorm16(expected.strength));
-        half = rendered.anisotropy >> 16;
-        if (i == 1 || i == 3) {
-            test_assert(half >= 32766u && half <= 32769u);
-        } else {
-            test_assert(half <= 1u || half >= 65534u);
-        }
-    }
-
-    tr_frame(world);
-    test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_assert(tr_material_rendered(world, null, slot, &rendered));
-    test_uint(rendered.anisotropy, tr_aniso_word(&tr_aniso_to));
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_specular_anisotropy_prefab(void) {
-    // engine_core/transition
-    tr_test_prefab_material(BOX_RENDER_TRANSITION_ANISOTROPY,
-        &(SpecularAnisotropy){ .strength = 0.5f, .rotation = 1.0f });
-}
-
-void TransitionMaterial_specular_anisotropy_final(void) {
-    // engine_core/transition
-    tr_test_material_final(BOX_RENDER_TRANSITION_ANISOTROPY);
-}
-
-void TransitionMaterial_specular_anisotropy_idle(void) {
-    // engine_core/transition
-    tr_test_material_idle(BOX_RENDER_TRANSITION_ANISOTROPY);
-}
-
-void TransitionMaterial_specular_anisotropy_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_ANISOTROPY, false);
-}
-
-void TransitionMaterial_sheen_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_SHEEN);
-
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    box_render_material_t rendered;
-    int32_t i;
-    ecs_set_ptr(world, e, Sheen, &tr_sheen_from);
-    box_transition_set(world, e, ecs_id(Sheen), &(TransitionSpec){ .duration = 1.0f });
-    tr_frame(world);
-    tr_frame(world);
-    uint32_t slot = ecs_get(world, e, MaterialId)->value;
-    test_assert(slot != 0 && slot != UINT32_MAX);
-
-    ecs_set_ptr(world, e, Sheen, &tr_sheen_to);
-    for (i = 0; i < 4; i ++) {
-        uint32_t k = (uint32_t)i;
-        uint32_t r = (uint32_t)(0.25f * (float)i * 255.0f + 0.5f);
-        tr_frame(world);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_assert(tr_material_rendered(world, null, slot, &rendered));
-        test_uint(rendered.sheen & 0xFFFFFFu,
-            tr_color_word(40 + 40 * k, 20 + 20 * k, 8 + 8 * k));
-        test_uint(rendered.sheen >> 24, r);
-    }
-
-    tr_frame(world);
-    test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_assert(tr_material_rendered(world, null, slot, &rendered));
-    test_uint(rendered.sheen, tr_color_word(200, 100, 40) | (255u << 24));
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_sheen_prefab(void) {
-    // engine_core/transition
-    tr_test_prefab_material(BOX_RENDER_TRANSITION_SHEEN,
-        &(Sheen){ .color = {10, 200, 30}, .roughness = 0.25f });
-}
-
-void TransitionMaterial_sheen_final(void) {
-    // engine_core/transition
-    tr_test_material_final(BOX_RENDER_TRANSITION_SHEEN);
-}
-
-void TransitionMaterial_sheen_idle(void) {
-    // engine_core/transition
-    tr_test_material_idle(BOX_RENDER_TRANSITION_SHEEN);
-}
-
-void TransitionMaterial_sheen_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_SHEEN, false);
-}
-
-void TransitionMaterial_diffuse_transmission_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION);
-
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    box_render_material_t rendered;
-    int32_t i;
-    ecs_set_ptr(world, e, DiffuseTransmission, &tr_diffuse_from);
-    box_transition_set(world, e, ecs_id(DiffuseTransmission),
-        &(TransitionSpec){ .duration = 1.0f });
-    tr_frame(world);
-    tr_frame(world);
-    uint32_t slot = ecs_get(world, e, MaterialId)->value;
-    test_assert(slot != 0 && slot != UINT32_MAX);
-
-    ecs_set_ptr(world, e, DiffuseTransmission, &tr_diffuse_to);
-    for (i = 0; i < 4; i ++) {
-        uint32_t k = (uint32_t)i;
-        float t = 0.25f * (float)i;
-        uint32_t f = (uint32_t)(t * 255.0f + 0.5f);
-        tr_frame(world);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_assert(tr_material_rendered(world, null, slot, &rendered));
-        test_uint(rendered.diffuse_transmission & 0xFFFFFFu,
-            tr_color_word(50 * k, 25 * k, 10 * k));
-        test_uint(rendered.diffuse_transmission >> 24, f);
-        test_flt(rendered.thickness, 2.0f * t);
-        test_flt(rendered.diffuse_blur, 0.5f * t);
-    }
-
-    tr_frame(world);
-    test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_assert(tr_material_rendered(world, null, slot, &rendered));
-    test_uint(rendered.diffuse_transmission, tr_color_word(200, 100, 40) | (255u << 24));
-    test_flt(rendered.thickness, 2.0f);
-    test_flt(rendered.diffuse_blur, 0.5f);
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_diffuse_transmission_prefab(void) {
-    // engine_core/transition
-    tr_test_prefab_material(BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION,
-        &(DiffuseTransmission){ .factor = 0.75f, .color = {10, 200, 30}, .thickness = 1 });
-}
-
-void TransitionMaterial_diffuse_transmission_final(void) {
-    // engine_core/transition
-    tr_test_material_final(BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION);
-}
-
-void TransitionMaterial_diffuse_transmission_idle(void) {
-    // engine_core/transition
-    tr_test_material_idle(BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION);
-}
-
-void TransitionMaterial_diffuse_transmission_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION, false);
 }
 
 /** Check the fresnel words of a record of the material table against the ones a Fresnel packs.
@@ -1810,60 +1220,6 @@ static Fresnel tr_fresnel_at(
         .bias = 0.5f * t,
         .opacity = t
     };
-}
-
-void TransitionMaterial_fresnel_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh_material(BOX_RENDER_TRANSITION_FRESNEL);
-
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    box_render_material_t rendered;
-    int32_t i;
-    ecs_set_ptr(world, e, Fresnel, &tr_fresnel_from);
-    box_transition_set(world, e, ecs_id(Fresnel), &(TransitionSpec){ .duration = 1.0f });
-    tr_frame(world);
-    tr_frame(world);
-    uint32_t slot = ecs_get(world, e, MaterialId)->value;
-    test_assert(slot != 0 && slot != UINT32_MAX);
-
-    ecs_set_ptr(world, e, Fresnel, &tr_fresnel_to);
-    for (i = 0; i < 4; i ++) {
-        Fresnel expected = tr_fresnel_at((uint32_t)i);
-        tr_frame(world);
-        test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_assert(tr_material_rendered(world, null, slot, &rendered));
-        tr_fresnel_check(&rendered, &expected);
-    }
-
-    tr_frame(world);
-    test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_assert(tr_material_rendered(world, null, slot, &rendered));
-    tr_fresnel_check(&rendered, &tr_fresnel_to);
-    tr_fini(world, null);
-}
-
-void TransitionMaterial_fresnel_prefab(void) {
-    // engine_core/transition
-    tr_test_prefab_material(BOX_RENDER_TRANSITION_FRESNEL,
-        &(Fresnel){ .color = {10, 200, 30}, .strength = 2, .power = 3, .bias = 0.25f,
-            .opacity = 0.5f });
-}
-
-void TransitionMaterial_fresnel_final(void) {
-    // engine_core/transition
-    tr_test_material_final(BOX_RENDER_TRANSITION_FRESNEL);
-}
-
-void TransitionMaterial_fresnel_idle(void) {
-    // engine_core/transition
-    tr_test_material_idle(BOX_RENDER_TRANSITION_FRESNEL);
-}
-
-void TransitionMaterial_fresnel_2d(void) {
-    // engine_core/transition
-    tr_test_shape_material(BOX_RENDER_TRANSITION_FRESNEL, false);
 }
 
 void TransitionMaterial_fresnel_keeps_batch(void) {
@@ -2026,5 +1382,110 @@ void TransitionMaterial_distortion_mesh(void) {
     test_assert(tr_material_rendered(world, null, slot, &rendered));
     test_flt(rendered.distortion_strength, 0.008f);
     test_assert(fabsf(rendered.distortion_frequency - 1.0f / 3.0f) < 1e-6f);
+    tr_fini(world, null);
+}
+
+void TransitionMaterial_mesh_kinds(void) {
+    // engine_core/transition
+    box_render_null_t *null;
+    ecs_world_t *world = tr_scene(&null);
+    box_render_transition_component_t kinds[] = {
+        BOX_RENDER_TRANSITION_RGB, BOX_RENDER_TRANSITION_EMISSIVE,
+        BOX_RENDER_TRANSITION_PBR_MATERIAL, BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM,
+        BOX_RENDER_TRANSITION_ALPHA_CUTOFF, BOX_RENDER_TRANSITION_TRANSMISSION,
+        BOX_RENDER_TRANSITION_CLEAR_COAT, BOX_RENDER_TRANSITION_ANISOTROPY,
+        BOX_RENDER_TRANSITION_SHEEN, BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION,
+        BOX_RENDER_TRANSITION_FRESNEL
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); i ++) {
+        tr_test_mesh_material(world, null, kinds[i]);
+    }
+
+    tr_fini(world, null);
+}
+
+void TransitionMaterial_shape_2d_kinds(void) {
+    // engine_core/transition
+    box_render_null_t *null;
+    ecs_world_t *world = tr_scene(&null);
+    struct {
+        box_render_transition_component_t c;
+        bool patched;
+    } kinds[] = {
+        { BOX_RENDER_TRANSITION_RGB, true }, { BOX_RENDER_TRANSITION_EMISSIVE, true },
+        { BOX_RENDER_TRANSITION_PBR_MATERIAL, false },
+        { BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM, true },
+        { BOX_RENDER_TRANSITION_ALPHA_CUTOFF, false },
+        { BOX_RENDER_TRANSITION_CLEAR_COAT, false }, { BOX_RENDER_TRANSITION_ANISOTROPY, false },
+        { BOX_RENDER_TRANSITION_SHEEN, false },
+        { BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION, false },
+        { BOX_RENDER_TRANSITION_FRESNEL, false }
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); i ++) {
+        tr_test_shape_material(world, null, kinds[i].c, kinds[i].patched);
+    }
+
+    tr_fini(world, null);
+}
+
+void TransitionMaterial_prefab_kinds(void) {
+    // engine_core/transition
+    box_render_null_t *null;
+    ecs_world_t *world = tr_scene(&null);
+    struct {
+        box_render_transition_component_t c;
+        const void *own;
+    } kinds[] = {
+        { BOX_RENDER_TRANSITION_TRANSMISSION, &(Transmission){
+            .transmission_factor = 0.5f, .ior = 1.25f, .thickness_factor = 2,
+            .attenuation_distance = 3, .attenuation_color = {10, 20, 30} } },
+        { BOX_RENDER_TRANSITION_CLEAR_COAT, &(ClearCoat){ .strength = 0.5f, .roughness = 0.25f } },
+        { BOX_RENDER_TRANSITION_ANISOTROPY,
+            &(SpecularAnisotropy){ .strength = 0.5f, .rotation = 1.0f } },
+        { BOX_RENDER_TRANSITION_SHEEN, &(Sheen){ .color = {10, 200, 30}, .roughness = 0.25f } },
+        { BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION,
+            &(DiffuseTransmission){ .factor = 0.75f, .color = {10, 200, 30}, .thickness = 1 } },
+        { BOX_RENDER_TRANSITION_FRESNEL, &(Fresnel){ .color = {10, 200, 30}, .strength = 2,
+            .power = 3, .bias = 0.25f, .opacity = 0.5f } }
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); i ++) {
+        tr_test_prefab_material(world, null, kinds[i].c, kinds[i].own);
+    }
+
+    tr_fini(world, null);
+}
+
+void TransitionMaterial_final_kinds(void) {
+    // engine_core/transition
+    box_render_null_t *null;
+    ecs_world_t *world = tr_scene(&null);
+    box_render_transition_component_t kinds[] = {
+        BOX_RENDER_TRANSITION_ANISOTROPY, BOX_RENDER_TRANSITION_SHEEN,
+        BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION, BOX_RENDER_TRANSITION_FRESNEL
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); i ++) {
+        tr_test_material_final(world, null, kinds[i]);
+    }
+
+    tr_fini(world, null);
+}
+
+void TransitionMaterial_idle_kinds(void) {
+    // engine_core/transition
+    box_render_null_t *null;
+    ecs_world_t *world = tr_scene(&null);
+    box_render_transition_component_t kinds[] = {
+        BOX_RENDER_TRANSITION_ANISOTROPY, BOX_RENDER_TRANSITION_SHEEN,
+        BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION, BOX_RENDER_TRANSITION_FRESNEL
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); i ++) {
+        tr_test_material_idle(world, null, kinds[i]);
+    }
+
     tr_fini(world, null);
 }

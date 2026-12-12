@@ -1440,7 +1440,11 @@ typedef struct box_texture_node_desc_t {
     box_texture_node_param_t params[BOX_TEXTURE_NODE_PARAMS]; /**< Parameters in order */
     box_texture_node_array_t array; /**< Array parameter, name NULL for none */
     const char *function;       /**< Name of the WGSL function */
-    const char *source;         /**< WGSL source that defines the function */
+    const char *source;         /**< WGSL source that defines the function, NULL to read it
+                                 *   from file */
+    const char *file;           /**< WGSL file that defines the function when source is NULL,
+                                 *   located as engine shaders are, read when a graph first
+                                 *   uses the kind and again when it changes */
     uint32_t flags;             /**< BOX_TEXTURE_NODE_NEIGHBOURHOOD, BOX_TEXTURE_NODE_ANIMATED,
                                  *   BOX_TEXTURE_NODE_TIME_SCALE, BOX_TEXTURE_NODE_PLANE */
     int32_t passes;             /**< Passes of the function, 0 for 1, at most

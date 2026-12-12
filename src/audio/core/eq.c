@@ -54,11 +54,11 @@ static void box_audio_eq_coefs(
         goto done;
     }
 
-    cs = (double)box_audio_core_sin(turns + 0.25);
-    sn = (double)box_audio_core_sin(turns);
+    cs = box_audio_cos(turns);
+    sn = box_audio_sin(turns);
     alpha = sn / (2 * q);
-    a = box_audio_synth_exp2(gain * BOX_AUDIO_EQ_DB_EXP2);
-    sa = box_audio_synth_exp2(gain * BOX_AUDIO_EQ_DB_EXP2 * 0.5);
+    a = box_audio_exp2(gain * BOX_AUDIO_EQ_DB_EXP2);
+    sa = box_audio_exp2(gain * BOX_AUDIO_EQ_DB_EXP2 * 0.5);
     if (k == BOX_AUDIO_EQ_PEAK) {
         b0 = 1 + alpha * a;
         b1 = -2 * cs;

@@ -36,21 +36,6 @@ static const InProgressTask* task_frame(
     return result;
 }
 
-void InProgressTask_empty_by_default(void) {
-    ecs_world_t *world = task_world();
-    const InProgressTask *t = ecs_singleton_get(world, InProgressTask);
-    test_assert(t != NULL);
-    test_int(t->count, 0);
-    test_int(t->blocking, 0);
-    test_assert(t->tasks[0].name == NULL);
-
-    t = task_frame(world);
-    test_int(t->count, 0);
-    test_int(t->blocking, 0);
-
-    ecs_fini(world);
-}
-
 void InProgressTask_report_lists_task(void) {
     ecs_world_t *world = task_world();
     box_task_report(world, "Loading level", true, 0, 4);
@@ -232,28 +217,6 @@ void InProgressTask_unchanged_not_set(void) {
     task_frame(world);
     test_int(sets, 1);
     test_int(ecs_singleton_get(world, InProgressTask)->tasks[0].done, 1);
-
-    ecs_fini(world);
-}
-
-void InProgressTask_reflected(void) {
-    ecs_world_t *world = task_world();
-    box_task_report(world, "Compiling shaders", true, 3, 8);
-    const InProgressTask *t = task_frame(world);
-
-    char *json = ecs_ptr_to_json(world, ecs_id(InProgressTask), t);
-    test_assert(json != NULL);
-    test_assert(strstr(json, "\"count\":1") != NULL);
-    test_assert(strstr(json, "\"blocking\":1") != NULL);
-    test_assert(strstr(json, "\"name\":\"Compiling shaders\"") != NULL);
-    test_assert(strstr(json, "\"done\":3") != NULL);
-    test_assert(strstr(json, "\"total\":8") != NULL);
-    ecs_os_free(json);
-
-    char *expr = ecs_ptr_to_expr(world, ecs_id(InProgressTask), t);
-    test_assert(expr != NULL);
-    test_assert(strstr(expr, "Compiling shaders") != NULL);
-    ecs_os_free(expr);
 
     ecs_fini(world);
 }

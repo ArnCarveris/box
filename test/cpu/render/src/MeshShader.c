@@ -15,638 +15,6 @@
 #include "render.h"
 #include "draw.h"
 
-void MeshShader_plain_mesh_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, Position, {0, 0, 0});
-    ecs_set(world, plain, Box, {1, 1, 1});
-    ecs_set(world, plain, Rgb, {200, 100, 50});
-    ecs_set(world, plain, PbrMaterial, {.metallic = 0.5f, .roughness = 0.25f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *plain_slot = ecs_get(world, plain, DrawSlot);
-    test_assert(plain_slot != NULL && plain_slot->batch >= 0);
-    test_int(box_draws_batch(d, plain_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_sheen_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, Position, {0, 0, 0});
-    ecs_set(world, plain, Box, {1, 1, 1});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {2, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, Sheen, {.color = {255, 0, 128}, .roughness = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-    const DrawSlot *plain_slot = ecs_get(world, plain, DrawSlot);
-    test_assert(plain_slot != NULL && plain_slot->batch >= 0);
-    test_int(box_draws_batch(d, plain_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_clear_coat_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, Position, {0, 0, 0});
-    ecs_set(world, plain, Box, {1, 1, 1});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {2, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, ClearCoat, {.strength = 1, .roughness = 0.1f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-    const DrawSlot *plain_slot = ecs_get(world, plain, DrawSlot);
-    test_assert(plain_slot != NULL && plain_slot->batch >= 0);
-    test_int(box_draws_batch(d, plain_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_specular_anisotropy_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, Position, {0, 0, 0});
-    ecs_set(world, plain, Box, {1, 1, 1});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {2, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, SpecularAnisotropy, {.strength = 0.5f, .rotation = 0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-    const DrawSlot *plain_slot = ecs_get(world, plain, DrawSlot);
-    test_assert(plain_slot != NULL && plain_slot->batch >= 0);
-    test_int(box_draws_batch(d, plain_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_diffuse_transmission_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, Position, {0, 0, 0});
-    ecs_set(world, plain, Box, {1, 1, 1});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {2, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, DiffuseTransmission, {.factor = 0.5f, .color = {255, 255, 255}});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-    const DrawSlot *plain_slot = ecs_get(world, plain, DrawSlot);
-    test_assert(plain_slot != NULL && plain_slot->batch >= 0);
-    test_int(box_draws_batch(d, plain_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_sheen_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.clear_coat = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, Sheen, {.color = {255, 0, 128}, .roughness = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_clear_coat_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, ClearCoat, {.strength = 1, .roughness = 0.1f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_specular_anisotropy_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, SpecularAnisotropy, {.strength = 0.5f, .rotation = 0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_diffuse_transmission_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, DiffuseTransmission, {.factor = 0.5f, .color = {255, 255, 255}});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_one_enabled_feature_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.clear_coat = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, Sheen, {.color = {255, 255, 255}, .roughness = 0.5f});
-    ecs_set(world, shape, ClearCoat, {.strength = 1, .roughness = 0.1f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_no_scene_features_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, Sheen, {.color = {255, 255, 255}, .roughness = 0.5f});
-    ecs_set(world, shape, AlphaCutoff, {0.5f});
-    ecs_set(world, shape, Opacity, {0.5f});
-    ecs_set(world, shape, Transmission, {.transmission_factor = 1, .ior = 1.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, shape_slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_int(b->key.blend, Opaque);
-    test_bool(b->key.cutout, false);
-    test_bool(b->key.transmissive, false);
-    test_uint(b->key.features, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_alpha_cutoff_off_draws_opaque(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, AlphaCutoff, {0.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, shape_slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_bool(b->key.cutout, false);
-    test_int(b->key.blend, Opaque);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_blend_modes_off_draw_opaque(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_entity_t faded = ecs_new(world);
-    ecs_set(world, faded, Position, {2, 0, 0});
-    ecs_set(world, faded, Box, {1, 1, 1});
-    ecs_set(world, shape, BlendMode, {Additive});
-    ecs_set(world, faded, Opacity, {0.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, shape_slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_int(b->key.blend, Opaque);
-    const DrawSlot *faded_slot = ecs_get(world, faded, DrawSlot);
-    test_assert(faded_slot != NULL && faded_slot->batch >= 0);
-    b = box_draws_batch(d, faded_slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_int(b->key.blend, Opaque);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_transmission_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, Transmission, {.transmission_factor = 1, .ior = 1.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, shape_slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-    test_bool(b->key.transmissive, true);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_transmission_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, Transmission, {.transmission_factor = 1, .ior = 1.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, shape_slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_bool(b->key.transmissive, false);
-    test_bool(b->key.shadow, true);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_triplanar_mapping_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, TextureMapping, {.mode = MappingWorld, .size = 1, .blend = 0.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_triplanar_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, TextureMapping, {.mode = MappingWorld, .size = 1, .blend = 0.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_planar_mapping_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, TextureMapping, {.mode = MappingWorld, .size = 1, .blend = 0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void MeshShader_mapping_blend_change_moves_shape(void) {
     // render/mesh_shader
     ecs_world_t *world = ecs_init();
@@ -850,42 +218,6 @@ void MeshShader_remove_clear_coat_moves_to_mesh_shader(void) {
     shape_slot = ecs_get(world, shape, DrawSlot);
     test_assert(shape_slot != NULL && shape_slot->batch >= 0);
     test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_inherited_sheen_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
-    ecs_set(world, prefab, Box, {1, 1, 1});
-    ecs_set(world, prefab, Sheen, {.color = {255, 255, 255}, .roughness = 0.5f});
-    ecs_entity_t shape = ecs_new_w_pair(world, EcsIsA, prefab);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -1201,164 +533,6 @@ void MeshShader_scene_features_script(void) {
     box_render_null_free(null);
 }
 
-void MeshShader_texture_blend_draws_with_mesh_shader(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t layer = ecs_new(world);
-    ecs_set(world, layer, PbrTextures, {0});
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, Position, {0, 0, 0});
-    ecs_set(world, plain, Box, {1, 1, 1});
-    ecs_set(world, plain, TextureBlend, {.layers = {layer}});
-    ecs_entity_t cutout = ecs_new(world);
-    ecs_set(world, cutout, Position, {2, 0, 0});
-    ecs_set(world, cutout, Box, {1, 1, 1});
-    ecs_set(world, cutout, AlphaCutoff, {0.5f});
-    ecs_set(world, cutout, TextureBlend, {.layers = {layer}});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *plain_slot = ecs_get(world, plain, DrawSlot);
-    test_assert(plain_slot != NULL && plain_slot->batch >= 0);
-    test_bool(box_draws_batch(d, plain_slot->batch)->key.texture_blend, true);
-    test_int(box_draws_batch(d, plain_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-    const DrawSlot *cutout_slot = ecs_get(world, cutout, DrawSlot);
-    test_assert(cutout_slot != NULL && cutout_slot->batch >= 0);
-    test_bool(box_draws_batch(d, cutout_slot->batch)->key.texture_blend, true);
-    test_bool(box_draws_batch(d, cutout_slot->batch)->key.cutout, true);
-    test_int(box_draws_batch(d, cutout_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_texture_blend_triplanar_draws_with_extended(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t layer = ecs_new(world);
-    ecs_set(world, layer, PbrTextures, {0});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, TextureBlend, {.layers = {layer}});
-    ecs_set(world, shape, TextureMapping, {.mode = MappingWorld, .size = 1, .blend = 0.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_bool(box_draws_batch(d, shape_slot->batch)->key.texture_blend, true);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_fresnel_draws_with_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true});
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, Position, {0, 0, 0});
-    ecs_set(world, plain, Box, {1, 1, 1});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {2, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_add(world, shape, Fresnel);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    const box_draw_batch_t *batch = box_draws_batch(d, shape_slot->batch);
-    test_int(batch->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-    test_assert(batch->key.features & BOX_RENDER_FEATURE_FRESNEL);
-    const DrawSlot *plain_slot = ecs_get(world, plain, DrawSlot);
-    test_assert(plain_slot != NULL && plain_slot->batch >= 0);
-    test_int(box_draws_batch(d, plain_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_fresnel_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, Fresnel, {.color = {255, 0, 0}, .strength = 1, .power = 5});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void MeshShader_add_fresnel_moves_to_extended(void) {
     // render/mesh_shader
     ecs_world_t *world = ecs_init();
@@ -1400,96 +574,6 @@ void MeshShader_add_fresnel_moves_to_extended(void) {
     shape_slot = ecs_get(world, shape, DrawSlot);
     test_assert(shape_slot != NULL && shape_slot->batch >= 0);
     test_int(box_draws_batch(d, shape_slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_water_draws_transmissive_extended(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true,
-        .shader_features.Extended.texture_blend = true});
-    ecs_entity_t foam = ecs_new(world);
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_add(world, shape, Water);
-    ecs_get_mut(world, shape, Water)->foam_texture = foam;
-    ecs_modified(world, shape, Water);
-    ecs_set(world, shape, AlphaCutoff, {0.5f});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, shape_slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
-    test_bool(b->key.water, true);
-    test_bool(b->key.transmissive, true);
-    test_int(b->key.blend, AlphaBlend);
-    test_bool(b->key.cutout, false);
-    test_bool(b->key.shadow, false);
-    test_bool(b->key.bake, false);
-    test_bool(b->key.texture_blend, false);
-    test_uint(b->key.foam, foam);
-
-    /* A new foam texture moves the shape to the batch of its key */
-    ecs_entity_t other = ecs_new(world);
-    ecs_get_mut(world, shape, Water)->foam_texture = other;
-    ecs_modified(world, shape, Water);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    test_uint(box_draws_batch(d, shape_slot->batch)->key.foam, other);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_water_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true,
-        .shader_features.Extended.transmission = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_add(world, shape, Water);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *shape_slot = ecs_get(world, shape, DrawSlot);
-    test_assert(shape_slot != NULL && shape_slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, shape_slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_bool(b->key.water, false);
-    test_bool(b->key.transmissive, false);
-    test_int(b->key.blend, Opaque);
-    test_bool(b->key.shadow, true);
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -1557,82 +641,6 @@ void MeshShader_texture_scroll_scene_feature(void) {
         BOX_RENDER_FEATURE_TEXTURE_SCROLL | BOX_RENDER_FEATURE_FRESNEL);
 
     ecs_fini(world);
-}
-
-void MeshShader_texture_scroll_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_scroll = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, TextureScroll, {.velocity = {0.5f, 0}, .normal_velocity = {0, 0.5f}});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *slot = ecs_get(world, shape, DrawSlot);
-    test_assert(slot != NULL && slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_assert(b->key.features & BOX_RENDER_FEATURE_TEXTURE_SCROLL);
-
-    /* The overrides of its pipeline scroll the normal map */
-    uint32_t overrides = box_render_mesh_overrides(b->key.pipeline, b->key.features, false,
-        false);
-    test_bool(override_on(overrides, "material_texture_scroll"), true);
-
-    test_int(ecs_vec_count(&null->last.views), 1);
-    const box_render_view_t *v = ecs_vec_first(&null->last.views);
-    test_uint(v->scene_features, BOX_RENDER_FEATURE_TEXTURE_SCROLL);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void MeshShader_texture_scroll_off_draws_with_mesh_shader(void) {
-    // render/mesh_shader
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_set(world, shape, TextureScroll, {.velocity = {0.5f, 0}, .normal_velocity = {0, 0.5f}});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const DrawSlot *slot = ecs_get(world, shape, DrawSlot);
-    test_assert(slot != NULL && slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    test_uint(b->key.features & BOX_RENDER_FEATURE_TEXTURE_SCROLL, 0);
-    uint32_t overrides = box_render_mesh_overrides(b->key.pipeline, b->key.features, false,
-        false);
-    test_bool(override_on(overrides, "material_texture_scroll"), false);
-
-    ecs_fini(world);
-    box_render_null_free(null);
 }
 
 void MeshShader_overrides_off_by_default(void) {
@@ -1759,10 +767,7 @@ void MeshShader_overrides_without_new_features(void) {
     }
 }
 
-/** A shape with Distortion in a scene with Scene.distortion draws like a Transmission shape:
- * transmissive on the extended mesh shader, AlphaBlend, not alpha tested, no shadow, not baked.
- * Without Scene.distortion it draws as without one, and Water wins over it. */
-void MeshShader_distortion_draws_transmissive(void) {
+void MeshShader_feature_matrix(void) {
     // render/mesh_shader
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -1777,35 +782,128 @@ void MeshShader_distortion_draws_transmissive(void) {
     box_render_draws_t *d = ecs_system_get(world,
         ecs_lookup(world, "box.render.extract.Draws"))->ctx;
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Box, {1, 1, 1});
-    ecs_add(world, shape, Distortion);
-    ecs_set(world, shape, AlphaCutoff, {0.5f});
-    ecs_set(world, shape, Opacity, {0.5f});
+        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
+        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
+        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
+        .shader_features.Extended.anisotropy = true,
+        .shader_features.Extended.diffuse_transmission = true,
+        .shader_features.Extended.fresnel = true, .shader_features.Extended.water = true,
+        .shader_features.Extended.texture_scroll = true,
+        .shader_features.Extended.distortion = true});
+
+    ecs_entity_t shapes[22];
+    int32_t i;
+    for (i = 0; i < 22; i ++) {
+        shapes[i] = ecs_new(world);
+        ecs_set(world, shapes[i], Position, {(float)(i % 6) * 1.5f - 3.75f,
+            (float)(i / 6) * 1.5f - 2.25f, 0});
+        ecs_set(world, shapes[i], Box, {1, 1, 1});
+    }
+
+    ecs_entity_t plain = shapes[0], sheen = shapes[1], clear_coat = shapes[2];
+    ecs_entity_t anisotropy = shapes[3], diffuse = shapes[4], transmission = shapes[5];
+    ecs_entity_t triplanar = shapes[6], planar = shapes[7], blended = shapes[8];
+    ecs_entity_t blended_cutout = shapes[9], blended_triplanar = shapes[10];
+    ecs_entity_t fresnel = shapes[11], scroll = shapes[12], water = shapes[13];
+    ecs_entity_t distortion = shapes[14], distorted_water = shapes[15];
+    ecs_entity_t cutout = shapes[16], additive = shapes[17], faded = shapes[18];
+    ecs_entity_t everything = shapes[19], two = shapes[20], inherited = shapes[21];
+
+    ecs_entity_t layer = ecs_new(world);
+    ecs_set(world, layer, PbrTextures, {0});
+    ecs_entity_t foam = ecs_new(world);
+    ecs_set(world, plain, PbrMaterial, {.metallic = 0.5f, .roughness = 0.25f});
+    ecs_set(world, sheen, Sheen, {.color = {255, 0, 128}, .roughness = 1});
+    ecs_set(world, clear_coat, ClearCoat, {.strength = 1, .roughness = 0.1f});
+    ecs_set(world, anisotropy, SpecularAnisotropy, {.strength = 0.5f, .rotation = 0});
+    ecs_set(world, diffuse, DiffuseTransmission, {.factor = 0.5f, .color = {255, 255, 255}});
+    ecs_set(world, transmission, Transmission, {.transmission_factor = 1, .ior = 1.5f});
+    ecs_set(world, triplanar, TextureMapping, {.mode = MappingWorld, .size = 1, .blend = 0.5f});
+    ecs_set(world, planar, TextureMapping, {.mode = MappingWorld, .size = 1, .blend = 0});
+    ecs_set(world, blended, TextureBlend, {.layers = {layer}});
+    ecs_set(world, blended_cutout, AlphaCutoff, {0.5f});
+    ecs_set(world, blended_cutout, TextureBlend, {.layers = {layer}});
+    ecs_set(world, blended_triplanar, TextureBlend, {.layers = {layer}});
+    ecs_set(world, blended_triplanar, TextureMapping, {
+        .mode = MappingWorld, .size = 1, .blend = 0.5f});
+    ecs_add(world, fresnel, Fresnel);
+    ecs_set(world, scroll, TextureScroll, {.velocity = {0.5f, 0}, .normal_velocity = {0, 0.5f}});
+    ecs_add(world, water, Water);
+    ecs_get_mut(world, water, Water)->foam_texture = foam;
+    ecs_modified(world, water, Water);
+    ecs_set(world, water, AlphaCutoff, {0.5f});
+    ecs_add(world, distortion, Distortion);
+    ecs_set(world, distortion, AlphaCutoff, {0.5f});
+    ecs_set(world, distortion, Opacity, {0.5f});
+    ecs_add(world, distorted_water, Distortion);
+    ecs_add(world, distorted_water, Water);
+    ecs_set(world, cutout, AlphaCutoff, {0.5f});
+    ecs_set(world, additive, BlendMode, {Additive});
+    ecs_set(world, faded, Opacity, {0.5f});
+    ecs_set(world, everything, Sheen, {.color = {255, 255, 255}, .roughness = 0.5f});
+    ecs_set(world, everything, AlphaCutoff, {0.5f});
+    ecs_set(world, everything, Opacity, {0.5f});
+    ecs_set(world, everything, Transmission, {.transmission_factor = 1, .ior = 1.5f});
+    ecs_set(world, two, Sheen, {.color = {255, 255, 255}, .roughness = 0.5f});
+    ecs_set(world, two, ClearCoat, {.strength = 1, .roughness = 0.1f});
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Box, {1, 1, 1});
+    ecs_set(world, prefab, Sheen, {.color = {255, 255, 255}, .roughness = 0.5f});
+    ecs_add_pair(world, inherited, EcsIsA, prefab);
     ecs_progress(world, 0);
     box_render_sync(world);
 
-    /* Without Scene.distortion the shape draws as without it */
-    const DrawSlot *slot = ecs_get(world, shape, DrawSlot);
-    test_assert(slot != NULL && slot->batch >= 0);
-    box_draw_batch_t *b = box_draws_batch(d, slot->batch);
-    test_bool(b->key.transmissive, false);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-    const box_render_material_t *record = ecs_vec_get_t(&d->materials.records,
-        box_render_material_t, (int32_t)ecs_get(world, shape, MaterialId)->value);
-    test_uint(record->distortion_flags, 0);
-    test_flt(record->transmission_factor, 0);
+    /* Every feature of the scene on */
+    struct { ecs_entity_t e; int32_t pipeline; } on[] = {
+        {plain, BOX_RENDER_SHADER_MESH}, {sheen, BOX_RENDER_SHADER_MESH_EXTENDED},
+        {clear_coat, BOX_RENDER_SHADER_MESH_EXTENDED},
+        {anisotropy, BOX_RENDER_SHADER_MESH_EXTENDED},
+        {diffuse, BOX_RENDER_SHADER_MESH_EXTENDED},
+        {transmission, BOX_RENDER_SHADER_MESH_EXTENDED},
+        {triplanar, BOX_RENDER_SHADER_MESH_EXTENDED}, {planar, BOX_RENDER_SHADER_MESH},
+        {blended, BOX_RENDER_SHADER_MESH}, {blended_cutout, BOX_RENDER_SHADER_MESH},
+        {blended_triplanar, BOX_RENDER_SHADER_MESH_EXTENDED},
+        {fresnel, BOX_RENDER_SHADER_MESH_EXTENDED}, {scroll, BOX_RENDER_SHADER_MESH},
+        {water, BOX_RENDER_SHADER_MESH_EXTENDED},
+        {distortion, BOX_RENDER_SHADER_MESH_EXTENDED},
+        {inherited, BOX_RENDER_SHADER_MESH_EXTENDED}
+    };
+    for (i = 0; i < (int32_t)(sizeof(on) / sizeof(on[0])); i ++) {
+        const DrawSlot *slot = ecs_get(world, on[i].e, DrawSlot);
+        test_assert(slot != NULL && slot->batch >= 0);
+        test_int(box_draws_batch(d, slot->batch)->key.pipeline, on[i].pipeline);
+    }
 
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.distortion = true});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    slot = ecs_get(world, shape, DrawSlot);
-    test_assert(slot != NULL && slot->batch >= 0);
-    b = box_draws_batch(d, slot->batch);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+    box_draw_batch_t *b = box_draws_batch(d, ecs_get(world, transmission, DrawSlot)->batch);
+    test_bool(b->key.transmissive, true);
+    test_bool(box_draws_batch(d, ecs_get(world, blended, DrawSlot)->batch)->key.texture_blend,
+        true);
+    b = box_draws_batch(d, ecs_get(world, blended_cutout, DrawSlot)->batch);
+    test_bool(b->key.texture_blend, true);
+    test_bool(b->key.cutout, true);
+    b = box_draws_batch(d, ecs_get(world, blended_triplanar, DrawSlot)->batch);
+    test_bool(b->key.texture_blend, true);
+    b = box_draws_batch(d, ecs_get(world, fresnel, DrawSlot)->batch);
+    test_assert(b->key.features & BOX_RENDER_FEATURE_FRESNEL);
+
+    b = box_draws_batch(d, ecs_get(world, scroll, DrawSlot)->batch);
+    test_assert(b->key.features & BOX_RENDER_FEATURE_TEXTURE_SCROLL);
+    uint32_t o = box_render_mesh_overrides(b->key.pipeline, b->key.features, false, false);
+    test_bool(override_on(o, "material_texture_scroll"), true);
+    const box_render_view_t *v = ecs_vec_first(&null->last.views);
+    test_assert(v->scene_features & BOX_RENDER_FEATURE_TEXTURE_SCROLL);
+
+    b = box_draws_batch(d, ecs_get(world, water, DrawSlot)->batch);
+    test_bool(b->key.water, true);
+    test_bool(b->key.transmissive, true);
+    test_int(b->key.blend, AlphaBlend);
+    test_bool(b->key.cutout, false);
+    test_bool(b->key.shadow, false);
+    test_bool(b->key.bake, false);
+    test_bool(b->key.texture_blend, false);
+    test_uint(b->key.foam, foam);
+
+    b = box_draws_batch(d, ecs_get(world, distortion, DrawSlot)->batch);
     test_bool(b->key.transmissive, true);
     test_bool(b->key.water, false);
     test_int(b->key.blend, AlphaBlend);
@@ -1813,46 +911,81 @@ void MeshShader_distortion_draws_transmissive(void) {
     test_bool(b->key.shadow, false);
     test_bool(b->key.bake, false);
     test_assert(b->key.features & BOX_RENDER_FEATURE_DISTORTION);
-    record = ecs_vec_get_t(&d->materials.records, box_render_material_t,
-        (int32_t)ecs_get(world, shape, MaterialId)->value);
+    const box_render_material_t *record = ecs_vec_get_t(&d->materials.records,
+        box_render_material_t, (int32_t)ecs_get(world, distortion, MaterialId)->value);
     test_uint(record->distortion_flags,
         BOX_RENDER_DISTORTION_PRESENT | BOX_RENDER_DISTORTION_SHARP);
     test_flt(record->distortion_strength, BOX_MATERIAL_DISTORTION_STRENGTH);
     test_flt(record->transmission_factor, 1);
-
-    /* Its pipeline has the transmissive and material_distortion overrides */
-    uint32_t o = box_render_mesh_overrides(b->key.pipeline, b->key.features, true, false);
+    o = box_render_mesh_overrides(b->key.pipeline, b->key.features, true, false);
     test_bool(override_on(o, "transmissive"), true);
     test_bool(override_on(o, "material_distortion"), true);
     o = box_render_mesh_overrides(b->key.pipeline, b->key.features, false, false);
     test_bool(override_on(o, "material_distortion"), false);
 
-    /* Removing it moves the shape back */
-    ecs_remove(world, shape, Distortion);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    slot = ecs_get(world, shape, DrawSlot);
-    test_assert(slot != NULL && slot->batch >= 0);
-    b = box_draws_batch(d, slot->batch);
-    test_bool(b->key.transmissive, false);
-    test_int(b->key.pipeline, BOX_RENDER_SHADER_MESH);
-
-    /* Water wins over it */
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.distortion = true,
-        .shader_features.Extended.water = true});
-    ecs_add(world, shape, Distortion);
-    ecs_add(world, shape, Water);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    slot = ecs_get(world, shape, DrawSlot);
-    test_assert(slot != NULL && slot->batch >= 0);
-    b = box_draws_batch(d, slot->batch);
+    /* Water wins over a distortion */
+    b = box_draws_batch(d, ecs_get(world, distorted_water, DrawSlot)->batch);
     test_bool(b->key.water, true);
     test_bool(b->key.transmissive, true);
     record = ecs_vec_get_t(&d->materials.records, box_render_material_t,
-        (int32_t)ecs_get(world, shape, MaterialId)->value);
+        (int32_t)ecs_get(world, distorted_water, MaterialId)->value);
     test_uint(record->distortion_flags, 0);
     test_assert(record->water_depth > 0);
+
+    /* A new foam texture moves the water to the batch of its key */
+    ecs_entity_t other = ecs_new(world);
+    ecs_get_mut(world, water, Water)->foam_texture = other;
+    ecs_modified(world, water, Water);
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    b = box_draws_batch(d, ecs_get(world, water, DrawSlot)->batch);
+    test_uint(b->key.foam, other);
+
+    /* One enabled feature draws the shapes that use it, and only those, extended */
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.clear_coat = true});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    test_int(box_draws_batch(d, ecs_get(world, two, DrawSlot)->batch)->key.pipeline,
+        BOX_RENDER_SHADER_MESH_EXTENDED);
+    test_int(box_draws_batch(d, ecs_get(world, sheen, DrawSlot)->batch)->key.pipeline,
+        BOX_RENDER_SHADER_MESH);
+    test_int(box_draws_batch(d, ecs_get(world, anisotropy, DrawSlot)->batch)->key.pipeline,
+        BOX_RENDER_SHADER_MESH);
+
+    /* Without scene features every shape draws with the mesh shader, opaque */
+    ecs_singleton_set(world, Scene, {0});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    for (i = 0; i < 22; i ++) {
+        const DrawSlot *slot = ecs_get(world, shapes[i], DrawSlot);
+        test_assert(slot != NULL && slot->batch >= 0);
+        test_int(box_draws_batch(d, slot->batch)->key.pipeline, BOX_RENDER_SHADER_MESH);
+    }
+
+    ecs_entity_t opaque[] = {cutout, additive, faded, everything, transmission, water};
+    for (i = 0; i < 6; i ++) {
+        b = box_draws_batch(d, ecs_get(world, opaque[i], DrawSlot)->batch);
+        test_int(b->key.blend, Opaque);
+        test_bool(b->key.cutout, false);
+        test_bool(b->key.transmissive, false);
+    }
+
+    test_uint(box_draws_batch(d, ecs_get(world, everything, DrawSlot)->batch)->key.features, 0);
+    test_bool(box_draws_batch(d, ecs_get(world, transmission, DrawSlot)->batch)->key.shadow,
+        true);
+    b = box_draws_batch(d, ecs_get(world, water, DrawSlot)->batch);
+    test_bool(b->key.water, false);
+    test_bool(b->key.shadow, true);
+    b = box_draws_batch(d, ecs_get(world, scroll, DrawSlot)->batch);
+    test_uint(b->key.features & BOX_RENDER_FEATURE_TEXTURE_SCROLL, 0);
+    o = box_render_mesh_overrides(b->key.pipeline, b->key.features, false, false);
+    test_bool(override_on(o, "material_texture_scroll"), false);
+    record = ecs_vec_get_t(&d->materials.records, box_render_material_t,
+        (int32_t)ecs_get(world, distortion, MaterialId)->value);
+    test_uint(record->distortion_flags, 0);
+    test_flt(record->transmission_factor, 0);
+    test_bool(box_draws_batch(d, ecs_get(world, distortion, DrawSlot)->batch)->key.transmissive,
+        false);
 
     ecs_fini(world);
     box_render_null_free(null);

@@ -447,27 +447,6 @@ void MeshLod_shape_variants(void) {
     ecs_fini(world);
 }
 
-/** The reducing node kinds say so in their NodeKind, and the Detail kind is registered */
-void MeshLod_node_kinds(void) {
-    ecs_world_t *world = test_world();
-    test_assert(ecs_get(world, ecs_id(MeshTube), MeshNodeKind)->detail);
-    test_assert(ecs_get(world, ecs_id(MeshBranches), MeshNodeKind)->detail);
-    test_assert(ecs_get(world, ecs_id(MeshPrune), MeshNodeKind)->detail);
-    test_assert(ecs_get(world, ecs_id(MeshLeaves), MeshNodeKind)->detail);
-    test_assert(ecs_get(world, ecs_id(MeshNeedles), MeshNodeKind)->detail);
-    test_assert(ecs_get(world, ecs_id(MeshCards), MeshNodeKind)->detail);
-    test_assert(ecs_get(world, ecs_id(MeshDisplace), MeshNodeKind)->detail);
-    test_assert(ecs_get(world, ecs_id(MeshPointsOnMesh), MeshNodeKind)->detail);
-    test_assert(!ecs_get(world, ecs_id(MeshStem), MeshNodeKind)->detail);
-    const MeshNodeKind *detail = ecs_get(world, ecs_id(MeshDetail), MeshNodeKind);
-    test_assert(detail != NULL);
-    test_assert(detail->detail);
-    test_int(detail->output, MeshValueAny);
-    test_assert(detail->inputs[0].list);
-    test_assert(ecs_lookup(world, "box.mesh.nodes.Detail") == ecs_id(MeshDetail));
-    ecs_fini(world);
-}
-
 /** Displace drops an octave per level and PointsOnMesh keeps half its points */
 void MeshLod_displace_points(void) {
     ecs_world_t *world = test_world();

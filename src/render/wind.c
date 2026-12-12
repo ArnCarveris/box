@@ -54,21 +54,6 @@ double box_render_wind_clock_rate(
     return result < 1.0 ? result : 1.0;
 }
 
-/** Wrap a value to 0..period in double precision and round it to a float below the period.
- *
- * @param v The value
- * @param period The period, positive
- * @return The wrapped value
- */
-static float box_wind_wrap_float(
-    double v,
-    double period)
-{
-    float result = (float)box_wrap(v, period);
-
-    return result >= (float)period ? 0.0f : result;
-}
-
 void box_render_wind_advance(
     const Wind *wind,
     double delta,
@@ -132,9 +117,9 @@ void box_render_wind_frame(
         sway = 0.0;
     }
 
-    out->offset[0] = box_wind_wrap_float(sx - origin[0], period);
-    out->offset[1] = box_wind_wrap_float(sz - origin[2], period);
-    out->sway = box_wind_wrap_float(
+    out->offset[0] = box_wrapf(sx - origin[0], period);
+    out->offset[1] = box_wrapf(sz - origin[2], period);
+    out->sway = box_wrapf(
         sway - 0.5 * along * (double)out->frequency / (2.0 * GLM_PI), 1.0);
     if (s) {
         out->time = isfinite(s->time) ? s->time : 0.0;
@@ -198,7 +183,7 @@ void box_render_wind_pack(
     out->wind_flutter = isfinite(sway->flutter) && sway->flutter > 0.0f ? sway->flutter : 0.0f;
     out->wind_reach = isfinite(sway->flutter_reach)
         ? glm_max(sway->flutter_reach, BOX_RENDER_WIND_MIN) : BOX_MATERIAL_SWAY_FLUTTER_REACH;
-    out->wind_flutter_phase = box_wind_wrap_float(frequency * wind->clock, 1.0);
+    out->wind_flutter_phase = box_wrapf(frequency * wind->clock, 1.0);
     out->flags = BOX_RENDER_WIND_PRESENT;
     if (sway->local_base) {
         out->flags |= BOX_RENDER_WIND_LOCAL;
@@ -220,7 +205,7 @@ void box_render_wind_pack(
         }
 
         out->wind_branch = isfinite(sway->branch) ? sway->branch : 0.0f;
-        out->wind_branch_phase = box_wind_wrap_float(branch * wind->clock, 1.0);
+        out->wind_branch_phase = box_wrapf(branch * wind->clock, 1.0);
         out->motion_branch = (float)branch;
     }
 done:

@@ -1,0 +1,147 @@
+{
+    "id": "widgets",
+    "type": "application",
+    "value": {
+        "public": false,
+        "use": [
+            "box"
+        ]
+    },
+    "lang.c": {
+        "include": [
+            "../../../src/render",
+            "../../../src/picking"
+        ]
+    },
+    "test": {
+        "testsuites": [
+            {
+                "id": "Basics",
+                "testcases": [
+                    "button_click",
+                    "button_release_outside",
+                    "button_enter",
+                    "button_space",
+                    "button_action",
+                    "checkbox_click",
+                    "checkbox_space",
+                    "switch_click",
+                    "switch_space",
+                    "radio_click",
+                    "radio_arrows",
+                    "radio_one_tab_stop",
+                    "slider_drag",
+                    "slider_track_click",
+                    "slider_arrows",
+                    "slider_home_end",
+                    "slider_step_snapping",
+                    "slider_clamping",
+                    "stepper_buttons",
+                    "stepper_keys",
+                    "stepper_inside_border",
+                    "disabled_ignore_clicks",
+                    "disabled_skip_tab",
+                    "disabled_no_feedback",
+                    "tab_order",
+                    "focus_ring_after_tab"
+                ]
+            },
+            {
+                "id": "Text",
+                "testcases": [
+                    "type_name",
+                    "password",
+                    "disabled",
+                    "read_only",
+                    "tab_between",
+                    "submit_label"
+                ]
+            },
+            {
+                "id": "Containers",
+                "testcases": [
+                    "dropdown_click_opens",
+                    "dropdown_keys_open",
+                    "dropdown_click_selects",
+                    "dropdown_hover_highlights",
+                    "dropdown_keys_select",
+                    "dropdown_escape_keeps",
+                    "dropdown_press_outside_closes",
+                    "dropdown_list_covers_below",
+                    "dropdown_opens_upward",
+                    "dropdown_list_hides_scrolled_out",
+                    "dropdown_space_binding",
+                    "tabs_click",
+                    "tabs_arrows",
+                    "tabs_one_tab_stop",
+                    "tabs_hidden_page",
+                    "tabs_inside_border",
+                    "scroll_wheel",
+                    "scroll_wheel_clamps",
+                    "scroll_thumb_drag",
+                    "scroll_track_pages",
+                    "scroll_keys",
+                    "scroll_clips_picking",
+                    "scroll_nested",
+                    "scroll_bar_clipped_by_page",
+                    "scroll_bar_inside_border",
+                    "scroll_bar_opaque",
+                    "scroll_bar_follows_scroll",
+                    "scroll_corner",
+                    "scroll_thumb_hover",
+                    "scroll_ring_under_bar",
+                    "panel_title_clipped",
+                    "list_click_selects",
+                    "list_keys",
+                    "list_keeps_selection_in_view",
+                    "list_change_once",
+                    "list_200_items",
+                    "collapsible_click",
+                    "collapsible_keys",
+                    "collapsible_hides_content",
+                    "collapsible_content_activation"
+                ]
+            },
+            {
+                "id": "Tooltip",
+                "testcases": [
+                    "hidden_by_default",
+                    "shows_after_delay",
+                    "hides_on_leave",
+                    "hides_on_press",
+                    "disabled_parent",
+                    "deleted_parent",
+                    "click_passes_through",
+                    "not_clipped_in_scroll"
+                ]
+            },
+            {
+                "id": "Modal",
+                "testcases": [
+                    "closed_by_default",
+                    "open_covers_window",
+                    "close_button",
+                    "escape",
+                    "backdrop_dismiss",
+                    "backdrop_no_dismiss",
+                    "tab_cycles",
+                    "focus_returns",
+                    "set_mut_no_change"
+                ]
+            },
+            {
+                "id": "Gallery",
+                "testcases": [
+                    "scene_loads",
+                    "theme_switch",
+                    "form_apply",
+                    "form_reset",
+                    "form_enter_applies",
+                    "keyboard_only",
+                    "cursors",
+                    "resize"
+                ]
+            }
+        ]
+    }
+}

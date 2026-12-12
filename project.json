@@ -36,6 +36,9 @@
             "defines": [
                 "BOX_RENDER_WGPU",
                 "_GNU_SOURCE"
+            ],
+            "cflags": [
+                "-fno-math-errno"
             ]
         },
         "${os Windows}": {

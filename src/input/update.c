@@ -530,7 +530,8 @@ static void box_input_apply(
     bool paste;
     switch (ev->kind) {
     case InputKeyDown:
-        paste = box_input_paste_shortcut(dev, ev) && (synthetic || !dev->backend.clipboard_set);
+        paste = box_input_paste_shortcut(dev, ev) &&
+            (synthetic || dev->backend.clipboard_get || !dev->backend.clipboard_set);
         box_input_press_block(world, dev, in, ev->key);
         box_input_key_down(dev, in, ev->key, ev->repeat);
         if (paste) {

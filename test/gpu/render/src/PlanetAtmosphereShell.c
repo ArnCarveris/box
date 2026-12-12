@@ -62,16 +62,10 @@ static ecs_world_t* pa_world(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.sky = {255, 255, 255}, .ground = {255, 255, 255},
@@ -365,32 +359,35 @@ static unsigned char* pa_day(
 }
 
 /** With the default Rayleigh scattering the limb of the day side, just outside the ground, is
- * brighter than the black background and blue dominant. */
-void PlanetAtmosphereShell_day_limb_blue(void) {
+ * brighter than the black background and blue dominant, a pixel whose ray passes outside the top
+ * sphere keeps the background, and the lit surface at the center of the disk is hazed: it differs
+ * from the same scene without the component. */
+void PlanetAtmosphereShell_day_shell(void) {
     // planet_atmosphere/shell
-    int32_t limb[2];
-    unsigned char *px = pa_day(true, "planet_day_limb.png");
+    int32_t limb[2], out[2];
+    unsigned char *px = pa_day(true, "planet_day.png");
+    unsigned char *base = pa_day(false, "planet_day_base.png");
     pa_limb(3, 0, 0, 1, 0, PA_LIMB, limb);
     const unsigned char *p = pa_px(px, limb[0], limb[1]);
     pa_print("day limb", p);
     test_assert(p[0] + p[1] + p[2] > 60);
     test_assert(p[2] > p[0] + 10);
     test_assert(p[2] >= p[1]);
-    stbi_image_free(px);
-}
 
-/** A pixel whose ray passes outside the top sphere keeps the background. */
-void PlanetAtmosphereShell_outside_top_unchanged(void) {
-    // planet_atmosphere/shell
-    int32_t out[2];
-    unsigned char *px = pa_day(true, "planet_outside.png");
-    unsigned char *base = pa_day(false, "planet_outside_base.png");
     pa_limb(3, 0, 0, 1, 0, 1.3f, out);
     test_assert(pa_diff(pa_px(px, out[0], out[1]), pa_px(base, out[0], out[1])) <= 1);
     test_assert(pa_px(px, out[0], out[1])[2] <= 1);
     pa_limb(3, 0, 0, 0, -1, 1.3f, out);
     test_assert(pa_diff(pa_px(px, out[0], out[1]), pa_px(base, out[0], out[1])) <= 1);
     test_assert(pa_diff(pa_px(px, 2, 2), pa_px(base, 2, 2)) <= 1);
+
+    p = pa_px(px, PA_SIZE / 2, PA_SIZE / 2);
+    const unsigned char *b = pa_px(base, PA_SIZE / 2, PA_SIZE / 2);
+    pa_print("hazed", p);
+    pa_print("bare", b);
+    test_assert(b[0] > 20);
+    test_assert(pa_diff(p, b) >= 3);
+    test_assert((int32_t)p[2] - (int32_t)b[2] > (int32_t)p[0] - (int32_t)b[0]);
     stbi_image_free(px);
     stbi_image_free(base);
 }
@@ -414,23 +411,6 @@ void PlanetAtmosphereShell_night_limb_dark(void) {
     test_assert(n[0] <= 6 && n[1] <= 6 && n[2] <= 8);
     test_assert(d[2] > 4 * (n[2] + 1));
     stbi_image_free(px);
-}
-
-/** The lit surface at the center of the disk is hazed: it differs from the same scene without
- * the component. */
-void PlanetAtmosphereShell_surface_hazed(void) {
-    // planet_atmosphere/shell
-    unsigned char *px = pa_day(true, "planet_surface.png");
-    unsigned char *base = pa_day(false, "planet_surface_base.png");
-    const unsigned char *p = pa_px(px, PA_SIZE / 2, PA_SIZE / 2);
-    const unsigned char *b = pa_px(base, PA_SIZE / 2, PA_SIZE / 2);
-    pa_print("hazed", p);
-    pa_print("bare", b);
-    test_assert(b[0] > 20);
-    test_assert(pa_diff(p, b) >= 3);
-    test_assert((int32_t)p[2] - (int32_t)b[2] > (int32_t)p[0] - (int32_t)b[0]);
-    stbi_image_free(px);
-    stbi_image_free(base);
 }
 
 /** Without Rayleigh and Mie scattering and ozone the shell renders nothing. */

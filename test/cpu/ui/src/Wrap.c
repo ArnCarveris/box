@@ -18,6 +18,7 @@ void Wrap_fixed_panel_grows_in_height(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -56,6 +57,7 @@ void Wrap_panel_width_change_rewraps(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -108,6 +110,7 @@ void Wrap_longest_word_is_minimum(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -137,6 +140,7 @@ void Wrap_fixed_width_text(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -171,6 +175,7 @@ void Wrap_fit_text_wraps_unless_newlines(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -207,6 +212,7 @@ void Wrap_text_width_still_applies(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -244,6 +250,7 @@ void Wrap_value_change_rewraps(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -282,6 +289,7 @@ void Wrap_text_removed_drops_its_size(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t col = ecs_new(world);
@@ -309,6 +317,7 @@ void Wrap_leaving_the_tree_unwraps(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -350,6 +359,7 @@ void Wrap_lines_align_in_the_box(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -384,6 +394,7 @@ void Wrap_grow_paragraph_in_fit_card(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
@@ -419,6 +430,7 @@ void Wrap_script_paragraph(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     const char *code =
@@ -457,6 +469,7 @@ static ecs_world_t* wrap_font_world(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     *font = ecs_lookup(world, "box.text.DefaultFont");
     ecs_entity_t ref = ecs_new(world);

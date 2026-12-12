@@ -9,6 +9,7 @@
 
 #include "index.h"
 #include "../terrain/terrain.h"
+#include "../geometry/mesh_cache.h"
 
 /** State of one query over the trees of a scene */
 typedef struct box_spatial_walk_t {
@@ -452,6 +453,44 @@ bool box_spatial_bounds(
 
     if (result && scene) {
         *scene = in;
+    }
+
+    return result;
+}
+
+int32_t box_scene_bounds(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    vec3 min,
+    vec3 max,
+    ecs_vec_t *corners)
+{
+    int32_t result = 0, i, c;
+    vec3 lo, hi, all_lo = {FLT_MAX, FLT_MAX, FLT_MAX}, all_hi = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+    ecs_iter_t it = ecs_each(ECS_CONST_CAST(ecs_world_t*, world), ShapeMesh);
+    while (ecs_each_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t in;
+            if (!box_spatial_bounds(world, it.entities[i], &in, lo, hi) || in != scene) {
+                continue;
+            }
+
+            glm_vec3_minv(all_lo, lo, all_lo);
+            glm_vec3_maxv(all_hi, hi, all_hi);
+            for (c = 0; corners && c < 8; c ++) {
+                float *point = *ecs_vec_append_t(NULL, corners, vec3);
+                point[0] = c & 1 ? hi[0] : lo[0];
+                point[1] = c & 2 ? hi[1] : lo[1];
+                point[2] = c & 4 ? hi[2] : lo[2];
+            }
+
+            result ++;
+        }
+    }
+
+    if (result) {
+        glm_vec3_copy(all_lo, min);
+        glm_vec3_copy(all_hi, max);
     }
 
     return result;

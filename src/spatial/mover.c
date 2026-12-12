@@ -17,28 +17,6 @@
  * instead of moving the members that changed */
 #define BOX_SPATIAL_MOVER_REBUILD (4)
 
-void box_spatial_bounds_of(
-    const vec3 l_min,
-    const vec3 l_max,
-    const float *m,
-    vec3 min,
-    vec3 max)
-{
-    vec3 c, e;
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        c[i] = (l_min[i] + l_max[i]) * 0.5f;
-        e[i] = (l_max[i] - l_min[i]) * 0.5f;
-    }
-
-    for (i = 0; i < 3; i ++) {
-        float wc = m[12 + i] + m[i] * c[0] + m[4 + i] * c[1] + m[8 + i] * c[2];
-        float we = fabsf(m[i]) * e[0] + fabsf(m[4 + i]) * e[1] + fabsf(m[8 + i]) * e[2];
-        min[i] = wc - we;
-        max[i] = wc + we;
-    }
-}
-
 box_spatial_mover_t* box_spatial_mover(
     const box_spatial_t *index,
     int32_t mover)
@@ -445,7 +423,7 @@ static bool box_spatial_mover_leaf(
 {
     vec3 min, max;
     bool result = true;
-    box_spatial_bounds_of(m->min, m->max, &m->pose[0][0], min, max);
+    box_transform_bounds_mat4(m->pose, m->min, m->max, min, max);
     if (m->item >= 0 && scene != m->scene) {
         box_spatial_scene_t *old = box_spatial_scene(index, m->scene);
         if (old) {
@@ -488,7 +466,7 @@ static void box_spatial_member_bound(
     mat4 rel;
     vec3 min, max;
     box_spatial_member_frame(world, m->frame, pose, inv, mb->entity, rel);
-    box_spatial_bounds_of(mb->shape_min, mb->shape_max, &rel[0][0], min, max);
+    box_transform_bounds_mat4(rel, mb->shape_min, mb->shape_max, min, max);
     box_spatial_member_fit(m, member, min, max, changed);
 }
 
@@ -695,5 +673,5 @@ void box_spatial_member_bounds(
         box_transform_mat4(t, NULL, pose);
     }
 
-    box_spatial_bounds_of(m->shape_min, m->shape_max, &pose[0][0], min, max);
+    box_transform_bounds_mat4(pose, m->shape_min, m->shape_max, min, max);
 }

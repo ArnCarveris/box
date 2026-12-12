@@ -174,6 +174,62 @@ static uint32_t box_gen_layer_seed(
     return box_gen_hash(h, (uint32_t)layer->kind);
 }
 
+/** Blend the gradients of the corners of a lattice cell at a position in the cell.
+ *
+ * @param corners Gradient index of the corners, left and right of the top, then of the bottom
+ * @param fx Position across in the cell, 0..1
+ * @param fy Position down in the cell, 0..1
+ * @param u Fade of fx
+ * @param v Fade of fy
+ * @return The noise, within +-sqrt(2) / 2
+ */
+static double box_gen_perlin_blend(
+    const uint32_t *corners,
+    double fx,
+    double fy,
+    double u,
+    double v)
+{
+    double dot[4];
+    int32_t c;
+    for (c = 0; c < 4; c ++) {
+        int32_t cx = c & 1, cy = c >> 1;
+        const double *g = box_gen_grad[corners[c]];
+        dot[c] = g[0] * (fx - cx) + g[1] * (fy - cy);
+    }
+
+    double top = dot[0] + (dot[1] - dot[0]) * u;
+    double bottom = dot[2] + (dot[3] - dot[2]) * u;
+
+    return top + (bottom - top) * v;
+}
+
+/** Get the fade of a position in a lattice cell.
+ *
+ * @param f The position, 0..1
+ * @return The fade
+ */
+static double box_gen_fade(
+    double f)
+{
+    return f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+}
+
+/** Get the gradient index of a lattice point.
+ *
+ * @param seed Seed of the lattice
+ * @param x Column of the point, wrapped
+ * @param y Row of the point, wrapped
+ * @return Index in box_gen_grad
+ */
+static uint32_t box_gen_gradient(
+    uint32_t seed,
+    int32_t x,
+    int32_t y)
+{
+    return box_gen_hash(box_gen_hash(seed, (uint32_t)x), (uint32_t)y) & 15;
+}
+
 /** Evaluate periodic gradient noise.
  *
  * @param seed Seed of the lattice
@@ -191,20 +247,90 @@ static double box_gen_perlin(
     int32_t py)
 {
     int32_t ix = (int32_t)floor(x), iy = (int32_t)floor(y), c;
-    double fx = x - ix, fy = y - iy, dot[4];
+    double fx = x - ix, fy = y - iy;
+    uint32_t corners[4];
     for (c = 0; c < 4; c ++) {
-        int32_t cx = c & 1, cy = c >> 1;
-        uint32_t h = box_gen_hash(seed, (uint32_t)box_gen_wrap(ix + cx, px));
-        const double *g = box_gen_grad[box_gen_hash(h, (uint32_t)box_gen_wrap(iy + cy, py)) & 15];
-        dot[c] = g[0] * (fx - cx) + g[1] * (fy - cy);
+        corners[c] = box_gen_gradient(seed, box_gen_wrap(ix + (c & 1), px),
+            box_gen_wrap(iy + (c >> 1), py));
     }
 
-    double u = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
-    double v = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0);
-    double top = dot[0] + (dot[1] - dot[0]) * u;
-    double bottom = dot[2] + (dot[3] - dot[2]) * u;
+    return box_gen_perlin_blend(corners, fx, fy, box_gen_fade(fx), box_gen_fade(fy));
+}
 
-    return top + (bottom - top) * v;
+/** Add an octave of periodic gradient noise to a field. The gradients of the lattice are a
+ * table and the terms of a column or row are computed once, unless the lattice has more points
+ * than the field has pixels.
+ *
+ * @param seed Seed of the lattice
+ * @param px Lattice cells across, the period
+ * @param py Lattice cells down, the period
+ * @param amp Amplitude of the octave
+ * @param width Width in pixels
+ * @param height Height in pixels
+ * @param sum The field the noise is added to
+ */
+static void box_gen_noise_octave(
+    uint32_t seed,
+    int32_t px,
+    int32_t py,
+    double amp,
+    int32_t width,
+    int32_t height,
+    double *sum)
+{
+    int32_t x, y, c;
+    if ((int64_t)px * py > (int64_t)width * height) {
+        for (y = 0; y < height; y ++) {
+            double ny = (y + 0.5) * py / height;
+            for (x = 0; x < width; x ++) {
+                double nx = (x + 0.5) * px / width;
+                sum[y * width + x] += amp * box_gen_perlin(seed, nx, ny, px, py);
+            }
+        }
+
+        goto done;
+    }
+
+    uint8_t *grad = ecs_os_malloc_n(uint8_t, px * py);
+    int32_t *col = ecs_os_malloc_n(int32_t, width * 2);
+    double *cf = ecs_os_malloc_n(double, width * 2);
+    for (y = 0; y < py; y ++) {
+        for (x = 0; x < px; x ++) {
+            grad[y * px + x] = (uint8_t)box_gen_gradient(seed, x, y);
+        }
+    }
+
+    for (x = 0; x < width; x ++) {
+        double nx = (x + 0.5) * px / width;
+        int32_t ix = (int32_t)floor(nx);
+        col[x * 2] = box_gen_wrap(ix, px);
+        col[x * 2 + 1] = box_gen_wrap(ix + 1, px);
+        cf[x * 2] = nx - ix;
+        cf[x * 2 + 1] = box_gen_fade(cf[x * 2]);
+    }
+
+    for (y = 0; y < height; y ++) {
+        double ny = (y + 0.5) * py / height;
+        int32_t iy = (int32_t)floor(ny);
+        double fy = ny - iy, v = box_gen_fade(fy);
+        const uint8_t *top = &grad[box_gen_wrap(iy, py) * px];
+        const uint8_t *bottom = &grad[box_gen_wrap(iy + 1, py) * px];
+        for (x = 0; x < width; x ++) {
+            uint32_t corners[4];
+            for (c = 0; c < 4; c ++) {
+                corners[c] = (c >> 1 ? bottom : top)[col[x * 2 + (c & 1)]];
+            }
+
+            sum[y * width + x] += amp * box_gen_perlin_blend(corners, cf[x * 2], fy,
+                cf[x * 2 + 1], v);
+        }
+    }
+
+    ecs_os_free(cf);
+    ecs_os_free(col);
+    ecs_os_free(grad);
+done:
+    return;
 }
 
 /** Fill a GenNoise layer: fbm of periodic gradient noise.
@@ -222,7 +348,7 @@ static void box_gen_noise(
     int32_t height,
     float *value)
 {
-    int32_t octaves = layer->octaves > 0 ? layer->octaves : 1, o, x, y;
+    int32_t octaves = layer->octaves > 0 ? layer->octaves : 1, o;
     double frequency = layer->frequency > 0 ? layer->frequency : 4.0;
     double lacunarity = layer->lacunarity > 0 ? layer->lacunarity : 2.0;
     double gain = layer->gain > 0 ? layer->gain : 0.5;
@@ -236,14 +362,7 @@ static void box_gen_noise(
         int32_t py = box_gen_round((double)px * height / width);
         py = py < 1 ? 1 : (py > BOX_GEN_MAX_COUNT ? BOX_GEN_MAX_COUNT : py);
         uint32_t s = box_gen_hash(box_gen_hash(seed, (uint32_t)o), (uint32_t)px);
-        for (y = 0; y < height; y ++) {
-            double ny = (y + 0.5) * py / height;
-            for (x = 0; x < width; x ++) {
-                double nx = (x + 0.5) * px / width;
-                sum[y * width + x] += amp * box_gen_perlin(s, nx, ny, px, py);
-            }
-        }
-
+        box_gen_noise_octave(s, px, py, amp, width, height, sum);
         norm += amp;
         amp *= gain;
         frequency *= lacunarity;

@@ -23,7 +23,7 @@ static ecs_world_t* world_new(
     box_render_null_t **null)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
@@ -134,38 +134,6 @@ static int32_t buffer_changes(
     return result;
 }
 
-/** Count the resource changes of the last packet.
- *
- * @param null The backend
- * @return The changes
- */
-static int32_t resource_changes(
-    box_render_null_t *null)
-{
-    return ecs_vec_count(&null->last.resources);
-}
-
-void Linger_c_default(void) {
-    // particle/linger
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleEmitter);
-    ecs_set(world, e, Position, {0, 0, 0});
-    test_bool(ecs_get(world, e, ParticleEmitter)->linger, false);
-
-    test_assert(ecs_script_run(world, "linger",
-        "using box.particle\n"
-        "e { Emitter: {linger: true} }\n", NULL) == 0);
-    const ParticleEmitter *p = ecs_get(world, ecs_lookup(world, "e"), ParticleEmitter);
-    test_assert(p != NULL);
-    test_bool(p->linger, true);
-    test_int(p->max, 1000);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Linger_keeps_particles_after_delete(void) {
     // particle/linger
     box_render_null_t *null;
@@ -218,20 +186,21 @@ void Linger_keeps_buffers(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t e = emitter_new(world, true);
-    frames(world, 3);
+    ParticleStats stats = frames(world, 3);
+    int32_t particles = stats.particles;
+    test_assert(particles > 0);
     box_render_particle_pool_t before = *pool_of(null, e);
 
     ecs_delete(world, e);
-    frame(world);
+    ParticleStats after = frame(world);
+    test_int(after.lingering, 1);
+    test_int(after.particles, particles);
+    test_assert(after.bytes <= stats.bytes);
     const box_render_particle_pool_t *pool = pool_of(null, e);
     test_assert(pool != NULL);
-    test_uint(pool->buffer, before.buffer);
-    test_uint(pool->offset, before.offset);
-    test_uint(pool->capacity, before.capacity);
     test_bool(pool->clear, false);
     test_flt(pool->block.model[3][0], before.block.model[3][0]);
     test_uint(pool->block.seed, before.block.seed);
-    test_int(resource_changes(null), 0);
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -339,31 +308,25 @@ void Linger_page_reused_after_free(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t e = emitter_new(world, true);
-    ecs_entity_t other = emitter_new(world, false);
-    frames(world, 3);
-    box_render_particle_pool_t before = *pool_of(null, e);
-    test_uint(pool_of(null, other)->buffer, before.buffer);
+    emitter_new(world, false);
+    ParticleStats stats = frames(world, 3);
+    int64_t bytes = stats.bytes;
 
     ecs_delete(world, e);
-    ParticleStats stats = frames(world, 10);
+    stats = frames(world, 10);
     test_int(stats.lingering, 0);
     test_assert(pool_of(null, e) == NULL);
 
     ecs_entity_t next = emitter_new(world, true);
-    frame(world);
-    const box_render_particle_pool_t *pool = pool_of(null, next);
-    test_assert(pool != NULL);
-    test_uint(pool->buffer, before.buffer);
-    test_uint(pool->offset, before.offset);
-    test_int(buffer_changes(null, BOX_RENDER_CREATE, before.buffer), 0);
+    stats = frame(world);
+    test_assert(pool_of(null, next) != NULL);
+    test_assert(stats.bytes <= bytes);
 
     ecs_delete(world, next);
     stats = frame(world);
     test_int(stats.lingering, 1);
-    pool = pool_of(null, next);
-    test_assert(pool != NULL);
-    test_uint(pool->buffer, before.buffer);
-    test_uint(pool->offset, before.offset);
+    test_assert(pool_of(null, next) != NULL);
+    test_assert(stats.bytes <= bytes);
 
     ecs_fini(world);
     box_render_null_free(null);

@@ -10,11 +10,11 @@ using box.light
 // rectangular outline; an ellipsoid of the same box, round; a low ground mist box with
 // height_falloff, which thins out toward its top instead of ending in a flat face; and a noisy
 // box with edge_noise 1, whose faded border the noise erodes into billows that drift with its
-// wind. The visual runner captures frame 30, after the history of the froxel grid has
-// converged, with a fixed delta of 1/60 s, so the wind has moved the noise by the same distance
+// wind. The visual runner captures frame 10, after the history of the froxel grid has
+// converged, with a fixed delta of 1/20 s, so the wind has moved the noise by the same distance
 // on every run.
-// frames: 30
-
+// frames: 10
+// delta-time: 1/20
 camera {
   Position: {0, 7, 20}
   Rotation: {-0.4, 0, 0}

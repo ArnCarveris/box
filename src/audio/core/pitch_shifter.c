@@ -31,9 +31,7 @@ static int32_t box_audio_pitch_shifter_length(
 int32_t box_audio_pitch_shifter_floats(
     float sample_rate)
 {
-    float rate = sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
-
-    return box_audio_pitch_shifter_length(rate) * 2;
+    return box_audio_pitch_shifter_length(sample_rate) * 2;
 }
 
 /** Clamp the params of an effect into the target of its pitch shifter; NaN becomes the low
@@ -73,7 +71,7 @@ static float box_audio_pitch_shifter_ratio(
         cents *= 1 - 2 * ps->target.stereo;
     }
 
-    return (float)box_audio_synth_exp2(
+    return (float)box_audio_exp2(
         ((double)ps->target.semitones * 100.0 + (double)cents) / 1200.0);
 }
 

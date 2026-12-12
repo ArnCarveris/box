@@ -539,19 +539,22 @@ void MeshNodes_points_on_curves_range(void) {
     ecs_fini(world);
 }
 
-/** Evaluate jittered points on a rail in a new world.
+/** Evaluate jittered points on a curve.
  *
+ * @param world The world
+ * @param curve The curve node
+ * @param name Name of the points node
  * @param seed Seed of the jitter
  * @return The x of each of 9 points, freed by the caller
  */
 static float* jittered(
+    ecs_world_t *world,
+    ecs_entity_t curve,
+    const char *name,
     int32_t seed)
 {
-    ecs_world_t *world = test_world();
-    test_rail_t r;
-    test_rail(world, 0, &r);
-    ecs_entity_t node = node_of(world, "jittered", ecs_id(MeshPointsOnCurves),
-        &(MeshPointsOnCurves){ .curves = r.curve, .count = 9, .jitter = 0.8f, .seed = seed });
+    ecs_entity_t node = node_of(world, name, ecs_id(MeshPointsOnCurves),
+        &(MeshPointsOnCurves){ .curves = curve, .count = 9, .jitter = 0.8f, .seed = seed });
     box_mg_value_t *v = test_eval(world, node);
     float *result = ecs_os_malloc_n(float, 9);
     int32_t i;
@@ -563,18 +566,23 @@ static float* jittered(
     }
 
     box_mg_value_release(v);
-    ecs_fini(world);
 
     return result;
 }
 
 void MeshNodes_points_on_curves_jitter(void) {
-    float *a = jittered(1), *b = jittered(1), *c = jittered(2);
+    ecs_world_t *world = test_world();
+    test_rail_t r;
+    test_rail(world, 0, &r);
+    float *a = jittered(world, r.curve, "a", 1);
+    float *b = jittered(world, r.curve, "b", 1);
+    float *c = jittered(world, r.curve, "c", 2);
     test_assert(!memcmp(a, b, sizeof(float) * 9));
     test_assert(memcmp(a, c, sizeof(float) * 9) != 0);
     ecs_os_free(a);
     ecs_os_free(b);
     ecs_os_free(c);
+    ecs_fini(world);
 }
 
 void MeshNodes_points_on_mesh_count(void) {
@@ -608,31 +616,39 @@ void MeshNodes_points_on_mesh_count(void) {
     ecs_fini(world);
 }
 
-/** Scatter points on a sphere in a new world.
+/** Scatter points on a sphere.
  *
+ * @param world The world
+ * @param ball The sphere node
+ * @param name Name of the points node
  * @param seed Seed of the placement
  * @return The hash of the points
  */
 static uint64_t scattered(
+    ecs_world_t *world,
+    ecs_entity_t ball,
+    const char *name,
     int32_t seed)
 {
-    ecs_world_t *world = test_world();
-    ecs_entity_t ball = sphere_node(world, "ball", true);
-    ecs_entity_t node = node_of(world, "scatter", ecs_id(MeshPointsOnMesh),
+    ecs_entity_t node = node_of(world, name, ecs_id(MeshPointsOnMesh),
         &(MeshPointsOnMesh){ .mesh = ball, .count = 40, .seed = seed });
     box_mg_value_t *v = test_eval(world, node);
     uint64_t result = box_mg_value_hash(0, v);
     test_int(v->points.count, 40);
     box_mg_value_release(v);
-    ecs_fini(world);
 
     return result;
 }
 
 void MeshNodes_points_on_mesh_seeded(void) {
-    uint64_t a = scattered(3), b = scattered(3), c = scattered(4);
+    ecs_world_t *world = test_world();
+    ecs_entity_t ball = sphere_node(world, "ball", true);
+    uint64_t a = scattered(world, ball, "a", 3);
+    uint64_t b = scattered(world, ball, "b", 3);
+    uint64_t c = scattered(world, ball, "c", 4);
     test_assert(a == b);
     test_assert(a != c);
+    ecs_fini(world);
 }
 
 void MeshNodes_points_on_mesh_spacing(void) {
@@ -679,31 +695,39 @@ void MeshNodes_instance_on_points(void) {
     ecs_fini(world);
 }
 
-/** Displace a sphere in a new world.
+/** Displace a sphere.
  *
+ * @param world The world
+ * @param ball The sphere node
+ * @param name Name of the displace node
  * @param seed Seed of the noise
  * @return The hash of the mesh
  */
 static uint64_t displaced(
+    ecs_world_t *world,
+    ecs_entity_t ball,
+    const char *name,
     int32_t seed)
 {
-    ecs_world_t *world = test_world();
-    ecs_entity_t ball = sphere_node(world, "ball", true);
-    ecs_entity_t node = node_of(world, "rough", ecs_id(MeshDisplace),
+    ecs_entity_t node = node_of(world, name, ecs_id(MeshDisplace),
         &(MeshDisplace){ .mesh = ball, .amount = 0.1f, .frequency = 3, .octaves = 3,
             .seed = seed });
     box_mg_value_t *v = test_eval(world, node);
     uint64_t result = box_mg_value_hash(0, v);
     box_mg_value_release(v);
-    ecs_fini(world);
 
     return result;
 }
 
 void MeshNodes_displace_seeded(void) {
-    uint64_t a = displaced(1), b = displaced(1), c = displaced(2);
+    ecs_world_t *world = test_world();
+    ecs_entity_t ball = sphere_node(world, "ball", true);
+    uint64_t a = displaced(world, ball, "a", 1);
+    uint64_t b = displaced(world, ball, "b", 1);
+    uint64_t c = displaced(world, ball, "c", 2);
     test_assert(a == b);
     test_assert(a != c);
+    ecs_fini(world);
 }
 
 void MeshNodes_displace_along_normal(void) {

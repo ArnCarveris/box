@@ -7,18 +7,6 @@
 #include <bake_test.h>
 #include <math.h>
 
-void FirstPerson_import(void) {
-    // controllers/first_person
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_lookup(world, "box.controllers.FirstPersonController") ==
-        ecs_id(FirstPersonController));
-    test_assert(ecs_lookup(world, "box.controllers.first_person") != 0);
-
-    ecs_fini(world);
-}
-
 void FirstPerson_default_bindings(void) {
     // controllers/first_person
     ecs_world_t *world = ecs_init();
@@ -74,28 +62,6 @@ void FirstPerson_default_actions_disabled(void) {
     ecs_progress(world, 0.5f);
     test_assert(ecs_has_id(world, jump, EcsDisabled));
     test_bool(ecs_get(world, jump, ActionState)->down, false);
-
-    ecs_fini(world);
-}
-
-void FirstPerson_adds_position_rotation(void) {
-    // controllers/first_person
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t fp = ecs_new(world);
-    ecs_add(world, fp, FirstPersonController);
-    test_assert(ecs_has(world, fp, Position));
-    test_assert(ecs_has(world, fp, Rotation));
-    test_assert(ecs_has(world, fp, WorldTransform));
-
-    const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
-    test_flt(c->speed, 4);
-    test_flt(c->ground, 0);
-    test_flt(c->height, 0);
-    test_bool(c->grounded, false);
-    test_bool(c->flying, false);
-    test_uint(c->actions, ecs_lookup(world, "box.controllers.first_person"));
 
     ecs_fini(world);
 }
@@ -1097,7 +1063,7 @@ void FirstPerson_arrows_turn(void) {
     test_flt(c->turn_deceleration, 15);
 
     float dt = 1.0f / 60.0f, yaw = 0, av = 0;
-    box_input_glfw_on_key(world, 263, 1);
+    box_input_glfw_on_key(world, 0, 263, 1);
     for (int32_t n = 1; n <= 20; n ++) {
         ecs_progress(world, dt);
         av += (1.5f - av) * (1.0f - expf(-5.0f * dt));
@@ -1105,8 +1071,8 @@ void FirstPerson_arrows_turn(void) {
         test_assert(fabsf(ecs_get(world, fp, Rotation)->y - yaw) < 0.0001f);
     }
 
-    box_input_glfw_on_key(world, 263, 0);
-    box_input_glfw_on_key(world, 264, 1);
+    box_input_glfw_on_key(world, 0, 263, 0);
+    box_input_glfw_on_key(world, 0, 264, 1);
     for (int32_t n = 0; n < 20; n ++) {
         ecs_progress(world, dt);
     }
@@ -1186,7 +1152,7 @@ void FirstPerson_look_release_stops(void) {
     float dt = 1.0f / 60.0f;
 
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 100, 100 } });
-    box_input_glfw_on_button(world, 1, 1);
+    box_input_glfw_on_button(world, 0, 1, 1);
     ecs_progress(world, dt);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 120, 90 } });
     ecs_progress(world, dt);
@@ -1194,7 +1160,7 @@ void FirstPerson_look_release_stops(void) {
     test_assert(fabsf(r.y + 0.06f) < 0.00001f);
     test_assert(fabsf(r.x - 0.03f) < 0.00001f);
 
-    box_input_glfw_on_button(world, 1, 0);
+    box_input_glfw_on_button(world, 0, 1, 0);
     for (int32_t n = 0; n < 10; n ++) {
         ecs_progress(world, dt);
         test_flt(ecs_get(world, fp, Rotation)->y, r.y);

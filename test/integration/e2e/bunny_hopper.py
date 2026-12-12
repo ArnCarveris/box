@@ -1,17 +1,17 @@
 """The bunny hopper driven through its command port: SPACE hops and double jumps, carrots that
 pass the bunny count in BunnyGame and the HUD, a run without jumps ends in the game over panel,
 R starts a new run, landings play particles that fade, and the HUD's life icon loads from the
-app's own assets.
+app's own assets, all in one run of the game.
 
-Every case runs in a fresh apps/bunnyhopper process with its default scene
-(apps/bunnyhopper/etc/bunnyhopper.flecs, named from the repository root) and gets the App of
-tools/box_client.py; the runner checks after every case that the app logged no error and quits
-cleanly. The runner steps the app by a fixed delta of 1/60 s per frame (--delta-time), and the
-software renderer of the test machines draws the default 1280x1024 window with its effects at
-about 1 frame per second. So every case starts with setup: the window shrinks to 640x480, still
-tall enough for the game over panel, and the world view drops its effects and shadows, which
-takes it to about 10 frames per second; --fps 20 caps it on faster machines. Waits count
-frames, so they hold under load: a frame budget of FPS is one second of the game.
+The case runs in a fresh apps/bunnyhopper process with its default scene and gets the App of
+tools/box_client.py; the runner checks after it that the app logged no error and quits cleanly.
+The runner steps the app by a fixed delta of 1/60 s per frame (--delta-time), and the software
+renderer of the test machines draws the default 1280x1024 window with its effects at about 1
+frame per second. So the case starts with setup: the window shrinks to 640x480, still tall
+enough for the game over panel, and the world view drops its effects and shadows, which takes it
+to about 10 frames per second; --fps 60 caps it at the speed of the game on faster machines, so
+a hop lasts long enough to be seen between two commands. Waits count frames, so they hold under
+load: a frame budget of FPS is one second of the game.
 
 Without jumps the first carrot reaches the bunny about 3 s into a run, the next ones every 1
 to 2 s, and the third hit ends it.
@@ -19,7 +19,7 @@ to 2 s, and the third hit ends it.
 from box_client import DELTA_TIME, mean_luma, parse_value
 
 APP = "apps/bunnyhopper"
-ARGS = ["--fps", "20"]
+ARGS = ["--fps", "60"]
 
 # Frames per second of game time
 FPS = round(1 / float(DELTA_TIME))
@@ -73,18 +73,27 @@ def key(app, name):
     app.wait_input()
 
 
-def test_hop(app):
+def test_game(app):
     setup(app)
+    playing = mean_luma(app.capture("playing", HUD_CAMERA), PANEL_REGION)
     app.expect("get player box.transform.Position.y", "0")
+    app.expect(PARTICLES, "0")
+    app.expect(GAME + "carrots", "0")
+    app.expect(SCORE, '"Carrots: 0"')
+    app.wait_for("get %s box.texture.Status.state" % LIFE_ICON,
+                 lambda out: parse_value(out).endswith("Ready"), what="the life icon loaded")
+    app.expect("get %s box.texture.Texture.width" % LIFE_ICON, "128")
+    app.expect("get %s box.texture.Texture.height" % LIFE_ICON, "128")
+
     key(app, "Space")
     app.wait_for("get player box.transform.Position.y", lambda out: number(out) > 1,
                  frames=JUMP_FRAMES,
                  what="a height above 1 after SPACE")
     app.expect("get player bunnyhopper.BunnyJump.jumps", "1")
-    app.wait_for("get player box.transform.Position.y", lambda out: number(out) == 0,
-                 frames=JUMP_FRAMES,
-                 what="the bunny back on the ground")
+    app.wait_for(PARTICLES, lambda out: int(out) > 0, frames=JUMP_FRAMES,
+                 what="the particles of the landing")
     app.expect("get player bunnyhopper.BunnyJump.jumps", "0")
+    app.wait_for(PARTICLES, "0", frames=DUST_FRAMES)
 
     key(app, "Space")
     app.wait_for("get player box.transform.Position.y", lambda out: number(out) > 1,
@@ -97,13 +106,8 @@ def test_hop(app):
     app.wait_for("get player box.transform.Position.y", lambda out: number(out) == 0,
                  frames=JUMP_FRAMES,
                  what="the bunny back on the ground")
-    app.expect("get player bunnyhopper.BunnyLives.lives_left", "3")
+    app.expect("get player bunnyhopper.BunnyJump.jumps", "0")
 
-
-def test_carrots_count(app):
-    setup(app)
-    app.expect(GAME + "carrots", "0")
-    app.expect(SCORE, '"Carrots: 0"')
     app.wait_for(GAME + "carrots", lambda out: int(out) >= 1, frames=CARROT_FRAMES,
                  what="a carrot that passed the bunny")
 
@@ -114,10 +118,6 @@ def test_carrots_count(app):
     out = app.wait_for(SCORE, follows, what="the score text of BunnyGame.carrots")
     app.check(out != '"Carrots: 0"', "the score text is still %s" % out)
 
-
-def test_game_over_and_restart(app):
-    setup(app)
-    playing = mean_luma(app.capture("playing", HUD_CAMERA), PANEL_REGION)
     app.wait_for(STATE % "Over", "true", frames=GAME_OVER_FRAMES, what="the game over state")
     app.expect("get player bunnyhopper.BunnyLives.lives_left", "0")
     app.wait_for(TITLE, '"GAME OVER"')
@@ -137,32 +137,3 @@ def test_game_over_and_restart(app):
     app.wait_for(SCORE, '"Carrots: 0"')
     app.wait_for("ls %s" % SCREEN, lambda out: SCREEN + ".game_over" not in parse_value(out),
                  what="the game over panel gone")
-
-
-def test_particles(app):
-    setup(app)
-    app.expect(PARTICLES, "0")
-    key(app, "Space")
-    app.wait_for("get player bunnyhopper.BunnyJump.jumps", "1", frames=JUMP_FRAMES)
-    app.wait_for(PARTICLES, lambda out: int(out) > 0, frames=JUMP_FRAMES,
-                 what="the particles of the landing")
-    app.expect("get player bunnyhopper.BunnyJump.jumps", "0")
-    app.wait_for(PARTICLES, "0", frames=DUST_FRAMES)
-    app.expect("get player bunnyhopper.BunnyLives.lives_left", "3")
-
-
-def test_life_icon(app):
-    setup(app)
-    app.expect("get %s box.texture.Path.path" % LIFE_ICON,
-               '"apps/bunnyhopper/etc/icons/bunny_life.svg"')
-    app.wait_for("get %s box.texture.Status.state" % LIFE_ICON,
-                 lambda out: parse_value(out).endswith("Ready"),
-                 what="the life icon loaded from apps/bunnyhopper/etc/icons")
-    app.expect("get %s box.texture.Texture.width" % LIFE_ICON, "128")
-    app.expect("get %s box.texture.Texture.height" % LIFE_ICON, "128")
-
-
-def test_quit(app):
-    setup(app)
-    app.expect("logs error", '""')
-    app.quit()

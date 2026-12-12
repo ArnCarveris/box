@@ -267,6 +267,7 @@ void Readiness_decoded_texture_completes_past_held_job(void)
     box_jobs_set_workers(world, 2);
     ecs_singleton_set(world, App, {
         .headless = true, .frames = 1000, .unguarded = true, .unpaced = true });
+    ecs_singleton_set(world, FileWatch, {.interval = -1});
 
     test_int(box_job_submit(world, &(box_job_desc_t){ .work = WorkHold }), 0);
     wait_hold_started();

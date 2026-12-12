@@ -14,8 +14,10 @@ bool box_transitions_slot_leaving(
 {
     const box_transition_node_t *n = box_transitions_node_state(s, node);
 
-    return n && (n->live & (1u << component)) && n->slots[component].present &&
-        n->slots[component].leaving;
+    const box_transition_slot_t *slot = n && (n->live & (1u << component))
+        ? box_transitions_slot(n, component) : NULL;
+
+    return slot && slot->present && slot->leaving;
 }
 
 /** Find the node that leaves a component an entity no longer has, owned or inherited: the

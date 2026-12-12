@@ -5,8 +5,8 @@
 // both read the same gust field at the same moment. A blue column on the left has no
 // global_wind and falls straight down through the same wind.
 //
-// frames: 150
-
+// frames: 30
+// delta-time: 1/12
 using box.transform
 using box.geometry
 using box.material

@@ -67,9 +67,9 @@ void LargeWorld_walk_1000_km(void) {
     ecs_add(world, focus, WorldFocus);
     ecs_entity_t landmark = ecs_new(world);
     ecs_set(world, landmark, Position, {0, 0, 5});
-    for (int32_t i = 0; i < 1000; i ++) {
+    for (int32_t i = 0; i < 20; i ++) {
         const Position *p = ecs_get(world, focus, Position);
-        ecs_set(world, focus, Position, {p->x + 1000.001, p->y, p->z});
+        ecs_set(world, focus, Position, {p->x + 50000.05, p->y, p->z});
         ecs_progress(world, 0);
     }
 

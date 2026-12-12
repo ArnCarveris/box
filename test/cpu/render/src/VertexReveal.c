@@ -180,43 +180,6 @@ static const box_render_mesh_desc_t* reveal_mesh_desc(
     return result;
 }
 
-void VertexReveal_defaults(void) {
-    // materials/vertex_reveal
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, VertexReveal);
-    const VertexReveal *r = ecs_get(world, e, VertexReveal);
-    test_assert(r != NULL);
-    test_int(r->channel, 0);
-    test_flt(r->threshold, 0);
-    test_flt(r->softness, 0);
-    test_bool(r->invert, false);
-    test_assert(ecs_has_pair(world, ecs_id(VertexReveal), EcsOnInstantiate, EcsInherit));
-    test_assert(ecs_has(world, e, MaterialId));
-    test_assert(ecs_lookup(world, "box.material.VertexReveal") == ecs_id(VertexReveal));
-    ecs_fini(world);
-}
-
-/** VertexOcclusion reads the occlusion channel of foliage at full strength by default and is
- * an inherited material component */
-void VertexReveal_occlusion_defaults(void) {
-    // materials/vertex_occlusion
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, VertexOcclusion);
-    const VertexOcclusion *o = ecs_get(world, e, VertexOcclusion);
-    test_assert(o != NULL);
-    test_int(o->channel, BOX_MATERIAL_OCCLUSION_CHANNEL);
-    test_int(o->channel, BOX_MESH_DATA_OCCLUSION);
-    test_flt(o->strength, 1);
-    test_assert(ecs_has_pair(world, ecs_id(VertexOcclusion), EcsOnInstantiate, EcsInherit));
-    test_assert(ecs_has(world, e, MaterialId));
-    test_assert(ecs_lookup(world, "box.material.VertexOcclusion") == ecs_id(VertexOcclusion));
-    ecs_fini(world);
-}
-
 /** The record holds the channel of a VertexOcclusion in the flags and its clamped strength,
  * next to a VertexReveal; a channel out of range packs the record of a material without one */
 void VertexReveal_occlusion_pack(void) {

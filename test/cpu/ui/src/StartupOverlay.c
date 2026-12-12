@@ -101,7 +101,7 @@ static const char* startup_text(
     return t ? t->value : NULL;
 }
 
-void StartupOverlay_closed_by_default(void) {
+void StartupOverlay_opens_while_blocking(void) {
     ecs_world_t *world = startup_world();
     const StartupOverlay *o = ecs_singleton_get(world, StartupOverlay);
     test_assert(o != NULL);
@@ -109,18 +109,12 @@ void StartupOverlay_closed_by_default(void) {
     test_bool(o->open, false);
     test_bool(o->finished, false);
 
-    box_task_report(world, "Blocking work", true, 0, 1);
+    box_task_report(world, "Blocking work", true, 0, 3);
     startup_frames(world, 3);
     test_bool(startup_open(world), false);
     test_assert(ecs_lookup(world, BOX_STARTUP_VIEW) == 0);
     test_assert(ecs_lookup(world, BOX_STARTUP_UI) == 0);
 
-    ecs_fini(world);
-}
-
-void StartupOverlay_opens_while_blocking(void) {
-    ecs_world_t *world = startup_world();
-    box_task_report(world, "Blocking work", true, 0, 3);
     startup_enable(world);
     startup_frames(world, 2);
 
@@ -273,6 +267,7 @@ void StartupOverlay_headless_never_opens(void) {
     box_task_report(world, "Blocking work", true, 0, 1);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     AppStatus *status = ecs_singleton_get_mut(world, AppStatus);
     status->running = true;

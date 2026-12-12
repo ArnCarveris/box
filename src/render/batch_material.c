@@ -451,20 +451,7 @@ float box_draws_water_shore_phase(
     float period,
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(period) && period > 0.0f && isfinite(time)) {
-        double v = fmod(time / (double)period, 1.0);
-        if (v < 0.0) {
-            v += 1.0;
-        }
-
-        result = (float)v;
-        if (result >= 1.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return isfinite(period) && period > 0.0f ? box_wrapf(time / (double)period, 1.0) : 0.0f;
 }
 
 /** Pack the shore waves of a Water into the shore words of its record, which hold the
@@ -496,20 +483,7 @@ static void box_draws_water_shore_pack(
 float box_draws_water_flow_phase(
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(time)) {
-        double v = fmod(time / BOX_RENDER_WATER_FLOW_PERIOD, 1.0);
-        if (v < 0.0) {
-            v += 1.0;
-        }
-
-        result = (float)v;
-        if (result >= 1.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return box_wrapf(time / BOX_RENDER_WATER_FLOW_PERIOD, 1.0);
 }
 
 /** Pack the WaterFlow of a Water into the flow words of its record, which hold the Distortion of
@@ -583,10 +557,10 @@ static void box_draws_water_caustics_pack(
     out->caustics_offset[1] = isfinite(frame[1]) ? frame[1] : 0.0f;
     if (origin[0] != 0.0 || origin[2] != 0.0) {
         double frequency = (double)out->caustics_frequency;
-        out->caustics_offset[0] = box_render_origin_wrap_float(
+        out->caustics_offset[0] = box_wrapf(
             (double)out->caustics_offset[0] - origin[0] * frequency,
             BOX_RENDER_CAUSTICS_PERIOD);
-        out->caustics_offset[1] = box_render_origin_wrap_float(
+        out->caustics_offset[1] = box_wrapf(
             (double)out->caustics_offset[1] - origin[2] * frequency,
             BOX_RENDER_CAUSTICS_PERIOD);
     }
@@ -608,20 +582,7 @@ float box_draws_distortion_phase(
     float speed,
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(speed) && isfinite(time)) {
-        double v = fmod((double)speed * time, 1.0);
-        if (v < 0.0) {
-            v += 1.0;
-        }
-
-        result = (float)v;
-        if (result >= 1.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return box_wrapf((double)speed * time, 1.0);
 }
 
 /** Pack a Distortion into the distortion words of a material record: its strength when
@@ -687,20 +648,7 @@ static float box_draws_scroll_axis(
     float velocity,
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(velocity) && isfinite(time)) {
-        double v = fmod((double)velocity * time, 2.0);
-        if (v < 0.0) {
-            v += 2.0;
-        }
-
-        result = (float)v;
-        if (result >= 2.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return box_wrapf((double)velocity * time, 2.0);
 }
 
 void box_draws_texture_scroll(
@@ -798,7 +746,13 @@ static float box_draws_rate(
     return isfinite(rate) ? rate : 0.0f;
 }
 
-void box_draws_material_pack_wind(
+/** Pack the WindSway words of a record again, with its VertexReveal and VertexOcclusion, which
+ * share its flags, as box_draws_material_pack packs them.
+ *
+ * @param out The record
+ * @param material The material
+ */
+static void box_draws_material_pack_wind(
     box_render_material_t *out,
     const box_draw_material_t *material)
 {
@@ -919,11 +873,11 @@ void box_draws_material_pack(
         double s = (double)out->mapping_size, rs = box_draws_half_round(out->water_ripple_scale);
         double u = material->origin[2] / s * (double)out->uv[0];
         double v = material->origin[0] / s * (double)out->uv[1];
-        u -= box_render_origin_wrap(u, BOX_RENDER_WATER_ORIGIN_PERIOD);
-        v -= box_render_origin_wrap(v, BOX_RENDER_WATER_ORIGIN_PERIOD);
-        out->water_ripple_offset[0] = box_render_origin_wrap_float(
+        u -= box_wrap(u, BOX_RENDER_WATER_ORIGIN_PERIOD);
+        v -= box_wrap(v, BOX_RENDER_WATER_ORIGIN_PERIOD);
+        out->water_ripple_offset[0] = box_wrapf(
             (double)out->water_ripple_offset[0] + rs * u, 1.0);
-        out->water_ripple_offset[1] = box_render_origin_wrap_float(
+        out->water_ripple_offset[1] = box_wrapf(
             (double)out->water_ripple_offset[1] - rs * v, 1.0);
     }
 }
@@ -1011,43 +965,6 @@ static void box_draws_frame_relative(
     }
 
     out->cell[3] = 0;
-}
-
-void box_draws_frame(
-    box_render_transform_t *out,
-    const box_render_transform_t *model,
-    const WorldTransform *frame)
-{
-    mat4 inv, f, m, rel;
-    if (!frame || !(fabsf(glm_mat3_det(ECS_CONST_CAST(vec3*, frame->basis))) > 1e-30f)) {
-        *out = *model;
-        goto done;
-    }
-
-    box_transform_mat4(frame, frame->position, f);
-    glm_mat4_inv(f, inv);
-    box_render_transform_mat4(model, frame->position, m);
-    glm_mat4_mul(inv, m, rel);
-    box_draws_frame_relative(out, rel);
-
-done:
-    return;
-}
-
-void box_draws_frame_scaled(
-    box_render_transform_t *out,
-    const box_render_transform_t *model,
-    const WorldTransform *frame)
-{
-    float scale = frame ? box_transform_world_scale(frame) : 1.0f;
-    float inv = scale > 1e-20f ? 1.0f / scale : 1.0f;
-    int32_t r, c;
-    *out = *model;
-    for (r = 0; r < 3; r ++) {
-        for (c = 0; c < 3; c ++) {
-            out->rows[r][c] *= inv;
-        }
-    }
 }
 
 void box_draws_frame_src(
@@ -1254,7 +1171,23 @@ done:
     return result;
 }
 
-bool box_draws_extended(
+/** Check whether a 3D shape draws with the extended mesh shader: its key is transmissive or
+ * water, it has a PlanarReflection with Scene.planar_reflections or a material feature its scene
+ * enables. Alpha tested, blended and TextureBlend shapes without those use the mesh shader.
+ *
+ * The query of the extended materials tells whether it has Sheen, ClearCoat, SpecularAnisotropy,
+ * DiffuseTransmission or Fresnel; only a scene with some of those off checks which.
+ *
+ * A shape that fades out a removed one of those its scene enables, with on_remove, keeps the
+ * extended mesh shader until the fade ends, so the fade renders in the same batch.
+ *
+ * @param world The world
+ * @param d The state
+ * @param e The entity
+ * @param key Its key, with every field but the pipeline set
+ * @return Whether it draws with BOX_RENDER_SHADER_MESH_EXTENDED
+ */
+static bool box_draws_extended(
     const ecs_world_t *world,
     const box_render_draws_t *d,
     ecs_entity_t e,
@@ -1447,18 +1380,6 @@ done:
     return;
 }
 
-uint64_t box_draws_layers_hash(
-    const box_draw_key_t *key)
-{
-    uint64_t h = 0;
-    int32_t k;
-    for (k = 0; k < BOX_RENDER_LAYERS; k ++) {
-        h = (h ^ (h >> 31)) * 0x9E3779B97F4A7C15ull + key->layers[k];
-    }
-
-    return h;
-}
-
 bool box_draws_key_layered(
     const box_draw_key_t *key)
 {
@@ -1513,6 +1434,34 @@ void box_draws_batch_layers(
     out->layers = offset;
 done:
     return;
+}
+
+void box_draws_batch_record(
+    const box_render_draws_t *d,
+    const box_draw_batch_t *b,
+    box_render_batch_t *out)
+{
+    out->scene = b->key.scene;
+    out->pipeline = b->key.pipeline;
+    out->features = b->key.features;
+    out->blend = b->key.blend;
+    out->back_face = b->key.back_face;
+    out->cutout = b->key.cutout;
+    out->transmissive = b->key.transmissive;
+    out->water = b->key.water;
+    out->shadow = b->key.shadow;
+    out->fixture = b->key.fixture;
+    out->owner = b->key.owner;
+    out->bake = b->key.bake;
+    out->surface = b->key.surface;
+    out->box_shadow = b->key.box_shadow;
+    out->slice = b->key.slice;
+    out->polygon = b->key.polygon;
+    out->wind = b->key.wind || b->key.skin;
+    out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
+    ecs_os_memcpy_n(out->range, b->key.range, float, 3);
+    out->mesh = b->key.mesh;
+    box_draws_batch_textures(d, b, out);
 }
 
 void box_draws_batch_textures(

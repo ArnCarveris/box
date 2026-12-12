@@ -60,6 +60,7 @@ static ecs_world_t* dt_world(
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -341,27 +342,32 @@ static unsigned char* dt_front(
 void DiffuseTransmission_factor_zero_unchanged(void) {
     // materials/pbr
     DiffuseTransmission zero = {.factor = 0, .color = {255, 255, 255}, .thickness = 0.5f};
-    dt_expect_same(dt_backlit(NULL, true, "dt_zero_back_plain.png"),
-        dt_backlit(&zero, true, "dt_zero_back.png"));
-    dt_expect_same(dt_front(NULL, DT_GRAY, 0.4f, "dt_zero_front_plain.png"),
-        dt_front(&zero, DT_GRAY, 0.4f, "dt_zero_front.png"));
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_world_t *world = dt_world(true, false);
+        ecs_entity_t q;
+        if (i == 1) {
+            dt_sun(world, false, 0);
+            q = dt_quad(world, 0, 2, DT_GRAY, NULL);
+            ecs_set(world, q, PbrMaterial, {.metallic = 0, .roughness = 0.4f});
+            ecs_entity_t light = ecs_new(world);
+            ecs_set(world, light, Position, {0, 0, 3});
+            ecs_set(world, light, PointLight, {.intensity = 9 * GLM_PIf, .range = 20});
+        } else {
+            if (i == 2) {
+                ecs_singleton_set(world, AmbientLight, {.sky = {80, 120, 255},
+                    .ground = {60, 50, 40}, .intensity = 1});
+            }
 
-    ecs_world_t *world = dt_world(true, false);
-    ecs_singleton_set(world, AmbientLight, {.sky = {80, 120, 255}, .ground = {60, 50, 40},
-        .intensity = 1});
-    dt_sun(world, true, GLM_PIf);
-    dt_quad(world, 0, 2, DT_GRAY, NULL);
-    unsigned char *plain = dt_render(world, "dt_zero_ambient_plain.png");
-    ecs_fini(world);
+            dt_sun(world, true, GLM_PIf);
+            q = dt_quad(world, 0, 2, DT_GRAY, NULL);
+        }
 
-    world = dt_world(true, false);
-    ecs_singleton_set(world, AmbientLight, {.sky = {80, 120, 255}, .ground = {60, 50, 40},
-        .intensity = 1});
-    dt_sun(world, true, GLM_PIf);
-    dt_quad(world, 0, 2, DT_GRAY, &zero);
-    unsigned char *with = dt_render(world, "dt_zero_ambient.png");
-    ecs_fini(world);
-    dt_expect_same(plain, with);
+        unsigned char *plain = dt_render(world, "dt_zero_plain.png");
+        ecs_set_ptr(world, q, DiffuseTransmission, &zero);
+        dt_expect_same(plain, dt_render(world, "dt_zero.png"));
+        ecs_fini(world);
+    }
 }
 
 void DiffuseTransmission_backlit_by_directional(void) {
@@ -708,6 +714,7 @@ static unsigned char* dt_sky(
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -754,24 +761,25 @@ void DiffuseTransmission_indirect_from_behind(void) {
 
 void DiffuseTransmission_ignored_by_unlit(void) {
     // materials/pbr
-    DiffuseTransmission full = {.factor = 1, .color = {0, 255, 0}};
-    unsigned char *plain = dt_backlit(NULL, false, "dt_unlit_plain.png");
+    ecs_world_t *world = dt_world(false, false);
+    dt_sun(world, true, GLM_PIf);
+    ecs_entity_t e = dt_quad(world, 0, 2, DT_GRAY, NULL);
+    unsigned char *plain = dt_render(world, "dt_unlit_plain.png");
     dt_expect_center(plain, DT_GRAY, 1);
-    dt_expect_same(plain, dt_backlit(&full, false, "dt_unlit.png"));
+
+    ecs_set(world, e, DiffuseTransmission, {.factor = 1, .color = {0, 255, 0}});
+    ecs_set(world, e, ClearCoat, {.strength = 1, .roughness = 0});
+    ecs_set(world, e, Sheen, {.color = {255, 255, 255}, .roughness = 0.5f});
+    dt_expect_same(plain, dt_render(world, "dt_unlit.png"));
+    ecs_fini(world);
 }
 
-/** Render a 2D rectangle in a lit view under a light from behind and from the front and an
- * ambient.
- *
- * @param dt The DiffuseTransmission of the rectangle, NULL for none
- * @param name File name of the capture
- * @return The pixels
- */
-static unsigned char* dt_rect(
-    const DiffuseTransmission *dt,
-    const char *name)
-{
+void DiffuseTransmission_ignored_by_2d(void) {
+    // materials/pbr
     ecs_world_t *world = dt_world(true, false);
+    Scene *scene = ecs_singleton_ensure(world, Scene);
+    scene->shader_features.Extended.fresnel = true;
+    ecs_singleton_modified(world, Scene);
     ecs_singleton_set(world, AmbientLight, {.sky = {220, 220, 230}, .ground = {120, 110, 100},
         .intensity = 1});
     dt_sun(world, false, 3);
@@ -781,23 +789,17 @@ static unsigned char* dt_rect(
     ecs_set(world, e, Rect, {2, 1});
     ecs_set(world, e, Rgb, {200, 120, 40});
     ecs_set(world, e, PbrMaterial, {.metallic = 0, .roughness = 0.5f});
-    if (dt) {
-        ecs_set_ptr(world, e, DiffuseTransmission, dt);
-    }
-
-    unsigned char *px = dt_render(world, name);
-    ecs_fini(world);
-
-    return px;
-}
-
-void DiffuseTransmission_ignored_by_2d(void) {
-    // materials/pbr
-    DiffuseTransmission full = {.factor = 1, .color = {0, 255, 0}};
-    unsigned char *plain = dt_rect(NULL, "dt_rect_plain.png");
+    unsigned char *plain = dt_render(world, "dt_rect_plain.png");
     const unsigned char *p = &plain[(64 * DT_W + 64) * 4];
     test_assert(p[0] + p[1] + p[2] > 30);
-    dt_expect_same(plain, dt_rect(&full, "dt_rect.png"));
+
+    ecs_set(world, e, DiffuseTransmission, {.factor = 1, .color = {0, 255, 0}});
+    ecs_set(world, e, ClearCoat, {.strength = 1, .roughness = 0});
+    ecs_set(world, e, Fresnel, {.color = {255, 0, 0}, .strength = 4, .power = 1, .bias = 1,
+        .opacity = 1});
+    ecs_set(world, e, Sheen, {.color = {255, 255, 255}, .roughness = 0.5f});
+    dt_expect_same(plain, dt_render(world, "dt_rect.png"));
+    ecs_fini(world);
 }
 
 void DiffuseTransmission_prefab(void) {
@@ -943,6 +945,7 @@ static ecs_world_t* db_world(void)
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.intensity = 0});

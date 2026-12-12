@@ -42,6 +42,7 @@ static ecs_world_t* tn_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -344,12 +345,13 @@ static float tn_neighbour_step(
 
 /** Check the range, the mean and the spread of fbm noise in a domain.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tn_range_in(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tn_world();
     int32_t w = 128, h = domain == DomainSphere ? 64 : 128;
     TexNoise noise = {.frequency = 8, .octaves = 4, .lacunarity = 2, .gain = 0.5f,
         .seed = 1, .offset = 1};
@@ -369,17 +371,14 @@ static void tn_range_in(
     }
 
     ecs_os_free(texels);
+}
+
+void TextureNodesNoise_range_mean(void) {
+    // textures/graph/noise
+    ecs_world_t *world = tn_world();
+    tn_range_in(world, DomainPlane);
+    tn_range_in(world, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureNodesNoise_range_mean_plane(void) {
-    // textures/graph/noise
-    tn_range_in(DomainPlane);
-}
-
-void TextureNodesNoise_range_mean_sphere(void) {
-    // textures/graph/noise
-    tn_range_in(DomainSphere);
 }
 
 /** Check that noise on the plane tiles: the noise at coordinates moved by a whole period in u
@@ -565,12 +564,17 @@ void TextureNodesNoise_channels_uncorrelated(void) {
 }
 
 /** An evolve node moves the noise through time continuously: at 0 it is the noise without
- * one, a small step changes it a little and a large step a lot. */
+ * one, a small step changes it a little and a large step a lot.
+ *
+ * @param world The world
+ * @param scalar_c The registered TnScalar component
+ * @param domain The domain
+ */
 static void tn_evolve_in(
+    ecs_world_t *world,
+    ecs_entity_t scalar_c,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tn_world();
-    ecs_entity_t scalar_c = tn_register_scalar(world);
     int32_t w = 64, h = domain == DomainSphere ? 32 : 64, i;
     TexNoise noise = {.frequency = 4, .octaves = 4, .lacunarity = 2, .gain = 0.5f,
         .seed = 9, .offset = 1};
@@ -617,17 +621,15 @@ static void tn_evolve_in(
 
     ecs_os_free(still);
     ecs_os_free(at0);
+}
+
+void TextureNodesNoise_evolve(void) {
+    // textures/graph/noise
+    ecs_world_t *world = tn_world();
+    ecs_entity_t scalar_c = tn_register_scalar(world);
+    tn_evolve_in(world, scalar_c, DomainPlane);
+    tn_evolve_in(world, scalar_c, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureNodesNoise_evolve_plane(void) {
-    // textures/graph/noise
-    tn_evolve_in(DomainPlane);
-}
-
-void TextureNodesNoise_evolve_sphere(void) {
-    // textures/graph/noise
-    tn_evolve_in(DomainSphere);
 }
 
 /** With one octave billow is |2 fbm - 1| and ridged (1 - |2 fbm - 1|)^2 of the same noise:
@@ -685,12 +687,34 @@ void TextureNodesNoise_ridged_billow(void) {
     ecs_fini(world);
 }
 
-/** An edit of the octaves, or of any other parameter, writes the parameter buffer: no module
- * compiles and the image changes. */
-void TextureNodesNoise_octaves_no_recompile(void) {
+/** Gain 0 leaves only the first octave: five octaves of gain 0 give the image of one octave, for
+ * every fractal. Octaves, fractal and seed are parameters: editing them compiles nothing. */
+void TextureNodesNoise_zero_gain_first_octave(void) {
     // textures/graph/noise
     ecs_world_t *world = tn_world();
-    int32_t w = 64, h = 64, i;
+    int32_t w = 64, h = 64, i, f;
+    const TextureNoiseFractal fractals[3] = {NoiseFbm, NoiseBillow, NoiseRidged};
+    for (f = 0; f < 3; f ++) {
+        TexNoise noise = {.frequency = 8, .octaves = 1, .lacunarity = 2, .gain = 0.5f,
+            .seed = 5, .fractal = fractals[f], .offset = 1};
+        float *one = tn_eval(world, &noise, w, h, DomainPlane);
+        noise.octaves = 5;
+        noise.gain = 0;
+        float *five = tn_eval(world, &noise, w, h, DomainPlane);
+        for (i = 0; i < w * h; i ++) {
+            if (fabsf(five[i * 4] - one[i * 4]) > TN_TOLERANCE_16) {
+                printf("fractal %d texel %d: %f, expected %f\n", f, i, five[i * 4],
+                    one[i * 4]);
+            }
+
+            test_assert(fabsf(five[i * 4] - one[i * 4]) <= TN_TOLERANCE_16);
+        }
+
+        ecs_os_free(one);
+        ecs_os_free(five);
+    }
+
+
     box_render_gpu_stats_t before, after;
     ecs_entity_t node;
     TexNoise noise = {.frequency = 4, .octaves = 1, .lacunarity = 2, .gain = 0.5f,
@@ -722,35 +746,5 @@ void TextureNodesNoise_octaves_no_recompile(void) {
     test_assert(diff / (w * h) > 0.005);
     ecs_os_free(one);
     ecs_os_free(six);
-    ecs_fini(world);
-}
-
-/** Gain 0 leaves only the first octave: five octaves of gain 0 give the image of one octave, for
- * every fractal. */
-void TextureNodesNoise_zero_gain_first_octave(void) {
-    // textures/graph/noise
-    ecs_world_t *world = tn_world();
-    int32_t w = 64, h = 64, i, f;
-    const TextureNoiseFractal fractals[3] = {NoiseFbm, NoiseBillow, NoiseRidged};
-    for (f = 0; f < 3; f ++) {
-        TexNoise noise = {.frequency = 8, .octaves = 1, .lacunarity = 2, .gain = 0.5f,
-            .seed = 5, .fractal = fractals[f], .offset = 1};
-        float *one = tn_eval(world, &noise, w, h, DomainPlane);
-        noise.octaves = 5;
-        noise.gain = 0;
-        float *five = tn_eval(world, &noise, w, h, DomainPlane);
-        for (i = 0; i < w * h; i ++) {
-            if (fabsf(five[i * 4] - one[i * 4]) > TN_TOLERANCE_16) {
-                printf("fractal %d texel %d: %f, expected %f\n", f, i, five[i * 4],
-                    one[i * 4]);
-            }
-
-            test_assert(fabsf(five[i * 4] - one[i * 4]) <= TN_TOLERANCE_16);
-        }
-
-        ecs_os_free(one);
-        ecs_os_free(five);
-    }
-
     ecs_fini(world);
 }

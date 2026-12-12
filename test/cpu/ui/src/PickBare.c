@@ -7,6 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "picking.h"
+#include "render.h"
 
 /** A screen UI scene with two full-window layout roots, main below and top above. main centers
  * a tab, 120 by 32 points, that handles pointer events. The argument is the content of top. */
@@ -55,8 +56,12 @@ static ecs_world_t* bare_world(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     test_assert(ecs_script(world, { .code = scene }) != 0);
     ecs_progress(world, 0);

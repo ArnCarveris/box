@@ -11,7 +11,8 @@ using box.atmosphere
 // Red poles lean downwind in turn; a trunk and two branch shapes with the same bend move as one
 // with a fluttering leaf card; alpha tested grass waves; a grey box without WindSway stays still.
 //
-// frames: 60
+// frames: 3
+// delta-time: 1/3
 $ {
   Scene: {shader_features: {Extended: {alpha_cutout: true, wind: true}}}
   Wind: {direction: {1, 0.2}, speed: 8, gust: 0.6, gust_scale: 5}

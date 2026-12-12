@@ -216,21 +216,8 @@ void Widgets_library_loads(void) {
     test_str(logs, "");
     ecs_os_free(logs);
 
-    ecs_fini(world);
-}
 
-void Widgets_templates_exist(void) {
-    // ui/widgets
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    char *widgets = box_app_locate("test/assets/ui/widgets.flecs");
-    test_assert(ecs_script(world, {
-        .entity = ecs_entity(world, { .name = "box.ui.widgets" }),
-        .filename = widgets
-    }) != 0);
-    ecs_os_free(widgets);
     int32_t i;
-
     for (i = 0; i < WIDGETS_TEMPLATES; i ++) {
         char *path = flecs_asprintf("box.widgets.%s", widgets_templates[i]);
         ecs_entity_t t = ecs_lookup(world, path);
@@ -291,11 +278,6 @@ void Widgets_templates_exist(void) {
 
 void Widgets_missing_file(void) {
     // ui/widgets
-    char cwd[4096], dir[] = "/tmp/box_widgets_XXXXXX";
-    test_assert(getcwd(cwd, sizeof(cwd)) != NULL);
-    test_assert(mkdtemp(dir) != NULL);
-    test_int(chdir(dir), 0);
-
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -310,9 +292,6 @@ void Widgets_missing_file(void) {
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     ecs_fini(world);
-
-    test_int(chdir(cwd), 0);
-    test_int(rmdir(dir), 0);
 }
 
 void Widgets_theme_dark(void) {

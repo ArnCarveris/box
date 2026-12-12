@@ -101,14 +101,8 @@ typedef struct box_mg_record_t {
     struct box_mg_plan_t *flight; /**< Plan evaluating the record, NULL when none is in flight;
                                   *   a record changed meanwhile builds after it completes */
     int32_t flight_target;       /**< Index of the target of the record in flight */
-    int32_t delivered;           /**< Generation of the delivered mesh */
-    int32_t revision;            /**< Meshes delivered */
-    int32_t vertices;            /**< Vertices of the delivered mesh */
-    int32_t triangles;           /**< Triangles of the delivered mesh */
-    float time;                  /**< Seconds the evaluation of the delivered mesh took */
-    int32_t delivered_levels;    /**< Levels of detail of the delivered mesh */
-    int32_t level_vertices[BOX_LOD_LEVELS_MAX];  /**< Vertices of each delivered level */
-    int32_t level_triangles[BOX_LOD_LEVELS_MAX]; /**< Triangles of each delivered level */
+    int32_t delivered;           /**< Generation of the delivered mesh, whose sizes and
+                                  *   revision are in MeshGraphStatus */
 } box_mg_record_t;
 
 /** The state of the mesh graphs of a world */

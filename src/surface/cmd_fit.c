@@ -52,6 +52,7 @@ static void box_cmd_fit_collect(
         const ShapeMesh *shapes = ecs_field(&it, ShapeMesh, 0);
         const WorldTransform *transforms = ecs_field(
             &it, WorldTransform, BOX_CMD_SHAPE_TRANSFORM);
+        bool spread = box_transform_spread(world, it.table);
         int32_t i, c;
         for (i = 0; i < it.count; i ++) {
             WorldTransform t_buf;
@@ -59,7 +60,7 @@ static void box_cmd_fit_collect(
             if (box_view_scene_field(&it, BOX_CMD_SHAPE_SCENE, i) != scene ||
                 ecs_map_get(&held, it.entities[i]) ||
                 !box_cmd_render_corners(cache, &shapes[i],
-                    box_transform_world_field(world, &it, transforms, i, &t_buf), corners))
+                    box_transform_world_field(world, &it, transforms, i, spread, &t_buf), corners))
             {
                 continue;
             }

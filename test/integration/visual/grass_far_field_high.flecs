@@ -13,7 +13,8 @@ using box.grass
 // the camera end within the view: the field reads as one from the blades straight below to the
 // horizon, with no ring where they end, gust waves rolling over it as bands of brightness.
 //
-// frames: 60
+// frames: 20
+// delta-time: 1/20
 $ {
   Scene: {shader_features: {Terrain: {texture_blend: true}}}
   Wind: {direction: {1, 0.3}, speed: 9, gust: 0.6, gust_scale: 12}

@@ -33,12 +33,14 @@ typedef enum box_materials_flag_t {
                                          *   with a TextureScroll */
     BOX_MATERIALS_TRANSITION = 1 << 3,  /**< Private for a running material transition */
     BOX_MATERIALS_TRANSITING = 1 << 4,  /**< The slot is in transiting */
-    BOX_MATERIALS_SCROLLING = 1 << 5    /**< The slot is in scrolling */
+    BOX_MATERIALS_SCROLLING = 1 << 5,   /**< The slot is in scrolling */
+    BOX_MATERIALS_SHADOW = 1 << 6       /**< The slot is in shadow_materials of the draws */
 } box_materials_flag_t;
 
 /** Flags a slot keeps when it changes hands: the lists it is in */
 #define BOX_MATERIALS_LISTS \
-    (BOX_MATERIALS_MARKED | BOX_MATERIALS_TRANSITING | BOX_MATERIALS_SCROLLING)
+    (BOX_MATERIALS_MARKED | BOX_MATERIALS_TRANSITING | BOX_MATERIALS_SCROLLING | \
+     BOX_MATERIALS_SHADOW)
 
 /** Get a slot of the table.
  *
@@ -431,12 +433,50 @@ static void box_materials_shadow(
     const box_render_material_t *was,
     const box_render_material_t *record)
 {
-    if (d->shadow_record && (was->cutoff != record->cutoff ||
+    if (was->cutoff != record->cutoff ||
         ecs_os_memcmp(was->uv, record->uv, ECS_SIZEOF(float) * 4) ||
-        was->mapping != record->mapping || was->mapping_size != record->mapping_size))
+        was->mapping != record->mapping || was->mapping_size != record->mapping_size)
     {
+        box_draws_material_shadow(d, slot);
+    }
+}
+
+void box_draws_material_shadow(
+    box_render_draws_t *d,
+    uint32_t slot)
+{
+    box_draw_materials_t *m = &d->materials;
+    box_draw_material_slot_t *s = (int32_t)slot < ecs_vec_count(&m->slots)
+        ? box_materials_slot(m, slot) : NULL;
+    if (d->shadow_record && s && !(s->flags & BOX_MATERIALS_SHADOW)) {
+        s->flags |= BOX_MATERIALS_SHADOW;
         *ecs_vec_append_t(NULL, &d->shadow_materials, uint32_t) = slot;
     }
+}
+
+bool box_draws_material_shadowed(
+    const box_render_draws_t *d,
+    uint32_t slot)
+{
+    const box_draw_materials_t *m = &d->materials;
+
+    return (int32_t)slot < ecs_vec_count(&m->slots) && (ecs_vec_get_t(&m->slots,
+        box_draw_material_slot_t, (int32_t)slot)->flags & BOX_MATERIALS_SHADOW);
+}
+
+void box_draws_material_shadows_clear(
+    box_render_draws_t *d)
+{
+    box_draw_materials_t *m = &d->materials;
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&d->shadow_materials); i ++) {
+        uint32_t slot = *ecs_vec_get_t(&d->shadow_materials, uint32_t, i);
+        if ((int32_t)slot < ecs_vec_count(&m->slots)) {
+            box_materials_slot(m, slot)->flags &= (uint8_t)~BOX_MATERIALS_SHADOW;
+        }
+    }
+
+    ecs_vec_clear(&d->shadow_materials);
 }
 
 /** Hash the material of an owner and give it the shared record of that content.
@@ -859,6 +899,9 @@ uint32_t box_draws_material_id(
         if (dynamic || box_materials_scrolls(world, e)) {
             result = box_materials_private(m, e, old);
             box_materials_slot(m, result)->flags |= BOX_MATERIALS_DYNAMIC;
+            if (dynamic) {
+                box_materials_mark(m, result);
+            }
         } else if (s && s->owner == e) {
             s->flags &= (uint8_t)~BOX_MATERIALS_DYNAMIC;
             result = (s->flags & BOX_MATERIALS_TRANSITION)
@@ -942,7 +985,7 @@ static void BoxMaterialsOnOwn(
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         ecs_map_val_t *slot = ecs_map_get(&m->owned, (ecs_map_key_t)it->entities[i]);
         ids[i].value = slot ? (uint32_t)*slot : UINT32_MAX;
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING | BOX_DRAW_SLOT);
     }
 }
 
@@ -959,7 +1002,7 @@ static void BoxMaterialsOnRemove(
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         box_materials_give(&d->materials, it->entities[i]);
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING | BOX_DRAW_SLOT);
     }
 }
 
@@ -974,7 +1017,7 @@ static void BoxMaterialsOnInherited(
     box_render_draws_t *d = it->ctx;
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING | BOX_DRAW_SLOT);
     }
 }
 
@@ -990,7 +1033,7 @@ static void BoxMaterialsOnIsA(
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         box_draws_material_changed(d, it->entities[i]);
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING | BOX_DRAW_SLOT);
     }
 }
 
@@ -1074,7 +1117,8 @@ static void BoxMaterialsOnComponent(
         }
 
         if (mark) {
-            box_draws_mark(world, d, it->entities[i], BOX_DRAW_SHADING);
+            box_draws_mark(world, d, it->entities[i],
+                keyed ? BOX_DRAW_SHADING | BOX_DRAW_KEY : BOX_DRAW_SHADING);
         }
     }
 
@@ -1347,6 +1391,24 @@ static void box_materials_clock(
     box_render_skin_clock(time, clock->skin_clock);
 }
 
+/** Get the roughness a record gives the blur of the transmission it shows: its roughness when
+ * it transmits or is water, 1 for a diffuse blur without water, 0 otherwise and when sharp.
+ *
+ * @param record The record
+ * @return The roughness
+ */
+static float box_materials_transmission_roughness(
+    const box_render_material_t *record)
+{
+    float result = 0.0f;
+    bool sharp = (record->distortion_flags & BOX_RENDER_DISTORTION_SHARP) != 0;
+    if (!sharp && (record->transmission_factor > 0 || record->water_depth > 0)) {
+        result = record->water_depth == 0 && record->diffuse_blur > 0 ? 1.0f : record->roughness;
+    }
+
+    return result;
+}
+
 void box_draws_materials_send(
     ecs_world_t *world,
     box_render_draws_t *d,
@@ -1360,6 +1422,7 @@ void box_draws_materials_send(
     int32_t i, j, count = ecs_vec_count(&m->dirty);
     uint32_t *dirty = ecs_vec_first_t(&m->dirty, uint32_t);
     uint32_t total = (uint32_t)ecs_vec_count(&m->records);
+    bool roughness = !m->features_valid;
     ecs_vec_clear(&m->uploaded);
     m->uploaded_frame = p->frame;
     for (i = 0, j = 0; i < count; i ++) {
@@ -1372,7 +1435,9 @@ void box_draws_materials_send(
         }
 
         dirty[j ++] = slot;
-        if (owner && ecs_is_alive(world, owner)) {
+        if (!owner || !ecs_is_alive(world, owner)) {
+            roughness = true;
+        } else {
             box_render_material_t *record = box_materials_record(m, slot);
             box_render_material_t was = *record;
             box_draw_material_t material;
@@ -1386,26 +1451,22 @@ void box_draws_materials_send(
             }
 
             box_materials_shadow(d, slot, &was, record);
+            roughness |= box_materials_transmission_roughness(&was) !=
+                box_materials_transmission_roughness(record);
         }
     }
 
     count = j;
 
-    if (count || !m->features_valid) {
+    if (roughness) {
         const box_render_material_t *records = ecs_vec_first_t(&m->records,
             box_render_material_t);
         m->transmission_roughness = 0;
         m->features_valid = true;
         for (i = 0; i < (int32_t)total; i ++) {
-            bool sharp = (records[i].distortion_flags & BOX_RENDER_DISTORTION_SHARP) != 0;
-            if (!sharp &&
-                (records[i].transmission_factor > 0 || records[i].water_depth > 0))
-            {
-                float r = records[i].water_depth == 0 && records[i].diffuse_blur > 0
-                    ? 1.0f : records[i].roughness;
-                if (r > m->transmission_roughness) {
-                    m->transmission_roughness = r;
-                }
+            float r = box_materials_transmission_roughness(&records[i]);
+            if (r > m->transmission_roughness) {
+                m->transmission_roughness = r;
             }
         }
     }

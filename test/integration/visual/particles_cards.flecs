@@ -2,8 +2,8 @@
 // plane under a sun, showing faces and edges, and lie flat once they rest; a burst lies flat in
 // front. On the right additive petal cards tumble in the air without a ground.
 
-// frames: 180
-
+// frames: 36
+// delta-time: 1/12
 using box.transform
 using box.geometry
 using box.material

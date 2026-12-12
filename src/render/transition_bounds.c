@@ -149,7 +149,15 @@ done:
     return;
 }
 
-void box_draws_range_local(
+/** Get the range of the local matrices box_transform_local builds from a position, rotation
+ * and scale whose fields lie in ranges: Ry * Rx * Rz, its columns scaled, then the position.
+ * An element of a rotation never leaves -1 to 1, which bounds a long sweep.
+ *
+ * @param lo Minimum of each field of the position, the rotation and the scale, in that order
+ * @param hi Maximum of each field of them
+ * @param out Receives the range
+ */
+static void box_draws_range_local(
     vec3 lo[3],
     vec3 hi[3],
     box_draw_transition_range_t *out)

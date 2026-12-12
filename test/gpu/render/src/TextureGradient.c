@@ -49,6 +49,7 @@ static ecs_world_t* tg_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -382,6 +383,22 @@ void TextureGradient_plane_ramp(void) {
     }
 
     ecs_os_free(texels);
+    box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    ecs_set(world, node, TexGradient, {.height = height, .strength = 4});
+    test_int(tg_wait(world, tex, 2)->revision, 2);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    test_int(after.compiles, before.compiles);
+    test_int(after.texture_graph_programs, before.texture_graph_programs);
+    texels = tg_read(world, tex, node, w, h);
+    for (y = 0; y < h; y ++) {
+        for (x = 1; x < w - 1; x ++) {
+            tg_expect(texels, w, x, y, 0, 4 * 40 * 2.0 / 512.0, 3e-3);
+            tg_expect(texels, w, x, y, 1, 0, 3e-3);
+        }
+    }
+
+    ecs_os_free(texels);
 
     height = tg_ramp(world, ChannelG, 48);
     tex = tg_graph(world, height, false, 3, w, h, DomainPlane, &node);
@@ -545,47 +562,5 @@ void TextureGradient_zero_strength(void) {
         ecs_os_free(texels);
     }
 
-    ecs_fini(world);
-}
-
-/** The strength is a parameter: editing it writes the parameter buffer, no stage compiles and
- * the program is kept, and the vectors follow the new strength. */
-void TextureGradient_strength_edit_no_recompile(void) {
-    // textures/graph
-    ecs_world_t *world = tg_world();
-    ecs_entity_t node;
-    int32_t x, y, w = 64, h = 32;
-    box_render_gpu_stats_t before, after;
-    tg_frames(world, 1);
-    ecs_entity_t height = tg_ramp(world, ChannelR, 40);
-    ecs_entity_t tex = tg_graph(world, height, false, 1, w, h, DomainPlane, &node);
-    const TextureStatus *status = tg_wait(world, tex, 1);
-    test_int(status->revision, 1);
-    float *texels = tg_read(world, tex, node, w, h);
-    for (y = 0; y < h; y ++) {
-        for (x = 1; x < w - 1; x ++) {
-            tg_expect(texels, w, x, y, 0, 40 * 2.0 / 512.0, 3e-3);
-        }
-    }
-
-    ecs_os_free(texels);
-    test_bool(box_render_gpu_stats(world, &before), true);
-
-    ecs_set(world, node, TexGradient, {.height = height, .strength = 4});
-    status = tg_wait(world, tex, 2);
-    test_int(status->revision, 2);
-    test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
-
-    texels = tg_read(world, tex, node, w, h);
-    for (y = 0; y < h; y ++) {
-        for (x = 1; x < w - 1; x ++) {
-            tg_expect(texels, w, x, y, 0, 4 * 40 * 2.0 / 512.0, 3e-3);
-            tg_expect(texels, w, x, y, 1, 0, 3e-3);
-        }
-    }
-
-    ecs_os_free(texels);
     ecs_fini(world);
 }

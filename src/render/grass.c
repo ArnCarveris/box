@@ -60,9 +60,7 @@ static void box_render_grass_wind(
     const box_render_wind_t *wind,
     box_render_grass_t *out)
 {
-    double phase = isfinite(wind->clock) ? fmod(wind->clock * BOX_RENDER_GRASS_WIND_RATE, 1.0)
-        : 0.0;
-    phase = phase < 0.0 ? phase + 1.0 : phase;
+    double phase = box_wrap(wind->clock * BOX_RENDER_GRASS_WIND_RATE, 1.0);
     out->wind_direction[0] = wind->direction[0];
     out->wind_direction[1] = wind->direction[1];
     out->wind_offset[0] = wind->offset[0];

@@ -385,6 +385,7 @@ void box_draws_clips_init(
     ecs_map_init(&c->planes, NULL);
     ecs_vec_init_t(NULL, &c->entities, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &c->records, box_render_clip_t, 0);
+    ecs_vec_init_t(NULL, &c->stale, bool, 0);
     ecs_vec_init_t(NULL, &c->free, int32_t, 0);
     ecs_map_init(&c->slices, NULL);
     ecs_vec_init_t(NULL, &c->slice_entries, box_draw_slice_t, 0);
@@ -394,6 +395,7 @@ void box_draws_clips_init(
     ecs_vec_init_t(NULL, &c->polygon_free, box_draw_polygon_run_t, 0);
     *ecs_vec_append_t(NULL, &c->entities, ecs_entity_t) = 0;
     ecs_os_zeromem(ecs_vec_append_t(NULL, &c->records, box_render_clip_t));
+    *ecs_vec_append_t(NULL, &c->stale, bool) = false;
 }
 
 void box_draws_clips_fini(
@@ -405,6 +407,7 @@ void box_draws_clips_fini(
     ecs_map_fini(&c->planes);
     ecs_vec_fini_t(NULL, &c->entities, ecs_entity_t);
     ecs_vec_fini_t(NULL, &c->records, box_render_clip_t);
+    ecs_vec_fini_t(NULL, &c->stale, bool);
     ecs_vec_fini_t(NULL, &c->free, int32_t);
     ecs_map_fini(&c->slices);
     ecs_vec_fini_t(NULL, &c->slice_entries, box_draw_slice_t);
@@ -435,6 +438,8 @@ int32_t box_draws_clip_index(
         ecs_vec_append_t(NULL, &c->records, box_render_clip_t);
     }
 
+    ecs_vec_set_min_count_zeromem_t(NULL, &c->stale, bool, result + 1);
+    *ecs_vec_get_t(&c->stale, bool, result) = true;
     *ecs_vec_get_t(&c->entities, ecs_entity_t, result) = e;
     ecs_os_zeromem(ecs_vec_get_t(&c->records, box_render_clip_t, result));
     ecs_map_insert(map, e, (uint64_t)result);
@@ -480,10 +485,22 @@ int32_t box_draws_clip_of(
     return result;
 }
 
+void box_draws_clip_stale(
+    box_render_draws_t *d,
+    ecs_entity_t e)
+{
+    box_draw_clips_t *c = &d->clips;
+    uint64_t *found = ecs_map_count(&c->index) ? ecs_map_get(&c->index, e) : NULL;
+    if (found) {
+        *ecs_vec_get_t(&c->stale, bool, (int32_t)*found) = true;
+    }
+}
+
 void box_draws_clip_added(
     box_render_draws_t *d)
 {
     d->clips.tagged ++;
+    d->clips.all_stale = true;
 }
 
 void box_draws_clip_removed(
@@ -491,6 +508,7 @@ void box_draws_clip_removed(
     ecs_entity_t e)
 {
     d->clips.tagged --;
+    d->clips.all_stale = true;
     box_draws_clip_free(&d->clips, &d->clips.index, e);
 }
 
@@ -525,6 +543,7 @@ int32_t box_draws_slice_of(
     ecs_map_insert(&c->slices, e, (uint64_t)pos);
 done:
     entry->dirty = true;
+    c->slices_dirty = true;
 
     return entry->index;
 }
@@ -615,13 +634,15 @@ static void box_draws_slices_update(
     box_draw_clips_t *c = &d->clips;
     box_draw_slice_t *entries = ecs_vec_first(&c->slice_entries);
     int32_t i, count = ecs_vec_count(&c->slice_entries), size[2];
+    bool stale = c->slices_stale, dirty = c->slices_dirty;
+    c->slices_stale = c->slices_dirty = false;
     for (i = 0; i < count; i ++) {
         box_draw_slice_t *entry = &entries[i];
-        if (!entry->entity) {
+        if (!entry->entity || (!entry->dirty && !entry->polled && !stale)) {
             continue;
         }
 
-        if (!ecs_is_alive(world, entry->entity)) {
+        if (dirty && !ecs_is_alive(world, entry->entity)) {
             box_draws_slice_release(d, entry->entity);
             continue;
         }
@@ -637,6 +658,7 @@ static void box_draws_slices_update(
         const Image *image = ecs_get(world, entry->entity, Image);
         entry->texture = image ? image->texture : 0;
         box_draws_slice_texture(world, entry->texture, size);
+        entry->polled = entry->texture && !ecs_has(world, entry->texture, Texture);
         entry->width = size[0];
         entry->height = size[1];
         entry->dirty = false;
@@ -904,8 +926,11 @@ void box_draws_clips_send(
 {
     box_draw_clips_t *c = &d->clips;
     box_render_clip_t record;
+    bool all = c->all_stale || ecs_os_memcmp(c->origin, d->origin, ECS_SIZEOF(c->origin));
     int32_t i;
     d->stats.clip_bytes = 0;
+    ecs_os_memcpy(c->origin, d->origin, ECS_SIZEOF(c->origin));
+    c->all_stale = false;
     for (i = 1; i < ecs_vec_count(&c->entities); i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&c->entities, ecs_entity_t, i);
         if (!e) {
@@ -930,8 +955,13 @@ void box_draws_clips_send(
             }
 
             box_draws_float_record(world, e, &record);
-        } else {
+        } else if (all || *ecs_vec_get_t(&c->stale, bool, i) ||
+            box_transform_dynamic(world, ecs_get_table(world, e)))
+        {
+            *ecs_vec_get_t(&c->stale, bool, i) = false;
             box_draws_clip_record(world, e, box_draws_clip_of(world, d, e), &record);
+        } else {
+            continue;
         }
 
         box_render_clip_t *cur = ecs_vec_get_t(&c->records, box_render_clip_t, i);

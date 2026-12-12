@@ -70,9 +70,7 @@ static int32_t box_audio_beat_repeat_length(
 int32_t box_audio_beat_repeat_floats(
     float sample_rate)
 {
-    float rate = sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
-
-    return box_audio_beat_repeat_length(rate) * 2;
+    return box_audio_beat_repeat_length(sample_rate) * 2;
 }
 
 /** Clamp the params of an effect into the target of its beat repeat; NaN becomes the low end,
@@ -96,19 +94,6 @@ static void box_audio_beat_repeat_target(
     br->target.reverse = box_audio_clamp(p[5], 0, 1) >= 0.5f ? 1.0f : 0.0f;
     br->target.gate = box_audio_clamp(p[6], BOX_AUDIO_BEAT_REPEAT_GATE_MIN, 1);
     br->target.mix = box_audio_clamp(p[7], 0, 1);
-}
-
-/** Get the floor of a beat without libm.
- *
- * @param x A finite value within the range of an int64_t
- * @return The floor
- */
-static double box_audio_beat_repeat_floor(
-    double x)
-{
-    double t = (double)(int64_t)x;
-
-    return t > x ? t - 1 : t;
 }
 
 /** Arm a capture at the rise of active: the frame of the next grid point of the beat clock
@@ -138,7 +123,7 @@ static void box_audio_beat_repeat_arm(
     br->wait = (int32_t)(frames + 0.5);
     if (grid > 0) {
         span = grid * per_beat;
-        off = (beat - box_audio_beat_repeat_floor(beat / grid) * grid) * per_beat;
+        off = (beat - box_audio_floor(beat / grid) * grid) * per_beat;
         if (off >= 0.5 && off < span - 0.5) {
             br->begin += (uint64_t)(span - off + 0.5);
         }
@@ -207,7 +192,7 @@ static void box_audio_beat_repeat_next(
     p->semitones = box_audio_clamp(p->semitones + br->target.pitch,
         -BOX_AUDIO_BEAT_REPEAT_PITCH_TOTAL, BOX_AUDIO_BEAT_REPEAT_PITCH_TOTAL);
     p->ratio = p->semitones == 0 ? 1.0 :
-        box_audio_synth_exp2((double)p->semitones / 12.0);
+        box_audio_exp2((double)p->semitones / 12.0);
     p->gain *= br->target.decay;
     p->gain = p->gain >= BOX_AUDIO_BEAT_REPEAT_SILENCE ? p->gain : 0.0f;
     p->reverse = br->target.reverse >= 0.5f;
@@ -283,7 +268,7 @@ static inline void box_audio_beat_repeat_read(
     float *yl,
     float *yr)
 {
-    double whole = box_audio_beat_repeat_floor(src);
+    double whole = box_audio_floor(src);
     int32_t w = (int32_t)whole, k, d, i;
     float t = (float)(src - whole), a[4], b[4];
     for (d = 0; d < 4; d ++) {

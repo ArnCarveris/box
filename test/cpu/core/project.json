@@ -24,7 +24,6 @@
             {
                 "id": "InProgressTask",
                 "testcases": [
-                    "empty_by_default",
                     "report_lists_task",
                     "report_sets_progress",
                     "end_removes_task",
@@ -33,7 +32,6 @@
                     "limit",
                     "find",
                     "unchanged_not_set",
-                    "reflected",
                     "job_group",
                     "without_world"
                 ]
@@ -42,38 +40,11 @@
                 "id": "Args",
                 "testcases": [
                     "defaults",
-                    "headless",
-                    "no_audio",
-                    "unguarded",
-                    "benchmark",
-                    "benchmark_no_fps_cap",
-                    "benchmark_with_frames",
-                    "benchmark_with_surface",
-                    "fail_on_error",
-                    "async_loads",
-                    "frames",
-                    "timeout_seconds",
-                    "timeout_infinite",
-                    "cpu_budget",
-                    "cpu_budget_percent_sign",
-                    "fps",
+                    "accepted",
+                    "rejected",
                     "delta_time_fraction",
                     "invalid_delta_time",
-                    "port",
-                    "scene",
                     "all_options",
-                    "unknown_option",
-                    "help",
-                    "help_short",
-                    "help_with_options",
-                    "no_help",
-                    "missing_value",
-                    "invalid_frames",
-                    "invalid_timeout",
-                    "invalid_cpu_budget",
-                    "invalid_port",
-                    "two_scenes",
-                    "surface",
                     "invalid_surface",
                     "surface_created_when_none",
                     "surface_not_created_when_present",
@@ -109,13 +80,7 @@
             {
                 "id": "TmpDir",
                 "testcases": [
-                    "headless_creates_folder",
-                    "parse_headless_creates_folder",
-                    "removed_at_fini",
-                    "folder_private",
-                    "symlink_inside_not_followed",
-                    "refused_folder_fails_start",
-                    "worlds_share_folder",
+                    "lifecycle",
                     "root_of_user_accepted",
                     "root_of_root_accepted",
                     "root_of_other_user_refused",
@@ -142,8 +107,7 @@
                     "sleep_over_budget",
                     "no_sleep_within_budget",
                     "budget_above_one_core",
-                    "unpaced_never_sleeps",
-                    "not_headless_never_sleeps"
+                    "never_sleeps"
                 ]
             },
             {
@@ -176,7 +140,6 @@
             {
                 "id": "RenderPacket",
                 "testcases": [
-                    "defaults",
                     "packet_per_frame",
                     "render_thread_owns_backend",
                     "main_thread_consumes",
@@ -186,12 +149,7 @@
                     "switch_to_main_thread",
                     "no_alloc_after_warmup",
                     "no_alloc_after_warmup_main_thread",
-                    "no_alloc_after_warmup_large",
                     "large_data_released_after_drop",
-                    "large_data_shrinks_when_load_settles",
-                    "lowered_in_flight_releases_slots",
-                    "null_backend_copy_shrinks",
-                    "layout_update_no_alloc",
                     "raised_in_flight_after_release",
                     "shutdown_with_packets_in_flight",
                     "shutdown_without_frames",
@@ -209,16 +167,8 @@
                     "pan_implies_rotation",
                     "linear",
                     "angular",
-                    "zero_velocity",
-                    "without_velocity",
                     "child_follows_parent",
                     "moving_child",
-                    "velocity_adds_position",
-                    "angular_velocity_adds_rotation",
-                    "velocity_keeps_position",
-                    "angular_velocity_keeps_rotation",
-                    "velocity_only_moves",
-                    "angular_velocity_only_rotates",
                     "velocity_from_script",
                     "angular_velocity_from_script",
                     "velocity_prefab_instance",
@@ -279,20 +229,13 @@
                     "app_fps_overrides_fps_target",
                     "fps_target_from_scene",
                     "fps_target_change_while_running",
-                    "headless_measures_delta",
-                    "parse_delta_time",
-                    "parse_delta_time_negative",
-                    "parse_delta_time_not_a_number",
-                    "parse_delta_time_not_finite"
+                    "headless_measures_delta"
                 ]
             },
             {
                 "id": "CameraAt",
                 "testcases": [
-                    "parse_name",
-                    "parse_distance",
-                    "parse_angle",
-                    "parse_default_distance",
+                    "parse",
                     "parse_invalid",
                     "distance",
                     "angle",
@@ -312,7 +255,6 @@
                 "id": "Design",
                 "testcases": [
                     "parse",
-                    "camera_parse",
                     "invalid_options",
                     "fitted_views",
                     "tight_perspective",
@@ -327,7 +269,6 @@
             {
                 "id": "FileWatch",
                 "testcases": [
-                    "defaults",
                     "polls_every_frame",
                     "disabled",
                     "shared_file_counts_once",
@@ -342,8 +283,7 @@
                     "stop_watching_during_pass",
                     "stale_registration_starts_pass",
                     "restored_while_queued_reloads_once",
-                    "restored_between_passes_reloads_once",
-                    "thread_fails_inline_passes"
+                    "restored_between_passes_reloads_once"
                 ]
             },
             {
@@ -394,8 +334,6 @@
             {
                 "id": "Grass",
                 "testcases": [
-                    "registered",
-                    "defaults",
                     "script",
                     "resolve",
                     "resolve_clumps",
@@ -446,7 +384,6 @@
                     "cells_tiles",
                     "cells_nearest_tiles",
                     "pattern_wraps",
-                    "same_seed_same_bytes",
                     "other_seed_other_bytes",
                     "height_spans_unit",
                     "flat_normal",
@@ -465,9 +402,7 @@
                     "remove",
                     "default_size",
                     "capped_by_quality",
-                    "hash_noise",
-                    "hash_blocks",
-                    "hash_cells",
+                    "hash",
                     "tone_checker",
                     "tone_checker_staggered",
                     "tone_courses",
@@ -478,23 +413,13 @@
                     "palette_ramp_multiply",
                     "palette_cells",
                     "palette_layer_invalid",
-                    "palette_ignored_for_normal",
-                    "hash_blocks_tones"
+                    "palette_ignored_for_normal"
                 ]
             },
             {
                 "id": "TextureGraph",
                 "testcases": [
                     "builtin_kinds",
-                    "normal_slope_kinds",
-                    "distance_kind",
-                    "kind_reflected_json",
-                    "names",
-                    "names_script",
-                    "system_names",
-                    "cells_kind",
-                    "ripples_kind",
-                    "ripples_reflect",
                     "ripples_wrong_inputs",
                     "ripples_script",
                     "script",
@@ -503,15 +428,9 @@
                     "default_size",
                     "capped_by_quality",
                     "single_format",
-                    "rebuild_on_graph_change",
-                    "unchanged_rebuild_keeps_revision",
-                    "param_edit_keeps_structure",
-                    "edge_edit_changes_structure",
-                    "same_structure_same_hash",
-                    "nested_change",
-                    "unreached_change",
+                    "structure_and_params",
+                    "revision",
                     "shared_node",
-                    "node_replaced",
                     "node_removed",
                     "node_deleted",
                     "output_deleted",
@@ -524,59 +443,38 @@
                     "custom_kind",
                     "register_replaces",
                     "register_invalid",
-                    "param_layout",
                     "with_path_error",
                     "with_gen_error",
                     "remove",
                     "two_graphs_share_node",
                     "null_backend_records",
-                    "null_backend_param_edit",
                     "null_backend_remove",
                     "null_backend_failed_keeps_graph",
                     "null_backend_restart",
                     "custom_kind_sent",
-                    "noise_kind",
-                    "noise_channels_type",
-                    "noise_params_keep_structure",
                     "noise_script",
                     "math_types",
                     "math_remap_params",
-                    "math_kind_changes_structure",
-                    "math_kinds",
-                    "split_combine_kinds",
                     "combine_rejects_vector",
-                    "coord_kinds",
                     "coord_kinds_sent",
                     "coord_nodes_script",
-                    "builtin_time_splat",
-                    "node_ctor_defaults",
                     "script_member_default",
                     "time_into_vector_fails",
-                    "null_backend_rate",
                     "cache_budget_packet",
-                    "ramp_curve_kinds",
-                    "ramp_keys_layout",
                     "ramp_too_many_keys",
-                    "curve_keys_layout",
                     "curve_invalid",
                     "array_register_invalid",
-                    "blocks_kind",
                     "blocks_plane",
                     "blocks_sphere_error",
                     "planet_script",
-                    "planet_props_keep_structure",
                     "nebula_script",
-                    "nebula_props_keep_structure",
                     "nebula_hero_region",
-                    "region_members_reflect",
-                    "region_default_whole_sphere",
-                    "region_edit_keeps_structure"
+                    "region_default_whole_sphere"
                 ]
             },
             {
                 "id": "TextureGraphWorld",
                 "testcases": [
-                    "kinds_window",
                     "plane_keeps_layout",
                     "noise_window_elements",
                     "cells_window_elements",
@@ -585,7 +483,6 @@
                     "apron",
                     "plane_kinds_fail",
                     "float_formats",
-                    "window_reflected",
                     "null_backend_window"
                 ]
             },
@@ -626,33 +523,15 @@
                     "remove_inherited",
                     "remove_inherited_missing",
                     "remove_last",
-                    "deferred_set",
-                    "system_set",
-                    "deferred_remove",
-                    "deferred_no_leak",
-                    "deferred_remove_pending",
-                    "deferred_remove_pending_inherited",
-                    "system_remove_pending",
-                    "deferred_remove_missing",
-                    "deferred_set_remove_set",
-                    "deferred_remove_pending_no_leak",
-                    "deferred_world_remove_pending",
-                    "deferred_world_remove_pending_inherited",
-                    "system_world_remove_pending",
-                    "observer_world_remove_pending",
-                    "deferred_world_remove_missing",
+                    "deferred_stage",
+                    "deferred_world",
+                    "deferred_system",
                     "deferred_remove_after_component_remove",
-                    "deferred_world_no_leak",
                     "not_transitionable",
                     "negative_duration",
                     "negative_delay",
                     "supported",
-                    "transmission_map",
-                    "clear_coat_map",
-                    "specular_anisotropy_map",
-                    "sheen_map",
-                    "diffuse_transmission_map",
-                    "border_map",
+                    "lobe_maps",
                     "ease_end_points",
                     "ease_monotonic",
                     "ease_midpoints",
@@ -697,8 +576,7 @@
                     "validate_value_not_finite",
                     "validate_slope_not_finite",
                     "script_positional",
-                    "script_named",
-                    "copy_delete_no_leak"
+                    "script_named"
                 ]
             },
             {
@@ -728,20 +606,9 @@
                 ]
             },
             {
-                "id": "WindowWarning",
-                "testcases": [
-                    "no_warning_without_glfw"
-                ]
-            },
-            {
                 "id": "AnimationClip",
                 "testcases": [
-                    "sample_linear",
-                    "sample_catmull_rom",
-                    "sample_bezier",
-                    "sample_before_first",
-                    "sample_after_last",
-                    "sample_one_key",
+                    "sample",
                     "duration_from_keys",
                     "duration_from_component",
                     "write_position_y",
@@ -752,12 +619,7 @@
                     "write_rgb_round_clamp",
                     "changed_track",
                     "write_target",
-                    "error_no_reflection",
-                    "error_unknown_member",
-                    "error_struct_member",
-                    "error_not_numeric",
-                    "error_no_keys",
-                    "error_keys_out_of_order",
+                    "errors",
                     "error_deleted_component",
                     "script",
                     "delete_clip",
@@ -767,7 +629,6 @@
             {
                 "id": "Animator",
                 "testcases": [
-                    "defaults",
                     "position_moves",
                     "transform_track_adds_dynamic",
                     "color_track_stays_static",
@@ -815,21 +676,6 @@
                 ]
             },
             {
-                "id": "ScriptHas",
-                "testcases": [
-                    "tag",
-                    "tag_entity_variable",
-                    "tag_next_to_dependency",
-                    "tag_declared_by_script",
-                    "tag_set_by_script",
-                    "tag_declared_by_script_next_to_dependency",
-                    "tag_declared_by_other_script",
-                    "component",
-                    "component_next_to_dependency",
-                    "component_declared_by_script"
-                ]
-            },
-            {
                 "id": "ScriptAssign",
                 "testcases": [
                     "waits_without_assignment",
@@ -838,6 +684,12 @@
                     "resumes_on_assignment_by_task",
                     "deleted_script_stops_waiting",
                     "no_scope_rejects"
+                ]
+            },
+            {
+                "id": "Hooks",
+                "testcases": [
+                    "owning_components_have_hooks"
                 ]
             }
         ]

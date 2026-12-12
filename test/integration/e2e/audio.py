@@ -6,16 +6,19 @@ from the repository root): a looping 440 Hz tone at a peak of 0.25 on the bus mu
 runs open no device and render with the null transport at 48000 Hz, which is not an error: the
 runner fails a case on any logged error.
 
-test_all_features starts two more processes of its own with test/assets/audio/all_features.flecs,
-the scene that uses every part of box.audio, which captures its first 3 seconds at load: both
-channels have their levels, the reverb tail rings after a click, the engine is on the left and
-the chime of play_at on the right, and the two runs write bit identical captures.
+test_all_features starts two more processes of its own with a copy of
+test/assets/audio/all_features.flecs, the scene that uses every part of box.audio, which captures
+its first 3 seconds at load to a file in a temporary folder of the run, so runs on one machine do
+not share it: both channels have their levels, the reverb tail rings after a click, the engine is
+on the left and the chime of play_at on the right, and the two runs write bit identical captures.
 """
 import io
 import math
 import os
 import re
+import shutil
 import struct
+import tempfile
 import wave
 
 import box_client
@@ -123,36 +126,45 @@ def test_no_device_no_error(app):
               "Status.load is not a number")
 
 
-ALL_FEATURES = ["test/assets/audio/all_features.flecs"]
+ALL_FEATURES = os.path.join(box_client.ROOT, "test", "assets", "audio", "all_features.flecs")
 ALL_FEATURES_WAV = "/tmp/box_audio_all_features.wav"
 ALL_FEATURES_SECONDS = 3.0
 
 
 def all_features_run(app, run, frames=900):
-    """Run all_features.flecs in a process of its own until it wrote its capture: the bytes of
-    the WAV and the output of the audio command."""
-    if os.path.exists(ALL_FEATURES_WAV):
-        os.unlink(ALL_FEATURES_WAV)
-    other = box_client.App(app.binary, ALL_FEATURES, log=app.log, timeout=app.timeout,
+    """Run a copy of all_features.flecs that captures to a temporary folder of its own in a
+    process of its own until it wrote its capture: the bytes of the WAV and the output of the
+    audio command."""
+    folder = tempfile.mkdtemp(prefix="box_audio_all_features.")
+    wav = os.path.join(folder, "capture.wav")
+    scene = os.path.join(folder, "all_features.flecs")
+    with open(ALL_FEATURES) as f:
+        source = f.read()
+    app.check(ALL_FEATURES_WAV in source, "%s does not capture to %s" % (ALL_FEATURES,
+                                                                        ALL_FEATURES_WAV))
+    with open(scene, "w") as f:
+        f.write(source.replace(ALL_FEATURES_WAV, wav))
+    guard = [arg for arg in app.args if arg == "--unguarded"]
+    other = box_client.App(app.binary, guard + [scene], log=app.log, timeout=app.timeout,
                            out=app.out, prefix="%s.run%d" % (app.prefix, run))
-    other.start()
     try:
+        other.start()
         start = None
-        while not os.path.isfile(ALL_FEATURES_WAV):
+        while not os.path.isfile(wav):
             frame = other.frame()
             start = frame if start is None else start
             if frame - start > frames:
-                other.fail("%s was not written within %d frames" % (ALL_FEATURES_WAV, frames))
+                other.fail("%s was not written within %d frames" % (wav, frames))
         status = parse_value(other.exec("audio"))
         other.expect("logs error", '""')
         warnings = other.exec("logs warning")
         other.check("box.audio" not in warnings, "the scene logged %s" % warnings)
         other.quit()
+        with open(wav, "rb") as f:
+            data = f.read()
     finally:
         other.kill()
-    with open(ALL_FEATURES_WAV, "rb") as f:
-        data = f.read()
-    os.unlink(ALL_FEATURES_WAV)
+        shutil.rmtree(folder, ignore_errors=True)
     if app.out:
         with open("%s/%s.run%d.wav" % (app.out, app.prefix, run), "wb") as f:
             f.write(data)

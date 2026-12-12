@@ -232,14 +232,14 @@ int32_t box_draws_batch_ensure(
     box_render_draws_t *d,
     const box_draw_key_t *key)
 {
-    uint64_t hash = box_draws_key_hash(key);
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, key, ECS_SIZEOF(box_draw_key_t));
     uint64_t *head = ecs_map_get(&d->lookup, hash);
     int32_t result = head ? (int32_t)*head - 1 : -1;
     uint32_t limit = box_draws_key_limit(d, key);
     box_draw_batch_t *b;
     while (result != -1) {
         b = box_draws_batch(d, result);
-        if (box_draws_key_eq(&b->key, key) &&
+        if (!ecs_os_memcmp_t(&b->key, key, box_draw_key_t) &&
             (uint32_t)ecs_vec_count(&b->entities) < limit)
         {
             goto done;
@@ -316,7 +316,7 @@ static void box_draws_batch_free(
     int32_t index)
 {
     box_draw_batch_t *b = box_draws_batch(d, index);
-    uint64_t hash = box_draws_key_hash(&b->key);
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &b->key, ECS_SIZEOF(box_draw_key_t));
     uint64_t *head = ecs_map_get(&d->lookup, hash);
     int32_t prev = -1, cur = head ? (int32_t)*head - 1 : -1;
     while (cur != -1 && cur != index) {
@@ -525,8 +525,7 @@ static void box_draws_shadow_materials(
     const ecs_world_t *world,
     box_render_draws_t *d)
 {
-    const uint32_t *changed = ecs_vec_first_t(&d->shadow_materials, uint32_t);
-    int32_t i, j, k, count = ecs_vec_count(&d->shadow_materials);
+    int32_t i, j, count = ecs_vec_count(&d->shadow_materials);
     for (i = 0; count && i < ecs_vec_count(&d->batches); i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (!b->alive || !b->key.cutout || !box_draws_caster(b)) {
@@ -536,18 +535,13 @@ static void box_draws_shadow_materials(
         for (j = 0; j < ecs_vec_count(&b->entities); j ++) {
             uint32_t material = box_draws_slot_mesh_shading(b, j)->material &
                 BOX_RENDER_MESH_MATERIAL_MASK;
-            bool hit = false;
-            for (k = 0; k < count && !hit; k ++) {
-                hit = changed[k] == material;
-            }
-
-            if (hit) {
+            if (box_draws_material_shadowed(d, material)) {
                 box_draws_shadow_slot(world, d, b, j);
             }
         }
     }
 
-    ecs_vec_clear(&d->shadow_materials);
+    box_draws_material_shadows_clear(d);
 }
 
 /** Get the revision of the albedo image an alpha tested caster batch renders its tiles with,
@@ -950,7 +944,20 @@ static uint64_t box_draws_segment_size(
         : 0;
 }
 
-void box_draws_batch_blend(
+/** Write the TextureBlend of a texture_blend batch into the packet data of its draw.
+ *
+ * Writes the texture handles of the mask, layers and heights, the TextureTransform of each layer
+ * and the contrast, so a change of a layer reaches the draw without a change of the key.
+ *
+ * Without a contrast the heights stay 0. A deleted layer counts as one without PbrTextures.
+ *
+ * @param p The packet
+ * @param d The state
+ * @param b The batch
+ * @param out The draw, unchanged for a batch without texture_blend; its TextureLayers are
+ * written after it (box_draws_batch_layers)
+ */
+static void box_draws_batch_blend(
     box_render_packet_t *p,
     const box_render_draws_t *d,
     const box_draw_batch_t *b,
@@ -1202,27 +1209,10 @@ static void box_draws_send_batch(
     box_render_batch_t *out = box_render_packet_batch(p);
     b->record_frame = p->frame;
     b->record = ecs_vec_count(&p->batches) - 1;
-    out->scene = b->key.scene;
-    out->pipeline = b->key.pipeline;
-    out->features = b->key.features;
-    out->blend = b->key.blend;
-    out->back_face = b->key.back_face;
-    out->cutout = b->key.cutout;
-    out->transmissive = b->key.transmissive;
-    out->water = b->key.water;
-    out->shadow = b->key.shadow;
-    out->fixture = b->key.fixture;
-    out->owner = b->key.owner;
-    out->bake = b->key.bake;
+    box_draws_batch_record(d, b, out);
     out->carried = b->key.carried;
-    out->surface = b->key.surface;
-    out->wind = b->key.wind || b->key.skin;
-    out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
-    ecs_os_memcpy_n(out->range, b->key.range, float, 3);
     out->impostor = b->key.impostor != 0;
-    out->mesh = b->key.mesh;
     ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
-    box_draws_batch_textures(d, b, out);
     box_draws_batch_blend(p, d, b, out);
     box_draws_batch_page(d, b, out);
     out->instance_count = count;
@@ -1354,26 +1344,10 @@ static void box_draws_send_blended(
 
             out = box_render_packet_batch(p);
             out->view = v;
-            out->scene = b->key.scene;
-            out->pipeline = b->key.pipeline;
-            out->features = b->key.features;
-            out->blend = b->key.blend;
-            out->back_face = b->key.back_face;
-            out->cutout = b->key.cutout;
-            out->transmissive = b->key.transmissive;
-            out->water = b->key.water;
+            box_draws_batch_record(d, b, out);
             out->atmosphere = sorted[i].atmosphere;
-            out->shadow = b->key.shadow;
-            out->fixture = b->key.fixture;
-            out->owner = b->key.owner;
-            out->surface = b->key.surface;
-            out->wind = b->key.wind || b->key.skin;
-            out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
-            ecs_os_memcpy_n(out->range, b->key.range, float, 3);
-            out->mesh = b->key.mesh;
-            box_draws_batch_textures(d, b, out);
             box_draws_batch_blend(p, d, b, out);
-                    box_draws_batch_page(d, b, out);
+            box_draws_batch_page(d, b, out);
             out->first_instance = 0;
             out->listed = true;
             out->slots = offset + (uint32_t)i * (uint32_t)sizeof(uint32_t);
@@ -1569,6 +1543,7 @@ static void box_draws_fill_material(
     const void *uvs = ecs_field(it, TextureTransform, 8);
     const Shape2D *shapes2d = ecs_field(it, Shape2D, 11);
     const void *cutoffs = ecs_field(it, AlphaCutoff, 12);
+    const void *reveals = ecs_field(it, VertexReveal, 13);
     const Tint *tints = ecs_table_get_id(it->world, it->table, ecs_id(Tint), it->offset);
     const BoxShadowSlot *shadows = shapes2d ? box_draws_box_shadows(it) : NULL;
     ecs_size_t color_step = box_draws_stride(it, colors, ECS_SIZEOF(Rgb), 3);
@@ -1578,6 +1553,7 @@ static void box_draws_fill_material(
     ecs_size_t mode_step = box_draws_stride(it, modes, ECS_SIZEOF(BlendMode), 7);
     ecs_size_t uv_step = box_draws_stride(it, uvs, ECS_SIZEOF(TextureTransform), 8);
     ecs_size_t cutoff_step = box_draws_stride(it, cutoffs, ECS_SIZEOF(AlphaCutoff), 12);
+    ecs_size_t reveal_step = box_draws_stride(it, reveals, ECS_SIZEOF(VertexReveal), 13);
     box_draw_tint_t inherited;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -1624,7 +1600,6 @@ static void box_draws_fill_material(
             uint32_t id = box_draws_material_id(it->world, d, it->entities[i], true, true);
             box_render_mesh_shading_t *out = box_draws_slot_mesh_shading(b, slots[i].slot);
             box_render_mesh_shading_t was = *out;
-            box_draws_material_changed(d, it->entities[i]);
             box_draws_mesh_shading(out, box_draws_planet_material(id, b->key.planet),
                 &material);
             alpha = box_draws_alpha(&material);
@@ -1634,11 +1609,11 @@ static void box_draws_fill_material(
         }
 
         bool cutout = box_draws_scene_cutout(material.cutoff,
-            ecs_get(it->world, it->entities[i], VertexReveal), material.shape2d, b->key.features);
+            box_draws_at(reveals, reveal_step, i), material.shape2d, b->key.features);
         uint8_t blend = box_draws_scene_blend(box_draws_at(modes, mode_step, i), alpha, cutout,
             material.shape2d, b->key.features);
         if (!b->key.transmissive && (blend != b->key.blend || cutout != b->key.cutout)) {
-            box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL);
+            box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
         }
     }
 }
@@ -1655,6 +1630,7 @@ static void box_draws_fill_transform(
     const ShapeMesh *shapes = ecs_field(it, ShapeMesh, 0);
     const DrawSlot *slots = ecs_field(it, DrawSlot, 1);
     const WorldTransform *transforms = ecs_field(it, WorldTransform, 2);
+    bool spread = box_transform_spread(it->world, it->table);
     const BoxShadowSlot *shadows = box_draws_box_shadows(it);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -1668,7 +1644,8 @@ static void box_draws_fill_transform(
         }
 
         WorldTransform buf;
-        const WorldTransform *t = box_transform_world_field(it->world, it, transforms, i, &buf);
+        const WorldTransform *t = box_transform_world_field(it->world, it, transforms, i,
+            spread, &buf);
         box_render_transform_t *out = box_draws_slot_transform(b, slots[i].slot);
         box_render_transform_t was = *out;
         box_draws_transform(out, t, &shapes[i]);
@@ -1820,6 +1797,7 @@ void box_draws_send(
         }
 
         if (b->ready) {
+            box_draws_batch_local(b, cache);
             box_draws_world_bounds(d, b, cache, bounds);
             box_draws_send_batch(p, d, b, &changes, &copies);
         }

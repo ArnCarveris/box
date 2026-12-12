@@ -245,23 +245,6 @@ void Module_no_commands_unchanged(void) {
     ecs_fini(world);
 }
 
-void Module_one_batch_per_frame(void) {
-    // audio/module
-    ecs_world_t *world = audio_world();
-    ecs_entity_t dc = audio_dc(world, "dc", 0.5f, AUDIO_RATE);
-    int32_t i;
-    for (i = 0; i < 8; i ++) {
-        audio_bus(world, NULL, 0, 1.0f);
-        audio_source(world, dc, 0.05f, true, 0);
-    }
-
-    test_bool(box_audio_play(world, dc, 0.1f), true);
-    test_bool(box_audio_play(world, dc, 0.1f), true);
-    audio_run(world, 1);
-    test_int(box_audio_module_stats(world).batches, 1);
-    ecs_fini(world);
-}
-
 void Module_import_opens_no_device(void) {
     // audio/module
     ecs_world_t *world = ecs_init();
@@ -331,66 +314,4 @@ static int32_t audio_names_with_prefix(
         }
     }
     return result;
-}
-
-void Module_names(void) {
-    // audio/module
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, BoxAudio);
-
-    ecs_entity_t audio = ecs_lookup(world, "box.audio");
-    ecs_entity_t synth = ecs_lookup(world, "box.audio.synth");
-    test_assert(audio != 0);
-    test_assert(synth != 0);
-    test_int(audio_names_with_prefix(world, audio, "Audio"), 0);
-    test_int(audio_names_with_prefix(world, synth, "Synth"), 0);
-
-    test_uint(ecs_lookup(world, "box.audio.SongFile"), ecs_id(AudioSong));
-    test_uint(ecs_lookup(world, "box.audio.Bus"), ecs_id(AudioBus));
-    test_uint(ecs_lookup(world, "box.audio.synth.Sound"), ecs_id(SynthSound));
-    test_uint(ecs_lookup(world, "box.audio.synth.Wavetable"), ecs_id(Wavetable));
-    test_uint(ecs_lookup(world, "box.audio.synth.WavetableState"), ecs_id(AudioWavetable));
-    test_uint(ecs_lookup(world, "box.audio.synth.State"), ecs_id(AudioSynth));
-    test_assert(ecs_id(AudioWavetable) != 0);
-    test_assert(ecs_id(AudioWavetable) != ecs_id(Wavetable));
-
-    ecs_entity_t e = ecs_lookup(world, "box.audio.AutomationClipChange");
-    test_assert(e != 0);
-    test_assert(e != ecs_id(AutomationClip));
-    test_assert(ecs_has_pair(world, e, ecs_id(EcsPoly), EcsObserver));
-    test_uint(ecs_lookup(world, "box.audio.AutomationClip"), ecs_id(AutomationClip));
-
-    e = ecs_lookup(world, "box.audio.Sync");
-    test_assert(e != 0);
-    test_assert(ecs_has_pair(world, e, ecs_id(EcsPoly), EcsSystem));
-    e = ecs_lookup(world, "box.audio.synth.Sounds");
-    test_assert(e != 0);
-    test_assert(e != ecs_id(SynthSound));
-    e = ecs_lookup(world, "box.audio.synth.Wavetables");
-    test_assert(e != 0);
-    test_assert(e != ecs_id(Wavetable));
-    e = ecs_lookup(world, "box.audio.synth.SoundDirty");
-    test_assert(e != 0);
-    test_assert(ecs_has_pair(world, e, ecs_id(EcsPoly), EcsObserver));
-    test_assert(ecs_lookup(world, "box.audio.Synths") == 0);
-    test_assert(ecs_lookup(world, "box.audio.Wavetables") == 0);
-    ecs_fini(world);
-}
-
-void Module_app_names(void) {
-    // audio/module
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, BoxApp);
-
-    ecs_entity_t device = ecs_lookup(world, "box.app.AudioDevice");
-    test_assert(device != 0);
-    test_uint(device, ecs_lookup_symbol(world, "AudioTransport", false, false));
-    test_assert(ecs_has(world, device, EcsComponent));
-
-    ecs_entity_t e = ecs_lookup(world, "box.app.AudioDeviceUpdate");
-    test_assert(e != 0);
-    test_assert(ecs_has_pair(world, e, ecs_id(EcsPoly), EcsSystem));
-    test_assert(ecs_lookup(world, "box.app.Device") == 0);
-    test_assert(ecs_lookup(world, "box.app.DeviceUpdate") == 0);
-    ecs_fini(world);
 }

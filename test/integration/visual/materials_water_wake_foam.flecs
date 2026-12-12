@@ -15,8 +15,10 @@ $ {
 // A small boat (a RippleSource with foam) crosses it along +x at 2.5 units per second and leaves
 // a foaming trail, broken up by the foam_texture of the Water, that spreads a little, fades and
 // drifts toward +z with the WaterFlow of the pond. A box.material.foam_at call splashes a patch
-// of foam when the scene loads, and crest_foam whitens the steep crests of the bow wave.
-// frames: 90
+// of foam when the scene loads, three box.material.ripple_at calls drop rings on the water, and
+// crest_foam whitens the steep crests of the bow wave.
+// frames: 30
+// delta-time: 1/20
 water_wake_foam {
   Scene: {shader_features: {Extended: {water: true}}}
   AmbientLight: {sky: {140, 165, 205}, ground: {70, 64, 52}, intensity: 0.6}
@@ -98,4 +100,7 @@ water_wake_foam {
   }
 
   const splash: bool = box.material.foam_at(pond, {2.5, 0, -2.5}, 0.8, 0.8)
+  const ring_a: bool = box.material.ripple_at(pond, {-2.5, 0, -2}, 0.4, 0.08)
+  const ring_b: bool = box.material.ripple_at(pond, {2, 0, -3.5}, 0.3, 0.06)
+  const ring_c: bool = box.material.ripple_at(pond, {3.5, 0, 2.5}, 0.5, 0.1)
 }

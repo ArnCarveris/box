@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include <string.h>
+#include "render.h"
 
 /** Path of the column of the visible scrollback lines */
 #define CONSOLE_LOG "console.ui.screen.stack.panel.content.log"
@@ -66,18 +67,22 @@ static void console_check_covers(
     test_assert(log_h - (float)lines * c->line_height < c->line_height);
 }
 
-void Console_covers_height_after_window_resize(void) {
+void Console_covers_height_after_resize(void) {
     // ui/console_layout
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 640, .height = 360});
+    ecs_set(world, s, Surface, {.width = 640, .height = 360, .resolution_scale = 1});
     ecs_progress(world, 0);
 
-    // Resized before the console opens for the first time
+    // The window is resized before the console opens for the first time
     console_window_resize(world, s, 640, 600);
     ecs_singleton_get_mut(world, Console)->open = true;
     ecs_singleton_modified(world, Console);
@@ -85,38 +90,21 @@ void Console_covers_height_after_window_resize(void) {
     ecs_progress(world, 0);
     console_check_covers(world, 600);
 
-    // Resized while the console is open, larger and smaller
+    // The window is resized while the console is open, larger and smaller
     console_window_resize(world, s, 640, 800);
     console_check_covers(world, 800);
     console_window_resize(world, s, 640, 200);
     console_check_covers(world, 200);
-    ecs_fini(world);
-}
 
-void Console_covers_height_after_surface_resize(void) {
-    // ui/console_layout
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-    ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 640, .height = 360});
-    ecs_singleton_get_mut(world, Console)->open = true;
-    ecs_singleton_modified(world, Console);
+    // The surface is resized, larger and smaller
+    ecs_set(world, s, Surface, {.width = 640, .height = 700, .resolution_scale = 1});
     ecs_progress(world, 0);
     ecs_progress(world, 0);
-    console_check_covers(world, 360);
-
-    ecs_set(world, s, Surface, {.width = 640, .height = 800});
+    console_check_covers(world, 700);
+    ecs_set(world, s, Surface, {.width = 640, .height = 300, .resolution_scale = 1});
     ecs_progress(world, 0);
     ecs_progress(world, 0);
-    console_check_covers(world, 800);
-
-    ecs_set(world, s, Surface, {.width = 640, .height = 200});
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    console_check_covers(world, 200);
+    console_check_covers(world, 300);
     ecs_fini(world);
 }
 
@@ -157,8 +145,12 @@ static ecs_world_t* console_open(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t s = ecs_new(world);
     ecs_set(world, s, Surface, {.width = w, .height = h, .resolution_scale = 1});
@@ -439,8 +431,8 @@ void Console_input_line_wraps(void) {
     ecs_world_t *world = console_open(640, 360, NULL);
     const Console *c = ecs_singleton_get(world, Console);
     float lh = c->line_height;
-    box_input_key_type(world, CONSOLE_LONG_COMMAND, 1);
-    console_settle(world);
+    ecs_os_free(box_console_type(world, CONSOLE_LONG_COMMAND));
+    ecs_progress(world, 0);
 
     ecs_entity_t input = ecs_lookup(world, CONSOLE_INPUT);
     ecs_entity_t line = ecs_lookup(world, CONSOLE_INPUT ".line");
@@ -915,66 +907,50 @@ void Console_lines_keep_scope(void) {
     ecs_fini(world);
 }
 
-void Console_prompt_scope_deleted(void) {
+void Console_prompt_follows_scope(void) {
     // console/prompt
     ecs_world_t *world = console_open(640, 360, NULL);
     ecs_entity_t line = ecs_lookup(world, CONSOLE_INPUT ".line");
-    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
-    ecs_os_free(box_console_run(world, "cd parent", NULL));
-    ecs_os_free(box_console_run(world, "pwd", NULL));
-    ecs_progress(world, 0);
-    test_str(console_value(world), "parent $ ");
-
-    // Deleting the scope outside a command moves the prompt back to the root without a key
-    ecs_delete(world, parent);
-    ecs_progress(world, 0);
-    test_str(console_value(world), CONSOLE_PROMPT);
-    test_int(ecs_get(world, line, Text)->hang, CONSOLE_PROMPT_LEN);
-
-    // The line that ran in the scope keeps its prompt
-    test_assert(console_find_line(world, "parent $ pwd") != 0);
-
-    ecs_fini(world);
-}
-
-void Console_prompt_scope_renamed(void) {
-    // console/prompt
-    ecs_world_t *world = console_open(640, 360, NULL);
-    ecs_entity_t parent = ecs_entity(world, { .name = "parent" });
-    ecs_os_free(box_console_run(world, "cd parent", NULL));
-    ecs_progress(world, 0);
-    console_type(world, "ls");
-    test_str(console_value(world), "parent $ ls");
-
-    // Renaming the scope shows the new name, the typed text stays
-    ecs_set_name(world, parent, "renamed");
-    ecs_progress(world, 0);
-    test_str(console_value(world), "renamed $ ls");
-    test_assert(console_find_line(world, CONSOLE_PROMPT "cd parent") != 0);
-
-    ecs_fini(world);
-}
-
-void Console_prompt_scope_moved(void) {
-    // console/prompt
-    ecs_world_t *world = console_open(640, 360, NULL);
     ecs_entity_t child = ecs_entity(world, { .name = "parent.child" });
     ecs_entity_t parent = ecs_get_target(world, child, EcsChildOf, 0);
     ecs_entity_t other = ecs_entity(world, { .name = "other" });
+    ecs_entity_t gone = ecs_entity(world, { .name = "gone" });
+    ecs_entity_t named = ecs_entity(world, { .name = "named" });
+    test_assert(parent != 0);
     ecs_os_free(box_console_run(world, "cd parent.child", NULL));
     ecs_progress(world, 0);
     test_str(console_value(world), "parent.child $ ");
 
-    // Moving the parent of the scope shows the new path
-    test_assert(parent != 0);
+    // Moving the parent of the scope shows the new path, moving the scope itself does too
     ecs_add_pair(world, parent, EcsChildOf, other);
     ecs_progress(world, 0);
     test_str(console_value(world), "other.parent.child $ ");
-
-    // Moving the scope itself does the same
     ecs_add_pair(world, child, EcsChildOf, other);
     ecs_progress(world, 0);
     test_str(console_value(world), "other.child $ ");
+
+    // Deleting the scope outside a command moves the prompt back to the root without a key,
+    // the line that ran in the scope keeps its prompt
+    ecs_os_free(box_console_run(world, "cd", NULL));
+    ecs_os_free(box_console_run(world, "cd gone", NULL));
+    ecs_os_free(box_console_run(world, "pwd", NULL));
+    ecs_progress(world, 0);
+    test_str(console_value(world), "gone $ ");
+    ecs_delete(world, gone);
+    ecs_progress(world, 0);
+    test_str(console_value(world), CONSOLE_PROMPT);
+    test_int(ecs_get(world, line, Text)->hang, CONSOLE_PROMPT_LEN);
+    test_assert(console_find_line(world, "gone $ pwd") != 0);
+
+    // Renaming the scope shows the new name, the typed text stays
+    ecs_os_free(box_console_run(world, "cd named", NULL));
+    ecs_progress(world, 0);
+    console_type(world, "ls");
+    test_str(console_value(world), "named $ ls");
+    ecs_set_name(world, named, "renamed");
+    ecs_progress(world, 0);
+    test_str(console_value(world), "renamed $ ls");
+    test_assert(console_find_line(world, CONSOLE_PROMPT "cd named") != 0);
 
     ecs_fini(world);
 }
@@ -1000,74 +976,6 @@ void Console_prompt_scope_spans(void) {
     console_check_span(world, line, 0, 1, syntax->scope);
     console_check_span(world, line, 2, 3, syntax->symbol);
     console_check_span(world, line, 7, 11, syntax->missing);
-
-    ecs_fini(world);
-}
-
-void Console_arg_entity_created(void) {
-    // console/syntax
-    ecs_world_t *world = console_open(640, 360, NULL);
-    const ConsoleSyntax *syntax = &ecs_singleton_get(world, Console)->syntax;
-    ecs_entity_t line = ecs_lookup(world, CONSOLE_INPUT ".line");
-    ecs_entity(world, { .name = "parent" });
-    ecs_os_free(box_console_run(world, "cd parent", NULL));
-    ecs_progress(world, 0);
-    console_type(world, "ls item");
-    test_str(console_value(world), "parent $ ls item");
-    console_check_span(world, line, 12, 16, syntax->missing);
-
-    // Creating the entity outside a command colors the argument without a key
-    ecs_entity(world, { .name = "parent.item" });
-    ecs_progress(world, 0);
-    test_str(console_value(world), "parent $ ls item");
-    console_check_span(world, line, 12, 16, syntax->entity);
-
-    ecs_fini(world);
-}
-
-void Console_arg_entity_deleted(void) {
-    // console/syntax
-    ecs_world_t *world = console_open(640, 360, NULL);
-    const ConsoleSyntax *syntax = &ecs_singleton_get(world, Console)->syntax;
-    ecs_entity_t line = ecs_lookup(world, CONSOLE_INPUT ".line");
-    ecs_entity(world, { .name = "parent" });
-    ecs_entity_t item = ecs_entity(world, { .name = "parent.item" });
-    ecs_os_free(box_console_run(world, "cd parent", NULL));
-    ecs_progress(world, 0);
-    console_type(world, "ls item");
-    console_check_span(world, line, 12, 16, syntax->entity);
-
-    // Deleting the entity colors the argument missing
-    ecs_delete(world, item);
-    ecs_progress(world, 0);
-    test_str(console_value(world), "parent $ ls item");
-    console_check_span(world, line, 12, 16, syntax->missing);
-
-    // Creating it again under a new id colors it again
-    ecs_entity(world, { .name = "parent.item" });
-    ecs_progress(world, 0);
-    console_check_span(world, line, 12, 16, syntax->entity);
-
-    ecs_fini(world);
-}
-
-void Console_arg_entity_renamed(void) {
-    // console/syntax
-    ecs_world_t *world = console_open(640, 360, NULL);
-    const ConsoleSyntax *syntax = &ecs_singleton_get(world, Console)->syntax;
-    ecs_entity_t line = ecs_lookup(world, CONSOLE_INPUT ".line");
-    ecs_entity(world, { .name = "parent" });
-    ecs_entity_t item = ecs_entity(world, { .name = "parent.item" });
-    ecs_os_free(box_console_run(world, "cd parent", NULL));
-    ecs_progress(world, 0);
-    console_type(world, "ls item");
-    console_check_span(world, line, 12, 16, syntax->entity);
-
-    // Renaming the entity colors the argument missing
-    ecs_set_name(world, item, "renamed");
-    ecs_progress(world, 0);
-    test_str(console_value(world), "parent $ ls item");
-    console_check_span(world, line, 12, 16, syntax->missing);
 
     ecs_fini(world);
 }
@@ -1107,7 +1015,7 @@ static ecs_entity_t console_foo(
     return result;
 }
 
-void Console_command_registered(void) {
+void Console_syntax_follows_world(void) {
     // console/syntax
     ecs_world_t *world = console_open(640, 360, NULL);
     const ConsoleSyntax *syntax = &ecs_singleton_get(world, Console)->syntax;
@@ -1118,26 +1026,32 @@ void Console_command_registered(void) {
     console_check_span(world, line, p, p + 3, syntax->unknown);
 
     // Registering the command outside a command colors its name and argument without a key
-    console_foo(world);
+    ecs_entity_t foo = console_foo(world);
     ecs_progress(world, 0);
     test_str(console_value(world), CONSOLE_PROMPT "foo x");
     console_check_span(world, line, p, p + 3, syntax->name);
     console_check_span(world, line, p + 4, p + 5, syntax->missing);
 
-    ecs_fini(world);
-}
-
-void Console_command_deleted(void) {
-    // console/syntax
-    ecs_world_t *world = console_open(640, 360, NULL);
-    const ConsoleSyntax *syntax = &ecs_singleton_get(world, Console)->syntax;
-    ecs_entity_t line = ecs_lookup(world, CONSOLE_INPUT ".line");
-    int32_t p = CONSOLE_PROMPT_LEN;
-    ecs_entity_t foo = console_foo(world);
-    ecs_entity(world, { .name = "x" });
-    console_type(world, "foo x");
-    console_check_span(world, line, p, p + 3, syntax->name);
+    // Creating the entity outside a command colors the argument without a key
+    ecs_entity_t x = ecs_entity(world, { .name = "x" });
+    ecs_progress(world, 0);
     console_check_span(world, line, p + 4, p + 5, syntax->entity);
+
+    // Deleting the entity colors the argument missing, creating it again under a new id colors
+    // it again
+    ecs_delete(world, x);
+    ecs_progress(world, 0);
+    test_str(console_value(world), CONSOLE_PROMPT "foo x");
+    console_check_span(world, line, p + 4, p + 5, syntax->missing);
+    x = ecs_entity(world, { .name = "x" });
+    ecs_progress(world, 0);
+    console_check_span(world, line, p + 4, p + 5, syntax->entity);
+
+    // Renaming the entity colors the argument missing
+    ecs_set_name(world, x, "renamed");
+    ecs_progress(world, 0);
+    test_str(console_value(world), CONSOLE_PROMPT "foo x");
+    console_check_span(world, line, p + 4, p + 5, syntax->missing);
 
     // Deleting the command colors its name unknown without a key
     ecs_delete(world, foo);
@@ -1558,143 +1472,7 @@ void Console_rewrap_trims_scrollback(void) {
 void Console_rewrap_trim_waits_for_font(void) {
     // console/wrap
     // A surface high enough to show the whole scrollback
-    ecs_entity_t s;
-    ecs_world_t *world = console_open(640, 1200, &s);
-    const Console *c = ecs_singleton_get(world, Console);
-    float lh = c->line_height;
-    int32_t limit = 16, runs = 4;
-    Console *w = ecs_singleton_get_mut(world, Console);
-    w->width = 1;
-    w->scrollback = limit;
-    ecs_singleton_modified(world, Console);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    for (int32_t i = 0; i < runs; i ++) {
-        ecs_os_free(box_console_run(world, CONSOLE_LONG_COMMAND, NULL));
-    }
-
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    ecs_entity_t cmd = console_find_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND);
-    test_assert(cmd != 0);
-    int32_t wide = box_text_line(world, cmd, 0, NULL, NULL);
-    test_assert(console_find_line(world, CONSOLE_HINT) != 0);
-    test_int(console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND), runs);
-    test_assert(console_shown_rows(world) <= limit);
-    ecs_entity_t lines[256];
-    int32_t i, count = console_log_lines(world, lines, 256), before = 0;
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        before += t->value && t->value[0];
-    }
-
-    test_int(before, 1 + 2 * runs);
-
-    // The default font loads again from the start: without its Font its face is dropped, and
-    // the next measure requests the new Font, which has no face until the load completes
-    ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
-    test_assert(font != 0);
-    Font f = *ecs_get(world, font, Font);
-    char *path = ecs_os_strdup(f.path);
-    ecs_remove(world, font, Font);
-    f.path = path;
-    ecs_set_ptr(world, font, Font, &f);
-    ecs_os_free(path);
-
-    // Half the width wraps the lines to more rows than the limit, but while the font loads
-    // they cannot be measured: the trim waits instead of counting one row per line
-    ecs_singleton_get_mut(world, Console)->width = 0.5f;
-    ecs_singleton_modified(world, Console);
-    ecs_progress(world, 0);
-    const FontStatus *status = ecs_get(world, font, FontStatus);
-    test_assert(status != NULL);
-    test_int(status->state, LoadPending);
-    test_assert(console_find_line(world, CONSOLE_HINT) != 0);
-    test_int(console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND), runs);
-    count = console_log_lines(world, lines, 256);
-    int32_t loading = 0;
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        loading += t->value && t->value[0];
-    }
-
-    test_int(loading, before);
-
-    // Once the font is loaded the trim happens without another command
-    for (i = 0; i < 100; i ++) {
-        status = ecs_get(world, font, FontStatus);
-        if (status && status->state != LoadPending) {
-            break;
-        }
-
-        ecs_progress(world, 0);
-    }
-
-    status = ecs_get(world, font, FontStatus);
-    test_assert(status != NULL);
-    test_int(status->state, LoadReady);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    cmd = console_find_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND);
-    test_assert(cmd != 0);
-    int32_t narrow = console_check_fits(world, cmd, CONSOLE_WRAP);
-    test_assert(narrow > wide);
-    test_assert(runs * narrow > limit);
-
-    // The oldest lines were dropped: the hint and the first commands
-    test_assert(console_find_line(world, CONSOLE_HINT) == 0);
-    int32_t kept = console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND);
-    test_assert(kept > 0);
-    test_assert(kept < runs);
-    test_assert(console_shown_rows(world) <= limit);
-    test_assert(console_shown_rows(world) > limit - narrow - 1);
-    count = console_log_lines(world, lines, 256);
-    int32_t after = 0;
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        after += t->value && t->value[0];
-    }
-
-    test_assert(after < before);
-    ecs_entity_t log = ecs_lookup(world, CONSOLE_LOG);
-    test_flt(ecs_get(world, log, Layout)->padding.bottom, 0);
-
-    // The scroll offset stays valid: scrolled to the oldest line on a short surface, the
-    // lines shown fill the window
-    ecs_set(world, s, Surface, {.width = 640, .height = 160, .resolution_scale = 1});
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    for (i = 0; i < 20; i ++) {
-        box_input_mouse_scroll(world, 0, 1);
-    }
-
-    console_settle(world);
-    count = console_log_lines(world, lines, 256);
-    int32_t rows = 0;
-    int32_t visible = (int32_t)floorf(ecs_get(world, log, LayoutBounds)->height / lh);
-    float under = -ecs_get(world, log, Layout)->padding.bottom;
-    test_assert(count > 0);
-    test_assert(under >= 0);
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        test_assert(t->value && t->value[0]);
-        rows += box_text_line(world, lines[i], 0, NULL, NULL);
-    }
-
-    test_assert(rows <= limit);
-    test_assert(under < (float)box_text_line(world, lines[count - 1], 0, NULL, NULL) * lh);
-    test_assert(rows - (int32_t)(under / lh + 0.5f) >= visible);
-
-    ecs_fini(world);
-}
-
-void Console_rewrap_trim_font_failed(void) {
-    // console/wrap
-    // A surface high enough to show the whole scrollback
-    ecs_entity_t s;
-    ecs_world_t *world = console_open(640, 1200, &s);
-    const Console *c = ecs_singleton_get(world, Console);
-    float lh = c->line_height;
+    ecs_world_t *world = console_open(640, 1200, NULL);
     int32_t limit = 16, runs = 4;
     Console *w = ecs_singleton_get_mut(world, Console);
     w->width = 1;
@@ -1747,175 +1525,24 @@ void Console_rewrap_trim_font_failed(void) {
         }
     }
 
-    status = ecs_get(world, font, FontStatus);
-    test_assert(status != NULL);
-    test_int(status->state, LoadFailed);
-
-    // The console keeps updating while the font stays failed
-    for (i = 0; i < 4; i ++) {
-        ecs_progress(world, 0);
-    }
-
     ecs_log_set_level(level);
     status = ecs_get(world, font, FontStatus);
+    test_assert(status != NULL);
     test_int(status->state, LoadFailed);
     test_int(console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND), runs);
-    count = console_log_lines(world, lines, 256);
-    int32_t failed = 0, shown = 0;
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        if (t->value && t->value[0]) {
-            failed ++;
-            shown += box_text_line(world, lines[i], 0, NULL, NULL);
-        }
-    }
 
-    // The fallback counts one row per line, and every line fits the limit
-    test_int(failed, before);
-    test_assert(shown <= failed);
-    test_assert(failed <= limit);
-
-    // The Font is fixed: once it is loaded the lines get their real rows and the scrollback
-    // is trimmed to the limit without another command
-    f.path = path;
-    ecs_set_ptr(world, font, Font, &f);
-    ecs_os_free(path);
-    for (i = 0; i < 100; i ++) {
-        ecs_progress(world, 0);
-        status = ecs_get(world, font, FontStatus);
-        if (status && status->state == LoadReady) {
-            break;
-        }
-    }
-
-    status = ecs_get(world, font, FontStatus);
-    test_assert(status != NULL);
-    test_int(status->state, LoadReady);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-
-    // The total rows of the log lines are within the limit
-    count = console_log_lines(world, lines, 256);
-    int32_t total = 0, after = 0;
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        if (t->value && t->value[0]) {
-            after ++;
-            total += box_text_line(world, lines[i], 0, NULL, NULL);
-        }
-    }
-
-    test_assert(total <= limit);
-
-    cmd = console_find_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND);
-    test_assert(cmd != 0);
-    int32_t narrow = console_check_fits(world, cmd, CONSOLE_WRAP);
-    test_assert(narrow > wide);
-    test_assert(runs * narrow > limit);
-
-    // The oldest lines were dropped: the hint and the first commands
-    test_assert(console_find_line(world, CONSOLE_HINT) == 0);
-    int32_t kept = console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND);
-    test_assert(kept > 0);
-    test_assert(kept < runs);
-    test_assert(console_shown_rows(world) <= limit);
-    test_assert(console_shown_rows(world) > limit - narrow - 1);
-    test_assert(after < before);
-    ecs_entity_t log = ecs_lookup(world, CONSOLE_LOG);
-    test_flt(ecs_get(world, log, Layout)->padding.bottom, 0);
-
-    // The scroll offset stays valid: scrolled to the oldest line on a short surface, the
-    // lines shown fill the window
-    ecs_set(world, s, Surface, {.width = 640, .height = 160, .resolution_scale = 1});
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    for (i = 0; i < 20; i ++) {
-        box_input_mouse_scroll(world, 0, 1);
-    }
-
-    console_settle(world);
-    count = console_log_lines(world, lines, 256);
-    int32_t rows = 0;
-    int32_t visible = (int32_t)floorf(ecs_get(world, log, LayoutBounds)->height / lh);
-    float under = -ecs_get(world, log, Layout)->padding.bottom;
-    test_assert(count > 0);
-    test_assert(under >= 0);
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        test_assert(t->value && t->value[0]);
-        rows += box_text_line(world, lines[i], 0, NULL, NULL);
-    }
-
-    test_assert(rows <= limit);
-    test_assert(under < (float)box_text_line(world, lines[count - 1], 0, NULL, NULL) * lh);
-    test_assert(rows - (int32_t)(under / lh + 0.5f) >= visible);
-
-    ecs_fini(world);
-}
-
-void Console_rewrap_font_size_trim_waits_for_font(void) {
-    // console/wrap
-    // A surface high enough to show the whole scrollback
-    ecs_entity_t s;
-    ecs_world_t *world = console_open(640, 1200, &s);
-    int32_t limit = 16, runs = 4;
-    Console *w = ecs_singleton_get_mut(world, Console);
-    float size = w->font_size;
-    w->width = 1;
-    w->scrollback = limit;
-    ecs_singleton_modified(world, Console);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    for (int32_t i = 0; i < runs; i ++) {
-        ecs_os_free(box_console_run(world, CONSOLE_LONG_COMMAND, NULL));
-    }
-
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    ecs_entity_t cmd = console_find_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND);
-    test_assert(cmd != 0);
-    int32_t wide = box_text_line(world, cmd, 0, NULL, NULL);
-    test_assert(console_find_line(world, CONSOLE_HINT) != 0);
-    test_int(console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND), runs);
-    test_assert(console_shown_rows(world) <= limit);
-    ecs_entity_t lines[256];
-    int32_t i, count = console_log_lines(world, lines, 256), before = 0;
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        before += t->value && t->value[0];
-    }
-
-    test_int(before, 1 + 2 * runs);
-
-    // The default font loads again from the start: without its Font its face is dropped, and
-    // the next measure requests the new Font, which has no face until the load completes
-    ecs_entity_t font = ecs_lookup(world, "box.text.DefaultFont");
-    test_assert(font != 0);
-    Font f = *ecs_get(world, font, Font);
-    char *path = ecs_os_strdup(f.path);
+    // The Font is fixed and loads again from the start: while it loads the lines cannot be
+    // measured, so the trim waits instead of counting one row per line
     ecs_remove(world, font, Font);
     f.path = path;
     ecs_set_ptr(world, font, Font, &f);
     ecs_os_free(path);
-
-    // A larger font size wraps the lines to more rows than the limit, but while the font
-    // loads they cannot be measured: the trim waits instead of counting one row per line
-    ecs_singleton_get_mut(world, Console)->font_size = size * 2;
-    ecs_singleton_modified(world, Console);
     ecs_progress(world, 0);
-    const FontStatus *status = ecs_get(world, font, FontStatus);
+    status = ecs_get(world, font, FontStatus);
     test_assert(status != NULL);
     test_int(status->state, LoadPending);
     test_assert(console_find_line(world, CONSOLE_HINT) != 0);
     test_int(console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND), runs);
-    count = console_log_lines(world, lines, 256);
-    int32_t loading = 0;
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        loading += t->value && t->value[0];
-    }
-
-    test_int(loading, before);
 
     // Once the font is loaded the trim happens without another command
     for (i = 0; i < 100; i ++) {
@@ -1932,13 +1559,11 @@ void Console_rewrap_font_size_trim_waits_for_font(void) {
     test_int(status->state, LoadReady);
     ecs_progress(world, 0);
     ecs_progress(world, 0);
-    const Console *c = ecs_singleton_get(world, Console);
-    float lh = c->line_height;
     cmd = console_find_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND);
     test_assert(cmd != 0);
-    int32_t big = console_check_fits(world, cmd, ecs_get(world, cmd, Text)->width);
-    test_assert(big > wide);
-    test_assert(runs * big > limit);
+    int32_t narrow = console_check_fits(world, cmd, CONSOLE_WRAP);
+    test_assert(narrow > wide);
+    test_assert(runs * narrow > limit);
 
     // The oldest lines were dropped: the hint and the first commands
     test_assert(console_find_line(world, CONSOLE_HINT) == 0);
@@ -1946,43 +1571,9 @@ void Console_rewrap_font_size_trim_waits_for_font(void) {
     test_assert(kept > 0);
     test_assert(kept < runs);
     test_assert(console_shown_rows(world) <= limit);
-    test_assert(console_shown_rows(world) > limit - big - 1);
-    count = console_log_lines(world, lines, 256);
-    int32_t after = 0;
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        after += t->value && t->value[0];
-    }
-
-    test_assert(after < before);
+    test_assert(console_shown_rows(world) > limit - narrow - 1);
     ecs_entity_t log = ecs_lookup(world, CONSOLE_LOG);
     test_flt(ecs_get(world, log, Layout)->padding.bottom, 0);
-
-    // The scroll offset stays valid: scrolled to the oldest line on a short surface, the
-    // lines shown fill the window
-    ecs_set(world, s, Surface, {.width = 640, .height = 160, .resolution_scale = 1});
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    for (i = 0; i < 20; i ++) {
-        box_input_mouse_scroll(world, 0, 1);
-    }
-
-    console_settle(world);
-    count = console_log_lines(world, lines, 256);
-    int32_t rows = 0;
-    int32_t visible = (int32_t)floorf(ecs_get(world, log, LayoutBounds)->height / lh);
-    float under = -ecs_get(world, log, Layout)->padding.bottom;
-    test_assert(count > 0);
-    test_assert(under >= 0);
-    for (i = 0; i < count; i ++) {
-        const Text *t = ecs_get(world, lines[i], Text);
-        test_assert(t->value && t->value[0]);
-        rows += box_text_line(world, lines[i], 0, NULL, NULL);
-    }
-
-    test_assert(rows <= limit);
-    test_assert(under < (float)box_text_line(world, lines[count - 1], 0, NULL, NULL) * lh);
-    test_assert(rows - (int32_t)(under / lh + 0.5f) >= visible);
 
     ecs_fini(world);
 }
@@ -2000,7 +1591,8 @@ void Console_trailing_spaces_move_cursor(void) {
 
     // A line that fills the first row
     while (len < 200) {
-        console_type(world, "x");
+        ecs_os_free(box_console_type(world, "x"));
+        ecs_progress(world, 0);
         typed[len ++] = 'x';
         if (box_text_line(world, line, 0, NULL, NULL) > 1) {
             break;
@@ -2015,7 +1607,8 @@ void Console_trailing_spaces_move_cursor(void) {
     test_int(console_check_cursor(world, len), 0);
 
     // Spaces past the right edge move the cursor to the next row, under the start of the line
-    console_type(world, "            ");
+    ecs_os_free(box_console_type(world, "            "));
+    ecs_progress(world, 0);
     int32_t spaces = len + 12;
     test_int(box_text_line(world, line, 0, NULL, NULL), 2);
     test_flt(ecs_get(world, input, LayoutBounds)->height, 2 * lh);

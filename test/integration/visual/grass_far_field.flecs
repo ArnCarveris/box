@@ -14,7 +14,8 @@ using box.grass
 // of the terrain, one continuous field with no ring where the blades end, gust waves rolling over
 // it as bands of brightness, and bare rock where the mask channel of the grass is empty.
 //
-// frames: 60
+// frames: 20
+// delta-time: 1/20
 $ {
   Scene: {shader_features: {Terrain: {texture_blend: true}}}
   Wind: {direction: {1, 0.3}, speed: 9, gust: 0.6, gust_scale: 12}

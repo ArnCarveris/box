@@ -51,6 +51,7 @@ static ecs_world_t* coat_world(
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -414,6 +415,7 @@ static void coat_probe(
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
 
@@ -627,48 +629,6 @@ void ClearCoat_clear_coat_emission_not_attenuated(void) {
     p = &coated[(20 * COAT_W + 52) * 4];
     test_assert(coat_near(p, 200, 100, 50, 2));
     coat_expect_same(plain, coated);
-}
-
-void ClearCoat_clear_coat_ignored_by_unlit(void) {
-    // materials/pbr
-    ClearCoat coat = {.strength = 1, .roughness = 0};
-    coat_expect_same(coat_highlight(NULL, 100, false, "coat_unlit_plain.png"),
-        coat_highlight(&coat, 100, false, "coat_unlit.png"));
-}
-
-/** Render a 2D rectangle in a lit view under a point light.
- *
- * @param coat The ClearCoat of the rectangle, NULL for none
- * @param name File name of the capture
- * @return The pixels
- */
-static unsigned char* coat_rect(
-    const ClearCoat *coat,
-    const char *name)
-{
-    ecs_world_t *world = coat_world(true);
-    coat_light(world, 0, 100);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Position, {0, 0, 0});
-    ecs_set(world, e, Rect, {4, 2});
-    ecs_set(world, e, Rgb, {200, 120, 40});
-    ecs_set(world, e, PbrMaterial, {.metallic = 0, .roughness = 0.5f});
-    if (coat) {
-        ecs_set_ptr(world, e, ClearCoat, coat);
-    }
-
-    unsigned char *px = coat_render(world, name);
-    ecs_fini(world);
-
-    return px;
-}
-
-void ClearCoat_clear_coat_ignored_by_2d(void) {
-    // materials/pbr
-    ClearCoat coat = {.strength = 1, .roughness = 0};
-    unsigned char *plain = coat_rect(NULL, "coat_rect_plain.png");
-    test_assert(coat_sum(plain, 64, 32) > 30);
-    coat_expect_same(plain, coat_rect(&coat, "coat_rect.png"));
 }
 
 void ClearCoat_clear_coat_prefab(void) {

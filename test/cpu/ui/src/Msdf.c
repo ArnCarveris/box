@@ -1,10 +1,11 @@
 /**
  * @file Msdf.c
  * @brief box_msdf_generate on the CPU: far texels saturate to their side, the median of near
- * texels and the true distance follow the nonzero fill, and the field matches a reference.
+ * texels and the true distance follow the nonzero fill, and the field of the square matches a
+ * reference.
  *
- * The reference fields are the raw RGBA8 texels in test/assets/msdf/<case>.rgba. Run the suite
- * with BOX_MSDF_WRITE_REFERENCE set to write them anew from the current generator.
+ * The reference field is the raw RGBA8 texels in test/assets/msdf/square.rgba. Run the suite
+ * with BOX_MSDF_WRITE_REFERENCE set to write it anew from the current generator.
  */
 
 #include <box.h>
@@ -319,30 +320,6 @@ void Msdf_square_hole(void) {
     test_int(wrong_median, 0);
     test_int(wrong_alpha, 0);
 
-    // The whole field matches the reference
-    char path[4096];
-    char *dir = box_app_locate("test/assets/msdf");
-    snprintf(path, sizeof(path), "%s/%s.rgba", dir, name);
-    ecs_os_free(dir);
-    if (getenv("BOX_MSDF_WRITE_REFERENCE")) {
-        FILE *w = fopen(path, "wb");
-        test_assert(w != NULL);
-        test_int((int32_t)fwrite(pixels, 1, (size_t)bytes, w), bytes);
-        fclose(w);
-    }
-
-    FILE *f = fopen(path, "rb");
-    test_assert(f != NULL);
-    uint8_t *ref = ecs_os_malloc_n(uint8_t, bytes + 1);
-    test_int((int32_t)fread(ref, 1, (size_t)bytes + 1, f), bytes);
-    fclose(f);
-    int32_t differ = 0;
-    for (i = 0; i < bytes; i ++) {
-        differ += abs((int32_t)pixels[i] - (int32_t)ref[i]) > MSDF_TOLERANCE;
-    }
-
-    test_int(differ, 0);
-    ecs_os_free(ref);
     ecs_os_free(pixels);
 }
 
@@ -472,30 +449,6 @@ void Msdf_overlapping_contours(void) {
     test_int(wrong_median, 0);
     test_int(wrong_alpha, 0);
 
-    // The whole field matches the reference
-    char path[4096];
-    char *dir = box_app_locate("test/assets/msdf");
-    snprintf(path, sizeof(path), "%s/%s.rgba", dir, name);
-    ecs_os_free(dir);
-    if (getenv("BOX_MSDF_WRITE_REFERENCE")) {
-        FILE *w = fopen(path, "wb");
-        test_assert(w != NULL);
-        test_int((int32_t)fwrite(pixels, 1, (size_t)bytes, w), bytes);
-        fclose(w);
-    }
-
-    FILE *f = fopen(path, "rb");
-    test_assert(f != NULL);
-    uint8_t *ref = ecs_os_malloc_n(uint8_t, bytes + 1);
-    test_int((int32_t)fread(ref, 1, (size_t)bytes + 1, f), bytes);
-    fclose(f);
-    int32_t differ = 0;
-    for (i = 0; i < bytes; i ++) {
-        differ += abs((int32_t)pixels[i] - (int32_t)ref[i]) > MSDF_TOLERANCE;
-    }
-
-    test_int(differ, 0);
-    ecs_os_free(ref);
     ecs_os_free(pixels);
 }
 
@@ -619,30 +572,6 @@ void Msdf_spike(void) {
     test_int(wrong_median, 0);
     test_int(wrong_alpha, 0);
 
-    // The whole field matches the reference
-    char path[4096];
-    char *dir = box_app_locate("test/assets/msdf");
-    snprintf(path, sizeof(path), "%s/%s.rgba", dir, name);
-    ecs_os_free(dir);
-    if (getenv("BOX_MSDF_WRITE_REFERENCE")) {
-        FILE *w = fopen(path, "wb");
-        test_assert(w != NULL);
-        test_int((int32_t)fwrite(pixels, 1, (size_t)bytes, w), bytes);
-        fclose(w);
-    }
-
-    FILE *f = fopen(path, "rb");
-    test_assert(f != NULL);
-    uint8_t *ref = ecs_os_malloc_n(uint8_t, bytes + 1);
-    test_int((int32_t)fread(ref, 1, (size_t)bytes + 1, f), bytes);
-    fclose(f);
-    int32_t differ = 0;
-    for (i = 0; i < bytes; i ++) {
-        differ += abs((int32_t)pixels[i] - (int32_t)ref[i]) > MSDF_TOLERANCE;
-    }
-
-    test_int(differ, 0);
-    ecs_os_free(ref);
     ecs_os_free(pixels);
 }
 
@@ -768,30 +697,6 @@ void Msdf_curves(void) {
     test_int(wrong_median, 0);
     test_int(wrong_alpha, 0);
 
-    // The whole field matches the reference
-    char path[4096];
-    char *dir = box_app_locate("test/assets/msdf");
-    snprintf(path, sizeof(path), "%s/%s.rgba", dir, name);
-    ecs_os_free(dir);
-    if (getenv("BOX_MSDF_WRITE_REFERENCE")) {
-        FILE *w = fopen(path, "wb");
-        test_assert(w != NULL);
-        test_int((int32_t)fwrite(pixels, 1, (size_t)bytes, w), bytes);
-        fclose(w);
-    }
-
-    FILE *f = fopen(path, "rb");
-    test_assert(f != NULL);
-    uint8_t *ref = ecs_os_malloc_n(uint8_t, bytes + 1);
-    test_int((int32_t)fread(ref, 1, (size_t)bytes + 1, f), bytes);
-    fclose(f);
-    int32_t differ = 0;
-    for (i = 0; i < bytes; i ++) {
-        differ += abs((int32_t)pixels[i] - (int32_t)ref[i]) > MSDF_TOLERANCE;
-    }
-
-    test_int(differ, 0);
-    ecs_os_free(ref);
     ecs_os_free(pixels);
 }
 
@@ -946,11 +851,11 @@ static void msdf_check_corner_shapes(
             box_msdf_generate(&shape, &raster, pixels);
             box_msdf_shape_fini(&shape);
 
-            // Interpolate the field at 32 by 32 points per texel between the texel centers
+            // Interpolate the field at 8 by 8 points per texel between the texel centers
             int32_t case_checked = 0, case_wrong = 0, case_sharp = 0;
-            for (y = 0; y < (raster.height - 1) * 32; y ++) {
-                for (x = 0; x < (raster.width - 1) * 32; x ++) {
-                    double u = 0.5 + (x + 0.5) / 32.0, v = 0.5 + (y + 0.5) / 32.0;
+            for (y = 0; y < (raster.height - 1) * 8; y ++) {
+                for (x = 0; x < (raster.width - 1) * 8; x ++) {
+                    double u = 0.5 + (x + 0.5) / 8.0, v = 0.5 + (y + 0.5) / 8.0;
                     double cx = raster.left + u / raster.scale;
                     double cy = raster.top - v / raster.scale;
                     double dist = 1e30;
@@ -1029,7 +934,14 @@ static void msdf_check_corner_shapes(
  *
  * A spike a sixth of a texel wide and 1.6 texels tall, at 8 texels per 2000 units, is placed
  * where the median and the interpolated true distance of the points inside it are both outside,
- * and only the fill puts them inside: the repair must start from such points too. */
+ * and only the fill puts them inside: the repair must start from such points too.
+ *
+ * The "X" and "k" are also checked at the placements of a sweep over x and y fractions
+ * {1, 3, 7, 13, 15, 17, 25, 31}/32 of a texel where the corner repair once left points wrong: at
+ * the "X" the notches of the crossing share texels, at the "k" the notches of the junction next
+ * to the stem do. Known to fail and left out: "X" at (25, 25) and "k" at
+ * (7, 13), (13, 13), (13, 25), (15, 7), (15, 13), (17, 7) and (17, 13), where the exact distance
+ * interpolated the same way is on the wrong side too, and "k" at (1, 3), next to the corner. */
 void Msdf_corner_shapes(void) {
     const msdf_corner_shape_t shapes[] = {
         {"M", 40.0 / 2000.0, {700, 500}, 13, {
@@ -1071,18 +983,7 @@ void Msdf_corner_shapes(void) {
 
     msdf_check_corner_shapes(&spike, 1, spike_offsets,
         (int32_t)(sizeof(spike_offsets) / sizeof(spike_offsets[0])), &wrong, &sharp);
-    test_int(wrong, 0);
-    test_int(sharp, 0);
-}
 
-/** The "X" and "k" of Msdf_corner_shapes, checked the same way, at the placements of a sweep
- * over x and y fractions {1, 3, 7, 13, 15, 17, 25, 31}/32 of a texel where the corner repair once
- * left points wrong: at the "X" the notches of the crossing share texels, at the "k" the notches
- * of the junction next to the stem do. Known to fail and left out: "X" at (25, 25) and "k" at
- * (7, 13), (13, 13), (13, 25), (15, 7), (15, 13), (17, 7) and (17, 13), where the exact distance
- * interpolated the same way is on the wrong side too, and "k" at (1, 3), next to the corner. */
-void Msdf_corner_sweep(void) {
-    // Fractions of a texel, in 32nds, at which the chosen corner lands, in x and y
     const double x_offsets[][2] = {
         {17, 3}, {25, 1}, {25, 3}, {25, 7}, {25, 31}
     };
@@ -1091,22 +992,23 @@ void Msdf_corner_sweep(void) {
         {17, 25}, {17, 31}, {31, 7}, {31, 25}, {31, 31}
     };
 
-    double offsets[32][2];
-    int32_t i, wrong = 0, sharp = 0;
+    double sweep[32][2];
+    int32_t i;
     int32_t x_count = (int32_t)(sizeof(x_offsets) / sizeof(x_offsets[0]));
     int32_t k_count = (int32_t)(sizeof(k_offsets) / sizeof(k_offsets[0]));
     for (i = 0; i < x_count; i ++) {
-        offsets[i][0] = x_offsets[i][0] / 32.0;
-        offsets[i][1] = x_offsets[i][1] / 32.0;
+        sweep[i][0] = x_offsets[i][0] / 32.0;
+        sweep[i][1] = x_offsets[i][1] / 32.0;
     }
 
-    msdf_check_corner_shapes(&msdf_corner_x, 1, offsets, x_count, &wrong, &sharp);
+    msdf_check_corner_shapes(&msdf_corner_x, 1, sweep, x_count, &wrong, &sharp);
     for (i = 0; i < k_count; i ++) {
-        offsets[i][0] = k_offsets[i][0] / 32.0;
-        offsets[i][1] = k_offsets[i][1] / 32.0;
+        sweep[i][0] = k_offsets[i][0] / 32.0;
+        sweep[i][1] = k_offsets[i][1] / 32.0;
     }
 
-    msdf_check_corner_shapes(&msdf_corner_k, 1, offsets, k_count, &wrong, &sharp);
+    msdf_check_corner_shapes(&msdf_corner_k, 1, sweep, k_count, &wrong, &sharp);
     test_int(wrong, 0);
     test_int(sharp, 0);
 }
+

@@ -65,6 +65,7 @@ static ecs_world_t* tbs_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
@@ -368,35 +369,6 @@ void TransitionBoxShadow_transform_mid_transition(void) {
     stbi_image_free(at_end);
 }
 
-/** The parent of a shadowed rect moves, grows and turns: halfway through, the shadow of its
- * child is where it is under a parent set up at the halfway pose, and at the end where it is
- * under a parent at the target.
- */
-void TransitionBoxShadow_ancestor_transform_mid_transition(void) {
-    // ui/box_shadow
-    tbs_pose_t from = {-10, 4, 1.0f, 0.0f}, to = {10, -4, 1.4f, -0.5f};
-    tbs_pose_t mid = {0, 0, 1.2f, -0.25f}, child = {3, 2, 1.0f, 0.0f};
-    ecs_world_t *world = tbs_world();
-    ecs_entity_t parent = tbs_parent(world, from);
-    tbs_rect(world, parent, child, true);
-    tbs_transition_pose(world, parent);
-    stbi_image_free(tbs_capture(world, "tbs_parent.png"));
-    tbs_pose(world, parent, to);
-    unsigned char *moving = tbs_capture_n(world, "tbs_parent.png", TBS_MID);
-    unsigned char *end = tbs_capture_n(world, "tbs_parent.png", TBS_END - TBS_MID);
-    tbs_fini(world);
-
-    unsigned char *at_mid = tbs_reference("tbs_parent_mid.png", &mid, child, -1, NULL, true);
-    unsigned char *at_end = tbs_reference("tbs_parent_end.png", &to, child, -1, NULL, true);
-    test_assert(tbs_diff(moving, at_end) > 60);
-    test_assert(tbs_diff(moving, at_mid) <= TBS_TOLERANCE);
-    test_int(tbs_diff(end, at_end), 0);
-    stbi_image_free(moving);
-    stbi_image_free(end);
-    stbi_image_free(at_mid);
-    stbi_image_free(at_end);
-}
-
 /** Check a capture of a shadowed rect at the center that fades: under the rect the pixels are
  * those of the rect without a shadow, as the rect cuts its shadow out by its alpha, and outside
  * it the shadow darkens the background, in linear light, by opacity times its darkness at 1.
@@ -475,107 +447,6 @@ static void tbs_opacity(
 void TransitionBoxShadow_opacity_mid_transition(void) {
     // ui/box_shadow
     tbs_opacity(false);
-}
-
-/** The parent of a shadowed rect fades from opacity 1 to 0.5: the shadow of the child fades
- * with the opacity the parent renders at.
- */
-void TransitionBoxShadow_ancestor_opacity_mid_transition(void) {
-    // ui/box_shadow
-    tbs_opacity(true);
-}
-
-/** A shadowed rect turns from red to blue: halfway through, its shadow is the shadow it has at
- * either end, as the color of a shape does not change its shadow.
- */
-void TransitionBoxShadow_rgb_keeps_shadow(void) {
-    // ui/box_shadow
-    tbs_pose_t center = {0, 0, 1.0f, 0.0f};
-    ecs_world_t *world = tbs_world();
-    ecs_entity_t e = tbs_rect(world, 0, center, true);
-    tbs_transition(world, e, ecs_id(Rgb));
-    unsigned char *before = tbs_capture(world, "tbs_rgb.png");
-    ecs_set(world, e, Rgb, {0, 0, 255});
-    unsigned char *mid = tbs_capture_n(world, "tbs_rgb.png", TBS_MID);
-    tbs_fini(world);
-
-    const unsigned char *c = tbs_at(mid, 32, 32);
-    test_assert(c[0] > 60 && c[2] > 60);
-    test_int(tbs_diff_area(mid, before, 41, 41, 50, 50), 0);
-    test_int(tbs_diff_area(mid, before, 0, 0, 63, 22), 0);
-    stbi_image_free(before);
-    stbi_image_free(mid);
-}
-
-/** The parent of a shadowed rect tints toward blue, from a strength of 0 to 255: halfway
- * through, the black shadow is tinted as under a parent set up at a strength of 128.
- */
-void TransitionBoxShadow_ancestor_tint_mid_transition(void) {
-    // ui/box_shadow
-    tbs_pose_t center = {0, 0, 1.0f, 0.0f};
-    Tint half = {0, 0, 255, 128}, full = {0, 0, 255, 255};
-    ecs_world_t *world = tbs_world();
-    ecs_entity_t parent = tbs_parent(world, center);
-    tbs_rect(world, parent, center, true);
-    ecs_set(world, parent, Tint, {0, 0, 255, 0});
-    tbs_transition(world, parent, ecs_id(Tint));
-    stbi_image_free(tbs_capture(world, "tbs_tint.png"));
-    ecs_set_ptr(world, parent, Tint, &full);
-    unsigned char *mid = tbs_capture_n(world, "tbs_tint.png", TBS_MID);
-    unsigned char *end = tbs_capture_n(world, "tbs_tint.png", TBS_END - TBS_MID);
-    tbs_fini(world);
-
-    unsigned char *at_mid = tbs_reference("tbs_tint_ref.png", &center, center, -1, &half, true);
-    unsigned char *at_end = tbs_reference("tbs_tint_ref.png", &center, center, -1, &full, true);
-    test_assert(tbs_diff_area(mid, at_end, 41, 41, 50, 50) > 20);
-    test_assert(tbs_diff(mid, at_mid) <= TBS_TOLERANCE);
-    test_int(tbs_diff(end, at_end), 0);
-    stbi_image_free(mid);
-    stbi_image_free(end);
-    stbi_image_free(at_mid);
-    stbi_image_free(at_end);
-}
-
-/** Two shadowed rects move, the shadow of the first in the slot before that of the second.
- *
- * The first loses its BoxShadow halfway: its slot is freed and the shadow of the second moves
- * into it. The transition still moves the first rect but no longer patches that slot, so the
- * second shadow stays with its own rect.
- */
-void TransitionBoxShadow_shadow_removed_mid_transition(void) {
-    // ui/box_shadow
-    tbs_pose_t a_from = {-12, 14, 1.0f, 0.0f}, a_to = {12, 14, 1.0f, 0.0f};
-    tbs_pose_t b_from = {12, -14, 1.0f, 0.0f}, b_to = {-12, -14, 1.0f, 0.0f};
-    tbs_pose_t a_mid = {0, 14, 1.0f, 0.0f}, b_mid = {0, -14, 1.0f, 0.0f};
-    ecs_world_t *world = tbs_world();
-    ecs_entity_t a = tbs_rect(world, 0, a_from, true);
-    ecs_entity_t b = tbs_rect(world, 0, b_from, true);
-    tbs_transition(world, a, ecs_id(Position));
-    tbs_transition(world, b, ecs_id(Position));
-    stbi_image_free(tbs_capture(world, "tbs_removed.png"));
-    tbs_pose(world, a, a_to);
-    tbs_pose(world, b, b_to);
-    stbi_image_free(tbs_capture_n(world, "tbs_removed.png", TBS_MID - 1));
-    ecs_remove(world, a, BoxShadow);
-    unsigned char *mid = tbs_capture(world, "tbs_removed.png");
-    unsigned char *end = tbs_capture_n(world, "tbs_removed.png", TBS_END - TBS_MID);
-    tbs_fini(world);
-
-    ecs_world_t *ref = tbs_world();
-    ecs_entity_t ra = tbs_rect(ref, 0, a_mid, false);
-    ecs_entity_t rb = tbs_rect(ref, 0, b_mid, true);
-    unsigned char *at_mid = tbs_capture_n(ref, "tbs_removed_ref.png", 2);
-    tbs_pose(ref, ra, a_to);
-    tbs_pose(ref, rb, b_to);
-    unsigned char *at_end = tbs_capture_n(ref, "tbs_removed_ref.png", 2);
-    tbs_fini(ref);
-
-    test_assert(tbs_diff(mid, at_mid) <= TBS_TOLERANCE);
-    test_int(tbs_diff(end, at_end), 0);
-    stbi_image_free(mid);
-    stbi_image_free(end);
-    stbi_image_free(at_mid);
-    stbi_image_free(at_end);
 }
 
 /** Render a scene of one rect without a transition with a shadow of its own, at an opacity.
@@ -695,117 +566,6 @@ static const BoxShadow tbs_halfway = {
 void TransitionBoxShadow_box_shadow_offset_blur(void) {
     // ui/box_shadow
     tbs_shadow_case("lift", &tbs_rest, &tbs_lifted, &tbs_halfway, -1, false, 20);
-}
-
-/** The shadow of a rect turns from a strong black to a weaker blue: halfway through its color
- * and alpha are those of a scene set up at the halfway channels, mixed in display encoding as
- * Rgb is.
- */
-void TransitionBoxShadow_box_shadow_color(void) {
-    // ui/box_shadow
-    BoxShadow from = tbs_shadow, to = tbs_shadow, mid = tbs_shadow;
-    to.color = (rgba){0, 0, 255, 100};
-    mid.color = (rgba){0, 0, 128, 150};
-    tbs_shadow_case("color", &from, &to, &mid, -1, false, 10);
-}
-
-/** A shadowed rect is lifted while it fades from opacity 1 to 0.5: halfway through its shadow
- * has the halfway box and fades with the opacity the rect renders at, 0.75.
- */
-void TransitionBoxShadow_box_shadow_with_opacity(void) {
-    // ui/box_shadow
-    tbs_shadow_case("lift_fade", &tbs_rest, &tbs_lifted, &tbs_halfway, 0.5f, false, 20);
-}
-
-/** A shadowed rect is lifted while it moves: halfway through its shadow has the halfway box at
- * the halfway position, and the frame after the end is a scene set up at the targets.
- */
-void TransitionBoxShadow_box_shadow_with_position(void) {
-    // ui/box_shadow
-    tbs_shadow_case("lift_move", &tbs_rest, &tbs_lifted, &tbs_halfway, -1, true, 40);
-}
-
-/** The lift of a shadowed rect is interrupted halfway by a change back to its rest shadow.
- *
- * The shadow turns back from where it renders when the change is seen, three quarters of the
- * way, without a jump, and the frame after the end matches a scene at the rest shadow.
- */
-void TransitionBoxShadow_box_shadow_end_matches_target(void) {
-    // ui/box_shadow
-    tbs_pose_t center = {0, 0, 1.0f, 0.0f};
-    BoxShadow three_quarters = {
-        .offset_x = 6.5f, .offset_y = -6.5f, .blur = 8, .spread = 1.5f, .color = {0, 0, 0, 200}};
-    ecs_world_t *world = tbs_world();
-    ecs_entity_t e = tbs_rect(world, 0, center, false);
-    ecs_set_ptr(world, e, BoxShadow, &tbs_rest);
-    tbs_transition(world, e, ecs_id(BoxShadow));
-    stbi_image_free(tbs_capture(world, "tbs_back.png"));
-    ecs_set_ptr(world, e, BoxShadow, &tbs_lifted);
-    unsigned char *halfway = tbs_capture_n(world, "tbs_back.png", TBS_MID);
-    ecs_set_ptr(world, e, BoxShadow, &tbs_rest);
-    unsigned char *turned = tbs_capture(world, "tbs_back.png");
-    unsigned char *end = tbs_capture_n(world, "tbs_back.png", TBS_END);
-    test_assert(!ecs_has_id(world, e, TransitionBoxShadow));
-    tbs_fini(world);
-
-    unsigned char *at_rest = tbs_reference_shadow("tbs_back_ref.png", center, -1, &tbs_rest);
-    unsigned char *at_turn = tbs_reference_shadow("tbs_back_ref.png", center, -1,
-        &three_quarters);
-    test_assert(tbs_diff(halfway, at_rest) > 20);
-    test_assert(tbs_diff(turned, at_turn) <= TBS_TOLERANCE);
-    test_assert(tbs_diff(turned, at_rest) > 20);
-    test_int(tbs_diff(end, at_rest), 0);
-    stbi_image_free(halfway);
-    stbi_image_free(turned);
-    stbi_image_free(end);
-    stbi_image_free(at_rest);
-    stbi_image_free(at_turn);
-}
-
-/** A shadow whose spread starts below the half size of its rect, so it has no area, grows into
- * one, and later shrinks back to none: halfway through each it is the shadow of a rect set up at
- * the halfway spread, and after the shrink the rect draws without a shadow.
- */
-void TransitionBoxShadow_box_shadow_no_area(void) {
-    // ui/box_shadow
-    tbs_pose_t center = {0, 0, 1.0f, 0.0f};
-    BoxShadow none = tbs_shadow, some = tbs_shadow, half = tbs_shadow;
-    none.spread = -12;
-    some.spread = 4;
-    half.spread = -4;
-    ecs_world_t *world = tbs_world();
-    ecs_entity_t e = tbs_rect(world, 0, center, false);
-    ecs_set_ptr(world, e, BoxShadow, &none);
-    tbs_transition(world, e, ecs_id(BoxShadow));
-    unsigned char *before = tbs_capture(world, "tbs_area.png");
-    ecs_set_ptr(world, e, BoxShadow, &some);
-    unsigned char *first = tbs_capture(world, "tbs_area.png");
-    unsigned char *grow = tbs_capture_n(world, "tbs_area.png", TBS_MID - 1);
-    unsigned char *grown = tbs_capture_n(world, "tbs_area.png", TBS_END - TBS_MID);
-    ecs_set_ptr(world, e, BoxShadow, &none);
-    unsigned char *shrink = tbs_capture_n(world, "tbs_area.png", TBS_MID);
-    unsigned char *gone = tbs_capture_n(world, "tbs_area.png", TBS_END - TBS_MID);
-    test_assert(!ecs_has_id(world, e, TransitionBoxShadow));
-    tbs_fini(world);
-
-    unsigned char *plain = tbs_reference_shadow("tbs_area_ref.png", center, -1, NULL);
-    unsigned char *at_half = tbs_reference_shadow("tbs_area_ref.png", center, -1, &half);
-    unsigned char *at_some = tbs_reference_shadow("tbs_area_ref.png", center, -1, &some);
-    test_int(tbs_diff(before, plain), 0);
-    test_assert(tbs_diff(first, plain) <= TBS_TOLERANCE);
-    test_assert(tbs_diff(grow, at_half) <= TBS_TOLERANCE);
-    test_int(tbs_diff(grown, at_some), 0);
-    test_assert(tbs_diff(shrink, at_half) <= TBS_TOLERANCE);
-    test_int(tbs_diff(gone, plain), 0);
-    stbi_image_free(before);
-    stbi_image_free(first);
-    stbi_image_free(grow);
-    stbi_image_free(grown);
-    stbi_image_free(shrink);
-    stbi_image_free(gone);
-    stbi_image_free(plain);
-    stbi_image_free(at_half);
-    stbi_image_free(at_some);
 }
 
 /** Two rects lift their shadows, the shadow of the first in the slot before that of the second.

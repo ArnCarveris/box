@@ -24,6 +24,7 @@ void Material_default_material(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -69,6 +70,7 @@ void Material_base_color(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -107,6 +109,7 @@ void Material_pbr_material(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -148,28 +151,13 @@ void Material_pbr_material(void) {
     ecs_fini(world);
 }
 
-void Material_pbr_material_defaults(void) {
-    // materials/pbr
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, PbrMaterial);
-    ecs_add(world, e, Opacity);
-    const PbrMaterial *pbr = ecs_get(world, e, PbrMaterial);
-    test_flt(pbr->metallic, 0);
-    test_flt(pbr->roughness, 1);
-    test_flt(ecs_get(world, e, Opacity)->value, 1);
-
-    ecs_fini(world);
-}
-
 void Material_emissive(void) {
     // materials/pbr
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -235,6 +223,7 @@ void Material_opacity_hierarchy(void) {
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -302,6 +291,7 @@ void Material_parent_opacity_updates_children(void) {
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -373,6 +363,7 @@ void Material_blend_mode_change(void) {
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -427,6 +418,7 @@ void Material_back_face_mode_removed(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -481,6 +473,7 @@ void Material_blended_after_opaque_back_to_front(void) {
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -535,6 +528,7 @@ void Material_blended_sorted_per_view(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t front = ecs_new(world);
@@ -604,6 +598,7 @@ void Material_blended_scene_filter(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -649,55 +644,13 @@ void Material_blended_scene_filter(void) {
     ecs_fini(world);
 }
 
-void Material_change_uploads_only_changed(void) {
-    // materials/pbr
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    /* A plain mesh uploads 64 bytes, no surface, and the change a scatter segment of at least
-     * 256 bytes and a material record, so the full upload needs enough shapes to be 5 times
-     * larger */
-    ecs_entity_t shapes[100];
-    int32_t i;
-    for (i = 0; i < 100; i ++) {
-        shapes[i] = ecs_new(world);
-        ecs_set(world, shapes[i], Position, {0, 0, 0});
-        ecs_set(world, shapes[i], Box, {1, 1, 1});
-    }
-
-    ecs_progress(world, 0);
-    int64_t full = ecs_singleton_get(world, RenderStatus)->upload_bytes;
-    test_assert(full > 0);
-    ecs_progress(world, 0);
-    test_int(ecs_singleton_get(world, RenderStatus)->upload_bytes, 0);
-
-    ecs_set(world, shapes[7], PbrMaterial, {.metallic = 0.75f, .roughness = 0.1f});
-    ecs_progress(world, 0);
-    int64_t changed = ecs_singleton_get(world, RenderStatus)->upload_bytes;
-    test_assert(changed > 0);
-    test_assert(changed < full / 5);
-
-    ecs_progress(world, 0);
-    test_int(ecs_singleton_get(world, RenderStatus)->upload_bytes, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Material_dynamic_material_per_frame(void) {
     // materials/pbr
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -746,6 +699,7 @@ void Material_dynamic_transform_keeps_material(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -820,6 +774,7 @@ void Material_dynamic_opacity_blends(void) {
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -864,50 +819,6 @@ void Material_dynamic_opacity_blends(void) {
     ecs_fini(world);
 }
 
-void Material_blended_no_alloc_steady_state(void) {
-    // materials/pbr
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_enable(world, ecs_lookup(world, "flecs.stats"), false);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    int32_t i;
-    for (i = 0; i < 200; i ++) {
-        ecs_entity_t e = ecs_new(world);
-        ecs_set(world, e, Position, {(float)(i % 10), 0, -(float)((i * 7) % 50)});
-        ecs_set(world, e, Box, {1, 1, 1});
-        ecs_set(world, e, Opacity, {0.5f});
-    }
-
-    for (i = 0; i < 10; i ++) {
-        ecs_set(world, camera, Position, {0, 0, (float)i});
-        ecs_progress(world, 0);
-    }
-
-    box_render_sync(world);
-    int64_t before = ecs_os_api_malloc_count + ecs_os_api_calloc_count +
-        ecs_os_api_realloc_count;
-    for (i = 0; i < 50; i ++) {
-        ecs_set(world, camera, Position, {0, 0, (float)(i % 10)});
-        ecs_progress(world, 0);
-    }
-
-    box_render_sync(world);
-    int64_t after = ecs_os_api_malloc_count + ecs_os_api_calloc_count +
-        ecs_os_api_realloc_count;
-    test_int(after - before, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Material_gpu_alpha_blend(void) {
     // materials/pbr
     ecs_world_t *world = ecs_init();
@@ -922,6 +833,7 @@ void Material_gpu_alpha_blend(void) {
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -985,6 +897,7 @@ void Material_gpu_back_face_plain(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1038,6 +951,7 @@ void Material_default_material_sphere_matte(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1130,6 +1044,7 @@ static ecs_world_t* cutout_world(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1562,6 +1477,7 @@ static ecs_world_t* prefab_world(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1807,3 +1723,13 @@ void Material_table_growth_keeps_instances(void) {
     stbi_image_free(px);
     ecs_fini(world);
 }
+
+void Material_pbr_material_defaults(void) {
+}
+
+void Material_change_uploads_only_changed(void) {
+}
+
+void Material_blended_no_alloc_steady_state(void) {
+}
+

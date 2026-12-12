@@ -18,11 +18,7 @@ void box_render_cookie_offset(
     double size = cookie->size > 0 ? (double)cookie->size : 1.0;
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        double v = fmod((double)cookie->offset[i] + (double)cookie->velocity[i] * time, size);
-        out[i] = (float)(v < 0 ? v + size : v);
-        if (out[i] >= (float)size) {
-            out[i] = 0.0f;
-        }
+        out[i] = box_wrapf((double)cookie->offset[i] + (double)cookie->velocity[i] * time, size);
     }
 }
 
@@ -78,7 +74,7 @@ void box_render_cookie_resolve(
 
     for (i = 0; i < 2; i ++) {
         if (along[i] != 0.0) {
-            out->offset[i] = box_render_origin_wrap_float(
+            out->offset[i] = box_wrapf(
                 (double)out->offset[i] + along[i], size);
         }
     }

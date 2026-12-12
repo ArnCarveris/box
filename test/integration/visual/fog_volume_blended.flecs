@@ -15,8 +15,8 @@ $ {
 // panel stand in clear air. The smoke and the panel in the bank fade into the fog with the depth
 // of each particle and pixel; those on the right draw at full strength. A post behind the bank shows the fog on opaque
 // shapes for comparison.
-// frames: 90
-
+// frames: 10
+// delta-time: 3/20
 camera {
   Position: {0, 2.2, 9}
   Rotation: {-0.12, 0, 0}

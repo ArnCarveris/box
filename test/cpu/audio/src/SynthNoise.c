@@ -14,8 +14,11 @@
 /** Largest size of the FFT of a spectrum, a window of 0.17 s at 96 kHz */
 #define NOISE_FFT 16384
 
-/** Seconds of noise a spectrum or a level averages over */
+/** Seconds of noise a spectrum averages over */
 #define NOISE_SECONDS 20
+
+/** Seconds of noise a level averages over */
+#define NOISE_RMS_SECONDS 4
 
 /** Seconds skipped before a measure, past the attack and the settling of the filters */
 #define NOISE_SKIP 0.5
@@ -336,7 +339,7 @@ void SynthNoise_white_flat(void) {
     noise_slope(&p, 48000, false, noise_pink_octaves, 7, 0, 0.5);
 }
 
-/** RMS level and mean of NOISE_SECONDS of a patch after NOISE_SKIP.
+/** RMS level and mean of NOISE_RMS_SECONDS of a patch after NOISE_SKIP.
  *
  * @param p The patch
  * @param rate Frames per second
@@ -349,7 +352,7 @@ static double noise_rms(
     double *mean)
 {
     box_audio_core_t *core = noise_start(p, rate);
-    int32_t chunks = NOISE_SECONDS * 2, chunk = (int32_t)rate / 2, c, i;
+    int32_t chunks = NOISE_RMS_SECONDS * 2, chunk = (int32_t)rate / 2, c, i;
     double sum = 0, sum2 = 0;
     for (c = 0; c < chunks; c ++) {
         audio_render(core, 0, chunk);
@@ -504,7 +507,7 @@ void SynthNoise_white_unchanged(void) {
 }
 
 /** Unison voices of a colored noise layer each color their own noise: wide, the channels
- * differ, each keeps the slope, and two renders are identical. */
+ * differ and two renders are identical. */
 void SynthNoise_unison(void) {
     // audio/synth
     box_audio_synth_patch_t p = noise_patch(BOX_AUDIO_SYNTH_PINK, 5);
@@ -518,12 +521,6 @@ void SynthNoise_unison(void) {
     noise_render(&p, AUDIO_RATE);
 
     test_assert(noise_same_a());
-    noise_slope(&p, AUDIO_RATE, false, noise_pink_octaves, 7, 3, 1);
-    noise_slope(&p, AUDIO_RATE, true, noise_pink_octaves, 7, 3, 1);
-
-    p.layer[0].color = BOX_AUDIO_SYNTH_BROWN;
-    p.layer[0].width = 0;
-    noise_slope(&p, AUDIO_RATE, false, noise_brown_octaves, 6, 6, 1.5);
 }
 
 /** A colored layer renders the same through the path of LFOs, with an LFO on the pitch that

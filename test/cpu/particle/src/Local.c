@@ -39,7 +39,7 @@ static ecs_world_t* world_new(
     box_render_null_t **null)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
@@ -319,16 +319,6 @@ static int32_t check_carried(
     }
 
     return result;
-}
-
-void Local_c_default(void) {
-    // particle/local
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleEmitter);
-    test_bool(ecs_get(world, e, ParticleEmitter)->local, false);
-    ecs_fini(world);
 }
 
 void Local_in_block(void) {

@@ -759,27 +759,6 @@ void box_render_transform_from_mat4(
 void box_render_origin_import(
     ecs_world_t *world);
 
-/** Wrap a value to [0, period) in double precision, 0 when it or the period is not finite or
- * the period not above 0.
- *
- * @param v The value
- * @param period The period
- * @return The wrapped value
- */
-double box_render_origin_wrap(
-    double v,
-    double period);
-
-/** Wrap a value to [0, period) in double precision and round it to a float below the period.
- *
- * @param v The value
- * @param period The period
- * @return The wrapped value
- */
-float box_render_origin_wrap_float(
-    double v,
-    double period);
-
 /** Get the offset a MappingWorld projection (and a MappingFrame one without a frame) adds to the
  * projected local position of a fragment for the absolute position.
  *
@@ -1267,16 +1246,6 @@ int32_t box_render_spectrum_resolution(
  */
 int32_t box_render_spectrum_cascades(
     int32_t cascades);
-
-/** Wrap a render time to 0..BOX_RENDER_SPECTRUM_PERIOD in double precision, the time the
- * spectrum of a WaterSpectrum evolves to: as its angular frequencies are multiples of 2 pi over
- * the period, the waves are the same at a time and at the time plus the period.
- *
- * @param time Total render time in seconds
- * @return The wrapped time, 0 when not finite
- */
-double box_render_spectrum_time(
-    double time);
 
 /** Fill the parameters of the initial spectrum of a record from a WaterSpectrum: the validated
  * resolution, cascades, tiles, cuts, wind, directionality, amplitude, seed and detail. The
@@ -1980,6 +1949,14 @@ void box_render_shadow_touched(
     ecs_entity_t scene,
     const box_render_shadow_region_t *regions,
     int32_t region_count);
+
+/** Make the draw extract follow Texture: the slice records of the 2D shapes whose image is a
+ * Texture check its size again when it changes. Called by box.texture.
+ *
+ * @param world The world
+ */
+void box_render_texture_observers(
+    ecs_world_t *world);
 
 /** Make the draw extract follow PlanetAtmosphere: a mesh shape whose nearest PlanetAtmosphere
  * at or above it changes, by an added or removed PlanetAtmosphere or by a new parent, takes the
@@ -3004,8 +2981,6 @@ typedef struct box_render_transition_layout_t {
 
 /** Transition of one component of a node on the render thread */
 typedef struct box_render_transition_value_t {
-    bool present;                   /**< A record set the component */
-    bool active;                    /**< The transition runs */
     TimingFunction timing_function; /**< Curve */
     TransitionBezier bezier;        /**< Handles of a CubicBezier */
     float delay;                    /**< Seconds the value holds still after the start */
@@ -3020,7 +2995,9 @@ typedef struct box_render_transition_value_t {
 typedef struct box_render_transition_node_t {
     bool alive;                     /**< A create record made it and no destroy dropped it */
     bool listed;                    /**< The node is in the active list */
-    int32_t running;                /**< Values whose transition runs */
+    uint32_t present;               /**< 1 << component per component a record set, the
+                                     *   components of values */
+    uint32_t running;               /**< 1 << component per value whose transition runs */
     int64_t posed;                  /**< Frame of the packet whose pose record set world, so
                                      *   a slot or child of a node without one is skipped */
     mat4 world;                     /**< Rendered world matrix of the node in that packet */
@@ -3036,8 +3013,10 @@ typedef struct box_render_transition_node_t {
     float fade_keep;                /**< See fade_add */
     float fade_alpha;               /**< Product of the rendered opacities of the node and its
                                      *   ancestors */
-    box_render_transition_value_t values[BOX_RENDER_TRANSITION_COMPONENTS]; /**< Values by
+    box_render_transition_value_t *values; /**< A value per bit of present, in the order of
                                      *   box_render_transition_component_t */
+    int32_t capacity;               /**< Values the storage of values holds, kept when the node
+                                     *   is reset so a reused node does not allocate */
 } box_render_transition_node_t;
 
 /** Transition resolver state of the consumer of the packets, not backend state, so it survives
@@ -3047,6 +3026,17 @@ typedef struct box_render_transition_table_t {
     ecs_vec_t active;               /**< uint32_t ids of the nodes with a running transition,
                                      *   its size at least the count of nodes */
 } box_render_transition_table_t;
+
+/** Get the index of the value of a component among the values of a mask of components, the
+ * count of the components of the mask before it.
+ *
+ * @param mask 1 << component per component that has a value
+ * @param component The component
+ * @return The index of its value
+ */
+int32_t box_render_transition_index(
+    uint32_t mask,
+    box_render_transition_component_t component);
 
 /** Get the description of a transitionable component: its id, flags and field layout.
  *

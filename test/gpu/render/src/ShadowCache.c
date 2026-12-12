@@ -118,6 +118,7 @@ static void cache_scene(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.intensity = 0});
@@ -333,7 +334,12 @@ static void cache_no_errors(
     test_int(stats.errors, 0);
 }
 
-void ShadowCache_static_scene_renders_once(void) {
+/** A static scene renders its tiles once. A change of a caster renders only the tile of its
+ * light: a moved, added, removed or NoShadow caster, a moved dynamic caster and a changed alpha
+ * cutoff, on the caster or on its prefab. A moved or turned light, or a change of its cone,
+ * renders its tile; its color and intensity are not in the tile. A camera move renders none,
+ * a change of the atlas resolution renders all. */
+void ShadowCache_changes_render_their_tile(void) {
     // lighting/shadows
     cache_scene_t s;
     int32_t i;
@@ -342,17 +348,6 @@ void ShadowCache_static_scene_renders_once(void) {
     for (i = 0; i < 3; i ++) {
         cache_none(s.world);
     }
-
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
-}
-
-void ShadowCache_moved_caster_renders_its_tile(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    cache_scene(&s);
-    cache_first(&s);
-    cache_none(s.world);
 
     ecs_set(s.world, s.slab_a, Position, {-8, 3, 1});
     cache_one(s.world, CACHE_SPOT_A);
@@ -367,16 +362,6 @@ void ShadowCache_moved_caster_renders_its_tile(void) {
     cache_none(s.world);
 
     ecs_set(s.world, s.slab_far, Position, {1, 3, -14});
-    cache_none(s.world);
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
-}
-
-void ShadowCache_added_removed_caster(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    cache_scene(&s);
-    cache_first(&s);
     cache_none(s.world);
 
     ecs_entity_t added = cache_slab(s.world, (vec3){-8, 2, 2});
@@ -399,43 +384,24 @@ void ShadowCache_added_removed_caster(void) {
     cache_none(s.world);
     ecs_delete(s.world, added);
     cache_none(s.world);
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
-}
 
-void ShadowCache_dynamic_caster_renders_when_moved(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    cache_scene(&s);
     ecs_entity_t mover = cache_slab(s.world, (vec3){0, 3, 13});
     ecs_add(s.world, mover, DynamicTransform);
-    cache_first(&s);
+    cache_one(s.world, CACHE_POINT);
     cache_none(s.world);
-    cache_none(s.world);
-
-    int32_t i;
     for (i = 0; i < 3; i ++) {
         ecs_set(s.world, mover, Position, {0.5f * (float)(i + 1), 3, 13});
         cache_one(s.world, CACHE_POINT);
         cache_none(s.world);
     }
 
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
-}
-
-/* The alpha of the slabs, 0.5, passes a cutoff of 0.3 and not one of 0.6 */
-void ShadowCache_cutoff_change_renders_its_tile(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    cache_scene(&s);
     ecs_set(s.world, s.slab_a, Opacity, {0.5f});
     ecs_set(s.world, s.slab_a, AlphaCutoff, {0.3f});
     ecs_entity_t prefab = ecs_new_w_id(s.world, EcsPrefab);
     ecs_set(s.world, prefab, AlphaCutoff, {0.3f});
     ecs_add_pair(s.world, s.slab_b, EcsIsA, prefab);
     ecs_set(s.world, s.slab_b, Opacity, {0.5f});
-    cache_first(&s);
+    cache_frame(s.world);
     cache_none(s.world);
 
     ecs_set(s.world, s.slab_a, AlphaCutoff, {0.6f});
@@ -445,6 +411,86 @@ void ShadowCache_cutoff_change_renders_its_tile(void) {
     ecs_set(s.world, prefab, AlphaCutoff, {0.6f});
     cache_one(s.world, CACHE_SPOT_B);
     cache_none(s.world);
+
+    ecs_set(s.world, s.spot_a, Position, {-8, 6, 0.5f});
+    cache_one(s.world, CACHE_SPOT_A);
+    cache_none(s.world);
+
+    ecs_set(s.world, s.spot_b, Rotation, {(float)GLM_PI_2 - 0.1f, 0, 0});
+    cache_one(s.world, CACHE_SPOT_B);
+    cache_none(s.world);
+
+    ecs_set(s.world, s.point, Position, {0, 6.5f, 16});
+    cache_one(s.world, CACHE_POINT);
+    cache_none(s.world);
+
+    SpotLight *spot = ecs_get_mut(s.world, s.spot_a, SpotLight);
+    spot->outer_angle = 25;
+    ecs_modified(s.world, s.spot_a, SpotLight);
+    cache_one(s.world, CACHE_SPOT_A);
+    cache_none(s.world);
+
+    spot = ecs_get_mut(s.world, s.spot_b, SpotLight);
+    spot->intensity = 30 * GLM_PIf;
+    ecs_modified(s.world, s.spot_b, SpotLight);
+    cache_none(s.world);
+
+    for (i = 0; i < 2; i ++) {
+        ecs_set(s.world, s.camera, Position, {i ? -10.0f : 10.0f, 14, 6});
+        cache_none(s.world);
+    }
+
+    ecs_set(s.world, s.camera, Position, {0, 14, 6});
+    cache_none(s.world);
+
+    ecs_singleton_set(s.world, ShadowAtlas, {.resolution = 1024, .min_tile = 64});
+    cache_frame_t f = cache_frame(s.world);
+    test_int(f.rendered, CACHE_TILES);
+    test_int(f.reused, 0);
+    test_int(f.passes, 1);
+    cache_none(s.world);
+    cache_no_errors(s.world);
+    ecs_fini(s.world);
+}
+
+/* Slab A transitions its Position under spot light A, then is written every frame, which
+ * renders its tile each frame. Slab B turns about y under spot light B, then the slab under the
+ * point light grows. Each renders only the tile of its light while it moves. */
+void ShadowCache_transition_renders_its_tile(void) {
+    // lighting/shadows
+    cache_scene_t s;
+    int32_t i;
+    cache_scene(&s);
+    ecs_set(s.world, s.slab_b, Rotation, {0, 0, 0});
+    ecs_set(s.world, s.slab_point, Scale, {1, 1, 1});
+    box_transition_set(s.world, s.slab_a, ecs_id(Position), &(TransitionSpec){
+        .duration = 1.0f });
+    box_transition_set(s.world, s.slab_b, ecs_id(Rotation), &(TransitionSpec){
+        .duration = 1.0f });
+    box_transition_set(s.world, s.slab_point, ecs_id(Scale), &(TransitionSpec){
+        .duration = 1.0f, .timing_function = EaseInOut });
+    cache_first(&s);
+    cache_none_at(s.world, CACHE_DELTA);
+
+    ecs_set(s.world, s.slab_a, Position, {-8, 3, 1});
+    cache_transition(s.world, CACHE_SPOT_A);
+
+    for (i = 0; i < 3; i ++) {
+        ecs_set(s.world, s.slab_a, Position, {-8, 3, 1 - 0.3f * (float)(i + 1)});
+        cache_one_at(s.world, CACHE_SPOT_A, CACHE_DELTA);
+    }
+
+    for (i = 0; i < 4; i ++) {
+        cache_one_at(s.world, CACHE_SPOT_A, CACHE_DELTA);
+    }
+
+    cache_none_at(s.world, CACHE_DELTA);
+
+    ecs_set(s.world, s.slab_b, Rotation, {0, 0.6f, 0});
+    cache_transition(s.world, CACHE_SPOT_B);
+
+    ecs_set(s.world, s.slab_point, Scale, {1.5f, 1, 1.5f});
+    cache_transition(s.world, CACHE_POINT);
     cache_no_errors(s.world);
     ecs_fini(s.world);
 }
@@ -531,75 +577,6 @@ void ShadowCache_texture_reload_renders_its_tile(void) {
     ecs_os_free(png);
 }
 
-/* The color and the intensity of a light are not in its tile */
-void ShadowCache_light_change_renders_its_tile(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    cache_scene(&s);
-    cache_first(&s);
-    cache_none(s.world);
-
-    ecs_set(s.world, s.spot_a, Position, {-8, 6, 0.5f});
-    cache_one(s.world, CACHE_SPOT_A);
-    cache_none(s.world);
-
-    ecs_set(s.world, s.spot_b, Rotation, {(float)GLM_PI_2 - 0.1f, 0, 0});
-    cache_one(s.world, CACHE_SPOT_B);
-    cache_none(s.world);
-
-    ecs_set(s.world, s.point, Position, {0, 6.5f, 16});
-    cache_one(s.world, CACHE_POINT);
-    cache_none(s.world);
-
-    SpotLight *spot = ecs_get_mut(s.world, s.spot_a, SpotLight);
-    spot->outer_angle = 25;
-    ecs_modified(s.world, s.spot_a, SpotLight);
-    cache_one(s.world, CACHE_SPOT_A);
-    cache_none(s.world);
-
-    spot = ecs_get_mut(s.world, s.spot_b, SpotLight);
-    spot->intensity = 30 * GLM_PIf;
-    ecs_modified(s.world, s.spot_b, SpotLight);
-    cache_none(s.world);
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
-}
-
-/* Spot light B, then spot light A becomes the nearest; the tiles keep their size and place */
-void ShadowCache_camera_move_renders_none(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    int32_t i;
-    cache_scene(&s);
-    cache_first(&s);
-    cache_none(s.world);
-
-    for (i = 0; i < 2; i ++) {
-        ecs_set(s.world, s.camera, Position, {i ? -10.0f : 10.0f, 14, 6});
-        cache_none(s.world);
-    }
-
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
-}
-
-void ShadowCache_atlas_resolution_renders_all(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    cache_scene(&s);
-    cache_first(&s);
-    cache_none(s.world);
-
-    ecs_singleton_set(s.world, ShadowAtlas, {.resolution = 1024, .min_tile = 64});
-    cache_frame_t f = cache_frame(s.world);
-    test_int(f.rendered, CACHE_TILES);
-    test_int(f.reused, 0);
-    test_int(f.passes, 1);
-    cache_none(s.world);
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
-}
-
 void ShadowCache_reused_equals_rendered(void) {
     // lighting/shadows
     cache_scene_t s;
@@ -634,54 +611,33 @@ void ShadowCache_reused_equals_rendered(void) {
     ecs_fini(s.world);
 }
 
-/* Slab A transitions its Position under spot light A, then is written every frame, which
- * restarts its transition every frame; the tiles of spot light B and the point light stay */
+void ShadowCache_static_scene_renders_once(void) {
+}
+
+void ShadowCache_moved_caster_renders_its_tile(void) {
+}
+
+void ShadowCache_added_removed_caster(void) {
+}
+
+void ShadowCache_dynamic_caster_renders_when_moved(void) {
+}
+
+void ShadowCache_cutoff_change_renders_its_tile(void) {
+}
+
+void ShadowCache_light_change_renders_its_tile(void) {
+}
+
+void ShadowCache_camera_move_renders_none(void) {
+}
+
+void ShadowCache_atlas_resolution_renders_all(void) {
+}
+
 void ShadowCache_transition_position_renders_its_tile(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    int32_t i;
-    cache_scene(&s);
-    box_transition_set(s.world, s.slab_a, ecs_id(Position), &(TransitionSpec){
-        .duration = 1.0f });
-    cache_first(&s);
-    cache_none_at(s.world, CACHE_DELTA);
-
-    ecs_set(s.world, s.slab_a, Position, {-8, 3, 1});
-    cache_transition(s.world, CACHE_SPOT_A);
-
-    for (i = 0; i < 3; i ++) {
-        ecs_set(s.world, s.slab_a, Position, {-8, 3, 1 - 0.3f * (float)(i + 1)});
-        cache_one_at(s.world, CACHE_SPOT_A, CACHE_DELTA);
-    }
-
-    for (i = 0; i < 4; i ++) {
-        cache_one_at(s.world, CACHE_SPOT_A, CACHE_DELTA);
-    }
-
-    cache_none_at(s.world, CACHE_DELTA);
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
 }
 
-/* Slab B turns about y under spot light B, then the slab under the point light grows */
 void ShadowCache_transition_rotation_scale_renders_its_tile(void) {
-    // lighting/shadows
-    cache_scene_t s;
-    cache_scene(&s);
-    ecs_set(s.world, s.slab_b, Rotation, {0, 0, 0});
-    ecs_set(s.world, s.slab_point, Scale, {1, 1, 1});
-    box_transition_set(s.world, s.slab_b, ecs_id(Rotation), &(TransitionSpec){
-        .duration = 1.0f });
-    box_transition_set(s.world, s.slab_point, ecs_id(Scale), &(TransitionSpec){
-        .duration = 1.0f, .timing_function = EaseInOut });
-    cache_first(&s);
-    cache_none_at(s.world, CACHE_DELTA);
-
-    ecs_set(s.world, s.slab_b, Rotation, {0, 0.6f, 0});
-    cache_transition(s.world, CACHE_SPOT_B);
-
-    ecs_set(s.world, s.slab_point, Scale, {1.5f, 1, 1.5f});
-    cache_transition(s.world, CACHE_POINT);
-    cache_no_errors(s.world);
-    ecs_fini(s.world);
 }
+

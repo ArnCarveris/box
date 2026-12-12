@@ -47,6 +47,7 @@ EXPORTS = [
 # at 1 MB and grows up to 256 MB as the worklet copies sounds into the heap of the core.
 FLAGS = [
     "--target=wasm32-unknown-unknown", "-O2", "-msimd128", "-std=c11", "-ffreestanding",
+    "-fno-math-errno",
     "-nostdlib", "-Wall", "-Werror", "-DBOX_AUDIO_CORE_WASM",
     "-Wl,--no-entry", "-Wl,-z,stack-size=65536", "-Wl,--initial-memory=1048576",
     "-Wl,--max-memory=268435456", "-Wl,--strip-all",

@@ -29,7 +29,6 @@ typedef struct box_glfw_window_t {
 
 /** State of the glfw backend of a world */
 typedef struct box_glfw_backend_t {
-    ecs_world_t *world;                    /**< The world */
     GLFWcursor *cursors[BOX_GLFW_CURSORS]; /**< Standard cursor of each shape, created once */
     bool tried[BOX_GLFW_CURSORS];          /**< The cursor of the shape was created, or failed */
     int32_t session;                       /**< box_glfw_session the cursors were created in */
@@ -225,53 +224,7 @@ static void box_glfw_free(
     ecs_os_free(backend);
 }
 
-/** Start pushing the events of a window: its surface is stamped on them until the end.
- *
- * @param window The glfw window
- * @return The world the window sends its events to
- */
-static ecs_world_t* box_glfw_begin(
-    GLFWwindow *window)
-{
-    box_input_glfw_target_t *target = glfwGetWindowUserPointer(window);
-    box_input_platform_source(target->world, target->surface);
-
-    return target->world;
-}
-
-/** Stop stamping the surface of a window on pushed events.
- *
- * @param world The world of the window
- */
-static void box_glfw_end(
-    ecs_world_t *world)
-{
-    box_input_platform_source(world, 0);
-}
-
-/** Check whether a key event is the paste shortcut: V pressed or repeated with control, or
- * command on macOS, and without alt.
- *
- * @param key The glfw key code
- * @param action Release, press or repeat
- * @param mods Modifier bits
- * @return Whether the event pastes
- */
-static bool box_glfw_paste_shortcut(
-    int key,
-    int action,
-    int mods)
-{
-    int ctrl = GLFW_MOD_CONTROL;
-#ifdef __APPLE__
-    ctrl |= GLFW_MOD_SUPER;
-#endif
-
-    return key == GLFW_KEY_V && action != GLFW_RELEASE && (mods & ctrl) &&
-        !(mods & GLFW_MOD_ALT);
-}
-
-/** Push a key event, and the clipboard text when the key is the paste shortcut.
+/** Push a key event.
  *
  * @param window The glfw window
  * @param key The glfw key code
@@ -286,19 +239,10 @@ static void box_glfw_key(
     int action,
     int mods)
 {
-    ecs_world_t *world = box_glfw_begin(window);
-    const char *text;
+    box_input_glfw_target_t *target = glfwGetWindowUserPointer(window);
     (void)scancode;
-    box_input_glfw_on_key(world, key, action);
-    if (box_glfw_paste_shortcut(key, action, mods)) {
-        text = glfwGetClipboardString(window);
-        if (text && text[0]) {
-            box_input_platform_push(world, &(InputEvent){
-                .kind = InputPaste, .text = ECS_CONST_CAST(char*, text) });
-        }
-    }
-
-    box_glfw_end(world);
+    (void)mods;
+    box_input_glfw_on_key(target->world, target->surface, key, action);
 }
 
 /** Push a mouse button event.
@@ -314,13 +258,12 @@ static void box_glfw_button(
     int action,
     int mods)
 {
-    ecs_world_t *world = box_glfw_begin(window);
+    box_input_glfw_target_t *target = glfwGetWindowUserPointer(window);
     (void)mods;
-    box_input_glfw_on_button(world, button, action);
-    box_glfw_end(world);
+    box_input_glfw_on_button(target->world, target->surface, button, action);
 }
 
-/** Push an event of a window.
+/** Push an event of a window, from the surface of the window.
  *
  * @param window The glfw window
  * @param event The event
@@ -329,9 +272,10 @@ static void box_glfw_push(
     GLFWwindow *window,
     const InputEvent *event)
 {
-    ecs_world_t *world = box_glfw_begin(window);
-    box_input_platform_push(world, event);
-    box_glfw_end(world);
+    box_input_glfw_target_t *target = glfwGetWindowUserPointer(window);
+    InputEvent ev = *event;
+    ev.surface = target->surface;
+    box_input_platform_push(target->world, &ev);
 }
 
 /** Push a typed character.
@@ -446,7 +390,6 @@ void box_input_glfw_attach(
         glfwSetCursor(w, box_glfw_cursor_of(backend, backend->shape));
     } else if (!dev->backend.poll && !dev->backend.capture) {
         backend = ecs_os_calloc_t(box_glfw_backend_t);
-        backend->world = target->world;
         backend->session = box_glfw_session;
         box_input_platform_set(target->world, &(box_input_platform_t){
             .free = box_glfw_free,

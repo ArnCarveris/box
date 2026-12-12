@@ -25,6 +25,7 @@ static ecs_world_t* world_new(
     if (headless) {
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
     }
 
@@ -205,7 +206,7 @@ void ReflectionCapture_converges_with_light_bake(void) {
     int32_t frame;
     const ReflectionBakeStatus *status = NULL;
     const LightBakeStatus *light = NULL;
-    for (frame = 0; frame < 50; frame ++) {
+    for (frame = 0; frame < 5000; frame ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
         status = ecs_get(world, scene, ReflectionBakeStatus);

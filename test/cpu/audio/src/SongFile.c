@@ -212,6 +212,7 @@ static void songfile_play(
 void SongFile_load(void) {
     // audio/song
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
     songfile_counts_t base = songfile_counts(world);
     test_int(songfile_state(world), SongNone);
     songfile_song_default(world);
@@ -278,6 +279,7 @@ void SongFile_load(void) {
 void SongFile_second_song(void) {
     // audio/song
     ecs_world_t *alone = audio_world();
+    ECS_IMPORT(alone, BoxMaterial);
     test_int(songfile_load(alone, "other.flecs"), SongReady);
     songfile_play(alone, true);
     audio_run(alone, 30);
@@ -286,6 +288,8 @@ void SongFile_second_song(void) {
     ecs_fini(alone);
 
     ecs_world_t *world = audio_world();
+
+    ECS_IMPORT(world, BoxMaterial);
     songfile_play(world, true);
     test_int(songfile_load(world, "basic.flecs"), SongReady);
     audio_run(world, 30);
@@ -314,6 +318,7 @@ void SongFile_second_song(void) {
 void SongFile_unload(void) {
     // audio/song
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
     audio_run(world, 2);
     songfile_counts_t base = songfile_counts(world);
     songfile_play(world, true);
@@ -498,6 +503,7 @@ void SongFile_three_changes(void) {
 void SongFile_too_big(void) {
     // audio/song
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
     audio_run(world, 2);
     songfile_counts_t base = songfile_counts(world);
     char limit[16];
@@ -589,6 +595,7 @@ static void songfile_fails(
 void SongFile_parse_error(void) {
     // audio/song
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
     audio_run(world, 2);
     songfile_counts_t base = songfile_counts(world);
     songfile_fails(world, base, "broken.flecs", "broken_bus");
@@ -694,6 +701,7 @@ void SongFile_foreign(void) {
 void SongFile_external_reload(void) {
     // audio/song
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
     songfile_counts_t base = songfile_counts(world);
     test_int(songfile_load(world, "basic.flecs"), SongReady);
     ecs_entity_t script = ecs_lookup(world, "box.audio.songs.basic");
@@ -749,6 +757,7 @@ void SongFile_hot_reload(void) {
     // audio/song
     const char *path = "songfile_hot_reload.flecs";
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
     int32_t i;
     ecs_singleton_set(world, FileWatch, { .interval = 0 });
     songfile_counts_t base = songfile_counts(world);
@@ -788,6 +797,7 @@ void SongFile_hot_reload(void) {
 void SongFile_component(void) {
     // audio/song
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
     ecs_singleton_set(world, AudioSong, {
         .file = ECS_CONST_CAST(char*, SONGFILE_DIR "basic.flecs") });
     songfile_settle(world);
@@ -820,6 +830,8 @@ void SongFile_component(void) {
 void SongFile_command(void) {
     // audio/song
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = true;
     char *out = box_command_run(world, s, "audio.song " SONGFILE_DIR "basic.flecs", &error);
@@ -852,6 +864,7 @@ void SongFile_command(void) {
 void SongFile_jukebox_style(void) {
     // audio/song
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxMaterial);
     ecs_entity_t host = ecs_script(world, {
         .entity = ecs_entity(world, { .name = "host_scene" }),
         .code =

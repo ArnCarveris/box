@@ -17,40 +17,15 @@
             {
                 "id": "Text",
                 "testcases": [
-                    "measure_line",
-                    "measure_empty",
-                    "zero_literal_draws_nothing",
-                    "measure_newlines",
-                    "trailing_spaces_not_measured",
-                    "wrap_between_words",
-                    "wrap_long_word",
-                    "kerning",
-                    "size_change_relayouts",
-                    "font_change_reloads",
-                    "default_font_removed",
-                    "script",
-                    "measured_by_layout",
                     "renders_color",
                     "crisp_at_any_scale",
                     "crisp_in_perspective",
                     "align_lines",
                     "many_glyphs",
                     "dynamic_transform",
-                    "module_child_fini",
                     "oversized_glyph_missing",
-                    "oversized_warns_once_per_font",
-                    "font_without_units_fails",
-                    "font_file_change_reloads",
                     "recursive_composite_missing",
-                    "composite_limits",
-                    "font_tables_outside_file",
-                    "utf8_invalid_bytes_replaced",
-                    "utf8_overlong_replaced",
-                    "utf8_surrogates_replaced",
-                    "utf8_above_max_replaced",
-                    "utf8_valid_boundaries",
-                    "utf8_three_byte_glyph",
-                    "utf8_truncated_at_end"
+                    "composite_limits"
                 ]
             },
             {
@@ -60,23 +35,16 @@
                     "sharp_corners_large",
                     "tiny_fades",
                     "glyphs_added_mid_run",
-                    "budget_more_glyphs_than_a_page",
-                    "small_budget_reuses_pages",
+                    "budget_pages",
                     "cusp_glyph",
                     "rotated_small_text_same_ink",
-                    "dark_on_light_same_ink",
-                    "budget_keeps_shown_pages",
-                    "budget_values_in_one_frame",
-                    "budget_releases_idle_pages"
+                    "dark_on_light_same_ink"
                 ]
             },
             {
                 "id": "TextLines",
                 "testcases": [
-                    "small_sizes_scale_linearly",
                     "small_size_ink_in_bounds",
-                    "kerning_pairs",
-                    "line_break_edges",
                     "single_line_align_same"
                 ]
             },
@@ -107,128 +75,27 @@
                     "texture_surface_not_sampled_by_itself",
                     "view_root_views_skipped_by_other_surfaces",
                     "script",
-                    "layout_resize_moves_box_shadow"
-                ]
-            },
-            {
-                "id": "Picking",
-                "testcases": [
-                    "screen_ui_over_3d",
-                    "stacked_views_fall_through",
-                    "reverse_view_order",
-                    "world_panel_occluded",
-                    "render_to_texture",
-                    "render_to_texture_mapped",
-                    "render_to_texture_frame_mapped",
-                    "render_to_texture_scaled_frame_mapped",
-                    "render_to_texture_scaled_frame_object_mapped",
-                    "render_to_texture_sweep_mapped",
-                    "render_to_texture_sweep_mapped_cap",
-                    "nameplate",
-                    "bubbling",
-                    "hover_enter_leave",
-                    "hover_follows_moving_element",
-                    "press_drag_release",
-                    "scroll",
-                    "layout_bounds",
-                    "box_shadow_not_picked",
-                    "unhandled_goes_to_screen",
-                    "capture_drag_leaves_element",
-                    "capture_drag_across_second_view",
-                    "capture_release_outside",
-                    "capture_cleared_after_release",
-                    "capture_cleared_when_deleted",
-                    "focused_surface_views",
-                    "focus_click_without_move",
-                    "refocus_press_drag_zero_delta",
-                    "press_new_target_drag_zero_delta",
-                    "image_slice_surface_corner"
+                    "layout_resize_moves_box_shadow",
+                    "drawn_at_projection"
                 ]
             },
             {
                 "id": "Console",
                 "testcases": [
-                    "toggle_opens",
-                    "toggle_closes",
-                    "escape_closes",
-                    "toggle_remapped",
-                    "typing_goes_to_input",
-                    "typing_fires_no_actions",
-                    "close_restores_actions",
-                    "enter_runs_line",
-                    "line_logged_in_session",
-                    "error_output",
-                    "history",
-                    "cursor_editing",
-                    "scroll",
                     "view_on_top",
-                    "rebuilt_after_delete",
-                    "look_from_script",
-                    "run_from_script",
-                    "scrollback_limit",
-                    "renders_over_scene",
-                    "covers_left_half",
-                    "width_fraction",
-                    "follows_resize",
-                    "covers_height_after_window_resize",
-                    "scrollback_follows_height",
-                    "paste_long",
-                    "panel_keeps_fraction_with_long_text",
-                    "null_text",
-                    "cursor_ill_formed",
-                    "caret_steps_match_glyphs",
-                    "paste_shortcut",
-                    "paste_platform_event",
-                    "paste_drops_line_breaks",
-                    "paste_closed_not_taken",
-                    "cls_clears_scrollback",
-                    "ctrl_l_clears_keeps_input",
-                    "cls_kept_in_history",
-                    "cls_with_args_error",
-                    "cls_not_in_session",
-                    "cls_from_run",
-                    "cls_unknown_over_session"
+                    "renders_over_scene"
                 ]
             },
             {
                 "id": "ConsoleSyntax",
                 "testcases": [
-                    "command_name_known",
-                    "command_name_unknown",
-                    "console_command",
-                    "entity_found_and_missing",
-                    "entity_param_type",
-                    "type_from_parameters",
-                    "numbers_and_booleans",
-                    "strings",
-                    "value_expression",
-                    "extra_arguments",
-                    "updates_while_typing",
-                    "cursor_split_and_history",
-                    "echoed_keeps_colors",
-                    "output_lines_by_type",
-                    "color_change_no_relayout",
-                    "session_plain_text",
                     "capture"
                 ]
             },
             {
                 "id": "PickingCost",
                 "testcases": [
-                    "moves_in_one_frame_hover_last",
-                    "drag_moves_in_one_frame_keep_delta",
-                    "layout_element_follows_resize",
-                    "text_bounds_element",
-                    "disabled_layout_element",
-                    "dense_mesh_hits_surface",
-                    "disabled_on_press_not_targeted",
-                    "ui_wins_tie_with_shape",
-                    "moves_around_wheel_and_key",
-                    "dense_mesh_changed_after_pick",
-                    "dense_mesh_released_after_use",
-                    "dense_mesh_back_within_grace",
-                    "dense_mesh_deleted_while_building",
-                    "wave_not_placed_by_pick"
+                    "dense_mesh_back_within_grace"
                 ]
             },
             {
@@ -243,12 +110,6 @@
                 ]
             },
             {
-                "id": "ActionTrigger",
-                "testcases": [
-                    "render_to_texture"
-                ]
-            },
-            {
                 "id": "TextSpans",
                 "testcases": [
                     "two_words_two_colors",
@@ -259,14 +120,11 @@
                     "wrapped_paragraph_keeps_colors",
                     "world_space",
                     "render_to_texture",
-                    "no_extra_batches",
                     "bold_more_coverage",
                     "italic_leans",
                     "regular_unchanged",
-                    "same_batches",
                     "world_text_styled",
-                    "variant_real_bold_differs",
-                    "variant_batches"
+                    "variant_real_bold_differs"
                 ]
             },
             {

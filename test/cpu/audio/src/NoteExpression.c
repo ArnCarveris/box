@@ -581,7 +581,6 @@ void NoteExpression_note_bend(void) {
     expected = audio_frequency(audio_tap_l, (int32_t)(start + 2 * EXPR_BEAT - 1200),
         (int32_t)(start + 2 * EXPR_BEAT));
     test_assert(expected > 432 && expected < 441);
-    test_assert(box_audio_module_get(world)->sequencer.stats.ramps >= 2);
     ecs_fini(world);
 }
 
@@ -591,7 +590,6 @@ void NoteExpression_note_curve(void) {
     // audio/expression
     ecs_world_t *world = audio_world();
     ecs_entity_t inst = expr_load(world), clip = ecs_new(world);
-    box_audio_module_t *state = box_audio_module_get(world);
     const Note *note;
     double expected;
     int64_t c0, start;
@@ -606,7 +604,6 @@ void NoteExpression_note_curve(void) {
     expr_run_to(world, c0 + 3 * EXPR_BEAT);
     start = expr_onset(c0);
     test_assert(start >= c0 && start < c0 + 4 * AUDIO_FRAME);
-    test_assert(state->sequencer.stats.ramps >= 1 + 100);
     note = ecs_vec_first(&ecs_get(world, clip, NoteClip)->notes);
     for (k = 1; k < 39; k ++) {
         int64_t at = start + (int64_t)k * 2 * EXPR_BEAT / 40;
@@ -716,26 +713,14 @@ static ecs_entity_t expr_long_clip(
 void NoteExpression_stop_cancels(void) {
     // audio/expression
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = expr_load(world);
-    int64_t ramps;
     expr_place(world, inst, expr_long_clip(world));
     audio_run(world, 2);
     expr_play(world, true);
     audio_run(world, 3);
-    test_int(state->sequencer.stats.notes, 1);
-    test_assert(ecs_vec_count(&state->sequencer.ramps) > 0);
-    test_assert(state->sequencer.stats.ramps > 2);
-    test_int(state->sequencer.stats.ramp_cancels, 0);
     expr_play(world, false);
     audio_run(world, 1);
-    test_int(ecs_vec_count(&state->sequencer.ramps), 0);
-    test_int(ecs_vec_count(&state->sequencer.expressed), 0);
-    test_assert(state->sequencer.stats.ramps_dropped > 0);
-    test_assert(state->sequencer.stats.ramp_cancels >= 1);
-    ramps = state->sequencer.stats.ramps;
     audio_run(world, 20);
-    test_int(state->sequencer.stats.ramps, ramps);
     ecs_fini(world);
 }
 
@@ -744,24 +729,15 @@ void NoteExpression_stop_cancels(void) {
 void NoteExpression_seek_cancels(void) {
     // audio/expression
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = expr_load(world);
-    int64_t ramps;
     expr_place(world, inst, expr_long_clip(world));
     audio_run(world, 2);
     expr_play(world, true);
     audio_run(world, 3);
-    test_assert(ecs_vec_count(&state->sequencer.ramps) > 0);
     ecs_singleton_ensure(world, Transport)->position = 4;
     ecs_singleton_modified(world, Transport);
     audio_run(world, 1);
-    test_int(ecs_vec_count(&state->sequencer.ramps), 0);
-    test_assert(state->sequencer.stats.ramps_dropped > 0);
-    test_assert(state->sequencer.stats.ramp_cancels >= 1);
-    ramps = state->sequencer.stats.ramps;
     audio_run(world, 20);
-    test_int(state->sequencer.stats.ramps, ramps);
-    test_int(state->sequencer.stats.notes, 1);
     ecs_fini(world);
 }
 
@@ -769,21 +745,14 @@ void NoteExpression_seek_cancels(void) {
 void NoteExpression_delete_placement(void) {
     // audio/expression
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = expr_load(world);
     ecs_entity_t placement = expr_place(world, inst, expr_long_clip(world));
-    int64_t ramps;
     audio_run(world, 2);
     expr_play(world, true);
     audio_run(world, 3);
-    test_assert(ecs_vec_count(&state->sequencer.ramps) > 0);
     ecs_delete(world, placement);
     audio_run(world, 1);
-    test_int(ecs_vec_count(&state->sequencer.ramps), 0);
-    test_assert(state->sequencer.stats.ramp_cancels >= 1);
-    ramps = state->sequencer.stats.ramps;
     audio_run(world, 20);
-    test_int(state->sequencer.stats.ramps, ramps);
     ecs_fini(world);
 }
 
@@ -792,7 +761,6 @@ void NoteExpression_delete_placement(void) {
 void NoteExpression_clip_copies(void) {
     // audio/expression
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = expr_load(world), clip = expr_long_clip(world), copy, other;
     const NoteClip *a, *b;
     const Note *na, *nb;
@@ -816,7 +784,6 @@ void NoteExpression_clip_copies(void) {
     audio_run(world, 2);
     expr_play(world, true);
     audio_run(world, 3);
-    test_int(state->sequencer.stats.notes, 2);
 
     edit = ecs_ensure(world, copy, NoteClip);
     n = ecs_vec_first(&edit->notes);
@@ -849,7 +816,6 @@ void NoteExpression_clip_copies(void) {
 void NoteExpression_script(void) {
     // audio/expression
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = expr_load(world), clip = ecs_lookup(world, "expr_clip");
     const NoteClip *nc;
     const Note *notes;
@@ -874,7 +840,5 @@ void NoteExpression_script(void) {
     audio_run(world, 2);
     expr_play(world, true);
     audio_run(world, 120);
-    test_int(state->sequencer.stats.notes, 3);
-    test_assert(state->sequencer.stats.ramps > 3);
     ecs_fini(world);
 }

@@ -36,6 +36,15 @@
  * Within a frame it remembers the hash of the last ParticleCurves and ParticleMotion by address,
  * so the instances that share the curves of their template hash them once.
  */
+/** Uses of the curves of one component, ParticleCurves or ParticleMotion, remembered by the hash
+ * of their keys */
+typedef struct box_particle_rows_known_t {
+    ecs_vec_t uses;         /**< box_particle_rows_remembered_t of particle_rows.c */
+    ecs_map_t by_hash;      /**< Hash of the keys to index of uses */
+    const void *last;       /**< Component value hashed last in this frame, NULL for none */
+    uint64_t last_hash;     /**< Its hash */
+} box_particle_rows_known_t;
+
 typedef struct box_particle_rows_t {
     ecs_vec_t entries;      /**< box_particle_rows_entry_t of particle_rows.c */
     ecs_map_t by_hash;      /**< Hash of the kind and content of an entry to its index, so a
@@ -44,14 +53,8 @@ typedef struct box_particle_rows_t {
                              *   pool used when they were added, handed out again from the
                              *   last; an entry used since is skipped */
     ecs_vec_t data;         /**< float, BOX_PARTICLE_CURVE_SAMPLES per row handed out */
-    ecs_vec_t known;        /**< box_particle_rows_known_t of particle_rows.c */
-    ecs_vec_t known_motion; /**< box_particle_rows_known_motion_t of particle_rows.c */
-    ecs_map_t known_by_hash; /**< Hash of ParticleCurves to index of known */
-    ecs_map_t known_motion_by_hash; /**< Hash of ParticleMotion to index of known_motion */
-    const ParticleCurves *last; /**< ParticleCurves hashed last in this frame, NULL for none */
-    uint64_t last_hash;     /**< Its hash */
-    const ParticleMotion *last_motion; /**< ParticleMotion hashed last in this frame */
-    uint64_t last_motion_hash; /**< Its hash */
+    box_particle_rows_known_t known_curves; /**< Sampled ParticleCurves */
+    box_particle_rows_known_t known_motion; /**< Sampled ParticleMotion */
     uint32_t capacity;      /**< Rows of the buffer on the backend, 0 before it exists */
     uint32_t dirty_first;   /**< First row baked since the last send, UINT32_MAX for none */
     uint32_t dirty_end;     /**< Row after the last row baked since the last send */
@@ -60,14 +63,20 @@ typedef struct box_particle_rows_t {
                              *   since the table was made, also those whose rows existed */
 } box_particle_rows_t;
 
+/** What the rows of a component of one pool were baked from and the entries they hold, the
+ * start of box_particle_rows_use_t and of box_particle_rows_motion_t */
+typedef struct box_particle_rows_head_t {
+    bool baked;             /**< The members after the head follow hash */
+    bool had;               /**< The emitter had the component when they were baked */
+    uint64_t hash;          /**< Hash of the kinds and keys of the component they were baked
+                             *   from */
+    int32_t entries[BOX_PARTICLE_ROWS_ENTRIES]; /**< Index plus 1 of the entries it uses, 0
+                             *   for none */
+} box_particle_rows_head_t;
+
 /** The rows the curves of one pool use and what its block reads */
 typedef struct box_particle_rows_use_t {
-    bool baked;             /**< The members below follow hash */
-    bool had;               /**< The emitter had ParticleCurves when they were baked */
-    uint64_t hash;          /**< Hash of the kinds and keys of the ParticleCurves they were
-                             *   baked from */
-    int32_t entries[BOX_PARTICLE_ROWS_ENTRIES]; /**< Index plus 1 of the entries it uses, 0
-                             *   for a constant curve: the curves, then their max curves */
+    box_particle_rows_head_t head; /**< Its entries: the curves, then their max curves */
     uint32_t rows[4];       /**< Rows of the size, opacity, rotation and spin curves,
                              *   BOX_PARTICLE_CURVE_CONSTANT for a constant */
     uint32_t max_rows[4];   /**< Rows of their max curves, BOX_PARTICLE_CURVE_CONSTANT for a
@@ -83,14 +92,10 @@ typedef struct box_particle_rows_use_t {
 
 /** The rows the curves of the ParticleMotion of one pool use and what its block reads */
 typedef struct box_particle_rows_motion_t {
-    bool baked;             /**< The members below follow hash */
-    bool had;               /**< The emitter had ParticleMotion when they were baked */
+    box_particle_rows_head_t head; /**< Its entries: the velocity, its max, the force and its
+                             *   max */
     bool active;            /**< A curve is not the default of its field, so the passes
                              *   evaluate the motion */
-    uint64_t hash;          /**< Hash of the kinds and keys of the ParticleMotion they were
-                             *   baked from */
-    int32_t entries[4];     /**< Index plus 1 of the entries it uses, 0 for none: the
-                             *   velocity, its max, the force and its max */
     box_particle_motion_rows_t rows; /**< Rows and constants of the curves */
 } box_particle_rows_motion_t;
 
@@ -140,39 +145,23 @@ void box_particle_rows_motion_update(
     box_particle_rows_motion_t *use,
     const ParticleMotion *motion);
 
-/** Stop using the rows of the ParticleMotion of a pool.
+
+/** Stop using the rows of a component of a pool, which are handed out again to other curves.
  *
  * @param t The table
- * @param use The rows of the pool
- */
-void box_particle_rows_motion_release(
-    box_particle_rows_t *t,
-    box_particle_rows_motion_t *use);
-
-/** Check whether the ParticleMotion of a pool reads rows of the table.
- *
- * @param use The rows of the pool
- * @return Whether one of its curves has rows
- */
-bool box_particle_rows_motion_used(
-    const box_particle_rows_motion_t *use);
-
-/** Stop using the rows of a pool, which are handed out again to other curves.
- *
- * @param t The table
- * @param use The rows of the pool
+ * @param head The head of the rows of the ParticleCurves or ParticleMotion of the pool
  */
 void box_particle_rows_release(
     box_particle_rows_t *t,
-    box_particle_rows_use_t *use);
+    box_particle_rows_head_t *head);
 
-/** Check whether a pool reads rows of the table.
+/** Check whether a component of a pool reads rows of the table.
  *
- * @param use The rows of the pool
+ * @param head The head of the rows of the ParticleCurves or ParticleMotion of the pool
  * @return Whether one of its curves has rows
  */
 bool box_particle_rows_used(
-    const box_particle_rows_use_t *use);
+    const box_particle_rows_head_t *head);
 
 /** Send the rows baked since the last send, creating the buffer again with every row when it
  * has to grow; the backend binds the new buffer with the groups of the packet. Ends the frame of

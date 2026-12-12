@@ -467,6 +467,25 @@ void box_gpu_terrain_init(
         });
     ecs_map_init(&gpu->terrain_samples, NULL);
     gpu->terrain_tile_count = -1;
+    gpu->terrain_bake_empty_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = BOX_GPU_TERRAIN_BAKE_FORMAT,
+        .dimension = WGPUTextureViewDimension_2DArray,
+        .layers = BOX_GPU_TERRAIN_BAKE_LAYERS
+    });
+}
+
+/** Release the bind group of a sampled terrain and the references it holds on what the group
+ * binds.
+ *
+ * @param ts The sampled terrain
+ */
+static void box_gpu_terrain_sample_unbind(
+    box_gpu_terrain_sample_t *ts)
+{
+    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(ts->group_heights, wgpuBufferRelease);
+    BOX_GPU_RELEASE(ts->group_masks, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(ts->group_grid, wgpuBufferRelease);
 }
 
 /** Release the bindings of a sampled terrain.
@@ -477,7 +496,7 @@ static void box_gpu_terrain_sample_free(
     void *ptr)
 {
     box_gpu_terrain_sample_t *ts = ptr;
-    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
+    box_gpu_terrain_sample_unbind(ts);
     BOX_GPU_RELEASE(ts->params, wgpuBufferRelease);
     BOX_GPU_RELEASE(ts->grid, wgpuBufferRelease);
 
@@ -521,8 +540,6 @@ void box_gpu_terrain_fini(
     }
 
     BOX_GPU_RELEASE(gpu->terrain_bake_scratch, wgpuTextureRelease);
-    BOX_GPU_RELEASE(gpu->terrain_bake_empty_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(gpu->terrain_bake_empty, wgpuTextureRelease);
 }
 
 /** Split an absolute coordinate into whole meters and the rest of a meter.
@@ -696,7 +713,7 @@ static void box_gpu_terrain_sample(
         goto done;
     }
 
-    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
+    box_gpu_terrain_sample_unbind(ts);
 
     WGPUBindGroupEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
         {
@@ -716,6 +733,9 @@ static void box_gpu_terrain_sample(
     ts->group_heights = heights;
     ts->group_masks = masks;
     ts->group_grid = ts->grid;
+    wgpuBufferAddRef(heights);
+    wgpuTextureViewAddRef(masks);
+    wgpuBufferAddRef(ts->grid);
 done:
     return;
 }
@@ -992,27 +1012,6 @@ WGPUTextureView box_gpu_terrain_bake_view(
         *version = m->terrain_bake_version;
         result = m->terrain_bake_view;
         goto done;
-    }
-
-    if (!gpu->terrain_bake_empty) {
-        gpu->terrain_bake_empty = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-            .usage = WGPUTextureUsage_TextureBinding,
-            .dimension = WGPUTextureDimension_2D,
-            .size = { 1, 1, BOX_GPU_TERRAIN_BAKE_LAYERS },
-            .format = BOX_GPU_TERRAIN_BAKE_FORMAT,
-            .mipLevelCount = 1,
-            .sampleCount = 1
-        });
-        gpu->terrain_bake_empty_view = wgpuTextureCreateView(gpu->terrain_bake_empty,
-            &(WGPUTextureViewDescriptor){
-                .format = BOX_GPU_TERRAIN_BAKE_FORMAT,
-                .dimension = WGPUTextureViewDimension_2DArray,
-                .baseMipLevel = 0,
-                .mipLevelCount = 1,
-                .baseArrayLayer = 0,
-                .arrayLayerCount = BOX_GPU_TERRAIN_BAKE_LAYERS,
-                .aspect = WGPUTextureAspect_All
-            });
     }
 
     result = gpu->terrain_bake_empty_view;

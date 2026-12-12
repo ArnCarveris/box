@@ -111,6 +111,7 @@ static ecs_world_t* tf_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -507,6 +508,21 @@ void TextureFlow_streak_plane(void) {
     tf_expect_streak(texels, w, h, 20, 10, 8);
     ecs_os_free(texels);
 
+    box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    TexFlow *f = ecs_get_mut(world, flow, TexFlow);
+    f->reach = 16;
+    ecs_modified(world, flow, TexFlow);
+    const TextureStatus *status = tf_wait(world, tex, 2);
+    test_int(status->state, LoadReady);
+    test_int(status->revision, 2);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    test_int(after.compiles, before.compiles);
+    test_int(after.texture_graph_programs, before.texture_graph_programs);
+    texels = tf_read(world, tex, flow, w, h);
+    tf_expect_streak(texels, w, h, 20, 10, 2);
+    ecs_os_free(texels);
+
     ecs_entity_t line = tf_line(world, 30), line_flow;
     ecs_entity_t tex_line = tf_graph(world, line, 0, east, 64, w, h, DomainPlane,
         &line_flow);
@@ -784,42 +800,5 @@ void TextureFlow_sphere_poles(void) {
         ecs_os_free(input);
     }
 
-    ecs_fini(world);
-}
-
-/** The reach and the length without a node are parameters: editing them writes the parameter
- * buffer, no stage compiles and the program is kept, and the streak follows them. */
-void TextureFlow_reach_edit_no_recompile(void) {
-    // textures/graph
-    ecs_world_t *world = tf_world();
-    const float east[4] = {1, 0, 0, 0};
-    int32_t w = 64, h = 32;
-    box_render_gpu_stats_t before, after;
-    ecs_entity_t spot = tf_spot(world, 20, 10, 0), flow;
-    tf_frames(world, 1);
-    ecs_entity_t tex = tf_graph(world, spot, 0, east, 16, w, h, DomainPlane, &flow);
-    const TextureStatus *status = tf_wait(world, tex, 1);
-    test_int(status->state, LoadReady);
-    test_int(status->revision, 1);
-
-    float *texels = tf_read(world, tex, flow, w, h);
-    tf_expect_streak(texels, w, h, 20, 10, 2);
-    ecs_os_free(texels);
-    test_bool(box_render_gpu_stats(world, &before), true);
-
-    TexFlow *f = ecs_get_mut(world, flow, TexFlow);
-    f->reach = 128;
-    f->length_value = 0.5f;
-    ecs_modified(world, flow, TexFlow);
-    status = tf_wait(world, tex, 2);
-    test_int(status->state, LoadReady);
-    test_int(status->revision, 2);
-    test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
-
-    texels = tf_read(world, tex, flow, w, h);
-    tf_expect_streak(texels, w, h, 20, 10, 8);
-    ecs_os_free(texels);
     ecs_fini(world);
 }

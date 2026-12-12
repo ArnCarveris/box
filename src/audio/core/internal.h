@@ -341,7 +341,8 @@ typedef struct box_audio_synth_part_t {
 } box_audio_synth_part_t;
 
 /** A source that plays a synth patch, a copy of it, so it never allocates: the patch without
- * its layers, and a part of the core for each of its layers */
+ * its layers, and a part of the core for each of its layers. The core holds one for each voice
+ * slot, apart from the voices, so a sample or stream voice does not carry it */
 typedef struct box_audio_synth_source_t {
     int32_t layers;       /**< Layers of the patch, 0..BOX_AUDIO_SYNTH_LAYERS */
     box_audio_synth_part_t *part[BOX_AUDIO_SYNTH_LAYERS]; /**< The part of each layer */
@@ -351,7 +352,7 @@ typedef struct box_audio_synth_source_t {
     uint32_t envs;        /**< Bit of each envelope a layer uses: 0 the one of the patch, 1 +
                            * layer its own */
     bool modulated;       /**< Whether a layer modulates another or itself, which renders
-                           * through box_audio_synth_modulate */
+                           * through the modulating mixer */
     double inc_max;       /**< Largest turns per frame of an oscillator */
     uint32_t rng;         /**< State of the noise, xorshift32, never 0 */
     float pitch;          /**< Pitch ratio of the voice, the variance of the play included */
@@ -384,7 +385,7 @@ typedef struct box_audio_synth_source_t {
     box_audio_oversample_t drive_os[2]; /**< Oversampler of the drive, left then right */
     box_audio_dc_t drive_blocker[2]; /**< DC blocker of the drive, left then right */
     bool unison;          /**< Whether a layer has unison voices, which renders through
-                           * box_audio_synth_render_wide */
+                           * the stereo mixer */
     bool stereo;          /**< Whether a layer with unison voices has width, so the source
                            * renders a right channel too */
     double cutoff;        /**< Cutoff in Hz */
@@ -480,7 +481,8 @@ typedef struct box_audio_synth_source_t {
 typedef union box_audio_source_data_t {
     box_audio_sample_source_t sample;  /**< BOX_AUDIO_SOURCE_SAMPLE */
     box_audio_stream_source_t stream;  /**< BOX_AUDIO_SOURCE_STREAM */
-    box_audio_synth_source_t synth;    /**< BOX_AUDIO_SOURCE_SYNTH */
+    box_audio_synth_source_t *synth;   /**< BOX_AUDIO_SOURCE_SYNTH, the synth source of the slot
+                                        * of the voice */
 } box_audio_source_data_t;
 
 /** What a voice plays */
@@ -496,10 +498,9 @@ typedef enum box_audio_voice_state_t {
     BOX_AUDIO_VOICE_STOPPING = 2  /**< The voice fades out and ends when it is silent */
 } box_audio_voice_state_t;
 
-/** A voice: a source with a bus, a volume, a pan and a pitch */
+/** A voice: a source with a bus, a volume, a pan and a pitch. Its state and handle are in
+ * box_audio_core_t.voice_state and voice_handle, dense for the scans of the voice commands */
 typedef struct box_audio_voice_t {
-    int32_t state;            /**< A box_audio_voice_state_t */
-    uint32_t handle;          /**< Handle the sender picked */
     uint32_t bus;             /**< Bus it plays into */
     float volume;             /**< Volume */
     float pan;                /**< Pan, -1..1 */
@@ -585,6 +586,7 @@ typedef struct box_audio_synth_slot_t {
  * EFFECT_PARAMS, VOICE_RAMP, BEAT or MACRO */
 typedef union box_audio_timed_cmd_t {
     box_audio_cmd_header_t header;  /**< The header, first in each of them */
+    box_audio_cmd_timed_t timed;    /**< The prefix of the frame, first in each of them */
     box_audio_cmd_play_t play;      /**< BOX_AUDIO_CMD_PLAY */
     box_audio_cmd_stop_t stop;      /**< BOX_AUDIO_CMD_STOP */
     box_audio_cmd_set_t set;        /**< BOX_AUDIO_CMD_VOICE_SET or BOX_AUDIO_CMD_BUS_SET */
@@ -596,12 +598,25 @@ typedef union box_audio_timed_cmd_t {
     box_audio_cmd_macro_t macro;    /**< BOX_AUDIO_CMD_MACRO */
 } box_audio_timed_cmd_t;
 
-/** A command that waits in the schedule for its frame */
+/** Slots of the table of the voice handles of the schedule, twice the commands it holds */
+#define BOX_AUDIO_SCHEDULE_KEYS (2 * BOX_AUDIO_SCHEDULE_MAX)
+
+/** An entry of the heap of the schedule: a command that waits for its frame */
 typedef struct box_audio_scheduled_t {
     uint64_t when;              /**< Frame of the core clock it applies at */
     uint64_t order;             /**< Arrival count, which keeps commands of a frame in order */
-    box_audio_timed_cmd_t cmd;  /**< The command */
+    int32_t rank;               /**< Rank among the commands of its frame, lower first */
+    int32_t slot;               /**< Index of the command in box_audio_core_t.schedule_cmds */
 } box_audio_scheduled_t;
+
+/** A voice handle of commands in the schedule */
+typedef struct box_audio_schedule_key_t {
+    uint32_t voice;             /**< The handle */
+    int32_t total;              /**< Commands of the handle in the heap, 0 for a free slot */
+    int32_t live;               /**< Of those, the commands no stop cancelled */
+    uint64_t cancel;            /**< Arrival count of the last stop of the handle that applied
+                                 * at once: the commands of the handle before it are cancelled */
+} box_audio_schedule_key_t;
 
 /** A bus: a volume, a pan, a width, a mute, an output and up to BOX_AUDIO_SENDS sends, with a
  * block of samples */
@@ -633,17 +648,32 @@ typedef enum box_audio_mod_bus_param_t {
     BOX_AUDIO_MOD_BUS_PARAMS = 3 + BOX_AUDIO_SENDS /**< Number of them */
 } box_audio_mod_bus_param_t;
 
-/** A modulator of the core */
-typedef struct box_audio_mod_t {
-    box_audio_cmd_modulator_t cmd; /**< Its settings, clamped; target NONE for a free slot */
-    box_audio_cmd_modulator_t next; /**< Settings it takes once it faded out of its target */
-    bool on;                  /**< It runs or fades out */
-    bool pending;             /**< next waits for the fade out */
+/** What a modulator or a map of a macro moves */
+typedef struct box_audio_mod_aim_t {
+    uint32_t target;          /**< A box_audio_mod_target_t */
+    uint32_t index;           /**< Bus, effect slot or macro */
+    uint32_t param;           /**< Parameter of the bus or of the effect */
+    uint32_t kind;            /**< Kind of the effect it expects in the slot */
+    uint32_t scale;           /**< A box_audio_mod_scale_t of an effect parameter */
     uint32_t bus_param;       /**< box_audio_mod_bus_param_t of a bus target */
+} box_audio_mod_aim_t;
+
+/** The slot of a modulator or a map of a macro: its target and its fade in and out */
+typedef struct box_audio_mod_slot_t {
+    box_audio_mod_aim_t aim;  /**< What it moves */
+    bool on;                  /**< It runs or fades out */
+    bool pending;             /**< The settings of another target wait for the fade out */
     float gain0;              /**< Fade at fade_at, 0..1 */
     float fade_dir;           /**< Change of the fade per frame: positive while it fades in,
                                * negative while it fades out */
     uint64_t fade_at;         /**< Frame of gain0 */
+} box_audio_mod_slot_t;
+
+/** A modulator of the core */
+typedef struct box_audio_mod_t {
+    box_audio_cmd_modulator_t cmd; /**< Its settings, clamped; target NONE for a free slot */
+    box_audio_cmd_modulator_t next; /**< Settings it takes once it faded out of its target */
+    box_audio_mod_slot_t slot; /**< Its target and its fade */
     double cycles0;           /**< Cycles, or steps, of a free running source at cycles_at */
     uint64_t cycles_at;       /**< Frame of cycles0 */
     float env;                /**< Envelope of a follower, linear */
@@ -656,16 +686,10 @@ typedef struct box_audio_mod_t {
 typedef struct box_audio_macro_map_t {
     box_audio_cmd_macro_map_t cmd; /**< Its settings, clamped; target NONE for a free slot */
     box_audio_cmd_macro_map_t next; /**< Settings it takes once it faded out of its target */
-    bool on;                  /**< It runs or fades out */
-    bool pending;             /**< next waits for the fade out */
+    box_audio_mod_slot_t slot; /**< Its target and its fade */
     bool held;                /**< It fades out at hold rather than at the value of its macro,
                                * which another macro may take over */
     float hold;               /**< Value of its macro when it was released, 0..1 */
-    uint32_t bus_param;       /**< box_audio_mod_bus_param_t of a bus target */
-    float gain0;              /**< Fade at fade_at, 0..1 */
-    float fade_dir;           /**< Change of the fade per frame: positive while it fades in,
-                               * negative while it fades out */
-    uint64_t fade_at;         /**< Frame of gain0 */
 } box_audio_macro_map_t;
 
 /** The modulators of a core and what they move */
@@ -706,6 +730,10 @@ struct box_audio_core_t {
     void (*free)(void *ptr, void *ctx);      /**< Free of the allocator */
     void *ctx;            /**< Context of the allocator */
     box_audio_voice_t voices[BOX_AUDIO_VOICE_SLOTS];  /**< Voice slots */
+    uint8_t voice_state[BOX_AUDIO_VOICE_SLOTS]; /**< box_audio_voice_state_t of each slot */
+    uint32_t voice_handle[BOX_AUDIO_VOICE_SLOTS]; /**< Handle the sender picked for each slot */
+    box_audio_synth_source_t synth_sources[BOX_AUDIO_VOICE_SLOTS]; /**< Synth source of each
+                           * slot, used while its voice plays a synth sound */
     int32_t playing;      /**< Voices in BOX_AUDIO_VOICE_PLAYING */
     int32_t steals;       /**< Voices the cap stole so far */
     int32_t refused;      /**< Plays refused so far because every playing voice ranked
@@ -752,10 +780,16 @@ struct box_audio_core_t {
     uint16_t comb_free[BOX_AUDIO_SYNTH_COMBS]; /**< Indexes of the free comb lines, a stack */
     int32_t comb_free_count; /**< Free comb lines */
     uint64_t clock;       /**< Frames rendered since the core was created */
-    int32_t schedule_count; /**< Commands in schedule */
+    int32_t schedule_count; /**< Commands in the heap of the schedule, cancelled ones included */
+    int32_t schedule_live; /**< Commands in the schedule no stop cancelled */
     uint64_t schedule_order; /**< Commands that entered the schedule so far */
     box_audio_scheduled_t schedule[BOX_AUDIO_SCHEDULE_MAX]; /**< Commands that wait for their
                            * frame, a binary heap ordered by frame, then by arrival */
+    box_audio_timed_cmd_t schedule_cmds[BOX_AUDIO_SCHEDULE_MAX]; /**< The commands of the heap */
+    int32_t schedule_free[BOX_AUDIO_SCHEDULE_MAX]; /**< Free slots of schedule_cmds, a stack */
+    int32_t schedule_free_count; /**< Free slots in schedule_free */
+    box_audio_schedule_key_t schedule_keys[BOX_AUDIO_SCHEDULE_KEYS]; /**< The voice handles of
+                           * the commands of the heap, open addressed */
     uint64_t beat_frame;  /**< Frame of the last BEAT command that applied */
     double beat_at;       /**< Beat at beat_frame */
     double beat_tempo;    /**< Beats per second from beat_frame on */
@@ -777,6 +811,65 @@ struct box_audio_core_t {
  * @param id Id of the event
  * @param value Value of the event
  */
+/** Copy bytes, without libc.
+ *
+ * @param dst Destination
+ * @param src Source
+ * @param size Bytes
+ */
+void box_audio_copy(
+    void *dst,
+    const void *src,
+    int32_t size);
+
+/** Apply a command that takes effect on a frame, now, in command.c.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_timed(
+    box_audio_core_t *core,
+    const box_audio_timed_cmd_t *cmd);
+
+/** Bytes of a type of command that takes effect on a frame, in schedule.c.
+ *
+ * @param type The type
+ * @return Its size, 0 for a type that does not take effect on a frame
+ */
+int32_t box_audio_timed_size(
+    uint16_t type);
+
+/** Take a command that takes effect on a frame: into the schedule when its frame is to come,
+ * else at once. A stop that applies at once cancels the scheduled commands of its handle first.
+ * A full schedule applies the command at once and reports it late.
+ *
+ * @param core The core
+ * @param bytes The command, header included
+ * @param size Bytes of its type
+ */
+void box_audio_schedule_take(
+    box_audio_core_t *core,
+    const uint8_t *bytes,
+    int32_t size);
+
+/** Apply the commands of the schedule whose frame the clock reached, in order.
+ *
+ * @param core The core
+ */
+void box_audio_schedule_run(
+    box_audio_core_t *core);
+
+/** Drop the commands of the schedule that a cancel command names: the sets of a parameter of
+ * a bus, the parameters of an effect slot, the ramps of a voice, the values of a macro or the
+ * beats from a frame on.
+ *
+ * @param core The core
+ * @param cmd The cancel command
+ */
+void box_audio_schedule_cancel_sets(
+    box_audio_core_t *core,
+    const box_audio_cmd_cancel_t *cmd);
+
 void box_audio_core_event(
     box_audio_core_t *core,
     int32_t type,
@@ -916,36 +1009,6 @@ static inline void box_audio_effect_reduction(
     }
 }
 
-/** Turn the loudness meter of a bus on or off, in loudness.c; turned on, its K-weighting
- * starts from silence.
- *
- * @param b The bus
- * @param on Whether it measures
- */
-void box_audio_core_loudness(
-    box_audio_bus_t *b,
-    bool on);
-
-/** Set up the coefficients of the K-weighting of BS.1770 at the rate of a core, as
- * box_audio_kweight_init of analyze.c does, in loudness.c.
- *
- * @param core The core
- */
-void box_audio_core_kweight_init(
-    box_audio_core_t *core);
-
-/** K-weight the output of a bus over a block for its loudness meter, in loudness.c.
- *
- * @param core The core
- * @param b The bus, after its gains
- * @param frames Frames of the block
- * @return The sum of the K-weighted squares of both channels
- */
-float box_audio_core_kweight(
-    box_audio_core_t *core,
-    box_audio_bus_t *b,
-    int32_t frames);
-
 /** Set the beat clock and the modulators of a new core.
  *
  * @param core The core, zeroed
@@ -989,12 +1052,13 @@ void box_audio_macro_map_command(
     box_audio_core_t *core,
     const box_audio_cmd_macro_map_t *cmd);
 
-/** Update the modulators when an update is due and limit a block to the next update, so that
- * every update falls on the same frame whatever the render sizes.
+/** Update the modulators when an update is due and limit a run of the buses to the next
+ * update, so that every update falls on the same frame whatever the render sizes. The voices
+ * render the whole block, since no modulator moves them.
  *
  * @param core The core
- * @param frames Frames the block would have
- * @return Frames of the block
+ * @param frames Frames the run of the buses would have
+ * @return Frames of the run
  */
 int32_t box_audio_mods_block(
     box_audio_core_t *core,
@@ -1026,6 +1090,161 @@ void box_audio_mods_changed(
     box_audio_core_t *core,
     int32_t effect,
     int32_t bus);
+
+/** Apply a play command. A synth voice starts at its gains, without the ramp: its envelope
+ * starts from 0 itself, so an attack shorter than the ramp keeps its time. A sample voice with
+ * BOX_AUDIO_PLAY_ATTACK starts at its gains too.
+ *
+ * A play that every playing voice outranks at the cap, or whose synth parts only voices of a
+ * higher priority hold, is refused.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_play(
+    box_audio_core_t *core,
+    const box_audio_cmd_play_t *cmd);
+
+/** Apply a legato command: retarget the synth voice it follows and give it the new handle, or
+ * take the handle from that voice and start a new one. A synth voice that lost its handle
+ * stops looping, rings out its release and reports its end with handle 0; any other fades out.
+ *
+ * A command of a sound that is not ready leaves the voice as it is, with the new handle. A
+ * retargeted voice takes the BOX_AUDIO_PLAY_GATE of the command: with it the voice sustains
+ * until a release, without it the voice holds for the hold of its envelopes.
+ *
+ * A retargeted voice keeps the velocity of the note that started it, since its envelopes do
+ * not restart.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_legato(
+    box_audio_core_t *core,
+    const box_audio_cmd_legato_t *cmd);
+
+/** Apply a release command: a synth voice releases its envelopes, a sample or stream voice
+ * fades out over the fade of the command and ends. A voice that ended is not found.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_voice_release(
+    box_audio_core_t *core,
+    const box_audio_cmd_voice_release_t *cmd);
+
+/** Apply a stream command: open the stream and start a voice that reads it.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_stream(
+    box_audio_core_t *core,
+    const box_audio_cmd_stream_t *cmd);
+
+/** Apply a ramp command of a voice.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_voice_ramp(
+    box_audio_core_t *core,
+    const box_audio_cmd_ramp_t *cmd);
+
+/** Apply a set command of a voice.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_voice_set(
+    box_audio_core_t *core,
+    const box_audio_cmd_set_t *cmd);
+
+/** Apply a stop command: the voice of the handle fades out over the ramp and ends.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_stop(
+    box_audio_core_t *core,
+    const box_audio_cmd_stop_t *cmd);
+
+/** Render a block of every voice that is not free into its bus, and end those whose source
+ * or fade ends.
+ *
+ * @param core The core
+ * @param frames Frames of the block
+ */
+void box_audio_voices_render(
+    box_audio_core_t *core,
+    int32_t frames);
+
+/** Apply a release command of a sound: it frees once no voice plays it.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_release(
+    box_audio_core_t *core,
+    const box_audio_cmd_release_t *cmd);
+
+/** Set up the buses of a new core: unity gains, no sends, the master alone in the order, the
+ * K-weighting at its rate and the limiter open.
+ *
+ * @param core The core, at its sample rate
+ */
+void box_audio_buses_init(
+    box_audio_core_t *core);
+
+/** Apply a set command of a bus.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_bus_set(
+    box_audio_core_t *core,
+    const box_audio_cmd_set_t *cmd);
+
+/** Check and apply an order command, or refuse it with an event.
+ *
+ * @param core The core
+ * @param bytes The command, header included
+ * @param size Bytes of the command
+ */
+void box_audio_cmd_order(
+    box_audio_core_t *core,
+    const uint8_t *bytes,
+    int32_t size);
+
+/** Run the buses of the order over a run of their buffers: inserts, width, pre-fader sends,
+ * gains, meter, output and post-fader sends, the master last.
+ *
+ * @param core The core
+ * @param at First frame of the run in the buffers of the buses
+ * @param frames Frames of the run
+ */
+void box_audio_buses_render(
+    box_audio_core_t *core,
+    int32_t at,
+    int32_t frames);
+
+/** Run the master through the limiter into the output: the gain drops at once to keep the
+ * peak at the threshold and rises back linearly, and a signal under it passes as is.
+ *
+ * @param core The core
+ * @param l Left samples of the master, scaled by its gain
+ * @param r Right samples of the master
+ * @param left Receives the left output
+ * @param right Receives the right output
+ * @param frames Frames of the block
+ */
+void box_audio_limit(
+    box_audio_core_t *core,
+    const float *l,
+    const float *r,
+    float *left,
+    float *right,
+    int32_t frames);
 
 /** Set the gain targets of a bus from its parameters and what the modulators add, ramped over
  * a number of frames.
@@ -1125,23 +1344,6 @@ void box_audio_synth_table_take(
     box_audio_core_t *core,
     box_audio_synth_osc_t *o,
     uint32_t sound);
-
-/** Base 2 logarithm without libm, in synth.c, from the exponent of the double and the series
- * of atanh.
- *
- * @param x A positive finite value
- * @return The logarithm, within 1e-12
- */
-double box_audio_synth_log2(
-    double x);
-
-/** Power of 2 without libm, in synth.c.
- *
- * @param y The exponent, clamped to -1000..1000
- * @return 2 to the y
- */
-double box_audio_synth_exp2(
-    double y);
 
 /** Start a sample source on a sound and take a use of it.
  *
@@ -1246,6 +1448,7 @@ void box_audio_synth_end(
  *
  * @param core The core
  * @param source The source
+ * @param src The synth source the source plays, that of the slot of its voice
  * @param sound Id of a ready synth sound
  * @param pitch Pitch ratio
  * @param velocity Velocity of the note, 0..1, for the velocity fields of the patch
@@ -1258,6 +1461,7 @@ void box_audio_synth_end(
 void box_audio_source_synth(
     box_audio_core_t *core,
     box_audio_source_t *source,
+    box_audio_synth_source_t *src,
     uint32_t sound,
     float pitch,
     float velocity,
@@ -1351,82 +1555,6 @@ void box_audio_synth_express(
 void box_audio_source_pitch(
     box_audio_source_t *source,
     float pitch);
-
-/** Open the low-pass of a voice and clear it, for a voice that starts.
- *
- * @param v The voice
- */
-void box_audio_voice_filter_reset(
-    box_audio_voice_t *v);
-
-/** Move the low-pass of a voice to a cutoff of BOX_AUDIO_PARAM_CUTOFF. The log2 of its g
- * ramps linearly over BOX_AUDIO_CUTOFF_RAMP, in octaves at low cutoffs, and the stages stay
- * stable while it moves; an open target ramps to near the Nyquist and stops the filter there.
- *
- * A voice that has not rendered takes the cutoff at once. A filter that starts on a playing
- * voice starts open, with its state at the next input, so it does not click.
- *
- * @param core The core
- * @param v The voice
- * @param value Cutoff in Hz
- */
-void box_audio_voice_cutoff(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    float value);
-
-/** Run the low-pass of a voice over a block of its source in core->src_l and src_r, in
- * place, and stop it once it opened.
- *
- * @param core The core
- * @param v The voice, whose filter runs
- * @param stereo Whether the source rendered both channels
- * @param frames Frames of the block
- */
-void box_audio_voice_filter(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    bool stereo,
-    int32_t frames);
-
-/** Reset the expression of a voice to its defaults: no bend, mod 1, no pressure.
- *
- * @param core The core
- * @param v The voice
- * @param apply Whether the source takes it, for a voice whose expression may have moved
- */
-void box_audio_voice_express_reset(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    bool apply);
-
-/** Advance the ramps of the expression of a voice by a number of frames and give their
- * values to its source; once none runs the voice renders in one piece again.
- *
- * @param core The core
- * @param v The voice
- * @param frames The frames
- */
-void box_audio_voice_express_next(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    int32_t frames);
-
-/** Move a parameter of the expression of a voice to a value over a number of frames, from
- * where its ramp stands. A ramp of 0 frames jumps, and the source takes it at once.
- *
- * @param core The core
- * @param v The voice
- * @param param BOX_AUDIO_PARAM_BEND, BOX_AUDIO_PARAM_MOD or BOX_AUDIO_PARAM_PRESSURE
- * @param value The value, clamped
- * @param frames Frames of the ramp
- */
-void box_audio_voice_ramp(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    uint32_t param,
-    float value,
-    uint32_t frames);
 
 /** Set the expression of a source, for kinds that have one: the factor of the pitch from a
  * bend of a sample or a synth source, and the mod and the pressure of a synth source.

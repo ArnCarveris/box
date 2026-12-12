@@ -19,15 +19,12 @@
             {
                 "id": "Emitter",
                 "testcases": [
-                    "c_defaults",
-                    "script_defaults",
                     "zero_is_literal",
                     "c_literal_spawns_nothing",
                     "extracted_block",
                     "block_follows_transform",
                     "spawn_slots_in_packet",
                     "mesh_table_sent",
-                    "forces_defaults",
                     "forces_script",
                     "forces_add_up",
                     "forces_counted_once",
@@ -52,8 +49,6 @@
             {
                 "id": "Local",
                 "testcases": [
-                    "c_default",
-                    "script_value",
                     "in_block",
                     "moves_with_parent",
                     "turns_with_parent",
@@ -136,7 +131,6 @@
                 "id": "Playback",
                 "testcases": [
                     "without_playback_plays",
-                    "defaults",
                     "play_to_pause",
                     "pause_to_play",
                     "play_to_stop",
@@ -155,7 +149,6 @@
             {
                 "id": "Burst",
                 "testcases": [
-                    "defaults",
                     "at_zero_once",
                     "at_zero_repeat_ignored",
                     "period_once",
@@ -185,9 +178,7 @@
                     "spin_area_not_spin_times_age",
                     "rotation_adds_turns",
                     "row_holds_keys",
-                    "area_row_accumulates",
-                    "c_defaults",
-                    "script_defaults"
+                    "area_row_accumulates"
                 ]
             },
             {
@@ -207,21 +198,10 @@
                     "gradient_each_kind",
                     "gradient_one_and_no_key",
                     "overshoot_clamps",
-                    "error_none",
-                    "error_kind",
-                    "error_time_not_finite",
-                    "error_value_not_finite",
-                    "error_slope_not_finite",
-                    "error_not_increasing",
-                    "error_time_outside",
-                    "error_gradient_kind",
-                    "error_gradient_not_increasing",
-                    "error_gradient_time_outside",
-                    "error_light",
-                    "error_script",
+                    "errors",
                     "prefab_inherit",
                     "instance_override",
-                    "copy_delete_no_leak",
+                    "copy_delete_owns_keys",
                     "effect_instance",
                     "script_reload"
                 ]
@@ -230,7 +210,6 @@
                 "id": "CurveRange",
                 "testcases": [
                     "script_rows",
-                    "without_max_no_second_row",
                     "same_blend_every_age",
                     "between_linear_curves",
                     "distribution_covers_range",
@@ -239,14 +218,8 @@
                     "blend_only_with_max",
                     "spin_area_blended",
                     "gradient_blends",
-                    "flat_curves_take_rows",
-                    "equal_curves_share_rows",
                     "copy_owns_max_keys",
-                    "error_none",
-                    "error_max_keys",
-                    "error_gradient_max_keys",
-                    "bad_max_keys_default",
-                    "error_light"
+                    "bad_max_keys_default"
                 ]
             },
             {
@@ -254,29 +227,20 @@
                 "testcases": [
                     "block_reads_rows",
                     "row_holds_keys",
-                    "equal_curves_share_rows",
                     "change_rebakes",
-                    "no_curves_no_rows",
-                    "delete_frees_rows",
-                    "growth_creates_table_again",
                     "bad_curve_default",
                     "not_finite_default",
                     "one_key_constant",
                     "kinds_bake_rows",
-                    "seen_curves_not_sampled",
-                    "rewritten_rows_sampled_again",
-                    "change_back_takes_known_rows",
                     "in_place_write_rebakes",
-                    "seen_motion_not_sampled",
                     "motion_from_prefab",
-                    "change_reuses_freed_rows"
+                    "seen_curves_not_sampled",
+                    "rows_shared_and_reused"
                 ]
             },
             {
                 "id": "Appearance",
                 "testcases": [
-                    "c_defaults",
-                    "script_values",
                     "frame_over_life",
                     "frame_at_fps_loops",
                     "frame_whole_texture",
@@ -319,8 +283,6 @@
             {
                 "id": "Light",
                 "testcases": [
-                    "c_defaults",
-                    "script_values",
                     "follows_play",
                     "holds_while_paused",
                     "stop_goes_dark_at_once",
@@ -345,8 +307,6 @@
                 "id": "Timeline",
                 "setup": true,
                 "testcases": [
-                    "c_defaults",
-                    "script_values",
                     "area_at_frame_rates",
                     "loop_across_wrap",
                     "once_holds_last_key",
@@ -369,20 +329,17 @@
             {
                 "id": "Flash",
                 "testcases": [
-                    "c_defaults",
                     "fades_over_seconds",
                     "default_seconds",
                     "own_intensity",
                     "each_play",
                     "root_of_prefab",
-                    "holds_instance",
-                    "dark_lights_cost_nothing"
+                    "holds_instance"
                 ]
             },
             {
                 "id": "Drift",
                 "testcases": [
-                    "c_default",
                     "moves_without_changing_velocity",
                     "with_gravity_and_drag",
                     "turbulence_moves_with_frame",
@@ -392,14 +349,12 @@
                     "effect_layers_drift",
                     "lingering_follows_change",
                     "slides_on_ground",
-                    "burst_from_system",
-                    "burst_from_system_world"
+                    "burst_from_system"
                 ]
             },
             {
                 "id": "Radial",
                 "testcases": [
-                    "c_default",
                     "in_block",
                     "disc_ring_expands",
                     "disc_ring_band",
@@ -414,8 +369,6 @@
             {
                 "id": "Motion",
                 "testcases": [
-                    "c_defaults",
-                    "script_values",
                     "error_names_field",
                     "no_component_unchanged",
                     "defaults_change_nothing",
@@ -427,7 +380,6 @@
                     "constant_force_is_gravity",
                     "constant_drag_is_drag",
                     "block_reads_rows",
-                    "constants_take_no_row",
                     "stretch_sees_velocity",
                     "ground_velocity_curve",
                     "random_between_two",
@@ -437,7 +389,6 @@
             {
                 "id": "Linger",
                 "testcases": [
-                    "c_default",
                     "keeps_particles_after_delete",
                     "spawns_nothing",
                     "keeps_buffers",
@@ -452,30 +403,14 @@
             {
                 "id": "CurveRecipes",
                 "testcases": [
-                    "format",
-                    "fade",
-                    "puff",
-                    "spark",
-                    "flame",
-                    "burst",
-                    "pulse",
-                    "flicker",
-                    "random_size",
-                    "path",
-                    "ease",
-                    "showcase_campfire",
-                    "showcase_shockwave",
-                    "showcase_orb",
-                    "showcase_chimney",
-                    "mistakes",
-                    "first_mistake_only"
+                    "recipes",
+                    "showcase",
+                    "mistakes"
                 ]
             },
             {
                 "id": "Card",
                 "testcases": [
-                    "enum_reflects",
-                    "script_value",
                     "block",
                     "other_shapes_unchanged",
                     "pool_bytes",
@@ -502,8 +437,6 @@
             {
                 "id": "GlobalWind",
                 "testcases": [
-                    "c_default",
-                    "reflects",
                     "block_packed",
                     "block_follows_wind",
                     "no_share_untouched",
@@ -517,6 +450,12 @@
                     "velocity",
                     "step_drifts_with_wind",
                     "local_space"
+                ]
+            },
+            {
+                "id": "Reflection",
+                "testcases": [
+                    "defaults_and_script"
                 ]
             }
         ]

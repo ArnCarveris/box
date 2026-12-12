@@ -20,7 +20,7 @@ static ecs_world_t* world_new(
     box_render_null_t **null)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
@@ -128,31 +128,6 @@ static const box_render_particle_pool_t* pool_of(
     }
 
     return result;
-}
-
-void Burst_defaults(void) {
-    // particle/burst
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleBurst);
-
-    const ParticleBurst *b = ecs_get(world, e, ParticleBurst);
-    test_assert(b != NULL);
-    test_int(b->count, 0);
-    test_flt(b->at, 0);
-    test_int(b->repeat, 0);
-
-    test_assert(ecs_script_run(world, "burst",
-        "using box.particle\n"
-        "b { Burst: {count: 40, at: 0.5, repeat: -1} }\n", NULL) == 0);
-    b = ecs_get(world, ecs_lookup(world, "b"), ParticleBurst);
-    test_assert(b != NULL);
-    test_int(b->count, 40);
-    test_flt(b->at, 0.5f);
-    test_int(b->repeat, -1);
-
-    ecs_fini(world);
 }
 
 void Burst_at_zero_once(void) {

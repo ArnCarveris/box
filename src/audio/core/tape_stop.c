@@ -32,9 +32,7 @@ static int32_t box_audio_tape_stop_length(
 int32_t box_audio_tape_stop_floats(
     float sample_rate)
 {
-    float rate = sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
-
-    return box_audio_tape_stop_length(rate) * 2;
+    return box_audio_tape_stop_length(sample_rate) * 2;
 }
 
 /** Clamp the params of an effect into the target of its tape stop; NaN becomes the low end,
@@ -58,7 +56,8 @@ static void box_audio_tape_stop_target(
     ts->down = 1.0 / ((double)ts->target.stop_time * (double)core->sample_rate);
     ts->up = 1.0 / ((double)ts->target.start_time * (double)core->sample_rate);
     ts->power = ts->target.curve == 0 ? 1.0 :
-        box_audio_synth_exp2(2.0 * (double)ts->target.curve);
+        box_audio_exp2(2.0 * (double)ts->target.curve);
+    ts->control = 0;
 }
 
 void box_audio_tape_stop_start(
@@ -88,15 +87,17 @@ void box_audio_tape_stop_command(
     box_audio_tape_stop_target(core, fx);
 }
 
-/** Get the speed at the phase of the ramp, 1 - phase^power.
+/** Get the speed at a phase of the ramp, 1 - phase^power.
  *
  * @param ts The tape stop
+ * @param p The phase
  * @return The speed, 0..1
  */
 static inline double box_audio_tape_stop_speed(
-    const box_audio_tape_stop_t *ts)
+    const box_audio_tape_stop_t *ts,
+    double p)
 {
-    double p = ts->phase, result;
+    double result;
     if (p <= 0) {
         result = 1;
     } else if (p >= 1) {
@@ -104,7 +105,7 @@ static inline double box_audio_tape_stop_speed(
     } else if (ts->power == 1.0) {
         result = 1 - p;
     } else {
-        result = 1 - box_audio_synth_exp2(ts->power * box_audio_synth_log2(p));
+        result = 1 - box_audio_exp2(ts->power * box_audio_log2(p));
         result = result > 0 ? result : 0;
     }
 
@@ -194,7 +195,23 @@ bool box_audio_tape_stop_render(
                 ts->phase - ts->up : 0;
         }
 
-        v = box_audio_tape_stop_speed(ts);
+        if (ts->phase <= 0 || ts->phase >= 1 || ts->power == 1.0) {
+            v = box_audio_tape_stop_speed(ts, ts->phase);
+            ts->control = 0;
+        } else if (-- ts->control <= 0) {
+            double next = on ? ts->phase + ts->down * BOX_AUDIO_MODULATION_CONTROL :
+                ts->phase - ts->up * BOX_AUDIO_MODULATION_CONTROL;
+            next = next < 0 ? 0 : (next > 1 ? 1 : next);
+            v = box_audio_tape_stop_speed(ts, ts->phase);
+            ts->speed = v;
+            ts->speed_step = (box_audio_tape_stop_speed(ts, next) - v) *
+                (1.0 / BOX_AUDIO_MODULATION_CONTROL);
+            ts->control = BOX_AUDIO_MODULATION_CONTROL;
+        } else {
+            ts->speed += ts->speed_step;
+            v = ts->speed;
+        }
+
         if (v <= 0) {
             ts->lag = 0;
             ts->crossfade = false;

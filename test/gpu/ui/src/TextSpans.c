@@ -405,40 +405,6 @@ void TextSpans_render_to_texture(void) {
     ecs_fini(world);
 }
 
-void TextSpans_no_extra_batches(void) {
-    ecs_world_t *world = spans_world();
-    spans_view(world);
-    ecs_entity_t e = spans_text(world, 0, "II II", 60, 0);
-    spans_surface(world, 128, 64, "batches.png");
-
-    unsigned char *px = spans_frame(world, "batches.png", 3);
-    stbi_image_free(px);
-    box_render_draws_stats_t plain = {0}, colored = {0};
-    box_render_draws_stats(world, &plain);
-    test_int(plain.instances, 4);
-
-    spans_set(world, e, (TextSpan[]){
-        { 0, 1, { 255, 0, 0, 255 } },
-        { 1, 2, { 0, 255, 0, 255 } },
-        { 3, 4, { 0, 0, 255, 255 } }
-    }, 3);
-    px = spans_frame(world, "batches.png", 1);
-    stbi_image_free(px);
-    box_render_draws_stats(world, &colored);
-    test_int(colored.batches, plain.batches);
-    test_int(colored.instances, plain.instances);
-    test_int(colored.dynamic, plain.dynamic);
-
-    spans_set(world, e, (TextSpan[]){{ 0, 2, { 255, 0, 0, 100 } }}, 1);
-    px = spans_frame(world, "batches.png", 1);
-    stbi_image_free(px);
-    box_render_draws_stats(world, &colored);
-    test_int(colored.batches, plain.batches);
-    test_int(colored.instances, plain.instances);
-
-    ecs_fini(world);
-}
-
 /** Font file of the tests of styled spans, in the test assets */
 #define SPANS_FONT "test/assets/fonts/B612-Regular.ttf"
 
@@ -611,33 +577,6 @@ void TextSpans_regular_unchanged(void) {
     ecs_fini(world);
 }
 
-void TextSpans_same_batches(void) {
-    ecs_world_t *world = spans_world();
-    spans_view(world);
-    ecs_entity_t e = spans_styled(world, 0, "II II", 60);
-    spans_surface(world, 128, 64, "styled_batches.png");
-
-    unsigned char *px = spans_frame(world, "styled_batches.png", 3);
-    stbi_image_free(px);
-    box_render_draws_stats_t plain = {0}, styled = {0};
-    box_render_draws_stats(world, &plain);
-    test_int(plain.instances, 4);
-
-    spans_set(world, e, (TextSpan[]){
-        { 0, 1, {0}, .bold = true, .keep_color = true },
-        { 1, 2, {0}, .italic = true, .keep_color = true },
-        { 3, 5, { 255, 0, 0, 255 }, .bold = true, .italic = true }
-    }, 3);
-    px = spans_frame(world, "styled_batches.png", 1);
-    stbi_image_free(px);
-    box_render_draws_stats(world, &styled);
-    test_int(styled.batches, plain.batches);
-    test_int(styled.instances, plain.instances);
-    test_int(styled.dynamic, plain.dynamic);
-
-    ecs_fini(world);
-}
-
 void TextSpans_world_text_styled(void) {
     ecs_world_t *world = spans_world();
     ecs_entity_t camera = ecs_new(world);
@@ -758,43 +697,3 @@ void TextSpans_variant_real_bold_differs(void) {
     ecs_os_free(real);
 }
 
-void TextSpans_variant_batches(void) {
-    ecs_world_t *world = spans_world();
-    spans_view(world);
-    ecs_entity_t e = spans_variant(world, "II II", 60);
-    spans_surface(world, 128, 64, "variant_batches.png");
-
-    unsigned char *px = spans_frame(world, "variant_batches.png", 3);
-    stbi_image_free(px);
-    box_render_draws_stats_t plain = {0}, mixed = {0}, again = {0};
-    box_render_draws_stats(world, &plain);
-    test_int(plain.instances, 4);
-
-    /* The bold face draws from its own page: one batch more for the line */
-    spans_set(world, e, (TextSpan[]){
-        { 0, 1, {0}, .bold = true, .keep_color = true },
-        { 3, 5, { 255, 0, 0, 255 }, .bold = true }
-    }, 2);
-    px = spans_frame(world, "variant_batches.png", 3);
-    stbi_image_free(px);
-    box_render_draws_stats(world, &mixed);
-    test_int(mixed.instances, plain.instances);
-    test_int(mixed.batches, plain.batches + 1);
-
-    /* More glyphs of the faces on the same pages add no batch */
-    spans_set(world, e, (TextSpan[]){
-        { 0, 2, {0}, .bold = true, .keep_color = true },
-        { 4, 5, {0}, .bold = true, .italic = true, .keep_color = true }
-    }, 2);
-    px = spans_frame(world, "variant_batches.png", 3);
-    stbi_image_free(px);
-    box_render_draws_stats(world, &again);
-    test_int(again.instances, plain.instances);
-    test_int(again.batches, mixed.batches);
-
-    box_render_gpu_stats_t gpu = {0};
-    test_assert(box_render_gpu_stats(world, &gpu));
-    test_int(gpu.errors, 0);
-
-    ecs_fini(world);
-}

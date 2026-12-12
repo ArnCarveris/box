@@ -98,15 +98,12 @@ struct box_gpu_fog_volumes_t {
     uint64_t records_size;          /**< Bytes of records */
     WGPUTexture noise;              /**< Noise texture, NULL until a volume with noise draws */
     WGPUTextureView noise_view;     /**< View of the noise texture */
-    WGPUTexture placeholder;        /**< Texture of one texel views without noise bind */
-    WGPUTextureView placeholder_view; /**< View of the placeholder */
-    WGPUTexture no_sky;             /**< Sky color of one texel the apply draw binds without a
-                                     *   height fog */
-    WGPUTextureView no_sky_view;    /**< View of no_sky */
-    WGPUTexture no_grid;            /**< Integrated grid of one texel of no light and full
-                                     *   transmittance, which the view group of a view without
-                                     *   fog volumes binds */
-    WGPUTextureView no_grid_view;   /**< View of no_grid */
+    WGPUTextureView placeholder_view; /**< Noise of one texel views without noise bind */
+    WGPUTextureView no_sky_view;    /**< Sky color of one texel the apply draw binds without a
+                                     *   height fog, no_grid as a 2D texture */
+    WGPUTextureView no_grid_view;   /**< Integrated grid of one texel of no light and full
+                                     *   transmittance (0, 0, 0, 1), which the view group of a
+                                     *   view without fog volumes binds */
     WGPUSampler sampler;            /**< Repeating trilinear sampler of the noise */
     WGPUSampler grid_sampler;       /**< Clamping trilinear sampler of the integrated grid */
     bool unsupported;               /**< The device binds too few storage buffers or textures
@@ -196,48 +193,6 @@ static WGPUTextureView box_gpu_fog_noise(
     }
 
     return f->noise_view;
-}
-
-/** Create the integrated grid of one texel that views without fog volumes bind in their view
- * group: no scattered light and full transmittance (the half floats 0, 0, 0, 1), so their
- * blended draws are not fogged.
- *
- * As a 2D texture, the sky color an apply draw without a height fog binds.
- *
- * @param gpu The backend
- * @param dimension WGPUTextureViewDimension_3D for the grid, _2D for the sky color
- * @param view Receives the view of the texture
- * @return The texture
- */
-static WGPUTexture box_gpu_fog_no_grid(
-    box_gpu_t *gpu,
-    WGPUTextureViewDimension dimension,
-    WGPUTextureView *view)
-{
-    const uint16_t texel[4] = { 0, 0, 0, 0x3C00 };
-    WGPUTexture result = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst,
-        .dimension = dimension == WGPUTextureViewDimension_3D
-            ? WGPUTextureDimension_3D
-            : WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
-        .format = WGPUTextureFormat_RGBA16Float,
-        .mipLevelCount = 1,
-        .sampleCount = 1
-    });
-    WGPUTexelCopyTextureInfo dst = { .texture = result, .aspect = WGPUTextureAspect_All };
-    WGPUTexelCopyBufferLayout layout = { .bytesPerRow = sizeof(texel), .rowsPerImage = 1 };
-    WGPUExtent3D extent = { 1, 1, 1 };
-    wgpuQueueWriteTexture(gpu->queue, &dst, texel, sizeof(texel), &layout, &extent);
-    *view = wgpuTextureCreateView(result, &(WGPUTextureViewDescriptor){
-        .format = WGPUTextureFormat_RGBA16Float,
-        .dimension = dimension,
-        .mipLevelCount = 1,
-        .arrayLayerCount = 1,
-        .aspect = WGPUTextureAspect_All
-    });
-
-    return result;
 }
 
 /** Create the layout of group 1 of the apply draws: the records, the uniform, the depth, the
@@ -338,7 +293,6 @@ void box_gpu_fog_volumes_init(
     box_gpu_fog_volumes_t *f = ecs_os_calloc_t(box_gpu_fog_volumes_t);
     uint32_t storage = gpu->limits.maxStorageBuffersPerShaderStage;
     uint32_t sampled = gpu->limits.maxSampledTexturesPerShaderStage;
-    const uint8_t placeholder = 128;
     WGPUBindGroupLayoutEntry inject[7] = {
         {
             .binding = 0,
@@ -444,9 +398,23 @@ void box_gpu_fog_volumes_init(
         .lodMaxClamp = 32.0f,
         .maxAnisotropy = 1
     });
-    f->placeholder = box_gpu_fog_texture(gpu, 1, 1, &placeholder, &f->placeholder_view);
-    f->no_grid = box_gpu_fog_no_grid(gpu, WGPUTextureViewDimension_3D, &f->no_grid_view);
-    f->no_sky = box_gpu_fog_no_grid(gpu, WGPUTextureViewDimension_2D, &f->no_sky_view);
+    f->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_R8Unorm,
+        .dimension = WGPUTextureViewDimension_3D,
+        .size = 1,
+        .texel.u8 = { 128 }
+    });
+    f->no_grid_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_RGBA16Float,
+        .dimension = WGPUTextureViewDimension_3D,
+        .size = 8,
+        .texel.u16 = { 0, 0, 0, 0x3C00 }
+    });
+    f->no_sky_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_RGBA16Float,
+        .size = 8,
+        .texel.u16 = { 0, 0, 0, 0x3C00 }
+    });
     WGPUBindGroupLayout inject_groups[2] = { gpu->view_layout, f->inject_layout };
     f->view_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){
@@ -534,12 +502,6 @@ void box_gpu_fog_volumes_fini(
     BOX_GPU_RELEASE(f->noise_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(f->noise, wgpuTextureRelease);
 
-    wgpuTextureViewRelease(f->placeholder_view);
-    wgpuTextureViewRelease(f->no_sky_view);
-    wgpuTextureRelease(f->no_sky);
-    wgpuTextureRelease(f->placeholder);
-    wgpuTextureViewRelease(f->no_grid_view);
-    wgpuTextureRelease(f->no_grid);
     wgpuPipelineLayoutRelease(f->inject_pipeline_layout);
     wgpuPipelineLayoutRelease(f->integrate_pipeline_layout);
     wgpuPipelineLayoutRelease(f->apply_pipeline_layout);

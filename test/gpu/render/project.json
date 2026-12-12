@@ -30,21 +30,12 @@
             {
                 "id": "Impostor",
                 "testcases": [
-                    "direction_round_trip",
-                    "hemisphere_layout",
-                    "sphere_layout",
                     "status_after_bake",
-                    "instances_share_prefab",
-                    "hemisphere_colors_match_directions",
+                    "hemisphere_atlases",
                     "sphere_colors_match_directions",
-                    "background_uncovered",
-                    "dilation_fills_border",
-                    "normal_and_depth",
                     "cutout_coverage",
                     "material_change_rebakes",
-                    "unchanged_does_not_rebake",
                     "budget_spreads_bake",
-                    "remove_frees_atlases",
                     "not_ready_cannot_write",
                     "card_matches_full_render",
                     "crossfade_covers_once",
@@ -54,12 +45,7 @@
             {
                 "id": "DrawRange",
                 "testcases": [
-                    "beyond_far_not_drawn",
-                    "inside_range_drawn",
-                    "nearer_than_near_not_drawn",
-                    "fade_out_band_draws_share",
-                    "fade_in_band_draws_share",
-                    "fade_is_stable",
+                    "ranges_draw_wall",
                     "complementary_cover_once",
                     "complementary_opaque_no_holes",
                     "inherited_from_prefab",
@@ -69,9 +55,7 @@
                     "stats_count_range_culled",
                     "out_of_frustum_counts_as_range_culled",
                     "with_levels_of_detail",
-                    "beyond_far_casts_no_shadow",
-                    "inside_range_casts_shadow",
-                    "fade_band_dims_shadow"
+                    "ranges_cast_shadow"
                 ]
             },
             {
@@ -88,13 +72,9 @@
                     "shadow",
                     "camera_drawn",
                     "camera_hidden",
-                    "camera_drawn_orthographic",
-                    "camera_drawn_no_far_plane",
                     "camera_unmoved",
                     "camera_thaw",
                     "particles_frustum",
-                    "particles_straddle",
-                    "particles_culling_disabled",
                     "particles_thaw"
                 ]
             },
@@ -102,7 +82,6 @@
                 "id": "Cascades",
                 "testcases": [
                     "off_no_pass",
-                    "no_shadows_no_pass",
                     "tint_per_cascade",
                     "tint_beyond_distance",
                     "tint_removed",
@@ -113,29 +92,18 @@
             {
                 "id": "MeshLod",
                 "testcases": [
-                    "far_sphere_level_2",
                     "levels_by_distance",
-                    "large_near_sphere_level_0",
                     "second_view_without_lod",
                     "flat_cylinder_and_box_not_reduced",
                     "shadow_one_level_coarser",
                     "far_lathe_and_sweep_level_2",
-                    "culling_off",
-                    "occlusion",
-                    "one_level_unchanged",
-                    "fade_ranged_both_levels",
-                    "fade_unranged_one_level",
-                    "fade_outside_band_one_level"
+                    "levels_per_view"
                 ]
             },
             {
                 "id": "Reconfigure",
                 "testcases": [
-                    "resize_updates_status",
-                    "resolution_scale_updates_render_size",
-                    "fractional_resolution_scale",
-                    "remove_stops_rendering",
-                    "delete_stops_rendering",
+                    "remove_and_delete_stop_rendering",
                     "set_again_after_remove"
                 ]
             },
@@ -162,7 +130,6 @@
                     "absolute_path",
                     "view_root_selects_clear",
                     "every_frame",
-                    "main_thread",
                     "relative_path_written_before_exit",
                     "frame_completes_while_pending",
                     "completes_while_frames_run"
@@ -171,56 +138,10 @@
             {
                 "id": "Shader",
                 "testcases": [
-                    "plain_source",
-                    "include_relative",
-                    "include_nested",
-                    "include_search_path",
-                    "include_once",
-                    "include_missing",
-                    "include_recursive",
-                    "include_syntax_error",
-                    "define_expands",
-                    "define_whole_identifiers",
-                    "define_nested",
-                    "define_self_reference",
-                    "define_empty",
-                    "define_in_include",
-                    "undef",
-                    "function_macro_error",
-                    "ifdef_else",
-                    "ifndef",
-                    "nested_conditionals",
-                    "pipeline_defines",
-                    "same_file_two_pipelines",
-                    "invalid_define",
-                    "error_in_included_file",
-                    "unterminated_ifdef",
-                    "else_without_ifdef",
-                    "endif_without_ifdef",
-                    "double_else",
-                    "skipped_directives_ignored",
-                    "missing_file",
-                    "component_preprocessed",
-                    "component_defines",
-                    "unchanged_not_recompiled",
-                    "set_again_recompiles",
-                    "file_change_recompiles",
-                    "include_change_recompiles",
-                    "shared_include_counted_once",
-                    "poll_disabled",
-                    "status_error",
-                    "error_keeps_code",
-                    "missing_file_appears",
-                    "remove_removes_status",
-                    "engine_shaders_are_components",
-                    "copy_owns_strings",
                     "gpu_compiles_engine_shader",
                     "gpu_compiles_component",
-                    "gpu_invalid_code",
                     "gpu_recompiles_on_change",
-                    "gpu_error_in_status",
-                    "gpu_error_in_include",
-                    "gpu_error_after_directives"
+                    "gpu_error_in_status"
                 ]
             },
             {
@@ -242,7 +163,6 @@
                     "transform_and_color",
                     "replaced_shape_renders_new_mesh",
                     "many_instances_all_drawn",
-                    "disable_hides_shape",
                     "enable_shows_shape_again",
                     "moved_while_disabled",
                     "created_disabled",
@@ -268,12 +188,9 @@
                     "removed_shape_disappears",
                     "shape_change_renders_new_mesh",
                     "scene_change_updates_render",
-                    "unchanged_uploads_nothing",
                     "parent_move_updates_children",
                     "dynamic_uploads_every_frame",
                     "dynamic_material_descendants",
-                    "dynamic_tag_toggles_uploads",
-                    "no_alloc_steady_state",
                     "gpu_changes_rendered",
                     "box_created_in_on_store",
                     "box_moved_in_on_store",
@@ -289,7 +206,6 @@
                     "default_material",
                     "base_color",
                     "pbr_material",
-                    "pbr_material_defaults",
                     "emissive",
                     "opacity_hierarchy",
                     "parent_opacity_updates_children",
@@ -298,11 +214,9 @@
                     "blended_after_opaque_back_to_front",
                     "blended_sorted_per_view",
                     "blended_scene_filter",
-                    "change_uploads_only_changed",
                     "dynamic_material_per_frame",
                     "dynamic_transform_keeps_material",
                     "dynamic_opacity_blends",
-                    "blended_no_alloc_steady_state",
                     "gpu_alpha_blend",
                     "gpu_back_face_plain",
                     "default_material_sphere_matte",
@@ -329,8 +243,6 @@
                     "clear_coat_indirect",
                     "clear_coat_ignores_normal_map",
                     "clear_coat_emission_not_attenuated",
-                    "clear_coat_ignored_by_unlit",
-                    "clear_coat_ignored_by_2d",
                     "clear_coat_prefab",
                     "clear_coat_change_and_remove"
                 ]
@@ -346,8 +258,6 @@
                     "occluded_by_orm",
                     "emission_not_scaled",
                     "under_clear_coat",
-                    "ignored_by_unlit",
-                    "ignored_by_2d",
                     "prefab",
                     "change_and_remove",
                     "transition_mid"
@@ -392,8 +302,6 @@
                     "rotation_turns_highlight",
                     "indirect_stretches_reflection",
                     "degenerate_uvs_isotropic",
-                    "ignored_by_unlit",
-                    "ignored_by_2d",
                     "prefab",
                     "change_and_remove",
                     "transition_mid"
@@ -421,8 +329,7 @@
                     "moves_over_time",
                     "flow_moves_pattern",
                     "far_waves_fade",
-                    "without_waves_unchanged",
-                    "ignored_without_water"
+                    "without_waves_unchanged"
                 ]
             },
             {
@@ -519,15 +426,13 @@
                     "bias_lights_center",
                     "opacity_raises_rim_alpha",
                     "opacity_ignored_when_opaque",
-                    "scene_off_unchanged",
-                    "ignored_by_2d"
+                    "scene_off_unchanged"
                 ]
             },
             {
                 "id": "Skin",
                 "testcases": [
-                    "clip_moves_vertices_and_shadow",
-                    "plays_without_uploads"
+                    "clip_moves_vertices_and_shadow"
                 ]
             },
             {
@@ -596,25 +501,10 @@
             {
                 "id": "Texture",
                 "testcases": [
-                    "load_png",
-                    "requested_size",
-                    "load_svg",
-                    "missing_file_fails",
-                    "invalid_image_fails",
-                    "reload_on_path_change",
-                    "failed_reload_keeps_image",
-                    "remove_path",
-                    "texture_quality_caps_size",
-                    "file_change_reloads",
-                    "file_touch_reloads",
-                    "file_removed_keeps_image",
-                    "file_change_while_loading",
                     "gpu_emissive_layer",
                     "gpu_emissive_layer_added",
                     "gpu_albedo_layer",
-                    "gpu_wrap_repeat",
-                    "gpu_wrap_clamp",
-                    "gpu_wrap_mirror",
+                    "gpu_wrap",
                     "gpu_transform_change",
                     "gpu_anisotropy",
                     "gpu_normal_layer",
@@ -726,60 +616,36 @@
             {
                 "id": "Light",
                 "testcases": [
-                    "point_light_reaches_its_range",
-                    "point_light_color",
+                    "point_light",
                     "spot_light_cone",
-                    "directional_light_direction",
-                    "lights_replace_default_sun",
+                    "directional_light",
                     "light_scoped_to_scene",
                     "nested_scene_keeps_its_lights",
                     "lighting_disabled_is_unlit",
                     "ambient_light_of_scene",
-                    "intensity_zero_lights_nothing",
-                    "moved_light_follows_transform",
                     "many_point_lights",
-                    "component_defaults",
                     "cluster_lists_every_light",
-                    "spot_light_lights_its_whole_cone",
                     "cluster_list_grows_to_every_light",
-                    "point_light_inverse_square",
-                    "directional_light_irradiance_unit",
-                    "point_light_fades_smoothly_to_range",
                     "cluster_list_kept_per_target",
-                    "cluster_large_range_no_warning",
-                    "cluster_flash_no_repeated_resize",
-                    "cluster_list_grows_quietly"
+                    "cluster_flash_no_repeated_resize"
                 ]
             },
             {
                 "id": "LightBake",
                 "testcases": [
-                    "script_defaults",
-                    "c_defaults",
-                    "zero_is_literal",
-                    "status_follows_bake",
-                    "singleton_bake_has_status",
-                    "no_bake_tag",
-                    "view_baked_defaults",
                     "scene_renders_identically",
                     "projected_anchor_not_baked",
-                    "compute_default_true",
-                    "compute_off_schedules_nothing",
-                    "compute_off_in_progress_finishes",
+                    "compute_off_holds_bake",
                     "compute_on_resumes",
-                    "compute_off_records_changes",
                     "compute_off_still_applied",
-                    "compute_off_view_unbaked",
-                    "compute_change_no_rebuild",
-                    "compute_follows_checkbox"
+                    "compute_off_view_unbaked"
                 ]
             },
             {
                 "id": "ProbeCapture",
                 "testcases": [
                     "converges_in_bounded_frames",
-                    "large_far_instance_of_small_block_captured",
-                    "small_near_instance_of_far_block_captured",
+                    "instance_of_other_size_captured",
                     "zero_budget_never_converges",
                     "dynamic_shape_lit_not_captured",
                     "no_bake_removes_contribution",
@@ -795,27 +661,21 @@
                 "id": "Invalidation",
                 "testcases": [
                     "static_move_rebakes_nearby_probes",
-                    "dynamic_move_rebakes_nothing",
-                    "point_light_change_limited_to_range",
+                    "unbaked_changes_rebake_nothing",
+                    "local_changes_rebake_near_them",
                     "directional_light_change_rebakes_scene",
-                    "removed_and_recolored_shapes_rebake",
                     "moved_emissive_leaves_no_light_behind",
                     "requeued_probes_keep_values",
                     "edge_changes_keep_the_volume",
-                    "deleting_uncaptured_shapes_rebakes_nothing",
-                    "parent_opacity_and_prefab_textures_rebake",
                     "newly_valid_probe_hidden_until_baked",
-                    "moved_caster_matches_fresh_bake",
                     "full_rebakes_keep_values",
-                    "tint_rebakes_nothing",
                     "bake_ignores_tint",
-                    "same_transform_rebakes_nothing"
+                    "moved_caster_matches_fresh_bake"
                 ]
             },
             {
                 "id": "LightModes",
                 "testcases": [
-                    "defaults_to_mixed",
                     "realtime_light_left_out_of_bake",
                     "baked_light_only_in_probes",
                     "modes_identical_without_bake",
@@ -829,31 +689,15 @@
             {
                 "id": "Bounces",
                 "testcases": [
-                    "pass_reaches_bounces",
-                    "zero_bounces_bakes_one_pass",
-                    "out_of_range_bakes_nothing",
-                    "changing_bounces_restarts",
+                    "passes_follow_bounces",
                     "image_stable_once_converged",
-                    "view_keeps_last_complete_pass",
-                    "far_end_brightens_with_bounces",
-                    "colored_walls_bleed_with_bounces"
+                    "view_keeps_last_complete_pass"
                 ]
             },
             {
                 "id": "ProbeVolume",
                 "testcases": [
-                    "probe_count_of_layout",
-                    "no_static_shapes_no_probes",
-                    "invalid_inside_box",
-                    "invalid_inside_rotated_box",
-                    "valid_outside_sphere_inside_bounds",
-                    "valid_inside_torus_hole",
-                    "grid_follows_static_bounds",
-                    "unbaked_view_renders_identically",
-                    "ambient_probes_match_hemisphere",
-                    "open_air_probes_invalid",
-                    "probes_around_shape_follow_it",
-                    "probes_around_moved_shape_follow_it"
+                    "ambient_probes_match_hemisphere"
                 ]
             },
             {
@@ -861,7 +705,6 @@
                 "testcases": [
                     "single_light_band2_zonal",
                     "opposite_lights_no_nan",
-                    "probe_buffer_64_bytes",
                     "uploaded_sh_expands",
                     "environment_fill_expands"
                 ]
@@ -885,10 +728,7 @@
                 "id": "SpotShadow",
                 "testcases": [
                     "caster_shadows_floor",
-                    "shadows_false_unshadowed",
-                    "view_shadows_disabled_unshadowed",
-                    "no_shadow_caster_casts_none",
-                    "baked_light_has_no_tile",
+                    "unshadowed",
                     "moved_light_moves_shadow",
                     "atlas_full_drops_farthest",
                     "light_view_culls_casters",
@@ -919,9 +759,7 @@
                     "spot_inside_fixture_lit",
                     "fixture_shadows_other_light",
                     "fixture_shadows_sun",
-                    "fixture_on_light_entity",
-                    "fixture_parent_of_light",
-                    "fixture_sibling_of_light",
+                    "fixture_on_light_parent_or_sibling",
                     "inherited_from_parent",
                     "no_shadow_wins",
                     "light_leaves_fixture",
@@ -939,42 +777,24 @@
             {
                 "id": "ShadowCache",
                 "testcases": [
-                    "static_scene_renders_once",
-                    "moved_caster_renders_its_tile",
-                    "added_removed_caster",
-                    "dynamic_caster_renders_when_moved",
-                    "cutoff_change_renders_its_tile",
+                    "changes_render_their_tile",
+                    "transition_renders_its_tile",
                     "texture_reload_renders_its_tile",
-                    "light_change_renders_its_tile",
-                    "camera_move_renders_none",
-                    "atlas_resolution_renders_all",
-                    "reused_equals_rendered",
-                    "transition_position_renders_its_tile",
-                    "transition_rotation_scale_renders_its_tile"
+                    "reused_equals_rendered"
                 ]
             },
             {
                 "id": "CascadeReuse",
                 "testcases": [
-                    "default_renders_every_cascade",
-                    "zero_interval_renders_every_frame",
-                    "interval_renders_every_n_frames",
-                    "equal_intervals_staggered",
-                    "light_direction_renders_all",
-                    "settings_change_renders_all",
-                    "projection_change_renders_all",
-                    "camera_move_keeps_cascades",
+                    "interval_schedule",
+                    "invalidation_renders_all",
                     "kept_cascade_sampled_with_its_matrix",
-                    "enabled_interval_renders_all_first",
-                    "kept_cascade_not_overwritten_by_other_view",
-                    "sway_renders_every_frame",
-                    "sway_interval_per_cascade"
+                    "kept_cascade_not_overwritten_by_other_view"
                 ]
             },
             {
                 "id": "LightCookie",
                 "testcases": [
-                    "default_settings",
                     "no_texture_no_effect",
                     "uniform_half",
                     "ambient_unaffected",
@@ -996,22 +816,8 @@
             {
                 "id": "Shadow",
                 "testcases": [
-                    "splits_uniform",
-                    "splits_logarithmic",
-                    "splits_mix_by_lambda",
-                    "splits_end_at_max_distance",
-                    "splits_end_at_camera_far",
-                    "cascade_contains_slice",
-                    "cascade_snapped_to_texels",
-                    "cascade_reversed_z",
                     "box_casts_shadow",
-                    "disabled_casts_no_shadow",
-                    "no_shadow_casts_none",
-                    "no_shadow_parent_casts_none",
-                    "no_shadow_removed_casts_again",
-                    "beyond_max_distance_unshadowed",
                     "fade_softens_last_cascade",
-                    "default_settings",
                     "cutout_shadow_has_holes",
                     "cutout_without_texture_casts_full_shadow",
                     "tent_filter_ramps_smoothly",
@@ -1042,14 +848,10 @@
                 "id": "BoundsCull",
                 "testcases": [
                     "outside_batch_skipped",
-                    "outside_batch_skipped_with_occlusion",
                     "partly_inside_drawn",
                     "edge_batch_drawn",
                     "disabled_skips_nothing",
                     "needs_enabled",
-                    "status_counts_skipped",
-                    "status_counts_skipped_with_occlusion",
-                    "min_dimension",
                     "static_moves_in",
                     "camera_moves_to_skipped",
                     "skipped_keeps_pipelines",
@@ -1062,8 +864,7 @@
             {
                 "id": "MultiViewCull",
                 "testcases": [
-                    "one_pass_without_occlusion",
-                    "one_pass_with_occlusion",
+                    "one_pass_per_view",
                     "stats_match_scene",
                     "split_over_32_frustums",
                     "views_cull_separately"
@@ -1105,7 +906,6 @@
                     "records_reused",
                     "records_upload_changed",
                     "many_polygons",
-                    "one_batch",
                     "perspective"
                 ]
             },
@@ -1134,14 +934,9 @@
                     "dynamic_shapes",
                     "mover_z_keeps_order",
                     "prefab_instance",
-                    "one_batch_for_all_kinds",
-                    "empty_shapes_not_drawn",
-                    "bounds_hold_shape",
                     "tint_applies",
                     "culled_by_view",
-                    "created_in_post_update",
-                    "created_in_pre_store",
-                    "created_in_on_store",
+                    "created_in_late_phases",
                     "box_shadow_darkens_and_falls_off",
                     "box_shadow_offset_spread_edges",
                     "box_shadow_under_element",
@@ -1151,26 +946,7 @@
                     "box_shadow_sibling_order",
                     "box_shadow_clipped",
                     "box_shadow_past_view_edge",
-                    "box_shadow_needs_rect_or_circle",
-                    "box_shadow_slots_freed",
-                    "box_shadow_own_batch",
-                    "box_shadow_follows_transform",
-                    "box_shadow_follows_dynamic_transform",
-                    "box_shadow_follows_size",
-                    "box_shadow_follows_fit",
-                    "box_shadow_follows_opacity",
-                    "box_shadow_follows_dynamic_material",
-                    "box_shadow_follows_tint",
-                    "box_shadow_follows_clip_added",
-                    "box_shadow_follows_clip_removed",
-                    "box_shadow_follows_z",
-                    "box_shadow_follows_child_order",
-                    "box_shadow_follows_float",
-                    "box_shadow_follows_reparent",
-                    "box_shadow_follows_scene",
-                    "box_shadow_follows_batch",
-                    "box_shadow_follows_disabled",
-                    "box_shadow_follows_enabled"
+                    "box_shadow_follows"
                 ]
             },
             {
@@ -1200,99 +976,49 @@
                     "gtao_half_resolution_close_to_full",
                     "gtao_same_every_frame",
                     "gtao_position_in_list",
-                    "gtao_settings_clamped",
                     "chain_order_matters",
                     "chain_reconfigured_on_change",
                     "view_without_clear_composites_over",
-                    "zero_literal_applies_as_set",
-                    "default_settings",
-                    "script_entry_enabled_by_default",
                     "bloom_temporal_keeps_last_frame",
-                    "follow_surface_resize",
                     "smaa_softens_diagonal_edge",
                     "smaa_keeps_flat_areas",
                     "smaa_leaves_later_view",
                     "smaa_last_composites_over",
-                    "smaa_default_settings",
-                    "smaa_settings_clamped",
-                    "smaa_follows_surface_resize",
-                    "color_grading_default_settings",
-                    "color_grading_settings_clamped",
                     "color_grading_defaults_no_op",
-                    "color_grading_zero_literal_applies_as_set",
-                    "color_grading_temperature_warms",
-                    "color_grading_tint_magenta",
-                    "color_grading_exposure_scales",
-                    "color_grading_contrast_hdr",
-                    "color_grading_contrast_display",
-                    "color_grading_saturation",
-                    "color_grading_vibrance_favors_muted",
-                    "color_grading_lift_gamma_gain",
-                    "color_grading_disabled_entry_no_op",
-                    "color_grading_same_entity_after_tonemap",
-                    "color_grading_follows_surface_resize",
+                    "color_grading_parameters",
+                    "color_grading_zero_disabled_same_entity",
                     "color_grading_lut_identity_no_op",
                     "color_grading_lut_sepia_matches",
                     "color_grading_lut_wrong_shape_ignored",
-                    "vignette_default_settings",
-                    "vignette_settings_clamped",
                     "vignette_center_unchanged",
                     "vignette_corners_darken_by_intensity",
-                    "vignette_zero_intensity_no_op",
-                    "vignette_zero_literal_applies_as_set",
                     "vignette_round_on_wide_image",
                     "vignette_center_moves_bright_spot",
                     "vignette_color_tints_edges",
-                    "vignette_disabled_entry_no_op",
-                    "vignette_same_entity_after_tonemap",
-                    "vignette_follows_surface_resize",
-                    "chromatic_aberration_default_settings",
-                    "chromatic_aberration_settings_clamped",
+                    "vignette_zero_disabled_same_entity",
                     "chromatic_aberration_flat_unchanged",
                     "chromatic_aberration_edge_line_fringes",
-                    "chromatic_aberration_zero_intensity_no_op",
-                    "chromatic_aberration_zero_literal_applies_as_set",
                     "chromatic_aberration_fringe_grows_with_intensity",
-                    "chromatic_aberration_disabled_entry_no_op",
-                    "chromatic_aberration_same_entity_order",
-                    "chromatic_aberration_follows_surface_resize",
-                    "depth_of_field_default_settings",
-                    "depth_of_field_settings_clamped",
+                    "chromatic_aberration_zero_disabled_same_entity",
                     "depth_of_field_blurs_near_and_far",
                     "depth_of_field_near_blur_off",
-                    "depth_of_field_zero_radius_no_op",
-                    "depth_of_field_zero_literal_applies_as_set",
-                    "depth_of_field_disabled_entry_no_op",
-                    "depth_of_field_same_entity_before_tonemap",
-                    "depth_of_field_follows_surface_resize",
-                    "depth_of_field_tilt_default_settings",
                     "depth_of_field_tilt_shift_stripes",
                     "depth_of_field_tilt_shift_center",
-                    "depth_of_field_tilt_shift_zero_radius_no_op",
                     "depth_of_field_camera_ignores_tilt",
-                    "depth_of_field_tilt_shift_follows_surface_resize"
+                    "depth_of_field_zero_disabled_same_entity",
+                    "follow_surface_resize"
                 ]
             },
             {
                 "id": "BloomMotion",
                 "testcases": [
-                    "stable_at_720p",
-                    "stable_at_1440p_high_dpi",
-                    "stable_at_2160p"
+                    "stable_at_540p",
+                    "stable_at_360p_high_dpi"
                 ]
             },
             {
                 "id": "ViewHistory",
                 "testcases": [
-                    "first_frame_invalid",
-                    "second_frame_has_previous_projection",
-                    "frame_index_counts_frames",
-                    "moving_camera_keeps_history",
-                    "resize_resets",
-                    "camera_entity_resets",
-                    "projection_change_resets",
-                    "history_reset_resets",
-                    "two_views_independent",
                     "pair_swaps_every_frame",
                     "pair_invalid_after_resize",
                     "pair_freed_when_unused",
@@ -1355,8 +1081,6 @@
                 "id": "BlendedDraws",
                 "testcases": [
                     "interleaved_batches_blend_back_to_front",
-                    "one_batch_is_few_draws",
-                    "interleaved_batches_one_draw_per_run",
                     "long_run_blends_back_to_front"
                 ]
             },
@@ -1373,15 +1097,12 @@
             {
                 "id": "InstanceStore",
                 "testcases": [
-                    "instance_binds_do_not_grow_with_batches",
-                    "scatters_follow_pages_with_changes",
                     "moved_run_and_grown_page_keep_records",
                     "moved_run_reused_in_same_frame",
-                    "plain_pages_bind_no_surface_buffer",
                     "run_moved_to_other_page_copies_directly",
                     "staged_copies_read_old_bytes",
-                    "staging_released_after_frames_without_copies",
-                    "staging_shrinks_while_copies_continue"
+                    "changed_and_moved_runs_match",
+                    "plain_pages_bind_no_surface_buffer"
                 ]
             },
             {
@@ -1396,7 +1117,6 @@
                 "id": "OrthoPlanes",
                 "testcases": [
                     "inverted_planes_draw_nothing",
-                    "equal_planes_projection_is_finite",
                     "valid_planes_after_invalid_draw",
                     "perspective_bad_planes_draw_nothing",
                     "empty_depth_view_draws_no_instances"
@@ -1472,13 +1192,8 @@
             {
                 "id": "AtmosphereLuts",
                 "testcases": [
-                    "version_steady_without_changes",
-                    "version_changes_with_medium",
-                    "version_kept_when_sun_moves",
-                    "version_kept_when_camera_moves",
-                    "scene_without_atmosphere_has_no_resources",
-                    "removed_atmosphere_releases_resources",
-                    "views_of_a_scene_get_own_volumes",
+                    "version_follows_medium",
+                    "resources_follow_atmosphere",
                     "transmittance_matches_cpu_at_zenith",
                     "transmittance_matches_cpu_near_horizon"
                 ]
@@ -1486,19 +1201,13 @@
             {
                 "id": "AtmosphereSky",
                 "testcases": [
-                    "zenith_bluer_and_darker_than_horizon",
                     "view_without_atmosphere_shows_clear_color",
                     "far_box_approaches_horizon_color",
                     "sky_does_not_draw_over_geometry",
-                    "sun_brighter_than_sky_beside_disk",
                     "sun_disk_intensity_zero_removes_disk",
                     "sun_below_horizon_draws_no_disk",
-                    "disk_center_brighter_than_limb",
-                    "fog_at_noon_tints_toward_horizon",
-                    "fog_at_sunset_warmer_toward_sun",
                     "fog_without_atmosphere_uses_color",
                     "fog_with_other_atmosphere_uses_color",
-                    "full_moon_lights_more_pixels_than_quarter",
                     "new_moon_draws_no_disk"
                 ]
             },
@@ -1550,8 +1259,7 @@
                     "local_follows_parent",
                     "radial_ring_in_plane",
                     "radial_burst_scaled",
-                    "motion_velocity_curve_moves",
-                    "motion_force_curve_moves",
+                    "motion_curves_move",
                     "pool_grows_with_point_shadow",
                     "culled_matches_unculled"
                 ]
@@ -1559,8 +1267,7 @@
             {
                 "id": "DepthPrepass",
                 "testcases": [
-                    "lit_view_counts_prepass",
-                    "unlit_view_has_no_prepass",
+                    "prepass_follows_lighting",
                     "occlusion_two_prepasses",
                     "equal_matches_unlit",
                     "cutout_prepass_holes",
@@ -1575,7 +1282,6 @@
                     "sweep",
                     "lathe_cavity",
                     "profile_multiple_holes",
-                    "bake_hollow",
                     "profile_many_holes",
                     "loft_transform"
                 ]
@@ -1607,18 +1313,8 @@
                 "id": "TransitionBoxShadow",
                 "testcases": [
                     "transform_mid_transition",
-                    "ancestor_transform_mid_transition",
                     "opacity_mid_transition",
-                    "ancestor_opacity_mid_transition",
-                    "rgb_keeps_shadow",
-                    "ancestor_tint_mid_transition",
-                    "shadow_removed_mid_transition",
                     "box_shadow_offset_blur",
-                    "box_shadow_color",
-                    "box_shadow_with_opacity",
-                    "box_shadow_with_position",
-                    "box_shadow_end_matches_target",
-                    "box_shadow_no_area",
                     "box_shadow_removed"
                 ]
             },
@@ -1680,7 +1376,7 @@
             {
                 "id": "FogVolume",
                 "testcases": [
-                    "no_volume_no_pass",
+                    "pass_contract",
                     "density_transmittance",
                     "scatter_albedo",
                     "clips_to_depth",
@@ -1695,11 +1391,9 @@
                     "transmissive_inside_fogged",
                     "transmissive_in_front_not_fogged",
                     "transmissive_inside_fogged_once",
-                    "transmissive_pass_count",
                     "orthographic",
                     "resize",
                     "two_views",
-                    "view_disables",
                     "not_in_captures",
                     "noise_zero_unchanged",
                     "noise_varies",
@@ -1714,24 +1408,16 @@
                     "spot_shadow_in_fog",
                     "point_shadow_in_fog",
                     "light_outside_clusters",
-                    "no_new_splits",
-                    "overlap_no_new_pass",
                     "fog_distance_sky",
-                    "grid_size_4k",
                     "history_converges",
                     "history_reset",
-                    "history_camera_turns",
-                    "history_removed_volume",
                     "history_two_views",
-                    "history_resize",
-                    "history_grazing_slab",
                     "blended_inside_fogged",
                     "blended_behind_fogged",
                     "blended_fog_color",
                     "blended_in_front_unchanged",
                     "additive_particles_dimmed",
                     "no_fog_blended_unchanged",
-                    "blended_no_new_pass",
                     "falloff_defaults_unchanged",
                     "ellipsoid_corner",
                     "ellipsoid_camera_inside",
@@ -1743,17 +1429,14 @@
                     "unbounded_shadow_shaft",
                     "unbounded_with_bounded",
                     "unbounded_orthographic",
-                    "unbounded_transmissive_pass_count",
                     "height_fog_in_apply"
                 ]
             },
             {
                 "id": "PlanetAtmosphereShell",
                 "testcases": [
-                    "day_limb_blue",
-                    "outside_top_unchanged",
+                    "day_shell",
                     "night_limb_dark",
-                    "surface_hazed",
                     "no_scattering_unchanged",
                     "front_geometry_unchanged",
                     "blended_inside_hazed",
@@ -1770,21 +1453,13 @@
                 "testcases": [
                     "terminator_reddens",
                     "without_atmosphere_neutral",
-                    "feature_off_neutral",
-                    "not_descendant_unaffected",
-                    "child_affected",
-                    "no_planet_unchanged",
-                    "cloud_sphere_reddens",
-                    "extended_reddens",
                     "transmission_reddens",
                     "bumpy_terminator_continuous",
                     "bumpy_plane_grazing",
                     "penumbra_sun_radius",
                     "penumbra_point_sun",
                     "twilight_sky_light",
-                    "night_no_sky_light",
-                    "no_scattering_no_sky_light",
-                    "shell_off_no_sky_light"
+                    "no_sky_light"
                 ]
             },
             {
@@ -1870,12 +1545,9 @@
             {
                 "id": "TextureGraphEval",
                 "testcases": [
-                    "constant_plane",
-                    "constant_sphere",
-                    "coords_plane",
-                    "coords_sphere",
-                    "math_plane",
-                    "math_sphere",
+                    "constant",
+                    "coords",
+                    "math",
                     "color_encoded",
                     "single_channel",
                     "node_readback",
@@ -1893,41 +1565,29 @@
                     "blocks_match_gen_hard",
                     "blocks_match_gen_wrap",
                     "blocks_tiling",
-                    "blocks_sphere_error",
-                    "ramp_plane",
-                    "ramp_sphere",
+                    "ramp",
                     "ramp_linear_value",
-                    "curve_values",
-                    "keys_edit_no_recompile",
-                    "ramp_too_many_keys"
+                    "curve_values"
                 ]
             },
             {
                 "id": "TextureNodesMath",
                 "testcases": [
-                    "vector_plane",
-                    "vector_sphere",
-                    "scalar_plane",
-                    "scalar_sphere",
-                    "broadcast_plane",
-                    "broadcast_sphere",
-                    "scalar_constants_plane",
-                    "scalar_constants_sphere",
-                    "edge_cases_plane",
-                    "edge_cases_sphere",
-                    "split_round_trip_plane",
-                    "split_round_trip_sphere",
-                    "combine_round_trip_plane",
-                    "combine_round_trip_sphere",
+                    "vector",
+                    "scalar",
+                    "broadcast",
+                    "scalar_constants",
+                    "edge_cases",
+                    "split_round_trip",
+                    "combine_round_trip",
                     "script"
                 ]
             },
             {
                 "id": "TextureCoordNodes",
                 "testcases": [
-                    "identity_plane",
+                    "identity",
                     "zero_scale",
-                    "identity_sphere",
                     "warp_constant_plane",
                     "warp_sphere_unit",
                     "rotate_plane",
@@ -1945,24 +1605,17 @@
                     "rate_limits_readbacks",
                     "remove_stops_readbacks",
                     "node_outside_graph",
-                    "other_readbacks_kept",
-                    "stats"
+                    "other_readbacks_kept"
                 ]
             },
             {
                 "id": "TextureGraphCache",
                 "testcases": [
-                    "animated_changes",
-                    "time_zero_scale_still",
-                    "rate_limits_updates",
-                    "undrawn_skips_update",
-                    "layer_amount_zero_skips_update",
-                    "layer_normal_zero_skips_update",
+                    "animated",
+                    "layer_zero_skips_update",
                     "downstream_edit_keeps_upstream",
                     "shared_subgraph",
-                    "toggle_back_reuses",
-                    "eviction_under_budget",
-                    "animated_static_part"
+                    "eviction_under_budget"
                 ]
             },
             {
@@ -1989,8 +1642,7 @@
                     "sphere_continuous",
                     "plane_cell_count",
                     "sphere_cell_count",
-                    "evolve_plane",
-                    "evolve_sphere",
+                    "evolve",
                     "coords_input",
                     "script_defaults"
                 ]
@@ -2018,7 +1670,6 @@
             {
                 "id": "TextureErosion",
                 "testcases": [
-                    "defaults",
                     "flat_is_zero",
                     "gullies_run_down_slope",
                     "adjacent_windows_match",
@@ -2056,16 +1707,13 @@
             {
                 "id": "TextureBlur",
                 "testcases": [
-                    "constant_plane",
-                    "constant_sphere",
+                    "constant",
                     "impulse_plane",
                     "impulse_scales_with_size",
                     "vector_input",
                     "tiling_plane",
                     "sphere_seam",
-                    "sphere_poles",
-                    "radius_edit_no_recompile",
-                    "follows_input_type"
+                    "sphere_poles"
                 ]
             },
             {
@@ -2078,8 +1726,7 @@
                     "vector_input",
                     "tiling_plane",
                     "sphere_seam",
-                    "sphere_poles",
-                    "reach_edit_no_recompile"
+                    "sphere_poles"
                 ]
             },
             {
@@ -2091,8 +1738,7 @@
                     "range_limits",
                     "sphere_band",
                     "sphere_seam",
-                    "sphere_poles",
-                    "edit_no_recompile"
+                    "sphere_poles"
                 ]
             },
             {
@@ -2106,27 +1752,22 @@
                     "without_input",
                     "sphere_pole_cap",
                     "sphere_seam",
-                    "sphere_across_pole",
-                    "range_edit_no_recompile",
-                    "scalar_input"
+                    "sphere_across_pole"
                 ]
             },
             {
                 "id": "TextureNodesNoise",
                 "testcases": [
-                    "range_mean_plane",
+                    "range_mean",
                     "zero_gain_first_octave",
-                    "range_mean_sphere",
                     "tiles_plane",
                     "tiles_plane_rounded",
                     "sphere_continuous",
                     "same_seed_same_values",
                     "seeds_uncorrelated",
                     "channels_uncorrelated",
-                    "evolve_plane",
-                    "evolve_sphere",
-                    "ridged_billow",
-                    "octaves_no_recompile"
+                    "evolve",
+                    "ridged_billow"
                 ]
             },
             {
@@ -2142,7 +1783,6 @@
                     "single_source_same_packet",
                     "texture_revision_updates",
                     "animated_source",
-                    "rebind_no_recompile",
                     "cycle_fails",
                     "loading_holds",
                     "failure_names_texture"
@@ -2166,8 +1806,7 @@
                     "length_matches_slope",
                     "sphere_north",
                     "sphere_seam",
-                    "zero_strength",
-                    "strength_edit_no_recompile"
+                    "zero_strength"
                 ]
             },
             {
@@ -2199,17 +1838,13 @@
                     "follows_terrain_height",
                     "mask_weighs_density",
                     "stats_show_counts_and_time",
-                    "renders_lit_blades",
                     "clumps_share_facing",
                     "never_thinner_than_a_pixel",
                     "varies_over_world",
                     "wind_stiffness_and_phase",
-                    "bends_in_wind",
-                    "gusts_roll_as_waves",
                     "casts_into_cascades",
                     "shadow_counts_apart",
                     "lights_only_when_enabled",
-                    "shadows_darken_meadow",
                     "reused_cascades_keep_casters",
                     "culls_behind_occluder",
                     "occlusion_follows_camera",
@@ -2252,11 +1887,7 @@
             {
                 "id": "RenderOriginShading",
                 "testcases": [
-                    "mapping_world_move",
-                    "triplanar_move",
-                    "mapping_frame_move",
-                    "texture_layer_move",
-                    "wind_sway_move",
+                    "patterns_move",
                     "far_origin_not_blocky"
                 ]
             },

@@ -184,7 +184,7 @@ void Simulate_disc_points_inside(void) {
 void Simulate_mesh_points_on_surface(void) {
     // particle/simulate
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
 
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Box, {2, 4, 6});

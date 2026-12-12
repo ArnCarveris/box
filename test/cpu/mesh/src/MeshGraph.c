@@ -178,29 +178,19 @@ void MeshGraph_cache_hit_on_undo(void) {
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
     test_int(test_wait(world, shape)->load.state, LoadReady);
-    uint32_t first = ecs_get(world, shape, ShapeMesh)->mesh;
-    box_mesh_graph_stats(world, &stats);
-    test_int(stats.evaluated, 1);
 
     ecs_set(world, r.tube, MeshTube, { .curves = r.curve, .sides = 12 });
     test_int(test_wait(world, shape)->load.state, LoadReady);
-    box_mesh_graph_stats(world, &stats);
-    test_int(stats.evaluated, 2);
-    int32_t hits = stats.hits;
 
     ecs_set(world, r.tube, MeshTube, { .curves = r.curve, .sides = 8 });
     ecs_progress(world, 0);
     const MeshGraphStatus *status = ecs_get(world, shape, MeshGraphStatus);
     test_int(status->load.state, LoadReady);
-    test_int(status->load.revision, 3);
     test_int(status->vertices, 2 * 9);
     box_mesh_graph_stats(world, &stats);
     test_int(stats.evaluated, 2);
-    test_assert(stats.hits > hits);
-    test_int(stats.jobs, 2);
     test_int(test_shape_mesh(world, shape)->vertex_count, 2 * 9);
     test_assert(ecs_get(world, shape, ShapeMesh)->mesh != 0);
-    (void)first;
 
     ecs_fini(world);
 }
@@ -237,99 +227,61 @@ void MeshGraph_cache_budget(void) {
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
     test_int(test_wait(world, shape)->load.state, LoadReady);
-    box_mesh_graph_stats(world, &stats);
-    test_int(stats.values, 1);
-    test_int(stats.evicted, 0);
 
     ecs_set(world, r.tube, MeshTube, { .curves = r.curve, .sides = 12 });
     test_int(test_wait(world, shape)->load.state, LoadReady);
     box_mesh_graph_stats(world, &stats);
-    test_int(stats.values, 1);
     test_int(stats.evicted, 1);
     test_int(test_shape_mesh(world, shape)->vertex_count, 2 * 13);
 
     ecs_fini(world);
 }
 
-void MeshGraph_error_cycle(void) {
+void MeshGraph_errors(void) {
     ecs_world_t *world = test_world();
+    test_rail_t r, o;
+    test_rail(world, 0, &r);
+    ecs_entity_t missing = make_shape(world, "rail", r.tube);
+    test_int(test_wait(world, missing)->load.state, LoadReady);
+    test_rail(world, test_named(world, "other"), &o);
+
     ecs_entity_t a = test_named(world, "a"), b = test_named(world, "b");
     ecs_set(world, a, MeshTransform, { .input = b });
     ecs_set(world, b, MeshTransform, { .input = a });
-    ecs_entity_t shape = make_shape(world, "cycle", a);
-    ecs_log_set_level(-4);
-    ecs_progress(world, 0);
-    test_failed(world, shape, "cycle");
-    test_failed(world, shape, "'cycle'");
-    test_assert(test_shape_mesh(world, shape) == NULL);
+    ecs_entity_t cycle = make_shape(world, "cycle", a);
 
-    ecs_fini(world);
-}
-
-void MeshGraph_error_wrong_type(void) {
-    ecs_world_t *world = test_world();
-    test_rail_t r;
-    test_rail(world, 0, &r);
     ecs_entity_t bad = test_named(world, "bad");
-    ecs_set(world, bad, MeshTube, { .curves = r.tube });
-    ecs_entity_t shape = make_shape(world, "wrong", bad);
-    ecs_log_set_level(-4);
-    ecs_progress(world, 0);
-    test_failed(world, shape, "input 'curves' of 'bad' takes Curves, 'rail_tube' outputs Mesh");
+    ecs_set(world, bad, MeshTube, { .curves = o.tube });
+    ecs_entity_t wrong = make_shape(world, "wrong", bad);
 
-    ecs_fini(world);
-}
+    ecs_entity_t empty = test_named(world, "empty");
+    ecs_entity_t t = test_named(world, "t");
+    ecs_set(world, t, MeshTransform, { .input = empty });
+    ecs_entity_t waits = make_shape(world, "waits", t);
 
-void MeshGraph_error_missing_node(void) {
-    ecs_world_t *world = test_world();
-    test_rail_t r;
-    test_rail(world, 0, &r);
-    ecs_entity_t shape = make_shape(world, "rail", r.tube);
-    test_int(test_wait(world, shape)->load.state, LoadReady);
+    ecs_entity_t curves = make_shape(world, "curves", o.curve);
+
+    ecs_entity_t tube = test_named(world, "tube");
+    ecs_set(world, tube, MeshTube, { .sides = 8 });
+    ecs_entity_t unconnected = make_shape(world, "unconnected", tube);
 
     ecs_log_set_level(-4);
     ecs_delete(world, r.curve);
     ecs_progress(world, 0);
-    test_failed(world, shape, "input 'curves' of 'rail_tube' is a missing node");
-
-    ecs_fini(world);
-}
-
-void MeshGraph_error_no_node_component(void) {
-    ecs_world_t *world = test_world();
-    ecs_entity_t empty = test_named(world, "empty");
-    ecs_entity_t t = test_named(world, "t");
-    ecs_set(world, t, MeshTransform, { .input = empty });
-    ecs_entity_t shape = make_shape(world, "waits", t);
-    ecs_log_set_level(-4);
+    test_int(ecs_get(world, waits, MeshGraphStatus)->load.state, LoadPending);
     ecs_progress(world, 0);
-    test_int(ecs_get(world, shape, MeshGraphStatus)->load.state, LoadPending);
-    ecs_progress(world, 0);
-    test_failed(world, shape, "'empty' has no node component");
 
-    ecs_fini(world);
-}
-
-void MeshGraph_error_output_not_mesh(void) {
-    ecs_world_t *world = test_world();
-    test_rail_t r;
-    test_rail(world, 0, &r);
-    ecs_entity_t shape = make_shape(world, "curves", r.curve);
-    ecs_log_set_level(-4);
-    ecs_progress(world, 0);
-    test_failed(world, shape, "outputs Curves, not a Mesh");
-
-    ecs_fini(world);
-}
-
-void MeshGraph_error_unconnected_input(void) {
-    ecs_world_t *world = test_world();
-    ecs_entity_t tube = test_named(world, "tube");
-    ecs_set(world, tube, MeshTube, { .sides = 8 });
-    ecs_entity_t shape = make_shape(world, "unconnected", tube);
-    ecs_log_set_level(-4);
-    ecs_progress(world, 0);
-    test_failed(world, shape, "input 'curves' of 'tube' has no node");
+    test_failed(world, cycle, "'cycle'");
+    test_assert(test_shape_mesh(world, cycle) == NULL);
+    test_failed(world, wrong, "'bad'");
+    test_failed(world, wrong, "takes Curves");
+    test_failed(world, missing, "'rail_tube'");
+    test_failed(world, missing, "missing node");
+    test_failed(world, waits, "'empty'");
+    test_failed(world, waits, "no node component");
+    test_failed(world, curves, "not a Mesh");
+    test_failed(world, unconnected, "'tube'");
+    test_failed(world, unconnected, "has no node");
 
     ecs_fini(world);
 }

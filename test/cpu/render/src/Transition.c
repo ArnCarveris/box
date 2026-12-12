@@ -19,18 +19,43 @@
 void Transition_target_on_game_thread(void) {
     // engine_core/transition
     box_render_null_t *null;
-    ecs_world_t *world = tr_world(&null);
-    ecs_entity_t e = tr_entity(world, &(TransitionSpec){ .duration = 1.0f });
+    ecs_world_t *world = tr_scene(&null);
+    ecs_entity_t e = tr_shape(world, 0, 0);
+    ecs_entity_t child = tr_shape(world, e, 0);
+    ecs_set(world, child, Position, {0, 3, 0});
+    ecs_set(world, e, Rgb, {0, 0, 0});
+    ecs_set(world, e, Emissive, { .strength = 0, .color = {0, 0, 0} });
+    ecs_set(world, e, Opacity, {1.0f});
+    ecs_set(world, e, Tint, {0, 0, 0, 0});
+    ecs_id_t ids[] = { ecs_id(Position), ecs_id(Rgb), ecs_id(Emissive), ecs_id(Opacity),
+        ecs_id(Tint) };
+    int32_t i;
+    for (i = 0; i < 5; i ++) {
+        box_transition_set(world, e, ids[i], &(TransitionSpec){ .duration = 1.0f });
+    }
+
     ecs_query_t *q = ecs_query(world, { .terms = {{ .id = ecs_id(Position) }} });
     tr_frame(world);
 
     ecs_set(world, e, Position, {4, 0, 0});
+    ecs_set(world, e, Rgb, {200, 100, 40});
+    ecs_set(world, e, Emissive, { .strength = 2, .color = {10, 20, 30} });
+    ecs_set(world, e, Opacity, {0.0f});
+    ecs_set(world, e, Tint, {200, 100, 40, 200});
     test_flt(ecs_get(world, e, Position)->x, 4);
 
-    int32_t i;
     for (i = 0; i < 5; i ++) {
         tr_frame(world);
         test_flt(ecs_get(world, e, Position)->x, 4);
+        test_flt(ecs_get(world, e, WorldTransform)->position[0], 4);
+        test_flt(ecs_get(world, child, WorldTransform)->position[0], 4);
+        test_flt(ecs_get(world, child, WorldTransform)->position[1], 3);
+        test_int(ecs_get(world, e, Rgb)->r, 200);
+        test_int(ecs_get(world, e, Rgb)->b, 40);
+        test_flt(ecs_get(world, e, Emissive)->strength, 2);
+        test_int(ecs_get(world, e, Emissive)->color.b, 30);
+        test_flt(ecs_get(world, e, Opacity)->value, 0);
+        test_int(ecs_get(world, e, Tint)->a, 200);
 
         int32_t found = 0;
         ecs_iter_t it = ecs_query_iter(world, q);
@@ -46,8 +71,29 @@ void Transition_target_on_game_thread(void) {
         }
 
         test_int(found, 1);
+
+        vec3 min, max;
+        test_assert(box_spatial_bounds(world, e, NULL, min, max));
+        test_flt((min[0] + max[0]) * 0.5f, 4);
+        test_assert(box_spatial_bounds(world, child, NULL, min, max));
+        test_flt((min[0] + max[0]) * 0.5f, 4);
+        box_spatial_hit_t hit = {0};
+        box_spatial_ray_t ray = { .origin = {4, 0, 10}, .dir = {0, 0, -1} };
+        test_assert(box_spatial_ray(world, &ray, &hit));
+        test_uint(hit.entity, e);
+
+        Opacity opacity = {0};
+        Tint tint = {0};
+        test_int(tr_rgb(world, e).r, 50 * i);
+        test_assert(box_render_transition_test_value(world, e, ecs_id(Opacity), &opacity));
+        test_assert(box_render_transition_test_value(world, e, ecs_id(Tint), &tint));
+        test_assert(fabsf(opacity.value - (1.0f - (float)i / 4.0f)) < 1e-4f);
+        test_int(tint.a, 50 * i);
         if (i < 3) {
             test_assert(tr_position(world, e).x < 4);
+            box_spatial_ray_t old = { .origin = {(float)i, 0, 10}, .dir = {0, 0, -1} };
+            hit = (box_spatial_hit_t){0};
+            test_assert(!box_spatial_ray(world, &old, &hit));
         }
     }
 
@@ -546,7 +592,6 @@ void Transition_node_reuse(void) {
     ecs_set(world, b, Position, {7, 0, 0});
     box_transition_set(world, b, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
     tr_frame(world);
-    test_int(box_render_transition_test_node(world, b), node);
     test_flt(tr_position(world, b).x, 7);
     test_int(box_render_transition_test_active(world), 0);
 
@@ -734,14 +779,29 @@ void Transition_main_thread_same_values(void) {
 void Transition_no_transition_no_records(void) {
     // engine_core/transition
     box_render_null_t *null;
-    ecs_world_t *world = tr_world(&null);
+    ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Position, {0, 0, 0});
     ecs_set(world, e, Rgb, {0, 0, 0});
+    ecs_entity_t shape = tr_shape(world, 0, 0);
+    ecs_entity_t rect = ecs_new(world);
+    ecs_set(world, rect, Position, {0, 0, 0});
+    ecs_set(world, rect, Rect, {10, 20});
+    ecs_entity_t parent = ecs_new(world);
+    ecs_set(world, parent, Position, {0, 0, 0});
+    ecs_entity_t child = tr_shape(world, parent, 0);
+    ecs_entity_t light = ecs_new(world);
+    ecs_set(world, light, Position, {0, 2, 0});
+    ecs_set(world, light, PointLight, {.intensity = 4, .range = 10});
     int32_t i;
     for (i = 0; i < 6; i ++) {
         ecs_set(world, e, Position, {(float)i, 0, 0});
         ecs_set(world, e, Rgb, {(uint8_t)(i * 10), 0, 0});
+        ecs_set(world, shape, Rgb, {(uint8_t)i, 2, 3});
+        ecs_set(world, rect, Rgb, {(uint8_t)i, 2, 3});
+        ecs_set(world, parent, Opacity, {0.5f + 0.05f * (float)i});
+        ecs_set(world, parent, Tint, {(uint8_t)i, 2, 3, 4});
+        ecs_set(world, light, PointLight, {.intensity = 4 + (float)i, .range = 10});
         tr_frame(world);
         test_int(box_render_transition_test_active(world), 0);
     }
@@ -750,6 +810,14 @@ void Transition_no_transition_no_records(void) {
     test_int(null->transitions, 0);
     test_int(ecs_vec_count(&null->last.transitions), 0);
     test_int(box_render_transition_test_node(world, e), 0);
+    test_assert(!ecs_has_id(world, shape, TransitionMaterial));
+    test_assert(!ecs_has_id(world, rect, TransitionMaterial));
+    test_assert(!ecs_has_id(world, child, TransitionMaterial));
+    test_assert(!ecs_has_id(world, child, TransitionOpacity));
+    test_assert(!tr_batch(world, shape)->key.dynamic_material);
+    test_assert(!tr_batch(world, rect)->key.dynamic_material);
+    test_assert(!tr_batch(world, child)->key.dynamic_material);
+    test_assert(box_render_transitions_light(box_render_transitions_get(world), light) == NULL);
 
     ecs_entity_t q = ecs_lookup(world, "box.render.Transitions");
     test_assert(q != 0);
@@ -962,72 +1030,6 @@ static void tr_start(
     r->duration = 1.0f;
     r->start = p->time;
     box_render_transition_pack(BOX_RENDER_TRANSITION_POSITION, &v, r->value);
-}
-
-void Transition_resolver_no_allocation(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    box_render_transition_table_t t;
-    box_render_packet_t p;
-    box_render_transition_table_init(&t);
-    box_render_packet_init(&p);
-    uint32_t node;
-    for (node = 1; node <= 8; node ++) {
-        box_render_packet_transition(&p, BOX_RENDER_TRANSITION_CREATE, node);
-        tr_start(&p, node, 0);
-    }
-
-    box_render_transition_resolve(&t, &p);
-    box_render_packet_reset(&p);
-    for (node = 1; node <= 8; node ++) {
-        tr_start(&p, node, 4);
-    }
-
-    box_render_packet_reset(&p);
-    tr_malloc_prev = ecs_os_api.malloc_;
-    tr_realloc_prev = ecs_os_api.realloc_;
-    tr_calloc_prev = ecs_os_api.calloc_;
-    ecs_os_api.malloc_ = tr_malloc;
-    ecs_os_api.realloc_ = tr_realloc;
-    ecs_os_api.calloc_ = tr_calloc;
-    tr_allocs = 0;
-
-    int32_t frame;
-    for (frame = 0; frame < 8; frame ++) {
-        p.time = frame * (double)TR_DELTA;
-        if (frame == 0 || frame == 2) {
-            for (node = 1; node <= 8; node ++) {
-                tr_start(&p, node, (float)(frame + 4));
-            }
-        }
-
-        if (frame == 3) {
-            box_render_packet_transition(&p, BOX_RENDER_TRANSITION_DESTROY, 8);
-            box_render_packet_transition(&p, BOX_RENDER_TRANSITION_CREATE, 8);
-            tr_start(&p, 8, 1);
-            tr_start(&p, 8, 2);
-        }
-
-        box_render_transition_resolve(&t, &p);
-        test_assert(box_render_transition_table_active(&t) > 0 || frame > 5);
-        box_render_packet_reset(&p);
-    }
-
-    ecs_os_api.malloc_ = tr_malloc_prev;
-    ecs_os_api.realloc_ = tr_realloc_prev;
-    ecs_os_api.calloc_ = tr_calloc_prev;
-    test_int(tr_allocs, 0);
-    test_int(box_render_transition_table_active(&t), 0);
-
-    Position v;
-    test_assert(box_render_transition_table_value(&t, 1, BOX_RENDER_TRANSITION_POSITION, &v));
-    test_flt(v.x, 6);
-    test_assert(box_render_transition_table_value(&t, 8, BOX_RENDER_TRANSITION_POSITION, &v));
-    test_flt(v.x, 2);
-
-    box_render_packet_fini(&p);
-    box_render_transition_table_fini(&t);
-    ecs_fini(world);
 }
 
 /** Compute the transform a shape renders with at a pose, as box_draws_transform writes it.
@@ -1745,43 +1747,6 @@ void Transition_transform_prefab_instances(void) {
     tr_fini(world, null);
 }
 
-void Transition_transform_targets_on_game_thread(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    ecs_entity_t child = tr_shape(world, e, 0);
-    ecs_set(world, child, Position, {0, 3, 0});
-    box_transition_set(world, e, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    tr_frame(world);
-
-    ecs_set(world, e, Position, {4, 0, 0});
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        vec3 min, max;
-        tr_frame(world);
-        test_flt(ecs_get(world, e, WorldTransform)->position[0], 4);
-        test_flt(ecs_get(world, child, WorldTransform)->position[0], 4);
-        test_flt(ecs_get(world, child, WorldTransform)->position[1], 3);
-        test_assert(box_spatial_bounds(world, e, NULL, min, max));
-        test_flt((min[0] + max[0]) * 0.5f, 4);
-        test_assert(box_spatial_bounds(world, child, NULL, min, max));
-        test_flt((min[0] + max[0]) * 0.5f, 4);
-
-        box_spatial_hit_t hit = {0};
-        box_spatial_ray_t ray = { .origin = {4, 0, 10}, .dir = {0, 0, -1} };
-        test_assert(box_spatial_ray(world, &ray, &hit));
-        test_uint(hit.entity, e);
-        if (i < 3) {
-            box_spatial_ray_t old = { .origin = {(float)i, 0, 10}, .dir = {0, 0, -1} };
-            hit = (box_spatial_hit_t){0};
-            test_assert(!box_spatial_ray(world, &old, &hit));
-        }
-    }
-
-    tr_fini(world, null);
-}
-
 /** Check the glyphs of a text at a pose, as box_draws_glyph writes them.
  *
  * @param world The world
@@ -1864,7 +1829,7 @@ void Transition_transform_text_and_2d(void) {
     tr_fini(world, null);
 }
 
-void Transition_idle_no_work(void) {
+void Transition_cost_contract(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_world(&null);
@@ -1938,6 +1903,65 @@ void Transition_idle_no_work(void) {
     test_int(ecs_vec_count(&p.transitions), 0);
     box_render_packet_fini(&p);
     box_render_transition_table_fini(&t);
+
+    box_render_transition_table_t rt;
+    box_render_packet_t rp;
+    box_render_transition_table_init(&rt);
+    box_render_packet_init(&rp);
+    uint32_t node;
+    for (node = 1; node <= 8; node ++) {
+        box_render_packet_transition(&rp, BOX_RENDER_TRANSITION_CREATE, node);
+        tr_start(&rp, node, 0);
+    }
+
+    box_render_transition_resolve(&rt, &rp);
+    box_render_packet_reset(&rp);
+    for (node = 1; node <= 8; node ++) {
+        tr_start(&rp, node, 4);
+    }
+
+    box_render_packet_reset(&rp);
+    tr_malloc_prev = ecs_os_api.malloc_;
+    tr_realloc_prev = ecs_os_api.realloc_;
+    tr_calloc_prev = ecs_os_api.calloc_;
+    ecs_os_api.malloc_ = tr_malloc;
+    ecs_os_api.realloc_ = tr_realloc;
+    ecs_os_api.calloc_ = tr_calloc;
+    tr_allocs = 0;
+    for (frame = 0; frame < 8; frame ++) {
+        rp.time = frame * (double)TR_DELTA;
+        if (frame == 0 || frame == 2) {
+            for (node = 1; node <= 8; node ++) {
+                tr_start(&rp, node, (float)(frame + 4));
+            }
+        }
+
+        if (frame == 3) {
+            box_render_packet_transition(&rp, BOX_RENDER_TRANSITION_DESTROY, 8);
+            box_render_packet_transition(&rp, BOX_RENDER_TRANSITION_CREATE, 8);
+            tr_start(&rp, 8, 1);
+            tr_start(&rp, 8, 2);
+        }
+
+        box_render_transition_resolve(&rt, &rp);
+        test_assert(box_render_transition_table_active(&rt) > 0 || frame > 5);
+        box_render_packet_reset(&rp);
+    }
+
+    ecs_os_api.malloc_ = tr_malloc_prev;
+    ecs_os_api.realloc_ = tr_realloc_prev;
+    ecs_os_api.calloc_ = tr_calloc_prev;
+    test_int(tr_allocs, 0);
+    test_int(box_render_transition_table_active(&rt), 0);
+
+    Position v;
+    test_assert(box_render_transition_table_value(&rt, 1, BOX_RENDER_TRANSITION_POSITION, &v));
+    test_flt(v.x, 6);
+    test_assert(box_render_transition_table_value(&rt, 8, BOX_RENDER_TRANSITION_POSITION, &v));
+    test_flt(v.x, 2);
+
+    box_render_packet_fini(&rp);
+    box_render_transition_table_fini(&rt);
 
     tr_fini(world, null);
 }

@@ -17,7 +17,6 @@
 /** State of the texture extract */
 typedef struct box_render_textures_t {
     int32_t generation;         /**< Generation of the packets the state was sent with */
-    uint32_t anisotropy;        /**< Sampler anisotropy of the surfaces, 0 before the first scan */
     uint32_t bind_serial;       /**< bind_serial of the registry at the last pass over the graphs
                                  *   that sample textures */
     uint32_t target_serial;     /**< Serial of the texture targets at that pass */
@@ -148,36 +147,6 @@ uint32_t box_render_texture_target_handle(
         ? BOX_RENDER_TEXTURE_TARGET | (uint32_t)*target : 0;
 }
 
-/** Get the anisotropic samples of the samplers: the most any surface asks for.
- *
- * @param world The world
- * @param t The registry
- * @return Samples from 1 to 16
- */
-static uint32_t box_render_anisotropy(
-    const ecs_world_t *world,
-    const box_textures_t *t)
-{
-    uint32_t result = 0;
-    int32_t i;
-    ecs_iter_t it = ecs_query_iter(world, t->anisotropy_surfaces);
-    while (ecs_query_next(&it)) {
-        const Surface *s = ecs_field(&it, Surface, 0);
-        for (i = 0; i < it.count; i ++) {
-            uint32_t a = s[i].anisotropy == AnisotropyDefault
-                ? BOX_RENDER_ANISOTROPY_DEFAULT
-                : (uint32_t)s[i].anisotropy;
-            result = a > result ? a : result;
-        }
-    }
-
-    if (!result) {
-        result = BOX_RENDER_ANISOTROPY_DEFAULT;
-    }
-
-    return result > 16 ? 16 : result;
-}
-
 /** Get the bytes of the image of a texture: four per pixel, one for a single channel image.
  *
  * @param tex The texture
@@ -215,10 +184,12 @@ done:
 
 /** Send the node kinds the backend does not have.
  *
+ * @param world The world
  * @param p The packet
  * @param t The registry
  */
 static void box_render_texture_kinds_send(
+    ecs_world_t *world,
     box_render_packet_t *p,
     box_textures_t *t)
 {
@@ -230,7 +201,8 @@ static void box_render_texture_kinds_send(
         }
 
         uint32_t function_size = (uint32_t)ecs_os_strlen(kind->function) + 1;
-        uint32_t source_size = (uint32_t)ecs_os_strlen(kind->source) + 1;
+        const char *source = box_texture_node_kind_source(world, t, kind);
+        uint32_t source_size = (uint32_t)ecs_os_strlen(source) + 1;
         box_render_texture_node_kind_t *desc = box_render_packet_resource(p,
             BOX_RENDER_TEXTURE_NODE_KIND, BOX_RENDER_CREATE, (uint32_t)id,
             (uint32_t)sizeof(box_render_texture_node_kind_t) + function_size + source_size);
@@ -250,7 +222,7 @@ static void box_render_texture_kinds_send(
         desc->function_size = function_size;
         desc->source_size = source_size;
         ecs_os_memcpy((char*)(desc + 1), kind->function, (ecs_size_t)function_size);
-        ecs_os_memcpy((char*)(desc + 1) + function_size, kind->source,
+        ecs_os_memcpy((char*)(desc + 1) + function_size, source,
             (ecs_size_t)source_size);
         kind->sent = true;
     }
@@ -470,7 +442,7 @@ static void box_render_texture_graphs_send(
     count = ecs_vec_count(&t->graph_queued);
     queued = ecs_vec_first(&t->graph_queued);
     if (count) {
-        box_render_texture_kinds_send(p, t);
+        box_render_texture_kinds_send(world, p, t);
         gpu = box_render_gpu_stats(world, &stats);
     }
 
@@ -825,11 +797,7 @@ static void BoxRenderExtractTextures(
     box_render_texture_graphs_send(world, state, p, t);
     const TextureGraphCache *cache = ecs_singleton_get(world, TextureGraphCache);
     p->texture_graph_budget = cache ? cache->budget : 0;
-    if (ecs_query_changed(t->anisotropy_surfaces) || !state->anisotropy) {
-        state->anisotropy = box_render_anisotropy(world, t);
-    }
-
-    p->anisotropy = state->anisotropy;
+    p->anisotropy = box_textures_anisotropy(world, t);
 done:
     return;
 }

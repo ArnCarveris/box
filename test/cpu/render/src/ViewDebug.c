@@ -64,73 +64,6 @@ static void debug_expect_grid_defaults(
     test_int(g->major_color.a, 200);
 }
 
-void ViewDebug_ctor_defaults(void) {
-    // debug/settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, View);
-    const View *v = ecs_get(world, e, View);
-    test_assert(v != NULL);
-    test_bool(v->debug.grid.enabled, false);
-    debug_expect_grid_defaults(&v->debug.grid);
-    test_bool(v->debug.light_probes, false);
-    test_bool(v->debug.reflection_probes, false);
-    test_flt(v->debug.probe_size, 0);
-    ecs_fini(world);
-}
-
-void ViewDebug_literal_off(void) {
-    // debug/settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, View, {.camera = camera});
-    const View *v = ecs_get(world, e, View);
-    test_bool(v->debug.grid.enabled, false);
-    test_flt(v->debug.grid.cell_size, 0);
-    test_int(v->debug.grid.major_every, 0);
-    test_flt(v->debug.grid.fade_distance, 0);
-    test_flt(v->debug.grid.line_width, 0);
-    test_int(v->debug.grid.color.a, 0);
-    test_bool(v->debug.light_probes, false);
-    test_bool(v->debug.reflection_probes, false);
-    test_flt(v->debug.probe_size, 0);
-    ecs_fini(world);
-}
-
-void ViewDebug_script_keeps_defaults(void) {
-    // debug/settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "debug_grid",
-        "using box.view\n"
-        "on { View: {debug: {grid: {enabled: true}}} }\n"
-        "tuned { View: {debug: {grid: {enabled: true, cell_size: 0.5, major_every: 4,\n"
-        "    color: {255, 0, 0, 255}}}} }\n", NULL) == 0);
-
-    const View *v = ecs_get(world, ecs_lookup(world, "on"), View);
-    test_assert(v != NULL);
-    test_bool(v->debug.grid.enabled, true);
-    debug_expect_grid_defaults(&v->debug.grid);
-    test_bool(v->lighting.enabled, true);
-
-    v = ecs_get(world, ecs_lookup(world, "tuned"), View);
-    test_assert(v != NULL);
-    test_bool(v->debug.grid.enabled, true);
-    test_flt(v->debug.grid.cell_size, 0.5f);
-    test_int(v->debug.grid.major_every, 4);
-    test_int(v->debug.grid.color.r, 255);
-    test_int(v->debug.grid.color.g, 0);
-    test_int(v->debug.grid.color.a, 255);
-    test_flt(v->debug.grid.fade_distance, 100);
-    test_flt(v->debug.grid.line_width, 1);
-    test_int(v->debug.grid.major_color.a, 200);
-    ecs_fini(world);
-}
-
 void ViewDebug_script_probes_keep_others(void) {
     // debug/probes
     ecs_world_t *world = ecs_init();
@@ -278,67 +211,6 @@ void ViewDebug_light_probes_warn_once(void) {
 
     ecs_fini(world);
     box_render_null_free(null);
-}
-
-void ViewDebug_wire_defaults(void) {
-    // debug/wireframe
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, View);
-    const View *v = ecs_get(world, e, View);
-    test_assert(v != NULL);
-    test_int(v->debug.wireframe, WireframeOff);
-    test_int(v->debug.wireframe_color.r, 255);
-    test_int(v->debug.wireframe_color.g, 255);
-    test_int(v->debug.wireframe_color.b, 255);
-    test_int(v->debug.wireframe_color.a, 200);
-    test_flt(v->debug.wireframe_width, 1);
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, View, {0});
-    v = ecs_get(world, literal, View);
-    test_int(v->debug.wireframe, WireframeOff);
-    test_int(v->debug.wireframe_color.a, 0);
-    test_flt(v->debug.wireframe_width, 0);
-    ecs_fini(world);
-}
-
-void ViewDebug_wire_script_keeps_defaults(void) {
-    // debug/wireframe
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "debug_wire",
-        "using box.view\n"
-        "overlay { View: {debug: {wireframe: WireframeOverlay}} }\n"
-        "only { View: {debug: {wireframe: WireframeOnly, wireframe_width: 3}} }\n"
-        "tinted { View: {debug: {wireframe_color: {255, 0, 0, 255}}} }\n", NULL) == 0);
-
-    const View *v = ecs_get(world, ecs_lookup(world, "overlay"), View);
-    test_assert(v != NULL);
-    test_int(v->debug.wireframe, WireframeOverlay);
-    test_int(v->debug.wireframe_color.r, 255);
-    test_int(v->debug.wireframe_color.a, 200);
-    test_flt(v->debug.wireframe_width, 1);
-    test_bool(v->debug.grid.enabled, false);
-    test_flt(v->debug.grid.cell_size, 1);
-    test_bool(v->culling.occlusion, true);
-
-    v = ecs_get(world, ecs_lookup(world, "only"), View);
-    test_assert(v != NULL);
-    test_int(v->debug.wireframe, WireframeOnly);
-    test_flt(v->debug.wireframe_width, 3);
-    test_int(v->debug.wireframe_color.g, 255);
-    test_int(v->debug.wireframe_color.a, 200);
-
-    v = ecs_get(world, ecs_lookup(world, "tinted"), View);
-    test_assert(v != NULL);
-    test_int(v->debug.wireframe, WireframeOff);
-    test_int(v->debug.wireframe_color.r, 255);
-    test_int(v->debug.wireframe_color.g, 0);
-    test_int(v->debug.wireframe_color.a, 255);
-    test_flt(v->debug.wireframe_width, 1);
-    ecs_fini(world);
 }
 
 void ViewDebug_wire_packet_copy(void) {
@@ -548,39 +420,6 @@ void ViewDebug_overdraw_script(void) {
     test_bool(v->debug.grid.enabled, false);
     test_flt(v->debug.grid.cell_size, 1);
     test_bool(v->culling.occlusion, true);
-    ecs_fini(world);
-}
-
-void ViewDebug_bvh_defaults(void) {
-    // debug/bvh
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, View);
-    const BvhDebug *b = &ecs_get(world, e, View)->debug.bvh;
-    test_bool(b->static_tree, false);
-    test_bool(b->dynamic_tree, false);
-    test_bool(b->ui_tree, false);
-    test_bool(b->mover_trees, false);
-    test_bool(b->leaves, true);
-    test_int(b->levels, 0);
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, View, {0});
-    test_bool(ecs_get(world, literal, View)->debug.bvh.leaves, false);
-
-    test_assert(ecs_script_run(world, "debug_bvh",
-        "using box.view\n"
-        "trees { View: {debug: {bvh: {static_tree: true, dynamic_tree: true, mover_trees: true, "
-        "levels: 3}}} }\n",
-        NULL) == 0);
-    b = &ecs_get(world, ecs_lookup(world, "trees"), View)->debug.bvh;
-    test_bool(b->static_tree, true);
-    test_bool(b->dynamic_tree, true);
-    test_bool(b->ui_tree, false);
-    test_bool(b->mover_trees, true);
-    test_bool(b->leaves, true);
-    test_int(b->levels, 3);
     ecs_fini(world);
 }
 

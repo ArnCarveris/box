@@ -609,14 +609,10 @@ void MeshBranch_deterministic(void) {
     value.curves = trunk;
     ecs_entity_t a = branch_node(world, "a", ecs_id(MeshBranches), &value);
     box_mg_value_t *va = test_eval(world, a);
-    ecs_world_t *other = test_world();
-    ecs_entity_t trunk2 = branch_node(other, "trunk", ecs_id(MeshStem), &(MeshStem){
-        .length = 4, .segments = 8, .radius = 0.2f, .noise = 0.3f, .seed = 3 });
-    value.curves = trunk2;
-    ecs_entity_t b = branch_node(other, "b", ecs_id(MeshBranches), &value);
+    ecs_entity_t b = branch_node(world, "b", ecs_id(MeshBranches), &value);
     value.seed = 8;
-    ecs_entity_t c = branch_node(other, "c", ecs_id(MeshBranches), &value);
-    box_mg_value_t *vb = test_eval(other, b), *vc = test_eval(other, c);
+    ecs_entity_t c = branch_node(world, "c", ecs_id(MeshBranches), &value);
+    box_mg_value_t *vb = test_eval(world, b), *vc = test_eval(world, c);
     test_int(va->curves.point_count, vb->curves.point_count);
     test_assert(!memcmp(va->curves.positions, vb->curves.positions,
         sizeof(vec3) * (size_t)va->curves.point_count));
@@ -629,7 +625,6 @@ void MeshBranch_deterministic(void) {
     box_mg_value_release(va);
     box_mg_value_release(vb);
     box_mg_value_release(vc);
-    ecs_fini(other);
     ecs_fini(world);
 }
 

@@ -78,20 +78,6 @@ static ecs_entity_t order_at(
     return ecs_vec_get_t(&p->views, box_render_view_t, index)->view;
 }
 
-void ViewOrder_default_is_zero(void) {
-    // renderer/views
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, View);
-    test_int(ecs_get(world, e, View)->order, 0);
-    test_assert(BOX_VIEW_ORDER_EDITOR > 0);
-    test_assert(BOX_VIEW_ORDER_CONSOLE > BOX_VIEW_ORDER_EDITOR);
-    test_assert(BOX_VIEW_ORDER_FPS > BOX_VIEW_ORDER_EDITOR);
-    test_assert(BOX_VIEW_ORDER_CONSOLE > BOX_VIEW_ORDER_FPS);
-    ecs_fini(world);
-}
-
 void ViewOrder_render_ascending(void) {
     // renderer/views
     box_render_null_t *null;

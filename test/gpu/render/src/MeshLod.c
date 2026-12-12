@@ -26,6 +26,7 @@ static ecs_world_t* world_new(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t s = ecs_new(world);
@@ -130,25 +131,6 @@ static void frames(
     }
 }
 
-void MeshLod_far_sphere_level_2(void) {
-    ecs_world_t *world = world_new();
-    ecs_entity_t camera = camera_new(world);
-    ecs_entity_t view = view_new(world, camera, lod_three, true, false);
-    ecs_entity_t sphere = sphere_new(world, -60, 1);
-    frames(world, 2);
-
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.visible, 1);
-    test_int(stats.levels[0], 0);
-    test_int(stats.levels[1], 0);
-    test_int(stats.levels[2], 1);
-    test_assert(level_indices(world, sphere, 2) < level_indices(world, sphere, 0));
-    test_int(stats.indices, level_indices(world, sphere, 2));
-
-    ecs_fini(world);
-}
-
 void MeshLod_levels_by_distance(void) {
     ecs_world_t *world = world_new();
     ecs_entity_t camera = camera_new(world);
@@ -164,24 +146,9 @@ void MeshLod_levels_by_distance(void) {
     test_int(stats.levels[0], 1);
     test_int(stats.levels[1], 1);
     test_int(stats.levels[2], 1);
+    test_assert(level_indices(world, near, 2) < level_indices(world, near, 0));
     test_int(stats.indices, level_indices(world, near, 0) + level_indices(world, near, 1) +
         level_indices(world, near, 2));
-
-    ecs_fini(world);
-}
-
-void MeshLod_large_near_sphere_level_0(void) {
-    ecs_world_t *world = world_new();
-    ecs_entity_t camera = camera_new(world);
-    ecs_entity_t view = view_new(world, camera, lod_three, true, false);
-    ecs_entity_t sphere = sphere_new(world, -40, 30);
-    frames(world, 2);
-
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.visible, 1);
-    test_int(stats.levels[0], 1);
-    test_int(stats.indices, level_indices(world, sphere, 0));
 
     ecs_fini(world);
 }
@@ -351,117 +318,75 @@ void MeshLod_far_lathe_and_sweep_level_2(void) {
     ecs_fini(world);
 }
 
-void MeshLod_culling_off(void) {
+void MeshLod_levels_per_view(void) {
+    LodSettings fade = lod_three;
+    fade.fade = 0.2f;
+    const struct {
+        LodSettings lod;
+        bool culling, occlusion;
+        int32_t visible;
+        struct {
+            float x, z, radius;
+            bool ranged;
+            int32_t levels;
+        } spheres[3];
+    } views[] = {
+        {lod_three, true, false, 1, {{0, -40, 30, false, 1}}},
+        {{.levels = 1, .distances = {0, 1, 2, 3}}, true, false, 1, {{0, -60, 1, false, 1}}},
+        {lod_three, false, false, 3, {{0, -5, 1, false, 1}, {0, -60, 1, false, 4},
+            {0, 60, 1, false, 4}}},
+        {lod_three, true, true, 2, {{3, -5, 1, false, 1}, {0, -60, 1, false, 4}}},
+        {fade, true, false, -1, {{0, -11, 1, true, 3}}},
+        {fade, true, false, -1, {{0, -11, 1, false, 1}}},
+        {fade, true, false, -1, {{0, -20, 1, true, 2}}}
+    };
+    int32_t count = (int32_t)(sizeof(views) / sizeof(views[0]));
+    ecs_entity_t view[7], sphere[7][3] = {{0}};
+    int32_t i, j, l;
+
     ecs_world_t *world = world_new();
-    ecs_entity_t camera = camera_new(world);
-    ecs_entity_t view = view_new(world, camera, lod_three, false, false);
-    ecs_entity_t near = sphere_new(world, -5, 1);
-    sphere_new(world, -60, 1);
-    sphere_new(world, 60, 1);
-    frames(world, 2);
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t scene = ecs_new(world);
+        ecs_add(world, scene, Scene);
+        ecs_entity_t camera = camera_new(world);
+        ecs_add_pair(world, camera, EcsChildOf, scene);
+        view[i] = view_new(world, camera, views[i].lod, views[i].culling, views[i].occlusion);
+        for (j = 0; j < 3 && views[i].spheres[j].levels; j ++) {
+            sphere[i][j] = sphere_new(world, views[i].spheres[j].z, views[i].spheres[j].radius);
+            ecs_add_pair(world, sphere[i][j], EcsChildOf, scene);
+            ecs_set(world, sphere[i][j], Position, {views[i].spheres[j].x, 0,
+                views[i].spheres[j].z});
+            if (views[i].spheres[j].ranged) {
+                ecs_set(world, sphere[i][j], DrawRange, {.far_ = 500});
+            }
+        }
+    }
 
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.visible, 3);
-    test_int(stats.levels[0], 1);
-    test_int(stats.levels[1], 0);
-    test_int(stats.levels[2], 2);
-    test_int(stats.indices, level_indices(world, near, 0) + 2 * level_indices(world, near, 2));
-
-    ecs_fini(world);
-}
-
-void MeshLod_occlusion(void) {
-    ecs_world_t *world = world_new();
-    ecs_entity_t camera = camera_new(world);
-    ecs_entity_t view = view_new(world, camera, lod_three, true, true);
-    ecs_entity_t near = sphere_new(world, -5, 1);
-    ecs_set(world, near, Position, {3, 0, -5});
-    sphere_new(world, -60, 1);
     frames(world, 3);
 
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.visible, 2);
-    test_int(stats.levels[0], 1);
-    test_int(stats.levels[2], 1);
-    test_int(stats.indices, level_indices(world, near, 0) + level_indices(world, near, 2));
+    for (i = 0; i < count; i ++) {
+        box_render_cull_stats_t stats;
+        int32_t levels[3] = {0, 0, 0};
+        int64_t indices = 0;
+        for (j = 0; j < 3 && sphere[i][j]; j ++) {
+            for (l = 0; l < 3; l ++) {
+                if (views[i].spheres[j].levels & (1 << l)) {
+                    levels[l] ++;
+                    indices += level_indices(world, sphere[i][j], l);
+                }
+            }
+        }
 
-    ecs_fini(world);
-}
+        test_bool(box_render_gpu_cull_stats(world, view[i], &stats), true);
+        if (views[i].visible >= 0) {
+            test_int(stats.visible, views[i].visible);
+        }
 
-void MeshLod_one_level_unchanged(void) {
-    ecs_world_t *world = world_new();
-    ecs_entity_t camera = camera_new(world);
-    ecs_entity_t view = view_new(world, camera, (LodSettings){.levels = 1,
-        .distances = {0, 1, 2, 3}}, true, false);
-    ecs_entity_t sphere = sphere_new(world, -60, 1);
-    frames(world, 2);
-
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.visible, 1);
-    test_int(stats.levels[0], 1);
-    test_int(stats.indices, level_indices(world, sphere, 0));
-
-    ecs_fini(world);
-}
-
-void MeshLod_fade_ranged_both_levels(void) {
-    ecs_world_t *world = world_new();
-    ecs_entity_t camera = camera_new(world);
-    LodSettings lod = lod_three;
-    lod.fade = 0.2f;
-    ecs_entity_t view = view_new(world, camera, lod, true, false);
-    ecs_entity_t sphere = sphere_new(world, -11, 1);
-    ecs_set(world, sphere, DrawRange, {.far_ = 500});
-    frames(world, 2);
-
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.levels[0], 1);
-    test_int(stats.levels[1], 1);
-    test_int(stats.levels[2], 0);
-    test_int(stats.indices, level_indices(world, sphere, 0) + level_indices(world, sphere, 1));
-
-    ecs_fini(world);
-}
-
-void MeshLod_fade_unranged_one_level(void) {
-    ecs_world_t *world = world_new();
-    ecs_entity_t camera = camera_new(world);
-    LodSettings lod = lod_three;
-    lod.fade = 0.2f;
-    ecs_entity_t view = view_new(world, camera, lod, true, false);
-    ecs_entity_t sphere = sphere_new(world, -11, 1);
-    frames(world, 2);
-
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.levels[0], 1);
-    test_int(stats.levels[1], 0);
-    test_int(stats.levels[2], 0);
-    test_int(stats.indices, level_indices(world, sphere, 0));
-
-    ecs_fini(world);
-}
-
-void MeshLod_fade_outside_band_one_level(void) {
-    ecs_world_t *world = world_new();
-    ecs_entity_t camera = camera_new(world);
-    LodSettings lod = lod_three;
-    lod.fade = 0.2f;
-    ecs_entity_t view = view_new(world, camera, lod, true, false);
-    ecs_entity_t sphere = sphere_new(world, -20, 1);
-    ecs_set(world, sphere, DrawRange, {.far_ = 500});
-    frames(world, 2);
-
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.levels[0], 0);
-    test_int(stats.levels[1], 1);
-    test_int(stats.levels[2], 0);
-    test_int(stats.indices, level_indices(world, sphere, 1));
+        test_int(stats.levels[0], levels[0]);
+        test_int(stats.levels[1], levels[1]);
+        test_int(stats.levels[2], levels[2]);
+        test_int(stats.indices, indices);
+    }
 
     ecs_fini(world);
 }

@@ -35,6 +35,7 @@ static ecs_world_t* preview_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -295,9 +296,11 @@ void TexturePreview_remove_stops_readbacks(void) {
     ecs_entity_t scaled = preview_node(world, "scaled");
     ecs_set(world, scaled, TextureNodePreview, { .size = 8, .rate = 30 });
     preview_wait(world, scaled, 1);
+    test_int(ecs_singleton_get(world, TextureGraphStats)->previews, 1);
     ecs_remove(world, scaled, TextureNodePreview);
     preview_frames(world, 5);
     test_assert(!ecs_has(world, scaled, TextureNodePreviewStatus));
+    test_int(ecs_singleton_get(world, TextureGraphStats)->previews, 0);
     int32_t reads = preview_reads(world);
     preview_frames(world, 30);
     test_int(preview_reads(world), reads);
@@ -354,29 +357,5 @@ void TexturePreview_other_readbacks_kept(void) {
 
     test_bool(found, true);
     ecs_vec_fini_t(NULL, &reads, box_render_texture_read_t);
-    ecs_fini(world);
-}
-
-void TexturePreview_stats(void) {
-    // materials/textures
-    ecs_world_t *world = preview_world();
-    ecs_entity_t scaled = preview_node(world, "scaled");
-    ecs_set(world, scaled, TextureNodePreview, { .size = 8 });
-    preview_wait(world, scaled, 1);
-    preview_frames(world, 2);
-    const TextureGraphStats *stats = ecs_singleton_get(world, TextureGraphStats);
-    test_assert(stats != NULL);
-    test_assert(stats->graphs >= 1);
-    test_assert(stats->programs >= 1);
-    test_assert(stats->evaluations >= 1);
-    test_assert(stats->dispatches >= 1);
-    test_assert(stats->texels >= 256 * 128);
-    test_assert(stats->reads >= 1);
-    test_int(stats->previews, 1);
-    test_assert(stats->gpu_ms >= 0);
-
-    ecs_remove(world, scaled, TextureNodePreview);
-    preview_frames(world, 2);
-    test_int(ecs_singleton_get(world, TextureGraphStats)->previews, 0);
     ecs_fini(world);
 }

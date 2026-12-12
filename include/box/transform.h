@@ -104,12 +104,13 @@ const WorldTransform* box_transform_world(
     WorldTransform *buf);
 
 /** Get the world transform of a row of a query result with a WorldTransform field owned by its
- * entities: the field, or box_transform_world when the table keeps none (box_transform_spread).
+ * entities: the field, or box_transform_world when the table keeps none.
  *
  * @param world The world
  * @param it The query result
  * @param field The WorldTransform field, NULL when it is not set
  * @param row The row
+ * @param spread box_transform_spread of the table of the result, evaluated once per table
  * @param buf Receives the transform when it is computed
  * @return The world transform, NULL when the field is not set
  */
@@ -118,6 +119,7 @@ const WorldTransform* box_transform_world_field(
     const ecs_iter_t *it,
     const WorldTransform *field,
     int32_t row,
+    bool spread,
     WorldTransform *buf);
 
 /** Test whether the entities of a table are dynamic.
@@ -191,6 +193,38 @@ void box_transform_point(
     const WorldTransform *t,
     const vec3 local,
     dvec3 out);
+
+/** Compute the world bounds of local bounds placed by a transform: the box around the placed
+ * box, computed in f64 and rounded outwards to f32 so it holds everything inside the local
+ * bounds.
+ *
+ * @param t The transform
+ * @param min Minimum corner of the local bounds
+ * @param max Maximum corner of the local bounds
+ * @param out_min Receives the minimum corner, may be min
+ * @param out_max Receives the maximum corner, may be max
+ */
+void box_transform_bounds(
+    const WorldTransform *t,
+    const vec3 min,
+    const vec3 max,
+    vec3 out_min,
+    vec3 out_max);
+
+/** Compute the bounds of a box placed by a matrix, as box_transform_bounds does.
+ *
+ * @param m The matrix, its last row 0 0 0 1
+ * @param min Minimum corner of the box
+ * @param max Maximum corner of the box
+ * @param out_min Receives the minimum corner, may be min
+ * @param out_max Receives the maximum corner, may be max
+ */
+void box_transform_bounds_mat4(
+    const mat4 m,
+    const vec3 min,
+    const vec3 max,
+    vec3 out_min,
+    vec3 out_max);
 
 /** Compose two transforms: out = parent * local, the translation in f64.
  *

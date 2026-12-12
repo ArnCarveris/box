@@ -249,18 +249,10 @@ void Sample_rate_44100_on_48000(void) {
     ecs_fini(world);
 }
 
-void Sample_missing_file(void) {
+void Sample_bad_files(void) {
     // audio/sample
     sample_expect_failure("missing.wav");
-}
-
-void Sample_corrupt_file(void) {
-    // audio/sample
     sample_expect_failure("corrupt.wav");
-}
-
-void Sample_empty_file(void) {
-    // audio/sample
     sample_expect_failure("empty.wav");
 }
 

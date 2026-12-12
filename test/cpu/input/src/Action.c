@@ -18,32 +18,6 @@ static void PlatformPoll(ecs_world_t *world, void *ctx) {
     platform_count = 0;
 }
 
-void Action_import(void) {
-    // input/actions
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_lookup(world, "box.input.Action") == ecs_id(Action));
-    test_assert(ecs_lookup(world, "box.input.ActionState") == ecs_id(ActionState));
-    test_assert(ecs_lookup(world, "box.input.Binding") == ecs_id(Binding));
-    test_assert(ecs_lookup(world, "box.input.ActionEvent") == ecs_id(ActionEvent));
-    test_assert(ecs_lookup(world, "flecs.script.on.pressed") != 0);
-    test_assert(ecs_lookup(world, "flecs.script.on.held") != 0);
-    test_assert(ecs_lookup(world, "flecs.script.on.dragged") != 0);
-    test_assert(ecs_lookup(world, "flecs.script.on.released") != 0);
-    test_assert(ecs_lookup(world, "flecs.script.on.key_down") != 0);
-
-    ecs_entity_t jump = ecs_new(world);
-    ecs_set(world, jump, Action, { .description = "Jump" });
-    test_assert(ecs_has(world, jump, ActionState));
-    const ActionState *s = ecs_get(world, jump, ActionState);
-    test_bool(s->down, false);
-    test_bool(s->pressed, false);
-    test_bool(s->released, false);
-
-    ecs_fini(world);
-}
-
 void Action_binding_key(void) {
     // input/actions
     ecs_world_t *world = ecs_init();

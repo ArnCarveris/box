@@ -13,7 +13,13 @@
 
 #include "draw.h"
 
-uint32_t box_draws_layout_chunk(
+/** Get the slots a page of a layout holds at most: BOX_DRAWS_PAGE_BYTES over its largest
+ * stride, so no buffer of the page exceeds it.
+ *
+ * @param layout Buffers of a page and their strides
+ * @return The slots, at least 1
+ */
+static uint32_t box_draws_layout_chunk(
     const box_draw_layout_t *layout)
 {
     uint32_t stride = 1;

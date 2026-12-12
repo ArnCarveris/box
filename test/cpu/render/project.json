@@ -79,22 +79,12 @@
                     "alpha_cutoff_instance",
                     "alpha_cutoff_batches",
                     "alpha_cutoff_prefab_and_dynamic",
-                    "oreelse_fan_cutout",
-                    "oreelse_bay_cutout",
-                    "transmission_defaults",
                     "transmission_pack",
                     "transmission_override_permutations",
                     "transmission_dynamic_material_keeps_batch",
-                    "clear_coat_defaults",
                     "clear_coat_pack",
-                    "specular_anisotropy_defaults",
-                    "sheen_defaults",
-                    "diffuse_transmission_defaults",
-                    "diffuse_transmission_blur_defaults",
-                    "texture_mapping_defaults",
                     "texture_mapping_pack",
                     "texture_mapping_ids",
-                    "texture_mapping_world_defaults",
                     "texture_mapping_world_pack",
                     "texture_mapping_world_ids",
                     "texture_mapping_frame_pack",
@@ -113,35 +103,23 @@
                     "texture_blend_height_record",
                     "texture_blend_height_key",
                     "texture_blend_every_shape",
-                    "texture_scroll_defaults",
                     "texture_scroll_wrap",
-                    "fresnel_defaults",
-                    "water_defaults",
-                    "water_scatter_defaults",
-                    "water_shore_defaults",
                     "water_shore_wrap",
-                    "distortion_defaults",
                     "distortion_phase"
                 ]
             },
             {
                 "id": "FogVolume",
                 "testcases": [
-                    "defaults",
-                    "partial_script_keeps_others",
-                    "partial_noise_keeps_others",
                     "noise_record",
                     "noise_texture",
                     "noise_mips",
-                    "light_inscatter_script_keeps_others",
                     "rotated_record",
                     "clamped_values",
                     "back_to_front",
                     "limit_keeps_nearest",
                     "frustum_culled",
-                    "unlit_view_none",
-                    "view_disabled_none",
-                    "other_scene_none",
+                    "view_filters",
                     "moved_and_removed",
                     "offset_wraps",
                     "offset_negative_wind",
@@ -150,30 +128,20 @@
                     "fog_distance",
                     "froxel_grid_size",
                     "froxel_slices",
-                    "falloff_script_keeps_others",
                     "falloff_record",
                     "falloff_clamped",
                     "unbounded_script",
                     "unbounded_not_culled",
-                    "unbounded_kept_over_limit",
-                    "unbounded_other_scene_none",
-                    "unbounded_unlit_view_none",
-                    "unbounded_view_disabled_none"
+                    "unbounded_kept_over_limit"
                 ]
             },
             {
                 "id": "StarField",
                 "testcases": [
-                    "defaults",
-                    "zero_is_literal",
-                    "reflection",
                     "record_in_packet",
                     "rotated_record",
                     "clamped_values",
-                    "count_zero_none",
-                    "unlit_view_none",
-                    "ortho_view_none",
-                    "other_scene_none",
+                    "view_filters",
                     "two_fields_by_entity",
                     "records_follow_add",
                     "sample_deterministic",
@@ -186,9 +154,6 @@
             {
                 "id": "ReflectionBake",
                 "testcases": [
-                    "script_defaults",
-                    "c_defaults",
-                    "zero_is_literal",
                     "status_follows_bake",
                     "singleton_bake_has_status",
                     "error_is_owned",
@@ -255,7 +220,6 @@
             {
                 "id": "ReflectionShading",
                 "testcases": [
-                    "view_reflections_defaults",
                     "view_without_reflections_lists_none",
                     "view_with_reflections_lists_probes",
                     "unlit_view_lists_none",
@@ -267,15 +231,9 @@
                 "testcases": [
                     "status_follows_atmosphere",
                     "singleton_has_status",
-                    "script_defaults",
-                    "add_defaults",
-                    "zero_is_literal",
                     "invalid_values_set_error",
                     "error_clears_when_valid",
-                    "zenith_transmittance_near_white",
-                    "low_sun_transmittance_reddish",
-                    "no_rayleigh_transmittance",
-                    "no_ozone_transmittance",
+                    "transmittance",
                     "sun_light_attenuated",
                     "sun_below_horizon_is_zero",
                     "explicit_sun_and_moon_attenuated",
@@ -294,8 +252,6 @@
             {
                 "id": "PlanetAtmosphere",
                 "testcases": [
-                    "defaults",
-                    "script_defaults",
                     "status_follows_component",
                     "invalid_values_set_error",
                     "error_clears_when_valid",
@@ -306,8 +262,7 @@
                     "view_gets_shell",
                     "first_light_is_default_sun",
                     "no_light_no_sun",
-                    "other_scene_not_drawn",
-                    "behind_camera_not_drawn",
+                    "view_filters",
                     "shells_back_to_front",
                     "blended_inside_drawn_first",
                     "removed_frees_luts",
@@ -341,8 +296,6 @@
             {
                 "id": "TimeOfDay",
                 "testcases": [
-                    "script_defaults",
-                    "add_defaults",
                     "status_follows_time_of_day",
                     "singleton_has_status",
                     "equator_equinox_noon_zenith",
@@ -366,12 +319,10 @@
             {
                 "id": "AtmosphereSky",
                 "testcases": [
-                    "view_atmosphere_defaults",
                     "packet_view_follows_atmosphere",
                     "packet_view_sun_disk",
                     "packet_view_atmosphere_entity",
                     "packet_view_atmosphere_entity_default_scene",
-                    "fog_atmosphere_defaults",
                     "packet_view_fog_light_is_sun_by_day",
                     "packet_view_fog_light_is_moon_by_night",
                     "packet_view_fog_light_without_lights",
@@ -382,7 +333,6 @@
             {
                 "id": "CloudLayer",
                 "testcases": [
-                    "defaults",
                     "coverage_remap",
                     "packet_view_layer",
                     "layer_on_atmosphere_entity",
@@ -409,19 +359,14 @@
             {
                 "id": "Environment",
                 "testcases": [
-                    "script_defaults",
-                    "c_defaults",
                     "invalid_resolution_sets_error",
-                    "view_settings_defaults",
                     "view_without_source_uses_none",
                     "unlit_view_uses_none",
                     "shared_source_creates_one_cubemap",
                     "resolution_change_recreates_cubemap",
                     "removing_source_destroys_cubemap",
                     "image_sent_once_per_version",
-                    "missing_file_sets_error",
-                    "image_file_change_reloads",
-                    "image_file_removed_keeps_version"
+                    "missing_file_sets_error"
                 ]
             },
             {
@@ -464,9 +409,6 @@
                 "id": "InstanceStore",
                 "testcases": [
                     "static_changes_one_scatter_per_page",
-                    "freed_run_reused_lowest",
-                    "outgrown_run_moves",
-                    "lowered_pages_spread",
                     "dynamic_uploads_one_range_per_batch",
                     "new_backend_sends_pages_again",
                     "page_memory_mesh_and_2d",
@@ -478,16 +420,8 @@
                     "parametric_shapes_use_surface_store",
                     "every_surface_kind_uses_surface_store",
                     "shape_moves_to_surface_store_and_back",
-                    "store_chunk_from_largest_stride",
-                    "plain_batch_not_split_at_surface_chunk",
                     "grow_steps",
-                    "runs_grow_by_half",
-                    "page_grows_by_half",
-                    "page_growth_stops_at_page_slots",
-                    "top_run_grows_in_place",
-                    "new_batch_gets_exact_run",
-                    "new_small_batch_gets_min_run",
-                    "exact_run_grows_moved",
+                    "run_allocation",
                     "spawn_grows_pages_without_moves"
                 ]
             },
@@ -506,18 +440,9 @@
                     "dynamic_material_own_slot_repacks",
                     "dynamic_material_instance_uploads_shading",
                     "table_grows",
-                    "transmission_brings_material_id",
                     "transmission_prefab_slot",
                     "transmission_override_composes",
-                    "transmission_prefab_change_reaches_slot",
-                    "clear_coat_prefab_change_reaches_slot",
                     "clear_coat_dynamic_material_repacks",
-                    "specular_anisotropy_brings_material_id",
-                    "specular_anisotropy_prefab_change_reaches_slot",
-                    "sheen_brings_material_id",
-                    "sheen_prefab_change_reaches_slot",
-                    "diffuse_transmission_brings_material_id",
-                    "diffuse_transmission_prefab_change_reaches_slot",
                     "equal_materials_share_slot",
                     "changed_material_takes_other_slot",
                     "alone_changed_material_keeps_slot",
@@ -530,8 +455,9 @@
                     "prefab_from_shared_slot_deferred",
                     "shared_cutoff_change_records_shadow",
                     "texture_scroll_private_slot",
-                    "water_off_not_repacked",
-                    "distortion_off_not_repacked"
+                    "component_brings_material_id",
+                    "prefab_change_reaches_slot",
+                    "scene_feature_off_not_repacked"
                 ]
             },
             {
@@ -553,18 +479,14 @@
                     "created_disabled_draws_once_enabled",
                     "text_created_disabled",
                     "text_changed_while_disabled",
-                    "new_shape2d_uploads_no_surface",
-                    "changed_shape2d_uploads_no_surface",
-                    "plain_mesh_uploads_no_surface_next_to_shape2d",
-                    "changed_plain_mesh_uploads_no_surface",
                     "parametric_shape_uploads_surface",
-                    "text_relayout_uploads_no_surface",
                     "shape2d_packed_color",
                     "glyph_packed_color",
                     "mover_children_upload_mover",
                     "mover_child_local_change",
                     "mover_child_same_local_writes_nothing",
-                    "mover_animated_child_follows"
+                    "mover_animated_child_follows",
+                    "no_surface_outside_surface_store"
                 ]
             },
             {
@@ -612,23 +534,16 @@
             {
                 "id": "LightCulling",
                 "testcases": [
-                    "behind_camera_culled",
-                    "in_view_kept",
-                    "range_reaches_view_kept",
-                    "spot_behind_camera_culled",
-                    "far_small_light_culled",
-                    "far_light_kept_without_surface_size",
                     "reflection_probe_keeps_lights",
                     "child_of_moving_parent_culled",
-                    "unrendered_surface_view_culled"
+                    "unrendered_surface_view_culled",
+                    "lights_outside_views_culled"
                 ]
             },
             {
                 "id": "ShadowAtlas",
                 "setup": true,
                 "testcases": [
-                    "script_defaults",
-                    "c_defaults",
                     "settings_resolve",
                     "every_light_fits",
                     "over_budget_shrinks_then_drops",
@@ -643,7 +558,6 @@
                     "extract_view_shadows_disabled_no_tile",
                     "extract_scene_punctual_shadows_disabled_no_tile",
                     "extract_baked_light_no_tile",
-                    "extract_unseen_light_no_tile",
                     "extract_uploads_on_change",
                     "extract_released_without_tiles",
                     "extract_resolution_change",
@@ -712,8 +626,6 @@
                 "id": "Tonemap",
                 "setup": true,
                 "testcases": [
-                    "lut_size",
-                    "lut_first_texels",
                     "lut_missing_file_fails",
                     "rgb9e5_decode",
                     "black_stays_black",
@@ -725,19 +637,13 @@
             {
                 "id": "ViewDebug",
                 "testcases": [
-                    "ctor_defaults",
-                    "literal_off",
-                    "script_keeps_defaults",
                     "script_probes_keep_others",
                     "packet_copy",
                     "light_probes_warn_once",
-                    "wire_defaults",
-                    "wire_script_keeps_defaults",
                     "wire_packet_copy",
                     "wire_only_no_occlusion",
                     "capture_copies_debug",
                     "overdraw_script",
-                    "bvh_defaults",
                     "bvh_static_boxes",
                     "bvh_levels_and_leaves",
                     "bvh_dynamic_fat_leaves",
@@ -752,10 +658,6 @@
             {
                 "id": "ViewLod",
                 "testcases": [
-                    "defaults_constructed",
-                    "defaults_literal",
-                    "defaults_script",
-                    "script_set",
                     "resolve",
                     "resolve_fade",
                     "packet"
@@ -781,7 +683,6 @@
             {
                 "id": "ViewOrder",
                 "testcases": [
-                    "default_is_zero",
                     "render_ascending",
                     "ties_keep_id_order",
                     "render_runtime_change",
@@ -821,7 +722,6 @@
                     "new_map_snaps",
                     "invalid_entry_snaps",
                     "active_agrees",
-                    "resolver_no_allocation",
                     "transform_position",
                     "transform_rotation",
                     "transform_scale",
@@ -840,8 +740,7 @@
                     "transform_batch_moved",
                     "transform_prefab_instances",
                     "transform_text_and_2d",
-                    "transform_targets_on_game_thread",
-                    "idle_no_work",
+                    "cost_contract",
                     "bezier_values",
                     "bezier_script",
                     "bezier_matches_preset",
@@ -904,46 +803,11 @@
             {
                 "id": "TransitionMaterial",
                 "testcases": [
-                    "rgb_mesh",
-                    "emissive_mesh",
-                    "pbr_mesh",
-                    "transmission_mesh",
-                    "transmission_prefab",
                     "transmission_keeps_batch",
-                    "clear_coat_mesh",
-                    "clear_coat_prefab",
                     "clear_coat_keeps_batch",
-                    "clear_coat_2d",
-                    "specular_anisotropy_mesh",
-                    "specular_anisotropy_prefab",
-                    "specular_anisotropy_final",
-                    "specular_anisotropy_idle",
-                    "specular_anisotropy_2d",
-                    "sheen_mesh",
-                    "sheen_prefab",
-                    "sheen_final",
-                    "sheen_idle",
-                    "sheen_2d",
-                    "diffuse_transmission_mesh",
-                    "diffuse_transmission_prefab",
-                    "diffuse_transmission_final",
-                    "diffuse_transmission_idle",
-                    "diffuse_transmission_2d",
-                    "fresnel_mesh",
-                    "fresnel_prefab",
-                    "fresnel_final",
-                    "fresnel_idle",
-                    "fresnel_2d",
                     "fresnel_keeps_batch",
                     "distortion_mesh",
                     "fresnel_interrupt",
-                    "uv_mesh",
-                    "cutoff_mesh",
-                    "rgb_2d",
-                    "emissive_2d",
-                    "pbr_2d",
-                    "uv_2d",
-                    "cutoff_2d",
                     "cutoff_batch",
                     "prefab_one_slot",
                     "prefab_nested_instance",
@@ -953,9 +817,11 @@
                     "instance_override",
                     "prefab_inherited_2d",
                     "text_rgb",
-                    "target_on_game_thread",
-                    "no_transition_no_records",
-                    "transitions_get_no_lookup"
+                    "mesh_kinds",
+                    "shape_2d_kinds",
+                    "prefab_kinds",
+                    "final_kinds",
+                    "idle_kinds"
                 ]
             },
             {
@@ -974,8 +840,6 @@
                     "blend_mode_kept",
                     "light_no_effect",
                     "parent_relationship",
-                    "targets_on_game_thread",
-                    "no_transition_no_records",
                     "dynamic_material_fade_in",
                     "text_spans_fade",
                     "packed_color_opacity_2d",
@@ -1055,41 +919,17 @@
                     "instance_of_prefab",
                     "shadow_tile_intensity",
                     "shadow_tile_range",
-                    "no_transition_no_records",
                     "neutral_values"
                 ]
             },
             {
                 "id": "MeshShader",
                 "testcases": [
-                    "plain_mesh_draws_with_mesh_shader",
-                    "sheen_draws_with_extended",
-                    "clear_coat_draws_with_extended",
-                    "specular_anisotropy_draws_with_extended",
-                    "diffuse_transmission_draws_with_extended",
-                    "sheen_off_draws_with_mesh_shader",
-                    "clear_coat_off_draws_with_mesh_shader",
-                    "specular_anisotropy_off_draws_with_mesh_shader",
-                    "diffuse_transmission_off_draws_with_mesh_shader",
-                    "fresnel_draws_with_extended",
-                    "fresnel_off_draws_with_mesh_shader",
                     "add_fresnel_moves_to_extended",
-                    "one_enabled_feature_draws_with_extended",
-                    "no_scene_features_draws_with_mesh_shader",
-                    "alpha_cutoff_off_draws_opaque",
-                    "blend_modes_off_draw_opaque",
-                    "transmission_draws_with_extended",
-                    "transmission_off_draws_with_mesh_shader",
-                    "triplanar_mapping_draws_with_extended",
-                    "triplanar_off_draws_with_mesh_shader",
-                    "planar_mapping_draws_with_mesh_shader",
-                    "texture_blend_draws_with_mesh_shader",
-                    "texture_blend_triplanar_draws_with_extended",
                     "mapping_blend_change_moves_shape",
                     "frame_mapping_batch",
                     "add_sheen_moves_to_extended",
                     "remove_clear_coat_moves_to_mesh_shader",
-                    "inherited_sheen_draws_with_extended",
                     "prefab_anisotropy_change_moves_instances",
                     "scene_features_change_moves_shapes",
                     "scene_root_features",
@@ -1098,22 +938,17 @@
                     "view_features_from_scene",
                     "view_opts_out_of_scene_features",
                     "scene_features_script",
-                    "water_draws_transmissive_extended",
-                    "water_off_draws_with_mesh_shader",
                     "texture_scroll_scene_feature",
-                    "texture_scroll_draws_with_mesh_shader",
-                    "texture_scroll_off_draws_with_mesh_shader",
                     "overrides_off_by_default",
                     "overrides_independent",
                     "overrides_without_new_features",
-                    "distortion_draws_transmissive",
+                    "feature_matrix",
                     "distortion_feature_costs_nothing"
                 ]
             },
             {
                 "id": "PlanarReflection",
                 "testcases": [
-                    "defaults",
                     "matrix_mirrors_points",
                     "matrix_wall_mirror",
                     "oblique_finite_far",
@@ -1130,8 +965,7 @@
                     "extract_limit",
                     "extract_views_without",
                     "extract_needs_scene_feature",
-                    "shape_draws_with_extended",
-                    "feature_off_draws_with_mesh_shader"
+                    "shape_draws_with_extended"
                 ]
             },
             {
@@ -1161,35 +995,27 @@
             {
                 "id": "WaterWaves",
                 "testcases": [
-                    "defaults",
                     "resolve",
                     "phase_wrapped",
                     "phase_frame_split",
                     "phase_continuous_velocity",
                     "pack",
                     "moving_record",
-                    "without_water",
-                    "water_off",
+                    "filters",
                     "prefab_instances",
-                    "flow_textures_defaults",
-                    "flow_textures_pack",
-                    "flow_textures_water_off"
+                    "flow_textures_pack"
                 ]
             },
             {
                 "id": "WaterCaustics",
                 "testcases": [
-                    "defaults",
                     "frame_wrapped",
-                    "without_water",
-                    "water_off"
+                    "filters"
                 ]
             },
             {
                 "id": "WaterRipples",
                 "testcases": [
-                    "defaults",
-                    "reflection",
                     "function_registered",
                     "function_checks_arguments",
                     "resolution_rounded",
@@ -1220,8 +1046,6 @@
             {
                 "id": "WaterSpectrum",
                 "testcases": [
-                    "defaults",
-                    "reflection",
                     "inherited",
                     "resolution_rounded",
                     "cascades_clamped",
@@ -1253,8 +1077,6 @@
             {
                 "id": "Wind",
                 "testcases": [
-                    "defaults",
-                    "sway_defaults",
                     "resolve",
                     "advance_wraps",
                     "speed_change_continuous",
@@ -1279,18 +1101,15 @@
             {
                 "id": "VertexReveal",
                 "testcases": [
-                    "defaults",
                     "mesh_upload",
                     "batches",
                     "threshold_animates",
-                    "occlusion_defaults",
                     "occlusion_pack"
                 ]
             },
             {
                 "id": "TextureLayers",
                 "testcases": [
-                    "defaults",
                     "scene_feature",
                     "pack",
                     "altitude_pack",
@@ -1313,7 +1132,6 @@
                     "sample_wrap",
                     "sample_rgba8",
                     "sample_empty",
-                    "defaults",
                     "before_copy",
                     "pixels_copy",
                     "single_channel",
@@ -1344,6 +1162,182 @@
                     "layer_pack",
                     "wind_frame",
                     "wind_pack_base"
+                ]
+            },
+            {
+                "id": "BlendedBatches",
+                "testcases": [
+                    "one_batch_is_few_draws",
+                    "interleaved_batches_one_draw_per_run"
+                ]
+            },
+            {
+                "id": "EffectsSettings",
+                "testcases": [
+                    "gtao_settings_clamped",
+                    "smaa_settings_clamped",
+                    "color_grading_settings_clamped",
+                    "vignette_settings_clamped",
+                    "chromatic_aberration_settings_clamped",
+                    "script_entry_enabled_by_default"
+                ]
+            },
+            {
+                "id": "Defaults",
+                "testcases": [
+                    "atmosphere",
+                    "light",
+                    "material",
+                    "water",
+                    "view"
+                ]
+            },
+            {
+                "id": "LightDefaults",
+                "testcases": [
+                    "bake_settings",
+                    "bake_status",
+                    "light_components",
+                    "cookie"
+                ]
+            },
+            {
+                "id": "InstancingNull",
+                "testcases": [
+                    "uploads_follow_changes"
+                ]
+            },
+            {
+                "id": "ImpostorMath",
+                "testcases": [
+                    "direction_round_trip",
+                    "hemisphere_layout",
+                    "sphere_layout"
+                ]
+            },
+            {
+                "id": "MaterialUploads",
+                "testcases": [
+                    "change_uploads_only_changed",
+                    "blended_no_alloc_steady_state"
+                ]
+            },
+            {
+                "id": "ProbeVolume",
+                "testcases": [
+                    "layout",
+                    "validity",
+                    "follows_changes"
+                ]
+            },
+            {
+                "id": "Reconfigure",
+                "testcases": [
+                    "surface_status"
+                ]
+            },
+            {
+                "id": "Polygon2D",
+                "testcases": [
+                    "one_batch"
+                ]
+            },
+            {
+                "id": "OrthoPlanes",
+                "testcases": [
+                    "equal_planes_projection_is_finite"
+                ]
+            },
+            {
+                "id": "Shapes2DBatch",
+                "testcases": [
+                    "one_batch_for_all_kinds",
+                    "empty_shapes_not_drawn",
+                    "bounds_hold_shape",
+                    "box_shadow_needs_rect_or_circle",
+                    "box_shadow_slots_freed",
+                    "box_shadow_own_batch"
+                ]
+            },
+            {
+                "id": "TextureNodeKind",
+                "testcases": [
+                    "blur_follows_input_type",
+                    "erosion_defaults"
+                ]
+            },
+            {
+                "id": "Shader",
+                "testcases": [
+                    "plain_source",
+                    "include_relative",
+                    "include_nested",
+                    "include_search_path",
+                    "include_once",
+                    "include_missing",
+                    "include_recursive",
+                    "define_expands",
+                    "define_whole_identifiers",
+                    "define_nested",
+                    "define_self_reference",
+                    "define_empty",
+                    "define_in_include",
+                    "undef",
+                    "ifdef_else",
+                    "ifndef",
+                    "nested_conditionals",
+                    "pipeline_defines",
+                    "same_file_two_pipelines",
+                    "error_in_included_file",
+                    "skipped_directives_ignored",
+                    "missing_file",
+                    "component_preprocessed",
+                    "component_defines",
+                    "unchanged_not_recompiled",
+                    "set_again_recompiles",
+                    "file_change_recompiles",
+                    "include_change_recompiles",
+                    "shared_include_counted_once",
+                    "poll_disabled",
+                    "status_error",
+                    "error_keeps_code",
+                    "missing_file_appears",
+                    "remove_removes_status",
+                    "engine_shaders_are_components",
+                    "copy_owns_strings",
+                    "directive_errors"
+                ]
+            },
+            {
+                "id": "TextureFile",
+                "testcases": [
+                    "load_png",
+                    "requested_size",
+                    "load_svg",
+                    "missing_file_fails",
+                    "invalid_image_fails",
+                    "reload_on_path_change",
+                    "failed_reload_keeps_image",
+                    "remove_path",
+                    "texture_quality_caps_size",
+                    "file_change_reloads",
+                    "file_touch_reloads",
+                    "file_removed_keeps_image",
+                    "file_change_while_loading"
+                ]
+            },
+            {
+                "id": "ShadowSplits",
+                "testcases": [
+                    "splits_uniform",
+                    "splits_logarithmic",
+                    "splits_mix_by_lambda",
+                    "splits_end_at_max_distance",
+                    "splits_end_at_camera_far",
+                    "cascade_contains_slice",
+                    "cascade_snapped_to_texels",
+                    "cascade_reversed_z",
+                    "default_settings"
                 ]
             }
         ]

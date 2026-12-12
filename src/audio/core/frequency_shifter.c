@@ -6,8 +6,11 @@
  * its input and is mixed with the dry signal.
  *
  * The Hilbert transformer is the halfband lowpass of HIIR moved up by a quarter of the rate, its
- * coefficients set for the rate when it starts. The phases of the oscillators advance a whole
- * step per frame. Its params are a box_audio_frequency_shifter_params_t.
+ * coefficients set for the rate when it starts. Its params are a
+ * box_audio_frequency_shifter_params_t.
+ *
+ * The phases of the oscillators advance a whole step per frame; the carrier of each turns by
+ * the rotation of its step, set from its phase every BOX_AUDIO_FREQUENCY_SHIFTER_FRESH frames.
  */
 
 #include "internal.h"
@@ -19,56 +22,11 @@
  * Hilbert transformer are not 90 degrees apart */
 #define BOX_AUDIO_FREQUENCY_SHIFTER_LIMIT 4.0f
 
+/** Frames a carrier turns by its rotor before it is set from its phase again */
+#define BOX_AUDIO_FREQUENCY_SHIFTER_FRESH 1024
+
 /** Units of the phase of an oscillator per turn */
 #define BOX_AUDIO_FREQUENCY_SHIFTER_TURN 4294967296.0
-
-/** Sine of a phase in turns in double precision, without libm, for the coefficients.
- *
- * @param turns The phase in turns
- * @return The sine, within 1e-14
- */
-static double box_audio_frequency_shifter_sin(
-    double turns)
-{
-    double x, x2;
-    turns -= (double)(int64_t)turns;
-    if (turns < 0) {
-        turns += 1;
-    }
-
-    if (turns >= 0.5) {
-        turns -= 1;
-    }
-
-    x = turns * 2 * BOX_AUDIO_PI;
-    if (x > BOX_AUDIO_PI * 0.5) {
-        x = BOX_AUDIO_PI - x;
-    } else if (x < -BOX_AUDIO_PI * 0.5) {
-        x = -BOX_AUDIO_PI - x;
-    }
-
-    x2 = x * x;
-
-    return x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 * (1 - x2 / 110 *
-        (1 - x2 / 156 * (1 - x2 / 210 * (1 - x2 / 272))))))));
-}
-
-/** Square root by Newton's method, without libm.
- *
- * @param v The value
- * @return Its square root, 0 for a value of 0 or less
- */
-static double box_audio_frequency_shifter_sqrt(
-    double v)
-{
-    double x = v > 1 ? v : 1.0;
-    int32_t i;
-    for (i = 0; i < 64 && v > 0; i ++) {
-        x = 0.5 * (x + v / x);
-    }
-
-    return v > 0 ? x : 0.0;
-}
 
 /** Integer power.
  *
@@ -110,14 +68,14 @@ static void box_audio_frequency_shifter_design(
     }
 
     a = (1 - 2 * t) / 8;
-    k = box_audio_frequency_shifter_sin(a) / box_audio_frequency_shifter_sin(a + 0.25);
+    k = box_audio_sin(a) / box_audio_cos(a);
     k *= k;
-    kk = box_audio_frequency_shifter_sqrt(box_audio_frequency_shifter_sqrt(1 - k * k));
+    kk = box_audio_sqrt(box_audio_sqrt(1 - k * k));
     e = 0.5 * (1 - kk) / (1 + kk);
     e2 = e * e;
     e4 = e2 * e2;
     q = e * (1 + e4 * (2 + e4 * (15 + 150 * e4)));
-    q4 = box_audio_frequency_shifter_sqrt(box_audio_frequency_shifter_sqrt(q));
+    q4 = box_audio_sqrt(box_audio_sqrt(q));
     for (c = 1; c <= n; c ++) {
         double num = 0, den = 0, term, ww, x;
         int32_t i, sign;
@@ -128,7 +86,7 @@ static void box_audio_frequency_shifter_design(
             }
 
             num += term * (double)sign *
-                box_audio_frequency_shifter_sin((double)((2 * i + 1) * c) / (2.0 * order));
+                box_audio_sin((double)((2 * i + 1) * c) / (2.0 * order));
         }
 
         for (i = 1, sign = -1; i < 64; i ++, sign = -sign) {
@@ -138,12 +96,12 @@ static void box_audio_frequency_shifter_design(
             }
 
             den += term * (double)sign *
-                box_audio_frequency_shifter_sin((double)(2 * i * c) / (2.0 * order) + 0.25);
+                box_audio_sin((double)(2 * i * c) / (2.0 * order) + 0.25);
         }
 
         ww = num * q4 / (den + 0.5);
         ww *= ww;
-        x = box_audio_frequency_shifter_sqrt((1 - ww * k) * (1 - ww / k)) / (1 + ww);
+        x = box_audio_sqrt((1 - ww * k) * (1 - ww / k)) / (1 + ww);
         coef[c - 1] = (1 - x) / (1 + x);
     }
 }
@@ -203,6 +161,32 @@ static uint32_t box_audio_frequency_shifter_step(
     return (uint32_t)(int64_t)((double)hz * fs->turn);
 }
 
+/** Advance the oscillator of a channel by a step: its phase, and its carrier by the rotation of
+ * the step, whose cosine and sine it takes again only when the step changes.
+ *
+ * @param fs The frequency shifter
+ * @param c The channel
+ * @param step The step of the phase
+ */
+static inline void box_audio_frequency_shifter_turn(
+    box_audio_frequency_shifter_t *fs,
+    int32_t c,
+    uint32_t step)
+{
+    double co = fs->carrier[c][0], si = fs->carrier[c][1];
+    fs->phase[c] += step;
+    if (step != fs->rotor_step[c]) {
+        double turns = (double)step / BOX_AUDIO_FREQUENCY_SHIFTER_TURN;
+        fs->rotor[c][0] = box_audio_cos(turns);
+        fs->rotor[c][1] = box_audio_sin(turns);
+        fs->rotor_step[c] = step;
+    }
+
+    fs->carrier[c][0] = co * fs->rotor[c][0] - si * fs->rotor[c][1];
+    fs->carrier[c][1] = si * fs->rotor[c][0] + co * fs->rotor[c][1];
+    fs->fresh[c] --;
+}
+
 void box_audio_frequency_shifter_start(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
@@ -210,6 +194,7 @@ void box_audio_frequency_shifter_start(
 {
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     double rate = (double)core->sample_rate;
+    int32_t c;
     (void)fade_in;
     box_audio_frequency_shifter_target(fx);
     box_audio_frequency_shifter_design(fs->coef, rate);
@@ -217,8 +202,14 @@ void box_audio_frequency_shifter_start(
     fs->dc_coef = (float)(1.0 - 2.0 * BOX_AUDIO_PI *
         (double)BOX_AUDIO_FREQUENCY_SHIFTER_LOW / rate);
     fs->turn = BOX_AUDIO_FREQUENCY_SHIFTER_TURN / rate;
-    fs->phase[0] = 0;
-    fs->phase[1] = 0;
+    for (c = 0; c < 2; c ++) {
+        fs->phase[c] = 0;
+        fs->fresh[c] = 0;
+        fs->rotor_step[c] = 0;
+        fs->rotor[c][0] = 1;
+        fs->rotor[c][1] = 0;
+    }
+
     box_audio_ramp_set(&fs->shift, fs->target.shift);
     box_audio_ramp_set(&fs->ring, fs->target.mode);
     box_audio_ramp_set(&fs->stereo, fs->target.stereo);
@@ -293,11 +284,17 @@ bool box_audio_frequency_shifter_render(
         hz[0] = shift;
         hz[1] = shift * (1 - 2 * stereo);
         for (c = 0; c < 2; c ++) {
-            double turns = (double)fs->phase[c] / BOX_AUDIO_FREQUENCY_SHIFTER_TURN;
-            double co = (double)box_audio_core_sin(turns + 0.25);
-            double si = (double)box_audio_core_sin(turns);
             float x = io[c][i];
-            double v = (double)x + (double)fb * (double)fs->last[c], re, im, up, rm, y;
+            double v = (double)x + (double)fb * (double)fs->last[c], re, im, up, rm, y, co, si;
+            if (fs->fresh[c] <= 0) {
+                double turns = (double)fs->phase[c] / BOX_AUDIO_FREQUENCY_SHIFTER_TURN;
+                fs->carrier[c][0] = box_audio_cos(turns);
+                fs->carrier[c][1] = box_audio_sin(turns);
+                fs->fresh[c] = BOX_AUDIO_FREQUENCY_SHIFTER_FRESH;
+            }
+
+            co = fs->carrier[c][0];
+            si = fs->carrier[c][1];
             re = box_audio_frequency_shifter_path(fs->node[c][0], fs->coef, 0, v);
             im = box_audio_frequency_shifter_path(fs->node[c][1], fs->coef, 1, fs->prev[c]);
             fs->prev[c] = v;
@@ -308,7 +305,7 @@ bool box_audio_frequency_shifter_render(
                 box_audio_dc_next(&fs->dc[c], box_audio_clean((float)y), fs->dc_coef) /
                 BOX_AUDIO_FREQUENCY_SHIFTER_LIMIT));
             io[c][i] = box_audio_clean(x * (1 - wet) + (float)y * wet);
-            fs->phase[c] += box_audio_frequency_shifter_step(fs, hz[c]);
+            box_audio_frequency_shifter_turn(fs, c, box_audio_frequency_shifter_step(fs, hz[c]));
         }
     }
 
@@ -351,4 +348,6 @@ void box_audio_frequency_shifter_rest(
     fs->phase[0] += (uint32_t)frames * box_audio_frequency_shifter_step(fs, fs->shift.value);
     fs->phase[1] += (uint32_t)frames * box_audio_frequency_shifter_step(fs,
         fs->shift.value * (1 - 2 * fs->stereo.value));
+    fs->fresh[0] = 0;
+    fs->fresh[1] = 0;
 }

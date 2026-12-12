@@ -4,7 +4,7 @@
  * box.app polls.
  *
  * Modules register the files their loads read under an owner entity; about once per
- * FileWatch.interval a watch thread stats the distinct files, and the poll tells only the owners
+ * FileWatch.interval a box.jobs job stats the distinct files, and the poll tells only the owners
  * of a file that changed.
  */
 

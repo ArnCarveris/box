@@ -259,6 +259,7 @@ static void box_cmd_geometry_collect(
         const ShapeMesh *shapes = ecs_field(&it, ShapeMesh, 0);
         const WorldTransform *transforms = ecs_field(
             &it, WorldTransform, BOX_CMD_SHAPE_TRANSFORM);
+        bool spread = box_transform_spread(c->world, it.table);
         int32_t i;
         if (!cache || ecs_field_is_set(&it, BOX_CMD_SHAPE_2D)) {
             continue;
@@ -269,7 +270,7 @@ static void box_cmd_geometry_collect(
             ecs_entity_t e = it.entities[i];
             if (!c->root || ecs_map_get(&subtree, e)) {
                 box_cmd_geometry_add_shape(c, cache, e, &shapes[i],
-                    box_transform_world_field(c->world, &it, transforms, i, &t_buf));
+                    box_transform_world_field(c->world, &it, transforms, i, spread, &t_buf));
             }
         }
     }

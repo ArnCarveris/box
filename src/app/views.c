@@ -361,31 +361,9 @@ static void BoxDesignUpdate(
 {
     ecs_world_t *world = it->world;
     box_design_t *design = it->ctx;
-    vec3 min = {FLT_MAX, FLT_MAX, FLT_MAX};
-    vec3 max = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
-    bool found = false;
+    vec3 min, max;
     ecs_vec_clear(&design->points);
-    ecs_iter_t shapes = ecs_each(world, ShapeMesh);
-    while (ecs_each_next(&shapes)) {
-        for (int32_t i = 0; i < shapes.count; i ++) {
-            vec3 lo, hi;
-            ecs_entity_t scene;
-            if (box_spatial_bounds(world, shapes.entities[i], &scene, lo, hi) &&
-                scene == design->scene)
-            {
-                glm_vec3_minv(min, lo, min);
-                glm_vec3_maxv(max, hi, max);
-                found = true;
-                for (int32_t c = 0; c < 8; c ++) {
-                    float *point = *ecs_vec_append_t(NULL, &design->points, vec3);
-                    point[0] = c & 1 ? hi[0] : lo[0];
-                    point[1] = c & 2 ? hi[1] : lo[1];
-                    point[2] = c & 4 ? hi[2] : lo[2];
-                }
-            }
-        }
-    }
-
+    bool found = box_scene_bounds(world, design->scene, min, max, &design->points) > 0;
     if (!found) {
         glm_vec3_copy((vec3){-0.5f, -0.5f, -0.5f}, min);
         glm_vec3_copy((vec3){0.5f, 0.5f, 0.5f}, max);

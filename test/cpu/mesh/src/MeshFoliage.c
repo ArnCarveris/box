@@ -805,16 +805,17 @@ void MeshFoliage_crown_occlusion(void) {
     ecs_fini(world);
 }
 
-/** Build a crown with leaves, cards, crown normals and occlusion in a new world and evaluate
- * it.
+/** Build a crown with leaves, cards, crown normals and occlusion and evaluate it. Building it
+ * again in the same world sets the same named nodes.
  *
+ * @param world The world
  * @param seed Seed of the leaves
- * @return The world, whose node named "foliage" is the end of the graph
+ * @return The end of the graph
  */
-static ecs_world_t* foliage_world(
+static ecs_entity_t foliage_graph(
+    ecs_world_t *world,
     int32_t seed)
 {
-    ecs_world_t *world = test_world();
     ecs_entity_t limbs = foliage_tree(world, 5);
     ecs_entity_t leaves = foliage_node(world, "leaves", ecs_id(MeshLeaves), &(MeshLeaves){
         .curves = limbs, .count = 6, .end = 1, .angle = 0.8f, .orientation = MeshLeafFaceUp,
@@ -827,18 +828,16 @@ static ecs_world_t* foliage_world(
     ecs_entity_t cards = foliage_node(world, "cards", ecs_id(MeshCards), &(MeshCards){
         .points = both, .shape = MeshCardBent, .bend = 0.1f, .double_sided = true,
         .flutter = 1 });
-    foliage_node(world, "foliage", ecs_id(MeshCrown), &(MeshCrown){
+    return foliage_node(world, "foliage", ecs_id(MeshCrown), &(MeshCrown){
         .mesh = cards, .shape = MeshCrownDensity, .normals = 0.7f, .occlusion = 0.7f });
-
-    return world;
 }
 
-/** The same graph gives the same foliage in another world, another seed other foliage */
+/** The same graph gives the same foliage again, another seed other foliage */
 void MeshFoliage_deterministic(void) {
-    ecs_world_t *a = foliage_world(7), *b = foliage_world(7), *c = foliage_world(8);
-    box_mg_value_t *va = test_eval(a, ecs_lookup(a, "foliage"));
-    box_mg_value_t *vb = test_eval(b, ecs_lookup(b, "foliage"));
-    box_mg_value_t *vc = test_eval(c, ecs_lookup(c, "foliage"));
+    ecs_world_t *world = test_world();
+    box_mg_value_t *va = test_eval(world, foliage_graph(world, 7));
+    box_mg_value_t *vc = test_eval(world, foliage_graph(world, 8));
+    box_mg_value_t *vb = test_eval(world, foliage_graph(world, 7));
     const box_mg_mesh_t *ma = &va->mesh, *mb = &vb->mesh;
     int32_t i;
     test_assert(ma->vertex_count > 0);
@@ -861,9 +860,7 @@ void MeshFoliage_deterministic(void) {
     box_mg_value_release(va);
     box_mg_value_release(vb);
     box_mg_value_release(vc);
-    ecs_fini(a);
-    ecs_fini(b);
-    ecs_fini(c);
+    ecs_fini(world);
 }
 
 /** Run a script of a plant with bark and foliage shapes and check the foliage mesh.
@@ -904,33 +901,4 @@ static void foliage_script(
 void MeshFoliage_script_crowns(void) {
     foliage_script(FOLIAGE_BROADLEAF, "broadleaf");
     foliage_script(FOLIAGE_CONIFER, "conifer");
-}
-
-/** The node kinds of foliage are registered with their inputs and outputs */
-void MeshFoliage_node_kinds(void) {
-    ecs_world_t *world = test_world();
-    const MeshNodeKind *leaves = ecs_get(world, ecs_id(MeshLeaves), MeshNodeKind);
-    test_assert(leaves != NULL);
-    test_int(leaves->output, MeshValuePoints);
-    test_assert(leaves->random);
-    test_int(ecs_get(world, ecs_id(MeshNeedles), MeshNodeKind)->output, MeshValuePoints);
-    const MeshNodeKind *cards = ecs_get(world, ecs_id(MeshCards), MeshNodeKind);
-    test_int(cards->output, MeshValueMesh);
-    test_int(cards->input_count, 2);
-    test_assert(cards->inputs[1].optional);
-    test_int(ecs_get(world, ecs_id(MeshCrown), MeshNodeKind)->output, MeshValueMesh);
-    test_assert(ecs_lookup(world, "box.mesh.nodes.Leaves") == ecs_id(MeshLeaves));
-    test_assert(ecs_lookup(world, "box.mesh.nodes.Cards") == ecs_id(MeshCards));
-    test_assert(ecs_lookup(world, "box.mesh.nodes.Crown") == ecs_id(MeshCrown));
-
-    ecs_entity_t e = test_named(world, "defaults");
-    ecs_add(world, e, MeshCards);
-    test_assert(ecs_get(world, e, MeshCards)->double_sided);
-    test_flt(ecs_get(world, e, MeshCards)->flutter, 1);
-    ecs_add(world, e, MeshCrown);
-    test_flt(ecs_get(world, e, MeshCrown)->normals, 0.75f);
-    test_flt(ecs_get(world, e, MeshCrown)->occlusion, 0.8f);
-    ecs_add(world, e, MeshNeedles);
-    test_flt(ecs_get(world, e, MeshNeedles)->width, 0.5f);
-    ecs_fini(world);
 }

@@ -261,7 +261,6 @@ void box_gpu_effects_init(
         .maxAnisotropy = 1
     };
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
-    uint32_t black = 0;
     fx->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
     fx->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
@@ -284,10 +283,13 @@ void box_gpu_effects_init(
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &fx->bloom_layout });
     fx->sampler = box_gpu_sampler(gpu, &sampler);
-    fx->placeholder = box_gpu_fx_texture(gpu, 1, 1, BOX_GPU_HDR_FORMAT, 1);
-    fx->placeholder_view = wgpuTextureCreateView(fx->placeholder, NULL);
-    fx->placeholder_3d = box_gpu_fx_volume(gpu, 1, BOX_GPU_TONY_FORMAT, &black,
-        &fx->placeholder_3d_view);
+    fx->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = BOX_GPU_HDR_FORMAT
+    });
+    fx->placeholder_3d_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = BOX_GPU_TONY_FORMAT,
+        .dimension = WGPUTextureViewDimension_3D
+    });
     fx->unit_exposure = box_gpu_fx_buffer(gpu, sizeof(unit), WGPUBufferUsage_Storage);
     fx->no_uniforms = box_gpu_fx_buffer(gpu, BOX_GPU_FX_UNIFORMS, WGPUBufferUsage_Uniform);
     wgpuQueueWriteBuffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
@@ -412,8 +414,6 @@ void box_gpu_effects_fini(
     ecs_vec_fini_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t);
     ecs_vec_fini_t(NULL, &fx->states, box_gpu_fx_state_t*);
     ecs_vec_fini_t(NULL, &fx->targets, box_gpu_fx_target_t*);
-    box_gpu_texture_release(&fx->placeholder, &fx->placeholder_view);
-    box_gpu_texture_release(&fx->placeholder_3d, &fx->placeholder_3d_view);
     box_gpu_texture_release(&fx->tony, &fx->tony_view);
     box_gpu_texture_release(&fx->smaa_area, &fx->smaa_area_view);
     box_gpu_texture_release(&fx->smaa_search, &fx->smaa_search_view);

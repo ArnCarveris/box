@@ -350,18 +350,25 @@ void Emitter_shape_point(void) {
     ecs_fini(world);
 }
 
-void Emitter_shape_disc(void) {
+void Emitter_shapes(void) {
     // audio/emitter
     ecs_world_t *world = audio_world();
     ecs_entity_t dc = audio_dc(world, "dc", 0.01f, 48);
-    ecs_entity_t e = emitter_new(world, dc, 0.01f, 0.01f);
-    int32_t i, inner = 0, quadrants[4] = {0};
-    ecs_set(world, e, Position, {1, 2, 3});
-    emitter_edit(world, e)->shape = AudioEmitterDisc;
-    emitter_edit(world, e)->radius = 4;
-    ecs_modified(world, e, AudioEmitter);
-    emitter_log(world, &emitter_log_a, e);
-    emitter_run(world, 600, AUDIO_DT, &emitter_log_a, NULL);
+    ecs_entity_t disc = emitter_new(world, dc, 0.01f, 0.01f);
+    ecs_entity_t sphere = emitter_new(world, dc, 0.01f, 0.01f);
+    int32_t i, k, inner = 0, below = 0, high = 0, quadrants[4] = {0};
+    float share;
+    ecs_set(world, disc, Position, {1, 2, 3});
+    emitter_edit(world, disc)->shape = AudioEmitterDisc;
+    emitter_edit(world, disc)->radius = 4;
+    ecs_modified(world, disc, AudioEmitter);
+    ecs_set(world, sphere, Position, {-2, 1, 0});
+    emitter_edit(world, sphere)->shape = AudioEmitterSphere;
+    emitter_edit(world, sphere)->radius = 2;
+    ecs_modified(world, sphere, AudioEmitter);
+    emitter_log(world, &emitter_log_a, disc);
+    emitter_log(world, &emitter_log_b, sphere);
+    emitter_run(world, 600, AUDIO_DT, &emitter_log_a, &emitter_log_b);
     test_assert(emitter_log_a.count >= 900);
     for (i = 0; i < emitter_log_a.count; i ++) {
         const emitter_play_t *p = &emitter_log_a.plays[i];
@@ -373,56 +380,49 @@ void Emitter_shape_disc(void) {
         quadrants[(dx >= 0 ? 1 : 0) + (dz >= 0 ? 2 : 0)] ++;
     }
 
-    float share = (float)inner / (float)emitter_log_a.count;
+    share = (float)inner / (float)emitter_log_a.count;
     test_assert(share > 0.42f && share < 0.58f);
     for (i = 0; i < 4; i ++) {
         test_assert(quadrants[i] > emitter_log_a.count / 6);
     }
 
-    ecs_fini(world);
-}
-
-void Emitter_shape_sphere(void) {
-    // audio/emitter
-    ecs_world_t *world = audio_world();
-    ecs_entity_t dc = audio_dc(world, "dc", 0.01f, 48);
-    ecs_entity_t e = emitter_new(world, dc, 0.01f, 0.01f);
-    int32_t i, inner = 0, below = 0;
-    ecs_set(world, e, Position, {-2, 1, 0});
-    emitter_edit(world, e)->shape = AudioEmitterSphere;
-    emitter_edit(world, e)->radius = 2;
-    ecs_modified(world, e, AudioEmitter);
-    emitter_log(world, &emitter_log_a, e);
-    emitter_run(world, 600, AUDIO_DT, &emitter_log_a, NULL);
-    test_assert(emitter_log_a.count >= 900);
-    for (i = 0; i < emitter_log_a.count; i ++) {
-        const emitter_play_t *p = &emitter_log_a.plays[i];
+    test_assert(emitter_log_b.count >= 900);
+    inner = 0;
+    for (i = 0; i < emitter_log_b.count; i ++) {
+        const emitter_play_t *p = &emitter_log_b.plays[i];
         float r = emitter_distance(p, -2, 1, 0);
         test_assert(r <= 2.0f + 1e-4f);
         inner += r < 2.0f * cbrtf(0.5f);
         below += p->position[1] < 1;
     }
 
-    float share = (float)inner / (float)emitter_log_a.count;
+    share = (float)inner / (float)emitter_log_b.count;
     test_assert(share > 0.42f && share < 0.58f);
-    share = (float)below / (float)emitter_log_a.count;
+    share = (float)below / (float)emitter_log_b.count;
     test_assert(share > 0.42f && share < 0.58f);
     ecs_fini(world);
-}
 
-void Emitter_shape_hemisphere(void) {
-    // audio/emitter
-    ecs_world_t *world = audio_world();
-    ecs_entity_t dc = audio_dc(world, "dc", 0.01f, 48);
-    ecs_entity_t e = emitter_new(world, dc, 0.01f, 0.01f);
-    int32_t i, inner = 0, high = 0;
-    ecs_set(world, e, Position, {0, 3, 0});
-    emitter_edit(world, e)->shape = AudioEmitterHemisphere;
-    emitter_edit(world, e)->radius = 6;
-    ecs_modified(world, e, AudioEmitter);
-    emitter_log(world, &emitter_log_a, e);
-    emitter_run(world, 600, AUDIO_DT, &emitter_log_a, NULL);
+    world = audio_world();
+    dc = audio_dc(world, "dc", 0.01f, 48);
+    ecs_entity_t hemisphere = emitter_new(world, dc, 0.01f, 0.01f);
+    ecs_entity_t box = emitter_new(world, dc, 0.01f, 0.01f);
+    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, mean[3] = {0};
+    const float origin[3] = {5, 0, -5}, extents[3] = {1, 2, 3};
+    ecs_set(world, hemisphere, Position, {0, 3, 0});
+    emitter_edit(world, hemisphere)->shape = AudioEmitterHemisphere;
+    emitter_edit(world, hemisphere)->radius = 6;
+    ecs_modified(world, hemisphere, AudioEmitter);
+    ecs_set(world, box, Position, {5, 0, -5});
+    emitter_edit(world, box)->shape = AudioEmitterBox;
+    emitter_edit(world, box)->extents[0] = 1;
+    emitter_edit(world, box)->extents[1] = 2;
+    emitter_edit(world, box)->extents[2] = 3;
+    ecs_modified(world, box, AudioEmitter);
+    emitter_log(world, &emitter_log_a, hemisphere);
+    emitter_log(world, &emitter_log_b, box);
+    emitter_run(world, 600, AUDIO_DT, &emitter_log_a, &emitter_log_b);
     test_assert(emitter_log_a.count >= 900);
+    inner = 0;
     for (i = 0; i < emitter_log_a.count; i ++) {
         const emitter_play_t *p = &emitter_log_a.plays[i];
         float r = emitter_distance(p, 0, 3, 0);
@@ -432,36 +432,18 @@ void Emitter_shape_hemisphere(void) {
         high += p->position[1] > 6.0f;
     }
 
-    float share = (float)inner / (float)emitter_log_a.count;
+    share = (float)inner / (float)emitter_log_a.count;
     test_assert(share > 0.42f && share < 0.58f);
     test_assert(high > 0);
-    ecs_fini(world);
-}
 
-void Emitter_shape_box(void) {
-    // audio/emitter
-    ecs_world_t *world = audio_world();
-    ecs_entity_t dc = audio_dc(world, "dc", 0.01f, 48);
-    ecs_entity_t e = emitter_new(world, dc, 0.01f, 0.01f);
-    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, mean[3] = {0};
-    const float origin[3] = {5, 0, -5}, extents[3] = {1, 2, 3};
-    int32_t i, k;
-    ecs_set(world, e, Position, {5, 0, -5});
-    emitter_edit(world, e)->shape = AudioEmitterBox;
-    emitter_edit(world, e)->extents[0] = 1;
-    emitter_edit(world, e)->extents[1] = 2;
-    emitter_edit(world, e)->extents[2] = 3;
-    ecs_modified(world, e, AudioEmitter);
-    emitter_log(world, &emitter_log_a, e);
-    emitter_run(world, 600, AUDIO_DT, &emitter_log_a, NULL);
-    test_assert(emitter_log_a.count >= 900);
-    for (i = 0; i < emitter_log_a.count; i ++) {
+    test_assert(emitter_log_b.count >= 900);
+    for (i = 0; i < emitter_log_b.count; i ++) {
         for (k = 0; k < 3; k ++) {
-            float v = emitter_log_a.plays[i].position[k] - origin[k];
+            float v = emitter_log_b.plays[i].position[k] - origin[k];
             test_assert(fabsf(v) <= extents[k] + 1e-4f);
             lo[k] = v < lo[k] ? v : lo[k];
             hi[k] = v > hi[k] ? v : hi[k];
-            mean[k] += v / (float)emitter_log_a.count;
+            mean[k] += v / (float)emitter_log_b.count;
         }
     }
 
@@ -1067,6 +1049,7 @@ void Emitter_script(void) {
 void Emitter_audio_command(void) {
     // audio/emitter
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     ecs_entity_t dc = audio_dc(world, "drip", 0.5f, 100);
     ecs_entity_t e = emitter_new(world, dc, 0.1f, 0.1f);

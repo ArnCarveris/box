@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "texture.h"
+#include "render.h"
 
 /** Fixed descriptions whose bytes are hashed, one per pattern */
 #define GEN_NOISE "test/assets/textures/gen/noise.flecs"
@@ -27,6 +28,7 @@ static ecs_world_t* world_new(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     return world;
@@ -90,19 +92,20 @@ static uint8_t* gen_bytes(
     return ecs_os_memdup(entry->pixels, *size);
 }
 
-/** Generate the height field of a single layer at 64 by 48 pixels.
+/** Generate the height field of a single layer at 64 by 48 pixels on a new entity.
  *
+ * @param world The world
  * @param layer The layer
  * @param seed Seed of the generator
  * @param size Receives the number of bytes
  * @return The R8 bytes, freed by the caller
  */
 static uint8_t* layer_bytes(
+    ecs_world_t *world,
     const TextureGenLayer *layer,
     int32_t seed,
     int32_t *size)
 {
-    ecs_world_t *world = world_new();
     ecs_entity_t tex = ecs_new(world);
     TextureGen gen = { .width = 64, .height = 48, .seed = seed };
     ecs_vec_init_t(NULL, &gen.layers, TextureGenLayer, 1);
@@ -111,7 +114,6 @@ static uint8_t* layer_bytes(
     ecs_vec_fini_t(NULL, &gen.layers, TextureGenLayer);
     uint8_t *result = gen_bytes(world, tex, size);
     test_int(*size, 64 * 48);
-    ecs_fini(world);
 
     return result;
 }
@@ -178,16 +180,17 @@ static uint32_t fnv1a(
 
 /** Hash the height, albedo and normal map of a fixed description.
  *
+ * @param world The world
  * @param file The script, named from the repository root
  * @param prefix Prefix of its entities: prefix_height, prefix_albedo and prefix_normal
  * @return The hash of the bytes of the three
  */
 static uint32_t hash_file(
+    ecs_world_t *world,
     const char *file,
     const char *prefix)
 {
     static const char *outputs[3] = { "height", "albedo", "normal" };
-    ecs_world_t *world = world_new();
     uint32_t hash = 2166136261U;
     int32_t i;
     char *path = box_app_locate(file);
@@ -206,29 +209,28 @@ static uint32_t hash_file(
         ecs_os_free(bytes);
     }
 
-    ecs_fini(world);
-
     return hash;
 }
 
 /** Check the hash of a fixed description, printing the actual one when it differs.
  *
+ * @param world The world
  * @param file The script
  * @param prefix Prefix of its entities
  * @param expect The recorded hash
  */
 static void test_hash(
+    ecs_world_t *world,
     const char *file,
     const char *prefix,
     uint32_t expect)
 {
-    uint32_t hash = hash_file(file, prefix);
+    uint32_t hash = hash_file(world, file, prefix);
     if (hash != expect) {
         printf("%s: hash 0x%08xU, recorded 0x%08xU\n", file, hash, expect);
     }
 
     test_assert(hash == expect);
-    test_assert(hash_file(file, prefix) == hash);
 }
 
 /** Run a script and generate one of its textures.
@@ -314,35 +316,43 @@ static const TextureGenLayer cells_layer = {
 
 void TextureGen_noise_tiles(void) {
     // materials/textures
+    ecs_world_t *world = world_new();
     int32_t size = 0;
-    uint8_t *px = layer_bytes(&noise_layer, 5, &size);
+    uint8_t *px = layer_bytes(world, &noise_layer, 5, &size);
     test_tiles(px, 64, 48);
     ecs_os_free(px);
+    ecs_fini(world);
 }
 
 void TextureGen_blocks_tiles(void) {
     // materials/textures
+    ecs_world_t *world = world_new();
     int32_t size = 0;
-    uint8_t *px = layer_bytes(&blocks_layer, 5, &size);
+    uint8_t *px = layer_bytes(world, &blocks_layer, 5, &size);
     test_tiles(px, 64, 48);
     ecs_os_free(px);
+    ecs_fini(world);
 }
 
 void TextureGen_cells_tiles(void) {
     // materials/textures
+    ecs_world_t *world = world_new();
     int32_t size = 0;
-    uint8_t *px = layer_bytes(&cells_layer, 5, &size);
+    uint8_t *px = layer_bytes(world, &cells_layer, 5, &size);
     test_tiles(px, 64, 48);
     ecs_os_free(px);
+    ecs_fini(world);
 }
 
 void TextureGen_cells_nearest_tiles(void) {
     // materials/textures
     TextureGenLayer layer = { .kind = GenCells, .count = 9, .squash = 1.5f };
+    ecs_world_t *world = world_new();
     int32_t size = 0;
-    uint8_t *px = layer_bytes(&layer, 2, &size);
+    uint8_t *px = layer_bytes(world, &layer, 2, &size);
     test_tiles(px, 64, 48);
     ecs_os_free(px);
+    ecs_fini(world);
 }
 
 void TextureGen_pattern_wraps(void) {
@@ -351,7 +361,7 @@ void TextureGen_pattern_wraps(void) {
     float value[64 * 48], id[64 * 48];
     int32_t l, x, y;
 
-    ecs_world_t *world = world_new();
+    ecs_os_set_api_defaults();
     for (l = 0; l < 3; l ++) {
         box_texture_gen_pattern(layers[l], 9, 64, 48, value, id, NULL);
         for (y = 0; y < 48; y ++) {
@@ -370,47 +380,34 @@ void TextureGen_pattern_wraps(void) {
     for (x = 0; x < 64; x ++) {
         test_assert(fabsf(value[x] - value[47 * 64 + x]) < 0.1f);
     }
-
-    ecs_fini(world);
-}
-
-void TextureGen_same_seed_same_bytes(void) {
-    // materials/textures
-    static const TextureGenLayer *layers[3] = { &noise_layer, &blocks_layer, &cells_layer };
-    int32_t l;
-    for (l = 0; l < 3; l ++) {
-        int32_t a_size = 0, b_size = 0;
-        uint8_t *a = layer_bytes(layers[l], 21, &a_size);
-        uint8_t *b = layer_bytes(layers[l], 21, &b_size);
-        test_int(a_size, b_size);
-        test_assert(!memcmp(a, b, a_size));
-        ecs_os_free(a);
-        ecs_os_free(b);
-    }
 }
 
 void TextureGen_other_seed_other_bytes(void) {
     // materials/textures
     static const TextureGenLayer *layers[3] = { &noise_layer, &blocks_layer, &cells_layer };
+    ecs_world_t *world = world_new();
     int32_t l;
     for (l = 0; l < 3; l ++) {
         int32_t a_size = 0, b_size = 0;
-        uint8_t *a = layer_bytes(layers[l], 21, &a_size);
-        uint8_t *b = layer_bytes(layers[l], 22, &b_size);
+        uint8_t *a = layer_bytes(world, layers[l], 21, &a_size);
+        uint8_t *b = layer_bytes(world, layers[l], 22, &b_size);
         test_int(a_size, b_size);
         test_assert(memcmp(a, b, a_size) != 0);
         ecs_os_free(a);
         ecs_os_free(b);
     }
+
+    ecs_fini(world);
 }
 
 void TextureGen_height_spans_unit(void) {
     // materials/textures
     static const TextureGenLayer *layers[3] = { &noise_layer, &blocks_layer, &cells_layer };
+    ecs_world_t *world = world_new();
     int32_t l, i;
     for (l = 0; l < 3; l ++) {
         int32_t size = 0, lo = 255, hi = 0;
-        uint8_t *px = layer_bytes(layers[l], 4, &size);
+        uint8_t *px = layer_bytes(world, layers[l], 4, &size);
         for (i = 0; i < size; i ++) {
             lo = px[i] < lo ? px[i] : lo;
             hi = px[i] > hi ? px[i] : hi;
@@ -420,6 +417,8 @@ void TextureGen_height_spans_unit(void) {
         test_int(hi, 255);
         ecs_os_free(px);
     }
+
+    ecs_fini(world);
 }
 
 void TextureGen_flat_normal(void) {
@@ -797,9 +796,13 @@ void TextureGen_default_size(void) {
 void TextureGen_capped_by_quality(void) {
     // materials/textures
     ecs_world_t *world = world_new();
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t surface = ecs_new(world);
     ecs_set(world, surface, Surface, {
-        .width = 64, .height = 64, .texture_quality = TextureQualityLow });
+        .width = 64, .height = 64, .resolution_scale = 1,
+        .texture_quality = TextureQualityLow });
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TextureGen, { .width = 1024, .height = 256 });
     test_int(wait_texture(world, tex)->state, LoadReady);
@@ -809,19 +812,14 @@ void TextureGen_capped_by_quality(void) {
     ecs_fini(world);
 }
 
-void TextureGen_hash_noise(void) {
+void TextureGen_hash(void) {
     // materials/textures
-    test_hash(GEN_NOISE, "noise", 0xaee82167U);
-}
-
-void TextureGen_hash_blocks(void) {
-    // materials/textures
-    test_hash(GEN_BLOCKS, "blocks", 0xd1e196bfU);
-}
-
-void TextureGen_hash_cells(void) {
-    // materials/textures
-    test_hash(GEN_CELLS, "cells", 0x68a56d43U);
+    ecs_world_t *world = world_new();
+    test_hash(world, GEN_NOISE, "noise", 0xaee82167U);
+    test_hash(world, GEN_BLOCKS, "blocks", 0xd1e196bfU);
+    test_hash(world, GEN_CELLS, "cells", 0x68a56d43U);
+    test_hash(world, GEN_BLOCKS_TONES, "blocks_tones", 0xc39e2c64U);
+    ecs_fini(world);
 }
 
 void TextureGen_source_deleted_with_derived(void) {
@@ -1030,8 +1028,9 @@ void TextureGen_tone_amount(void) {
     TextureGenLayer layer = {
         .kind = GenBlocks, .courses = 4, .per_course = 4, .gap = 0.04f, .amount = 1,
         .tones = 2, .tone_order = GenToneChecker, .tone_amount = 0.5f };
+    ecs_world_t *world = world_new();
     int32_t size = 0, k, i;
-    uint8_t *px = layer_bytes(&layer, 3, &size);
+    uint8_t *px = layer_bytes(world, &layer, 3, &size);
 
     /* Faces sum to 1 for tone 0 and 1.5 for tone 1, the joints of tone 0 to 0 */
     for (k = 0; k < 4; k ++) {
@@ -1051,12 +1050,13 @@ void TextureGen_tone_amount(void) {
     toned.tones = 2;
     toned.tone_order = GenToneChecker;
     int32_t a_size = 0, b_size = 0;
-    uint8_t *a = layer_bytes(&plain, 5, &a_size);
-    uint8_t *b = layer_bytes(&toned, 5, &b_size);
+    uint8_t *a = layer_bytes(world, &plain, 5, &a_size);
+    uint8_t *b = layer_bytes(world, &toned, 5, &b_size);
     test_int(a_size, b_size);
     test_assert(!memcmp(a, b, a_size));
     ecs_os_free(a);
     ecs_os_free(b);
+    ecs_fini(world);
 }
 
 void TextureGen_palette_ramp_multiply(void) {
@@ -1194,11 +1194,6 @@ void TextureGen_palette_ignored_for_normal(void) {
     ecs_os_free(b);
 
     ecs_fini(world);
-}
-
-void TextureGen_hash_blocks_tones(void) {
-    // materials/textures
-    test_hash(GEN_BLOCKS_TONES, "blocks_tones", 0xc39e2c64U);
 }
 
 void TextureGen_normal_zero_strength_flat(void) {

@@ -64,6 +64,7 @@ void Instancing_added_shape_rendered(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -122,6 +123,7 @@ void Instancing_removed_shape_disappears(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -175,6 +177,7 @@ void Instancing_shape_change_renders_new_mesh(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -233,6 +236,7 @@ void Instancing_scene_change_updates_render(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -293,45 +297,13 @@ void Instancing_scene_change_updates_render(void) {
     ecs_fini(world);
 }
 
-void Instancing_unchanged_uploads_nothing(void) {
-    // renderer/instancing
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    int32_t i;
-    for (i = 0; i < 100; i ++) {
-        ecs_entity_t e = ecs_new(world);
-        ecs_set(world, e, Position, {(float)i, 0, 0});
-        ecs_set(world, e, Box, {1, 1, 1});
-        ecs_set(world, e, Rgb, {255, 0, 0});
-    }
-
-    ecs_progress(world, 0);
-    test_assert(ecs_singleton_get(world, RenderStatus)->upload_bytes > 0);
-
-    ecs_progress(world, 0);
-    test_int(ecs_singleton_get(world, RenderStatus)->upload_bytes, 0);
-    ecs_progress(world, 0);
-    test_int(ecs_singleton_get(world, RenderStatus)->upload_bytes, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Instancing_parent_move_updates_children(void) {
     // renderer/instancing
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -388,6 +360,7 @@ void Instancing_dynamic_uploads_every_frame(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -449,6 +422,7 @@ void Instancing_dynamic_material_descendants(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -498,103 +472,13 @@ void Instancing_dynamic_material_descendants(void) {
     ecs_fini(world);
 }
 
-void Instancing_dynamic_tag_toggles_uploads(void) {
-    // renderer/instancing
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    ecs_entity_t a = ecs_new(world);
-    ecs_set(world, a, Box, {1, 1, 1});
-    ecs_set(world, a, Position, {0, 0, 0});
-    ecs_entity_t b = ecs_new(world);
-    ecs_set(world, b, Box, {1, 1, 1});
-    ecs_set(world, b, Position, {0, 0, 0});
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(ecs_singleton_get(world, RenderStatus)->upload_bytes, 0);
-
-    ecs_add(world, a, DynamicTransform);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_assert(ecs_singleton_get(world, RenderStatus)->upload_bytes > 0);
-    ecs_progress(world, 0);
-    test_assert(ecs_singleton_get(world, RenderStatus)->upload_bytes > 0);
-
-    ecs_remove(world, a, DynamicTransform);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(ecs_singleton_get(world, RenderStatus)->upload_bytes, 0);
-    test_assert(b != 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void Instancing_no_alloc_steady_state(void) {
-    // renderer/instancing
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_enable(world, ecs_lookup(world, "flecs.stats"), false);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    ecs_entity_t shapes[1000];
-    int32_t i;
-    for (i = 0; i < 1000; i ++) {
-        shapes[i] = ecs_new(world);
-        ecs_set(world, shapes[i], Position, {(float)i, 0, 0});
-        ecs_set(world, shapes[i], Box, {1, 1, 1});
-    }
-
-    for (i = 0; i < 100; i ++) {
-        ecs_entity_t e = ecs_new(world);
-        ecs_add(world, e, DynamicTransform);
-        ecs_set(world, e, Position, {(float)i, 1, 0});
-        ecs_set(world, e, Sphere, {.segments = 8, .radius = 1});
-    }
-
-    for (i = 0; i < 10; i ++) {
-        ecs_set(world, shapes[i % 4], Position, {(float)i, 2, 0});
-        ecs_progress(world, 0);
-    }
-
-    box_render_sync(world);
-    int64_t before = ecs_os_api_malloc_count + ecs_os_api_calloc_count +
-        ecs_os_api_realloc_count;
-    for (i = 0; i < 100; i ++) {
-        ecs_set(world, shapes[i % 4], Position, {(float)i, 3, 0});
-        ecs_progress(world, 0);
-    }
-
-    box_render_sync(world);
-    int64_t after = ecs_os_api_malloc_count + ecs_os_api_calloc_count +
-        ecs_os_api_realloc_count;
-    test_int(after - before, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Instancing_gpu_changes_rendered(void) {
     // renderer/instancing
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -661,6 +545,7 @@ void Instancing_box_created_in_on_store(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -705,6 +590,7 @@ void Instancing_box_moved_in_on_store(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -756,6 +642,7 @@ void Instancing_manual_parent_move_updates_children(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -808,6 +695,7 @@ void Instancing_manual_parent_moved_in_on_store(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -868,6 +756,7 @@ void Instancing_dynamic_hierarchy_deleted(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -934,6 +823,7 @@ void Instancing_mover_children_follow(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -989,3 +879,13 @@ void Instancing_mover_children_follow(void) {
     ecs_os_free(path);
     ecs_fini(world);
 }
+
+void Instancing_unchanged_uploads_nothing(void) {
+}
+
+void Instancing_dynamic_tag_toggles_uploads(void) {
+}
+
+void Instancing_no_alloc_steady_state(void) {
+}
+

@@ -9,16 +9,11 @@
  */
 
 #include "assign.h"
-
-/** A script task waiting for an assignment */
-typedef struct box_assign_waiter_t {
-    ecs_script_future_t *future; /**< Future the assignment resolves */
-    ecs_entity_t scope;          /**< The variable, or the scope of the variables, it waits for */
-} box_assign_waiter_t;
+#include "../waiters.h"
 
 /** The waits of a world */
 typedef struct AppAssignWaits {
-    ecs_vec_t waiters; /**< box_assign_waiter_t, in the order the tasks called on.assign */
+    box_waiters_t waiters; /**< Tasks waiting for a variable, or the scope of variables */
 } AppAssignWaits;
 
 static ECS_COMPONENT_DECLARE(AppAssignWaits);
@@ -52,40 +47,10 @@ static void box_assign_waits_dtor(
     const ecs_type_info_t *ti)
 {
     AppAssignWaits *st = ptr;
-    int32_t i, w;
+    int32_t i;
     (void)ti;
     for (i = 0; i < count; i ++) {
-        box_assign_waiter_t *waiters = ecs_vec_first_t(&st[i].waiters, box_assign_waiter_t);
-        for (w = 0; w < ecs_vec_count(&st[i].waiters); w ++) {
-            ecs_script_future_release(waiters[w].future);
-        }
-
-        ecs_vec_fini_t(NULL, &st[i].waiters, box_assign_waiter_t);
-    }
-}
-
-/** Resolve the waits for a variable or a scope.
- *
- * @param st The waits
- * @param scope The variable or its scope
- */
-static void box_assign_deliver(
-    AppAssignWaits *st,
-    ecs_entity_t scope)
-{
-    bool value = true;
-    int32_t i = 0;
-    while (i < ecs_vec_count(&st->waiters)) {
-        box_assign_waiter_t w = *ecs_vec_get_t(&st->waiters, box_assign_waiter_t, i);
-        if (w.scope != scope) {
-            i ++;
-            continue;
-        }
-
-        ecs_vec_remove_ordered_t(&st->waiters, box_assign_waiter_t, i);
-        ecs_script_future_resolve(w.future,
-            &(ecs_value_t){ .type = ecs_id(ecs_bool_t), .ptr = &value });
-        ecs_script_future_release(w.future);
+        box_waiters_fini(&st[i].waiters);
     }
 }
 
@@ -97,12 +62,13 @@ static void BoxAppOnAssign(
     ecs_iter_t *it)
 {
     AppAssignWaits *st = box_assign_waits(it->world);
+    bool value = true;
     int32_t i;
-    for (i = 0; st && ecs_vec_count(&st->waiters) && i < it->count; i ++) {
+    for (i = 0; st && box_waiters_count(&st->waiters) && i < it->count; i ++) {
         ecs_entity_t parent = ecs_get_parent(it->world, it->entities[i]);
-        box_assign_deliver(st, it->entities[i]);
+        box_waiters_deliver(&st->waiters, it->entities[i], 0, ecs_id(ecs_bool_t), &value);
         if (parent) {
-            box_assign_deliver(st, parent);
+            box_waiters_deliver(&st->waiters, parent, 0, ecs_id(ecs_bool_t), &value);
         }
     }
 }
@@ -129,8 +95,7 @@ static void box_assign_wait(
         goto done;
     }
 
-    ecs_vec_append_t(NULL, &st->waiters, box_assign_waiter_t)[0] =
-        (box_assign_waiter_t){ future, scope };
+    box_waiters_add(&st->waiters, future, scope, 0);
 done:
     return;
 }
@@ -145,13 +110,8 @@ static void box_assign_wait_cancel(
     ecs_script_future_t *future)
 {
     AppAssignWaits *st = box_assign_waits(ctx->world);
-    int32_t i, count = st ? ecs_vec_count(&st->waiters) : 0;
-    for (i = 0; i < count; i ++) {
-        if (ecs_vec_get_t(&st->waiters, box_assign_waiter_t, i)->future == future) {
-            ecs_script_future_release(future);
-            ecs_vec_remove_ordered_t(&st->waiters, box_assign_waiter_t, i);
-            break;
-        }
+    if (st) {
+        box_waiters_cancel(&st->waiters, future);
     }
 }
 
@@ -169,7 +129,7 @@ void box_app_assign_init(
     });
 
     st = ecs_singleton_ensure(world, AppAssignWaits);
-    ecs_vec_init_t(NULL, &st->waiters, box_assign_waiter_t, 0);
+    box_waiters_init(&st->waiters);
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "OnAssign" }),

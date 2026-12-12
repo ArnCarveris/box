@@ -107,8 +107,8 @@ struct box_gpu_gtao_t {
     WGPUPipelineLayout upsample_pipeline_layout; /**< Pipeline layout of the upsample */
     WGPURenderPipeline upsample;    /**< Bilateral upsample of a half resolution term */
     int32_t revision;               /**< Revision of the Gtao shader of the pipelines */
-    WGPUTexture white;              /**< 1x1 R32Float of 1, the AO of a view without Gtao */
-    WGPUTextureView white_view;     /**< View of the white image */
+    WGPUTextureView white_view;     /**< One texel R32Float of 1, the AO of a view without
+                                     *   Gtao */
     ecs_vec_t views;                /**< box_gpu_gtao_view_t* */
 };
 
@@ -212,7 +212,6 @@ void box_gpu_gtao_init(
         box_gpu_gtao_entry(8, frag, BOX_GPU_GTAO_READ),
         box_gpu_gtao_entry(11, frag, BOX_GPU_GTAO_READ)
     };
-    float one = 1.0f;
     g->layouts[BOX_GPU_GTAO_PREFILTER] = box_gpu_gtao_layout(gpu, prefilter, 6,
         &g->pipeline_layouts[BOX_GPU_GTAO_PREFILTER]);
     g->layouts[BOX_GPU_GTAO_PREFILTER_LAST] = box_gpu_gtao_layout(gpu, last, 3,
@@ -224,19 +223,11 @@ void box_gpu_gtao_init(
     g->layouts[BOX_GPU_GTAO_DENOISE_FINAL] = g->layouts[BOX_GPU_GTAO_DENOISE];
     g->pipeline_layouts[BOX_GPU_GTAO_DENOISE_FINAL] = g->pipeline_layouts[BOX_GPU_GTAO_DENOISE];
     g->upsample_layout = box_gpu_gtao_layout(gpu, upsample, 4, &g->upsample_pipeline_layout);
-    g->white = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
+    g->white_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_GTAO_FORMAT,
-        .mipLevelCount = 1,
-        .sampleCount = 1
+        .size = sizeof(float),
+        .texel.f32 = { 1.0f }
     });
-    g->white_view = wgpuTextureCreateView(g->white, NULL);
-    WGPUTexelCopyTextureInfo dst = { .texture = g->white, .aspect = WGPUTextureAspect_All };
-    WGPUTexelCopyBufferLayout layout = { .bytesPerRow = sizeof(float), .rowsPerImage = 1 };
-    WGPUExtent3D extent = { 1, 1, 1 };
-    wgpuQueueWriteTexture(gpu->queue, &dst, &one, sizeof(one), &layout, &extent);
     ecs_vec_init_t(NULL, &g->views, box_gpu_gtao_view_t*, 0);
     gpu->gtao = g;
 }
@@ -335,7 +326,6 @@ void box_gpu_gtao_fini(
 
     wgpuPipelineLayoutRelease(g->upsample_pipeline_layout);
     wgpuBindGroupLayoutRelease(g->upsample_layout);
-    box_gpu_texture_release(&g->white, &g->white_view);
     ecs_os_free(g);
     gpu->gtao = NULL;
 done:

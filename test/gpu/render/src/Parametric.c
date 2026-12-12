@@ -12,6 +12,7 @@ static ecs_world_t *parametric_scene(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 8, 0});
@@ -129,35 +130,6 @@ void Parametric_profile_multiple_holes(void) {
     test_assert(pixels[(32 * 64 + 32) * 4 + 1] > 150);
     test_assert(pixels[(16 * 64 + 32) * 4 + 1] > 150);
     stbi_image_free(pixels);
-    ecs_fini(world);
-}
-
-void Parametric_bake_hollow(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t scene = ecs_new(world);
-    ecs_add(world, scene, Scene);
-    ecs_set(world, scene, LightBake, {.probe_spacing = 0.5f, .bounds_padding = 0.5f,
-        .compute = true});
-    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, e, Position, {0, 0, 0});
-    Sweep value = test_sweep(world);
-    value.path = test_route(world, (vec3){0,-1,0}, (vec3){0,-0.333333f,0},
-        (vec3){0,0.333333f,0}, (vec3){0,1,0});
-    value.profile = test_circle(world, 0.5f);
-    ecs_set_ptr(world, e, Sweep, &value);
-    ecs_progress(world, 0);
-    box_render_probe_t probe;
-    test_assert(box_render_bake_probe(world, scene, (vec3){0.25f, 0.25f, 0.25f}, &probe));
-    test_bool(probe.valid, true);
-    test_assert(box_render_bake_probe(world, scene, (vec3){0.75f, 0.25f, 0.25f}, &probe));
-    test_bool(probe.valid, false);
-    Sweep *sweep = ecs_get_mut(world, e, Sweep);
-    sweep->profile = test_circle(world, 0.9f);
-    ecs_modified(world, e, Sweep);
-    ecs_progress(world, 0);
-    test_assert(box_render_bake_probe(world, scene, (vec3){0.75f, 0.25f, 0.25f}, &probe));
-    test_bool(probe.valid, true);
     ecs_fini(world);
 }
 

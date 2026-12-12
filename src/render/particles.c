@@ -524,8 +524,9 @@ static void box_particles_pool_free(
         box_particles_table_free(s, p, pool);
     }
 
-    box_particle_rows_release(&s->curves, &pool->curves);
-    box_particle_rows_motion_release(&s->curves, &pool->motion);
+    box_particle_rows_release(&s->curves, &pool->curves.head);
+    box_particle_rows_release(&s->curves, &pool->motion.head);
+    pool->motion.active = false;
 
     if (!pool->lingering) {
         ecs_map_remove(&s->by_entity, pool->entity);
@@ -579,7 +580,7 @@ static void box_particles_table_update(
         ? ecs_get(world, source, ShapeMesh)
         : NULL;
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
-    uint32_t mesh = shape ? shape->mesh : 0;
+    uint32_t mesh = shape ? (shape->render_mesh ? shape->render_mesh : shape->mesh) : 0;
     vec3 scale = {0, 0, 0};
     if (shape) {
         glm_vec3_copy(ECS_CONST_CAST(float*, shape->scale), scale);
@@ -1255,33 +1256,6 @@ static uint32_t box_particles_texture(
     return result;
 }
 
-/** Evaluate the curve of a ParticleLight with the curve module, exactly at its time. Lights are
- * evaluated here on the CPU, not from the curve table; a curve without keys or a bad one, also
- * one with max_keys, which its validate hook logged, is 1.
- *
- * With loop the curve loops over a period of 1, so a Catmull-Rom curve from 0 to 1 takes its
- * end neighbours across the wrap.
- *
- * @param curve The curve, its times from 0 to 1 of the period
- * @param loop Whether the curve repeats every period
- * @param t The time over the period, 0 to 1
- * @return The value
- */
-static float box_particles_light_curve(
-    const ParticleCurve *curve,
-    bool loop,
-    float t)
-{
-    Curve view = { .kind = curve->kind, .keys = curve->keys };
-    float result = 1.0f;
-    if (ecs_vec_count(&curve->keys) && box_particle_light_curve_valid(curve)) {
-        result = box_curve_loop_value(&view, loop ? 1.0f : 0.0f, t, 1.0f);
-        result = isfinite(result) ? result : 1.0f;
-    }
-
-    return result;
-}
-
 /** Get the intensity a ParticleLight gives its light.
  *
  * @param light The ParticleLight
@@ -1300,13 +1274,8 @@ static float box_particles_light_value(
     uint64_t fade = box_particle_us(light->fade);
     float result = light->intensity, t;
     if (period) {
-        if (light->loop) {
-            t = (float)((double)(time % period) / (double)period);
-        } else {
-            t = time >= period ? 1.0f : (float)((double)time / (double)period);
-        }
-
-        result *= box_particles_light_curve(&light->curve, light->loop, t);
+        t = box_particle_clock_t(light->loop, period, time);
+        result *= box_particle_clock_curve(&light->curve, light->loop, t);
     }
 
     if (stopped) {
@@ -1539,8 +1508,8 @@ static void box_particles_emitter(
     }
 
     box_render_particles_sampled(world, collision, emitter, entry);
-    entry->curves = pool->curved && (box_particle_rows_used(&pool->curves) ||
-        box_particle_rows_motion_used(&pool->motion))
+    entry->curves = pool->curved && (box_particle_rows_used(&pool->curves.head) ||
+        box_particle_rows_used(&pool->motion.head))
         ? BOX_RENDER_BUFFER_PARTICLE_CURVES
         : 0;
     entry->block.count = count;
@@ -1703,6 +1672,7 @@ static void BoxRenderExtractParticles(
     while (ecs_query_next(&qit)) {
         const ParticleEmitter *emitters = ecs_field(&qit, ParticleEmitter, 0);
         const WorldTransform *transforms = ecs_field(&qit, WorldTransform, 1);
+        bool spread = box_transform_spread(world, qit.table);
         ParticlePlayback *playbacks = ecs_field(&qit, ParticlePlayback, 3);
         const ParticleCurves *curves = ecs_field(&qit, ParticleCurves, 4);
         const ParticleAppearance *looks = ecs_field(&qit, ParticleAppearance, 5);
@@ -1724,7 +1694,7 @@ static void BoxRenderExtractParticles(
         for (i = 0; i < qit.count; i ++) {
             WorldTransform buf, followed;
             const WorldTransform *t = shared ? &transforms[0] :
-                box_transform_world_field(world, &qit, transforms, i, &buf);
+                box_transform_world_field(world, &qit, transforms, i, spread, &buf);
             t = box_render_particles_follow(world, &emitters[i], t, &followed);
             box_particles_light_t light = {
                 .light = lights ? &lights[lights_shared ? 0 : i] : NULL,

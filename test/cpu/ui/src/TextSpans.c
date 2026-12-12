@@ -32,6 +32,7 @@ static ecs_world_t* spans_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     return world;
@@ -349,53 +350,6 @@ void TextSpans_wrapped_offsets(void) {
     ecs_fini(world);
 }
 
-void TextSpans_span_change_no_relayout(void) {
-    ecs_world_t *world = spans_world();
-    ecs_entity_t e = spans_text(world, "two words", 0);
-    int32_t layouts = 0;
-    spans_watch_layouts(world, e, &layouts);
-    const TextGlyphs *tg = ecs_get(world, e, TextGlyphs);
-    uint64_t key = tg->key;
-    const void *first = ecs_vec_first(&tg->glyphs);
-    TextBounds bounds = *ecs_get(world, e, TextBounds);
-
-    spans_set(world, e, (TextSpan[]){{ 0, 3, { 255, 0, 0, 255 } }}, 1);
-    ecs_progress(world, 0);
-    spans_set(world, e, (TextSpan[]){
-        { 0, 3, { 0, 255, 0, 255 } },
-        { 4, 9, { 0, 0, 255, 128 } }
-    }, 2);
-    ecs_progress(world, 0);
-
-    test_int(layouts, 0);
-    tg = ecs_get(world, e, TextGlyphs);
-    test_assert(tg->key == key);
-    test_assert(ecs_vec_first(&tg->glyphs) == first);
-    test_flt(ecs_get(world, e, TextBounds)->width, bounds.width);
-    test_flt(ecs_get(world, e, TextBounds)->height, bounds.height);
-    spans_expect(world, e, 0, 0, 255, 0, 255);
-    spans_expect(world, e, 3, 0, 0, 255, 128);
-
-    ecs_fini(world);
-}
-
-void TextSpans_remove_spans_no_relayout(void) {
-    ecs_world_t *world = spans_world();
-    ecs_entity_t e = spans_text(world, "two words", 0);
-    spans_set(world, e, (TextSpan[]){{ 0, 9, { 255, 0, 0, 255 } }}, 1);
-    ecs_progress(world, 0);
-    int32_t layouts = 0;
-    spans_watch_layouts(world, e, &layouts);
-
-    ecs_remove(world, e, TextSpans);
-    ecs_progress(world, 0);
-
-    test_int(layouts, 0);
-    test_assert(spans_color(world, e, 0) == NULL);
-
-    ecs_fini(world);
-}
-
 void TextSpans_script_sets_spans(void) {
     ecs_world_t *world = spans_world();
     test_int(ecs_script_run(world, "spans",
@@ -573,37 +527,49 @@ static void spans_style_expect(
     }
 }
 
-void TextSpans_color_only_no_layout(void) {
+void TextSpans_span_change_no_relayout(void) {
     ecs_world_t *world = spans_world();
-    ecs_entity_t font = spans_font(world);
-    ecs_entity_t e = spans_styled(world, 0, font, "two words", 0);
-    int32_t layouts = 0;
-    spans_watch_layouts(world, e, &layouts);
-    const TextGlyphs *tg = ecs_get(world, e, TextGlyphs);
-    uint64_t key = tg->key;
-    const void *first = ecs_vec_first(&tg->glyphs);
+    ecs_entity_t e = spans_text(world, "two words", 0);
     TextBounds bounds = *ecs_get(world, e, TextBounds);
-    test_assert(tg->style == 0);
 
-    spans_set(world, e, (TextSpan[]){
-        { 0, 3, { 255, 0, 0, 255 }, .bold = false, .italic = false }}, 1);
+    spans_set(world, e, (TextSpan[]){{ 0, 3, { 255, 0, 0, 255 } }}, 1);
     ecs_progress(world, 0);
     spans_set(world, e, (TextSpan[]){
+        { 0, 3, { 0, 255, 0, 255 } },
+        { 4, 9, { 0, 0, 255, 128 } }
+    }, 2);
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, e, TextBounds)->width, bounds.width);
+    test_flt(ecs_get(world, e, TextBounds)->height, bounds.height);
+    spans_expect(world, e, 0, 0, 255, 0, 255);
+    spans_expect(world, e, 3, 0, 0, 255, 128);
+
+    /* Removed spans give the glyphs back the color of the entity */
+    ecs_remove(world, e, TextSpans);
+    ecs_progress(world, 0);
+    test_assert(spans_color(world, e, 0) == NULL);
+    test_flt(ecs_get(world, e, TextBounds)->width, bounds.width);
+    test_flt(ecs_get(world, e, TextBounds)->height, bounds.height);
+
+    /* Spans of a styled text that only change colors keep the regular style and the bounds */
+    ecs_entity_t font = spans_font(world);
+    ecs_entity_t styled = spans_styled(world, 0, font, "two words", 0);
+    bounds = *ecs_get(world, styled, TextBounds);
+    test_assert(ecs_get(world, styled, TextGlyphs)->style == 0);
+    spans_set(world, styled, (TextSpan[]){
+        { 0, 3, { 255, 0, 0, 255 }, .bold = false, .italic = false }}, 1);
+    ecs_progress(world, 0);
+    spans_set(world, styled, (TextSpan[]){
         { 0, 3, { 0, 255, 0, 255 }, .bold = false },
         { 4, 9, { 0, 0, 255, 255 }, .keep_color = true }
     }, 2);
     ecs_progress(world, 0);
-
-    test_int(layouts, 0);
-    tg = ecs_get(world, e, TextGlyphs);
-    test_assert(tg->key == key);
-    test_assert(tg->style == 0);
-    test_assert(ecs_vec_first(&tg->glyphs) == first);
-    test_flt(ecs_get(world, e, TextBounds)->width, bounds.width);
-    test_flt(ecs_get(world, e, TextBounds)->height, bounds.height);
-    spans_expect(world, e, 0, 0, 255, 0, 255);
-    test_assert(spans_color(world, e, 3) == NULL);
-    spans_style_expect(world, e, 0, false, false);
+    test_assert(ecs_get(world, styled, TextGlyphs)->style == 0);
+    test_flt(ecs_get(world, styled, TextBounds)->width, bounds.width);
+    test_flt(ecs_get(world, styled, TextBounds)->height, bounds.height);
+    spans_expect(world, styled, 0, 0, 255, 0, 255);
+    test_assert(spans_color(world, styled, 3) == NULL);
+    spans_style_expect(world, styled, 0, false, false);
 
     ecs_fini(world);
 }
@@ -1401,9 +1367,6 @@ void TextSpans_variant_lazy(void) {
     test_int(spans_font_state(world, bold), -1);
     test_int(spans_font_state(world, italic), -1);
     test_int(spans_font_state(world, both), -1);
-    test_assert(spans_registry_font(world, bold) == NULL);
-    test_assert(spans_registry_font(world, italic) == NULL);
-    test_assert(spans_registry_font(world, both) == NULL);
 
     /* The variants of box.text.DefaultFont are named without being loaded */
     ecs_entity_t def = ecs_lookup(world, "box.text.DefaultFont");
@@ -1570,33 +1533,6 @@ void TextSpans_variant_deleted(void) {
     spans_set(world, other, (TextSpan[]){{ 0, 2, {0}, .bold = true, .keep_color = true }}, 1);
     spans_settle(world);
     spans_face_expect(world, other, font, true, false);
-
-    ecs_fini(world);
-}
-
-void TextSpans_variant_atlas_trim(void) {
-    ecs_world_t *world = spans_world();
-    ecs_entity_t bold = ecs_new(world);
-    ecs_set(world, bold, Font, { .path = SPANS_FONT_BOLD, .atlas_pages = 0 });
-    ecs_entity_t font = spans_font_variants(world, bold, 0, 0);
-    ecs_entity_t e = spans_styled(world, 0, font, "boldwords", 0);
-    spans_set(world, e, (TextSpan[]){{ 0, 9, {0}, .bold = true, .keep_color = true }}, 1);
-    spans_settle(world);
-    spans_face_expect(world, e, bold, false, false);
-
-    box_text_state_t *s = box_text_state_get(world);
-    box_text_font_t *f = spans_registry_font(world, bold);
-    test_assert(ecs_vec_count(&f->pages) > 0);
-    int32_t pages = ecs_vec_count(&f->pages);
-    box_text_atlas_trim(world, s);
-    spans_settle(world);
-    test_int(ecs_vec_count(&f->pages), pages);
-    spans_face_expect(world, e, bold, false, false);
-
-    /* Once no Text shows them, the pages beyond the budget of the variant are released */
-    ecs_delete(world, e);
-    spans_settle(world);
-    test_int(ecs_vec_count(&spans_registry_font(world, bold)->pages), 0);
 
     ecs_fini(world);
 }

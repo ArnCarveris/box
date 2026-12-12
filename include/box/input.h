@@ -238,8 +238,9 @@ typedef void (*box_input_cursor_shape_t)(
 
 /** Backend that feeds real device input, such as glfw or the browser.
  *
- * A backend with clipboard_set owns the clipboard: it pushes the InputPaste events of its paste
- * shortcut itself. Without it the world keeps an in memory clipboard that the shortcut pastes.
+ * The paste shortcut pastes what clipboard_get reads. A backend with clipboard_set and no
+ * clipboard_get, the browser, pushes the InputPaste events of its own paste event. Without
+ * either the world keeps an in memory clipboard that the shortcut pastes.
  */
 typedef struct box_input_platform_t {
     void (*poll)(ecs_world_t *world, void *ctx); /**< Pushes the OS events at frame start */
@@ -318,22 +319,26 @@ Key box_input_glfw_button(
 /** Push the platform event of a glfw key callback.
  *
  * @param world The world
+ * @param surface The surface the event comes from, 0 for none
  * @param key The glfw key code
  * @param action GLFW_RELEASE (0), GLFW_PRESS (1) or GLFW_REPEAT (2)
  */
 void box_input_glfw_on_key(
     ecs_world_t *world,
+    ecs_entity_t surface,
     int32_t key,
     int32_t action);
 
 /** Push the platform event of a glfw mouse button callback.
  *
  * @param world The world
+ * @param surface The surface the event comes from, 0 for none
  * @param button The glfw button
  * @param action GLFW_RELEASE (0) or GLFW_PRESS (1)
  */
 void box_input_glfw_on_button(
     ecs_world_t *world,
+    ecs_entity_t surface,
     int32_t button,
     int32_t action);
 
@@ -359,6 +364,7 @@ Key box_input_dom_button(
  * it, unless control or meta is held.
  *
  * @param world The world
+ * @param surface The surface the event comes from, 0 for none
  * @param code The KeyboardEvent.code value
  * @param key The KeyboardEvent.key value
  * @param down Whether the event is a keydown
@@ -369,6 +375,7 @@ Key box_input_dom_button(
  */
 bool box_input_dom_on_key(
     ecs_world_t *world,
+    ecs_entity_t surface,
     const char *code,
     const char *key,
     bool down,
@@ -386,12 +393,14 @@ typedef struct box_input_dom_pointer_t {
  * the cursor moved by the movement of the event, unbounded by the canvas.
  *
  * @param world The world
+ * @param surface The surface the event comes from, 0 for none
  * @param pointer The pointer state
  * @param position Cursor position of the event in surface points
  * @param movement movementX and movementY of the event in surface points
  */
 void box_input_dom_on_move(
     ecs_world_t *world,
+    ecs_entity_t surface,
     box_input_dom_pointer_t *pointer,
     const vec2 position,
     const vec2 movement);
@@ -400,6 +409,7 @@ void box_input_dom_on_move(
  * InputCapture 0 when a wanted lock ends while the page keeps the focus (Escape).
  *
  * @param world The world
+ * @param surface The surface the event comes from, 0 for none
  * @param pointer The pointer state
  * @param locked Whether the canvas holds the lock now
  * @param page_focused Whether the document has the focus, false when a blur ended the lock
@@ -407,6 +417,7 @@ void box_input_dom_on_move(
  */
 bool box_input_dom_on_lock(
     ecs_world_t *world,
+    ecs_entity_t surface,
     box_input_dom_pointer_t *pointer,
     bool locked,
     bool page_focused);
@@ -414,11 +425,13 @@ bool box_input_dom_on_lock(
 /** Track a pointerlockerror: a refused lock that is wanted clears Input.capture.
  *
  * @param world The world
+ * @param surface The surface the event comes from, 0 for none
  * @param pointer The pointer state
  * @param page_focused Whether the document has the focus
  */
 void box_input_dom_on_lock_error(
     ecs_world_t *world,
+    ecs_entity_t surface,
     box_input_dom_pointer_t *pointer,
     bool page_focused);
 
@@ -428,12 +441,14 @@ void box_input_dom_on_lock_error(
  * A notch is 100 pixels or 3 lines; a page counts as one notch.
  *
  * @param world The world
+ * @param surface The surface the event comes from, 0 for none
  * @param dx WheelEvent.deltaX
  * @param dy WheelEvent.deltaY
  * @param mode WheelEvent.deltaMode, 0 pixels, 1 lines, 2 pages
  */
 void box_input_dom_on_wheel(
     ecs_world_t *world,
+    ecs_entity_t surface,
     double dx,
     double dy,
     int32_t mode);

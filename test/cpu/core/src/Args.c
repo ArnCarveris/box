@@ -31,223 +31,111 @@ void Args_defaults(void) {
     ecs_fini(world);
 }
 
-void Args_headless(void) {
+void Args_accepted(void) {
     // engine_core/app
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    const App defaults = *ecs_singleton_get(world, App);
+    const struct {
+        const char *args[12];
+        size_t offset;
+        char kind;
+        double value;
+        const char *str;
+    } rows[] = {
+        {{"--headless"}, offsetof(App, headless), 'b', 1},
+        {{"--no-audio"}, offsetof(App, no_audio), 'b', 1},
+        {{"--no-audio"}, offsetof(App, headless), 'b', 0},
+        {{"--headless", "--unguarded"}, offsetof(App, unguarded), 'b', 1},
+        {{"--headless", "--async-loads"}, offsetof(App, async_loads), 'b', 1},
+        {{"--headless", "--benchmark"}, offsetof(App, benchmark), 'b', 1},
+        {{"--headless", "--benchmark"}, offsetof(App, frames), 'i', 0},
+        {{"--headless", "--fail-on-error"}, offsetof(App, fail_on_error), 'b', 1},
+        {{"--frames", "10"}, offsetof(App, frames), 'i', 10},
+        {{"--frames", "10"}, offsetof(App, headless), 'b', 0},
+        {{"--timeout", "2.5"}, offsetof(App, timeout), 'd', 2.5},
+        {{"--timeout", "infinite"}, offsetof(App, timeout), 'd', -1},
+        {{"--cpu-budget", "25"}, offsetof(App, cpu_budget), 'f', 25},
+        {{"--cpu-budget", "150%"}, offsetof(App, cpu_budget), 'f', 150},
+        {{"--fps", "120"}, offsetof(App, fps), 'f', 120},
+        {{"--port", "0"}, offsetof(App, port), 'i', 0},
+        {{"scenes/scene.flecs"}, offsetof(App, scene), 's', 0, "scenes/scene.flecs"},
+        {{"--surface", "800x600"}, offsetof(App, surface_width), 'i', 800},
+        {{"--surface", "800x600"}, offsetof(App, surface_height), 'i', 600},
+        {{"--help"}, offsetof(App, help), 'b', 1},
+        {{"--help"}, offsetof(App, scene), 's', 0, NULL},
+        {{"-h"}, offsetof(App, help), 'b', 1},
+        {{"--headless", "--frames", "5", "--design", "--camera", "main", "scene.flecs",
+            "--help", "--fast", "--frames", "abc"}, offsetof(App, frames), 'i', 5},
+        {{"--headless", "--frames", "5"}, offsetof(App, help), 'b', 0},
+        {{"--fps", "30", "--benchmark"}, offsetof(App, fps), 'f', 30}
+    };
+    int32_t i, count = (int32_t)(sizeof(rows) / sizeof(rows[0]));
+    for (i = 0; i < count; i ++) {
+        char *argv[13] = {"boxrun"};
+        int argc = 1;
+        while (argc < 13 && rows[i].args[argc - 1]) {
+            argv[argc] = ECS_CONST_CAST(char*, rows[i].args[argc - 1]);
+            argc ++;
+        }
 
-    char *argv[] = {"boxrun", "--headless"};
-    test_int(box_app_parse(world, 2, argv), 0);
+        ecs_singleton_set_ptr(world, App, &defaults);
+        test_int(box_app_parse(world, argc, argv), 0);
+        const void *field = ECS_OFFSET(ecs_singleton_get(world, App), rows[i].offset);
+        if (rows[i].kind == 'b') {
+            test_bool(*(const bool*)field, rows[i].value != 0);
+        } else if (rows[i].kind == 'i') {
+            test_int(*(const int32_t*)field, (int32_t)rows[i].value);
+        } else if (rows[i].kind == 'f') {
+            test_flt(*(const float*)field, (float)rows[i].value);
+        } else if (rows[i].kind == 'd') {
+            test_flt(*(const double*)field, rows[i].value);
+        } else {
+            test_str(*(char* const*)field, rows[i].str);
+        }
+    }
 
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->headless, true);
-
-    ecs_fini(world);
-}
-
-void Args_no_audio(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_bool(ecs_singleton_get(world, App)->no_audio, false);
-    char *argv[] = {"boxrun", "--no-audio"};
-    test_int(box_app_parse(world, 2, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->no_audio, true);
-    test_bool(app->headless, false);
-
-    ecs_fini(world);
-}
-
-void Args_unguarded(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_bool(ecs_singleton_get(world, App)->unguarded, false);
-    char *argv[] = {"boxrun", "--headless", "--unguarded"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->unguarded, true);
-    test_bool(app->headless, true);
-
-    ecs_fini(world);
-}
-
-void Args_async_loads(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_bool(ecs_singleton_get(world, App)->async_loads, false);
-    char *argv[] = {"boxrun", "--headless", "--async-loads"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->async_loads, true);
-    test_bool(app->headless, true);
-
-    ecs_fini(world);
-}
-
-void Args_benchmark(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_bool(ecs_singleton_get(world, App)->benchmark, false);
-    char *argv[] = {"boxrun", "--headless", "--benchmark"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->benchmark, true);
-    test_bool(app->headless, true);
-    test_int(app->frames, 0);
+    test_bool(ecs_singleton_get(world, App)->benchmark, true);
     test_flt(box_app_fps(world), 0);
 
     ecs_fini(world);
 }
 
-void Args_benchmark_no_fps_cap(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--fps", "30", "--benchmark"};
-    test_int(box_app_parse(world, 4, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->benchmark, true);
-    test_flt(app->fps, 30);
-    test_flt(box_app_fps(world), 0);
-
-    ecs_fini(world);
-}
-
-void Args_benchmark_with_frames(void) {
+void Args_rejected(void) {
     // engine_core/app
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_log_set_level(-4);
+    const App defaults = *ecs_singleton_get(world, App);
+    const char *rows[][4] = {
+        {"--benchmark", "--frames", "10"},
+        {"--benchmark", "--surface", "1280x720"},
+        {"--fast"},
+        {"--hel"},
+        {"--frames"},
+        {"--frames", "ten"},
+        {"--frames", "0"},
+        {"--frames", "1.5"},
+        {"--timeout", "forever"},
+        {"--timeout", "0"},
+        {"--cpu-budget", "0"},
+        {"--cpu-budget", "half"},
+        {"--port", "70000"},
+        {"a.flecs", "b.flecs"}
+    };
+    int32_t i, count = (int32_t)(sizeof(rows) / sizeof(rows[0]));
+    for (i = 0; i < count; i ++) {
+        char *argv[5] = {"boxrun"};
+        int argc = 1;
+        while (argc < 5 && rows[i][argc - 1]) {
+            argv[argc] = ECS_CONST_CAST(char*, rows[i][argc - 1]);
+            argc ++;
+        }
 
-    char *argv[] = {"boxrun", "--benchmark", "--frames", "10"};
-    test_assert(box_app_parse(world, 4, argv) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_benchmark_with_surface(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_log_set_level(-4);
-
-    char *argv[] = {"boxrun", "--benchmark", "--surface", "1280x720"};
-    test_assert(box_app_parse(world, 4, argv) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_fail_on_error(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_bool(ecs_singleton_get(world, App)->fail_on_error, false);
-    char *argv[] = {"boxrun", "--headless", "--fail-on-error"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->fail_on_error, true);
-    test_bool(app->headless, true);
-
-    ecs_fini(world);
-}
-
-void Args_frames(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--frames", "10"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_int(app->frames, 10);
-    test_bool(app->headless, false);
-
-    ecs_fini(world);
-}
-
-void Args_timeout_seconds(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--timeout", "2.5"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_flt(app->timeout, 2.5);
-
-    ecs_fini(world);
-}
-
-void Args_timeout_infinite(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--timeout", "infinite"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_assert(app->timeout < 0);
-
-    ecs_fini(world);
-}
-
-void Args_cpu_budget(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--cpu-budget", "25"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_flt(app->cpu_budget, 25);
-
-    ecs_fini(world);
-}
-
-void Args_cpu_budget_percent_sign(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--cpu-budget", "150%"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_flt(app->cpu_budget, 150);
-
-    ecs_fini(world);
-}
-
-void Args_fps(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--fps", "120"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_flt(app->fps, 120);
+        ecs_singleton_set_ptr(world, App, &defaults);
+        test_assert(box_app_parse(world, argc, argv) != 0);
+        test_bool(ecs_singleton_get(world, App)->help, false);
+    }
 
     ecs_fini(world);
 }
@@ -265,6 +153,14 @@ void Args_delta_time_fraction(void) {
     test_int(box_app_parse(world, 3, argv_decimal), 0);
     test_flt(ecs_singleton_get(world, App)->delta_time, 0.5f);
 
+    char *argv_long[] = {"boxrun", "--delta-time", "0.016666667"};
+    test_int(box_app_parse(world, 3, argv_long), 0);
+    test_flt(ecs_singleton_get(world, App)->delta_time, 1.0f / 60.0f);
+
+    char *argv_zero[] = {"boxrun", "--delta-time", "0"};
+    test_int(box_app_parse(world, 3, argv_zero), 0);
+    test_flt(ecs_singleton_get(world, App)->delta_time, 0);
+
     ecs_fini(world);
 }
 
@@ -274,47 +170,17 @@ void Args_invalid_delta_time(void) {
     ECS_IMPORT(world, Box);
     ecs_log_set_level(-4);
 
-    char *argv_zero[] = {"boxrun", "--delta-time", "1/0"};
-    test_assert(box_app_parse(world, 3, argv_zero) != 0);
+    const char *values[] = {"1/0", "-1/60", "1/", "abc", "-0.01", "fast", "0.01s", "inf",
+        "nan", "1e300"};
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(values) / sizeof(values[0])); i ++) {
+        char *argv[] = {"boxrun", "--delta-time", ECS_CONST_CAST(char*, values[i])};
+        test_assert(box_app_parse(world, 3, argv) != 0);
+    }
 
-    char *argv_negative[] = {"boxrun", "--delta-time", "-1/60"};
-    test_assert(box_app_parse(world, 3, argv_negative) != 0);
-
-    char *argv_missing[] = {"boxrun", "--delta-time", "1/"};
-    test_assert(box_app_parse(world, 3, argv_missing) != 0);
-
-    char *argv_text[] = {"boxrun", "--delta-time", "abc"};
-    test_assert(box_app_parse(world, 3, argv_text) != 0);
-
+    char *argv_missing[] = {"boxrun", "--delta-time"};
+    test_assert(box_app_parse(world, 2, argv_missing) != 0);
     test_flt(ecs_singleton_get(world, App)->delta_time, 0);
-
-    ecs_fini(world);
-}
-
-void Args_port(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--port", "0"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_int(app->port, 0);
-
-    ecs_fini(world);
-}
-
-void Args_scene(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "scenes/scene.flecs"};
-    test_int(box_app_parse(world, 2, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_str(app->scene, "scenes/scene.flecs");
 
     ecs_fini(world);
 }
@@ -342,199 +208,24 @@ void Args_all_options(void) {
     ecs_fini(world);
 }
 
-void Args_unknown_option(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--fast"};
-    ecs_log_set_level(-4);
-    test_assert(box_app_parse(world, 2, argv) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_help(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--help"};
-    test_int(box_app_parse(world, 2, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->help, true);
-    test_assert(app->scene == NULL);
-
-    ecs_fini(world);
-}
-
-void Args_help_short(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "-h"};
-    test_int(box_app_parse(world, 2, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->help, true);
-
-    ecs_fini(world);
-}
-
-void Args_help_with_options(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--headless", "--frames", "5", "--design", "--camera", "main",
-        "scene.flecs", "--help", "--fast", "--frames", "abc"};
-    test_int(box_app_parse(world, 12, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_bool(app->help, true);
-    test_bool(app->headless, true);
-    test_int(app->frames, 5);
-
-    ecs_fini(world);
-}
-
-void Args_no_help(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--headless", "--frames", "5"};
-    test_int(box_app_parse(world, 4, argv), 0);
-    test_bool(ecs_singleton_get(world, App)->help, false);
-
-    char *unknown[] = {"boxrun", "--hel"};
-    ecs_log_set_level(-4);
-    test_assert(box_app_parse(world, 2, unknown) != 0);
-    test_bool(ecs_singleton_get(world, App)->help, false);
-
-    ecs_fini(world);
-}
-
-void Args_missing_value(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--frames"};
-    ecs_log_set_level(-4);
-    test_assert(box_app_parse(world, 2, argv) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_invalid_frames(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--frames", "ten"};
-    ecs_log_set_level(-4);
-    test_assert(box_app_parse(world, 3, argv) != 0);
-
-    char *argv_zero[] = {"boxrun", "--frames", "0"};
-    test_assert(box_app_parse(world, 3, argv_zero) != 0);
-
-    char *argv_fraction[] = {"boxrun", "--frames", "1.5"};
-    test_assert(box_app_parse(world, 3, argv_fraction) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_invalid_timeout(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--timeout", "forever"};
-    ecs_log_set_level(-4);
-    test_assert(box_app_parse(world, 3, argv) != 0);
-
-    char *argv_zero[] = {"boxrun", "--timeout", "0"};
-    test_assert(box_app_parse(world, 3, argv_zero) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_invalid_cpu_budget(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--cpu-budget", "0"};
-    ecs_log_set_level(-4);
-    test_assert(box_app_parse(world, 3, argv) != 0);
-
-    char *argv_text[] = {"boxrun", "--cpu-budget", "half"};
-    test_assert(box_app_parse(world, 3, argv_text) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_invalid_port(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--port", "70000"};
-    ecs_log_set_level(-4);
-    test_assert(box_app_parse(world, 3, argv) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_two_scenes(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "a.flecs", "b.flecs"};
-    ecs_log_set_level(-4);
-    test_assert(box_app_parse(world, 3, argv) != 0);
-
-    ecs_fini(world);
-}
-
-void Args_surface(void) {
-    // test_fixes/surface_option
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--surface", "800x600"};
-    test_int(box_app_parse(world, 3, argv), 0);
-
-    const App *app = ecs_singleton_get(world, App);
-    test_int(app->surface_width, 800);
-    test_int(app->surface_height, 600);
-
-    ecs_fini(world);
-}
-
 void Args_invalid_surface(void) {
     // test_fixes/surface_option
     const char *values[] = {"800", "800x", "x600", "0x600", "800x0", "-800x600", "800x-600",
         "800x600x2", "800X600", " 800x600", "8193x600", "600x8193", "abc", ""};
     int32_t i;
     ecs_log_set_level(-4);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
     for (i = 0; i < (int32_t)(sizeof(values) / sizeof(values[0])); i ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
-
         char *argv[] = {"boxrun", "--surface", ECS_CONST_CAST(char*, values[i])};
         test_assert(box_app_parse(world, 3, argv) != 0);
 
         const App *app = ecs_singleton_get(world, App);
         test_int(app->surface_width, 0);
         test_int(app->surface_height, 0);
-
-        ecs_fini(world);
     }
+
+    ecs_fini(world);
 }
 
 void Args_surface_created_when_none(void) {
@@ -698,12 +389,14 @@ void Args_invalid_out(void) {
         {"boxrun", "--out", "--design"}
     };
     ecs_log_set_level(-4);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
     for (int i = 0; i < 3; i ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
         test_assert(box_app_parse(world, i ? 3 : 2, args[i]) != 0);
-        ecs_fini(world);
+        test_assert(ecs_singleton_get(world, App)->out == NULL);
     }
+
+    ecs_fini(world);
 }
 
 void Args_out_capture(void) {
@@ -716,7 +409,7 @@ void Args_out_capture(void) {
         if (i) {
             ecs_entity_t surface = ecs_new(world);
             ecs_set(world, surface, Surface, {
-                .width = 64, .height = 48, .write_to_file = "old.png"
+                .width = 64, .height = 48, .resolution_scale = 1, .write_to_file = "old.png"
             });
         }
         char *argv[] = {"boxrun", "--headless", "--frames", "1", "--port", "0",
@@ -774,7 +467,7 @@ static void surface_scene_run(
     test_int(s->height, height);
 
     /* A later write of the Surface, as a reload does, keeps the size of the command line */
-    ecs_set(world, window, Surface, {.width = 800, .height = 600});
+    ecs_set(world, window, Surface, {.width = 800, .height = 600, .resolution_scale = 1});
     ecs_progress(world, 0);
     s = ecs_get(world, window, Surface);
     test_int(s->width, size ? width : 800);
