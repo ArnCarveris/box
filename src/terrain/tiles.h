@@ -59,7 +59,6 @@ typedef struct box_terrain_tiles_t {
     int32_t focus_count;    /**< Foci in foci */
     double placed[3];       /**< Position of the terrain the tiles were placed for */
     bool positioned;        /**< placed holds a position */
-    bool blended;           /**< The terrain had a TextureBlend when the tiles were written */
     bool palette;           /**< The tiles were written with the palette of a biome */
     uint32_t stack;         /**< TerrainPalette.stack the tiles were written with */
     int32_t created;        /**< Tiles made */
@@ -75,8 +74,8 @@ typedef struct box_terrain_tiles_t {
     bool query_only;        /**< Terrain.query_only of the last frame */
     uint64_t revision;      /**< box_terrain_revision of the last frame */
     bool dirty;             /**< The status of a texture of a tile was set since the last update */
-    bool style;             /**< The terrain got or lost its TextureBlend since the tiles were
-                             *   written */
+    bool stale;             /**< The tiles were dropped or moved to another container since
+                             *   the last update, which goes over them however little changed */
     bool active;            /**< The last update changed a tile, so the next one may too */
     int32_t updates;        /**< Updates that went over the tiles */
     int32_t selects;        /**< Selections of the nodes the foci want */

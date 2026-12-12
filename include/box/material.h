@@ -1065,8 +1065,8 @@ ECS_STRUCT(ParallaxOcclusion, {
  * shape are ignored except emissive; its Rgb, PbrMaterial, Tint and Emissive still apply.
  *
  * With a contrast above 0 layers meet at their heights, sharper with more contrast; 0 cross
- * fades. The alpha is the weighted alpha of the layers, which AlphaCutoff tests. 2D shapes ignore
- * it. A Terrain with a variation above 0 varies the brightness of its layers over the world.
+ * fades. The alpha is the weighted alpha of the layers, which AlphaCutoff tests. 2D shapes and
+ * Terrains ignore it; a Terrain chooses its materials by a Biome.
  */
 ECS_STRUCT(TextureBlend, {
     ecs_entity_t mask;      /**< Texture entity whose red, green, blue and alpha weigh layers
@@ -1077,16 +1077,6 @@ ECS_STRUCT(TextureBlend, {
                              *   0 for a flat height of 0.5; unused with a contrast of 0 */
     float contrast;         /**< Sharpness of the height based transitions, 0 (the default)
                              *   for the linear blend; not finite or negative is 0 */
-    float variation;        /**< On a Terrain, how far the albedo of the layers varies in
-                             *   brightness over patches of meters to tens of meters, from the
-                             *   height of layer 0: 0 (the default) for none, clamped to 0..1 */
-    int32_t strata;         /**< On a triplanar Terrain, one plus the layer whose beds follow the
-                             *   folds of the world strata, tinted by their formation, so a rock
-                             *   face does not repeat; 0 (the default) for none */
-    float strata_fold;      /**< Meters the strata rise and fall over hundreds of meters, and
-                             *   their beds thicken and thin over the height, 0 for none */
-    float strata_tint;      /**< How far the brightness and hue of the formations of the strata
-                             *   layer vary over the height, 0 for none, clamped to 0..1 */
 });
 
 /** Tiling of a constructed TextureVariation: the patches move and turn in full */
@@ -1101,16 +1091,14 @@ ECS_STRUCT(TextureBlend, {
 /** Meters across the patches of the macro variation of a constructed TextureVariation */
 #define BOX_MATERIAL_VARIATION_MACRO_SCALE (40.0f)
 
-/** Breaks up the repeats of the kinds of a TileTerrain on a Terrain: stochastic tiling moves and
- * turns the whole tile of a kind in patches half a tile across, its normals with it, keeping its
- * contrast, and the macro variation varies brightness, hue and roughness over macro_scale meters.
+/** Breaks up the repeats of a TerrainMaterial (TerrainMaterial.variation): stochastic tiling
+ * moves and turns its images in patches, its normals with them, keeping their contrast, and the
+ * macro variation varies brightness, hue and roughness over macro_scale meters.
  *
- * On the PbrTextures entity of a kind it sets the tiling and rotation of the kind, on the terrain
- * those of the other kinds and the macro variation; without one the defaults apply. A kind with
- * slabs or bricks on its tile grid takes tiling 0, one with rows rotation 0. Inherited like Rgb.
+ * A material with slabs or bricks on its tile grid takes tiling 0, one with rows rotation 0.
  *
  * @code
- * paving { PbrTextures: {albedo: slabs_atlas}, texture.Variation: {tiling: 0} }
+ * paving { PbrTextures: {albedo: slabs}, TerrainMaterial: {variation: {tiling: 0, macro: 0.5}} }
  * @endcode
  */
 ECS_STRUCT(TextureVariation, {
@@ -1190,8 +1178,8 @@ ECS_STRUCT(TextureLayer, {
 });
 
 /** Up to BOX_MATERIAL_TEXTURE_LAYERS TextureLayer entities applied in order over the resolved
- * surface of a 3D shape, after its PbrTextures, TextureBlend or TileTerrain and before lighting,
- * inherited by instances and part of the batch of a shape like PbrTextures.
+ * surface of a 3D shape, after its PbrTextures, TextureBlend, TileTerrain or Terrain materials and
+ * before lighting, inherited by instances and part of the batch of a shape like PbrTextures.
  *
  * Shapes with the same layers share a batch and draw with a MeshShader with texture_layers. A
  * shape without TextureLayers or in a scene without such a MeshShader draws as without the

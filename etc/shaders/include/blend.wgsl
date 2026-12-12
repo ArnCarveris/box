@@ -9,12 +9,12 @@
 
 // The TextureTransform of each layer (scale in xy, offset in zw), the slices of the arrays, the
 // BLEND_MASKED, BLEND_SINGLE, BLEND_HEIGHT, BLEND_TILES and BLEND_TERRAIN flags, the contrast of
-// the height based transitions, 0 for the linear blend, and of a BLEND_TERRAIN blend with a mask
-// atlas the texels along an edge of the masks of a tile | the cells across the atlas << 16, and
-// the same of its bake atlas, 0 without one, and how far its albedo varies over the world
-// (TextureBlend.variation). The grass_* of a BLEND_TERRAIN blend are the far
-// field of the Grass on the terrain (box_render_grass_far_t), all zero without one; tiling and
-// macro_variation the TextureVariation of the kinds of a TileTerrain on a Terrain, zero otherwise.
+// the height based transitions, 0 for the linear blend, and of a BLEND_TERRAIN blend, the palette
+// of a Terrain with a biome, the cells of a tile, the texels of a cell and the cells across its
+// control atlas (terrain_control_place of terrain.wgsl), and the texels along an edge of the bake
+// of a tile | the cells across its bake atlas << 16, 0 without one. The grass_* of a
+// BLEND_TERRAIN blend are the far field of the Grass on the terrain (box_render_grass_far_t), all
+// zero without one, and materials the material of each slice of its palette.
 struct BlendMaterial {
     scale: f32,
     sharpness: f32,
@@ -23,7 +23,7 @@ struct BlendMaterial {
     flags: u32,
     variation: u32,
     grass: f32,             // Share of the density of the far field of the Grass on the slice
-    pad1: u32,
+    strata: u32,            // Fold of the strata in meters and their tint (pack2x16float)
 };
 
 struct BlendUniforms {
@@ -33,9 +33,6 @@ struct BlendUniforms {
     contrast: f32,
     terrain: u32,
     bake: u32,
-    variation: f32,
-    strata: u32,
-    strata_fold: f32,
     grass_base: vec4f,          // Linear color at the base of the blades, variation
     grass_tip: vec4f,           // Linear color at the tip, share of the ground covered from
                                 // above
@@ -44,12 +41,8 @@ struct BlendUniforms {
     grass_wind_field: vec4f,    // GrassWind.field (grass_wind.wgsl)
     grass_wind_strength: vec4f, // GrassWind.strength
     grass_wind_time: vec4f,     // GrassWind.time
-    grass_config: vec4u,        // Mask channel plus one, 0 for none; 1 with a Grass; 1 when
-                                // its density follows the materials (BlendMaterial.grass)
-    tiling: array<vec4u, 16>,   // Tiling and rotation of each kind of a TileTerrain on a
-                                // Terrain and 1 where it has an ORM and a normal image
-                                // (pack4x8unorm), four kinds a vector
-    macro_variation: vec4f,     // Its macro variation and patches per tile
+    grass_config: vec4u,        // 0; 1 with a Grass; 1 when its density follows the
+                                // materials (BlendMaterial.grass); 0
     materials: array<BlendMaterial, 64>,
 };
 
@@ -64,9 +57,8 @@ const BLEND_HEIGHT: u32 = 4u;
 
 const BLEND_TILES: u32 = 256u;
 
-// The tiles of a Terrain with masks (BOX_GPU_BLEND_TERRAIN): the mask is the mask atlas of their
-// grid mesh, read at the cell of the tile of a fragment (terrain_mask of mesh_blend.wgsl); the
-// fragment carries its grid uv in uv.xy and its mapping offset in flat4.w.
+// The tiles of a Terrain with a biome (BOX_GPU_BLEND_TERRAIN): the mask is the control atlas of
+// their grid mesh, read at the cells of the tile of a fragment (terrain_control of terrain.wgsl).
 const BLEND_TERRAIN: u32 = 512u;
 
 const MATERIAL_TRIPLANAR: u32 = 1u;

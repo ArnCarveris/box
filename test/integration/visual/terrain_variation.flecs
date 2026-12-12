@@ -6,9 +6,9 @@ using box.view
 using box.light
 using box.terrain
 
-// A meadow crossed by a path on two flat terrains of a TileTerrain seen from above: the left one
-// without a TextureVariation, its tiles repeating every 2 m, the right one with the default
-// stochastic tiling and macro variation, which break up the repeats.
+// A meadow crossed by a winding path on two flat terrains with a biome seen from above: the left
+// one with materials without a TextureVariation, their images repeating every 2 m, the right one
+// with the default stochastic tiling and macro variation, which break up the repeats.
 //
 // frames: 40
 $ {
@@ -36,37 +36,17 @@ sun {
   Rgb: {255, 245, 230}
 }
 
-// A kind: a 4 by 4 atlas of the variants of a tile whose corners cover what is below with a
-// ragged edge, a mottled color around r, g, b and bumps
-template Kind {
+// A material: a mottled color around r, g, b with bumps, repeating every 2 m
+template Ground {
   prop seed: i32 = 1
   prop r: f32 = 128
   prop g: f32 = 128
   prop b: f32 = 128
+  prop tiling: f32 = 1
+  prop macro: f32 = 0.3
 
   uv { nodes.Coords: {} }
   grid { nodes.Multiply: {a: uv, b_value: {4, 4, 1, 1}} }
-  cell { nodes.Floor: {input: grid} }
-  local { nodes.Fract: {input: grid} }
-  half { nodes.Multiply: {a: cell, b_value: {0.5, 0.5, 0, 0}} }
-  high { nodes.Floor: {input: half} }
-  twice { nodes.Multiply: {a: high, b_value: {2, 2, 0, 0}} }
-  low { nodes.Subtract: {a: cell, b: twice} }
-  fx { nodes.Split: {input: local, channel: ChannelR} }
-  fy { nodes.Split: {input: local, channel: ChannelG} }
-  top_left { nodes.Split: {input: low, channel: ChannelR} }
-  top_right { nodes.Split: {input: high, channel: ChannelR} }
-  bottom_left { nodes.Split: {input: low, channel: ChannelG} }
-  bottom_right { nodes.Split: {input: high, channel: ChannelG} }
-  top { nodes.Mix: {a: top_left, b: top_right, factor: fx} }
-  bottom { nodes.Mix: {a: bottom_left, b: bottom_right, factor: fx} }
-  corners { nodes.Mix: {a: top, b: bottom, factor: fy} }
-  ragged { nodes.Noise: {coords: grid, frequency: 3, octaves: 4, seed: seed} }
-  shift { nodes.Remap: {input: ragged, from_min: 0, from_max: 1, to_min: -0.3, to_max: 0.3} }
-  edge { nodes.Add: {a: corners, b: shift} }
-  cover {
-    nodes.Smoothstep: {input: edge, edge0_value: {0.46, 0, 0, 0}, edge1_value: {0.54, 0, 0, 0}}
-  }
   growth { nodes.Noise: {coords: grid, frequency: 6, octaves: 4, seed: seed + 100} }
   color {
     nodes.Ramp: {
@@ -75,90 +55,50 @@ template Kind {
       ]
     }
   }
-  opaque { nodes.Multiply: {a: color, b_value: {1, 1, 1, 0}} }
-  alpha { nodes.Combine: {a: cover} }
-  tinted { nodes.Add: {a: opaque, b: alpha} }
   bumps { nodes.Normal: {height: growth, strength: 1.5} }
-  albedo { Graph: {output: tinted, width: 256} }
+  albedo { Graph: {output: color, width: 256} }
   normal { Graph: {output: bumps, width: 256, format: GraphLinear} }
-  PbrTextures: {albedo: albedo, normal: normal}
+  height { Graph: {output: growth, width: 256, format: GraphLinear} }
+  PbrTextures: {albedo: albedo, normal: normal, height: height}
+  TerrainMaterial: {size: 2, sharpness: 6, variation: {tiling: tiling, macro: macro}}
 }
 
-Kind meadow(seed: 31, r: 96, g: 132, b: 52)
-Kind path(seed: 32, r: 150, g: 118, b: 82)
+Ground plain_meadow(seed: 31, r: 96, g: 132, b: 52, tiling: 0, macro: 0)
+Ground plain_path(seed: 32, r: 150, g: 118, b: 82, tiling: 0, macro: 0)
+Ground varied_meadow(seed: 31, r: 96, g: 132, b: 52)
+Ground varied_path(seed: 32, r: 150, g: 118, b: 82)
 
-template Ground {
-  prop tiling: f32 = 1
-  prop macro: f32 = 0.3
+template Land {
+  prop meadow: entity = 0
+  prop path: entity = 0
 
   flat { nodes.Constant: {value: {0, 0, 0, 0}} }
-  Terrain: {height: flat, tile_size: 16, resolution: 33, levels: 4, lod_distance: 48,
-    extent: 48, min_height: -1, max_height: 1, budget: 128}
-  texture.Variation: {tiling: tiling, macro: macro}
+  local { nodes.Center: {x: 0, z: 0} }
+  x { nodes.Split: {input: local, channel: ChannelR} }
+  bend_n { nodes.Noise: {frequency: 0.03, octaves: 2, seed: 7} }
+  bend { nodes.Remap: {input: bend_n, from_min: 0, from_max: 1, to_min: -14, to_max: 14} }
+  across { nodes.Add: {a: x, b: bend} }
+  apart { nodes.Abs: {input: across} }
+  trail {
+    nodes.Smoothstep: {input: apart, edge0_value: {4.5, 0, 0, 0}, edge1_value: {3, 0, 0, 0}}
+  }
+
+  ground {
+    Biome: {layers: [{material: meadow}, {material: path, weight: trail}]}
+  }
+
+  Terrain: {height: flat, biome: ground, tile_size: 16, resolution: 33, levels: 4,
+    lod_distance: 48, extent: 48, min_height: -1, max_height: 1, budget: 128}
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.95}
-  TileTerrain: {
-    size: 2,
-    kinds: [{symbol: ".", textures: meadow}, {symbol: ":", textures: path}],
-    tiles: `
-      ......................:::::.....................
-      .........................::::...................
-      ...........................::::.................
-      .............................::::...............
-      ..............................::::..............
-      ..............................::::..............
-      ..............................::::..............
-      .............................:::::..............
-      .............................::::...............
-      ............................::::................
-      ...........................:::::................
-      ...........................:::::................
-      ............................::::................
-      ............................:::::...............
-      .............................::::...............
-      ..............................::::..............
-      ..............................:::::.............
-      ..............................:::::.............
-      ..............................::::..............
-      ............................:::::...............
-      ...........................::::.................
-      ........................:::::...................
-      ......................::::......................
-      ....................::::........................
-      .................:::::..........................
-      ................::::............................
-      ...............:::::............................
-      ...............::::.............................
-      ...............::::.............................
-      ................::::............................
-      ................:::::...........................
-      .................::::...........................
-      .................:::::..........................
-      .................:::::..........................
-      .................::::...........................
-      ................::::............................
-      ...............:::::............................
-      ..............:::::.............................
-      ..............::::..............................
-      ..............:::::.............................
-      ...............::::.............................
-      ................:::::...........................
-      ..................:::::.........................
-      .....................::::.......................
-      .......................:::::....................
-      .........................:::::..................
-      ...........................:::::................
-      .............................::::...............
-    `
-  }
 }
 
 plain {
   Position: {-50, 0, 0}
-  Ground: {tiling: 0, macro: 0}
+  Land: {meadow: plain_meadow, path: plain_path}
 }
 
 varied {
   Position: {50, 0, 0}
-  Ground: {}
+  Land: {meadow: varied_meadow, path: varied_path}
 }

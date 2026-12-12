@@ -5,17 +5,17 @@
 // of the grid mesh, and passes on only what its fragments read (TerrainOut). The fragments are
 // lit as the mesh shader lights them: a GGX specular and a Lambert diffuse lobe.
 //
-// fs_terrain shades the layers of the TextureBlend of the terrain weighed by the masks of the
-// tile (BLEND_TERRAIN), and beyond the blades of a Grass on the terrain its far field
-// (terrain_grass), fs_terrain_plain the PbrTextures of a terrain without one. With
-// BOX_TEXTURE_LAYERS both apply the TextureLayers of the
-// terrain. vs_terrain_bake and fs_terrain_bake bake the material of a tile with masks into its
-// cell of the bake atlas of the grid mesh (box_gpu_terrain_bake).
+// fs_terrain shades the materials of the palette of the biome of the terrain its control atlas
+// holds per cell (BLEND_TERRAIN), and beyond the blades of a Grass on the terrain its far field
+// (terrain_grass), fs_terrain_plain the PbrTextures of a terrain without a biome. With
+// BOX_TEXTURE_LAYERS both apply the TextureLayers of the terrain. vs_terrain_bake and
+// fs_terrain_bake bake the materials of a tile into its cell of the bake atlas of the grid mesh
+// (box_gpu_terrain_bake).
 #include "include/mesh_common.wgsl"
 #include "include/mesh_indirect.wgsl"
 #include "include/mesh_direct.wgsl"
 #include "include/mesh_surface.wgsl"
-#include "include/mesh_blend.wgsl"
+#include "include/blend_group.wgsl"
 #include "include/mesh_shade.wgsl"
 #include "include/terrain_bake.wgsl"
 #include "include/grass_field.wgsl"
@@ -33,8 +33,6 @@
 // coarser level, half the intervals, right of it.
 @group(1) @binding(18) var terrain_bake: texture_2d_array<f32>;
 
-override TERRAIN_PALETTE: bool = false;
-
 // What a vertex of a tile passes on. uv.xy the UVs of the material, the TextureTransform of the
 // mesh UVs or the offset of a projected mapping (mapping_offset), uv.zw the grid uv of the
 // morphed vertex, where the fragments read the masks and the bake. object what a projected
@@ -42,9 +40,8 @@ override TERRAIN_PALETTE: bool = false;
 // slot of the tile, the focus relative to its center and the morph distances in tile sizes
 // (pack2x16float); material its metallic and roughness, 1 plus its mapping blend (0 without a
 // mapping) and its emission (pack2x16float); extra the planet light slot in its second byte and
-// the dither code of the DrawRange in its high half. ground the place of the vertex on the grid
-// of the TileTerrain of the terrain in tiles from its center, as the surface of the tile places
-// the tile on it.
+// the dither code of the DrawRange in its high half. ground the place of the vertex in meters in
+// the frame of a terrain with a biome, as the surface of the tile places the tile in it.
 struct TerrainOut {
     @builtin(position) @invariant pos: vec4f,
     @location(0) world: vec3f,
@@ -151,38 +148,6 @@ fn terrain_fragment_morph(f: TerrainOut, uv: vec2f) -> f32 {
     return clamp((d - morph.x) / max(morph.y - morph.x, 1e-4), 0.0, 1.0);
 }
 
-// The masks of a fragment of a terrain tile with masks: those of its tile at its grid uv, faded
-// into the masks of the next coarser level, at every second texel of the window, by the morph
-// factor of its distance to the focus, as the vertex stage morphs the grid (terrain_vertex_of),
-// so at the edge of its range the tile has the masks of the coarser tiles it meets. The cell of
-// slot s in the mask atlas is s % columns across and s / columns down, twice as wide as the
-// masks: the masks of the tile at its left, the coarse ones at the right. The border texels of
-// the cells keep the bilinear filter of the sampler within a cell; the coarse masks are only read
-// where the tile morphs.
-fn terrain_mask(f: TerrainOut) -> vec4f {
-    if (TERRAIN_PALETTE || (blending.flags & BLEND_MASKED) == 0u ||
-        (blending.flags & BLEND_TILES) != 0u) {
-        return vec4f(1.0, 0.0, 0.0, 0.0);
-    }
-    let texels = f32(blending.terrain & 0xFFFFu);
-    let columns = max(blending.terrain >> 16u, 1u);
-    let slot = f.tile.x;
-    let origin = vec2f(f32(slot % columns) * 2.0 * texels, f32(slot / columns) * texels);
-    let dims = vec2f(textureDimensions(blend_mask));
-    let steps = texels - 1.0 - 2.0 * TERRAIN_BORDER;
-    let uv = f.uv.zw;
-    let t = uv * steps + vec2f(TERRAIN_BORDER);
-    var mask = textureSampleLevel(blend_mask, material_sampler, (origin + t + vec2f(0.5)) / dims,
-        0.0);
-    let k = terrain_fragment_morph(f, uv);
-    if (k > 0.0) {
-        let coarse = textureSampleLevel(blend_mask, material_sampler,
-            (origin + vec2f(texels, 0.0) + t * 0.5 + vec2f(0.5)) / dims, 0.0);
-        mask = mix(mask, coarse, k);
-    }
-    return mask;
-}
-
 // Bake texels per pixel below which a terrain fragment shades its material in full, and above
 // which it takes its bake alone; it fades between them.
 const TERRAIN_BAKE_NEAR: f32 = 0.7;
@@ -203,8 +168,8 @@ struct TerrainBaked {
 };
 
 // Where a fragment of a terrain tile reads its bake: the uv of its texel in the cell of its tile,
-// in the cell of the next coarser level, and the fade between them as terrain_mask fades the
-// masks.
+// in the cell of the next coarser level, and the fade between them as terrain_control fades the
+// control.
 struct TerrainBakeAt {
     fine: vec2f,
     coarse: vec2f,
@@ -273,8 +238,8 @@ fn terrain_bake_material(f: TerrainOut) -> TerrainBaked {
         normalize(vec3f(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y)), b.b, b.a);
 }
 
-// The two layers of the TextureBlend a fragment shades, the two that weigh the most, and their
-// weights, normalized; b has a weight of 0 where one layer is alone.
+// The two materials of a fragment that weigh the most, and their weights, normalized; b has a
+// weight of 0 where one material is alone. They are the ones the palette hex tiles.
 struct TerrainPair {
     a: u32,
     b: u32,
@@ -298,143 +263,11 @@ fn terrain_pair(w: vec4f) -> TerrainPair {
     return TerrainPair(a, b, vec2f(w[a], w[b]) / sum);
 }
 
-// The weights of a pair of layers shaped by their heights at uv, as blend_height_weights shapes
-// the weights of all four: each weight w times exp(contrast * (h + w - m)), m the largest h + w,
-// normalized, and a layer under BLEND_HEIGHT_DROP of the sum dropped.
-fn terrain_pair_heights(p: TerrainPair, uv: vec2f, gx: vec2f, gy: vec2f) -> vec2f {
-    if (!(blending.contrast > 0.0) || p.w.y <= 0.0) {
-        return p.w;
-    }
-    var h = vec2f(0.5);
-    let ta = blending.transforms[p.a];
-    let tb = blending.transforms[p.b];
-    if ((blending.flags & (BLEND_HEIGHT << p.a)) != 0u) {
-        h.x = textureSampleGrad(blend_heights, material_sampler, uv * ta.xy + ta.zw, p.a,
-            gx * ta.xy, gy * ta.xy).r;
-    }
-    if ((blending.flags & (BLEND_HEIGHT << p.b)) != 0u) {
-        h.y = textureSampleGrad(blend_heights, material_sampler, uv * tb.xy + tb.zw, p.b,
-            gx * tb.xy, gy * tb.xy).r;
-    }
-    let s = h + p.w;
-    let m = max(s.x, s.y);
-    var o = p.w * exp(blending.contrast * (s - vec2f(m)));
-    let sum = o.x + o.y;
-    if (!(sum > 1e-12)) {
-        return p.w;
-    }
-    o = select(vec2f(0.0), o, o > vec2f(sum * BLEND_HEIGHT_DROP));
-    return o / (o.x + o.y);
-}
-
-// How low a fragment lies in the heights of a pair of layers for the cavity of the
-// TextureLayers: 1 - their height, weighted as they blend; 0 without heights.
-fn terrain_pair_low(p: TerrainPair, w: vec2f, uv: vec2f, gx: vec2f, gy: vec2f) -> f32 {
-    if (!(blending.contrast > 0.0)) {
-        return 0.0;
-    }
-    var h = 0.0;
-    var sum = 0.0;
-    for (var i = 0u; i < 2u; i++) {
-        let k = select(p.a, p.b, i == 1u);
-        if (w[i] > 0.0 && (blending.flags & (BLEND_HEIGHT << k)) != 0u) {
-            let t = blending.transforms[k];
-            h += w[i] * textureSampleGrad(blend_heights, material_sampler, uv * t.xy + t.zw, k,
-                gx * t.xy, gy * t.xy).r;
-            sum += w[i];
-        }
-    }
-    return select(0.0, clamp(1.0 - h / sum, 0.0, 1.0), sum > 0.0);
-}
-
-// The weighted albedo, ORM and tangent space normal of a pair of layers at uv.
-struct BlendSample {
-    albedo: vec4f,
-    orm: vec3f,
-    normal: vec3f,
-};
-
-fn terrain_pair_sample(p: TerrainPair, w: vec2f, uv: vec2f, gx: vec2f, gy: vec2f,
-    tint: vec3f) -> BlendSample {
-    var o: BlendSample;
-    o.albedo = vec4f(0.0);
-    o.orm = vec3f(0.0);
-    var m = vec3f(0.0);
-    for (var i = 0u; i < 2u; i++) {
-        if (w[i] <= 0.0) {
-            continue;
-        }
-        let k = select(p.a, p.b, i == 1u);
-        let t = blending.transforms[k];
-        let at = uv * t.xy + t.zw;
-        let lx = gx * t.xy;
-        let ly = gy * t.xy;
-        let shade = select(vec3f(1.0), tint, k + 1u == (blending.strata & 0xffu));
-        o.albedo += w[i] * textureSampleGrad(blend_albedo, material_sampler, at, k, lx, ly) *
-            vec4f(shade, 1.0);
-        o.orm += w[i] * textureSampleGrad(blend_orm, material_sampler, at, k, lx, ly).rgb;
-        m += w[i] * (textureSampleGrad(blend_normal, material_sampler, at, k, lx, ly).xyz * 2.0 -
-            1.0);
-    }
-    o.normal = select(vec3f(0.0, 0.0, 1.0), normalize(m), dot(m, m) > 1e-12);
-    return o;
-}
-
-// The weights of the projections of a triplanar mapping a fragment samples: the dominant axis
-// and the next one (biplanar), renormalized.
-fn terrain_biplanar(w: vec3f, dominant: u32) -> vec3f {
-    var second = select(0u, 1u, dominant == 0u);
-    for (var k = 0u; k < 3u; k++) {
-        if (k != dominant && w[k] > w[second]) {
-            second = k;
-        }
-    }
-    var o = vec3f(0.0);
-    o[dominant] = w[dominant];
-    o[second] = w[second];
-    return o / max(o.x + o.y + o.z, 1e-6);
-}
-
-// Meters the height of layer 0 repeats over for the two scales of the variation of the albedo
-// of a terrain (TextureBlend.variation), the share of the smaller scale, what the difference of
-// a height from the mean height is scaled by, and how the brightness of red, green and blue
-// follows it: a brighter patch is warmer.
-const TERRAIN_VARIATION_PERIODS: vec2f = vec2f(307.0, 67.0);
-const TERRAIN_VARIATION_FINE: f32 = 0.6;
-const TERRAIN_VARIATION_GAIN: f32 = 3.0;
-const TERRAIN_VARIATION_TINT: vec3f = vec3f(1.0, 0.85, 0.6);
-
-// What the albedo of the layers of a terrain fragment is multiplied by for the variation of the
-// blend: the height of layer 0 stretched over TERRAIN_VARIATION_PERIODS of the absolute world,
-// so it stays in place across moves of the render origin, less its mean, the last level of its
-// mips. 1 without a variation or a height.
-@diagnostic(off, derivative_uniformity)
-fn terrain_variation(f: TerrainOut) -> vec3f {
-    let gx = dpdx(f.world.xz);
-    let gy = dpdy(f.world.xz);
-    if (!(blending.variation > 0.0) || (blending.flags & BLEND_HEIGHT) == 0u ||
-        !(blending.contrast > 0.0)) {
-        return vec3f(1.0);
-    }
-
-    let o = render_origin(view.origin);
-    let wide = TERRAIN_VARIATION_PERIODS.x;
-    let fine = TERRAIN_VARIATION_PERIODS.y;
-    let at_wide = (f.world.xz + vec2f(o.whole.xz % i32(wide)) + o.rest.xz) / wide;
-    let at_fine = (f.world.xz + vec2f(o.whole.xz % i32(fine)) + o.rest.xz) / fine;
-    let a = textureSampleGrad(blend_heights, material_sampler, at_wide, 0u, gx / wide,
-        gy / wide).r;
-    let b = textureSampleGrad(blend_heights, material_sampler, at_fine.yx, 0u, gx.yx / fine,
-        gy.yx / fine).r;
-    let mean = textureSampleLevel(blend_heights, material_sampler, vec2f(0.5), 0u,
-        f32(textureNumLevels(blend_heights))).r;
-    let k = clamp(TERRAIN_VARIATION_GAIN * ((a - mean) + TERRAIN_VARIATION_FINE * (b - mean)),
-        -1.0, 1.0);
-    return max(vec3f(1.0) + blending.variation * k * TERRAIN_VARIATION_TINT, vec3f(0.0));
-}
-
+// Meters over which the world strata repeat, so their noise stays exact far from the origin.
 const STRATA_SPAN: i32 = 30720;
 
+// How the strata of a triplanar material move its side projections up and down, in meters, and
+// what its albedo is multiplied by for the formation of the bed.
 struct TerrainStrata {
     lift: f32,
     tint: vec3f,
@@ -459,13 +292,18 @@ fn strata_noise(p: vec2f, period: i32, seed: u32) -> f32 {
     return mix(mix(h00, h10, u.x), mix(h01, h11, u.x), u.y);
 }
 
-fn terrain_strata(f: TerrainOut) -> TerrainStrata {
+// The strata of a fragment of a material whose strata (BlendMaterial.strata) fold by fold meters
+// and tint by tint: beds 30 m apart in the absolute world height, lifted by broad and fine folds
+// over the world and thickening and thinning over the height, each a formation of its own
+// brightness and hue.
+fn terrain_strata(f: TerrainOut, strata: u32) -> TerrainStrata {
     var s: TerrainStrata;
     s.lift = 0.0;
     s.tint = vec3f(1.0);
-    let fold = blending.strata_fold;
-    let tint = f32((blending.strata >> 8u) & 0xffu) / 255.0;
-    if ((blending.strata & 0xffu) == 0u || (fold <= 0.0 && tint <= 0.0)) {
+    let v = unpack2x16float(strata);
+    let fold = v.x;
+    let tint = v.y;
+    if (fold <= 0.0 && tint <= 0.0) {
         return s;
     }
 
@@ -485,118 +323,24 @@ fn terrain_strata(f: TerrainOut) -> TerrainStrata {
     let band = mix(strata_hash(vec2i(a, 0), 14u), strata_hash(vec2i(b, 0), 14u), edge) * 2.0 -
         1.0;
     let hue = mix(strata_hash(vec2i(a, 0), 15u), strata_hash(vec2i(b, 0), 15u), edge) * 2.0 - 1.0;
-    s.lift = lift * unpack2x16float(f.material.y).y;
+    s.lift = lift;
     s.tint = max(vec3f(1.0) + tint * (band * vec3f(1.0, 0.94, 0.86) +
         hue * vec3f(0.35, 0.05, -0.3)), vec3f(0.0));
     return s;
 }
 
-// The layers of a fragment of a TextureBlend and how low it lies in their heights.
+// The layers of a fragment of the palette and how low it lies in their heights.
 struct TerrainLayers {
     layers: Layers,
     low: f32,
 };
 
-// The tiling and rotation of the kind of a slice of a TileTerrain (TextureVariation), then 1
-// where it has an ORM image and 1 where it has a normal image.
-fn terrain_kind(s: u32) -> vec4f {
-    return unpack4x8unorm(blending.tiling[s / 4u][s % 4u]);
-}
-
-// The ORM of the kind of slice s at at, white without an ORM image.
-fn terrain_kind_orm(kind: vec4f, s: u32, at: vec2f, lx: vec2f, ly: vec2f) -> vec3f {
-    if (kind.z < 0.5) {
-        return vec3f(1.0);
-    }
-    return textureSampleGrad(blend_orm, material_sampler, at, s, lx, ly).rgb;
-}
-
-// The tangent space normal of the kind of slice s at at, flat without a normal image.
-fn terrain_kind_normal(kind: vec4f, s: u32, at: vec2f, lx: vec2f, ly: vec2f) -> vec3f {
-    if (kind.w < 0.5) {
-        return vec3f(0.0, 0.0, 1.0);
-    }
-    return textureSampleGrad(blend_normal, material_sampler, at, s, lx, ly).xyz * 2.0 - 1.0;
-}
-
-// Where variant v of an atlas of cols columns holds the place f of its cell.
-fn terrain_tile_cell(v: u32, f: vec2f, cols: f32) -> vec2f {
-    let cell = vec2f(f32((v % 4u) + 4u * (v / 16u)), f32((v / 4u) % 4u));
-    return (cell + f) / vec2f(cols, 4.0);
-}
-
-// The whole tile of the kind of slice s hex tiled at the corners t (hex_tiling.wgsl), with the
-// derivatives gx and gy of the place in repeats, kept from the edges of a cell by edge. A corner
-// of an atlas with whole variants 16..31 takes one of the whole variants at random. The normal
-// turns with its corner.
-fn terrain_tile_hex(kind: vec4f, s: u32, t: HexTiles, gx: vec2f, gy: vec2f, edge: f32,
-    cols: f32) -> BlendSample {
-    let unit = vec2f(cols, 4.0);
-    var albedo: array<vec4f, 3>;
-    var orm: array<vec3f, 3>;
-    var normal: array<vec3f, 3>;
-    var l = vec3f(0.0);
-    for (var k = 0u; k < 3u; k++) {
-        if (t.w[k] <= 0.0) {
-            continue;
-        }
-        let id = t.id[k];
-        let v = select(15u, 16u + ((id >> 1u) & 15u), cols > 4.0 && (id & 1u) != 0u);
-        let at = terrain_tile_cell(v, clamp(fract(t.at[k]), vec2f(edge), vec2f(1.0 - edge)),
-            cols);
-        let lx = hex_turn(gx, t.turn[k]) / unit;
-        let ly = hex_turn(gy, t.turn[k]) / unit;
-        albedo[k] = textureSampleGrad(blend_albedo, material_sampler, at, s, lx, ly);
-        orm[k] = terrain_kind_orm(kind, s, at, lx, ly);
-        normal[k] = hex_normal(terrain_kind_normal(kind, s, at, lx, ly), t.turn[k]);
-        l[k] = dot(albedo[k].rgb, HEX_LUMA);
-    }
-    let w = hex_weights(t, l);
-    var o: BlendSample;
-    o.albedo = w.x * albedo[0] + w.y * albedo[1] + w.z * albedo[2];
-    o.orm = w.x * orm[0] + w.y * orm[1] + w.z * orm[2];
-    o.normal = w.x * normal[0] + w.y * normal[1] + w.z * normal[2];
-    return o;
-}
-
-// The whole tile of the kinds of a fragment of a TileTerrain at p in repeats, the variant 15 of
-// their atlases or hex tiled by the TextureVariation of a kind, weighed as the cell of the
-// fragment weighs them, with the screen derivatives of p, kept from the edges of the cell as
-// blend_tiles keeps them.
-fn terrain_tile_whole(b: BlendFragment, p: vec2f, gx: vec2f, gy: vec2f, cols: f32)
-    -> BlendSample {
-    let cell = f32(textureDimensions(blend_albedo).y) * 0.25;
-    let reach = max(max(length(gx), length(gy)) * cell, 1e-6);
-    let lod = clamp(log2(reach), 0.0, max(log2(cell) - 1.0, 0.0));
-    let squeeze = min(exp2(lod) / reach, 1.0);
-    let edge = min(0.5 * reach * squeeze / cell, 0.25);
-    let at = (vec2f(3.0) + clamp(fract(p), vec2f(edge), vec2f(1.0 - edge))) / vec2f(cols, 4.0);
-    let lx = gx * squeeze / vec2f(cols, 4.0);
-    let ly = gy * squeeze / vec2f(cols, 4.0);
-    var o: BlendSample;
-    o.albedo = vec4f(0.0);
-    o.orm = vec3f(0.0);
-    var m = vec3f(0.0);
-    for (var k = 0u; k < 4u; k++) {
-        if (b.w[k] <= 0.0) {
-            continue;
-        }
-        let s = b.slice[k];
-        let kind = terrain_kind(s);
-        if (kind.x > 0.0) {
-            let h = terrain_tile_hex(kind, s, hex_tiles(p, kind.x, kind.y), gx * squeeze,
-                gy * squeeze, edge, cols);
-            o.albedo += b.w[k] * h.albedo;
-            o.orm += b.w[k] * h.orm;
-            m += b.w[k] * h.normal;
-            continue;
-        }
-        o.albedo += b.w[k] * textureSampleGrad(blend_albedo, material_sampler, at, s, lx, ly);
-        o.orm += b.w[k] * terrain_kind_orm(kind, s, at, lx, ly);
-        m += b.w[k] * terrain_kind_normal(kind, s, at, lx, ly);
-    }
-    o.normal = select(vec3f(0.0, 0.0, 1.0), normalize(m), dot(m, m) > 1e-12);
-    return o;
+// Hash of a lattice point of the macro variation.
+fn terrain_macro_hash(c: vec2i) -> u32 {
+    var h = (bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u);
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12u)) * 0x297a2d39u;
+    return h ^ (h >> 15u);
 }
 
 // Value noise of the macro variation at p, -1..1, smooth across the lattice of a seed.
@@ -605,10 +349,10 @@ fn terrain_macro_noise(p: vec2f, seed: u32) -> f32 {
     let f = p - floor(p);
     let u = f * f * (3.0 - 2.0 * f);
     let k = seed * 0x9e3779b9u;
-    let a = f32(hash_lowbias32(tile_hash(i) ^ k) >> 8u);
-    let b = f32(hash_lowbias32(tile_hash(i + vec2i(1, 0)) ^ k) >> 8u);
-    let c = f32(hash_lowbias32(tile_hash(i + vec2i(0, 1)) ^ k) >> 8u);
-    let d = f32(hash_lowbias32(tile_hash(i + vec2i(1, 1)) ^ k) >> 8u);
+    let a = f32(hash_lowbias32(terrain_macro_hash(i) ^ k) >> 8u);
+    let b = f32(hash_lowbias32(terrain_macro_hash(i + vec2i(1, 0)) ^ k) >> 8u);
+    let c = f32(hash_lowbias32(terrain_macro_hash(i + vec2i(0, 1)) ^ k) >> 8u);
+    let d = f32(hash_lowbias32(terrain_macro_hash(i + vec2i(1, 1)) ^ k) >> 8u);
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) / 8388608.0 - 1.0;
 }
 
@@ -618,13 +362,9 @@ const TERRAIN_MACRO_BRIGHT: vec3f = vec3f(0.85, 0.8, 0.7);
 const TERRAIN_MACRO_HUE: vec3f = vec3f(0.3, 0.08, -0.35);
 const TERRAIN_MACRO_ROUGH: f32 = 0.3;
 
-// How the macro variation of a TileTerrain on a Terrain changes the brightness, hue and
-// roughness of its kinds at the place g on its grid in tiles: the factor of the albedo and of
-// the roughness. Brighter patches are drier, warmer and rougher.
-fn terrain_macro(g: vec2f) -> vec4f {
-    return terrain_macro_at(g, blending.macro_variation.x, blending.macro_variation.y);
-}
-
+// How the macro variation of amount over patches per meter changes the brightness, hue and
+// roughness of the materials at the place g in meters: the factor of the albedo and of the
+// roughness. Brighter patches are drier, warmer and rougher.
 fn terrain_macro_at(g: vec2f, amount: f32, patches: f32) -> vec4f {
     if (!(amount > 0.0)) {
         return vec4f(1.0);
@@ -635,123 +375,6 @@ fn terrain_macro_at(g: vec2f, amount: f32, patches: f32) -> vec4f {
     let tint = vec3f(1.0) + amount * (TERRAIN_MACRO_BRIGHT * bright +
         TERRAIN_MACRO_HUE * hue);
     return vec4f(max(tint, vec3f(0.0)), max(1.0 + amount * TERRAIN_MACRO_ROUGH * bright, 0.0));
-}
-
-// The kinds of a fragment of a terrain with a TileTerrain (BLEND_TILES), from above as the
-// TileTerrain draws them on the cell of the dual grid of its kind grid the fragment is in, which
-// weighs the at most four kinds of the cell, with u along +x and v along +z. The lowest kind of
-// the cell, whole, is hex tiled by its TextureVariation; a kind over it keeps the shape and the
-// detail of its variant and takes the difference of the hex tiled whole tile from the whole tile
-// at the place, so it meets the whole cells of the kind without a seam. With a triplanar mapping
-// the steep faces take the whole tiles of the same kinds by the same weights on the x and z
-// projections of the mapping, a tile per repeat. The macro variation of the TileTerrain applies
-// to both.
-@diagnostic(off, derivative_uniformity)
-fn terrain_tile_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
-    let size = vec2f(textureDimensions(blend_mask));
-    var b: BlendFragment;
-    b.uv = (f.ground + size * 0.5) / size;
-    b.gx = dpdx(b.uv);
-    b.gy = dpdy(b.uv);
-    b.px = dpdx(f.world);
-    b.py = dpdy(f.world);
-    b.tiled = BLEND_TILES;
-    let n = blend_tiles_cell(&b);
-    let cols = tile_cols();
-    let unit = vec2f(cols, 4.0);
-    let p = b.uv * size - 0.5;
-    var top: BlendSample;
-    top.albedo = vec4f(0.0, 0.0, 0.0, 1.0);
-    top.orm = vec3f(0.0);
-    var m = vec3f(0.0);
-    var w = vec4f(0.0);
-    for (var j = 0u; j < n; j++) {
-        let s = b.slice[j];
-        let at = tile_at(b, b.cell[j], cols);
-        let kind = terrain_kind(s);
-        var a = vec4f(1.0);
-        if (j > 0u || !(kind.x > 0.0)) {
-            a = textureSampleGrad(blend_albedo, material_sampler, at, s, b.tx, b.ty);
-        }
-        let alpha = select(a.a, 1.0, j == 0u);
-        w = w * (1.0 - alpha);
-        w[j] = alpha;
-        if (alpha <= 0.0) {
-            continue;
-        }
-        var orm = vec3f(1.0);
-        var normal = vec3f(0.0, 0.0, 1.0);
-        if (kind.x > 0.0 && j == 0u) {
-            let h = terrain_tile_hex(kind, s, hex_tiles(p, kind.x, kind.y), b.tx * unit,
-                b.ty * unit, b.edge, cols);
-            a = vec4f(h.albedo.rgb, 1.0);
-            orm = h.orm;
-            normal = h.normal;
-        } else {
-            orm = terrain_kind_orm(kind, s, at, b.tx, b.ty);
-            normal = terrain_kind_normal(kind, s, at, b.tx, b.ty);
-        }
-        if (kind.x > 0.0 && j > 0u) {
-            let h = terrain_tile_hex(kind, s, hex_tiles(p, kind.x, kind.y), b.tx * unit,
-                b.ty * unit, b.edge, cols);
-            let whole = terrain_tile_cell(15u, b.f, cols);
-            a = vec4f(clamp(a.rgb + h.albedo.rgb - textureSampleGrad(blend_albedo,
-                material_sampler, whole, s, b.tx, b.ty).rgb, vec3f(0.0), vec3f(1.0)), a.a);
-            orm = clamp(orm + h.orm - terrain_kind_orm(kind, s, whole, b.tx, b.ty), vec3f(0.0),
-                vec3f(1.0));
-            normal += h.normal - terrain_kind_normal(kind, s, whole, b.tx, b.ty);
-        }
-        top.albedo = vec4f(mix(top.albedo.rgb, a.rgb, alpha), 1.0);
-        top.orm = mix(top.orm, orm, alpha);
-        m = mix(m, normal, alpha);
-    }
-    b.w = w;
-    top.normal = select(vec3f(0.0, 0.0, 1.0), normalize(m), dot(m, m) > 1e-12);
-    let tangent = tangent_along(vec3f(1.0, 0.0, 0.0), geometric);
-    let bitangent = tangent_along(vec3f(0.0, 0.0, -1.0), geometric);
-    var o: TerrainLayers;
-    o.low = 0.0;
-    o.layers.emissive = vec3f(1.0);
-    o.layers.frame = Frame(tangent, bitangent, false);
-    o.layers.albedo = top.albedo;
-    o.layers.orm = top.orm;
-    var normal = tangent * top.normal.x + bitangent * top.normal.y + geometric * top.normal.z;
-#ifdef BOX_TRIPLANAR
-    let mapped = tf_mapped(f);
-    if (mapped > 1.0) {
-        let n = f.normal;
-        let s = mapping_signs(n);
-        let dominant = mapping_axis(n);
-        let w = terrain_biplanar(mapping_weights(n, mapped - 1.0), dominant);
-        let dx = dpdx(f.object);
-        let dy = dpdy(f.object);
-        var planes = mapping_planes(f.object, s);
-        var gx = mapping_planes(dx, s);
-        var gy = mapping_planes(dy, s);
-        o.layers.albedo = w.y * top.albedo;
-        o.layers.orm = w.y * top.orm;
-        normal = w.y * normal;
-        for (var k = 0u; k < 3u; k += 2u) {
-            if (w[k] == 0.0) {
-                continue;
-            }
-            let t = tangent_along(mapping_tangent(k, s), geometric);
-            let bt = tangent_along(mapping_bitangent(k), geometric);
-            if (k == dominant) {
-                o.layers.frame = Frame(t, bt, false);
-            }
-            let side = terrain_tile_whole(b, planes[k] + f.uv.xy, gx[k], gy[k], cols);
-            o.layers.albedo += w[k] * side.albedo;
-            o.layers.orm += w[k] * side.orm;
-            normal += w[k] * (t * side.normal.x + bt * side.normal.y + geometric * side.normal.z);
-        }
-    }
-#endif
-    let variation = terrain_macro(f.ground);
-    o.layers.albedo = vec4f(o.layers.albedo.rgb * variation.rgb, o.layers.albedo.a);
-    o.layers.orm.g *= variation.a;
-    o.layers.normal = select(geometric, normalize(normal), dot(normal, normal) > 1e-12);
-    return o;
 }
 
 struct PaletteTexel {
@@ -1016,25 +639,34 @@ fn terrain_palette_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
             t = terrain_palette_texel(s, at, px * m.scale, py * m.scale);
         }
         t.normal = tangent * t.normal.x + bitangent * t.normal.y + geometric * t.normal.z;
-        if ((m.flags & MATERIAL_TRIPLANAR) != 0u && sides.y < 1.0) {
+        let triplanar = (m.flags & MATERIAL_TRIPLANAR) != 0u;
+        var strata: TerrainStrata;
+        strata.lift = 0.0;
+        strata.tint = vec3f(1.0);
+        if (triplanar && m.strata != 0u) {
+            strata = terrain_strata(f, m.strata);
+        }
+        if (triplanar && sides.y < 1.0) {
+            let lifted = p3 + vec3f(0.0, strata.lift, 0.0);
             t.albedo *= sides.y;
             t.ormh *= sides.y;
             t.normal *= sides.y;
             if (sides.x > 0.0) {
-                let a = terrain_palette_side(s, p3, dx3, dy3,
+                let a = terrain_palette_side(s, lifted, dx3, dy3,
                     vec3f(0.0, 0.0, -sign(geometric.x)), geometric);
                 t.albedo += sides.x * a.albedo;
                 t.ormh += sides.x * a.ormh;
                 t.normal += sides.x * a.normal;
             }
             if (sides.z > 0.0) {
-                let a = terrain_palette_side(s, p3, dx3, dy3,
+                let a = terrain_palette_side(s, lifted, dx3, dy3,
                     vec3f(sign(geometric.z), 0.0, 0.0), geometric);
                 t.albedo += sides.z * a.albedo;
                 t.ormh += sides.z * a.ormh;
                 t.normal += sides.z * a.normal;
             }
         }
+        t.albedo *= strata.tint;
         let shaped = w[k] * exp(max(m.sharpness * (t.ormh.a + m.height_bias + w[k] - reach),
             -80.0));
         albedo += shaped * t.albedo;
@@ -1062,81 +694,7 @@ fn terrain_palette_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
     return o;
 }
 
-// The layers of a fragment of the TextureBlend of a terrain, weighed by its masks: the two layers
-// that weigh the most, shaped by their heights on the dominant projection. With a triplanar
-// mapping the dominant projection and the next one blend as the triplanar mapping of one set of
-// textures does; else one projection, the mapping or the UVs.
-@diagnostic(off, derivative_uniformity)
-fn terrain_blend_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
-    if ((blending.flags & BLEND_TILES) != 0u) {
-        return terrain_tile_layers(f, geometric);
-    }
-    if (TERRAIN_PALETTE) {
-        return terrain_palette_layers(f, geometric);
-    }
-    let mapped = tf_mapped(f);
-    let pair = terrain_pair(blend_weights(terrain_mask(f), blending));
-    let variation = terrain_variation(f);
-    var o: TerrainLayers;
-    o.low = 0.0;
-    o.layers.albedo = vec4f(0.0);
-    o.layers.emissive = vec3f(1.0);
-    o.layers.orm = vec3f(0.0);
-#ifdef BOX_TRIPLANAR
-    if (mapped > 1.0) {
-        let strata = terrain_strata(f);
-        let object = f.object + vec4f(0.0, strata.lift, 0.0, 0.0);
-        let dx = dpdx(object);
-        let dy = dpdy(object);
-        let n = f.normal;
-        let s = mapping_signs(n);
-        let dominant = mapping_axis(n);
-        let w = terrain_biplanar(mapping_weights(n, mapped - 1.0), dominant);
-        var planes = mapping_planes(object, s);
-        var gx = mapping_planes(dx, s);
-        var gy = mapping_planes(dy, s);
-        let lw = terrain_pair_heights(pair, planes[dominant] + f.uv.xy, gx[dominant],
-            gy[dominant]);
-        var normal = vec3f(0.0);
-        for (var k = 0u; k < 3u; k++) {
-            if (w[k] == 0.0) {
-                continue;
-            }
-            let tangent = tangent_along(mapping_tangent(k, s), geometric);
-            let bitangent = tangent_along(mapping_bitangent(k), geometric);
-            if (k == dominant) {
-                o.layers.frame = Frame(tangent, bitangent, false);
-            }
-            let b = terrain_pair_sample(pair, lw, planes[k] + f.uv.xy, gx[k], gy[k],
-                strata.tint);
-            o.layers.albedo += w[k] * b.albedo;
-            o.layers.orm += w[k] * b.orm;
-            let m = b.normal;
-            normal += w[k] * (tangent * m.x + bitangent * m.y + geometric * m.z);
-        }
-        o.layers.albedo = vec4f(o.layers.albedo.rgb * variation, o.layers.albedo.a);
-        o.layers.normal = select(geometric, normalize(normal), dot(normal, normal) > 1e-12);
-        return o;
-    }
-#endif
-
-    var uv = f.uv.xy;
-    if (mapped != 0.0) {
-        uv = mapping_uv(f.object, f.normal, f.uv.xy);
-    }
-    let gx = dpdx(uv);
-    let gy = dpdy(uv);
-    let lw = terrain_pair_heights(pair, uv, gx, gy);
-    let b = terrain_pair_sample(pair, lw, uv, gx, gy, vec3f(1.0));
-    o.layers.albedo = vec4f(b.albedo.rgb * variation, b.albedo.a);
-    o.layers.orm = b.orm;
-    o.layers.frame = cotangent_frame_grad(geometric, dpdx(f.world), dpdy(f.world), gx, gy);
-    o.layers.normal = perturb(geometric, o.layers.frame, b.normal);
-    o.low = terrain_pair_low(pair, lw, uv, gx, gy);
-    return o;
-}
-
-// The layers of a fragment of a terrain without a TextureBlend: its PbrTextures with a triplanar
+// The layers of a fragment of a terrain without a biome: its PbrTextures with a triplanar
 // mapping, one projection or the UVs.
 @diagnostic(off, derivative_uniformity)
 fn terrain_plain_layers(f: TerrainOut, geometric: vec3f) -> Layers {
@@ -1179,10 +737,6 @@ fn surface_of(f: TerrainOut, geometric: vec3f, layers: Layers) -> Surface {
 }
 
 #ifdef BOX_TEXTURE_LAYERS
-fn terrain_layers_first() -> u32 {
-    return select(blending.count, 0u, TERRAIN_PALETTE);
-}
-
 // The surface after the TextureLayers of the terrain, whose maps are slices of maps from first.
 fn layered(f: TerrainOut, s: Surface, maps: texture_2d_array<f32>, first: u32, low: f32)
     -> Surface {
@@ -1325,8 +879,8 @@ fn terrain_grass_share(f: TerrainOut) -> f32 {
 }
 
 // The surface of a fragment of a terrain tile under the far field of the Grass on the terrain
-// (BlendUniforms.grass_*): where the mask channel of the Grass, or on a terrain with a biome the
-// shares of its materials (BlendMaterial.grass), has density it fades in over the
+// (BlendUniforms.grass_*): where the shares of the materials of the Grass (BlendMaterial.grass)
+// have density, everywhere for a Grass without materials, it fades in over the
 // distances where the blades thin out and shrink away, by the distance to the eye as the blades
 // fade, so the edge of the blades never shows as a ring. The canopy covers the share of the
 // ground the blades cover from above, more of it at grazing angles, where the eye sees more
@@ -1347,11 +901,8 @@ fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -
         return s;
     }
     var density = 1.0;
-    let channel = blending.grass_config.x;
     if (blending.grass_config.z != 0u) {
         density = saturate(terrain_grass_share(f));
-    } else if (channel != 0u && (blending.flags & BLEND_MASKED) != 0u) {
-        density = saturate(terrain_mask(f)[min(channel - 1u, 3u)]);
     }
     if (density <= 0.0) {
         return s;
@@ -1432,11 +983,11 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
         s.metallic = baked.metallic;
         s.occlusion = baked.occlusion;
     } else {
-        let b = terrain_blend_layers(f, geometric);
+        let b = terrain_palette_layers(f, geometric);
         s = surface_of(f, geometric, b.layers);
 #ifdef BOX_TEXTURE_LAYERS
         if (layers_reach(f.world.y, layers_ground(f.world))) {
-            s = layered(f, s, blend_heights, terrain_layers_first(), b.low);
+            s = layered(f, s, blend_heights, 0u, b.low);
             covered = layers_covered;
         }
 #endif
@@ -1493,11 +1044,11 @@ struct TerrainBakeOut {
         vec2f(1.0));
     let g = uv * terrain_bake_steps();
     let geometric = terrain_smooth_normal(g, rough);
-    let b = terrain_blend_layers(f, geometric);
+    let b = terrain_palette_layers(f, geometric);
     var s = surface_of(f, geometric, b.layers);
     var covered = 0.0;
 #ifdef BOX_TEXTURE_LAYERS
-    s = layered(f, s, blend_heights, terrain_layers_first(), b.low);
+    s = layered(f, s, blend_heights, 0u, b.low);
     covered = layers_covered;
 #endif
     let h = terrain_smooth(g, rough);

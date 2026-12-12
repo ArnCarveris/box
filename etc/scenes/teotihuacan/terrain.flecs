@@ -159,9 +159,19 @@ teotihuacan {
     scrub_w { nodes.Subtract: {a: rest, b: field_w} }
     masks { nodes.Combine: {r: scrub_w, g: field_w, b: earth_w, a: stone_w} }
 
+    ground {
+      Biome: {layers: [
+        {material: teo_scrub, weight: scrub_w, blend: BlendAdd},
+        {material: teo_field, weight: field_w, blend: BlendAdd},
+        {material: teo_earth, weight: earth_w, blend: BlendAdd},
+        {material: teo_rock, weight: stone_w, blend: BlendAdd}
+      ]}
+    }
+
     Terrain: {
       height: height,
       masks: masks,
+      biome: ground,
       tile_size: 32,
       resolution: 65,
       levels: 9,
@@ -175,14 +185,6 @@ teotihuacan {
       query_hold: 10
     }
 
-    texture.Blend: {
-      layers: [teo_scrub, teo_field, teo_earth, teo_rock],
-      heights: [teo_scrub_height, teo_field_height, teo_earth_height, teo_rock_height],
-      contrast: 6,
-      variation: 0.4
-    }
-
-    texture.Mapping: {mode: MappingWorld, size: GROUND_MAP_SIZE, blend: 0.15}
     Rgb: {226, 218, 204}
     PbrMaterial: {roughness: 0.96}
   }

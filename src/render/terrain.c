@@ -46,10 +46,10 @@ typedef struct RenderTerrainDraw {
     int32_t version;        /**< Version of the tiles its instances were written for
                              *   (box_terrain_tiles_version), -1 to write them again */
     box_render_mesh_shading_t shading; /**< Shading of every instance */
-    bool masked;            /**< Its material takes the world mapping of a terrain with masks and
-                             *   a TextureBlend without a TextureMapping */
-    float ground;           /**< Edge of a tile of the TileTerrain of the terrain its instances
-                             *   were written for, 0 without one */
+    bool masked;            /**< Its material takes the world mapping of a terrain with a biome
+                             *   without a TextureMapping */
+    bool placed;            /**< Its instances were written for a terrain with a biome, whose
+                             *   surfaces place the tiles in meters of its frame */
     ecs_vec_t tiles;        /**< TerrainTile per slot of its batch */
     int64_t tick;           /**< Extract of the draws that last saw the terrain, -1 after
                              *   an extract that did not see it emptied the instances */
@@ -342,8 +342,8 @@ static void box_render_terrain_draw_clear(
     td->vertices = 0;
 }
 
-/** Check whether the material of a terrain takes the world mapping of a terrain with a biome, or
- * with masks and a TextureBlend, that has no TextureMapping (box_draws_material_of).
+/** Check whether the material of a terrain takes the world mapping of a terrain with a biome
+ * that has no TextureMapping (box_draws_material_of).
  *
  * @param world The world
  * @param e The terrain
@@ -355,8 +355,7 @@ static bool box_render_terrain_masked(
 {
     const Terrain *t = ecs_get(world, e, Terrain);
 
-    return t && (t->biome || (t->masks && ecs_has(world, e, TextureBlend))) &&
-        !ecs_has(world, e, TextureMapping);
+    return t && t->biome && !ecs_has(world, e, TextureMapping);
 }
 
 /** Write the instance of a tile into a slot of the batch of its terrain: the tile at its world
@@ -371,8 +370,8 @@ static bool box_render_terrain_masked(
  * @param tile The tile
  * @param shape The grid mesh of the tiles
  * @param shape_surface Receives the surface of the tile
- * @param ground Edge of a tile of the TileTerrain of the terrain, 0 without one: the surface
- * places the tile on its grid (p[6], ground of terrain.wgsl)
+ * @param placed Whether the terrain has a biome: the surface places the tile in meters of the
+ * frame of the terrain (p[6], ground of terrain.wgsl)
  * @return Whether the instance changed
  */
 static bool RenderTerrainDrawile(
@@ -384,7 +383,7 @@ static bool RenderTerrainDrawile(
     const box_terrain_tile_t *tile,
     ShapeMesh *shape,
     ShapeSurface *shape_surface,
-    float ground)
+    bool placed)
 {
     WorldTransform world_transform = {
         .position = { tile->position[0], tile->position[1], tile->position[2] },
@@ -397,10 +396,10 @@ static bool RenderTerrainDrawile(
     glm_vec3_copy((vec3){ size, 1.0f, size }, shape->scale);
     box_terrain_tile_surface(&tile->shape, &shape_surface->surface, shape_surface->min,
         shape_surface->max);
-    if (ground > 0.0f) {
-        shape_surface->surface.p[6][0] = ((float)tile->shape.ix + 0.5f) * size / ground;
-        shape_surface->surface.p[6][1] = ((float)tile->shape.iz + 0.5f) * size / ground;
-        shape_surface->surface.p[6][2] = size / ground;
+    if (placed) {
+        shape_surface->surface.p[6][0] = ((float)tile->shape.ix + 0.5f) * size;
+        shape_surface->surface.p[6][1] = ((float)tile->shape.iz + 0.5f) * size;
+        shape_surface->surface.p[6][2] = size;
     }
 
     box_draws_transform(&model, &world_transform, shape);
@@ -510,11 +509,10 @@ static void box_render_terrain_draw(
     ecs_os_memset_t(&shading, 0, box_render_mesh_shading_t);
     box_draws_mesh_shading(&shading, box_draws_planet_material(
         box_draws_material_id(world, d, e, true, key.dynamic_material), key.planet), &material);
-    const TileTerrain *kinds = ecs_get(world, e, TileTerrain);
     const Terrain *value = ecs_get(world, e, Terrain);
-    float ground = kinds ? box_tile_terrain_size(kinds) : value && value->biome ? 1.0f : 0.0f;
-    if (ground != td->ground) {
-        td->ground = ground;
+    bool placed = value && value->biome;
+    if (placed != td->placed) {
+        td->placed = placed;
         td->version = -1;
     }
 
@@ -547,7 +545,7 @@ static void box_render_terrain_draw(
         bool fresh = slot >= had;
         if ((fresh || written) &&
             RenderTerrainDrawile(world, d, b, slot, fresh, tile, &shape,
-                &shape_surface, ground))
+                &shape_surface, placed))
         {
             kinds |= BOX_DRAW_TRANSFORM | BOX_DRAW_SURFACE;
         }
@@ -934,7 +932,7 @@ static void box_render_terrain_bakes(
     count = count < ecs_vec_count(&b->entities) ? count : ecs_vec_count(&b->entities);
     for (i = 0; i < count; i ++) {
         const TerrainTile *tile = ecs_vec_get_t(&td->tiles, TerrainTile, i);
-        if (!tile->masked) {
+        if (!tile->palette) {
             continue;
         }
 

@@ -90,10 +90,6 @@ static void box_terrain_biome_report(
         ecs_err("Terrain '%s': biome is not an entity with a Biome", name);
     }
 
-    if (t->masks) {
-        ecs_err("Terrain '%s': masks and biome cannot be combined", name);
-    }
-
     if (layers > BOX_TERRAIN_BIOME_LAYERS) {
         ecs_err("Terrain '%s': its biome has %d layers, the first %d draw", name, layers,
             BOX_TERRAIN_BIOME_LAYERS);
@@ -504,8 +500,7 @@ void box_terrain_biome_update(
     }
 
     p->biome = biome;
-    uint64_t problems = (biome && !b ? 1u : 0u) | (biome && frame->value.masks ? 2u : 0u) |
-        (total > BOX_TERRAIN_BIOME_LAYERS ? 4u : 0u);
+    uint64_t problems = (biome && !b ? 1u : 0u) | (total > BOX_TERRAIN_BIOME_LAYERS ? 4u : 0u);
     box_terrain_biome_report(world, e, p, problems ? problems ^ biome : 0, total);
     count = box_terrain_biome_layers(world, e, p, b, layers, slices);
     box_terrain_biome_ops(p, layers, slices, count);
@@ -533,14 +528,6 @@ void box_terrain_biome_update(
     frame->stack = p->stack;
     frame->palette = true;
 done:
-    if (p && !frame->palette) {
-        frame->value.masks = biome ? 0 : frame->value.masks;
-    }
-
-    if (frame->palette) {
-        frame->value.masks = 0;
-    }
-
     return;
 }
 

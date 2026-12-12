@@ -9,8 +9,8 @@
  * tile covers it. Its textures are children of a container in the scene of the terrain.
  *
  * With Terrain.masks a tile also has the TextureGraph of the masks over the window of its heights
- * and of the masks of the next coarser level at every second texel, which the fragment stage
- * fades to as the grid morphs. The levels above 0 read the masks through a TexBlur per level.
+ * and of the masks of the next coarser level at every second texel, which the samplers fade to as
+ * the grid morphs. The levels above 0 read the masks through a TexBlur per level.
  */
 
 #include "modifier.h"
@@ -493,7 +493,6 @@ static void box_terrain_tile_write(
     v.bounded = s->extent > 0.0;
     v.palette = tiles->palette && v.rule_count > 0;
     v.stack = v.palette ? t->stack.hash : 0;
-    v.masked = v.palette || (v.masks && v.coarse && ecs_has(world, e, TextureBlend));
     v.clip[0] = (float)(-s->extent - cx);
     v.clip[1] = (float)(-s->extent - cz);
     v.clip[2] = (float)(s->extent - cx);
@@ -711,7 +710,7 @@ static void box_terrain_drop_all(
 {
     box_terrain_tileset_clear(world, &tiles->set, true);
     tiles->positioned = false;
-    tiles->style = true;
+    tiles->stale = true;
 }
 
 /** Stop drawing every tile under a coarser tile that draws, so the tiles that draw do not
@@ -1217,7 +1216,7 @@ static box_terrain_tiles_t* box_terrain_tiles_of(
         ecs_map_init(&result->roots, NULL);
         ecs_vec_init_t(NULL, &result->nodes, box_terrain_node_t, 0);
         result->seen_count = -1;
-        result->style = true;
+        result->stale = true;
         result->active = true;
         if (!ctx->texture_observer) {
             ctx->texture_observer = box_state_observer(world, TerrainState, {
@@ -1234,7 +1233,7 @@ static box_terrain_tiles_t* box_terrain_tiles_of(
         ecs_os_memset_n(result->filters, 0, ecs_entity_t, BOX_TERRAIN_LEVELS + 1);
         ecs_os_memset(result->rule_filters, 0, ECS_SIZEOF(result->rule_filters));
         result->positioned = false;
-        result->style = true;
+        result->stale = true;
         result->active = true;
     }
 
@@ -1325,7 +1324,7 @@ static void box_terrain_update(
     bool edited = palette && palette->areas && ecs_vec_count(&palette->areas->dirty);
     const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, e);
     bool shaped = mods && ecs_vec_count(&mods->dirty);
-    if (!reset && !walked && !moved && !news && !tiles->dirty && !tiles->style &&
+    if (!reset && !walked && !moved && !news && !tiles->dirty && !tiles->stale &&
         !tiles->active && !repalette && !edited && !shaped)
     {
         goto done;
@@ -1367,20 +1366,14 @@ static void box_terrain_update(
     }
 
     bool refocus = count && box_terrain_refocus(tiles, around, count);
-    if (!reset && !moved && !news && !refocus && !tiles->dirty && !tiles->style &&
+    if (!reset && !moved && !news && !refocus && !tiles->dirty && !tiles->stale &&
         !tiles->active && !repalette && !edited && !shaped)
     {
         goto done;
     }
 
     bool restyle = repalette;
-    if (tiles->style) {
-        bool blended = ecs_has(world, e, TextureBlend);
-        restyle |= blended != tiles->blended;
-        tiles->blended = blended;
-        tiles->style = false;
-    }
-
+    tiles->stale = false;
     bool changed = reset || moved || refocus || restyle;
     tiles->updates ++;
     tiles->dirty = false;
@@ -1665,23 +1658,6 @@ box_terrain_tiles_t* box_terrain_tiles_get(
     return c ? c->tiles : NULL;
 }
 
-/** Mark the tiles of every terrain that got or lost its TextureBlend, so their next update
- * writes whether they draw with masks again.
- *
- * @param it The iterator of the observer
- */
-static void BoxTerrainOnMaterial(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        box_terrain_tiles_t *tiles = box_terrain_tiles_get(it->world, it->entities[i]);
-        if (tiles) {
-            tiles->style = true;
-        }
-    }
-}
-
 void box_terrain_tile_budget(
     ecs_world_t *world,
     ecs_entity_t texture,
@@ -1824,15 +1800,5 @@ void box_terrain_tiles_import(
         .query.terms = {{ .id = ecs_id(Terrain), .src.id = EcsSelf }},
         .events = { EcsOnRemove },
         .callback = BoxTerrainOnRemoveTerrain
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "OnTextureBlend" }),
-        .query.terms = {
-            { .id = ecs_id(TextureBlend) },
-            { .id = ecs_id(Terrain), .src.id = EcsSelf, .inout = EcsInOutFilter }
-        },
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxTerrainOnMaterial
     });
 }

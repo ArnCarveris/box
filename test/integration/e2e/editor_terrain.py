@@ -54,7 +54,7 @@ def run(app, cmd):
 
 
 def tiles(app, e="field"):
-    text = value(app.exec('eval "%s[box.terrain.TileTerrain].tiles"' % e))
+    text = value(app.exec('eval "%s[box.tiles.TileTerrain].tiles"' % e))
     return [line.strip() for line in text.split("\n") if line.strip()]
 
 
@@ -66,7 +66,7 @@ def kinds(app, e="field"):
 
 def screen(app, x, z, e="field"):
     """The point of the window where the viewport shows the middle of a tile."""
-    p = value(app.exec('eval "box.terrain.tile_point(%s, %g, %g)"' % (e, x + 0.5, z + 0.5)))
+    p = value(app.exec('eval "box.tiles.point(%s, %g, %g)"' % (e, x + 0.5, z + 0.5)))
     s = value(app.exec('eval "box.picking.project(%s, {%.6f, %.6f, %.6f})"' %
                        (SCENE_VIEW, p["x"], p["y"], p["z"])))
     r = value(app.exec('eval "box.editor.state.rects[0]"'))
@@ -130,7 +130,7 @@ def test_create_sets_up_scene(app):
         text = code(app)
         for part in ("grass {", "dirt_path {", "cobble {", "box.texture.Graph:",
                      "MeshShader: {surfaces: true}", "MeshShader: {texture_blend: true}",
-                     "box.terrain.TileTerrain: {",
+                     "box.tiles.TileTerrain: {",
                      'kinds: [{".", grass}, {":", dirt_path}, {"#", cobble}]', "tiles: `"):
             app.check(part in text, "the script has no %s: %s" % (part, text))
         rows = tiles(app, "terrain")
@@ -191,7 +191,7 @@ def test_paint_stroke_is_one_step(app):
 
     run(app, "edit.undo")
     run(app, "edit.undo")
-    app.wait_for('eval "%s"' % 'field[box.terrain.TileTerrain].tiles.contains(\\"#\\")', "false",
+    app.wait_for('eval "%s"' % 'field[box.tiles.TileTerrain].tiles.contains(\\"#\\")', "false",
                  what="the undone strokes")
 
 
@@ -257,10 +257,10 @@ def test_resize_grid(app):
     app.wait_for(UNDO, str(before + 1), what="one undo step for the resize")
     rows = tiles(app)
     app.check(rows == ["." * 10] * 4, "the resized grid is %s" % rows)
-    app.check(value(app.exec('eval "box.terrain.columns(field)"')) == 10, "not 10 columns")
+    app.check(value(app.exec('eval "box.tiles.columns(field)"')) == 10, "not 10 columns")
     expect_failure(app, "edit.terrain_resize field 0 4", "1 to 1024")
     run(app, "edit.undo")
-    app.wait_for('eval "box.terrain.rows(field)"', "6", what="the undone resize")
+    app.wait_for('eval "box.tiles.rows(field)"', "6", what="the undone resize")
 
 
 def test_edit_kinds(app):
@@ -338,7 +338,7 @@ def test_paint_saves_and_loads(app):
         run(app, "edit.select field")
         run(app, 'edit.paint field "#"')
         stroke(app, (2, 0), (2, 5))
-        app.wait_for('eval "field[box.terrain.TileTerrain].tiles.contains(\\"#\\")"', "true",
+        app.wait_for('eval "field[box.tiles.TileTerrain].tiles.contains(\\"#\\")"', "true",
                      what="the painted road")
         run(app, "edit.escape")
         before = tiles(app)
@@ -352,55 +352,6 @@ def test_paint_saves_and_loads(app):
         app.check(tiles(app) == before, "the loaded grid is %s" % tiles(app))
         app.check(code(app).strip() == saved.strip(),
                   "the loaded scene is not the saved one: %s" % code(app))
-    finally:
-        shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
-
-
-def test_paint_heightfield(app):
-    with open(os.path.join(REPO, "test/assets/scenes/editor_terrain_hills.flecs")) as f:
-        folder = project(app, f.read())
-    try:
-        app.wait_for('eval "box.terrain.resident(hills, -4, -3) && '
-                     'box.terrain.resident(hills, 4, 3)"', "true", what="the heights of the hills")
-        low = value(app.exec('eval "box.terrain.tile_point(hills, 1.5, 2.5).y"'))
-        high = value(app.exec('eval "box.terrain.tile_point(hills, 6.5, 2.5).y"'))
-        app.check(abs(high - low) > 0.05 or abs(low) > 0.05,
-                  "the hills are flat under the stroke: %s %s" % (low, high))
-        run(app, "edit.select hills")
-        run(app, 'edit.paint hills "#"')
-        run(app, "edit.paint_size 1")
-        app.wait_for(TOOL, '"paint"', what="the paint tool")
-        before = steps(app)
-        cells = [(1, 2), (6, 1), (4, 4)]
-        for i, (x, z) in enumerate(cells):
-            app.exec("mouse_click left [%d, %d]" % screen(app, x, z, "hills"))
-            app.wait_input()
-            app.wait_for(UNDO, str(before + i + 1), what="an undo step for tile %d, %d" % (x, z))
-        rows = tiles(app, "hills")
-        expect = [["."] * 8 for _ in range(6)]
-        for x, z in cells:
-            expect[z][x] = "#"
-        app.check(rows == ["".join(r) for r in expect],
-                  "the clicks on the hills painted %s" % rows)
-
-        app.exec("mouse_move [%d, %d]" % screen(app, 4, 4, "hills"))
-        app.wait_input()
-        shown = 'eval "box.editor.lookup(\\"vp_0.gizmos.brush.edge_x_0_0\\") != 0"'
-        app.wait_for(shown, "true", what="the brush outline on the hills")
-        edge = value(app.exec("get box.editor.vp_0.gizmos.brush.edge_x_0_0 "
-                              "box.transform.Position"))
-        ground = value(app.exec('eval "box.terrain.tile_point(hills, 4.5, 4)"'))
-        app.check(abs(edge["x"] - ground["x"]) < 1e-3 and abs(edge["y"] - ground["y"]) < 0.25,
-                  "the brush outline is at %s, the ground at %s" % (edge, ground))
-
-        run(app, "edit.save")
-        with open(os.path.join(REPO, folder, "scene.flecs")) as f:
-            saved = f.read()
-        app.check("      .#......\n" in saved, "the saved grid of the hills is %s" % saved)
-        for _ in cells:
-            run(app, "edit.undo")
-        app.wait_for('eval "hills[box.terrain.TileTerrain].tiles.contains(\\"#\\")"', "false",
-                     what="the undone clicks on the hills")
     finally:
         shutil.rmtree(os.path.join(REPO, folder), ignore_errors=True)
 

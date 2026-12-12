@@ -11,10 +11,15 @@
 #include "world.h"
 #include "../pcg/pcg.h"
 #include "../terrain/terrain.h"
+#include "../tile_terrain/tile_terrain.h"
 #include <math.h>
 
 /** Tiles at most that the band of kind_edge reaches */
 #define BOX_SCATTER_KIND_REACH (32)
+
+/** Entities a scatter reads at most: its ground and tiles, and each scatter it avoids with its
+ * ground and tiles */
+#define BOX_SCATTER_READS (2 + 3 * BOX_WORLD_SCATTER_AVOID)
 
 /** Values of a tile of the kind filter */
 #define BOX_SCATTER_TILE_NONE (0)
@@ -66,7 +71,8 @@ typedef struct box_scatter_ctx_t {
     bool valid;                /**< Whether it places anything */
     bool masks;                /**< Filters by a mask channel of the terrain */
     bool normals;              /**< Needs the normal of the ground */
-    bool kinds;                /**< Filters by the kind of the tile of the ground */
+    bool kinds;                /**< Filters by the kind of the tile of its TileTerrain */
+    double frame[2];           /**< Absolute X and Z of the TileTerrain entity */
     bool materials;            /**< Filters by the materials of the ground */
     uint8_t *tiles;            /**< Per tile of its grid, rows from -z, 1 where the kind passes,
                                 *   2 where it is excluded */
@@ -365,12 +371,28 @@ static ecs_entity_t box_scatter_terrain(
     return box_pcg_terrain(world, config->ground);
 }
 
-/** Get the entities a scatter reads: its ground, the scatters it avoids and their grounds.
+/** Get the entity whose TileTerrain the kind filter of a scatter reads.
+ *
+ * @param world The world
+ * @param config The scatter
+ * @return The entity, 0 without one or when it has no TileTerrain
+ */
+static ecs_entity_t box_scatter_tiles(
+    const ecs_world_t *world,
+    const Scatter *config)
+{
+    ecs_entity_t e = config->tiles;
+
+    return e && ecs_is_alive(world, e) && ecs_has(world, e, TileTerrain) ? e : 0;
+}
+
+/** Get the entities a scatter reads: its ground and tiles, the scatters it avoids and their
+ * grounds and tiles.
  *
  * @param world The world
  * @param e The scatter entity
  * @param config The scatter
- * @param out Receives the entities, 1 + 2 * BOX_WORLD_SCATTER_AVOID at most
+ * @param out Receives the entities, BOX_SCATTER_READS at most
  * @return Number of entities
  */
 static int32_t box_scatter_reads(
@@ -381,8 +403,13 @@ static int32_t box_scatter_reads(
 {
     int32_t result = 0, i;
     ecs_entity_t terrain = box_scatter_terrain(world, config);
+    ecs_entity_t tiles = box_scatter_tiles(world, config);
     if (terrain) {
         out[result ++] = terrain;
+    }
+
+    if (tiles) {
+        out[result ++] = tiles;
     }
 
     for (i = 0; i < BOX_WORLD_SCATTER_AVOID && config->avoid_radius > 0; i ++) {
@@ -396,6 +423,11 @@ static int32_t box_scatter_reads(
         terrain = other ? box_scatter_terrain(world, other) : 0;
         if (terrain) {
             out[result ++] = terrain;
+        }
+
+        tiles = other ? box_scatter_tiles(world, other) : 0;
+        if (tiles) {
+            out[result ++] = tiles;
         }
     }
 
@@ -468,18 +500,21 @@ static void box_scatter_release(
     box_pcg_program_fini(&ctx->program);
 }
 
-/** Prepare the kind filter of a scatter: the tiles of the TileTerrain of its ground that pass.
+/** Prepare the kind filter of a scatter: the tiles of its TileTerrain that pass.
  *
  * A tile passes when its kind is one of kinds, or kinds is empty, and none of exclude_kinds. A
  * tile of an excluded kind is marked as such, which the band of kind_edge never reaches.
  *
- * @param ctx The scatter, with its terrain
+ * @param ctx The scatter
  */
 static void box_scatter_prepare_kinds(
     box_scatter_ctx_t *ctx)
 {
     const Scatter *c = ctx->config;
-    const TileTerrain *t = ecs_get(ctx->world, ctx->eval.ground.terrain, TileTerrain);
+    ecs_entity_t e = box_scatter_tiles(ctx->world, c);
+    const TileTerrain *t = e ? ecs_get(ctx->world, e, TileTerrain) : NULL;
+    WorldTransform buf;
+    const WorldTransform *wt = e ? box_transform_world(ctx->world, e, &buf) : NULL;
     bool include = false, exclude = false;
     int32_t i, k;
     for (i = 0; i < BOX_WORLD_SCATTER_KINDS; i ++) {
@@ -490,11 +525,11 @@ static void box_scatter_prepare_kinds(
     if (t && (include || exclude)) {
         const TileKind *kinds = ecs_vec_first_t(&t->kinds, TileKind);
         int32_t count = ecs_vec_count(&t->kinds);
-        uint8_t pass[BOX_TERRAIN_KINDS];
+        uint8_t pass[BOX_TILE_TERRAIN_KINDS];
         char unknown;
         double size = (double)box_tile_terrain_size(t);
-        int32_t n = count < BOX_TERRAIN_KINDS ? count : BOX_TERRAIN_KINDS;
-        for (k = 0; k < BOX_TERRAIN_KINDS; k ++) {
+        int32_t n = count < BOX_TILE_TERRAIN_KINDS ? count : BOX_TILE_TERRAIN_KINDS;
+        for (k = 0; k < BOX_TILE_TERRAIN_KINDS; k ++) {
             pass[k] = !include ? BOX_SCATTER_TILE_PASS : BOX_SCATTER_TILE_NONE;
         }
 
@@ -509,13 +544,15 @@ static void box_scatter_prepare_kinds(
                 (!include || listed) ? BOX_SCATTER_TILE_PASS : BOX_SCATTER_TILE_NONE;
         }
 
-        box_terrain_dims(t->tiles, &ctx->columns, &ctx->rows);
+        box_tile_terrain_dims(t->tiles, &ctx->columns, &ctx->rows);
         ctx->tiles = box_tile_terrain_indices(t, ctx->columns, ctx->rows, &unknown);
         for (i = 0; i < ctx->columns * ctx->rows; i ++) {
             ctx->tiles[i] = pass[ctx->tiles[i]];
         }
 
         ctx->kinds = true;
+        ctx->frame[0] = wt ? wt->position[0] : 0.0;
+        ctx->frame[1] = wt ? wt->position[2] : 0.0;
         ctx->tile = size;
         ctx->outside = !include;
         ctx->reach = c->kind_edge > 0 && isfinite(c->kind_edge) ?
@@ -559,8 +596,8 @@ static bool box_scatter_tile_excluded(
  * over the band of kind_edge around the tiles that do.
  *
  * @param ctx The scatter
- * @param x X in the frame of the terrain
- * @param z Z in the frame of the terrain
+ * @param x X relative to the TileTerrain entity
+ * @param z Z relative to the TileTerrain entity
  * @return The weight
  */
 static float box_scatter_kind_weight(
@@ -694,8 +731,8 @@ static bool box_scatter_ground(
         *mask = m[ctx->config->mask_channel];
     }
 
-    if (result && gr->terrain && ctx->kinds) {
-        *kind = box_scatter_kind_weight(ctx, x, z);
+    if (result && ctx->kinds) {
+        *kind = box_scatter_kind_weight(ctx, g->x - ctx->frame[0], g->z - ctx->frame[1]);
     }
 
     if (result && gr->terrain && ctx->materials) {
@@ -813,7 +850,6 @@ static bool box_scatter_prepare(
     if (ground.terrain) {
         const Terrain *t = ecs_get(world, ground.terrain, Terrain);
         ctx->masks = t->masks && config->mask_channel >= 0 && config->mask_channel < 4;
-        box_scatter_prepare_kinds(ctx);
         for (i = 0; i < 8; i ++) {
             ctx->materials |= config->materials[i] != 0;
         }
@@ -823,6 +859,7 @@ static bool box_scatter_prepare(
         }
     }
 
+    box_scatter_prepare_kinds(ctx);
     ctx->normals = config->align > 0 || config->slope_min > 0 || config->slope_max < 90;
 
     return ctx->valid;
@@ -963,7 +1000,7 @@ static uint64_t box_scatter_placement(
     ecs_entity_t e,
     const Scatter *config)
 {
-    ecs_entity_t reads[1 + 2 * BOX_WORLD_SCATTER_AVOID];
+    ecs_entity_t reads[BOX_SCATTER_READS];
     int32_t count = box_scatter_reads(world, e, config, reads), i, j;
     double rect[4] = {0, 0, 0, 0}, anchor[3], plane = 0;
     uint64_t hash = 0xcbf29ce484222325ull;
@@ -992,6 +1029,14 @@ static uint64_t box_scatter_placement(
             box_terrain_origin(world, reads[i], frame);
             for (j = 0; j < 3; j ++) {
                 hash = box_scatter_mix(hash, frame[j]);
+            }
+        }
+
+        if (ecs_has(world, reads[i], TileTerrain)) {
+            WorldTransform buf;
+            const WorldTransform *wt = box_transform_world(world, reads[i], &buf);
+            for (j = 0; wt && j < 3; j ++) {
+                hash = box_scatter_mix(hash, wt->position[j]);
             }
         }
     }
@@ -1183,7 +1228,7 @@ static void box_scatter_terrain_changed(
 /** Evaluate the queued scatters: those added, set or enabled since the last run whose config
  * differs from their last evaluation, and those that wait for their ground, which stay queued.
  *
- * A scatter also evaluates again when what it read changed: an avoided scatter, a TileTerrain,
+ * A scatter also evaluates again when what it read changed: an avoided scatter, its TileTerrain,
  * the heights and masks over its region, or where it reads them, as when the scatter, its
  * ground, an avoided scatter or an ancestor of one of them moves.
  *
@@ -1224,7 +1269,7 @@ static void BoxWorldScatter(
 
         state->pass = queue->pass;
         queue->visits ++;
-        ecs_entity_t reads[1 + 2 * BOX_WORLD_SCATTER_AVOID];
+        ecs_entity_t reads[BOX_SCATTER_READS];
         int32_t read_count = box_scatter_reads(world, e, ptr, reads);
         uint64_t deps = box_scatter_versions(queue, reads, read_count);
         bool refresh = state->done && !ecs_os_memcmp(&state->config, ptr, ECS_SIZEOF(Scatter));

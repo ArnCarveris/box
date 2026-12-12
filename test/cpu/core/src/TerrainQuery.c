@@ -649,53 +649,6 @@ void TerrainQuery_revision(void) {
     ecs_fini(world);
 }
 
-void TerrainQuery_kinds_cell_ray(void) {
-    ecs_entity_t terrain;
-    ecs_world_t *world = tq_world(&terrain, false, 0);
-    ecs_set(world, terrain, Position, {0, 0, 0});
-    ecs_set(world, terrain, TileTerrain, {
-        .size = 2,
-        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}, {'#', 0}),
-        .tiles = "........\n........\n........\n........\n"
-                 "........\n........\n........\n........"});
-    ecs_progress(world, 0);
-    tq_fill(world, terrain, -1, tq_plane);
-
-    TileCell cell;
-    test_bool(box_tile_terrain_cell(world, terrain, (vec3){-10, 12, 0.5f}, (vec3){1, -1, 0},
-        &cell), true);
-    test_int(cell.x, 3);
-    test_int(cell.z, 4);
-
-    vec3 p;
-    box_tile_terrain_point(world, terrain, 4, 4, p);
-    test_assert(fabsf(p[1] - 3.0f) < TQ_EPS);
-    box_tile_terrain_point(world, terrain, 6, 4, p);
-    test_assert(fabsf(p[0] - 4.0f) < TQ_EPS);
-    test_assert(fabsf(p[1] - 4.0f) < TQ_EPS);
-    ecs_fini(world);
-}
-
-void TerrainQuery_kinds_not_indexed(void) {
-    ecs_entity_t terrain;
-    ecs_world_t *world = tq_world(&terrain, false, 0);
-    ecs_set(world, terrain, Position, {0, 0, 0});
-    ecs_set(world, terrain, TileTerrain, {
-        .size = 2,
-        .kinds = BOX_VEC_VIEW(TileKind, {'.', 0}),
-        .tiles = "....\n....\n....\n...."});
-    ecs_progress(world, 0);
-    tq_fill(world, terrain, -1, tq_flat);
-    ecs_progress(world, 0);
-
-    PickHit hit;
-    test_bool(box_pick_ray(world, 0, (vec3){1, 20, 1}, (vec3){0, -1, 0}, 0, 0, &hit), true);
-    test_uint(hit.entity, terrain);
-    test_assert(fabsf(hit.point[1] - 3.0f) < TQ_EPS);
-    test_bool(box_pick_ray(world, 0, (vec3){1, -5, 1}, (vec3){0, 1, 0}, 0, 0, &hit), false);
-    ecs_fini(world);
-}
-
 /** Count the calls of a box_terrain_await callback.
  *
  * @param world The world

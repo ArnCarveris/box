@@ -54,7 +54,7 @@ ECS_STRUCT(GrassMaterial, {
  * segments and 1 triangle end at lod[0..2]; past lod[0] each doubling of distance keeps a quarter.
  *
  * Blades are opaque, lit like the scene, sway with the gust field of a Wind, cast shadows within
- * shadow_distance and take no part in picking. On a Terrain with a TextureBlend or a biome the
+ * shadow_distance and take no part in picking. On a Terrain with a biome the
  * first Grass also shades the terrain beyond its blades as a far field that fades in from lod[0].
  *
  * @par Density

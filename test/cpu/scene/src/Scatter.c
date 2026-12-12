@@ -746,7 +746,8 @@ void Scatter_filter_kinds_include(void) {
     ecs_entity_t tree = sc_prefab(world, "ScatterTree");
     ecs_entity_t terrain = sc_terrain(world);
     ecs_entity_t grass = ecs_new(world), road = ecs_new(world), bank = ecs_new(world);
-    ecs_set(world, terrain, TileTerrain, {
+    ecs_entity_t tiles = ecs_new(world);
+    ecs_set(world, tiles, TileTerrain, {
         .size = 10,
         .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}, {'b', bank}),
         .tiles = "ggrr\nggrr\nbbgg\nbbgg"});
@@ -755,6 +756,7 @@ void Scatter_filter_kinds_include(void) {
     sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
     Scatter c = sc_config(tree, 0, 25, 0, 3);
     c.ground = terrain;
+    c.tiles = tiles;
     c.extent[0] = 40;
     c.extent[1] = 40;
     ecs_entity_t all = sc_scatter(world, 0, -20, 0, -20, &c);
@@ -798,7 +800,8 @@ void Scatter_filter_kinds_exclude(void) {
     ecs_entity_t tree = sc_prefab(world, "ScatterTree");
     ecs_entity_t terrain = sc_terrain(world);
     ecs_entity_t grass = ecs_new(world), road = ecs_new(world), bank = ecs_new(world);
-    ecs_set(world, terrain, TileTerrain, {
+    ecs_entity_t tiles = ecs_new(world);
+    ecs_set(world, tiles, TileTerrain, {
         .size = 10,
         .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}, {'b', bank}),
         .tiles = "ggrr\nggrr\nbbgg\nbbgg"});
@@ -807,6 +810,7 @@ void Scatter_filter_kinds_exclude(void) {
     sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
     Scatter c = sc_config(tree, 0, 25, 0, 3);
     c.ground = terrain;
+    c.tiles = tiles;
     c.extent[0] = 40;
     c.extent[1] = 40;
     ecs_entity_t all = sc_scatter(world, 0, -20, 0, -20, &c);
@@ -851,7 +855,8 @@ void Scatter_filter_kinds_exclude_hard_cut(void) {
     ecs_entity_t tree = sc_prefab(world, "ScatterTree");
     ecs_entity_t terrain = sc_terrain(world);
     ecs_entity_t grass = ecs_new(world), road = ecs_new(world), bank = ecs_new(world);
-    ecs_set(world, terrain, TileTerrain, {
+    ecs_entity_t tiles = ecs_new(world);
+    ecs_set(world, tiles, TileTerrain, {
         .size = 10,
         .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}, {'b', bank}),
         .tiles = "ggrr\nggrr\nbbgg\nbbgg"});
@@ -860,6 +865,7 @@ void Scatter_filter_kinds_exclude_hard_cut(void) {
     sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
     Scatter c = sc_config(tree, 0, 25, 0, 3);
     c.ground = terrain;
+    c.tiles = tiles;
     c.extent[0] = 40;
     c.extent[1] = 40;
     c.kind_edge = 15;
@@ -895,7 +901,8 @@ void Scatter_filter_kinds_missing(void) {
     ecs_entity_t tree = sc_prefab(world, "ScatterTree");
     ecs_entity_t terrain = sc_terrain(world);
     ecs_entity_t grass = ecs_new(world), road = ecs_new(world), absent = ecs_new(world);
-    ecs_set(world, terrain, TileTerrain, {
+    ecs_entity_t tiles = ecs_new(world);
+    ecs_set(world, tiles, TileTerrain, {
         .size = 10,
         .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}),
         .tiles = "ggrr\nggrr\nggrr\nggrr"});
@@ -903,6 +910,7 @@ void Scatter_filter_kinds_missing(void) {
     sc_mask_fn = NULL;
     Scatter c = sc_config(tree, 0, 25, 0, 3);
     c.ground = terrain;
+    c.tiles = tiles;
     c.extent[0] = 40;
     c.extent[1] = 40;
     ecs_entity_t all = sc_scatter(world, 0, -20, 0, -20, &c);
@@ -928,7 +936,8 @@ void Scatter_filter_kinds_outside_grid(void) {
     ecs_entity_t tree = sc_prefab(world, "ScatterTree");
     ecs_entity_t terrain = sc_terrain(world);
     ecs_entity_t grass = ecs_new(world), road = ecs_new(world);
-    ecs_set(world, terrain, TileTerrain, {
+    ecs_entity_t tiles = ecs_new(world);
+    ecs_set(world, tiles, TileTerrain, {
         .size = 10,
         .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}),
         .tiles = "gr\ngr"});
@@ -937,6 +946,7 @@ void Scatter_filter_kinds_outside_grid(void) {
     sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
     Scatter c = sc_config(tree, 0, 25, 0, 3);
     c.ground = terrain;
+    c.tiles = tiles;
     c.extent[0] = 40;
     c.extent[1] = 40;
     c.exclude_kinds[0] = road;
@@ -995,7 +1005,8 @@ void Scatter_filter_kinds_edge(void) {
     ecs_entity_t tree = sc_prefab(world, "ScatterTree");
     ecs_entity_t terrain = sc_terrain(world);
     ecs_entity_t grass = ecs_new(world), road = ecs_new(world);
-    ecs_set(world, terrain, TileTerrain, {
+    ecs_entity_t tiles = ecs_new(world);
+    ecs_set(world, tiles, TileTerrain, {
         .size = 10,
         .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}),
         .tiles = "ggrr\nggrr\nggrr\nggrr"});
@@ -1004,6 +1015,7 @@ void Scatter_filter_kinds_edge(void) {
     sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
     Scatter c = sc_config(tree, 0, 25, 0, 3);
     c.ground = terrain;
+    c.tiles = tiles;
     c.extent[0] = 40;
     c.extent[1] = 40;
     c.kinds[0] = road;
@@ -1495,7 +1507,8 @@ void Scatter_reevaluate_on_tiles_change(void) {
     ecs_entity_t tree = sc_prefab(world, "ScatterTree");
     ecs_entity_t terrain = sc_terrain(world);
     ecs_entity_t grass = ecs_new(world), road = ecs_new(world), bank = ecs_new(world);
-    ecs_set(world, terrain, TileTerrain, {
+    ecs_entity_t tiles = ecs_new(world);
+    ecs_set(world, tiles, TileTerrain, {
         .size = 10,
         .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}, {'b', bank}),
         .tiles = "ggrr\nggrr\nbbgg\nbbgg"});
@@ -1504,6 +1517,7 @@ void Scatter_reevaluate_on_tiles_change(void) {
     sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
     Scatter c = sc_config(tree, 0, 25, 0, 3);
     c.ground = terrain;
+    c.tiles = tiles;
     c.extent[0] = 40;
     c.extent[1] = 40;
     c.kinds[0] = road;
@@ -1519,7 +1533,7 @@ void Scatter_reevaluate_on_tiles_change(void) {
 
     test_int(ecs_get(world, e, ScatterStatus)->evaluations, 1);
 
-    ecs_set(world, terrain, TileTerrain, {
+    ecs_set(world, tiles, TileTerrain, {
         .size = 10,
         .kinds = BOX_VEC_VIEW(TileKind, {'g', grass}, {'r', road}, {'b', bank}),
         .tiles = "ggbb\nggbb\nrrgg\nrrgg"});

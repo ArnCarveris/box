@@ -380,14 +380,14 @@ template PaintBrush {
     const n = state.paint_size
     const x0 = max(cell.x - floor((n - 1) * 0.5), 0)
     const z0 = max(cell.z - floor((n - 1) * 0.5), 0)
-    const x1 = min(cell.x + floor(n * 0.5) + 1, box.terrain.columns(t))
-    const z1 = min(cell.z + floor(n * 0.5) + 1, box.terrain.rows(t))
+    const x1 = min(cell.x + floor(n * 0.5) + 1, box.tiles.columns(t))
+    const z1 = min(cell.z + floor(n * 0.5) + 1, box.tiles.rows(t))
 
     if over && cell.valid && cell.inside && x1 > x0 && z1 > z0 {
-      const a = box.terrain.tile_point(t, x0, z0)
-      const b = box.terrain.tile_point(t, x1, z0)
-      const d = box.terrain.tile_point(t, x0, z1)
-      const at = box.terrain.tile_point(t, (x0 + x1) * 0.5, (z0 + z1) * 0.5)
+      const a = box.tiles.point(t, x0, z0)
+      const b = box.tiles.point(t, x1, z0)
+      const d = box.tiles.point(t, x0, z1)
+      const at = box.tiles.point(t, (x0 + x1) * 0.5, (z0 + z1) * 0.5)
       const width: f32 = sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) +
         (b.z - a.z) * (b.z - a.z))
       const depth: f32 = sqrt((d.x - a.x) * (d.x - a.x) + (d.y - a.y) * (d.y - a.y) +
@@ -395,46 +395,12 @@ template PaintBrush {
       const thick: f32 = max(point_unit(view, at) * 3, 0.001)
       const turn = basis_rotation(box.transform.world(t).basis)
 
-      if t.has(box.terrain.Terrain) {
-        for i in 0..(x1 - x0) {
-          for j in 0..2 {
-            const z: f32 = j == 0 ? z0 : z1
-            const p = box.terrain.tile_point(t, x0 + i, z)
-            const q = box.terrain.tile_point(t, x0 + i + 1, z)
-            const dx: f32 = q.x - p.x
-            const dy: f32 = q.y - p.y
-            "edge_x_{i}_{j}" {
-              Position: {(p.x + q.x) * 0.5, (p.y + q.y) * 0.5 + thick, (p.z + q.z) * 0.5}
-              Rotation: {0, 0, flecs.script.math.atan2(dy, dx)}
-              Box: {sqrt(dx * dx + dy * dy) + thick, thick, thick}
-              Rgb: gizmo_hot
-            }
-          }
-        }
-
-        for i in 0..(z1 - z0) {
-          for j in 0..2 {
-            const x: f32 = j == 0 ? x0 : x1
-            const p = box.terrain.tile_point(t, x, z0 + i)
-            const q = box.terrain.tile_point(t, x, z0 + i + 1)
-            const dz: f32 = q.z - p.z
-            const dy: f32 = q.y - p.y
-            "edge_z_{i}_{j}" {
-              Position: {(p.x + q.x) * 0.5, (p.y + q.y) * 0.5 + thick, (p.z + q.z) * 0.5}
-              Rotation: {flecs.script.math.atan2(-dy, dz), 0, 0}
-              Box: {thick, thick, sqrt(dz * dz + dy * dy) + thick}
-              Rgb: gizmo_hot
-            }
-          }
-        }
-      } else {
-        footprint {
-          Position: {at.x, at.y, at.z}
-          Rotation: {turn.x, turn.y, turn.z}
-          Box: {width, thick, depth}
-          Rgb: gizmo_hot
-          Opacity: {0.4}
-        }
+      footprint {
+        Position: {at.x, at.y, at.z}
+        Rotation: {turn.x, turn.y, turn.z}
+        Box: {width, thick, depth}
+        Rgb: gizmo_hot
+        Opacity: {0.4}
       }
     }
   }

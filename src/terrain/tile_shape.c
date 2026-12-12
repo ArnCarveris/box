@@ -47,7 +47,7 @@ void box_terrain_tile_surface(
     data->p[2][1] = tile->focus[1];
     data->p[2][2] = tile->morph[0];
     data->p[2][3] = tile->morph[1];
-    data->p[3][0] = tile->masked ? 1.0f : 0.0f;
+    data->p[3][0] = tile->palette ? 1.0f : 0.0f;
     data->p[4][0] = tile->size;
     data->p[4][1] = tile->skirt;
     data->p[4][2] = (float)tile->level;

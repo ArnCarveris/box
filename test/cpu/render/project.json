@@ -507,8 +507,7 @@
                     "tiles_one_batch",
                     "key_and_material_of_terrain",
                     "remove_empties_batch",
-                    "instances_follow_tiles",
-                    "tile_terrain_kinds"
+                    "instances_follow_tiles"
                 ]
             },
             {

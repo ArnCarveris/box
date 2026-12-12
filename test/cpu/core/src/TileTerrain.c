@@ -6,7 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "texture.h"
-#include "terrain.h"
+#include "tile_terrain.h"
 #include "mesh_cache.h"
 #include <math.h>
 
@@ -247,7 +247,7 @@ void TileTerrain_script(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     test_assert(ecs_script_run(world, "test",
-        "using box.terrain\n"
+        "using box.tiles\n"
         "grass {}\n"
         "road {}\n"
         "terrain {\n"
@@ -532,7 +532,7 @@ void TileTerrain_script_functions(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     test_assert(ecs_script_run(world, "test",
-        "using box.terrain\n"
+        "using box.tiles\n"
         "using box.transform\n"
         "grass {}\n"
         "road {}\n"
@@ -547,24 +547,24 @@ void TileTerrain_script_functions(void) {
 
     char *text = NULL;
     ecs_value_t v = { .type = ecs_id(ecs_string_t), .ptr = &text };
-    test_assert(ecs_expr_run(world, "box.terrain.paint(terrain, 0, 0, 2, 0, 1, \"#\")", &v,
+    test_assert(ecs_expr_run(world, "box.tiles.paint(terrain, 0, 0, 2, 0, 1, \"#\")", &v,
         NULL));
     test_str(text, "\n    ###\n    ...\n  ");
-    test_assert(ecs_expr_run(world, "box.terrain.resize(terrain, 2, 3)", &v, NULL));
+    test_assert(ecs_expr_run(world, "box.tiles.resize(terrain, 2, 3)", &v, NULL));
     test_str(text, "\n    ..\n    ..\n    ..\n  ");
     ecs_os_free(text);
 
     int32_t n = 0;
     ecs_value_t i = { .type = ecs_id(ecs_i32_t), .ptr = &n };
-    test_assert(ecs_expr_run(world, "box.terrain.columns(terrain)", &i, NULL));
+    test_assert(ecs_expr_run(world, "box.tiles.columns(terrain)", &i, NULL));
     test_int(n, 3);
-    test_assert(ecs_expr_run(world, "box.terrain.rows(terrain)", &i, NULL));
+    test_assert(ecs_expr_run(world, "box.tiles.rows(terrain)", &i, NULL));
     test_int(n, 2);
 
     TileCell cell = {0};
     ecs_value_t c = { .type = ecs_id(TileCell), .ptr = &cell };
     test_assert(ecs_expr_run(world,
-        "box.terrain.tile_ray(terrain, {1.2, 3, 0.5}, {0, -1, 0})", &c, NULL));
+        "box.tiles.ray(terrain, {1.2, 3, 0.5}, {0, -1, 0})", &c, NULL));
     test_bool(cell.valid, true);
     test_bool(cell.inside, true);
     test_int(cell.x, 2);
@@ -572,7 +572,7 @@ void TileTerrain_script_functions(void) {
 
     vec3 p = {0};
     ecs_value_t pv = { .type = ecs_id(vec3), .ptr = p };
-    test_assert(ecs_expr_run(world, "box.terrain.tile_point(terrain, 3, 2)", &pv, NULL));
+    test_assert(ecs_expr_run(world, "box.tiles.point(terrain, 3, 2)", &pv, NULL));
     test_flt(p[0], 1.5f);
     test_flt(p[2], 1.0f);
 
@@ -622,13 +622,13 @@ void TileTerrain_image_script(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     test_assert(ecs_script_run(world, "test",
-        "using box.terrain\n"
+        "using box.tiles\n"
         "grass {}\n"
         "road {}\n"
         "water {}\n"
         "terrain {\n"
         "  TileTerrain: {size: 2, kinds: [{'.', grass}, {'#', road}, {'~', water}],\n"
-        "    tiles: image_tiles(\"test/assets/textures/kind_index.png\", \".#~\")}\n"
+        "    tiles: image(\"test/assets/textures/kind_index.png\", \".#~\")}\n"
         "}\n", NULL) == 0);
 
     ecs_entity_t e = ecs_lookup(world, "terrain");
@@ -655,26 +655,26 @@ void TileTerrain_many_kinds(void) {
     ECS_IMPORT(world, Box);
     static const char symbols[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV";
     ecs_vec_t kinds;
-    char tiles[BOX_TERRAIN_KINDS + 1];
+    char tiles[BOX_TILE_TERRAIN_KINDS + 1];
     int32_t i;
-    test_int(BOX_TERRAIN_KINDS, 48);
-    ecs_vec_init_t(NULL, &kinds, TileKind, BOX_TERRAIN_KINDS);
-    for (i = 0; i < BOX_TERRAIN_KINDS; i ++) {
+    test_int(BOX_TILE_TERRAIN_KINDS, 48);
+    ecs_vec_init_t(NULL, &kinds, TileKind, BOX_TILE_TERRAIN_KINDS);
+    for (i = 0; i < BOX_TILE_TERRAIN_KINDS; i ++) {
         *ecs_vec_append_t(NULL, &kinds, TileKind) =
-            (TileKind){ symbols[BOX_TERRAIN_KINDS - 1 - i], 0 };
+            (TileKind){ symbols[BOX_TILE_TERRAIN_KINDS - 1 - i], 0 };
         tiles[i] = symbols[i];
     }
 
-    tiles[BOX_TERRAIN_KINDS] = '\0';
+    tiles[BOX_TILE_TERRAIN_KINDS] = '\0';
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, TileTerrain, { .kinds = kinds, .tiles = tiles });
     ecs_vec_fini_t(NULL, &kinds, TileKind);
 
     const TileTerrainGrid *grid = ecs_get(world, e, TileTerrainGrid);
-    test_int(grid->columns, BOX_TERRAIN_KINDS);
+    test_int(grid->columns, BOX_TILE_TERRAIN_KINDS);
     const TexturePixels *pixels = ecs_get(world, grid->texture, TexturePixels);
-    for (i = 0; i < BOX_TERRAIN_KINDS; i ++) {
-        test_int(pixels->pixels[i], BOX_TERRAIN_KINDS - 1 - i);
+    for (i = 0; i < BOX_TILE_TERRAIN_KINDS; i ++) {
+        test_int(pixels->pixels[i], BOX_TILE_TERRAIN_KINDS - 1 - i);
     }
 
     ecs_fini(world);

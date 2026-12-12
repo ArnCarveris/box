@@ -144,9 +144,9 @@ ECS_STRUCT(ScatterItem, {
  * adjacent cells join without seams or duplicates and a revisited cell is the same.
  *
  * Candidates are thinned by density, then filtered by a mask channel of the ground (its soft
- * edge thins them gradually), the kind of the tile of its TileTerrain they stand on (likewise),
- * the materials of its biome, height and slope, and kept clear of the instances the avoid entities would place. Instances
- * get Position, Rotation and Scale and are created in bulk.
+ * edge thins them gradually), the kind of the tile of a TileTerrain they stand on (likewise),
+ * the materials of its biome, height and slope, and kept clear of the instances the avoid
+ * entities would place. Instances get Position, Rotation and Scale and are created in bulk.
  *
  * @par Ground
  * A ground Terrain places them on its heights through its CPU queries and holds the scatter
@@ -155,13 +155,13 @@ ECS_STRUCT(ScatterItem, {
  * and its ancestors up to the cell are neither rotated nor scaled.
  *
  * @par Kinds
- * When the ground Terrain has a TileTerrain, kinds and exclude_kinds filter by the kind of the
- * tile under a candidate, named by the textures entity of its TileKind. A candidate stays when
- * its tile is of one of kinds, or kinds is empty, and of none of exclude_kinds. Outside the grid
- * there is no kind: such a candidate stays unless kinds names some. A named entity that no kind
- * of the TileTerrain has matches no tile. A kind in both lists is excluded. The kinds are read
- * from the TileTerrain itself, not from the GPU, so they need no resident heights. Without a
- * TileTerrain the filter is ignored.
+ * With tiles, an entity with a TileTerrain, kinds and exclude_kinds filter by the kind of the
+ * tile under a candidate, named by the textures entity of its TileKind, through the position of
+ * the TileTerrain entity. A candidate stays when its tile is of one of kinds, or kinds is empty,
+ * and of none of exclude_kinds. Outside the grid there is no kind: such a candidate stays unless
+ * kinds names some. A named entity that no kind of the TileTerrain has matches no tile. A kind
+ * in both lists is excluded. The kinds are read from the TileTerrain itself, not from the GPU, so
+ * they need no resident heights. Without tiles the filter is ignored.
  *
  * exclude_kinds cuts hard: kind_edge fades the density only over tiles of other kinds around the
  * tiles that pass, never onto a tile of an excluded kind.
@@ -174,7 +174,7 @@ ECS_STRUCT(ScatterItem, {
  * @code
  * Scatter: {items: [{oak, 2}, {birch, 1}], density: 2, spacing: 4, ground: hills,
  *           mask_channel: 1, mask_min: 0.5, mask_max: 1, mask_edge: 0.2, slope_max: 30}
- * Scatter: {items: [{reed, 1}], density: 4, ground: hills, kinds: [bank, mud],
+ * Scatter: {items: [{reed, 1}], density: 4, tiles: island, kinds: [bank, mud],
  *           exclude_kinds: [road], kind_edge: 1.5}
  * Scatter: {items: [{boulder, 1}], density: 1, ground: hills, materials: [rock, scree]}
  * @endcode
@@ -194,8 +194,9 @@ ECS_STRUCT(Scatter, {
     float mask_max;      /**< Greatest value of the mask channel, default 1 */
     float mask_edge;     /**< Width of the band outside min and max over which the density
                           *   fades to 0, default 0 */
-    ecs_entity_t kinds[8]; /**< Textures entities of the TileKinds of the ground a candidate
-                          *   must stand on, unused slots 0, none to allow every kind */
+    ecs_entity_t tiles;  /**< Entity with the TileTerrain whose kinds filter, 0 for none */
+    ecs_entity_t kinds[8]; /**< Textures entities of the TileKinds of tiles a candidate must
+                          *   stand on, unused slots 0, none to allow every kind */
     ecs_entity_t exclude_kinds[8]; /**< Textures entities of the TileKinds it must not stand on,
                           *   with a hard edge, kind_edge does not reach them */
     float kind_edge;     /**< Width in meters of the band outside the tiles that pass the kind

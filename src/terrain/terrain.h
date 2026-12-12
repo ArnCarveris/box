@@ -1,65 +1,12 @@
 /**
  * @file terrain/terrain.h
- * @brief The grid image of a TileTerrain, shared by box.terrain and the render extract.
+ * @brief Internals of box.terrain shared by its parts and the render extract.
  */
 
 #ifndef BOX_TERRAIN_INTERNAL_H
 #define BOX_TERRAIN_INTERNAL_H
 
 #include <box.h>
-
-/** The image the grid of a TileTerrain makes, on the terrain entity, set by the engine */
-typedef struct TileTerrainGrid {
-    ecs_entity_t texture;   /**< Child texture entity with the TexturePixels of the grid: an R8
-                             *   pixel per tile with the index of its kind, rows from -z */
-    int32_t columns;        /**< Tiles along x */
-    int32_t rows;           /**< Tiles along z */
-} TileTerrainGrid;
-
-/** Component id of TileTerrainGrid */
-extern ECS_COMPONENT_DECLARE(TileTerrainGrid);
-
-/** Count the tiles of the grid of a TileTerrain.
- *
- * @param tiles The grid text, NULL for none
- * @param columns Receives the symbols of the longest row, at least 1
- * @param rows Receives the rows with a symbol, at least 1
- */
-void box_terrain_dims(
-    const char *tiles,
-    int32_t *columns,
-    int32_t *rows);
-
-/** Check whether a character of the grid of a TileTerrain is whitespace.
- *
- * @param ch The character
- * @return Whether it separates symbols
- */
-bool box_terrain_space(
-    char ch);
-
-/** Make the grid of the kinds of a TileTerrain: the index in kinds of the symbol of every tile,
- * rows from -z and tiles from -x. Short rows and unknown symbols are the first kind.
- *
- * @param t The terrain
- * @param columns Tiles along x, from box_terrain_dims
- * @param rows Tiles along z, from box_terrain_dims
- * @param unknown Receives the first symbol of the grid that is no kind, 0 when all are
- * @return The grid of columns * rows indices, owned by the caller
- */
-uint8_t* box_tile_terrain_indices(
-    const TileTerrain *t,
-    int32_t columns,
-    int32_t rows,
-    char *unknown);
-
-/** Get the edge of a tile of a TileTerrain.
- *
- * @param t The terrain
- * @return Its size, 1 when it is not positive and finite
- */
-float box_tile_terrain_size(
-    const TileTerrain *t);
 
 /** Find where a ray first hits the surface of one Terrain, marching through its resident
  * heights as box_terrain_ray does.
@@ -77,13 +24,6 @@ bool box_terrain_entity_ray(
     const vec3 origin,
     const vec3 dir,
     float *distance);
-
-/** Register the script functions that edit the grid of a TileTerrain (tile_edit.c).
- *
- * @param world The world
- */
-void box_tile_terrain_edit_import(
-    ecs_world_t *world);
 
 /** Images of the layer weights of a biome a tile evaluates at most, four weights an image */
 #define BOX_TERRAIN_RULES (BOX_TERRAIN_BIOME_LAYERS / 4)
@@ -296,8 +236,6 @@ typedef struct TerrainTile {
     float min_height;       /**< Bottom of the culling bounds */
     float max_height;       /**< Top of the culling bounds */
     bool bounded;           /**< The terrain is bounded: clip is the extent */
-    bool masked;            /**< The masks weigh the layers of the TextureBlend of the terrain:
-                             *   it has both, and the tile draws with masks */
     bool palette;           /**< The tile draws the palette of the biome of the terrain, the
                              *   materials and weights its rules resolve to per cell */
     int32_t rule_count;     /**< Rule images of the tile and of its coarse level */

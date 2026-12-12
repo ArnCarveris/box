@@ -1,9 +1,9 @@
 /**
  * @file TerrainVariation.c
- * @brief Tests for the TextureVariation of the kinds of a TileTerrain on a Terrain: the weights
- * of the hex tiling sum to 1 and blend without jumps, the normal a corner samples turns with the
- * texture it moves, the stochastic tiling breaks up the repeats of a kind and a kind without it
- * repeats, and the macro variation varies a flat kind over the world.
+ * @brief Tests for the TextureVariation of the materials of a Terrain: the weights of the hex
+ * tiling sum to 1 and blend without jumps, the normal a corner samples turns with the texture it
+ * moves, the stochastic tiling breaks up the repeats of a material and a material without it
+ * repeats, and the macro variation varies a flat material over the world.
  *
  * The probe is test/assets/terrain/hex_probe.wgsl, the scene test/assets/terrain/variation.flecs.
  */
@@ -148,12 +148,14 @@ void TerrainVariation_breaks_repeats(void) {
     int32_t step, i, x, y, s;
     for (step = 0; step < 3; step ++) {
         if (step == 0) {
-            ecs_set(world, terrain, TextureVariation, {.tiling = 0, .macro = 0});
+            ecs_set(world, kind, TerrainMaterial, {.size = 4,
+                .variation = {.tiling = 0, .rotation = 1, .macro = 0}});
         } else if (step == 1) {
-            ecs_remove(world, terrain, TextureVariation);
+            ecs_set(world, kind, TerrainMaterial, {.size = 4,
+                .variation = {.tiling = 1, .rotation = 1, .macro = 0}});
         } else {
-            ecs_set(world, kind, TextureVariation, {.tiling = 0});
-            ecs_set(world, terrain, TextureVariation, {.tiling = 1, .rotation = 1, .macro = 0});
+            ecs_set(world, kind, TerrainMaterial, {.size = 4,
+                .variation = {.tiling = 0, .rotation = 1, .macro = 0}});
         }
 
         const TerrainStatus *status = NULL;
@@ -263,8 +265,8 @@ void TerrainVariation_macro_varies_flat_kind(void) {
     double spread[2] = {0}, red[2] = {0};
     int32_t step, i;
     for (step = 0; step < 2; step ++) {
-        ecs_set(world, terrain, TextureVariation, {.tiling = 1, .rotation = 1,
-            .macro = step ? 1.0f : 0.0f, .macro_scale = 8});
+        ecs_set(world, kind, TerrainMaterial, {.size = 4, .variation = {.tiling = 1,
+            .rotation = 1, .macro = step ? 1.0f : 0.0f, .macro_scale = 8}});
         const TerrainStatus *status = NULL;
         for (i = 0; i < 300; i ++) {
             ecs_progress(world, 1.0f / 60.0f);

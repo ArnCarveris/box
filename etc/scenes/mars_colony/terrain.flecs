@@ -18,7 +18,10 @@ regolith_h { Gen: {width: 1024, seed: 31, layers: [
 regolith_a { Gen: {source: regolith_h, output: GenAlbedo,
   colors: [{0, {112, 52, 30}}, {0.35, {146, 72, 42}}, {0.6, {166, 88, 54}}, {0.85, {184, 108, 70}}, {1, {198, 128, 88}}]} }
 regolith_n { Gen: {source: regolith_h, output: GenNormal, strength: 3.6} }
-regolith { PbrTextures: {albedo: regolith_a, normal: regolith_n} }
+regolith {
+  PbrTextures: {albedo: regolith_a, normal: regolith_n, height: regolith_h}
+  TerrainMaterial: {size: 9, sharpness: 3, variation: {macro: 0.8, macro_scale: 14}}
+}
 
 dark_mask {
   n { nodes.Noise: {frequency: 3, octaves: 6, gain: 0.55, seed: 4} }
@@ -107,7 +110,10 @@ drift_n {
   Graph: {output: out, width: 512, format: GraphLinear}
 }
 
-drift_dust { PbrTextures: {albedo: drift_a, normal: drift_n} }
+drift_dust {
+  PbrTextures: {albedo: drift_a, normal: drift_n}
+  TerrainMaterial: {size: 9, sharpness: 3, variation: {macro: 0.8, macro_scale: 14}}
+}
 
 cliff_h { Gen: {width: 1024, seed: 77, layers: [
   {kind: GenBlocks, courses: 13, per_course: 1, gap: 0.006, jitter: 0, stagger: 0, softness: 0.012, amount: 0.3, tones: 7, tone_amount: 0.7}
@@ -117,7 +123,10 @@ cliff_h { Gen: {width: 1024, seed: 77, layers: [
 cliff_a { Gen: {source: cliff_h, output: GenAlbedo,
   colors: [{0, {58, 30, 22}}, {0.3, {98, 50, 32}}, {0.5, {132, 70, 44}}, {0.7, {150, 88, 58}}, {0.88, {176, 112, 76}}, {1, {196, 138, 100}}]} }
 cliff_n { Gen: {source: cliff_h, output: GenNormal, strength: 3.5} }
-cliff { PbrTextures: {albedo: cliff_a, normal: cliff_n} }
+cliff {
+  PbrTextures: {albedo: cliff_a, normal: cliff_n, height: cliff_h}
+  TerrainMaterial: {size: 9, sharpness: 3, triplanar: true, variation: {macro: 0.8, macro_scale: 14}}
+}
 
 basalt_h { Gen: {width: 512, seed: 83, layers: [
   {kind: GenNoise, frequency: 10, octaves: 5, gain: 0.55, amount: 0.6}
@@ -126,7 +135,10 @@ basalt_h { Gen: {width: 512, seed: 83, layers: [
 basalt_a { Gen: {source: basalt_h, output: GenAlbedo,
   colors: [{0, {52, 34, 30}}, {0.4, {78, 50, 42}}, {0.7, {98, 62, 48}}, {1, {124, 82, 62}}]} }
 basalt_n { Gen: {source: basalt_h, output: GenNormal, strength: 2} }
-basalt { PbrTextures: {albedo: basalt_a, normal: basalt_n} }
+basalt {
+  PbrTextures: {albedo: basalt_a, normal: basalt_n, height: basalt_h}
+  TerrainMaterial: {size: 9, sharpness: 3, variation: {macro: 0.8, macro_scale: 14}}
+}
 
 const mine_radius: f32 = 40 + floor(min(age_q, 900) / 100) * 8
 const mine_depth: f32 = age_q >= 80 ? mine_radius * 0.36 : 0
@@ -263,11 +275,16 @@ ground {
   dark_w { nodes.Multiply: {a: dark_b, b: open} }
   rest_a { nodes.Subtract: {a: open, b: drift_w} }
   rest_w { nodes.Subtract: {a: rest_a, b: dark_w} }
-  masks { nodes.Combine: {r: rest_w, g: drift_w, b: rock_w, a: dark_w} }
+  surface {
+    Biome: {layers: [
+      {material: regolith, weight: rest_w, blend: BlendAdd},
+      {material: drift_dust, weight: drift_w, blend: BlendAdd},
+      {material: cliff, weight: rock_w, blend: BlendAdd},
+      {material: basalt, weight: dark_w, blend: BlendAdd}
+    ]}
+  }
 
-  Terrain: {height: height, masks: masks, tile_size: 32, levels: 9, extent: 12000, min_height: -260, max_height: 760}
-  texture.Blend: {layers: [regolith, drift_dust, cliff, basalt], heights: [regolith_h, 0, cliff_h, basalt_h], contrast: 3, variation: 0.6, strata: 3}
-  texture.Mapping: {mode: MappingWorld, size: 9, blend: 0.2}
+  Terrain: {height: height, biome: surface, tile_size: 32, levels: 9, extent: 12000, min_height: -260, max_height: 760}
   texture.Layers: {layers: [pebbles, patch_dust, mid_dust, dark_dust]}
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.95}

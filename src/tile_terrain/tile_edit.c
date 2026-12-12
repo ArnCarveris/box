@@ -1,5 +1,5 @@
 /**
- * @file terrain/tile_edit.c
+ * @file tile_terrain/tile_edit.c
  * @brief Editing the grid text of a TileTerrain: painting with a brush, resizing, the tile under
  * a ray and the script functions the editor paints with.
  *
@@ -7,7 +7,7 @@
  * stay as they were.
  */
 
-#include "terrain.h"
+#include "tile_terrain.h"
 #include "../app/watch.h"
 #include "../texture/texture.h"
 #include <float.h>
@@ -57,7 +57,7 @@ static int32_t box_tile_symbols(
     int32_t result = 0;
     const char *ch;
     for (ch = line; *ch; ch ++) {
-        result += !box_terrain_space(*ch);
+        result += !box_tile_terrain_space(*ch);
     }
 
     return result;
@@ -78,7 +78,7 @@ static void box_tile_lines_init(
     const char *start = text, *ch;
     ecs_vec_init_t(NULL, &g->lines, char*, 0);
     ecs_vec_init_t(NULL, &g->rows, int32_t, 0);
-    g->fill = first && !box_terrain_space(first) && first != '\n' ? first : '.';
+    g->fill = first && !box_tile_terrain_space(first) && first != '\n' ? first : '.';
     g->columns = 0;
     for (ch = text; ; ch ++) {
         if (*ch == '\n' || !*ch) {
@@ -167,7 +167,7 @@ static void box_tile_lines_set(
     char **line = box_tile_row(g, z);
     int32_t len = ecs_os_strlen(*line), i, count = 0, last = -1, at = -1;
     for (i = 0; i < len; i ++) {
-        if (!box_terrain_space((*line)[i])) {
+        if (!box_tile_terrain_space((*line)[i])) {
             at = count == x ? i : at;
             last = i;
             count ++;
@@ -227,7 +227,7 @@ char* box_tile_terrain_paint(
     int32_t steps = abs(dx) > abs(dz) ? abs(dx) : abs(dz);
     int32_t n = size < 1 ? 1 : size > BOX_TILE_BRUSH_MAX ? BOX_TILE_BRUSH_MAX : size;
     box_tile_lines_init(&g, terrain);
-    if (symbol && symbol != '\n' && !box_terrain_space(symbol)) {
+    if (symbol && symbol != '\n' && !box_tile_terrain_space(symbol)) {
         for (s = 0; s <= steps; s ++) {
             double f = steps ? (double)s / (double)steps : 0.0;
             box_tile_lines_stamp(&g, x0 + (int32_t)floor(dx * f + 0.5),
@@ -259,7 +259,7 @@ static void box_tile_lines_fit(
         box_tile_lines_set(g, columns - 1, z, g->fill);
     } else if (count > columns) {
         for (i = 0; (*line)[i]; i ++) {
-            seen += !box_terrain_space((*line)[i]);
+            seen += !box_tile_terrain_space((*line)[i]);
             if (seen == columns) {
                 (*line)[i + 1] = '\0';
                 break;
@@ -305,7 +305,7 @@ static void box_tile_lines_grow(
     int32_t rows = ecs_vec_count(&g->rows), i, indent_len = 0;
     int32_t at = rows ? *ecs_vec_get_t(&g->rows, int32_t, rows - 1) + 1 : 1;
     const char *last = rows ? *box_tile_row(g, rows - 1) : "";
-    while (last[indent_len] && box_terrain_space(last[indent_len])) {
+    while (last[indent_len] && box_tile_terrain_space(last[indent_len])) {
         indent_len ++;
     }
 
@@ -402,20 +402,13 @@ bool box_tile_terrain_cell(
             normal);
         float denom = glm_vec3_dot(ECS_CONST_CAST(float*, dir), normal);
         float along = fabsf(denom) > 1e-12f ? -glm_vec3_dot(rel, normal) / denom : -1.0f;
-        float len = glm_vec3_norm(ECS_CONST_CAST(float*, dir)), ground = 0.0f;
-        if (ecs_id(Terrain) && ecs_has(world, terrain, Terrain) && len > 0.0f &&
-            box_terrain_entity_ray(world, terrain, origin, dir, &ground))
-        {
-            along = ground / len;
-        }
-
         if (along >= 0.0f && isfinite(along)) {
             float size = box_tile_terrain_size(t);
             glm_vec3_muladds(ECS_CONST_CAST(float*, dir), along, rel);
             glm_vec3_copy(rel, hit);
             glm_mat3_inv(ECS_CONST_CAST(vec3*, wt->basis), inverse);
             glm_mat3_mulv(inverse, hit, local);
-            box_terrain_dims(t->tiles, &columns, &rows);
+            box_tile_terrain_dims(t->tiles, &columns, &rows);
             out->valid = true;
             out->x = (int32_t)floorf(local[0] / size + (float)columns * 0.5f);
             out->z = (int32_t)floorf(local[2] / size + (float)rows * 0.5f);
@@ -440,7 +433,7 @@ void box_tile_terrain_point(
     int32_t i, columns, rows;
     if (t) {
         float size = box_tile_terrain_size(t);
-        box_terrain_dims(t->tiles, &columns, &rows);
+        box_tile_terrain_dims(t->tiles, &columns, &rows);
         local[0] = (x - (float)columns * 0.5f) * size;
         local[2] = (z - (float)rows * 0.5f) * size;
     }
@@ -450,17 +443,6 @@ void box_tile_terrain_point(
         glm_mat3_mulv(ECS_CONST_CAST(vec3*, wt->basis), local, turned);
         for (i = 0; i < 3; i ++) {
             out[i] = (float)(wt->position[i] + (double)turned[i]);
-        }
-    }
-
-    if (wt && ecs_id(Terrain) && ecs_has(world, terrain, Terrain)) {
-        double origin[3];
-        float height;
-        box_terrain_origin(world, terrain, origin);
-        if (box_terrain_height(world, terrain, (double)out[0] - origin[0],
-            (double)out[2] - origin[2], &height))
-        {
-            out[1] = (float)(origin[1] + (double)height);
         }
     }
 }
@@ -478,7 +460,7 @@ char* box_tile_terrain_image(
         (int32_t)size, 4, false, &width, &height) : NULL;
     char *result = NULL;
     if (!pixels || !count) {
-        ecs_err("box.terrain.image_tiles: %s '%s'", count ? "cannot read image" : "no symbols",
+        ecs_err("box.tiles.image: %s '%s'", count ? "cannot read image" : "no symbols",
             path ? path : "");
         result = ecs_os_strdup("");
         goto done;
@@ -499,7 +481,7 @@ char* box_tile_terrain_image(
 
     *out = '\0';
     if (unknown >= 0) {
-        ecs_err("box.terrain.image_tiles: '%s' has index %d, the symbols have %d", path,
+        ecs_err("box.tiles.image: '%s' has index %d, the symbols have %d", path,
             unknown, count);
     }
 
@@ -511,7 +493,7 @@ done:
     return result;
 }
 
-/** box.terrain.image_tiles(path, symbols): the grid text of an index image.
+/** box.tiles.image(path, symbols): the grid text of an index image.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -549,7 +531,7 @@ static const TileTerrain* box_tile_fn_terrain(
     return alive ? ecs_get(ctx->world, e, TileTerrain) : NULL;
 }
 
-/** box.terrain.paint(terrain, x0, z0, x1, z1, size, symbol): the grid text with a brush moved
+/** box.tiles.paint(terrain, x0, z0, x1, z1, size, symbol): the grid text with a brush moved
  * along a line of tiles, empty without a TileTerrain.
  *
  * @param ctx The call context
@@ -571,8 +553,8 @@ static void box_tile_fn_paint(
         *(const int32_t*)argv[5].ptr, symbol ? symbol[0] : '\0') : ecs_os_strdup("");
 }
 
-/** box.terrain.resize(terrain, columns, rows): the grid text with a number of columns and rows,
- * empty without a TileTerrain.
+/** box.tiles.resize(terrain, columns, rows): the grid text with a number of columns and
+ * rows, empty without a TileTerrain.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -591,7 +573,7 @@ static void box_tile_fn_resize(
         *(const int32_t*)argv[2].ptr) : ecs_os_strdup("");
 }
 
-/** box.terrain.columns(terrain): the columns of the grid, 0 without a TileTerrain.
+/** box.tiles.columns(terrain): the columns of the grid, 0 without a TileTerrain.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -608,13 +590,13 @@ static void box_tile_fn_columns(
     int32_t columns = 0, rows = 0;
     (void)argc;
     if (t) {
-        box_terrain_dims(t->tiles, &columns, &rows);
+        box_tile_terrain_dims(t->tiles, &columns, &rows);
     }
 
     *(int32_t*)result->ptr = columns;
 }
 
-/** box.terrain.rows(terrain): the rows of the grid, 0 without a TileTerrain.
+/** box.tiles.rows(terrain): the rows of the grid, 0 without a TileTerrain.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -631,13 +613,13 @@ static void box_tile_fn_rows(
     int32_t columns = 0, rows = 0;
     (void)argc;
     if (t) {
-        box_terrain_dims(t->tiles, &columns, &rows);
+        box_tile_terrain_dims(t->tiles, &columns, &rows);
     }
 
     *(int32_t*)result->ptr = rows;
 }
 
-/** box.terrain.tile_ray(terrain, origin, dir): the tile where a ray meets the grid.
+/** box.tiles.ray(terrain, origin, dir): the tile where a ray meets the grid.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -656,7 +638,7 @@ static void box_tile_fn_ray(
         argv[2].ptr, result->ptr);
 }
 
-/** box.terrain.tile_point(terrain, x, z): the world position of a point of the grid in tiles.
+/** box.tiles.point(terrain, x, z): the world position of a point of the grid in tiles.
  *
  * @param ctx The call context
  * @param argc Number of arguments
@@ -699,7 +681,7 @@ void box_tile_terrain_edit_import(
     });
 
     ecs_function_init(world, &(ecs_function_desc_t){
-        .name = "image_tiles", .parent = module, .return_type = ecs_id(ecs_string_t),
+        .name = "image", .parent = module, .return_type = ecs_id(ecs_string_t),
         .params = {{ "path", ecs_id(ecs_string_t) }, { "symbols", ecs_id(ecs_string_t) }},
         .callback = box_tile_fn_image
     });
@@ -717,7 +699,7 @@ void box_tile_terrain_edit_import(
     });
 
     ecs_function_init(world, &(ecs_function_desc_t){
-        .name = "tile_ray", .parent = module, .return_type = ecs_id(TileCell),
+        .name = "ray", .parent = module, .return_type = ecs_id(TileCell),
         .params = {
             { "terrain", ecs_id(ecs_entity_t) }, { "origin", ecs_id(vec3) },
             { "dir", ecs_id(vec3) }
@@ -726,7 +708,7 @@ void box_tile_terrain_edit_import(
     });
 
     ecs_function_init(world, &(ecs_function_desc_t){
-        .name = "tile_point", .parent = module, .return_type = ecs_id(vec3),
+        .name = "point", .parent = module, .return_type = ecs_id(vec3),
         .params = {
             { "terrain", ecs_id(ecs_entity_t) }, { "x", ecs_id(ecs_f32_t) },
             { "z", ecs_id(ecs_f32_t) }

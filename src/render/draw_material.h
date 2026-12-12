@@ -665,16 +665,6 @@ void box_draws_layers_pack(
     const ecs_entity_t *layers,
     box_render_texture_layers_t *r);
 
-/** Resolve the variation and the strata of a TextureBlend, which vary its layers over the
- * world on a Terrain.
- *
- * @param blend The TextureBlend
- * @param out Receives the variation, strata, strata_fold and strata_tint, clamped
- */
-void box_draws_blend_world(
-    const TextureBlend *blend,
-    box_render_texture_blend_t *out);
-
 /** Pack the values of a TextureLayer entity as the mesh shaders read them.
  *
  * @param world The world

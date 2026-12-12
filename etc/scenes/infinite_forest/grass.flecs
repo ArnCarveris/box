@@ -1,6 +1,7 @@
 using flecs.script
 using flecs.script.math
 using box.grass
+using assets
 using state
 
 state {
@@ -21,7 +22,7 @@ infinite_forest {
     if forest_snow_amount(snow) < GRASS_SNOW_MAX {
       Grass: {
         terrain: infinite_forest.land,
-        field: 1,
+        materials: [{infinite_forest_grass, 1}],
         density: GRASS_DENSITY,
         min_height: 0.3 * forest_grass_tall(season, snow),
         max_height: 0.75 * forest_grass_tall(season, snow),

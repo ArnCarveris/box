@@ -466,7 +466,7 @@ typedef struct box_gpu_texture_t {
 #define BOX_GPU_ARRAY_SLICES (64)
 
 _Static_assert(BOX_RENDER_BLEND_SLICES <= BOX_GPU_ARRAY_SLICES, "a palette fits an array");
-_Static_assert(BOX_TERRAIN_KINDS + BOX_RENDER_LAYERS * BOX_RENDER_LAYER_MAPS <=
+_Static_assert(BOX_TILE_TERRAIN_KINDS + BOX_RENDER_LAYERS * BOX_RENDER_LAYER_MAPS <=
     BOX_GPU_ARRAY_SLICES, "the kinds of a TileTerrain and the layer maps fit an array");
 
 /** Map of a texture array of the layers of a TextureLayers, the maps of each layer (and the

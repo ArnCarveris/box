@@ -16,7 +16,8 @@
 #define BOX_RENDER_BLEND_LAYERS (4)
 
 /** Slices of the texture arrays of a blend: the layers of a TextureBlend, the kinds of a
- * TileTerrain or the palette of a Terrain with a biome (BOX_TERRAIN_MATERIALS) */
+ * TileTerrain (BOX_TILE_TERRAIN_KINDS) or the palette of a Terrain with a biome
+ * (BOX_TERRAIN_MATERIALS) */
 #define BOX_RENDER_BLEND_SLICES (64)
 
 /** Maps each layer of a TextureBlend samples: albedo, ORM and normal */
@@ -222,8 +223,9 @@ typedef struct box_render_terrain_material_t {
     float macro;        /**< Patches of the macro variation per meter */
     uint32_t flags;     /**< BOX_RENDER_MATERIAL_* */
     uint32_t variation; /**< Tiling, rotation and macro of its TextureVariation, unorm8 each */
-    uint32_t pad[2];    /**< Zero; the backend puts the bits of the share of the density of the
-                         *   far field of the Grass on the terrain in pad[0] */
+    uint32_t grass;     /**< Zero; the backend puts the bits of the share of the density of the
+                         *   far field of the Grass on the terrain in it */
+    uint32_t strata;    /**< Fold of its strata in meters and their tint, two halves */
 } box_render_terrain_material_t;
 
 /** TextureBlend (MeshShader.texture_blend, Scene.terrain.texture_blend): the shader samples the
@@ -254,17 +256,9 @@ typedef struct box_render_texture_blend_t {
                          *   the arrays */
     uint32_t quality;   /**< Largest dimension of a slice, the texture quality of the surfaces */
     float contrast;     /**< TextureBlend.contrast, 0 for the linear blend without heights */
-    float variation;    /**< TextureBlend.variation, 0 for none */
-    uint32_t strata;    /**< TextureBlend.strata, one plus the layer, 0 for none */
-    float strata_fold;  /**< TextureBlend.strata_fold, 0 for none */
-    float strata_tint;  /**< TextureBlend.strata_tint, 0..1 */
-    uint32_t tiles;    /**< 1 for a TileTerrain, whose mask is its grid of kind indices */
-    float tiling[BOX_RENDER_BLEND_SLICES][2]; /**< TextureVariation tiling and rotation of each
-                         *   kind of a TileTerrain on a Terrain, 0..1, else 0 */
-    float macro[2];     /**< TextureVariation macro of a TileTerrain on a Terrain, 0..1, and its
-                         *   patches per tile of the TileTerrain, else 0 */
-    uint32_t terrain;   /**< Handle of the grid mesh of the tiles of a Terrain with masks, whose
-                         *   mask is the mask atlas of the mesh, else 0 */
+    uint32_t tiles;     /**< 1 for a TileTerrain, whose mask is its grid of kind indices */
+    uint32_t terrain;   /**< Handle of the grid mesh of the tiles of a Terrain with a biome,
+                         *   whose mask is the control atlas of the mesh, else 0 */
     uint32_t palette;   /**< 1 for the palette of a Terrain with a biome: a slice per material
                          *   with its height in the ORM, read at the slices the tiles hold */
     box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES]; /**< The material of each

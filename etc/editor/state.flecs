@@ -370,7 +370,7 @@ fn painting() -> entity {
   const root: entity = 0
   const on = state.tool == "paint" && state.paint_path != "" && state.paint_mode == "tiles"
   const e = on ? root.lookup(state.paint_path) : root
-  e != 0 && e.has(box.terrain.TileTerrain) ? e : root
+  e != 0 && e.has(box.tiles.TileTerrain) ? e : root
 }
 
 // The Terrain the material brush paints, 0 when it is not in use

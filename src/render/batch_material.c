@@ -21,6 +21,7 @@
 #include "packet_water.h"
 #include "wind.h"
 #include "../terrain/terrain.h"
+#include "../tile_terrain/tile_terrain.h"
 #include <math.h>
 #include <float.h>
 
@@ -1185,34 +1186,6 @@ static float box_draws_layer_clamp(
     return isfinite(v) ? glm_clamp(v, lo, hi) : fallback;
 }
 
-/** The TextureVariation of an entity, the defaults without one.
- *
- * @param world The world
- * @param e The entity, 0 for the defaults
- * @param fallback What an entity without one takes, NULL for the defaults
- * @return The variation
- */
-static TextureVariation box_draws_variation(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    const TextureVariation *fallback)
-{
-    const TextureVariation *v = e ? ecs_get(world, e, TextureVariation) : NULL;
-    TextureVariation result = {
-        .tiling = BOX_MATERIAL_VARIATION_TILING,
-        .rotation = BOX_MATERIAL_VARIATION_ROTATION,
-        .macro = BOX_MATERIAL_VARIATION_MACRO,
-        .macro_scale = BOX_MATERIAL_VARIATION_MACRO_SCALE
-    };
-    if (v) {
-        result = *v;
-    } else if (fallback) {
-        result = *fallback;
-    }
-
-    return result;
-}
-
 void box_draws_batch_tiles(
     const box_render_draws_t *d,
     ecs_entity_t e,
@@ -1222,31 +1195,14 @@ void box_draws_batch_tiles(
     const TileTerrainGrid *grid = ecs_get(d->world, e, TileTerrainGrid);
     const TileKind *kinds = ecs_vec_first(&terrain->kinds);
     int32_t k, count = ecs_vec_count(&terrain->kinds);
-    bool varied = box_draws_terrain(d->world, e);
-    TextureVariation own = box_draws_variation(d->world, e, NULL);
-    count = count < BOX_TERRAIN_KINDS ? count : BOX_TERRAIN_KINDS;
+    count = count < BOX_TILE_TERRAIN_KINDS ? count : BOX_TILE_TERRAIN_KINDS;
     r->tiles = 1;
     r->mask = grid ? box_draws_texture_handle(d, grid->texture) : 0;
     r->count = count > 0 ? (uint32_t)count : 1;
-    if (varied) {
-        float size = isfinite(terrain->size) && terrain->size > 0.0f ? terrain->size : 1.0f;
-        float scale = isfinite(own.macro_scale) && own.macro_scale > 0.0f
-            ? own.macro_scale : BOX_MATERIAL_VARIATION_MACRO_SCALE;
-        r->macro[0] = box_draws_layer_clamp(own.macro, 0.0f, 1.0f, 0.0f);
-        r->macro[1] = r->macro[0] > 0.0f ? size / scale : 0.0f;
-    }
-
     for (k = 0; k < count; k ++) {
         ecs_entity_t kind = kinds[k].textures;
         bool alive = kind && ecs_is_alive(d->world, kind);
         const PbrTextures *textures = alive ? ecs_get(d->world, kind, PbrTextures) : NULL;
-        if (varied) {
-            TextureVariation v = box_draws_variation(d->world, alive ? kind : 0, &own);
-            r->tiling[k][0] = box_draws_layer_clamp(v.tiling, 0.0f, 1.0f, 0.0f);
-            r->tiling[k][1] = r->tiling[k][0] > 0.0f
-                ? box_draws_layer_clamp(v.rotation, 0.0f, 1.0f, 0.0f) : 0.0f;
-        }
-
         if (textures) {
             r->layers[k][BOX_RENDER_BLEND_ALBEDO] = box_draws_texture_handle(d, textures->albedo);
             r->layers[k][BOX_RENDER_BLEND_ORM] = box_draws_texture_handle(d, textures->orm);
@@ -1312,6 +1268,12 @@ void box_render_terrain_material_pack(
     out->variation = (uint32_t)(tiling * 255.0f + 0.5f) |
         ((uint32_t)(rotation * 255.0f + 0.5f) << 8) |
         ((uint32_t)(macro * 255.0f + 0.5f) << 16);
+    if (m.triplanar) {
+        float fold = box_render_material_clamp(m.strata_fold, 0.0f, 60000.0f, 0.0f);
+        float tint = box_render_material_clamp(m.strata_tint, 0.0f, 1.0f, 0.0f);
+        out->strata = (uint32_t)box_float_to_half(fold) |
+            ((uint32_t)box_float_to_half(tint) << 16);
+    }
 }
 
 void box_draws_batch_palette(
@@ -1411,19 +1373,6 @@ bool box_draws_terrain(
     ecs_entity_t e)
 {
     return ecs_id(Terrain) && ecs_has(world, e, Terrain);
-}
-
-void box_draws_blend_world(
-    const TextureBlend *blend,
-    box_render_texture_blend_t *out)
-{
-    out->variation = box_draws_layer_clamp(blend->variation, 0.0f, 1.0f, 0.0f);
-    out->strata = blend->strata > 0 && blend->strata <= BOX_RENDER_BLEND_LAYERS
-        ? (uint32_t)blend->strata : 0u;
-    out->strata_fold = out->strata
-        ? box_draws_layer_clamp(blend->strata_fold, 0.0f, FLT_MAX, 0.0f) : 0.0f;
-    out->strata_tint = out->strata
-        ? box_draws_layer_clamp(blend->strata_tint, 0.0f, 1.0f, 0.0f) : 0.0f;
 }
 
 /** Pack the window of the mask of a layer that is a TextureGraph on DomainWorld: the factors and

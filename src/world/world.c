@@ -221,6 +221,7 @@ void BoxWorldImport(
     ECS_IMPORT(world, BoxGeometry);
     ECS_IMPORT(world, BoxTexture);
     ECS_IMPORT(world, BoxTerrain);
+    ECS_IMPORT(world, BoxTiles);
 
     ECS_TAG_DEFINE(world, WorldFocus);
     ECS_META_COMPONENT(world, ChunkGrid);

@@ -70,8 +70,8 @@ typedef struct box_gpu_blends_t {
  * are the atlases of its kinds */
 #define BOX_GPU_BLEND_TILES (256u)
 
-/** BlendUniforms flag: a Terrain with masks, whose mask is the mask atlas of its grid mesh,
- * read at the cell of the tile of a fragment (terrain_mask of mesh_blend.wgsl) */
+/** BlendUniforms flag: the palette of a Terrain with a biome, whose mask is the control atlas of
+ * its grid mesh, read at the cells of the tile of a fragment (terrain_control of terrain.wgsl) */
 #define BOX_GPU_BLEND_TERRAIN (512u)
 
 /** BlendUniforms of mesh.wgsl */
@@ -80,23 +80,14 @@ typedef struct box_gpu_blend_uniforms_t {
     uint32_t count;     /**< Slices of the arrays */
     uint32_t flags;     /**< BOX_GPU_BLEND_MASKED, BOX_GPU_BLEND_SINGLE, BOX_GPU_BLEND_HEIGHT */
     float contrast;     /**< TextureBlend.contrast, 0 samples no heights */
-    uint32_t terrain;   /**< BOX_GPU_BLEND_TERRAIN: mask texels of a tile | atlas cells
-                         *   across << 16; a palette: tile cells | cell intervals << 9 |
-                         *   atlas cells across << 16; else 0 */
+    uint32_t terrain;   /**< BOX_GPU_BLEND_TERRAIN: tile cells | cell intervals << 9 | atlas
+                         *   cells across << 16; else 0 */
     uint32_t bake;      /**< BOX_GPU_BLEND_TERRAIN: texels along an edge of the bake of a tile
                          *   | cells across the bake atlas << 16, 0 without a bake atlas */
-    float variation;    /**< TextureBlend.variation, 0 for none */
-    uint32_t strata;    /**< TextureBlend.strata, one plus the layer, 0 for none, with the
-                         *   strata_tint in eight bits above */
-    float strata_fold;  /**< TextureBlend.strata_fold, 0 for none */
+    uint32_t pad[3];    /**< Zero, aligns grass to 16 bytes */
     box_render_grass_far_t grass; /**< BOX_GPU_BLEND_TERRAIN: the far field of the Grass on the
                          *   terrain (box_render_grass_far_of), written every packet, all zero
                          *   without one */
-    uint32_t tiling[BOX_RENDER_BLEND_SLICES]; /**< BOX_GPU_BLEND_TILES on a Terrain: the tiling
-                         *   and rotation of each kind and whether it has an ORM and a normal
-                         *   image, a byte each as unorm */
-    float macro[4];     /**< BOX_GPU_BLEND_TILES on a Terrain: the macro variation and its
-                         *   patches per tile, then 0, 0 */
     box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES]; /**< The material of
                          *   each slice of the palette of a Terrain with a biome */
 } box_gpu_blend_uniforms_t;

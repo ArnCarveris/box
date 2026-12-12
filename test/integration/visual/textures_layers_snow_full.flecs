@@ -5,7 +5,7 @@ using box.texture
 using box.camera
 using box.view
 using box.light
-using box.terrain
+using box.tiles
 
 // texture.Layers: textures_layers_snow at amount 1: every face within about 66 degrees of up is
 // covered where the noise mask allows, sides and undersides stay bare, the leaf keeps its holes

@@ -3,7 +3,7 @@ using box.transform
 using box.geometry
 using box.material
 using box.texture
-using box.terrain
+using box.tiles
 
 window {
   Surface: {width: 1280, height: 720, vsync: true}

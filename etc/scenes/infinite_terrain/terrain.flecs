@@ -394,11 +394,18 @@ infinite_terrain {
     dirt_w { nodes.Add: {a: dirt_a, b: brook_mud_w} }
     rock_a { nodes.Add: {a: rock, b: scree_rock} }
     rock_w { nodes.Add: {a: rock_a, b: brook_stone_w} }
-    masks { nodes.Combine: {r: rough_w, g: grass_w, b: dirt_w, a: rock_w} }
+    ground {
+      Biome: {layers: [
+        {material: terrain_rough, weight: rough_w, blend: BlendAdd},
+        {material: terrain_grass, weight: grass_w, blend: BlendAdd},
+        {material: terrain_dirt, weight: dirt_w, blend: BlendAdd},
+        {material: terrain_cliff, weight: rock_w, blend: BlendAdd}
+      ]}
+    }
 
     Terrain: {
       height: height,
-      masks: masks,
+      biome: ground,
       tile_size: tile_size,
       resolution: resolution,
       levels: levels,
@@ -410,15 +417,6 @@ infinite_terrain {
       query_radius: QUERY_RADIUS
     }
 
-    texture.Blend: {
-      layers: [terrain_rough, terrain_grass, terrain_dirt, terrain_cliff],
-      heights: [
-        terrain_rough_height, terrain_grass_height, terrain_dirt_height, terrain_cliff_height
-      ],
-      contrast: 6
-    }
-
-    texture.Mapping: {mode: MappingWorld, size: GROUND_MAP_SIZE, blend: 0.4}
     texture.Layers: {layers: [terrain_peak_snow]}
     Rgb: {212, 206, 196}
     PbrMaterial: {roughness: 0.95}

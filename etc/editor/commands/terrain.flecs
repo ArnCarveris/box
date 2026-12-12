@@ -9,13 +9,13 @@ using box.std
 using box.editor
 
 fn tile_terrain(e: entity) -> bool {
-  reflect.alive(e) && e.has(box.terrain.TileTerrain)
+  reflect.alive(e) && e.has(box.tiles.TileTerrain)
 }
 
 fn expect_tile_terrain(e: entity) -> bool {
   expect_alive(e)
 
-  if !e.has(box.terrain.TileTerrain) {
+  if !e.has(box.tiles.TileTerrain) {
     fail("{e.path()} has no TileTerrain")
   }
 
@@ -23,17 +23,17 @@ fn expect_tile_terrain(e: entity) -> bool {
 }
 
 fn tile_kind_count(e: entity) -> i32 {
-  tile_terrain(e) ? reflect.count(e, box.terrain.TileTerrain, "kinds") : 0
+  tile_terrain(e) ? reflect.count(e, box.tiles.TileTerrain, "kinds") : 0
 }
 
 fn tile_symbol(e: entity, i: i32) -> string {
-  const text = reflect.get(e, box.terrain.TileTerrain, "kinds[{i}].symbol")
+  const text = reflect.get(e, box.tiles.TileTerrain, "kinds[{i}].symbol")
   text.starts_with("\"") && text.len() >= 3 ? text.sub(1, text.len() - 1) : text
 }
 
 fn tile_kind_texture(e: entity, i: i32) -> entity {
   const root: entity = 0
-  const name = reflect.get(e, box.terrain.TileTerrain, "kinds[{i}].textures")
+  const name = reflect.get(e, box.tiles.TileTerrain, "kinds[{i}].textures")
   name != "" && name != "0" ? root.lookup(name) : root
 }
 
@@ -178,7 +178,7 @@ fn tile_terrain_body(parent: entity) -> string {
   mut lines: string[] = [
     "box.material.Rgb: \{255, 255, 255}",
     "box.material.PbrMaterial: \{roughness: 0.95}",
-    "box.terrain.TileTerrain: \{",
+    "box.tiles.TileTerrain: \{",
     "  size: 1,",
     "  kinds: [{list}],",
     "  tiles: `"
@@ -200,23 +200,23 @@ fn terrain_resize(e: entity, columns: i32, rows: i32) -> bool {
     fail("A TileTerrain has 1 to 1024 columns and rows")
   }
 
-  const text = box.terrain.resize(e, columns, rows)
-  const changed = text != e[box.terrain.TileTerrain].tiles
+  const text = box.tiles.resize(e, columns, rows)
+  const changed = text != e[box.tiles.TileTerrain].tiles
 
   if changed {
     begin("Resize {e.name()}", "")
-    assign(e, box.terrain.TileTerrain, "tiles", text, "")
+    assign(e, box.tiles.TileTerrain, "tiles", text, "")
     commit()
   }
 
   changed
 }
 
-fn paint_cell(view: i32, x: f32, y: f32) -> box.terrain.TileCell {
+fn paint_cell(view: i32, x: f32, y: f32) -> box.tiles.TileCell {
   const ray = box.picking.pick(scene_view_of(view), x, y)
   const e = painting()
-  const none: box.terrain.TileCell = {}
-  ray.valid && e != 0 ? box.terrain.tile_ray(e, ray.origin, ray.dir) : none
+  const none: box.tiles.TileCell = {}
+  ray.valid && e != 0 ? box.tiles.ray(e, ray.origin, ray.dir) : none
 }
 
 fn tile_paint_drag(view: i32, x: f32, y: f32) -> bool {
@@ -227,11 +227,11 @@ fn tile_paint_drag(view: i32, x: f32, y: f32) -> bool {
   if e != 0 && state.paint_stroke && cell.valid {
     const x0 = state.paint_at ? state.paint_x : cell.x
     const z0 = state.paint_at ? state.paint_z : cell.z
-    const text = box.terrain.paint(e, x0, z0, cell.x, cell.z, state.paint_size,
+    const text = box.tiles.paint(e, x0, z0, cell.x, cell.z, state.paint_size,
       state.paint_kind)
 
-    if text != e[box.terrain.TileTerrain].tiles {
-      done = preview(e, box.terrain.TileTerrain, "tiles", text)
+    if text != e[box.tiles.TileTerrain].tiles {
+      done = preview(e, box.tiles.TileTerrain, "tiles", text)
 
       if !done {
         say("The tiles of {e.name()} are computed by its script")
@@ -251,7 +251,7 @@ fn tile_paint_begin(view: i32, x: f32, y: f32) -> bool {
 
   if e != 0 {
     expect_editing()
-    state.paint_from = e[box.terrain.TileTerrain].tiles
+    state.paint_from = e[box.tiles.TileTerrain].tiles
     state.paint_stroke = true
     state.paint_at = false
     tile_paint_drag(view, x, y)
@@ -265,7 +265,7 @@ fn tile_paint_end() -> bool {
   mut changed = false
 
   if state.paint_stroke && e != 0 {
-    const after = e[box.terrain.TileTerrain].tiles
+    const after = e[box.tiles.TileTerrain].tiles
     const before = state.paint_from
     state.paint_stroke = false
     changed = after != before
@@ -281,7 +281,7 @@ fn tile_paint_end() -> bool {
       }
 
       begin("Paint {name}", "")
-      set_from(e, box.terrain.TileTerrain, "tiles", before, after)
+      set_from(e, box.tiles.TileTerrain, "tiles", before, after)
       commit()
     }
   }
@@ -615,7 +615,7 @@ fn terrain_kind_add(e: entity, file: string) -> entity {
 
   symbols.push(symbol)
   textures.push(kind.path())
-  assign(t, box.terrain.TileTerrain, "kinds", tile_kinds_text(symbols, textures), "")
+  assign(t, box.tiles.TileTerrain, "kinds", tile_kinds_text(symbols, textures), "")
   commit()
   kind
 }
@@ -645,7 +645,7 @@ fn terrain_kind_new(e: entity) -> entity {
 
   symbols.push(symbol)
   textures.push(name)
-  assign(t, box.terrain.TileTerrain, "kinds", tile_kinds_text(symbols, textures), "")
+  assign(t, box.tiles.TileTerrain, "kinds", tile_kinds_text(symbols, textures), "")
   commit()
   kind
 }
@@ -665,7 +665,7 @@ fn terrain_kind_remove(e: entity, index: i32) -> bool {
   const symbols = tile_symbols(e)
   const textures = tile_texture_paths(e)
   const fill = symbols[index == 0 ? 1 : 0]
-  const tiles = e[box.terrain.TileTerrain].tiles
+  const tiles = e[box.tiles.TileTerrain].tiles
   mut kept: string[] = []
   mut kept_textures: string[] = []
 
@@ -677,8 +677,8 @@ fn terrain_kind_remove(e: entity, index: i32) -> bool {
   }
 
   begin("Remove kind {tile_kind_name(e, index)}", "")
-  assign(e, box.terrain.TileTerrain, "tiles", tiles.replace(symbols[index], fill), "")
-  assign(root.lookup(path), box.terrain.TileTerrain, "kinds",
+  assign(e, box.tiles.TileTerrain, "tiles", tiles.replace(symbols[index], fill), "")
+  assign(root.lookup(path), box.tiles.TileTerrain, "kinds",
     tile_kinds_text(kept, kept_textures), "")
   commit()
 
@@ -722,11 +722,11 @@ fn terrain_kind_symbol(e: entity, index: i32, symbol: string) -> bool {
     both.push(symbol)
     both_textures.push(textures[index])
     begin("Set kind symbol", "")
-    assign(e, box.terrain.TileTerrain, "kinds", tile_kinds_text(both, both_textures), "")
+    assign(e, box.tiles.TileTerrain, "kinds", tile_kinds_text(both, both_textures), "")
     const t = root.lookup(path)
-    const tiles = t[box.terrain.TileTerrain].tiles
-    assign(t, box.terrain.TileTerrain, "tiles", tiles.replace(old, symbol), "")
-    assign(root.lookup(path), box.terrain.TileTerrain, "kinds",
+    const tiles = t[box.tiles.TileTerrain].tiles
+    assign(t, box.tiles.TileTerrain, "tiles", tiles.replace(old, symbol), "")
+    assign(root.lookup(path), box.tiles.TileTerrain, "kinds",
       tile_kinds_text(renamed, textures), "")
     commit()
 

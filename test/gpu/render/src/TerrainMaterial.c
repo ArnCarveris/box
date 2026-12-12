@@ -1,12 +1,12 @@
 /**
  * @file TerrainMaterial.c
- * @brief Tests for the masks of a Terrain on the GPU backend: the masks of a tile hold the values
- * of their graph, each layer of the TextureBlend shows where its channel is 1, tiles of adjacent
- * levels meet without a seam in the material, a triplanar 70 degree slope keeps the texel
+ * @brief Tests for the masks and materials of a Terrain on the GPU backend: the masks of a tile
+ * hold the values of their graph, each material of a biome shows where its weight is 1, tiles of
+ * adjacent levels meet without a seam in the material, a triplanar 70 degree slope keeps the texel
  * density of a flat area, and the sample terrain of test/assets/terrain/materials.flecs renders.
  *
  * The scenes are made in C over flat or ramp heights, so the expected images are known; the
- * layers are flat colors or a checker made by texture graphs.
+ * materials are flat colors or a checker made by texture graphs.
  */
 
 #include <box.h>
@@ -158,13 +158,13 @@ static ecs_entity_t tm_invert(
     return result;
 }
 
-/** Make a layer of a TextureBlend whose albedo is a flat color.
+/** Make a TerrainMaterial whose albedo is a flat color.
  *
  * @param world The world
  * @param r Red, linear 0..1
  * @param g Green
  * @param b Blue
- * @return The layer
+ * @return The material
  */
 static ecs_entity_t tm_color_layer(
     ecs_world_t *world,
@@ -175,6 +175,8 @@ static ecs_entity_t tm_color_layer(
     ecs_entity_t tex = ecs_new(world), layer = ecs_new(world);
     ecs_set(world, tex, TextureGraph, {.output = tm_constant(world, r, g, b, 1), .width = 4});
     ecs_set(world, layer, PbrTextures, {.albedo = tex});
+    ecs_set(world, layer, TerrainMaterial, {.size = 1, .sharpness = 0,
+        .variation = {.tiling = 0, .macro = 0}});
 
     return layer;
 }
@@ -478,16 +480,36 @@ void TerrainMaterial_layers_show_channels(void) {
     ecs_set(world, sx, TexStep, {.input = tm_axis(world, ChannelR)});
     ecs_set(world, sz, TexStep, {.input = tm_axis(world, ChannelG)});
     ecs_entity_t nx = tm_invert(world, sx), nz = tm_invert(world, sz);
-    ecs_set(world, masks, TexCombine, {.r = tm_mul(world, nx, nz), .g = tm_mul(world, sx, nz),
-        .b = tm_mul(world, nx, sz), .a = tm_mul(world, sx, sz)});
+    ecs_entity_t weights[4] = {tm_mul(world, nx, nz), tm_mul(world, sx, nz),
+        tm_mul(world, nx, sz), tm_mul(world, sx, sz)};
+    ecs_set(world, masks, TexCombine, {.r = weights[0], .g = weights[1], .b = weights[2],
+        .a = weights[3]});
     ecs_entity_t terrain = tm_terrain(world, tm_constant(world, 0, 0, 0, 0), masks, 33);
-    ecs_set(world, terrain, TextureBlend, {.layers = {
-        tm_color_layer(world, 1, 0, 0), tm_color_layer(world, 0, 1, 0),
-        tm_color_layer(world, 0, 0, 1), tm_color_layer(world, 1, 1, 0)}});
+    ecs_entity_t materials[4] = {tm_color_layer(world, 1, 0, 0),
+        tm_color_layer(world, 0, 1, 0), tm_color_layer(world, 0, 0, 1),
+        tm_color_layer(world, 1, 1, 0)};
+    ecs_entity_t biome = ecs_new(world);
+    Biome *b = ecs_ensure(world, biome, Biome);
+    ecs_vec_init_t(NULL, &b->layers, BiomeLayer, 4);
+    int32_t m;
+    for (m = 0; m < 4; m ++) {
+        *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){
+            .material = materials[m], .weight = weights[m], .blend = BlendAdd };
+    }
+
+    ecs_modified(world, biome, Biome);
+    Terrain *t = ecs_get_mut(world, terrain, Terrain);
+    t->biome = biome;
+    ecs_modified(world, terrain, Terrain);
     tm_settle(world, terrain);
+    for (m = 0; m < 30; m ++) {
+        ecs_progress(world, TM_DELTA);
+        box_render_sync(world);
+    }
+
     unsigned char *px = tm_frame(world, "terrain_material_channels.png");
 
-    // The quadrants of the image show the four layers, the red and yellow ones diagonal, as
+    // The quadrants of the image show the four materials, the red and yellow ones diagonal, as
     // are the green and blue ones, whatever the orientation of the image
     int32_t tl = tm_color_of(tm_px(px, TM_WIDTH / 4, TM_HEIGHT / 4));
     int32_t tr = tm_color_of(tm_px(px, TM_WIDTH * 3 / 4, TM_HEIGHT / 4));
@@ -517,14 +539,24 @@ void TerrainMaterial_levels_seamless(void) {
     ecs_set(world, camera, Rotation, {-(float)GLM_PI_2, 0, 0});
     ecs_set(world, camera, Camera, {.fov = 90, .near_ = 0.5f, .far_ = 4000});
 
-    // Smooth noise weighs a red and a green layer, linearly
+    // Smooth noise weighs a red and a green material, linearly
     ecs_entity_t noise = ecs_new(world), masks = ecs_new(world);
     ecs_set(world, noise, TexNoise, {.frequency = 0.01f, .octaves = 1, .lacunarity = 2,
         .gain = 0.5f, .seed = 7});
     ecs_set(world, masks, TexCombine, {.r = noise, .g = tm_invert(world, noise)});
     ecs_entity_t terrain = tm_terrain(world, tm_constant(world, 0, 0, 0, 0), masks, 17);
-    ecs_set(world, terrain, TextureBlend, {.layers = {
-        tm_color_layer(world, 1, 0, 0), tm_color_layer(world, 0, 1, 0)}});
+    ecs_entity_t biome = ecs_new(world);
+    Biome *b = ecs_ensure(world, biome, Biome);
+    ecs_vec_init_t(NULL, &b->layers, BiomeLayer, 2);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){
+        .material = tm_color_layer(world, 1, 0, 0), .weight = noise, .blend = BlendAdd };
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){
+        .material = tm_color_layer(world, 0, 1, 0), .weight = tm_invert(world, noise),
+        .blend = BlendAdd };
+    ecs_modified(world, biome, Biome);
+    Terrain *t = ecs_get_mut(world, terrain, Terrain);
+    t->biome = biome;
+    ecs_modified(world, terrain, Terrain);
     tm_settle(world, terrain);
     const TerrainStatus *status = ecs_get(world, terrain, TerrainStatus);
     int32_t levels = 0, i, x, y;
@@ -533,6 +565,11 @@ void TerrainMaterial_levels_seamless(void) {
     }
 
     test_assert(levels >= 3);
+    for (i = 0; i < 30; i ++) {
+        ecs_progress(world, TM_DELTA);
+        box_render_sync(world);
+    }
+
     unsigned char *px = tm_frame(world, "terrain_material_levels.png");
 
     // No jump in the color between neighbouring pixels: the levels meet without a seam
@@ -604,10 +641,18 @@ void TerrainMaterial_triplanar_slope_density(void) {
         .b_value = {0.9f, 0.9f, 0.9f, 1}, .factor = checker});
     ecs_set(world, tex, TextureGraph, {.output = color, .width = 256});
     ecs_set(world, layer, PbrTextures, {.albedo = tex});
+    ecs_set(world, layer, TerrainMaterial, {.size = 8, .triplanar = true,
+        .variation = {.tiling = 0, .macro = 0}});
 
     ecs_entity_t terrain = tm_terrain(world, height, tm_constant(world, 1, 0, 0, 0), 65);
-    ecs_set(world, terrain, TextureBlend, {.layers = {layer}});
-    ecs_set(world, terrain, TextureMapping, {.mode = MappingWorld, .size = 8, .blend = 0.3f});
+    ecs_entity_t biome = ecs_new(world);
+    Biome *b = ecs_ensure(world, biome, Biome);
+    ecs_vec_init_t(NULL, &b->layers, BiomeLayer, 1);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = layer };
+    ecs_modified(world, biome, Biome);
+    Terrain *t = ecs_get_mut(world, terrain, Terrain);
+    t->biome = biome;
+    ecs_modified(world, terrain, Terrain);
 
     // Facing the middle of the face horizontally from 31 m
     ecs_set(world, camera, Position, {(float)(30.0 / TM_TAN70 - 31.0), 30, 0});

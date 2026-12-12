@@ -281,9 +281,19 @@ island {
     floor_w { nodes.Subtract: {a: rest_a, b: grass_w} }
     masks { nodes.Combine: {r: floor_w, g: grass_w, b: sand_w, a: rock_w} }
 
+    ground {
+      Biome: {layers: [
+        {material: island_floor, weight: floor_w, blend: BlendAdd},
+        {material: island_grass, weight: grass_w, blend: BlendAdd},
+        {material: island_sand, weight: sand_w, blend: BlendAdd},
+        {material: island_rock, weight: rock_w, blend: BlendAdd}
+      ]}
+    }
+
     Terrain: {
       height: height,
       masks: masks,
+      biome: ground,
       tile_size: TERRAIN_TILE,
       resolution: TERRAIN_RESOLUTION,
       levels: TERRAIN_LEVELS,
@@ -297,14 +307,6 @@ island {
       query_hold: TERRAIN_QUERY_HOLD
     }
 
-    texture.Blend: {
-      layers: [island_floor, island_grass, island_sand, island_rock],
-      heights: [moss_height, island_grass_height, island_sand_height, island_basalt_height],
-      contrast: 6,
-      variation: 0.4
-    }
-
-    texture.Mapping: {mode: MappingWorld, size: GROUND_MAP_SIZE, blend: 0.15}
     texture.Layers: {layers: [island_scoria, island_peak_snow, island_wet, island_wet_sand]}
     Rgb: {212, 206, 196}
     PbrMaterial: {roughness: 0.95}

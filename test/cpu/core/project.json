@@ -16,6 +16,7 @@
             "../../../src/render",
             "../../../src/texture",
             "../../../src/terrain",
+            "../../../src/tile_terrain",
             "../../../src/grass",
             "../../../src/geometry"
         ]
@@ -387,7 +388,6 @@
                     "script",
                     "masks_graph_windows",
                     "masks_wait_ready",
-                    "masks_blend_surface",
                     "masks_change_remakes_tiles",
                     "sample_window_covers_drawn",
                     "sample_window_follows_focus",
@@ -442,8 +442,6 @@
                     "readback_updates_status",
                     "request_expires_idle",
                     "revision",
-                    "kinds_cell_ray",
-                    "kinds_not_indexed",
                     "reactive_height_after_residency",
                     "await_callback",
                     "await_terrain_removed",

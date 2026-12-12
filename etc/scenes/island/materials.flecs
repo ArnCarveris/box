@@ -2,6 +2,7 @@ using flecs.script
 using flecs.script.math
 using box.material
 using box.texture
+using box.terrain
 using state
 using assets
 
@@ -181,27 +182,36 @@ assets {
   IslandGrassMap island_grass_orm(map: MAP_ORM)
 
   island_floor {
-    PbrTextures: {albedo: moss_albedo, normal: moss_normal, orm: moss_orm}
-    texture.Transform: {scale_x: 24, scale_y: 24}
+    PbrTextures: {albedo: moss_albedo, normal: moss_normal, orm: moss_orm, height: moss_height}
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 24, sharpness: 6, variation: {macro: 0.4}}
   }
 
   island_grass {
-    PbrTextures: {albedo: island_grass_albedo, normal: island_grass_normal, orm: island_grass_orm}
-    texture.Transform: {scale_x: 40, scale_y: 40}
+    PbrTextures: {
+      albedo: island_grass_albedo, normal: island_grass_normal, orm: island_grass_orm,
+      height: island_grass_height
+    }
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 40, sharpness: 6, variation: {macro: 0.4}}
   }
 
   island_sand {
-    PbrTextures: {albedo: island_sand_albedo, normal: island_sand_normal, orm: island_sand_orm}
-    texture.Transform: {scale_x: 32, scale_y: 32}
+    PbrTextures: {
+      albedo: island_sand_albedo, normal: island_sand_normal, orm: island_sand_orm,
+      height: island_sand_height
+    }
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 32, sharpness: 6, variation: {macro: 0.4}}
   }
 
   island_rock {
     PbrTextures: {
       albedo: island_basalt_albedo,
       normal: island_basalt_normal,
-      orm: island_basalt_orm
+      orm: island_basalt_orm,
+      height: island_basalt_height
     }
-    texture.Transform: {scale_x: 18, scale_y: 18}
+    TerrainMaterial: {
+      size: GROUND_MAP_SIZE / 18, sharpness: 6, triplanar: true, variation: {macro: 0.4}
+    }
   }
 
   island_peak_snow {

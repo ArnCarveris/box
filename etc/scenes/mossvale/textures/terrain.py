@@ -154,7 +154,7 @@ def main():
     kinds = ", ".join("{'%s', mv_tile_%s}" % (sym, name) for name, sym in KINDS)
     grid = "\n".join("      " + r for r in rows)
     with open(os.path.join(SCENE, "tiles.flecs"), "w") as f:
-        f.write("using box.transform\nusing box.material\nusing box.terrain\nusing assets\n\n")
+        f.write("using box.transform\nusing box.material\nusing box.tiles\nusing assets\n\n")
         f.write("mossvale {\n  tiles {\n")
         f.write("    Position: {0, 0, 0}\n    Rgb: {255, 255, 255}\n    PbrMaterial: {roughness: 0.95}\n    NoShadow\n")
         f.write("    TileTerrain: {size: %g, kinds: [%s], tiles: `\n" % (TILE, kinds))

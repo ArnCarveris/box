@@ -10,6 +10,7 @@ using box.material
 using box.text
 using box.ui
 using box.terrain
+using box.tiles
 using box.toolkit
 
 template TileKindRows {
@@ -69,8 +70,8 @@ template TileTerrainSection {
   const source = script_get(e, TileTerrain)
   const computed = source.declared && !source.constant
   const count = box.command.commands.edit.tile_kind_count(e)
-  const columns = box.terrain.columns(e)
-  const rows = box.terrain.rows(e)
+  const columns = box.tiles.columns(e)
+  const rows = box.tiles.rows(e)
   const p = reflect.path_of(e)
   const none: string[] = []
 

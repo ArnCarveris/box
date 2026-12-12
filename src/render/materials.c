@@ -1181,8 +1181,7 @@ void box_draws_materials_observers(
 }
 
 /** Get the TextureMapping a material owner draws with when it has none: world mapping for a
- * Terrain with a biome, or with masks and a TextureBlend, whose masks weigh the layers in world
- * space.
+ * Terrain with a biome, whose materials tile in world space.
  *
  * @param world The world
  * @param owner The owner
@@ -1196,8 +1195,7 @@ static const TextureMapping* box_materials_default_mapping(
     const Terrain *terrain = box_draws_terrain(world, owner)
         ? ecs_get(world, owner, Terrain) : NULL;
 
-    return terrain && (terrain->biome || (terrain->masks && ecs_has(world, owner, TextureBlend)))
-        ? &world_mapping : NULL;
+    return terrain && terrain->biome ? &world_mapping : NULL;
 }
 
 void box_draws_material_of(

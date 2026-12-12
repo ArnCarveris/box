@@ -32,7 +32,7 @@ static box_draw_binding_t* box_draws_binding(
  *
  * @param d The state
  * @param owner Entity with the TextureBlend, TileTerrain or Terrain with a biome
- * @param mesh Mesh of the batches, the grid mesh of a Terrain with masks
+ * @param mesh Mesh of the batches, the grid mesh of a Terrain with a biome
  * @param r Receives the record
  */
 static void box_draws_blend_pack(
@@ -71,15 +71,8 @@ static void box_draws_blend_pack(
 
     float contrast = isfinite(blend->contrast) && blend->contrast > 0.0f
         ? blend->contrast : 0.0f;
-    const Terrain *heights = ecs_id(Terrain) ? ecs_get(d->world, owner, Terrain) : NULL;
-    if (heights && heights->masks) {
-        r->terrain = mesh;
-    } else {
-        r->mask = box_draws_texture_handle(d, blend->mask);
-    }
-
+    r->mask = box_draws_texture_handle(d, blend->mask);
     r->contrast = contrast;
-    box_draws_blend_world(blend, r);
     for (k = 0; k < BOX_RENDER_BLEND_LAYERS; k ++) {
         ecs_entity_t layer = blend->layers[k];
         bool alive = layer && ecs_is_alive(d->world, layer);

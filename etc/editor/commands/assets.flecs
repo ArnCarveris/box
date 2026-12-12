@@ -657,7 +657,7 @@ fn asset_drop(path: string, kind: string, x: f32, y: f32) -> entity {
   } else if kind == "tiles" {
     const hit = box.picking.pick(scene_view_of(state.view), x, y)
 
-    if hit.entity != 0 && hit.entity.has(box.terrain.TileTerrain) {
+    if hit.entity != 0 && hit.entity.has(box.tiles.TileTerrain) {
       run("edit.terrain_kind_add {hit.entity.path()} {str.quote(path)}")
     } else {
       say("Drop {fs.base(path)} on a tile terrain")

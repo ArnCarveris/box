@@ -2,6 +2,7 @@ using flecs.script
 using flecs.script.math
 using box.material
 using box.texture
+using box.terrain
 using state
 
 state {
@@ -125,18 +126,27 @@ assets {
   TerrainDirtMap terrain_dirt_orm(map: MAP_ORM)
 
   terrain_rough {
-    PbrTextures: {albedo: terrain_rough_albedo, normal: terrain_rough_normal, orm: terrain_rough_orm}
-    texture.Transform: {scale_x: 32, scale_y: 32}
+    PbrTextures: {
+      albedo: terrain_rough_albedo, normal: terrain_rough_normal, orm: terrain_rough_orm,
+      height: terrain_rough_height
+    }
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 32, sharpness: 6}
   }
 
   terrain_grass {
-    PbrTextures: {albedo: terrain_grass_albedo, normal: terrain_grass_normal, orm: terrain_grass_orm}
-    texture.Transform: {scale_x: 40, scale_y: 40}
+    PbrTextures: {
+      albedo: terrain_grass_albedo, normal: terrain_grass_normal, orm: terrain_grass_orm,
+      height: terrain_grass_height
+    }
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 40, sharpness: 6}
   }
 
   terrain_dirt {
-    PbrTextures: {albedo: terrain_dirt_albedo, normal: terrain_dirt_normal, orm: terrain_dirt_orm}
-    texture.Transform: {scale_x: 56, scale_y: 56}
+    PbrTextures: {
+      albedo: terrain_dirt_albedo, normal: terrain_dirt_normal, orm: terrain_dirt_orm,
+      height: terrain_dirt_height
+    }
+    TerrainMaterial: {size: GROUND_MAP_SIZE / 56, sharpness: 6}
   }
 
   terrain_snow_drifts {

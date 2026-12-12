@@ -131,8 +131,6 @@ typedef struct box_gpu_forward_state_t {
     uint64_t polygon : 1;           /**< The 2D shapes are polygons (Polygon2D) */
     uint64_t terrain_bake : 1;      /**< The pipeline bakes the layers of terrain tiles
                                      *   (box_gpu_terrain_bake_pipeline) */
-    uint64_t palette : 1;           /**< The terrain tiles blend the palette of a biome
-                                     *   (TERRAIN_PALETTE of terrain.wgsl) */
 } box_gpu_forward_state_t;
 
 /** Pack the state of a pipeline into its key in the forward cache.
@@ -151,7 +149,6 @@ static uint64_t box_gpu_forward_key(
         ((uint64_t)s->surface << 12) | ((uint64_t)s->mirrored << 11) |
         ((uint64_t)s->wind << 10) | ((uint64_t)s->layers << 9) | ((uint64_t)s->data << 8) |
         ((uint64_t)s->range << 7) | ((uint64_t)s->impostor << 6) |
-        ((uint64_t)s->palette << 4) |
         ((uint64_t)s->box_shadow << 3) | ((uint64_t)s->slice << 2) |
         ((uint64_t)s->polygon << 1) | (uint64_t)s->terrain_bake;
 }
@@ -160,8 +157,8 @@ static uint64_t box_gpu_forward_key(
  * compiled for (the features of the MeshShader the batch matched), not what the shapes of the
  * batch use of it, so every batch of a shader draws with the same pipelines.
  *
- * The tiles of a Terrain follow their batch instead: its TextureBlend and TextureLayers pick the
- * entry points of the terrain shader.
+ * The tiles of a Terrain follow their batch instead: its biome and TextureLayers pick the entry
+ * points of the terrain shader.
  *
  * @param gpu The backend
  * @param b The batch of a mesh shader
@@ -184,8 +181,6 @@ static void box_gpu_mesh_state(
     out->texture_blend = box_gpu_texture_blends(b) && !out->water;
     out->layers = box_gpu_layered(b);
     if (terrain) {
-        out->palette = out->texture_blend &&
-            box_gpu_batch_binding(gpu, b)->desc.blend.palette != 0;
         out->surface = b->surface;
         out->cull = b->back_face == BackFaceCull;
         out->cutout = b->cutout;
@@ -311,15 +306,11 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
         .key = { .data = "polygon", .length = WGPU_STRLEN },
         .value = s->polygon && !s->box_shadow ? 1.0 : 0.0
     };
-    WGPUConstantEntry palette = {
-        .key = { .data = "TERRAIN_PALETTE", .length = WGPU_STRLEN },
-        .value = 1.0
-    };
     WGPUFragmentState fragment = {
         .module = shader,
         .entryPoint = { .data = entry, .length = WGPU_STRLEN },
-        .constantCount = shape2d || (terrain && s->palette) ? 1 : 0,
-        .constants = shape2d ? &constant : terrain && s->palette ? &palette : NULL,
+        .constantCount = shape2d ? 1 : 0,
+        .constants = shape2d ? &constant : NULL,
         .targetCount = 1,
         .targets = &target
     };
@@ -642,8 +633,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         .texture_blend = true,
         .surface = true,
         .layers = layers,
-        .terrain_bake = true,
-        .palette = box_gpu_batch_binding(gpu, b)->desc.blend.palette != 0
+        .terrain_bake = true
     });
     e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
     if (e) {
@@ -665,15 +655,9 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         };
     }
 
-    WGPUConstantEntry palette = {
-        .key = { .data = "TERRAIN_PALETTE", .length = WGPU_STRLEN },
-        .value = box_gpu_batch_binding(gpu, b)->desc.blend.palette ? 1.0 : 0.0
-    };
     WGPUFragmentState fragment = {
         .module = shader,
         .entryPoint = { .data = "fs_terrain_bake", .length = WGPU_STRLEN },
-        .constantCount = 1,
-        .constants = &palette,
         .targetCount = BOX_GPU_TERRAIN_BAKE_LAYERS,
         .targets = targets
     };

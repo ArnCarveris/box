@@ -37,12 +37,12 @@ using assets
 // The TexCells of the clearings, the trails and the brooks read warped coordinates, so the
 // clearings are not round and the trails and the brooks wind.
 //
-// Masks, four weights that add up to 1 and paint the TextureBlend of materials.flecs:
-// red the forest floor, green the grass of the clearings, the glades and the alpine meadows
-// (where later scatter keeps the trees out), blue the dirt of the trails, the scree under the
-// cliffs, on the mountain slopes and above BARREN_LINE, the beds of the ponds and the banks of
-// the brooks, alpha the bedded rock of the cliffs and the steep slopes and the stones of the
-// beds of the brooks.
+// Masks, four weights that add up to 1 and weigh the materials of the biome of materials.flecs,
+// which the trees and the undergrowth follow: red the forest floor, green the grass of the
+// clearings, the glades and the alpine meadows (where later scatter keeps the trees out), blue
+// the dirt of the trails, the scree under the cliffs, on the mountain slopes and above
+// BARREN_LINE, the beds of the ponds and the banks of the brooks, alpha the bedded rock of the
+// cliffs and the steep slopes and the stones of the beds of the brooks.
 //
 // The brooks of brooks.flecs read infinite_forest.brooks, a second Terrain of the same graph that only
 // serves queries and draws no tiles: its height is that of the land BROOK_DATA_DROP meters
@@ -567,9 +567,19 @@ infinite_forest {
     rock_w { nodes.Add: {a: rock_a, b: brook_stone_w} }
     masks { nodes.Combine: {r: floor_w, g: grass_w, b: dirt_w, a: rock_w} }
 
+    ground {
+      Biome: {layers: [
+        {material: infinite_forest_floor, weight: floor_w, blend: BlendAdd},
+        {material: infinite_forest_grass, weight: grass_w, blend: BlendAdd},
+        {material: infinite_forest_dirt, weight: dirt_w, blend: BlendAdd},
+        {material: infinite_forest_cliff, weight: rock_w, blend: BlendAdd}
+      ]}
+    }
+
     Terrain: {
       height: height,
       masks: masks,
+      biome: ground,
       tile_size: TERRAIN_TILE,
       resolution: TERRAIN_RESOLUTION,
       levels: TERRAIN_LEVELS,
@@ -582,17 +592,6 @@ infinite_forest {
       query_hold: TERRAIN_QUERY_HOLD
     }
 
-    texture.Blend: {
-      layers: [infinite_forest_floor, infinite_forest_grass, infinite_forest_dirt, terrain_cliff],
-      heights: [litter_height, infinite_forest_grass_height, path_height, terrain_cliff_height],
-      contrast: 6,
-      variation: 0.4,
-      strata: 4,
-      strata_fold: 7,
-      strata_tint: 0.45
-    }
-
-    texture.Mapping: {mode: MappingWorld, size: GROUND_MAP_SIZE, blend: 0.15}
     texture.Layers: {layers: [infinite_forest_peak_snow, layer_wet, layer_snow]}
     Rgb: {212, 206, 196}
     PbrMaterial: {roughness: 0.95}

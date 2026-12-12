@@ -42,7 +42,7 @@ template KindIcon {
     e?[box.layout.Layout] || e?[box.layout.Item] || e?[box.layout.Fill] ? "ui" :
     e?[box.view.View] || e?[box.surface.Surface] ? "view" :
     e?[box.particle.Emitter] ? "particles" :
-    e?[box.terrain.Terrain] || e?[box.terrain.TileTerrain] ? "terrain" :
+    e?[box.terrain.Terrain] || e?[box.tiles.TileTerrain] ? "terrain" :
     e?[box.audio.Source] ? "sound" :
     e?[flecs.script.Script] && e?[flecs.core.Component] ? "template" :
     e?[flecs.script.Script] ? "script" :

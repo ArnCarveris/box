@@ -26,7 +26,7 @@
 #ifdef BOX_RENDER_WGPU
 
 _Static_assert(sizeof(box_render_texture_layer_t) == 144, "TextureLayer of mesh_layers.wgsl");
-_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 2528, "BlendUniforms of blend.wgsl");
+_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 2256, "BlendUniforms of blend.wgsl");
 
 /** Make the bind group layouts and pipeline layouts of the layers variants, once. A scene
  * without a TextureLayers batch never makes them.
@@ -897,21 +897,18 @@ uint32_t box_gpu_blend_generation(
     return tex ? tex->generation : 0;
 }
 
-/** Get the atlas of a grid mesh a terrain blend binds: the control atlas for a palette, else
- * the mask atlas.
+/** Get the atlas of a grid mesh the palette of a terrain binds: its control atlas.
  *
  * @param m The mesh
- * @param blend The blend record
  * @return The atlas
  */
 static box_gpu_terrain_atlas_t* box_gpu_blend_atlas(
-    box_gpu_mesh_t *m,
-    const box_render_texture_blend_t *blend)
+    box_gpu_mesh_t *m)
 {
-    return blend->palette ? &m->terrain->control : &m->terrain->masks;
+    return &m->terrain->control;
 }
 
-/** Get the grid mesh whose mask or control atlas a terrain blend binds.
+/** Get the grid mesh whose control atlas the palette of a terrain binds.
  *
  * @param gpu The backend
  * @param blend The blend record
@@ -924,7 +921,7 @@ static box_gpu_mesh_t* box_gpu_blend_terrain(
     box_gpu_mesh_t *result = blend->terrain
         ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, blend->terrain) : NULL;
 
-    return result && result->terrain && box_gpu_blend_atlas(result, blend)->view
+    return result && result->terrain && box_gpu_blend_atlas(result)->view
         ? result : NULL;
 }
 
@@ -941,7 +938,7 @@ static uint32_t box_gpu_blend_mask_generation(
 {
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
 
-    return blend->terrain ? (m ? box_gpu_blend_atlas(m, blend)->version : 0)
+    return blend->terrain ? (m ? box_gpu_blend_atlas(m)->version : 0)
         : box_gpu_blend_generation(gpu, blend->mask);
 }
 
@@ -952,7 +949,7 @@ WGPUTextureView box_gpu_blend_mask_view(
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
     box_gpu_texture_t *mask = blend->terrain ? NULL : box_gpu_blend_source(gpu, blend->mask);
 
-    return m ? box_gpu_blend_atlas(m, blend)->view : mask ? mask->linear : gpu->white->linear;
+    return m ? box_gpu_blend_atlas(m)->view : mask ? mask->linear : gpu->white->linear;
 }
 
 /** Release the bind group, the uniforms and the references to the arrays of a blend group.
@@ -1002,32 +999,15 @@ static void box_gpu_blend_group_bind(
         (g->blend.terrain ? BOX_GPU_BLEND_TERRAIN : 0) |
         (terrain ? BOX_GPU_BLEND_MASKED : 0);
     u.contrast = g->blend.contrast;
-    u.variation = g->blend.variation;
-    u.strata = g->blend.strata |
-        ((uint32_t)(glm_clamp(g->blend.strata_tint, 0.0f, 1.0f) * 255.0f + 0.5f) << 8);
-    u.strata_fold = g->blend.strata_fold;
     u.grass = g->grass;
-    for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
-        uint32_t orm = g->blend.layers[m][BOX_RENDER_BLEND_ORM];
-        uint32_t normal = g->blend.layers[m][BOX_RENDER_BLEND_NORMAL];
-        u.tiling[m] = (uint32_t)(glm_clamp(g->blend.tiling[m][0], 0.0f, 1.0f) * 255.0f + 0.5f) |
-            ((uint32_t)(glm_clamp(g->blend.tiling[m][1], 0.0f, 1.0f) * 255.0f + 0.5f) << 8) |
-            (orm && !(orm & BOX_RENDER_TEXTURE_TARGET) ? 0xFFu << 16 : 0u) |
-            (normal && !(normal & BOX_RENDER_TEXTURE_TARGET) ? 0xFFu << 24 : 0u);
-    }
-
-    u.macro[0] = g->blend.macro[0];
-    u.macro[1] = g->blend.macro[1];
     ecs_os_memcpy(u.materials, g->blend.materials, ECS_SIZEOF(u.materials));
     for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
-        ecs_os_memcpy(&u.materials[m].pad[0], &g->shares[m], ECS_SIZEOF(float));
+        ecs_os_memcpy(&u.materials[m].grass, &g->shares[m], ECS_SIZEOF(float));
     }
 
-    if (terrain && g->blend.palette) {
+    if (terrain) {
         u.terrain = terrain->terrain->control_cells | (terrain->terrain->control_cell << 9) |
             (terrain->terrain->control.columns << 16);
-    } else if (terrain) {
-        u.terrain = terrain->terrain->masks.texels | (terrain->terrain->masks.columns << 16);
     }
 
     box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);
@@ -1170,7 +1150,7 @@ grass:
         box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES];
         ecs_os_memcpy(materials, g->blend.materials, ECS_SIZEOF(materials));
         for (m = 0; m < BOX_RENDER_BLEND_SLICES; m ++) {
-            ecs_os_memcpy(&materials[m].pad[0], &g->shares[m], ECS_SIZEOF(float));
+            ecs_os_memcpy(&materials[m].grass, &g->shares[m], ECS_SIZEOF(float));
         }
 
         box_gpu_queue_write_buffer(gpu->queue, g->uniforms,

@@ -4,15 +4,15 @@ using box.texture
 using box.camera
 using box.view
 using box.light
-using box.terrain
+using box.tiles
 
-// The kinds of a TileTerrain on the heights of a Terrain: twenty kinds from an index image, each
-// fragment blending the at most four kinds of its cell, over ridged hills whose steep faces take
-// the whole tiles of the kinds by the triplanar mapping, across the levels of detail of the tiles.
+// The kinds of a flat TileTerrain: twenty kinds from an index image, each fragment blending the
+// at most four kinds of its cell by their transition atlases.
 //
 // frames: 40
-$ {
-  Scene: {terrain: {texture_blend: true, triplanar: true}}
+shaders {
+  plain { MeshShader: {} }
+  ground { MeshShader: {texture_blend: true} }
 }
 
 camera {
@@ -105,12 +105,8 @@ Kind k17(seed: 18, r: 73, g: 184, b: 70)
 Kind k18(seed: 19, r: 40, g: 138, b: 118)
 Kind k19(seed: 20, r: 37, g: 91, b: 178)
 
-hills {
-  noise { nodes.Noise: {frequency: 0.015, octaves: 4, fractal: NoiseRidged} }
-  height { nodes.Multiply: {a: noise, b_value: {22, 22, 22, 22}} }
-  Terrain: {height: height, tile_size: 8, resolution: 33, levels: 5, lod_distance: 24,
-    min_height: -1, max_height: 30, budget: 128}
-  texture.Mapping: {mode: MappingWorld, size: 2, blend: 0.3}
+field {
+  Position: {0, 0, 0}
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.95}
   TileTerrain: {
@@ -137,6 +133,6 @@ hills {
       {symbol: "s", textures: k18},
       {symbol: "t", textures: k19}
     ],
-    tiles: image_tiles("test/assets/textures/terrain_kinds.png", "abcdefghijklmnopqrst")
+    tiles: image("test/assets/textures/terrain_kinds.png", "abcdefghijklmnopqrst")
   }
 }

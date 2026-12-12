@@ -87,11 +87,18 @@ infinite_grass {
     short_w { nodes.Multiply: {a: grown, b: top} }
     meadow_w { nodes.Subtract: {a: grown, b: short_w} }
 
-    masks { nodes.Combine: {r: meadow_w, g: short_w, b: sparse_w, a: soil_w} }
+    ground {
+      Biome: {layers: [
+        {material: ground_meadow, weight: meadow_w, blend: BlendAdd},
+        {material: ground_short, weight: short_w, blend: BlendAdd},
+        {material: ground_sparse, weight: sparse_w, blend: BlendAdd},
+        {material: ground_soil, weight: soil_w, blend: BlendAdd}
+      ]}
+    }
 
     Terrain: {
       height: height,
-      masks: masks,
+      biome: ground,
       tile_size: TILE_SIZE,
       resolution: RESOLUTION,
       levels: LEVELS,
@@ -103,12 +110,6 @@ infinite_grass {
       query_radius: QUERY_RADIUS
     }
 
-    texture.Blend: {
-      layers: [ground_meadow, ground_short, ground_sparse, ground_soil],
-      contrast: 4
-    }
-
-    texture.Mapping: {mode: MappingWorld, size: GROUND_MAP_SIZE, blend: 0.4}
     Rgb: {255, 255, 255}
     PbrMaterial: {roughness: 0.95}
   }

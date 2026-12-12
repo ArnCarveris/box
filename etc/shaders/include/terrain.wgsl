@@ -31,7 +31,7 @@ var<private> terrain_grid: vec2f = vec2f(0.0);
 // The values of the surface of a tile its vertices read, p[1] to p[5] of its SurfaceData: grid
 // its slot, the floats per row of its heights, the texels per row and the vertices per edge;
 // morph the focus relative to its center and the distances where its morph starts and ends;
-// masks x 1 when its masks weigh the layers of a TextureBlend; shape its size, the skirt depth,
+// masks x 1 when it draws the palette of a biome; shape its size, the skirt depth,
 // its level and 1 when bounded; clip the extent of a bounded terrain relative to its center.
 struct TerrainTileParams {
     grid: vec4f,

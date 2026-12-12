@@ -254,8 +254,7 @@ void box_terrain_query_update(
  * ops of its stack, which the tiles of the terrain resolve in this frame (biome.c).
  *
  * @param world The world
- * @param frame The terrain in this frame, whose value.masks, rules, stack and palette are
- * written
+ * @param frame The terrain in this frame, whose rules, stack and palette are written
  */
 void box_terrain_biome_update(
     ecs_world_t *world,

@@ -331,7 +331,7 @@ ECS_STRUCT(ViewOutline, {
  * Terrain (box/terrain.h), all false by default for the smallest shader. A tile that needs a
  * feature that is off draws as if it did not have it. */
 ECS_STRUCT(TerrainShaderFeatures, {
-    bool texture_blend;     /**< TextureBlend, else the tiles draw with their PbrTextures */
+    bool texture_blend;     /**< Biome materials, else the tiles draw with their PbrTextures */
     bool triplanar;         /**< A TextureMapping blend above 0, else the hard projection */
     bool texture_layers;    /**< TextureLayers, else the tiles draw as without them */
     bool draw_range;        /**< The dither of a DrawRange, else the tiles do not fade */
