@@ -219,7 +219,7 @@ fn paint_cell(view: i32, x: f32, y: f32) -> box.terrain.TileCell {
   ray.valid && e != 0 ? box.terrain.tile_ray(e, ray.origin, ray.dir) : none
 }
 
-fn paint_drag(view: i32, x: f32, y: f32) -> bool {
+fn tile_paint_drag(view: i32, x: f32, y: f32) -> bool {
   const e = painting()
   const cell = paint_cell(view, x, y)
   mut done = false
@@ -246,7 +246,7 @@ fn paint_drag(view: i32, x: f32, y: f32) -> bool {
   done
 }
 
-fn paint_begin(view: i32, x: f32, y: f32) -> bool {
+fn tile_paint_begin(view: i32, x: f32, y: f32) -> bool {
   const e = painting()
 
   if e != 0 {
@@ -254,13 +254,13 @@ fn paint_begin(view: i32, x: f32, y: f32) -> bool {
     state.paint_from = e[box.terrain.TileTerrain].tiles
     state.paint_stroke = true
     state.paint_at = false
-    paint_drag(view, x, y)
+    tile_paint_drag(view, x, y)
   }
 
   e != 0
 }
 
-fn paint_end() -> bool {
+fn tile_paint_end() -> bool {
   const e = painting()
   mut changed = false
 
@@ -291,12 +291,262 @@ fn paint_end() -> bool {
   changed
 }
 
+fn expect_terrain(e: entity) -> bool {
+  expect_alive(e)
+
+  if !e.has(box.terrain.Terrain) {
+    fail("{e.path()} has no Terrain")
+  }
+
+  true
+}
+
+// The folder of the painted masks of a terrain, next to the scene file
+fn paint_folder(e: entity) -> string {
+  const file = state.scene_file
+  file != "" ? "{fs.dir(file)}/{fs.stem(file)}_paint/{e.name()}" : ""
+}
+
+// The painted layers of a terrain: its children with a TerrainPaint
+fn paint_layers(e: entity) -> entity[] {
+  reflect.children(e, "box.terrain.TerrainPaint")
+}
+
+// The paint area of a material on a terrain: an area of a biome of the material shaped by a
+// painted mask, above the procedural areas, made on first use
+fn paint_area(e: entity, material: entity) -> entity {
+  expect_terrain(e)
+  expect_alive(material)
+
+  if !material.has(box.terrain.TerrainMaterial) {
+    fail("{material.path()} has no TerrainMaterial")
+  }
+
+  const name = "paint_{material.name()}"
+  mut area = e.lookup(name)
+
+  if area == 0 {
+    const folder = paint_folder(e)
+    const path = str.quote(folder != "" ? "{folder}/{material.name()}" : "")
+    const biome = "ground \{ box.terrain.Biome: \{layers: [\{material: {material.path()}}]} }"
+    const paint = "box.terrain.TerrainPaint: \{path: {path}}"
+    const a = "box.terrain.TerrainArea: \{biome: ground, priority: 100}"
+    area = create(e, name, "{biome}\n{paint}\n{a}")
+  } else if !area.has(box.terrain.TerrainPaint) {
+    fail("{area.path()} is no paint area")
+  }
+
+  area
+}
+
+// Paint a material on a terrain around a point in the frame of the terrain, or erase paint with
+// material 0: raise the mask of the paint area of the material by amount within radius and lower
+// the masks of the other painted layers of the terrain as much
+fn paint_stroke(e: entity, material: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  expect_terrain(e)
+
+  if !(radius > 0) {
+    fail("A brush has a radius")
+  }
+
+  const own: entity = material != 0 ? paint_area(e, material) : 0
+  mut done = false
+
+  if own != 0 {
+    done = box.terrain.paint_stroke(own, 0, x, z, radius, amount)
+  }
+
+  for layer in paint_layers(e) {
+    for channel in 0..4 {
+      if layer != own || channel != 0 {
+        const lowered = box.terrain.paint_stroke(layer, channel, x, z, radius, -amount)
+        done = done || lowered
+      }
+    }
+  }
+
+  done
+}
+
+// Paint a material on a terrain around a point in the frame of the terrain
+fn paint_material(e: entity, material: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  expect_alive(material)
+  paint_stroke(e, material, x, z, radius, amount)
+}
+
+// Erase the paint of a terrain around a point in the frame of the terrain
+fn paint_erase(e: entity, x: f64, z: f64, radius: f64, amount: f64) -> bool {
+  paint_stroke(e, 0, x, z, radius, amount)
+}
+
+// Write the painted layers of a terrain to their folders
+fn paint_save(e: entity) -> bool {
+  expect_terrain(e)
+  const layers = paint_layers(e)
+
+  if layers.count() == 0 {
+    fail("{e.path()} has no painted layer")
+  }
+
+  for layer in layers {
+    const folder = layer[box.terrain.TerrainPaint].path
+
+    if folder == "" {
+      fail("{layer.path()} has no folder")
+    }
+
+    fs.mkdir(fs.dir(fs.dir(folder)))
+    fs.mkdir(fs.dir(folder))
+    fs.mkdir(folder)
+
+    if !box.terrain.paint_save(layer) {
+      fail("Cannot write the paint of {layer.name()} to {folder}")
+    }
+  }
+
+  say("Saved the paint of {e.name()}")
+  true
+}
+
+// Use the brush of the viewport on a terrain: paint a material, or erase paint with 0
+fn brush_use(e: entity, material: entity) -> bool {
+  expect_terrain(e)
+
+  if state.tool != "paint" {
+    state.paint_back = state.tool
+    state.tool = "paint"
+  }
+
+  state.paint_path = e.path()
+  state.paint_mode = material != 0 ? "material" : "erase"
+  state.paint_material = material != 0 ? material.path() : ""
+  state.paint_stroke = false
+  true
+}
+
+// Paint a material of a terrain with the brush of the viewport
+fn paint_brush(e: entity, material: entity) -> bool {
+  expect_alive(material)
+
+  if !material.has(box.terrain.TerrainMaterial) {
+    fail("{material.path()} has no TerrainMaterial")
+  }
+
+  brush_use(e, material)
+  say("Paint {material.name()} on {e.name()}")
+  true
+}
+
+// Erase the paint of a terrain with the brush of the viewport
+fn paint_eraser(e: entity) -> bool {
+  brush_use(e, 0)
+  say("Erase the paint of {e.name()}")
+  true
+}
+
+// Set the radius of the brush of the materials in meters
+fn paint_radius(radius: f32) -> f32 {
+  state.paint_radius = flecs.script.math.clamp(radius, 0.5, 64)
+  state.paint_radius
+}
+
+// Set how much a dab of the brush of the materials adds, 0 to 1
+fn paint_strength(strength: f32) -> f32 {
+  state.paint_strength = flecs.script.math.clamp(strength, 0.01, 1)
+  state.paint_strength
+}
+
+// Where the ray through a point of a view hits the terrain the brush paints: x and z in the
+// frame of the terrain, the world y and 1, all 0 without a hit
+fn brush_hit(view: i32, x: f32, y: f32) -> box.types.vec4 {
+  const ray = box.picking.pick(scene_view_of(view), x, y)
+  const e = brushing()
+  const none: box.types.vec4 = {0, 0, 0, 0}
+  ray.valid && e != 0 ? box.terrain.ray_hit(e, ray.origin, ray.dir) : none
+}
+
+fn brush_drag(view: i32, x: f32, y: f32) -> bool {
+  const e = brushing()
+  const hit = brush_hit(view, x, y)
+  const r = state.paint_radius
+  const dx = hit.x - state.paint_lx
+  const dz = hit.y - state.paint_lz
+  mut done = false
+
+  if e != 0 && state.paint_stroke && hit.w > 0 &&
+    (!state.paint_at || dx * dx + dz * dz >= r * r * 0.0625)
+  {
+    const root: entity = 0
+    const material: entity = state.paint_mode == "material" ?
+      root.lookup(state.paint_material) : 0
+    done = paint_stroke(e, material, hit.x, hit.y, r, state.paint_strength)
+    state.paint_at = true
+    state.paint_lx = hit.x
+    state.paint_lz = hit.y
+  }
+
+  done
+}
+
+fn brush_begin(view: i32, x: f32, y: f32) -> bool {
+  const e = brushing()
+
+  if e != 0 {
+    expect_editing()
+    state.paint_stroke = true
+    state.paint_at = false
+    brush_drag(view, x, y)
+  }
+
+  e != 0
+}
+
+fn paint_drag(view: i32, x: f32, y: f32) -> bool {
+  mut done = false
+
+  if brushing() != 0 {
+    done = brush_drag(view, x, y)
+  } else {
+    done = tile_paint_drag(view, x, y)
+  }
+
+  done
+}
+
+fn paint_begin(view: i32, x: f32, y: f32) -> bool {
+  mut done = false
+
+  if brushing() != 0 {
+    done = brush_begin(view, x, y)
+  } else {
+    done = tile_paint_begin(view, x, y)
+  }
+
+  done
+}
+
+fn paint_end() -> bool {
+  mut done = false
+
+  if brushing() != 0 {
+    done = state.paint_stroke
+    state.paint_stroke = false
+    state.paint_at = false
+  } else {
+    done = tile_paint_end()
+  }
+
+  done
+}
+
 fn paint_leave() -> bool {
   const painted = state.tool == "paint"
 
   if state.paint_stroke {
     paint_end()
   }
+
+  state.paint_mode = "tiles"
 
   if painted {
     state.tool = state.paint_back != "" ? state.paint_back : "move"
@@ -319,6 +569,7 @@ fn paint(e: entity, symbol: string) -> bool {
   }
 
   state.paint_path = e.path()
+  state.paint_mode = "tiles"
   state.paint_kind = symbol
   state.paint_stroke = false
   say("Paint {e.name()}")
@@ -493,16 +744,6 @@ fn terrain_kind_popup(e: entity) -> bool {
   popup(tile_kind_menu(e.path()), cursor.x - 8, cursor.y + 10)
 }
 
-fn expect_terrain(e: entity) -> bool {
-  expect_alive(e)
-
-  if !e.has(box.terrain.Terrain) {
-    fail("{e.path()} has no Terrain")
-  }
-
-  true
-}
-
 // The folder of the sculpt of a terrain, next to the scene file
 fn sculpt_folder(e: entity) -> string {
   const file = state.scene_file
@@ -598,4 +839,24 @@ fn stamp(e: entity, source: entity, x: f64, z: f64, size: f64, height: f64) -> e
   const modifier = "op: ModifierImage, source: {source.path()}, height: {h}, falloff: 2"
   create(e, "stamp",
     "box.transform.Position: \{{at}}\n{rect}\nbox.terrain.TerrainModifier: \{{modifier}}")
+}
+
+// Show an overlay on a terrain: "weight" for the weight of the material at a path, "budget" for
+// the cells where more than four materials meet, "none" for none
+fn terrain_overlay(mode: string, material: string) -> string {
+  expect("overlay", mode, ["none", "weight", "budget"])
+  const root: entity = 0
+
+  if mode == "weight" {
+    const m = root.lookup(material)
+
+    if m == 0 || !m.has(box.terrain.TerrainMaterial) {
+      fail("No TerrainMaterial {material}")
+    }
+
+    state.overlay_material = m.path()
+  }
+
+  state.terrain_overlay = mode == "none" ? "" : mode
+  mode
 }

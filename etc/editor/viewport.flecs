@@ -73,6 +73,8 @@ for k in shown_views(state.viewports, state.focus_view) {
 
       Gizmo gizmo(view: k)
       PaintBrush brush(view: k)
+      MaterialBrush material_brush(view: k)
+      TerrainOverlay overlay(view: k)
 
       for i in 0..state.selection.count() {
         SelectionBox "box_{i}"(e: state.selection[i], view: k,
@@ -331,7 +333,9 @@ template ViewportPanel {
       moved = 0
       box.command.commands.edit.view_use(view)
 
-      if !state.playing && e.button == 0 && !e.alt && !e.shift && painting() != 0 {
+      if !state.playing && e.button == 0 && !e.alt && !e.shift &&
+        (painting() != 0 || brushing() != 0)
+      {
         const size = this[box.layout.Bounds]
         box.command.commands.edit.paint_begin(view, e.local_x + size.width / 2,
           size.height / 2 - e.local_y)
@@ -354,7 +358,7 @@ template ViewportPanel {
       const e = await on.click(this)
       const b = this[box.layout.Bounds]
       const edit = !state.playing && moved < 4 && e.target == this
-      const paint = painting() != 0
+      const paint = painting() != 0 || brushing() != 0
 
       if edit && e.button == 0 && !e.alt && !paint {
         const picked = box.command.commands.edit.pick(view,

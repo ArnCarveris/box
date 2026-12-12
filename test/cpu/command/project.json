@@ -302,6 +302,12 @@
                     "spatial_bounds_reactive_reads"
                 ]
             }, {
+                "id": "TerrainPaint",
+                "testcases": [
+                    "paint_material",
+                    "brush_and_overlay"
+                ]
+            }, {
                 "id": "Wait",
                 "testcases": [
                     "frame_wait",

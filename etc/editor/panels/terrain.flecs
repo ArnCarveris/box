@@ -152,3 +152,145 @@ template TileTerrainSection {
     }
   }
 }
+
+// The areas of a Terrain and the areas nested in them up to three deep, each before the areas
+// nested in it
+fn terrain_areas(e: entity) -> entity[] {
+  mut list: entity[] = []
+
+  for a in reflect.children(e, "box.terrain.TerrainArea") {
+    list.push(a)
+
+    for b in reflect.children(a, "box.terrain.TerrainArea") {
+      list.push(b)
+
+      for c in reflect.children(b, "box.terrain.TerrainArea") {
+        list.push(c)
+      }
+    }
+  }
+
+  list
+}
+
+// A material of the palette of a Terrain: brush it on, show its weight
+template TerrainMaterialRow {
+  prop e: entity = 0
+  prop material: entity = 0
+
+  const p = reflect.path_of(e)
+  const m = reflect.path_of(material)
+  const active = brushing() == e && state.paint_mode == "material" && state.paint_material == m
+  const shown = state.terrain_overlay == "weight" && state.overlay_material == m
+
+  InteractionItem head(title: material.name(), strong: active,
+    note: active ? "painting" : "") {
+    box.toolkit.IconButton weight(icon: shown ? "eye" : "eye_off", size: 22,
+      tip: "Show the weight", active: shown,
+      command: shown ? "edit.terrain_overlay none \"\"" : "edit.terrain_overlay weight {m}")
+    box.toolkit.IconButton paint(icon: "brush", size: 22, tip: "Paint", active: active,
+      command: active ? "edit.paint_leave" : "edit.paint_brush {p} {m}")
+  }
+}
+
+// An area of a Terrain and the areas nested in it, in the order they stack
+template TerrainAreaRow {
+  prop area: entity = 0
+  prop depth: i32 = 0
+
+  const v = area[box.terrain.TerrainArea]
+  const painted = area.has(box.terrain.TerrainPaint) ? "painted, " : ""
+
+  InteractionItem head(title: area.name(), depth: depth,
+    note: "{painted}priority {v.priority}") {
+    box.toolkit.IconButton select(icon: "select", size: 22, tip: "Select",
+      command: "edit.select {reflect.path_of(area)}")
+  }
+}
+
+// The materials of a Terrain: its palette and the brush that paints them, the overlays and the
+// tree of its areas
+template TerrainPaintSection {
+  prop e: entity = 0
+
+  mut open = true
+
+  const p = reflect.path_of(e)
+  const materials = box.terrain.palette(e)
+  const erasing = brushing() == e && state.paint_mode == "erase"
+  const budget = state.terrain_overlay == "budget"
+  const areas = terrain_areas(e)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  box.toolkit.Foldout header(title: "Terrain Materials", icon: "terrain", tint: tint_terrain,
+    open: open)
+
+  if open {
+    body {
+      Layout: {direction: Column, padding: {4, 6, 0, 0}, spacing: 2}
+      Item: {width: {mode: Grow}}
+
+      brush {
+        Layout: {direction: Row, v: Middle, padding: {1, 1, 10, 8}, spacing: 4}
+        Item: {width: {mode: Grow}}
+
+        PropLabel caption(text: "Brush", width: 118, color: skin.muted)
+        box.toolkit.NumberField radius(value: "{state.paint_radius}", label: "R", lo: 0.5,
+          hi: 64)
+        box.toolkit.NumberField strength(value: "{state.paint_strength}", label: "S", lo: 0.01,
+          hi: 1)
+      }
+
+      InteractionItem palette_head(title: "Palette", strong: true) {
+        box.toolkit.IconButton budget(icon: "warning", size: 22,
+          tip: "Show the cells over budget", active: budget,
+          command: budget ? "edit.terrain_overlay none \"\"" :
+            "edit.terrain_overlay budget \"\"")
+        box.toolkit.IconButton erase(icon: "trash", size: 22, tip: "Erase paint",
+          active: erasing, command: erasing ? "edit.paint_leave" : "edit.paint_eraser {p}")
+        box.toolkit.IconButton save(icon: "save", size: 22, tip: "Save the paint",
+          command: "edit.paint_save {p}")
+      }
+
+      for i in 0..materials.count() {
+        TerrainMaterialRow "material_{i}"(e: e, material: materials[i])
+      }
+
+      InteractionItem areas_head(title: "Areas", strong: true)
+
+      for i in 0..areas.count() {
+        TerrainAreaRow "area_{i}"(area: areas[i], depth: areas[i].parent() == e ? 0 :
+          areas[i].parent().parent() == e ? 1 : 2)
+      }
+    }
+  }
+
+  box.toolkit.Divider line()
+
+  async {
+    while true {
+      const ev = await on.click(header)
+
+      if ev.target == header || ev.target.parent() == header {
+        open = !open
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.submit(this)
+      const brush = this.lookup("body.brush")
+      const value = ev.widget.has(box.toolkit.NumberField) ?
+        ev.widget[box.toolkit.NumberField.mut].current : ""
+
+      if ev.widget == brush.lookup("radius") {
+        box.command.commands.run("edit.paint_radius {value}")
+      } else if ev.widget == brush.lookup("strength") {
+        box.command.commands.run("edit.paint_strength {value}")
+      }
+    }
+  }
+}

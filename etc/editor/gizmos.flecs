@@ -439,3 +439,92 @@ template PaintBrush {
     }
   }
 }
+
+// The ring of the brush of the materials of a Terrain where the pointer meets its heights
+template MaterialBrush {
+  prop view: i32 = 0
+
+  const t = brushing()
+
+  if t != 0 && !state.playing {
+    const c = view_cursor(view)
+    const r = state.rects[clamp(view, 0, 3)]
+    const over = c.x >= 0 && c.y >= 0 && c.x < r.w && c.y < r.h
+    const hit = box.command.commands.edit.brush_hit(view, c.x, c.y)
+
+    if over && hit.w > 0 {
+      const o = box.transform.world(t).position
+      const radius = state.paint_radius
+      const at: vec3 = {o.x + hit.x, hit.z, o.z + hit.y}
+      const thick: f32 = max(point_unit(view, at) * 2, 0.001)
+      const lift = hit.z - o.y - box.terrain.height(t, hit.x, hit.y) + thick
+      const color: Rgb = state.paint_mode == "erase" ? skin.warn : gizmo_hot
+
+      for i in 0..32 {
+        const a0: f32 = i * PI / 16
+        const a1: f32 = (i + 1) * PI / 16
+        const x0: f32 = hit.x + radius * cos(a0)
+        const z0: f32 = hit.y + radius * sin(a0)
+        const x1: f32 = hit.x + radius * cos(a1)
+        const z1: f32 = hit.y + radius * sin(a1)
+        const y0: f32 = box.terrain.height(t, x0, z0)
+        const y1: f32 = box.terrain.height(t, x1, z1)
+        const dx: f32 = x1 - x0
+        const dz: f32 = z1 - z0
+        "seg_{i}" {
+          Position: {o.x + (x0 + x1) * 0.5, o.y + (y0 + y1) * 0.5 + lift, o.z + (z0 + z1) * 0.5}
+          Rotation: {0, atan2(-dz, dx), 0}
+          Box: {sqrt(dx * dx + dz * dz) + thick, thick, thick}
+          Rgb: color
+        }
+      }
+    }
+  }
+}
+
+// The overlay of a Terrain around the pointer: the weight of a material, or the cells where more
+// than four materials meet, so the lightest fade out over the cell
+template TerrainOverlay {
+  prop view: i32 = 0
+
+  const t = overlay_terrain()
+
+  if t != 0 && !state.playing {
+    const c = view_cursor(view)
+    const r = state.rects[clamp(view, 0, 3)]
+    const over = c.x >= 0 && c.y >= 0 && c.x < r.w && c.y < r.h
+    const ray = box.picking.pick(scene_view_of(view), c.x, c.y)
+    const none: box.types.vec4 = {0, 0, 0, 0}
+    const hit = ray.valid ? box.terrain.ray_hit(t, ray.origin, ray.dir) : none
+
+    if over && hit.w > 0 {
+      const root: entity = 0
+      const o = box.transform.world(t).position
+      const step: f32 = max(state.paint_radius * 4, 16) / 15
+      const cx: f32 = floor(hit.x / step) * step
+      const cz: f32 = floor(hit.y / step) * step
+      const at: vec3 = {o.x + hit.x, hit.z, o.z + hit.y}
+      const thick: f32 = max(point_unit(view, at) * 2, 0.001)
+      const weight = state.terrain_overlay == "weight"
+      const material = weight ? root.lookup(state.overlay_material) : root
+
+      for i in 0..15 {
+        for j in 0..15 {
+          const x: f32 = cx + (i - 7) * step
+          const z: f32 = cz + (j - 7) * step
+          const v: f32 = weight ? box.terrain.material_weight(t, x, z, material) :
+            box.terrain.deficit(t, x, z) > 0.0625 ? 1 : 0
+
+          if v > 0.02 {
+            "dot_{i}_{j}" {
+              Position: {o.x + x, o.y + box.terrain.height(t, x, z) + thick, o.z + z}
+              Box: {step * 0.7, thick, step * 0.7}
+              Rgb: weight ? {90, 230, 130} : {255, 80, 60}
+              Opacity: {weight ? 0.2 + 0.7 * v : 0.7}
+            }
+          }
+        }
+      }
+    }
+  }
+}

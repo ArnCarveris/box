@@ -327,6 +327,18 @@ state {
   export mut paint_at: bool = false
   export mut paint_x: i32 = 0
   export mut paint_z: i32 = 0
+
+  // The brush of the materials of a Terrain: whether it paints a material or erases paint, the
+  // material, its radius in meters and the amount a dab adds, where its last dab was, and the
+  // overlay of the terrain: none, the weight of overlay_material or the cells over budget
+  export mut paint_mode: string = "tiles"
+  export mut paint_material: string = ""
+  export mut paint_radius: f32 = 4
+  export mut paint_strength: f32 = 0.25
+  export mut paint_lx: f32 = 0
+  export mut paint_lz: f32 = 0
+  export mut terrain_overlay: string = ""
+  export mut overlay_material: string = ""
 }
 
 // The size of the workspace of the editor in points, the size of the window it fills
@@ -356,9 +368,26 @@ fn gizmo_local() -> bool {
 
 fn painting() -> entity {
   const root: entity = 0
-  const on = state.tool == "paint" && state.paint_path != ""
+  const on = state.tool == "paint" && state.paint_path != "" && state.paint_mode == "tiles"
   const e = on ? root.lookup(state.paint_path) : root
   e != 0 && e.has(box.terrain.TileTerrain) ? e : root
+}
+
+// The Terrain the material brush paints, 0 when it is not in use
+fn brushing() -> entity {
+  const root: entity = 0
+  const on = state.tool == "paint" && state.paint_path != "" && state.paint_mode != "tiles"
+  const e = on ? root.lookup(state.paint_path) : root
+  e != 0 && e.has(box.terrain.Terrain) ? e : root
+}
+
+// The Terrain an overlay shows: the one the brush paints, else the active entity with a Terrain
+fn overlay_terrain() -> entity {
+  const root: entity = 0
+  const b = brushing()
+  const a = box.std.reflect.alive(state.active) && state.active.has(box.terrain.Terrain) ?
+    state.active : root
+  state.terrain_overlay == "" ? root : b != 0 ? b : a
 }
 
 // Whether a menu, a context menu, the list of components to add or the list of textures of a

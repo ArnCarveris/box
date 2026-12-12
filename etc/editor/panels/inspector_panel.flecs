@@ -77,6 +77,9 @@ template InspectorPanel {
           InteractionSection "section_{i}"(e: e)
         } else if reflect.id(ids[i]) == "box.terrain.TileTerrain" {
           TileTerrainSection "section_{i}"(e: e)
+        } else if reflect.id(ids[i]) == "box.terrain.Terrain" {
+          ComponentSection "section_{i}"(e: e, component: ids[i], status: statuses[i])
+          TerrainPaintSection "paint_{i}"(e: e)
         } else {
           ComponentSection "section_{i}"(e: e, component: ids[i], status: statuses[i])
         }
