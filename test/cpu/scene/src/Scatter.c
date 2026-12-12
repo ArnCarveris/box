@@ -1113,6 +1113,89 @@ void Scatter_filter_height(void) {
     ecs_fini(world);
 }
 
+void Scatter_filter_materials(void) {
+    // scenes/scatter
+    ecs_world_t *world = sc_world();
+    ecs_entity_t tree = sc_prefab(world, "ScatterTree");
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 10, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    test_assert(ecs_script_run(world, "scatter_materials",
+        "using box.texture\n"
+        "using box.terrain\n"
+        "sc_grass { TerrainMaterial: {} }\n"
+        "sc_rock { TerrainMaterial: {} }\n"
+        "sc_rule { nodes.Noise: {frequency: 0.1} }\n"
+        "sc_zero { nodes.Constant: {value: {0, 0, 0, 0}} }\n"
+        "sc_flat { nodes.Split: {input: sc_zero, channel: ChannelR} }\n"
+        "sc_biome { Biome: {layers: [{material: sc_grass}, {material: sc_rock, weight: sc_rule}]} }\n"
+        "sc_land {\n"
+        "  Terrain: {height: sc_flat, biome: sc_biome, tile_size: 16, resolution: 17, levels: 2,\n"
+        "    budget: 1000, query_spacing: 0.5, query_radius: 40}\n"
+        "}\n", NULL) == 0);
+    ecs_entity_t terrain = ecs_lookup(world, "sc_land");
+    ecs_entity_t rock = ecs_lookup(world, "sc_rock");
+    sc_height_fn = NULL;
+    sc_mask_fn = NULL;
+    sc_inst_t *insts = ecs_os_malloc_n(sc_inst_t, SC_MAX);
+    Scatter c = sc_config(tree, 0, 25, 0, 3);
+    c.ground = terrain;
+    c.extent[0] = 40;
+    c.extent[1] = 40;
+    ecs_entity_t all = sc_scatter(world, 0, -20, 0, -20, &c);
+    c.materials[0] = rock;
+    c.material_min = 0.5f;
+    ecs_entity_t rocks = sc_scatter(world, 0, -20, 0, -20, &c);
+
+    /* The rock rule is 1 where x >= 0 and 0 elsewhere in the copies of the rule images. The cells
+     * right of x = 0 hold no grass, so the weight of rock rises over the cell left of it */
+    box_textures_t *textures = box_textures_get(world);
+    int32_t i, k, t, x, z, count;
+    for (i = 0; i < 12; i ++) {
+        box_terrain_query_tile_t *const *tiles = box_terrain_query_tiles(world, terrain, &count);
+        for (t = 0; t < count; t ++) {
+            box_terrain_query_control_t *ctl = tiles[t]->control;
+            box_texture_copy_t copy;
+            for (k = 0; ctl && k < ctl->rule_count; k ++) {
+                int32_t n = ctl->texels;
+                if (box_texture_readback(world, ctl->rules[k], &copy)) {
+                    continue;
+                }
+
+                uint8_t *data = ecs_os_calloc_n(uint8_t, n * n * 4);
+                for (z = 0; z < n; z ++) {
+                    for (x = 0; x < n; x ++) {
+                        double wx = ctl->window[0] + (double)x * ctl->window[2] / (double)(n - 1);
+                        data[(z * n + x) * 4] = 255;
+                        data[(z * n + x) * 4 + 1] = wx >= 0 ? 255 : 0;
+                    }
+                }
+
+                box_texture_readback_store(textures,
+                    box_texture_readback_get(textures, ctl->rules[k]), data, n, n,
+                    ReadbackRGBA8, 1, 0);
+            }
+        }
+
+        sc_fill(world, terrain);
+        ecs_progress(world, 0);
+    }
+
+    int32_t na = 0, nr = 0;
+    sc_collect(world, all, insts, &na);
+    sc_collect(world, rocks, insts, &nr);
+    test_bool(ecs_get(world, rocks, ScatterStatus)->waiting, false);
+    test_assert(na > 200);
+    test_assert(nr > na / 3 && nr < na * 2 / 3);
+    test_int(ecs_get(world, rocks, ScatterStatus)->filtered, na - nr);
+    for (i = 0; i < nr; i ++) {
+        test_assert(insts[i].x > -1.25);
+    }
+
+    ecs_os_free(insts);
+    ecs_fini(world);
+}
+
 void Scatter_terrain_waits_and_aligns(void) {
     // scenes/scatter
     ecs_world_t *world = sc_world();

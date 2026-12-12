@@ -9,95 +9,12 @@
  * It is dropped once every focus is a tile further away and no request holds it.
  */
 
-#include "modifier.h"
+#include "query.h"
 #include "../texture/texture.h"
 #include "../world/world.h"
 #include "../app/clock.h"
 #include <math.h>
 #include <float.h>
-
-/** Seconds a request holds the tiles it asked for by default (Terrain.query_hold) */
-#define BOX_TERRAIN_QUERY_HOLD (0.25)
-
-/** Query tiles a terrain wants per frame at most */
-#define BOX_TERRAIN_QUERY_MAX (4096)
-
-/** Tiles dropped per frame, per tile of the budget */
-#define BOX_TERRAIN_QUERY_DROPS (4)
-
-/** Steps a ray marches through a terrain at most */
-#define BOX_TERRAIN_RAY_STEPS (8192)
-
-/** Bisections that refine where a ray crosses the surface */
-#define BOX_TERRAIN_RAY_REFINE (32)
-
-/** Share of the spacing of the heights a ray marches per step along the ground */
-#define BOX_TERRAIN_RAY_STEP (0.5)
-
-/** The values of a Terrain the query tiles follow, with its defaults and limits applied */
-typedef struct box_terrain_query_settings_t {
-    ecs_entity_t height;    /**< Height node */
-    ecs_entity_t masks;     /**< Masks node, 0 for none */
-    double spacing;         /**< Meters between the texels of level 0 */
-    double radius;          /**< Reach of level 0 around a focus */
-    double extent;          /**< Half size, 0 unbounded */
-    float min_height;       /**< Bottom of the heights */
-    float max_height;       /**< Top of the heights */
-    int32_t budget;         /**< Tiles made per frame */
-    uint64_t hold;          /**< Microseconds a request holds the tiles it asked for */
-    double spacings[BOX_TERRAIN_QUERY_LEVELS]; /**< Meters between the texels of each level */
-    double edges[BOX_TERRAIN_QUERY_LEVELS]; /**< Edge of a tile of each level */
-    double reaches[BOX_TERRAIN_QUERY_LEVELS]; /**< Reach of each level around a focus */
-} box_terrain_query_settings_t;
-
-struct box_terrain_query_ctx_t;
-
-/** A wait of box_terrain_await */
-typedef struct box_terrain_wait_t {
-    double rect[4];                 /**< Min x, min z, max x, max z in the frame of the terrain */
-    box_terrain_ready_t callback;   /**< Function to call once the rectangle is resident */
-    void *ctx;                      /**< Context of callback */
-} box_terrain_wait_t;
-
-/** The query tiles of a terrain */
-typedef struct box_terrain_query_t {
-    box_terrain_tileset_t set; /**< The tiles, box_terrain_query_tile_t */
-    struct box_terrain_query_ctx_t *ctx; /**< The state of the queries */
-    ecs_entity_t entity;    /**< The terrain entity */
-    ecs_entity_t scene;     /**< Scene of the terrain when it was last updated */
-    ecs_map_t requests;     /**< Key of a requested tile of level 0 to the time of the request
-                             *   (box_terrain_query_now) */
-    box_terrain_query_settings_t settings; /**< Settings the tiles were made with */
-    bool made;              /**< settings holds the settings of the tiles */
-    double local[3];        /**< Position of the terrain of the last frame */
-    bool placed;            /**< local holds a position */
-    double foci[BOX_TERRAIN_FOCI][2]; /**< Foci the tiles were last selected for */
-    int32_t focus_count;    /**< Foci in foci, -1 before the first selection */
-    uint64_t expiry;        /**< Time from which a request no longer holds */
-    uint32_t readbacks;     /**< Serial of the CPU copies the status was computed with */
-    int32_t missing;        /**< Tiles wanted that the budget did not make, as of the status */
-    int32_t requested;      /**< Requests as of the status */
-    bool dirty;             /**< A request asked for a tile no request held */
-    bool active;            /**< The last update made or dropped a tile, so the next may too */
-    int32_t updates;        /**< Updates that selected the tiles */
-    int32_t statuses;       /**< Computations of the status */
-    ecs_world_t *world;     /**< The world, for the waits that end when the tiles are freed */
-    ecs_vec_t waits;        /**< box_terrain_wait_t, asked for every frame until resident */
-    ecs_map_t watches;      /**< Keys of tiles of level 0 that calls of reactive scripts wait
-                             *   for, asked for every frame until resident */
-    uint32_t settled;       /**< Serial of the CPU copies the waits were last checked with */
-    bool unsettled;         /**< A wait was added since the waits were last checked */
-} box_terrain_query_t;
-
-/** State of the queries of box.terrain in a world */
-typedef struct box_terrain_query_ctx_t {
-    uint64_t serial;        /**< Bumped when a terrain gets or loses a query tile or its
-                             *   settings, scene or position change (box_terrain_revision) */
-    ecs_vec_t nodes;        /**< box_terrain_node_t, the tiles a terrain wants */
-    ecs_map_t seen;         /**< Key of a node to its index + 1 in nodes */
-    ecs_vec_t expired;      /**< uint64_t, keys of requests that no longer hold */
-    ecs_vec_t futures;      /**< box_terrain_future_t*, the awaits of scripts in flight */
-} box_terrain_query_ctx_t;
 
 /** A wait for the terrains of a scene, done when the wait of each is */
 typedef struct box_terrain_join_t {
@@ -109,12 +26,7 @@ typedef struct box_terrain_join_t {
 
 ECS_COMPONENT_DECLARE(TerrainQueryTiles);
 
-/** Get the state of the queries of a world.
- *
- * @param world The world
- * @return The state, NULL before box.terrain is imported
- */
-static box_terrain_query_ctx_t* box_terrain_query_ctx(
+box_terrain_query_ctx_t* box_terrain_query_ctx(
     const ecs_world_t *world)
 {
     const ecs_type_hooks_t *hooks = ecs_id(TerrainQueryTiles)
@@ -170,26 +82,14 @@ static uint64_t box_terrain_query_now(void)
     return (uint64_t)(box_app_wall_time() * 1e6);
 }
 
-/** Get the meters between the texels of a level.
- *
- * @param s The settings
- * @param level The level
- * @return Meters
- */
-static double box_terrain_query_spacing(
+double box_terrain_query_spacing(
     const box_terrain_query_settings_t *s,
     int32_t level)
 {
     return s->spacings[level];
 }
 
-/** Get the edge of a tile of a level.
- *
- * @param s The settings
- * @param level The level
- * @return Meters
- */
-static double box_terrain_query_edge(
+double box_terrain_query_edge(
     const box_terrain_query_settings_t *s,
     int32_t level)
 {
@@ -225,13 +125,7 @@ static void box_terrain_query_unkey(
     *iz = (int32_t)(z & 0x10000000u ? z | 0xE0000000u : z);
 }
 
-/** Get the column or row of the tile of a level a coordinate lies in.
- *
- * @param v The coordinate
- * @param edge Edge of a tile
- * @return The index
- */
-static int32_t box_terrain_query_index(
+int32_t box_terrain_query_index(
     double v,
     double edge)
 {
@@ -266,13 +160,7 @@ static double box_terrain_query_distance(
     return sqrt(dx * dx + dz * dz);
 }
 
-/** Get the query tiles of a terrain that has settings.
- *
- * @param world The world
- * @param e The terrain
- * @return The tiles, NULL when the terrain has none
- */
-static const box_terrain_query_t* box_terrain_query_get(
+const box_terrain_query_t* box_terrain_query_get(
     const ecs_world_t *world,
     ecs_entity_t e)
 {
@@ -283,15 +171,7 @@ static const box_terrain_query_t* box_terrain_query_get(
     return result && result->made && result->settings.height ? result : NULL;
 }
 
-/** Find the query tile of a node.
- *
- * @param q The tiles of the terrain
- * @param level The level
- * @param ix The column
- * @param iz The row
- * @return The tile, NULL when the node has none
- */
-static box_terrain_query_tile_t* box_terrain_query_find(
+box_terrain_query_tile_t* box_terrain_query_find(
     const box_terrain_query_t *q,
     int32_t level,
     int32_t ix,
@@ -437,6 +317,7 @@ static void box_terrain_query_tile_drop(
     }
 
     box_terrain_query_unchain(world, q->entity, t);
+    box_terrain_query_control_drop(world, t, entities);
     q->ctx->serial ++;
     q->active = true;
 }
@@ -479,15 +360,7 @@ static box_terrain_query_t* box_terrain_query_of(
     return result;
 }
 
-/** Get the CPU copy of a window of a query tile.
- *
- * @param world The world
- * @param t The tile
- * @param masks The masks window, else the heights
- * @param out Receives the copy
- * @return Whether a copy of at least 2 x 2 texels is ready
- */
-static bool box_terrain_query_copy(
+bool box_terrain_query_copy(
     const ecs_world_t *world,
     const box_terrain_query_tile_t *t,
     bool masks,
@@ -500,20 +373,24 @@ static bool box_terrain_query_copy(
     return result;
 }
 
-/** Check whether a query tile has its heights, and its masks when the terrain has them.
+/** Check whether a query tile has its heights, its masks when the terrain has them and its
+ * materials when they are wanted.
  *
  * @param world The world
+ * @param q The tiles of the terrain
  * @param t The tile
  * @return Whether it is resident
  */
 static bool box_terrain_query_resident(
     const ecs_world_t *world,
+    const box_terrain_query_t *q,
     const box_terrain_query_tile_t *t)
 {
     box_texture_copy_t copy;
 
     return box_terrain_query_copy(world, t, false, &copy) &&
-        (!t->masks || box_terrain_query_copy(world, t, true, &copy));
+        (!t->masks || box_terrain_query_copy(world, t, true, &copy)) &&
+        box_terrain_query_controlled(q, t);
 }
 
 /** Sample the heights or masks of a level of a terrain bilinearly at a point, through the tile
@@ -573,14 +450,7 @@ done:
     return result;
 }
 
-/** Check whether a point lies within the extent of a bounded terrain.
- *
- * @param s The settings
- * @param x X in the frame of the terrain
- * @param z Z in the frame of the terrain
- * @return Whether it does, always for an unbounded terrain
- */
-static bool box_terrain_query_within(
+bool box_terrain_query_within(
     const box_terrain_query_settings_t *s,
     double x,
     double z)
@@ -590,17 +460,7 @@ static bool box_terrain_query_within(
     return s->extent <= 0.0 || (fabs(x) <= e && fabs(z) <= e);
 }
 
-/** Sample the heights or masks of a terrain at a point from the finest level resident there.
- *
- * @param sm The sampler
- * @param x X in the frame of the terrain
- * @param z Z in the frame of the terrain
- * @param masks Sample the masks, else the heights
- * @param out Receives the value, zero when not known
- * @param level Receives the level that answered, may be NULL
- * @return Whether a level is resident at the point
- */
-static bool box_terrain_query_sample(
+bool box_terrain_query_sample(
     box_terrain_sampler_t *sm,
     double x,
     double z,
@@ -677,13 +537,7 @@ static bool box_terrain_query_normal(
     return result;
 }
 
-/** Start a sampler of the query tiles of a terrain.
- *
- * @param world The world
- * @param q The tiles of the terrain, NULL for none
- * @param out Receives the sampler
- */
-static void box_terrain_sampler_start(
+void box_terrain_sampler_start(
     const ecs_world_t *world,
     const box_terrain_query_t *q,
     box_terrain_sampler_t *out)
@@ -887,12 +741,14 @@ static bool box_terrain_query_region(
             const box_terrain_query_tile_t *t = box_terrain_query_find(q, 0, ix, iz);
             box_texture_copy_t heights, masks = {0};
             result = t && box_terrain_query_copy(world, t, false, &heights) &&
-                (!t->masks || box_terrain_query_copy(world, t, true, &masks));
+                (!t->masks || box_terrain_query_copy(world, t, true, &masks)) &&
+                box_terrain_query_controlled(q, t);
             if (result && signature) {
-                uint64_t v[4] = { t->heights, (uint64_t)(uint32_t)heights.revision,
-                    t->masks, (uint64_t)(uint32_t)masks.revision };
+                uint64_t v[5] = { t->heights, (uint64_t)(uint32_t)heights.revision,
+                    t->masks, (uint64_t)(uint32_t)masks.revision,
+                    t->control ? t->control->key : 0 };
                 int32_t i;
-                for (i = 0; i < 4; i ++) {
+                for (i = 0; i < 5; i ++) {
                     hash = (hash ^ v[i]) * 0x100000001b3ull;
                 }
             }
@@ -1201,226 +1057,6 @@ bool box_terrain_ground(
     return box_terrain_sampler_ground(&sm, x, z, y, normal);
 }
 
-/** Clip a ray to a box: the part of the ray inside it.
- *
- * @param p Origin of the ray
- * @param d Unit direction
- * @param min Minimum corner
- * @param max Maximum corner
- * @param t0 Start of the part, written in place
- * @param t1 End of the part, written in place
- * @return Whether a part is left
- */
-static bool box_terrain_ray_clip(
-    const double p[3],
-    const double d[3],
-    const double min[3],
-    const double max[3],
-    double *t0,
-    double *t1)
-{
-    int32_t i;
-    bool result = true;
-    for (i = 0; i < 3 && result; i ++) {
-        if (fabs(d[i]) < 1e-12) {
-            result = p[i] >= min[i] && p[i] <= max[i];
-        } else {
-            double a = (min[i] - p[i]) / d[i], b = (max[i] - p[i]) / d[i];
-            if (a > b) {
-                double v = a;
-                a = b;
-                b = v;
-            }
-
-            *t0 = fmax(*t0, a);
-            *t1 = fmin(*t1, b);
-        }
-    }
-
-    return result && *t0 <= *t1;
-}
-
-/** March a ray through the resident heights of a terrain.
- *
- * The ray is clipped to the box of the resident query tiles between the lowest and highest
- * height, then steps half a spacing of the level below it along the ground until it goes from
- * above the surface to below it, where bisection finds the crossing.
- *
- * @param world The world
- * @param q The tiles of the terrain
- * @param origin Origin in the world
- * @param dir Unit direction
- * @param reach Longest distance that counts
- * @param out Receives the distance of the hit
- * @return Whether the ray hit the terrain
- */
-static bool box_terrain_query_ray(
-    const ecs_world_t *world,
-    const box_terrain_query_t *q,
-    const vec3 origin,
-    const vec3 dir,
-    double reach,
-    float *out)
-{
-    const box_terrain_query_settings_t *s = &q->settings;
-    box_terrain_query_tile_t *const *tiles = ecs_vec_first(&q->set.list);
-    double o[3], p[3], d[3], min[3], max[3], t0 = 0.0, t1 = reach;
-    double flat, t, prev_t = 0.0, prev_diff = 0.0;
-    int32_t i, count = ecs_vec_count(&q->set.list);
-    bool result = false, any = false, prev = false;
-    box_terrain_sampler_t sm;
-    box_terrain_sampler_start(world, q, &sm);
-    box_dvec3_copy(sm.origin, o);
-    for (i = 0; i < 3; i ++) {
-        p[i] = (double)origin[i] - o[i];
-        d[i] = (double)dir[i];
-    }
-
-    min[0] = min[2] = DBL_MAX;
-    max[0] = max[2] = -DBL_MAX;
-    min[1] = (double)s->min_height;
-    max[1] = (double)s->max_height;
-    for (i = 0; i < count; i ++) {
-        const box_terrain_query_tile_t *tile = tiles[i];
-        double edge = box_terrain_query_edge(s, tile->level);
-        box_texture_copy_t copy;
-        if (!box_terrain_query_copy(world, tile, false, &copy)) {
-            continue;
-        }
-
-        min[0] = fmin(min[0], (double)tile->ix * edge);
-        min[2] = fmin(min[2], (double)tile->iz * edge);
-        max[0] = fmax(max[0], (double)(tile->ix + 1) * edge);
-        max[2] = fmax(max[2], (double)(tile->iz + 1) * edge);
-        any = true;
-    }
-
-    if (!any || !box_terrain_ray_clip(p, d, min, max, &t0, &t1)) {
-        goto done;
-    }
-
-    flat = sqrt(d[0] * d[0] + d[2] * d[2]);
-    t = t0;
-    for (i = 0; i < BOX_TERRAIN_RAY_STEPS && t <= t1; i ++) {
-        float h[4];
-        int32_t level = BOX_TERRAIN_QUERY_LEVELS - 1;
-        double x = p[0] + d[0] * t, y = p[1] + d[1] * t, z = p[2] + d[2] * t;
-        bool known = box_terrain_query_sample(&sm, x, z, false, h, &level);
-        double diff = y - (double)h[0];
-        if (known && prev && prev_diff > 0.0 && diff <= 0.0) {
-            double a = prev_t, b = t;
-            int32_t k;
-            for (k = 0; k < BOX_TERRAIN_RAY_REFINE; k ++) {
-                double m = (a + b) * 0.5, hy;
-                float hm[4];
-                if (!box_terrain_query_sample(&sm, p[0] + d[0] * m, p[2] + d[2] * m, false, hm,
-                    NULL))
-                {
-                    break;
-                }
-
-                hy = p[1] + d[1] * m - (double)hm[0];
-                if (hy > 0.0) {
-                    a = m;
-                } else {
-                    b = m;
-                }
-            }
-
-            *out = (float)b;
-            result = true;
-            break;
-        }
-
-        prev = known;
-        prev_diff = diff;
-        prev_t = t;
-        if (t >= t1) {
-            break;
-        }
-
-        double step = box_terrain_query_spacing(s, level) * BOX_TERRAIN_RAY_STEP;
-        step = flat > 1e-3 ? step / flat : step * 1e3;
-        t = fmin(t + fmax(step, 1e-4), t1);
-    }
-
-done:
-    return result;
-}
-
-bool box_terrain_ray(
-    const ecs_world_t *world,
-    ecs_entity_t scene,
-    const vec3 origin,
-    const vec3 dir,
-    float max_distance,
-    ecs_entity_t *terrain,
-    float *distance)
-{
-    box_terrain_query_ctx_t *ctx = box_terrain_query_ctx(world);
-    float len = glm_vec3_norm(ECS_CONST_CAST(float*, dir)), best = 0.0f;
-    double reach = max_distance > 0.0f ? (double)max_distance : 1e7;
-    ecs_entity_t hit = 0;
-    vec3 unit;
-    int32_t i;
-    bool result = false;
-    if (!ctx || !(len > 0.0f) || !isfinite(len)) {
-        goto done;
-    }
-
-    glm_vec3_scale(ECS_CONST_CAST(float*, dir), 1.0f / len, unit);
-    ecs_iter_t it = ecs_each_id(world, ecs_id(TerrainQueryTiles));
-    while (ecs_each_next(&it)) {
-        const TerrainQueryTiles *values = ecs_field(&it, TerrainQueryTiles, 0);
-        for (i = 0; i < it.count; i ++) {
-            const box_terrain_query_t *q = values[i].query;
-            float t = 0.0f;
-            if (!q || !q->made || !q->settings.height || q->scene != scene) {
-                continue;
-            }
-
-            if (box_terrain_query_ray(world, q, origin, unit, reach, &t)) {
-                best = t;
-                reach = t;
-                hit = q->entity;
-                result = true;
-            }
-        }
-    }
-
-done:
-    if (terrain) {
-        *terrain = hit;
-    }
-
-    if (distance) {
-        *distance = best;
-    }
-
-    return result;
-}
-
-bool box_terrain_entity_ray(
-    const ecs_world_t *world,
-    ecs_entity_t terrain,
-    const vec3 origin,
-    const vec3 dir,
-    float *distance)
-{
-    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
-    float len = glm_vec3_norm(ECS_CONST_CAST(float*, dir)), t = 0.0f;
-    vec3 unit;
-    bool result = false;
-    if (q && len > 0.0f && isfinite(len)) {
-        glm_vec3_scale(ECS_CONST_CAST(float*, dir), 1.0f / len, unit);
-        result = box_terrain_query_ray(world, q, origin, unit, 1e7, &t);
-    }
-
-    *distance = result ? t : 0.0f;
-
-    return result;
-}
-
 int32_t box_terrain_scene(
     const ecs_world_t *world,
     ecs_entity_t scene,
@@ -1576,7 +1212,7 @@ static void box_terrain_query_status(
         const box_terrain_query_tile_t *t =
             *ecs_vec_get_t(&q->set.list, box_terrain_query_tile_t*, i);
         box_texture_copy_t copy;
-        bool resident = box_terrain_query_resident(world, t);
+        bool resident = box_terrain_query_resident(world, q, t);
         status.resident += resident;
         status.pending += t->wanted && !resident;
         if (box_terrain_query_copy(world, t, false, &copy)) {
@@ -1587,6 +1223,12 @@ static void box_terrain_query_status(
         if (t->masks && box_terrain_query_copy(world, t, true, &copy)) {
             status.cpu_bytes += (int64_t)copy.width * copy.height *
                 box_texture_copy_texel_size(copy.format);
+        }
+
+        if (t->control && t->control->cells.ids) {
+            int32_t n = t->control->cells.cells, side = t->control->cells.cell + 1;
+            status.materials ++;
+            status.cpu_bytes += (int64_t)n * n * (4 + side * side * 4 * ECS_SIZEOF(float));
         }
     }
 
@@ -1774,7 +1416,7 @@ static void box_terrain_query_settle(
     while (ecs_map_next(&it)) {
         box_terrain_query_unkey(ecs_map_key(&it), &ix, &iz);
         const box_terrain_query_tile_t *t = box_terrain_query_find(q, 0, ix, iz);
-        if (t && box_terrain_query_resident(world, t)) {
+        if (t && box_terrain_query_resident(world, q, t)) {
             *ecs_vec_append_t(NULL, &q->ctx->expired, uint64_t) = ecs_map_key(&it);
         }
     }
@@ -1818,6 +1460,13 @@ void box_terrain_query_update(
     box_terrain_query_refresh(world, f);
     if (q) {
         box_terrain_query_rechain(world, f->entity, q->settings.height, &q->set);
+        if (q->made && box_terrain_query_control_update(world, q, f)) {
+            q->ctx->serial ++;
+            q->unsettled = true;
+            q->statuses ++;
+            box_terrain_query_status(world, q, q->missing);
+        }
+
         box_terrain_query_settle(world, q);
     }
 }

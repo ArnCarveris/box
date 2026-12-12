@@ -169,6 +169,7 @@
                     "filter_kinds_edge",
                     "filter_slope",
                     "filter_height",
+                    "filter_materials",
                     "terrain_waits_and_aligns",
                     "chunk_grid_script",
                     "set_same_keeps_instances",
@@ -271,6 +272,13 @@
                     "dirty_tiles",
                     "target_resolution",
                     "sculpt_save_load"
+                ]
+            },
+            {
+                "id": "TerrainMaterial",
+                "testcases": [
+                    "query_equals_reference",
+                    "script_functions"
                 ]
             }
         ]

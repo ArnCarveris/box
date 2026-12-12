@@ -704,6 +704,31 @@ bool box_terrain_window(
 /** Texels of the heights of a query tile beyond each of its edges */
 #define BOX_TERRAIN_QUERY_BORDER (1)
 
+/** Intervals of the query tiles along the edge of a cell of their control */
+#define BOX_TERRAIN_QUERY_CELL (8)
+
+/** Cells of the control of a query tile along an edge */
+#define BOX_TERRAIN_QUERY_CONTROL_CELLS (BOX_TERRAIN_QUERY_CELLS / BOX_TERRAIN_QUERY_CELL)
+
+/** The materials of a query tile of a Terrain with a biome: the rule images of its stack over
+ * its window grown by a cell and a texel, read back, and the control of its cells the CPU
+ * resolves from them (box_terrain_control_resolve), the reference the GPU resolve follows. */
+typedef struct box_terrain_query_control_t {
+    ecs_entity_t rules[BOX_TERRAIN_TILE_RULES]; /**< Texture entities of the GraphLinear rule
+                             *   images with a TextureReadback each, 0 past rule_count */
+    int32_t rule_count;     /**< Rule images */
+    int32_t texels;         /**< Texels along an edge of each rule image */
+    double window[3];       /**< X and z of the first texel of the rule images in the frame of
+                             *   the terrain and the meters from the first texel of a row to the
+                             *   last */
+    box_terrain_stack_t stack; /**< The stack the rule images composite by */
+    box_terrain_control_t cells; /**< Control of its cells, ids NULL before it is resolved */
+    ecs_entity_t materials[BOX_TERRAIN_MATERIALS]; /**< Material of each palette slice when the
+                             *   control was resolved */
+    uint64_t key;           /**< Hash of the stack and the copies the control was resolved
+                             *   from, 0 to resolve again */
+} box_terrain_query_control_t;
+
 /** A query tile of a Terrain: square windows of its height node, and of its masks node when it
  * has one, with a TextureReadback each, set by the engine */
 typedef struct box_terrain_query_tile_t {
@@ -721,6 +746,8 @@ typedef struct box_terrain_query_tile_t {
     struct box_terrain_chain_t *chain; /**< Chain of the modifiers its heights read, NULL for the
                              *   height node */
     int32_t reshapes;       /**< Times an edit of a modifier made it make its chain again */
+    box_terrain_query_control_t *control; /**< Its materials, NULL until a query of the materials
+                             *   of a terrain with a biome wants them */
 } box_terrain_query_tile_t;
 
 /** Samples the ground of one terrain many times, as a move or a ray does: the terrain and its

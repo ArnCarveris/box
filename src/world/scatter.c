@@ -86,6 +86,7 @@ typedef struct box_scatter_ctx_t {
     bool masks;                /**< Filters by a mask channel of the terrain */
     bool normals;              /**< Needs the normal of the ground */
     bool kinds;                /**< Filters by the kind of the tile of the ground */
+    bool materials;            /**< Filters by the materials of the ground */
     uint8_t *tiles;            /**< Per tile of its grid, rows from -z, 1 where the kind passes,
                                 *   2 where it is excluded */
     int32_t columns;           /**< Tiles along x of the grid */
@@ -113,6 +114,7 @@ typedef struct box_scatter_ground_t {
     float slope;               /**< Slope in degrees */
     float mask;                /**< Value of the filtering mask channel, 1 without */
     float kind;                /**< Weight of the kind filter, 1 without */
+    float material;            /**< Summed weight of the listed materials, 1 without */
 } box_scatter_ground_t;
 
 /** An instance waiting for creation */
@@ -144,6 +146,7 @@ static void box_scatter_ctor(
         values[i].mask_channel = -1;
         values[i].mask_min = 0.5f;
         values[i].mask_max = 1;
+        values[i].material_min = 0.5f;
         values[i].slope_max = 90;
         values[i].yaw = 360;
         values[i].scale_min = 1;
@@ -695,6 +698,13 @@ static bool box_scatter_prepare(
 
         ctx->masks = t->masks && config->mask_channel >= 0 && config->mask_channel < 4;
         box_scatter_prepare_kinds(ctx);
+        for (i = 0; i < 8; i ++) {
+            ctx->materials |= config->materials[i] != 0;
+        }
+
+        if (ctx->materials) {
+            box_terrain_material_weight(world, ctx->terrain, 0, 0, 0, NULL);
+        }
     }
 
     ctx->normals = config->align > 0 || config->slope_min > 0 || config->slope_max < 90;
@@ -844,7 +854,8 @@ static bool box_scatter_ground(
     box_scatter_ground_t *out)
 {
     bool result = true;
-    *out = (box_scatter_ground_t){ .y = ctx->plane, .normal = {0, 1, 0}, .mask = 1, .kind = 1 };
+    *out = (box_scatter_ground_t){ .y = ctx->plane, .normal = {0, 1, 0}, .mask = 1, .kind = 1,
+        .material = 1 };
     if (ctx->terrain) {
         double x = p[0] - ctx->frame[0], z = p[1] - ctx->frame[2];
         float h = 0;
@@ -865,6 +876,19 @@ static bool box_scatter_ground(
 
         if (result && ctx->kinds) {
             out->kind = box_scatter_kind_weight(ctx, x, z);
+        }
+
+        if (result && ctx->materials) {
+            ecs_entity_t m[4];
+            float w[4];
+            int32_t i, k;
+            result = box_terrain_material(ctx->world, ctx->terrain, x, z, m, w);
+            out->material = 0;
+            for (i = 0; i < 4; i ++) {
+                for (k = 0; m[i] && k < 8; k ++) {
+                    out->material += ctx->config->materials[k] == m[i] ? w[i] : 0.0f;
+                }
+            }
         }
     }
 
@@ -922,6 +946,10 @@ static bool box_scatter_filter(
         float w = g->kind;
         result = w >= 1.0f ||
             (w > 0 && box_scatter_random(ctx, ix, iz, BOX_SCATTER_SALT_KIND) < (double)w);
+    }
+
+    if (result && ctx->materials) {
+        result = g->material >= c->material_min;
     }
 
     return result;

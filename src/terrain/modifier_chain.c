@@ -830,6 +830,9 @@ static bool box_terrain_query_aim(
         ecs_entity_t out = t->chain ? t->chain->output : 0;
         box_terrain_chain_point(world, t->heights, height, out, true);
         box_terrain_chain_point(world, t->masks, height, out, false);
+        for (int32_t i = 0; t->control && i < t->control->rule_count; i ++) {
+            box_terrain_chain_point(world, t->control->rules[i], height, out, false);
+        }
     }
 
     box_terrain_chain_release(world, mods, old);

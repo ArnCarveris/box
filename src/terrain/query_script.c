@@ -1,8 +1,8 @@
 /**
  * @file terrain/query_script.c
  * @brief The script functions of the queries of a Terrain: height, normal_x/y/z, slope, mask,
- * resident and known, which a reactive script evaluates again once a point is resident, and
- * ready and scene_ready, which a task awaits until a rectangle is resident.
+ * material, material_weight, resident and known, which a reactive script evaluates again once a
+ * point is resident, and ready and scene_ready, which a task awaits until a rectangle is resident.
  */
 
 #include "tileset.h"
@@ -198,6 +198,78 @@ static void box_terrain_fn_mask(
     *(double*)result->ptr = c >= 0 && c < 4 ? (double)v[c] : 0.0;
 }
 
+/** Report what a call of a reactive script that reads the materials reads, as
+ * box_terrain_fn_read, and ask for the materials of the terrain.
+ *
+ * @param ctx The function context
+ * @param terrain The terrain
+ * @param x X in the frame of the terrain
+ * @param z Z in the frame of the terrain
+ * @param materials Receives the materials
+ * @param weights Receives their weights
+ */
+static void box_terrain_fn_materials(
+    const ecs_function_ctx_t *ctx,
+    ecs_entity_t terrain,
+    double x,
+    double z,
+    ecs_entity_t materials[4],
+    float weights[4])
+{
+    box_terrain_material(ctx->world, terrain, x, z, materials, weights);
+    box_terrain_fn_read(ctx, terrain, x, z, false);
+}
+
+/** box.terrain.material(terrain, x, z): the material that weighs the most, 0 where not known.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param result Receives the entity
+ */
+static void box_terrain_fn_material(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t terrain, m[4];
+    double x, z;
+    float w[4];
+    (void)argc;
+    box_terrain_fn_args(argv, &terrain, &x, &z);
+    box_terrain_fn_materials(ctx, terrain, x, z, m, w);
+    *(ecs_entity_t*)result->ptr = m[0];
+}
+
+/** box.terrain.material_weight(terrain, x, z, material): the weight of a material, 0 where it
+ * does not draw or is not known.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param result Receives the value
+ */
+static void box_terrain_fn_material_weight(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t terrain, m[4], material = *(const ecs_entity_t*)argv[3].ptr;
+    double x, z, sum = 0.0;
+    float w[4];
+    int32_t i;
+    (void)argc;
+    box_terrain_fn_args(argv, &terrain, &x, &z);
+    box_terrain_fn_materials(ctx, terrain, x, z, m, w);
+    for (i = 0; i < 4; i ++) {
+        sum += material && m[i] == material ? (double)w[i] : 0.0;
+    }
+
+    *(double*)result->ptr = sum;
+}
+
 /** box.terrain.resident(terrain, x, z): whether the point is resident at query_spacing.
  *
  * @param ctx The function context
@@ -249,7 +321,7 @@ static void box_terrain_fn_known(
  * @param module The module entity
  * @param name Name of the function
  * @param type Return type
- * @param channel The function takes a channel after z
+ * @param extra Type of a fourth parameter after z (a channel or a material), 0 for none
  * @param callback The function
  */
 static void box_terrain_query_function(
@@ -257,7 +329,7 @@ static void box_terrain_query_function(
     ecs_entity_t module,
     const char *name,
     ecs_entity_t type,
-    bool channel,
+    ecs_entity_t extra,
     ecs_function_callback_t callback)
 {
     ecs_function_desc_t desc = {
@@ -272,8 +344,9 @@ static void box_terrain_query_function(
         .callback = callback,
         .reactive = true
     };
-    if (channel) {
-        desc.params[3] = (ecs_script_parameter_t){ "channel", ecs_id(ecs_i32_t) };
+    if (extra) {
+        desc.params[3] = (ecs_script_parameter_t){
+            extra == ecs_id(ecs_entity_t) ? "material" : "channel", extra };
     }
 
     ecs_function_init(world, &desc);
@@ -445,21 +518,25 @@ void box_terrain_query_script_import(
     ecs_entity_t module)
 {
     ecs_vec_t *futures = box_terrain_query_futures(world);
-    box_terrain_query_function(world, module, "height", ecs_id(ecs_f64_t), false,
+    box_terrain_query_function(world, module, "height", ecs_id(ecs_f64_t), 0,
         box_terrain_fn_height);
-    box_terrain_query_function(world, module, "normal_x", ecs_id(ecs_f64_t), false,
+    box_terrain_query_function(world, module, "normal_x", ecs_id(ecs_f64_t), 0,
         box_terrain_fn_normal_x);
-    box_terrain_query_function(world, module, "normal_y", ecs_id(ecs_f64_t), false,
+    box_terrain_query_function(world, module, "normal_y", ecs_id(ecs_f64_t), 0,
         box_terrain_fn_normal_y);
-    box_terrain_query_function(world, module, "normal_z", ecs_id(ecs_f64_t), false,
+    box_terrain_query_function(world, module, "normal_z", ecs_id(ecs_f64_t), 0,
         box_terrain_fn_normal_z);
-    box_terrain_query_function(world, module, "slope", ecs_id(ecs_f64_t), false,
+    box_terrain_query_function(world, module, "slope", ecs_id(ecs_f64_t), 0,
         box_terrain_fn_slope);
-    box_terrain_query_function(world, module, "mask", ecs_id(ecs_f64_t), true,
+    box_terrain_query_function(world, module, "mask", ecs_id(ecs_f64_t), ecs_id(ecs_i32_t),
         box_terrain_fn_mask);
-    box_terrain_query_function(world, module, "resident", ecs_id(ecs_bool_t), false,
+    box_terrain_query_function(world, module, "material", ecs_id(ecs_entity_t), 0,
+        box_terrain_fn_material);
+    box_terrain_query_function(world, module, "material_weight", ecs_id(ecs_f64_t),
+        ecs_id(ecs_entity_t), box_terrain_fn_material_weight);
+    box_terrain_query_function(world, module, "resident", ecs_id(ecs_bool_t), 0,
         box_terrain_fn_resident);
-    box_terrain_query_function(world, module, "known", ecs_id(ecs_bool_t), false,
+    box_terrain_query_function(world, module, "known", ecs_id(ecs_bool_t), 0,
         box_terrain_fn_known);
     box_terrain_query_await_function(world, module, futures, "ready", box_terrain_fn_ready);
     box_terrain_query_await_function(world, module, futures, "scene_ready",

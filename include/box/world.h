@@ -145,7 +145,7 @@ ECS_STRUCT(ScatterItem, {
  *
  * Candidates are thinned by density, then filtered by a mask channel of the ground (its soft
  * edge thins them gradually), the kind of the tile of its TileTerrain they stand on (likewise),
- * height and slope, and kept clear of the instances the avoid entities would place. Instances
+ * the materials of its biome, height and slope, and kept clear of the instances the avoid entities would place. Instances
  * get Position, Rotation and Scale and are created in bulk.
  *
  * @par Ground
@@ -166,11 +166,17 @@ ECS_STRUCT(ScatterItem, {
  * exclude_kinds cuts hard: kind_edge fades the density only over tiles of other kinds around the
  * tiles that pass, never onto a tile of an excluded kind.
  *
+ * @par Materials
+ * When the ground Terrain has a biome, a candidate stays where the weights of the listed
+ * materials under it (box_terrain_material) sum to at least material_min. The scatter waits for
+ * the materials to be resident under its region as for the heights.
+ *
  * @code
  * Scatter: {items: [{oak, 2}, {birch, 1}], density: 2, spacing: 4, ground: hills,
  *           mask_channel: 1, mask_min: 0.5, mask_max: 1, mask_edge: 0.2, slope_max: 30}
  * Scatter: {items: [{reed, 1}], density: 4, ground: hills, kinds: [bank, mud],
  *           exclude_kinds: [road], kind_edge: 1.5}
+ * Scatter: {items: [{boulder, 1}], density: 1, ground: hills, materials: [rock, scree]}
  * @endcode
  */
 ECS_STRUCT(Scatter, {
@@ -195,6 +201,9 @@ ECS_STRUCT(Scatter, {
     float kind_edge;     /**< Width in meters of the band outside the tiles that pass the kind
                           *   filter over which the density fades to 0, at most 32 tiles,
                           *   default 0 */
+    ecs_entity_t materials[8]; /**< TerrainMaterials of the biome of the ground Terrain a
+                          *   candidate must stand on, unused slots 0, none for any ground */
+    float material_min;  /**< Least summed weight of materials under a candidate, default 0.5 */
     float height_min;    /**< Least height of the ground, applies when below height_max */
     float height_max;    /**< Greatest height of the ground, default 0 for no height filter */
     float slope_min;     /**< Least slope of the ground in degrees, default 0 */

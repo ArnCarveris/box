@@ -563,7 +563,8 @@ ECS_STRUCT(TerrainQueryStatus, {
     int32_t resident;       /**< Query tiles whose heights are on the CPU */
     int32_t pending;        /**< Query tiles the foci and requests want that are not resident */
     int32_t requested;      /**< Query tiles kept for box_terrain_request */
-    int64_t cpu_bytes;      /**< Bytes of the CPU copies of the heights and masks */
+    int32_t materials;      /**< Query tiles whose materials are on the CPU */
+    int64_t cpu_bytes;      /**< Bytes of the CPU copies of the heights, masks and materials */
 });
 
 /** Levels of the query tiles of a Terrain: the finest at query_spacing, each next one
@@ -581,7 +582,8 @@ ECS_STRUCT(TerrainQueryStatus, {
  *
  * Queries take x and z in the frame of the terrain (relative to its Position) and give heights in
  * it. In script box.terrain has height, normal_x/y/z, slope (radians), mask (with a channel),
- * resident (at query_spacing) and known (any level), taking the terrain and f64 x, z, 0 if unknown.
+ * material (the heaviest material entity), material_weight (with a material), resident (at
+ * query_spacing) and known (any level), taking the terrain and f64 x, z, 0 if unknown.
  * Where a point is not resident at query_spacing, height, normal_x/y/z, slope, mask and known ask
  * the terrain for it, and a reactive script (a template, a scene) evaluates the call again once it
  * is. An async block awaits box.terrain.ready(terrain, x0, z0, x1, z1) for a rectangle, or
@@ -667,8 +669,50 @@ bool box_terrain_mask(
     double z,
     vec4 out);
 
+/** Get the materials of a Terrain with a biome at a point: the materials of the cell of the
+ * ground it is in and their weights there, as the ground is drawn and grass grows on it.
+ *
+ * The first query of the materials of a terrain makes its query tiles carry them from then on: each
+ * evaluates the rules of its biome and areas and resolves the four materials of each 4 m cell
+ * (doubling with each level) and their weights on the CPU, as the GPU does for the drawn tiles. Until
+ * they arrive the query returns false, and box_terrain_resident waits for them as for the heights.
+ *
+ * @param world The world
+ * @param terrain The terrain entity, with a biome
+ * @param x X in the frame of the terrain
+ * @param z Z in the frame of the terrain
+ * @param materials Receives the materials, heaviest first, 0 for the slots left
+ * @param weights Receives their weights, which sum to 1, zero when not known
+ * @return Whether the materials there are resident
+ */
+bool box_terrain_material(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x,
+    double z,
+    ecs_entity_t materials[4],
+    float weights[4]);
+
+/** Get the weight of one material of a Terrain with a biome at a point, as box_terrain_material.
+ *
+ * @param world The world
+ * @param terrain The terrain entity, with a biome
+ * @param x X in the frame of the terrain
+ * @param z Z in the frame of the terrain
+ * @param material The TerrainMaterial entity
+ * @param out Receives its weight, 0 where it does not draw or is not known
+ * @return Whether the materials there are resident
+ */
+bool box_terrain_material_weight(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x,
+    double z,
+    ecs_entity_t material,
+    float *out);
+
 /** Check whether the heights of a rectangle of a Terrain are resident at query_spacing, and its
- * masks too when it has a masks node.
+ * masks too when it has a masks node, and its materials once they were queried.
  *
  * @param world The world
  * @param terrain The terrain entity
