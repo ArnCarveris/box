@@ -16,6 +16,15 @@
 /** Candidates a scatter visits at most in one evaluation, beyond which it places nothing */
 #define BOX_PCG_MAX_CANDIDATES (1 << 22)
 
+/** Kinds the relations of all areas measure at most */
+#define BOX_PCG_KINDS (64)
+
+/** Depth of the strata of relations at most */
+#define BOX_PCG_STRATA (8)
+
+/** Stratum limit of an evaluation that runs every production */
+#define BOX_PCG_ALL (1 << 30)
+
 /** Salts of the random values of an element; a production adds 16 times its index */
 #define BOX_PCG_SALT_X (1u)
 #define BOX_PCG_SALT_Z (2u)
@@ -32,6 +41,7 @@
 #define BOX_PCG_SALT_RADIUS (13u)
 #define BOX_PCG_SALT_CHOICE (14u)
 #define BOX_PCG_SALT_ID (15u)
+#define BOX_PCG_SALT_RANK (17u)
 
 /** Outcomes of a candidate */
 #define BOX_PCG_KEPT (0)
@@ -44,7 +54,8 @@ typedef enum box_pcg_op_t {
     BoxPcgScatter,             /**< Points over a region */
     BoxPcgCluster,             /**< Points around a point */
     BoxPcgPlace,               /**< An instance at a point */
-    BoxPcgChoice               /**< One of several rules or prefabs */
+    BoxPcgChoice,              /**< One of several rules or prefabs */
+    BoxPcgNone                 /**< Nothing, for a production that is skipped */
 } box_pcg_op_t;
 
 /** The lattice of candidates of a scatter, fixed in the world */
@@ -67,6 +78,8 @@ typedef struct box_pcg_elem_t {
     int32_t seed;              /**< Seed of the lattice of a point of a scatter */
     int64_t ix;                /**< Column of the lattice cell of a point of a scatter */
     int64_t iz;                /**< Row of the lattice cell of a point of a scatter */
+    uint64_t origin;           /**< Id of the candidate of a group it derives from, 0 for none */
+    int32_t rank;              /**< Rank in its group of the production of the origin */
 } box_pcg_elem_t;
 
 /** The ground of an evaluation: a terrain through its CPU queries or a plane */
@@ -104,7 +117,20 @@ typedef struct box_pcg_place_t {
     float scale_min;           /**< Least scale */
     float scale_max;           /**< Greatest scale */
     float sink;                /**< Meters lowered into the ground */
+    ecs_entity_t kinds[BOX_PCG_PLACE_KINDS]; /**< Kind tags added to the instances, unused 0 */
+    uint64_t item_kinds[BOX_PCG_ITEMS]; /**< Kinds of the instances of each item, by link */
 } box_pcg_place_t;
+
+/** A compiled relation of a pcg.When */
+typedef struct box_pcg_relation_t {
+    ecs_entity_t kind;         /**< The kind entity */
+    float min;                 /**< Least distance, 0 for none */
+    float max;                 /**< Greatest distance, 0 for none */
+    float fade;                /**< Meters past a limit over which the weight fades */
+    int32_t slot;              /**< Index among the relations of the program */
+    int32_t index;             /**< Index of the kind in the link, -1 for none */
+    bool group;                /**< The kind is placed in the group of the production */
+} box_pcg_relation_t;
 
 /** The compiled pcg.When of a production */
 typedef struct box_pcg_when_t {
@@ -117,12 +143,15 @@ typedef struct box_pcg_when_t {
     int32_t material_count;    /**< Materials used */
     float material_min;        /**< Least summed weight */
     float chance;              /**< Share kept */
+    box_pcg_relation_t relations[BOX_PCG_RELATIONS]; /**< Distances to kinds */
+    int32_t relation_count;    /**< Relations used */
 } box_pcg_when_t;
 
 /** What a production hands its elements to: a rule, else a prefab */
 typedef struct box_pcg_emit_t {
     int32_t rule;              /**< Index of the rule, -1 for none */
     ecs_entity_t prefab;       /**< Prefab placed upright with a random yaw, 0 for none */
+    uint64_t kinds;            /**< Kinds of the instances of the prefab, by link */
 } box_pcg_emit_t;
 
 struct box_pcg_eval_t;
@@ -165,6 +194,12 @@ typedef struct box_pcg_prod_t {
     box_pcg_emit_t emit;       /**< What a scatter, cluster or choice hands its elements to */
     box_pcg_filter_t filter;   /**< Filter of a front end, NULL for none */
     void *filter_ctx;          /**< Passed to filter */
+    int32_t stratum;           /**< Stratum of its relations, by link, 0 without */
+    int32_t group;             /**< Group thinned together, by link, -1 for none */
+    int32_t rank;              /**< Rank in its group, by link */
+    bool group_relation;       /**< One of its relations is to a kind of its group, by link */
+    bool broken;               /**< In a cycle with a max or too deep, by link: places nothing */
+    uint64_t places;           /**< Kinds of the instances it places itself, by link */
 } box_pcg_prod_t;
 
 /** A compiled rule: a range of the productions of its program */
@@ -185,6 +220,7 @@ typedef struct box_pcg_program_t {
     double margin;             /**< Meters beyond a chunk its derivations reach from */
     bool materials;            /**< Reads the materials of the ground */
     bool invalid;              /**< A rule or production could not be compiled */
+    int32_t relation_count;    /**< Relations of all its productions */
 } box_pcg_program_t;
 
 /** An instance a derivation placed */
@@ -196,6 +232,12 @@ typedef struct box_pcg_placement_t {
     Position p;                /**< Position, absolute or in the space of the owner */
     Rotation r;                /**< Rotation */
     Scale s;                   /**< Scale */
+    uint64_t kinds;            /**< Kinds of the instance */
+    const ecs_entity_t *tags;  /**< BOX_PCG_PLACE_KINDS kind tags added to it, NULL for none */
+    uint64_t origin;           /**< Id of the candidate of the group it derives from, 0 for none */
+    int32_t rank;              /**< Rank in its group of the production of the origin */
+    int32_t stratum;           /**< Stratum of the production that placed it */
+    int32_t group;             /**< Group of the production that placed it, -1 for none */
 } box_pcg_placement_t;
 
 /** What an evaluation counted */
@@ -205,6 +247,9 @@ typedef struct box_pcg_stats_t {
     int32_t filtered;          /**< Removed by a condition or an unknown ground */
     int32_t avoided;           /**< Removed by the avoid of a front end */
 } box_pcg_stats_t;
+
+struct box_pcg_world_t;
+struct box_pcg_gather_t;
 
 /** An evaluation of a program over a chunk */
 typedef struct box_pcg_eval_t {
@@ -218,7 +263,119 @@ typedef struct box_pcg_eval_t {
     int32_t depth;             /**< Depth of the rule being run */
     ecs_vec_t *out;            /**< box_pcg_placement_t */
     box_pcg_stats_t stats;     /**< Counts */
+    struct box_pcg_world_t *pw; /**< The relations of the areas, NULL to ignore relations */
+    int32_t limit;             /**< Productions of this stratum and higher are skipped */
+    int32_t group;             /**< Group whose relations to itself are skipped, -1 for none */
+    bool failed;               /**< A lower stratum it reads waits for the ground */
+    struct box_pcg_gather_t *gathered; /**< Objects of each relation, gathered on first use */
 } box_pcg_eval_t;
+
+/** A chunk of an area: a cell of its grid or a tile over its shape */
+typedef struct box_pcg_chunk_t {
+    int64_t key;               /**< Key of the chunk in the area */
+    double rect[4];            /**< Absolute x0, z0, x1, z1 */
+    bool dirty;                /**< Waits for an evaluation */
+    bool queued;               /**< In the queue of the area */
+    bool done;                 /**< Evaluated at least once */
+    uint64_t ground;           /**< Fingerprint of the ground it read */
+    uint64_t seen;             /**< Refresh of the tiles that last found it */
+    ecs_vec_t entities;        /**< ecs_entity_t of its instances */
+} box_pcg_chunk_t;
+
+/** An object a production placed, as the relations of higher strata read it */
+typedef struct box_pcg_object_t {
+    double x;                  /**< Absolute X */
+    double z;                  /**< Absolute Z */
+    uint64_t kinds;            /**< Its kinds */
+    uint64_t origin;           /**< Id of the candidate of the group it derives from, 0 for none */
+    int32_t rank;              /**< Rank in its group of the production of the origin */
+    int32_t stratum;           /**< Stratum of the production that placed it */
+    int32_t group;             /**< Group of the production that placed it, -1 for none */
+} box_pcg_object_t;
+
+/** The objects a chunk of an area places, evaluated without instances for the relations of
+ * higher strata and kept until what it read changes */
+typedef struct box_pcg_cached_t {
+    int64_t key;               /**< Key of the chunk */
+    int32_t group;             /**< Group whose relations to itself were skipped, -1 for none */
+    int32_t limit;             /**< Productions of this stratum and higher were skipped */
+    double rect[4];            /**< Absolute x0, z0, x1, z1 */
+    uint64_t ground;           /**< Fingerprint of the ground it read */
+    uint64_t used;             /**< Frame it was last read in */
+    ecs_vec_t objects;         /**< box_pcg_object_t */
+} box_pcg_cached_t;
+
+/** The runtime of a pcg.Area */
+typedef struct box_pcg_area_t {
+    ecs_entity_t entity;       /**< The area entity */
+    ecs_map_t chunks;          /**< Key to box_pcg_chunk_t* */
+    ecs_map_t owners;          /**< Instance entity to the key of the chunk that holds it */
+    ecs_vec_t queue;           /**< int64_t keys of the chunks waiting for an evaluation */
+    box_pcg_program_t program; /**< The rules it runs */
+    bool compiled;             /**< Whether program holds a compilation */
+    uint64_t revision;         /**< Revision of the rules program was compiled at */
+    ecs_entity_t rule;         /**< Rule program was compiled from */
+    bool materials;            /**< Whether program was compiled with the material rules */
+    uint64_t inputs;           /**< Hash of what every chunk depends on */
+    uint64_t terrain;          /**< box_terrain_revision of the last check of the ground */
+    uint64_t seen;             /**< Refresh of the tiles */
+    bool scanned;              /**< Whether the loaded cells of its grid were added */
+    box_pcg_shape_t shape;     /**< Its region */
+    uint64_t shape_hash;       /**< Hash of what the shape was measured from */
+    ecs_entity_t ground;       /**< Its ground terrain */
+    double anchor[3];          /**< World position of the entity */
+    int32_t seed;              /**< Seed of its derivations */
+    double size[2];            /**< Edge of its chunks along X and Z */
+    double bounds[4];          /**< Absolute rectangle its chunks cover */
+    int32_t instances;         /**< Instances of all chunks */
+    int32_t evaluations;       /**< Chunk evaluations */
+    ecs_map_t cache;           /**< Hash of a chunk and a group to box_pcg_cached_t* */
+    int32_t cached;            /**< Chunks evaluated into the cache this frame */
+    uint64_t places;           /**< Kinds its productions place, by link */
+    uint64_t relates;          /**< Kinds its relations measure, by link */
+    double reach;              /**< Greatest distance its relations measure, by link */
+    uint64_t link;             /**< Hash of what the link gave its program */
+    int32_t strata;            /**< Highest stratum of its productions, by link */
+    bool cyclic;               /**< A production is in a cycle with a max, by link */
+} box_pcg_area_t;
+
+/** A kind the relations measure: a tag carried by objects, or the shapes of areas */
+typedef struct box_pcg_kind_t {
+    ecs_entity_t entity;       /**< The kind entity */
+    bool tag;                  /**< A pcg.Kind tag, else a TerrainArea or a Biome */
+    float radius;              /**< Meters of the disc of an object */
+    double reach;              /**< Greatest distance a relation measures, radius included */
+    ecs_vec_t shapes;          /**< box_pcg_shape_t of the areas of an area kind */
+    uint64_t shape_hash;       /**< Hash of what the shapes were measured from */
+    double bounds[4];          /**< Bounds of the shapes */
+    bool measured;             /**< Whether the shapes were measured since the link */
+} box_pcg_kind_t;
+
+/** An object placed by hand, as the index of the kinds holds it */
+typedef struct box_pcg_hand_t {
+    double x;                  /**< Absolute X */
+    double z;                  /**< Absolute Z */
+    uint64_t kinds;            /**< Its kinds */
+    int64_t bucket;            /**< Key of its bucket */
+} box_pcg_hand_t;
+
+/** The relations of all pcg.Area entities: their kinds, the strata of their productions and
+ * the index of the objects placed by hand */
+typedef struct box_pcg_world_t {
+    ecs_world_t *world;        /**< The world, set by the system */
+    uint64_t revision;         /**< Raised by a change of any rule, production, material or kind */
+    uint64_t linked;           /**< Hash of what the link was made from */
+    uint64_t frame;            /**< Frames evaluated */
+    ecs_vec_t areas;           /**< box_pcg_area_t* of this frame */
+    box_pcg_kind_t kinds[BOX_PCG_KINDS]; /**< The kinds, by link */
+    int32_t kind_count;        /**< Kinds used */
+    bool active;               /**< Some production has a relation */
+    bool shapes;               /**< Some kind is an area kind */
+    ecs_map_t observers;       /**< Kind tag to the observer of its objects */
+    ecs_map_t hand;            /**< Entity to box_pcg_hand_t* */
+    ecs_map_t buckets;         /**< Key of a bucket to ecs_vec_t* of the entities in it */
+    ecs_map_t pending;         /**< Entities whose kinds or place may have changed */
+} box_pcg_world_t;
 
 /** Mix values into a 64-bit id.
  *
@@ -675,6 +832,130 @@ bool box_pcg_along(
     bool refresh,
     ecs_vec_t *out,
     PathPlaceStatus *status);
+
+/** Free what an evaluation gathered.
+ *
+ * @param ev The evaluation
+ */
+void box_pcg_eval_fini(
+    box_pcg_eval_t *ev);
+
+/** Initialize the relations of the areas.
+ *
+ * @param pw The relations
+ */
+void box_pcg_world_init(
+    box_pcg_world_t *pw);
+
+/** Free the relations of the areas, deleting the observers of the kinds when world is alive.
+ *
+ * @param world The world, NULL while it is deleted
+ * @param pw The relations
+ */
+void box_pcg_world_fini(
+    ecs_world_t *world,
+    box_pcg_world_t *pw);
+
+/** Hash what the link of the areas is made from: their programs, the kinds and the kinds of
+ * the prefabs they place.
+ *
+ * @param world The world
+ * @param pw The relations, its areas compiled
+ * @return The hash
+ */
+uint64_t box_pcg_link_inputs(
+    const ecs_world_t *world,
+    const box_pcg_world_t *pw);
+
+/** Link the programs of the areas: resolve the kinds of their relations and of what they place,
+ * order their productions in strata, group the cycles of min relations and fail those with a
+ * max, then rebuild the index of the objects placed by hand.
+ *
+ * @param world The world
+ * @param pw The relations, its areas compiled
+ */
+void box_pcg_link(
+    ecs_world_t *world,
+    box_pcg_world_t *pw);
+
+/** Bring the index of the objects placed by hand up to date with the entities that changed and
+ * invalidate what reads them.
+ *
+ * @param world The world
+ * @param pw The relations
+ */
+void box_pcg_hand_update(
+    ecs_world_t *world,
+    box_pcg_world_t *pw);
+
+/** Measure the shapes of the area kinds again when they changed and invalidate what reads
+ * them.
+ *
+ * @param world The world
+ * @param pw The relations
+ */
+void box_pcg_kinds_refresh(
+    const ecs_world_t *world,
+    box_pcg_world_t *pw);
+
+/** Invalidate what reads objects of kinds within a rectangle: the chunks and cached objects of
+ * the areas whose relations measure them, and in turn what reads what those place.
+ *
+ * @param pw The relations
+ * @param kinds The kinds
+ * @param rect Absolute x0, z0, x1, z1 of the objects that changed
+ */
+void box_pcg_changed(
+    box_pcg_world_t *pw,
+    uint64_t kinds,
+    const double rect[4]);
+
+/** Get the weight of the relations of a production at a point.
+ *
+ * @param ev The evaluation
+ * @param prod The production
+ * @param elem The point
+ * @return The weight, negative while a lower stratum waits for the ground
+ */
+float box_pcg_relations_weight(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem);
+
+/** Get the objects the chunks of an area place over a rectangle up to a stratum, from the cache
+ * or evaluated into it.
+ *
+ * @param pw The relations
+ * @param a The area
+ * @param rect Absolute x0, z0, x1, z1
+ * @param limit Productions of this stratum and higher are skipped
+ * @param group Group whose relations to itself are skipped, -1 for none
+ * @param out Receives box_pcg_object_t, appended
+ * @return Whether they are known, false while the ground of a chunk is not resident
+ */
+bool box_pcg_area_objects(
+    box_pcg_world_t *pw,
+    box_pcg_area_t *a,
+    const double rect[4],
+    int32_t limit,
+    int32_t group,
+    ecs_vec_t *out);
+
+/** Invalidate the chunks and the cached objects of an area that touch a rectangle.
+ *
+ * @param a The area
+ * @param rect Absolute x0, z0, x1, z1
+ */
+void box_pcg_area_touch(
+    box_pcg_area_t *a,
+    const double rect[4]);
+
+/** Free the cached objects of an area.
+ *
+ * @param a The area
+ */
+void box_pcg_cache_clear(
+    box_pcg_area_t *a);
 
 /** Register the components of box.world.pcg and the system that evaluates pcg.Area.
  *

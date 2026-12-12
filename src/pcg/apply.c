@@ -302,7 +302,7 @@ int32_t box_pcg_named_apply(
     ecs_vec_t *out)
 {
     const box_pcg_placement_t *src = ecs_vec_first_t(placements, box_pcg_placement_t);
-    int32_t i, count = ecs_vec_count(placements), result = 0;
+    int32_t i, k, count = ecs_vec_count(placements), result = 0;
     for (i = 0; i < count; i ++) {
         const box_pcg_placement_t *pl = &src[i];
         char buf[32];
@@ -336,6 +336,14 @@ int32_t box_pcg_named_apply(
 
         if (tag && !ecs_has_id(world, child, tag)) {
             ecs_add_id(world, child, tag);
+        }
+
+        for (k = 0; pl->tags && k < BOX_PCG_PLACE_KINDS; k ++) {
+            if (pl->tags[k] && ecs_is_alive(world, pl->tags[k]) &&
+                !ecs_has_id(world, child, pl->tags[k]))
+            {
+                ecs_add_id(world, child, pl->tags[k]);
+            }
         }
 
         Position p = { pl->p.x - offset[0], pl->p.y - offset[1], pl->p.z - offset[2] };

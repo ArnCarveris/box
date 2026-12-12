@@ -33,6 +33,12 @@ extern "C" {
 /** Materials a pcg.When sums the weights of at most */
 #define BOX_PCG_MATERIALS (8)
 
+/** Relations a pcg.When holds at most */
+#define BOX_PCG_RELATIONS (8)
+
+/** Kinds a pcg.Place adds to its instances at most */
+#define BOX_PCG_PLACE_KINDS (4)
+
 /** A range of a value: a weight of 1 from min to max, fading to 0 over fade beyond each end, a
  * step without fade. A max below min leaves the top open, so {min: 6} is at least 6. All zero
  * for no range. */
@@ -81,6 +87,42 @@ extern ECS_TAG_DECLARE(PcgRule);
 /** Marks an instance the grammar placed, a named child of its pcg.Area */
 extern ECS_TAG_DECLARE(PcgPlaced);
 
+/** Makes a tag a kind that relations measure distances to, to the disc of radius around each
+ * object.
+ *
+ * Every entity with the tag is an object of the kind, however it got there: placed by hand, an
+ * instance of a prefab with the tag, or an instance of a pcg.Place that adds it with kinds.
+ *
+ * @code
+ * Stall { pcg.Kind: {radius: 1.5} }
+ * prefab market_stall { Stall }
+ * @endcode
+ */
+ECS_STRUCT(PcgKind, {
+    float radius;        /**< Meters of the disc an object is measured by, 0 for a point */
+});
+
+/** A distance to the nearest object of a kind that a pcg.When asks for.
+ *
+ * The kind is a tag with pcg.Kind, a TerrainArea measured from its edge (0 inside), or a Biome
+ * for every TerrainArea that draws it. Objects a production places count for the productions of
+ * higher strata, so a relation reads what is decided whatever the order chunks load in.
+ *
+ * A production against its own kind or a cycle of min relations thins its candidates together,
+ * the earlier production by path first, then a hash of the id. A cycle with a max is an error.
+ *
+ * @code
+ * pcg.When: {relations: [{kind: House, min: 5, max: 15}, {kind: high_road, min: 2}]}
+ * @endcode
+ */
+ECS_STRUCT(PcgRelation, {
+    ecs_entity_t kind;   /**< pcg.Kind tag, TerrainArea or Biome */
+    float min;           /**< The nearest object is at least this far, 0 for no limit */
+    float max;           /**< An object is within this distance, 0 for no limit */
+    float fade;          /**< Meters past a limit over which the density fades instead of
+                          *   cutting */
+});
+
 /** Points over a region by density and spacing, on a lattice fixed in the world, each handed to
  * emit. Takes a region; today's Scatter.
  *
@@ -120,6 +162,7 @@ ECS_STRUCT(PcgPlace, {
     PcgSpan scale;       /**< Random uniform scale, default {1, 1} */
     float sink;          /**< Meters an instance is lowered into the ground */
     PcgFit fit;          /**< How an instance fits a rectangle element, default FitNone */
+    ecs_entity_t kinds[4]; /**< pcg.Kind tags added to the instances, unused slots 0 */
 });
 
 /** One of several rules or prefabs by weight, for the element it is given. */
@@ -149,6 +192,7 @@ ECS_STRUCT(PcgWhen, {
                           *   -1 */
     PcgRange field_range; /**< Range of the field channel */
     float chance;        /**< Share kept at random, default 1 */
+    ecs_vec(PcgRelation) relations; /**< Distances to objects of kinds, the first 8 */
 });
 
 /** Starts a rule on a region and makes the instances of its derivations, named children of the
@@ -208,7 +252,10 @@ ECS_STRUCT(PcgStatus, {
     int32_t evaluations; /**< Chunk evaluations since the area was added */
     int32_t created;     /**< Instances created by the evaluations of this frame */
     int32_t deleted;     /**< Instances deleted by the evaluations of this frame */
-    bool invalid;        /**< The region, the rule or a production is not valid */
+    bool invalid;        /**< The region, the rule or a production is not valid, or the
+                          *   relations of its productions form a cycle with a max */
+    int32_t strata;      /**< Highest stratum of its productions, 0 without relations */
+    int32_t cached;      /**< Chunks of lower strata evaluated without instances this frame */
     float time_ms;       /**< Milliseconds of the evaluations of this frame */
 });
 

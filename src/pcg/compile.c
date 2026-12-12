@@ -47,6 +47,7 @@ box_pcg_prod_t* box_pcg_program_prod(
     result->op = op;
     result->index = rule->count ++;
     result->emit.rule = -1;
+    result->group = -1;
 
     return result;
 }
@@ -216,17 +217,21 @@ static void box_pcg_productions(
 /** Compile the condition of a production.
  *
  * @param world The world
+ * @param p The program, which numbers the relations
  * @param e The production entity
  * @param prod The production
  */
 static void box_pcg_compile_when(
     const ecs_world_t *world,
+    box_pcg_program_t *p,
     ecs_entity_t e,
     box_pcg_prod_t *prod)
 {
     const PcgWhen *w = ecs_get(world, e, PcgWhen);
     const ecs_entity_t *m = w ? ecs_vec_first_t(&w->materials, ecs_entity_t) : NULL;
+    const PcgRelation *rel = w ? ecs_vec_first_t(&w->relations, PcgRelation) : NULL;
     int32_t i, n = w ? ecs_vec_count(&w->materials) : 0;
+    int32_t nr = w ? ecs_vec_count(&w->relations) : 0;
     if (!w) {
         goto done;
     }
@@ -240,6 +245,21 @@ static void box_pcg_compile_when(
     for (i = 0; i < n && prod->when.material_count < BOX_PCG_MATERIALS; i ++) {
         if (m[i]) {
             prod->when.materials[prod->when.material_count ++] = m[i];
+        }
+    }
+
+    for (i = 0; i < nr && prod->when.relation_count < BOX_PCG_RELATIONS; i ++) {
+        bool limited = (rel[i].min > 0 && isfinite(rel[i].min)) ||
+            (rel[i].max > 0 && isfinite(rel[i].max));
+        if (rel[i].kind && limited) {
+            prod->when.relations[prod->when.relation_count ++] = (box_pcg_relation_t){
+                .kind = rel[i].kind,
+                .min = rel[i].min > 0 && isfinite(rel[i].min) ? rel[i].min : 0,
+                .max = rel[i].max > 0 && isfinite(rel[i].max) ? rel[i].max : 0,
+                .fade = rel[i].fade > 0 && isfinite(rel[i].fade) ? rel[i].fade : 0,
+                .slot = p->relation_count ++,
+                .index = -1
+            };
         }
     }
 
@@ -292,11 +312,13 @@ done:
 /** Fill a production from the components of its entity, without what it emits.
  *
  * @param world The world
+ * @param p The program
  * @param e The production entity
  * @param prod The production, its op set
  */
 static void box_pcg_compile_prod(
     const ecs_world_t *world,
+    box_pcg_program_t *p,
     ecs_entity_t e,
     box_pcg_prod_t *prod)
 {
@@ -326,11 +348,12 @@ static void box_pcg_compile_prod(
 
         box_pcg_place_init(&prod->place, items, BOX_PCG_ITEMS, pl->align, pl->yaw,
             pl->scale.min, pl->scale.max, pl->sink);
+        ecs_os_memcpy_n(prod->place.kinds, pl->kinds, ecs_entity_t, BOX_PCG_PLACE_KINDS);
     } else {
         prod->op = BoxPcgChoice;
     }
 
-    box_pcg_compile_when(world, e, prod);
+    box_pcg_compile_when(world, p, e, prod);
 }
 
 /** Resolve what the productions of a rule emit, compiling the rules they name after it.
@@ -412,7 +435,7 @@ static int32_t box_pcg_compile_rule(
     const ecs_entity_t *e = ecs_vec_first_t(&entities, ecs_entity_t);
     for (i = 0; i < ecs_vec_count(&entities); i ++) {
         box_pcg_prod_t *prod = box_pcg_program_prod(p, BoxPcgPlace);
-        box_pcg_compile_prod(world, e[i], prod);
+        box_pcg_compile_prod(world, p, e[i], prod);
         prod->material = material;
     }
 

@@ -357,6 +357,8 @@ static void box_pcg_along_add(
     float scale = c->scale_min + (c->scale_max - c->scale_min) *
         (float)box_pcg_along_random(seed, name, BOX_PCG_ALONG_SALT_SCALE);
     box_pcg_placement_t *inst = ecs_vec_append_t(NULL, ctx->out, box_pcg_placement_t);
+    ecs_os_memset_t(inst, 0, box_pcg_placement_t);
+    inst->group = -1;
     ecs_os_strncpy(inst->name, name, ECS_SIZEOF(inst->name) - 1);
     inst->name[ECS_SIZEOF(inst->name) - 1] = '\0';
     inst->id = box_pcg_along_hash(0xCBF29CE484222325ull, inst->name,

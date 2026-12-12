@@ -173,6 +173,8 @@ static void box_world_pcg_register(
     ECS_META_COMPONENT(world, PcgItem);
     ECS_META_COMPONENT(world, PcgOption);
     ECS_META_COMPONENT(world, PcgFit);
+    ECS_META_COMPONENT(world, PcgKind);
+    ECS_META_COMPONENT(world, PcgRelation);
     ECS_META_COMPONENT(world, PcgScatter);
     ECS_META_COMPONENT(world, PcgCluster);
     ECS_META_COMPONENT(world, PcgPlace);
@@ -187,7 +189,8 @@ static void box_world_pcg_register(
     box_types_default(world, PcgScatter, { .density = 1 });
     box_types_default(world, PcgCluster, { .count = {1, 1}, .radius = 4 });
     box_types_default(world, PcgPlace, { .yaw = 360, .scale = {1, 1} });
-    box_owned_hooks(world, PcgWhen, BOX_OWNED_VEC(PcgWhen, materials, ecs_entity_t));
+    box_owned_hooks(world, PcgWhen, BOX_OWNED_VEC(PcgWhen, materials, ecs_entity_t),
+        BOX_OWNED_VEC(PcgWhen, relations, PcgRelation));
     box_types_default(world, PcgWhen, { .material_min = 0.5f, .field = -1, .chance = 1 });
     box_types_default(world, PcgArea, { .chunk = 64 });
 }

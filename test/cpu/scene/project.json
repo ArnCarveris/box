@@ -31,7 +31,26 @@
                     "script_declared_instance_kept",
                     "cluster_and_choice",
                     "when_filters",
-                    "remove_area_deletes_instances"
+                    "remove_area_deletes_instances",
+                    "when_materials",
+                    "material_productions"
+                ]
+            },
+            {
+                "id": "PcgRelations",
+                "testcases": [
+                    "min_distance",
+                    "max_distance",
+                    "hand_placed",
+                    "cross_area",
+                    "same_in_any_load_order",
+                    "self_relation_thins",
+                    "cluster_self_relation",
+                    "min_cycle_thins_together",
+                    "max_cycle_fails",
+                    "moved_object_invalidates_reach",
+                    "place_kinds",
+                    "area_kind"
                 ]
             },
             {

@@ -1,0 +1,126 @@
+// Kinds, prefabs and rules for the PcgRelations tests of test/cpu/scene/src/PcgRelations.c
+
+using box.transform
+using box.world
+
+RelHouse { pcg.Kind: {radius: 1} }
+RelStall { pcg.Kind: {} }
+RelOak { pcg.Kind: {} }
+RelPine { pcg.Kind: {} }
+RelWell { pcg.Kind: {} }
+
+prefab RelHousePrefab { RelHouse }
+prefab RelStallPrefab { RelStall }
+prefab RelOakPrefab { RelOak }
+prefab RelPinePrefab { RelPine }
+prefab RelWellPrefab { RelWell }
+prefab RelTreePrefab {}
+prefab RelBenchPrefab {}
+prefab RelMarker {}
+
+// Houses at 0.3 per 100 m², at least 12 m apart
+RelVillage {
+  pcg.Rule
+  houses { pcg.Scatter: {density: 0.3, spacing: 12, seed: 1, emit: RelHousePrefab} }
+}
+
+// Trees at 4 per 100 m², at least 6 m from the wall of a house
+RelWoods {
+  pcg.Rule
+  trees {
+    pcg.Scatter: {density: 4, spacing: 1, seed: 2, emit: RelTreePrefab}
+    pcg.When: {relations: [{kind: RelHouse, min: 6}]}
+  }
+}
+
+// The houses and trees of RelVillage and RelWoods in one rule
+RelHamlet {
+  pcg.Rule
+  houses { pcg.Scatter: {density: 0.3, spacing: 12, seed: 1, emit: RelHousePrefab} }
+  trees {
+    pcg.Scatter: {density: 4, spacing: 1, seed: 2, emit: RelTreePrefab}
+    pcg.When: {relations: [{kind: RelHouse, min: 6}]}
+  }
+}
+
+// Stalls, and benches 1 to 4 m from a stall
+RelMarket {
+  pcg.Rule
+  stalls { pcg.Scatter: {density: 0.5, spacing: 10, seed: 3, emit: RelStallPrefab} }
+  benches {
+    pcg.Scatter: {density: 10, spacing: 1, seed: 4, emit: RelBenchPrefab}
+    pcg.When: {relations: [{kind: RelStall, min: 1, max: 4}]}
+  }
+}
+
+// Benches within 4 m of a stall
+RelBenches {
+  pcg.Rule
+  benches {
+    pcg.Scatter: {density: 10, spacing: 1, seed: 4, emit: RelBenchPrefab}
+    pcg.When: {relations: [{kind: RelStall, max: 4}]}
+  }
+}
+
+// Oaks at least 3 m from each other, thinned within the production
+RelGrove {
+  pcg.Rule
+  oaks {
+    pcg.Scatter: {density: 30, seed: 5, emit: RelOakPrefab}
+    pcg.When: {relations: [{kind: RelOak, min: 3}]}
+  }
+}
+
+// Oaks away from pines and pines away from oaks: a cycle of min relations, thinned together
+RelMixed {
+  pcg.Rule
+  oaks {
+    pcg.Scatter: {density: 2, seed: 6, emit: RelOakPrefab}
+    pcg.When: {relations: [{kind: RelPine, min: 4}]}
+  }
+  pines {
+    pcg.Scatter: {density: 2, seed: 7, emit: RelPinePrefab}
+    pcg.When: {relations: [{kind: RelOak, min: 4}]}
+  }
+}
+
+// Wells near houses and houses away from wells: a cycle with a max
+RelLoop {
+  pcg.Rule
+  wells {
+    pcg.Scatter: {density: 1, seed: 8, emit: RelWellPrefab}
+    pcg.When: {relations: [{kind: RelHouse, max: 10}]}
+  }
+  houses {
+    pcg.Scatter: {density: 1, seed: 9, emit: RelHousePrefab}
+    pcg.When: {relations: [{kind: RelWell, min: 2}]}
+  }
+  trees { pcg.Scatter: {density: 1, seed: 10, emit: RelTreePrefab} }
+}
+
+// A marker that counts as a stall through the kinds of its pcg.Place
+RelMarkerSite {
+  pcg.Rule
+  marker { pcg.Place: {items: [{RelMarker, 1}], kinds: [RelStall]} }
+}
+
+// Markers at 0.5 per 100 m², at least 10 m apart
+RelMarkers {
+  pcg.Rule
+  points { pcg.Scatter: {density: 0.5, spacing: 10, seed: 11, emit: RelMarkerSite} }
+}
+
+// Clusters of oaks at least 3 m from each other, also across clusters
+RelOakCluster {
+  pcg.Rule
+  oaks {
+    pcg.Cluster: {count: {6, 10}, radius: 8, emit: RelOakPrefab}
+    pcg.When: {relations: [{kind: RelOak, min: 3}]}
+  }
+}
+
+// Groves at 0.5 per 100 m²
+RelGroves {
+  pcg.Rule
+  groves { pcg.Scatter: {density: 0.5, spacing: 6, seed: 13, emit: RelOakCluster} }
+}

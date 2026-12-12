@@ -263,7 +263,7 @@ void box_pcg_eval_init(
 {
     int32_t i;
     *ev = (box_pcg_eval_t){ .world = world, .program = program, .ground = *ground,
-        .out = out };
+        .out = out, .limit = BOX_PCG_ALL, .group = -1 };
     for (i = 0; i < 4; i ++) {
         ev->own[i] = own[i];
         ev->rect[i] = own[i] + (i < 2 ? -program->margin : program->margin);
@@ -307,16 +307,18 @@ static bool box_pcg_material_weight(
 }
 
 /** Get the weight of the condition of a production on a point: the product of its ranges, its
- * materials, its chance and the weight of the material it is bound to.
+ * materials, its chance, its relations and the weight of the material it is bound to.
  *
  * @param ev The evaluation
  * @param prod The production
+ * @param elem The point
  * @param g The ground under the point
  * @return The weight, negative where the ground is not known
  */
 static float box_pcg_when_weight(
-    const box_pcg_eval_t *ev,
+    box_pcg_eval_t *ev,
     const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem,
     box_pcg_sample_t *g)
 {
     const box_pcg_when_t *w = &prod->when;
@@ -352,29 +354,40 @@ static float box_pcg_when_weight(
         result *= box_pcg_range_weight(&w->edge, (float)inside);
     }
 
+    if (result > 0 && prod->has_when && w->relation_count && ev->pw) {
+        float r = box_pcg_relations_weight(ev, prod, elem);
+        result = r < 0 ? -1.0f : result * r;
+    }
+
     return result;
 }
 
-/** Decide whether the condition of a production keeps a point.
+/** Decide whether the condition of a production keeps a point. A point a production with a
+ * relation to its own group keeps is the origin of what derives from it.
  *
  * @param ev The evaluation
  * @param prod The production
- * @param elem The point
+ * @param elem The point, its origin set when it becomes one
  * @param g The ground under it
  * @return BOX_PCG_KEPT or BOX_PCG_FILTERED
  */
 static int32_t box_pcg_when_keep(
-    const box_pcg_eval_t *ev,
+    box_pcg_eval_t *ev,
     const box_pcg_prod_t *prod,
-    const box_pcg_elem_t *elem,
+    box_pcg_elem_t *elem,
     box_pcg_sample_t *g)
 {
     int32_t result = BOX_PCG_KEPT;
     if (prod->has_when || prod->material) {
-        float w = box_pcg_when_weight(ev, prod, g);
+        float w = box_pcg_when_weight(ev, prod, elem, g);
         uint32_t salt = BOX_PCG_SALT_WHEN + 16u * (uint32_t)prod->index;
         bool keep = w >= 1.0f || (w > 0 && box_pcg_random(elem, salt) < (double)w);
         result = keep ? BOX_PCG_KEPT : BOX_PCG_FILTERED;
+    }
+
+    if (result == BOX_PCG_KEPT && prod->group_relation && !elem->origin) {
+        elem->origin = elem->id;
+        elem->rank = prod->rank;
     }
 
     return result;
@@ -491,7 +504,13 @@ static void box_pcg_place_point(
         .item = item,
         .p = { elem->x, g->y - (double)place->sink, elem->z },
         .r = { atan2f(nz, n[1]), yaw, asinf(-nx) },
-        .s = { scale, scale, scale }
+        .s = { scale, scale, scale },
+        .kinds = place->item_kinds[item],
+        .tags = place->kinds[0] ? place->kinds : NULL,
+        .origin = elem->origin,
+        .rank = elem->rank,
+        .stratum = prod->stratum,
+        .group = prod->group
     };
 
 done:
@@ -524,6 +543,7 @@ static void box_pcg_emit(
     } else if (emit->prefab && g) {
         box_pcg_place_t place;
         box_pcg_place_init(&place, &(PcgItem){ emit->prefab, 1 }, 1, 0, 360, 1, 1, 0);
+        place.item_kinds[0] = emit->kinds;
         box_pcg_place_point(ev, prod, &place, elem, g);
     } else if (g && prod->place.weight > 0) {
         box_pcg_place_point(ev, prod, &prod->place, elem, g);
@@ -658,7 +678,8 @@ static void box_pcg_cluster(
     n = n > hi ? hi : n;
     for (k = 0; k < n && !elem->region; k ++) {
         box_pcg_elem_t child = {
-            .id = box_pcg_hash(elem->id, (uint64_t)prod->index, (uint64_t)k + 1)
+            .id = box_pcg_hash(elem->id, (uint64_t)prod->index, (uint64_t)k + 1),
+            .origin = elem->origin, .rank = elem->rank
         };
         box_pcg_sample_t g;
         double a = box_pcg_random(&child, BOX_PCG_SALT_ANGLE) * 2.0 * GLM_PI;
@@ -703,11 +724,11 @@ static void box_pcg_choice(
         }
     }
 
-    if (pick < 0 || (g && box_pcg_when_keep(ev, prod, elem, g) != BOX_PCG_KEPT)) {
+    box_pcg_elem_t next = *elem;
+    if (pick < 0 || (g && box_pcg_when_keep(ev, prod, &next, g) != BOX_PCG_KEPT)) {
         goto done;
     }
 
-    box_pcg_elem_t next = *elem;
     next.id = box_pcg_hash(elem->id, (uint64_t)prod->index, 1);
     next.cell = false;
     box_pcg_emit(ev, prod, &prod->options[pick], &next, g);
@@ -729,7 +750,9 @@ static void box_pcg_run_prod(
     const box_pcg_elem_t *elem,
     box_pcg_sample_t *g)
 {
-    switch (prod->op) {
+    box_pcg_elem_t cur = *elem;
+    box_pcg_op_t op = prod->broken || prod->stratum >= ev->limit ? BoxPcgNone : prod->op;
+    switch (op) {
     case BoxPcgScatter:
         box_pcg_scatter(ev, prod, elem);
         break;
@@ -740,8 +763,8 @@ static void box_pcg_run_prod(
         box_pcg_choice(ev, prod, elem, g);
         break;
     case BoxPcgPlace:
-        if (g && box_pcg_when_keep(ev, prod, elem, g) == BOX_PCG_KEPT) {
-            box_pcg_place_point(ev, prod, &prod->place, elem, g);
+        if (g && box_pcg_when_keep(ev, prod, &cur, g) == BOX_PCG_KEPT) {
+            box_pcg_place_point(ev, prod, &prod->place, &cur, g);
         }
 
         break;
