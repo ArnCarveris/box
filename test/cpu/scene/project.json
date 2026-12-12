@@ -275,6 +275,14 @@
                 ]
             },
             {
+                "id": "TerrainPaint",
+                "testcases": [
+                    "stroke_and_erase",
+                    "save_load",
+                    "shapes_area"
+                ]
+            },
+            {
                 "id": "TerrainMaterial",
                 "testcases": [
                     "query_equals_reference",

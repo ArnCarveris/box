@@ -415,6 +415,58 @@ bool box_terrain_areas_touch(
     const TerrainPalette *p,
     const double window[4]);
 
+/** The tiles of the masks of a TerrainPaint and the image of them (paint.c) */
+typedef struct box_terrain_paint_t box_terrain_paint_t;
+
+/** Get the tiles of the paint of an entity (paint.c).
+ *
+ * @param world The world
+ * @param e The entity, 0 for none
+ * @return The tiles, NULL when it has no TerrainPaint or no tiles yet
+ */
+box_terrain_paint_t* box_terrain_paint_get(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Get the bounds of the tiles of a paint (paint.c).
+ *
+ * @param paint The paint, NULL for none
+ * @param out Receives the least x and z and greatest x and z in the frame of the terrain
+ * @return Whether it has a tile
+ */
+bool box_terrain_paint_bounds(
+    const box_terrain_paint_t *paint,
+    double out[4]);
+
+/** Write the image of a paint when its tiles changed, made on first use, and take the rectangles
+ * the strokes changed since the last call (paint.c).
+ *
+ * @param world The world
+ * @param paint The paint
+ * @param scene Scene of the terrain, the parent of the image
+ * @param dirty Receives double[4] per rectangle, may be NULL
+ * @return The node that reads the image (TexVector, a mask per channel)
+ */
+ecs_entity_t box_terrain_paint_flush(
+    ecs_world_t *world,
+    box_terrain_paint_t *paint,
+    ecs_entity_t scene,
+    ecs_vec_t *dirty);
+
+/** Register TerrainPaint, the hooks of its tiles and its script functions (paint.c).
+ *
+ * @param world The world
+ */
+void box_terrain_paint_import(
+    ecs_world_t *world);
+
+/** Register the node kind of the image of a paint, once the texture registry exists (paint.c).
+ *
+ * @param world The world
+ */
+void box_terrain_paint_node_kind(
+    ecs_world_t *world);
+
 /** Free areas without deleting their nodes (area.c).
  *
  * @param areas The areas, NULL for none

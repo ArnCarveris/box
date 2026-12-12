@@ -158,6 +158,9 @@ void TerrainMaterial_query_equals_reference(void) {
         box_terrain_control_t ref = { .cells = 1, .cell = 8 };
         box_terrain_control_resolve(raw, ctl->stack.fallback, &ref);
         over += ref.deficits[0] > BOX_TERRAIN_DEFICIT;
+        float deficit = -1;
+        test_bool(box_terrain_deficit(world, terrain, px, pz, &deficit), true);
+        test_assert(fabs((double)deficit - (double)ref.deficits[0]) < 1e-5);
         double fx = (px - cx) / 4.0 * 8.0, fz = (pz - cz) / 4.0 * 8.0;
         int32_t tx = (int32_t)floor(fx), tz = (int32_t)floor(fz);
         tx = tx > 7 ? 7 : tx;
@@ -305,6 +308,17 @@ void TerrainMaterial_script_functions(void) {
     const TerrainArea *a = ecs_get(world, ecs_lookup(world, "top"), TerrainArea);
     test_assert(a != NULL);
     test_assert(a->biome == cobble_e);
+
+    test_assert(ecs_script_run(world, "terrain_material_palette",
+        "const materials = box.terrain.palette(land)\n"
+        "palette_probe { box.transform.Position: {materials.count(), "
+        "materials.contains(cobble) ? 1 : 0, materials.contains(grass) ? 1 : 0} }\n",
+        NULL) == 0);
+    const Position *pp = ecs_get(world, ecs_lookup(world, "palette_probe"), Position);
+    test_assert(pp != NULL);
+    test_flt(pp->x, 6);
+    test_flt(pp->y, 1);
+    test_flt(pp->z, 1);
     ecs_fini(world);
     box_render_null_free(null);
 }

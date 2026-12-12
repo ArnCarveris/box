@@ -550,6 +550,7 @@ done:
  * @param frame The terrain in this frame
  * @param a The area, with its container and distance node
  * @param v Its TerrainArea
+ * @param painted The node of the masks of a TerrainPaint shape, 0 for a measured shape
  * @param layers The layers of its biome it draws
  * @param count Layers
  */
@@ -558,6 +559,7 @@ static void box_terrain_area_lower(
     const box_terrain_frame_t *frame,
     box_terrain_area_t *a,
     const TerrainArea *v,
+    ecs_entity_t painted,
     const BiomeLayer *layers,
     int32_t count)
 {
@@ -579,6 +581,10 @@ static void box_terrain_area_lower(
     box_terrain_lowering_t l = { .world = world, .parent = a->lowered,
         .height = frame->value.height };
     ecs_entity_t noisy = a->distance;
+    if (painted) {
+        amp = 0.0f;
+    }
+
     if (amp > 0.0f) {
         ecs_entity_t noise = box_terrain_lower_node(&l), scaled = box_terrain_lower_node(&l);
         ecs_entity_t sum = box_terrain_lower_node(&l);
@@ -592,11 +598,19 @@ static void box_terrain_area_lower(
         ecs_set(world, noisy, TexSubtract, { .a = sum, .b_value = { amp, amp, amp, amp } });
     }
 
-    ecs_entity_t step = box_terrain_lower_node(&l), coverage = box_terrain_lower_node(&l);
+    ecs_entity_t coverage = box_terrain_lower_node(&l);
     float h = 0.5f * falloff;
-    ecs_set(world, step, TexSmoothstep, { .input = noisy, .edge0_value = { -h, -h, -h, -h },
-        .edge1_value = { h, h, h, h } });
-    ecs_set(world, coverage, TexSubtract, { .a_value = { 1, 1, 1, 1 }, .b = step });
+    if (painted) {
+        int32_t channel = v->channel >= 0 && v->channel < 4 ? v->channel : 0;
+        ecs_set(world, coverage, TexSplit, { .input = painted,
+            .channel = (TextureChannel)channel });
+    } else {
+        ecs_entity_t step = box_terrain_lower_node(&l);
+        ecs_set(world, step, TexSmoothstep, { .input = noisy,
+            .edge0_value = { -h, -h, -h, -h }, .edge1_value = { h, h, h, h } });
+        ecs_set(world, coverage, TexSubtract, { .a_value = { 1, 1, 1, 1 }, .b = step });
+    }
+
     if (v->mask && ecs_is_alive(world, v->mask)) {
         coverage = box_terrain_lower_product(&l, coverage, v->mask);
     }
@@ -608,7 +622,7 @@ static void box_terrain_area_lower(
         coverage = scaled;
     }
 
-    for (i = 0; i < count; i ++) {
+    for (i = 0; !painted && i < count; i ++) {
         edges |= box_terrain_range_set(&layers[i].edge);
     }
 
@@ -728,6 +742,7 @@ static uint64_t box_terrain_area_inputs(
     h = box_hash_bytes(h, slices, count);
     h = box_hash_bytes(h, &shape, ECS_SIZEOF(ecs_entity_t));
     h = box_hash_bytes(h, &v->width, ECS_SIZEOF(float));
+    h = box_hash_bytes(h, &v->channel, ECS_SIZEOF(int32_t));
     h = box_hash_bytes(h, &v->mask, ECS_SIZEOF(ecs_entity_t) * 2);
     h = box_hash_bytes(h, &v->falloff, ECS_SIZEOF(float));
     h = box_hash_bytes(h, &v->edge_noise, ECS_SIZEOF(AreaNoise));
@@ -831,28 +846,44 @@ static void box_terrain_area_update(
         ecs_os_memset(a->filters, 0, ECS_SIZEOF(a->filters));
     }
 
+    ecs_entity_t shape = v->shape && ecs_is_alive(world, v->shape) ? v->shape : src->entity;
+    box_terrain_paint_t *paint = box_terrain_paint_get(world, shape);
+    ecs_entity_t painted = 0;
+    double bounds[4];
+    bool shaped = false;
+    if (paint) {
+        painted = box_terrain_paint_flush(world, paint, frame->scene, &p->areas->dirty);
+        shaped = box_terrain_paint_bounds(paint, bounds);
+        inputs = box_hash_bytes(inputs, &painted, ECS_SIZEOF(ecs_entity_t));
+        inputs = box_hash_bytes(inputs, bounds, ECS_SIZEOF(bounds));
+    }
+
     if (inputs == a->inputs) {
         goto done;
     }
 
-    ecs_entity_t shape = v->shape && ecs_is_alive(world, v->shape) ? v->shape : src->entity;
-    TexAreaDistance d;
-    double bounds[4];
-    bool shaped = box_terrain_shape_distance(world, shape, frame->local, v->width, &d, bounds);
+    TexAreaDistance d = {0};
+    if (!paint) {
+        shaped = box_terrain_shape_distance(world, shape, frame->local, v->width, &d, bounds);
+    }
+
     d.range = box_terrain_area_range(v, layers, count);
     box_terrain_area_distance_set(world, a, &d);
     uint64_t lowering = box_terrain_biome_hash(frame->value.height, layers, count);
+    lowering = box_hash_bytes(lowering, &painted, ECS_SIZEOF(ecs_entity_t));
+    lowering = box_hash_bytes(lowering, &v->channel, ECS_SIZEOF(int32_t));
     lowering = box_hash_bytes(lowering, &v->mask, ECS_SIZEOF(ecs_entity_t));
     lowering = box_hash_bytes(lowering, &v->falloff, ECS_SIZEOF(float));
     lowering = box_hash_bytes(lowering, &v->edge_noise, ECS_SIZEOF(AreaNoise));
     lowering = box_hash_bytes(lowering, &v->opacity, ECS_SIZEOF(float));
     if (lowering != a->lowering || !a->lowered || !ecs_is_alive(world, a->lowered)) {
-        box_terrain_area_lower(world, frame, a, v, layers, count);
+        box_terrain_area_lower(world, frame, a, v, painted, layers, count);
         a->lowering = lowering;
     }
 
     box_terrain_area_ops(p, a, v, layers, slices, count);
-    float grow = 0.5f * (isfinite(v->falloff) && v->falloff > 0.0f ? v->falloff : 0.0f) +
+    float grow = painted ? (float)BOX_TERRAIN_PAINT_SIZE / (float)BOX_TERRAIN_PAINT_TEXELS :
+        0.5f * (isfinite(v->falloff) && v->falloff > 0.0f ? v->falloff : 0.0f) +
         (isfinite(v->edge_noise.amplitude) ? fabsf(v->edge_noise.amplitude) : 0.0f);
     bounds[0] -= grow;
     bounds[1] -= grow;

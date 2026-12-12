@@ -429,3 +429,46 @@ bool box_terrain_material_weight(
 
     return result;
 }
+
+bool box_terrain_deficit(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x,
+    double z,
+    float *out)
+{
+    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
+    float deficit = 0.0f;
+    int32_t l;
+    bool result = false;
+    if (!q || !isfinite(x) || !isfinite(z) || !box_terrain_query_within(&q->settings, x, z)) {
+        goto done;
+    }
+
+    if (!q->control) {
+        ECS_CONST_CAST(box_terrain_query_t*, q)->control = true;
+    }
+
+    for (l = 0; l < BOX_TERRAIN_QUERY_LEVELS && !result; l ++) {
+        double edge = box_terrain_query_edge(&q->settings, l);
+        const box_terrain_query_tile_t *t = box_terrain_query_find(q, l,
+            box_terrain_query_index(x, edge), box_terrain_query_index(z, edge));
+        result = t && t->control && t->control->cells.deficits;
+        if (result) {
+            const box_terrain_control_t *c = &t->control->cells;
+            double size = edge / (double)c->cells;
+            int32_t cx = (int32_t)floor((x - (double)t->ix * edge) / size);
+            int32_t cz = (int32_t)floor((z - (double)t->iz * edge) / size);
+            cx = cx < 0 ? 0 : cx >= c->cells ? c->cells - 1 : cx;
+            cz = cz < 0 ? 0 : cz >= c->cells ? c->cells - 1 : cz;
+            deficit = c->deficits[cz * c->cells + cx];
+        }
+    }
+
+done:
+    if (out) {
+        *out = deficit;
+    }
+
+    return result;
+}

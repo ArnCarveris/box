@@ -316,6 +316,9 @@ ECS_ENUM(AreaMode, {
  * the edge, shifted by the edge noise, times the mask and the opacity. Its biome then covers what
  * is below; where its layers leave a gap the materials in keep show, the rest its first layer.
  *
+ * A shape with a TerrainPaint is painted: the coverage is the channel of its masks, times the mask
+ * and the opacity, without falloff and edge noise.
+ *
  * @code
  * town {
  *   Rectangle: {size: {120, 80}}
@@ -326,7 +329,9 @@ ECS_ENUM(AreaMode, {
  */
 ECS_STRUCT(TerrainArea, {
     ecs_entity_t shape;     /**< Entity with a Path2D (x and y on x and z), Path3D (y ignored),
-                             *   Ellipse or Rectangle, placed by its transform; 0 for this one */
+                             *   Ellipse, Rectangle or TerrainPaint, placed by its transform; 0
+                             *   for this one */
+    int32_t channel;        /**< Mask of a TerrainPaint shape the coverage reads, 0 to 3 */
     float width;            /**< Meters across a band along the outline: a road on an open path */
     ecs_entity_t mask;      /**< Scalar texture graph node multiplied into the coverage, 0 for 1 */
     ecs_entity_t biome;     /**< Biome the area draws */
@@ -456,6 +461,32 @@ ECS_STRUCT(TerrainSculpt, {
                              *   box.terrain.sculpt_save; NULL keeps them in memory */
 });
 
+/** Edge of a tile of a TerrainPaint in meters */
+#define BOX_TERRAIN_PAINT_SIZE (32)
+
+/** Texels along the edge of a tile of a TerrainPaint, half a meter apart */
+#define BOX_TERRAIN_PAINT_TEXELS (64)
+
+/** The painted shape of a TerrainArea: sparse tiles of BOX_TERRAIN_PAINT_SIZE meters with four
+ * masks, 0 to 1, every half meter in the frame of the terrain, which box_terrain_paint_stroke
+ * writes. A tile the strokes never touched is absent and covers nothing; a tile whose masks are
+ * all 0 is deleted.
+ *
+ * The tiles of a paint with a folder are one RGBA PNG each, a mask per channel, named x_z.png by
+ * the column and row of the tile. In script box.terrain has paint_stroke(entity, channel, x, z,
+ * radius, amount), paint_mask(entity, channel, x, z) and paint_save(entity).
+ *
+ * @code
+ * worn {
+ *   TerrainPaint: {path: "town_paint/worn"}
+ *   TerrainArea: {biome: dirt_biome, channel: 0}
+ * }
+ * @endcode */
+ECS_STRUCT(TerrainPaint, {
+    char *path;             /**< Folder of the tiles, loaded when set and written by
+                             *   box_terrain_paint_save; NULL keeps them in memory */
+});
+
 /** Height field drawn as tiles around the WorldFocus entities (or the camera of the first View)
  * with levels of detail, its heights from a node of a texture graph over the world. Height fields
  * cannot overhang: cliffs are steep slopes, best textured triplanar.
@@ -582,8 +613,11 @@ ECS_STRUCT(TerrainQueryStatus, {
  *
  * Queries take x and z in the frame of the terrain (relative to its Position) and give heights in
  * it. In script box.terrain has height, normal_x/y/z, slope (radians), mask (with a channel),
- * material (the heaviest material entity), material_weight (with a material), resident (at
- * query_spacing) and known (any level), taking the terrain and f64 x, z, 0 if unknown.
+ * material (the heaviest material entity), material_weight (with a material), deficit (the
+ * largest deficit of the cell), resident (at query_spacing) and known (any level), taking the
+ * terrain and f64 x, z, 0 if unknown. palette(terrain) gives the materials of its slices and
+ * ray_hit(terrain, origin, dir) where a world ray first hits the resident heights: x and z in
+ * the frame of the terrain, the world y and 1, all 0 without a hit.
  * Where a point is not resident at query_spacing, height, normal_x/y/z, slope, mask and known ask
  * the terrain for it, and a reactive script (a template, a scene) evaluates the call again once it
  * is. An async block awaits box.terrain.ready(terrain, x0, z0, x1, z1) for a rectangle, or
@@ -672,10 +706,10 @@ bool box_terrain_mask(
 /** Get the materials of a Terrain with a biome at a point: the materials of the cell of the
  * ground it is in and their weights there, as the ground is drawn and grass grows on it.
  *
- * The first query of the materials of a terrain makes its query tiles carry them from then on: each
- * evaluates the rules of its biome and areas and resolves the four materials of each 4 m cell
- * (doubling with each level) and their weights on the CPU, as the GPU does for the drawn tiles. Until
- * they arrive the query returns false, and box_terrain_resident waits for them as for the heights.
+ * The first query of the materials of a terrain makes its query tiles carry them from then on:
+ * each evaluates the rules of its biome and areas and resolves the four materials of each 4 m
+ * cell (doubling with each level) and their weights on the CPU, as the GPU does for the drawn
+ * tiles. Until they arrive the query returns false, and box_terrain_resident waits for them.
  *
  * @param world The world
  * @param terrain The terrain entity, with a biome
@@ -710,6 +744,73 @@ bool box_terrain_material_weight(
     double z,
     ecs_entity_t material,
     float *out);
+
+/** Get how much of the weight of the materials at a point of a Terrain with a biome went to
+ * materials past the four its cell holds, the largest deficit of the cell, as the query tiles
+ * resolve it. Above 1/16 the cell is counted over budget in TerrainStatus.over_budget.
+ *
+ * @param world The world
+ * @param terrain The terrain entity, with a biome
+ * @param x X in the frame of the terrain
+ * @param z Z in the frame of the terrain
+ * @param out Receives the deficit, 0 where not known
+ * @return Whether the materials there are resident
+ */
+bool box_terrain_deficit(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x,
+    double z,
+    float *out);
+
+/** Paint a mask of the TerrainPaint of an entity around a point: add amount to it within radius
+ * by a falloff of (1 - (d / r)^2)^2, clamped to 0 to 1, adding the tiles it reaches and deleting
+ * those it leaves all 0. The terrain tiles under the stroke are resolved again.
+ *
+ * @param world The world
+ * @param e The entity with TerrainPaint
+ * @param channel The mask, 0 to 3
+ * @param x X of the middle in the frame of the terrain
+ * @param z Z of the middle
+ * @param radius Meters the stroke reaches
+ * @param amount Added at the middle, below 0 to erase
+ * @return Whether a texel changed
+ */
+bool box_terrain_paint_stroke(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    int32_t channel,
+    double x,
+    double z,
+    double radius,
+    float amount);
+
+/** Get a mask of the TerrainPaint of an entity at a point, bilinear between its texels.
+ *
+ * @param world The world
+ * @param e The entity with TerrainPaint
+ * @param channel The mask, 0 to 3
+ * @param x X in the frame of the terrain
+ * @param z Z
+ * @return The mask, 0 outside its tiles
+ */
+float box_terrain_paint_mask(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    int32_t channel,
+    double x,
+    double z);
+
+/** Write the tiles of the TerrainPaint of an entity changed since they were loaded or saved to
+ * the PNG files of its folder, made when missing, and delete the files of the tiles it deleted.
+ *
+ * @param world The world
+ * @param e The entity with TerrainPaint
+ * @return Whether every file was written
+ */
+bool box_terrain_paint_save(
+    ecs_world_t *world,
+    ecs_entity_t e);
 
 /** Check whether the heights of a rectangle of a Terrain are resident at query_spacing, and its
  * masks too when it has a masks node, and its materials once they were queried.

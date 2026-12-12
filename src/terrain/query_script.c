@@ -1,11 +1,13 @@
 /**
  * @file terrain/query_script.c
  * @brief The script functions of the queries of a Terrain: height, normal_x/y/z, slope, mask,
- * material, material_weight, resident and known, which a reactive script evaluates again once a
- * point is resident, and ready and scene_ready, which a task awaits until a rectangle is resident.
+ * material, material_weight, deficit, resident and known, which a reactive script evaluates again
+ * once a point is resident, palette and ray_hit, and ready and scene_ready, which a task awaits
+ * until a rectangle is resident.
  */
 
 #include "tileset.h"
+#include "../std/std.h"
 
 /** Read the terrain and the coordinates of a script call.
  *
@@ -270,6 +272,62 @@ static void box_terrain_fn_material_weight(
     *(double*)result->ptr = sum;
 }
 
+/** box.terrain.deficit(terrain, x, z): the largest deficit of the cell at a point, 0 where not
+ * known.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param result Receives the value
+ */
+static void box_terrain_fn_deficit(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t terrain;
+    double x, z;
+    float d = 0.0f;
+    (void)argc;
+    box_terrain_fn_args(argv, &terrain, &x, &z);
+    box_terrain_deficit(ctx->world, terrain, x, z, &d);
+    box_terrain_fn_read(ctx, terrain, x, z, false);
+    *(double*)result->ptr = (double)d;
+}
+
+/** box.terrain.palette(terrain): the materials of the slices of the palette of a terrain with a
+ * biome, in the order of the slices, without free slices.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The terrain
+ * @param result Receives the materials
+ */
+static void box_terrain_fn_palette(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t terrain = *(const ecs_entity_t*)argv[0].ptr;
+    ecs_vec_t *out = result->ptr;
+    int32_t i;
+    const TerrainPalette *p = NULL;
+    (void)argc;
+    if (terrain && ecs_is_alive(ctx->world, terrain)) {
+        ecs_function_read(ctx, terrain, ecs_id(Terrain));
+        ecs_function_read(ctx, terrain, ecs_id(TerrainPalette));
+        p = ecs_get(ctx->world, terrain, TerrainPalette);
+    }
+
+    for (i = 0; p && i < p->count; i ++) {
+        if (p->materials[i]) {
+            ecs_vec_append_t(NULL, out, ecs_entity_t)[0] = p->materials[i];
+        }
+    }
+}
+
 /** box.terrain.resident(terrain, x, z): whether the point is resident at query_spacing.
  *
  * @param ctx The function context
@@ -513,6 +571,37 @@ static void box_terrain_query_await_function(
     });
 }
 
+/** box.terrain.ray_hit(terrain, origin, dir): where a ray first hits the resident heights of a
+ * terrain, x and z in the frame of the terrain, the world y and 1, or all 0 without a hit.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The terrain, the origin and the direction of the ray in the world
+ * @param result Receives the hit
+ */
+static void box_terrain_fn_ray_hit(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t terrain = *(const ecs_entity_t*)argv[0].ptr;
+    const float *origin = argv[1].ptr, *dir = argv[2].ptr;
+    float *out = result->ptr, d = 0.0f, len = glm_vec3_norm(ECS_CONST_CAST(float*, dir));
+    double frame[3];
+    (void)argc;
+    glm_vec4_zero(out);
+    if (terrain && ecs_is_alive(ctx->world, terrain) && ecs_has(ctx->world, terrain, Terrain) &&
+        len > 0.0f && box_terrain_entity_ray(ctx->world, terrain, origin, dir, &d))
+    {
+        box_terrain_origin(ctx->world, terrain, frame);
+        out[0] = (float)((double)origin[0] + (double)(dir[0] / len * d) - frame[0]);
+        out[1] = (float)((double)origin[2] + (double)(dir[2] / len * d) - frame[2]);
+        out[2] = origin[1] + dir[1] / len * d;
+        out[3] = 1.0f;
+    }
+}
+
 void box_terrain_query_script_import(
     ecs_world_t *world,
     ecs_entity_t module)
@@ -534,10 +623,31 @@ void box_terrain_query_script_import(
         box_terrain_fn_material);
     box_terrain_query_function(world, module, "material_weight", ecs_id(ecs_f64_t),
         ecs_id(ecs_entity_t), box_terrain_fn_material_weight);
+    box_terrain_query_function(world, module, "deficit", ecs_id(ecs_f64_t), 0,
+        box_terrain_fn_deficit);
+    ecs_function(world, {
+        .name = "palette",
+        .parent = module,
+        .return_type = flecs_script_vector_type(world, ecs_id(ecs_entity_t)),
+        .params = {{ "terrain", ecs_id(ecs_entity_t) }},
+        .callback = box_terrain_fn_palette,
+        .reactive = true
+    });
     box_terrain_query_function(world, module, "resident", ecs_id(ecs_bool_t), 0,
         box_terrain_fn_resident);
     box_terrain_query_function(world, module, "known", ecs_id(ecs_bool_t), 0,
         box_terrain_fn_known);
+    ecs_function(world, {
+        .name = "ray_hit",
+        .parent = module,
+        .return_type = ecs_id(vec4),
+        .params = {
+            { "terrain", ecs_id(ecs_entity_t) },
+            { "origin", ecs_id(vec3) },
+            { "dir", ecs_id(vec3) }
+        },
+        .callback = box_terrain_fn_ray_hit
+    });
     box_terrain_query_await_function(world, module, futures, "ready", box_terrain_fn_ready);
     box_terrain_query_await_function(world, module, futures, "scene_ready",
         box_terrain_fn_scene_ready);

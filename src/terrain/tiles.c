@@ -1491,6 +1491,7 @@ static void BoxTerrainUpdate(
     int32_t i, count;
     if (!ctx->kinds && box_textures_get(it->world)) {
         box_terrain_node_kinds(it->world);
+        box_terrain_paint_node_kind(it->world);
         ctx->kinds = true;
     }
 

@@ -277,6 +277,8 @@ void BoxTerrainImport(
     ECS_META_COMPONENT(world, TerrainModifier);
     ECS_META_COMPONENT(world, TerrainModifierStatus);
     ECS_META_COMPONENT(world, TerrainSculpt);
+    ECS_META_COMPONENT(world, TerrainPaint);
+    box_terrain_paint_import(world);
     box_terrain_modifier_import(world);
     ECS_META_COMPONENT(world, Terrain);
     ECS_META_COMPONENT(world, TerrainStatus);
