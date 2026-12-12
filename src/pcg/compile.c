@@ -113,7 +113,7 @@ static double box_pcg_rule_margin(
             m += isfinite(prod->radius) && prod->radius > 0 ? (double)prod->radius : 0.0;
         }
 
-        for (k = 0; prod->op == BoxPcgChoice && k < prod->option_count; k ++) {
+        for (k = 0; k < prod->option_count; k ++) {
             double o = box_pcg_emit_margin(p, &prod->options[k], depth);
             m = o > m ? o : m;
         }
@@ -176,7 +176,11 @@ static bool box_pcg_is_production(
     ecs_entity_t e)
 {
     return ecs_has(world, e, PcgScatter) || ecs_has(world, e, PcgCluster) ||
-        ecs_has(world, e, PcgPlace) || ecs_has(world, e, PcgChoice);
+        ecs_has(world, e, PcgPlace) || ecs_has(world, e, PcgChoice) ||
+        ecs_has(world, e, PcgBand) || ecs_has(world, e, PcgAlong) ||
+        ecs_has(world, e, PcgLots) || ecs_has(world, e, PcgSplit) ||
+        ecs_has(world, e, PcgInset) || ecs_has(world, e, PcgStamp) ||
+        ecs_has(world, e, PcgGrade);
 }
 
 /** Get the productions of a rule entity in order: the entity itself when it declares one, then
@@ -325,10 +329,75 @@ static void box_pcg_compile_prod(
     const PcgScatter *sc = ecs_get(world, e, PcgScatter);
     const PcgCluster *cl = sc ? NULL : ecs_get(world, e, PcgCluster);
     const PcgPlace *pl = sc || cl ? NULL : ecs_get(world, e, PcgPlace);
+    const PcgChoice *ch = sc || cl || pl ? NULL : ecs_get(world, e, PcgChoice);
+    bool found = sc || cl || pl || ch;
+    const PcgBand *band = found ? NULL : ecs_get(world, e, PcgBand);
+    const PcgAlong *along = found || band ? NULL : ecs_get(world, e, PcgAlong);
+    const PcgLots *lots = found || band || along ? NULL : ecs_get(world, e, PcgLots);
+    found |= band || along || lots;
+    const PcgSplit *split = found ? NULL : ecs_get(world, e, PcgSplit);
+    const PcgInset *inset = found || split ? NULL : ecs_get(world, e, PcgInset);
+    const PcgStamp *stamp = found || split || inset ? NULL : ecs_get(world, e, PcgStamp);
+    found |= split || inset || stamp;
+    const PcgGrade *grade = found ? NULL : ecs_get(world, e, PcgGrade);
     PcgItem items[BOX_PCG_ITEMS];
     int32_t i;
     prod->entity = e;
-    if (sc) {
+    if (band) {
+        prod->op = BoxPcgBand;
+        prod->band[0] = isfinite(band->from) && band->from > 0 ? (double)band->from : 0.0;
+        prod->band[1] = isfinite(band->to) && band->to > 0 ? (double)band->to : 0.0;
+    } else if (along) {
+        prod->op = BoxPcgAlong;
+        for (i = 0; i < BOX_PCG_ITEMS; i ++) {
+            items[i] = (PcgItem){0};
+            if (i < BOX_PCG_ALONG_ITEMS) {
+                items[i].prefab = along->items[i].prefab;
+                items[i].weight = along->items[i].weight > 0 ? along->items[i].weight : 1.0f;
+                prod->lengths[i] = along->items[i].length;
+            }
+        }
+
+        box_pcg_place_init(&prod->place, items, BOX_PCG_ITEMS, 0, 0, 1, 1, along->sink);
+        prod->along_mode = along->mode;
+        prod->joint = along->joint;
+        prod->along_spacing = along->spacing;
+        prod->along_inset = isfinite(along->inset) ? along->inset : 0.0f;
+        prod->along_inside = along->inside;
+        prod->open_front = along->open_front;
+    } else if (lots) {
+        const ecs_entity_t *roads = ecs_vec_first_t(&lots->along, ecs_entity_t);
+        prod->op = BoxPcgLots;
+        for (i = 0; i < ecs_vec_count(&lots->along) && prod->road_count < BOX_PCG_ROADS; i ++) {
+            if (roads[i]) {
+                prod->roads[prod->road_count ++] = roads[i];
+            }
+        }
+
+        prod->lot_width = lots->width;
+        prod->lot_depth = lots->depth;
+        prod->lot_width.max = prod->lot_width.max < prod->lot_width.min ?
+            prod->lot_width.min : prod->lot_width.max;
+        prod->lot_depth.max = prod->lot_depth.max < prod->lot_depth.min ?
+            prod->lot_depth.min : prod->lot_depth.max;
+        prod->setback = isfinite(lots->setback) ? lots->setback : 0.0f;
+        prod->gap = lots->gap;
+    } else if (split) {
+        prod->op = BoxPcgSplit;
+        prod->axis = split->axis;
+    } else if (inset) {
+        prod->op = BoxPcgInset;
+        prod->inset[0] = isfinite(inset->margin) ? (double)inset->margin : 0.0;
+        prod->inset[1] = isfinite(inset->front) ? (double)inset->front : 0.0;
+        prod->inset[2] = isfinite(inset->back) ? (double)inset->back : 0.0;
+        prod->inset[3] = isfinite(inset->sides) ? (double)inset->sides : 0.0;
+    } else if (stamp) {
+        prod->op = BoxPcgStamp;
+        prod->stamp = *stamp;
+    } else if (grade) {
+        prod->op = BoxPcgGrade;
+        prod->grade = *grade;
+    } else if (sc) {
         prod->op = BoxPcgScatter;
         prod->density = sc->density;
         prod->spacing = sc->spacing;
@@ -349,6 +418,7 @@ static void box_pcg_compile_prod(
         box_pcg_place_init(&prod->place, items, BOX_PCG_ITEMS, pl->align, pl->yaw,
             pl->scale.min, pl->scale.max, pl->sink);
         ecs_os_memcpy_n(prod->place.kinds, pl->kinds, ecs_entity_t, BOX_PCG_PLACE_KINDS);
+        prod->fit = pl->fit;
     } else {
         prod->op = BoxPcgChoice;
     }
@@ -376,12 +446,26 @@ static void box_pcg_compile_emits(
         box_pcg_emit_t emit, options[BOX_PCG_OPTIONS];
         float weights[BOX_PCG_OPTIONS];
         int32_t n = 0;
-        ecs_entity_t e = ecs_vec_get_t(&p->prods, box_pcg_prod_t, i)->entity;
-        const PcgScatter *sc = ecs_get(world, e, PcgScatter);
-        const PcgCluster *cl = sc ? NULL : ecs_get(world, e, PcgCluster);
-        const PcgChoice *ch = ecs_get(world, e, PcgChoice);
-        box_pcg_compile_emit(world, p, rules, sc ? sc->emit : cl ? cl->emit : 0, &emit);
-        for (k = 0; ch && !sc && !cl && k < BOX_PCG_OPTIONS; k ++) {
+        box_pcg_prod_t *cur = ecs_vec_get_t(&p->prods, box_pcg_prod_t, i);
+        ecs_entity_t e = cur->entity, target = 0;
+        box_pcg_op_t op = cur->op;
+        float sizes[BOX_PCG_PARTS], flexes[BOX_PCG_PARTS];
+        const PcgChoice *ch = op == BoxPcgChoice ? ecs_get(world, e, PcgChoice) : NULL;
+        const PcgSplit *split = op == BoxPcgSplit ? ecs_get(world, e, PcgSplit) : NULL;
+        if (op == BoxPcgScatter) {
+            target = ecs_get(world, e, PcgScatter)->emit;
+        } else if (op == BoxPcgCluster) {
+            target = ecs_get(world, e, PcgCluster)->emit;
+        } else if (op == BoxPcgBand) {
+            target = ecs_get(world, e, PcgBand)->emit;
+        } else if (op == BoxPcgLots) {
+            target = ecs_get(world, e, PcgLots)->emit;
+        } else if (op == BoxPcgInset) {
+            target = ecs_get(world, e, PcgInset)->emit;
+        }
+
+        box_pcg_compile_emit(world, p, rules, target, &emit);
+        for (k = 0; ch && k < BOX_PCG_OPTIONS; k ++) {
             float w = ch->options[k].weight == 0 ? 1.0f : ch->options[k].weight;
             if (ch->options[k].emit && w > 0) {
                 box_pcg_compile_emit(world, p, rules, ch->options[k].emit, &options[n]);
@@ -389,7 +473,24 @@ static void box_pcg_compile_emits(
             }
         }
 
+        for (k = 0; split && k < BOX_PCG_PARTS; k ++) {
+            const PcgSplitPart *part = &split->parts[k];
+            float size = isfinite(part->size) && part->size > 0 ? part->size : 0.0f;
+            float flex = isfinite(part->flex) && part->flex > 0 ? part->flex : 0.0f;
+            if (part->emit || size > 0 || flex > 0) {
+                box_pcg_compile_emit(world, p, rules, part->emit, &options[n]);
+                sizes[n] = size;
+                flexes[n] = size > 0 ? 0.0f : flex > 0 ? flex : 1.0f;
+                weights[n ++] = 0;
+            }
+        }
+
         box_pcg_prod_t *prod = ecs_vec_get_t(&p->prods, box_pcg_prod_t, i);
+        for (k = 0; split && k < n; k ++) {
+            prod->sizes[k] = sizes[k];
+            prod->flexes[k] = flexes[k];
+        }
+
         prod->emit = emit;
         for (k = 0; k < n; k ++) {
             prod->options[k] = options[k];
@@ -505,6 +606,85 @@ static void box_pcg_compile_materials(
     ecs_vec_fini_t(NULL, &materials, ecs_entity_t);
 }
 
+/** Check whether a production tests what only the dressing may read: the materials or a field
+ * of the ground, or the material it is bound to.
+ *
+ * @param prod The production
+ * @return Whether it does
+ */
+static bool box_pcg_reads_dressing(
+    const box_pcg_prod_t *prod)
+{
+    return prod->material || (prod->has_when && (prod->when.material_count > 0 ||
+        (prod->when.field >= 0 && prod->when.field < 4)));
+}
+
+/** Check whether a range of a condition is set.
+ *
+ * @param r The range
+ * @return Whether it is
+ */
+static bool box_pcg_range_set(
+    const PcgRange *r)
+{
+    return r->min != 0 || r->max != 0 || r->fade != 0;
+}
+
+/** Find the productions of the layout: the grades and stamps and every production whose rules
+ * lead to one, and fail a production of the layout that reads what only the dressing may.
+ *
+ * @param world The world
+ * @param p The program
+ */
+static void box_pcg_program_stages(
+    const ecs_world_t *world,
+    box_pcg_program_t *p)
+{
+    box_pcg_prod_t *prods = ecs_vec_first_t(&p->prods, box_pcg_prod_t);
+    const box_pcg_rule_t *rules = ecs_vec_first_t(&p->rules, box_pcg_rule_t);
+    int32_t i, k, n = ecs_vec_count(&p->prods), nr = ecs_vec_count(&p->rules);
+    bool *layout = ecs_os_calloc_n(bool, nr ? nr : 1), changed = true;
+    while (changed) {
+        changed = false;
+        for (i = 0; i < nr; i ++) {
+            for (k = 0; k < rules[i].count && !layout[i]; k ++) {
+                const box_pcg_prod_t *prod = &prods[rules[i].first + k];
+                bool l = prod->op == BoxPcgGrade || prod->op == BoxPcgStamp ||
+                    (prod->emit.rule >= 0 && layout[prod->emit.rule]);
+                int32_t j;
+                for (j = 0; j < prod->option_count && !l; j ++) {
+                    l = prod->options[j].rule >= 0 && layout[prod->options[j].rule];
+                }
+
+                layout[i] = l;
+                changed |= l;
+            }
+        }
+    }
+
+    for (i = 0; i < n; i ++) {
+        box_pcg_prod_t *prod = &prods[i];
+        prod->layout = prod->op == BoxPcgGrade || prod->op == BoxPcgStamp ||
+            (prod->emit.rule >= 0 && layout[prod->emit.rule]);
+        for (k = 0; k < prod->option_count && !prod->layout; k ++) {
+            prod->layout = prod->options[k].rule >= 0 && layout[prod->options[k].rule];
+        }
+
+        p->layout |= prod->layout;
+        p->layout_ground |= prod->layout && prod->has_when &&
+            (box_pcg_range_set(&prod->when.slope) || box_pcg_range_set(&prod->when.height));
+        if (prod->layout && box_pcg_reads_dressing(prod)) {
+            char *path = ecs_get_path(world, prod->entity);
+            ecs_err("pcg: %s emits terrain modifiers or areas and reads the materials or a "
+                "field of the ground, which those change", path);
+            ecs_os_free(path);
+            p->invalid = true;
+        }
+    }
+
+    ecs_os_free(layout);
+}
+
 void box_pcg_compile(
     const ecs_world_t *world,
     const PcgArea *area,
@@ -527,5 +707,6 @@ void box_pcg_compile(
     }
 
     ecs_map_fini(&rules);
+    box_pcg_program_stages(world, out);
     box_pcg_program_finish(out);
 }

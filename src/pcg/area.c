@@ -161,6 +161,7 @@ static void box_pcg_area_free(
     }
 
     ecs_vec_fini_t(NULL, &keys, int64_t);
+    box_pcg_layout_free(deleting ? NULL : world, a);
     box_pcg_cache_clear(a);
     ecs_map_fini(&a->cache);
     ecs_map_fini(&a->chunks);
@@ -419,6 +420,39 @@ static void box_pcg_area_extent(
     }
 }
 
+/** Hash the roads the lots of an area run along: their shapes and widths.
+ *
+ * @param world The world
+ * @param a The area runtime, compiled
+ * @return The hash
+ */
+static uint64_t box_pcg_area_roads(
+    const ecs_world_t *world,
+    const box_pcg_area_t *a)
+{
+    const box_pcg_prod_t *prods = ecs_vec_first_t(&a->program.prods, box_pcg_prod_t);
+    uint64_t h = BOX_HASH_SEED;
+    int32_t i, k;
+    for (i = 0; i < ecs_vec_count(&a->program.prods); i ++) {
+        for (k = 0; prods[i].op == BoxPcgLots && k < prods[i].road_count; k ++) {
+            ecs_entity_t road = prods[i].roads[k];
+            const TerrainArea *ta = ecs_is_alive(world, road) ?
+                ecs_get(world, road, TerrainArea) : NULL;
+            ecs_entity_t shape = ta && ta->shape ? ta->shape : road;
+            h = box_hash_bytes(h, &road, ECS_SIZEOF(ecs_entity_t));
+            if (ta) {
+                h = box_hash_bytes(h, &ta->width, ECS_SIZEOF(float));
+            }
+
+            if (ecs_is_alive(world, shape)) {
+                h = box_terrain_shape_hash(world, shape, h);
+            }
+        }
+    }
+
+    return h;
+}
+
 /** Bring the shape, ground and anchor of an area up to date and dirty every chunk when any of
  * them or its program changed, invalidating what reads the kinds it places.
  *
@@ -457,6 +491,8 @@ static void box_pcg_area_inputs(
     }
 
     box_pcg_area_extent(world, e, config, a);
+    a->shape_entity = a->shape.valid ? shape : 0;
+    a->roads = box_pcg_area_roads(world, a);
     box_terrain_transform(world, e, &t);
     a->ground = box_pcg_area_ground(world, e, config);
     a->seed = config->seed;
@@ -466,6 +502,7 @@ static void box_pcg_area_inputs(
     h = box_hash_bytes(h, &shape, ECS_SIZEOF(ecs_entity_t));
     h = box_pcg_shape_hash(&a->shape, h);
     h = box_hash_bytes(h, &a->ground, ECS_SIZEOF(ecs_entity_t));
+    h = box_hash_bytes(h, &a->roads, ECS_SIZEOF(uint64_t));
     h = box_hash_bytes(h, t.position, ECS_SIZEOF(dvec3));
     for (i = 0; i < 3; i ++) {
         a->anchor[i] = t.position[i];
@@ -850,6 +887,8 @@ static bool box_pcg_area_eval(
     if (result) {
         box_pcg_eval_init(&ev, world, &a->program, &ground, rect, out);
         ev.shape = a->shape.valid ? &a->shape : NULL;
+        ev.shape_entity = a->shape_entity;
+        box_pcg_layout_ground(a, &ground, &ev.authored);
         ev.cap = cap;
         ev.pw = pw->active ? pw : NULL;
         ev.limit = limit;
@@ -980,9 +1019,13 @@ static bool box_pcg_chunk_eval(
     int32_t i, held = ecs_vec_count(&c->entities);
     int32_t cap = config->cap > 0 ? config->cap - (a->instances - held) : 0;
     cap = config->cap > 0 && cap <= 0 ? -1 : cap;
+    bool result = box_pcg_layout_ready(world, pw, a, c->rect);
+    if (!result) {
+        goto done;
+    }
+
     ecs_vec_init_t(NULL, &placements, box_pcg_placement_t, 0);
-    bool result = box_pcg_area_eval(pw, a, c->rect, BOX_PCG_ALL, -1, cap, &placements,
-        &stats);
+    result = box_pcg_area_eval(pw, a, c->rect, BOX_PCG_ALL, -1, cap, &placements, &stats);
     if (!result) {
         ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
         goto done;
@@ -1124,6 +1167,7 @@ static box_pcg_area_t* box_pcg_area_get(
         ecs_map_init(&s->area->owners, NULL);
         ecs_map_init(&s->area->cache, NULL);
         ecs_vec_init_t(NULL, &s->area->queue, int64_t, 0);
+        ecs_vec_init_t(NULL, &s->area->emitted, box_pcg_emitted_ent_t, 0);
     }
 
     s->area->entity = e;
@@ -1210,14 +1254,28 @@ static void BoxPcgUpdate(
         }
 
         box_pcg_area_terrain(world, pw, a);
+        bool changed = false;
+        box_pcg_layout_update(world, pw, ents[i], a, &changed);
+        if (changed) {
+            box_pcg_cache_clear(a);
+            ecs_map_iter_t cit = ecs_map_iter(&a->chunks);
+            while (ecs_map_next(&cit)) {
+                box_pcg_chunk_dirty(a, ecs_map_ptr(&cit));
+            }
+        }
     }
 
+    box_pcg_layout_register(world, pw);
     for (i = 0; i < count; i ++) {
         PcgArea config = *ecs_get(world, ents[i], PcgArea);
         PcgStatus status = {0};
         box_pcg_area_t *a = areas[i];
         box_pcg_area_run(world, pw, ents[i], &config, a, &status);
-        status.invalid = !valid[i] || a->program.invalid || a->cyclic;
+        status.invalid = !valid[i] || a->program.invalid || a->cyclic || a->layout_invalid;
+        status.modifiers = a->modifiers;
+        status.areas = a->areas;
+        status.layout = a->program.layout && a->laid &&
+            box_pcg_layout_ready(world, pw, a, NULL);
         status.instances = a->instances;
         status.chunks = (int32_t)ecs_map_count(&a->chunks);
         status.evaluations = a->evaluations;
@@ -1290,8 +1348,10 @@ void box_world_pcg_import(
     ecs_add_pair(world, PcgPlaced, EcsOnInstantiate, EcsDontInherit);
 
     ecs_id_t watched[] = { ecs_id(PcgScatter), ecs_id(PcgCluster), ecs_id(PcgPlace),
-        ecs_id(PcgChoice), ecs_id(PcgWhen), PcgRule, ecs_id(PcgKind) };
-    for (int32_t i = 0; i < 7; i ++) {
+        ecs_id(PcgChoice), ecs_id(PcgWhen), PcgRule, ecs_id(PcgKind), ecs_id(PcgBand),
+        ecs_id(PcgAlong), ecs_id(PcgLots), ecs_id(PcgSplit), ecs_id(PcgInset), ecs_id(PcgStamp),
+        ecs_id(PcgGrade) };
+    for (int32_t i = 0; i < 14; i ++) {
         ecs_observer(world, {
             .query.terms = {{ .id = watched[i] }},
             .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },

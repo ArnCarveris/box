@@ -853,9 +853,10 @@ void box_terrain_modifiers_update(
     }
 
     bool aim = ecs_vec_count(&mods->dirty) > 0;
+    int32_t authored = box_terrain_modifiers_authored(mods);
     for (i = 0; i < count; i ++) {
         box_terrain_modifier_t *m = list[i];
-        box_terrain_modifier_probe(world, mods, m, i, aim);
+        box_terrain_modifier_probe(world, mods, m, m->emitted ? authored : i, aim);
         box_terrain_modifier_settle(m);
         m->version = box_terrain_modifier_version(m);
         box_terrain_modifier_mark(mods, m, i ? list[i - 1]->entity : 0);
@@ -878,6 +879,18 @@ bool box_terrain_modifiers_touch(
     for (i = 0; i < n && !result; i ++) {
         const double *b = &r[i * 4];
         result = !(b[0] > window[2] || b[2] < window[0] || b[1] > window[3] || b[3] < window[1]);
+    }
+
+    return result;
+}
+
+int32_t box_terrain_modifiers_authored(
+    const box_terrain_modifiers_t *mods)
+{
+    box_terrain_modifier_t *const *list = mods ? ecs_vec_first(&mods->list) : NULL;
+    int32_t i, count = mods ? ecs_vec_count(&mods->list) : 0, result = 0;
+    for (i = 0; i < count; i ++) {
+        result += !list[i]->emitted;
     }
 
     return result;

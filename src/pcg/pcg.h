@@ -25,6 +25,22 @@
 /** Stratum limit of an evaluation that runs every production */
 #define BOX_PCG_ALL (1 << 30)
 
+/** Roads a pcg.Lots runs along at most */
+#define BOX_PCG_ROADS (8)
+
+/** Lots a pcg.Lots makes at most */
+#define BOX_PCG_LOTS_MAX (1024)
+
+/** Instances a pcg.Along places on one element at most */
+#define BOX_PCG_ALONG_STEPS (4096)
+
+/** Texels along an edge of the authored heights a layout reads at most */
+#define BOX_PCG_AUTHORED_TEXELS (257)
+
+/** Stages of an evaluation */
+#define BOX_PCG_DRESSING (0)
+#define BOX_PCG_LAYOUT (1)
+
 /** Salts of the random values of an element; a production adds 16 times its index */
 #define BOX_PCG_SALT_X (1u)
 #define BOX_PCG_SALT_Z (2u)
@@ -55,6 +71,13 @@ typedef enum box_pcg_op_t {
     BoxPcgCluster,             /**< Points around a point */
     BoxPcgPlace,               /**< An instance at a point */
     BoxPcgChoice,              /**< One of several rules or prefabs */
+    BoxPcgBand,                /**< The part of a region between two distances from its edge */
+    BoxPcgAlong,               /**< Instances along the edges of a region */
+    BoxPcgLots,                /**< Rectangles along the frontage of roads */
+    BoxPcgSplit,               /**< Parts of a rectangle along an axis */
+    BoxPcgInset,               /**< A region shrunk by a margin */
+    BoxPcgStamp,               /**< A terrain area of the layout */
+    BoxPcgGrade,               /**< A terrain modifier of the layout */
     BoxPcgNone                 /**< Nothing, for a production that is skipped */
 } box_pcg_op_t;
 
@@ -68,10 +91,29 @@ typedef struct box_pcg_lattice_t {
     double keep;               /**< Chance that a spaced candidate stays */
 } box_pcg_lattice_t;
 
-/** An element of a derivation: the region of the evaluation or a point */
+/** Kinds of a region */
+#define BOX_PCG_REGION_AREA (0)
+#define BOX_PCG_REGION_RECT (1)
+
+/** A region a production derived: the region of the evaluation or an oriented rectangle, of
+ * which the part from from to to meters inside its edge */
+typedef struct box_pcg_region_t {
+    int32_t kind;              /**< BOX_PCG_REGION_AREA or BOX_PCG_REGION_RECT */
+    double c[2];               /**< Absolute X and Z of the middle of a rectangle */
+    double u[2];               /**< Unit axis of a rectangle along its front edge */
+    double v[2];               /**< Unit axis of a rectangle from its front edge to its back */
+    double h[2];               /**< Half sizes of a rectangle along u and v */
+    double from;               /**< Meters inside the edge where the region starts */
+    double to;                 /**< Meters inside the edge where it ends */
+    double bounds[4];          /**< Absolute least x and z, greatest x and z */
+} box_pcg_region_t;
+
+/** An element of a derivation: a region or a point */
 typedef struct box_pcg_elem_t {
     uint64_t id;               /**< Id of the element */
-    bool region;               /**< The region of the evaluation, else a point */
+    bool region;               /**< A region, else a point */
+    const box_pcg_region_t *in; /**< The region it is, or a point lies in, NULL for the region of
+                                *   the evaluation */
     double x;                  /**< Absolute X of a point */
     double z;                  /**< Absolute Z of a point */
     bool cell;                 /**< A point of a scatter, whose randoms are of its lattice cell */
@@ -88,6 +130,11 @@ typedef struct box_pcg_ground_t {
     ecs_entity_t terrain;      /**< Terrain, 0 for the plane */
     double frame[3];           /**< World position of the origin of the frame of the terrain */
     double plane;              /**< Absolute Y of the plane without a terrain */
+    const float *grid;         /**< Heights in rows from -z of the authored heights a layout
+                                *   reads in place of the terrain, NULL for none */
+    int32_t grid_size[2];      /**< Texels of the grid along X and Z */
+    double grid_origin[2];     /**< X and Z of its first texel in the frame of the terrain */
+    double grid_step[2];       /**< Meters between its texels along X and Z */
 } box_pcg_ground_t;
 
 /** The ground under a point, read on demand */
@@ -99,6 +146,7 @@ typedef struct box_pcg_sample_t {
     vec3 normal;               /**< Unit normal, once read */
     float slope;               /**< Slope in degrees, once the normal is read */
     bool has_normal;           /**< Whether the normal was read */
+    bool authored;             /**< Read from the authored heights of a layout */
 } box_pcg_sample_t;
 
 /** The signed distance to the shape of a region, negative inside */
@@ -200,6 +248,30 @@ typedef struct box_pcg_prod_t {
     bool group_relation;       /**< One of its relations is to a kind of its group, by link */
     bool broken;               /**< In a cycle with a max or too deep, by link: places nothing */
     uint64_t places;           /**< Kinds of the instances it places itself, by link */
+    PcgFit fit;                /**< How a place fits a rectangle */
+    bool layout;               /**< It emits terrain modifiers or areas, or its rules lead to one */
+    double band[2];            /**< Meters inside the edge a band starts and ends, 0 end for none */
+    double inset[4];           /**< Meters an inset moves in every edge, the front, the back and
+                                *   the sides beyond that */
+    ecs_entity_t roads[BOX_PCG_ROADS]; /**< Roads of lots, unused 0 */
+    int32_t road_count;        /**< Roads of lots */
+    PcgSpan lot_width;         /**< Width of lots */
+    PcgSpan lot_depth;         /**< Depth of lots */
+    float setback;             /**< Meters from a road to its lots */
+    float gap;                 /**< Meters between two lots */
+    PcgAxis axis;              /**< Axis of a split; its parts emit the options */
+    float sizes[BOX_PCG_PARTS]; /**< Meters of each part of a split, 0 for a flexible one */
+    float flexes[BOX_PCG_PARTS]; /**< Share of each flexible part of a split */
+    PcgAlongMode along_mode;   /**< How items of an along go along an edge */
+    float lengths[BOX_PCG_ITEMS]; /**< Length of each item of an along */
+    ecs_entity_t joint;        /**< Prefab of an along at the corners, 0 for none */
+    uint64_t joint_kinds;      /**< Kinds of the joint, by link */
+    float along_spacing;       /**< Meters between the items of an along */
+    float along_inset;         /**< Meters inside the edge the instances of an along stand */
+    bool along_inside;         /**< The instances of an along face into the region */
+    bool open_front;           /**< An along leaves the front of a rectangle open */
+    PcgStamp stamp;            /**< The area a stamp emits */
+    PcgGrade grade;            /**< The modifier a grade emits */
 } box_pcg_prod_t;
 
 /** A compiled rule: a range of the productions of its program */
@@ -221,6 +293,8 @@ typedef struct box_pcg_program_t {
     bool materials;            /**< Reads the materials of the ground */
     bool invalid;              /**< A rule or production could not be compiled */
     int32_t relation_count;    /**< Relations of all its productions */
+    bool layout;               /**< A production emits terrain modifiers or areas */
+    bool layout_ground;        /**< A production of the layout reads the heights */
 } box_pcg_program_t;
 
 /** An instance a derivation placed */
@@ -239,6 +313,17 @@ typedef struct box_pcg_placement_t {
     int32_t stratum;           /**< Stratum of the production that placed it */
     int32_t group;             /**< Group of the production that placed it, -1 for none */
 } box_pcg_placement_t;
+
+/** A terrain modifier or area the layout emits */
+typedef struct box_pcg_emitted_t {
+    uint64_t id;               /**< Id of the element it is emitted for */
+    const box_pcg_prod_t *prod; /**< The grade or stamp */
+    int32_t shape;             /**< 0 a rectangle, 1 an ellipse, 2 the shape of the region */
+    double x;                  /**< Absolute X of its middle */
+    double z;                  /**< Absolute Z of its middle */
+    double yaw;                /**< Turn about Y of a rectangle in radians */
+    double size[2];            /**< Size of a rectangle along its X and Z, or radii */
+} box_pcg_emitted_t;
 
 /** What an evaluation counted */
 typedef struct box_pcg_stats_t {
@@ -268,6 +353,10 @@ typedef struct box_pcg_eval_t {
     int32_t group;             /**< Group whose relations to itself are skipped, -1 for none */
     bool failed;               /**< A lower stratum it reads waits for the ground */
     struct box_pcg_gather_t *gathered; /**< Objects of each relation, gathered on first use */
+    int32_t stage;             /**< BOX_PCG_DRESSING, or BOX_PCG_LAYOUT to run only the layout */
+    box_pcg_ground_t authored; /**< The ground the layout reads */
+    ecs_vec_t *emits;          /**< box_pcg_emitted_t of a layout, NULL to emit nothing */
+    ecs_entity_t shape_entity; /**< Entity whose shape is the region of the evaluation */
 } box_pcg_eval_t;
 
 /** A chunk of an area: a cell of its grid or a tile over its shape */
@@ -337,7 +426,31 @@ typedef struct box_pcg_area_t {
     uint64_t link;             /**< Hash of what the link gave its program */
     int32_t strata;            /**< Highest stratum of its productions, by link */
     bool cyclic;               /**< A production is in a cycle with a max, by link */
+    ecs_entity_t shape_entity; /**< Entity whose shape is its region, 0 for none */
+    uint64_t roads;            /**< Hash of the roads of its lots */
+    bool laid;                 /**< Its layout was evaluated for layout_key */
+    uint64_t layout_key;       /**< Hash of what its layout was evaluated from */
+    uint64_t laid_frame;       /**< Frame what its layout emitted last changed in */
+    bool layout_invalid;       /**< Its layout cannot emit: no shape, or not below its terrain */
+    ecs_vec_t emitted;         /**< box_pcg_emitted_ent_t of what its layout emitted */
+    int32_t modifiers;         /**< Terrain modifiers its layout emitted */
+    int32_t areas;             /**< Terrain areas its layout emitted */
+    ecs_entity_t heights;      /**< Texture of the authored heights its layout reads, 0 for none */
+    struct box_terrain_chain_t *chain; /**< Chain of the authored modifiers those read */
+    uint64_t chain_key;        /**< Key of that chain, 0 for the height node */
+    double heights_rect[4];    /**< Window of the heights in the frame of the terrain */
+    int32_t heights_size[2];   /**< Texels of the heights along X and Z */
+    float *grid;               /**< Copy of the heights, NULL before it arrived */
+    int32_t grid_revision;     /**< Revision of the copy in grid */
 } box_pcg_area_t;
+
+/** An entity a layout emitted */
+typedef struct box_pcg_emitted_ent_t {
+    uint64_t id;               /**< Id of its element */
+    ecs_entity_t entity;       /**< The TerrainModifier or TerrainArea entity */
+    bool area;                 /**< A TerrainArea, else a TerrainModifier */
+    uint64_t hash;             /**< Hash of what was set on it */
+} box_pcg_emitted_ent_t;
 
 /** A kind the relations measure: a tag carried by objects, or the shapes of areas */
 typedef struct box_pcg_kind_t {
@@ -375,6 +488,8 @@ typedef struct box_pcg_world_t {
     ecs_map_t hand;            /**< Entity to box_pcg_hand_t* */
     ecs_map_t buckets;         /**< Key of a bucket to ecs_vec_t* of the entities in it */
     ecs_map_t pending;         /**< Entities whose kinds or place may have changed */
+    ecs_map_t emitted;         /**< Terrain to the hash of the modifiers the layouts emitted on
+                                *   it */
 } box_pcg_world_t;
 
 /** Mix values into a 64-bit id.
@@ -832,6 +947,243 @@ bool box_pcg_along(
     bool refresh,
     ecs_vec_t *out,
     PathPlaceStatus *status);
+
+/** Make a region of an oriented rectangle.
+ *
+ * @param out Receives the region
+ * @param c Absolute X and Z of its middle
+ * @param u Unit axis along its front edge
+ * @param v Unit axis from its front edge to its back
+ * @param hu Half its size along u
+ * @param hv Half its size along v
+ */
+void box_pcg_region_rect(
+    box_pcg_region_t *out,
+    const double c[2],
+    const double u[2],
+    const double v[2],
+    double hu,
+    double hv);
+
+/** Get the signed distance to a region, negative inside.
+ *
+ * @param ev The evaluation
+ * @param r The region, NULL for that of the evaluation
+ * @param x Absolute X
+ * @param z Absolute Z
+ * @return The distance in meters, a large negative value for a region without a shape
+ */
+double box_pcg_region_distance(
+    const box_pcg_eval_t *ev,
+    const box_pcg_region_t *r,
+    double x,
+    double z);
+
+/** Get the bounds of a region.
+ *
+ * @param ev The evaluation
+ * @param r The region, NULL for that of the evaluation
+ * @param out Receives the absolute least x and z and greatest x and z
+ */
+void box_pcg_region_bounds(
+    const box_pcg_eval_t *ev,
+    const box_pcg_region_t *r,
+    double out[4]);
+
+/** Get the rectangle of a region: a rectangle less the meters inside its edge it starts at, or
+ * the Rectangle shape of the evaluation, whose front faces -Z of the shape.
+ *
+ * @param ev The evaluation
+ * @param r The region, NULL for that of the evaluation
+ * @param out Receives the rectangle
+ * @return Whether the region is a rectangle that is not empty
+ */
+bool box_pcg_region_as_rect(
+    const box_pcg_eval_t *ev,
+    const box_pcg_region_t *r,
+    box_pcg_region_t *out);
+
+/** Run a pcg.Band on a region (region.c).
+ *
+ * @param ev The evaluation
+ * @param prod The band
+ * @param elem The region
+ */
+void box_pcg_band(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem);
+
+/** Run a pcg.Inset on a region (region.c).
+ *
+ * @param ev The evaluation
+ * @param prod The inset
+ * @param elem The region
+ */
+void box_pcg_inset(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem);
+
+/** Run a pcg.Split on a rectangle (region.c).
+ *
+ * @param ev The evaluation
+ * @param prod The split
+ * @param elem The rectangle
+ */
+void box_pcg_split(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem);
+
+/** Run a pcg.Lots on a region: the lots of the whole region in order, whatever the chunk, so
+ * every chunk keeps the same (region.c).
+ *
+ * @param ev The evaluation
+ * @param prod The lots
+ * @param elem The region
+ */
+void box_pcg_lots(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem);
+
+/** Run a pcg.Along on the edges of a region (region.c).
+ *
+ * @param ev The evaluation
+ * @param prod The along
+ * @param elem The region
+ */
+void box_pcg_edges(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem);
+
+/** Record the terrain modifier of a pcg.Grade or the area of a pcg.Stamp on an element, in the
+ * emits of a layout (region.c).
+ *
+ * @param ev The evaluation
+ * @param prod The grade or stamp
+ * @param elem The element
+ */
+void box_pcg_emit_terrain(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem);
+
+/** Hand a region a production derived to what it emits, when the region reaches the rectangle
+ * of the evaluation and the condition of the production keeps the middle of a rectangle.
+ *
+ * @param ev The evaluation
+ * @param prod The production
+ * @param emit What it emits
+ * @param elem The region
+ */
+void box_pcg_hand(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    const box_pcg_emit_t *emit,
+    const box_pcg_elem_t *elem);
+
+/** Read the ground a production reads at a point and decide whether its condition keeps it.
+ *
+ * @param ev The evaluation
+ * @param prod The production
+ * @param elem The point
+ * @param g Receives the ground
+ * @return Whether it is kept
+ */
+bool box_pcg_keep_at(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    box_pcg_elem_t *elem,
+    box_pcg_sample_t *g);
+
+/** Place a prefab upright at a point on the final ground with a yaw and a scale along X, when
+ * the point is in the chunk and the condition of the production keeps it.
+ *
+ * @param ev The evaluation
+ * @param prod The production
+ * @param elem The point, its id that of the instance
+ * @param prefab The prefab
+ * @param item Index of the item of the production, -1 for none
+ * @param kinds Kinds of the instance
+ * @param yaw Yaw in radians
+ * @param stretch Scale along X
+ */
+void box_pcg_put(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
+    box_pcg_elem_t *elem,
+    ecs_entity_t prefab,
+    int32_t item,
+    uint64_t kinds,
+    float yaw,
+    float stretch);
+
+/** Evaluate the layout of an area when what it reads changed: its regions over the whole
+ * region on the authored heights, and make the terrain modifiers and areas they emit as named
+ * children of the area, diffed by id (layout.c).
+ *
+ * @param world The world
+ * @param pw The relations
+ * @param e The area entity
+ * @param a The area runtime, its inputs up to date
+ * @param changed Receives whether it was evaluated again, so the chunks read it again
+ * @return Whether it is evaluated, false while it waits for the authored heights
+ */
+bool box_pcg_layout_update(
+    ecs_world_t *world,
+    box_pcg_world_t *pw,
+    ecs_entity_t e,
+    box_pcg_area_t *a,
+    bool *changed);
+
+/** Check whether the chunks of an area over a rectangle may read the ground: its layout is
+ * evaluated, and what it emitted resolved and shaped the settled ground (layout.c).
+ *
+ * @param world The world
+ * @param pw The relations
+ * @param a The area runtime
+ * @param rect Absolute x0, z0, x1, z1 the chunk reads, NULL to skip the ground
+ * @return Whether they may
+ */
+bool box_pcg_layout_ready(
+    const ecs_world_t *world,
+    const box_pcg_world_t *pw,
+    const box_pcg_area_t *a,
+    const double rect[4]);
+
+/** Set the ground the layout productions of an evaluation of an area read (layout.c).
+ *
+ * @param a The area runtime
+ * @param ground The final ground of the evaluation
+ * @param out Receives the authored ground
+ */
+void box_pcg_layout_ground(
+    const box_pcg_area_t *a,
+    const box_pcg_ground_t *ground,
+    box_pcg_ground_t *out);
+
+/** Put the modifiers the layouts of the areas emitted on top of the stacks of their terrains, in
+ * the order of their ids, when they changed (layout.c).
+ *
+ * @param world The world
+ * @param pw The relations, with the areas of this frame
+ */
+void box_pcg_layout_register(
+    ecs_world_t *world,
+    box_pcg_world_t *pw);
+
+/** Free what the layout of an area holds, releasing what it emitted unless the entities go with
+ * the area (layout.c).
+ *
+ * @param world The world, NULL while the area entity is deleted
+ * @param a The area runtime
+ */
+void box_pcg_layout_free(
+    ecs_world_t *world,
+    box_pcg_area_t *a);
 
 /** Free what an evaluation gathered.
  *

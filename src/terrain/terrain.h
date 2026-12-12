@@ -441,6 +441,27 @@ bool box_terrain_signature(
     double z1,
     uint64_t *out);
 
+/** Check whether the heights of a rectangle of a terrain are resident and settled: the CPU copy
+ * of every texture of its query tiles, heights, masks and wanted rule images, is of the last image.
+ *
+ * It is false between an edit of a modifier or area and the arrival of the copies it changed.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param x0 Minimum x in the frame of the terrain
+ * @param z0 Minimum z in the frame of the terrain
+ * @param x1 Maximum x
+ * @param z1 Maximum z
+ * @return Whether the rectangle is settled
+ */
+bool box_terrain_settled(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x0,
+    double z0,
+    double x1,
+    double z1);
+
 /** Get how often the query tiles of a terrain were updated and their status was computed, for
  * tests: a frame in which nothing they depend on changed does not count.
  *

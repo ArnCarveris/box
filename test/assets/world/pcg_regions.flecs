@@ -1,0 +1,142 @@
+// Prefabs, roads and rules for the PcgRegions tests of test/cpu/scene/src/PcgRegions.c
+
+using box.geometry
+using box.transform
+using box.terrain
+using box.world
+
+prefab RgHouse {}
+prefab RgShrub {}
+prefab RgPost {}
+prefab RgCorner {}
+prefab RgShed {}
+
+rg_yard_grass { TerrainMaterial: {} }
+rg_yard { Biome: {layers: [{material: rg_yard_grass}]} }
+
+// A road along X at z 0, 6 m wide
+rg_road {
+  Path3D: {start: {-40, 0, 0}, segments: [{kind: Line, end: {40, 0, 0}}]}
+  TerrainArea: {width: 6}
+}
+
+// A house centered on the site, facing the front
+RgSite {
+  pcg.Rule
+  house { pcg.Place: {items: [{RgHouse, 1}], fit: Center} }
+}
+
+// The site of the house inside the lot, a yard of the back 6 m left over
+RgPlainLot {
+  pcg.Rule
+  site { pcg.Inset: {front: 2, back: 6, sides: 2, emit: RgSite} }
+}
+
+// Lots on both sides of the road
+RgStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [rg_road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: RgPlainLot}
+  }
+}
+
+// A lot raised 5 m with the house on its site
+RgRaisedLot {
+  pcg.Rule
+  pad { pcg.Grade: {op: ModifierAdd, height: 5, falloff: 1} }
+  site { pcg.Inset: {front: 2, back: 6, sides: 2, emit: RgSite} }
+}
+
+// Lots where the authored ground is lower than 3 m
+RgLowStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [rg_road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: RgRaisedLot}
+    pcg.When: {height: {min: -10, max: 3}}
+  }
+}
+
+// A lot flattened to 3 m above the area, with the house on its site
+RgFlatLot {
+  pcg.Rule
+  pad { pcg.Grade: {target: TargetFixed, height: 3, falloff: 2, grow: 1} }
+  site { pcg.Inset: {front: 2, back: 6, sides: 2, emit: RgSite} }
+}
+
+RgFlatStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [rg_road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: RgFlatLot}
+  }
+}
+
+// A lot leveled to the authored ground at its middle plus 0.5 m
+RgLevelLot {
+  pcg.Rule
+  pad { pcg.Grade: {height: 0.5, falloff: 2} }
+  site { pcg.Inset: {front: 2, back: 6, sides: 2, emit: RgSite} }
+}
+
+RgLevelStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [rg_road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: RgLevelLot}
+  }
+}
+
+// A grade that reads the materials the stamps of the layout change
+RgMixed {
+  pcg.Rule
+  pad {
+    pcg.Grade: {height: 1}
+    pcg.When: {materials: [rg_yard_grass]}
+  }
+}
+
+// A yard stamped behind the house, shrubs in it
+RgYard {
+  pcg.Rule
+  grass { pcg.Stamp: {biome: rg_yard, falloff: 1} }
+  shrubs { pcg.Scatter: {density: 10, spacing: 1.5, seed: 4, emit: RgShrub} }
+}
+
+RgYardLot {
+  pcg.Rule
+  parts {
+    pcg.Split: {axis: Depth, parts: [{size: 10, emit: RgSite}, {flex: 1, emit: RgYard}]}
+  }
+}
+
+RgYardStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [rg_road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: RgYardLot}
+  }
+}
+
+// Posts every 2 m along the edges of a lot, corners at the corners, the front left open
+RgFence {
+  pcg.Rule
+  posts {
+    pcg.Along: {items: [{RgPost, 1}], joint: RgCorner, spacing: 2, inset: 0.5, inside: true,
+      open_front: true}
+  }
+}
+
+// A shed stretched over the site
+RgShedSite {
+  pcg.Rule
+  shed { pcg.Place: {items: [{RgShed, 1}], fit: Stretch} }
+}
+
+// A shed 4 m inside the edge of the lot and a fence around it
+RgFencedLot {
+  pcg.Rule
+  fence { pcg.Band: {from: 0, to: 1, emit: RgFence} }
+  shed { pcg.Inset: {margin: 4, emit: RgShedSite} }
+}

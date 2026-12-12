@@ -198,6 +198,15 @@ box_terrain_modifiers_t* box_terrain_modifiers_get(
     const ecs_world_t *world,
     ecs_entity_t terrain);
 
+/** Get how many modifiers of a terrain are authored: those below the ones a layout emitted
+ * (modifier.c).
+ *
+ * @param mods The modifiers, NULL for none
+ * @return The authored modifiers, the bottom of the stack
+ */
+int32_t box_terrain_modifiers_authored(
+    const box_terrain_modifiers_t *mods);
+
 /** Update the modifiers of a terrain: their stack, shapes, targets and bounds, the rectangles
  * their changes dirty and the images of their sculpts (modifier.c).
  *
@@ -442,8 +451,8 @@ void box_terrain_modifiers_release(
     ecs_world_t *world,
     ecs_entity_t e);
 
-/** Put modifiers a layout emitted on top of the authored stack of a terrain, in their order
- * (modifier.c).
+/** Put modifiers a layout emitted on top of the authored stack of a terrain, in their order; a
+ * target of the ground of each reads the authored stack below them (modifier.c).
  *
  * @param world The world
  * @param terrain The terrain entity

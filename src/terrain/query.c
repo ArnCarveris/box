@@ -786,6 +786,63 @@ bool box_terrain_signature(
     return box_terrain_query_region(world, terrain, x0, z0, x1, z1, out);
 }
 
+/** Check whether the CPU copy of a texture is of the last image of its graph.
+ *
+ * @param world The world
+ * @param texture The texture entity, 0 for none
+ * @return Whether it is, also for none or a graph that failed
+ */
+static bool box_terrain_query_current(
+    const ecs_world_t *world,
+    ecs_entity_t texture)
+{
+    const TextureStatus *status = texture ? ecs_get(world, texture, TextureStatus) : NULL;
+    box_texture_copy_t copy;
+    bool result = !texture || (status && status->state == LoadFailed);
+    if (!result && status && status->state == LoadReady && status->revision) {
+        result = box_texture_readback(world, texture, &copy) &&
+            copy.revision >= status->revision;
+    }
+
+    return result;
+}
+
+bool box_terrain_settled(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    double x0,
+    double z0,
+    double x1,
+    double z1)
+{
+    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
+    double r[4] = { x0, z0, x1, z1 };
+    bool result = box_terrain_query_region(world, terrain, x0, z0, x1, z1, NULL);
+    int32_t ix, iz, i;
+    if (!result || !box_terrain_query_clip(&q->settings, r)) {
+        goto done;
+    }
+
+    double edge = box_terrain_query_edge(&q->settings, 0);
+    int32_t ix0 = box_terrain_query_index(r[0], edge), ix1 = box_terrain_query_index(r[2], edge);
+    int32_t iz0 = box_terrain_query_index(r[1], edge), iz1 = box_terrain_query_index(r[3], edge);
+    for (iz = iz0; iz <= iz1 && result; iz ++) {
+        for (ix = ix0; ix <= ix1 && result; ix ++) {
+            const box_terrain_query_tile_t *t = box_terrain_query_find(q, 0, ix, iz);
+            const box_terrain_query_control_t *c = q->controlled ? t->control : NULL;
+            result = box_terrain_query_current(world, t->heights) &&
+                box_terrain_query_current(world, t->masks) && (!q->controlled || (c && c->key));
+            for (i = 0; c && result && i < c->rule_count; i ++) {
+                result = box_terrain_query_current(world, c->rules[i]);
+            }
+        }
+    }
+
+    result = result && !q->control_pending;
+done:
+    return result;
+}
+
 /** Ask for the tiles of level 0 of a rectangle in this frame, and optionally watch them for
  * the calls of reactive scripts.
  *

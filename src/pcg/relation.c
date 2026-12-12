@@ -99,6 +99,7 @@ void box_pcg_world_init(
     ecs_map_init(&pw->hand, NULL);
     ecs_map_init(&pw->buckets, NULL);
     ecs_map_init(&pw->pending, NULL);
+    ecs_map_init(&pw->emitted, NULL);
 }
 
 /** Free the shapes of the kinds.
@@ -164,6 +165,7 @@ void box_pcg_world_fini(
     ecs_map_fini(&pw->hand);
     ecs_map_fini(&pw->buckets);
     ecs_map_fini(&pw->pending);
+    ecs_map_fini(&pw->emitted);
     ecs_vec_fini_t(NULL, &pw->areas, box_pcg_area_t*);
 }
 
@@ -337,6 +339,8 @@ static void box_pcg_link_area_kinds(
 
         prod->emit.kinds = box_pcg_entity_kinds(world, pw, prod->emit.prefab);
         prod->places = prod->emit.prefab ? prod->emit.kinds : 0;
+        prod->joint_kinds = prod->joint ? box_pcg_entity_kinds(world, pw, prod->joint) : 0;
+        prod->places |= prod->joint_kinds;
         for (k = 0; k < BOX_PCG_ITEMS; k ++) {
             ecs_entity_t prefab = prod->place.items[k].prefab;
             prod->place.item_kinds[k] = prefab ?

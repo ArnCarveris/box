@@ -173,12 +173,22 @@ static void box_world_pcg_register(
     ECS_META_COMPONENT(world, PcgItem);
     ECS_META_COMPONENT(world, PcgOption);
     ECS_META_COMPONENT(world, PcgFit);
+    ECS_META_COMPONENT(world, PcgAxis);
+    ECS_META_COMPONENT(world, PcgAlongMode);
     ECS_META_COMPONENT(world, PcgKind);
     ECS_META_COMPONENT(world, PcgRelation);
     ECS_META_COMPONENT(world, PcgScatter);
     ECS_META_COMPONENT(world, PcgCluster);
     ECS_META_COMPONENT(world, PcgPlace);
     ECS_META_COMPONENT(world, PcgChoice);
+    ECS_META_COMPONENT(world, PcgBand);
+    ECS_META_COMPONENT(world, PcgAlong);
+    ECS_META_COMPONENT(world, PcgLots);
+    ECS_META_COMPONENT(world, PcgSplitPart);
+    ECS_META_COMPONENT(world, PcgSplit);
+    ECS_META_COMPONENT(world, PcgInset);
+    ECS_META_COMPONENT(world, PcgStamp);
+    ECS_META_COMPONENT(world, PcgGrade);
     ECS_META_COMPONENT(world, PcgWhen);
     ECS_META_COMPONENT(world, PcgArea);
     ECS_META_COMPONENT(world, PcgStatus);
@@ -189,6 +199,12 @@ static void box_world_pcg_register(
     box_types_default(world, PcgScatter, { .density = 1 });
     box_types_default(world, PcgCluster, { .count = {1, 1}, .radius = 4 });
     box_types_default(world, PcgPlace, { .yaw = 360, .scale = {1, 1} });
+    box_types_default(world, PcgAlong, { .spacing = 2 });
+    box_owned_hooks(world, PcgLots, BOX_OWNED_VEC(PcgLots, along, ecs_entity_t));
+    box_types_default(world, PcgLots, { .width = {10, 10}, .depth = {16, 16} });
+    box_types_default(world, PcgStamp, { .falloff = 1, .opacity = 1, .radius = 1 });
+    box_types_default(world, PcgGrade, { .target = TargetGround, .falloff = 2, .strength = 1,
+        .radius = 1 });
     box_owned_hooks(world, PcgWhen, BOX_OWNED_VEC(PcgWhen, materials, ecs_entity_t),
         BOX_OWNED_VEC(PcgWhen, relations, PcgRelation));
     box_types_default(world, PcgWhen, { .material_min = 0.5f, .field = -1, .chance = 1 });
@@ -204,6 +220,7 @@ void BoxWorldImport(
     ECS_IMPORT(world, BoxView);
     ECS_IMPORT(world, BoxGeometry);
     ECS_IMPORT(world, BoxTexture);
+    ECS_IMPORT(world, BoxTerrain);
 
     ECS_TAG_DEFINE(world, WorldFocus);
     ECS_META_COMPONENT(world, ChunkGrid);

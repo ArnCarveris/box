@@ -13,6 +13,7 @@
 
 #include "types.h"
 #include "world.h"
+#include "terrain.h"
 
 #ifdef BOX_WORLD_IMPL
 #define ECS_META_IMPL IMPL
@@ -38,6 +39,12 @@ extern "C" {
 
 /** Kinds a pcg.Place adds to its instances at most */
 #define BOX_PCG_PLACE_KINDS (4)
+
+/** Parts a pcg.Split divides a rectangle into at most */
+#define BOX_PCG_PARTS (8)
+
+/** Items of different lengths a pcg.Along fits at most */
+#define BOX_PCG_ALONG_ITEMS (8)
 
 /** A range of a value: a weight of 1 from min to max, fading to 0 over fade beyond each end, a
  * step without fade. A max below min leaves the top open, so {min: 6} is at least 6. All zero
@@ -72,19 +79,45 @@ ECS_STRUCT(PcgOption, {
     float weight;        /**< Weight among the options, 0 for 1 */
 });
 
-/** How a pcg.Place fits an instance to a rectangle element */
+/** How a pcg.Place fits an instance to a rectangle element. A rectangle faces its front: the
+ * +Z of a fitted instance points out of the front edge and its +X runs along it. */
 ECS_ENUM(PcgFit, {
-    FitNone,             /**< At the origin of the element, unscaled */
-    FitCenter,           /**< At the center of a rectangle, unscaled */
-    FitStretch           /**< At the center of a rectangle, scaled along X and Z to fill it */
+    FitNone,             /**< At the origin of the element with a random yaw, unscaled */
+    FitCenter,           /**< At the center of a rectangle, facing its front, unscaled */
+    FitStretch           /**< At the center of a rectangle, facing its front, scaled along X and
+                          *   Z to fill it: the prefab spans 1 meter along each */
 });
 
-/** Marks an entity a rule of the grammar: its children are its productions, in order. A child
- * is a production when it has pcg.Scatter, pcg.Cluster, pcg.Place or pcg.Choice, and may carry a
- * pcg.When that conditions what it emits. */
+/** The axis of a rectangle a pcg.Split divides */
+ECS_ENUM(PcgAxis, {
+    AxisDepth,           /**< From the front edge to the back edge */
+    AxisWidth            /**< Along the front edge, from its left end seen from the front */
+});
+
+/** How a pcg.Along puts its items along an edge */
+ECS_ENUM(PcgAlongMode, {
+    AlongSpacing,        /**< An item every spacing meters, picked by weight */
+    AlongFit,            /**< Items end to end along every edge by their lengths, longest first,
+                          *   stretched to fill it */
+    AlongPoints          /**< No items, only the joints at the corners */
+});
+
+/** Marks an entity a rule of the grammar: its children are its productions, in order, each with
+ * a pcg.Scatter, Cluster, Place, Choice, Band, Along, Lots, Split, Inset, Stamp or Grade, and
+ * optionally a pcg.When that conditions what it emits.
+ *
+ * @par Stages
+ * A pcg.Grade or pcg.Stamp and every production whose rules lead to one is layout: it runs once
+ * over the whole region of a bounded pcg.Area and reads the authored heights below the grammar.
+ *
+ * The other productions are dressing: they run in the chunks once the layout shaped the ground,
+ * and read its final heights and materials.
+ *
+ * A layout production that tests materials or a field is an error that names it. */
 extern ECS_TAG_DECLARE(PcgRule);
 
-/** Marks an instance the grammar placed, a named child of its pcg.Area */
+/** Marks an instance the grammar placed, a named child of its pcg.Area, and the terrain
+ * modifiers and areas its layout emitted */
 extern ECS_TAG_DECLARE(PcgPlaced);
 
 /** Makes a tag a kind that relations measure distances to, to the disc of radius around each
@@ -170,12 +203,138 @@ ECS_STRUCT(PcgChoice, {
     PcgOption options[8]; /**< Options with their weights, unused slots 0 */
 });
 
+/** The part of a region between two distances inside its edge, handed to emit.
+ *
+ * @code
+ * rim { pcg.Band: {from: 0, to: 6, emit: ForestEdge} }
+ * @endcode
+ */
+ECS_STRUCT(PcgBand, {
+    float from;          /**< Meters inside the edge where the band starts */
+    float to;            /**< Meters inside the edge where it ends, 0 for no end */
+    ecs_entity_t emit;   /**< pcg.Rule run on the band */
+});
+
+/** Instances along the edges of a region, or along the line of a region of an open path: items
+ * every spacing meters or fitted end to end, and a joint at every corner. An instance runs along
+ * its +X with the edge and its +Z faces out of the region, on the final ground.
+ *
+ * @code
+ * fence { pcg.Along: {mode: Fit, items: [{fence_3, 3}, {fence_2, 2}], joint: fence_post} }
+ * @endcode
+ */
+ECS_STRUCT(PcgAlong, {
+    PcgAlongMode mode;   /**< How items go along an edge, default AlongSpacing */
+    PathPlaceItem items[8]; /**< Items with their lengths and weights, unused slots 0 */
+    ecs_entity_t joint;  /**< Prefab at every corner, 0 for none */
+    float spacing;       /**< Meters between items of AlongSpacing, default 2 */
+    float inset;         /**< Meters inside the edge the instances stand */
+    bool inside;         /**< The +Z of the instances faces into the region */
+    bool open_front;     /**< Leave the front edge of a rectangle without instances */
+    float sink;          /**< Meters an instance is lowered into the ground */
+});
+
+/** Oriented rectangles along the frontage of roads, each handed to emit, whose front edge faces
+ * the road, along both sides of each road at setback meters from its edge.
+ *
+ * Their widths and depths are random; a lot is kept when it lies inside the region, off every
+ * road and clear of the lots before it. Without roads they run along the edges of the region.
+ *
+ * A road is an entity with a TerrainArea, whose width is that of the road, or with a Path2D or
+ * Path3D.
+ *
+ * @code
+ * lots { pcg.Lots: {along: [high_road], width: {8, 14}, depth: {14, 22}, setback: 1.5, emit: Lot} }
+ * @endcode
+ */
+ECS_STRUCT(PcgLots, {
+    ecs_vec(ecs_entity_t) along; /**< The roads, empty for the edges of the region */
+    PcgSpan width;       /**< Meters along the frontage, default {10, 10} */
+    PcgSpan depth;       /**< Meters away from the road, default {16, 16} */
+    float setback;       /**< Meters between the edge of a road and the front of its lots */
+    float gap;           /**< Meters between two lots along a road */
+    ecs_entity_t emit;   /**< pcg.Rule run on every lot */
+});
+
+/** A part of a pcg.Split: a size in meters, or a share of what the sized parts leave */
+ECS_STRUCT(PcgSplitPart, {
+    float size;          /**< Meters along the axis, 0 for a flexible part */
+    float flex;          /**< Share of the meters left among the flexible parts, 0 for 1 */
+    ecs_entity_t emit;   /**< pcg.Rule run on the part, 0 for none */
+});
+
+/** Parts of a rectangle along an axis, as in a CGA split grammar, each handed to its emit. Sized
+ * parts come first in order; a part past the end of the rectangle is dropped.
+ *
+ * @code
+ * parts { pcg.Split: {axis: Depth, parts: [{size: 9, emit: HouseSite}, {emit: Yard}]} }
+ * @endcode
+ */
+ECS_STRUCT(PcgSplit, {
+    PcgAxis axis;        /**< The axis, default AxisDepth */
+    PcgSplitPart parts[8]; /**< The parts from the front or the left, unused slots without emit,
+                          *   size and flex */
+});
+
+/** The region shrunk by margin meters, handed to emit. A rectangle stays a rectangle, each edge
+ * moved in by margin and its own extra meters. */
+ECS_STRUCT(PcgInset, {
+    float margin;        /**< Meters every edge moves in */
+    float front;         /**< Meters the front edge of a rectangle moves in beyond margin */
+    float back;          /**< Meters the back edge moves in beyond margin */
+    float sides;         /**< Meters the left and right edges move in beyond margin */
+    ecs_entity_t emit;   /**< pcg.Rule run on the smaller region */
+});
+
+/** A TerrainArea the layout emits on a rectangle, the region of the pcg.Area or a disc around a
+ * point: a dirt yard, paving, a worn spot under a bench. It is a child of the pcg.Area named
+ * after its id, above the areas of the pcg.Area entity, and draws biome.
+ *
+ * @code
+ * ground { pcg.Stamp: {biome: yard_dirt, falloff: 1} }
+ * @endcode
+ */
+ECS_STRUCT(PcgStamp, {
+    ecs_entity_t biome;  /**< Biome the area draws */
+    float falloff;       /**< Meters across its edge over which it fades, default 1 */
+    AreaNoise edge_noise; /**< Makes its edge ragged */
+    float opacity;       /**< Factor of its coverage, default 1 */
+    AreaMode mode;       /**< How it composites, default AreaOver */
+    int32_t priority;    /**< Order among its siblings */
+    bool keep_all;       /**< Every material below shows through the gaps of its biome */
+    float grow;          /**< Meters its shape extends beyond the element, negative to shrink */
+    float radius;        /**< Radius of the disc around a point, default 1 */
+});
+
+/** A TerrainModifier the layout emits on a rectangle, the region of the pcg.Area or a disc around
+ * a point: a flattened lot, a terrace. It is a child of the pcg.Area named after its id.
+ *
+ * It sits above the authored modifiers of the terrain; a target of the ground reads the authored
+ * heights at the middle of the element, so grades never read each other.
+ *
+ * @code
+ * level { pcg.Grade: {op: ModifierFlatten, target: TargetGround, falloff: 2} }
+ * @endcode
+ */
+ECS_STRUCT(PcgGrade, {
+    TerrainModifierOp op; /**< What it does, default ModifierFlatten */
+    TerrainModifierTarget target; /**< Height of a flatten, default TargetGround */
+    float height;        /**< Meters added to the target, of ModifierAdd the meters it raises */
+    float falloff;       /**< Meters outside the shape over which it fades, default 2 */
+    float bank;          /**< Steepest slope of the fade in degrees, 0 for the falloff alone */
+    TerrainModifierLimit limit; /**< Which way a flatten moves the ground */
+    float smooth;        /**< Radius of a ModifierSmooth */
+    float strength;      /**< Factor of the effect, default 1 */
+    float grow;          /**< Meters its shape extends beyond the element, negative to shrink */
+    float radius;        /**< Radius of the disc around a point, default 1 */
+});
+
 /** The condition of a production on what it emits, as a weight of 0 to 1 that thins the
  * density: the product of the ranges that are set, the material weight and chance.
  *
  * Slope is in degrees, height in meters of the ground, edge in meters inside the edge of the
- * region of the pcg.Area (unlimited for a region without a shape), field a channel of the masks
- * of the ground Terrain.
+ * region the point lies in (unlimited for a region without a shape), field a channel of the masks
+ * of the ground Terrain. A production of the layout reads the authored heights.
  *
  * @code
  * pcg.When: {slope: {min: 40, max: 90, fade: 6}, materials: [rock, scree], material_min: 0.4}
@@ -213,6 +372,12 @@ ECS_STRUCT(PcgWhen, {
  * diffs by id: an instance whose id and prefab stay keeps its entity and what is set on it, the
  * engine owns its IsA, Position, Rotation and Scale. A script that declares an instance by its
  * name (area { p0123456789abcdef { Rgb: ... } }) keeps that override while the id is gone.
+ *
+ * @par Layout
+ * The layout productions of the rules run once over the whole region, which must have a shape,
+ * and emit their terrain modifiers and areas as children of the entity, which must be below its
+ * ground Terrain. The chunks wait until those resolved and the ground under them was read again,
+ * so an instance placed on a lot stands on its graded height.
  *
  * @par Budget
  * A grid shares its budget_ms with the evaluations, else the area has a budget_ms of its own.
@@ -257,6 +422,9 @@ ECS_STRUCT(PcgStatus, {
     int32_t strata;      /**< Highest stratum of its productions, 0 without relations */
     int32_t cached;      /**< Chunks of lower strata evaluated without instances this frame */
     float time_ms;       /**< Milliseconds of the evaluations of this frame */
+    int32_t modifiers;   /**< Terrain modifiers its layout emitted */
+    int32_t areas;       /**< Terrain areas its layout emitted */
+    bool layout;         /**< Its layout is evaluated and what it emitted shaped the ground */
 });
 
 /** Get the instance of a pcg.Area with an id.
