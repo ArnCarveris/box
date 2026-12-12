@@ -445,11 +445,14 @@ typedef struct box_render_upload_t {
     uint32_t data;      /**< Offset of the bytes in the packet data */
 } box_render_upload_t;
 
+/** Projection of a cookie that casts the shadows of a CloudLayer: Plane, read as its clouds */
+#define BOX_RENDER_COOKIE_CLOUDS (2)
+
 /** The LightCookie of the first directional light of a view, resolved for the backend */
 typedef struct box_render_view_cookie_t {
     uint32_t texture;        /**< Backend handle of its texture, 0 for no cookie: no texture, a
                               *   texture the backend has no image of yet, no effect */
-    uint32_t projection;     /**< LightCookieProjection */
+    uint32_t projection;     /**< LightCookieProjection, or BOX_RENDER_COOKIE_CLOUDS */
     float inv_size;          /**< One over the world units the texture repeats over */
     float height;            /**< World Y of the plane of the Plane projection */
     float offset[2];         /**< Offset plus velocity times the total time in world units,
@@ -457,8 +460,11 @@ typedef struct box_render_view_cookie_t {
     float threshold;         /**< Value at which the remapped cookie is half lit */
     float softness;          /**< Half the range of values the remap ramps over */
     float strength;          /**< Mix from no cookie to the remapped value */
+    float density;           /**< Density of the CloudLayer of BOX_RENDER_COOKIE_CLOUDS */
     float axis_x[3];         /**< Local X axis of the light in world space, normalized */
     float axis_y[3];         /**< Local Y axis of the light in world space, normalized */
+    uint32_t tile[2];        /**< Tile of the texture coordinate of the floating origin among
+                              *   the BOX_RENDER_CLOUD_WEATHER_TILES of the weather of clouds */
 } box_render_view_cookie_t;
 
 /** The lights a view is shaded with: the light buffer of its scene and its ambient light */
@@ -511,6 +517,9 @@ typedef struct box_render_view_shadows_t {
     uint32_t tiles;         /**< Tile records of that atlas */
 } box_render_view_shadows_t;
 
+/** Tiles of a cloud texture along each axis that the weather of the clouds repeats over */
+#define BOX_RENDER_CLOUD_WEATHER_TILES (32)
+
 /** A CloudLayer of the scene of a view, resolved for the sky pass of the view */
 typedef struct box_render_cloud_layer_t {
     uint32_t texture;       /**< Backend handle of its texture */
@@ -521,9 +530,11 @@ typedef struct box_render_cloud_layer_t {
                              *   wrapped to [0, size) */
     float origin[2];        /**< Texture coordinate of the camera: its world X and Z plus the
                              *   offset over the size, wrapped to [0, 1) in double precision */
-    float threshold;        /**< Value at which the coverage is one half */
-    float softness;         /**< Half the range of values the coverage ramps over */
-    float density;          /**< Opacity of fully covered clouds */
+    uint32_t tile[2];       /**< Tile of the texture coordinate of the camera among the
+                             *   BOX_RENDER_CLOUD_WEATHER_TILES of its weather */
+    float threshold;        /**< Value at which the thickness is one half */
+    float softness;         /**< Half the range of values the thickness ramps from 0 to 1 over */
+    float density;          /**< Scale of the optical depth of the clouds */
     float tint[3];          /**< Linear tint */
     ecs_entity_t entity;    /**< Entity with the CloudLayer */
 } box_render_cloud_layer_t;

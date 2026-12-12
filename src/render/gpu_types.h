@@ -134,7 +134,7 @@ typedef struct box_gpu_layout_t box_gpu_layout_t;
 typedef struct box_gpu_layouts_t box_gpu_layouts_t;
 
 /** Most compute pipelines of a box_gpu_compute_set_t */
-#define BOX_GPU_COMPUTE_SET_MAX (8)
+#define BOX_GPU_COMPUTE_SET_MAX (11)
 
 /** The pipeline layout and entry point of a compute pipeline of a set */
 typedef struct box_gpu_compute_entry_t {
@@ -730,11 +730,13 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   of a tile, two unused */
     vec4 cookie;                    /**< LightCookie of the first directional light: one over
                                      *   its size, height of its plane, threshold, softness */
-    vec4 cookie_offset;             /**< Its wrapped offset in world units, strength, unused */
+    vec4 cookie_offset;             /**< Its wrapped offset in world units, strength, density of
+                                     *   its clouds */
     vec4 cookie_x;                  /**< Local X axis of the light, w unused */
     vec4 cookie_y;                  /**< Local Y axis of the light, w unused */
     uint32_t cookie_config[4];      /**< 1 when the view applies the cookie and 0 when not,
-                                     *   its LightCookieProjection, two unused */
+                                     *   its LightCookieProjection or BOX_RENDER_COOKIE_CLOUDS,
+                                     *   its weather tile along X and Y */
     mat4 inv_view_proj;             /**< Inverse of view_proj, clip space of the target to
                                      *   world, which the blur of a DiffuseTransmission reads
                                      *   the depth of the opaque snapshot with */

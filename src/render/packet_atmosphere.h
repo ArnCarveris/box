@@ -90,6 +90,9 @@ typedef enum box_render_atmos_pass_t {
     BOX_RENDER_ATMOS_ENVIRONMENT,   /**< Mip 0 of the environment cubemap of a scene */
     BOX_RENDER_ATMOS_IRRADIANCE,    /**< Sky irradiance LUT of a scene, which lights the meshes
                                      *   of a PlanetAtmosphere */
+    BOX_RENDER_ATMOS_CLOUDS,        /**< Cloud layers of a view at half resolution */
+    BOX_RENDER_ATMOS_CLOUD_BAKE,    /**< Shape and sun transmittance of a cloud layer */
+    BOX_RENDER_ATMOS_CLOUD_MIP,     /**< A mip of the baked cloud layer */
     BOX_RENDER_ATMOS_PASSES         /**< Number of passes */
 } box_render_atmos_pass_t;
 

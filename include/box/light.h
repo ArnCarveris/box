@@ -94,6 +94,12 @@ ECS_STRUCT(LightCookie, {
     float softness;       /**< Default 0.5, which with threshold 0.5 passes t through; 0 is a
                            *   hard step at threshold */
     float strength;       /**< The cookie is mix(1, lit, strength), default 1 */
+    ecs_entity_t clouds;  /**< Entity with the CloudLayer whose clouds cast the cookie, default
+                           *   0 for none. Its texture, size, altitude (as height), offset,
+                           *   velocity, threshold and softness replace those of the cookie,
+                           *   with the Plane projection, and lit = exp(-3 * density * h^2 /
+                           *   max(l.y, 0.1)) for the thickness h of its clouds; an entity
+                           *   without a CloudLayer casts none */
 });
 
 /** Omnidirectional light. Intensity is the irradiance on a facing surface 1 unit away: at distance

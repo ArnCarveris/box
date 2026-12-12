@@ -20,7 +20,7 @@ cirrus_tex { Gen: {width: 512, seed: 31, layers: [
 cirrus { CloudLayer: {texture: cirrus_tex, size: 26000, altitude: 5200, threshold: 0.7, softness: 0.16, density: 0.3 - dust * 0.15, velocity: {14, 5}, tint: {255, 240, 226}} }
 
 sun {
-  Cookie: {texture: cirrus_tex, size: 26000, height: 5200, threshold: 0.6, softness: 0.25, strength: 0.25, velocity: {14, 5}}
+  Cookie: {clouds: cirrus, strength: 0.25}
   Rotation: {0.05 + elev * 0.95, -2.4 + (hour - 12) * 0.12, 0}
   DirectionalLight: {intensity: 0.05 + lit * (9 - dust * 5) * (1 + warm * 2.5)}
   Rgb: {255, 236 - warm * 26 - dust * 30, 216 - warm * 44 - dust * 60}

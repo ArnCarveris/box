@@ -81,11 +81,36 @@ void box_render_cookie_offset(
     double time,
     float *out);
 
+/** Get the offset a LightCookie moves its pattern by at a time as box_render_cookie_offset
+ * does, wrapped to [0, BOX_RENDER_CLOUD_WEATHER_TILES size) and kept in double precision.
+ *
+ * @param cookie The cookie
+ * @param time Seconds the world has advanced in total
+ * @param out Receives the two components in world units
+ */
+void box_render_cookie_drift(
+    const LightCookie *cookie,
+    double time,
+    double *out);
+
+/** Get the tile of a texture coordinate among the BOX_RENDER_CLOUD_WEATHER_TILES the weather
+ * of clouds repeats over, the one its wrapped fraction lies in.
+ *
+ * @param coord The texture coordinate, in tiles
+ * @param frac The coordinate wrapped to [0, 1) as the backend reads it
+ * @return The tile, 0 to BOX_RENDER_CLOUD_WEATHER_TILES - 1
+ */
+uint32_t box_render_cloud_tile(
+    double coord,
+    float frac);
+
 /** Resolve the LightCookie of the first directional light of a view for the backend.
  *
  * @param world The world
  * @param light The entity of the light
  * @param time Seconds the game has advanced in total, GameTime.time, in double precision
+ * @param cloud_time Seconds the clouds have advanced in total, the effect time, which moves
+ *                   the CloudLayer of a cookie with clouds as it moves in the sky
  * @param out Receives the cookie, texture 0 when the light has none or it has no effect: no
  *            texture, a texture without an image yet, a size at or below 0 or a strength of 0
  */
@@ -93,6 +118,7 @@ void box_render_cookie_resolve(
     const ecs_world_t *world,
     ecs_entity_t light,
     double time,
+    double cloud_time,
     box_render_view_cookie_t *out);
 
 /** Register the system that resolves the shadow settings of every view of the packet.

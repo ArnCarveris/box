@@ -33,6 +33,8 @@ typedef struct box_atmos_cloud_t {
     ecs_entity_t entity;    /**< Entity with the CloudLayer */
     CloudLayer value;       /**< Its values */
     float offset[2];        /**< Its offset at the total time, wrapped to [0, size) */
+    double drift[2];        /**< Its offset at the total time, wrapped to [0,
+                             *   BOX_RENDER_CLOUD_WEATHER_TILES size) */
 } box_atmos_cloud_t;
 
 /** A BOX_RENDER_ATMOSPHERE, the LUTs of an Atmosphere or a PlanetAtmosphere */
@@ -418,6 +420,7 @@ static void box_atmos_collect_clouds(
                 .velocity = { c->value.velocity[0], c->value.velocity[1] }
             };
             box_render_cookie_offset(&wind, time, c->offset);
+            box_render_cookie_drift(&wind, time, c->drift);
         }
     }
 }
@@ -710,6 +713,8 @@ static int32_t box_atmos_clouds_from(
         l->offset[1] = c->offset[1];
         l->origin[0] = box_wrapf((x + (double)c->offset[0]) / size, 1.0);
         l->origin[1] = box_wrapf((z + (double)c->offset[1]) / size, 1.0);
+        l->tile[0] = box_render_cloud_tile((x + c->drift[0]) / size, l->origin[0]);
+        l->tile[1] = box_render_cloud_tile((z + c->drift[1]) / size, l->origin[1]);
         l->threshold = value->threshold;
         l->softness = glm_max(value->softness, 0.0f);
         l->density = glm_max(value->density, 0.0f);

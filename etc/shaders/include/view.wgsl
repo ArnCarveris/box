@@ -53,12 +53,14 @@ struct View {
     // Light cookie of the first directional light, see cookie.wgsl: x one over its size, y the
     // height of its plane, z its threshold, w its softness
     cookie: vec4f,
-    // x, y: its offset in world units, wrapped to [0, size), z: its strength
+    // x, y: its offset in world units, wrapped to [0, size), z: its strength, w: the density of
+    // its clouds
     cookie_offset: vec4f,
     // Local X and Y axes of the light in world space, of the light projection
     cookie_x: vec4f,
     cookie_y: vec4f,
-    // x: 1 when the view applies the cookie, y: its projection, 0 plane and 1 light
+    // x: 1 when the view applies the cookie, y: its projection, 0 plane, 1 light and 2 the
+    // clouds of a CloudLayer, zw: its weather tile
     cookie_config: vec4u,
     // Inverse of view_proj, clip space of the target to world
     inv_view_proj: mat4x4f,

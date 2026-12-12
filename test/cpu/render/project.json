@@ -340,7 +340,9 @@
                     "layer_on_atmosphere_entity",
                     "offset_wraps_at_large_time",
                     "layer_limit_and_order",
-                    "layers_of_other_scene_ignored"
+                    "layers_of_other_scene_ignored",
+                    "cookie_casts_layer",
+                    "cookie_without_layer_casts_none"
                 ]
             },
             {

@@ -2,6 +2,7 @@
 // pass and the particle draw: a tileable single channel texture that scales the direct light of
 // that light, diffuse and specular, together with its shadow.
 #pragma once
+#include "cloud_shape.wgsl"
 
 @group(0) @binding(17) var cookie_texture: texture_2d<f32>;
 @group(0) @binding(18) var cookie_sampler: sampler;
@@ -28,7 +29,7 @@ fn light_cookie(world: vec3f, l: vec3f, n: vec3f) -> f32 {
         return 1.0;
     }
 
-    let plane_projection = view.cookie_config.y == 0u;
+    let plane_projection = view.cookie_config.y != 1u;
     var plane: vec2f;
     if (plane_projection) {
         let height = view.cookie.y;
@@ -78,6 +79,14 @@ fn light_cookie(world: vec3f, l: vec3f, n: vec3f) -> f32 {
             duv_y = vec2f(dot(dp_y, view.cookie_x.xyz), dot(dp_y, view.cookie_y.xyz)) *
                 view.cookie.x;
         }
+    }
+
+    if (view.cookie_config.y == 2u) {
+        let tile = vec2f(view.cookie_config.zw);
+        let t = cloud_value(cookie_texture, cookie_sampler, uv, tile, duv_x, duv_y);
+        let h = cloud_height(t, view.cookie.z, view.cookie.w);
+        let shade = exp(-CLOUD_TAU * view.cookie_offset.w * h * h / max(l.y, 0.1));
+        return mix(1.0, shade, view.cookie_offset.z);
     }
 
     let t = textureSampleGrad(cookie_texture, cookie_sampler, uv, duv_x, duv_y).r;

@@ -777,7 +777,7 @@ void AtmosphereIbl_mirror_sphere_reflects_clouds(void) {
 
     /* The cubemap holds the clouds: the zenith is no longer blue */
     test_assert(sky_zenith[2] > sky_zenith[0] * 1.5f);
-    test_assert(cloud_zenith[2] < cloud_zenith[0] * 1.3f);
+    test_assert(cloud_zenith[2] < cloud_zenith[0] * 1.35f);
 
     /* The mirror reflects a blue sky without the layer, a gray to white cloud with it, which
      * the sky ambient and the haze tint slightly blue */

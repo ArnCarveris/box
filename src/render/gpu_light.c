@@ -599,10 +599,13 @@ void box_gpu_cookie_uniforms(
     u->cookie_offset[0] = c->offset[0];
     u->cookie_offset[1] = c->offset[1];
     u->cookie_offset[2] = c->strength;
+    u->cookie_offset[3] = c->density;
     glm_vec3_copy(ECS_CONST_CAST(float*, c->axis_x), u->cookie_x);
     glm_vec3_copy(ECS_CONST_CAST(float*, c->axis_y), u->cookie_y);
     u->cookie_config[0] = 1;
     u->cookie_config[1] = c->projection;
+    u->cookie_config[2] = c->tile[0];
+    u->cookie_config[3] = c->tile[1];
 done:
     return;
 }

@@ -804,6 +804,10 @@ void box_gpu_planar_render(
 
         box_gpu_cull_record(gpu, encoder, pass->slot);
         box_gpu_particles_cull_record(gpu, encoder, pass->slot);
+        mat4 sky_inv;
+        glm_mat4_copy(ECS_CONST_CAST(vec4*, pass->sky_inv_view_proj), sky_inv);
+        box_gpu_atmosphere_mirror_clouds(gpu, t, encoder, v, rec->slot, sky_inv, pass->width,
+            pass->height);
         WGPURenderPassColorAttachment attachment = {
             .view = img->color_view,
             .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
