@@ -28,75 +28,6 @@ prefab v2_ground_RiverWater {
 }
 
 v2_terrain {
-  cliff_rock {
-    uv { nodes.Coords: {} }
-    grid { nodes.Multiply: {a: uv, b_value: {4, 4, 1, 1}} }
-    cell { nodes.Floor: {input: grid} }
-    local { nodes.Fract: {input: grid} }
-    half { nodes.Multiply: {a: cell, b_value: {0.5, 0.5, 0, 0}} }
-    high { nodes.Floor: {input: half} }
-    twice { nodes.Multiply: {a: high, b_value: {2, 2, 0, 0}} }
-    low { nodes.Subtract: {a: cell, b: twice} }
-    fx { nodes.Split: {input: local, channel: ChannelR} }
-    fy { nodes.Split: {input: local, channel: ChannelG} }
-    top_left { nodes.Split: {input: low, channel: ChannelR} }
-    top_right { nodes.Split: {input: high, channel: ChannelR} }
-    bottom_left { nodes.Split: {input: low, channel: ChannelG} }
-    bottom_right { nodes.Split: {input: high, channel: ChannelG} }
-    top { nodes.Mix: {a: top_left, b: top_right, factor: fx} }
-    bottom { nodes.Mix: {a: bottom_left, b: bottom_right, factor: fx} }
-    corners { nodes.Mix: {a: top, b: bottom, factor: fy} }
-    ragged { nodes.Noise: {coords: grid, frequency: 12, octaves: 4, seed: 81} }
-    shift {
-      nodes.Remap: {
-        input: ragged, from_min: 0, from_max: 1, to_min: -0.44, to_max: 0.44
-      }
-    }
-
-    edge { nodes.Add: {a: corners, b: shift} }
-    cover {
-      nodes.Smoothstep: {
-        input: edge, edge0_value: {0.46, 0, 0, 0}, edge1_value: {0.54, 0, 0, 0}
-      }
-    }
-
-    mud { nodes.Noise: {coords: grid, frequency: 14, octaves: 5, seed: 82} }
-    ooze { nodes.Noise: {coords: grid, frequency: 40, octaves: 4, seed: 83} }
-    wet { nodes.Noise: {coords: uv, frequency: 3, octaves: 3, seed: 84} }
-    pool { nodes.Smoothstep: {input: wet, edge0_value: {0.8, 0, 0, 0}, edge1_value: {0.86, 0, 0, 0}} }
-    moss { nodes.Smoothstep: {
-        input: mud,
-        edge0_value: {x: 0.56},
-        edge1_value: {x: 0.7}
-      } }
-    ground { nodes.Mix: {a: mud, b: ooze, factor_value: {0.35, 0, 0, 0}} }
-    dark { nodes.Remap: {input: ground, from_min: 0, from_max: 1, to_min: 0.15, to_max: 0.6} }
-    green { nodes.Mix: {a: dark, b_value: {0.75, 0, 0, 0}, factor: moss} }
-    shade { nodes.Mix: {a: green, b_value: {0.95, 0, 0, 0}, factor: pool} }
-    color {
-      nodes.Ramp: {
-        input: shade, keys: [
-          {position: 0.1, color: {r: 96, g: 92, b: 84}},
-          {position: 0.35, color: {r: 138, g: 132, b: 120}},
-          {position: 0.55, color: {r: 172, g: 164, b: 148}},
-          {position: 0.75, color: {r: 118, g: 124, b: 90}},
-          {position: 0.95, color: {r: 88, g: 84, b: 78}}
-        ]
-      }
-    }
-    dry { nodes.Remap: {input: pool, from_min: 0, from_max: 1, to_min: 1, to_max: 0} }
-    relief { nodes.Multiply: {a: ground, b: dry} }
-    height { nodes.Multiply: {a: relief, b_value: {0.8, 0, 0, 0}} }
-    bumps { nodes.Normal: {height: height, strength: 9} }
-
-    opaque { nodes.Multiply: {a: color, b_value: {1, 1, 1, 0}} }
-    alpha { nodes.Combine: {a: cover} }
-    tinted { nodes.Add: {a: opaque, b: alpha} }
-    cliff_rock_albedo { Graph: {output: tinted, width: 512} }
-    cliff_rock_normal { Graph: {output: bumps, width: 512, format: GraphLinear} }
-    PbrTextures: {albedo: cliff_rock_albedo, normal: cliff_rock_normal}
-  }
-
   height_image { Path: {path: "etc/scenes/medieval_town/terrain_height.png"} }
   center { nodes.Center: {x: -224, z: -224} }
   uv { nodes.Multiply: {a: center, b_value: {0.00223214, 0.00223214, 1, 1}} }
@@ -111,13 +42,7 @@ v2_terrain {
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.95}
   Terrain: {height: height, tile_size: 32, resolution: 65, levels: 5, lod_distance: 160,
-    extent: 224, min_height: -10, max_height: 30, budget: 96}
-  TileTerrain: {
-    size: 2,
-    kinds: [{".", grass_2}, {":", dirt_path}, {"#", cobble_2}, {",", dirt_lane},
-      {";", square_paving}, {"~", moat_mud}, {"^", cliff_rock}],
-    tiles: image_tiles("etc/scenes/medieval_town/ground_index.png", ".:#,;~^")
-  }
+    extent: 224, min_height: -10, max_height: 30, budget: 96, biome: terrain_biomes.countryside}
 }
 
 v2_water {

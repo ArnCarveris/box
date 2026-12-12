@@ -1,0 +1,289 @@
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.geometry
+
+v2_terrain {
+  moat_bank {
+    TerrainArea: {shape: v2_water.moat_outline, biome: terrain_biomes.moat_bed, falloff: 3,
+      edge_noise: {amplitude: 1.5, scale: 9, seed: 3}, priority: 5}
+  }
+
+  river_bank {
+    TerrainArea: {shape: v2_water.river_outline, biome: terrain_biomes.river_bed, falloff: 4,
+      edge_noise: {amplitude: 2.5, scale: 14, seed: 4}, priority: 5}
+  }
+
+  town {
+    Path2D: {start: {97, 79}, closed: true, segments: [
+      {kind: Line, end: {72.20, 76.00}},
+      {kind: Line, end: {47.42, 91.18}},
+      {kind: Line, end: {18.57, 98.42}},
+      {kind: Line, end: {-4.28, 100.51}},
+      {kind: Line, end: {-30.55, 95.50}},
+      {kind: Line, end: {-58.91, 91.33}},
+      {kind: Line, end: {-86.00, 78.86}},
+      {kind: Line, end: {-106.88, 57.91}},
+      {kind: Line, end: {-118.48, 30.68}},
+      {kind: Line, end: {-120.51, -5.80}},
+      {kind: Line, end: {-121.45, -24.30}},
+      {kind: Line, end: {-115.20, -51.37}},
+      {kind: Line, end: {-99.53, -76.46}},
+      {kind: Line, end: {-75.36, -92.19}},
+      {kind: Line, end: {-46.77, -100.40}},
+      {kind: Line, end: {-14.54, -106.47}},
+      {kind: Line, end: {16.22, -109.52}},
+      {kind: Line, end: {40.63, -102.03}},
+      {kind: Line, end: {62, -96}},
+      {kind: Line, end: {86, -79}},
+      {kind: Line, end: {98, -50}},
+      {kind: Line, end: {101, -24}},
+      {kind: Line, end: {98, 8}},
+      {kind: Line, end: {94, 32}},
+      {kind: Line, end: {104, 44}}
+    ]}
+    TerrainArea: {biome: terrain_biomes.town_ground, falloff: 4, keep_all: true,
+      edge_noise: {amplitude: 2, scale: 10, seed: 5}}
+
+    north_lane {
+      Path2D: {start: {43, -61}, segments: [{kind: CatmullRom, end: {33, -85}}, {kind: CatmullRom, end: {15, -93}}, {kind: CatmullRom, end: {-39, -85}}, {kind: CatmullRom, end: {-57, -79}}, {kind: CatmullRom, end: {-77, -67}}]}
+      TerrainArea: {width: 4.3, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 11}}
+    }
+    smiths_street {
+      Path2D: {start: {-73, -11}, segments: [{kind: CatmullRom, end: {-83, -5}}, {kind: CatmullRom, end: {-119, -7}}]}
+      TerrainArea: {width: 7, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 12}}
+    }
+    chapter_lane {
+      Path2D: {start: {11, -37}, segments: [{kind: CatmullRom, end: {5, -55}}, {kind: CatmullRom, end: {-7, -63}}, {kind: CatmullRom, end: {-21, -61}}, {kind: CatmullRom, end: {-31, -55}}]}
+      TerrainArea: {width: 5.2, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 13}}
+    }
+    castle_lane {
+      Path2D: {start: {9, -36}, segments: [{kind: CatmullRom, end: {29, -47}}, {kind: CatmullRom, end: {47, -51}}]}
+      TerrainArea: {width: 4.4, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 14}}
+    }
+    close_steps {
+      Path2D: {start: {11, -37}, segments: [{kind: CatmullRom, end: {7, -31}}]}
+      TerrainArea: {width: 6, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 15}}
+    }
+    west_lane {
+      Path2D: {start: {-31, -56}, segments: [{kind: CatmullRom, end: {-49, -45}}, {kind: CatmullRom, end: {-67, -27}}, {kind: CatmullRom, end: {-72, -11}}]}
+      TerrainArea: {width: 5.6, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 16}}
+    }
+    market_street {
+      Path2D: {start: {-33, 20}, segments: [{kind: CatmullRom, end: {-63, 9}}, {kind: CatmullRom, end: {-69, 3}}, {kind: CatmullRom, end: {-72, -11}}]}
+      TerrainArea: {width: 6.6, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 17}}
+    }
+    close_street {
+      Path2D: {start: {51, -7}, segments: [{kind: CatmullRom, end: {57, 5}}, {kind: CatmullRom, end: {55, 13}}, {kind: CatmullRom, end: {41, 25}}, {kind: CatmullRom, end: {22, 30}}]}
+      TerrainArea: {width: 5.6, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 18}}
+    }
+    tanners_lane {
+      Path2D: {start: {26, 40}, segments: [{kind: CatmullRom, end: {16, 34}}]}
+      TerrainArea: {width: 5.6, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 19}}
+    }
+    dyers_street {
+      Path2D: {start: {24, 42}, segments: [{kind: CatmullRom, end: {1, 65}}, {kind: CatmullRom, end: {-9, 69}}, {kind: CatmullRom, end: {-27, 67}}]}
+      TerrainArea: {width: 5, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 20}}
+    }
+    gate_street {
+      Path2D: {start: {-29, 91}, segments: [{kind: CatmullRom, end: {-25, 79}}, {kind: CatmullRom, end: {-27, 69}}, {kind: CatmullRom, end: {-13, 39}}]}
+      TerrainArea: {width: 7.2, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 21}}
+    }
+    river_street {
+      Path2D: {start: {25, 41}, segments: [{kind: CatmullRom, end: {61, 51}}, {kind: CatmullRom, end: {84, 53}}]}
+      TerrainArea: {width: 6.4, biome: terrain_biomes.cobbled_lane, falloff: 1.2, priority: 1,
+        edge_noise: {amplitude: 0.5, scale: 3, seed: 22}}
+    }
+
+    garden_lane {
+      Path2D: {start: {-89, -7}, segments: [{kind: CatmullRom, end: {-93, -11}}, {kind: CatmullRom, end: {-97, -27}}, {kind: CatmullRom, end: {-93, -45}}, {kind: CatmullRom, end: {-83, -63}}]}
+      TerrainArea: {width: 4, biome: terrain_biomes.dirt_lane, falloff: 1.4, priority: 1,
+        edge_noise: {amplitude: 0.6, scale: 3, seed: 31}}
+    }
+    yard_lane {
+      Path2D: {start: {-59, 5}, segments: [{kind: CatmullRom, end: {-53, -17}}]}
+      TerrainArea: {width: 3.8, biome: terrain_biomes.dirt_lane, falloff: 1.4, priority: 1,
+        edge_noise: {amplitude: 0.6, scale: 3, seed: 32}}
+    }
+    hay_lane {
+      Path2D: {start: {-38, 25}, segments: [{kind: CatmullRom, end: {-51, 57}}, {kind: CatmullRom, end: {-49, 69}}, {kind: CatmullRom, end: {-39, 85}}]}
+      TerrainArea: {width: 4, biome: terrain_biomes.dirt_lane, falloff: 1.4, priority: 1,
+        edge_noise: {amplitude: 0.6, scale: 3, seed: 33}}
+    }
+    wall_lane {
+      Path2D: {start: {23, 83}, segments: [{kind: CatmullRom, end: {9, 87}}, {kind: CatmullRom, end: {-25, 85}}]}
+      TerrainArea: {width: 4, biome: terrain_biomes.dirt_lane, falloff: 1.4, priority: 1,
+        edge_noise: {amplitude: 0.6, scale: 3, seed: 34}}
+    }
+    dye_lane {
+      Path2D: {start: {43, 47}, segments: [{kind: CatmullRom, end: {39, 61}}, {kind: CatmullRom, end: {25, 81}}, {kind: CatmullRom, end: {37, 81}}, {kind: CatmullRom, end: {53, 71}}]}
+      TerrainArea: {width: 4.2, biome: terrain_biomes.dirt_lane, falloff: 1.4, priority: 1,
+        edge_noise: {amplitude: 0.6, scale: 3, seed: 35}}
+    }
+    garden_path {
+      Path2D: {start: {-85, 71}, segments: [{kind: CatmullRom, end: {-87, 59}}, {kind: CatmullRom, end: {-83, 47}}, {kind: CatmullRom, end: {-65, 15}}]}
+      TerrainArea: {width: 3.4, biome: terrain_biomes.track, falloff: 1.4, priority: 1,
+        edge_noise: {amplitude: 0.6, scale: 3, seed: 36}}
+    }
+
+    chapter_walk {
+      Path2D: {start: {-15, -87}, segments: [{kind: CatmullRom, end: {-19, -81}}, {kind: CatmullRom, end: {-21, -63}}]}
+      TerrainArea: {width: 3.8, biome: terrain_biomes.paved, falloff: 0.8, priority: 2,
+        edge_noise: {amplitude: 0.3, scale: 3, seed: 41}}
+    }
+    long_walk {
+      Path2D: {start: {-31, -49}, segments: [{kind: CatmullRom, end: {-47, 13}}]}
+      TerrainArea: {width: 3.8, biome: terrain_biomes.paved, falloff: 0.8, priority: 2,
+        edge_noise: {amplitude: 0.3, scale: 3, seed: 42}}
+    }
+    castle_walk {
+      Path2D: {start: {93, -21}, segments: [{kind: CatmullRom, end: {83, -7}}, {kind: CatmullRom, end: {73, -1}}, {kind: CatmullRom, end: {59, 1}}]}
+      TerrainArea: {width: 4.2, biome: terrain_biomes.paved, falloff: 0.8, priority: 2,
+        edge_noise: {amplitude: 0.3, scale: 3, seed: 43}}
+    }
+
+    west_cross {
+      Position: {-73, 0, -11}
+      Ellipse: {radius: {9, 8}}
+      TerrainArea: {biome: terrain_biomes.cobbled_lane, falloff: 2, priority: 1,
+        edge_noise: {amplitude: 1, scale: 4, seed: 44}}
+    }
+    gate_cross {
+      Position: {-28, 0, 66}
+      Ellipse: {radius: {7, 6}}
+      TerrainArea: {biome: terrain_biomes.cobbled_lane, falloff: 2, priority: 1,
+        edge_noise: {amplitude: 1, scale: 4, seed: 45}}
+    }
+
+    squares {
+      Path2D: {start: {7, 40}, closed: true, segments: [
+        {kind: Line, end: {-7, 40}}, {kind: Line, end: {-11, 34}}, {kind: Line, end: {-13, 34}},
+        {kind: Line, end: {-17, 40}}, {kind: Line, end: {-21, 40}}, {kind: Line, end: {-30, 29}},
+        {kind: Line, end: {-34, 17}}, {kind: Line, end: {-15, 8}}, {kind: Line, end: {5, 10}},
+        {kind: Line, end: {9, 12}}, {kind: Line, end: {12, 9}}, {kind: Line, end: {12, 5}},
+        {kind: Line, end: {7, 4}}, {kind: Line, end: {-4, -3}}, {kind: Line, end: {-2, -7}},
+        {kind: Line, end: {-3, -12}}, {kind: Line, end: {-7, -12}}, {kind: Line, end: {-18, -5}},
+        {kind: Line, end: {-20, -1}}, {kind: Line, end: {-18, 3}}, {kind: Line, end: {-19, 8}},
+        {kind: Line, end: {-22, 7}}, {kind: Line, end: {-22, -3}}, {kind: Line, end: {-20, -7}},
+        {kind: Line, end: {-11, -14}}, {kind: Line, end: {-1, -16}}, {kind: Line, end: {0, -25}},
+        {kind: Line, end: {5, -32}}, {kind: Line, end: {6, -29}}, {kind: Line, end: {9, -28}},
+        {kind: Line, end: {15, -36}}, {kind: Line, end: {19, -38}}, {kind: Line, end: {27, -38}},
+        {kind: Line, end: {29, -40}}, {kind: Line, end: {49, -38}}, {kind: Line, end: {54, -27}},
+        {kind: Line, end: {54, -23}}, {kind: Line, end: {58, -17}}, {kind: Line, end: {56, -11}},
+        {kind: Line, end: {53, -8}}, {kind: Line, end: {48, -7}}, {kind: Line, end: {50, 1}},
+        {kind: Line, end: {43, 4}}, {kind: Line, end: {33, 4}}, {kind: Line, end: {31, 6}},
+        {kind: Line, end: {17, 6}}, {kind: Line, end: {16, 13}}, {kind: Line, end: {14, 15}},
+        {kind: Line, end: {22, 27}}
+      ]}
+      TerrainArea: {biome: terrain_biomes.paved, falloff: 0.8, priority: 3,
+        edge_noise: {amplitude: 0.4, scale: 3, seed: 51}}
+    }
+
+    river_gate_plaza {
+      Path2D: {start: {99, 80}, closed: true, segments: [
+        {kind: Line, end: {91, 80}}, {kind: Line, end: {87, 78}}, {kind: Line, end: {80, 65}},
+        {kind: Line, end: {82, 63}}, {kind: Line, end: {82, 59}}, {kind: Line, end: {86, 55}},
+        {kind: Line, end: {86, 49}}, {kind: Line, end: {93, 44}}, {kind: Line, end: {103, 42}},
+        {kind: Line, end: {104, 61}}, {kind: Line, end: {102, 63}}, {kind: Line, end: {102, 71}},
+        {kind: Line, end: {100, 73}}
+      ]}
+      TerrainArea: {biome: terrain_biomes.paved, falloff: 0.8, priority: 3,
+        edge_noise: {amplitude: 0.4, scale: 3, seed: 52}}
+    }
+
+    bailey {
+      Path2D: {start: {75, -36}, closed: true, segments: [
+        {kind: CatmullRom, end: {65, -36}}, {kind: CatmullRom, end: {55, -40}},
+        {kind: CatmullRom, end: {48, -48}}, {kind: CatmullRom, end: {45, -53}},
+        {kind: CatmullRom, end: {48, -81}}, {kind: CatmullRom, end: {63, -92}},
+        {kind: CatmullRom, end: {84, -77}}, {kind: CatmullRom, end: {89, -67}},
+        {kind: CatmullRom, end: {92, -59}}, {kind: CatmullRom, end: {92, -49}},
+        {kind: CatmullRom, end: {88, -39}}
+      ]}
+      TerrainArea: {biome: terrain_biomes.bailey_yard, falloff: 2, priority: 2,
+        edge_noise: {amplitude: 1.5, scale: 8, seed: 53}}
+    }
+  }
+
+  smiths_road {
+    Path2D: {start: {-121, -7}, segments: [{kind: CatmullRom, end: {-137, -9}}, {kind: CatmullRom, end: {-151, -9}}, {kind: CatmullRom, end: {-189, -13}}, {kind: CatmullRom, end: {-201, -31}}, {kind: CatmullRom, end: {-224, -46}}]}
+    TerrainArea: {width: 4.6, biome: terrain_biomes.track, falloff: 1.6, priority: 2,
+      edge_noise: {amplitude: 0.8, scale: 5, seed: 61}}
+  }
+  north_road {
+    Path2D: {start: {-151, -9}, segments: [{kind: CatmullRom, end: {-151, -79}}, {kind: CatmullRom, end: {-121, -139}}, {kind: CatmullRom, end: {-55, -173}}, {kind: CatmullRom, end: {1, -191}}]}
+    TerrainArea: {width: 4, biome: terrain_biomes.track, falloff: 1.6, priority: 2,
+      edge_noise: {amplitude: 0.8, scale: 5, seed: 62}}
+  }
+  river_road {
+    Path2D: {start: {148, -224}, segments: [{kind: CatmullRom, end: {147, -117}}, {kind: CatmullRom, end: {139, -61}}, {kind: CatmullRom, end: {139, 47}}]}
+    TerrainArea: {width: 4, biome: terrain_biomes.track, falloff: 1.6, priority: 2,
+      edge_noise: {amplitude: 0.8, scale: 5, seed: 63}}
+  }
+  east_road {
+    Path2D: {start: {104, 52}, segments: [{kind: CatmullRom, end: {139, 49}}, {kind: CatmullRom, end: {224, 29}}]}
+    TerrainArea: {width: 5.4, biome: terrain_biomes.track, falloff: 1.6, priority: 2,
+      edge_noise: {amplitude: 0.8, scale: 5, seed: 64}}
+  }
+  moat_path {
+    Path2D: {start: {-85, 95}, segments: [{kind: CatmullRom, end: {-73, 103}}, {kind: CatmullRom, end: {-49, 111}}]}
+    TerrainArea: {width: 3.4, biome: terrain_biomes.track, falloff: 1.6, priority: 2,
+      edge_noise: {amplitude: 0.8, scale: 5, seed: 65}}
+  }
+  south_road {
+    Path2D: {start: {-38, 104}, segments: [{kind: CatmullRom, end: {-43, 129}}, {kind: CatmullRom, end: {-51, 139}}, {kind: CatmullRom, end: {-55, 151}}, {kind: CatmullRom, end: {-97, 219}}, {kind: CatmullRom, end: {-101, 224}}]}
+    TerrainArea: {width: 5.4, biome: terrain_biomes.track, falloff: 1.6, priority: 2,
+      edge_noise: {amplitude: 0.8, scale: 5, seed: 66}}
+  }
+  mill_road {
+    Path2D: {start: {-55, 151}, segments: [{kind: CatmullRom, end: {-65, 147}}, {kind: CatmullRom, end: {-123, 139}}, {kind: CatmullRom, end: {-171, 119}}, {kind: CatmullRom, end: {-224, 109}}]}
+    TerrainArea: {width: 4, biome: terrain_biomes.track, falloff: 1.6, priority: 2,
+      edge_noise: {amplitude: 0.8, scale: 5, seed: 67}}
+  }
+  ford_road {
+    Path2D: {start: {-55, 151}, segments: [{kind: CatmullRom, end: {-11, 165}}, {kind: CatmullRom, end: {55, 187}}, {kind: CatmullRom, end: {101, 223}}, {kind: CatmullRom, end: {103, 224}}]}
+    TerrainArea: {width: 4.4, biome: terrain_biomes.track, falloff: 1.6, priority: 2,
+      edge_noise: {amplitude: 0.8, scale: 5, seed: 68}}
+  }
+
+  template FieldHeadland {
+    prop sx: f32 = 60
+    prop sz: f32 = 60
+    prop seed: i32 = 0
+
+    Rectangle: {size: {sx, sz}}
+    TerrainArea: {biome: terrain_biomes.headland, falloff: 3, priority: 1,
+      edge_noise: {amplitude: 1.5, scale: 9, seed: seed}}
+  }
+
+  template Farmyard {
+    prop sx: f32 = 30
+    prop sz: f32 = 24
+    prop seed: i32 = 0
+
+    Rectangle: {size: {sx, sz}}
+    TerrainArea: {biome: terrain_biomes.farmyard, falloff: 3, priority: 1,
+      edge_noise: {amplitude: 2, scale: 7, seed: seed}}
+  }
+
+  FieldHeadland fields_n_w_land(sx: 88, sz: 81, seed: 201) { Position: {-154, 0, -182.5} }
+  FieldHeadland fields_w_n_land(sx: 81, sz: 88, seed: 202) { Position: {-178.5, 0, 174} }
+  FieldHeadland fields_w_s_land(sx: 81, sz: 88, seed: 203) { Position: {167.5, 0, 110} }
+  FieldHeadland orchard_land(sx: 73, sz: 60, seed: 204) { Position: {-178.5, 0, -121} }
+  FieldHeadland corner_se_land(sx: 78, sz: 46, seed: 205) { Position: {178, 0, 171} }
+  FieldHeadland corner_nw_land(sx: 40, sz: 40, seed: 206) { Position: {-98, 0, -191.5} }
+  Farmyard farmstead_se_yard(sx: 36, sz: 30, seed: 207) { Position: {66, 0, 142} }
+  Farmyard farmstead_sw_yard(sx: 36, sz: 30, seed: 208) { Position: {-140, 0, 104} }
+}

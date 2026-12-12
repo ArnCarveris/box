@@ -512,656 +512,125 @@ v2_meadow_trees {
       ground: v2_terrain, height_min: 0.4, height_max: 3, slope_max: 14, scale_min: 0.85, scale_max: 1.3,
       spatial_ignore: true}
   }
-  river_east_0 {
-    Position: {x: 118, z: -224}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      spacing: 4,
-      mode: ScatterPoisson,
-      seed: 31,
-      extent: [60, 110],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 9,
-      height_min: -2.4,
-      height_max: 4,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true,
-      density: 30
+  river_east_bank {
+    Path2D: {start: {138.73, 221.56}, segments: [
+      {kind: Line, end: {128.64, 177.21}},
+      {kind: Line, end: {116.82, 138.01}},
+      {kind: Line, end: {114.97, 104.86}},
+      {kind: Line, end: {121.75, 78.35}},
+      {kind: Line, end: {128.89, 41.58}},
+      {kind: Line, end: {132.99, 0.55}},
+      {kind: Line, end: {133.00, -39.73}},
+      {kind: Line, end: {134.95, -78.97}},
+      {kind: Line, end: {140.83, -123.07}},
+      {kind: Line, end: {150.78, -167.82}},
+      {kind: Line, end: {160.82, -222.00}}
+    ]}
+    near {
+      PathPlace: {path: v2_meadow_trees.river_east_bank, spacing: 4.5, side: PathSideRight,
+        items: [{townv2_AlderA, 0, 2}, {townv2_AlderB, 0, 2}, {townv2_BushA, 0, 2}, {townv2_BushB, 0, 1},
+          {townv2_Marker, 0, 3}],
+        offset: {0, 0, 2.5}, jitter_offset: 1.6, jitter_yaw: 180, scale_min: 0.8, scale_max: 1.25,
+        seed: 31, ground: v2_terrain, ground_mode: PathGroundEach}
+    }
+    far {
+      PathPlace: {path: v2_meadow_trees.river_east_bank, spacing: 7, side: PathSideRight,
+        items: [{townv2_AlderA, 0, 2}, {townv2_OakB, 0, 1}, {townv2_BushA, 0, 1}, {townv2_Marker, 0, 4}],
+        offset: {0, 0, 5.5}, jitter_offset: 2, jitter_yaw: 180, scale_min: 0.8, scale_max: 1.25,
+        seed: 32, ground: v2_terrain, ground_mode: PathGroundEach}
     }
   }
-  river_east_1 {
-    Position: {x: 118, z: -114}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      spacing: 4,
-      mode: ScatterPoisson,
-      seed: 32,
-      extent: [60, 110],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 9,
-      height_min: -2.4,
-      height_max: 4,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true,
-      density: 30
+
+  moat_outer_bank {
+    Path2D: {start: {17.38, -124.48}, segments: [
+      {kind: Line, end: {-16.66, -121.33}},
+      {kind: Line, end: {-50.23, -115.00}},
+      {kind: Line, end: {-81.64, -105.81}},
+      {kind: Line, end: {-110.27, -86.94}},
+      {kind: Line, end: {-129.00, -57.23}},
+      {kind: Line, end: {-136.35, -26.10}},
+      {kind: Line, end: {-136.1, -16}}
+    ]}
+    near {
+      PathPlace: {path: v2_meadow_trees.moat_outer_bank, spacing: 4, side: PathSideRight,
+        items: [{townv2_AlderA, 0, 2}, {townv2_AlderB, 0, 2}, {townv2_OakB, 0, 1}, {townv2_BushA, 0, 2},
+          {townv2_BushB, 0, 1}, {townv2_Marker, 0, 3}],
+        offset: {0, 0, 2.5}, jitter_offset: 1.5, jitter_yaw: 180, scale_min: 0.8, scale_max: 1.25,
+        seed: 50, ground: v2_terrain, ground_mode: PathGroundEach}
+    }
+    far {
+      PathPlace: {path: v2_meadow_trees.moat_outer_bank, spacing: 6, side: PathSideRight,
+        items: [{townv2_AlderA, 0, 2}, {townv2_OakB, 0, 1}, {townv2_BushA, 0, 2}, {townv2_Marker, 0, 4}],
+        offset: {0, 0, 6}, jitter_offset: 2, jitter_yaw: 180, scale_min: 0.8, scale_max: 1.25,
+        seed: 51, ground: v2_terrain, ground_mode: PathGroundEach}
     }
   }
-  river_east_2 {
-    Position: {x: 118, z: -4}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      spacing: 4,
-      mode: ScatterPoisson,
-      seed: 33,
-      extent: [60, 110],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 9,
-      height_min: -2.4,
-      height_max: 4,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true,
-      density: 30
+
+  moat_south_bank {
+    Path2D: {start: {-135.3, 2}, segments: [
+      {kind: Line, end: {-133.12, 33.92}},
+      {kind: Line, end: {-119.32, 66.29}},
+      {kind: Line, end: {-94.60, 91.14}},
+      {kind: Line, end: {-63.29, 105.67}},
+      {kind: Line, end: {-48, 108}}
+    ]}
+    near {
+      PathPlace: {path: v2_meadow_trees.moat_south_bank, spacing: 4, side: PathSideRight,
+        items: [{townv2_AlderA, 0, 2}, {townv2_AlderB, 0, 2}, {townv2_OakB, 0, 1}, {townv2_BushA, 0, 2},
+          {townv2_BushB, 0, 1}, {townv2_Marker, 0, 3}],
+        offset: {0, 0, 2.5}, jitter_offset: 1.5, jitter_yaw: 180, scale_min: 0.8, scale_max: 1.25,
+        seed: 52, ground: v2_terrain, ground_mode: PathGroundEach}
+    }
+    far {
+      PathPlace: {path: v2_meadow_trees.moat_south_bank, spacing: 6, side: PathSideRight,
+        items: [{townv2_AlderA, 0, 2}, {townv2_OakB, 0, 1}, {townv2_BushA, 0, 2}, {townv2_Marker, 0, 4}],
+        offset: {0, 0, 6}, jitter_offset: 2, jitter_yaw: 180, scale_min: 0.8, scale_max: 1.25,
+        seed: 53, ground: v2_terrain, ground_mode: PathGroundEach}
     }
   }
-  river_east_3 {
-    Position: {x: 118, z: 106}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      spacing: 4,
-      mode: ScatterPoisson,
-      seed: 34,
-      extent: [60, 110],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 9,
-      height_min: -2.4,
-      height_max: 4,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true,
-      density: 30
+
+  moat_gate_bank {
+    Path2D: {start: {-24, 111.9}, segments: [
+      {kind: Line, end: {-5.12, 115.49}},
+      {kind: Line, end: {21.23, 113.18}},
+      {kind: Line, end: {53.18, 105.02}},
+      {kind: Line, end: {75.60, 90.60}}
+    ]}
+    near {
+      PathPlace: {path: v2_meadow_trees.moat_gate_bank, spacing: 4.5, side: PathSideRight,
+        items: [{townv2_AlderA, 0, 2}, {townv2_BushA, 0, 2}, {townv2_BushB, 0, 1}, {townv2_Marker, 0, 4}],
+        offset: {0, 0, 2.5}, jitter_offset: 1.5, jitter_yaw: 180, scale_min: 0.8, scale_max: 1.25,
+        seed: 54, ground: v2_terrain, ground_mode: PathGroundEach}
     }
   }
-  moat_w0 {
-    Position: {x: -153, z: -110}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 30,
-      spacing: 3,
-      mode: ScatterPoisson,
-      seed: 50,
-      extent: [22, 100],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 10,
-      height_min: -1,
-      height_max: 8,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true
+
+  template RoadVerge {
+    prop road: entity = 0
+    prop seed: i32 = 0
+
+    left {
+      PathPlace: {path: road, spacing: 6, side: PathSideLeft,
+        items: [{townv2_OakA, 0, 2}, {townv2_BirchA, 0, 2}, {townv2_BirchB, 0, 1}, {townv2_AlderA, 0, 1},
+          {townv2_BushA, 0, 2}, {townv2_Marker, 0, 9}],
+        offset: {0, 0, 5}, jitter_offset: 1.8, jitter_yaw: 180, scale_min: 0.85, scale_max: 1.3,
+        seed: seed, ground: v2_terrain, ground_mode: PathGroundEach}
+    }
+    right {
+      PathPlace: {path: road, spacing: 6, side: PathSideRight,
+        items: [{townv2_OakA, 0, 2}, {townv2_BirchA, 0, 2}, {townv2_BirchB, 0, 1}, {townv2_AlderA, 0, 1},
+          {townv2_BushA, 0, 2}, {townv2_Marker, 0, 9}],
+        offset: {0, 0, 5}, jitter_offset: 1.8, jitter_yaw: 180, scale_min: 0.85, scale_max: 1.3,
+        seed: seed + 1, ground: v2_terrain, ground_mode: PathGroundEach}
     }
   }
-  moat_w1 {
-    Position: {x: -153, z: -10}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 30,
-      spacing: 3,
-      mode: ScatterPoisson,
-      seed: 51,
-      extent: [22, 100],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 10,
-      height_min: -1,
-      height_max: 8,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true
-    }
-  }
-  moat_n0 {
-    Position: {x: -110, z: -143}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 30,
-      spacing: 3,
-      mode: ScatterPoisson,
-      seed: 52,
-      extent: [110, 20],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 10,
-      height_min: -1,
-      height_max: 8,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true
-    }
-  }
-  moat_n1 {
-    Position: {z: -143, x: 0}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 30,
-      spacing: 3,
-      mode: ScatterPoisson,
-      seed: 53,
-      extent: [110, 20],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 10,
-      height_min: -1,
-      height_max: 8,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true
-    }
-  }
-  moat_s0 {
-    Position: {x: -100, z: 108}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 30,
-      spacing: 3,
-      mode: ScatterPoisson,
-      seed: 54,
-      extent: [100, 20],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 10,
-      height_min: -1,
-      height_max: 1.6,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true
-    }
-  }
-  moat_s1 {
-    Position: {z: 108, x: 0}
-    Scatter: {
-      items: [
-        {prefab: townv2_AlderA, weight: 2},
-        {prefab: townv2_AlderB, weight: 2},
-        {prefab: townv2_OakB, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {prefab: townv2_BushB, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 30,
-      spacing: 3,
-      mode: ScatterPoisson,
-      seed: 55,
-      extent: [100, 20],
-      ground: v2_terrain,
-      kinds: [moat_mud, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 10,
-      height_min: -1,
-      height_max: 1.6,
-      slope_max: 40,
-      scale_min: 0.8,
-      scale_max: 1.25,
-      spatial_ignore: true
-    }
-  }
-  road_marks_0 {
-    Position: {x: -224, z: -224}
-    Scatter: {
-      items: [
-        {prefab: townv2_Marker, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 100,
-      spacing: 1.5,
-      mode: ScatterPoisson,
-      seed: 90,
-      extent: [150, 150],
-      ground: v2_terrain,
-      kinds: [dirt_path, 0, 0, 0, 0, 0, 0, 0],
-      spatial_ignore: true
-    }
-  }
-  verge_0 {
-    Position: {x: -224, z: -224}
-    Scatter: {
-      items: [
-        {prefab: townv2_OakA, weight: 2},
-        {prefab: townv2_BirchA, weight: 2},
-        {prefab: townv2_BirchB, weight: 1},
-        {prefab: townv2_AlderA, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 40,
-      spacing: 4,
-      mode: ScatterPoisson,
-      seed: 70,
-      extent: [150, 150],
-      ground: v2_terrain,
-      kinds: [dirt_path, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 7,
-      height_min: 0.2,
-      height_max: 8,
-      slope_max: 25,
-      scale_min: 0.85,
-      scale_max: 1.3,
-      avoid: [road_marks_0, 0, 0, 0],
-      avoid_radius: 3.2,
-      spatial_ignore: true
-    }
-  }
-  road_marks_2 {
-    Position: {x: -224, z: 74}
-    Scatter: {
-      items: [
-        {prefab: townv2_Marker, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 100,
-      spacing: 1.5,
-      mode: ScatterPoisson,
-      seed: 92,
-      extent: [150, 150],
-      ground: v2_terrain,
-      kinds: [dirt_path, 0, 0, 0, 0, 0, 0, 0],
-      spatial_ignore: true
-    }
-  }
-  verge_2 {
-    Position: {x: -224, z: 74}
-    Scatter: {
-      items: [
-        {prefab: townv2_OakA, weight: 2},
-        {prefab: townv2_BirchA, weight: 2},
-        {prefab: townv2_BirchB, weight: 1},
-        {prefab: townv2_AlderA, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 40,
-      spacing: 4,
-      mode: ScatterPoisson,
-      seed: 72,
-      extent: [150, 150],
-      ground: v2_terrain,
-      kinds: [dirt_path, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 7,
-      height_min: 0.2,
-      height_max: 8,
-      slope_max: 25,
-      scale_min: 0.85,
-      scale_max: 1.3,
-      avoid: [road_marks_2, 0, 0, 0],
-      avoid_radius: 3.2,
-      spatial_ignore: true
-    }
-  }
-  road_marks_5 {
-    Position: {x: 74, z: -224}
-    Scatter: {
-      items: [
-        {prefab: townv2_Marker, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 100,
-      spacing: 1.5,
-      mode: ScatterPoisson,
-      seed: 95,
-      extent: [150, 150],
-      ground: v2_terrain,
-      kinds: [dirt_path, 0, 0, 0, 0, 0, 0, 0],
-      spatial_ignore: true
-    }
-  }
-  verge_5 {
-    Position: {x: 74, z: -224}
-    Scatter: {
-      items: [
-        {prefab: townv2_OakA, weight: 2},
-        {prefab: townv2_BirchA, weight: 2},
-        {prefab: townv2_BirchB, weight: 1},
-        {prefab: townv2_AlderA, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 40,
-      spacing: 4,
-      mode: ScatterPoisson,
-      seed: 75,
-      extent: [150, 150],
-      ground: v2_terrain,
-      kinds: [dirt_path, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 7,
-      height_min: 0.2,
-      height_max: 8,
-      slope_max: 25,
-      scale_min: 0.85,
-      scale_max: 1.3,
-      avoid: [road_marks_5, 0, 0, 0],
-      avoid_radius: 3.2,
-      spatial_ignore: true
-    }
-  }
-  road_marks_7 {
-    Position: {x: 74, z: 74}
-    Scatter: {
-      items: [
-        {prefab: townv2_Marker, weight: 1},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 100,
-      spacing: 1.5,
-      mode: ScatterPoisson,
-      seed: 97,
-      extent: [150, 150],
-      ground: v2_terrain,
-      kinds: [dirt_path, 0, 0, 0, 0, 0, 0, 0],
-      spatial_ignore: true
-    }
-  }
-  verge_7 {
-    Position: {x: 74, z: 74}
-    Scatter: {
-      items: [
-        {prefab: townv2_OakA, weight: 2},
-        {prefab: townv2_BirchA, weight: 2},
-        {prefab: townv2_BirchB, weight: 1},
-        {prefab: townv2_AlderA, weight: 1},
-        {prefab: townv2_BushA, weight: 2},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        {}
-      ],
-      density: 40,
-      spacing: 4,
-      mode: ScatterPoisson,
-      seed: 77,
-      extent: [150, 150],
-      ground: v2_terrain,
-      kinds: [dirt_path, 0, 0, 0, 0, 0, 0, 0],
-      kind_edge: 7,
-      height_min: 0.2,
-      height_max: 8,
-      slope_max: 25,
-      scale_min: 0.85,
-      scale_max: 1.3,
-      avoid: [road_marks_7, 0, 0, 0],
-      avoid_radius: 3.2,
-      spatial_ignore: true
-    }
-  }
+
+  RoadVerge verge_smiths(road: v2_terrain.smiths_road, seed: 70)
+  RoadVerge verge_north(road: v2_terrain.north_road, seed: 72)
+  RoadVerge verge_river(road: v2_terrain.river_road, seed: 74)
+  RoadVerge verge_east(road: v2_terrain.east_road, seed: 76)
+  RoadVerge verge_south(road: v2_terrain.south_road, seed: 78)
+  RoadVerge verge_mill(road: v2_terrain.mill_road, seed: 80)
+  RoadVerge verge_ford(road: v2_terrain.ford_road, seed: 82)
 }
 
 v2_orchard {

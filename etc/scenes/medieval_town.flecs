@@ -8,13 +8,15 @@ include medieval_town/farmland_textures
 include medieval_town/vegetation
 include medieval_town/buildings
 include medieval_town/effects
-include medieval_town/ground_textures
+include rocks/library
+include medieval_town/ground_materials
 include medieval_town/fittings
 include medieval_town/bailey
 include medieval_town/houses
 include medieval_town/civic
 include medieval_town/walls
 include medieval_town/ground
+include medieval_town/ground_areas
 include medieval_town/fortifications
 include medieval_town/upper
 include medieval_town/lower
@@ -127,7 +129,7 @@ player {
 $ {
   box.light.AmbientLight: {{170, 186, 214}, {156, 128, 96}, 0.8}
   box.atmosphere.Wind: {{1, 0.3}, 2, 0.5, 20}
-  box.view.Scene: {cookies: true, terrain: {texture_blend: true}}
+  box.view.Scene: {cookies: true, terrain: {texture_blend: true, triplanar: true}}
   box.app.FpsTarget: {60}
 }
 
