@@ -189,3 +189,96 @@ void ShadowReceivers_kept_cascade_adds_revealed_casters(void) {
     stbi_image_free(px[0]);
     stbi_image_free(px[1]);
 }
+
+void ShadowReceivers_thin_occluders_keep_casters_behind_them(void) {
+    int32_t visible[2] = {0};
+    unsigned char *px[2] = {NULL};
+    int32_t pass;
+    for (pass = 0; pass < 2; pass ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        App *app = ecs_singleton_get_mut(world, App);
+        app->headless = true;
+        app->unpaced = true;
+        ecs_singleton_modified(world, App);
+        ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+        ecs_singleton_set(world, AmbientLight, {.intensity = 0});
+        ecs_entity_t floor = ecs_new(world);
+        ecs_set(world, floor, Position, {0, -0.1f, 0});
+        ecs_set(world, floor, Box, {80, 0.2f, 80});
+        ecs_set(world, floor, Rgb, {255, 255, 255});
+        ecs_set(world, floor, PbrMaterial, {.roughness = 1});
+        ecs_entity_t wall = ecs_new(world);
+        ecs_set(world, wall, Position, {0, 5, -10});
+        ecs_set(world, wall, Box, {40, 10, 0.5f});
+        ecs_set(world, wall, Rgb, {255, 255, 255});
+        int32_t i;
+        for (i = 0; i < 21; i ++) {
+            ecs_entity_t pole = ecs_new(world);
+            ecs_set(world, pole, Position, {-3.0f + 0.3f * (float)i, 2, -3});
+            ecs_set(world, pole, Box, {0.05f, 4, 0.05f});
+            ecs_set(world, pole, Rgb, {255, 255, 255});
+        }
+
+        ecs_entity_t between = ecs_new(world);
+        ecs_set(world, between, Position, {0, 1, -6});
+        ecs_set(world, between, Box, {2, 0.2f, 2});
+        ecs_entity_t hidden = ecs_new(world);
+        ecs_set(world, hidden, Position, {0, 3, -20});
+        ecs_set(world, hidden, Box, {4, 0.5f, 6});
+        ecs_entity_t sun = ecs_new(world);
+        ecs_set(world, sun, Rotation, {(float)GLM_PI_2, 0, 0});
+        ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
+        ecs_entity_t camera = ecs_new(world);
+        ecs_set(world, camera, Position, {0, 2, 0});
+        ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+        ecs_entity_t view = ecs_new(world);
+        ecs_add(world, view, View);
+        View *v = ecs_get_mut(world, view, View);
+        v->camera = camera;
+        v->clear = (ClearSettings){.enabled = true, .color = {0, 0, 0, 255}};
+        v->shadows.enabled = true;
+        v->shadows.cascades = 1;
+        v->shadows.resolution = 1024;
+        v->shadows.max_distance = 40;
+        v->culling.receivers = pass == 0;
+        ecs_modified(world, view, View);
+        ecs_entity_t e = ecs_entity(world, { .name = "capture" });
+        ecs_set(world, e, Surface, {.width = 64, .height = 64,
+            .write_to_file = "thin.png", .resolution_scale = 1});
+        for (i = 0; i < 4; i ++) {
+            ecs_progress(world, 0);
+            box_render_sync(world);
+        }
+
+        box_render_gpu_stats_t stats;
+        test_assert(box_render_gpu_stats(world, &stats));
+        test_int(stats.count.errors, 0);
+        box_render_cull_stats_t cull;
+        test_bool(box_render_gpu_cull_frustum(world, view, 0, &cull), true);
+        visible[pass] = cull.visible;
+        char *path = flecs_asprintf("%s/thin.png",
+            ecs_singleton_get(world, AppStatus)->tmp_dir);
+        int w = 0, h = 0, n = 0;
+        px[pass] = stbi_load(path, &w, &h, &n, 4);
+        test_assert(px[pass] != NULL);
+        test_int(w, 64);
+        test_int(h, 64);
+        ecs_os_free(path);
+        ecs_fini(world);
+    }
+
+    test_int(visible[1], visible[0] + 1);
+    int32_t i, shaded = 0;
+    for (i = 0; i < 64 * 64 * 4; i ++) {
+        test_int(px[0][i], px[1][i]);
+    }
+
+    for (i = 0; i < 64; i ++) {
+        shaded += px[1][(40 * 64 + i) * 4] < 40;
+    }
+
+    test_assert(shaded > 4);
+    stbi_image_free(px[0]);
+    stbi_image_free(px[1]);
+}

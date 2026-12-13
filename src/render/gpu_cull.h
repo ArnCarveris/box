@@ -458,8 +458,12 @@ typedef enum box_gpu_cull_pipeline_t {
 
 /** The compute pipelines of the receivers shader, in the set of box_gpu_receivers_t */
 typedef enum box_gpu_receivers_pipeline_t {
-    BOX_GPU_RECEIVERS_MARK,         /**< Marks the texels of the receiver masks of a view that
-                                     *   hold its surfaces */
+    BOX_GPU_RECEIVERS_REDUCE,       /**< Finds the nearest and farthest depth of each block of
+                                     *   pixels of a view */
+    BOX_GPU_RECEIVERS_BLOCKS,       /**< Marks the texels of the receiver masks of a view the
+                                     *   blocks of its surfaces hold */
+    BOX_GPU_RECEIVERS_WIDE,         /**< Marks the texels of the surfaces of the blocks whose
+                                     *   bounds cover many */
     BOX_GPU_RECEIVERS_STORE,        /**< Copies the receiver masks of a view into the texture */
     BOX_GPU_RECEIVERS_FILL,         /**< Fills the receiver masks of a view that drew no depth */
     BOX_GPU_RECEIVERS_GRASS,        /**< Marks the texels the grass blades of a view cover */
@@ -524,6 +528,14 @@ typedef struct box_gpu_receivers_t {
     WGPUBuffer masks;               /**< uint32_t, the masks of the views,
                                      *   BOX_GPU_RECEIVER_VIEW_WORDS each */
     uint64_t masks_size;            /**< Bytes of the mask buffer */
+    WGPUBuffer blocks;              /**< Nearest and farthest depth of each block of 8 by 8
+                                     *   pixels of the view being marked */
+    uint64_t blocks_size;           /**< Bytes of the block buffer */
+    WGPUBuffer wide;                /**< Count, then the blocks whose bounds cover many texels */
+    uint64_t wide_size;             /**< Bytes of the wide block buffer */
+    WGPUBuffer wide_args;           /**< Indirect dispatch arguments of the wide blocks */
+    WGPUBuffer no_args;             /**< Bound in place of wide_args by the passes that do not
+                                     *   write it */
     WGPUBuffer uniforms;            /**< box_gpu_receivers_uniforms_t per view */
     uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
     WGPUTexture texture;            /**< R32Uint, the masks the cull pass reads,

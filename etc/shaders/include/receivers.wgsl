@@ -15,9 +15,9 @@ const RECEIVER_WORDS: u32 = 2048u;
 const RECEIVER_STRIDE: u32 = 64u;
 
 // The surfaces of a view that receive the shadows of its cascades, and where its receiver masks
-// go: receivers_mark sets the bits of the texels of a mask that hold a surface the view drew, or
-// that a filter of the shadow lookup of one reads, receivers_store copies the masks of the view
-// into the receivers texture.
+// go: receivers_blocks and receivers_wide set the bits of the texels of a mask that hold a
+// surface the view drew, or that a filter of the shadow lookup of one reads, receivers_store
+// copies the masks of the view into the receivers texture.
 struct Receivers {
     // World space to the light space of each cascade.
     cascades: array<mat4x4f, 4>,
