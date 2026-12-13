@@ -284,8 +284,68 @@ static void box_gpu_cull_lod_add(
     box_gpu_batch_bounds(gpu, b, job->center, job->extent);
 }
 
-/** Add the cull_lod dispatches of the level jobs of a group: consecutive jobs of one phase,
- * page and instance page share one.
+/** Get the workgroups along x a level job takes in a cull_lod dispatch.
+ *
+ * @param lj The level job
+ * @return Its parts, from 1 to BOX_GPU_CULL_LOD_PARTS
+ */
+static uint32_t box_gpu_cull_lod_parts(
+    const box_gpu_cull_lod_job_t *lj)
+{
+    uint32_t result = (lj->job.count + BOX_GPU_CULL_GROUP - 1) / BOX_GPU_CULL_GROUP;
+    result = result < BOX_GPU_CULL_LOD_PARTS ? result : BOX_GPU_CULL_LOD_PARTS;
+
+    return result ? result : 1;
+}
+
+/** Get the class of the parts of a level job: the power of two they round up to.
+ *
+ * @param lj The level job
+ * @return The class
+ */
+static int32_t box_gpu_cull_lod_class(
+    const box_gpu_cull_lod_job_t *lj)
+{
+    uint32_t parts = box_gpu_cull_lod_parts(lj) - 1;
+    int32_t result = 0;
+    while (parts) {
+        parts >>= 1;
+        result ++;
+    }
+
+    return result;
+}
+
+/** Order level jobs by phase, page, instance page and class of parts.
+ *
+ * @param a The first job
+ * @param b The second job
+ * @return Negative, zero or positive as a goes before, with or after b
+ */
+static int box_gpu_cull_lod_compare(
+    const void *a,
+    const void *b)
+{
+    const box_gpu_cull_lod_job_t *x = a, *y = b;
+    int result = (int)x->late - (int)y->late;
+    if (!result) {
+        result = (x->page > y->page) - (x->page < y->page);
+    }
+
+    if (!result) {
+        result = (x->buffer > y->buffer) - (x->buffer < y->buffer);
+    }
+
+    if (!result) {
+        result = box_gpu_cull_lod_class(x) - box_gpu_cull_lod_class(y);
+    }
+
+    return result;
+}
+
+/** Add the cull_lod dispatches of the level jobs of a group: jobs of one phase, page, instance
+ * page and class of parts share one, so a dispatch sized by its largest job runs at most twice
+ * the workgroups its jobs use.
  *
  * @param c The cull state
  * @param first First level job of the group
@@ -295,16 +355,20 @@ static void box_gpu_cull_lod_dispatches(
     int32_t first)
 {
     box_gpu_cull_lod_t *d = NULL;
-    int32_t i, count = ecs_vec_count(&c->lod_jobs);
+    int32_t i, count = ecs_vec_count(&c->lod_jobs), cls = 0;
+    if (count - first > 1) {
+        qsort(ecs_vec_get_t(&c->lod_jobs, box_gpu_cull_lod_job_t, first), (size_t)(count - first),
+            sizeof(box_gpu_cull_lod_job_t), box_gpu_cull_lod_compare);
+    }
+
     for (i = first; i < count; i ++) {
         const box_gpu_cull_lod_job_t *lj = ecs_vec_get_t(
             &c->lod_jobs, box_gpu_cull_lod_job_t, i);
-        uint32_t parts = (lj->job.count + BOX_GPU_CULL_GROUP - 1) / BOX_GPU_CULL_GROUP;
-        parts = parts < BOX_GPU_CULL_LOD_PARTS ? parts : BOX_GPU_CULL_LOD_PARTS;
-        parts = parts ? parts : 1;
+        uint32_t parts = box_gpu_cull_lod_parts(lj);
         if (!d || d->late != lj->late || d->page != lj->page || d->buffer != lj->buffer ||
-            d->count >= BOX_GPU_CULL_LOD_JOBS)
+            cls != box_gpu_cull_lod_class(lj) || d->count >= BOX_GPU_CULL_LOD_JOBS)
         {
+            cls = box_gpu_cull_lod_class(lj);
             d = ecs_vec_append_t(NULL, &c->lods, box_gpu_cull_lod_t);
             ecs_os_memset_t(d, 0, box_gpu_cull_lod_t);
             d->group = lj->group;
