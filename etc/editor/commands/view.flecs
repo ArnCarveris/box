@@ -250,11 +250,14 @@ fn frame() -> bool {
 // part of a template instance selects the instance, a click on a part of the active instance
 // selects the part. A click on a part of an instance of a prefab selects the instance, unless
 // the instance or one of its parts is active. While a prefab is edited only the instance it is
-// edited in can be picked. toggle adds to the selection or takes out of it
+// edited in can be picked. An instance placed on the GPU that draws without an entity becomes
+// one (box.world.pcg.promote). toggle adds to the selection or takes out of it
 fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
   expect_view(i)
-  const hit = box.picking.pick(scene_view_of(i), x, y).entity
+  const picked = box.picking.pick(scene_view_of(i), x, y)
   const nil: entity = 0
+  const promoted = picked.record != 0 ? box.world.pcg.promote(picked.area, picked.record) : nil
+  const hit = promoted != 0 ? promoted : picked.entity
   mut target = hit
 
   while target != 0 && target.parent() != 0 &&

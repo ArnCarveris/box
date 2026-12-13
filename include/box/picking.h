@@ -145,6 +145,10 @@ ECS_STRUCT(PickHit, {
     float distance;      /**< Distance of point along the ray */
     vec3 origin;         /**< Point on the near plane of the camera the ray starts at */
     vec3 dir;            /**< Unit direction of the ray into the scene */
+    ecs_entity_t area;   /**< pcg.Area of the instance placed on the GPU the ray hits first,
+                          *   before entity, by the bounds of its meshes, 0 for none */
+    uint64_t record;     /**< Id of that instance, which box.world.pcg.promote makes an
+                          *   entity, 0 for none */
 });
 
 /** Where a point of the scene of a view is on its surface, the result of the script function

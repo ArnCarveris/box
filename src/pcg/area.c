@@ -1422,6 +1422,27 @@ static void box_pcg_ctx_free(
     ecs_os_free(ptr);
 }
 
+/** The promote script function: make an instance a pcg.Area placed on the GPU an entity
+ * (box_pcg_promote), as the editor does with the record a click picks (PickHit.record).
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The pcg.Area entity and the id of the instance
+ * @param result Receives the entity, 0 when the area has no such record in its rings
+ */
+static void box_pcg_promote_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_entity_t area = *(ecs_entity_t*)argv[0].ptr;
+    uint64_t id = *(uint64_t*)argv[1].ptr;
+    (void)argc;
+    *(ecs_entity_t*)result->ptr = area && id && ecs_is_alive(ctx->world, area)
+        ? box_pcg_promote(ctx->world, area, id) : 0;
+}
+
 void box_world_pcg_import(
     ecs_world_t *world)
 {
@@ -1467,6 +1488,13 @@ void box_world_pcg_import(
         .query.terms = {{ .id = ecs_pair(ecs_id(EcsScript), EcsWildcard) }},
         .events = { EcsOnAdd },
         .callback = box_pcg_child_declared
+    });
+    ecs_function(world, {
+        .name = "promote",
+        .parent = ecs_lookup_child(world, ecs_get_scope(world), "pcg"),
+        .return_type = ecs_id(ecs_entity_t),
+        .params = {{ "area", ecs_id(ecs_entity_t) }, { "record", ecs_id(ecs_u64_t) }},
+        .callback = box_pcg_promote_function
     });
 
     ecs_system(world, {

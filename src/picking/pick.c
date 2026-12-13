@@ -1821,6 +1821,16 @@ void box_pick_view_at(
     box_pick_view_surface(world, st, view, &s);
     if (view && ecs_is_alive(world, view) && box_pick_view_ray(world, view, &s, point, &ray)) {
         box_pick_hit(world, st, &ray, out);
+        double origin[3] = { ray.origin[0], ray.origin[1], ray.origin[2] };
+        double reach = out->entity ? (double)out->distance :
+            ray.max_distance > 0 ? (double)ray.max_distance : 1e30;
+        double distance = 0;
+        if (!box_pcg_pick_instance(world, origin, ray.dir, reach, &out->area, &out->record,
+            &distance))
+        {
+            out->area = 0;
+            out->record = 0;
+        }
     }
 }
 

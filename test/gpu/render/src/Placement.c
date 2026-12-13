@@ -1138,3 +1138,50 @@ void Placement_pooled_draws(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_pick_view(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    PickHit hit = {0};
+    char expr[128];
+    int32_t x, y;
+    pl_settle(world, area);
+    for (y = 24; y < 48 && !hit.record; y += 2) {
+        for (x = 0; x < 64 && !hit.record; x += 2) {
+            ecs_value_t v = {0};
+            ecs_os_snprintf(expr, ECS_SIZEOF(expr), "box.picking.pick(place_view, %d, %d)", x, y);
+            test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+            test_assert(v.type == ecs_id(PickHit));
+            hit = *(const PickHit*)v.ptr;
+            ecs_ptr_free(world, v.type, v.ptr);
+        }
+    }
+
+    test_assert(hit.valid);
+    test_assert(hit.record != 0);
+    test_uint(hit.area, area);
+    ecs_entity_t hit_area = 0;
+    uint64_t id = 0;
+    double origin[3] = { hit.origin[0], hit.origin[1], hit.origin[2] };
+    double reach = hit.entity ? (double)hit.distance : 1e30;
+    test_bool(box_pcg_pick_instance(world, origin, hit.dir, reach, &hit_area, &id, NULL), true);
+    test_uint(id, hit.record);
+    ecs_value_t v = {0};
+    ecs_os_snprintf(expr, ECS_SIZEOF(expr), "box.world.pcg.promote(#%u, %llu)",
+        (uint32_t)area, (unsigned long long)hit.record);
+    test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(ecs_entity_t));
+    ecs_entity_t promoted = *(const ecs_entity_t*)v.ptr;
+    ecs_ptr_free(world, v.type, v.ptr);
+    test_assert(promoted != 0);
+    test_assert(ecs_is_alive(world, promoted));
+    test_uint(ecs_get_parent(world, promoted), area);
+    test_assert(ecs_has_pair(world, promoted, EcsIsA, ecs_lookup(world, "PlRock")));
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
