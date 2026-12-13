@@ -129,6 +129,7 @@ static void box_view_ctor(
         values[i].culling = (CullSettings){
             .enabled = true,
             .occlusion = true,
+            .receivers = true,
             .min_dimension_px = 1.0f,
             .bounds = true
         };

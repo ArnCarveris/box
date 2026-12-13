@@ -327,6 +327,8 @@ void box_render_view_init(
         view->debug.wireframe != WireframeOnly;
     v->cull.min_dimension = view->culling.min_dimension_px;
     v->cull.bounds = view->culling.enabled && view->culling.bounds;
+    v->cull.receivers = view->culling.enabled && view->culling.receivers &&
+        view->debug.wireframe != WireframeOnly;
 done:
     return;
 }

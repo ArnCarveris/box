@@ -320,9 +320,12 @@ typedef struct box_gpu_cull_frustum_t {
     vec4 clip_w;                    /**< Row of the view projection that gives clip w */
     vec4 size;                      /**< Pixels per unit at w 1, smallest size, w guard, unused */
     uint32_t flags[4];              /**< First word of its counters in the argument buffer,
-                                     *   set by the upload, its flags, two unused */
+                                     *   set by the upload, its flags, the first word of its
+                                     *   receiver mask plus one (0 for none), unused */
     vec4 light;                     /**< World position of the light of a shadow tile, w 1, w 0
                                      *   for a frustum without a light */
+    vec4 axes[2];                   /**< Rows of the light space x and y of a cascade with a
+                                     *   receiver mask */
 } box_gpu_cull_frustum_t;
 
 /** A frustum a cull group is built with */
@@ -357,6 +360,9 @@ typedef struct box_gpu_cull_uniforms_t {
  * cascades of its shadows, frustum 0 being the view, or the frustum of probe captures */
 typedef struct box_gpu_cull_group_t {
     int32_t slot;                   /**< Slot of its view in the view buffer */
+    bool casters;                   /**< It holds the cascades of a view with receiver masks,
+                                     *   recorded after the depth prepass of the view
+                                     *   (box_gpu_cull_record_casters) */
     int32_t first_view;             /**< First of its cull views */
     int32_t view_count;             /**< Its cull views, at most BOX_GPU_CULL_GROUP_VIEWS */
     int32_t first_dispatch;         /**< First of its dispatches */
@@ -450,6 +456,94 @@ typedef enum box_gpu_cull_pipeline_t {
     BOX_GPU_CULL_PIPELINES          /**< Pipelines of the set */
 } box_gpu_cull_pipeline_t;
 
+/** The compute pipelines of the receivers shader, in the set of box_gpu_receivers_t */
+typedef enum box_gpu_receivers_pipeline_t {
+    BOX_GPU_RECEIVERS_MARK,         /**< Marks the texels of the receiver masks of a view that
+                                     *   hold its surfaces */
+    BOX_GPU_RECEIVERS_STORE,        /**< Copies the receiver masks of a view into the texture */
+    BOX_GPU_RECEIVERS_FILL,         /**< Fills the receiver masks of a view that drew no depth */
+    BOX_GPU_RECEIVERS_GRASS,        /**< Marks the texels the grass blades of a view cover */
+    BOX_GPU_RECEIVERS_PIPELINES     /**< Pipelines of the set */
+} box_gpu_receivers_pipeline_t;
+
+/** Texels of the receiver mask of a cascade along each axis, as RECEIVER_TEXELS of
+ * include/receivers.wgsl */
+#define BOX_GPU_RECEIVER_TEXELS (256)
+
+/** Words of the receiver mask of a cascade, as RECEIVER_WORDS of include/receivers.wgsl */
+#define BOX_GPU_RECEIVER_WORDS (BOX_GPU_RECEIVER_TEXELS * BOX_GPU_RECEIVER_TEXELS / 32)
+
+/** Words of a row of the receivers texture, as RECEIVER_STRIDE of include/receivers.wgsl */
+#define BOX_GPU_RECEIVER_STRIDE (64)
+
+/** Words of the receiver masks of a view, one per cascade */
+#define BOX_GPU_RECEIVER_VIEW_WORDS (BOX_GPU_RECEIVER_WORDS * BOX_RENDER_SHADOW_CASCADES)
+
+/** Uniforms of the receiver masks of a view, as Receivers of include/receivers.wgsl */
+typedef struct box_gpu_receivers_uniforms_t {
+    mat4 cascades[BOX_RENDER_SHADOW_CASCADES]; /**< World space to the light space of each
+                                     *   cascade */
+    mat4 clip[BOX_RENDER_SHADOW_CASCADES]; /**< Clip space of the view to the light space of
+                                     *   each cascade */
+    float plane[4];                 /**< Plane of the view depth of the shadow distance */
+    float plane_clip[4];            /**< That plane in clip space of the view */
+    float world_w[4];               /**< Row of the w of a world position from a clip space
+                                     *   position of the view */
+    uint32_t info[4];               /**< Cascades, first word of its masks, first row of its
+                                     *   masks in the texture, the shadow distance as bits */
+    uint32_t grow[4];               /**< Texels each mask grows by around a surface */
+    uint32_t kept[4];               /**< 1 for a cascade that keeps its render */
+    float depth[4];                 /**< Clip depth of each cascade per half extent */
+    float edge[4];                  /**< Margin of the boxes of the cascades and the band their
+                                     *   lookups blend into the next one over */
+    float slack[4];                 /**< Half extents of each cascade a position can be off from
+                                     *   the edge of its box and still have a lookup pick it */
+    float scale[4];                 /**< Half extents of each cascade per world unit */
+} box_gpu_receivers_uniforms_t;
+
+/** Bytes between the uniforms of the receiver masks of two views, the dynamic offset alignment */
+#define BOX_GPU_RECEIVERS_STRIDE (768u)
+
+/** The receiver masks of a view in the target being rendered */
+typedef struct box_gpu_receivers_view_t {
+    int32_t slot;                   /**< Slot of the view in the view buffer */
+    int32_t cascades;               /**< Its cascades, a mask each */
+} box_gpu_receivers_view_t;
+
+/** The receiver masks of the views of the target being rendered: what their cascades draw is
+ * culled to the casters whose shadow falls on a surface the view drew in its depth prepass, or
+ * on a blended surface it draws in front of that depth */
+typedef struct box_gpu_receivers_t {
+    WGPUBindGroupLayout layout;     /**< Binds the uniforms, depths, masks and texture */
+    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the mask passes */
+    WGPUBindGroupLayout grass_layout; /**< Binds the uniforms, masks and the blades and counters
+                                     *   of a Grass */
+    WGPUPipelineLayout grass_pipeline_layout; /**< Pipeline layout of the grass marks */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_receivers_pipeline_t */
+    ecs_vec_t placed;               /**< box_gpu_grass_placed_t of the view being marked */
+    WGPUBuffer masks;               /**< uint32_t, the masks of the views,
+                                     *   BOX_GPU_RECEIVER_VIEW_WORDS each */
+    uint64_t masks_size;            /**< Bytes of the mask buffer */
+    WGPUBuffer uniforms;            /**< box_gpu_receivers_uniforms_t per view */
+    uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
+    WGPUTexture texture;            /**< R32Uint, the masks the cull pass reads,
+                                     *   BOX_GPU_RECEIVER_STRIDE words wide */
+    WGPUTextureView view;           /**< View of the texture */
+    uint32_t rows;                  /**< Rows of the texture */
+    WGPUTexture depth;              /**< Depth the blended surfaces of a view draw into
+                                     *   (box_gpu_receivers_depth) */
+    WGPUTextureView depth_view;     /**< View of that depth */
+    uint32_t depth_width;           /**< Width of that depth */
+    uint32_t depth_height;          /**< Height of that depth */
+    WGPUBuffer no_kept;             /**< Kept masks of a view without a cascade store */
+    WGPUTexture no_depth;           /**< Depth the fill pass binds */
+    WGPUTextureView no_depth_view;  /**< View of that depth */
+    ecs_vec_t views;                /**< box_gpu_receivers_view_t of the target */
+    ecs_vec_t uniform_data;         /**< Bytes of the uniforms */
+    ecs_vec_t groups;               /**< box_gpu_cached_group_t of the mask passes */
+    ecs_vec_t grass_groups;         /**< box_gpu_cached_group_t of the grass marks */
+} box_gpu_receivers_t;
+
 /** Cull pass state: the frustums, draws and buffers of the target being rendered */
 typedef struct box_gpu_cull_t {
     WGPUBindGroupLayout layout;     /**< Bind group layout of the cull pass */
@@ -523,6 +617,8 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t pool_runs;            /**< box_gpu_cull_lod_t, the cull_pool dispatches */
     ecs_map_t pool_index;           /**< Key to pool plus one, of the view being pooled */
     bool pooling;                   /**< The groups being added pool their placed batches */
+    bool casters;                   /**< The groups being added are casters groups */
+    box_gpu_receivers_t receivers;  /**< The receiver masks of the target */
     uint32_t draw_serial;           /**< Draw runs begun, the serial of the last one */
     int32_t lod_levels;             /**< Levels of detail of the group being added, 0 for none */
     uint32_t exclude_page;          /**< Instance page of the instance the jobs of the group
@@ -873,6 +969,120 @@ bool box_gpu_cull_record_all(
 void box_gpu_cull_record(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
+    int32_t slot);
+
+/** Check whether the cascades of a view cull their casters by receiver masks, recorded with
+ * box_gpu_cull_record_casters after the depth prepass of the view.
+ *
+ * @param gpu The backend
+ * @param slot Slot of the view in the view buffer
+ * @return Whether the view has receiver masks
+ */
+bool box_gpu_cull_masked(
+    box_gpu_t *gpu,
+    int32_t slot);
+
+/** Record the receiver masks of a view from the depth its prepass drew, then the cull of its
+ * cascades against them. Call after the depth prepass, before the cascades render.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param depth The depth of the view, NULL when it drew no prepass, which keeps every caster
+ * @param blended Its depth with its blended surfaces, NULL for none
+ * @param width Width of the depth
+ * @param height Height of the depth
+ * @param slot Slot of the view in the view buffer
+ */
+void box_gpu_cull_record_casters(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    WGPUTextureView depth,
+    WGPUTextureView blended,
+    uint32_t width,
+    uint32_t height,
+    int32_t slot);
+
+/** Create the layouts and texture of the receiver masks.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_receivers_init(
+    box_gpu_t *gpu);
+
+/** Release the buffers, texture and layouts of the receiver masks.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_receivers_fini(
+    box_gpu_t *gpu);
+
+/** Forget the receiver masks of the previous target.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_receivers_begin(
+    box_gpu_t *gpu);
+
+/** Add the receiver masks of a view.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @param inv_view_proj Clip space of the view to world space
+ * @param u Uniforms of the view, with its cascades
+ * @param kept Cascades that keep their render and add casters to it
+ * @param reach World units a shadow lookup of a surface reads behind it, for a diffuse
+ * transmission
+ * @return Index of its masks, the first word of the mask of cascade c is index *
+ * BOX_GPU_RECEIVER_VIEW_WORDS + c * BOX_GPU_RECEIVER_WORDS
+ */
+int32_t box_gpu_receivers_add(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    int32_t slot,
+    mat4 inv_view_proj,
+    const box_gpu_view_uniforms_t *u,
+    uint32_t kept,
+    float reach);
+
+/** Upload the receiver masks and uniforms of the target, growing the texture to hold them.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_receivers_upload(
+    box_gpu_t *gpu);
+
+/** Get the depth the blended surfaces of a view draw into for its receiver masks, the size of
+ * the depth of the view. The nearest of them that is in front of the depth of the view, where
+ * one is, starts the stretch of the view ray that holds every surface the pixel blends.
+ *
+ * @param gpu The backend
+ * @param width Width of the depth of the view
+ * @param height Height of the depth of the view
+ * @return The depth to draw the blended surfaces into
+ */
+WGPUTextureView box_gpu_receivers_depth(
+    box_gpu_t *gpu,
+    uint32_t width,
+    uint32_t height);
+
+/** Record the passes that fill the masks of a view in the receivers texture.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param depth Depth of the view, NULL to fill its masks
+ * @param blended Depth with its blended surfaces (box_gpu_receivers_depth), NULL for none
+ * @param width Width of the depths
+ * @param height Height of the depths
+ * @param slot Slot of the view in the view buffer
+ */
+void box_gpu_receivers_record(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    WGPUTextureView depth,
+    WGPUTextureView blended,
+    uint32_t width,
+    uint32_t height,
     int32_t slot);
 
 /** Check whether a view culls by occlusion and draws in two phases.

@@ -103,11 +103,15 @@ ECS_STRUCT(ShadowSettings, {
 /** Culling settings of a view, applied as specified: all zero draws every instance.
  *
  * Occlusion tests against what the view drew first in the same frame, so an instance that comes
- * into view is drawn at once however fast the camera moves. Cascades cull by frustum only.
+ * into view is drawn at once however fast the camera moves. Cascades cull by frustum, and with
+ * receivers by the surfaces the view draws in the same frame.
  */
 ECS_STRUCT(CullSettings, {
     bool enabled;           /**< Cull by frustum and size, false draws every instance */
     bool occlusion;         /**< Also cull instances hidden behind what the view drew */
+    bool receivers;         /**< Also leave out of a cascade that renders every frame the
+                             *   casters whose shadow falls on no surface the view draws; needs
+                             *   a depth prepass, default true */
     float min_dimension_px; /**< Projected size in pixels below which an instance is culled */
     bool bounds;            /**< Skip whole batches in a frustum (the view, a cascade) whose
                              *   instance box is outside it or too small there, before GPU

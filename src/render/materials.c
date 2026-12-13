@@ -1475,6 +1475,12 @@ void box_draws_materials_send(
     }
 
     p->transmission_roughness = m->transmission_roughness;
+    const box_render_material_t *records = ecs_vec_first_t(&m->records, box_render_material_t);
+    p->diffuse_thickness = 0.0f;
+    for (i = 0; i < (int32_t)total; i ++) {
+        float thickness = records[i].water_depth == 0.0f ? records[i].thickness : 0.0f;
+        p->diffuse_thickness = glm_max(p->diffuse_thickness, thickness);
+    }
 
     if (!m->capacity || total > m->capacity) {
         uint32_t capacity = m->capacity ? m->capacity : BOX_RENDER_MATERIALS_MIN;

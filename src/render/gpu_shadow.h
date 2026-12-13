@@ -120,6 +120,8 @@ typedef struct box_gpu_cascade_store_t {
                                      *   render origin of the backend */
     uint32_t valid;                 /**< Mask of the layers that hold the render of their fit */
     uint32_t casters_valid;         /**< Mask of the layers whose casters the copy holds */
+    WGPUBuffer received;            /**< Receiver mask of each layer: the texels whose casters
+                                     *   it holds, BOX_GPU_RECEIVER_WORDS each */
     mat4 proj;                      /**< Projection of the view the fits were made with */
     int32_t revision;               /**< Revision of the shadow shader the layers rendered with */
     int64_t frame;                  /**< Frame of the last packet that rendered the view */
@@ -132,6 +134,8 @@ typedef struct box_gpu_cascade_slot_t {
     uint32_t live;                  /**< Mask of the cascades the grass casts into */
     uint32_t grass;                 /**< Mask of the cascades that keep their casters, restored
                                      *   from the copy of the store, and render only the grass */
+    uint32_t delta;                 /**< Mask of the kept cascades that add the casters of the
+                                     *   receivers their mask does not hold yet */
 } box_gpu_cascade_slot_t;
 
 #define BOX_GPU_ATLAS_FRUSTUM(tile, octant) ((tile) * BOX_RENDER_SHADOW_OCTANTS + (octant))
@@ -389,6 +393,27 @@ void box_gpu_shadow_uniforms(
     int64_t frame,
     uint32_t live,
     box_gpu_view_uniforms_t *u);
+
+/** Let the kept cascades of a view with receiver masks add the casters of the receivers their
+ * render did not hold, into the depth they keep: the cascades whose layer holds a render.
+ *
+ * @param gpu The backend
+ * @param slot Slot of the view in the view buffer
+ * @return Mask of those cascades
+ */
+uint32_t box_gpu_shadow_delta(
+    box_gpu_t *gpu,
+    int32_t slot);
+
+/** Get the receiver masks of the layers of the cascade store of a view.
+ *
+ * @param gpu The backend
+ * @param slot Slot of the view in the view buffer
+ * @return The masks, NULL for a view without a store
+ */
+WGPUBuffer box_gpu_shadow_received(
+    box_gpu_t *gpu,
+    int32_t slot);
 
 /** Get the cascades of a view that render in the packet, after box_gpu_shadow_uniforms.
  *

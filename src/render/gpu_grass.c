@@ -822,6 +822,32 @@ done:
     return;
 }
 
+void box_gpu_grass_placed(
+    box_gpu_t *gpu,
+    ecs_vec_t *out)
+{
+    box_gpu_grass_t *s = gpu->grass;
+    ecs_vec_clear(out);
+    if (!s || !s->view) {
+        goto done;
+    }
+
+    ecs_map_iter_t it = ecs_map_iter(&s->entities);
+    while (ecs_map_next(&it)) {
+        box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
+        if (e->recorded == s->recording && e->recorded && e->blades && e->counters) {
+            *ecs_vec_append_t(NULL, out, box_gpu_grass_placed_t) = (box_gpu_grass_placed_t){
+                .blades = e->blades,
+                .size = (uint64_t)e->capacity * BOX_GRASS_LODS * sizeof(box_gpu_grass_blade_t),
+                .counters = e->counters
+            };
+        }
+    }
+
+done:
+    return;
+}
+
 bool box_gpu_grass_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,

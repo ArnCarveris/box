@@ -51,11 +51,13 @@ void box_gpu_cull_init(
     ecs_os_mutex_lock(gpu->lock);
     gpu->cull = c;
     ecs_os_mutex_unlock(gpu->lock);
-    WGPUBindGroupLayoutEntry entries[7] = {
+    WGPUBindGroupLayoutEntry entries[8] = {
         box_gpu_entry_dynamic(0, WGPUShaderStage_Compute, sizeof(box_gpu_cull_uniforms_t)),
         box_gpu_entry_readonly(1, WGPUShaderStage_Compute, 0),
         box_gpu_entry_storage(2, WGPUShaderStage_Compute),
         box_gpu_entry_storage(3, WGPUShaderStage_Compute),
+        box_gpu_entry_texture(4, WGPUShaderStage_Compute, WGPUTextureSampleType_Uint,
+            WGPUTextureViewDimension_2D),
         box_gpu_entry_readonly(5, WGPUShaderStage_Compute, 0),
         box_gpu_entry_storage(6, WGPUShaderStage_Compute),
         box_gpu_entry_dynamic(7, WGPUShaderStage_Compute, BOX_GPU_CULL_FRUSTUMS_SIZE)
@@ -75,8 +77,9 @@ void box_gpu_cull_init(
         .size = sizeof(box_render_transform_t)
     });
     c->layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = entries });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
     box_gpu_hiz_init(gpu);
+    box_gpu_receivers_init(gpu);
     WGPUBindGroupLayout groups[3] = { c->layout, gpu->transform_layout, c->history_layout };
     c->pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
@@ -136,6 +139,7 @@ void box_gpu_cull_fini(
     }
 
     ecs_vec_fini_t(NULL, &c->glass, box_gpu_cull_glass_t);
+    box_gpu_receivers_fini(gpu);
 
     ecs_os_mutex_lock(gpu->lock);
     ecs_vec_fini_t(NULL, &c->status, box_render_cull_status_t);
@@ -369,6 +373,7 @@ void box_gpu_cull_begin(
     }
 
     box_gpu_cull_reset(gpu);
+    box_gpu_receivers_begin(gpu);
 }
 
 /** Make the buffers of a page hold its slots and lists, upload its lists and bind it. The lists
@@ -397,16 +402,17 @@ static void box_gpu_cull_page_upload(
         (uint64_t)lists * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
     scan_new = box_gpu_buffer_reserve(gpu, &pg->scan, &pg->scan_size,
         (uint64_t)pg->scan_used * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
-    WGPUBindGroupEntry entries[7] = {
+    WGPUBindGroupEntry entries[8] = {
         { .binding = 0, .buffer = c->uniforms, .size = sizeof(box_gpu_cull_uniforms_t) },
         { .binding = 1, .buffer = c->jobs, .size = c->jobs_size },
         { .binding = 2, .buffer = pg->visible, .size = pg->visible_size },
         { .binding = 3, .buffer = c->args, .size = c->args_size },
+        { .binding = 4, .textureView = c->receivers.view },
         { .binding = 5, .buffer = pg->lists, .size = pg->lists_size },
         { .binding = 6, .buffer = pg->scan, .size = pg->scan_size },
         { .binding = 7, .buffer = c->uniforms, .size = BOX_GPU_CULL_FRUSTUMS_SIZE }
     };
-    box_gpu_group_get(gpu, &pg->group, c->layout, entries, 7);
+    box_gpu_group_get(gpu, &pg->group, c->layout, entries, 8);
 
     if (lists) {
         box_gpu_write_changed(gpu, &pg->list_written, lists_new, pg->lists, 0,
@@ -698,6 +704,7 @@ void box_gpu_cull_upload(
         goto done;
     }
 
+    box_gpu_receivers_upload(gpu);
     box_gpu_cull_counters(c);
     box_gpu_cull_tables(gpu);
     box_gpu_cull_lod_upload(gpu, &c->lod_jobs, &c->lods);
@@ -822,20 +829,23 @@ static void box_gpu_cull_rows(
     out[1] = (count + BOX_GPU_CULL_WRITE_ROW - 1) / BOX_GPU_CULL_WRITE_ROW;
 }
 
-/** Check whether a cull group belongs to a slot.
+/** Check whether a cull group belongs to a slot and to the dispatches being recorded.
  *
  * @param c The cull state
  * @param group Index of the cull group
  * @param slot Slot of the view in the view buffer, -1 for every group
+ * @param casters Record the casters groups of the slot instead of its other groups
  * @return Whether the group is recorded for the slot
  */
 static bool box_gpu_cull_slot(
     box_gpu_cull_t *c,
     int32_t group,
-    int32_t slot)
+    int32_t slot,
+    bool casters)
 {
-    return slot == -1 ||
-        ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group)->slot == slot;
+    const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
+
+    return slot == -1 || (g->slot == slot && g->casters == casters);
 }
 
 /** Record the dispatches of the cull groups of a slot in one phase.
@@ -852,12 +862,14 @@ static bool box_gpu_cull_slot(
  * @param encoder The encoder of the frame
  * @param slot Slot of the view in the view buffer, -1 for every cull group
  * @param late Record the late dispatches instead of the others
+ * @param casters Record the casters groups of the slot instead of its other groups
  */
 static void box_gpu_cull_dispatches(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     int32_t slot,
-    bool late)
+    bool late,
+    bool casters)
 {
     box_gpu_cull_t *c = gpu->cull;
     WGPUComputePassEncoder pass = NULL;
@@ -871,7 +883,7 @@ static void box_gpu_cull_dispatches(
 
     for (i = 0; i < ecs_vec_count(&c->groups); i ++) {
         const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, i);
-        if (!box_gpu_cull_slot(c, i, slot)) {
+        if (!box_gpu_cull_slot(c, i, slot, casters)) {
             continue;
         }
 
@@ -903,7 +915,7 @@ static void box_gpu_cull_dispatches(
         const box_gpu_cull_group_t *g = ecs_vec_get_t(
             &c->groups, box_gpu_cull_group_t, r->group);
         uint32_t groups[2];
-        if (!box_gpu_cull_slot(c, r->group, slot) || r->late != late) {
+        if (!box_gpu_cull_slot(c, r->group, slot, casters) || r->late != late) {
             continue;
         }
 
@@ -930,7 +942,7 @@ static void box_gpu_cull_dispatches(
             const box_gpu_cull_group_t *g = ecs_vec_get_t(
                 &c->groups, box_gpu_cull_group_t, t->group);
             uint32_t groups[2];
-            if (!box_gpu_cull_slot(c, t->group, slot) || t->late != late) {
+            if (!box_gpu_cull_slot(c, t->group, slot, casters) || t->late != late) {
                 continue;
             }
 
@@ -958,7 +970,7 @@ static void box_gpu_cull_dispatches(
             const box_gpu_cull_group_t *g = ecs_vec_get_t(
                 &c->groups, box_gpu_cull_group_t, l->group);
             uint32_t groups[2] = { l->parts, l->count };
-            if (!box_gpu_cull_slot(c, l->group, slot) || l->late != late) {
+            if (!box_gpu_cull_slot(c, l->group, slot, casters) || l->late != late) {
                 continue;
             }
 
@@ -989,14 +1001,14 @@ void box_gpu_cull_record(
     WGPUCommandEncoder encoder,
     int32_t slot)
 {
-    box_gpu_cull_dispatches(gpu, encoder, slot, false);
+    box_gpu_cull_dispatches(gpu, encoder, slot, false, false);
 }
 
 bool box_gpu_cull_record_all(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder)
 {
-    box_gpu_cull_dispatches(gpu, encoder, -1, false);
+    box_gpu_cull_dispatches(gpu, encoder, -1, false, false);
 
     return ecs_vec_count(&gpu->cull->dispatches) && gpu->cull->bound &&
         box_gpu_compute_set_pipeline(&gpu->cull->pipelines, 0);
@@ -1021,6 +1033,41 @@ const box_gpu_cull_view_t* box_gpu_cull_view(
 
 done:
     return result;
+}
+
+bool box_gpu_cull_masked(
+    box_gpu_t *gpu,
+    int32_t slot)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    bool result = false;
+    int32_t i;
+    for (i = 0; c->bound && i < ecs_vec_count(&c->groups) && !result; i ++) {
+        const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, i);
+        result = g->slot == slot && g->casters;
+    }
+
+    return result;
+}
+
+void box_gpu_cull_record_casters(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    WGPUTextureView depth,
+    WGPUTextureView blended,
+    uint32_t width,
+    uint32_t height,
+    int32_t slot)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    if (!c->bound || !box_gpu_cull_pipelines(gpu)) {
+        goto done;
+    }
+
+    box_gpu_receivers_record(gpu, encoder, depth, blended, width, height, slot);
+    box_gpu_cull_dispatches(gpu, encoder, slot, false, true);
+done:
+    return;
 }
 
 bool box_gpu_cull_occludes(
@@ -1049,7 +1096,7 @@ void box_gpu_cull_record_late(
         box_gpu_hiz_build(gpu, encoder, cv->hiz, depth);
     }
 
-    box_gpu_cull_dispatches(gpu, encoder, slot, true);
+    box_gpu_cull_dispatches(gpu, encoder, slot, true, false);
     for (d = cv->first_draw; d < cv->first_draw + cv->draw_count; d ++) {
         box_gpu_cull_draw_t *draw = ecs_vec_get_t(&gpu->cull->draws, box_gpu_cull_draw_t, d);
         draw->merged = draw->levels && draw->late != UINT32_MAX;

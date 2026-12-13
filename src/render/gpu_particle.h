@@ -53,6 +53,26 @@ bool box_gpu_particles_soft(
 void box_gpu_particles_cull_begin(
     box_gpu_t *gpu);
 
+/** Mark the texels of the receiver masks of a view that its lit particles in its frustum cover,
+ * after its particle cull was recorded.
+ *
+ * @param gpu The backend
+ * @param pass The compute pass
+ * @param slot Slot of the view in the view buffer
+ * @param uniforms The receiver uniforms
+ * @param offset Offset of those of the view
+ * @param masks The receiver masks
+ * @param masks_size Bytes of the masks
+ */
+void box_gpu_particles_receivers(
+    box_gpu_t *gpu,
+    WGPUComputePassEncoder pass,
+    int32_t slot,
+    WGPUBuffer uniforms,
+    uint32_t offset,
+    WGPUBuffer masks,
+    uint64_t masks_size);
+
 /** Add the cull of the particles of the scene of a view, or of a planar reflection of one, by
  * the camera it culls with. A view without CullSettings.enabled keeps every particle.
  *

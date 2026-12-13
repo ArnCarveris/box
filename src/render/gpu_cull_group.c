@@ -14,6 +14,7 @@
 #include "gpu_batch.h"
 #include "packet_light.h"
 #include "gpu_cull.h"
+#include "packet_material.h"
 #include "gpu_shadow.h"
 #include "shadows.h"
 #include <stdlib.h>
@@ -1135,6 +1136,7 @@ static void box_gpu_cull_group_add(
     box_gpu_cull_group_t *g = ecs_vec_append_t(NULL, &c->groups, box_gpu_cull_group_t);
     ecs_os_memset_t(g, 0, box_gpu_cull_group_t);
     g->slot = frustums[0].slot;
+    g->casters = c->casters;
     g->first_view = ecs_vec_count(&c->views);
     g->view_count = count;
     g->first_dispatch = ecs_vec_count(&c->dispatches);
@@ -1167,7 +1169,6 @@ static void box_gpu_cull_group_add(
         block[f] = fd->frustum;
         block[f].flags[0] = 0;
         block[f].flags[1] = cv->flags;
-        block[f].flags[2] = 0;
         block[f].flags[3] = 0;
     }
 
@@ -1435,6 +1436,73 @@ static void box_gpu_cull_lod_end(
     c->lod_levels = 0;
 }
 
+/** Give a cascade its receiver mask: the rows of its light space x and y and the first word of
+ * the mask.
+ *
+ * @param desc The cascade
+ * @param m World space to the light space of the cascade
+ * @param receivers Index of the masks of the view
+ * @param cascade The cascade
+ */
+static void box_gpu_cull_receiver_axes(
+    box_gpu_cull_desc_t *desc,
+    mat4 m,
+    int32_t receivers,
+    int32_t cascade)
+{
+    int32_t k, j;
+    for (k = 0; k < 2; k ++) {
+        for (j = 0; j < 4; j ++) {
+            desc->frustum.axes[k][j] = m[j][k];
+        }
+    }
+
+    desc->frustum.flags[2] = 1u + (uint32_t)(receivers * BOX_GPU_RECEIVER_VIEW_WORDS +
+        cascade * BOX_GPU_RECEIVER_WORDS);
+}
+
+/** Add the receiver masks of a view whose cascades cull their casters by the surfaces it draws:
+ * a lit view with a depth prepass and cascades, with no planar reflection or fog volume, whose
+ * surfaces its depths and particles do not hold.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @param lens The lens of the view
+ * @param u Uniforms of the view, with its cascades
+ * @param kept Receives the cascades that keep their render and add the casters their mask did
+ * not hold yet
+ * @return Index of the masks of the view, -1 for a view without
+ */
+static int32_t box_gpu_cull_receivers(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    int32_t slot,
+    const box_gpu_lens_t *lens,
+    const box_gpu_view_uniforms_t *u,
+    uint32_t *kept)
+{
+    int32_t result = -1;
+    mat4 inv;
+    *kept = 0;
+    if (!v->shadows.enabled || v->shadows.cascades < 1 || !v->cull.enabled ||
+        !v->cull.receivers || !v->lights.enabled ||
+        !(v->features & BOX_RENDER_FEATURE_DEPTH_PREPASS) ||
+        !box_camera_has_depth(&v->camera_data) || v->planar_count > 0 ||
+        (v->fog_count > 0 && v->light_settings.fog_volumes))
+    {
+        goto done;
+    }
+
+    glm_mat4_inv(ECS_CONST_CAST(vec4*, lens->view_proj), inv);
+    *kept = box_gpu_shadow_delta(gpu, slot);
+    result = box_gpu_receivers_add(gpu, v, slot, inv, u, *kept, packet->diffuse_thickness);
+done:
+    return result;
+}
+
 void box_gpu_cull_add(
     box_gpu_t *gpu,
     box_gpu_target_t *t,
@@ -1481,10 +1549,13 @@ void box_gpu_cull_add(
         view.flags |= BOX_GPU_CULL_HISTORY;
     }
 
+    uint32_t kept = 0;
+    int32_t receivers = cascades
+        ? box_gpu_cull_receivers(gpu, packet, v, slot, lens, u, &kept) : -1;
     ecs_vec_clear(&c->frustums);
     *ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t) = view;
     for (i = 0; i < count; i ++) {
-        if (i < cascades && !(renders & (1u << i))) {
+        if (i < cascades && !((renders | kept) & (1u << i))) {
             continue;
         }
 
@@ -1500,13 +1571,25 @@ void box_gpu_cull_add(
             } else {
                 box_gpu_cull_planes(m, cascade->frustum.planes);
             }
+
+            if (receivers >= 0 && i < cascades) {
+                box_gpu_cull_receiver_axes(cascade, m, receivers, i);
+            }
         }
     }
 
+    int32_t split = receivers >= 0 ? 1 : ecs_vec_count(&c->frustums);
+    box_gpu_cull_desc_t *frustums = ecs_vec_first(&c->frustums);
     box_gpu_cull_lod_begin(c, v, lens->camera, &base);
     c->pooling = true;
-    box_gpu_cull_groups_add(gpu, packet, v->scene, ecs_vec_first(&c->frustums),
-        ecs_vec_count(&c->frustums), &base, history, hiz);
+    box_gpu_cull_groups_add(gpu, packet, v->scene, frustums, split, &base, history, hiz);
+    if (split < ecs_vec_count(&c->frustums)) {
+        c->casters = true;
+        box_gpu_cull_groups_add(gpu, packet, v->scene, &frustums[split],
+            ecs_vec_count(&c->frustums) - split, &base, NULL, NULL);
+        c->casters = false;
+    }
+
     c->pooling = false;
     box_gpu_cull_lod_end(c);
 }

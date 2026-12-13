@@ -343,6 +343,23 @@ void box_gpu_grass_end(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
+/** The blades a Grass placed for the view being drawn */
+typedef struct box_gpu_grass_placed_t {
+    WGPUBuffer blades;              /**< Its blades, a range of capacity per level */
+    uint64_t size;                  /**< Bytes of the blades */
+    WGPUBuffer counters;            /**< Its indirect arguments and counts */
+} box_gpu_grass_placed_t;
+
+/** Get the Grass entities that placed blades for the view being drawn, after its placements
+ * were recorded.
+ *
+ * @param gpu The backend
+ * @param out Receives a box_gpu_grass_placed_t per Grass, cleared first
+ */
+void box_gpu_grass_placed(
+    box_gpu_t *gpu,
+    ecs_vec_t *out);
+
 /** Check whether a view draws grass: it is lit, has a depth, is not an impostor frame nor
  * WireframeOnly and a Grass of its scene has its buffers and pipelines.
  *

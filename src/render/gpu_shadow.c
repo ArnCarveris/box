@@ -92,6 +92,7 @@ static void box_gpu_cascade_store_free(
 {
     box_gpu_shadow_map_free(&store->map);
     BOX_GPU_RELEASE(store->casters, wgpuTextureRelease);
+    BOX_GPU_RELEASE(store->received, wgpuBufferRelease);
     store->valid = 0;
     store->casters_valid = 0;
 }
@@ -390,6 +391,45 @@ static const box_gpu_cascade_slot_t* box_gpu_cascade_slot(
         : NULL;
 }
 
+uint32_t box_gpu_shadow_delta(
+    box_gpu_t *gpu,
+    int32_t slot)
+{
+    box_gpu_cascade_slot_t *cs = ECS_CONST_CAST(box_gpu_cascade_slot_t*,
+        box_gpu_cascade_slot(gpu, slot));
+    box_gpu_cascade_store_t *store = cs && cs->store >= 0
+        ? ecs_vec_get_t(&gpu->shadows->cascade_stores, box_gpu_cascade_store_t, cs->store)
+        : NULL;
+    uint32_t result = 0;
+    if (!store) {
+        goto done;
+    }
+
+    if (!store->received) {
+        store->received = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+            .usage = WGPUBufferUsage_Storage,
+            .size = (uint64_t)BOX_GPU_RECEIVER_VIEW_WORDS * sizeof(uint32_t)
+        });
+    }
+
+    result = store->valid & ~cs->renders & ((1u << store->map.cascades) - 1u);
+    cs->delta = result;
+done:
+    return result;
+}
+
+WGPUBuffer box_gpu_shadow_received(
+    box_gpu_t *gpu,
+    int32_t slot)
+{
+    const box_gpu_cascade_slot_t *cs = box_gpu_cascade_slot(gpu, slot);
+    const box_gpu_cascade_store_t *store = cs && cs->store >= 0
+        ? ecs_vec_get_t(&gpu->shadows->cascade_stores, box_gpu_cascade_store_t, cs->store)
+        : NULL;
+
+    return store ? store->received : NULL;
+}
+
 uint32_t box_gpu_shadow_renders(
     box_gpu_t *gpu,
     int32_t slot)
@@ -423,6 +463,7 @@ void box_gpu_shadow_uniforms(
     cs->renders = 0;
     cs->live = 0;
     cs->grass = 0;
+    cs->delta = 0;
     if (!s->enabled || n < 1 || n > BOX_RENDER_SHADOW_CASCADES) {
         goto done;
     }
@@ -538,15 +579,19 @@ void box_gpu_shadow_render(
             ? (WGPUExtent3D){ (uint32_t)store->map.resolution,
                 (uint32_t)store->map.resolution, 1 }
             : (WGPUExtent3D){ 0 };
+        bool delta = (cs->delta & (1u << i)) != 0;
         if (cs->grass & (1u << i)) {
             box_gpu_encoder_copy_texture(encoder, &copy, &layer, &extent);
+        }
+
+        if ((cs->grass & (1u << i)) && !delta) {
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
                 &gpu->shadows->cascade_blocks.data, uint8_t, offset), false);
             gpu->pending.shadow_cascades_kept ++;
             continue;
         }
 
-        if (!(cs->renders & (1u << i))) {
+        if (!(cs->renders & (1u << i)) && !delta) {
             gpu->pending.shadow_cascades_kept ++;
             continue;
         }
@@ -555,7 +600,7 @@ void box_gpu_shadow_render(
         bool complete = false;
         WGPURenderPassDepthStencilAttachment depth = {
             .view = layers[i],
-            .depthLoadOp = WGPULoadOp_Clear,
+            .depthLoadOp = delta ? WGPULoadOp_Load : WGPULoadOp_Clear,
             .depthStoreOp = WGPUStoreOp_Store,
             .depthClearValue = 0.0f
         };
@@ -573,8 +618,17 @@ void box_gpu_shadow_render(
             box_gpu_encoder_copy_texture(encoder, &layer, &copy, &extent);
         }
 
-        box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-            &gpu->shadows->cascade_blocks.data, uint8_t, offset), false);
+        if (!delta || (cs->grass & (1u << i))) {
+            box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
+                &gpu->shadows->cascade_blocks.data, uint8_t, offset), false);
+        }
+
+        if (delta) {
+            gpu->pending.shadow_cascades_kept ++;
+            store->valid &= complete ? ~0u : ~(1u << i);
+            continue;
+        }
+
         gpu->pending.shadow_cascades ++;
         if (store && complete) {
             store->valid |= 1u << i;

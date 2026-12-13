@@ -37,6 +37,8 @@
     X(SHADOW_CLIP, "shadow_clip", "shadow", "BOX_SHADOW_CLIP_DISTANCES") \
     /** The engine compute shader that culls the instances of a view */ \
     X(CULL, "cull", "cull", NULL) \
+    /** The engine compute shader that marks the receiver masks of the cascades of a view */ \
+    X(RECEIVERS, "receivers", "receivers", NULL) \
     /** The engine shader of the forward pass that draws the 2D shapes */ \
     X(SHAPE2D, "shape2d", "shape2d", NULL) \
     /** The engine shader of the tone map and exposure passes and the effect output */ \
@@ -646,6 +648,8 @@ typedef struct box_render_view_cull_t {
     float min_dimension;    /**< Projected size in pixels below which an instance is culled */
     bool bounds;            /**< Batches outside a frustum of the view, by their world bounds,
                              *   are not drawn in it; only with enabled */
+    bool receivers;         /**< The cascades leave out the casters whose shadow falls on no
+                             *   surface the view draws; only with enabled */
 } box_render_view_cull_t;
 
 /** The ambient occlusion of a view, resolved from the first enabled Gtao of its effects */
@@ -1346,6 +1350,8 @@ typedef struct box_render_packet_t {
     uint32_t anisotropy;    /**< Anisotropic samples of the texture samplers, 1 to 16 */
     float transmission_roughness; /**< Largest roughness of the transmissive materials, which
                              *   bounds the mips of the opaque snapshot that render */
+    float diffuse_thickness; /**< Largest DiffuseTransmission.thickness of the materials, how
+                             *   far behind a surface its shadow lookups read */
     int64_t texture_graph_budget; /**< Bytes the cache of the texture graph values holds at
                              *   most (TextureGraphCache.budget), 0 for the default */
     union {                 /**< The vectors, by name or as vecs */

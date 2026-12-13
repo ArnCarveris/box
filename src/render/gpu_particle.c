@@ -47,8 +47,8 @@ _Static_assert(sizeof(box_render_particle_block_t) <= BOX_GPU_PARTICLE_STRIDE,
  * words, the draw arguments and the visible particles */
 #define BOX_GPU_PARTICLE_CULL_STORAGE (8u)
 
-/** Entry points of the cull shader: the test, the scan and the write */
-#define BOX_GPU_PARTICLE_CULLS (3)
+/** Entry points of the cull shader: the test, the scan, the write and the receiver marks */
+#define BOX_GPU_PARTICLE_CULLS (4)
 
 /** Storage buffers the vertex stage of the draw reads: blocks, particles, chunks, the curve
  * table, the lights, the clusters and the reflection probes and clips of the view group */
@@ -161,6 +161,10 @@ struct box_gpu_particles_t {
     WGPUBindGroupLayout cull_layout; /**< Uniforms, blocks, particles, chunks, curves, runs, scan
                                      *   words, draw arguments and visible particles */
     WGPUPipelineLayout cull_pipeline_layout; /**< Pipeline layout of the cull */
+    WGPUBindGroupLayout receivers_layout; /**< Uniforms, blocks, particles, chunks, curves, the
+                                     *   receiver uniforms and masks */
+    WGPUPipelineLayout receivers_pipeline_layout; /**< Pipeline layout of the receiver marks */
+    box_gpu_group_t receivers_group; /**< Bind group of the receiver marks */
     box_gpu_compute_set_t culls;    /**< Tests the particles, scans the counts of the chunks of
                                      *   the runs, writes the particles kept */
     WGPUBuffer cull_uniforms;       /**< box_gpu_particle_cull_t of the views of the target,
@@ -317,6 +321,14 @@ static void box_gpu_particle_cull_init(
     s->cull_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 9, .entries = entries });
     s->cull_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->cull_layout);
+    WGPUBindGroupLayoutEntry receivers[7] = {
+        entries[0], entries[1], entries[2], entries[3], entries[4],
+        box_gpu_entry_dynamic(9, WGPUShaderStage_Compute, sizeof(box_gpu_receivers_uniforms_t)),
+        box_gpu_entry_storage(10, WGPUShaderStage_Compute)
+    };
+    s->receivers_layout = box_gpu_bind_layout_create(gpu,
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = receivers });
+    s->receivers_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->receivers_layout);
     ecs_vec_init_t(NULL, &s->cull_views, box_gpu_particle_view_t, 0);
     ecs_vec_init_t(NULL, &s->cull_runs, box_gpu_particle_run_t, 0);
     ecs_vec_init_t(NULL, &s->cull_data, uint8_t, 0);
@@ -376,6 +388,9 @@ static void box_gpu_particle_cull_fini(
     box_gpu_particles_t *s)
 {
     box_gpu_compute_set_release(&s->culls);
+    box_gpu_group_release(&s->receivers_group);
+    BOX_GPU_RELEASE(s->receivers_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->receivers_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->cull_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->cull_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->cull_uniforms, wgpuBufferRelease);
@@ -490,7 +505,8 @@ static bool box_gpu_particle_cull_pipelines(
     box_gpu_compute_entry_t entries[BOX_GPU_PARTICLE_CULLS] = {
         { s->cull_pipeline_layout, "cull_test" },
         { s->cull_pipeline_layout, "cull_scan" },
-        { s->cull_pipeline_layout, "cull_write" }
+        { s->cull_pipeline_layout, "cull_write" },
+        { s->receivers_pipeline_layout, "cull_receivers" }
     };
 
     return box_gpu_compute_set_update(gpu, &s->culls, BOX_RENDER_SHADER_PARTICLE_CULL, entries,
@@ -1246,6 +1262,39 @@ void box_gpu_particles_cull_record(
     box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->culls, 2));
     box_gpu_particle_dispatch_rows(pass, cv->count);
     box_gpu_compute_pass_end(pass);
+done:
+    return;
+}
+
+void box_gpu_particles_receivers(
+    box_gpu_t *gpu,
+    WGPUComputePassEncoder pass,
+    int32_t slot,
+    WGPUBuffer uniforms,
+    uint32_t offset,
+    WGPUBuffer masks,
+    uint64_t masks_size)
+{
+    box_gpu_particles_t *s = gpu->particles;
+    const box_gpu_particle_view_t *cv = box_gpu_particle_view(s, slot);
+    if (!cv || !cv->count || !box_gpu_particle_cull_pipelines(gpu)) {
+        goto done;
+    }
+
+    WGPUBindGroupEntry entries[7] = {
+        { .binding = 0, .buffer = s->cull_uniforms, .size = sizeof(box_gpu_particle_cull_t) },
+        { .binding = 1, .buffer = s->blocks, .size = s->blocks_size },
+        { .binding = 2, .buffer = s->arena, .size = s->arena_size },
+        { .binding = 3, .buffer = s->chunks, .size = s->chunks_size },
+        { .binding = 4, .buffer = s->curves, .size = s->curves_size },
+        { .binding = 9, .buffer = uniforms, .size = sizeof(box_gpu_receivers_uniforms_t) },
+        { .binding = 10, .buffer = masks, .size = masks_size }
+    };
+    uint32_t offsets[2] = { cv->uniform, offset };
+    box_gpu_compute_bind_group(pass, 0, box_gpu_group_get(gpu, &s->receivers_group,
+        s->receivers_layout, entries, 7), 2, offsets);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->culls, 3));
+    box_gpu_particle_dispatch_rows(pass, cv->count);
 done:
     return;
 }

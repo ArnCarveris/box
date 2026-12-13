@@ -436,6 +436,33 @@ static bool box_gpu_draw_glass_resolve(
     return b->transmissive;
 }
 
+/** Get what a mesh drawn without a depth prepass binds when it draws into the depth of the
+ * receiver masks of its view.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param b The batch
+ * @param ctx Unused
+ * @param out Receives what the draw binds
+ * @return Whether the batch draws into that depth
+ */
+static bool box_gpu_draw_receivers_resolve(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    void *ctx,
+    box_gpu_draw_bind_t *out)
+{
+    bool result = box_render_is_mesh(b->pipeline) && !box_gpu_prepass_draws(b);
+    (void)ctx;
+    if (result) {
+        out->pipeline = box_gpu_prepass_pipeline(gpu, b, WGPUTextureFormat_Undefined);
+        out->material = box_gpu_forward_group(gpu, packet, b);
+    }
+
+    return result;
+}
+
 /** Get what an opaque mesh binds in a depth prepass.
  *
  * @param gpu The backend
@@ -502,6 +529,65 @@ static void box_gpu_draw_glass(
         box_gpu_draw_glass_resolve, NULL);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
+}
+
+/** Draw the meshes of a view without a depth prepass, its blended ones, depth only into the
+ * depth of its receiver masks, so they hold the surfaces in front of its depth too.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param encoder The encoder of the frame
+ * @param packet The packet
+ * @param v The view
+ * @param group The bind group of the view
+ * @param slot Slot of the view in the view buffer
+ * @return The depth they drew into, NULL for a view without such meshes
+ */
+static WGPUTextureView box_gpu_draw_receivers(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    WGPUBindGroup group,
+    int32_t slot)
+{
+    const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
+    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2 };
+    uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
+    WGPUTextureView result = NULL;
+    int32_t i;
+    for (i = 0; cv && i < cv->draw_count && !result; i ++) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
+        const box_render_batch_t *b = ecs_vec_get_t(
+            &packet->batches, box_render_batch_t, d->batch);
+        result = box_render_is_mesh(b->pipeline) && !box_gpu_prepass_draws(b)
+            ? t->depth_view : NULL;
+    }
+
+    if (!result) {
+        goto done;
+    }
+
+    result = box_gpu_receivers_depth(gpu,
+        (uint32_t)t->desc.render_width, (uint32_t)t->desc.render_height);
+    WGPURenderPassDepthStencilAttachment depth = {
+        .view = result,
+        .depthLoadOp = WGPULoadOp_Clear,
+        .depthStoreOp = WGPUStoreOp_Store,
+        .depthClearValue = 0.0f
+    };
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
+        &(WGPURenderPassDescriptor){ .depthStencilAttachment = &depth }, "receivers depth");
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    gpu->pending.draws += box_gpu_draw_run(gpu, pass, packet, cv, &state,
+        box_gpu_draw_receivers_resolve, NULL);
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+done:
+    return result;
 }
 
 /** Record the planet atmosphere shells of a view, then its fog volumes, then the particles of
@@ -1129,10 +1215,18 @@ void box_gpu_draw_views(
         box_gpu_atmosphere_view(gpu, t, encoder, packet, v);
         box_gpu_light_cluster(gpu, t, encoder, v, slot, &state->cluster_group);
         bool prepasses = box_gpu_draw_prepasses(gpu, packet, v, slot);
+        bool masked = prepasses && box_gpu_cull_masked(gpu, slot);
         box_gpu_cull_record(gpu, encoder, slot);
         box_gpu_particles_cull_record(gpu, encoder, slot);
         box_gpu_grass_record(gpu, encoder, packet, v, slot, prepasses);
-        box_gpu_shadow_render(gpu, encoder, packet, i, slot);
+        if (!prepasses && box_gpu_cull_masked(gpu, slot)) {
+            box_gpu_cull_record_casters(gpu, encoder, NULL, NULL, 0, 0, slot);
+        }
+
+        if (!masked) {
+            box_gpu_shadow_render(gpu, encoder, packet, i, slot);
+        }
+
         box_gpu_planar_render(gpu, t, encoder, packet, v, slot);
         box_gpu_draw_prewarm(gpu, hdr ? BOX_GPU_HDR_FORMAT : t->format, v,
             v->lights.enabled && (v->features & BOX_RENDER_FEATURE_DEPTH_PREPASS) &&
@@ -1150,6 +1244,16 @@ void box_gpu_draw_views(
                 box_gpu_cull_record_late(gpu, encoder, t->depth_view, slot);
                 box_gpu_grass_record_late(gpu, encoder, packet, v, slot);
                 box_gpu_draw_prepass(gpu, t, encoder, packet, v, group, slot, true);
+            }
+
+            if (masked) {
+                box_gpu_cull_record_casters(gpu, encoder, t->depth_view,
+                    box_gpu_draw_receivers(gpu, t, encoder, packet, v, group, slot),
+                    (uint32_t)t->desc.render_width, (uint32_t)t->desc.render_height, slot);
+                box_gpu_shadow_render(gpu, encoder, packet, i, slot);
+            }
+
+            if (occludes) {
                 box_gpu_shadow_grass_late(gpu, encoder, packet, i, slot);
             }
 

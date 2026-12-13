@@ -8,6 +8,7 @@
 #include "include/cull_instance.wgsl"
 #include "include/surface_data.wgsl"
 #include "include/hiz_test.wgsl"
+#include "include/receivers.wgsl"
 
 struct Cull {
     jobs: vec4u,
@@ -29,10 +30,12 @@ struct Frustum {
     clip_w: vec4f,
     size: vec4f,
     // x: first word of the counters of its view in args (drawn, frustum culled, range culled),
-    // y: its flags.
+    // y: its flags, z: first word of its receiver mask in receivers plus one, 0 for none.
     flags: vec4u,
     // World position of the light of a shadow tile, w 1, w 0 for a frustum without a light.
     light: vec4f,
+    // Rows of the light space x and y of a cascade with a receiver mask, from -1 to 1 over it.
+    axes: array<vec4f, 2>,
 };
 
 struct Job {
@@ -85,6 +88,9 @@ const PHASE_ALL: u32 = 0u;
 const PHASE_EARLY: u32 = 1u;
 const PHASE_LATE: u32 = 2u;
 
+// Words of the mask a caster reads at most; a caster that covers more is kept.
+const RECEIVER_READS: u32 = 64u;
+
 // Frustums of a cull group at most, one bit each of a job's mask.
 const GROUP_VIEWS: u32 = 32u;
 
@@ -109,6 +115,7 @@ const LIST_WORDS: u32 = 4u;
 @group(0) @binding(1) var<storage, read> jobs: array<Job>;
 @group(0) @binding(2) var<storage, read_write> visible_slots: array<Visible>;
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
+@group(0) @binding(4) var receivers: texture_2d<u32>;
 @group(0) @binding(5) var<storage, read> slot_lists: array<u32>;
 @group(0) @binding(6) var<storage, read_write> scan_words: array<u32>;
 @group(0) @binding(7) var<uniform> frustums: array<Frustum, 32>;
@@ -179,6 +186,41 @@ fn visible(b: InstanceBox, f: u32) -> bool {
     }
 
     return result;
+}
+
+// Whether a world space box casts a shadow a frustum with a receiver mask needs: the light
+// travels along the depth of its cascade, so the shadow of the box falls in the texels its x and
+// y cover, and it is needed when one of them holds a surface the view drew. True for a frustum
+// without a mask and for a box that covers more than RECEIVER_READS words.
+fn receives(b: InstanceBox, f: u32) -> bool {
+    let first = frustums[f].flags.z;
+    if (first == 0u) {
+        return true;
+    }
+
+    let ax = frustums[f].axes[0];
+    let ay = frustums[f].axes[1];
+    let c = vec2f(dot(ax.xyz, b.center) + ax.w, dot(ay.xyz, b.center) + ay.w);
+    let e = vec2f(dot(abs(ax.xyz), b.extent), dot(abs(ay.xyz), b.extent));
+    let t = vec4u(receiver_texels(c - e, c + e));
+    let w0 = t.x / 32u;
+    let w1 = t.z / 32u;
+    if ((t.w - t.y + 1u) * (w1 - w0 + 1u) > RECEIVER_READS) {
+        return true;
+    }
+
+    for (var y = t.y; y <= t.w; y++) {
+        for (var w = w0; w <= w1; w++) {
+            let word = first - 1u + y * RECEIVER_ROW + w;
+            let mask = textureLoad(receivers,
+                vec2u(word % RECEIVER_STRIDE, word / RECEIVER_STRIDE), 0).x;
+            if ((mask & receiver_bits(w, t.x, t.z)) != 0u) {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 // Whether the box of an instance is behind the depth pyramid. The eight corners of the box
@@ -273,7 +315,7 @@ fn decide(job: Job, slot: u32, m: mat4x4f, own_box: InstanceBox, b: InstanceBox,
     ranged: bool) -> vec2<bool>
 {
     let phase = phase_of(f);
-    let framed = visible(b, f) && slot + 1u != job.exclude;
+    let framed = visible(b, f) && slot + 1u != job.exclude && receives(b, f);
     let inside = framed && !ranged;
     var draw = inside;
     if (phase == PHASE_EARLY) {

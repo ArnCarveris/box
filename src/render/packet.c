@@ -267,6 +267,7 @@ void box_render_packet_batch_use(
         box_render_packet_use(p, BOX_RENDER_SHADER_SHADOW);
         box_render_packet_use(p, BOX_RENDER_SHADER_SHADOW_CLIP);
         box_render_packet_use(p, BOX_RENDER_SHADER_CULL);
+        box_render_packet_use(p, BOX_RENDER_SHADER_RECEIVERS);
     }
 
     if (b->pipeline == BOX_RENDER_SHADER_SHAPE2D) {
