@@ -1539,6 +1539,11 @@ static void box_terrain_update(
 
         int32_t limit = s.budget * BOX_TERRAIN_WAITING - waiting;
         limit = limit < s.budget ? limit : s.budget;
+        if (mods && mods->probing) {
+            limit = 0;
+            tiles->stale = true;
+        }
+
         missing = box_terrain_tileset_want(world, &tiles->set,
             ecs_vec_first(&tiles->nodes), ecs_vec_count(&tiles->nodes), limit, &made);
     } else {

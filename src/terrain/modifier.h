@@ -288,6 +288,8 @@ typedef struct box_terrain_modifiers_t {
     ecs_map_t chains;       /**< Address of a chain to its box_terrain_chain_t */
     ecs_map_t anchors;      /**< TerrainAnchor entity to its box_terrain_anchor_t */
     int32_t updates;        /**< Updates that went over the modifiers */
+    int32_t probing;        /**< Shaped modifiers whose samples of the ground are not all read
+                             *   since the stack below them last changed */
 } box_terrain_modifiers_t;
 
 /** The modifiers of a terrain, on the terrain entity, set by the engine */

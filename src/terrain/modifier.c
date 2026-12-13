@@ -588,8 +588,9 @@ done:
  * @param m The modifier
  * @param below Its index in the stack
  * @param aim Whether the stack below may have changed, so the probes find their chains again
+ * @return Whether a probe that did not fail is not read yet
  */
-static void box_terrain_modifier_probe(
+static bool box_terrain_modifier_probe(
     ecs_world_t *world,
     box_terrain_modifiers_t *mods,
     box_terrain_modifier_t *m,
@@ -598,7 +599,7 @@ static void box_terrain_modifier_probe(
 {
     box_terrain_probe_t *list = ecs_vec_first(&m->probes);
     int32_t i, count = ecs_vec_count(&m->probes), known = 0;
-    bool changed = false;
+    bool changed = false, waiting = false;
     for (i = 0; i < count; i ++) {
         if (aim || list[i].key == UINT64_MAX) {
             box_terrain_probe_aim(world, mods, &list[i], below);
@@ -606,6 +607,9 @@ static void box_terrain_modifier_probe(
 
         changed |= box_terrain_probe_read(world, &list[i]);
         known += list[i].known;
+        const TextureStatus *status = list[i].known ? NULL :
+            ecs_get(world, list[i].texture, TextureStatus);
+        waiting |= !list[i].known && (!status || status->state != LoadFailed);
     }
 
     if (count && known == count && (changed || !m->resolved)) {
@@ -622,6 +626,8 @@ static void box_terrain_modifier_probe(
             box_terrain_profile_targets(m, &m->value);
         }
     }
+
+    return waiting;
 }
 
 /** Check whether a modifier changes the heights.
@@ -1067,9 +1073,11 @@ void box_terrain_modifiers_update(
 
     bool aim = ecs_vec_count(&mods->dirty) > 0;
     int32_t authored = box_terrain_modifiers_authored(mods);
+    mods->probing = 0;
     for (i = 0; i < count; i ++) {
         box_terrain_modifier_t *m = list[i];
-        box_terrain_modifier_probe(world, mods, m, m->emitted ? authored : i, aim);
+        mods->probing += box_terrain_modifier_probe(world, mods, m,
+            m->emitted ? authored : i, aim) && m->shaped;
         box_terrain_modifier_settle(m);
         m->version = box_terrain_modifier_version(m);
         box_terrain_modifier_mark(mods, m, i ? list[i - 1]->entity : 0);
