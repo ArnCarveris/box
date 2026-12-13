@@ -217,6 +217,37 @@ v2_terrain {
     }
   }
 
+  template RoadBed {
+    prop width: f32 = 5
+
+    TerrainModifier: {width: width, target: TargetPathGround, height: -0.12, smooth: 14,
+      falloff: 2.5, bank: 24, edge_noise: {amplitude: 0.4, scale: 6}}
+  }
+
+  road_beds {
+    RoadBed smiths_road(width: 5.6) {
+      Path2D: {start: {-141, -9}, segments: [{kind: CatmullRom, end: {-151, -9}}, {kind: CatmullRom, end: {-189, -13}}, {kind: CatmullRom, end: {-201, -31}}, {kind: CatmullRom, end: {-224, -46}}]}
+    }
+    RoadBed north_road(width: 4.4) {
+      Path2D: {start: {-151, -9}, segments: [{kind: CatmullRom, end: {-151, -79}}, {kind: CatmullRom, end: {-121, -139}}, {kind: CatmullRom, end: {-55, -173}}, {kind: CatmullRom, end: {1, -191}}]}
+    }
+    RoadBed river_road(width: 4.4) {
+      Path2D: {start: {148, -224}, segments: [{kind: CatmullRom, end: {147, -117}}, {kind: CatmullRom, end: {139, -61}}, {kind: CatmullRom, end: {139, 47}}]}
+    }
+    RoadBed east_road(width: 6) {
+      Path2D: {start: {133, 49.6}, segments: [{kind: CatmullRom, end: {139, 49}}, {kind: CatmullRom, end: {224, 29}}]}
+    }
+    RoadBed south_road(width: 6) {
+      Path2D: {start: {-41.5, 119}, segments: [{kind: CatmullRom, end: {-43, 129}}, {kind: CatmullRom, end: {-51, 139}}, {kind: CatmullRom, end: {-55, 151}}, {kind: CatmullRom, end: {-97, 219}}, {kind: CatmullRom, end: {-101, 224}}]}
+    }
+    RoadBed mill_road(width: 4.4) {
+      Path2D: {start: {-55, 151}, segments: [{kind: CatmullRom, end: {-65, 147}}, {kind: CatmullRom, end: {-123, 139}}, {kind: CatmullRom, end: {-171, 119}}, {kind: CatmullRom, end: {-224, 109}}]}
+    }
+    RoadBed ford_road(width: 5) {
+      Path2D: {start: {-55, 151}, segments: [{kind: CatmullRom, end: {-11, 165}}, {kind: CatmullRom, end: {55, 187}}, {kind: CatmullRom, end: {101, 223}}, {kind: CatmullRom, end: {103, 224}}]}
+    }
+  }
+
   smiths_road {
     Path2D: {start: {-121, -7}, segments: [{kind: CatmullRom, end: {-137, -9}}, {kind: CatmullRom, end: {-151, -9}}, {kind: CatmullRom, end: {-189, -13}}, {kind: CatmullRom, end: {-201, -31}}, {kind: CatmullRom, end: {-224, -46}}]}
     TerrainArea: {width: 4.8, biome: terrain_biomes.road, falloff: 1.4, priority: 2,
