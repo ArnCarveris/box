@@ -606,7 +606,9 @@ void box_pcg_layout_free(
 {
     if (world && !ecs_is_fini(world)) {
         box_pcg_emitted_release(world, a, NULL);
-        box_terrain_chain_release(world, box_terrain_modifiers_get(world, a->ground), a->chain);
+        bool ground = a->ground && ecs_is_alive(world, a->ground);
+        box_terrain_chain_release(world, ground ? box_terrain_modifiers_get(world, a->ground) :
+            NULL, a->chain);
         if (a->heights && ecs_is_alive(world, a->heights)) {
             ecs_delete(world, a->heights);
         }
