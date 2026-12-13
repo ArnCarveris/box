@@ -125,13 +125,7 @@ bool box_pcg_region_as_rect(
     return result && out->h[0] > 0 && out->h[1] > 0;
 }
 
-/** Get the region of an element, a band of the region of the evaluation for none.
- *
- * @param ev The evaluation
- * @param r The region of the element, NULL for that of the evaluation
- * @param out Receives the region
- */
-static void box_pcg_region_of(
+void box_pcg_region_get(
     const box_pcg_eval_t *ev,
     const box_pcg_region_t *r,
     box_pcg_region_t *out)
@@ -154,7 +148,7 @@ void box_pcg_band(
         goto done;
     }
 
-    box_pcg_region_of(ev, elem->in, &r);
+    box_pcg_region_get(ev, elem->in, &r);
     double from = r.from + (prod->band[0] > 0 ? prod->band[0] : 0);
     double to = prod->band[1] > 0 ? r.from + prod->band[1] : BOX_PCG_FAR;
     r.to = to < r.to ? to : r.to;
@@ -192,7 +186,7 @@ void box_pcg_inset(
 
         box_pcg_region_rect(&r, c, rect.u, rect.v, hu, 0.5 * depth);
     } else {
-        box_pcg_region_of(ev, elem->in, &r);
+        box_pcg_region_get(ev, elem->in, &r);
         r.from += prod->inset[0];
         if (r.to <= r.from) {
             goto done;

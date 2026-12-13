@@ -1,7 +1,8 @@
 /**
  * @file box/pcg.h
  * @brief Procedural placement grammar of box.world.pcg: rules whose productions turn a region
- * into points and points into instances of prefabs, evaluated in chunks on the CPU.
+ * into points and points into instances of prefabs, placed on the GPU, or on the plane evaluated
+ * in chunks on the CPU.
  *
  * Every element of a derivation has an id, the hash of the id of its parent, the index of the
  * production and its own index, or for a scattered point the hash of its world anchored cell.
@@ -390,8 +391,8 @@ ECS_STRUCT(PcgWhen, {
  * @par Layout
  * The layout productions of the rules run once over the whole region, which must have a shape,
  * and emit their terrain modifiers and areas as children of the entity, which must be below its
- * ground Terrain. The chunks wait until those resolved and the ground under them was read again,
- * so an instance placed on a lot stands on its graded height.
+ * ground Terrain. Placement waits until those resolved on the ground, so an instance placed on a
+ * lot stands on its graded height.
  *
  * @par Budget
  * A grid shares its budget_ms with the evaluations, else the area has a budget_ms of its own.
@@ -417,8 +418,8 @@ ECS_STRUCT(PcgArea, {
     float budget_ms;     /**< Milliseconds of evaluation per frame without a ChunkGrid, 0 for
                           *   no limit; at least one chunk evaluates per frame */
     int32_t cap;         /**< Instances at most, 0 for no limit */
-    bool gpu;            /**< Place on the GPU in tiles around the foci, which the CPU does
-                          *   where the GPU cannot run the rules; always on a ground Terrain */
+    bool gpu;            /**< Place on the plane on the GPU in tiles around the foci when a GPU
+                          *   backend runs, else on the CPU; always on a ground Terrain */
     float entity_radius; /**< Meters from a focus within which the instances of hybrid prefabs
                           *   placed on the GPU are entities, default 48 */
 });
@@ -443,7 +444,8 @@ ECS_STRUCT(PcgStatus, {
     int32_t instances;   /**< Instances of the area */
     int32_t chunks;      /**< Chunks of the area */
     int32_t pending;     /**< Chunks waiting for an evaluation */
-    int32_t waiting;     /**< Of the pending chunks, those waiting for the ground */
+    int32_t waiting;     /**< Of the pending chunks or tiles, those waiting for what they
+                          *   read */
     int32_t candidates;  /**< Candidates of the scatters of the chunks evaluated last */
     int32_t thinned;     /**< Of them, removed by the density or the spacing */
     int32_t filtered;    /**< Of them, removed by a pcg.When or where the ground is unknown */
@@ -458,6 +460,8 @@ ECS_STRUCT(PcgStatus, {
     int32_t modifiers;   /**< Terrain modifiers its layout emitted */
     int32_t areas;       /**< Terrain areas its layout emitted */
     bool layout;         /**< Its layout is evaluated and what it emitted shaped the ground */
+    bool unavailable;    /**< It places on a Terrain in a world without a GPU backend, which
+                          *   places nothing and waits for nothing */
 });
 
 /** Get the instance of a pcg.Area with an id.

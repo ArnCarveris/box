@@ -126,13 +126,29 @@
 #define BOX_PCG_J_NEED (16)
 #define BOX_PCG_J_PRE (24)
 
-/** Words of a work range: job, root node, first cell, cells, first thread, whether it counts */
+/** Words of a work range: job, root node, first cell, cells, first thread, whether it counts.
+ *
+ * Then the region of the layout it runs on: kind, 0 for the area, seed, anchor plus one, and
+ * middle, unit axis, half sizes, start and end inside the edge of a rectangle or band */
 #define BOX_PCG_W0_JOB (0)
 #define BOX_PCG_W0_NODE (1)
 #define BOX_PCG_W0_CELL (2)
 #define BOX_PCG_W0_SIZE (4)
 #define BOX_PCG_W0_THREAD (6)
 #define BOX_PCG_W0_COUNT (7)
+#define BOX_PCG_W0_REGION (8)
+#define BOX_PCG_W0_SEED (9)
+#define BOX_PCG_W0_ANCHOR (10)
+#define BOX_PCG_W0_MIDDLE (11)
+#define BOX_PCG_W0_AXIS (13)
+#define BOX_PCG_W0_HALF (15)
+#define BOX_PCG_W0_FROM (17)
+#define BOX_PCG_W0_TO (18)
+
+/** Kinds of the region of a work range */
+#define BOX_PCG_WR_AREA (0u)
+#define BOX_PCG_WR_RECT (1u)
+#define BOX_PCG_WR_BAND (2u)
 
 /** Modes of a dispatch */
 #define BOX_PCG_PASS_PREPARE (0u)
@@ -142,9 +158,11 @@
 #define BOX_PCG_PASS_FIXED (4u)
 
 /** Words of a fixed point of a job: x, z, y above the ground, rotation, scale, item, id, the
- * anchor of its gate plus one, 0 for none, the job, its tilt toward the normal, its ground flags,
- * half length and heading */
-#define BOX_PCG_FIXED_WORDS (16)
+ * anchor of its gate plus one, 0 for none, the job, its tilt toward the normal, ground flags.
+ *
+ * Then half length, heading, the node whose condition the GPU tests plus one, 0 for none, and
+ * the random value that condition compares its weight with */
+#define BOX_PCG_FIXED_WORDS (18)
 #define BOX_PCG_F_X (0)
 #define BOX_PCG_F_Z (1)
 #define BOX_PCG_F_Y (2)
@@ -158,6 +176,8 @@
 #define BOX_PCG_F_GROUND (13)
 #define BOX_PCG_F_HALF (14)
 #define BOX_PCG_F_HEADING (15)
+#define BOX_PCG_F_COND (16)
+#define BOX_PCG_F_RANDOM (17)
 
 /** Words of a dispatch: mode, stratum, first word of its work or imports, ranges or imports,
  * threads, threads of a row of workgroups, jobs, first word of the jobs */
@@ -172,7 +192,7 @@
 #define BOX_PCG_JOB_WORDS (32)
 
 /** Words of a work range of a batch */
-#define BOX_PCG_WORK_WORDS (8)
+#define BOX_PCG_WORK_WORDS (19)
 
 /** Jobs of a batch at most */
 #define BOX_PCG_BATCH_JOBS (16)
@@ -210,6 +230,7 @@ typedef struct box_pcg_root_t {
     int32_t jitter;            /**< Range of a candidate in its cell */
     int32_t margin;            /**< Offset of the range in its cell */
     double bounds[4];          /**< Bounds of the region in the frame of the terrain, meters */
+    bool region;               /**< Runs on each region of the layout that reaches it */
 } box_pcg_root_t;
 
 /** A prefab item of a place node of a program */
@@ -238,6 +259,8 @@ typedef struct box_pcg_item_t {
 #define BOX_PCG_H_STRATA (14)
 #define BOX_PCG_H_KIND_COUNT (15)
 #define BOX_PCG_H_GRIDS (16)
+#define BOX_PCG_H_PLANE (17)
+#define BOX_PCG_H_PLANE_Y (18)
 
 /** Words of a node: what it is, where it sits in the strata and what it hands on */
 #define BOX_PCG_N_OP (0)
@@ -578,5 +601,17 @@ void box_pcg_place_order(
  */
 void box_pcg_batch_fini(
     box_pcg_batch_t *b);
+
+/** Whether a GPU backend runs the batches of the areas of a world */
+typedef bool (*box_pcg_backend_t)(
+    const ecs_world_t *world);
+
+/** Set how the areas find whether a GPU backend runs the batches of their world, which the
+ * renderer does once for every world.
+ *
+ * @param backend Whether a GPU backend runs the batches of a world
+ */
+void box_pcg_place_backend(
+    box_pcg_backend_t backend);
 
 #endif

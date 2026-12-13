@@ -41,13 +41,13 @@ const HEAD_WORDS: u32 = 2560u;
 const COUNTER_WORDS: u32 = 16u;
 const RECORD_WORDS: u32 = 10u;
 const ENTRY_WORDS: u32 = 10u;
-const FIXED_WORDS: u32 = 16u;
+const FIXED_WORDS: u32 = 18u;
 const GROUND_STEPPED: u32 = 1u;
 const GROUND_ROLL: u32 = 2u;
 const GROUND_FLIP: u32 = 4u;
 const GROUND_SKIRT: u32 = 8u;
 const JOB_WORDS: u32 = 32u;
-const WORK_WORDS: u32 = 8u;
+const WORK_WORDS: u32 = 19u;
 const STACK: u32 = 12u;
 const DEPTH: u32 = 8u;
 const VISITS: u32 = 4096u;
@@ -73,6 +73,8 @@ const H_MATERIALS: u32 = 10u;
 const H_RULES: u32 = 11u;
 const H_REGION: u32 = 13u;
 const H_GRIDS: u32 = 16u;
+const H_PLANE: u32 = 17u;
+const H_PLANE_Y: u32 = 18u;
 
 const N_OP: u32 = 0u;
 const N_INDEX: u32 = 1u;
@@ -210,6 +212,9 @@ var<private> rcap: u32;
 var<private> hbase: u32;
 var<private> need: f32;
 var<private> pre: f32;
+var<private> plane: bool;
+var<private> plane_y: f32;
+var<private> region: u32;
 var<private> stack: array<Frame, STACK>;
 var<private> sp: u32;
 
@@ -255,6 +260,8 @@ fn job_load(j: u32) {
     stratum = pass_.stratum;
     need = JF(16u + min(stratum, 7u));
     pre = JF(24u + min(stratum, 7u));
+    plane = P(H_PLANE) != 0u;
+    plane_y = PF(H_PLANE_Y);
 }
 
 // Whether a point is within a rectangle grown by a margin
@@ -301,6 +308,12 @@ fn elem_random(e: Elem, salt: u32) -> f32 {
 
 // The absolute position of a point of the frame of the terrain, whole meters and the rest
 fn sample_at(p: vec2f) -> TerrainSampleTile {
+    if (plane) {
+        var t: TerrainSampleTile;
+        t.found = true;
+        return t;
+    }
+
     let q = terrain_sample_params.origin.xy + p;
     let w = floor(q);
     return terrain_sample_level(level, terrain_sample_params.origin_whole.xy + vec2i(w), q - w);
@@ -308,12 +321,16 @@ fn sample_at(p: vec2f) -> TerrainSampleTile {
 
 // Whether a point of the frame of the terrain lies outside a bounded terrain, which has no ground
 fn outside(p: vec2f) -> bool {
-    return terrain_sample_params.origin_whole.z != 0 &&
+    return !plane && terrain_sample_params.origin_whole.z != 0 &&
         any(abs(p) > vec2f(terrain_sample_params.origin.z));
 }
 
 // Height of the finest tile that draws at a point, else of the tile of the level of the job
 fn surface_height(p: vec2f, tile: TerrainSampleTile) -> f32 {
+    if (plane) {
+        return plane_y;
+    }
+
     let q = terrain_sample_params.origin.xy + p;
     let w = floor(q);
     let s = terrain_sample(terrain_sample_params.origin_whole.xy + vec2i(w), q - w);
@@ -322,6 +339,24 @@ fn surface_height(p: vec2f, tile: TerrainSampleTile) -> f32 {
     }
 
     return terrain_sample_tile_height(tile);
+}
+
+// Height of a tile at its point in the frame of the terrain, 0 on the plane
+fn ground_height(tile: TerrainSampleTile) -> f32 {
+    if (plane) {
+        return 0.0;
+    }
+
+    return terrain_sample_tile_height(tile);
+}
+
+// Normal of a tile at its point, up on the plane
+fn ground_normal(tile: TerrainSampleTile) -> vec3f {
+    if (plane) {
+        return vec3f(0.0, 1.0, 0.0);
+    }
+
+    return terrain_sample_tile_normal(tile);
 }
 
 fn segment_distance(p: vec2f, a: vec2f, b: vec2f) -> f32 {
@@ -433,12 +468,41 @@ fn shape_bound(s: u32, p: vec2f) -> f32 {
 }
 
 // Signed distance to the region of the area, negative inside
-fn region_distance(p: vec2f) -> f32 {
+fn area_distance(p: vec2f) -> f32 {
     if (P(H_REGION) == 0u) {
         return -1e30;
     }
 
     return shape_distance(P(H_SHAPES), p);
+}
+
+// Signed distance to the region of the element of a thread, negative inside: the area, or a
+// rectangle or band of the layout from the words of its work range
+fn region_distance(p: vec2f) -> f32 {
+    let kind = select(0u, inputs[region + 8u], region != 0u);
+    if (kind == 0u) {
+        return area_distance(p);
+    }
+
+    var base = 0.0;
+    if (kind == 1u) {
+        let d = p - vec2f(bitcast<f32>(inputs[region + 11u]), bitcast<f32>(inputs[region + 12u]));
+        let u = vec2f(bitcast<f32>(inputs[region + 13u]), bitcast<f32>(inputs[region + 14u]));
+        let h = vec2f(bitcast<f32>(inputs[region + 15u]), bitcast<f32>(inputs[region + 16u]));
+        let e = abs(vec2f(dot(d, u), dot(d, vec2f(-u.y, u.x)))) - h;
+        base = length(max(e, vec2f(0.0))) + min(max(e.x, e.y), 0.0);
+    } else {
+        base = area_distance(p);
+    }
+
+    let band = vec2f(bitcast<f32>(inputs[region + 17u]), bitcast<f32>(inputs[region + 18u]));
+    if (band.x == 0.0 && band.y >= 1e38) {
+        return base;
+    }
+
+    let lo = band.x + base;
+    let hi = -base - band.y;
+    return select(lo, hi, band.y < 1e38 && hi > lo);
 }
 
 // Summed weight of the palette slices of a mask under a point, negative where unknown
@@ -664,14 +728,18 @@ fn when_weight(n: u32, e: Elem) -> f32 {
     }
 
     let c = P(H_WHENS) + (when - 1u) * WHEN_WORDS;
-    w = w * range_weight(c + W_HEIGHT, terrain_sample_tile_height(tile)) * PF(c + W_CHANCE);
+    w = w * range_weight(c + W_HEIGHT, ground_height(tile)) * PF(c + W_CHANCE);
     if (w > 0.0 && P(c + W_SLOPE + 3u) != 0u) {
-        let ny = clamp(terrain_sample_tile_normal(tile).y, -1.0, 1.0);
+        let ny = clamp(ground_normal(tile).y, -1.0, 1.0);
         w = w * range_weight(c + W_SLOPE, acos(ny) * 180.0 / PI);
     }
 
     let channel = P(c + W_CHANNEL);
     if (w > 0.0 && channel != 0u) {
+        if (plane) {
+            return 0.0;
+        }
+
         w = w * range_weight(c + W_FIELD, terrain_sample_tile_mask(tile)[channel - 1u]);
     }
 
@@ -836,7 +904,7 @@ fn place(n: u32, e: Elem) {
     let scale = PF(a + 5u) + (PF(a + 6u) - PF(a + 5u)) * t;
     var nrm = vec3f(0.0, 1.0, 0.0);
     if (align > 0.0) {
-        let m = mix(nrm, terrain_sample_tile_normal(tile), align);
+        let m = mix(nrm, ground_normal(tile), align);
         if (length(m) > 1e-6) {
             nrm = normalize(m);
         }
@@ -1058,7 +1126,16 @@ fn walk(t: u32) {
     let counts = inputs[w + 7u] != 0u;
     let n = node_at(node);
     let a = n + N_ARGS;
-    let seed = P(a + 5u);
+    var seed = P(a + 5u);
+    if (inputs[w + 8u] != 0u) {
+        if (!gate_keeps(inputs[w + 10u])) {
+            return;
+        }
+
+        region = w;
+        seed = inputs[w + 9u];
+    }
+
     let fixed = candidate(a, seed, ix, iz);
     let p = vec2f(fixed) / FIXED;
     if (region_distance(p) >= 0.0) {
@@ -1153,9 +1230,23 @@ fn ground_or(p: vec2f, fallback: f32) -> f32 {
     return surface_height(p, tile);
 }
 
-// Ground an instance the layout placed on a region of the tile of its job, where its gate keeps
-// it: on the ground under it, level at the highest ground under its length when stepped, with the
-// depth to the lowest as the height of a skirt, rolled with the ground at the ends of its length
+// Whether the condition of the node of a fixed point keeps it, 0 for none, by the random value
+// the layout drew for it
+fn fixed_keeps(cond: u32, r: f32, p: vec2f) -> bool {
+    if (cond == 0u) {
+        return true;
+    }
+
+    var e: Elem;
+    e.p = p;
+    let w = when_weight(node_at(cond - 1u), e);
+    return w >= 1.0 || (w > 0.0 && r < w);
+}
+
+// Ground an instance the layout placed on a region of the tile of its job, where its gates and
+// its condition keep it: on the ground under it, level at the highest ground under its length
+// when stepped, with the depth to the lowest as the height of a skirt, rolled with the ground at
+// the ends of its length
 fn fixed_place(t: u32) {
     let s = pass_.first + t * FIXED_WORDS;
     job_load(inputs[s + 11u]);
@@ -1170,6 +1261,10 @@ fn fixed_place(t: u32) {
             count_add(C_MISSING, 1u);
         }
 
+        return;
+    }
+
+    if (!fixed_keeps(inputs[s + 16u], bitcast<f32>(inputs[s + 17u]), p)) {
         return;
     }
 
@@ -1234,7 +1329,7 @@ fn fixed_place(t: u32) {
     if (align > 0.0) {
         let yaw = bitcast<f32>(inputs[s + 4u]);
         var nrm = vec3f(0.0, 1.0, 0.0);
-        let m = mix(nrm, terrain_sample_tile_normal(tile), align);
+        let m = mix(nrm, ground_normal(tile), align);
         if (length(m) > 1e-6) {
             nrm = normalize(m);
         }

@@ -1928,6 +1928,7 @@
                     "layout_grounded",
                     "grades_anchored",
                     "layout_gates",
+                    "layout_yards",
                     "bounded_edges",
                     "fixed_align",
                     "visual_records",
@@ -1950,7 +1951,11 @@
                     "relation_ground_changes",
                     "scatter_grid",
                     "scatter_range",
-                    "placed_material_prefab"
+                    "placed_material_prefab",
+                    "plane_area",
+                    "cross_area_relations",
+                    "along_relations",
+                    "scatter_avoid"
                 ]
             },
             {

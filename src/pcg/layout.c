@@ -138,6 +138,42 @@ static void box_pcg_emitted_shape(
     }
 }
 
+/** Get the node of the coverage of an emitted area that reads the gate of its anchor: 1 where
+ * the gate keeps it, else 0.
+ *
+ * @param world The world
+ * @param child The emitted area
+ * @param anchor The TerrainAnchor entity of its gate, 0 for none
+ * @return The node, 0 for none
+ */
+static ecs_entity_t box_pcg_gate_mask(
+    ecs_world_t *world,
+    ecs_entity_t child,
+    ecs_entity_t anchor)
+{
+    ecs_entity_t gate = ecs_lookup_child(world, child, "gate");
+    ecs_entity_t keep = ecs_lookup_child(world, child, "keep"), result = 0;
+    if (!anchor) {
+        if (gate) {
+            ecs_delete(world, gate);
+        }
+
+        if (keep) {
+            ecs_delete(world, keep);
+        }
+
+        goto done;
+    }
+
+    gate = gate ? gate : ecs_entity(world, { .parent = child, .name = "gate" });
+    keep = keep ? keep : ecs_entity(world, { .parent = child, .name = "keep" });
+    ecs_set(world, gate, TerrainAnchorNode, { .texture = anchor, .linear = true });
+    ecs_set(world, keep, TexSplit, { .input = gate, .channel = ChannelG });
+    result = keep;
+done:
+    return result;
+}
+
 /** Make the TerrainModifier or TerrainArea of an emitted entity.
  *
  * @param world The world
@@ -159,7 +195,8 @@ static void box_pcg_emitted_set(
         const PcgStamp *st = &e->prod->stamp;
         TerrainArea ta = { .shape = shape, .biome = st->biome, .priority = st->priority,
             .falloff = st->falloff, .edge_noise = st->edge_noise, .opacity = st->opacity,
-            .mode = st->mode, .keep_all = st->keep_all };
+            .mode = st->mode, .keep_all = st->keep_all,
+            .mask = box_pcg_gate_mask(world, child, anchor) };
         ecs_set_ptr(world, child, TerrainArea, &ta);
     } else {
         const PcgGrade *gr = &e->prod->grade;
@@ -371,6 +408,8 @@ static void box_pcg_layout_fixed(
         f->s = list[i].s;
         f->align = list[i].align;
         f->anchor = list[i].gate >= 0 ? anchors[list[i].gate] : 0;
+        f->cond = list[i].cond;
+        f->random = list[i].random;
         for (k = 0; list[i].tags && k < BOX_PCG_PLACE_KINDS; k ++) {
             f->tags[k] = list[i].tags[k];
         }
@@ -387,6 +426,41 @@ static void box_pcg_layout_fixed(
     a->fixed = next;
 }
 
+/** Keep the scatters the layout reached on the regions of an area placed on the GPU, raising
+ * its revision when they changed.
+ *
+ * @param a The area runtime
+ * @param scatters The box_pcg_scatter_t of the evaluation, their anchors set here
+ * @param anchors The TerrainAnchor entity of each gate
+ */
+static void box_pcg_layout_scatters(
+    box_pcg_area_t *a,
+    ecs_vec_t *scatters,
+    const ecs_entity_t *anchors)
+{
+    box_pcg_scatter_t *list = ecs_vec_first_t(scatters, box_pcg_scatter_t);
+    const box_pcg_scatter_t *old = ecs_vec_first_t(&a->scatters, box_pcg_scatter_t);
+    int32_t i, n = ecs_vec_count(scatters);
+    bool same = n == ecs_vec_count(&a->scatters);
+    for (i = 0; i < n; i ++) {
+        const box_pcg_region_t *r = &list[i].region;
+        list[i].anchor = list[i].gate >= 0 ? anchors[list[i].gate] : 0;
+        same = same && old[i].id == list[i].id && old[i].prod == list[i].prod &&
+            old[i].seed == list[i].seed && old[i].anchor == list[i].anchor &&
+            old[i].region.kind == r->kind && old[i].region.from == r->from &&
+            old[i].region.to == r->to && !ecs_os_memcmp(old[i].region.c, r->c,
+                ECS_SIZEOF(double) * 8);
+    }
+
+    if (!same) {
+        a->fixed_revision ++;
+    }
+
+    ecs_vec_fini_t(NULL, &a->scatters, box_pcg_scatter_t);
+    a->scatters = *scatters;
+    ecs_vec_init_t(NULL, scatters, box_pcg_scatter_t, 0);
+}
+
 /** Forget what the layout of an area emitted and that it was evaluated.
  *
  * @param world The world
@@ -400,8 +474,9 @@ static bool box_pcg_layout_clear(
     bool result = box_pcg_emitted_release(world, a, NULL) > 0;
     ecs_vec_clear(&a->emitted);
     a->modifiers = a->areas = 0;
-    if (ecs_vec_count(&a->fixed)) {
+    if (ecs_vec_count(&a->fixed) || ecs_vec_count(&a->scatters)) {
         ecs_vec_clear(&a->fixed);
+        ecs_vec_clear(&a->scatters);
         a->fixed_revision ++;
     }
 
@@ -416,7 +491,7 @@ bool box_pcg_layout_update(
     bool gpu,
     bool *changed)
 {
-    ecs_vec_t placements, emits, gates;
+    ecs_vec_t placements, emits, gates, scatters;
     box_pcg_ground_t ground;
     box_pcg_eval_t ev;
     bool result = true, fixed = gpu && a->shape.valid;
@@ -445,7 +520,8 @@ bool box_pcg_layout_update(
     ecs_vec_init_t(NULL, &placements, box_pcg_placement_t, 0);
     ecs_vec_init_t(NULL, &emits, box_pcg_emitted_t, 0);
     ecs_vec_init_t(NULL, &gates, box_pcg_gate_t, 0);
-    box_pcg_ground_init(world, 0, 0, &ground);
+    ecs_vec_init_t(NULL, &scatters, box_pcg_scatter_t, 0);
+    box_pcg_ground_init(0, &ground);
     double own[4] = { a->shape.bounds[0] - 1.0, a->shape.bounds[1] - 1.0,
         a->shape.bounds[2] + 1.0, a->shape.bounds[3] + 1.0 };
     box_pcg_eval_init(&ev, world, &a->program, &ground, own, &placements);
@@ -455,6 +531,7 @@ bool box_pcg_layout_update(
     ev.stage = fixed ? BOX_PCG_REGIONS : BOX_PCG_LAYOUT;
     ev.emits = &emits;
     ev.gates = &gates;
+    ev.scatters = fixed ? &scatters : NULL;
     box_pcg_eval_run(&ev, a->seed);
     result = !ev.failed;
     box_pcg_eval_fini(&ev);
@@ -476,12 +553,20 @@ bool box_pcg_layout_update(
             }
         }
 
+        box_pcg_scatter_t *sc = ecs_vec_first_t(&scatters, box_pcg_scatter_t);
+        for (i = 0; i < ecs_vec_count(&scatters); i ++) {
+            if (sc[i].gate >= 0) {
+                used[sc[i].gate] = true;
+            }
+        }
+
         if (box_pcg_layout_apply(world, e, a, &emits, &gates, used, anchors)) {
             a->laid_frame = pw->frame;
         }
 
         if (fixed) {
             box_pcg_layout_fixed(a, &placements, anchors);
+            box_pcg_layout_scatters(a, &scatters, anchors);
         }
 
         ecs_os_free(used);
@@ -494,6 +579,7 @@ bool box_pcg_layout_update(
     ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
     ecs_vec_fini_t(NULL, &emits, box_pcg_emitted_t);
     ecs_vec_fini_t(NULL, &gates, box_pcg_gate_t);
+    ecs_vec_fini_t(NULL, &scatters, box_pcg_scatter_t);
 done:
     return result;
 }
@@ -634,5 +720,6 @@ void box_pcg_layout_free(
 
     ecs_vec_fini_t(NULL, &a->emitted, box_pcg_emitted_ent_t);
     ecs_vec_fini_t(NULL, &a->fixed, box_pcg_fixed_t);
+    ecs_vec_fini_t(NULL, &a->scatters, box_pcg_scatter_t);
     ecs_vec_fini_t(NULL, &a->stations, box_pcg_fixed_t);
 }

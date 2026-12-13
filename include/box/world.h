@@ -150,12 +150,12 @@ ECS_STRUCT(ScatterItem, {
  *
  * @par Ground
  * On a ground Terrain the GPU places them on its heights through an implicit pcg.Area below the
- * entity, which waits until the terrain tiles under the region are resident, unless the Scatter
- * has an extent and avoids others, which its CPU queries place; the Scatters of the
+ * entity, which waits until the terrain tiles under the region are resident; the Scatters of the
  * template of a ChunkGrid lower to one pcg.Area below the grid, and the grid makes no cells for
  * a template that holds nothing else. Without a ground they stand on the plane Y 0 of the parent
- * of the entity, flat. Positions assume that the entity and its ancestors up to the cell are
- * neither rotated nor scaled.
+ * of the entity, flat, placed on the GPU with gpu, else on the CPU. A Scatter on the GPU avoids
+ * only Scatters that place on the GPU on the same ground. Positions assume that the entity and
+ * its ancestors up to the cell are neither rotated nor scaled.
  *
  * @par Kinds
  * With tiles, an entity with a TileTerrain, kinds and exclude_kinds filter by the kind of the
@@ -221,8 +221,8 @@ ECS_STRUCT(Scatter, {
                           *   placement is evaluated where it would be, across cells */
     float avoid_radius;  /**< Least distance from the instances of avoid in meters */
     bool spatial_ignore; /**< Add box.spatial.SpatialIgnore to the instances */
-    bool gpu;            /**< Ignored: a Scatter on a ground Terrain places on the GPU,
-                          *   but one with an extent that avoids other Scatters */
+    bool gpu;            /**< Place on the plane on the GPU when a GPU backend runs; a Scatter
+                          *   on a ground Terrain always places on the GPU */
 });
 
 /** What the last evaluation of a Scatter placed, written by the engine next to it */

@@ -6,7 +6,6 @@
  */
 
 #include "pcg.h"
-#include "../terrain/terrain.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,13 +39,9 @@ typedef struct box_pcg_along_ctx_t {
     bool flat;                 /**< The path is a Path2D, its y on Z */
     int32_t points;            /**< Points of the path */
     bool flip;                 /**< The +Z of the instances faces left of the path */
-    ecs_entity_t terrain;      /**< Ground Terrain, 0 for the meshes below */
-    double frame[3];           /**< World position of the origin of the frame of the terrain */
     dvec3 origin;              /**< World position of the PathPlace entity */
     mat3 basis;                /**< World axes of the PathPlace entity */
     ecs_entity_t scene;        /**< Scene of the entity, for the meshes below */
-    bool refresh;              /**< Evaluated for a change of the terrains only: the ground is
-                                *   not asked for */
     bool stations;             /**< Stations for the GPU to ground, at absolute X and Z */
     ecs_vec_t *out;            /**< box_pcg_placement_t */
     PathPlaceStatus status;    /**< Counts */
@@ -246,12 +241,7 @@ static bool box_pcg_along_ground(
     double wz = ctx->origin[2] + (double)turned[2];
     double ground = 0;
     bool result = false;
-    if (ctx->terrain) {
-        float h = 0;
-        result = box_terrain_height(ctx->world, ctx->terrain, wx - ctx->frame[0],
-            wz - ctx->frame[2], &h);
-        ground = ctx->frame[1] + (double)h;
-    } else if (ecs_id(PickHit)) {
+    if (ecs_id(PickHit)) {
         PickHit hit = {0};
         vec3 from = {(float)wx, (float)(wy + BOX_PCG_ALONG_PROBE), (float)wz};
         result = box_pick_ray(ctx->world, ctx->scene, from, (vec3){0, -1, 0}, 0,
@@ -791,80 +781,26 @@ static float box_pcg_along_area(
     return (float)result;
 }
 
-/** Check whether the heights of the ground are resident under the path, asking the terrain
- * for them when not, unless the evaluation is a refresh.
- *
- * @param ctx The PathPlace
- * @return Whether they are, always without a terrain
- */
-static bool box_pcg_along_ground_ready(
-    const box_pcg_along_ctx_t *ctx)
-{
-    const PathPlace *c = ctx->config;
-    double lo[2] = {1e300, 1e300}, hi[2] = {-1e300, -1e300}, margin = 2.0;
-    int32_t i;
-    bool result = true;
-    if (!ctx->terrain || c->ground_mode == PathGroundNone) {
-        goto done;
-    }
-
-    for (i = 0; i < BOX_WORLD_PATH_ITEMS; i ++) {
-        double l = (double)c->items[i].length;
-        margin = l > margin ? l : margin;
-    }
-
-    margin += fabs((double)c->offset[0]) + fabs((double)c->offset[2]) +
-        (double)c->jitter_offset;
-    for (i = 0; i < ctx->arc->samples; i ++) {
-        vec3 p, turned;
-        box_pcg_along_eval(ctx, ctx->arc->lengths[i], p, NULL);
-        glm_mat3_mulv(ECS_CONST_CAST(vec3*, ctx->basis), p, turned);
-        double x = ctx->origin[0] + turned[0] - ctx->frame[0];
-        double z = ctx->origin[2] + turned[2] - ctx->frame[2];
-        lo[0] = x < lo[0] ? x : lo[0];
-        lo[1] = z < lo[1] ? z : lo[1];
-        hi[0] = x > hi[0] ? x : hi[0];
-        hi[1] = z > hi[1] ? z : hi[1];
-    }
-
-    lo[0] -= margin;
-    lo[1] -= margin;
-    hi[0] += margin;
-    hi[1] += margin;
-    result = box_terrain_resident(ctx->world, ctx->terrain, lo[0], lo[1], hi[0], hi[1]);
-    if (!result && !ctx->refresh) {
-        box_terrain_request(ctx->world, ctx->terrain, lo[0], lo[1], hi[0], hi[1]);
-    }
-
-done:
-    return result;
-}
-
 /** Evaluate a PathPlace: its instances on the ground, or its stations for the GPU to ground.
  *
  * @param world The world
  * @param e The PathPlace entity
  * @param config The PathPlace
- * @param refresh Whether the evaluation is a refresh for a change of the terrains only
  * @param stations Whether it finds stations
  * @param out Receives box_pcg_placement_t
  * @param status Receives the counts
- * @return Whether it finished, false while it waits for the ground
  */
-static bool box_pcg_along_run(
+static void box_pcg_along_run(
     ecs_world_t *world,
     ecs_entity_t e,
     const PathPlace *config,
-    bool refresh,
     bool stations,
     ecs_vec_t *out,
     PathPlaceStatus *status)
 {
     box_pcg_along_ctx_t ctx = {
-        .world = world, .entity = e, .config = config, .refresh = refresh,
-        .stations = stations, .out = out };
+        .world = world, .entity = e, .config = config, .stations = stations, .out = out };
     ecs_entity_t pe = box_pcg_along_path(e, config);
-    bool result = true;
     ctx.arc = box_path_arc_get(world, pe);
     if (!ctx.arc || !ctx.arc->valid) {
         ctx.status.invalid = true;
@@ -892,40 +828,27 @@ static bool box_pcg_along_run(
 
         box_world_position(world, e, ctx.origin);
         ctx.scene = box_view_scene_of(world, e);
-        ctx.terrain = box_pcg_terrain(world, config->ground);
-        if (ctx.terrain) {
-            box_terrain_origin(world, ctx.terrain, ctx.frame);
-        }
-
-        result = stations || box_pcg_along_ground_ready(&ctx);
     }
 
-    if (result) {
-        box_pcg_along_points(&ctx);
-        if (config->mode == PathPlaceSpacing) {
-            box_pcg_along_spacing(&ctx);
-        } else if (config->mode == PathPlaceFit) {
-            box_pcg_along_fit(&ctx);
-        }
+    box_pcg_along_points(&ctx);
+    if (config->mode == PathPlaceSpacing) {
+        box_pcg_along_spacing(&ctx);
+    } else if (config->mode == PathPlaceFit) {
+        box_pcg_along_fit(&ctx);
     }
 
 done:
-    if (result) {
-        *status = ctx.status;
-    }
-
-    return result;
+    *status = ctx.status;
 }
 
-bool box_pcg_along(
+void box_pcg_along(
     ecs_world_t *world,
     ecs_entity_t e,
     const PathPlace *config,
-    bool refresh,
     ecs_vec_t *out,
     PathPlaceStatus *status)
 {
-    return box_pcg_along_run(world, e, config, refresh, false, out, status);
+    box_pcg_along_run(world, e, config, false, out, status);
 }
 
 bool box_pcg_along_stations(
@@ -935,7 +858,7 @@ bool box_pcg_along_stations(
     ecs_vec_t *out,
     PathPlaceStatus *status)
 {
-    bool result = box_pcg_along_run(world, e, config, false, true, out, status);
+    box_pcg_along_run(world, e, config, true, out, status);
 
-    return result && !status->invalid;
+    return !status->invalid;
 }

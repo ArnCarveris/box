@@ -1,14 +1,12 @@
 /**
  * @file PcgRegions.c
  * @brief pcg regions and stages: lots along a road that do not overlap and face it, Split,
- * Inset, Band and Along on them, and the stamps of the layout the dressing reads, on a terrain
- * whose readbacks the tests store themselves.
+ * Inset, Band and Along on them.
  */
 
 #include <box.h>
 #include <bake_test.h>
 #include <math.h>
-#include "texture.h"
 #include "terrain.h"
 #include "modifier.h"
 
@@ -163,139 +161,6 @@ void PcgRegions_mixed_stages_fail(void) {
     test_assert(!mods || ecs_vec_count(&mods->list) == 0);
     ecs_fini(world);
 }
-
-
-void PcgRegions_split_stamps_yards(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    char *path = box_app_locate("test/assets/world/pcg_regions.flecs");
-    test_assert(path != NULL);
-    test_assert(ecs_script_run_file(world, path) == 0);
-    ecs_os_free(path);
-    ecs_entity_t focus = ecs_new(world);
-    ecs_set(world, focus, Position, {0, 10, 0});
-    ecs_add_id(world, focus, WorldFocus);
-    ecs_entity_t height = ecs_new(world);
-    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
-    ecs_entity_t terrain = ecs_entity(world, { .name = "rg_land" });
-    ecs_set(world, terrain, Terrain, {.height = height, .tile_size = 16, .resolution = 17,
-        .levels = 2, .budget = 1000, .query_spacing = 0.5f, .query_radius = 60});
-    ecs_entity_t area = ecs_entity(world, { .name = "town", .parent = terrain });
-    ecs_set(world, area, Position, {0, 0, 0});
-    ecs_set(world, area, Rectangle, {{60, 60}});
-    ecs_set(world, area, PcgArea, {
-        .rule = ecs_lookup(world, "RgYardStreet"), .seed = 3, .ground = terrain, .chunk = 16 });
-    box_textures_t *textures = box_textures_get(world);
-    ecs_entity_t house = ecs_lookup(world, "RgHouse");
-    int32_t f, i, k, t, x, z, count;
-    ecs_entity_t shrub = ecs_lookup(world, "RgShrub");
-    ecs_entity_t yard = ecs_lookup(world, "rg_yard");
-    for (f = 0; f < 40; f ++) {
-        box_terrain_query_tile_t *const *tiles = box_terrain_query_tiles(world, terrain, &count);
-        ecs_iter_t rit = ecs_each(world, TextureReadback);
-        while (ecs_each_next(&rit)) {
-            for (i = 0; i < rit.count; i ++) {
-                ecs_entity_t tex = rit.entities[i];
-                const TextureGraph *g = ecs_get(world, tex, TextureGraph);
-                const TextureStatus *st = ecs_get(world, tex, TextureStatus);
-                box_texture_copy_t copy;
-                bool final = false;
-                if (!g || !st || st->state != LoadReady || !st->revision ||
-                    g->format != GraphFloat || g->width < 2 || g->height < 2 ||
-                    (box_texture_readback(world, tex, &copy) &&
-                        copy.revision >= st->revision))
-                {
-                    continue;
-                }
-
-                for (t = 0; t < count; t ++) {
-                    final |= tiles[t]->heights == tex;
-                }
-
-                float *data = ecs_os_malloc_n(float, g->width * g->height);
-                for (z = 0; z < g->height; z ++) {
-                    for (x = 0; x < g->width; x ++) {
-                        double wx = g->window.x + (double)x * g->window.width /
-                            (double)(g->width - 1);
-                        double wz = g->window.z + (double)z * g->window.depth /
-                            (double)(g->height - 1);
-                        double h = 0.0;
-                        ecs_iter_t cit = ecs_children(world, area);
-                        while (final && ecs_children_next(&cit)) {
-                            for (k = 0; k < cit.count; k ++) {
-                                ecs_entity_t c = cit.entities[k];
-                                const TerrainModifier *m = ecs_get(world, c, TerrainModifier);
-                                const Rectangle *rc = ecs_get(world, c, Rectangle);
-                                const Position *cp = ecs_get(world, c, Position);
-                                const Rotation *cr = ecs_get(world, c, Rotation);
-                                const TerrainModifierStatus *ms =
-                                    ecs_get(world, c, TerrainModifierStatus);
-                                if (!m || !rc || !cp || !cr) {
-                                    continue;
-                                }
-
-                                double dx = wx - cp->x, dz = wz - cp->z;
-                                double cy = cos(cr->y), sy = sin(cr->y);
-                                double lx = dx * cy - dz * sy, lz = dx * sy + dz * cy;
-                                if (fabs(lx) > 0.5 * rc->size[0] ||
-                                    fabs(lz) > 0.5 * rc->size[1])
-                                {
-                                    continue;
-                                }
-
-                                if (m->op == ModifierAdd) {
-                                    h += m->height;
-                                } else if (ms && ms->resolved) {
-                                    h = ms->target + m->height;
-                                }
-                            }
-                        }
-
-                        data[z * g->width + x] = (float)h;
-                    }
-                }
-
-                box_texture_readback_store(textures, box_texture_readback_get(textures, tex),
-                    data, g->width, g->height, ReadbackR32Float, (uint32_t)st->revision, 0);
-            }
-        }
-
-        ecs_progress(world, 0);
-    }
-
-    const PcgStatus *s = ecs_get(world, area, PcgStatus);
-    test_bool(s->invalid, false);
-    test_int(s->pending, 0);
-    test_int(s->modifiers, 0);
-    test_assert(s->areas >= 6);
-    int32_t houses = 0, shrubs = 0, yards = 0;
-    ecs_iter_t it = ecs_children(world, area);
-    while (ecs_children_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            ecs_entity_t e = it.entities[i];
-            const TerrainArea *ta = ecs_get(world, e, TerrainArea);
-            const Position *p = ecs_get(world, e, Position);
-            if (ta) {
-                test_assert(ta->biome == yard);
-                test_flt(ta->opacity, 1.0);
-                test_assert(fabs(p->z) > 13);
-                yards ++;
-            } else if (box_pcg_instance_id(world, e) && ecs_has_pair(world, e, EcsIsA, house)) {
-                test_assert(fabs(fabs(p->z) - 9.0) < 1e-3);
-                houses ++;
-            } else if (box_pcg_instance_id(world, e) && ecs_has_pair(world, e, EcsIsA, shrub)) {
-                test_assert(fabs(p->z) >= 14 - 1e-3);
-                shrubs ++;
-            }
-        }
-    }
-
-    test_int(yards, s->areas);
-    test_int(houses, s->areas);
-    test_assert(shrubs > houses);
-    ecs_fini(world);
-}
-
 
 void PcgRegions_along_fence_and_fit(void) {
     ecs_world_t *world = ecs_init();

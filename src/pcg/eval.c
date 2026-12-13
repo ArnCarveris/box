@@ -172,70 +172,19 @@ ecs_entity_t box_pcg_terrain(
 }
 
 void box_pcg_ground_init(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
     double plane,
     box_pcg_ground_t *out)
 {
-    *out = (box_pcg_ground_t){ .world = world, .terrain = terrain, .plane = plane };
-    if (terrain) {
-        box_terrain_origin(world, terrain, out->frame);
-    }
+    *out = (box_pcg_ground_t){ .plane = plane };
 }
 
-bool box_pcg_sample(
+void box_pcg_sample(
     const box_pcg_ground_t *g,
     double x,
     double z,
     box_pcg_sample_t *out)
 {
-    bool result = true;
-    *out = (box_pcg_sample_t){ .x = x, .z = z, .y = g->plane, .normal = {0, 1, 0},
-        .has_normal = !g->terrain };
-    if (g->terrain) {
-        float h = 0;
-        result = box_terrain_height(g->world, g->terrain, x - g->frame[0], z - g->frame[2],
-            &h);
-        out->y = g->frame[1] + (double)h;
-        out->height = h;
-    }
-
-    return result;
-}
-
-bool box_pcg_sample_normal(
-    const box_pcg_ground_t *g,
-    box_pcg_sample_t *s)
-{
-    bool result = true;
-    if (!s->has_normal) {
-        result = box_terrain_normal(g->world, g->terrain, s->x - g->frame[0],
-            s->z - g->frame[2], s->normal);
-        float ny = s->normal[1] < -1 ? -1 : s->normal[1] > 1 ? 1 : s->normal[1];
-        s->slope = acosf(ny) * (float)(180.0 / GLM_PI);
-        s->has_normal = result;
-    }
-
-    return result;
-}
-
-bool box_pcg_ground_ready(
-    const box_pcg_ground_t *g,
-    const double rect[4],
-    double margin,
-    bool request)
-{
-    bool result = true;
-    if (g->terrain) {
-        double x0 = rect[0] - margin - g->frame[0], z0 = rect[1] - margin - g->frame[2];
-        double x1 = rect[2] + margin - g->frame[0], z1 = rect[3] + margin - g->frame[2];
-        result = box_terrain_resident(g->world, g->terrain, x0, z0, x1, z1);
-        if (!result && request) {
-            box_terrain_request(g->world, g->terrain, x0, z0, x1, z1);
-        }
-    }
-
-    return result;
+    *out = (box_pcg_sample_t){ .x = x, .z = z, .y = g->plane, .normal = {0, 1, 0} };
 }
 
 float box_pcg_range_weight(
@@ -294,27 +243,6 @@ void box_pcg_gate_add(
     ev->gate = i;
 }
 
-/** Read the ground a production reads under a point.
- *
- * @param ev The evaluation
- * @param prod The production
- * @param x Absolute X
- * @param z Absolute Z
- * @param out Receives the sample
- * @return Whether the ground there is known
- */
-static bool box_pcg_sample_for(
-    const box_pcg_eval_t *ev,
-    const box_pcg_prod_t *prod,
-    double x,
-    double z,
-    box_pcg_sample_t *out)
-{
-    (void)prod;
-
-    return box_pcg_sample(&ev->ground, x, z, out);
-}
-
 /** Check whether the slope and height of the condition of a production become a gate the GPU
  * evaluates on the authored ground: those of the layout, and all of an evaluation of the layout.
  *
@@ -333,42 +261,6 @@ static bool box_pcg_gated(
         w->height.fade);
 }
 
-/** Get the summed weight of materials under a sample.
- *
- * @param ev The evaluation
- * @param materials The materials
- * @param count Number of them
- * @param g The sample
- * @param out Receives the weight
- * @return Whether the materials there are known
- */
-static bool box_pcg_material_weight(
-    const box_pcg_eval_t *ev,
-    const ecs_entity_t *materials,
-    int32_t count,
-    const box_pcg_sample_t *g,
-    float *out)
-{
-    const box_pcg_ground_t *gr = &ev->ground;
-    ecs_entity_t m[4] = {0};
-    float w[4] = {0};
-    int32_t i, k;
-    bool result = gr->terrain != 0;
-    *out = 0;
-    if (result) {
-        result = box_terrain_material(ev->world, gr->terrain, g->x - gr->frame[0],
-            g->z - gr->frame[2], m, w);
-    }
-
-    for (i = 0; i < 4 && result; i ++) {
-        for (k = 0; m[i] && k < count; k ++) {
-            *out += materials[k] == m[i] ? w[i] : 0.0f;
-        }
-    }
-
-    return result;
-}
-
 /** Get the weight of the condition of a production on a point: the product of its ranges, its
  * materials, its chance, its relations and the weight of the material it is bound to.
  *
@@ -377,7 +269,8 @@ static bool box_pcg_material_weight(
  * @param elem The point
  * @param g The ground under the point
  * @param gated Whether its slope and height are left to a gate
- * @return The weight, negative where the ground is not known
+ * @return The weight, 0 for a material or a field, which the plane does not have, negative
+ * while a relation waits
  */
 static float box_pcg_when_weight(
     box_pcg_eval_t *ev,
@@ -387,11 +280,7 @@ static float box_pcg_when_weight(
     bool gated)
 {
     const box_pcg_when_t *w = &prod->when;
-    float result = 1.0f, m = 0;
-    if (prod->material) {
-        result = box_pcg_material_weight(ev, &prod->material, 1, g, &m) ? m : -1.0f;
-    }
-
+    float result = prod->material ? 0.0f : 1.0f;
     if (result > 0 && prod->has_when) {
         result *= (gated ? 1.0f : box_pcg_range_weight(&w->height, g->height)) * w->chance;
     }
@@ -399,21 +288,11 @@ static float box_pcg_when_weight(
     if (result > 0 && prod->has_when && !gated &&
         (w->slope.min || w->slope.max || w->slope.fade))
     {
-        result = box_pcg_sample_normal(&ev->ground, g) ?
-            result * box_pcg_range_weight(&w->slope, g->slope) : -1.0f;
+        result *= box_pcg_range_weight(&w->slope, g->slope);
     }
 
-    if (result > 0 && prod->has_when && w->field >= 0 && w->field < 4) {
-        vec4 f = {0, 0, 0, 0};
-        const box_pcg_ground_t *gr = &ev->ground;
-        bool known = gr->terrain && box_terrain_mask(ev->world, gr->terrain,
-            g->x - gr->frame[0], g->z - gr->frame[2], f);
-        result = known ? result * box_pcg_range_weight(&w->field_range, f[w->field]) : -1.0f;
-    }
-
-    if (result > 0 && prod->has_when && w->material_count) {
-        bool known = box_pcg_material_weight(ev, w->materials, w->material_count, g, &m);
-        result = !known ? -1.0f : m >= w->material_min ? result * (m < 1 ? m : 1) : 0.0f;
+    if (prod->has_when && ((w->field >= 0 && w->field < 4) || w->material_count)) {
+        result = 0.0f;
     }
 
     if (result > 0 && prod->has_when && (w->edge.min || w->edge.max || w->edge.fade)) {
@@ -605,11 +484,11 @@ static void box_pcg_place_point(
         x = rect.c[0];
         z = rect.c[1];
         fitted = fit != FitNone;
-        g = box_pcg_sample(&ev->ground, x, z, &own) ? &own : NULL;
+        box_pcg_sample(&ev->ground, x, z, &own);
+        g = &own;
     }
 
     if (!g || !box_pcg_owned(ev, x, z) ||
-        (place->align > 0 && !box_pcg_sample_normal(&ev->ground, g)) ||
         (item = box_pcg_pick(place, elem, BOX_PCG_SALT_ITEM + salt)) < 0)
     {
         goto done;
@@ -720,8 +599,19 @@ bool box_pcg_keep_at(
     box_pcg_elem_t *elem,
     box_pcg_sample_t *g)
 {
-    return box_pcg_sample_for(ev, prod, elem->x, elem->z, g) &&
-        box_pcg_when_keep(ev, prod, elem, g) == BOX_PCG_KEPT;
+    box_pcg_sample(&ev->ground, elem->x, elem->z, g);
+
+    return box_pcg_when_keep(ev, prod, elem, g) == BOX_PCG_KEPT;
+}
+
+bool box_pcg_when_deferred(
+    const box_pcg_prod_t *prod)
+{
+    const box_pcg_when_t *w = &prod->when;
+
+    return prod->op == BoxPcgAlong && !prod->group_relation && (prod->material ||
+        (prod->has_when && (w->relation_count || w->material_count ||
+        (w->field >= 0 && w->field < 4))));
 }
 
 void box_pcg_put(
@@ -736,9 +626,10 @@ void box_pcg_put(
 {
     box_pcg_sample_t g;
     int32_t gate = ev->gate;
-    if (!prefab || !box_pcg_owned(ev, elem->x, elem->z) ||
-        !box_pcg_sample(&ev->ground, elem->x, elem->z, &g) ||
-        (prod->has_when && box_pcg_when_keep(ev, prod, elem, &g) != BOX_PCG_KEPT))
+    bool deferred = ev->stage == BOX_PCG_REGIONS && box_pcg_when_deferred(prod);
+    box_pcg_sample(&ev->ground, elem->x, elem->z, &g);
+    if (!prefab || !box_pcg_owned(ev, elem->x, elem->z) || (prod->has_when && !deferred &&
+        box_pcg_when_keep(ev, prod, elem, &g) != BOX_PCG_KEPT))
     {
         goto done;
     }
@@ -746,8 +637,15 @@ void box_pcg_put(
     Position p = { elem->x, g.y - (double)prod->place.sink, elem->z };
     Rotation r = { 0, yaw, 0 };
     Scale s = { stretch, 1, 1 };
+    int32_t before = ecs_vec_count(ev->out);
     box_pcg_append(ev, prod, box_pcg_hash(elem->id, (uint64_t)prod->index, BOX_PCG_PLACE_KEY),
         prefab, item, kinds, NULL, elem, &p, &r, &s);
+    if (deferred && ecs_vec_count(ev->out) > before) {
+        box_pcg_placement_t *pl = ecs_vec_last_t(ev->out, box_pcg_placement_t);
+        pl->cond = (int32_t)(prod - ecs_vec_first_t(&ev->program->prods, box_pcg_prod_t)) + 1;
+        pl->random = (float)box_pcg_random(elem,
+            BOX_PCG_SALT_WHEN + 16u * (uint32_t)prod->index);
+    }
 done:
     ev->gate = gate;
 }
@@ -766,9 +664,8 @@ int32_t box_pcg_scatter_accept(
     box_pcg_lattice_elem(lat, ix, iz, p, elem);
     if (!box_pcg_lattice_spaced(lat, ix, iz, p)) {
         result = BOX_PCG_THINNED;
-    } else if (!box_pcg_sample_for(ev, prod, p[0], p[1], g)) {
-        result = BOX_PCG_FILTERED;
     } else {
+        box_pcg_sample(&ev->ground, p[0], p[1], g);
         result = box_pcg_when_keep(ev, prod, elem, g);
     }
 
@@ -891,8 +788,8 @@ static void box_pcg_cluster(
             continue;
         }
 
-        if (!box_pcg_sample_for(ev, prod, child.x, child.z, &g) ||
-            box_pcg_when_keep(ev, prod, &child, &g) != BOX_PCG_KEPT)
+        box_pcg_sample(&ev->ground, child.x, child.z, &g);
+        if (box_pcg_when_keep(ev, prod, &child, &g) != BOX_PCG_KEPT)
         {
             continue;
         }
@@ -964,6 +861,17 @@ static void box_pcg_run_prod(
         (ev->stage == BOX_PCG_REGIONS && (op == BoxPcgScatter || op == BoxPcgCluster)))
     {
         op = BoxPcgNone;
+    }
+
+    if (ev->stage == BOX_PCG_REGIONS && prod->op == BoxPcgScatter && op == BoxPcgNone &&
+        !prod->broken && prod->stratum < ev->limit && !other && elem->region && ev->scatters)
+    {
+        box_pcg_scatter_t *sc = ecs_vec_append_t(NULL, ev->scatters, box_pcg_scatter_t);
+        *sc = (box_pcg_scatter_t){ .id = elem->id, .prod = (int32_t)(prod -
+            ecs_vec_first_t(&ev->program->prods, box_pcg_prod_t)), .gate = ev->gate,
+            .seed = prod->fixed_seed ? (uint32_t)prod->seed :
+                (uint32_t)box_pcg_hash(elem->id, (uint64_t)prod->index, 0) ^ (uint32_t)prod->seed };
+        box_pcg_region_get(ev, elem->in, &sc->region);
     }
 
     switch (op) {

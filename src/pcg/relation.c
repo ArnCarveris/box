@@ -865,7 +865,6 @@ void box_pcg_link(
 
     for (i = 0; i < count; i ++) {
         box_pcg_link_area_done(pw, areas[i]);
-        box_pcg_cache_clear(areas[i]);
     }
 
     bool same = carried_count == pw->kind_count;

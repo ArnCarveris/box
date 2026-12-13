@@ -55,16 +55,19 @@ typedef struct box_pcg_gpu_area_t {
     double focus[2];           /**< First focus of the last frame in the frame of the terrain */
     double velocity[2];        /**< Its velocity */
     bool focused;              /**< focus holds a position */
-    uint64_t created;          /**< Frame it was made in */
     int32_t jobs;              /**< Jobs that finished */
     int32_t stats[3];          /**< Candidates, thinned and filtered of the jobs that finished
                                 *   last */
     uint64_t stats_frame;      /**< Frame the jobs of stats finished in */
     ecs_vec_t fixed;           /**< box_pcg_fixed_t, the instances of the regions of its layout */
+    ecs_vec_t scatters;        /**< box_pcg_scatter_t, the scatters of the regions of its layout */
     ecs_vec_t fixed_items;     /**< int32_t item of each fixed point */
     ecs_map_t fixed_ids;       /**< Id of a fixed point to its index plus one */
     int32_t fixed_revision;    /**< box_pcg_area_t.fixed_revision of fixed */
     int32_t fixed_class;       /**< Class whose tiles record the fixed points */
+    uint64_t kinds;            /**< Kinds its items and fixed points place */
+    bool mutual;               /**< It warned that it reads kinds of an area that reads its
+                                *   kinds */
     bool laid;                 /**< Its layout is evaluated and what it emitted resolved */
     ecs_vec_t looks;           /**< box_pcg_look_t of each item */
     ecs_vec_t parts;           /**< box_pcg_part_t of the looks */
@@ -125,5 +128,127 @@ box_pcg_world_t* box_pcg_world_get(
  */
 void box_pcg_looks_fini(
     box_pcg_gpu_area_t *p);
+
+/** Get the key of a tile of a class or a level.
+ *
+ * @param c The class or level
+ * @param tx Column
+ * @param tz Row
+ * @return The key
+ */
+uint64_t box_pcg_tile_key(
+    int32_t c,
+    int32_t tx,
+    int32_t tz);
+
+/** Get the edge of the tiles of a class.
+ *
+ * @param p The placement
+ * @param c The class
+ * @return The edge in meters
+ */
+double box_pcg_class_size(
+    const box_pcg_gpu_area_t *p,
+    int32_t c);
+
+/** Get how far beyond its tile the job of a class reads and lists objects.
+ *
+ * @param p The placement
+ * @param c The class
+ * @return The margin in meters
+ */
+double box_pcg_class_margin(
+    const box_pcg_gpu_area_t *p,
+    int32_t c);
+
+/** Gather the objects a job imports: the records of the coarser tiles of the area and the
+ * objects placed by hand with the kinds its class reads.
+ *
+ * @param pw The relations
+ * @param p The placement
+ * @param t The tile of the job
+ * @param job Index of the job in its batch
+ * @param out Receives the imports, NULL to only check and hash
+ * @param h The hash, updated
+ * @return Whether the coarser tiles it reads have records
+ */
+bool box_pcg_imports(
+    const box_pcg_world_t *pw,
+    const box_pcg_gpu_area_t *p,
+    const box_pcg_tile_t *t,
+    uint32_t job,
+    ecs_vec_t *out,
+    uint64_t *h);
+
+/** Find the slot of an anchor in a batch, added when missing.
+ *
+ * @param anchors The anchors of the batch
+ * @param e The anchor entity, 0 for none
+ * @return The slot plus one, 0 for none
+ */
+uint32_t box_pcg_anchor_slot(
+    ecs_vec_t *anchors,
+    ecs_entity_t e);
+
+/** Gather the fixed points of the job of a tile: those its tile records and those it imports,
+ * and check that the gates of their anchors are evaluated.
+ *
+ * @param world The world
+ * @param p The placement
+ * @param t The tile
+ * @param job Index of the job in its batch
+ * @param fixed Receives the words of the fixed points it records, NULL to only check and hash
+ * @param imports Receives the imports, NULL to only check and hash
+ * @param anchors The anchors of the batch, NULL to only check and hash
+ * @param h The hash, updated
+ * @return Whether the gates of their anchors are evaluated
+ */
+bool box_pcg_fixed_add(
+    const ecs_world_t *world,
+    const box_pcg_gpu_area_t *p,
+    const box_pcg_tile_t *t,
+    uint32_t job,
+    ecs_vec_t *fixed,
+    ecs_vec_t *imports,
+    ecs_vec_t *anchors,
+    uint64_t *h);
+
+/** Report once that an area reads kinds of another area that reads its kinds, which neither
+ * imports from the other.
+ *
+ * @param world The world
+ * @param pw The relations
+ * @param a The area runtime
+ * @param p The placement
+ */
+void box_pcg_cross_check(
+    const ecs_world_t *world,
+    const box_pcg_world_t *pw,
+    const box_pcg_area_t *a,
+    box_pcg_gpu_area_t *p);
+
+/** Gather the objects a job imports from the other areas that place on the GPU on the same
+ * ground: the records of their tiles and their fixed points with the kinds its class reads. A
+ * tile of another area its ring holds that has no records yet holds the job back.
+ *
+ * @param world The world
+ * @param pw The relations
+ * @param p The placement
+ * @param t The tile of the job
+ * @param job Index of the job in its batch
+ * @param out Receives the imports, NULL to only check and hash
+ * @param anchors The anchors of the batch, NULL to only check and hash
+ * @param h The hash, updated
+ * @return Whether the tiles and the gates of the fixed points it reads are there
+ */
+bool box_pcg_cross_imports(
+    const ecs_world_t *world,
+    const box_pcg_world_t *pw,
+    const box_pcg_gpu_area_t *p,
+    const box_pcg_tile_t *t,
+    uint32_t job,
+    ecs_vec_t *out,
+    ecs_vec_t *anchors,
+    uint64_t *h);
 
 #endif

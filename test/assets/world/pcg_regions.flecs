@@ -6,13 +6,11 @@ using box.terrain
 using box.world
 
 prefab RgHouse {}
-prefab RgShrub {}
 prefab RgPost {}
 prefab RgCorner {}
 prefab RgShed {}
 
 rg_yard_grass { TerrainMaterial: {} }
-rg_yard { Biome: {layers: [{material: rg_yard_grass}]} }
 
 // A road along X at z 0, 6 m wide
 rg_road {
@@ -94,28 +92,6 @@ RgMixed {
   pad {
     pcg.Grade: {height: 1}
     pcg.When: {materials: [rg_yard_grass]}
-  }
-}
-
-// A yard stamped behind the house, shrubs in it
-RgYard {
-  pcg.Rule
-  grass { pcg.Stamp: {biome: rg_yard, falloff: 1} }
-  shrubs { pcg.Scatter: {density: 10, spacing: 1.5, seed: 4, emit: RgShrub} }
-}
-
-RgYardLot {
-  pcg.Rule
-  parts {
-    pcg.Split: {axis: Depth, parts: [{size: 10, emit: RgSite}, {flex: 1, emit: RgYard}]}
-  }
-}
-
-RgYardStreet {
-  pcg.Rule
-  lots {
-    pcg.Lots: {along: [rg_road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
-      emit: RgYardLot}
   }
 }
 

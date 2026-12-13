@@ -780,6 +780,86 @@ void Placement_layout_gates(void) {
     ecs_fini(world);
 }
 
+void Placement_layout_yards(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/pcg/layout.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "lay_land");
+    ecs_entity_t house = ecs_lookup(world, "LyHouse"), shrub = ecs_lookup(world, "LyShrub");
+    ecs_entity_t yard = ecs_lookup(world, "ly_yard");
+    test_assert(terrain != 0);
+    ecs_entity_t area = ecs_entity(world, { .name = "town", .parent = terrain });
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{60, 60}});
+    const char *rules[2] = { "LyYardStreet", "LyLowerYardStreet" };
+    int32_t r, f, i;
+    for (r = 0; r < 2; r ++) {
+        int32_t still = 0, houses = 0, shrubs = 0, yards = 0;
+        ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, rules[r]), .seed = 3,
+            .ground = terrain});
+        for (f = 0; f < PL_FRAMES && still < 8; f ++) {
+            ecs_progress(world, PL_DELTA);
+            box_render_sync(world);
+            const PcgStatus *s = ecs_get(world, area, PcgStatus);
+            still = s && s->chunks && s->evaluations && !s->pending && !s->waiting &&
+                !s->created && !s->deleted ? still + 1 : 0;
+        }
+
+        const PcgStatus *s = ecs_get(world, area, PcgStatus);
+        test_assert(s != NULL);
+        test_bool(s->invalid, false);
+        test_int(s->pending, 0);
+        test_int(s->modifiers, 0);
+        test_assert(s->areas >= 6);
+        ecs_iter_t it = ecs_children(world, area);
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                ecs_entity_t e = it.entities[i];
+                const TerrainArea *ta = ecs_get(world, e, TerrainArea);
+                const Position *p = ecs_get(world, e, Position);
+                if (ta) {
+                    test_assert(ta->biome == yard);
+                    test_flt(ta->opacity, 1.0);
+                    test_bool(ta->mask != 0, r == 1);
+                    test_assert(fabs(p->z) > 13);
+                    yards ++;
+                } else if (box_pcg_instance_id(world, e) && ecs_has_pair(world, e, EcsIsA, house)) {
+                    test_assert(fabs(fabs(p->z) - 9.0) < 1e-3);
+                    test_assert(fabs(p->y - 2.0) < 0.02);
+                    houses ++;
+                } else if (box_pcg_instance_id(world, e) && ecs_has_pair(world, e, EcsIsA, shrub)) {
+                    test_assert(fabs(p->z) >= 14 - 1e-3);
+                    test_assert(fabs(p->y - 2.0) < 0.02);
+                    shrubs ++;
+                }
+            }
+        }
+
+        test_int(yards, s->areas);
+        test_int(houses, r ? 0 : s->areas);
+        if (r) {
+            test_int(shrubs, 0);
+        } else {
+            test_assert(shrubs > houses);
+        }
+
+        test_int(s->instances, houses + shrubs);
+    }
+
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
 void Placement_bounded_edges(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = pl_world(&terrain);
@@ -2300,6 +2380,174 @@ void Placement_scatter_range(void) {
     test_assert(reach[1] < 450);
     ecs_vec_fini_t(NULL, &v[0], pl_instance_t);
     ecs_vec_fini_t(NULL, &v[1], pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_plane_area(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    ecs_entity_t area = ecs_new(world);
+    ecs_set(world, area, Position, {0, 5, 0});
+    ecs_set(world, area, Rectangle, {{60, 60}});
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "PlLayered"), .seed = 3,
+        .gpu = true});
+    ecs_vec_t v;
+    int32_t i;
+    pl_settle(world, area);
+    pl_collect(world, area, &v);
+    const pl_instance_t *o = ecs_vec_first_t(&v, pl_instance_t);
+    test_assert(pl_count(world, &v, "PlOak") > 10);
+    test_assert(pl_count(world, &v, "PlBush") > 10);
+    test_assert(pl_nearest(world, &v, "PlBush", "PlOak") >= 2.0 - 1e-3);
+    test_int(ecs_vec_count(&v), ecs_get(world, area, PcgStatus)->instances);
+    for (i = 0; i < ecs_vec_count(&v); i ++) {
+        test_assert(fabs(o[i].p[0]) <= 30.01 && fabs(o[i].p[2]) <= 30.01);
+        test_assert(fabs(o[i].p[1]) < 1e-3);
+    }
+
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_cross_area_relations(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    test_assert(ecs_script_run(world, "cross", "using box.world\n"
+        "PlAwayBushes { pcg.Rule\n  bushes {\n"
+        "    pcg.Scatter: {density: 6, spacing: 2, mode: ScatterPoisson, seed: 12, emit: PlBush}\n"
+        "    pcg.When: {relations: [{kind: PlTree, min: 2}]}\n  }\n}\n", NULL) == 0);
+    ecs_entity_t trees = pl_area(world, terrain, "PlTrees", 60);
+    ecs_entity_t bushes = pl_area(world, terrain, "PlAwayBushes", 60);
+    ecs_vec_t a, b, all;
+    int32_t i, n = 0, still = 0;
+    for (i = 0; i < PL_FRAMES && still < 8; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+        const PcgStatus *s[2] = { ecs_get(world, trees, PcgStatus),
+            ecs_get(world, bushes, PcgStatus) };
+        bool done = true;
+        for (int32_t k = 0; k < 2; k ++) {
+            done = done && s[k] && s[k]->chunks && s[k]->evaluations && !s[k]->pending &&
+                !s[k]->waiting && !s[k]->created && !s[k]->deleted;
+        }
+
+        still = done ? still + 1 : 0;
+    }
+
+    pl_collect(world, trees, &a);
+    pl_collect(world, bushes, &b);
+    ecs_vec_init_t(NULL, &all, pl_instance_t, 0);
+    for (i = 0; i < ecs_vec_count(&a); i ++) {
+        *ecs_vec_append_t(NULL, &all, pl_instance_t) = ecs_vec_first_t(&a, pl_instance_t)[i];
+    }
+
+    for (i = 0; i < ecs_vec_count(&b); i ++) {
+        *ecs_vec_append_t(NULL, &all, pl_instance_t) = ecs_vec_first_t(&b, pl_instance_t)[i];
+        n ++;
+    }
+
+    test_assert(ecs_vec_count(&a) > 10);
+    test_assert(n > 10);
+    test_assert(pl_nearest(world, &all, "PlBush", "PlOak") >= 2.0 - 1e-3);
+    test_assert(pl_nearest(world, &all, "PlBush", "PlPine") >= 2.0 - 1e-3);
+    ecs_vec_fini_t(NULL, &a, pl_instance_t);
+    ecs_vec_fini_t(NULL, &b, pl_instance_t);
+    ecs_vec_fini_t(NULL, &all, pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_along_relations(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    test_assert(ecs_script_run(world, "along", "using box.world\n"
+        "PlAwayEdge { pcg.Rule\n  edge {\n"
+        "    pcg.Along: {spacing: 2, items: [{PlFlower, 0, 1}]}\n"
+        "    pcg.When: {relations: [{kind: PlMarker, min: 6}]}\n  }\n}\n"
+        "PlAwayLot { pcg.Rule\n"
+        "  site { pcg.Inset: {front: 1, back: 1, sides: 1, emit: PlAwayEdge} }\n}\n",
+        NULL) == 0);
+    ecs_entity_t marker = ecs_new_w_id(world, ecs_lookup(world, "PlMarker"));
+    ecs_set(world, marker, Position, {-15, 0, -15});
+    ecs_entity_t area = pl_area(world, terrain, "PlAwayLot", 32);
+    ecs_vec_t v;
+    int32_t i, near = 0;
+    pl_settle(world, area);
+    pl_collect(world, area, &v);
+    const pl_instance_t *o = ecs_vec_first_t(&v, pl_instance_t);
+    test_assert(ecs_vec_count(&v) > 20);
+    test_int(ecs_vec_count(&v), ecs_get(world, area, PcgStatus)->instances);
+    for (i = 0; i < ecs_vec_count(&v); i ++) {
+        double dx = o[i].p[0] + 15, dz = o[i].p[2] + 15;
+        test_assert(sqrt(dx * dx + dz * dz) >= 6.0 - 1e-3);
+        test_assert(fabs(fabs(o[i].p[0]) - 15) < 1e-3 || fabs(fabs(o[i].p[2]) - 15) < 1e-3);
+        near += sqrt(dx * dx + dz * dz) < 12.0;
+    }
+
+    test_assert(near > 0);
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_scatter_avoid(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/scatter.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_set(world, ecs_lookup(world, "place_walker"), Position, {0, 30, 0});
+    ecs_entity_t land = ecs_lookup(world, "sc_land");
+    ecs_entity_t tree = ecs_lookup(world, "ScTree"), bush = ecs_lookup(world, "ScBush");
+    ecs_entity_t sc[2];
+    int32_t i, k, f, n[2] = {0};
+    for (k = 0; k < 2; k ++) {
+        sc[k] = ecs_new(world);
+        ecs_set(world, sc[k], Position, {-30, 0, -30});
+        ecs_set(world, sc[k], Scatter, {.items = {{k ? bush : tree, 1}},
+            .density = k ? 6.0f : 1.0f, .spacing = k ? 1.0f : 4.0f, .mode = ScatterPoisson,
+            .seed = 3 + k, .extent = {60, 60}, .ground = land, .mask_channel = -1,
+            .material_min = 0.5f, .slope_max = 90, .scale_min = 1, .scale_max = 1,
+            .avoid = { k ? sc[0] : 0 }, .avoid_radius = k ? 3.0f : 0.0f});
+    }
+
+    for (f = 0; f < PL_FRAMES; f ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    ecs_vec_t all;
+    ecs_vec_init_t(NULL, &all, pl_instance_t, 0);
+    for (k = 0; k < 2; k ++) {
+        ecs_iter_t it = ecs_children(world, sc[k]);
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                if (!ecs_has(world, it.entities[i], PcgArea)) {
+                    continue;
+                }
+
+                ecs_vec_t v;
+                pl_collect(world, it.entities[i], &v);
+                n[k] += ecs_vec_count(&v);
+                for (int32_t j = 0; j < ecs_vec_count(&v); j ++) {
+                    *ecs_vec_append_t(NULL, &all, pl_instance_t) =
+                        ecs_vec_first_t(&v, pl_instance_t)[j];
+                }
+
+                ecs_vec_fini_t(NULL, &v, pl_instance_t);
+            }
+        }
+
+        test_int(ecs_get(world, sc[k], ScatterStatus)->instances, n[k]);
+    }
+
+    test_assert(n[0] > 20);
+    test_assert(n[1] > 100);
+    test_assert(pl_nearest(world, &all, "ScBush", "ScTree") >= 3.0 - 1e-3);
+    ecs_vec_fini_t(NULL, &all, pl_instance_t);
     pl_expect_no_errors(world);
     ecs_fini(world);
 }

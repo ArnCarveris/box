@@ -33,6 +33,8 @@ typedef struct box_pcg_build_t {
     ecs_vec_t materials;       /**< uint32_t words of the material masks */
     ecs_vec_t grids;           /**< uint32_t words of the kind grids */
     bool *cpu;                 /**< Productions the layout runs on regions, per production */
+    bool *scatter;             /**< Scatters the GPU runs on the regions of the layout, per
+                                *   production */
     double tile_size;          /**< Edge of a tile of level 0 of the terrain */
     double lod_distance;       /**< Range of level 0 of the terrain */
     int32_t levels;            /**< Levels of the terrain */
@@ -523,7 +525,21 @@ static bool box_pcg_node_add(
     int32_t k;
     bool result = true;
     if (b->cpu[i]) {
-        box_pcg_node_words(ecs_vec_get_t(&b->nodes, uint32_t, i * BOX_PCG_NODE_WORDS), 0, prod);
+        uint32_t *w = ecs_vec_get_t(&b->nodes, uint32_t, i * BOX_PCG_NODE_WORDS);
+        box_pcg_node_words(w, 0, prod);
+        if (box_pcg_when_deferred(prod)) {
+            int32_t c = (b->levels < BOX_PCG_NEAR_CLASSES ? b->levels : BOX_PCG_NEAR_CLASSES) - 1;
+            uint64_t bit = BOX_PCG_MASK_BIT(c, prod->stratum);
+            w[BOX_PCG_N_WHEN] = prod->has_when ? box_pcg_when_add(b, prod) : 0u;
+            w = ecs_vec_get_t(&b->nodes, uint32_t, i * BOX_PCG_NODE_WORDS);
+            w[BOX_PCG_N_MATERIAL] = prod->material ?
+                box_pcg_material_mask(b, &prod->material, 1) : 0u;
+            w[BOX_PCG_N_FLAGS] |= w[BOX_PCG_N_WHEN] ? BOX_PCG_NODE_WHEN : 0u;
+            w[BOX_PCG_N_CLASS] = (uint32_t)c;
+            w[BOX_PCG_N_MASK] |= (uint32_t)bit;
+            w[BOX_PCG_N_MASK_HI] |= (uint32_t)(bit >> 32);
+        }
+
         goto done;
     }
 
@@ -959,7 +975,34 @@ static void box_pcg_needs(
     }
 }
 
-/** Add the roots of the program: the scatters of the rules started on the region.
+/** Add a root of the program.
+ *
+ * @param b The build
+ * @param node The node of its scatter
+ * @param region Whether it runs on the regions of the layout
+ */
+static void box_pcg_root_add(
+    box_pcg_build_t *b,
+    int32_t node,
+    bool region)
+{
+    const uint32_t *a = &box_pcg_node_at(b, node)[BOX_PCG_N_ARGS];
+    box_pcg_root_t *root = ecs_vec_append_t(NULL, &b->out->roots, box_pcg_root_t);
+    *root = (box_pcg_root_t){ .node = node, .lattice = (int32_t)a[0],
+        .jitter = (int32_t)a[1], .margin = (int32_t)a[2], .region = region };
+    if (b->a->shape.valid) {
+        root->bounds[0] = b->a->shape.bounds[0] - b->frame[0];
+        root->bounds[1] = b->a->shape.bounds[1] - b->frame[2];
+        root->bounds[2] = b->a->shape.bounds[2] - b->frame[0];
+        root->bounds[3] = b->a->shape.bounds[3] - b->frame[2];
+    } else {
+        root->bounds[0] = root->bounds[1] = -1e9;
+        root->bounds[2] = root->bounds[3] = 1e9;
+    }
+}
+
+/** Add the roots of the program: the scatters of the rules started on the region, and those
+ * the GPU runs on the regions of the layout.
  *
  * @param b The build
  * @return Whether only scatters start on the region
@@ -991,18 +1034,13 @@ static bool box_pcg_roots_add(
             uint32_t seed = a[6] ? a[5] :
                 box_pcg_id_hash(region, n[BOX_PCG_N_INDEX], 0).lo ^ a[5];
             a[5] = seed;
-            box_pcg_root_t *root = ecs_vec_append_t(NULL, &b->out->roots, box_pcg_root_t);
-            *root = (box_pcg_root_t){ .node = node, .lattice = (int32_t)a[0],
-                .jitter = (int32_t)a[1], .margin = (int32_t)a[2] };
-            if (b->a->shape.valid) {
-                root->bounds[0] = b->a->shape.bounds[0] - b->frame[0];
-                root->bounds[1] = b->a->shape.bounds[1] - b->frame[2];
-                root->bounds[2] = b->a->shape.bounds[2] - b->frame[0];
-                root->bounds[3] = b->a->shape.bounds[3] - b->frame[2];
-            } else {
-                root->bounds[0] = root->bounds[1] = -1e9;
-                root->bounds[2] = root->bounds[3] = 1e9;
-            }
+            box_pcg_root_add(b, node, false);
+        }
+    }
+
+    for (i = 0; i < b->prod_count; i ++) {
+        if (b->scatter[i] && !b->prods[i].broken) {
+            box_pcg_root_add(b, i, true);
         }
     }
 
@@ -1061,6 +1099,8 @@ static void box_pcg_build_words(
     h[BOX_PCG_H_REGION] = b->a->shape.valid ? 1u : 0u;
     h[BOX_PCG_H_STRATA] = (uint32_t)max;
     h[BOX_PCG_H_KIND_COUNT] = (uint32_t)b->pw->kind_count;
+    h[BOX_PCG_H_PLANE] = b->a->ground ? 0u : 1u;
+    h[BOX_PCG_H_PLANE_Y] = box_pcg_bits((float)b->a->anchor[1]);
     b->out->strata = max;
 }
 
@@ -1123,10 +1163,11 @@ static void box_pcg_regions_mark(
 }
 
 /** Find the productions the layout runs on the CPU: those of the rules started on the region
- * but its root scatters, and those of the rules they hand their elements to.
+ * but its root scatters, and those of the rules they hand their elements to, and the scatters
+ * of those rules, which the GPU runs on each region the layout hands them.
  *
- * Those are places, choices and productions of regions. The GPU cannot run a scatter or a
- * cluster on a region the layout made, nor a rule run both on regions and on points.
+ * Those are places, choices and productions of regions. The GPU cannot run a cluster on a
+ * region the layout made, nor a rule run both on regions and on points.
  *
  * @param b The build, with cpu
  * @return Whether the GPU runs the rest
@@ -1154,6 +1195,11 @@ static bool box_pcg_regions_find(
                     continue;
                 }
 
+                if (scatter && !start[i]) {
+                    b->scatter[rules[i].first + k] = true;
+                    continue;
+                }
+
                 if (scatter || prod->op == BoxPcgCluster) {
                     result = false;
                     continue;
@@ -1169,9 +1215,9 @@ static bool box_pcg_regions_find(
         const box_pcg_prod_t *prod = &b->prods[i];
         if (b->cpu[i]) {
             box_pcg_op_t op = prod->op;
-            result = result && !prod->filter && !prod->material && (!prod->has_when ||
-                (!prod->when.material_count && prod->when.field < 0 &&
-                !prod->when.relation_count)) && op != BoxPcgNone;
+            result = result && !prod->filter && (box_pcg_when_deferred(prod) ||
+                (!prod->material && (!prod->has_when || (!prod->when.material_count &&
+                prod->when.field < 0 && !prod->when.relation_count)))) && op != BoxPcgNone;
             b->out->regions = true;
             continue;
         }
@@ -1188,6 +1234,42 @@ static bool box_pcg_regions_find(
     return result;
 }
 
+/** Check that the conditions the GPU tests on the instances of the regions of the layout read
+ * no kinds the scatters of the area place, which run after them.
+ *
+ * @param b The build, its nodes and items added
+ * @return Whether they do not
+ */
+static bool box_pcg_deferred_check(
+    const box_pcg_build_t *b)
+{
+    const box_pcg_item_t *items = ecs_vec_first_t(&b->out->items, box_pcg_item_t);
+    uint64_t placed = 0;
+    int32_t i, k;
+    bool result = true;
+    for (k = 0; k < ecs_vec_count(&b->out->items); k ++) {
+        placed |= items[k].node >= 0 && !b->cpu[items[k].node] ? items[k].kinds : 0u;
+    }
+
+    for (i = 0; i < b->prod_count && result; i ++) {
+        const uint32_t *n = ecs_vec_get_t(&b->nodes, uint32_t, i * BOX_PCG_NODE_WORDS);
+        uint32_t when = n[BOX_PCG_N_WHEN];
+        if (!b->cpu[i] || !when) {
+            continue;
+        }
+
+        const uint32_t *w = ecs_vec_get_t(&b->whens, uint32_t,
+            (int32_t)(when - 1) * BOX_PCG_WHEN_WORDS);
+        for (k = 0; k < (int32_t)w[BOX_PCG_W_REL_COUNT] && result; k ++) {
+            const uint32_t *r = ecs_vec_get_t(&b->rels, uint32_t,
+                (int32_t)(w[BOX_PCG_W_REL_FIRST] + (uint32_t)k) * BOX_PCG_REL_WORDS);
+            result = !r[BOX_PCG_R_TAG] || !(placed & (1ull << r[BOX_PCG_R_KIND]));
+        }
+    }
+
+    return result;
+}
+
 /** Check that the productions of an area only use what the GPU runs, or what the layout runs on
  * its regions.
  *
@@ -1198,7 +1280,7 @@ static bool box_pcg_build_supported(
     box_pcg_build_t *b)
 {
     int32_t i;
-    bool result = !b->a->program.invalid && !b->a->cyclic && b->a->ground &&
+    bool result = !b->a->program.invalid && !b->a->cyclic &&
         b->pw->kind_count <= BOX_PCG_KINDS && box_pcg_regions_find(b);
     for (i = 0; result && i < b->prod_count; i ++) {
         box_pcg_op_t op = b->prods[i].op;
@@ -1236,6 +1318,7 @@ void box_pcg_gpu_compile(
     box_pcg_gpu_fini(out);
     box_pcg_gpu_init(out);
     b.cpu = ecs_os_calloc_n(bool, b.prod_count ? b.prod_count : 1);
+    b.scatter = ecs_os_calloc_n(bool, b.prod_count ? b.prod_count : 1);
     out->valid = box_pcg_build_supported(&b);
     if (!out->valid) {
         goto done;
@@ -1255,7 +1338,7 @@ void box_pcg_gpu_compile(
         out->valid = box_pcg_node_add(&b, i);
     }
 
-    out->valid = out->valid && box_pcg_roots_add(&b);
+    out->valid = out->valid && box_pcg_deferred_check(&b) && box_pcg_roots_add(&b);
     if (out->valid) {
         box_pcg_walk_roots(&b, 2);
     }
@@ -1302,6 +1385,7 @@ done:
         ecs_vec_count(&a->stations) > 0);
     out->base_items = ecs_vec_count(&out->items);
     ecs_os_free(b.cpu);
+    ecs_os_free(b.scatter);
     box_pcg_build_fini(&b);
 }
 

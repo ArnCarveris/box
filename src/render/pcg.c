@@ -120,6 +120,20 @@ static void box_render_pcg_free(
     ecs_os_free(s);
 }
 
+/** Check whether a world renders with the GPU backend, which runs the batches of placement.
+ *
+ * @param world The world
+ * @return Whether it does
+ */
+static bool box_render_pcg_backend(
+    const ecs_world_t *world)
+{
+    box_render_gpu_device_t device;
+
+    return box_render_gpu_device(ECS_CONST_CAST(ecs_world_t*, world), &device) &&
+        !device.failed;
+}
+
 void box_render_pcg_init(
     ecs_world_t *world)
 {
@@ -134,4 +148,5 @@ void box_render_pcg_init(
         .ctx = s,
         .ctx_free = box_render_pcg_free
     });
+    box_pcg_place_backend(box_render_pcg_backend);
 }

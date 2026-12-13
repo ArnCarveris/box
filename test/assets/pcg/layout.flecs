@@ -91,3 +91,40 @@ LyLowerStreet {
     pcg.When: {height: {min: -10, max: 1}}
   }
 }
+
+prefab LyShrub {}
+ly_yard_grass { TerrainMaterial: {} }
+ly_yard { Biome: {layers: [{material: ly_yard_grass}]} }
+
+// A yard of grass with shrubs scattered over it
+LyYard {
+  pcg.Rule
+  grass { pcg.Stamp: {biome: ly_yard, falloff: 1} }
+  shrubs { pcg.Scatter: {density: 10, spacing: 1.5, seed: 4, emit: LyShrub} }
+}
+
+// A house on the site at the front of a lot, the yard behind it
+LyYardLot {
+  pcg.Rule
+  parts {
+    pcg.Split: {axis: Depth, parts: [{size: 10, emit: LySite}, {flex: 1, emit: LyYard}]}
+  }
+}
+
+LyYardStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [lay_land.road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: LyYardLot}
+  }
+}
+
+// Yard lots where the authored ground is at most 1 m high: none of them
+LyLowerYardStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [lay_land.road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: LyYardLot}
+    pcg.When: {height: {min: -10, max: 1}}
+  }
+}

@@ -24,9 +24,6 @@ typedef struct PcgAreaState {
 
 static ECS_COMPONENT_DECLARE(PcgAreaState);
 
-/** Frames a cached chunk stays without being read */
-#define BOX_PCG_CACHE_FRAMES (240)
-
 /** Get the key of a chunk.
  *
  * @param cx Column of the chunk
@@ -178,8 +175,6 @@ static void box_pcg_area_free(
     box_pcg_chunks_clear(world, a, deleting);
     box_pcg_place_free(deleting ? NULL : world, a);
     box_pcg_layout_free(deleting ? NULL : world, a);
-    box_pcg_cache_clear(a);
-    ecs_map_fini(&a->cache);
     ecs_map_fini(&a->chunks);
     ecs_map_fini(&a->owners);
     ecs_vec_fini_t(NULL, &a->queue, int64_t);
@@ -532,7 +527,6 @@ static void box_pcg_area_inputs(
 
     if (h != a->inputs) {
         a->inputs = h;
-        box_pcg_cache_clear(a);
         ecs_map_iter_t it = ecs_map_iter(&a->chunks);
         while (ecs_map_next(&it)) {
             box_pcg_chunk_dirty(a, ecs_map_ptr(&it));
@@ -725,130 +719,10 @@ done:
     return;
 }
 
-/** Fingerprint the ground the evaluation of a rectangle of an area reads.
- *
- * @param world The world
- * @param a The area runtime
- * @param rect Absolute x0, z0, x1, z1
- * @param out Receives the fingerprint
- * @return Whether the ground is resident
- */
-static bool box_pcg_rect_ground(
-    const ecs_world_t *world,
-    const box_pcg_area_t *a,
-    const double rect[4],
-    uint64_t *out)
-{
-    double frame[3], m = a->program.margin + 1.0;
-    bool result = true;
-    *out = 0;
-    if (a->ground) {
-        box_terrain_origin(world, a->ground, frame);
-        result = box_terrain_signature(world, a->ground, rect[0] - m - frame[0],
-            rect[1] - m - frame[2], rect[2] + m - frame[0], rect[3] + m - frame[2], out);
-    }
-
-    return result;
-}
-
-/** Fingerprint the ground a chunk reads.
- *
- * @param world The world
- * @param a The area runtime
- * @param c The chunk
- * @param out Receives the fingerprint
- * @return Whether the ground is resident
- */
-static bool box_pcg_chunk_ground(
-    const ecs_world_t *world,
-    const box_pcg_area_t *a,
-    const box_pcg_chunk_t *c,
-    uint64_t *out)
-{
-    return box_pcg_rect_ground(world, a, c->rect, out);
-}
-
-/** Free a cached chunk.
- *
- * @param e The cached chunk
- */
-static void box_pcg_cached_free(
-    box_pcg_cached_t *e)
-{
-    ecs_vec_fini_t(NULL, &e->objects, box_pcg_object_t);
-    ecs_os_free(e);
-}
-
-void box_pcg_cache_clear(
-    box_pcg_area_t *a)
-{
-    if (ecs_map_is_init(&a->cache)) {
-        ecs_map_iter_t it = ecs_map_iter(&a->cache);
-        while (ecs_map_next(&it)) {
-            box_pcg_cached_free(ecs_map_ptr(&it));
-        }
-
-        ecs_map_clear(&a->cache);
-    }
-}
-
-/** Free the cached chunks of an area that a test selects.
- *
- * @param a The area
- * @param rect Free those that touch it, NULL to test their age instead
- * @param frame Free those not read since frame
- * @param world The world to check the ground of the others with, NULL to skip
- * @param pw The relations, invalidated for those whose ground changed once all are freed, as
- * that can drop more of them
- */
-static void box_pcg_cache_drop(
-    box_pcg_area_t *a,
-    const double rect[4],
-    uint64_t frame,
-    const ecs_world_t *world,
-    box_pcg_world_t *pw)
-{
-    ecs_vec_t stale;
-    int32_t i;
-    ecs_vec_init_t(NULL, &stale, uint64_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&a->cache);
-    while (ecs_map_next(&it)) {
-        box_pcg_cached_t *e = ecs_map_ptr(&it);
-        uint64_t h = e->ground;
-        bool drop = rect ? (e->rect[0] <= rect[2] && rect[0] <= e->rect[2] &&
-            e->rect[1] <= rect[3] && rect[1] <= e->rect[3]) : e->used < frame;
-        if (!drop && world) {
-            drop = box_pcg_rect_ground(world, a, e->rect, &h) && h != e->ground;
-        }
-
-        if (drop) {
-            *ecs_vec_append_t(NULL, &stale, uint64_t) = ecs_map_key(&it);
-        }
-    }
-
-    int32_t count = ecs_vec_count(&stale);
-    double *rects = ecs_os_malloc_n(double, 4 * (count ? count : 1));
-    for (i = 0; i < count; i ++) {
-        uint64_t key = *ecs_vec_get_t(&stale, uint64_t, i);
-        box_pcg_cached_t *e = ecs_map_get_deref(&a->cache, box_pcg_cached_t, key);
-        ecs_os_memcpy_n(&rects[4 * i], e->rect, double, 4);
-        ecs_map_remove(&a->cache, key);
-        box_pcg_cached_free(e);
-    }
-
-    for (i = 0; pw && i < count; i ++) {
-        box_pcg_changed(pw, a->places, &rects[4 * i]);
-    }
-
-    ecs_os_free(rects);
-    ecs_vec_fini_t(NULL, &stale, uint64_t);
-}
-
 void box_pcg_area_touch(
     box_pcg_area_t *a,
     const double rect[4])
 {
-    box_pcg_cache_drop(a, rect, 0, NULL, NULL);
     ecs_map_iter_t it = ecs_map_iter(&a->chunks);
     while (ecs_map_next(&it)) {
         box_pcg_chunk_t *c = ecs_map_ptr(&it);
@@ -856,38 +730,6 @@ void box_pcg_area_touch(
             rect[1] <= c->rect[3])
         {
             box_pcg_chunk_dirty(a, c);
-        }
-    }
-}
-
-/** Dirty the evaluated chunks whose ground changed since their evaluation, and drop the cached
- * chunks whose ground changed, invalidating what reads them.
- *
- * @param world The world
- * @param pw The relations
- * @param a The area runtime
- */
-static void box_pcg_area_terrain(
-    const ecs_world_t *world,
-    box_pcg_world_t *pw,
-    box_pcg_area_t *a)
-{
-    uint64_t revision = ecs_id(Terrain) ? box_terrain_revision(world) : 0;
-    if (a->ground && revision != a->terrain) {
-        a->terrain = revision;
-        ecs_map_iter_t it = ecs_map_iter(&a->chunks);
-        while (ecs_map_next(&it)) {
-            box_pcg_chunk_t *c = ecs_map_ptr(&it);
-            uint64_t h;
-            if (c->done && !c->dirty && box_pcg_chunk_ground(world, a, c, &h) &&
-                h != c->ground)
-            {
-                box_pcg_chunk_dirty(a, c);
-            }
-        }
-
-        if (ecs_map_count(&a->cache)) {
-            box_pcg_cache_drop(a, NULL, 0, world, pw);
         }
     }
 }
@@ -902,7 +744,7 @@ static void box_pcg_area_terrain(
  * @param cap Placements at most, 0 for no limit, -1 for none
  * @param out Receives box_pcg_placement_t
  * @param stats Receives the counts, NULL for none
- * @return Whether it evaluated, false while it waits for the ground
+ * @return Whether it evaluated, false while a relation waits for another area
  */
 static bool box_pcg_area_eval(
     box_pcg_world_t *pw,
@@ -914,32 +756,24 @@ static bool box_pcg_area_eval(
     ecs_vec_t *out,
     box_pcg_stats_t *stats)
 {
-    ecs_world_t *world = pw->world;
     box_pcg_ground_t ground;
     box_pcg_eval_t ev;
-    box_pcg_ground_init(world, a->ground, a->anchor[1], &ground);
-    if (a->program.materials && ground.terrain) {
-        box_terrain_material_weight(world, ground.terrain, 0, 0, 0, NULL);
+    box_pcg_ground_init(a->anchor[1], &ground);
+    box_pcg_eval_init(&ev, pw->world, &a->program, &ground, rect, out);
+    ev.shape = a->shape.valid ? &a->shape : NULL;
+    ev.shape_entity = a->shape_entity;
+    ev.cap = cap;
+    ev.pw = pw->active ? pw : NULL;
+    ev.limit = limit;
+    ev.group = group;
+    if (cap >= 0) {
+        box_pcg_eval_run(&ev, a->seed);
     }
 
-    bool result = box_pcg_ground_ready(&ground, rect, a->program.margin + 1.0, true);
-    if (result) {
-        box_pcg_eval_init(&ev, world, &a->program, &ground, rect, out);
-        ev.shape = a->shape.valid ? &a->shape : NULL;
-        ev.shape_entity = a->shape_entity;
-        ev.cap = cap;
-        ev.pw = pw->active ? pw : NULL;
-        ev.limit = limit;
-        ev.group = group;
-        if (cap >= 0) {
-            box_pcg_eval_run(&ev, a->seed);
-        }
-
-        result = !ev.failed;
-        box_pcg_eval_fini(&ev);
-        if (stats) {
-            *stats = ev.stats;
-        }
+    bool result = !ev.failed;
+    box_pcg_eval_fini(&ev);
+    if (stats) {
+        *stats = ev.stats;
     }
 
     return result;
@@ -966,7 +800,7 @@ bool box_pcg_area_objects(
         goto done;
     }
 
-    if (r[2] < r[0] || r[3] < r[1] || a->size[0] <= 0 || a->size[1] <= 0) {
+    if (a->ground || r[2] < r[0] || r[3] < r[1] || a->size[0] <= 0 || a->size[1] <= 0) {
         goto done;
     }
 
@@ -977,59 +811,24 @@ bool box_pcg_area_objects(
         goto done;
     }
 
-    for (cz = z0; cz <= z1; cz ++) {
-        for (cx = x0; cx <= x1; cx ++) {
-            int64_t key = box_pcg_chunk_key(cx, cz);
-            uint64_t ck = box_pcg_hash((uint64_t)key, (uint64_t)(int64_t)group, 0xCAC4Eull);
-            box_pcg_cached_t *e = ecs_map_get_deref(&a->cache, box_pcg_cached_t, ck);
-            if (!e || e->limit < limit) {
-                double cr[4] = { (double)cx * a->size[0], (double)cz * a->size[1],
-                    (double)(cx + 1) * a->size[0], (double)(cz + 1) * a->size[1] };
-                ecs_vec_t placements;
-                ecs_vec_init_t(NULL, &placements, box_pcg_placement_t, 0);
-                bool ready = box_pcg_area_eval(pw, a, cr, limit, group, 0, &placements, NULL);
-                e = ecs_map_get_deref(&a->cache, box_pcg_cached_t, ck);
-                if (ready) {
-                    const box_pcg_placement_t *pl =
-                        ecs_vec_first_t(&placements, box_pcg_placement_t);
-                    int32_t i, n = ecs_vec_count(&placements);
-                    if (!e) {
-                        e = ecs_os_calloc_t(box_pcg_cached_t);
-                        ecs_vec_init_t(NULL, &e->objects, box_pcg_object_t, 0);
-                        ecs_map_insert_ptr(&a->cache, ck, e);
-                    }
-
-                    ecs_vec_clear(&e->objects);
-                    e->key = key;
-                    e->group = group;
-                    e->limit = limit;
-                    ecs_os_memcpy_n(e->rect, cr, double, 4);
-                    box_pcg_rect_ground(pw->world, a, cr, &e->ground);
-                    for (i = 0; i < n; i ++) {
-                        *ecs_vec_append_t(NULL, &e->objects, box_pcg_object_t) =
-                            (box_pcg_object_t){ .x = pl[i].p.x, .z = pl[i].p.z,
-                                .kinds = pl[i].kinds, .origin = pl[i].origin,
-                                .rank = pl[i].rank, .stratum = pl[i].stratum,
-                                .group = pl[i].group };
-                    }
-
-                    a->cached ++;
-                } else {
-                    result = false;
-                    e = NULL;
-                }
-
-                ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
+    for (cz = z0; cz <= z1 && result; cz ++) {
+        for (cx = x0; cx <= x1 && result; cx ++) {
+            double cr[4] = { (double)cx * a->size[0], (double)cz * a->size[1],
+                (double)(cx + 1) * a->size[0], (double)(cz + 1) * a->size[1] };
+            ecs_vec_t placements;
+            ecs_vec_init_t(NULL, &placements, box_pcg_placement_t, 0);
+            result = box_pcg_area_eval(pw, a, cr, limit, group, 0, &placements, NULL);
+            const box_pcg_placement_t *pl = ecs_vec_first_t(&placements, box_pcg_placement_t);
+            int32_t i, n = result ? ecs_vec_count(&placements) : 0;
+            for (i = 0; i < n; i ++) {
+                *ecs_vec_append_t(NULL, out, box_pcg_object_t) = (box_pcg_object_t){
+                    .x = pl[i].p.x, .z = pl[i].p.z, .kinds = pl[i].kinds,
+                    .origin = pl[i].origin, .rank = pl[i].rank, .stratum = pl[i].stratum,
+                    .group = pl[i].group };
             }
 
-            if (e && ecs_vec_count(&e->objects)) {
-                e->used = pw->frame;
-                ecs_vec_t *dst = out;
-                int32_t n = ecs_vec_count(&e->objects);
-                box_pcg_object_t *o = ecs_vec_grow_t(NULL, dst, box_pcg_object_t, n);
-                ecs_os_memcpy_n(o, ecs_vec_first_t(&e->objects, box_pcg_object_t),
-                    box_pcg_object_t, n);
-            }
+            a->cached += result;
+            ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
         }
     }
 
@@ -1046,7 +845,7 @@ done:
  * @param a The area runtime
  * @param c The chunk
  * @param status Counts the evaluation
- * @return Whether it evaluated, false while it waits for the ground
+ * @return Whether it evaluated, false while it waits for its layout or another area
  */
 static bool box_pcg_chunk_eval(
     ecs_world_t *world,
@@ -1114,8 +913,6 @@ static bool box_pcg_chunk_eval(
     ecs_vec_fini_t(NULL, &c->entities, ecs_entity_t);
     c->entities = next;
     ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
-    box_pcg_chunk_ground(world, a, c, &c->ground);
-    c->done = true;
     c->dirty = false;
     a->evaluations ++;
 done:
@@ -1208,7 +1005,6 @@ static box_pcg_area_t* box_pcg_area_get(
         s->area = ecs_os_calloc_t(box_pcg_area_t);
         ecs_map_init(&s->area->chunks, NULL);
         ecs_map_init(&s->area->owners, NULL);
-        ecs_map_init(&s->area->cache, NULL);
         ecs_vec_init_t(NULL, &s->area->queue, int64_t, 0);
         ecs_vec_init_t(NULL, &s->area->emitted, box_pcg_emitted_ent_t, 0);
         ecs_iter_t it = ecs_children(world, e);
@@ -1234,8 +1030,6 @@ static void box_pcg_world_update(
     ecs_world_t *world,
     box_pcg_world_t *pw)
 {
-    box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
-    int32_t i;
     uint64_t inputs = box_pcg_link_inputs(world, pw);
     if (inputs != pw->linked) {
         box_pcg_link(world, pw);
@@ -1245,11 +1039,6 @@ static void box_pcg_world_update(
     if (pw->active) {
         box_pcg_hand_update(world, pw);
         box_pcg_kinds_refresh(world, pw);
-        for (i = 0; !(pw->frame % 64) && i < ecs_vec_count(&pw->areas); i ++) {
-            uint64_t frame = pw->frame > BOX_PCG_CACHE_FRAMES ?
-                pw->frame - BOX_PCG_CACHE_FRAMES : 0;
-            box_pcg_cache_drop(areas[i], NULL, frame, NULL, NULL);
-        }
     } else {
         ecs_map_clear(&pw->pending);
     }
@@ -1290,24 +1079,23 @@ static void BoxPcgUpdate(
 
     box_pcg_world_update(world, pw);
     box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
+    bool backend = box_pcg_place_gpu(world);
     for (i = 0; i < count; i ++) {
         PcgArea config = *ecs_get(world, ents[i], PcgArea);
         box_pcg_area_t *a = areas[i];
         bool grid = ecs_has(world, ents[i], ChunkGrid);
-        config.gpu = config.gpu || a->ground;
         valid[i] = true;
         box_pcg_area_inputs(world, pw, ents[i], &config, a);
+        bool cpu = !a->ground && (!backend || !config.gpu || box_pcg_place_unsupported(a));
         if (grid && !a->scanned) {
             box_pcg_area_scan(world, ents[i], a);
-        } else if (!grid && !(config.gpu && box_pcg_place_active(a))) {
+        } else if (!grid && cpu) {
             valid[i] = box_pcg_area_tiles(world, &config, a);
         }
 
-        box_pcg_area_terrain(world, pw, a);
         bool changed = false;
-        box_pcg_layout_update(world, pw, ents[i], a, config.gpu, &changed);
+        box_pcg_layout_update(world, pw, ents[i], a, !cpu, &changed);
         if (changed) {
-            box_pcg_cache_clear(a);
             ecs_map_iter_t cit = ecs_map_iter(&a->chunks);
             while (ecs_map_next(&cit)) {
                 box_pcg_chunk_dirty(a, ecs_map_ptr(&cit));
@@ -1320,20 +1108,28 @@ static void BoxPcgUpdate(
         PcgArea config = *ecs_get(world, ents[i], PcgArea);
         PcgStatus status = {0};
         box_pcg_area_t *a = areas[i];
-        config.gpu = config.gpu || a->ground;
-        bool gpu = config.gpu && box_pcg_place_update(world, pw, &config, a, &status);
-        if (gpu && ecs_map_count(&a->chunks)) {
+        bool gpu = box_pcg_place_update(world, pw, &config, a, &status);
+        bool unplaced = !gpu && a->ground;
+        if ((gpu || unplaced) && ecs_map_count(&a->chunks)) {
             box_pcg_chunks_clear(world, a, false);
-        } else if (!gpu) {
-            if (a->place && !config.gpu) {
-                box_pcg_place_free(world, a);
-            }
+        }
 
+        if (unplaced && !backend && !pw->unavailable) {
+            char *path = ecs_get_path(world, ents[i]);
+            ecs_warn("pcg: %s: an area on a terrain places nothing without a GPU backend",
+                path);
+            ecs_os_free(path);
+            pw->unavailable = true;
+        }
+
+        if (!gpu && !a->ground) {
             box_pcg_area_run(world, pw, ents[i], &config, a, &status);
             status.chunks = (int32_t)ecs_map_count(&a->chunks);
         }
 
-        status.invalid = !valid[i] || a->program.invalid || a->cyclic || a->layout_invalid;
+        status.unavailable = unplaced && !backend;
+        status.invalid = !valid[i] || a->program.invalid || a->cyclic || a->layout_invalid ||
+            (unplaced && backend);
         status.modifiers = a->modifiers;
         status.areas = a->areas;
         status.layout = a->program.layout && a->laid &&

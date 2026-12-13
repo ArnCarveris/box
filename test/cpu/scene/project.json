@@ -82,7 +82,6 @@
                     "lots_no_overlap_face_road",
                     "lots_chunk_independent",
                     "mixed_stages_fail",
-                    "split_stamps_yards",
                     "along_fence_and_fit",
                     "road_edit_moves_lots"
                 ]

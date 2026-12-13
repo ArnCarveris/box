@@ -247,7 +247,7 @@ v2_terrain {
     }
     market_edges {
       pcg.Area: {rule: town_rules.MarketEdges, ground: v2_terrain, shape: v2_terrain.town.squares, seed: 37,
-        chunk: 48, budget_ms: 1}
+        chunk: 48, budget_ms: 1, gpu: true}
     }
     gate_plaza {
       pcg.Area: {rule: town_rules.GatePlaza, ground: v2_terrain, shape: v2_terrain.town.river_gate_plaza,

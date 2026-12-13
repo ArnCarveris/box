@@ -45,9 +45,6 @@
 /** Meters from a focus within which hybrid records are entities by default */
 #define BOX_PCG_ENTITY_RADIUS (48.0)
 
-/** Frames an area waits for a GPU backend to take its batches before it places on the CPU */
-#define BOX_PCG_GPU_WAIT (8)
-
 /** Part of a tile of its class the foci of the terrain may lag behind those of the rings */
 #define BOX_PCG_FOCUS_SLACK (0.125)
 
@@ -82,11 +79,13 @@ typedef struct box_pcg_queue_t {
     uint64_t serial;           /**< Serial of the last batch */
     int32_t batch_jobs;        /**< Jobs of a batch at most, 0 for BOX_PCG_BATCH_JOBS */
     uint32_t shuffle;          /**< Seed of the order of the jobs, 0 for by distance */
-    uint64_t taken;            /**< Frame a GPU backend took batches in last, 0 for never */
     ecs_map_t levels;          /**< Key of a terrain tile to its box_terrain_tile_t* */
     ecs_entity_t levels_terrain; /**< Terrain of levels */
     uint64_t levels_frame;     /**< Frame levels was made in */
 } box_pcg_queue_t;
+
+/** Whether a GPU backend runs the batches of a world, set by the renderer */
+static box_pcg_backend_t box_pcg_backend;
 
 /** Get the queue of the relations, made when missing.
  *
@@ -108,14 +107,7 @@ static box_pcg_queue_t* box_pcg_queue_get(
     return pw->queue;
 }
 
-/** Get the key of a tile of a class or a level.
- *
- * @param c The class or level
- * @param tx Column
- * @param tz Row
- * @return The key
- */
-static uint64_t box_pcg_tile_key(
+uint64_t box_pcg_tile_key(
     int32_t c,
     int32_t tx,
     int32_t tz)
@@ -126,26 +118,14 @@ static uint64_t box_pcg_tile_key(
     return ((uint64_t)(c + 1) << 60) | (x << 30) | z;
 }
 
-/** Get the edge of the tiles of a class.
- *
- * @param p The placement
- * @param c The class
- * @return The edge in meters
- */
-static double box_pcg_class_size(
+double box_pcg_class_size(
     const box_pcg_gpu_area_t *p,
     int32_t c)
 {
     return p->tile_size * (double)(1 << c);
 }
 
-/** Get how far beyond its tile the job of a class reads and lists objects.
- *
- * @param p The placement
- * @param c The class
- * @return The margin in meters
- */
-static double box_pcg_class_margin(
+double box_pcg_class_margin(
     const box_pcg_gpu_area_t *p,
     int32_t c)
 {
@@ -417,6 +397,7 @@ static bool box_pcg_place_compile(
     p->terrain = terrain ? a->ground : 0;
     p->tile_size = terrain && terrain->tile_size > 0 ? (double)terrain->tile_size : 32.0;
     p->extent = terrain && terrain->extent > 0 ? (double)terrain->extent : 0.0;
+    p->frame[0] = p->frame[1] = p->frame[2] = 0;
     if (p->terrain) {
         box_terrain_origin(world, p->terrain, p->frame);
     }
@@ -462,7 +443,7 @@ static void box_pcg_levels_index(
     const box_pcg_gpu_area_t *p)
 {
     int32_t i, count = 0;
-    if (q->levels_terrain == p->terrain && q->levels_frame == pw->frame) {
+    if (!p->terrain || (q->levels_terrain == p->terrain && q->levels_frame == pw->frame)) {
         goto done;
     }
 
@@ -510,7 +491,7 @@ static bool box_pcg_levels_ready(
     int32_t z0 = (int32_t)floor(r[1] / size), z1 = (int32_t)floor(r[3] / size);
     int32_t x, z;
     bool result = true;
-    for (z = z0; z <= z1 && result; z ++) {
+    for (z = z0; p->terrain && z <= z1 && result; z ++) {
         for (x = x0; x <= x1 && result; x ++) {
             const box_terrain_tile_t *t = ecs_map_get_deref(&q->levels, box_terrain_tile_t,
                 box_pcg_tile_key(level, x, z));
@@ -529,248 +510,6 @@ static bool box_pcg_levels_ready(
                 *h = box_pcg_hash(*h, heights ? (uint64_t)(uint32_t)heights->revision : 0,
                     masks ? (uint64_t)(uint32_t)masks->revision : 0);
             }
-        }
-    }
-
-    return result;
-}
-
-/** Add an import of a job.
- *
- * @param out The words, NULL to only hash
- * @param x X in the frame of the terrain
- * @param z Z in the frame of the terrain
- * @param kinds Kinds of the object
- * @param level Stratum of the object plus one, 0 for an object placed by hand
- * @param job The job
- * @param h The hash, updated
- */
-static void box_pcg_import_add(
-    ecs_vec_t *out,
-    float x,
-    float z,
-    uint64_t kinds,
-    uint32_t level,
-    uint32_t job,
-    uint64_t *h)
-{
-    uint32_t w[BOX_PCG_ENTRY_WORDS] = {0};
-    ecs_os_memcpy(&w[BOX_PCG_E_X], &x, ECS_SIZEOF(float));
-    ecs_os_memcpy(&w[BOX_PCG_E_Z], &z, ECS_SIZEOF(float));
-    w[BOX_PCG_E_KINDS] = (uint32_t)kinds;
-    w[BOX_PCG_E_KINDS + 1] = (uint32_t)(kinds >> 32);
-    w[BOX_PCG_E_LEVEL] = level;
-    *h = box_hash_bytes(*h, w, ECS_SIZEOF(uint32_t) * BOX_PCG_ENTRY_WORDS);
-    w[BOX_PCG_E_NEXT] = job;
-    if (out) {
-        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, out, uint32_t, BOX_PCG_ENTRY_WORDS), w, uint32_t,
-            BOX_PCG_ENTRY_WORDS);
-    }
-}
-
-/** Gather the objects a job imports: the records of the coarser tiles of the area and the
- * objects placed by hand with the kinds its class reads.
- *
- * @param pw The relations
- * @param p The placement
- * @param t The tile of the job
- * @param job Index of the job in its batch
- * @param out Receives the imports, NULL to only check and hash
- * @param h The hash, updated
- * @return Whether the coarser tiles it reads have records
- */
-static bool box_pcg_imports(
-    const box_pcg_world_t *pw,
-    const box_pcg_gpu_area_t *p,
-    const box_pcg_tile_t *t,
-    uint32_t job,
-    ecs_vec_t *out,
-    uint64_t *h)
-{
-    const box_pcg_gpu_t *g = &p->program;
-    const box_pcg_item_t *items = ecs_vec_first_t(&g->items, box_pcg_item_t);
-    uint64_t reads = g->reads[t->c];
-    double m = box_pcg_class_margin(p, t->c);
-    double r[4] = { t->rect[0] - m, t->rect[1] - m, t->rect[2] + m, t->rect[3] + m };
-    int32_t c, x, z, i;
-    bool result = true;
-    for (c = t->c + 1; reads && c < BOX_PCG_CLASSES && result; c ++) {
-        double size = box_pcg_class_size(p, c);
-        if (!(g->classes & (1u << c))) {
-            continue;
-        }
-
-        for (z = (int32_t)floor(r[1] / size); result && z <= (int32_t)floor(r[3] / size); z ++) {
-            for (x = (int32_t)floor(r[0] / size); result && x <= (int32_t)floor(r[2] / size);
-                x ++)
-            {
-                const box_pcg_tile_t *o = ecs_map_get_deref(&p->tiles, box_pcg_tile_t,
-                    box_pcg_tile_key(c, x, z));
-                double e = g->reach[c];
-                if (!o && ((x + 1) * size < p->bounds[0] - e || x * size > p->bounds[2] + e ||
-                    (z + 1) * size < p->bounds[1] - e || z * size > p->bounds[3] + e))
-                {
-                    continue;
-                }
-
-                result = o && o->inputs;
-                const uint32_t *w = result ? ecs_vec_first_t(&o->records, uint32_t) : NULL;
-                int32_t n = result ? ecs_vec_count(&o->records) / BOX_PCG_RECORD_WORDS : 0;
-                *h = result ? box_pcg_hash(*h, o->key, o->generation) : *h;
-                for (i = 0; i < n; i ++) {
-                    const uint32_t *rec = &w[i * BOX_PCG_RECORD_WORDS];
-                    const box_pcg_item_t *item = &items[rec[BOX_PCG_REC_ITEM]];
-                    float px, pz;
-                    ecs_os_memcpy(&px, &rec[BOX_PCG_REC_X], ECS_SIZEOF(float));
-                    ecs_os_memcpy(&pz, &rec[BOX_PCG_REC_Z], ECS_SIZEOF(float));
-                    if (item->node < 0 || !(item->kinds & reads) || px < r[0] || px > r[2] ||
-                        pz < r[1] || pz > r[3] || !out)
-                    {
-                        continue;
-                    }
-
-                    uint32_t level = box_pcg_gpu_node(g, item->node)[BOX_PCG_N_STRATUM] + 1;
-                    uint64_t ignore = 0;
-                    box_pcg_import_add(out, px, pz, item->kinds, level, job, &ignore);
-                }
-            }
-        }
-    }
-
-    ecs_map_iter_t it = ecs_map_iter(&pw->hand);
-    while (reads && result && ecs_map_next(&it)) {
-        const box_pcg_hand_t *o = ecs_map_ptr(&it);
-        double x0 = o->x - p->frame[0], z0 = o->z - p->frame[2];
-        if ((o->kinds & reads) && x0 >= r[0] && x0 <= r[2] && z0 >= r[1] && z0 <= r[3]) {
-            box_pcg_import_add(out, (float)x0, (float)z0, o->kinds & reads, 0, job, h);
-        }
-    }
-
-    return result;
-}
-
-/** Check whether a fixed point of an area concerns the job of a tile: its tile records it, or
- * the job imports it for its relations.
- *
- * @param p The placement
- * @param t The tile
- * @param f The fixed point
- * @param r The rectangle the job imports within, in the frame of the terrain
- * @param record Receives whether the tile records it
- * @return Whether it concerns the job
- */
-static bool box_pcg_fixed_of(
-    const box_pcg_gpu_area_t *p,
-    const box_pcg_tile_t *t,
-    const box_pcg_fixed_t *f,
-    const double r[4],
-    bool *record)
-{
-    double x = f->p.x - p->frame[0], z = f->p.z - p->frame[2];
-    bool imported = (f->kinds & p->program.reads[t->c]) && x >= r[0] && x <= r[2] &&
-        z >= r[1] && z <= r[3];
-    *record = t->c == p->fixed_class && x >= t->rect[0] && x < t->rect[2] &&
-        z >= t->rect[1] && z < t->rect[3];
-
-    return imported || *record;
-}
-
-/** Find the slot of an anchor in a batch, added when missing.
- *
- * @param anchors The anchors of the batch
- * @param e The anchor entity, 0 for none
- * @return The slot plus one, 0 for none
- */
-static uint32_t box_pcg_anchor_slot(
-    ecs_vec_t *anchors,
-    ecs_entity_t e)
-{
-    const ecs_entity_t *list = ecs_vec_first_t(anchors, ecs_entity_t);
-    int32_t i, n = ecs_vec_count(anchors);
-    for (i = 0; e && i < n && list[i] != e; i ++) { }
-    if (e && i == n) {
-        *ecs_vec_append_t(NULL, anchors, ecs_entity_t) = e;
-    }
-
-    return e ? (uint32_t)i + 1u : 0u;
-}
-
-/** Gather the fixed points of the job of a tile: those its tile records and those it imports,
- * and check that the gates of their anchors are evaluated.
- *
- * @param world The world
- * @param p The placement
- * @param t The tile
- * @param job Index of the job in its batch
- * @param fixed Receives the words of the fixed points it records, NULL to only check and hash
- * @param imports Receives the imports, NULL to only check and hash
- * @param anchors The anchors of the batch, NULL to only check and hash
- * @param h The hash, updated
- * @return Whether the gates of their anchors are evaluated
- */
-static bool box_pcg_fixed_add(
-    const ecs_world_t *world,
-    const box_pcg_gpu_area_t *p,
-    const box_pcg_tile_t *t,
-    uint32_t job,
-    ecs_vec_t *fixed,
-    ecs_vec_t *imports,
-    ecs_vec_t *anchors,
-    uint64_t *h)
-{
-    const box_pcg_fixed_t *list = ecs_vec_first_t(&p->fixed, box_pcg_fixed_t);
-    const int32_t *items = ecs_vec_first_t(&p->fixed_items, int32_t);
-    double m = box_pcg_class_margin(p, t->c);
-    double r[4] = { t->rect[0] - m, t->rect[1] - m, t->rect[2] + m, t->rect[3] + m };
-    int32_t i;
-    bool result = true, record;
-    for (i = 0; i < ecs_vec_count(&p->fixed); i ++) {
-        const box_pcg_fixed_t *f = &list[i];
-        if (!box_pcg_fixed_of(p, t, f, r, &record)) {
-            continue;
-        }
-
-        const TextureStatus *st = f->anchor ? ecs_get(world, f->anchor, TextureStatus) : NULL;
-        if (f->anchor && (!st || st->state != LoadReady || !st->revision)) {
-            result = false;
-            break;
-        }
-
-        *h = box_pcg_hash(*h, f->id, st ? (uint64_t)(uint32_t)st->revision : 0);
-        *h = box_hash_bytes(*h, &f->p, ECS_SIZEOF(Position) + ECS_SIZEOF(Rotation) +
-            ECS_SIZEOF(Scale) + ECS_SIZEOF(float));
-        *h = box_hash_bytes(*h, &f->ground, ECS_SIZEOF(uint32_t) + 2 * ECS_SIZEOF(float));
-        if (!anchors) {
-            continue;
-        }
-
-        uint32_t slot = box_pcg_anchor_slot(anchors, f->anchor);
-        float x = (float)(f->p.x - p->frame[0]), z = (float)(f->p.z - p->frame[2]);
-        if (record) {
-            uint32_t *w = ecs_vec_grow_t(NULL, fixed, uint32_t, BOX_PCG_FIXED_WORDS);
-            float v[7] = { x, z, (float)f->p.y, f->r.x, f->r.y, f->r.z, f->s.y };
-            box_pcg_id_t id = { (uint32_t)f->id, (uint32_t)(f->id >> 32) };
-            ecs_os_memcpy_n(w, v, float, 7);
-            w[BOX_PCG_F_ITEM] = (uint32_t)items[i];
-            w[BOX_PCG_F_ID] = id.lo;
-            w[BOX_PCG_F_ID + 1] = id.hi;
-            w[BOX_PCG_F_ANCHOR] = slot;
-            w[BOX_PCG_F_JOB] = job;
-            ecs_os_memcpy(&w[BOX_PCG_F_ALIGN], &f->align, ECS_SIZEOF(float));
-            w[BOX_PCG_F_GROUND] = f->ground;
-            ecs_os_memcpy(&w[BOX_PCG_F_HALF], &f->half, ECS_SIZEOF(float));
-            ecs_os_memcpy(&w[BOX_PCG_F_HEADING], &f->heading, ECS_SIZEOF(float));
-        }
-
-        if ((f->kinds & p->program.reads[t->c]) && x >= r[0] && x <= r[2] && z >= r[1] &&
-            z <= r[3])
-        {
-            uint64_t ignore = 0;
-            box_pcg_import_add(imports, x, z, f->kinds & p->program.reads[t->c], 0, job,
-                &ignore);
-            uint32_t *e = ecs_vec_get_t(imports, uint32_t,
-                ecs_vec_count(imports) - BOX_PCG_ENTRY_WORDS);
-            e[BOX_PCG_E_ORIGIN] = slot;
         }
     }
 
@@ -817,6 +556,12 @@ static void box_pcg_fixed_sync(
             ecs_vec_first(&a->stations), box_pcg_fixed_t, n - laid);
     }
 
+    ecs_vec_set_count_t(NULL, &p->scatters, box_pcg_scatter_t, ecs_vec_count(&a->scatters));
+    if (ecs_vec_count(&a->scatters)) {
+        ecs_os_memcpy_n(ecs_vec_first(&p->scatters), ecs_vec_first(&a->scatters),
+            box_pcg_scatter_t, ecs_vec_count(&a->scatters));
+    }
+
     const box_pcg_fixed_t *list = ecs_vec_first_t(&p->fixed, box_pcg_fixed_t);
 
     for (i = 0; i < n; i ++) {
@@ -848,13 +593,70 @@ static void box_pcg_fixed_sync(
 
     uint64_t h = g->hash;
     const box_pcg_item_t *items = ecs_vec_first_t(&g->items, box_pcg_item_t);
+    p->kinds = 0;
     for (i = 0; i < ecs_vec_count(&g->items); i ++) {
         h = box_pcg_hash(h, items[i].prefab, items[i].kinds);
+        p->kinds |= items[i].kinds;
     }
 
     p->items = h;
 done:
     return;
+}
+
+/** Get the bounds of a scatter of a region of the layout in the frame of the terrain.
+ *
+ * @param p The placement
+ * @param sc The scatter
+ * @param out Receives the least x and z and the greatest x and z
+ */
+static void box_pcg_scatter_bounds(
+    const box_pcg_gpu_area_t *p,
+    const box_pcg_scatter_t *sc,
+    double out[4])
+{
+    out[0] = sc->region.bounds[0] - p->frame[0];
+    out[1] = sc->region.bounds[1] - p->frame[2];
+    out[2] = sc->region.bounds[2] - p->frame[0];
+    out[3] = sc->region.bounds[3] - p->frame[2];
+}
+
+/** Check that the gates of the scatters of the regions of the layout that reach a rectangle are
+ * evaluated, and hash those scatters.
+ *
+ * @param world The world
+ * @param p The placement
+ * @param r The rectangle in the frame of the terrain
+ * @param h The hash, updated
+ * @return Whether they are
+ */
+static bool box_pcg_scatters_ready(
+    const ecs_world_t *world,
+    const box_pcg_gpu_area_t *p,
+    const double r[4],
+    uint64_t *h)
+{
+    const box_pcg_scatter_t *list = ecs_vec_first_t(&p->scatters, box_pcg_scatter_t);
+    int32_t i;
+    bool result = true;
+    for (i = 0; i < ecs_vec_count(&p->scatters) && result; i ++) {
+        double b[4];
+        box_pcg_scatter_bounds(p, &list[i], b);
+        if (b[0] > r[2] || b[1] > r[3] || b[2] < r[0] || b[3] < r[1]) {
+            continue;
+        }
+
+        const TextureStatus *st = list[i].anchor ?
+            ecs_get(world, list[i].anchor, TextureStatus) : NULL;
+        result = !list[i].anchor || (st && st->state == LoadReady && st->revision);
+        *h = box_pcg_hash(*h, list[i].id, ((uint64_t)list[i].seed << 32) |
+            (uint64_t)(uint32_t)list[i].prod);
+        *h = box_hash_bytes(*h, list[i].region.c, ECS_SIZEOF(double) * 8);
+        *h = box_hash_bytes(*h, &list[i].region.from, ECS_SIZEOF(double) * 2);
+        *h = box_pcg_hash(*h, list[i].anchor, st ? (uint64_t)(uint32_t)st->revision : 0);
+    }
+
+    return result;
 }
 
 /** Find the inputs of the job of a tile and whether what it reads is there.
@@ -881,8 +683,10 @@ static void box_pcg_tile_inputs(
     double r[4] = { t->rect[0] - m, t->rect[1] - m, t->rect[2] + m, t->rect[3] + m };
     uint64_t h = box_pcg_hash(p->items, t->key, 0x91ACE5ull);
     t->ready = p->laid && box_pcg_levels_ready(pw->world, q, p, t->c, r, &h) &&
+        box_pcg_scatters_ready(pw->world, p, r, &h) &&
         box_pcg_imports(pw, p, t, 0, NULL, &h) &&
-        box_pcg_fixed_add(pw->world, p, t, 0, NULL, NULL, NULL, &h);
+        box_pcg_fixed_add(pw->world, p, t, 0, NULL, NULL, NULL, &h) &&
+        box_pcg_cross_imports(pw->world, pw, p, t, 0, NULL, NULL, &h);
 
     t->want = t->ready ? (h ? h : 1) : 0;
 }
@@ -994,7 +798,8 @@ static void box_pcg_tiles_want(
     for (c = 0; c < BOX_PCG_CLASSES && count; c ++) {
         double size = box_pcg_class_size(p, c), ring = size * BOX_PCG_RING;
         double m = box_pcg_class_margin(p, c) + p->program.reach[c];
-        double range = box_terrain_level_range(world, p->terrain, c) * BOX_PCG_RANGE - 1.5 * m;
+        double range = p->terrain ?
+            box_terrain_level_range(world, p->terrain, c) * BOX_PCG_RANGE - 1.5 * m : 1e30;
         ring = ring < range ? ring : range;
         ring = p->program.ring[c] > 0 && p->program.ring[c] < ring ? p->program.ring[c] : ring;
         if (!(p->program.classes & (1u << c)) || ring <= 0) {
@@ -1008,7 +813,7 @@ static void box_pcg_tiles_want(
         }
 
         double need = ring + size * (1.5 + BOX_PCG_FOCUS_SLACK) + read;
-        if (need > box_terrain_retained_reach(world, p->terrain, c)) {
+        if (p->terrain && need > box_terrain_retained_reach(world, p->terrain, c)) {
             box_terrain_retain_reach(world, p->terrain, c, need);
         }
 
@@ -1221,42 +1026,49 @@ bool box_pcg_place_update(
     box_pcg_area_t *a,
     PcgStatus *status)
 {
-    box_pcg_queue_t *q = box_pcg_queue_get(pw);
     box_pcg_gpu_area_t *p = a->place;
     bool result = true;
+    if (!box_pcg_place_gpu(world) || (!a->ground && !config->gpu)) {
+        result = false;
+        goto done;
+    }
+
     if (!p) {
         p = a->place = ecs_os_calloc_t(box_pcg_gpu_area_t);
         box_pcg_gpu_init(&p->program);
         ecs_map_init(&p->tiles, NULL);
         ecs_vec_init_t(NULL, &p->fixed, box_pcg_fixed_t, 0);
+        ecs_vec_init_t(NULL, &p->scatters, box_pcg_scatter_t, 0);
         ecs_vec_init_t(NULL, &p->fixed_items, int32_t, 0);
         ecs_map_init(&p->fixed_ids, NULL);
         ecs_vec_init_t(NULL, &p->looks, box_pcg_look_t, 0);
         ecs_vec_init_t(NULL, &p->parts, box_pcg_part_t, 0);
         ecs_map_init(&p->promoted, NULL);
-        p->created = pw->frame;
         p->fixed_revision = -1;
     }
 
     bool compiled = box_pcg_place_compile(world, pw, config, a, p);
     if (p->program.valid) {
         box_pcg_fixed_sync(world, a, p, compiled);
+        box_pcg_cross_check(world, pw, a, p);
     }
 
     p->laid = a->laid && box_pcg_layout_ready(world, pw, a);
-    if (!p->program.valid || !p->terrain) {
+    if (!p->program.valid) {
         if (!p->warned) {
             char *path = ecs_get_path(world, a->entity);
-            ecs_warn("pcg: %s: the GPU cannot run its rules, placing on the CPU", path);
+            if (p->terrain) {
+                ecs_err("pcg: %s: the GPU cannot run its rules, which places nothing on a "
+                    "terrain", path);
+            } else {
+                ecs_warn("pcg: %s: the GPU cannot run its rules, placing on the plane on the "
+                    "CPU", path);
+            }
+
             ecs_os_free(path);
             p->warned = true;
         }
 
-        result = false;
-        goto done;
-    }
-
-    if (!q->taken && pw->frame > p->created + BOX_PCG_GPU_WAIT) {
         result = false;
         goto done;
     }
@@ -1285,24 +1097,94 @@ bool box_pcg_place_update(
     status->filtered = p->stats[2];
     status->strata = p->program.strata;
 done:
-    if (!result && p->active) {
+    if (!result && p && p->active) {
         box_pcg_place_free(world, a);
     }
 
     return result;
 }
 
-/** Add the work ranges of the root scatters of a job for a dispatch: the lattice cells whose
- * candidates can place what the dispatch lists or records.
+/** Add a work range of a root scatter over the cells of a rectangle.
+ *
+ * @param root The root
+ * @param r The rectangle in the frame of the terrain
+ * @param job Index of the job in its batch
+ * @param count Whether it counts its candidates
+ * @param work The work ranges, appended to
+ * @param threads Threads of the work ranges before, raised by its cells
+ * @return Its words, NULL when it has none
+ */
+static uint32_t* box_pcg_work_range(
+    const box_pcg_root_t *root,
+    const double r[4],
+    uint32_t job,
+    bool count,
+    ecs_vec_t *work,
+    uint32_t *threads)
+{
+    double l = (double)root->lattice / (double)BOX_PCG_FIXED;
+    uint32_t *w = NULL;
+    if (r[2] <= r[0] || r[3] <= r[1] || l <= 0) {
+        goto done;
+    }
+
+    int32_t x0 = (int32_t)floor(r[0] / l), x1 = (int32_t)floor(r[2] / l);
+    int32_t z0 = (int32_t)floor(r[1] / l), z1 = (int32_t)floor(r[3] / l);
+    uint32_t nx = (uint32_t)(x1 - x0 + 1), nz = (uint32_t)(z1 - z0 + 1);
+    if ((double)nx * (double)nz > 4194304.0) {
+        ecs_warn("pcg: a scatter of a GPU area has too many candidates per tile");
+        goto done;
+    }
+
+    w = ecs_vec_grow_t(NULL, work, uint32_t, BOX_PCG_WORK_WORDS);
+    ecs_os_memset_n(w, 0, uint32_t, BOX_PCG_WORK_WORDS);
+    w[BOX_PCG_W0_JOB] = job;
+    w[BOX_PCG_W0_NODE] = (uint32_t)root->node;
+    w[BOX_PCG_W0_CELL] = (uint32_t)x0;
+    w[BOX_PCG_W0_CELL + 1] = (uint32_t)z0;
+    w[BOX_PCG_W0_SIZE] = nx;
+    w[BOX_PCG_W0_SIZE + 1] = nz;
+    w[BOX_PCG_W0_THREAD] = *threads;
+    w[BOX_PCG_W0_COUNT] = count;
+    *threads += nx * nz;
+done:
+    return w;
+}
+
+/** Write the region of a scatter of the layout into a work range.
+ *
+ * @param p The placement
+ * @param sc The scatter
+ * @param anchors The anchors of the batch
+ * @param w The words of the work range
+ */
+static void box_pcg_work_region(
+    const box_pcg_gpu_area_t *p,
+    const box_pcg_scatter_t *sc,
+    ecs_vec_t *anchors,
+    uint32_t *w)
+{
+    const box_pcg_region_t *g = &sc->region;
+    float v[8] = { (float)(g->c[0] - p->frame[0]), (float)(g->c[1] - p->frame[2]),
+        (float)g->u[0], (float)g->u[1], (float)g->h[0], (float)g->h[1], (float)g->from,
+        g->to < 1e29 ? (float)g->to : 3.0e38f };
+    w[BOX_PCG_W0_REGION] = g->kind == BOX_PCG_REGION_RECT ? BOX_PCG_WR_RECT : BOX_PCG_WR_BAND;
+    w[BOX_PCG_W0_SEED] = sc->seed;
+    w[BOX_PCG_W0_ANCHOR] = box_pcg_anchor_slot(anchors, sc->anchor);
+    ecs_os_memcpy_n(&w[BOX_PCG_W0_MIDDLE], v, float, 8);
+}
+
+/** Add the work ranges of the root scatters of a job for a stratum and mode.
  *
  * @param p The placement
  * @param t The tile
- * @param job Index of the job
+ * @param job Index of the job in its batch
  * @param mode BOX_PCG_PASS_PRE or BOX_PCG_PASS_WALK
  * @param s The stratum
- * @param counted Roots whose candidates a dispatch counted, a bit each, updated
- * @param work The work ranges, appended
- * @param threads Threads of the dispatch, updated
+ * @param counted The roots that counted their candidates, updated
+ * @param work The work ranges, appended to
+ * @param anchors The anchors of the batch
+ * @param threads Threads of the work ranges, updated
  */
 static void box_pcg_work_add(
     const box_pcg_gpu_area_t *p,
@@ -1312,50 +1194,50 @@ static void box_pcg_work_add(
     int32_t s,
     uint64_t *counted,
     ecs_vec_t *work,
+    ecs_vec_t *anchors,
     uint32_t *threads)
 {
     const box_pcg_gpu_t *g = &p->program;
     const box_pcg_root_t *roots = ecs_vec_first_t(&g->roots, box_pcg_root_t);
+    const box_pcg_scatter_t *scatters = ecs_vec_first_t(&p->scatters, box_pcg_scatter_t);
     uint64_t bit = BOX_PCG_MASK_BIT(t->c, s);
     double ext = g->need[t->c][s] + g->reach[t->c];
-    int32_t i;
+    int32_t i, k;
     if (mode == BOX_PCG_PASS_PRE) {
         ext += g->reach[t->c] + g->group_reach;
     }
 
+    double tr[4] = { t->rect[0] - ext, t->rect[1] - ext, t->rect[2] + ext, t->rect[3] + ext };
     for (i = 0; i < ecs_vec_count(&g->roots); i ++) {
         const box_pcg_root_t *root = &roots[i];
         const uint32_t *n = box_pcg_gpu_node(g, root->node);
-        double l = (double)root->lattice / (double)BOX_PCG_FIXED;
-        double r[4] = {
-            t->rect[0] - ext > root->bounds[0] ? t->rect[0] - ext : root->bounds[0],
-            t->rect[1] - ext > root->bounds[1] ? t->rect[1] - ext : root->bounds[1],
-            t->rect[2] + ext < root->bounds[2] ? t->rect[2] + ext : root->bounds[2],
-            t->rect[3] + ext < root->bounds[3] ? t->rect[3] + ext : root->bounds[3]
-        };
-        if (!(box_pcg_gpu_mask(n) & bit) || r[2] <= r[0] || r[3] <= r[1] || l <= 0) {
+        bool count = mode == BOX_PCG_PASS_WALK && !(*counted & (1ull << (i & 63))), added = false;
+        if (!(box_pcg_gpu_mask(n) & bit)) {
             continue;
         }
 
-        int32_t x0 = (int32_t)floor(r[0] / l), x1 = (int32_t)floor(r[2] / l);
-        int32_t z0 = (int32_t)floor(r[1] / l), z1 = (int32_t)floor(r[3] / l);
-        uint32_t nx = (uint32_t)(x1 - x0 + 1), nz = (uint32_t)(z1 - z0 + 1);
-        if ((double)nx * (double)nz > 4194304.0) {
-            ecs_warn("pcg: a scatter of a GPU area has too many candidates per tile");
-            continue;
+        for (k = 0; k < (root->region ? ecs_vec_count(&p->scatters) : 1); k ++) {
+            double b[4];
+            ecs_os_memcpy_n(b, root->bounds, double, 4);
+            if (root->region) {
+                if (scatters[k].prod != root->node) {
+                    continue;
+                }
+
+                box_pcg_scatter_bounds(p, &scatters[k], b);
+            }
+
+            double r[4] = { tr[0] > b[0] ? tr[0] : b[0], tr[1] > b[1] ? tr[1] : b[1],
+                tr[2] < b[2] ? tr[2] : b[2], tr[3] < b[3] ? tr[3] : b[3] };
+            uint32_t *w = box_pcg_work_range(root, r, job, count, work, threads);
+            if (w && root->region) {
+                box_pcg_work_region(p, &scatters[k], anchors, w);
+            }
+
+            added |= w != NULL;
         }
 
-        uint32_t *w = ecs_vec_grow_t(NULL, work, uint32_t, BOX_PCG_WORK_WORDS);
-        w[BOX_PCG_W0_JOB] = job;
-        w[BOX_PCG_W0_NODE] = (uint32_t)root->node;
-        w[BOX_PCG_W0_CELL] = (uint32_t)x0;
-        w[BOX_PCG_W0_CELL + 1] = (uint32_t)z0;
-        w[BOX_PCG_W0_SIZE] = nx;
-        w[BOX_PCG_W0_SIZE + 1] = nz;
-        w[BOX_PCG_W0_THREAD] = *threads;
-        w[BOX_PCG_W0_COUNT] = mode == BOX_PCG_PASS_WALK && !(*counted & (1ull << (i & 63)));
-        *counted |= mode == BOX_PCG_PASS_WALK ? 1ull << (i & 63) : 0;
-        *threads += nx * nz;
+        *counted |= mode == BOX_PCG_PASS_WALK && added ? 1ull << (i & 63) : 0;
     }
 }
 
@@ -1489,6 +1371,8 @@ static void box_pcg_batch_build(
             ecs_vec_get_t(&b->inputs, uint32_t, (int32_t)(table + i * BOX_PCG_JOB_WORDS)));
         box_pcg_imports(pw, wants[i].a->place, t, i, &imports, &h);
         box_pcg_fixed_add(pw->world, wants[i].a->place, t, i, &fixed, &imports, &b->anchors, &h);
+        box_pcg_cross_imports(pw->world, pw, wants[i].a->place, t, i, &imports, &b->anchors,
+            &h);
         *ecs_vec_append_t(NULL, &f->jobs, box_pcg_ref_t) = (box_pcg_ref_t){
             .area = wants[i].a->entity, .tile = t->key, .inputs = t->want, .base = records,
             .entry_cap = (uint32_t)t->entry_cap, .record_cap = (uint32_t)t->record_cap };
@@ -1522,7 +1406,8 @@ static void box_pcg_batch_build(
                     continue;
                 }
 
-                box_pcg_work_add(p, wants[i].t, i, modes[k], s, &counted[i], &work, &threads);
+                box_pcg_work_add(p, wants[i].t, i, modes[k], s, &counted[i], &work,
+                    &b->anchors, &threads);
             }
 
             if (threads) {
@@ -1803,10 +1688,6 @@ void box_pcg_place_take(
     box_pcg_queue_t *q = pw ? box_pcg_queue_get(pw) : NULL;
     int32_t n = q ? ecs_vec_count(&q->outbox) : 0;
     ecs_vec_clear(out);
-    if (q) {
-        q->taken = pw->frame ? pw->frame : 1;
-    }
-
     if (n) {
         ecs_os_memcpy_n(ecs_vec_grow_t(NULL, out, box_pcg_batch_t, n),
             ecs_vec_first(&q->outbox), box_pcg_batch_t, n);
@@ -1930,6 +1811,24 @@ ecs_entity_t box_pcg_promote(
     return result;
 }
 
+void box_pcg_place_backend(
+    box_pcg_backend_t backend)
+{
+    box_pcg_backend = backend;
+}
+
+bool box_pcg_place_gpu(
+    const ecs_world_t *world)
+{
+    return box_pcg_backend && box_pcg_backend(world);
+}
+
+bool box_pcg_place_unsupported(
+    const box_pcg_area_t *a)
+{
+    return a->place && !a->place->program.valid;
+}
+
 bool box_pcg_place_active(
     const box_pcg_area_t *a)
 {
@@ -1953,6 +1852,7 @@ void box_pcg_place_free(
     ecs_map_fini(&p->tiles);
     ecs_map_fini(&p->fixed_ids);
     ecs_vec_fini_t(NULL, &p->fixed, box_pcg_fixed_t);
+    ecs_vec_fini_t(NULL, &p->scatters, box_pcg_scatter_t);
     ecs_vec_fini_t(NULL, &p->fixed_items, int32_t);
     box_pcg_looks_fini(p);
     box_pcg_gpu_fini(&p->program);

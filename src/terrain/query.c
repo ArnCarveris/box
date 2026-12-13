@@ -699,8 +699,7 @@ static bool box_terrain_query_clip(
     return r[0] <= r[2] && r[1] <= r[3];
 }
 
-/** Check whether the heights of a rectangle are resident and optionally fingerprint the CPU
- * copies they are read from.
+/** Check whether the heights of a rectangle are resident.
  *
  * @param world The world
  * @param terrain The terrain entity
@@ -708,7 +707,6 @@ static bool box_terrain_query_clip(
  * @param z0 Minimum z in the frame of the terrain
  * @param x1 Maximum x
  * @param z1 Maximum z
- * @param signature Receives the fingerprint, may be NULL
  * @return Whether every point of the rectangle within the terrain is resident
  */
 static bool box_terrain_query_region(
@@ -717,13 +715,11 @@ static bool box_terrain_query_region(
     double x0,
     double z0,
     double x1,
-    double z1,
-    uint64_t *signature)
+    double z1)
 {
     const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
     double r[4] = { x0, z0, x1, z1 };
     bool result = q != NULL && isfinite(x0 + z0 + x1 + z1);
-    uint64_t hash = 0xcbf29ce484222325ull;
     int32_t ix, iz;
     if (!result || !box_terrain_query_clip(&q->settings, r)) {
         goto done;
@@ -744,23 +740,10 @@ static bool box_terrain_query_region(
             result = t && box_terrain_query_copy(world, t, false, &heights) &&
                 (!t->masks || box_terrain_query_copy(world, t, true, &masks)) &&
                 box_terrain_query_controlled(q, t);
-            if (result && signature) {
-                uint64_t v[5] = { t->heights, (uint64_t)(uint32_t)heights.revision,
-                    t->masks, (uint64_t)(uint32_t)masks.revision,
-                    t->control ? t->control->key : 0 };
-                int32_t i;
-                for (i = 0; i < 5; i ++) {
-                    hash = (hash ^ v[i]) * 0x100000001b3ull;
-                }
-            }
         }
     }
 
 done:
-    if (signature) {
-        *signature = hash;
-    }
-
     return result;
 }
 
@@ -772,19 +755,7 @@ bool box_terrain_resident(
     double x1,
     double z1)
 {
-    return box_terrain_query_region(world, terrain, x0, z0, x1, z1, NULL);
-}
-
-bool box_terrain_signature(
-    const ecs_world_t *world,
-    ecs_entity_t terrain,
-    double x0,
-    double z0,
-    double x1,
-    double z1,
-    uint64_t *out)
-{
-    return box_terrain_query_region(world, terrain, x0, z0, x1, z1, out);
+    return box_terrain_query_region(world, terrain, x0, z0, x1, z1);
 }
 
 /** Check whether the CPU copy of a texture is of the last image of its graph.
@@ -818,7 +789,7 @@ bool box_terrain_settled(
 {
     const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
     double r[4] = { x0, z0, x1, z1 };
-    bool result = box_terrain_query_region(world, terrain, x0, z0, x1, z1, NULL);
+    bool result = box_terrain_query_region(world, terrain, x0, z0, x1, z1);
     int32_t ix, iz, i;
     if (!result || !box_terrain_query_clip(&q->settings, r)) {
         goto done;

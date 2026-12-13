@@ -126,23 +126,19 @@ typedef struct box_pcg_elem_t {
     int32_t rank;              /**< Rank in its group of the production of the origin */
 } box_pcg_elem_t;
 
-/** The ground of an evaluation: a terrain through its CPU queries or a plane */
+/** The ground of an evaluation on the CPU: a plane */
 typedef struct box_pcg_ground_t {
-    ecs_world_t *world;        /**< The world */
-    ecs_entity_t terrain;      /**< Terrain, 0 for the plane */
-    double frame[3];           /**< World position of the origin of the frame of the terrain */
-    double plane;              /**< Absolute Y of the plane without a terrain */
+    double plane;              /**< Absolute Y of the plane */
 } box_pcg_ground_t;
 
-/** The ground under a point, read on demand */
+/** The ground under a point */
 typedef struct box_pcg_sample_t {
     double x;                  /**< Absolute X */
     double z;                  /**< Absolute Z */
     double y;                  /**< Absolute Y of the ground */
-    float height;              /**< Height of the terrain, 0 on a plane */
-    vec3 normal;               /**< Unit normal, once read */
-    float slope;               /**< Slope in degrees, once the normal is read */
-    bool has_normal;           /**< Whether the normal was read */
+    float height;              /**< Height above the plane, 0 */
+    vec3 normal;               /**< Unit normal, up */
+    float slope;               /**< Slope in degrees, 0 */
 } box_pcg_sample_t;
 
 /** The signed distance to the shape of a region, negative inside */
@@ -318,6 +314,9 @@ typedef struct box_pcg_placement_t {
     float half;                /**< Half the length of a station of a path along heading */
     float heading;             /**< Angle of the direction of a station of a path, atan2 of Z
                                 *   and X */
+    int32_t cond;              /**< Production whose condition the GPU tests on it plus one, 0 for
+                                *   none */
+    float random;              /**< Random value the condition compares its weight with */
 } box_pcg_placement_t;
 
 /** The gate of a layout: the slope and height of the authored ground at a point, which the GPU
@@ -331,6 +330,16 @@ typedef struct box_pcg_gate_t {
     float factor;              /**< Weight of the rest of the condition */
     float random;              /**< Random value of the element, kept below the weight */
 } box_pcg_gate_t;
+
+/** A scatter of the layout on one of its regions, which the GPU runs */
+typedef struct box_pcg_scatter_t {
+    uint64_t id;               /**< Id of the region element */
+    int32_t prod;              /**< Index of the scatter production */
+    uint32_t seed;             /**< Seed of its lattice */
+    box_pcg_region_t region;   /**< The region, absolute */
+    int32_t gate;              /**< Gate of a layout that keeps or hides it, -1 for none */
+    ecs_entity_t anchor;       /**< TerrainAnchor entity of its gate, 0 for none */
+} box_pcg_scatter_t;
 
 /** A terrain modifier or area the layout emits */
 typedef struct box_pcg_emitted_t {
@@ -376,6 +385,8 @@ typedef struct box_pcg_eval_t {
     ecs_vec_t *gates;          /**< box_pcg_gate_t of a layout, NULL to keep what gates test */
     int32_t gate;              /**< Gate of the element being run, -1 for none */
     ecs_vec_t *emits;          /**< box_pcg_emitted_t of a layout, NULL to emit nothing */
+    ecs_vec_t *scatters;       /**< box_pcg_scatter_t of the scatters the layout reaches on its
+                                *   regions, NULL to skip them */
     ecs_entity_t shape_entity; /**< Entity whose shape is the region of the evaluation */
 } box_pcg_eval_t;
 
@@ -385,8 +396,6 @@ typedef struct box_pcg_chunk_t {
     double rect[4];            /**< Absolute x0, z0, x1, z1 */
     bool dirty;                /**< Waits for an evaluation */
     bool queued;               /**< In the queue of the area */
-    bool done;                 /**< Evaluated at least once */
-    uint64_t ground;           /**< Fingerprint of the ground it read */
     uint64_t seen;             /**< Refresh of the tiles that last found it */
     ecs_vec_t entities;        /**< ecs_entity_t of its instances */
 } box_pcg_chunk_t;
@@ -402,18 +411,6 @@ typedef struct box_pcg_object_t {
     int32_t group;             /**< Group of the production that placed it, -1 for none */
 } box_pcg_object_t;
 
-/** The objects a chunk of an area places, evaluated without instances for the relations of
- * higher strata and kept until what it read changes */
-typedef struct box_pcg_cached_t {
-    int64_t key;               /**< Key of the chunk */
-    int32_t group;             /**< Group whose relations to itself were skipped, -1 for none */
-    int32_t limit;             /**< Productions of this stratum and higher were skipped */
-    double rect[4];            /**< Absolute x0, z0, x1, z1 */
-    uint64_t ground;           /**< Fingerprint of the ground it read */
-    uint64_t used;             /**< Frame it was last read in */
-    ecs_vec_t objects;         /**< box_pcg_object_t */
-} box_pcg_cached_t;
-
 /** The runtime of a pcg.Area */
 typedef struct box_pcg_area_t {
     ecs_entity_t entity;       /**< The area entity */
@@ -426,7 +423,6 @@ typedef struct box_pcg_area_t {
     ecs_entity_t rule;         /**< Rule program was compiled from */
     bool materials;            /**< Whether program was compiled with the material rules */
     uint64_t inputs;           /**< Hash of what every chunk depends on */
-    uint64_t terrain;          /**< box_terrain_revision of the last check of the ground */
     uint64_t seen;             /**< Refresh of the tiles */
     bool scanned;              /**< Whether the loaded cells of its grid were added */
     box_pcg_shape_t shape;     /**< Its region */
@@ -438,8 +434,8 @@ typedef struct box_pcg_area_t {
     double bounds[4];          /**< Absolute rectangle its chunks cover */
     int32_t instances;         /**< Instances of all chunks */
     int32_t evaluations;       /**< Chunk evaluations */
-    ecs_map_t cache;           /**< Hash of a chunk and a group to box_pcg_cached_t* */
-    int32_t cached;            /**< Chunks evaluated into the cache this frame */
+    int32_t cached;            /**< Chunks of another area evaluated for its relations this
+                                *   frame */
     uint64_t places;           /**< Kinds its productions place, by link */
     uint64_t relates;          /**< Kinds its relations measure, by link */
     double reach;              /**< Greatest distance its relations measure, by link */
@@ -458,7 +454,9 @@ typedef struct box_pcg_area_t {
     struct box_pcg_gpu_area_t *place; /**< Its placement on the GPU (place.c), NULL on the CPU */
     ecs_vec_t fixed;           /**< box_pcg_fixed_t, the instances of the regions of an area
                                 *   placed on the GPU */
-    int32_t fixed_revision;    /**< Raised when fixed changes */
+    int32_t fixed_revision;    /**< Raised when fixed or scatters change */
+    ecs_vec_t scatters;        /**< box_pcg_scatter_t of the regions of an area placed on the
+                                *   GPU */
     ecs_vec_t stations;        /**< box_pcg_fixed_t set by box_pcg_area_stations, grounded with
                                 *   the fixed points */
     int32_t stations_revision; /**< Raised when stations changes */
@@ -498,6 +496,9 @@ typedef struct box_pcg_fixed_t {
     float half;                /**< Half its length along heading, for stepped and roll */
     float heading;             /**< Absolute angle of the direction of its length in the XZ
                                 *   plane, atan2 of Z and X */
+    int32_t cond;              /**< Node whose condition the GPU tests on it plus one, 0 for
+                                *   none */
+    float random;              /**< Random value the condition compares its weight with */
 } box_pcg_fixed_t;
 
 /** An entity a layout emitted */
@@ -553,6 +554,8 @@ typedef struct box_pcg_world_t {
                                 *   was made from */
     struct box_pcg_queue_t *queue; /**< Batches of placement on the GPU (place.c), NULL before
                                *   an area places on the GPU */
+    bool unavailable;          /**< It warned that areas on a terrain cannot place without a GPU
+                                *   backend */
 } box_pcg_world_t;
 
 /** Mix values into a 64-bit id.
@@ -660,56 +663,27 @@ ecs_entity_t box_pcg_terrain(
     const ecs_world_t *world,
     ecs_entity_t e);
 
-/** Prepare the ground of an evaluation.
+/** Prepare the ground of an evaluation on the CPU.
  *
- * @param world The world
- * @param terrain The terrain, 0 for a plane
  * @param plane Absolute Y of the plane
  * @param out Receives the ground
  */
 void box_pcg_ground_init(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
     double plane,
     box_pcg_ground_t *out);
 
-/** Read the height of the ground under a point.
+/** Get the ground under a point.
  *
  * @param g The ground
  * @param x Absolute X
  * @param z Absolute Z
  * @param out Receives the sample
- * @return Whether the ground there is known
  */
-bool box_pcg_sample(
+void box_pcg_sample(
     const box_pcg_ground_t *g,
     double x,
     double z,
     box_pcg_sample_t *out);
-
-/** Read the normal and slope of a sample when not read yet.
- *
- * @param g The ground
- * @param s The sample
- * @return Whether they are known
- */
-bool box_pcg_sample_normal(
-    const box_pcg_ground_t *g,
-    box_pcg_sample_t *s);
-
-/** Check whether the ground is resident over a rectangle, asking the terrain for it when not.
- *
- * @param g The ground
- * @param rect Absolute x0, z0, x1, z1
- * @param margin Meters around it that must be resident too
- * @param request Ask the terrain for what is missing
- * @return Whether it is, always on a plane
- */
-bool box_pcg_ground_ready(
-    const box_pcg_ground_t *g,
-    const double rect[4],
-    double margin,
-    bool request);
 
 /** Get the weight of a value in a range.
  *
@@ -1012,21 +986,19 @@ bool box_pcg_along_stations(
     ecs_vec_t *out,
     PathPlaceStatus *status);
 
-/** Evaluate the instances of a PathPlace along its path.
+/** Evaluate the instances of a PathPlace along its path, on the meshes below it with a
+ * ground_mode.
  *
  * @param world The world
  * @param e The PathPlace entity
  * @param config The PathPlace
- * @param refresh Evaluated for a change of the terrains only: the ground is not asked for
  * @param out Receives box_pcg_placement_t named after their slots, in the space of e
  * @param status Receives the counts
- * @return Whether it finished, false while it waits for the ground
  */
-bool box_pcg_along(
+void box_pcg_along(
     ecs_world_t *world,
     ecs_entity_t e,
     const PathPlace *config,
-    bool refresh,
     ecs_vec_t *out,
     PathPlaceStatus *status);
 
@@ -1071,6 +1043,17 @@ void box_pcg_region_bounds(
     const box_pcg_eval_t *ev,
     const box_pcg_region_t *r,
     double out[4]);
+
+/** Get the region of an element, a band of the region of the evaluation for none.
+ *
+ * @param ev The evaluation
+ * @param r The region of the element, NULL for that of the evaluation
+ * @param out Receives the region
+ */
+void box_pcg_region_get(
+    const box_pcg_eval_t *ev,
+    const box_pcg_region_t *r,
+    box_pcg_region_t *out);
 
 /** Get the rectangle of a region: a rectangle less the meters inside its edge it starts at, or
  * the Rectangle shape of the evaluation, whose front faces -Z of the shape.
@@ -1166,6 +1149,15 @@ void box_pcg_hand(
     const box_pcg_prod_t *prod,
     const box_pcg_emit_t *emit,
     const box_pcg_elem_t *elem);
+
+/** Check whether the GPU tests the condition of a production of the regions of a layout on
+ * each instance it puts, as it reads what the layout cannot: relations, materials or a field.
+ *
+ * @param prod The production
+ * @return Whether it does
+ */
+bool box_pcg_when_deferred(
+    const box_pcg_prod_t *prod);
 
 /** Read the ground a production reads at a point and decide whether its condition keeps it.
  *
@@ -1341,8 +1333,8 @@ void box_pcg_kinds_refresh(
     const ecs_world_t *world,
     box_pcg_world_t *pw);
 
-/** Invalidate what reads objects of kinds within a rectangle: the chunks and cached objects of
- * the areas whose relations measure them, and in turn what reads what those place.
+/** Invalidate what reads objects of kinds within a rectangle: the chunks of the areas whose
+ * relations measure them, and in turn what reads what those place.
  *
  * @param pw The relations
  * @param kinds The kinds
@@ -1365,8 +1357,9 @@ float box_pcg_relations_weight(
     const box_pcg_prod_t *prod,
     const box_pcg_elem_t *elem);
 
-/** Get the objects the chunks of an area place over a rectangle up to a stratum, from the cache
- * or evaluated into it.
+/** Get the objects an area places over a rectangle up to a stratum: the records of an area on
+ * the GPU, else its chunks on the plane evaluated without instances, none for an area on a
+ * terrain that does not place on the GPU.
  *
  * @param pw The relations
  * @param a The area
@@ -1374,7 +1367,7 @@ float box_pcg_relations_weight(
  * @param limit Productions of this stratum and higher are skipped
  * @param group Group whose relations to itself are skipped, -1 for none
  * @param out Receives box_pcg_object_t, appended
- * @return Whether they are known, false while the ground of a chunk is not resident
+ * @return Whether they are known, false while a relation of a chunk waits
  */
 bool box_pcg_area_objects(
     box_pcg_world_t *pw,
@@ -1384,7 +1377,7 @@ bool box_pcg_area_objects(
     int32_t group,
     ecs_vec_t *out);
 
-/** Invalidate the chunks and the cached objects of an area that touch a rectangle.
+/** Invalidate the chunks of an area that touch a rectangle.
  *
  * @param a The area
  * @param rect Absolute x0, z0, x1, z1
@@ -1401,7 +1394,8 @@ void box_pcg_area_touch(
  * @param config The area
  * @param a The area runtime
  * @param status Receives what the jobs did
- * @return Whether it places on the GPU, false when it places on the CPU
+ * @return Whether it places on the GPU, false without a GPU backend or when the GPU cannot run
+ * its rules
  */
 bool box_pcg_place_update(
     ecs_world_t *world,
@@ -1441,6 +1435,23 @@ void box_pcg_place_objects(
 bool box_pcg_place_active(
     const box_pcg_area_t *a);
 
+/** Check whether a GPU backend runs the batches of placement of a world, so that areas and
+ * scatters on a terrain or the plane place on the GPU.
+ *
+ * @param world The world
+ * @return Whether one does
+ */
+bool box_pcg_place_gpu(
+    const ecs_world_t *world);
+
+/** Check whether the GPU cannot run the rules of an area, once it compiled them.
+ *
+ * @param a The area runtime
+ * @return Whether it cannot
+ */
+bool box_pcg_place_unsupported(
+    const box_pcg_area_t *a);
+
 /** Free the placement on the GPU of an area, releasing its instances when world is alive.
  *
  * @param world The world, NULL when it is deleted
@@ -1456,13 +1467,6 @@ void box_pcg_place_free(
  */
 void box_pcg_place_world_fini(
     box_pcg_world_t *pw);
-
-/** Free the cached objects of an area.
- *
- * @param a The area
- */
-void box_pcg_cache_clear(
-    box_pcg_area_t *a);
 
 /** Register the components of box.world.pcg and the system that evaluates pcg.Area.
  *
