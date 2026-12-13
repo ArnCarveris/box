@@ -180,7 +180,7 @@ typedef struct box_gpu_cull_draw_t {
 #define BOX_GPU_CULL_POOL_MODES (3)
 
 /** Vertices of the largest pooled draw: a mesh with more indices draws on its own */
-#define BOX_GPU_CULL_POOL_VERTICES (12288)
+#define BOX_GPU_CULL_POOL_VERTICES (3072)
 
 /** Vertices of the smallest pooled draw: pools draw 96 vertices doubled up to the largest */
 #define BOX_GPU_CULL_POOL_SMALLEST (96)
