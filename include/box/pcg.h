@@ -420,8 +420,8 @@ ECS_STRUCT(PcgArea, {
     int32_t cap;         /**< Instances at most, 0 for no limit */
     bool gpu;            /**< Place on the plane on the GPU in tiles around the foci when a GPU
                           *   backend runs, else on the CPU; always on a ground Terrain */
-    float entity_radius; /**< Meters from a focus within which the instances of hybrid prefabs
-                          *   placed on the GPU are entities, default 48 */
+    float entity_radius; /**< Meters from a focus within which the instances of hybrid and
+                          *   entity prefabs placed on the GPU are entities, default 48 */
 });
 
 /** How the instances of a prefab that a pcg.Area places on the GPU exist */
@@ -431,7 +431,8 @@ ECS_ENUM(PcgInstanceMode, {
     InstanceVisual,      /**< Drawn from the records without entities */
     InstanceHybrid,      /**< Entities within PcgArea.entity_radius of a focus, drawn from the
                           *   records beyond it */
-    InstanceEntity       /**< Always entities */
+    InstanceEntity       /**< Entities within PcgArea.entity_radius of a focus, not drawn
+                          *   beyond it */
 });
 
 /** On a prefab, how the instances a pcg.Area places on the GPU exist */

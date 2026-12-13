@@ -42,7 +42,7 @@
 /** Frames a job that missed tiles of the terrain waits before it runs again */
 #define BOX_PCG_RETRY (15)
 
-/** Meters from a focus within which hybrid records are entities by default */
+/** Meters from a focus within which hybrid and entity records are entities by default */
 #define BOX_PCG_ENTITY_RADIUS (48.0)
 
 /** Part of a tile of its class the foci of the terrain may lag behind those of the rings */
@@ -185,6 +185,7 @@ static void box_pcg_tile_free(
     ecs_vec_fini_t(NULL, &t->records, uint32_t);
     ecs_vec_fini_t(NULL, &t->entities, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->shown, uint8_t);
+    ecs_vec_fini_t(NULL, &t->is_entity, uint8_t);
     ecs_os_free(t);
 }
 
@@ -209,21 +210,25 @@ static bool box_pcg_tile_split(
     int32_t i, n = ecs_vec_count(&t->records) / BOX_PCG_RECORD_WORDS;
     int32_t looked = ecs_vec_count(&p->looks), visible = 0;
     bool same = ecs_vec_count(&t->shown) == n;
-    uint8_t *shown;
+    bool known = ecs_vec_count(&t->is_entity) == n;
+    uint8_t *shown, *was_entity;
     ecs_vec_set_count_t(NULL, &t->shown, uint8_t, n);
+    ecs_vec_set_count_t(NULL, &t->is_entity, uint8_t, n);
     shown = ecs_vec_first_t(&t->shown, uint8_t);
+    was_entity = ecs_vec_first_t(&t->is_entity, uint8_t);
     t->hybrid = false;
     for (i = 0; i < n; i ++) {
         const uint32_t *r = &w[i * BOX_PCG_RECORD_WORDS];
         int32_t item = (int32_t)r[BOX_PCG_REC_ITEM];
         const box_pcg_look_t *l = item >= 0 && item < looked ? &looks[item] : NULL;
-        bool was = same && !shown[i];
+        bool was = known && was_entity[i];
         entity[i] = box_pcg_record_entity(world, a, p, r, was);
+        was_entity[i] = entity[i];
         uint8_t draw = !entity[i] && l && l->parts > 0;
         same = same && shown[i] == draw;
         shown[i] = draw;
         visible += draw;
-        t->hybrid |= l && l->mode == BOX_PCG_HYBRID;
+        t->hybrid |= l && (l->mode == BOX_PCG_HYBRID || l->mode == BOX_PCG_ENTITY);
     }
 
     t->visible = visible;
@@ -853,6 +858,7 @@ static void box_pcg_tiles_want(
                     ecs_vec_init_t(NULL, &t->records, uint32_t, 0);
                     ecs_vec_init_t(NULL, &t->entities, ecs_entity_t, 0);
                     ecs_vec_init_t(NULL, &t->shown, uint8_t, 0);
+                    ecs_vec_init_t(NULL, &t->is_entity, uint8_t, 0);
                     ecs_map_insert_ptr(&p->tiles, key, t);
                 }
 
@@ -941,7 +947,8 @@ static void box_pcg_tiles_trim(
     ecs_vec_fini_t(NULL, &out, box_pcg_tile_t*);
 }
 
-/** Check whether a hybrid record of a tile crossed the entity radius of the foci.
+/** Check whether a record of a hybrid or entity item of a tile crossed the entity radius of
+ * the foci.
  *
  * @param world The world
  * @param a The area runtime
@@ -957,19 +964,19 @@ static bool box_pcg_tile_moved(
 {
     const box_pcg_look_t *looks = ecs_vec_first_t(&p->looks, box_pcg_look_t);
     const uint32_t *w = ecs_vec_first_t(&t->records, uint32_t);
-    const uint8_t *shown = ecs_vec_first_t(&t->shown, uint8_t);
+    const uint8_t *was = ecs_vec_first_t(&t->is_entity, uint8_t);
     int32_t i, n = ecs_vec_count(&t->records) / BOX_PCG_RECORD_WORDS;
-    bool result = ecs_vec_count(&t->shown) != n;
+    bool result = ecs_vec_count(&t->is_entity) != n;
     for (i = 0; i < n && !result; i ++) {
         const uint32_t *r = &w[i * BOX_PCG_RECORD_WORDS];
         int32_t item = (int32_t)r[BOX_PCG_REC_ITEM];
-        if (item < 0 || item >= ecs_vec_count(&p->looks) || looks[item].mode != BOX_PCG_HYBRID ||
-            !looks[item].parts)
+        if (item < 0 || item >= ecs_vec_count(&p->looks) ||
+            (looks[item].mode != BOX_PCG_HYBRID && looks[item].mode != BOX_PCG_ENTITY))
         {
             continue;
         }
 
-        result = box_pcg_record_entity(world, a, p, r, !shown[i]) == (shown[i] != 0);
+        result = box_pcg_record_entity(world, a, p, r, was[i] != 0) != (was[i] != 0);
     }
 
     return result;

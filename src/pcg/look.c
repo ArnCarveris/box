@@ -21,7 +21,7 @@
 /** Entities of a prefab looked at at most */
 #define BOX_PCG_LOOK_NODES (256)
 
-/** Meters beyond the entity radius a hybrid record stays an entity */
+/** Meters beyond the entity radius a hybrid or entity record stays an entity */
 #define BOX_PCG_ENTITY_MARGIN (4.0)
 
 /** Frames after which the looks of an area are found again while a mesh of a look resolves */
@@ -538,7 +538,7 @@ bool box_pcg_record_entity(
     uint64_t id = box_pcg_id_value((box_pcg_id_t){ r[BOX_PCG_REC_ID], r[BOX_PCG_REC_ID + 1] });
     bool result = true;
     char name[32];
-    if (!l || l->mode == BOX_PCG_ENTITY || ecs_map_get(&p->promoted, id)) {
+    if (!l || ecs_map_get(&p->promoted, id)) {
         goto done;
     }
 
@@ -551,7 +551,7 @@ bool box_pcg_record_entity(
     }
 
     result = false;
-    if (l->mode == BOX_PCG_HYBRID) {
+    if (l->mode == BOX_PCG_HYBRID || l->mode == BOX_PCG_ENTITY) {
         float f[3];
         double reach = p->entity_radius + (was ? BOX_PCG_ENTITY_MARGIN : 0.0);
         ecs_os_memcpy_n(f, r, float, 3);

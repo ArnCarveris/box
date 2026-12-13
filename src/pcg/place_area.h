@@ -33,9 +33,11 @@ typedef struct box_pcg_tile_t {
     ecs_vec_t records;         /**< uint32_t, BOX_PCG_RECORD_WORDS per record, by id */
     ecs_vec_t entities;        /**< ecs_entity_t of its instances */
     ecs_vec_t shown;           /**< uint8_t, whether each record draws without an entity */
+    ecs_vec_t is_entity;       /**< uint8_t, whether each record is an entity */
     uint64_t shown_revision;   /**< Raised when shown changes */
     int32_t visible;           /**< Records that draw without an entity */
-    bool hybrid;               /**< Records of hybrid items, whose entities follow the foci */
+    bool hybrid;               /**< Records of hybrid or entity items, whose entities follow
+                                *   the foci */
 } box_pcg_tile_t;
 
 /** The placement on the GPU of an area */
@@ -76,7 +78,8 @@ typedef struct box_pcg_gpu_area_t {
     uint64_t looked_items;     /**< items the looks were found for */
     bool looks_pending;        /**< A mesh of a look had not resolved when they were found */
     ecs_map_t promoted;        /**< Ids of records made entities by box_pcg_promote */
-    double entity_radius;      /**< Meters from a focus within which hybrid records are entities */
+    double entity_radius;      /**< Meters from a focus within which hybrid and entity records
+                                *   are entities */
     double foci[2 * (BOX_PCG_FOCI + 1)]; /**< Foci of the rings this frame, x and z */
     int32_t declared;          /**< box_pcg_area_t.declared the tiles were shown for */
     int32_t focus_count;       /**< Foci in foci */
@@ -97,8 +100,8 @@ bool box_pcg_looks_update(
     ecs_entity_t area,
     box_pcg_gpu_area_t *p);
 
-/** Check whether a record of a tile of an area is an entity: an entity item, a hybrid item near
- * a focus, a record promoted or declared by a script.
+/** Check whether a record of a tile of an area is an entity: an entity or hybrid item near a
+ * focus, a record promoted or declared by a script.
  *
  * @param world The world
  * @param a The area runtime
