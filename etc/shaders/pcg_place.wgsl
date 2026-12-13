@@ -41,7 +41,7 @@ const HEAD_WORDS: u32 = 2560u;
 const COUNTER_WORDS: u32 = 16u;
 const RECORD_WORDS: u32 = 10u;
 const ENTRY_WORDS: u32 = 10u;
-const FIXED_WORDS: u32 = 12u;
+const FIXED_WORDS: u32 = 13u;
 const JOB_WORDS: u32 = 32u;
 const WORK_WORDS: u32 = 8u;
 const STACK: u32 = 12u;
@@ -287,6 +287,12 @@ fn sample_at(p: vec2f) -> TerrainSampleTile {
     let q = terrain_sample_params.origin.xy + p;
     let w = floor(q);
     return terrain_sample_level(level, terrain_sample_params.origin_whole.xy + vec2i(w), q - w);
+}
+
+// Whether a point of the frame of the terrain lies outside a bounded terrain, which has no ground
+fn outside(p: vec2f) -> bool {
+    return terrain_sample_params.origin_whole.z != 0 &&
+        any(abs(p) > vec2f(terrain_sample_params.origin.z));
 }
 
 // Height of the finest tile that draws at a point, else of the tile of the level of the job
@@ -568,6 +574,10 @@ fn when_weight(n: u32, e: Elem) -> f32 {
     let when = P(n + N_WHEN);
     let tile = sample_at(e.p);
     if (!tile.found) {
+        if (outside(e.p)) {
+            return 0.0;
+        }
+
         count_add(C_MISSING, 1u);
         return -1.0;
     }
@@ -736,7 +746,10 @@ fn place(n: u32, e: Elem) {
 
     let tile = sample_at(e.p);
     if (!tile.found) {
-        count_add(C_MISSING, 1u);
+        if (!outside(e.p)) {
+            count_add(C_MISSING, 1u);
+        }
+
         return;
     }
 
@@ -1063,7 +1076,10 @@ fn fixed_place(t: u32) {
     let p = vec2f(bitcast<f32>(inputs[s]), bitcast<f32>(inputs[s + 1u]));
     let tile = sample_at(p);
     if (!tile.found) {
-        count_add(C_MISSING, 1u);
+        if (!outside(p)) {
+            count_add(C_MISSING, 1u);
+        }
+
         return;
     }
 
@@ -1080,6 +1096,23 @@ fn fixed_place(t: u32) {
     atomicStore(&out[o + 2u], bitcast<u32>(p.y));
     for (var k = 3u; k < 10u; k++) {
         atomicStore(&out[o + k], inputs[s + k]);
+    }
+
+    let align = clamp(bitcast<f32>(inputs[s + 12u]), 0.0, 1.0);
+    if (align > 0.0) {
+        let yaw = bitcast<f32>(inputs[s + 4u]);
+        var nrm = vec3f(0.0, 1.0, 0.0);
+        let m = mix(nrm, terrain_sample_tile_normal(tile), align);
+        if (length(m) > 1e-6) {
+            nrm = normalize(m);
+        }
+
+        let cy = cos(yaw);
+        let sy = sin(yaw);
+        let nx = clamp(nrm.x * cy - nrm.z * sy, -1.0, 1.0);
+        let nz = nrm.x * sy + nrm.z * cy;
+        atomicStore(&out[o + 3u], bitcast<u32>(atan2(nz, nrm.y)));
+        atomicStore(&out[o + 5u], bitcast<u32>(asin(-nx)));
     }
 }
 

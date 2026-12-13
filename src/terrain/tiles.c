@@ -97,7 +97,7 @@ double box_terrain_size(
  * @param level The level
  * @return Meters
  */
-static double box_terrain_range(
+double box_terrain_range(
     const box_terrain_settings_t *s,
     int32_t level)
 {
@@ -115,7 +115,7 @@ static double box_terrain_range(
  * @param level The level
  * @return Meters
  */
-static double box_terrain_morph(
+double box_terrain_morph(
     const box_terrain_settings_t *s,
     int32_t level)
 {
@@ -263,6 +263,64 @@ static void box_terrain_select_retained(
     ecs_os_free(sorted);
 }
 
+/** Select the nodes of the retained levels within their reach of a focus along the ground that
+ * the refinement around the foci did not select, kept resident without drawing.
+ *
+ * @param tiles The tiles, with the nodes of the refinement
+ * @param s The settings
+ * @param foci The foci
+ * @param count Number of foci
+ */
+static void box_terrain_select_reach(
+    box_terrain_tiles_t *tiles,
+    const box_terrain_settings_t *s,
+    const double foci[][3],
+    int32_t count)
+{
+    const box_terrain_node_t *nodes = ecs_vec_first(&tiles->nodes);
+    int32_t n = ecs_vec_count(&tiles->nodes), level, i, ix, iz;
+    ecs_map_t have;
+    ecs_map_init(&have, NULL);
+    for (i = 0; i < n; i ++) {
+        ecs_map_ensure(&have, box_terrain_key(nodes[i].level, nodes[i].ix, nodes[i].iz));
+    }
+
+    for (level = 0; level < s->levels && level < BOX_TERRAIN_LEVELS; level ++) {
+        double reach = tiles->reach[level], size = box_terrain_size(s, level);
+        if (!(tiles->retain & (1u << level)) || reach <= 0.0) {
+            continue;
+        }
+
+        for (i = 0; i < count; i ++) {
+            int32_t x0 = (int32_t)floor((foci[i][0] - reach) / size);
+            int32_t x1 = (int32_t)floor((foci[i][0] + reach) / size);
+            int32_t z0 = (int32_t)floor((foci[i][1] - reach) / size);
+            int32_t z1 = (int32_t)floor((foci[i][1] + reach) / size);
+            double flat[3] = { foci[i][0], foci[i][1], 0.0 };
+            for (iz = z0; iz <= z1; iz ++) {
+                for (ix = x0; ix <= x1; ix ++) {
+                    uint64_t key = box_terrain_key(level, ix, iz);
+                    if (box_terrain_node_distance(s, level, ix, iz, flat) >= reach ||
+                        !box_terrain_overlaps(s->extent, size, ix, iz) ||
+                        ecs_map_get(&have, key) ||
+                        ecs_vec_count(&tiles->nodes) >= BOX_TERRAIN_MAX_TILES)
+                    {
+                        continue;
+                    }
+
+                    ecs_map_ensure(&have, key);
+                    *ecs_vec_append_t(NULL, &tiles->nodes, box_terrain_node_t) =
+                        (box_terrain_node_t){ .level = level, .ix = ix, .iz = iz,
+                            .distance = box_terrain_nearest(s, level, ix, iz, foci, count),
+                            .retained = true };
+                }
+            }
+        }
+    }
+
+    ecs_map_fini(&have);
+}
+
 /** Select the tiles the foci want: the root nodes of the coarsest level within its range of a
  * focus (and inside the extent of a bounded terrain), refined around the foci, nearest first.
  *
@@ -312,6 +370,7 @@ static void box_terrain_select(
         }
     }
 
+    box_terrain_select_reach(tiles, s, foci, count);
     if (ecs_vec_count(&tiles->nodes) > 1) {
         qsort(ecs_vec_first(&tiles->nodes), (size_t)ecs_vec_count(&tiles->nodes),
             sizeof(box_terrain_node_t), box_terrain_node_compare);
@@ -1824,106 +1883,6 @@ int32_t box_terrain_tiles_version(
     const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
 
     return tiles ? tiles->version : 0;
-}
-
-double box_terrain_level_range(
-    const ecs_world_t *world,
-    ecs_entity_t terrain,
-    int32_t level)
-{
-    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
-    double result = 0;
-    if (tiles && tiles->made) {
-        result = level >= tiles->settings.levels - 1 ? 1e30 :
-            box_terrain_range(&tiles->settings, level);
-    }
-
-    return result;
-}
-
-const box_terrain_node_t* box_terrain_nodes(
-    const ecs_world_t *world,
-    ecs_entity_t terrain,
-    int32_t *count)
-{
-    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
-    *count = tiles ? ecs_vec_count(&tiles->nodes) : 0;
-
-    return tiles && *count ? ecs_vec_first(&tiles->nodes) : NULL;
-}
-
-box_terrain_tile_t* const* box_terrain_tiles(
-    const ecs_world_t *world,
-    ecs_entity_t terrain,
-    int32_t *count)
-{
-    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
-    *count = tiles ? ecs_vec_count(&tiles->set.list) : 0;
-
-    return tiles && *count ? ecs_vec_first(&tiles->set.list) : NULL;
-}
-
-void box_terrain_retain(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    uint32_t levels)
-{
-    box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
-    if (tiles && tiles->retain != levels) {
-        tiles->retain = levels;
-        tiles->selected = false;
-        tiles->dirty = true;
-    }
-}
-
-uint32_t box_terrain_retained(
-    const ecs_world_t *world,
-    ecs_entity_t terrain)
-{
-    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
-
-    return tiles ? tiles->retain : 0;
-}
-
-bool box_terrain_window(
-    const ecs_world_t *world,
-    ecs_entity_t terrain,
-    box_terrain_window_t *out)
-{
-    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
-    bool result = false;
-    int32_t level, i, reach;
-    ecs_os_memset_t(out, 0, box_terrain_window_t);
-    if (!tiles || !tiles->made || !tiles->settings.height || !tiles->focus_count) {
-        goto done;
-    }
-
-    const box_terrain_settings_t *s = &tiles->settings;
-    reach = (int32_t)ceil(s->lod_distance / s->tile_size) + 2 + BOX_TERRAIN_WINDOW_MARGIN;
-    out->levels = s->levels;
-    out->cells = 2 * reach;
-    out->cells = out->cells > BOX_TERRAIN_WINDOW_CELLS ? BOX_TERRAIN_WINDOW_CELLS : out->cells;
-    out->resolution = s->resolution;
-    out->focus_count = tiles->focus_count;
-    out->tile_size = s->tile_size;
-    out->extent = s->extent;
-    for (i = 0; i < tiles->focus_count; i ++) {
-        out->foci[i][0] = tiles->foci[i][0];
-        out->foci[i][1] = tiles->foci[i][1];
-    }
-
-    for (level = 0; level < s->levels; level ++) {
-        double size = box_terrain_size(s, level), range = box_terrain_range(s, level);
-        double morph = box_terrain_morph(s, level), fc = tiles->foci[0][2];
-        out->first[level][0] = (int32_t)floor(tiles->foci[0][0] / size) - out->cells / 2;
-        out->first[level][1] = (int32_t)floor(tiles->foci[0][1] / size) - out->cells / 2;
-        out->morph[level][0] = (float)sqrt(fmax(morph * morph - fc * fc, 0.0));
-        out->morph[level][1] = (float)sqrt(fmax(range * range - fc * fc, 0.0));
-    }
-
-    result = true;
-done:
-    return result;
 }
 
 void box_terrain_tiles_import(

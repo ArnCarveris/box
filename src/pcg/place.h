@@ -126,8 +126,8 @@
 #define BOX_PCG_PASS_FIXED (4u)
 
 /** Words of a fixed point of a job: x, z, y above the ground, rotation, scale, item, id, the
- * anchor of its gate plus one, 0 for none, and the job */
-#define BOX_PCG_FIXED_WORDS (12)
+ * anchor of its gate plus one, 0 for none, the job and its tilt toward the normal */
+#define BOX_PCG_FIXED_WORDS (13)
 #define BOX_PCG_F_X (0)
 #define BOX_PCG_F_Z (1)
 #define BOX_PCG_F_Y (2)
@@ -137,6 +137,7 @@
 #define BOX_PCG_F_ID (8)
 #define BOX_PCG_F_ANCHOR (10)
 #define BOX_PCG_F_JOB (11)
+#define BOX_PCG_F_ALIGN (12)
 
 /** Words of a dispatch: mode, stratum, first word of its work or imports, ranges or imports,
  * threads, threads of a row of workgroups, jobs, first word of the jobs */

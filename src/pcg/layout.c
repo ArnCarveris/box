@@ -369,6 +369,7 @@ static void box_pcg_layout_fixed(
         f->p = list[i].p;
         f->r = list[i].r;
         f->s = list[i].s;
+        f->align = list[i].align;
         f->anchor = list[i].gate >= 0 ? anchors[list[i].gate] : 0;
         for (k = 0; list[i].tags && k < BOX_PCG_PLACE_KINDS; k ++) {
             f->tags[k] = list[i].tags[k];

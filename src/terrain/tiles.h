@@ -83,6 +83,9 @@ typedef struct box_terrain_tiles_t {
     int32_t version;        /**< Bumped when the record, the position or the drawing of a tile
                              *   changed, or a tile was dropped */
     uint32_t retain;        /**< Levels whose tiles stay resident under finer ones, a bit each */
+    double reach[BOX_TERRAIN_LEVELS]; /**< Meters along the ground from a focus within which the
+                             *   tiles of a retained level are resident wherever finer or coarser
+                             *   tiles draw, 0 for the window of the level */
 } box_terrain_tiles_t;
 
 /** State of box.terrain in a world */
@@ -104,6 +107,28 @@ typedef struct box_terrain_ctx_t {
  * @return Meters
  */
 double box_terrain_size(
+    const box_terrain_settings_t *s,
+    int32_t level);
+
+/** Get the range of a level: a tile of the level splits into finer tiles while a focus is closer
+ * than the range of the finer level.
+ *
+ * @param s The settings
+ * @param level The level
+ * @return Meters
+ */
+double box_terrain_range(
+    const box_terrain_settings_t *s,
+    int32_t level);
+
+/** Get the distance of a focus from the center of a tile of a level where its morph into the
+ * grid of the next coarser level starts; it ends at the range of the level.
+ *
+ * @param s The settings
+ * @param level The level
+ * @return Meters
+ */
+double box_terrain_morph(
     const box_terrain_settings_t *s,
     int32_t level);
 

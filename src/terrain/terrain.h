@@ -724,6 +724,33 @@ uint32_t box_terrain_retained(
     const ecs_world_t *world,
     ecs_entity_t terrain);
 
+/** Keep the tiles of a retained level of a terrain resident within a distance of each focus
+ * along the ground, also where coarser tiles draw or a focus is high above the ground, so GPU
+ * placement reads the level wherever its rings reach whatever the terrain draws.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param level The level, retained with box_terrain_retain
+ * @param reach Meters from a focus, 0 for only under finer tiles
+ */
+void box_terrain_retain_reach(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    int32_t level,
+    double reach);
+
+/** Get the distance within which a terrain keeps the tiles of a retained level resident.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param level The level
+ * @return Meters from a focus, 0 for only under finer tiles
+ */
+double box_terrain_retained_reach(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    int32_t level);
+
 /** Get the windows of the levels of a terrain, around the foci its tiles morph around.
  *
  * @param world The world

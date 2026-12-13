@@ -308,6 +308,7 @@ typedef struct box_pcg_placement_t {
     int32_t stratum;           /**< Stratum of the production that placed it */
     int32_t group;             /**< Group of the production that placed it, -1 for none */
     int32_t gate;              /**< Gate of a layout that keeps or hides it, -1 for none */
+    float align;               /**< Tilt toward the normal of the ground, 0 upright, 1 along it */
 } box_pcg_placement_t;
 
 /** The gate of a layout: the slope and height of the authored ground at a point, which the GPU
@@ -461,6 +462,8 @@ typedef struct box_pcg_fixed_t {
     Position p;                /**< Absolute X and Z, and Y above the ground */
     Rotation r;                /**< Rotation */
     Scale s;                   /**< Scale */
+    float align;               /**< Tilt toward the normal of the ground the GPU finds, 0 upright,
+                                *   1 along it */
     ecs_entity_t anchor;       /**< TerrainAnchor entity of its gate, 0 for none */
 } box_pcg_fixed_t;
 

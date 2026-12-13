@@ -637,9 +637,13 @@ static void box_pcg_place_point(
     Rotation r = { atan2f(nz, n[1]), yaw, asinf(-nx) };
     Scale s = { stretch ? (float)(2.0 * rect.h[0]) : scale, scale,
         stretch ? (float)(2.0 * rect.h[1]) : scale };
+    int32_t before = ecs_vec_count(ev->out);
     box_pcg_append(ev, prod, box_pcg_hash(elem->id, (uint64_t)prod->index, BOX_PCG_PLACE_KEY),
         place->items[item].prefab, item, place->item_kinds[item],
         place->kinds[0] ? place->kinds : NULL, elem, &p, &r, &s);
+    if (ecs_vec_count(ev->out) > before) {
+        ecs_vec_last_t(ev->out, box_pcg_placement_t)->align = align;
+    }
 
 done:
     return;

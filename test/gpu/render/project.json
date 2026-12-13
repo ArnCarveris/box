@@ -1927,7 +1927,9 @@
                     "unread_object_keeps_tiles",
                     "layout_grounded",
                     "grades_anchored",
-                    "layout_gates"
+                    "layout_gates",
+                    "bounded_edges",
+                    "fixed_align"
                 ]
             },
             {

@@ -777,3 +777,78 @@ void Placement_layout_gates(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_bounded_edges(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    Terrain *t = ecs_get_mut(world, terrain, Terrain);
+    t->extent = 48;
+    ecs_modified(world, terrain, Terrain);
+    ecs_set(world, ecs_lookup(world, "place_walker"), Position, {0, 30, 0});
+    ecs_entity_t area = pl_area(world, terrain, "PlAvoid", 96);
+    int32_t strips[4] = {0}, i;
+    ecs_vec_t v;
+    pl_settle(world, area);
+    pl_collect(world, area, &v);
+    const pl_instance_t *o = ecs_vec_first_t(&v, pl_instance_t);
+    for (i = 0; i < ecs_vec_count(&v); i ++) {
+        test_assert(fabs(o[i].p[0]) <= 48.0 && fabs(o[i].p[2]) <= 48.0);
+        strips[0] += o[i].p[0] < -40.0;
+        strips[1] += o[i].p[0] > 40.0;
+        strips[2] += o[i].p[2] < -40.0;
+        strips[3] += o[i].p[2] > 40.0;
+    }
+
+    for (i = 0; i < 4; i ++) {
+        test_assert(strips[i] > 0);
+    }
+
+    test_int(ecs_get(world, area, PcgStatus)->waiting, 0);
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_fixed_align(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    test_assert(ecs_script_run(world, "aligned", "using box.world\n"
+        "PlUprightSite { pcg.Rule\n  stone { pcg.Place: {items: [{PlStone, 1}], fit: Center} } }\n"
+        "PlTiltedSite { pcg.Rule\n  stone { pcg.Place: {items: [{PlStone, 1}], fit: Center, "
+        "align: 1} } }\n"
+        "PlUpright { pcg.Rule\n  site { pcg.Inset: {front: 1, back: 1, sides: 1, "
+        "emit: PlUprightSite} } }\n"
+        "PlTilted { pcg.Rule\n  site { pcg.Inset: {front: 1, back: 1, sides: 1, "
+        "emit: PlTiltedSite} } }\n", NULL) == 0);
+    const char *rules[2] = { "PlUpright", "PlTilted" };
+    float tilt[2];
+    int32_t r;
+    for (r = 0; r < 2; r ++) {
+        ecs_entity_t area = ecs_new(world);
+        ecs_set(world, area, Position, {60, 0, 20});
+        ecs_set(world, area, Rectangle, {{8, 8}});
+        ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, rules[r]), .seed = 3,
+            .ground = terrain, .gpu = true});
+        ecs_vec_t v;
+        pl_settle(world, area);
+        pl_collect(world, area, &v);
+        test_int(ecs_vec_count(&v), 1);
+        ecs_entity_t e = 0;
+        ecs_iter_t it = ecs_children(world, area);
+        while (ecs_children_next(&it)) {
+            for (int32_t i = 0; i < it.count; i ++) {
+                e = box_pcg_instance_id(world, it.entities[i]) ? it.entities[i] : e;
+            }
+        }
+
+        const Rotation *rot = ecs_get(world, e, Rotation);
+        test_assert(rot != NULL);
+        tilt[r] = fabsf(rot->x) + fabsf(rot->z);
+        ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    }
+
+    test_assert(tilt[0] < 1e-4f);
+    test_assert(tilt[1] > 0.01f);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

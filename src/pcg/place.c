@@ -51,6 +51,9 @@
 /** Frames an area waits for a GPU backend to take its batches before it places on the CPU */
 #define BOX_PCG_GPU_WAIT (8)
 
+/** Part of a tile of its class the foci of the terrain may lag behind those of the rings */
+#define BOX_PCG_FOCUS_SLACK (0.125)
+
 /** Foci the rings follow at most */
 #define BOX_PCG_FOCI (4)
 
@@ -70,8 +73,6 @@ typedef struct box_pcg_tile_t {
     int32_t record_cap;        /**< Records its job has room for */
     bool wanted;               /**< A ring holds it this frame */
     bool ready;                /**< What its job reads is there */
-    bool absent;               /**< The terrain does not want the tiles of its class it samples:
-                                *   out of the range of the level */
     bool apply;                /**< Its records changed since its instances were made */
     double distance;           /**< Distance to the nearest focus */
     ecs_vec_t records;         /**< uint32_t, BOX_PCG_RECORD_WORDS per record, by id */
@@ -87,6 +88,7 @@ typedef struct box_pcg_gpu_area_t {
     bool warned;               /**< It warned that the GPU cannot run its rules */
     double frame[3];           /**< Position of the frame of the terrain */
     double tile_size;          /**< Edge of a tile of level 0 */
+    double extent;             /**< Half size of a bounded terrain, 0 unbounded */
     ecs_entity_t terrain;      /**< The terrain */
     ecs_map_t tiles;           /**< Key to box_pcg_tile_t* */
     double bounds[4];          /**< Rectangle of its roots in the frame of the terrain */
@@ -139,7 +141,6 @@ typedef struct box_pcg_queue_t {
     uint32_t shuffle;          /**< Seed of the order of the jobs, 0 for by distance */
     uint64_t taken;            /**< Frame a GPU backend took batches in last, 0 for never */
     ecs_map_t levels;          /**< Key of a terrain tile to its box_terrain_tile_t* */
-    ecs_map_t selected;        /**< Keys of the nodes the terrain wants as tiles */
     ecs_entity_t levels_terrain; /**< Terrain of levels */
     uint64_t levels_frame;     /**< Frame levels was made in */
 } box_pcg_queue_t;
@@ -159,7 +160,6 @@ static box_pcg_queue_t* box_pcg_queue_get(
         ecs_vec_init_t(NULL, &pw->queue->flights, box_pcg_flight_t, 0);
         ecs_vec_init_t(NULL, &pw->queue->wants, box_pcg_want_t, 0);
         ecs_map_init(&pw->queue->levels, NULL);
-        ecs_map_init(&pw->queue->selected, NULL);
     }
 
     return pw->queue;
@@ -309,7 +309,6 @@ static void box_pcg_tile_show(
             .r = { f[3], f[4], f[5] }, .s = { f[6], f[6], f[6] }
         };
         if (fx) {
-            pl->r = fx->r;
             pl->s = fx->s;
         }
     }
@@ -400,6 +399,7 @@ static bool box_pcg_place_compile(
     bool result = false;
     p->terrain = terrain ? a->ground : 0;
     p->tile_size = terrain && terrain->tile_size > 0 ? (double)terrain->tile_size : 32.0;
+    p->extent = terrain && terrain->extent > 0 ? (double)terrain->extent : 0.0;
     if (p->terrain) {
         box_terrain_origin(world, p->terrain, p->frame);
     }
@@ -420,7 +420,7 @@ static bool box_pcg_place_compile(
 
     p->items = h;
     if (p->program.valid && p->terrain) {
-        uint32_t levels = p->program.classes & ~1u;
+        uint32_t levels = p->program.classes;
         box_terrain_retain(world, p->terrain, box_terrain_retained(world, p->terrain) | levels);
         if (TerrainSampled && !ecs_has_id(world, p->terrain, TerrainSampled)) {
             ecs_add_id(world, p->terrain, TerrainSampled);
@@ -452,12 +452,6 @@ static void box_pcg_levels_index(
     q->levels_terrain = p->terrain;
     q->levels_frame = pw->frame;
     ecs_map_clear(&q->levels);
-    ecs_map_clear(&q->selected);
-    const box_terrain_node_t *nodes = box_terrain_nodes(world, p->terrain, &count);
-    for (i = 0; i < count; i ++) {
-        ecs_map_ensure(&q->selected, box_pcg_tile_key(nodes[i].level, nodes[i].ix, nodes[i].iz));
-    }
-
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, p->terrain, &count);
     for (i = 0; i < count; i ++) {
         const box_terrain_tile_t *t = tiles[i];
@@ -476,14 +470,13 @@ done:
 }
 
 /** Check that the tiles of a level of the terrain over a rectangle are on the GPU, and mix what
- * they hold into a hash.
+ * they hold into a hash. Tiles outside a bounded terrain have no ground and are not waited for.
  *
  * @param q The queue, its levels indexed
  * @param p The placement
  * @param level The level
  * @param r The rectangle in the frame of the terrain
  * @param h The hash, updated
- * @param absent Set when the terrain does not want one of the tiles
  * @return Whether every tile is there
  */
 static bool box_pcg_levels_ready(
@@ -491,8 +484,7 @@ static bool box_pcg_levels_ready(
     const box_pcg_gpu_area_t *p,
     int32_t level,
     const double r[4],
-    uint64_t *h,
-    bool *absent)
+    uint64_t *h)
 {
     double size = box_pcg_class_size(p, level);
     int32_t x0 = (int32_t)floor(r[0] / size), x1 = (int32_t)floor(r[2] / size);
@@ -503,8 +495,11 @@ static bool box_pcg_levels_ready(
         for (x = x0; x <= x1 && result; x ++) {
             const box_terrain_tile_t *t = ecs_map_get_deref(&q->levels, box_terrain_tile_t,
                 box_pcg_tile_key(level, x, z));
+            if (!box_terrain_overlaps(p->extent, size, x, z)) {
+                continue;
+            }
+
             result = t && t->ready && (t->enabled || t->resident);
-            *absent = !t && !ecs_map_get(&q->selected, box_pcg_tile_key(level, x, z));
             if (result) {
                 *h = box_pcg_hash(*h, t->shape.texture, t->shape.control);
                 *h = box_pcg_hash(*h, (uint64_t)(uint32_t)t->restacks,
@@ -719,7 +714,7 @@ static bool box_pcg_fixed_add(
 
         *h = box_pcg_hash(*h, f->id, st ? (uint64_t)(uint32_t)st->revision : 0);
         *h = box_hash_bytes(*h, &f->p, ECS_SIZEOF(Position) + ECS_SIZEOF(Rotation) +
-            ECS_SIZEOF(Scale));
+            ECS_SIZEOF(Scale) + ECS_SIZEOF(float));
         if (!anchors) {
             continue;
         }
@@ -736,6 +731,7 @@ static bool box_pcg_fixed_add(
             w[BOX_PCG_F_ID + 1] = id.hi;
             w[BOX_PCG_F_ANCHOR] = slot;
             w[BOX_PCG_F_JOB] = job;
+            ecs_os_memcpy(&w[BOX_PCG_F_ALIGN], &f->align, ECS_SIZEOF(float));
         }
 
         if ((f->kinds & p->program.reads[t->c]) && x >= r[0] && x <= r[2] && z >= r[1] &&
@@ -810,9 +806,8 @@ static void box_pcg_fixed_sync(
 
     if (n && p->terrain) {
         g->classes |= 1u << p->fixed_class;
-        uint32_t retained = p->fixed_class ? 1u << p->fixed_class : 0u;
         box_terrain_retain(world, p->terrain, box_terrain_retained(world, p->terrain) |
-            retained);
+            (1u << p->fixed_class));
     }
 
     uint64_t h = g->hash;
@@ -849,8 +844,7 @@ static void box_pcg_tile_inputs(
 
     double r[4] = { t->rect[0] - m, t->rect[1] - m, t->rect[2] + m, t->rect[3] + m };
     uint64_t h = box_pcg_hash(p->items, t->key, 0x91ACE5ull);
-    t->absent = false;
-    t->ready = p->laid && box_pcg_levels_ready(q, p, t->c, r, &h, &t->absent) &&
+    t->ready = p->laid && box_pcg_levels_ready(q, p, t->c, r, &h) &&
         box_pcg_imports(pw, p, t, 0, NULL, &h) &&
         box_pcg_fixed_add(pw->world, p, t, 0, NULL, NULL, NULL, &h);
     t->want = t->ready ? (h ? h : 1) : 0;
@@ -967,6 +961,17 @@ static void box_pcg_tiles_want(
             continue;
         }
 
+        double read = box_pcg_class_margin(p, c) + p->program.reach[c];
+        for (i = 0; i < ecs_vec_count(&p->program.roots); i ++) {
+            double l = box_pcg_class_margin(p, c) + (double)roots[i].lattice / BOX_PCG_FIXED;
+            read = l > read ? l : read;
+        }
+
+        double need = ring + size * (1.5 + BOX_PCG_FOCUS_SLACK) + read;
+        if (need > box_terrain_retained_reach(world, p->terrain, c)) {
+            box_terrain_retain_reach(world, p->terrain, c, need);
+        }
+
         double lo[2] = { 1e30, 1e30 }, hi[2] = { -1e30, -1e30 };
         for (i = 0; i < count; i ++) {
             lo[0] = foci[2 * i] - ring < lo[0] ? foci[2 * i] - ring : lo[0];
@@ -981,10 +986,10 @@ static void box_pcg_tiles_want(
         lo[1] = lo[1] > bz0 ? lo[1] : bz0;
         hi[0] = hi[0] < bx1 ? hi[0] : bx1;
         hi[1] = hi[1] < bz1 ? hi[1] : bz1;
-        for (z = (int32_t)floor(lo[1] / size); lo[1] < hi[1] && z <= (int32_t)floor(hi[1] / size);
+        for (z = (int32_t)floor(lo[1] / size); lo[1] <= hi[1] && z <= (int32_t)floor(hi[1] / size);
             z ++)
         {
-            for (x = (int32_t)floor(lo[0] / size); lo[0] < hi[0] &&
+            for (x = (int32_t)floor(lo[0] / size); lo[0] <= hi[0] &&
                 x <= (int32_t)floor(hi[0] / size); x ++)
             {
                 double tr[4] = { x * size, z * size, (x + 1) * size, (z + 1) * size };
@@ -1020,8 +1025,8 @@ static void box_pcg_tiles_want(
 
         box_pcg_tile_inputs(pw, q, p, t);
         status->chunks ++;
-        status->waiting += !t->ready && !t->absent;
-        status->pending += !t->absent && (t->want != t->inputs || !t->inputs);
+        status->waiting += !t->ready;
+        status->pending += t->want != t->inputs || !t->inputs;
         if (t->ready && t->want != t->inputs && !t->running && pw->frame >= t->retry) {
             *ecs_vec_append_t(NULL, &q->wants, box_pcg_want_t) = (box_pcg_want_t){ a, t };
         }
@@ -1858,7 +1863,6 @@ void box_pcg_place_world_fini(
     ecs_vec_fini_t(NULL, &q->flights, box_pcg_flight_t);
     ecs_vec_fini_t(NULL, &q->wants, box_pcg_want_t);
     ecs_map_fini(&q->levels);
-    ecs_map_fini(&q->selected);
     ecs_os_free(q);
     pw->queue = NULL;
 done:
