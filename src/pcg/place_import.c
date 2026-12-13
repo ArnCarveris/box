@@ -99,13 +99,21 @@ bool box_pcg_imports(
         }
     }
 
-    ecs_map_iter_t it = ecs_map_iter(&pw->hand);
-    while (reads && result && ecs_map_next(&it)) {
-        const box_pcg_hand_t *o = ecs_map_ptr(&it);
-        double x0 = o->x - p->frame[0], z0 = o->z - p->frame[2];
-        if ((o->kinds & reads) && x0 >= r[0] && x0 <= r[2] && z0 >= r[1] && z0 <= r[3]) {
-            box_pcg_import_add(out, (float)x0, (float)z0, o->kinds & reads, 0, job, h);
+    if (reads && result && ecs_map_count(&pw->hand)) {
+        double wr[4] = { r[0] + p->frame[0] - 1.0, r[1] + p->frame[2] - 1.0,
+            r[2] + p->frame[0] + 1.0, r[3] + p->frame[2] + 1.0 };
+        ecs_vec_t found;
+        ecs_vec_init_t(NULL, &found, const box_pcg_hand_t*, 0);
+        box_pcg_hand_find(pw, reads, wr, &found);
+        const box_pcg_hand_t **o = ecs_vec_first_t(&found, const box_pcg_hand_t*);
+        for (i = 0; i < ecs_vec_count(&found); i ++) {
+            double x0 = o[i]->x - p->frame[0], z0 = o[i]->z - p->frame[2];
+            if (x0 >= r[0] && x0 <= r[2] && z0 >= r[1] && z0 <= r[3]) {
+                box_pcg_import_add(out, (float)x0, (float)z0, o[i]->kinds & reads, 0, job, h);
+            }
         }
+
+        ecs_vec_fini_t(NULL, &found, const box_pcg_hand_t*);
     }
 
     return result;

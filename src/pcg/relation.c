@@ -1225,16 +1225,9 @@ void box_pcg_eval_fini(
     ev->gathered = NULL;
 }
 
-/** Add the objects placed by hand of a kind within a rectangle.
- *
- * @param pw The relations
- * @param bit The bit of the kind
- * @param r The rectangle
- * @param out Receives box_pcg_near_t, appended
- */
-static void box_pcg_gather_hand(
+void box_pcg_hand_find(
     const box_pcg_world_t *pw,
-    uint64_t bit,
+    uint64_t kinds,
     const double r[4],
     ecs_vec_t *out)
 {
@@ -1250,10 +1243,8 @@ static void box_pcg_gather_hand(
         ecs_map_iter_t it = ecs_map_iter(&pw->hand);
         while (ecs_map_next(&it)) {
             const box_pcg_hand_t *h = ecs_map_ptr(&it);
-            if ((h->kinds & bit) && h->x >= r[0] && h->x <= r[2] && h->z >= r[1] &&
-                h->z <= r[3])
-            {
-                *ecs_vec_append_t(NULL, out, box_pcg_near_t) = (box_pcg_near_t){ h->x, h->z };
+            if (h->kinds & kinds) {
+                *ecs_vec_append_t(NULL, out, const box_pcg_hand_t*) = h;
             }
         }
 
@@ -1268,11 +1259,8 @@ static void box_pcg_gather_hand(
             const ecs_entity_t *e = v ? ecs_vec_first_t(v, ecs_entity_t) : NULL;
             for (i = 0; v && i < ecs_vec_count(v); i ++) {
                 const box_pcg_hand_t *h = ecs_map_get_deref(&pw->hand, box_pcg_hand_t, e[i]);
-                if (h && (h->kinds & bit) && h->x >= r[0] && h->x <= r[2] && h->z >= r[1] &&
-                    h->z <= r[3])
-                {
-                    *ecs_vec_append_t(NULL, out, box_pcg_near_t) =
-                        (box_pcg_near_t){ h->x, h->z };
+                if (h && (h->kinds & kinds)) {
+                    *ecs_vec_append_t(NULL, out, const box_pcg_hand_t*) = h;
                 }
             }
         }
@@ -1280,6 +1268,33 @@ static void box_pcg_gather_hand(
 
 done:
     return;
+}
+
+/** Add the objects placed by hand of a kind within a rectangle.
+ *
+ * @param pw The relations
+ * @param bit The bit of the kind
+ * @param r The rectangle
+ * @param out Receives box_pcg_near_t, appended
+ */
+static void box_pcg_gather_hand(
+    const box_pcg_world_t *pw,
+    uint64_t bit,
+    const double r[4],
+    ecs_vec_t *out)
+{
+    ecs_vec_t found;
+    int32_t i;
+    ecs_vec_init_t(NULL, &found, const box_pcg_hand_t*, 0);
+    box_pcg_hand_find(pw, bit, r, &found);
+    const box_pcg_hand_t **h = ecs_vec_first_t(&found, const box_pcg_hand_t*);
+    for (i = 0; i < ecs_vec_count(&found); i ++) {
+        if (h[i]->x >= r[0] && h[i]->x <= r[2] && h[i]->z >= r[1] && h[i]->z <= r[3]) {
+            *ecs_vec_append_t(NULL, out, box_pcg_near_t) = (box_pcg_near_t){ h[i]->x, h[i]->z };
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &found, const box_pcg_hand_t*);
 }
 
 /** Sort gathered objects into the cells of a grid.

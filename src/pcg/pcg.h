@@ -1323,6 +1323,20 @@ void box_pcg_hand_update(
     ecs_world_t *world,
     box_pcg_world_t *pw);
 
+/** Find the objects placed by hand with some of a set of kinds whose bucket of the index
+ * overlaps a rectangle, bucket by bucket.
+ *
+ * @param pw The relations
+ * @param kinds The kinds
+ * @param r The rectangle, min x, min z, max x, max z
+ * @param out Receives const box_pcg_hand_t*, appended
+ */
+void box_pcg_hand_find(
+    const box_pcg_world_t *pw,
+    uint64_t kinds,
+    const double r[4],
+    ecs_vec_t *out);
+
 /** Measure the shapes of the area kinds again when they changed and invalidate what reads
  * them.
  *
