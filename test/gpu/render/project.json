@@ -1938,7 +1938,8 @@
                     "pooled_draws",
                     "pick_view",
                     "placed_follow_prefab",
-                    "static_meshes_visual"
+                    "static_meshes_visual",
+                    "scatter_lowered"
                 ]
             },
             {

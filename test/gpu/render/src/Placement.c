@@ -1289,3 +1289,58 @@ void Placement_static_meshes_visual(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_scatter_lowered(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Box, {1, 1, 1});
+    ecs_set(world, prefab, PcgInstancing, {InstanceEntity});
+    ecs_entity_t scatter = ecs_new(world);
+    ecs_set(world, scatter, Position, {-40, 0, -40});
+    ecs_set(world, scatter, Scatter, {.items = {{prefab, 1}}, .density = 4, .spacing = 3,
+        .mode = ScatterPoisson, .seed = 5, .extent = {80, 80}, .ground = terrain,
+        .mask_channel = -1, .material_min = 0.5f, .slope_max = 90, .yaw = 360,
+        .scale_min = 1, .scale_max = 1, .gpu = true});
+    ecs_entity_t area = 0;
+    ecs_vec_t v;
+    int32_t i, n = 0;
+    for (i = 0; i < 4 && !area; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+        ecs_iter_t it = ecs_children(world, scatter);
+        while (ecs_children_next(&it)) {
+            int32_t k;
+            for (k = 0; k < it.count; k ++) {
+                area = ecs_has(world, it.entities[k], PcgArea) ? it.entities[k] : area;
+            }
+        }
+    }
+
+    test_assert(area != 0);
+    pl_settle(world, area);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    const PcgStatus *ps = ecs_get(world, area, PcgStatus);
+    const ScatterStatus *ss = ecs_get(world, scatter, ScatterStatus);
+    test_assert(ps->instances > 50);
+    test_int(ss->instances, ps->instances);
+    test_assert(ecs_get(world, area, PcgArea)->gpu);
+    test_assert(box_scatter_instances(world, scatter, &n) == NULL || n == 0);
+    test_int(n, 0);
+    pl_collect(world, area, &v);
+    const pl_instance_t *o = ecs_vec_first_t(&v, pl_instance_t);
+    test_int(ecs_vec_count(&v), ps->instances);
+    for (i = 0; i < ecs_vec_count(&v); i ++) {
+        test_assert(o[i].p[0] >= -40.01 && o[i].p[0] <= 40.01);
+        test_assert(o[i].p[2] >= -40.01 && o[i].p[2] <= 40.01);
+        test_assert(o[i].prefab == prefab);
+    }
+
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

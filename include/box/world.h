@@ -218,6 +218,8 @@ ECS_STRUCT(Scatter, {
                           *   placement is evaluated where it would be, across cells */
     float avoid_radius;  /**< Least distance from the instances of avoid in meters */
     bool spatial_ignore; /**< Add box.spatial.SpatialIgnore to the instances */
+    bool gpu;            /**< Place on the GPU through an implicit pcg.Area below the entity,
+                          *   for an extent on a ground Terrain without kinds or avoid */
 });
 
 /** What the last evaluation of a Scatter placed, written by the engine next to it */
