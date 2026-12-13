@@ -1940,7 +1940,16 @@
                     "placed_follow_prefab",
                     "static_meshes_visual",
                     "scatter_lowered",
-                    "path_place_lowered"
+                    "path_place_lowered",
+                    "scatter_filters",
+                    "scatter_kinds",
+                    "scatter_ground_changes",
+                    "scatter_waits_and_aligns",
+                    "path_place_grounded",
+                    "area_materials",
+                    "relation_ground_changes",
+                    "scatter_grid",
+                    "scatter_range"
                 ]
             },
             {
