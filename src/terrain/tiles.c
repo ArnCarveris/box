@@ -1826,6 +1826,32 @@ int32_t box_terrain_tiles_version(
     return tiles ? tiles->version : 0;
 }
 
+double box_terrain_level_range(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    int32_t level)
+{
+    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
+    double result = 0;
+    if (tiles && tiles->made) {
+        result = level >= tiles->settings.levels - 1 ? 1e30 :
+            box_terrain_range(&tiles->settings, level);
+    }
+
+    return result;
+}
+
+const box_terrain_node_t* box_terrain_nodes(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    int32_t *count)
+{
+    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
+    *count = tiles ? ecs_vec_count(&tiles->nodes) : 0;
+
+    return tiles && *count ? ecs_vec_first(&tiles->nodes) : NULL;
+}
+
 box_terrain_tile_t* const* box_terrain_tiles(
     const ecs_world_t *world,
     ecs_entity_t terrain,

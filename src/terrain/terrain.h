@@ -311,7 +311,32 @@ const double* box_terrain_area_dirty(
     ecs_entity_t terrain,
     int32_t *count);
 
-/** Get the tiles of a terrain, for tests.
+/** Get the distance from a focus within which the tiles of a level of a terrain exist: the
+ * range of the level, as its parents split nearer than that, unbounded for the coarsest level.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param level The level
+ * @return Meters, 0 without tiles
+ */
+double box_terrain_level_range(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    int32_t level);
+
+/** Get the nodes the foci of a terrain want as tiles, made or not, nearest first.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param count Receives the number of nodes
+ * @return The nodes, NULL without any
+ */
+const struct box_terrain_node_t* box_terrain_nodes(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    int32_t *count);
+
+/** Get the tiles of a terrain.
  *
  * @param world The world
  * @param terrain The terrain entity
