@@ -1,0 +1,70 @@
+// A terrain for the Scatter, PathPlace and ChunkGrid placements of the Placement tests of
+// test/gpu/render/src/Placement.c, which run them on the GPU. Its ground is flat west of x 0 and
+// 20 meters high east of x 10, with a slope between; mask channel r is 1 north of z 0 and sand
+// lies west of x -20. The tests move place_walker, the focus, to the origin.
+
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.geometry
+using box.world
+
+sc_grass { TerrainMaterial: {} }
+sc_sand { TerrainMaterial: {} }
+
+sc_land {
+  local  { nodes.Center: {x: 0, z: 0} }
+  x      { nodes.Split: {input: local, channel: ChannelR} }
+  z      { nodes.Split: {input: local, channel: ChannelG} }
+  step   { nodes.Smoothstep: {input: x, edge0_value: {0, 0, 0, 0}, edge1_value: {10, 0, 0, 0}} }
+  height { nodes.Multiply: {a: step, b_value: {20, 20, 20, 20}} }
+  north  { nodes.Smoothstep: {input: z, edge0_value: {-1, 0, 0, 0}, edge1_value: {1, 0, 0, 0}} }
+  masks  { nodes.Combine: {r: north, a_value: 1} }
+  beach  {
+    nodes.Smoothstep: {input: x, edge0_value: {-19, 0, 0, 0}, edge1_value: {-21, 0, 0, 0}}
+  }
+  ground { Biome: {layers: [{material: sc_grass}, {material: sc_sand, weight: beach}]} }
+  Terrain: {height: height, masks: masks, biome: ground, tile_size: 16, resolution: 33,
+            levels: 4, lod_distance: 96, min_height: -5, max_height: 30, budget: 128}
+  TerrainSampled
+  Rgb: {120, 140, 90}
+  PbrMaterial: {roughness: 1}
+}
+
+prefab ScTree {
+  Box: {1, 1, 1}
+  pcg.Instancing: {mode: InstanceEntity}
+}
+
+prefab ScBush {
+  Box: {0.5, 0.5, 0.5}
+  pcg.Instancing: {mode: InstanceEntity}
+}
+
+prefab ScFarBush {
+  Box: {0.5, 0.5, 0.5}
+  pcg.Instancing: {mode: InstanceEntity}
+}
+
+// A ChunkGrid cell of nothing but Scatters: trees, and bushes that keep 3 meters from them and
+// change prefab at level 1
+template ScCell {
+  prop cell_x: i32 = 0
+  prop cell_y: i32 = 0
+  prop cell_z: i32 = 0
+  prop level: i32 = 0
+  prop seed: i32 = 0
+  prop size: f32 = 16
+
+  trees {
+    Scatter: {items: [{ScTree, 1}], density: 1, spacing: 4, mode: ScatterPoisson, seed: 3,
+      ground: sc_land, scale_min: 1, scale_max: 1}
+  }
+
+  bushes {
+    Scatter: {items: [{level == 0 ? ScBush : ScFarBush, 1}], density: 6, spacing: 1,
+      mode: ScatterPoisson, seed: 4, ground: sc_land, avoid: [trees], avoid_radius: 3,
+      scale_min: 1, scale_max: 1}
+  }
+}

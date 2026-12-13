@@ -170,6 +170,9 @@ ECS_STRUCT(PcgScatter, {
     int32_t seed;        /**< Mixed into the seed the derivation gives the production */
     ecs_entity_t emit;   /**< pcg.Rule run on every point, or a prefab placed upright with a
                           *   random yaw */
+    float range;         /**< Meters from a focus within which a GPU area places what it
+                          *   derives, in tiles of the finest class whose ring reaches that
+                          *   far, 0 for the class of what it places */
 });
 
 /** A count of points around a point within a radius, each handed to emit. Children that land
@@ -336,6 +339,10 @@ ECS_STRUCT(PcgGrade, {
  * region the point lies in (unlimited for a region without a shape), field a channel of the masks
  * of the ground Terrain. A production of the layout reads the authored heights.
  *
+ * With tiles, kinds and exclude_kinds weigh by the kind of the tile of a TileTerrain under the
+ * point as Scatter does: 1 on a tile that passes, fading over kind_edge around them, 0 on a tile
+ * of an excluded kind. Only a GPU area reads them.
+ *
  * @code
  * pcg.When: {slope: {min: 40, max: 90, fade: 6}, materials: [rock, scree], material_min: 0.4}
  * @endcode
@@ -352,6 +359,13 @@ ECS_STRUCT(PcgWhen, {
     PcgRange field_range; /**< Range of the field channel */
     float chance;        /**< Share kept at random, default 1 */
     ecs_vec(PcgRelation) relations; /**< Distances to objects of kinds, the first 8 */
+    ecs_entity_t tiles;  /**< Entity with the TileTerrain whose kinds filter, 0 for none */
+    ecs_entity_t kinds[8]; /**< Textures entities of the TileKinds of tiles a point must stand
+                          *   on, none for any */
+    ecs_entity_t exclude_kinds[8]; /**< Textures entities of the TileKinds of tiles a point may
+                          *   not stand on, with a hard edge */
+    float kind_edge;     /**< Meters outside the tiles that pass over which the weight fades to
+                          *   0, at most 32 tiles */
 });
 
 /** Starts a rule on a region and makes the instances of its derivations, named children of the
@@ -404,7 +418,7 @@ ECS_STRUCT(PcgArea, {
                           *   no limit; at least one chunk evaluates per frame */
     int32_t cap;         /**< Instances at most, 0 for no limit */
     bool gpu;            /**< Place on the GPU in tiles around the foci, which the CPU does
-                          *   where the GPU cannot run the rules */
+                          *   where the GPU cannot run the rules; always on a ground Terrain */
     float entity_radius; /**< Meters from a focus within which the instances of hybrid prefabs
                           *   placed on the GPU are entities, default 48 */
 });

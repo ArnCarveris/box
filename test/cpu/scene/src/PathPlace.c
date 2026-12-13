@@ -2,8 +2,8 @@
  * @file PathPlace.c
  * @brief PathPlace: items at a spacing and fitted between the points, joints turned to the
  * bisector at corners of 15 to 90 degrees, closed paths facing out, prefabs at chosen points,
- * jitter, Path2D in XZ, instances that follow the path and keep their overrides, and placement
- * on a synthetic Terrain, per instance and stepped with a skirt.
+ * jitter, Path2D in XZ and instances that follow the path and keep their overrides. Placement
+ * on a Terrain runs on the GPU, which the Placement tests of test/gpu/render cover.
  */
 
 #include <box.h>
@@ -11,43 +11,6 @@
 #include <math.h>
 #include "texture.h"
 #include "terrain.h"
-
-/** Store the heights of a plane rising along X in the query tiles of a terrain.
- *
- * @param world The world
- * @param terrain The terrain
- * @param slope Meters the plane rises per meter
- * @param all Store all tiles, else only those without heights
- */
-static void pp_fill(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    double slope,
-    bool all)
-{
-    int32_t count, i, x, z;
-    box_texture_copy_t copy;
-    box_terrain_query_tile_t *const *tiles = box_terrain_query_tiles(world, terrain, &count);
-    for (i = 0; i < count; i ++) {
-        const box_terrain_query_tile_t *t = tiles[i];
-        int32_t n = t->texels;
-        if (!all && box_texture_readback(world, t->heights, &copy)) {
-            continue;
-        }
-
-        float *data = ecs_os_calloc_n(float, n * n);
-        for (z = 0; z < n; z ++) {
-            for (x = 0; x < n; x ++) {
-                data[z * n + x] = (float)(slope * (t->window[0] +
-                    (double)x * t->window[2] / (double)(n - 1)));
-            }
-        }
-
-        box_textures_t *textures = box_textures_get(world);
-        box_texture_readback_store(textures, box_texture_readback_get(textures, t->heights),
-            data, n, n, ReadbackR32Float, 1, 0);
-    }
-}
 
 static const char *pp_prefabs =
     "using box.geometry\nusing box.world\nusing box.transform\n"
@@ -411,127 +374,5 @@ void PathPlace_invalid_path(void) {
     ecs_progress(world, 0);
     test_assert(ecs_get(world, row, PathPlaceStatus)->invalid);
     test_int(ecs_get(world, row, PathPlaceStatus)->instances, 0);
-    ecs_fini(world);
-}
-
-void PathPlace_ground_each(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "prefabs", pp_prefabs, NULL) == 0);
-    ecs_entity_t focus = ecs_new(world);
-    ecs_set(world, focus, Position, {0, 10, 0});
-    ecs_add_id(world, focus, WorldFocus);
-    ecs_entity_t node = ecs_new(world);
-    ecs_set(world, node, TexConstant, {.value = {0, 0, 0, 0}});
-    ecs_entity_t terrain = ecs_entity(world, { .name = "hills" });
-    ecs_set(world, terrain, Terrain, {.height = node, .tile_size = 16, .resolution = 17,
-        .levels = 2, .budget = 1000, .query_spacing = 0.5f, .query_radius = 40});
-    test_assert(ecs_script_run(world, "scene", "using box.geometry\nusing box.world\n"
-        "using box.transform\n"
-        "fence {\n"
-        "  Position: {2, 0, 0}\n"
-        "  Path3D: {start: {0, 0, 0}, segments: [{kind: Line, end: {8, 0, 0}}]}\n"
-        "  PathPlace: {items: [{Post, 2}], spacing: 4, ground: hills, ground_mode: PathGroundEach,"
-        " sink: 0.1, level: false}\n"
-        "}", NULL) == 0);
-    ecs_entity_t fence = ecs_lookup(world, "fence");
-    ecs_progress(world, 0);
-    test_assert(ecs_get(world, fence, PathPlaceStatus)->waiting);
-    for (int i = 0; i < 6; i ++) {
-        pp_fill(world, terrain, 0.25, false);
-        ecs_progress(world, 0);
-    }
-
-    const PathPlaceStatus *st = ecs_get(world, fence, PathPlaceStatus);
-    test_assert(!st->waiting);
-    test_int(st->items, 3);
-    for (int i = 0; i < 3; i ++) {
-        char name[16];
-        snprintf(name, sizeof(name), "item_%d", i);
-        ecs_entity_t c = pp_child(world, fence, name);
-        const Position *p = ecs_get(world, c, Position);
-        test_assert(fabs(p->y - (0.25 * (2 + 4 * i) - 0.1)) < 0.01);
-        test_assert(fabsf(ecs_get(world, c, Rotation)->z - atanf(0.25f)) < 0.01f);
-    }
-
-    ecs_fini(world);
-}
-
-void PathPlace_ground_stepped(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "prefabs", pp_prefabs, NULL) == 0);
-    ecs_entity_t focus = ecs_new(world);
-    ecs_set(world, focus, Position, {0, 10, 0});
-    ecs_add_id(world, focus, WorldFocus);
-    ecs_entity_t node = ecs_new(world);
-    ecs_set(world, node, TexConstant, {.value = {0, 0, 0, 0}});
-    ecs_entity_t terrain = ecs_entity(world, { .name = "hills" });
-    ecs_set(world, terrain, Terrain, {.height = node, .tile_size = 16, .resolution = 17,
-        .levels = 2, .budget = 1000, .query_spacing = 0.5f, .query_radius = 40});
-    test_assert(ecs_script_run(world, "scene", "using box.geometry\nusing box.world\n"
-        "wall {\n"
-        "  Path3D: {start: {0, 0, 0}, segments: [{kind: Line, end: {12, 0, 0}}]}\n"
-        "  PathPlace: {mode: PathPlaceFit, items: [{Wall6, 6}], at: [{0, Tower}],"
-        " ground: hills, ground_mode: PathGroundStepped, skirt: Skirt}\n"
-        "}", NULL) == 0);
-    ecs_entity_t wall = ecs_lookup(world, "wall");
-    for (int i = 0; i < 6; i ++) {
-        pp_fill(world, terrain, 0.25, false);
-        ecs_progress(world, 0);
-    }
-
-    const PathPlaceStatus *st = ecs_get(world, wall, PathPlaceStatus);
-    test_int(st->items, 2);
-    test_int(st->skirts, 2);
-    test_int(st->points, 1);
-    const Position *a = ecs_get(world, pp_child(world, wall, "item_0_0"), Position);
-    const Position *b = ecs_get(world, pp_child(world, wall, "item_0_1"), Position);
-    test_assert(fabs(a->y - 1.5) < 0.01 && fabs(b->y - 3.0) < 0.01);
-    test_assert(fabsf(ecs_get(world, pp_child(world, wall, "item_0_1"), Rotation)->z) <
-        0.0001f);
-    ecs_entity_t skirt = pp_child(world, wall, "skirt_0_1");
-    test_assert(ecs_has_pair(world, skirt, EcsIsA, ecs_lookup(world, "Skirt")));
-    test_assert(fabs(ecs_get(world, skirt, Position)->y - 3.0) < 0.01);
-    test_assert(fabsf(ecs_get(world, skirt, Scale)->y - 1.5f) < 0.01f);
-    test_assert(fabsf(ecs_get(world, skirt, Scale)->x - 6) < 0.01f);
-    test_assert(fabs(ecs_get(world, pp_child(world, wall, "point_0"), Position)->y) < 0.01);
-    ecs_fini(world);
-}
-
-void PathPlace_ground_follows_terrain(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "prefabs", pp_prefabs, NULL) == 0);
-    ecs_entity_t focus = ecs_new(world);
-    ecs_set(world, focus, Position, {0, 10, 0});
-    ecs_add_id(world, focus, WorldFocus);
-    ecs_entity_t node = ecs_new(world);
-    ecs_set(world, node, TexConstant, {.value = {0, 0, 0, 0}});
-    ecs_entity_t terrain = ecs_entity(world, { .name = "hills" });
-    ecs_set(world, terrain, Terrain, {.height = node, .tile_size = 16, .resolution = 17,
-        .levels = 2, .budget = 1000, .query_spacing = 0.5f, .query_radius = 40});
-    test_assert(ecs_script_run(world, "scene", "using box.geometry\nusing box.world\n"
-        "fence {\n"
-        "  Path3D: {start: {0, 0, 0}, segments: [{kind: Line, end: {8, 0, 0}}]}\n"
-        "  PathPlace: {items: [{Post}], spacing: 4, ground: hills, ground_mode: PathGroundEach}\n"
-        "}", NULL) == 0);
-    ecs_entity_t fence = ecs_lookup(world, "fence");
-    for (int i = 0; i < 6; i ++) {
-        pp_fill(world, terrain, 0.25, false);
-        ecs_progress(world, 0);
-    }
-
-    ecs_entity_t post = pp_child(world, fence, "item_2");
-    test_assert(fabs(ecs_get(world, post, Position)->y - 2) < 0.01);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_assert(pp_child(world, fence, "item_2") == post);
-
-    pp_fill(world, terrain, 0.5, true);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_assert(pp_child(world, fence, "item_2") == post);
-    test_assert(fabs(ecs_get(world, post, Position)->y - 4) < 0.01);
     ecs_fini(world);
 }

@@ -244,8 +244,10 @@ static void box_pcg_compile_when(
     prod->when = (box_pcg_when_t){
         .slope = w->slope, .height = w->height, .edge = w->edge,
         .field_range = w->field_range, .field = w->field, .material_min = w->material_min,
-        .chance = w->chance
+        .chance = w->chance, .tiles = w->tiles, .kind_edge = w->kind_edge
     };
+    ecs_os_memcpy_n(prod->when.kinds, w->kinds, ecs_entity_t, 8);
+    ecs_os_memcpy_n(prod->when.exclude_kinds, w->exclude_kinds, ecs_entity_t, 8);
     for (i = 0; i < n && prod->when.material_count < BOX_PCG_MATERIALS; i ++) {
         if (m[i]) {
             prod->when.materials[prod->when.material_count ++] = m[i];
@@ -403,6 +405,7 @@ static void box_pcg_compile_prod(
         prod->spacing = sc->spacing;
         prod->mode = sc->mode;
         prod->seed = sc->seed;
+        prod->range = isfinite(sc->range) && sc->range > 0 ? sc->range : 0;
     } else if (cl) {
         prod->op = BoxPcgCluster;
         prod->count_min = cl->count.min > 0 ? cl->count.min : 0;

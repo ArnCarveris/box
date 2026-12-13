@@ -118,8 +118,7 @@ teotihuacan {
       levels: [WILD_NEAR, WILD_FAR],
       hysteresis: 10,
       budget: 8,
-      budget_ms: 3,
-      ground: teotihuacan.land
+      budget_ms: 3
     }
   }
 }

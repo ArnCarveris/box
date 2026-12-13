@@ -72,6 +72,7 @@ const H_POINTS: u32 = 9u;
 const H_MATERIALS: u32 = 10u;
 const H_RULES: u32 = 11u;
 const H_REGION: u32 = 13u;
+const H_GRIDS: u32 = 16u;
 
 const N_OP: u32 = 0u;
 const N_INDEX: u32 = 1u;
@@ -85,6 +86,7 @@ const N_EMIT: u32 = 8u;
 const N_CLASS: u32 = 9u;
 const N_MASK: u32 = 10u;
 const N_MATERIAL: u32 = 12u;
+const N_MASK_HI: u32 = 13u;
 const N_ARGS: u32 = 16u;
 
 const OP_SCATTER: u32 = 1u;
@@ -107,6 +109,17 @@ const W_MATERIAL_MIN: u32 = 18u;
 const W_MATERIALS: u32 = 19u;
 const W_REL_FIRST: u32 = 20u;
 const W_REL_COUNT: u32 = 21u;
+const W_GRID: u32 = 22u;
+
+const K_X: u32 = 0u;
+const K_Z: u32 = 1u;
+const K_TILE: u32 = 2u;
+const K_COLUMNS: u32 = 3u;
+const K_ROWS: u32 = 4u;
+const K_OUTSIDE: u32 = 5u;
+const K_REACH: u32 = 6u;
+const K_EDGE: u32 = 7u;
+const K_TILES: u32 = 8u;
 
 const R_KIND: u32 = 0u;
 const R_LO: u32 = 1u;
@@ -572,6 +585,61 @@ fn relation_shapes(r: u32, e: Elem) -> f32 {
     return range_value(PF(r + R_LO), PF(r + R_HI), PF(r + R_FADE), max(nearest, 0.0));
 }
 
+// Whether a tile of a kind grid passes (1), is of an excluded kind (2) or neither (0); a tile
+// outside the grid passes when the grid lists no kinds
+fn kind_tile(k: u32, x: i32, z: i32) -> u32 {
+    let columns = i32(P(k + K_COLUMNS));
+    let rows = i32(P(k + K_ROWS));
+    if (x < 0 || z < 0 || x >= columns || z >= rows) {
+        return P(k + K_OUTSIDE);
+    }
+
+    let i = u32(z * columns + x);
+    return (P(k + K_TILES + i / 16u) >> ((i % 16u) * 2u)) & 3u;
+}
+
+// Weight of a kind grid at a point: 1 on a tile that passes, else fading to 0 over its edge
+// around the tiles that do
+fn kind_weight(k: u32, p: vec2f) -> f32 {
+    let size = PF(k + K_TILE);
+    let columns = i32(P(k + K_COLUMNS));
+    let rows = i32(P(k + K_ROWS));
+    let fx = clamp((p.x - PF(k + K_X)) / size + f32(columns) * 0.5, -1.0e9, 1.0e9);
+    let fz = clamp((p.y - PF(k + K_Z)) / size + f32(rows) * 0.5, -1.0e9, 1.0e9);
+    let cx = i32(floor(fx));
+    let cz = i32(floor(fz));
+    let t = kind_tile(k, cx, cz);
+    let r = i32(P(k + K_REACH));
+    if (t == 2u) {
+        return 0.0;
+    }
+
+    if (t == 1u) {
+        return 1.0;
+    }
+
+    if (r == 0 || cx < -r - 1 || cz < -r - 1 || cx > columns + r || cz > rows + r) {
+        return 0.0;
+    }
+
+    let edge = PF(k + K_EDGE);
+    var best = edge;
+    for (var dz = -r; dz <= r; dz++) {
+        for (var dx = -r; dx <= r; dx++) {
+            let tx = cx + dx;
+            let tz = cz + dz;
+            let ox = max(max(f32(tx) - fx, fx - f32(tx) - 1.0), 0.0);
+            let oz = max(max(f32(tz) - fz, fz - f32(tz) - 1.0), 0.0);
+            let d = sqrt(ox * ox + oz * oz) * size;
+            if (d < best && kind_tile(k, tx, tz) == 1u) {
+                best = d;
+            }
+        }
+    }
+
+    return 1.0 - best / edge;
+}
+
 // Weight of the condition of a node at a point, negative where the ground is not known
 fn when_weight(n: u32, e: Elem) -> f32 {
     let material = P(n + N_MATERIAL);
@@ -605,6 +673,11 @@ fn when_weight(n: u32, e: Elem) -> f32 {
     let channel = P(c + W_CHANNEL);
     if (w > 0.0 && channel != 0u) {
         w = w * range_weight(c + W_FIELD, terrain_sample_tile_mask(tile)[channel - 1u]);
+    }
+
+    let grid = P(c + W_GRID);
+    if (w > 0.0 && grid != 0u) {
+        w = w * kind_weight(P(H_GRIDS) + grid - 1u, e.p);
     }
 
     let materials = P(c + W_MATERIALS);
@@ -798,9 +871,10 @@ fn place(n: u32, e: Elem) {
 fn run_node(node: u32, e: Elem, depth: u32) {
     let n = node_at(node);
     let op = P(n + N_OP);
-    let bit = 1u << (cls * 8u + stratum);
+    let b = cls * 8u + stratum;
+    let mask = select(P(n + N_MASK), P(n + N_MASK_HI), b >= 32u);
     if ((P(n + N_FLAGS) & FLAG_BROKEN) != 0u || P(n + N_STRATUM) > stratum ||
-        (P(n + N_MASK) & bit) == 0u)
+        (mask & (1u << (b & 31u))) == 0u)
     {
         return;
     }

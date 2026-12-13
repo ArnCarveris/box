@@ -311,7 +311,6 @@ island {
     Rgb: {212, 206, 196}
     PbrMaterial: {roughness: 0.95}
 
-    far_h { nodes.Subtract: {a: height, b_value: {FAR_DATA_DROP, 0, 0, 0}} }
     stream_data_h { nodes.Subtract: {a: held, b_value: {STREAM_DATA_DROP, 0, 0, 0}} }
     stream_data { nodes.Combine: {r: stream_d, g: stream_bed} }
   }
@@ -330,25 +329,6 @@ island {
       budget: TERRAIN_BUDGET,
       query_spacing: 1,
       query_radius: 96,
-      query_only: true,
-      query_hold: TERRAIN_QUERY_HOLD
-    }
-  }
-
-  far {
-    Terrain: {
-      height: island.land.far_h,
-      masks: island.land.masks,
-      tile_size: 1024,
-      resolution: 5,
-      levels: 1,
-      lod_distance: 3072,
-      extent: ISLAND_EXTENT,
-      min_height: GROUND_MIN - FAR_DATA_DROP,
-      max_height: GROUND_MAX - FAR_DATA_DROP,
-      budget: TERRAIN_BUDGET,
-      query_spacing: 8,
-      query_radius: 1024,
       query_only: true,
       query_hold: TERRAIN_QUERY_HOLD
     }

@@ -10,7 +10,17 @@
 #include "pcg.h"
 
 /** Classes of placement tiles: a class c tile is a terrain tile of level c */
-#define BOX_PCG_CLASSES (3)
+#define BOX_PCG_CLASSES (8)
+
+/** Classes the kinds of what a place adds and the fixed points of a layout take at most */
+#define BOX_PCG_NEAR_CLASSES (3)
+
+/** Tiles of its class from a focus to the farthest tile a class places */
+#define BOX_PCG_RING (4.0)
+
+/** Part of the range of a level of the terrain a ring of its class reaches at most, leaving
+ * room for the height of the focus above the ground */
+#define BOX_PCG_RANGE (0.8)
 
 /** Units of a meter of the fixed point positions */
 #define BOX_PCG_FIXED (1024)
@@ -23,6 +33,12 @@
 #define BOX_PCG_OPTION_WORDS (4)
 #define BOX_PCG_ITEM_WORDS (4)
 #define BOX_PCG_WHEN_WORDS (24)
+
+/** Words of the head of a kind grid, before its tiles of 2 bits each */
+#define BOX_PCG_KIND_GRID_WORDS (8)
+
+/** Tiles at most that the fade of a kind grid reaches */
+#define BOX_PCG_KIND_REACH (32)
 #define BOX_PCG_REL_WORDS (8)
 #define BOX_PCG_KIND_WORDS (4)
 #define BOX_PCG_SHAPE_WORDS (16)
@@ -221,6 +237,7 @@ typedef struct box_pcg_item_t {
 #define BOX_PCG_H_REGION (13)
 #define BOX_PCG_H_STRATA (14)
 #define BOX_PCG_H_KIND_COUNT (15)
+#define BOX_PCG_H_GRIDS (16)
 
 /** Words of a node: what it is, where it sits in the strata and what it hands on */
 #define BOX_PCG_N_OP (0)
@@ -236,6 +253,8 @@ typedef struct box_pcg_item_t {
 #define BOX_PCG_N_MASK (10)
 #define BOX_PCG_N_PRE_MASK (11)
 #define BOX_PCG_N_MATERIAL (12)
+#define BOX_PCG_N_MASK_HI (13)
+#define BOX_PCG_N_PRE_MASK_HI (14)
 #define BOX_PCG_N_ARGS (16)
 
 /** Words of a condition: ranges of four words (low, high, fade, on) and what follows */
@@ -249,6 +268,17 @@ typedef struct box_pcg_item_t {
 #define BOX_PCG_W_MATERIALS (19)
 #define BOX_PCG_W_REL_FIRST (20)
 #define BOX_PCG_W_REL_COUNT (21)
+#define BOX_PCG_W_GRID (22)
+
+/** Words of the head of a kind grid */
+#define BOX_PCG_K_X (0)
+#define BOX_PCG_K_Z (1)
+#define BOX_PCG_K_TILE (2)
+#define BOX_PCG_K_COLUMNS (3)
+#define BOX_PCG_K_ROWS (4)
+#define BOX_PCG_K_OUTSIDE (5)
+#define BOX_PCG_K_REACH (6)
+#define BOX_PCG_K_EDGE (7)
 
 /** Words of a relation */
 #define BOX_PCG_R_KIND (0)
@@ -272,8 +302,9 @@ typedef struct box_pcg_item_t {
 #define BOX_PCG_S_POINT_COUNT (11)
 #define BOX_PCG_S_BOUNDS (12)
 
-/** Bit of the mask of a node for the places of a class and a stratum below it */
-#define BOX_PCG_MASK_BIT(c, s) (1u << ((uint32_t)(c) * BOX_PCG_STRATA + (uint32_t)(s)))
+/** Bit of the mask of a node for the places of a class and a stratum below it, of the 64 bits
+ * of its two words */
+#define BOX_PCG_MASK_BIT(c, s) (1ull << ((uint64_t)(c) * BOX_PCG_STRATA + (uint64_t)(s)))
 
 /** A high bound that stands for none */
 #define BOX_PCG_NO_LIMIT (3.0e38f)
@@ -295,6 +326,8 @@ typedef struct box_pcg_gpu_t {
     double group_reach;        /**< Meters a thinned group reads its own candidates within */
     double read_reach;         /**< Meters the relations to placed kinds read within at most */
     uint64_t reads[BOX_PCG_CLASSES]; /**< Kinds the jobs of a class import, by link */
+    double ring[BOX_PCG_CLASSES]; /**< Meters from a focus within which the tiles of a class are
+                              *   placed, from the ranges of its scatters, 0 for its default */
     uint64_t hash;             /**< Hash of the words and the items */
     bool valid;                /**< Compiled without an operation the GPU cannot run */
     bool regions;              /**< The layout runs productions on regions, whose instances
@@ -478,6 +511,14 @@ bool box_pcg_area_gpu_compile(
     const ecs_world_t *world,
     ecs_entity_t area,
     box_pcg_gpu_t *out);
+
+/** Get the mask of a node: the classes and strata of the places below it.
+ *
+ * @param n The words of the node
+ * @return The mask, BOX_PCG_MASK_BIT of each
+ */
+uint64_t box_pcg_gpu_mask(
+    const uint32_t *n);
 
 /** Get the node of a program with an index.
  *

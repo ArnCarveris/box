@@ -1294,6 +1294,7 @@ static void BoxPcgUpdate(
         PcgArea config = *ecs_get(world, ents[i], PcgArea);
         box_pcg_area_t *a = areas[i];
         bool grid = ecs_has(world, ents[i], ChunkGrid);
+        config.gpu = config.gpu || a->ground;
         valid[i] = true;
         box_pcg_area_inputs(world, pw, ents[i], &config, a);
         if (grid && !a->scanned) {
@@ -1319,6 +1320,7 @@ static void BoxPcgUpdate(
         PcgArea config = *ecs_get(world, ents[i], PcgArea);
         PcgStatus status = {0};
         box_pcg_area_t *a = areas[i];
+        config.gpu = config.gpu || a->ground;
         bool gpu = config.gpu && box_pcg_place_update(world, pw, &config, a, &status);
         if (gpu && ecs_map_count(&a->chunks)) {
             box_pcg_chunks_clear(world, a, false);

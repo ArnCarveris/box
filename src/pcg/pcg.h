@@ -189,6 +189,10 @@ typedef struct box_pcg_when_t {
     float chance;              /**< Share kept */
     box_pcg_relation_t relations[BOX_PCG_RELATIONS]; /**< Distances to kinds */
     int32_t relation_count;    /**< Relations used */
+    ecs_entity_t tiles;        /**< TileTerrain whose kinds filter, 0 for none */
+    ecs_entity_t kinds[8];     /**< TileKind textures a point must stand on, unused 0 */
+    ecs_entity_t exclude_kinds[8]; /**< TileKind textures a point may not stand on, unused 0 */
+    float kind_edge;           /**< Meters of the fade around the tiles that pass */
 } box_pcg_when_t;
 
 /** What a production hands its elements to: a rule, else a prefab */
@@ -227,6 +231,7 @@ typedef struct box_pcg_prod_t {
     ScatterMode mode;          /**< Mode of a scatter */
     int32_t seed;              /**< Seed mixed into that of a scatter */
     bool fixed_seed;           /**< The seed of a scatter is seed, not derived */
+    float range;               /**< Meters from a focus a scatter places within, 0 for none */
     int32_t count_min;         /**< Least points of a cluster */
     int32_t count_max;         /**< Greatest points of a cluster */
     float radius;              /**< Radius of a cluster */

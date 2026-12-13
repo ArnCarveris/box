@@ -149,10 +149,13 @@ ECS_STRUCT(ScatterItem, {
  * entities would place. Instances get Position, Rotation and Scale and are created in bulk.
  *
  * @par Ground
- * A ground Terrain places them on its heights through its CPU queries and holds the scatter
- * until they are resident under the region, asking the terrain for them; without one they
- * stand on the plane Y 0 of the parent of the entity, flat. Positions assume that the entity
- * and its ancestors up to the cell are neither rotated nor scaled.
+ * On a ground Terrain the GPU places them on its heights through an implicit pcg.Area below the
+ * entity, which waits until the terrain tiles under the region are resident, unless the Scatter
+ * has an extent and avoids others, which its CPU queries place; the Scatters of the
+ * template of a ChunkGrid lower to one pcg.Area below the grid, and the grid makes no cells for
+ * a template that holds nothing else. Without a ground they stand on the plane Y 0 of the parent
+ * of the entity, flat. Positions assume that the entity and its ancestors up to the cell are
+ * neither rotated nor scaled.
  *
  * @par Kinds
  * With tiles, an entity with a TileTerrain, kinds and exclude_kinds filter by the kind of the
@@ -160,8 +163,8 @@ ECS_STRUCT(ScatterItem, {
  * the TileTerrain entity. A candidate stays when its tile is of one of kinds, or kinds is empty,
  * and of none of exclude_kinds. Outside the grid there is no kind: such a candidate stays unless
  * kinds names some. A named entity that no kind of the TileTerrain has matches no tile. A kind
- * in both lists is excluded. The kinds are read from the TileTerrain itself, not from the GPU, so
- * they need no resident heights. Without tiles the filter is ignored.
+ * in both lists is excluded. The kinds are read from the TileTerrain itself. Without tiles the
+ * filter is ignored.
  *
  * exclude_kinds cuts hard: kind_edge fades the density only over tiles of other kinds around the
  * tiles that pass, never onto a tile of an excluded kind.
@@ -218,8 +221,8 @@ ECS_STRUCT(Scatter, {
                           *   placement is evaluated where it would be, across cells */
     float avoid_radius;  /**< Least distance from the instances of avoid in meters */
     bool spatial_ignore; /**< Add box.spatial.SpatialIgnore to the instances */
-    bool gpu;            /**< Place on the GPU through an implicit pcg.Area below the entity,
-                          *   for an extent on a ground Terrain without kinds or avoid */
+    bool gpu;            /**< Ignored: a Scatter on a ground Terrain places on the GPU,
+                          *   but one with an extent that avoids other Scatters */
 });
 
 /** What the last evaluation of a Scatter placed, written by the engine next to it */
@@ -301,9 +304,10 @@ ECS_STRUCT(PathPlacePoint, {
  * and an override waits until the path has the slot again.
  *
  * @par Ground
- * A ground Terrain places instances on its heights and holds the evaluation until they are
- * resident under the path, asking the terrain for them; without one they stand on the meshes
- * below them. Ground placement assumes that the PathPlace entity is not tilted.
+ * With a ground_mode, a ground Terrain places instances on its heights on the GPU, through an
+ * implicit pcg.Area below the entity that waits until they are resident under the path; without
+ * one they stand on the meshes below them. Ground placement assumes that the PathPlace entity is
+ * not tilted.
  *
  * @code
  * PathPlace: {mode: PathPlaceFit, items: [{wall_12, 12}, {wall_6, 6}, {wall_3, 3}],
@@ -341,8 +345,9 @@ ECS_STRUCT(PathPlace, {
                           *   path or the ground, default true */
     ecs_entity_t skirt;  /**< Prefab under the items of PathGroundStepped: 1 meter along X and
                           *   1 meter down from its origin, scaled to the item and the depth */
-    bool gpu;            /**< Ground the instances on the GPU through an implicit pcg.Area
-                          *   below the entity, on a ground Terrain with a ground_mode */
+    bool gpu;            /**< Ignored: instances on a ground Terrain with a ground_mode are
+                          *   always grounded on the GPU through an implicit pcg.Area below
+                          *   the entity */
 });
 
 /** What the last evaluation of a PathPlace placed, written by the engine next to it */

@@ -781,8 +781,8 @@ done:
     return result;
 }
 
-/** Check whether a PathPlace grounds its instances on the GPU: it asks to, and places on a
- * ground Terrain with a ground_mode.
+/** Check whether a PathPlace grounds its instances on the GPU: it places on a ground Terrain
+ * with a ground_mode.
  *
  * @param world The world
  * @param config The PathPlace
@@ -792,7 +792,7 @@ static bool box_path_place_lowers(
     const ecs_world_t *world,
     const PathPlace *config)
 {
-    return config->gpu && config->ground_mode != PathGroundNone &&
+    return config->ground_mode != PathGroundNone &&
         box_pcg_terrain(world, config->ground) != 0;
 }
 

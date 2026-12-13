@@ -52,6 +52,91 @@ bool box_world_frozen(
 void box_world_chunk_import(
     ecs_world_t *world);
 
+/** Register the system that lowers the Scatters of the templates of ChunkGrids to a pcg.Area
+ * per grid. Registered before ChunkGrid, so a grid whose template holds only Scatters makes no
+ * cells.
+ *
+ * @param world The world
+ */
+void box_world_scatter_grid_import(
+    ecs_world_t *world);
+
+/** Check whether the Scatter of a cell of a ChunkGrid places through the pcg.Area of its grid,
+ * which lowered the Scatters of its template, and so places nothing itself.
+ *
+ * @param world The world
+ * @param e The scatter entity
+ * @return Whether its grid places for it
+ */
+bool box_scatter_grid_owns(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Check whether an id is Scatter or a component the engine keeps next to it.
+ *
+ * @param id The id
+ * @return Whether it is
+ */
+bool box_scatter_component(
+    ecs_id_t id);
+
+/** Check whether a ChunkGrid makes no cells: its template holds only Scatters, which its
+ * pcg.Area places.
+ *
+ * @param world The world
+ * @param grid The grid entity
+ * @return Whether it makes no cells
+ */
+bool box_scatter_grid_holds(
+    const ecs_world_t *world,
+    ecs_entity_t grid);
+
+/** Lower a Scatter to a production of a pcg.Rule: a pcg.Scatter and pcg.When on prod that emit
+ * the rule place, whose child gets the pcg.Place of the instances.
+ *
+ * @param world The world
+ * @param prod The production entity
+ * @param place The rule of the instances
+ * @param config The scatter
+ * @param items Prefab of each item in place of those of config, NULL for those
+ * @param range Range of the pcg.Scatter, 0 for none
+ * @param kind pcg.Kind tag added to the instances, 0 for none
+ * @param avoid pcg.Kind tags the instances keep avoid_radius from
+ * @param avoid_count Number of tags in avoid
+ */
+void box_scatter_lower_prod(
+    ecs_world_t *world,
+    ecs_entity_t prod,
+    ecs_entity_t place,
+    const Scatter *config,
+    const ecs_entity_t *items,
+    float range,
+    ecs_entity_t kind,
+    const ecs_entity_t *avoid,
+    int32_t avoid_count);
+
+/** Set the template of a ChunkGrid with the props of a cell on an entity, as on a cell.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param config The grid
+ * @param cell The cell
+ * @param level The level
+ */
+void box_chunk_instance(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const ChunkGrid *config,
+    const int32_t cell[3],
+    int32_t level);
+
+/** Make the stream of the ChunkGrids look at every grid in its next run.
+ *
+ * @param world The world
+ */
+void box_chunk_stream_touch(
+    ecs_world_t *world);
+
 /** Register the hooks of Scatter, which the module registers, and the system that places
  * its instances. Registered after ChunkGrid, so cells created in a frame scatter in it.
  *

@@ -46,6 +46,7 @@ typedef struct box_pcg_gpu_area_t {
     bool active;               /**< It places on the GPU */
     bool warned;               /**< It warned that the GPU cannot run its rules */
     double frame[3];           /**< Position of the frame of the terrain */
+    double applied[3];         /**< Frame the records of its tiles were made instances in */
     double tile_size;          /**< Edge of a tile of level 0 */
     double extent;             /**< Half size of a bounded terrain, 0 unbounded */
     ecs_entity_t terrain;      /**< The terrain */

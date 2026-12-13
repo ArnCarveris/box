@@ -10,14 +10,8 @@
 
 #include "place_area.h"
 #include "../terrain/tileset.h"
+#include "../tile_terrain/tile_terrain.h"
 #include <math.h>
-
-/** Tiles of its class from a focus to the farthest tile a class places */
-#define BOX_PCG_RING (4.0)
-
-/** Part of the range of a level of the terrain a ring of its class reaches at most, leaving
- * room for the height of the focus above the ground */
-#define BOX_PCG_RANGE (0.8)
 
 /** Factor of the ring within which a placed tile stays */
 #define BOX_PCG_KEEP (1.25)
@@ -369,8 +363,26 @@ static uint64_t box_pcg_place_inputs(
     const box_pcg_gpu_area_t *p)
 {
     uint64_t h = box_pcg_hash(a->revision, a->link, a->inputs);
+    const box_pcg_prod_t *prods = ecs_vec_first_t(&a->program.prods, box_pcg_prod_t);
     int32_t i;
-    (void)world;
+    for (i = 0; i < ecs_vec_count(&a->program.prods); i ++) {
+        ecs_entity_t e = prods[i].when.tiles;
+        const TileTerrain *t = e && ecs_is_alive(world, e) ? ecs_get(world, e, TileTerrain) :
+            NULL;
+        WorldTransform buf;
+        const WorldTransform *wt = t ? box_transform_world(world, e, &buf) : NULL;
+        if (t) {
+            h = box_hash_bytes(h, t->tiles, t->tiles ? ecs_os_strlen(t->tiles) : 0);
+            h = box_hash_bytes(h, ecs_vec_first(&t->kinds),
+                ecs_vec_count(&t->kinds) * ECS_SIZEOF(TileKind));
+            h = box_pcg_hash(h, (uint64_t)e, (uint64_t)box_tile_terrain_size(t));
+        }
+
+        if (wt) {
+            h = box_hash_bytes(h, wt->position, ECS_SIZEOF(double) * 3);
+        }
+    }
+
     h = box_pcg_hash(h, a->shape_hash, (uint64_t)(uint32_t)a->seed);
     h = box_hash_bytes(h, p->frame, ECS_SIZEOF(double) * 3);
     h = box_hash_bytes(h, &p->tile_size, ECS_SIZEOF(double));
@@ -477,6 +489,7 @@ done:
 /** Check that the tiles of a level of the terrain over a rectangle are on the GPU, and mix what
  * they hold into a hash. Tiles outside a bounded terrain have no ground and are not waited for.
  *
+ * @param world The world
  * @param q The queue, its levels indexed
  * @param p The placement
  * @param level The level
@@ -485,6 +498,7 @@ done:
  * @return Whether every tile is there
  */
 static bool box_pcg_levels_ready(
+    const ecs_world_t *world,
     const box_pcg_queue_t *q,
     const box_pcg_gpu_area_t *p,
     int32_t level,
@@ -509,6 +523,11 @@ static bool box_pcg_levels_ready(
                 *h = box_pcg_hash(*h, t->shape.texture, t->shape.control);
                 *h = box_pcg_hash(*h, (uint64_t)(uint32_t)t->restacks,
                     (uint64_t)(uint32_t)t->reshapes);
+                const TextureStatus *heights = ecs_get(world, t->shape.texture, TextureStatus);
+                const TextureStatus *masks = t->shape.masks ?
+                    ecs_get(world, t->shape.masks, TextureStatus) : NULL;
+                *h = box_pcg_hash(*h, heights ? (uint64_t)(uint32_t)heights->revision : 0,
+                    masks ? (uint64_t)(uint32_t)masks->revision : 0);
             }
         }
     }
@@ -783,7 +802,7 @@ static void box_pcg_fixed_sync(
 
     p->fixed_revision = revision;
     levels = terrain && terrain->levels > 0 ? terrain->levels : 6;
-    p->fixed_class = (levels < BOX_PCG_CLASSES ? levels : BOX_PCG_CLASSES) - 1;
+    p->fixed_class = (levels < BOX_PCG_NEAR_CLASSES ? levels : BOX_PCG_NEAR_CLASSES) - 1;
     ecs_vec_set_count_t(NULL, &g->items, box_pcg_item_t, g->base_items);
     ecs_vec_set_count_t(NULL, &p->fixed, box_pcg_fixed_t, n);
     ecs_vec_set_count_t(NULL, &p->fixed_items, int32_t, n);
@@ -861,9 +880,10 @@ static void box_pcg_tile_inputs(
 
     double r[4] = { t->rect[0] - m, t->rect[1] - m, t->rect[2] + m, t->rect[3] + m };
     uint64_t h = box_pcg_hash(p->items, t->key, 0x91ACE5ull);
-    t->ready = p->laid && box_pcg_levels_ready(q, p, t->c, r, &h) &&
+    t->ready = p->laid && box_pcg_levels_ready(pw->world, q, p, t->c, r, &h) &&
         box_pcg_imports(pw, p, t, 0, NULL, &h) &&
         box_pcg_fixed_add(pw->world, p, t, 0, NULL, NULL, NULL, &h);
+
     t->want = t->ready ? (h ? h : 1) : 0;
 }
 
@@ -976,6 +996,7 @@ static void box_pcg_tiles_want(
         double m = box_pcg_class_margin(p, c) + p->program.reach[c];
         double range = box_terrain_level_range(world, p->terrain, c) * BOX_PCG_RANGE - 1.5 * m;
         ring = ring < range ? ring : range;
+        ring = p->program.ring[c] > 0 && p->program.ring[c] < ring ? p->program.ring[c] : ring;
         if (!(p->program.classes & (1u << c)) || ring <= 0) {
             continue;
         }
@@ -1244,6 +1265,8 @@ bool box_pcg_place_update(
     p->entity_radius = config->entity_radius > 0 ? (double)config->entity_radius :
         BOX_PCG_ENTITY_RADIUS;
     bool relook = box_pcg_looks_update(world, pw, a->entity, p) || p->declared != a->declared;
+    relook |= ecs_os_memcmp(p->applied, p->frame, ECS_SIZEOF(double) * 3) != 0;
+    ecs_os_memcpy_n(p->applied, p->frame, double, 3);
     p->declared = a->declared;
     ecs_map_iter_t it = ecs_map_iter(&p->tiles);
     while (ecs_map_next(&it)) {
@@ -1293,7 +1316,7 @@ static void box_pcg_work_add(
 {
     const box_pcg_gpu_t *g = &p->program;
     const box_pcg_root_t *roots = ecs_vec_first_t(&g->roots, box_pcg_root_t);
-    uint32_t bit = BOX_PCG_MASK_BIT(t->c, s);
+    uint64_t bit = BOX_PCG_MASK_BIT(t->c, s);
     double ext = g->need[t->c][s] + g->reach[t->c];
     int32_t i;
     if (mode == BOX_PCG_PASS_PRE) {
@@ -1310,7 +1333,7 @@ static void box_pcg_work_add(
             t->rect[2] + ext < root->bounds[2] ? t->rect[2] + ext : root->bounds[2],
             t->rect[3] + ext < root->bounds[3] ? t->rect[3] + ext : root->bounds[3]
         };
-        if (!(n[BOX_PCG_N_MASK] & bit) || r[2] <= r[0] || r[3] <= r[1] || l <= 0) {
+        if (!(box_pcg_gpu_mask(n) & bit) || r[2] <= r[0] || r[3] <= r[1] || l <= 0) {
             continue;
         }
 

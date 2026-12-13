@@ -7,6 +7,7 @@
 
 #include "place.h"
 #include "../terrain/terrain.h"
+#include "../tile_terrain/tile_terrain.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -30,7 +31,13 @@ typedef struct box_pcg_build_t {
     ecs_vec_t shapes;          /**< uint32_t words of the shapes */
     ecs_vec_t points;          /**< uint32_t words of the points of the shapes */
     ecs_vec_t materials;       /**< uint32_t words of the material masks */
+    ecs_vec_t grids;           /**< uint32_t words of the kind grids */
     bool *cpu;                 /**< Productions the layout runs on regions, per production */
+    double tile_size;          /**< Edge of a tile of level 0 of the terrain */
+    double lod_distance;       /**< Range of level 0 of the terrain */
+    int32_t levels;            /**< Levels of the terrain */
+    double rings[BOX_PCG_CLASSES]; /**< Largest range of the root scatters of a class */
+    bool unranged[BOX_PCG_CLASSES]; /**< A root scatter of a class has no range */
     box_pcg_gpu_t *out;        /**< The program */
 } box_pcg_build_t;
 
@@ -136,6 +143,80 @@ static uint32_t box_pcg_material_mask(
     return (uint32_t)(ecs_vec_count(&b->materials) / BOX_PCG_MATERIAL_WORDS);
 }
 
+/** Add the kind grid of a condition: per tile of its TileTerrain whether its kind passes.
+ *
+ * A tile passes when its kind is one of kinds, or kinds is empty, and none of exclude_kinds. A
+ * tile of an excluded kind is marked as such, which the fade of kind_edge never reaches.
+ *
+ * @param b The build
+ * @param w The condition
+ * @return First word of the grid plus one, 0 for none
+ */
+static uint32_t box_pcg_grid_add(
+    box_pcg_build_t *b,
+    const box_pcg_when_t *w)
+{
+    ecs_entity_t e = w->tiles;
+    const TileTerrain *t = e && ecs_is_alive(b->world, e) ? ecs_get(b->world, e, TileTerrain) :
+        NULL;
+    bool include = false, exclude = false;
+    int32_t i, k, columns, rows;
+    uint32_t result = 0;
+    for (i = 0; i < 8; i ++) {
+        include |= w->kinds[i] != 0;
+        exclude |= w->exclude_kinds[i] != 0;
+    }
+
+    if (!t || !(include || exclude)) {
+        goto done;
+    }
+
+    const TileKind *kinds = ecs_vec_first_t(&t->kinds, TileKind);
+    int32_t count = ecs_vec_count(&t->kinds);
+    int32_t n = count < BOX_TILE_TERRAIN_KINDS ? count : BOX_TILE_TERRAIN_KINDS;
+    uint8_t pass[BOX_TILE_TERRAIN_KINDS];
+    char unknown;
+    for (k = 0; k < BOX_TILE_TERRAIN_KINDS; k ++) {
+        pass[k] = include ? 0 : 1;
+    }
+
+    for (k = 0; k < n; k ++) {
+        bool listed = false, excluded = false;
+        for (i = 0; i < 8; i ++) {
+            listed |= w->kinds[i] && w->kinds[i] == kinds[k].textures;
+            excluded |= w->exclude_kinds[i] && w->exclude_kinds[i] == kinds[k].textures;
+        }
+
+        pass[k] = excluded ? 2 : (!include || listed) ? 1 : 0;
+    }
+
+    WorldTransform buf;
+    const WorldTransform *wt = box_transform_world(b->world, e, &buf);
+    double size = (double)box_tile_terrain_size(t);
+    int32_t reach = w->kind_edge > 0 && isfinite(w->kind_edge) ?
+        (int32_t)fmin(ceil((double)w->kind_edge / size), BOX_PCG_KIND_REACH) : 0;
+    box_tile_terrain_dims(t->tiles, &columns, &rows);
+    uint8_t *tiles = box_tile_terrain_indices(t, columns, rows, &unknown);
+    int32_t tile_count = columns * rows;
+    result = (uint32_t)ecs_vec_count(&b->grids) + 1u;
+    uint32_t *g = box_pcg_words(&b->grids, BOX_PCG_KIND_GRID_WORDS + (tile_count + 15) / 16);
+    g[BOX_PCG_K_X] = box_pcg_bits((float)((wt ? wt->position[0] : 0.0) - b->frame[0]));
+    g[BOX_PCG_K_Z] = box_pcg_bits((float)((wt ? wt->position[2] : 0.0) - b->frame[2]));
+    g[BOX_PCG_K_TILE] = box_pcg_bits((float)size);
+    g[BOX_PCG_K_COLUMNS] = (uint32_t)columns;
+    g[BOX_PCG_K_ROWS] = (uint32_t)rows;
+    g[BOX_PCG_K_OUTSIDE] = include ? 0u : 1u;
+    g[BOX_PCG_K_REACH] = (uint32_t)reach;
+    g[BOX_PCG_K_EDGE] = box_pcg_bits((float)fmin((double)w->kind_edge, (double)reach * size));
+    for (i = 0; i < tile_count; i ++) {
+        g[BOX_PCG_KIND_GRID_WORDS + i / 16] |= (uint32_t)pass[tiles[i]] << ((i % 16) * 2);
+    }
+
+    ecs_os_free(tiles);
+done:
+    return result;
+}
+
 /** Add the condition of a production.
  *
  * @param b The build
@@ -154,6 +235,7 @@ static uint32_t box_pcg_when_add(
     uint32_t count = 0;
     uint32_t materials = w->material_count ?
         box_pcg_material_mask(b, w->materials, w->material_count) : 0;
+    uint32_t grid = box_pcg_grid_add(b, w);
     words = ecs_vec_get_t(&b->whens, uint32_t, (int32_t)(result - 1) * BOX_PCG_WHEN_WORDS);
     box_pcg_range_words(&words[BOX_PCG_W_SLOPE], &w->slope);
     box_pcg_range_words(&words[BOX_PCG_W_HEIGHT], &w->height);
@@ -163,6 +245,7 @@ static uint32_t box_pcg_when_add(
     words[BOX_PCG_W_CHANCE] = box_pcg_bits(w->chance);
     words[BOX_PCG_W_MATERIAL_MIN] = box_pcg_bits(w->material_min);
     words[BOX_PCG_W_MATERIALS] = materials;
+    words[BOX_PCG_W_GRID] = grid;
     for (i = 0; i < w->relation_count; i ++) {
         const box_pcg_relation_t *r = &w->relations[i];
         if (r->index < 0 || r->index >= b->pw->kind_count) {
@@ -277,7 +360,7 @@ static int32_t box_pcg_kinds_class(
         }
     }
 
-    while (result + 1 < BOX_PCG_CLASSES &&
+    while (result + 1 < BOX_PCG_NEAR_CLASSES &&
         radius >= BOX_PCG_CLASS_RADIUS * (double)(1 << result))
     {
         result ++;
@@ -543,6 +626,7 @@ static uint32_t* box_pcg_node_at(
 typedef struct box_pcg_walk_t {
     uint64_t kinds;            /**< Kinds a node on the path reads */
     double reach;              /**< Meters of the clusters on the path */
+    double range;              /**< Range of the root scatter of the path, 0 for none */
     int32_t depth;             /**< Rules on the path */
 } box_pcg_walk_t;
 
@@ -551,7 +635,7 @@ static void box_pcg_walk_node(
     int32_t node,
     box_pcg_walk_t w,
     int32_t pass,
-    uint32_t *mask);
+    uint64_t *mask);
 
 /** Get the tag kinds the relations of a condition read.
  *
@@ -600,7 +684,7 @@ static void box_pcg_walk_emit(
     uint32_t value,
     box_pcg_walk_t w,
     int32_t pass,
-    uint32_t *mask)
+    uint64_t *mask)
 {
     int32_t i;
     if (kind == BOX_PCG_EMIT_NODE) {
@@ -637,8 +721,33 @@ static int32_t box_pcg_producer_class(
     return result;
 }
 
+/** Get the finest class whose ring reaches a range on the terrain of a build.
+ *
+ * @param b The build
+ * @param range The range in meters
+ * @return The class
+ */
+static int32_t box_pcg_range_class(
+    const box_pcg_build_t *b,
+    double range)
+{
+    double tile = b->tile_size, lod = b->lod_distance;
+    int32_t last = b->levels < BOX_PCG_CLASSES ? b->levels - 1 : BOX_PCG_CLASSES - 1, c;
+    for (c = 0; c < last; c ++) {
+        double size = tile * (double)(1 << c), ring = size * BOX_PCG_RING;
+        double reach = lod * (double)(1 << c) * BOX_PCG_RANGE;
+        ring = c < b->levels - 1 && reach < ring ? reach : ring;
+        if (ring >= range) {
+            break;
+        }
+    }
+
+    return c > 0 ? c : 0;
+}
+
 /** Walk a node and what it hands on: in pass 0 a place takes the finest class of what its
- * path reads, in pass 1 the nodes gather the classes and strata of the places below them.
+ * path reads, in pass 1 the nodes gather the classes and strata of the places below them, in
+ * pass 2 a place takes at least the class that the range of its root scatter needs.
  *
  * @param b The build
  * @param node Index of the node
@@ -651,9 +760,10 @@ static void box_pcg_walk_node(
     int32_t node,
     box_pcg_walk_t w,
     int32_t pass,
-    uint32_t *mask)
+    uint64_t *mask)
 {
-    uint32_t *n = box_pcg_node_at(b, node), below = 0;
+    uint32_t *n = box_pcg_node_at(b, node);
+    uint64_t below = 0;
     uint32_t op = n[BOX_PCG_N_OP];
     int32_t k;
     if (n[BOX_PCG_N_FLAGS] & BOX_PCG_NODE_BROKEN) {
@@ -661,16 +771,28 @@ static void box_pcg_walk_node(
     }
 
     w.kinds |= box_pcg_when_reads(b, n[BOX_PCG_N_WHEN], false);
+    if (op == BOX_PCG_OP_SCATTER && w.range <= 0 && node < b->prod_count) {
+        w.range = (double)b->prods[node].range;
+    }
+
     if (op == BOX_PCG_OP_PLACE) {
         uint32_t c = n[BOX_PCG_N_CLASS], s = n[BOX_PCG_N_STRATUM];
         int32_t finest = box_pcg_producer_class(b, w.kinds);
-        if (pass == 0 && finest < (int32_t)c) {
+        int32_t floor = w.range > 0 ? box_pcg_range_class(b, w.range) : 0;
+        if (pass == 2 && floor > (int32_t)c) {
+            n[BOX_PCG_N_CLASS] = (uint32_t)floor;
+        } else if (pass == 0 && finest < (int32_t)c) {
             n[BOX_PCG_N_CLASS] = (uint32_t)finest;
             b->out->demoted ++;
         } else if (pass == 1) {
             below = BOX_PCG_MASK_BIT(c, s);
             b->out->reach[c] = w.reach > b->out->reach[c] ? w.reach : b->out->reach[c];
-            n[BOX_PCG_N_PRE_MASK] |= n[BOX_PCG_N_GROUP] ? below : 0u;
+            b->rings[c] = w.range > b->rings[c] ? w.range : b->rings[c];
+            b->unranged[c] |= w.range <= 0;
+            if (n[BOX_PCG_N_GROUP]) {
+                n[BOX_PCG_N_PRE_MASK] |= (uint32_t)below;
+                n[BOX_PCG_N_PRE_MASK_HI] |= (uint32_t)(below >> 32);
+            }
         }
     } else if (op == BOX_PCG_OP_CLUSTER) {
         w.reach += (double)box_pcg_float(n[BOX_PCG_N_ARGS + 2]);
@@ -687,7 +809,8 @@ static void box_pcg_walk_node(
 
     n = box_pcg_node_at(b, node);
     if (pass == 1) {
-        n[BOX_PCG_N_MASK] |= below;
+        n[BOX_PCG_N_MASK] |= (uint32_t)below;
+        n[BOX_PCG_N_MASK_HI] |= (uint32_t)(below >> 32);
         *mask |= below;
     }
 
@@ -734,7 +857,7 @@ static void box_pcg_walk_roots(
     const box_pcg_root_t *roots = ecs_vec_first_t(&b->out->roots, box_pcg_root_t);
     int32_t i;
     for (i = 0; i < ecs_vec_count(&b->out->roots); i ++) {
-        uint32_t mask = 0;
+        uint64_t mask = 0;
         box_pcg_walk_node(b, roots[i].node, (box_pcg_walk_t){ .depth = 1 }, pass, &mask);
     }
 }
@@ -778,7 +901,7 @@ static void box_pcg_needs_node(
             double reader = 0;
             bool reads = false;
             for (s = 0; s < BOX_PCG_STRATA; s ++) {
-                if (n[BOX_PCG_N_MASK] & BOX_PCG_MASK_BIT(c, s)) {
+                if (box_pcg_gpu_mask(n) & BOX_PCG_MASK_BIT(c, s)) {
                     reader = out->need[c][s] > reader ? out->need[c][s] : reader;
                     reads = true;
                 }
@@ -897,13 +1020,13 @@ static void box_pcg_build_words(
 {
     const box_pcg_program_t *prog = &b->a->program;
     const ecs_vec_t *tables[] = { &b->nodes, &b->options, &b->items, &b->whens, &b->rels,
-        kinds, &b->shapes, &b->points, &b->materials };
+        kinds, &b->shapes, &b->points, &b->materials, &b->grids };
     int32_t heads[] = { BOX_PCG_H_NODES, BOX_PCG_H_OPTIONS, BOX_PCG_H_ITEMS, BOX_PCG_H_WHENS,
         BOX_PCG_H_RELS, BOX_PCG_H_KINDS, BOX_PCG_H_SHAPES, BOX_PCG_H_POINTS,
-        BOX_PCG_H_MATERIALS };
+        BOX_PCG_H_MATERIALS, BOX_PCG_H_GRIDS };
     int32_t i, max = 0;
     uint32_t *h = box_pcg_words(&b->out->words, BOX_PCG_HEADER_WORDS);
-    for (i = 0; i < 9; i ++) {
+    for (i = 0; i < 10; i ++) {
         h = ecs_vec_first_t(&b->out->words, uint32_t);
         h[heads[i]] = (uint32_t)ecs_vec_count(&b->out->words);
         int32_t n = ecs_vec_count(tables[i]);
@@ -925,7 +1048,7 @@ static void box_pcg_build_words(
 
     for (i = 0; i < ecs_vec_count(&b->nodes) / BOX_PCG_NODE_WORDS; i ++) {
         const uint32_t *n = box_pcg_node_at(b, i);
-        if (n[BOX_PCG_N_OP] == BOX_PCG_OP_PLACE && n[BOX_PCG_N_MASK]) {
+        if (n[BOX_PCG_N_OP] == BOX_PCG_OP_PLACE && box_pcg_gpu_mask(n)) {
             b->out->classes |= 1u << n[BOX_PCG_N_CLASS];
             max = (int32_t)n[BOX_PCG_N_STRATUM] + 1 > max ? (int32_t)n[BOX_PCG_N_STRATUM] + 1 : max;
             b->out->grouped |= n[BOX_PCG_N_GROUP] ? 1u << n[BOX_PCG_N_STRATUM] : 0u;
@@ -969,9 +1092,9 @@ static void box_pcg_build_fini(
     box_pcg_build_t *b)
 {
     ecs_vec_t *v[] = { &b->nodes, &b->options, &b->items, &b->whens, &b->rels, &b->shapes,
-        &b->points, &b->materials };
+        &b->points, &b->materials, &b->grids };
     int32_t i;
-    for (i = 0; i < 8; i ++) {
+    for (i = 0; i < 9; i ++) {
         ecs_vec_fini_t(NULL, v[i], uint32_t);
     }
 }
@@ -1103,6 +1226,13 @@ void box_pcg_gpu_compile(
     };
     int32_t i, pass;
     ecs_os_memcpy_n(b.frame, frame, double, 3);
+    const Terrain *terrain = a->ground ? ecs_get(world, a->ground, Terrain) : NULL;
+    b.tile_size = tile_size;
+    b.levels = terrain && terrain->levels > 0 ? terrain->levels : 6;
+    b.lod_distance = terrain && isfinite(terrain->lod_distance) && terrain->lod_distance > 0 ?
+        (double)terrain->lod_distance : 4.0 * tile_size;
+    b.lod_distance = b.lod_distance < 3.0 * tile_size ? 3.0 * tile_size :
+        b.lod_distance > 16.0 * tile_size ? 16.0 * tile_size : b.lod_distance;
     box_pcg_gpu_fini(out);
     box_pcg_gpu_init(out);
     b.cpu = ecs_os_calloc_n(bool, b.prod_count ? b.prod_count : 1);
@@ -1126,6 +1256,10 @@ void box_pcg_gpu_compile(
     }
 
     out->valid = out->valid && box_pcg_roots_add(&b);
+    if (out->valid) {
+        box_pcg_walk_roots(&b, 2);
+    }
+
     for (pass = 0; out->valid && pass < BOX_PCG_CLASSES * 2; pass ++) {
         int32_t before = out->demoted;
         box_pcg_walk_roots(&b, 0);
@@ -1137,6 +1271,10 @@ void box_pcg_gpu_compile(
 
     if (out->valid) {
         box_pcg_walk_roots(&b, 1);
+        for (i = 0; i < BOX_PCG_CLASSES; i ++) {
+            out->ring[i] = b.unranged[i] ? 0 : b.rings[i];
+        }
+
         box_pcg_needs(&b, tile_size);
         box_pcg_build_words(&b, &kinds);
     }
@@ -1165,6 +1303,12 @@ done:
     out->base_items = ecs_vec_count(&out->items);
     ecs_os_free(b.cpu);
     box_pcg_build_fini(&b);
+}
+
+uint64_t box_pcg_gpu_mask(
+    const uint32_t *n)
+{
+    return (uint64_t)n[BOX_PCG_N_MASK] | ((uint64_t)n[BOX_PCG_N_MASK_HI] << 32);
 }
 
 const uint32_t* box_pcg_gpu_node(

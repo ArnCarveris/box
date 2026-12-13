@@ -244,6 +244,7 @@ void BoxWorldImport(
     ECS_META_COMPONENT(world, PathPlaceStatus);
     ecs_add_id(world, ecs_id(PathPlaceStatus), RuntimeState);
 
+    box_world_scatter_grid_import(world);
     box_world_chunk_import(world);
     box_world_scatter_import(world);
     box_world_path_place_import(world);

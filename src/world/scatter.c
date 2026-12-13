@@ -1152,29 +1152,73 @@ done:
     return result;
 }
 
-/** Check whether a scatter places on the GPU: it asks to, has an extent on a ground Terrain, and
- * filters by neither the kinds of tiles nor avoid, which the GPU placement does not read.
+/** Check whether a scatter keeps clear of the instances of other scatters.
+ *
+ * @param config The scatter
+ * @return Whether it avoids any
+ */
+static bool box_scatter_has_avoid(
+    const Scatter *config)
+{
+    bool result = false;
+    int32_t i;
+    for (i = 0; i < BOX_WORLD_SCATTER_AVOID; i ++) {
+        result = result || (config->avoid[i] && config->avoid_radius > 0);
+    }
+
+    return result;
+}
+
+/** Find the ChunkGrid cell a scatter without an extent places in: its nearest ancestor with a
+ * ChunkGridCell, and the offset of the scatter from the corner of the cell.
  *
  * @param world The world
+ * @param e The scatter entity
+ * @param offset Receives the offset of the scatter from the corner of the cell
+ * @return The cell entity, 0 when it has none
+ */
+static ecs_entity_t box_scatter_cell(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    double offset[3])
+{
+    ecs_entity_t cur;
+    offset[0] = offset[1] = offset[2] = 0;
+    for (cur = e; cur; cur = ecs_get_parent(world, cur)) {
+        if (ecs_has(world, cur, ChunkGridCell)) {
+            break;
+        }
+
+        const Position *p = ecs_get(world, cur, Position);
+        if (p) {
+            offset[0] += p->x;
+            offset[1] += p->y;
+            offset[2] += p->z;
+        }
+    }
+
+    return cur;
+}
+
+/** Check whether a scatter places on the GPU: it places on a ground Terrain over an extent or
+ * the cell of a ChunkGrid, and avoids no other scatter, which only the scatters of the template
+ * of a ChunkGrid can.
+ *
+ * @param world The world
+ * @param e The scatter entity
  * @param config The scatter
  * @return Whether it places on the GPU
  */
 static bool box_scatter_lowers(
     const ecs_world_t *world,
+    ecs_entity_t e,
     const Scatter *config)
 {
-    bool result = config->gpu && config->extent[0] > 0 && config->extent[1] > 0 &&
-        box_scatter_terrain(world, config) != 0;
-    int32_t i;
-    for (i = 0; i < 8 && result; i ++) {
-        result = !config->kinds[i] && !config->exclude_kinds[i];
-    }
+    double offset[3];
+    bool region = (config->extent[0] > 0 && config->extent[1] > 0) ||
+        box_scatter_cell(world, e, offset) != 0;
 
-    for (i = 0; i < BOX_WORLD_SCATTER_AVOID && result; i ++) {
-        result = !config->avoid[i] || config->avoid_radius <= 0;
-    }
-
-    return result;
+    return region && box_scatter_terrain(world, config) != 0 && !box_scatter_has_avoid(config);
 }
 
 /** Get an entity of the lowering of a scatter, made when missing.
@@ -1197,39 +1241,29 @@ static ecs_entity_t box_scatter_lowered_entity(
     return result;
 }
 
-/** Bring the production of a scatter rule up to date: a pcg.Scatter that emits the rule of its
- * instances, conditioned by the filters of the Scatter.
- *
- * @param world The world
- * @param rule The rule
- * @param place The rule of the instances
- * @param config The scatter
- */
-static void box_scatter_lower_rule(
+void box_scatter_lower_prod(
     ecs_world_t *world,
-    ecs_entity_t rule,
+    ecs_entity_t prod,
     ecs_entity_t place,
-    const Scatter *config)
+    const Scatter *config,
+    const ecs_entity_t *items,
+    float range,
+    ecs_entity_t kind,
+    const ecs_entity_t *avoid,
+    int32_t avoid_count)
 {
-    ecs_entity_t prod = 0, item = 0;
+    ecs_entity_t item = 0;
     int32_t i, n = 0;
-    ecs_iter_t it = ecs_children(world, rule);
-    while (ecs_children_next(&it)) {
-        prod = prod ? prod : it.entities[0];
-    }
-
-    it = ecs_children(world, place);
+    ecs_iter_t it = ecs_children(world, place);
     while (ecs_children_next(&it)) {
         item = item ? item : it.entities[0];
     }
 
-    prod = prod ? prod : ecs_new_w_pair(world, EcsChildOf, rule);
     item = item ? item : ecs_new_w_pair(world, EcsChildOf, place);
-    ecs_add_id(world, rule, PcgRule);
     ecs_add_id(world, place, PcgRule);
     ecs_set(world, prod, PcgScatter, { .density = config->density,
         .spacing = config->spacing, .mode = config->mode, .seed = config->seed,
-        .emit = place });
+        .emit = place, .range = range });
 
     PcgWhen *when = ecs_ensure(world, prod, PcgWhen);
     ecs_vec_clear(&when->materials);
@@ -1239,6 +1273,10 @@ static void box_scatter_lower_rule(
     when->field = -1;
     when->field_range = (PcgRange){0};
     when->material_min = config->material_min;
+    when->tiles = box_scatter_tiles(world, config);
+    when->kind_edge = config->kind_edge;
+    ecs_os_memcpy_n(when->kinds, config->kinds, ecs_entity_t, 8);
+    ecs_os_memcpy_n(when->exclude_kinds, config->exclude_kinds, ecs_entity_t, 8);
     if (config->slope_min > 0 || config->slope_max < 90) {
         when->slope = (PcgRange){ config->slope_min, config->slope_max, 0 };
     }
@@ -1259,21 +1297,29 @@ static void box_scatter_lower_rule(
         }
     }
 
+    for (i = 0; i < avoid_count; i ++) {
+        *ecs_vec_append_t(NULL, &when->relations, PcgRelation) = (PcgRelation){
+            .kind = avoid[i], .min = config->avoid_radius };
+    }
+
     ecs_modified(world, prod, PcgWhen);
 
     PcgPlace pl = { .align = config->align, .yaw = config->yaw,
-        .scale = { config->scale_min, config->scale_max }, .sink = config->sink };
+        .scale = { config->scale_min, config->scale_max }, .sink = config->sink,
+        .kinds = { kind } };
     for (i = 0; i < BOX_WORLD_SCATTER_ITEMS; i ++) {
-        if (config->items[i].prefab && config->items[i].weight > 0) {
-            pl.items[n ++] = (PcgItem){ config->items[i].prefab, config->items[i].weight };
+        ecs_entity_t prefab = items ? items[i] : config->items[i].prefab;
+        if (prefab && config->items[i].weight > 0) {
+            pl.items[n ++] = (PcgItem){ prefab, config->items[i].weight };
         }
     }
 
     ecs_set_ptr(world, item, PcgPlace, &pl);
 }
 
-/** Place a scatter on the GPU through a pcg.Area below its entity over its extent, whose rule
- * the scatter lowers to, and take the counts of the area.
+/** Place a scatter on the GPU through a pcg.Area below its entity over its region, its extent
+ * or the cell of its ChunkGrid, whose rule the scatter lowers to, and take the counts of the
+ * area.
  *
  * @param world The world
  * @param e The scatter entity
@@ -1288,6 +1334,28 @@ static void box_scatter_lower(
     ScatterState *state,
     ScatterStatus *status)
 {
+    double offset[3], center[2], size[2];
+    float range = 0;
+    ecs_entity_t cell = box_scatter_cell(world, e, offset);
+    if (config->extent[0] > 0 && config->extent[1] > 0) {
+        size[0] = config->extent[0];
+        size[1] = config->extent[1];
+        center[0] = size[0] * 0.5;
+        center[1] = size[1] * 0.5;
+    } else {
+        const ChunkGridCell *c = ecs_get(world, cell, ChunkGridCell);
+        ecs_entity_t grid = ecs_get_parent(world, cell);
+        const ChunkGrid *g = grid ? ecs_get(world, grid, ChunkGrid) : NULL;
+        int32_t l;
+        size[0] = c->size[0];
+        size[1] = c->size[2];
+        center[0] = size[0] * 0.5 - offset[0];
+        center[1] = size[1] * 0.5 - offset[2];
+        for (l = 0; g && l < BOX_WORLD_CHUNK_LEVELS && g->levels[l] > 0; l ++) {
+            range = g->levels[l] + g->hysteresis;
+        }
+    }
+
     bool changed = !state->area || !ecs_is_alive(world, state->area) ||
         ecs_os_memcmp(&state->config, config, ECS_SIZEOF(Scatter));
     ecs_entity_t area = box_scatter_lowered_entity(world, e, state->area);
@@ -1297,10 +1365,17 @@ static void box_scatter_lower(
     state->rule = rule;
     state->place = place;
     if (changed) {
-        box_scatter_lower_rule(world, rule, place, config);
-        ecs_set(world, area, Position, { config->extent[0] * 0.5f, 0,
-            config->extent[1] * 0.5f });
-        ecs_set(world, area, Rectangle, {{ config->extent[0], config->extent[1] }});
+        ecs_entity_t prod = 0;
+        ecs_iter_t it = ecs_children(world, rule);
+        while (ecs_children_next(&it)) {
+            prod = prod ? prod : it.entities[0];
+        }
+
+        prod = prod ? prod : ecs_new_w_pair(world, EcsChildOf, rule);
+        ecs_add_id(world, rule, PcgRule);
+        box_scatter_lower_prod(world, prod, place, config, NULL, range, 0, NULL, 0);
+        ecs_set(world, area, Position, { (float)center[0], 0, (float)center[1] });
+        ecs_set(world, area, Rectangle, {{ (float)size[0], (float)size[1] }});
         ecs_set(world, area, PcgArea, { .rule = rule, .seed = config->seed,
             .ground = box_scatter_terrain(world, config), .chunk = 64, .gpu = true });
     }
@@ -1483,7 +1558,19 @@ static void BoxWorldScatter(
             ptr = ecs_get(world, e, Scatter);
         }
 
-        if (box_scatter_lowers(world, ptr)) {
+        if (box_scatter_grid_owns(world, e)) {
+            if (state->area) {
+                box_scatter_lowered_clear(world, state);
+            }
+
+            box_pcg_roots_clear(world, &state->instances);
+            state = ecs_ensure(world, e, ScatterState);
+            ecs_os_memcpy_t(&state->config, ptr, Scatter);
+            state->done = true;
+            continue;
+        }
+
+        if (box_scatter_lowers(world, e, ptr)) {
             Scatter config;
             ScatterStatus status = {0};
             ecs_os_memcpy_t(&config, ptr, Scatter);
@@ -1506,10 +1593,11 @@ static void BoxWorldScatter(
             box_scatter_lowered_clear(world, state);
         }
 
-        if (ptr->gpu && !state->warned) {
+        if (box_scatter_terrain(world, ptr) && !state->warned) {
             char *path = ecs_get_path(world, e);
-            ecs_warn("scatter: %s: the GPU places only an extent on a ground Terrain without "
-                "kinds or avoid, placing on the CPU", path);
+            ecs_warn("scatter: %s: the GPU places a scatter on a Terrain only over an extent or "
+                "a cell, and where it avoids scatters only in a ChunkGrid template, placing on "
+                "the CPU", path);
             ecs_os_free(path);
             state->warned = true;
         }
@@ -1542,6 +1630,12 @@ static void BoxWorldScatter(
     ecs_vec_fini_t(NULL, &pending, ecs_entity_t);
 done:
     return;
+}
+
+bool box_scatter_component(
+    ecs_id_t id)
+{
+    return id == ecs_id(Scatter) || id == ecs_id(ScatterState) || id == ecs_id(ScatterStatus);
 }
 
 const ecs_entity_t* box_scatter_instances(

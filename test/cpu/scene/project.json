@@ -32,9 +32,7 @@
                     "script_declared_instance_kept",
                     "cluster_and_choice",
                     "when_filters",
-                    "remove_area_deletes_instances",
-                    "when_materials",
-                    "material_productions"
+                    "remove_area_deletes_instances"
                 ]
             },
             {
@@ -70,7 +68,6 @@
                     "same_in_any_load_order",
                     "self_relation_thins",
                     "two_groups_thin_apart",
-                    "self_relation_ground_changes",
                     "cluster_self_relation",
                     "min_cycle_thins_together",
                     "max_cycle_fails",
@@ -230,32 +227,15 @@
                     "deterministic",
                     "avoid",
                     "reevaluate_on_change",
-                    "reevaluate_on_tiles_change",
-                    "reevaluate_on_heights_change",
-                    "reevaluate_on_mask_change",
                     "reevaluate_on_avoid_change",
                     "reevaluate_on_move",
                     "reevaluate_on_parent_move",
-                    "reevaluate_on_ground_move",
                     "reevaluate_on_avoid_move",
                     "bulk_instances",
-                    "filter_mask",
-                    "filter_kinds_include",
-                    "filter_kinds_exclude",
-                    "filter_kinds_exclude_hard_cut",
-                    "filter_kinds_missing",
-                    "filter_kinds_outside_grid",
-                    "filter_kinds_no_tiles",
-                    "filter_kinds_edge",
-                    "filter_slope",
-                    "filter_height",
-                    "filter_materials",
-                    "terrain_waits_and_aligns",
                     "chunk_grid_script",
                     "set_same_keeps_instances",
                     "enable_evaluates",
                     "prefab_instance",
-                    "waiting_polls_until_ground",
                     "instances_are_roots",
                     "delete_deletes_instances"
                 ]
@@ -332,10 +312,7 @@
                     "path2d_xz",
                     "follows_path_and_keeps_overrides",
                     "follows_prefab_changes",
-                    "invalid_path",
-                    "ground_each",
-                    "ground_stepped",
-                    "ground_follows_terrain"
+                    "invalid_path"
                 ]
             },
             {
