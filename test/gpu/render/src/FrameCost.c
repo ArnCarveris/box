@@ -327,3 +327,94 @@ void FrameCost_cull_uploads_only_when_changed(void) {
 
     ecs_fini(world);
 }
+
+void FrameCost_moving_clouds_keep_sky_luts(void) {
+    // render/gpu
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+
+    ecs_entity_t scene = ecs_new(world);
+    ecs_set(world, scene, Scene, {.aerial_perspective = true});
+    ecs_add(world, scene, Atmosphere);
+    ecs_entity_t sun = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
+    ecs_set(world, sun, Rgb, {255, 255, 255});
+    ecs_set(world, sun, Rotation, {glm_rad(40), 0, 0});
+    ecs_get_mut(world, scene, Atmosphere)->sun = sun;
+    ecs_modified(world, scene, Atmosphere);
+    ecs_entity_t camera = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, camera, Position, {0, 2, 0});
+    ecs_set(world, camera, Rotation, {glm_rad(30), 0, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t view = ecs_new(world);
+    ecs_add(world, view, View);
+    View *v = ecs_get_mut(world, view, View);
+    v->camera = camera;
+    v->clear = (ClearSettings){.enabled = true, .color = {10, 200, 20, 255}};
+    v->lighting.enabled = false;
+    v->lighting.atmosphere = true;
+    ecs_modified(world, view, View);
+    ecs_entity_t tex = ecs_new(world);
+    ecs_set(world, tex, TexturePath, {.path = "test/assets/textures/cookie_split.png",
+        .single_channel = true});
+    ecs_entity_t layer = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_add(world, layer, CloudLayer);
+    CloudLayer *c = ecs_get_mut(world, layer, CloudLayer);
+    c->texture = tex;
+    c->altitude = 100;
+    c->threshold = 0.5f;
+    c->density = 1;
+    c->size = 400;
+    ecs_modified(world, layer, CloudLayer);
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    for (int32_t i = 0; i < 200; i ++) {
+        const TextureStatus *s = ecs_get(world, tex, TextureStatus);
+        if (i >= 6 && s && s->state != LoadPending) {
+            break;
+        }
+
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    box_render_gpu_stats_t s0, s1, s2;
+    test_bool(box_render_gpu_stats(world, &s0), true);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_gpu_stats(world, &s1), true);
+    int32_t still = s1.count.api.dispatches - s0.count.api.dispatches;
+    ecs_get_mut(world, layer, CloudLayer)->velocity[0] = 24;
+    ecs_modified(world, layer, CloudLayer);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_gpu_stats(world, &s1), true);
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_gpu_stats(world, &s2), true);
+    test_int(s2.count.packets - s1.count.packets, 4);
+    int32_t moving = s2.count.api.dispatches - s1.count.api.dispatches;
+    test_int(moving - still, 4);
+
+    ecs_fini(world);
+}

@@ -1084,7 +1084,8 @@
                     "compute_passes_share_a_pass",
                     "target_cleared_by_first_pass",
                     "atmosphere_passes_only_when_changed",
-                    "cull_uploads_only_when_changed"
+                    "cull_uploads_only_when_changed",
+                    "moving_clouds_keep_sky_luts"
                 ]
             },
             {

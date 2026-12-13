@@ -146,6 +146,7 @@ typedef struct box_gpu_atmos_view_t {
     WGPUTextureView cloud_view;     /**< View sampled and written */
     uint32_t cloud_width;           /**< Width of cloud in texels */
     uint32_t cloud_height;          /**< Height of cloud in texels */
+    bool cloud_stale;               /**< cloud does not hold the cloud layers of the uniforms */
     box_gpu_group_t mirror_groups[BOX_PLANAR_REFLECTION_MAX]; /**< Bind group of the sky draw
                                      *   of each planar reflection slot */
 } box_gpu_atmos_view_t;
@@ -1288,6 +1289,60 @@ static box_gpu_atmos_view_t* box_gpu_atmos_view(
     return result;
 }
 
+/** Record the cloud pass of a view whose sky draw reads its cloud layers at half resolution,
+ * when its uniforms changed since the pass last ran.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param l The LUTs of its atmosphere
+ * @param s The view
+ */
+static void box_gpu_atmos_view_clouds(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_gpu_atmos_luts_t *l,
+    box_gpu_atmos_view_t *s)
+{
+    box_gpu_atmos_t *a = gpu->atmosphere;
+    if (!s->cloud_stale || s->last.clouds[2] <= 0) {
+        goto done;
+    }
+
+    WGPUBindGroupEntry cloud[6 + BOX_CLOUD_LAYER_MAX] = {
+        { .binding = 0, .buffer = s->uniforms, .size = sizeof(box_gpu_atmos_uniforms_t) },
+        { .binding = 1, .textureView = l->transmittance_view },
+        { .binding = 2, .sampler = a->sampler },
+        { .binding = 4, .textureView = s->sky_view },
+        { .binding = 5, .textureView = s->cloud_view }
+    };
+    box_gpu_atmos_lit_bindings(gpu, s->lit, &cloud[5]);
+    box_gpu_atmos_dispatch(gpu, encoder, BOX_RENDER_ATMOS_CLOUDS, s->groups, cloud,
+        6 + BOX_CLOUD_LAYER_MAX, s->cloud_width, s->cloud_height, 1);
+    s->cloud_stale = false;
+done:
+    return;
+}
+
+/** Check whether two uniforms of a view give the same sky view, aerial perspective and fog,
+ * which do not read the cloud layers.
+ *
+ * @param a The first uniforms
+ * @param b The second uniforms
+ * @return Whether they are equal but for their cloud layers
+ */
+static bool box_gpu_atmos_sky_equal(
+    const box_gpu_atmos_uniforms_t *a,
+    const box_gpu_atmos_uniforms_t *b)
+{
+    box_gpu_atmos_uniforms_t x = *a, y = *b;
+    ecs_os_memset_n(x.clouds, 0, float, 4);
+    ecs_os_memset_n(y.clouds, 0, float, 4);
+    ecs_os_memset_n(x.cloud_layers, 0, box_gpu_atmos_cloud_t, BOX_CLOUD_LAYER_MAX);
+    ecs_os_memset_n(y.cloud_layers, 0, box_gpu_atmos_cloud_t, BOX_CLOUD_LAYER_MAX);
+
+    return !ecs_os_memcmp(&x, &y, sizeof(x));
+}
+
 /** Check whether a view runs a HeightFog that takes its color from the atmosphere it renders.
  *
  * @param packet The packet
@@ -1422,10 +1477,15 @@ void box_gpu_atmosphere_view(
     }
 
     bool fog = box_gpu_atmos_has_fog(packet, v);
-    if (!cloud_resized && s->luts == l && s->builds == l->builds &&
-        s->revision == a->pipelines.revision &&
-        !ecs_os_memcmp(&u, &s->last, sizeof(u)))
-    {
+    bool same = s->luts == l && s->builds == l->builds && s->revision == a->pipelines.revision;
+    bool sky_same = same && box_gpu_atmos_sky_equal(&u, &s->last);
+    if (cloud_resized || !same || ecs_os_memcmp(&u, &s->last, sizeof(u))) {
+        box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
+        s->last = u;
+        s->cloud_stale = true;
+    }
+
+    if (sky_same) {
         if (fog && s->fog_written) {
             s->fog_frame = packet->frame;
         } else if (fog) {
@@ -1433,11 +1493,10 @@ void box_gpu_atmosphere_view(
             s->fog_written = true;
         }
 
+        box_gpu_atmos_view_clouds(gpu, encoder, l, s);
         goto done;
     }
 
-    box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
-    s->last = u;
     s->luts = l;
     s->builds = l->builds;
     s->revision = a->pipelines.revision;
@@ -1468,22 +1527,11 @@ void box_gpu_atmosphere_view(
         box_gpu_atmos_fog(gpu, encoder, packet, l, s);
     }
 
-    if (u.clouds[2] > 0) {
-        WGPUBindGroupEntry cloud[6 + BOX_CLOUD_LAYER_MAX] = {
-            { .binding = 0, .buffer = s->uniforms, .size = size },
-            { .binding = 1, .textureView = l->transmittance_view },
-            { .binding = 2, .sampler = a->sampler },
-            { .binding = 4, .textureView = s->sky_view },
-            { .binding = 5, .textureView = s->cloud_view }
-        };
-        box_gpu_atmos_lit_bindings(gpu, s->lit, &cloud[5]);
-        box_gpu_atmos_dispatch(gpu, encoder, BOX_RENDER_ATMOS_CLOUDS, s->groups, cloud,
-            6 + BOX_CLOUD_LAYER_MAX, s->cloud_width, s->cloud_height, 1);
-    }
-
+    box_gpu_atmos_view_clouds(gpu, encoder, l, s);
 done:
     return;
 }
+
 
 bool box_gpu_atmosphere_sky(
     box_gpu_t *gpu,
