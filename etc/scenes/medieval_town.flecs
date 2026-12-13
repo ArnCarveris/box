@@ -29,6 +29,7 @@ include medieval_town/upper_houses
 include medieval_town/riverside_houses
 include medieval_town/fill
 include medieval_town/countryside
+include medieval_town/town_life
 include medieval_town/grass
 include medieval_town/hud
 
