@@ -1219,9 +1219,6 @@ void box_gpu_draw_views(
         box_gpu_cull_record(gpu, encoder, slot);
         box_gpu_particles_cull_record(gpu, encoder, slot);
         box_gpu_grass_record(gpu, encoder, packet, v, slot, prepasses);
-        if (!prepasses && box_gpu_cull_masked(gpu, slot)) {
-            box_gpu_cull_record_casters(gpu, encoder, NULL, NULL, 0, 0, slot);
-        }
 
         if (!masked) {
             box_gpu_shadow_render(gpu, encoder, packet, i, slot);
@@ -1241,15 +1238,19 @@ void box_gpu_draw_views(
         if (prepasses) {
             box_gpu_draw_prepass(gpu, t, encoder, packet, v, group, slot, false);
             if (occludes) {
-                box_gpu_cull_record_late(gpu, encoder, t->depth_view, slot);
+                box_gpu_cull_record_hiz(gpu, encoder, t->depth_view, slot);
+                if (masked) {
+                    box_gpu_cull_record_casters(gpu, encoder, t->depth_view,
+                        box_gpu_draw_receivers(gpu, t, encoder, packet, v, group, slot),
+                        (uint32_t)t->desc.render_width, (uint32_t)t->desc.render_height, slot);
+                }
+
+                box_gpu_cull_record_late(gpu, encoder, slot);
                 box_gpu_grass_record_late(gpu, encoder, packet, v, slot);
                 box_gpu_draw_prepass(gpu, t, encoder, packet, v, group, slot, true);
             }
 
             if (masked) {
-                box_gpu_cull_record_casters(gpu, encoder, t->depth_view,
-                    box_gpu_draw_receivers(gpu, t, encoder, packet, v, group, slot),
-                    (uint32_t)t->desc.render_width, (uint32_t)t->desc.render_height, slot);
                 box_gpu_shadow_render(gpu, encoder, packet, i, slot);
             }
 
@@ -1267,7 +1268,8 @@ void box_gpu_draw_views(
             box_gpu_draw_pass(gpu, t, encoder, color, hdr, packet, v, group, slot,
                 occludes ? 1 : 0, snapshot, source);
             if (occludes) {
-                box_gpu_cull_record_late(gpu, encoder, t->depth_view, slot);
+                box_gpu_cull_record_hiz(gpu, encoder, t->depth_view, slot);
+                box_gpu_cull_record_late(gpu, encoder, slot);
                 box_gpu_grass_record_late(gpu, encoder, packet, v, slot);
                 box_gpu_draw_pass(gpu, t, encoder, color, hdr, packet, v, group, slot, 2,
                     snapshot, source);

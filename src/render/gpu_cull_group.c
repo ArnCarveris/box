@@ -14,6 +14,7 @@
 #include "gpu_batch.h"
 #include "packet_light.h"
 #include "gpu_cull.h"
+#include "gpu_forward.h"
 #include "packet_material.h"
 #include "gpu_shadow.h"
 #include "shadows.h"
@@ -240,7 +241,8 @@ static uint64_t box_gpu_cull_window(
  * @param group Index of the cull group
  * @param d The draw
  * @param late Whether it sorts what the late phase kept
- * @param casters Whether the frustum of the draw draws shadow casters
+ * @param flags Flags of the frustum of the draw: shadow casters take the next level, deferred
+ * ones sort in the late phase
  */
 static void box_gpu_cull_lod_add(
     box_gpu_t *gpu,
@@ -248,8 +250,9 @@ static void box_gpu_cull_lod_add(
     int32_t group,
     const box_gpu_cull_draw_t *d,
     bool late,
-    bool casters)
+    uint32_t flags)
 {
+    bool casters = (flags & BOX_GPU_CULL_CASTERS) != 0;
     box_gpu_cull_t *c = gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch);
     box_gpu_cull_lod_job_t *lj = ecs_vec_append_t(NULL, late ? &c->lod_late : &c->lod_jobs,
@@ -257,7 +260,7 @@ static void box_gpu_cull_lod_add(
     uint32_t levels = (uint32_t)d->levels;
     ecs_os_memset_t(lj, 0, box_gpu_cull_lod_job_t);
     lj->group = group;
-    lj->late = late;
+    lj->late = late || (flags & BOX_GPU_CULL_DEFERRED);
     lj->page = d->page;
     lj->buffer = b->instances;
     box_gpu_cull_job_t *job = &lj->job;
@@ -726,7 +729,9 @@ static void box_gpu_cull_batch_part(
     uint32_t skips = *ecs_vec_get_t(&c->skips, uint32_t, batch);
     int32_t levels = box_gpu_batch_levels(r, c->lod_levels);
     int32_t draws[BOX_GPU_CULL_GROUP_VIEWS], first[BOX_GPU_CULL_GROUP_VIEWS];
-    int32_t f, i, l, k = 0, n = 0;
+    int32_t second[BOX_GPU_CULL_GROUP_VIEWS];
+    int32_t f, i, l, k = 0, n = 0, m = 0;
+    uint32_t deferred = 0;
     uint64_t slots = 0;
     for (f = 0; f < g->view_count; f ++) {
         if ((mask >> f) & 1u) {
@@ -791,17 +796,17 @@ static void box_gpu_cull_batch_part(
                 }
             }
 
-            bool casters = (cv->flags & BOX_GPU_CULL_CASTERS) != 0;
-            box_gpu_cull_lod_add(gpu, packet, group, d, false, casters);
+            box_gpu_cull_lod_add(gpu, packet, group, d, false, cv->flags);
             if (twice) {
-                box_gpu_cull_lod_add(gpu, packet, group, d, true, casters);
+                box_gpu_cull_lod_add(gpu, packet, group, d, true, cv->flags);
             }
         }
 
-        draws[k ++] = index;
-        if (!view || late || f != hist) {
-            first[n ++] = index;
+        if (cv->flags & BOX_GPU_CULL_DEFERRED) {
+            deferred |= 1u << f;
         }
+
+        draws[k ++] = index;
     }
 
     if (b->view != -1 || b->ordered) {
@@ -819,19 +824,34 @@ static void box_gpu_cull_batch_part(
         group_history = box_gpu_hiz_group(gpu, history, cv->hiz, history_page);
     }
 
-    uint32_t early = view && !late ? mask & ~(1u << hist) : mask;
+    uint32_t early = (view && !late ? mask & ~(1u << hist) : mask) & ~deferred;
+    uint32_t after = (view ? 1u << hist : 0) | deferred;
+    for (f = 0, k = 0; f < g->view_count; f ++) {
+        if ((mask >> f) & 1u) {
+            if ((early >> f) & 1u) {
+                first[n ++] = draws[k];
+            }
+
+            if ((after >> f) & 1u) {
+                second[m ++] = draws[k];
+            }
+
+            k ++;
+        }
+    }
+
     if (early) {
         uint32_t job = box_gpu_cull_job(gpu, packet, d, view ? offset : UINT32_MAX, early);
         box_gpu_cull_parallel(c, b->instances, job, range->count, page,
             view ? group_history : NULL, early, false, first);
     }
 
-    if (view) {
-        int32_t own = draws[box_gpu_cull_bits(mask & ((1u << hist) - 1u))];
+    if (after) {
         uint32_t job = box_gpu_cull_job(gpu, packet,
-            ecs_vec_get_t(&c->draws, box_gpu_cull_draw_t, own), offset, 1u << hist);
+            ecs_vec_get_t(&c->draws, box_gpu_cull_draw_t, second[0]),
+            view ? offset : UINT32_MAX, after);
         box_gpu_cull_parallel(c, b->instances, job, range->count, page,
-            group_history, 1u << hist, true, &own);
+            view ? group_history : NULL, after, true, second);
     }
 
 done:
@@ -1462,12 +1482,16 @@ static void box_gpu_cull_receiver_axes(
 }
 
 /** Add the receiver masks of a view whose cascades cull their casters by the surfaces it draws:
- * a lit view with a depth prepass and cascades, with no planar reflection or fog volume, whose
- * surfaces its depths and particles do not hold.
+ * a lit view with cascades that culls by occlusion and draws a depth prepass, with no planar
+ * reflection or fog volume, whose surfaces its depths and particles do not hold.
+ *
+ * Its late phase culls the cascades against the masks.
  *
  * @param gpu The backend
  * @param packet The packet
  * @param v The view
+ * @param view The frustum of the view
+ * @param hiz Pyramid of the view, NULL for a view that does not cull by occlusion
  * @param slot Slot of the view in the view buffer
  * @param lens The lens of the view
  * @param u Uniforms of the view, with its cascades
@@ -1479,20 +1503,33 @@ static int32_t box_gpu_cull_receivers(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
+    const box_gpu_cull_desc_t *view,
+    const box_gpu_hiz_t *hiz,
     int32_t slot,
     const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u,
     uint32_t *kept)
 {
-    int32_t result = -1;
+    int32_t result = -1, i;
+    bool prepass = false;
     mat4 inv;
     *kept = 0;
     if (!v->shadows.enabled || v->shadows.cascades < 1 || !v->cull.enabled ||
-        !v->cull.receivers || !v->lights.enabled ||
+        !v->cull.receivers || !v->lights.enabled || !hiz || hiz->freeze ||
         !(v->features & BOX_RENDER_FEATURE_DEPTH_PREPASS) ||
+        v->debug.wireframe == WireframeOnly ||
         !box_camera_has_depth(&v->camera_data) || v->planar_count > 0 ||
         (v->fog_count > 0 && v->light_settings.fog_volumes))
     {
+        goto done;
+    }
+
+    for (i = 0; i < ecs_vec_count(&packet->batches) && !prepass; i ++) {
+        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
+        prepass = box_gpu_prepass_draws(b) && box_gpu_cull_wants(gpu, b, v->scene, view);
+    }
+
+    if (!prepass) {
         goto done;
     }
 
@@ -1551,7 +1588,7 @@ void box_gpu_cull_add(
 
     uint32_t kept = 0;
     int32_t receivers = cascades
-        ? box_gpu_cull_receivers(gpu, packet, v, slot, lens, u, &kept) : -1;
+        ? box_gpu_cull_receivers(gpu, packet, v, &view, hiz, slot, lens, u, &kept) : -1;
     ecs_vec_clear(&c->frustums);
     *ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t) = view;
     for (i = 0; i < count; i ++) {
@@ -1561,7 +1598,8 @@ void box_gpu_cull_add(
 
         box_gpu_cull_desc_t *cascade = ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t);
         box_gpu_cull_desc_init(cascade, v->view, slot, i, index, BOX_GPU_CULL_CASTERS |
-            (i < cascades && (kept & (1u << i)) ? BOX_GPU_CULL_DELTA : 0));
+            (i < cascades && (kept & (1u << i)) ? BOX_GPU_CULL_DELTA : 0) |
+            (receivers >= 0 && i < cascades ? BOX_GPU_CULL_DEFERRED : 0));
         if (v->cull.enabled) {
             cascade->flags |= v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;
             vec4 *m = ECS_CONST_CAST(vec4*, u->shadow_matrix[i < cascades ? i : 0]);
@@ -1579,18 +1617,12 @@ void box_gpu_cull_add(
         }
     }
 
-    int32_t split = receivers >= 0 ? 1 : ecs_vec_count(&c->frustums);
-    box_gpu_cull_desc_t *frustums = ecs_vec_first(&c->frustums);
     box_gpu_cull_lod_begin(c, v, lens->camera, &base);
     c->pooling = true;
-    box_gpu_cull_groups_add(gpu, packet, v->scene, frustums, split, &base, history, hiz);
-    if (split < ecs_vec_count(&c->frustums)) {
-        c->casters = true;
-        box_gpu_cull_groups_add(gpu, packet, v->scene, &frustums[split],
-            ecs_vec_count(&c->frustums) - split, &base, NULL, NULL);
-        c->casters = false;
-    }
-
+    c->casters = receivers >= 0;
+    box_gpu_cull_groups_add(gpu, packet, v->scene, ecs_vec_first(&c->frustums),
+        ecs_vec_count(&c->frustums), &base, history, hiz);
+    c->casters = false;
     c->pooling = false;
     box_gpu_cull_lod_end(c);
 }

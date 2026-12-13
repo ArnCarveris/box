@@ -245,7 +245,8 @@ static void box_gpu_cull_pool_runs(
  * @param packet The packet
  * @param group Index of the cull group
  * @param cv The cull view
- * @param late Whether the jobs run after the late phase
+ * @param late Whether the jobs are those of the late phase and both, which run after it as
+ * those of a deferred cull view do
  */
 static void box_gpu_cull_pool_jobs(
     box_gpu_t *gpu,
@@ -277,7 +278,7 @@ static void box_gpu_cull_pool_jobs(
                     box_gpu_cull_lod_job_t);
                 ecs_os_memset_t(lj, 0, box_gpu_cull_lod_job_t);
                 lj->group = group;
-                lj->late = late;
+                lj->late = late || (cv->flags & BOX_GPU_CULL_DEFERRED);
                 lj->page = d->page;
                 lj->buffer = b->instances;
                 lj->delta = (cv->flags & BOX_GPU_CULL_DELTA) != 0;

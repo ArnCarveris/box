@@ -94,6 +94,11 @@ typedef struct box_gpu_cull_history_t {
  * mask did not hold yet: its draws keep few instances, so whatever pooled draws can draw pools */
 #define BOX_GPU_CULL_DELTA (1u << 7)
 
+/** Flag of a caster frustum of a cascade with a receiver mask, culled in the late phase of its
+ * view, after the masks: the late jobs of the view test it with the frustum of the view, so each
+ * instance is read once */
+#define BOX_GPU_CULL_DEFERRED (1u << 8)
+
 /** Bytes between the uniforms of two dispatches, the dynamic offset alignment of webgpu */
 #define BOX_GPU_CULL_STRIDE (256)
 
@@ -136,7 +141,7 @@ typedef struct box_gpu_cull_view_t {
     int32_t first_draw;             /**< First of its draws */
     int32_t draw_count;             /**< Batches it draws */
     uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY,
-                                     *   _DELTA */
+                                     *   _DELTA, _DEFERRED */
     uint32_t counter;               /**< Index of its counters */
     box_gpu_hiz_t *hiz;             /**< Pyramid of a view that culls by occlusion, else NULL */
     bool report;                    /**< Its counts become the CullStatus, false for captures */
@@ -344,7 +349,7 @@ typedef struct box_gpu_cull_desc_t {
     int32_t index;                  /**< Index of the view in the packet, whose own batches it
                                      *   draws, -1 for none */
     uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY,
-                                     *   _DELTA */
+                                     *   _DELTA, _DEFERRED */
     bool report;                    /**< Its counts become the CullStatus of the view */
     box_gpu_cull_frustum_t frustum; /**< Its planes and smallest size */
 } box_gpu_cull_desc_t;
@@ -369,9 +374,8 @@ typedef struct box_gpu_cull_uniforms_t {
  * cascades of its shadows, frustum 0 being the view, or the frustum of probe captures */
 typedef struct box_gpu_cull_group_t {
     int32_t slot;                   /**< Slot of its view in the view buffer */
-    bool casters;                   /**< It holds the cascades of a view with receiver masks,
-                                     *   recorded after the depth prepass of the view
-                                     *   (box_gpu_cull_record_casters) */
+    bool casters;                   /**< It holds cascades culled in the late phase against
+                                     *   receiver masks (BOX_GPU_CULL_DEFERRED) */
     int32_t first_view;             /**< First of its cull views */
     int32_t view_count;             /**< Its cull views, at most BOX_GPU_CULL_GROUP_VIEWS */
     int32_t first_dispatch;         /**< First of its dispatches */
@@ -638,7 +642,8 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t pool_runs;            /**< box_gpu_cull_lod_t, the cull_pool dispatches */
     ecs_map_t pool_index;           /**< Key to pool plus one, of the view being pooled */
     bool pooling;                   /**< The groups being added pool their draws */
-    bool casters;                   /**< The groups being added are casters groups */
+    bool casters;                   /**< The groups being added hold cascades culled against
+                                     *   receiver masks */
     box_gpu_receivers_t receivers;  /**< The receiver masks of the target */
     uint32_t draw_serial;           /**< Draw runs begun, the serial of the last one */
     int32_t lod_levels;             /**< Levels of detail of the group being added, 0 for none */
@@ -993,8 +998,8 @@ void box_gpu_cull_record(
     WGPUCommandEncoder encoder,
     int32_t slot);
 
-/** Check whether the cascades of a view cull their casters by receiver masks, recorded with
- * box_gpu_cull_record_casters after the depth prepass of the view.
+/** Check whether the cascades of a view cull their casters by receiver masks in its late phase,
+ * which box_gpu_cull_record_casters records before.
  *
  * @param gpu The backend
  * @param slot Slot of the view in the view buffer
@@ -1004,12 +1009,13 @@ bool box_gpu_cull_masked(
     box_gpu_t *gpu,
     int32_t slot);
 
-/** Record the receiver masks of a view from the depth its prepass drew, then the cull of its
- * cascades against them. Call after the depth prepass, before the cascades render.
+/** Record the receiver masks of a view from the depth its early prepass drew, which the late
+ * phase culls its cascades against. Call after box_gpu_cull_record_hiz, before
+ * box_gpu_cull_record_late.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
- * @param depth The depth of the view, NULL when it drew no prepass, which keeps every caster
+ * @param depth The depth of the view
  * @param blended Its depth with its blended surfaces, NULL for none
  * @param width Width of the depth
  * @param height Height of the depth
@@ -1117,19 +1123,31 @@ bool box_gpu_cull_occludes(
     box_gpu_t *gpu,
     int32_t slot);
 
-/** Record the late phase of a view: its pyramid built from the depth of the early draw, then
- * the dispatches that test what the early draw left out against it, which a mesh draw with a
- * history gets in its late arguments and appended to its early ones.
+/** Record the pyramid of a view from the depth of its early draw, which its late phase tests
+ * against. Call before box_gpu_cull_record_late.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param depth The depth the early draw wrote
  * @param slot Slot of the view in the view buffer
  */
-void box_gpu_cull_record_late(
+void box_gpu_cull_record_hiz(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     WGPUTextureView depth,
+    int32_t slot);
+
+/** Record the late phase of a view: the dispatches that test what the early draw left out
+ * against its pyramid, which a mesh draw with a history gets in its late arguments and appended
+ * to its early ones, and those of its cascades culled against receiver masks.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param slot Slot of the view in the view buffer
+ */
+void box_gpu_cull_record_late(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
     int32_t slot);
 
 /** Copy the counters of the views of a target for the status of their culling.
