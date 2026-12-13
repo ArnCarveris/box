@@ -553,3 +553,29 @@ void Placement_program_count(void) {
     test_int(cached[1], cached[0]);
     test_int(cached[2], cached[0]);
 }
+
+void Placement_unread_object_keeps_tiles(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    ecs_entity_t marker = ecs_new_w_id(world, ecs_lookup(world, "PlMarker"));
+    ecs_set(world, marker, Position, {10, 0, 10});
+    ecs_entity_t area = pl_area(world, terrain, "PlAvoid", 160);
+    ecs_entity_t other = ecs_new_w_id(world, ecs_lookup(world, "PlMarker"));
+    box_render_gpu_stats_t before, after;
+    int32_t i;
+    pl_settle(world, area);
+    test_bool(box_render_gpu_stats(world, &before), true);
+    for (i = 0; i < 60; i ++) {
+        ecs_set(world, other, Position, {100.5f + (float)(i % 2) * 0.25f, 0, 0});
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_gpu_stats(world, &after), true);
+    const PcgStatus *s = ecs_get(world, area, PcgStatus);
+    test_assert(s != NULL);
+    test_int(s->pending, 0);
+    test_int(after.count.pcg_jobs, before.count.pcg_jobs);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

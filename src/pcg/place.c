@@ -1507,23 +1507,6 @@ void box_pcg_batch_fini(
     ecs_vec_fini_t(NULL, &b->passes, uint32_t);
 }
 
-void box_pcg_place_touch(
-    box_pcg_area_t *a,
-    const double rect[4])
-{
-    box_pcg_gpu_area_t *p = a->place;
-    ecs_map_iter_t it = p ? ecs_map_iter(&p->tiles) : (ecs_map_iter_t){0};
-    while (p && ecs_map_next(&it)) {
-        box_pcg_tile_t *t = ecs_map_ptr(&it);
-        double m = box_pcg_class_margin(p, t->c) + p->program.reach[t->c];
-        if (rect[0] - p->frame[0] <= t->rect[2] + m && rect[2] - p->frame[0] >= t->rect[0] - m &&
-            rect[1] - p->frame[2] <= t->rect[3] + m && rect[3] - p->frame[2] >= t->rect[1] - m)
-        {
-            t->inputs = 0;
-        }
-    }
-}
-
 void box_pcg_place_objects(
     const box_pcg_area_t *a,
     const double rect[4],

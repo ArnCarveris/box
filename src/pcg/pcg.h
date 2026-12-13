@@ -1334,15 +1334,6 @@ void box_pcg_place_frame(
     ecs_world_t *world,
     box_pcg_world_t *pw);
 
-/** Mark the tiles of an area that places on the GPU over a rectangle to run again.
- *
- * @param a The area runtime
- * @param rect Absolute rectangle
- */
-void box_pcg_place_touch(
-    box_pcg_area_t *a,
-    const double rect[4]);
-
 /** Get the objects an area that places on the GPU placed within a rectangle, from its records.
  *
  * @param a The area runtime

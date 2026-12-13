@@ -1923,7 +1923,8 @@
                     "relations",
                     "invalidation",
                     "no_ground_readback",
-                    "program_count"
+                    "program_count",
+                    "unread_object_keeps_tiles"
                 ]
             },
             {

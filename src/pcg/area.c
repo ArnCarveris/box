@@ -831,7 +831,6 @@ void box_pcg_area_touch(
     const double rect[4])
 {
     box_pcg_cache_drop(a, rect, 0, NULL, NULL);
-    box_pcg_place_touch(a, rect);
     ecs_map_iter_t it = ecs_map_iter(&a->chunks);
     while (ecs_map_next(&it)) {
         box_pcg_chunk_t *c = ecs_map_ptr(&it);
