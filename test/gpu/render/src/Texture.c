@@ -970,6 +970,79 @@ void Texture_gpu_orm_mip_stored_average(void) {
     ecs_fini(world);
 }
 
+void Texture_gpu_orm_graph_mip_stored_average(void) {
+    // lighting_fixes/albedo_mips
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    int32_t c;
+    ecs_entity_t uv = ecs_new(world), u = ecs_new(world), cell = ecs_new(world);
+    ecs_entity_t stripe = ecs_new(world), orm = ecs_new(world);
+    ecs_set(world, uv, TexCoords, {.scale = 8});
+    ecs_set(world, u, TexSplit, {.input = uv, .channel = ChannelR});
+    ecs_set(world, cell, TexFract, {.input = u});
+    ecs_set(world, stripe, TexStep, {.input = cell, .edge_value = {0.5f, 0.5f, 0.5f, 0.5f}});
+    ecs_set(world, orm, TexCombine, {.g = stripe, .r_value = 1, .b_value = 1, .a_value = 1});
+    ecs_entity_t checker_tex = ecs_new(world);
+    ecs_set(world, checker_tex, TextureGraph, {.output = orm, .width = 16, .height = 16,
+        .format = GraphLinear});
+    ecs_entity_t half_orm = ecs_new(world);
+    ecs_set(world, half_orm, TexCombine, {.r_value = 1, .g_value = 0.5f, .b_value = 1,
+        .a_value = 1});
+    ecs_entity_t half_tex = ecs_new(world);
+    ecs_set(world, half_tex, TextureGraph, {.output = half_orm, .width = 16, .height = 16,
+        .format = GraphLinear});
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 6});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {
+        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}},
+        .lighting.enabled = true});
+    ecs_entity_t light = ecs_new(world);
+    ecs_set(world, light, Position, {0, 0, 3});
+    ecs_set(world, light, PointLight, {.intensity = 2 * GLM_PIf, .range = 20});
+    ecs_entity_t far = ecs_new(world);
+    ecs_set(world, far, Position, {-1.5f, 0, 0});
+    ecs_set(world, far, Quad, {2.5f, 2.5f});
+    ecs_set(world, far, Rgb, {255, 255, 255});
+    ecs_set(world, far, PbrMaterial, {.metallic = 1, .roughness = 1});
+    ecs_set(world, far, PbrTextures, {.orm = checker_tex});
+    ecs_set(world, far, TextureTransform, {.scale_x = 64, .scale_y = 64});
+    ecs_entity_t flat = ecs_new(world);
+    ecs_set(world, flat, Position, {1.5f, 0, 0});
+    ecs_set(world, flat, Quad, {2.5f, 2.5f});
+    ecs_set(world, flat, Rgb, {255, 255, 255});
+    ecs_set(world, flat, PbrMaterial, {.metallic = 1, .roughness = 1});
+    ecs_set(world, flat, PbrTextures, {.orm = half_tex});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "rough_graph.png",
+        .resolution_scale = 1});
+    for (c = 0; c < 10; c ++) {
+        ecs_progress(world, 0);
+        box_render_sync(world);
+    }
+
+    char *path = flecs_asprintf("%s/rough_graph.png", tmp);
+    int w = 0, h = 0, n = 0;
+    unsigned char *img = stbi_load(path, &w, &h, &n, 4);
+    test_assert(img != NULL);
+    unsigned char *averaged = &img[(16 * 64 + 29) * 4];
+    unsigned char *reference = &img[(16 * 64 + 34) * 4];
+    test_assert(reference[1] > 60);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs(averaged[c] - reference[c]) < 12);
+    }
+
+    stbi_image_free(img);
+    ecs_os_free(path);
+    ecs_fini(world);
+}
+
 void Texture_gpu_mip_data_then_color(void) {
     // lighting_fixes/albedo_mips
     ecs_world_t *world = ecs_init();

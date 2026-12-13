@@ -974,6 +974,7 @@ static void box_gpu_shader_release(
 
     if (handle == BOX_RENDER_SHADER_BLIT) {
         box_gpu_pipeline_set_fini(&gpu->blits);
+        box_gpu_compute_set_release(&gpu->mips_stored);
     } else if (box_render_is_mesh(handle) || handle == BOX_RENDER_SHADER_SHAPE2D)
     {
         box_gpu_forward_reset(gpu, false);

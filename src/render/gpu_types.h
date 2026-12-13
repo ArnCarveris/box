@@ -407,13 +407,16 @@ typedef enum box_gpu_mip_space_t {
                                      *   layers */
 } box_gpu_mip_space_t;
 
-/** The views and blit groups that render the mip levels of a texture, each from the level
- * above it, in one format */
+/** The views and groups that make the mip levels of a texture, each from the level above it, in
+ * one format: blit groups of render passes, or the groups of the mip dispatches of blit.wgsl that
+ * store the levels of an RGBA8Unorm texture with storage usage */
 typedef struct box_gpu_mip_chain_t {
     WGPUTextureFormat format;       /**< Format of the views */
     uint32_t levels;                /**< Levels of the texture */
+    bool stored;                    /**< The groups are those of the mip dispatches */
     WGPUTextureView *views;         /**< View of each level */
-    WGPUBindGroup *groups;          /**< Blit group that samples each level, but the last */
+    WGPUBindGroup *groups;          /**< Group that samples each level, but the last, and with
+                                     *   stored writes the next */
 } box_gpu_mip_chain_t;
 
 /** A page of small textures of one size, format, mip count and usage: a 2D array texture whose
@@ -872,6 +875,9 @@ typedef struct box_gpu_t {
     WGPUPipelineLayout blit_pipeline_layout; /**< Pipeline layout of the blit */
     WGPUSampler sampler;            /**< Linear sampler of the blit */
     box_gpu_pipeline_set_t blits;   /**< Blit pipeline per color format */
+    WGPUBindGroupLayout mip_layout; /**< Bind group layout of the mip dispatches of blit.wgsl */
+    WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mip dispatches */
+    box_gpu_compute_set_t mips_stored; /**< Pipeline of the mip dispatches */
     struct box_gpu_progress_t *progress; /**< The startup progress pass, ready before any
                                      *   other shader (gpu_progress.c) */
     WGPUBindGroupLayout view_layout; /**< Bind group layout of the view uniforms */

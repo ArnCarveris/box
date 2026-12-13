@@ -210,8 +210,19 @@ static void box_gpu_blit_init(
         .lodMaxClamp = 32,
         .maxAnisotropy = 1
     };
+    WGPUBindGroupLayoutEntry mip[3] = {
+        box_gpu_entry_texture(0, WGPUShaderStage_Compute, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, WGPUShaderStage_Compute, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_storage_texture(2, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_TEXTURE_FORMAT,
+            WGPUTextureViewDimension_2D)
+    };
     gpu->blit_layout = box_gpu_bind_layout_create(gpu, &layout);
     gpu->blit_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->blit_layout);
+    gpu->mip_layout = box_gpu_bind_layout_create(gpu,
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mip });
+    gpu->mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->mip_layout);
     gpu->sampler = box_gpu_sampler(gpu, &sampler);
 }
 
@@ -1060,11 +1071,14 @@ static void box_gpu_fini(
     }
 
     box_gpu_pipeline_set_fini(&gpu->blits);
+    box_gpu_compute_set_release(&gpu->mips_stored);
     box_gpu_pipelines_fini(gpu);
     box_gpu_capture_writer_fini(gpu);
     box_gpu_layout_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->mip_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->mip_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
     BOX_GPU_RELEASE(gpu->device, wgpuDeviceRelease);
     gpu->paced_device = NULL;

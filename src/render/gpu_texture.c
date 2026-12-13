@@ -3,7 +3,8 @@
  * @brief Textures, their mip chains, samplers and placeholders of the webgpu backend.
  *
  * A texture is uploaded into its first mip level; the blit pipeline renders every further
- * level from the one above it, in linear light for the color layers.
+ * level from the one above it, in linear light for the color layers. The levels of an RGBA8Unorm
+ * texture with storage usage that average their stored values are mip dispatches instead.
  *
  * A single channel texture is R8Unorm, sampled and averaged as stored by every layer.
  */
@@ -343,6 +344,21 @@ done:
     return;
 }
 
+/** Check whether the levels of a texture in a format are stored by the mip dispatches of
+ * blit.wgsl: an RGBA8Unorm texture with storage usage whose levels average its stored values.
+ *
+ * @param tex The texture
+ * @param format Format of the levels
+ * @return Whether its levels are stored
+ */
+static bool box_gpu_texture_stored(
+    const box_gpu_texture_t *tex,
+    WGPUTextureFormat format)
+{
+    return format == BOX_GPU_TEXTURE_FORMAT && tex->format == BOX_GPU_TEXTURE_FORMAT &&
+        (wgpuTextureGetUsage(tex->texture) & WGPUTextureUsage_StorageBinding);
+}
+
 /** Get the mip chain of a texture in a format, made again when it has another format.
  *
  * @param gpu The backend
@@ -365,12 +381,25 @@ static box_gpu_mip_chain_t* box_gpu_texture_chain(
     c = tex->chain = ecs_os_calloc_t(box_gpu_mip_chain_t);
     c->format = format;
     c->levels = tex->mips;
+    c->stored = box_gpu_texture_stored(tex, format);
     c->views = ecs_os_calloc_n(WGPUTextureView, (int32_t)tex->mips);
     c->groups = ecs_os_calloc_n(WGPUBindGroup, (int32_t)tex->mips);
     for (level = 0; level < tex->mips; level ++) {
         c->views[level] = box_gpu_texture_level_view(tex->texture, format, level, 1,
             tex->layer);
-        if (level) {
+        if (level && c->stored) {
+            WGPUBindGroupEntry entries[3] = {
+                { .binding = 0, .textureView = c->views[level - 1] },
+                { .binding = 1, .sampler = gpu->sampler },
+                { .binding = 2, .textureView = c->views[level] }
+            };
+            c->groups[level - 1] = wgpuDeviceCreateBindGroup(gpu->device,
+                &(WGPUBindGroupDescriptor){
+                    .layout = gpu->mip_layout,
+                    .entryCount = 3,
+                    .entries = entries
+                });
+        } else if (level) {
             c->groups[level - 1] = box_gpu_texture_blit_group(gpu, c->views[level - 1]);
         }
     }
@@ -838,12 +867,14 @@ bool box_gpu_texture_output_blit(
  * @param tex The texture
  * @param space BOX_GPU_MIP_SRGB or BOX_GPU_MIP_LINEAR
  * @param encoder The encoder the passes are recorded in
+ * @param pass The compute pass of the stored levels, begun on use and ended before a render pass
  */
 static void box_gpu_texture_mip_chain(
     box_gpu_t *gpu,
     box_gpu_texture_t *tex,
     box_gpu_mip_space_t space,
-    WGPUCommandEncoder encoder)
+    WGPUCommandEncoder encoder,
+    WGPUComputePassEncoder *pass)
 {
     if (tex->single) {
         space = BOX_GPU_MIP_LINEAR;
@@ -853,16 +884,36 @@ static void box_gpu_texture_mip_chain(
         ? BOX_GPU_TEXTURE_SINGLE
         : tex->format != BOX_GPU_TEXTURE_FORMAT ? tex->format
         : space == BOX_GPU_MIP_SRGB ? BOX_GPU_TEXTURE_SRGB : BOX_GPU_TEXTURE_FORMAT;
-    WGPURenderPipeline pipeline = box_gpu_blit_pipeline(gpu, format);
+    bool stored = box_gpu_texture_stored(tex, format);
+    WGPUComputePipeline compute = stored
+        ? box_gpu_compute_set_pipeline(&gpu->mips_stored, 0) : NULL;
+    WGPURenderPipeline pipeline = stored ? NULL : box_gpu_blit_pipeline(gpu, format);
     uint32_t level;
-    if (!pipeline) {
+    if (!pipeline && !compute) {
         goto done;
+    }
+
+    if (!stored && *pass) {
+        box_gpu_compute_pass_end(*pass);
+        *pass = NULL;
+    }
+
+    if (stored && !*pass) {
+        *pass = box_gpu_compute_pass(gpu, encoder, NULL, "texture mips");
+        box_gpu_compute_bind_pipeline(*pass, compute);
     }
 
     box_gpu_mip_chain_t *c = box_gpu_texture_chain(gpu, tex, format);
     for (level = 1; level < tex->mips; level ++) {
-        box_gpu_texture_blit_with(gpu, encoder, pipeline, c->groups[level - 1],
-            c->views[level]);
+        uint32_t width = tex->width >> level, height = tex->height >> level;
+        if (stored) {
+            box_gpu_compute_bind_group(*pass, 0, c->groups[level - 1], 0, NULL);
+            box_gpu_compute_dispatch(*pass, ((width ? width : 1) + 7) / 8,
+                ((height ? height : 1) + 7) / 8, 1);
+        } else {
+            box_gpu_texture_blit_with(gpu, encoder, pipeline, c->groups[level - 1],
+                c->views[level]);
+        }
     }
 
     if (!tex->output) {
@@ -917,7 +968,10 @@ void box_gpu_texture_mips(
     }
 
     box_gpu_texture_mips_usage(gpu, packet);
+    box_gpu_compute_set_update(gpu, &gpu->mips_stored, BOX_RENDER_SHADER_BLIT,
+        &(box_gpu_compute_entry_t){ gpu->mip_pipeline_layout, "mip", NULL }, 1);
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    WGPUComputePassEncoder pass = NULL;
     uint32_t passes = 0;
     for (i = 0; i < count; i ++) {
         uint32_t handle = *ecs_vec_get_t(&gpu->mips, uint32_t, i);
@@ -931,16 +985,26 @@ void box_gpu_texture_mips(
         }
 
         if (passes && passes + tex->mips > BOX_GPU_MIP_PASSES) {
+            if (pass) {
+                box_gpu_compute_pass_end(pass);
+                pass = NULL;
+            }
+
             box_gpu_submit(gpu, encoder);
             encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
             passes = 0;
         }
 
-        passes += tex->mips;
-        box_gpu_texture_mip_chain(gpu, tex, tex->space, encoder);
+        passes += tex->space != BOX_GPU_MIP_SRGB && box_gpu_texture_stored(tex, tex->format)
+            ? 0 : tex->mips;
+        box_gpu_texture_mip_chain(gpu, tex, tex->space, encoder, &pass);
         if (!tex->mipped) {
             *ecs_vec_get_t(&gpu->mips, uint32_t, kept ++) = handle;
         }
+    }
+
+    if (pass) {
+        box_gpu_compute_pass_end(pass);
     }
 
     box_gpu_submit(gpu, encoder);
