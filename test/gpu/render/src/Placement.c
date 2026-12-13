@@ -34,6 +34,15 @@ typedef struct pl_instance_t {
     double p[3];            /**< Its position */
 } pl_instance_t;
 
+/** An instance a test expects */
+typedef struct pl_want_t {
+    ecs_entity_t prefab;    /**< Its prefab */
+    double x, y, z;         /**< Its position */
+    double yaw;             /**< Its yaw */
+    double sx, sy;          /**< Its scale along X and Y */
+    bool found;             /**< Whether an instance matched it */
+} pl_want_t;
+
 /** Create a headless world that renders on the main thread and run the scene and the rules.
  *
  * @param terrain Receives the terrain
@@ -84,7 +93,7 @@ static ecs_entity_t pl_area(
     ecs_set(world, area, Position, {0, 0, 0});
     ecs_set(world, area, Rectangle, {{size, size}});
     ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, rule), .seed = 3,
-        .ground = terrain, .gpu = true});
+        .ground = terrain, .gpu = true, .entity_radius = 1e6});
 
     return area;
 }
@@ -1430,6 +1439,12 @@ void Placement_scatter_lowered(void) {
 void Placement_path_place_lowered(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = pl_world(&terrain);
+    char *file = box_app_locate("test/assets/pcg/scatter.flecs");
+    test_assert(file != NULL);
+    test_assert(ecs_script_run_file(world, file) == 0);
+    ecs_os_free(file);
+    ecs_set(world, ecs_lookup(world, "place_walker"), Position, {0, 30, 7});
+    ecs_entity_t land = ecs_lookup(world, "sc_land");
     ecs_entity_t wall = ecs_new_w_id(world, EcsPrefab);
     ecs_set(world, wall, Box, {6, 2, 0.5f});
     ecs_set(world, wall, PcgInstancing, {InstanceEntity});
@@ -1439,83 +1454,108 @@ void Placement_path_place_lowered(void) {
     ecs_entity_t skirt = ecs_new_w_id(world, EcsPrefab);
     ecs_set(world, skirt, Box, {1, 1, 1});
     ecs_set(world, skirt, PcgInstancing, {InstanceEntity});
-    PathPlace config = { .mode = PathPlaceFit, .items = {{wall, 6, 1}}, .joint = joint,
-        .spacing = 1, .stretch = true, .scale_min = 1, .scale_max = 1, .level = true,
-        .ground = terrain, .ground_mode = PathGroundStepped, .sink = 0.2f, .skirt = skirt };
     ecs_entity_t path = ecs_new(world);
-    ecs_set(world, path, Path3D, {.start = {-30, 0, -10}});
     Path3D *p3 = ecs_ensure(world, path, Path3D);
+    p3->start[0] = -30;
+    p3->start[2] = -10;
     *ecs_vec_append_t(NULL, &p3->segments, PathSegment3D) =
         (PathSegment3D){ .kind = PathLine, .end = {30, 0, -10} };
     *ecs_vec_append_t(NULL, &p3->segments, PathSegment3D) =
         (PathSegment3D){ .kind = PathLine, .end = {30, 0, 25} };
     ecs_modified(world, path, Path3D);
-    config.path = path;
-    ecs_entity_t cpu = ecs_new(world);
-    ecs_set(world, cpu, Position, {0, 0, 0});
-    ecs_set_ptr(world, cpu, PathPlace, &config);
-    config.gpu = true;
-    ecs_entity_t gpu = ecs_new(world);
-    ecs_set(world, gpu, Position, {0, 0, 0});
-    ecs_set_ptr(world, gpu, PathPlace, &config);
+    PathPlace config = { .path = path, .mode = PathPlaceFit, .items = {{wall, 6, 1}},
+        .joint = joint, .spacing = 1, .stretch = true, .scale_min = 1, .scale_max = 1,
+        .level = true, .ground = land, .ground_mode = PathGroundStepped, .sink = 0.2f,
+        .skirt = skirt };
+    ecs_entity_t place = ecs_new(world);
+    ecs_set(world, place, Position, {0, 0, 0});
+    ecs_set_ptr(world, place, PathPlace, &config);
     ecs_entity_t area = 0;
-    int32_t i, k, n = 0;
-    for (i = 0; i < PL_FRAMES && (!area || !n); i ++) {
+    int32_t i, k, e;
+    for (i = 0; i < PL_FRAMES && !area; i ++) {
         ecs_progress(world, PL_DELTA);
         box_render_sync(world);
-        ecs_iter_t it = ecs_children(world, gpu);
+        ecs_iter_t it = ecs_children(world, place);
         while (ecs_children_next(&it)) {
             for (k = 0; k < it.count; k ++) {
                 area = ecs_has(world, it.entities[k], PcgArea) ? it.entities[k] : area;
             }
         }
-
-        const PathPlaceStatus *cs = ecs_get(world, cpu, PathPlaceStatus);
-        n = cs && !cs->waiting && cs->evaluations ? cs->instances : 0;
     }
 
     test_assert(area != 0);
-    test_assert(n > 4);
     pl_settle(world, area);
     for (i = 0; i < 4; i ++) {
         ecs_progress(world, PL_DELTA);
         box_render_sync(world);
     }
 
-    const PathPlaceStatus *gs = ecs_get(world, gpu, PathPlaceStatus);
-    const PathPlaceStatus *cs = ecs_get(world, cpu, PathPlaceStatus);
-    const ecs_entity_t *cpu_insts = box_path_place_instances(world, cpu, &n);
-    ecs_vec_t v;
-    pl_collect(world, area, &v);
-    const pl_instance_t *o = ecs_vec_first_t(&v, pl_instance_t);
-    test_int(gs->items, cs->items);
-    test_int(gs->points, cs->points);
-    test_int(gs->instances, ecs_vec_count(&v));
-    test_int(ecs_vec_count(&v), n);
-    for (i = 0; i < ecs_vec_count(&v); i ++) {
-        ecs_entity_t e = 0;
-        uint64_t id = o[i].id;
-        ecs_entity_t inst = box_pcg_instance(world, area, id);
-        const Rotation *gr = ecs_get(world, inst, Rotation);
-        const Scale *gsc = ecs_get(world, inst, Scale);
-        for (k = 0; k < n && !e; k ++) {
-            const Position *cp = ecs_get(world, cpu_insts[k], Position);
-            bool same = ecs_get_target(world, cpu_insts[k], EcsIsA, 0) == o[i].prefab &&
-                fabs(cp->x - o[i].p[0]) < 0.01 && fabs(cp->z - o[i].p[2]) < 0.01;
-            e = same ? cpu_insts[k] : 0;
+    pl_want_t want[40];
+    int32_t n = 0;
+    for (i = 0; i < 16; i ++) {
+        bool first = i < 10;
+        double stretch = first ? 1.0 : 35.0 / 36.0;
+        double dx = first ? 1.0 : 0.0, dz = first ? 0.0 : 1.0;
+        double cx = first ? -27.0 + 6.0 * i : 30.0;
+        double cz = first ? -10.0 : -10.0 + (i - 10 + 0.5) * 35.0 / 6.0;
+        double half = 3.0 * stretch, lo = 1e30, hi = -1e30;
+        for (e = 0; e < 2; e ++) {
+            double gx = cx + (e ? half : -half) * dx;
+            double t = gx <= 0 ? 0 : gx >= 10 ? 1 : gx / 10;
+            double g = 20.0 * t * t * (3.0 - 2.0 * t);
+            lo = g < lo ? g : lo;
+            hi = g > hi ? g : hi;
         }
 
-        test_assert(e != 0);
-        const Position *cp = ecs_get(world, e, Position);
-        const Rotation *cr = ecs_get(world, e, Rotation);
-        const Scale *cs2 = ecs_get(world, e, Scale);
-        test_assert(fabs(cp->y - o[i].p[1]) < 0.3);
-        test_assert(fabs(cr->y - gr->y) < 1e-3);
-        test_assert(fabs(cs2->x - gsc->x) < 1e-3);
-        test_assert(fabs(cs2->y - gsc->y) < 0.3);
+        double yaw = first ? 0.0 : -GLM_PI_2;
+        want[n++] = (pl_want_t){ wall, cx, hi - 0.2, cz, yaw, stretch, 1.0, false };
+        want[n++] = (pl_want_t){ skirt, cx, hi - 0.2, cz, yaw, 6.0 * stretch,
+            hi - lo + 0.2, false };
     }
 
-    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    want[n++] = (pl_want_t){ joint, 30, 20 - 0.2, -10, -GLM_PI_4, 1.0, 1.0, false };
+    const PathPlaceStatus *ps = ecs_get(world, place, PathPlaceStatus);
+    test_bool(ps->waiting, false);
+    test_bool(ps->invalid, false);
+    test_int(ps->items, 16);
+    test_int(ps->points, 1);
+    test_int(ps->skirts, 16);
+    test_int(ps->instances, 33);
+    ecs_iter_t it = ecs_children(world, area);
+    int32_t found = 0;
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            const Position *pos = ecs_get(world, it.entities[i], Position);
+            const Rotation *rot = ecs_get(world, it.entities[i], Rotation);
+            const Scale *sc = ecs_get(world, it.entities[i], Scale);
+            ecs_entity_t prefab = ecs_get_target(world, it.entities[i], EcsIsA, 0);
+            if (!box_pcg_instance_id(world, it.entities[i]) || !pos || !rot || !sc) {
+                continue;
+            }
+
+            int32_t m = -1;
+            for (k = 0; k < n && m < 0; k ++) {
+                m = !want[k].found && want[k].prefab == prefab &&
+                    fabs(want[k].x - pos->x) < 0.01 && fabs(want[k].z - pos->z) < 0.01 ? k : -1;
+            }
+
+            test_assert(m >= 0);
+            want[m].found = true;
+            test_assert(fabs(want[m].y - pos->y) < 0.1);
+            test_assert(fabs(want[m].yaw - rot->y) < 1e-3);
+            test_assert(fabs(want[m].sx - sc->x) < 1e-3);
+            test_assert(fabs(want[m].sy - sc->y) < 0.1);
+            test_assert(fabs(sc->z - 1.0) < 1e-3);
+            found ++;
+        }
+    }
+
+    test_int(found, 33);
+    test_int(n, 33);
+    for (i = 0; i < n; i ++) {
+        test_assert(want[i].found);
+    }
+
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
