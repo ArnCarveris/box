@@ -13,7 +13,8 @@
             "../../../src/render",
             "../../../src/spatial",
             "../../../src/texture",
-            "../../../src/terrain"
+            "../../../src/terrain",
+            "../../../src/pcg"
         ]
     },
     "test": {
@@ -34,6 +35,29 @@
                     "remove_area_deletes_instances",
                     "when_materials",
                     "material_productions"
+                ]
+            },
+            {
+                "id": "PcgIds",
+                "testcases": [
+                    "mix",
+                    "hash",
+                    "random",
+                    "cell",
+                    "value"
+                ]
+            },
+            {
+                "id": "PcgProgram",
+                "testcases": [
+                    "scatter_words",
+                    "root_seed",
+                    "choice_options",
+                    "nested_clusters",
+                    "strata_and_imports",
+                    "finer_reader_demoted",
+                    "unsupported",
+                    "conditions"
                 ]
             },
             {

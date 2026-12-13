@@ -5,7 +5,7 @@
  * entity or tiles over its shape; each keeps what lands in it, so neighbors join without doubles.
  */
 
-#include "pcg.h"
+#include "place.h"
 #include "../terrain/terrain.h"
 #include "../terrain/tileset.h"
 #include <math.h>
@@ -1294,6 +1294,27 @@ static void BoxPcgUpdate(
 
     ecs_os_free(valid);
     ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
+}
+
+bool box_pcg_area_gpu_compile(
+    const ecs_world_t *world,
+    ecs_entity_t area,
+    box_pcg_gpu_t *out)
+{
+    const PcgAreaState *s = ecs_get(world, area, PcgAreaState);
+    ecs_entity_t system = ecs_lookup(world, "box.world.PcgUpdate");
+    const ecs_system_t *sys = system ? ecs_system_get(world, system) : NULL;
+    box_pcg_area_t *a = s ? s->area : NULL;
+    const Terrain *terrain = a && a->ground ? ecs_get(world, a->ground, Terrain) : NULL;
+    double frame[3] = {0, 0, 0};
+    bool result = a && sys && sys->ctx && terrain;
+    if (result) {
+        box_terrain_origin(world, a->ground, frame);
+        box_pcg_gpu_compile(world, sys->ctx, a, frame,
+            terrain->tile_size > 0 ? (double)terrain->tile_size : 32.0, out);
+    }
+
+    return result;
 }
 
 ecs_entity_t box_pcg_instance(
