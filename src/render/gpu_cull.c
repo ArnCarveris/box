@@ -112,6 +112,10 @@ void box_gpu_cull_init(
     ecs_vec_init_t(NULL, &c->lod_jobs, box_gpu_cull_lod_job_t, 0);
     ecs_vec_init_t(NULL, &c->lod_late, box_gpu_cull_lod_job_t, 0);
     ecs_vec_init_t(NULL, &c->lods, box_gpu_cull_lod_t, 0);
+    ecs_vec_init_t(NULL, &c->pools, box_gpu_cull_pool_t, 0);
+    ecs_vec_init_t(NULL, &c->pool_jobs, box_gpu_cull_lod_job_t, 0);
+    ecs_vec_init_t(NULL, &c->pool_runs, box_gpu_cull_lod_t, 0);
+    ecs_map_init(&c->pool_index, NULL);
     ecs_vec_init_t(NULL, &c->arg_data, uint32_t, 0);
     ecs_vec_init_t(NULL, &c->order, uint64_t, 0);
 }
@@ -169,6 +173,10 @@ void box_gpu_cull_fini(
     ecs_vec_fini_t(NULL, &c->lod_jobs, box_gpu_cull_lod_job_t);
     ecs_vec_fini_t(NULL, &c->lod_late, box_gpu_cull_lod_job_t);
     ecs_vec_fini_t(NULL, &c->lods, box_gpu_cull_lod_t);
+    ecs_vec_fini_t(NULL, &c->pools, box_gpu_cull_pool_t);
+    ecs_vec_fini_t(NULL, &c->pool_jobs, box_gpu_cull_lod_job_t);
+    ecs_vec_fini_t(NULL, &c->pool_runs, box_gpu_cull_lod_t);
+    ecs_map_fini(&c->pool_index);
     c->bound = false;
     BOX_GPU_RELEASE(c->uniforms, wgpuBufferRelease);
     BOX_GPU_RELEASE(c->jobs, wgpuBufferRelease);
@@ -206,6 +214,7 @@ static bool box_gpu_cull_pipelines(
         [BOX_GPU_CULL_SCAN] = { c->pipeline_layout, "cull_scan" },
         [BOX_GPU_CULL_WRITE] = { c->pipeline_layout, "cull_write" },
         [BOX_GPU_CULL_LOD] = { c->pipeline_layout, "cull_lod" },
+        [BOX_GPU_CULL_POOL] = { c->pipeline_layout, "cull_pool" },
         [BOX_GPU_HIZ_FIRST] = { c->hiz_first_pipeline_layout, "hiz_first" },
         [BOX_GPU_HIZ_REDUCE] = { c->hiz_reduce_pipeline_layout, "hiz_reduce" }
     };
@@ -617,28 +626,32 @@ static void box_gpu_cull_tables(
     }
 }
 
-/** Append the level jobs of the target after its cull jobs and the uniforms of their
- * cull_lod dispatches.
+/** Append jobs of the target after its cull jobs and the uniforms of their dispatches: the
+ * level jobs of the cull_lod dispatches or the pool jobs of the cull_pool dispatches.
  *
  * @param gpu The backend
+ * @param jobs The jobs, box_gpu_cull_lod_job_t
+ * @param dispatches Their dispatches, box_gpu_cull_lod_t
  */
 static void box_gpu_cull_lod_upload(
-    box_gpu_t *gpu)
+    box_gpu_t *gpu,
+    const ecs_vec_t *jobs,
+    ecs_vec_t *dispatches)
 {
     box_gpu_cull_t *c = gpu->cull;
     uint32_t first = (uint32_t)ecs_vec_count(&c->job_data);
-    int32_t i, count = ecs_vec_count(&c->lod_jobs);
+    int32_t i, count = ecs_vec_count(jobs);
     if (!count) {
         goto done;
     }
 
-    box_gpu_cull_job_t *jobs = ecs_vec_grow_t(NULL, &c->job_data, box_gpu_cull_job_t, count);
+    box_gpu_cull_job_t *out = ecs_vec_grow_t(NULL, &c->job_data, box_gpu_cull_job_t, count);
     for (i = 0; i < count; i ++) {
-        jobs[i] = ecs_vec_get_t(&c->lod_jobs, box_gpu_cull_lod_job_t, i)->job;
+        out[i] = ecs_vec_get_t(jobs, box_gpu_cull_lod_job_t, i)->job;
     }
 
-    for (i = 0; i < ecs_vec_count(&c->lods); i ++) {
-        box_gpu_cull_lod_t *l = ecs_vec_get_t(&c->lods, box_gpu_cull_lod_t, i);
+    for (i = 0; i < ecs_vec_count(dispatches); i ++) {
+        box_gpu_cull_lod_t *l = ecs_vec_get_t(dispatches, box_gpu_cull_lod_t, i);
         box_gpu_cull_uniforms_t u = ecs_vec_get_t(
             &c->groups, box_gpu_cull_group_t, l->group)->base;
         u.jobs[0] = first + l->first;
@@ -687,7 +700,8 @@ void box_gpu_cull_upload(
 
     box_gpu_cull_counters(c);
     box_gpu_cull_tables(gpu);
-    box_gpu_cull_lod_upload(gpu);
+    box_gpu_cull_lod_upload(gpu, &c->lod_jobs, &c->lods);
+    box_gpu_cull_lod_upload(gpu, &c->pool_jobs, &c->pool_runs);
     uint64_t uniforms = (uint64_t)ecs_vec_count(&c->uniform_data);
     bool uniforms_new = box_gpu_buffer_reserve(gpu, &c->uniforms, &c->uniforms_size,
         uniforms > BOX_GPU_CULL_FRUSTUMS_SIZE ? uniforms : BOX_GPU_CULL_FRUSTUMS_SIZE,
@@ -935,25 +949,30 @@ static void box_gpu_cull_dispatches(
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&c->lods); i ++) {
-        const box_gpu_cull_lod_t *l = ecs_vec_get_t(&c->lods, box_gpu_cull_lod_t, i);
-        const box_gpu_cull_group_t *g = ecs_vec_get_t(
-            &c->groups, box_gpu_cull_group_t, l->group);
-        uint32_t groups[2] = { l->parts, l->count };
-        if (!box_gpu_cull_slot(c, l->group, slot) || l->late != late) {
-            continue;
-        }
+    for (stage = 0; stage < 2; stage ++) {
+        const ecs_vec_t *list = stage ? &c->pool_runs : &c->lods;
+        WGPUComputePipeline pipeline = box_gpu_compute_set_pipeline(&c->pipelines,
+            stage ? BOX_GPU_CULL_POOL : BOX_GPU_CULL_LOD);
+        for (i = 0; i < ecs_vec_count(list); i ++) {
+            const box_gpu_cull_lod_t *l = ecs_vec_get_t(list, box_gpu_cull_lod_t, i);
+            const box_gpu_cull_group_t *g = ecs_vec_get_t(
+                &c->groups, box_gpu_cull_group_t, l->group);
+            uint32_t groups[2] = { l->parts, l->count };
+            if (!box_gpu_cull_slot(c, l->group, slot) || l->late != late) {
+                continue;
+            }
 
-        box_gpu_cull_pass(gpu, encoder, &pass, views);
-        if (box_gpu_compute_set_pipeline(&c->pipelines, BOX_GPU_CULL_LOD) != bound) {
-            bound = box_gpu_compute_set_pipeline(&c->pipelines, BOX_GPU_CULL_LOD);
-            box_gpu_compute_bind_pipeline(pass, bound);
-        }
+            box_gpu_cull_pass(gpu, encoder, &pass, views);
+            if (pipeline != bound) {
+                bound = pipeline;
+                box_gpu_compute_bind_pipeline(pass, bound);
+            }
 
-        if (box_gpu_cull_run(gpu, pass, l->page, l->uniform, g->frustums, l->buffer, false,
-            g->history, groups, &instances) && views)
-        {
-            gpu->pending.cull_dispatches ++;
+            if (box_gpu_cull_run(gpu, pass, l->page, l->uniform, g->frustums, l->buffer, false,
+                g->history, groups, &instances) && views)
+            {
+                gpu->pending.cull_dispatches ++;
+            }
         }
     }
 
@@ -1035,6 +1054,9 @@ void box_gpu_cull_record_late(
         box_gpu_cull_draw_t *draw = ecs_vec_get_t(&gpu->cull->draws, box_gpu_cull_draw_t, d);
         draw->merged = draw->levels && draw->late != UINT32_MAX;
     }
+
+    box_gpu_cull_pools_merged(gpu, (int32_t)(cv - ecs_vec_first_t(&gpu->cull->views,
+        box_gpu_cull_view_t)));
 done:
     return;
 }
@@ -1323,11 +1345,25 @@ static bool box_gpu_cull_draw_mesh(
 
     box_gpu_pass_draw_indexed_indirect(pass, c->args,
         (uint64_t)args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
+    gpu->pending.placed_draws += b->placed;
 done:
     return result;
 }
 
-bool box_gpu_cull_draw(
+/** Record the draws of the levels of a draw over its visible slots, but those of some levels.
+ *
+ * @param gpu The backend
+ * @param pass The render pass
+ * @param packet The packet
+ * @param draw The draw
+ * @param group Bind group index the instance page is bound at
+ * @param late Whether it draws what the late phase kept
+ * @param shading Bind the shading stream of the page too
+ * @param pooled Levels it leaves out, bit 0 for a draw without levels
+ * @param bound Instance bind group bound last in the pass, NULL for none, updated
+ * @return Whether a draw was recorded
+ */
+static bool box_gpu_cull_draw_levels(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
     const box_render_packet_t *packet,
@@ -1335,6 +1371,7 @@ bool box_gpu_cull_draw(
     uint32_t group,
     bool late,
     bool shading,
+    uint32_t pooled,
     WGPUBindGroup *bound)
 {
     const box_render_batch_t *b = ecs_vec_get_t(
@@ -1349,19 +1386,34 @@ bool box_gpu_cull_draw(
     }
 
     if (!draw->levels || args == UINT32_MAX) {
-        result = box_gpu_cull_draw_mesh(gpu, pass, b, r, 0, draw->page, base, draw->count,
-            args, group, shading, bound);
+        result = !(pooled & 1u) && box_gpu_cull_draw_mesh(gpu, pass, b, r, 0, draw->page, base,
+            draw->count, args, group, shading, bound);
         goto done;
     }
 
     for (l = draw->first_level; l < draw->levels; l ++) {
         uint32_t count, level = box_gpu_cull_lod_args(draw, l, late, &base, &count);
-        result |= box_gpu_cull_draw_mesh(gpu, pass, b, r, l, draw->page, base,
-            count, level, group, shading, bound);
+        if (!(pooled & (1u << l))) {
+            result |= box_gpu_cull_draw_mesh(gpu, pass, b, r, l, draw->page, base,
+                count, level, group, shading, bound);
+        }
     }
 
 done:
     return result;
+}
+
+bool box_gpu_cull_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    const box_gpu_cull_draw_t *draw,
+    uint32_t group,
+    bool late,
+    bool shading,
+    WGPUBindGroup *bound)
+{
+    return box_gpu_cull_draw_levels(gpu, pass, packet, draw, group, late, shading, 0, bound);
 }
 
 void box_gpu_draw_state_reset(
@@ -1381,11 +1433,7 @@ bool box_gpu_draw_bound(
     const box_gpu_cull_draw_t *draw,
     const box_gpu_draw_bind_t *bind)
 {
-    if (bind->pipeline != state->pipeline) {
-        box_gpu_pass_bind_pipeline(pass, bind->pipeline);
-        state->pipeline = bind->pipeline;
-    }
-
+    int32_t drawn = 0;
     if (bind->material != state->material || bind->kind != state->kind) {
         box_gpu_pass_bind_group(pass, state->material_group, bind->material, 1,
             &bind->kind);
@@ -1393,8 +1441,18 @@ bool box_gpu_draw_bound(
         state->kind = bind->kind;
     }
 
-    return box_gpu_cull_draw(gpu, pass, packet, draw, state->instance_group, state->late, true,
-        &state->instances);
+    uint32_t levels = draw->levels ? (1u << draw->levels) - 1u : 1u;
+    levels &= ~((1u << (draw->levels ? draw->first_level : 0)) - 1u);
+    uint32_t pooled = box_gpu_cull_pool_draw(gpu, pass, packet, state, draw, bind, &drawn);
+    if ((levels & ~pooled) && bind->pipeline != state->pipeline) {
+        box_gpu_pass_bind_pipeline(pass, bind->pipeline);
+        state->pipeline = bind->pipeline;
+    }
+
+    bool result = (levels & ~pooled) && box_gpu_cull_draw_levels(gpu, pass, packet, draw,
+        state->instance_group, state->late, true, pooled, &state->instances);
+
+    return result || drawn;
 }
 
 int32_t box_gpu_draw_run(
@@ -1407,6 +1465,7 @@ int32_t box_gpu_draw_run(
     void *ctx)
 {
     int32_t i, result = 0;
+    state->serial = box_gpu_draw_serial(gpu);
     for (i = 0; cv && i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
             &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);

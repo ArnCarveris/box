@@ -171,7 +171,39 @@ typedef struct box_gpu_cull_draw_t {
                                      *   frustum, whose level job never picks the first */
     bool merged;                    /**< The late phase ran, so the merged arguments draw what
                                      *   both phases kept */
+    uint32_t pool[BOX_LOD_LEVELS_MAX]; /**< Pool plus one each level, or the mesh without levels,
+                                     *   draws in, 0 for none (box_gpu_cull_pool_t) */
 } box_gpu_cull_draw_t;
+
+/** Runs of a pool, one per phase a draw reads: the early or only phase, the late phase, and both
+ * once the late phase ran */
+#define BOX_GPU_CULL_POOL_MODES (3)
+
+/** Vertices of the largest pooled draw: a mesh with more indices draws on its own */
+#define BOX_GPU_CULL_POOL_VERTICES (12288)
+
+/** Vertices of the smallest pooled draw: pools draw 96 vertices doubled up to the largest */
+#define BOX_GPU_CULL_POOL_SMALLEST (96)
+
+/** One draw of the instances that the placed batches of a cull view keep, of meshes of a page of
+ * the mesh pool with indices of one class (box_gpu_cull_pools_add).
+ *
+ * The vertex stage pulls the vertices of each instance (pool_vertex.wgsl), so the batches share
+ * a non indexed draw of the largest index count of the class instead of a draw each. */
+typedef struct box_gpu_cull_pool_t {
+    int32_t view;                   /**< Index of its cull view */
+    uint32_t page;                  /**< Page of the visible slots of its draws */
+    const box_gpu_mesh_t *mesh;     /**< A mesh of its draws, whose page it binds */
+    uint32_t vertices;              /**< Vertices it draws per instance, its class */
+    int32_t members;                /**< Draws and levels that draw in it */
+    uint32_t args[BOX_GPU_CULL_POOL_MODES]; /**< Draw arguments of each run, UINT32_MAX for
+                                     *   none */
+    uint32_t base[BOX_GPU_CULL_POOL_MODES]; /**< First visible entry of each run */
+    uint32_t capacity[BOX_GPU_CULL_POOL_MODES]; /**< Visible entries of each run */
+    bool merged;                    /**< The late phase ran, so the draws after it read the run
+                                     *   of both phases */
+    uint32_t serial;                /**< Draw run that drew it last (box_gpu_draw_state_t) */
+} box_gpu_cull_pool_t;
 
 /** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
  * frustums that draw it, or an ordered dispatch over the jobs of one instance page */
@@ -412,6 +444,7 @@ typedef enum box_gpu_cull_pipeline_t {
     BOX_GPU_CULL_SCAN,              /**< Turns the workgroup counts of a dispatch into offsets */
     BOX_GPU_CULL_WRITE,             /**< Writes the drawn slots of a dispatch at their offsets */
     BOX_GPU_CULL_LOD,               /**< Sorts the drawn slots of a draw into its levels */
+    BOX_GPU_CULL_POOL,              /**< Appends the drawn slots of a draw to its pool */
     BOX_GPU_HIZ_FIRST,              /**< Reduces the depth into the first level of a pyramid */
     BOX_GPU_HIZ_REDUCE,             /**< Reduces a level of a pyramid into the next */
     BOX_GPU_CULL_PIPELINES          /**< Pipelines of the set */
@@ -485,6 +518,12 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t lod_late;             /**< box_gpu_cull_lod_job_t of the late phase of the group
                                      *   being added, appended after its other jobs */
     ecs_vec_t lods;                 /**< box_gpu_cull_lod_t of the target */
+    ecs_vec_t pools;                /**< box_gpu_cull_pool_t of the target */
+    ecs_vec_t pool_jobs;            /**< box_gpu_cull_lod_job_t, the cull_pool jobs of the target */
+    ecs_vec_t pool_runs;            /**< box_gpu_cull_lod_t, the cull_pool dispatches */
+    ecs_map_t pool_index;           /**< Key to pool plus one, of the view being pooled */
+    bool pooling;                   /**< The groups being added pool their placed batches */
+    uint32_t draw_serial;           /**< Draw runs begun, the serial of the last one */
     int32_t lod_levels;             /**< Levels of detail of the group being added, 0 for none */
     uint32_t exclude_page;          /**< Instance page of the instance the jobs of the group
                                      *   being added leave out, 0 for none */
@@ -695,6 +734,32 @@ void box_gpu_cull_casters_add(
  */
 uint32_t box_gpu_cull_bits(
     uint32_t mask);
+
+/** Pool the draws of the placed batches of the cull views of a group of a view: the draws, or
+ * levels, whose meshes share a page and a class of index counts and whose batches bind alike
+ * draw in one pool (box_gpu_cull_pool_t), only while pooling is set (box_gpu_cull_add).
+ *
+ * Their runs append to the runs of the pool in cull_pool jobs; a pool of fewer than two draws or
+ * that does not fit the page of their visible slots is left out.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param group Index of the cull group
+ */
+void box_gpu_cull_pools_add(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    int32_t group);
+
+/** Mark the pools of a cull view as read after its late phase ran.
+ *
+ * @param gpu The backend
+ * @param view Index of the cull view
+ */
+void box_gpu_cull_pools_merged(
+    box_gpu_t *gpu,
+    int32_t view);
+
 
 /** Append a block of cull uniforms, padded to the dynamic offset alignment.
  *
@@ -1060,6 +1125,8 @@ typedef struct box_gpu_draw_state_t {
     WGPUBindGroup material;         /**< Material group bound last, NULL for none */
     uint32_t kind;                  /**< Dynamic offset the material group was bound with */
     WGPUBindGroup instances;        /**< Instance group bound last, NULL for none */
+    uint32_t serial;                /**< Serial of the run, which draws each pool once, 0 for a
+                                     *   run without pooled draws (box_gpu_draw_serial) */
 } box_gpu_draw_state_t;
 
 /** The pipeline and material group a draw binds */
@@ -1067,6 +1134,8 @@ typedef struct box_gpu_draw_bind_t {
     WGPURenderPipeline pipeline;    /**< The pipeline, NULL to leave the draw out */
     WGPUBindGroup material;         /**< The material group */
     uint32_t kind;                  /**< Dynamic offset of the material group */
+    WGPURenderPipeline pooled;      /**< The pooled variant of the pipeline, NULL for none: the
+                                     *   pools of the draw draw with it */
 } box_gpu_draw_bind_t;
 
 /** Get what a draw of a box_gpu_draw_run binds.
@@ -1084,6 +1153,35 @@ typedef bool (*box_gpu_draw_resolve_t)(
     const box_render_batch_t *b,
     void *ctx,
     box_gpu_draw_bind_t *out);
+
+/** Record the pooled draws of the levels of a draw whose pools the run has not drawn yet, with
+ * the pooled pipeline of its bind (bind->pooled).
+ *
+ * @param gpu The backend
+ * @param pass The render pass
+ * @param packet The packet
+ * @param state The state of the run, with its serial
+ * @param draw The draw
+ * @param bind What the draw binds
+ * @param drawn Receives the pooled draws recorded
+ * @return The levels (bit 0 for a draw without levels) its pools draw, which it leaves out
+ */
+uint32_t box_gpu_cull_pool_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    box_gpu_draw_state_t *state,
+    const box_gpu_cull_draw_t *draw,
+    const box_gpu_draw_bind_t *bind,
+    int32_t *drawn);
+
+/** Begin a draw run that draws each pool once.
+ *
+ * @param gpu The backend
+ * @return The serial of the run (box_gpu_draw_state_t.serial)
+ */
+uint32_t box_gpu_draw_serial(
+    box_gpu_t *gpu);
 
 /** Forget what a pass bound, after something else was drawn in it.
  *

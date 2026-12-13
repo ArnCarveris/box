@@ -456,6 +456,8 @@ static bool box_gpu_draw_prepass_resolve(
     if (result) {
         out->pipeline = box_gpu_prepass_pipeline(gpu, b, *(const WGPUTextureFormat*)ctx);
         out->material = box_gpu_forward_group(gpu, packet, b);
+        out->pooled = b->placed
+            ? box_gpu_prepass_pipeline_pooled(gpu, b, *(const WGPUTextureFormat*)ctx) : NULL;
     }
 
     return result;
@@ -729,7 +731,8 @@ static void box_gpu_draw_batches(
     int32_t phase)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
-    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2 };
+    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2,
+        .serial = box_gpu_draw_serial(gpu) };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     uint32_t fogged = offset;
     bool sky = phase == 1 || !box_gpu_atmosphere_sky(gpu, v);
@@ -808,7 +811,9 @@ static void box_gpu_draw_batches(
             &(box_gpu_draw_bind_t){
                 .pipeline = pipeline,
                 .material = box_gpu_forward_group(gpu, packet, b),
-                .kind = box_gpu_draw_kind(b, phase == 3)
+                .kind = box_gpu_draw_kind(b, phase == 3),
+                .pooled = b->placed
+                    ? box_gpu_forward_pipeline_pooled(gpu, format, b, phase == 3) : NULL
             });
     }
 

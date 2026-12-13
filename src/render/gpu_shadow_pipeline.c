@@ -10,6 +10,7 @@
 #include "gpu_shadow.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
+#include "gpu_forward.h"
 #include "gpu_material.h"
 
 #ifdef BOX_RENDER_WGPU
@@ -118,6 +119,12 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
     };
     const char *vs = data ? vertex_data[point][cutout][surface]
         : vertex[point][cutout][surface];
+    bool pooled = key & BOX_GPU_SHADOW_POOLED;
+    if (pooled) {
+        vs = cutout ? (data ? "vs_cutout_pool_data" : "vs_cutout_pool")
+            : (data ? "vs_pool_data" : "vs_pool");
+    }
+
     const char *fs = point
         ? (cutout ? "fs_point_cutout" : (clip ? "fs" : "fs_point"))
         : (cutout ? "fs_cutout" : (range ? "fs_range" : "fs"));
@@ -142,6 +149,10 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
 
     WGPUVertexBufferLayout buffers[3];
     box_gpu_mesh_vertex_layout(buffers);
+    if (pooled) {
+        box_gpu_pool_vertex_layout(buffers);
+    }
+
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_SHADOW_FORMAT,
         .depthWriteEnabled = WGPUOptionalBool_True,
@@ -161,7 +172,7 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
             .entryPoint = { .data = vs, .length = WGPU_STRLEN },
             .constantCount = vertex_count,
             .constants = vertex_count ? vertex_constants : NULL,
-            .bufferCount = data ? 3 : 2,
+            .bufferCount = pooled ? 1 : data ? 3 : 2,
             .buffers = buffers
         },
         .primitive = {
@@ -395,6 +406,11 @@ static bool box_gpu_shadow_resolve(
     }
 
     out->material = cutout ? box_gpu_material_group(gpu, packet, b) : run->untextured;
+    if (!run->point && b->placed && !(key & (BOX_GPU_SHADOW_SURFACE | BOX_GPU_SHADOW_IMPOSTOR)) &&
+        box_gpu_poolable(gpu, b))
+    {
+        out->pooled = box_gpu_shadow_variant(gpu, key | BOX_GPU_SHADOW_POOLED);
+    }
 done:
     return result;
 }

@@ -464,7 +464,7 @@ void box_gpu_mesh_apply(
     }
 
     const uint8_t *vertices = (const uint8_t*)(desc + 1);
-    uint64_t asset_span = box_gpu_mesh_align(asset_size);
+    uint64_t asset_span = box_gpu_mesh_align(asset_size + sizeof(vec4));
     uint64_t vertex_span = box_gpu_mesh_align(vertex_size);
     uint64_t data_size = desc->data
         ? (uint64_t)desc->vertex_count * BOX_RENDER_DATA_VECS * sizeof(vec4) : 0;
@@ -510,6 +510,15 @@ void box_gpu_mesh_apply(
     }
 
     m->index_count = desc->index_count;
+    m->header = (uint32_t)((m->range + asset_size) / sizeof(vec4));
+    uint32_t header[4] = {
+        (uint32_t)(m->offset / sizeof(vec4)),
+        data_size ? (uint32_t)(m->data_offset / sizeof(vec4)) : UINT32_MAX,
+        (uint32_t)(m->index_offset / sizeof(vec4)),
+        m->index_count
+    };
+    box_gpu_queue_write_buffer(gpu->queue, m->buffer, m->range + asset_size, header,
+        sizeof(header));
     box_gpu_mesh_bounds(m, (const box_vertex_t*)vertices, desc->vertex_count);
     box_gpu_queue_write_buffer(gpu->queue, m->buffer, m->offset, vertices, (size_t)vertex_size);
     box_gpu_queue_write_buffer(gpu->queue, m->buffer, m->index_offset, vertices + vertex_size,

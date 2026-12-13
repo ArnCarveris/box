@@ -168,7 +168,19 @@ const MIN_ROUGHNESS: f32 = 0.045;
 @group(2) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
 #ifndef BOX_NO_SURFACES
 @group(2) @binding(1) var<storage, read> surface_assets: array<vec4f>;
+
+fn mesh_vec(i: u32) -> vec4u {
+    return bitcast<vec4u>(surface_assets[i]);
+}
+#else
+// The page of the mesh pool, which a pooled draw pulls its vertices from (pool_vertex.wgsl).
+@group(2) @binding(1) var<storage, read> mesh_vecs: array<vec4u>;
+
+fn mesh_vec(i: u32) -> vec4u {
+    return mesh_vecs[i];
+}
 #endif
+#include "pool_vertex.wgsl"
 @group(2) @binding(2) var<storage, read> shadings: array<MeshShading>;
 #ifndef BOX_NO_SURFACES
 @group(2) @binding(3) var<storage, read> surfaces: array<SurfaceData>;
@@ -957,6 +969,10 @@ fn vertex_skin_shade(o: ptr<function, VertexOut>, d: VertexData) {
 // passed on in VertexOut.object_normal.w, the occlusion in object.w.
 #ifdef BOX_VERTEX_DATA
 @vertex fn vs(v: VertexIn, d: VertexData) -> VertexOut {
+    return mesh_vertex_data(v, d);
+}
+
+fn mesh_vertex_data(v: VertexIn, d: VertexData) -> VertexOut {
     vertex_data(d);
     var o = mesh_vertex(v);
 #ifdef BOX_SURFACES
@@ -972,6 +988,18 @@ fn vertex_skin_shade(o: ptr<function, VertexOut>, d: VertexData) {
 #else
 @vertex fn vs(v: VertexIn) -> VertexOut {
     return mesh_vertex(v);
+}
+#endif
+
+#ifndef BOX_SURFACES
+// The vertex stage of a pooled draw of the forward pass (pool_vertex.wgsl).
+@vertex fn vs_pool(p: PooledIn) -> VertexOut {
+    let index = pooled_index(p);
+#ifdef BOX_VERTEX_DATA
+    return mesh_vertex_data(pooled_vertex(p, index), pooled_data(p, index));
+#else
+    return mesh_vertex(pooled_vertex(p, index));
+#endif
 }
 #endif
 #endif
@@ -1020,6 +1048,10 @@ fn cutout_vertex(v: VertexIn) -> CutoutOut {
 
 #ifdef BOX_VERTEX_DATA
 @vertex fn vs_depth(v: VertexIn, d: VertexData) -> CutoutOut {
+    return cutout_vertex_data(v, d);
+}
+
+fn cutout_vertex_data(v: VertexIn, d: VertexData) -> CutoutOut {
     vertex_data(d);
     var o = cutout_vertex(v);
     let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
@@ -1029,6 +1061,18 @@ fn cutout_vertex(v: VertexIn) -> CutoutOut {
 #else
 @vertex fn vs_depth(v: VertexIn) -> CutoutOut {
     return cutout_vertex(v);
+}
+#endif
+
+#ifndef BOX_SURFACES
+// The vertex of a pooled draw of the alpha tested depth prepass (pool_vertex.wgsl).
+@vertex fn vs_depth_pool(p: PooledIn) -> CutoutOut {
+    let index = pooled_index(p);
+#ifdef BOX_VERTEX_DATA
+    return cutout_vertex_data(pooled_vertex(p, index), pooled_data(p, index));
+#else
+    return cutout_vertex(pooled_vertex(p, index));
+#endif
 }
 #endif
 #else
@@ -1046,6 +1090,18 @@ fn cutout_vertex(v: VertexIn) -> CutoutOut {
     return depth_out(v.slot, placed_wind(v, place_mesh(v)));
 #endif
 }
+
+#ifndef BOX_SURFACES
+// The vertex of a pooled draw of the depth prepass (pool_vertex.wgsl).
+@vertex fn vs_depth_pool(p: PooledIn) -> DepthOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+#ifdef BOX_VERTEX_DATA
+    vertex_data(pooled_data(p, index));
+#endif
+    return depth_out(v.slot, placed_wind(v, place_mesh(v)));
+}
+#endif
 #endif
 #endif
 #endif

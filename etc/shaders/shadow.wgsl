@@ -14,6 +14,7 @@ enable clip_distances;
 #include "include/octant.wgsl"
 #include "include/place_local.wgsl"
 #include "include/fullscreen_triangle.wgsl"
+#include "include/pool_vertex.wgsl"
 
 // The casters of a WindSway material move by the Wind (MeshShader.wind) as the mesh shaders move
 // them, set per pipeline for the batches whose shapes have one (caster_wind).
@@ -41,6 +42,11 @@ struct Cascade {
 @group(0) @binding(0) var<uniform> cascade: Cascade;
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
 @group(1) @binding(1) var<storage, read> surface_assets: array<vec4f>;
+
+fn mesh_vec(i: u32) -> vec4u {
+    return bitcast<vec4u>(surface_assets[i]);
+}
+
 @group(1) @binding(2) var<storage, read> shadings: array<MeshShading>;
 @group(1) @binding(3) var<storage, read> surfaces: array<SurfaceData>;
 @group(1) @binding(4) var<storage, read> materials: array<Material>;
@@ -358,6 +364,36 @@ fn caster_skin_data(d: VertexData) {
     wind_vertex_data(d.data0, d.data2, d.data3);
     caster_skin_data(d);
     var o = caster_cutout_surface(v);
+    o.reveal = caster_reveal(v, d);
+    return o;
+}
+
+// The pooled draws of the plain casters (pool_vertex.wgsl), with and without per vertex data.
+@vertex fn vs_pool(p: PooledIn) -> ShadowOut {
+    let v = pooled_vertex(p, pooled_index(p));
+    return ShadowOut(cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0),
+        caster_range(v.slot));
+}
+
+@vertex fn vs_pool_data(p: PooledIn) -> ShadowOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+    let d = pooled_data(p, index);
+    wind_vertex_data(d.data0, d.data2, d.data3);
+    return ShadowOut(cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0),
+        caster_range(v.slot));
+}
+
+@vertex fn vs_cutout_pool(p: PooledIn) -> CasterOut {
+    return caster_cutout(pooled_vertex(p, pooled_index(p)));
+}
+
+@vertex fn vs_cutout_pool_data(p: PooledIn) -> CasterOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+    let d = pooled_data(p, index);
+    wind_vertex_data(d.data0, d.data2, d.data3);
+    var o = caster_cutout(v);
     o.reveal = caster_reveal(v, d);
     return o;
 }

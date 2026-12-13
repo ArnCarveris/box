@@ -1222,6 +1222,9 @@ typedef struct box_render_batch_t {
     bool impostor;              /**< Impostor cards (ImpostorDraw), drawn by every pass with the
                                  *   _impostor entry points of its shader: the card from per vertex
                                  *   data, albedo, depth and normal atlases from textures 0, 2, 3 */
+    bool placed;                /**< The instances are records of GPU placement without
+                                 *   entities, which a pooled draw may draw with the placed
+                                 *   batches of other meshes */
     uint32_t mesh;              /**< Mesh handle */
     uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh handle per level of detail of an opaque 3D batch,
                                  *   else 0: lods[0] is mesh, a level that does not reduce repeats

@@ -33,6 +33,43 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     const box_render_batch_t *b,
     WGPUTextureFormat count);
 
+/** Check whether the instances of a batch may draw in a pooled draw: an opaque mesh batch of
+ * placed records whose vertex stage pulls the vertices of a plain mesh (pool_vertex.wgsl).
+ *
+ * @param gpu The backend
+ * @param b The batch
+ * @return Whether its pipelines have pooled variants
+ */
+bool box_gpu_poolable(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b);
+
+/** Get the pooled variant of the forward pipeline of a batch (vs_pool), created on first use.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @param b The batch, box_gpu_poolable
+ * @param equal Whether the view draws a depth prepass
+ * @return The pipeline, NULL for a batch that does not pool or until it exists
+ */
+WGPURenderPipeline box_gpu_forward_pipeline_pooled(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format,
+    const box_render_batch_t *b,
+    bool equal);
+
+/** Get the pooled variant of the depth prepass pipeline of a batch (vs_depth_pool).
+ *
+ * @param gpu The backend
+ * @param b The batch, box_gpu_poolable
+ * @param count Format of the overdraw count target, Undefined for a depth only prepass
+ * @return The pipeline, NULL for a batch that does not pool or until it exists
+ */
+WGPURenderPipeline box_gpu_prepass_pipeline_pooled(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    WGPUTextureFormat count);
+
 /** Format of the outline mask of a view (gpu_outline.c): red where an outlined mesh covers,
  * green where an active one does, blue where one is in front of the depth of the view */
 #define BOX_GPU_OUTLINE_FORMAT (WGPUTextureFormat_RGBA8Unorm)

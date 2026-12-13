@@ -56,6 +56,15 @@ extern const WGPUConstantEntry box_gpu_draw_range;
 void box_gpu_mesh_vertex_layout(
     WGPUVertexBufferLayout *out);
 
+/** Vertex buffer layout of a pooled draw (pool_vertex.wgsl): the visible entries of the pool
+ * (box_gpu_visible_t), the slot of the instance at location 3 and the header of its mesh at
+ * location 9.
+ *
+ * @param out Receives the layout, which points to static attributes
+ */
+void box_gpu_pool_vertex_layout(
+    WGPUVertexBufferLayout *out);
+
 /** Fill the override constants of the vertex stage of a shadow pipeline.
  *
  * @param wind Whether to add material_wind, set

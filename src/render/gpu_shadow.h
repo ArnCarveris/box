@@ -58,8 +58,12 @@
 /** A caster of the octants of a point light tile */
 #define BOX_GPU_SHADOW_POINT (1u << 7)
 
+/** Shadow key bit of the pooled draws of placed casters, which pull their vertices
+ * (vs_pool, vs_pool_data, vs_cutout_pool, vs_cutout_pool_data) */
+#define BOX_GPU_SHADOW_POOLED (1u << 8)
+
 /** Shadow pipeline keys */
-#define BOX_GPU_SHADOW_KEYS (256)
+#define BOX_GPU_SHADOW_KEYS (512)
 
 /** Edge in texels of the shadow map of the probe captures */
 #define BOX_GPU_CAPTURE_SHADOW_RESOLUTION (2048)

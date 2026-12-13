@@ -299,6 +299,9 @@ typedef struct box_gpu_mesh_t {
     bool own_assets;                /**< surface_assets is a buffer of the mesh, released with
                                      *   it: the heights of a grid mesh of terrain tiles */
     bool assets;                    /**< The mesh has surface assets */
+    uint32_t header;                /**< vec4 of the page a pooled draw finds the mesh by: first
+                                     *   vertex, data (0xFFFFFFFF for none) and index vec4 and
+                                     *   index count (pool_vertex.wgsl); 0 without one */
     WGPUBuffer buffer;              /**< Mesh pool page buffer with the vertices and indices */
     int32_t page;                   /**< Page of the mesh pool */
     uint64_t range;                 /**< Offset of its range in the page buffer */

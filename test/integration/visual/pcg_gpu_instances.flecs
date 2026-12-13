@@ -11,7 +11,8 @@ using box.world
 
 // Instances placed on the GPU that draw from their records without entities: rocks of static
 // meshes everywhere, lamps with a light that are entities near the focus and draw from their
-// records beyond it, posts with a DrawRange that end at 60 meters, all casting shadows.
+// records beyond it, posts with a DrawRange that end at 60 meters, all casting shadows. Rocks and
+// markers of small meshes share pooled draws.
 //
 // frames: 120
 camera {
@@ -80,10 +81,19 @@ prefab Post {
   }
 }
 
+prefab Marker {
+  body {
+    Position: {0, 0.6, 0}
+    Cone: {segments: 4, length: 1.2, radius: 0.4}
+    Rgb: {200, 190, 60}
+  }
+}
+
 Scatter {
   pcg.Rule
   rocks { pcg.Scatter: {density: 3, spacing: 3, mode: ScatterPoisson, seed: 61, emit: Rock} }
   lamps { pcg.Scatter: {density: 0.4, spacing: 8, mode: ScatterPoisson, seed: 62, emit: Lamp} }
+  markers { pcg.Scatter: {density: 1, spacing: 5, mode: ScatterPoisson, seed: 64, emit: Marker} }
   posts { pcg.Scatter: {density: 1, spacing: 4, mode: ScatterPoisson, seed: 63, emit: Post} }
 }
 

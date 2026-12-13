@@ -1934,7 +1934,8 @@
                     "hybrid",
                     "overrides",
                     "pick",
-                    "placed_shadows_lod"
+                    "placed_shadows_lod",
+                    "pooled_draws"
                 ]
             },
             {

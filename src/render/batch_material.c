@@ -1570,6 +1570,7 @@ void box_draws_batch_record(
     out->wind = b->key.wind || b->key.skin;
     out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
     ecs_os_memcpy_n(out->range, b->key.range, float, 3);
+    out->placed = b->key.placed;
     out->mesh = b->key.mesh;
     box_draws_batch_textures(d, b, out);
 }

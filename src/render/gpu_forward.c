@@ -131,6 +131,8 @@ typedef struct box_gpu_forward_state_t {
     uint64_t polygon : 1;           /**< The 2D shapes are polygons (Polygon2D) */
     uint64_t terrain_bake : 1;      /**< The pipeline bakes the layers of terrain tiles
                                      *   (box_gpu_terrain_bake_pipeline) */
+    uint64_t pooled : 1;            /**< The vertex stage pulls the vertices of a pooled draw
+                                     *   (vs_pool, vs_depth_pool) */
 } box_gpu_forward_state_t;
 
 /** Pack the state of a pipeline into its key in the forward cache.
@@ -148,7 +150,7 @@ static uint64_t box_gpu_forward_key(
         ((uint64_t)s->texture_blend << 13) |
         ((uint64_t)s->surface << 12) | ((uint64_t)s->mirrored << 11) |
         ((uint64_t)s->wind << 10) | ((uint64_t)s->layers << 9) | ((uint64_t)s->data << 8) |
-        ((uint64_t)s->range << 7) | ((uint64_t)s->impostor << 6) |
+        ((uint64_t)s->range << 7) | ((uint64_t)s->impostor << 6) | ((uint64_t)s->pooled << 4) |
         ((uint64_t)s->box_shadow << 3) | ((uint64_t)s->slice << 2) |
         ((uint64_t)s->polygon << 1) | (uint64_t)s->terrain_bake;
 }
@@ -292,6 +294,10 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
     WGPUBlendState blend_state;
     WGPUVertexBufferLayout buffers[3];
     box_gpu_mesh_vertex_layout(buffers);
+    if (s->pooled) {
+        box_gpu_pool_vertex_layout(buffers);
+    }
+
     box_gpu_blend_state(shape2d && blend == Opaque ? AlphaBlend : blend, &blend_state);
     WGPUColorTargetState target = {
         .format = (WGPUTextureFormat)s->format,
@@ -329,12 +335,13 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
         .vertex = {
             .module = shader,
             .entryPoint = {
-                .data = terrain ? "vs_terrain" : s->impostor ? "vs_impostor" : "vs",
+                .data = terrain ? "vs_terrain" : s->impostor ? "vs_impostor" :
+                    s->pooled ? "vs_pool" : "vs",
                 .length = WGPU_STRLEN
             },
             .constantCount = shape2d ? 1 : 0,
             .constants = shape2d ? &vertex_constant : NULL,
-            .bufferCount = s->data ? 3 : 2,
+            .bufferCount = s->pooled ? 1 : s->data ? 3 : 2,
             .buffers = buffers
         },
         .primitive = {
@@ -419,6 +426,11 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
 
     WGPUVertexBufferLayout buffers[3];
     box_gpu_mesh_vertex_layout(buffers);
+    if (s->pooled) {
+        vertex = "vs_depth_pool";
+        box_gpu_pool_vertex_layout(buffers);
+    }
+
     WGPUBlendState add = {
         .color = {
             .operation = WGPUBlendOperation_Add,
@@ -464,7 +476,7 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
         .vertex = {
             .module = shader,
             .entryPoint = { .data = vertex, .length = WGPU_STRLEN },
-            .bufferCount = s->data ? 3 : 2,
+            .bufferCount = s->pooled ? 1 : s->data ? 3 : 2,
             .buffers = buffers
         },
         .primitive = {
@@ -727,6 +739,88 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     }
 
 done:
+    return result;
+}
+
+bool box_gpu_poolable(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b)
+{
+    box_gpu_forward_state_t state = {0};
+    bool result = false;
+    if (!b->placed || b->view != -1 || b->blend != Opaque || b->transmissive || b->surface ||
+        !box_render_is_mesh(b->pipeline) || box_render_is_terrain(b->pipeline))
+    {
+        goto done;
+    }
+
+    box_gpu_mesh_state(gpu, b, &state);
+    result = !state.impostor && !state.surface && !state.transmissive;
+done:
+    return result;
+}
+
+/** Get the pipeline of a state from the forward cache, creating it on first use.
+ *
+ * @param gpu The backend
+ * @param state The state
+ * @param shader Shader handle of its module
+ * @param prepass Whether it is a depth prepass pipeline
+ * @return The pipeline, NULL until it exists
+ */
+static WGPURenderPipeline box_gpu_forward_cached(
+    box_gpu_t *gpu,
+    const box_gpu_forward_state_t *state,
+    uint32_t shader,
+    bool prepass)
+{
+    uint64_t key = box_gpu_forward_key(state);
+    WGPURenderPipeline result = NULL;
+    box_gpu_pipeline_t *e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
+    if (!e) {
+        WGPUShaderModule module = box_gpu_shader_get(gpu, shader);
+        if (!module) {
+            goto done;
+        }
+
+        e = box_gpu_forward_add(gpu, key, prepass ? box_gpu_prepass_create(gpu, module, state)
+            : box_gpu_forward_create(gpu, module, state));
+    }
+
+    result = box_gpu_forward_settle(gpu, key, e);
+done:
+    return result;
+}
+
+WGPURenderPipeline box_gpu_forward_pipeline_pooled(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format,
+    const box_render_batch_t *b,
+    bool equal)
+{
+    WGPURenderPipeline result = NULL;
+    box_gpu_forward_state_t state;
+    if (box_gpu_poolable(gpu, b) && box_gpu_forward_state(gpu, b, format, equal, false, &state)) {
+        state.pooled = 1;
+        result = box_gpu_forward_cached(gpu, &state, b->pipeline, false);
+    }
+
+    return result;
+}
+
+WGPURenderPipeline box_gpu_prepass_pipeline_pooled(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    WGPUTextureFormat count)
+{
+    WGPURenderPipeline result = NULL;
+    box_gpu_forward_state_t state;
+    if (box_gpu_poolable(gpu, b)) {
+        box_gpu_prepass_state(gpu, b, count, &state);
+        state.pooled = 1;
+        result = box_gpu_forward_cached(gpu, &state, b->depth, true);
+    }
+
     return result;
 }
 

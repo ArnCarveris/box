@@ -1097,3 +1097,44 @@ void Placement_placed_shadows_lod(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_pooled_draws(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t view = ecs_lookup(world, "place_view");
+    ecs_set(world, view, View, {.camera = ecs_lookup(world, "place_walker"),
+        .clear = {.enabled = true, .color = {20, 30, 60, 255}},
+        .lighting = {.enabled = true},
+        .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 100,
+            .interval = {1, 1}}});
+    ecs_entity_t area = pl_area(world, terrain, "PlMixed", 160);
+    box_render_placed_stats_t placed;
+    box_render_gpu_stats_t before, after;
+    ecs_vec_t v;
+    int32_t i;
+    pl_settle(world, area);
+    test_assert(box_render_gpu_stats(world, &before));
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_assert(box_render_gpu_stats(world, &after));
+    test_bool(box_render_draws_placed(world, &placed), true);
+    pl_collect(world, area, &v);
+    test_int(placed.batches, 2);
+    test_int(placed.slots + ecs_vec_count(&v), ecs_get(world, area, PcgStatus)->instances);
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    int64_t pooled = after.count.pooled_draws - before.count.pooled_draws;
+    int64_t runs = after.count.pooled_runs - before.count.pooled_runs;
+    int64_t draws = after.count.placed_draws - before.count.placed_draws;
+    test_assert(pooled > 0);
+    test_assert(runs >= 2 * pooled);
+    test_assert(draws - pooled + runs > draws);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

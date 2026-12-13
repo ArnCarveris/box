@@ -708,6 +708,7 @@ static void box_gpu_cull_batch_part(
         d->levels = levels;
         d->first_level = levels > 1 && (cv->flags & BOX_GPU_CULL_CASTERS) ? 1 : 0;
         d->merged = false;
+        ecs_os_memset_n(d->pool, 0, uint32_t, BOX_LOD_LEVELS_MAX);
         if (levels) {
             d->lod = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_DRAW_ARGS);
             d->lod_stride = range->count * (twice ? 2u : 1u);
@@ -1214,6 +1215,7 @@ static void box_gpu_cull_group_add(
     }
 
     box_gpu_cull_lod_dispatches(c, lod_first);
+    box_gpu_cull_pools_add(gpu, packet, group);
 }
 
 /** Add the frustums of a scene as cull groups of at most BOX_GPU_CULL_GROUP_VIEWS frustums,
@@ -1438,8 +1440,10 @@ void box_gpu_cull_add(
     }
 
     box_gpu_cull_lod_begin(c, v, lens->camera, &base);
+    c->pooling = true;
     box_gpu_cull_groups_add(gpu, packet, v->scene, ecs_vec_first(&c->frustums),
         ecs_vec_count(&c->frustums), &base, history, hiz);
+    c->pooling = false;
     box_gpu_cull_lod_end(c);
 }
 
@@ -1535,6 +1539,9 @@ void box_gpu_cull_reset(
     ecs_vec_clear(&c->lod_jobs);
     ecs_vec_clear(&c->lod_late);
     ecs_vec_clear(&c->lods);
+    ecs_vec_clear(&c->pools);
+    ecs_vec_clear(&c->pool_jobs);
+    ecs_vec_clear(&c->pool_runs);
     c->lod_levels = 0;
 }
 
